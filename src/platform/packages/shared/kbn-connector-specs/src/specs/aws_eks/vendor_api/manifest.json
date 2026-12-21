@@ -235,7 +235,7 @@
   "sources": {
     "eks": {
       "apiVersion": "2017-11-01",
-      "fetchedAt": "2026-11-01T19:13:26.023Z",
+      "fetchedAt": "2026-12-21T11:22:09.087Z",
       "format": "smithy",
       "url": "https://raw.githubusercontent.com/aws/api-models-aws/main/models/eks/service/2017-11-01/eks-2017-11-01.json"
     }

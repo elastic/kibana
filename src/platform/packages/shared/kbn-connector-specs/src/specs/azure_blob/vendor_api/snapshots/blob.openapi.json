@@ -556,7 +556,12 @@
   "paths": {},
   "servers": [
     {
-      "url": "/"
+      "url": "https://{url}",
+      "variables": {
+        "url": {
+          "default": ""
+        }
+      }
     }
   ],
   "x-ms-paths": {

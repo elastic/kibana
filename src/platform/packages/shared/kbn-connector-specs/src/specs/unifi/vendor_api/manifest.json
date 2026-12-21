@@ -365,7 +365,7 @@
       },
       "note": "UniFi publishes a file per release and no URL for the latest. Refresh by moving the version.",
       "pinned": true,
-      "url": "https://developer.ui.com/protect/v7.4.118/openapi.json"
+      "url": "https://developer.ui.com/protect/v7.4.119/openapi.json"
     }
   }
 }

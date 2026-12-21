@@ -3258,6 +3258,18 @@
             "default": null,
             "title": "Fixedproperties"
           },
+          "includeEventDistinctIds": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Includeeventdistinctids"
+          },
           "kind": {
             "const": "ActorsQuery",
             "default": "ActorsQuery",
@@ -4085,6 +4097,18 @@
             ],
             "default": null,
             "title": "Documentation"
+          },
+          "filterText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filtertext"
           },
           "insertText": {
             "title": "Inserttext",
@@ -12305,6 +12329,18 @@
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "saved_query_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Saved Query Id"
           },
           "schema_name": {
             "title": "Schema Name",
@@ -23848,6 +23884,18 @@
             "default": null,
             "title": "Breakdown Results"
           },
+          "chance_to_win_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chance To Win Threshold"
+          },
           "clickhouse_sql": {
             "anyOf": [
               {
@@ -23871,6 +23919,18 @@
             ],
             "default": null,
             "title": "Hogql"
+          },
+          "interval_level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Interval Level"
           },
           "is_precomputed": {
             "anyOf": [
@@ -29745,10 +29805,35 @@
         "title": "HeatmapSortOrder",
         "type": "string"
       },
+      "HedgehogActorAccessory1": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HedgehogActorColorOption"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "id": {
+            "$ref": "#/components/schemas/HedgehogActorAccessoryOption"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "HedgehogActorAccessory1",
+        "type": "object"
+      },
       "HedgehogActorAccessoryOption": {
         "enum": [
           "beret",
           "cap",
+          "catherine-wheel",
           "chef",
           "cowboy",
           "eyepatch",
@@ -32073,6 +32158,28 @@
             ],
             "default": null,
             "title": "Clickhouse"
+          },
+          "column_descriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Column Descriptions"
           },
           "column_formats": {
             "anyOf": [
@@ -45260,10 +45367,51 @@
           "keyword_tracking",
           "conversion_mismatch",
           "search_settings",
-          "ad_copy"
+          "ad_copy",
+          "auto_apply",
+          "ad_assets",
+          "review_ad_group",
+          "blocked_keywords"
         ],
         "title": "MarketingAnalyticsRecommendationRule",
         "type": "string"
+      },
+      "MarketingAnalyticsRecommendationRuleCategory": {
+        "enum": [
+          "waste",
+          "grow",
+          "organic",
+          "fix"
+        ],
+        "title": "MarketingAnalyticsRecommendationRuleCategory",
+        "type": "string"
+      },
+      "MarketingAnalyticsRecommendationRuleDescription": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/MarketingAnalyticsRecommendationRuleCategory"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/MarketingAnalyticsRecommendationRule"
+          }
+        },
+        "required": [
+          "category",
+          "description",
+          "label",
+          "rule"
+        ],
+        "title": "MarketingAnalyticsRecommendationRuleDescription",
+        "type": "object"
       },
       "MarketingAnalyticsRecommendationStep": {
         "additionalProperties": false,
@@ -45606,6 +45754,21 @@
             "title": "Results",
             "type": "array"
           },
+          "ruleDescriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MarketingAnalyticsRecommendationRuleDescription"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ruledescriptions"
+          },
           "timings": {
             "anyOf": [
               {
@@ -45687,6 +45850,30 @@
       "MarketingAnalyticsRecommendationsSource": {
         "additionalProperties": false,
         "properties": {
+          "adGroupConversionActionTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Adgroupconversionactiontable"
+          },
+          "adGroupCriterionTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Adgroupcriteriontable"
+          },
           "adGroupStatsTable": {
             "anyOf": [
               {
@@ -45723,6 +45910,18 @@
             "default": null,
             "title": "Adtable"
           },
+          "campaignAssetTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Campaignassettable"
+          },
           "campaignConversionActionTable": {
             "anyOf": [
               {
@@ -45734,6 +45933,18 @@
             ],
             "default": null,
             "title": "Campaignconversionactiontable"
+          },
+          "campaignCriterionTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Campaigncriteriontable"
           },
           "campaignImpressionShareTable": {
             "anyOf": [
@@ -45770,6 +45981,18 @@
             ],
             "default": null,
             "title": "Campaigntable"
+          },
+          "customerAssetTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customerassettable"
           },
           "customerTable": {
             "anyOf": [
@@ -45830,6 +46053,18 @@
             ],
             "default": null,
             "title": "Querytable"
+          },
+          "recommendationSubscriptionTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Recommendationsubscriptiontable"
           },
           "searchTermConversionActionTable": {
             "anyOf": [
@@ -49784,7 +50019,14 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/HedgehogActorAccessoryOption"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HedgehogActorAccessoryOption"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HedgehogActorAccessory1"
+                    }
+                  ]
                 },
                 "type": "array"
               },
@@ -59092,6 +59334,18 @@
             "default": null,
             "title": "Breakdown Results"
           },
+          "chance_to_win_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chance To Win Threshold"
+          },
           "clickhouse_sql": {
             "anyOf": [
               {
@@ -59115,6 +59369,18 @@
             ],
             "default": null,
             "title": "Hogql"
+          },
+          "interval_level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Interval Level"
           },
           "is_precomputed": {
             "anyOf": [
@@ -63377,6 +63643,21 @@
             "title": "Results",
             "type": "array"
           },
+          "ruleDescriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MarketingAnalyticsRecommendationRuleDescription"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ruledescriptions"
+          },
           "timings": {
             "anyOf": [
               {
@@ -64266,6 +64547,28 @@
             ],
             "default": null,
             "title": "Clickhouse"
+          },
+          "column_descriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Column Descriptions"
           },
           "column_formats": {
             "anyOf": [
@@ -71342,6 +71645,28 @@
             "default": null,
             "title": "Clickhouse"
           },
+          "column_descriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Column Descriptions"
+          },
           "column_formats": {
             "anyOf": [
               {
@@ -75963,10 +76288,109 @@
             "default": null,
             "title": "Properties"
           },
+          "required_properties": {
+            "anyOf": [
+              {
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/EventPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonMetadataPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ElementPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EventMetadataPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CohortPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecordingPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LogEntryPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GroupPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeaturePropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FlagPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HogQLPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EmptyPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DataWarehousePropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DataWarehousePersonPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorTrackingIssueFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LogPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MetricPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SpanPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RevenueAnalyticsPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountCustomPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkflowVariablePropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BehavioralPropertyFilter"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Required Properties"
+          },
           "response": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RecordingsQueryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordingsQueryScope"
               },
               {
                 "type": "null"
@@ -76651,6 +77075,37 @@
           "results"
         ],
         "title": "RecordingsQueryResponse",
+        "type": "object"
+      },
+      "RecordingsQueryScope": {
+        "additionalProperties": false,
+        "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Collection"
+          },
+          "saved_filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Saved Filter"
+          }
+        },
+        "title": "RecordingsQueryScope",
         "type": "object"
       },
       "ReferenceLines": {
@@ -79524,6 +79979,28 @@
             ],
             "default": null,
             "title": "Clickhouse"
+          },
+          "column_descriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Column Descriptions"
           },
           "column_formats": {
             "anyOf": [
@@ -86923,6 +87400,20 @@
             ],
             "default": null,
             "title": "Eventslimit"
+          },
+          "eventsOffset": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Eventsoffset"
           },
           "includeSentiment": {
             "anyOf": [

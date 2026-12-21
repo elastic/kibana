@@ -315,8 +315,14 @@
               "array"
             ]
           },
+          "has_more_files": {
+            "type": "boolean"
+          },
           "html_url": {
             "type": "string"
+          },
+          "next_files_page": {
+            "type": "integer"
           },
           "sha": {
             "type": "string"

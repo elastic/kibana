@@ -346,7 +346,7 @@
   "sources": {
     "sse": {
       "apiVersion": "v2.0.202605140830",
-      "fetchedAt": "2026-12-08T10:03:44.337Z",
+      "fetchedAt": "2026-12-21T11:23:21.356Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/CiscoDevNet/cisco-secure-access-python-sdk/main/openapi-spec.yaml"
     }

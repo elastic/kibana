@@ -29,21 +29,21 @@
         "title": "AbuseAlleviationError",
         "type": "object"
       },
-      "Array<string>@0x3c": {
+      "Array<string>@0x3d": {
         "items": {
           "type": "string"
         },
         "title": "Array<string>",
         "type": "array"
       },
-      "Array<string>@0x3e": {
+      "Array<string>@0x3f": {
         "items": {
           "type": "string"
         },
         "title": "Array<string>",
         "type": "array"
       },
-      "Array<string>@0x40": {
+      "Array<string>@0x41": {
         "items": {
           "type": "string"
         },
@@ -620,7 +620,7 @@
         "title": "CrawlerOptions",
         "type": "object"
       },
-      "CrawlerOptionsHeaderOnly@0x3b": {
+      "CrawlerOptionsHeaderOnly@0x3c": {
         "properties": {
           "assertStatusCode": {
             "type": "number"
@@ -1120,12 +1120,12 @@
         "title": "FancyFile",
         "type": "string"
       },
-      "FormattedPageDto@0x43": {
+      "FormattedPageDto@0x44": {
         "properties": {
           "chunks": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/Array<string>@0x3c"
+                "$ref": "#/components/schemas/Array<string>@0x3d"
               }
             ]
           },
@@ -1143,7 +1143,7 @@
               {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/Record<string|symbol, Record<string|symbol, Record<string|symbol, string|object>@0x08|object>@0x09|object>@0x42"
+                    "$ref": "#/components/schemas/Record<string|symbol, Record<string|symbol, Record<string|symbol, string|object>@0x08|object>@0x09|object>@0x43"
                   }
                 ]
               }
@@ -1169,18 +1169,21 @@
               {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/Record<string|symbol, string>@0x3f"
+                    "$ref": "#/components/schemas/Record<string|symbol, string>@0x40"
                   }
                 ]
               },
               {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/Array<string>@0x40"
+                    "$ref": "#/components/schemas/Array<string>@0x41"
                   }
                 ]
               }
             ]
+          },
+          "ldJson": {
+            "nullable": true
           },
           "links": {
             "anyOf": [
@@ -1190,14 +1193,14 @@
               {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/Record<string|symbol, string>@0x3d"
+                    "$ref": "#/components/schemas/Record<string|symbol, string>@0x3e"
                   }
                 ]
               },
               {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/Array<string>@0x3e"
+                    "$ref": "#/components/schemas/Array<string>@0x3f"
                   }
                 ]
               }
@@ -1211,7 +1214,7 @@
               {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/Record<string|symbol, string>@0x41"
+                    "$ref": "#/components/schemas/Record<string|symbol, string>@0x42"
                   }
                 ]
               }
@@ -1220,10 +1223,25 @@
           "numPages": {
             "type": "number"
           },
+          "pageshot": {
+            "format": "binary",
+            "type": "string"
+          },
           "pageshotUrl": {
             "type": "string"
           },
           "publishedTime": {
+            "type": "string"
+          },
+          "responseHeaders": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "properties": {},
+            "type": "object"
+          },
+          "screenshot": {
+            "format": "binary",
             "type": "string"
           },
           "screenshotUrl": {
@@ -1400,7 +1418,7 @@
         "title": "OperationNotAllowedError",
         "type": "object"
       },
-      "OutputServerEventStream@0x44": {
+      "OutputServerEventStream@0x45": {
         "format": "binary",
         "type": "string"
       },
@@ -1519,7 +1537,7 @@
         "title": "RateLimitTriggeredError",
         "type": "object"
       },
-      "Record<string|symbol, Record<string|symbol, Record<string|symbol, string|object>@0x08|object>@0x09|object>@0x42": {
+      "Record<string|symbol, Record<string|symbol, Record<string|symbol, string|object>@0x08|object>@0x09|object>@0x43": {
         "additionalProperties": {
           "anyOf": [
             {
@@ -1557,7 +1575,7 @@
         "title": "Record<string|symbol, Record<string|symbol, string|object>@0x08|object>",
         "type": "object"
       },
-      "Record<string|symbol, string>@0x3d": {
+      "Record<string|symbol, string>@0x3e": {
         "additionalProperties": {
           "type": "string"
         },
@@ -1565,7 +1583,7 @@
         "title": "Record<string|symbol, string>",
         "type": "object"
       },
-      "Record<string|symbol, string>@0x3f": {
+      "Record<string|symbol, string>@0x40": {
         "additionalProperties": {
           "type": "string"
         },
@@ -1573,7 +1591,7 @@
         "title": "Record<string|symbol, string>",
         "type": "object"
       },
-      "Record<string|symbol, string>@0x41": {
+      "Record<string|symbol, string>@0x42": {
         "additionalProperties": {
           "type": "string"
         },
@@ -1624,7 +1642,35 @@
         "title": "ResourcePolicyDenyError",
         "type": "object"
       },
-      "ServiceNodeResourceDrainError@0x3a": {
+      "ServiceFeatureNotConfiguredError@0x3a": {
+        "additionalProperties": {
+          "nullable": true
+        },
+        "properties": {
+          "code": {
+            "default": 501,
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          },
+          "readableMessage": {
+            "type": "string"
+          },
+          "status": {
+            "default": 50101,
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "message"
+        ],
+        "title": "ServiceFeatureNotConfiguredError",
+        "type": "object"
+      },
+      "ServiceNodeResourceDrainError@0x3b": {
         "additionalProperties": {
           "nullable": true
         },
@@ -3203,13 +3249,27 @@
             },
             "headers": {}
           },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ServiceFeatureNotConfiguredError@0x3a"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/ServiceNodeResourceDrainError@0x3a"
+                      "$ref": "#/components/schemas/ServiceNodeResourceDrainError@0x3b"
                     }
                   ]
                 }
@@ -4131,7 +4191,7 @@
                     "$ref": "#/components/schemas/JinaEmbeddingsAuthDTO@0x0b"
                   },
                   {
-                    "$ref": "#/components/schemas/CrawlerOptionsHeaderOnly@0x3b"
+                    "$ref": "#/components/schemas/CrawlerOptionsHeaderOnly@0x3c"
                   },
                   {
                     "$ref": "#/components/schemas/CrawlerOptions@0x28"
@@ -4505,7 +4565,7 @@
                     "$ref": "#/components/schemas/JinaEmbeddingsAuthDTO@0x0b"
                   },
                   {
-                    "$ref": "#/components/schemas/CrawlerOptionsHeaderOnly@0x3b"
+                    "$ref": "#/components/schemas/CrawlerOptionsHeaderOnly@0x3c"
                   },
                   {
                     "$ref": "#/components/schemas/CrawlerOptions@0x28"
@@ -4529,7 +4589,7 @@
                     "data": {
                       "allOf": [
                         {
-                          "$ref": "#/components/schemas/FormattedPageDto@0x43"
+                          "$ref": "#/components/schemas/FormattedPageDto@0x44"
                         }
                       ]
                     },
@@ -4553,7 +4613,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/OutputServerEventStream@0x44"
+                      "$ref": "#/components/schemas/OutputServerEventStream@0x45"
                     }
                   ]
                 }
@@ -4779,13 +4839,27 @@
             },
             "headers": {}
           },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ServiceFeatureNotConfiguredError@0x3a"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/ServiceNodeResourceDrainError@0x3a"
+                      "$ref": "#/components/schemas/ServiceNodeResourceDrainError@0x3b"
                     }
                   ]
                 }

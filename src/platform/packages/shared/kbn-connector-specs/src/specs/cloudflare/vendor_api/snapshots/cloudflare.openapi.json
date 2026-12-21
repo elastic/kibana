@@ -2571,18 +2571,6 @@
       "lists_api-response-collection": {
         "allOf": [
           {
-            "properties": {
-              "result": {
-                "items": {
-                  "type": "object"
-                },
-                "nullable": true,
-                "type": "array"
-              }
-            },
-            "type": "object"
-          },
-          {
             "$ref": "#/components/schemas/lists_api-response-common"
           }
         ],
@@ -2797,7 +2785,8 @@
           {
             "$ref": "#/components/schemas/lists_list_item_asn_full"
           }
-        ]
+        ],
+        "type": "object"
       },
       "lists_item_asn": {
         "type": "integer"
@@ -6187,10 +6176,6 @@
                     "title": "Rocket Loader",
                     "type": "boolean"
                   },
-                  "search_for_agents": {
-                    "title": "Search for Agents",
-                    "type": "boolean"
-                  },
                   "security_level": {
                     "enum": [
                       "off",
@@ -6221,6 +6206,13 @@
                   "sxg": {
                     "deprecated": true,
                     "title": "Signed Exchanges",
+                    "type": "boolean"
+                  },
+                  "webmcp_default_packs": {
+                    "enum": [
+                      true
+                    ],
+                    "title": "WebMCP Default Tool Packs",
                     "type": "boolean"
                   },
                   "webmcp_enabled": {

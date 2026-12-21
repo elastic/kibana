@@ -659,6 +659,9 @@
               },
               "targetResourceKey": {
                 "type": "string"
+              },
+              "targetUrl": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -972,8 +975,36 @@
         "parameters": [
           {
             "in": "query",
-            "name": "access_token",
+            "name": "callback",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           },
@@ -993,14 +1024,8 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "fields",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
@@ -1017,21 +1042,7 @@
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploadType",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
@@ -1041,14 +1052,6 @@
             "name": "quotaUser",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -1123,8 +1126,36 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "callback",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           },
@@ -1144,14 +1175,8 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "fields",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
@@ -1168,21 +1193,7 @@
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploadType",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
@@ -1196,15 +1207,14 @@
           },
           {
             "in": "query",
-            "name": "prettyPrint",
+            "name": "key",
             "schema": {
-              "default": "true",
-              "type": "boolean"
+              "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "includePermissionsForView",
             "schema": {
               "type": "string"
             }
@@ -1217,18 +1227,13 @@
             }
           },
           {
+            "deprecated": true,
             "in": "query",
-            "name": "supportsAllDrives",
+            "name": "supportsTeamDrives",
             "schema": {
               "default": "false",
+              "deprecated": true,
               "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "includePermissionsForView",
-            "schema": {
-              "type": "string"
             }
           },
           {
@@ -1240,12 +1245,10 @@
             }
           },
           {
-            "deprecated": true,
             "in": "query",
-            "name": "supportsTeamDrives",
+            "name": "supportsAllDrives",
             "schema": {
               "default": "false",
-              "deprecated": true,
               "type": "boolean"
             }
           }

@@ -242,7 +242,7 @@
     },
     "pipelines_v3": {
       "apiVersion": "v3",
-      "fetchedAt": "2026-12-07T11:15:07.256Z",
+      "fetchedAt": "2026-12-21T11:20:34.455Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/HubSpot/HubSpot-public-api-spec-collection/main/PublicApiSpecs/CRM/Pipelines/Rollouts/145896/v3/pipelines.json"
     }

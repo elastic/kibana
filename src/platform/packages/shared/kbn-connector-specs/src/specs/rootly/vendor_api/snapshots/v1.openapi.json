@@ -4616,6 +4616,19 @@
             }
           },
           {
+            "explode": true,
+            "in": "query",
+            "name": "filter[alert_fields]",
+            "required": false,
+            "schema": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
             "in": "query",
             "name": "filter[started_at][gt]",
             "required": false,

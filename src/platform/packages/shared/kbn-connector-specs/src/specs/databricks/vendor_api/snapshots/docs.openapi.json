@@ -2258,8 +2258,7 @@
                   },
                   "performance_target": {
                     "enum": [
-                      "PERFORMANCE_OPTIMIZED",
-                      "STANDARD"
+                      "PERFORMANCE_OPTIMIZED"
                     ],
                     "type": "string"
                   },
@@ -3034,8 +3033,7 @@
                     },
                     "effective_performance_target": {
                       "enum": [
-                        "PERFORMANCE_OPTIMIZED",
-                        "STANDARD"
+                        "PERFORMANCE_OPTIMIZED"
                       ],
                       "type": "string"
                     },
@@ -3731,8 +3729,7 @@
                         "properties": {
                           "effective_performance_target": {
                             "enum": [
-                              "PERFORMANCE_OPTIMIZED",
-                              "STANDARD"
+                              "PERFORMANCE_OPTIMIZED"
                             ],
                             "type": "string"
                           },
@@ -4616,8 +4613,7 @@
                           },
                           "effective_performance_target": {
                             "enum": [
-                              "PERFORMANCE_OPTIMIZED",
-                              "STANDARD"
+                              "PERFORMANCE_OPTIMIZED"
                             ],
                             "type": "string"
                           },
@@ -8818,8 +8814,7 @@
                         },
                         "effective_performance_target": {
                           "enum": [
-                            "PERFORMANCE_OPTIMIZED",
-                            "STANDARD"
+                            "PERFORMANCE_OPTIMIZED"
                           ],
                           "type": "string"
                         },
@@ -9512,8 +9507,7 @@
                             "properties": {
                               "effective_performance_target": {
                                 "enum": [
-                                  "PERFORMANCE_OPTIMIZED",
-                                  "STANDARD"
+                                  "PERFORMANCE_OPTIMIZED"
                                 ],
                                 "type": "string"
                               },
@@ -10397,8 +10391,7 @@
                               },
                               "effective_performance_target": {
                                 "enum": [
-                                  "PERFORMANCE_OPTIMIZED",
-                                  "STANDARD"
+                                  "PERFORMANCE_OPTIMIZED"
                                 ],
                                 "type": "string"
                               },
@@ -14713,8 +14706,7 @@
                           },
                           "effective_performance_target": {
                             "enum": [
-                              "PERFORMANCE_OPTIMIZED",
-                              "STANDARD"
+                              "PERFORMANCE_OPTIMIZED"
                             ],
                             "type": "string"
                           },
@@ -15407,8 +15399,7 @@
                               "properties": {
                                 "effective_performance_target": {
                                   "enum": [
-                                    "PERFORMANCE_OPTIMIZED",
-                                    "STANDARD"
+                                    "PERFORMANCE_OPTIMIZED"
                                   ],
                                   "type": "string"
                                 },
@@ -16292,8 +16283,7 @@
                                 },
                                 "effective_performance_target": {
                                   "enum": [
-                                    "PERFORMANCE_OPTIMIZED",
-                                    "STANDARD"
+                                    "PERFORMANCE_OPTIMIZED"
                                   ],
                                   "type": "string"
                                 },
@@ -19723,8 +19713,7 @@
                   },
                   "performance_target": {
                     "enum": [
-                      "PERFORMANCE_OPTIMIZED",
-                      "STANDARD"
+                      "PERFORMANCE_OPTIMIZED"
                     ],
                     "type": "string"
                   },

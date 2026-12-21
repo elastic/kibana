@@ -278,7 +278,7 @@
   "sources": {
     "cloudflare": {
       "apiVersion": "4.0.0",
-      "fetchedAt": "2026-12-16T06:07:05.690Z",
+      "fetchedAt": "2026-12-21T11:23:24.583Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json"
     }

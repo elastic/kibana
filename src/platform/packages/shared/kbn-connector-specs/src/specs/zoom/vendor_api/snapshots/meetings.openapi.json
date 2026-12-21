@@ -211,6 +211,9 @@
                     },
                     "settings": {
                       "properties": {
+                        "add_audio_watermark": {
+                          "type": "boolean"
+                        },
                         "additional_data_center_regions": {
                           "items": {
                             "type": "string"
@@ -431,14 +434,6 @@
                         },
                         "continuous_meeting_chat": {
                           "properties": {
-                            "auto_add_invited_external_users": {
-                              "deprecated": true,
-                              "type": "boolean"
-                            },
-                            "auto_add_meeting_participants": {
-                              "deprecated": true,
-                              "type": "boolean"
-                            },
                             "channel_id": {
                               "type": "string"
                             },
@@ -538,6 +533,9 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "host_email_notification": {
+                          "type": "boolean"
                         },
                         "host_pause_stop_recording": {
                           "type": "boolean"
@@ -699,7 +697,8 @@
                               },
                               "resource_type": {
                                 "enum": [
-                                  "whiteboard"
+                                  "whiteboard",
+                                  "canvas"
                                 ],
                                 "type": "string"
                               }
@@ -777,7 +776,6 @@
                           "type": "object"
                         },
                         "watermark": {
-                          "default": false,
                           "type": "boolean"
                         },
                         "who_can_ask_questions": {
