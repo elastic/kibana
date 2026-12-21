@@ -47,7 +47,7 @@ const blankContext = (): ContextReferences => ({
   event: false,
   kibanaUrl: false,
   now: false,
-  page: { inputs: false },
+  form: { inputs: false },
   error: { type: false, message: false, details: false, retryable: false },
   workflow: { id: false, name: false, enabled: false, spaceId: false, version: false },
   parent: { workflowId: false, executionId: false, depth: false },

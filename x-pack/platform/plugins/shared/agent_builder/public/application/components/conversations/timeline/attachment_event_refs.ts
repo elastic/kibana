@@ -46,12 +46,25 @@ const shownAttachmentEvents = (events: TimelineDisplayEvent[]): AttachmentTimeli
     .filter(isAttachmentEvent)
     .filter((event) => isCurrentFormatAttachmentEvent(event) && !event.data.hidden);
 
-const append = (
+/**
+ * Adds a ref under the key, collapsing repeats of one attachment into a single ref at its first
+ * position: the latest ref wins and the first operation is kept (created, then updated, is created).
+ */
+const upsert = (
   map: Map<string, AttachmentVersionRef[]>,
   key: string,
   ref: AttachmentVersionRef
 ): void => {
-  map.set(key, [...(map.get(key) ?? []), ref]);
+  const existing = map.get(key) ?? [];
+  const index = existing.findIndex(({ attachment_id: id }) => id === ref.attachment_id);
+  if (index === -1) {
+    map.set(key, [...existing, ref]);
+    return;
+  }
+  map.set(
+    key,
+    existing.map((current, i) => (i === index ? { ...ref, operation: current.operation } : current))
+  );
 };
 
 /** Refs of the attachments sent with each message, keyed by message id; they are stored after it. */
@@ -62,7 +75,7 @@ export const inputRefsByMessageId = (
   for (const event of shownAttachmentEvents(events)) {
     const ref = attachmentEventToRef(event);
     if (ref && event.data.source === 'chat_input' && event.trigger_event_id) {
-      append(refs, event.trigger_event_id, ref);
+      upsert(refs, event.trigger_event_id, ref);
     }
   }
   return refs;
@@ -77,7 +90,7 @@ export const agentRefsByExecutionId = (
   for (const event of shownAttachmentEvents(events)) {
     const ref = attachmentEventToRef(event);
     if (ref && event.data.source === 'execution' && event.execution_id) {
-      append(refs, resumeLinks.get(event.execution_id) ?? event.execution_id, ref);
+      upsert(refs, resumeLinks.get(event.execution_id) ?? event.execution_id, ref);
     }
   }
   return refs;

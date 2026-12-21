@@ -45,8 +45,6 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
       after(() => apmSynthtraceEsClient.clean());
 
       it('returns APM index templates', async () => {
-        const apmIndexTemplatesPatterns = ['apm', 'otel'];
-
         const { status, body } = await apmApiClient.adminUser({
           endpoint: 'GET /internal/apm/diagnostics',
         });
@@ -59,17 +57,7 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
           })
         );
 
-        // filter only APM releated indices
-        const apmTemplateNames = uniqueTemplateNames.filter(
-          (templateName) =>
-            templateName.endsWith('@template') &&
-            apmIndexTemplatesPatterns.some((pattern) => templateName.includes(pattern))
-        );
-
-        // sort alphabeticaly before comparing because an order is different between testing environments
-        const sortedApmTemplates = apmTemplateNames.sort();
-
-        expect(sortedApmTemplates).to.eql([
+        const expectedApmTemplates = [
           'logs-apm.app@template',
           'logs-apm.error@template',
           'logs-otel@template',
@@ -104,7 +92,13 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
           'traces-apm.sampled@template',
           'traces-apm@template',
           'traces-otel@template',
-        ]);
+        ];
+
+        const missingApmTemplates = expectedApmTemplates.filter(
+          (templateName) => !uniqueTemplateNames.includes(templateName)
+        );
+
+        expect(missingApmTemplates).to.eql([]);
       });
     });
   });

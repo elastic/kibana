@@ -5,12 +5,9 @@
  * 2.0.
  */
 
-import { isTopologyServiceSubtype } from '@kbn/significant-events-schema';
 import type { Feature, QueryLink, StreamQuery } from '@kbn/significant-events-schema';
+import { getServiceName, isServiceFeature } from '../service_features';
 import type { DetectionSignalReading } from '../types';
-
-/** The feature significant_events keeps for all the services of a source; it names no service. */
-const AGGREGATE_SERVICES_ID_PREFIX = 'services:';
 
 /**
  * What a Known failures signal is about. A knowledge indicator linked to exactly one service
@@ -28,12 +25,10 @@ export function resolveEntity({
   const linked = new Set((knowledgeIndicator.query.features ?? []).map(({ id }) => id));
   // Feature ids are unique within a source only.
   const services = features.filter(
-    ({ id, source_id: sourceId, type, subtype }) =>
-      sourceId === knowledgeIndicator.source_id &&
-      linked.has(id) &&
-      type === 'entity' &&
-      isTopologyServiceSubtype(subtype) &&
-      !id.startsWith(AGGREGATE_SERVICES_ID_PREFIX)
+    (feature) =>
+      feature.source_id === knowledgeIndicator.source_id &&
+      linked.has(feature.id) &&
+      isServiceFeature(feature)
   );
 
   if (services.length !== 1) {
@@ -41,9 +36,5 @@ export function resolveEntity({
   }
 
   const [service] = services;
-  const name = service.properties.name;
-  return {
-    type: 'service',
-    name: typeof name === 'string' && name ? name : service.title || service.id,
-  };
+  return { type: 'service', name: getServiceName(service) };
 }

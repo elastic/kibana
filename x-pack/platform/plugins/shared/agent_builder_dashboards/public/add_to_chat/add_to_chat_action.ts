@@ -5,14 +5,22 @@
  * 2.0.
  */
 
-import { upperFirst } from 'lodash';
+import { filter, firstValueFrom, merge, skipWhile, takeUntil, type Observable } from 'rxjs';
+import { pick, upperFirst } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { AnalyticsServiceStart } from '@kbn/core/public';
+import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
 import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toAsCodeQuery } from '@kbn/as-code-shared-transforms';
-import { panelToVisualizationData } from '@kbn/agent-builder-dashboards-common';
+import {
+  dashboardStateToAttachmentData,
+  isSection,
+  PANEL_SETTINGS_KEYS,
+  panelToVisualizationData,
+  toLegacyVegaPanelId,
+} from '@kbn/agent-builder-dashboards-common';
 import {
   addAttachmentToChat,
   buildLensChartAttachment,
@@ -21,19 +29,22 @@ import {
   type VisualizationAttachmentInput,
   type VisualizationContext,
 } from '@kbn/agent-builder-visualizations-common';
-import type { DashboardStart } from '@kbn/dashboard-plugin/public';
+import type { DashboardApi, DashboardStart } from '@kbn/dashboard-plugin/public';
 import { ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
 import { isOfQueryType } from '@kbn/es-query';
+import { apiPublishesESQLVariables } from '@kbn/esql-types';
 import { isLensApi } from '@kbn/lens-plugin/public';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import {
   apiCanBePinned,
   apiHasParentApi,
+  apiHasSections,
   apiHasSerializableState,
   apiHasType,
   apiHasUniqueId,
   apiPublishesDataSources,
   apiPublishesTimeRange,
+  apiPublishesTimeslice,
   apiPublishesTitle,
   apiPublishesUnifiedSearch,
   getTitle,
@@ -44,6 +55,7 @@ import {
   type HasUniqueId,
 } from '@kbn/presentation-publishing';
 import type { UiActionsActionDefinition as ActionDefinition } from '@kbn/ui-actions-plugin/public';
+import type { LinkedDashboard } from '../attachment_types/dashboard_integration/dashboard_app_integration';
 import { canvasDashboardApis } from './canvas_dashboard_apis';
 
 export const PANEL_ADD_TO_CHAT_PATHWAY = 'panel';
@@ -53,8 +65,15 @@ export interface AddToChatActionDeps {
     AgentBuilderPluginStart,
     'openChat' | 'addAttachment' | 'getAgentBuilderAccess' | 'events'
   >;
-  dashboardAppApi$: DashboardStart['dashboardAppClientApi$'];
   analytics: AnalyticsServiceStart;
+  dashboardAppApi$: DashboardStart['dashboardAppClientApi$'];
+  linkedDashboard$: Observable<LinkedDashboard | undefined>;
+}
+
+/** Where a copy of a dashboard panel links back to the panel. */
+interface PanelLink {
+  dashboardAttachmentId: string;
+  panelId: string;
 }
 
 type CopyablePanel = HasUniqueId & HasType & HasSerializableState;
@@ -80,13 +99,18 @@ const getPanelTitle = (embeddable: CopyablePanel): string => {
       });
 };
 
-/** The panel's own time range, else its parent's. */
+/** The panel's own time range, else its parent's time slider selection, else its parent's range. */
 const getTimeRange = (embeddable: unknown): VisualizationAttachmentData['time_range'] => {
+  const ownRange = apiPublishesTimeRange(embeddable) ? embeddable.timeRange$.getValue() : undefined;
+  if (ownRange) return { from: ownRange.from, to: ownRange.to };
   const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
-  const timeRange =
-    (apiPublishesTimeRange(embeddable) ? embeddable.timeRange$.getValue() : undefined) ??
-    (apiPublishesTimeRange(parent) ? parent.timeRange$.getValue() : undefined);
-  return timeRange && { from: timeRange.from, to: timeRange.to };
+  const timeslice = apiPublishesTimeslice(parent) ? parent.timeslice$.getValue() : undefined;
+  if (timeslice) {
+    const [from, to] = timeslice.map((time) => new Date(time).toISOString());
+    return { from, to };
+  }
+  const parentRange = apiPublishesTimeRange(parent) ? parent.timeRange$.getValue() : undefined;
+  return parentRange && { from: parentRange.from, to: parentRange.to };
 };
 
 /** The data views a panel reads, by id and index pattern. */
@@ -101,21 +125,62 @@ const describeDataViews = (embeddable: unknown): string => {
     : '';
 };
 
-/** The query and filters of the page the panel is shown on. */
-const getContext = (embeddable: unknown): VisualizationContext | undefined => {
+/** The query, filters and ES|QL variables of the page that apply to the panel. */
+const getPageContext = (embeddable: unknown): VisualizationContext => {
   const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
-  if (!apiPublishesUnifiedSearch(parent)) return undefined;
+  const panelId = apiHasUniqueId(embeddable) ? embeddable.uuid : undefined;
+  const sectionId = panelId && apiHasSections(parent) ? parent.getPanelSection(panelId) : undefined;
+  // As when the dashboard fetches: skip the panel's own filters and other sections' controls.
+  const appliesToPanel = ({ meta }: { meta?: { controlledBy?: string; group?: string } }) =>
+    meta?.controlledBy !== panelId && (!meta?.group || meta.group === sectionId);
+  const esqlVariables = apiPublishesESQLVariables(parent)
+    ? (parent.esqlVariables$.getValue() ?? [])
+        .filter(appliesToPanel)
+        .map(({ key, value, type }) => ({ key, value, type }))
+    : [];
+  if (!apiPublishesUnifiedSearch(parent)) {
+    return esqlVariables.length ? { esql_variables: esqlVariables } : {};
+  }
   const parentQuery = parent.query$.getValue();
   const query = isOfQueryType(parentQuery) ? toAsCodeQuery(parentQuery) : undefined;
   // Drop the pinned state so fromStoredFilters keeps pinned filters.
   const filters = fromStoredFilters(
-    parent.filters$.getValue()?.map(({ $state, ...filter }) => filter)
+    parent.filters$
+      .getValue()
+      ?.filter(appliesToPanel)
+      .map(({ $state, ...storedFilter }) => storedFilter)
   );
-  if (!query?.expression && !filters?.length) return undefined;
-  return { ...(query?.expression && { query }), ...(filters?.length && { filters }) };
+  return {
+    ...(query?.expression && { query }),
+    ...(filters?.length && { filters }),
+    ...(esqlVariables.length && { esql_variables: esqlVariables }),
+  };
 };
 
-const buildPanelCopy = (embeddable: CopyablePanel): VisualizationAttachmentInput => {
+/** The open dashboard's controls, and the dashboard attachment panel the copy links to. */
+const getDashboardContext = (
+  embeddable: CopyablePanel,
+  dashboardApi: DashboardApi,
+  dashboardAttachmentId: string | undefined
+): { context: VisualizationContext; link?: PanelLink } => {
+  const { panels, pinned_panels: controls } = dashboardStateToAttachmentData(
+    dashboardApi.getSerializedState().attributes
+  );
+  const context = controls?.length ? { controls } : {};
+  if (!dashboardAttachmentId) return { context };
+  const panelIds = panels.flatMap((widget) =>
+    isSection(widget) ? widget.panels.map(({ id }) => id) : [widget.id]
+  );
+  const panelId = [embeddable.uuid, toLegacyVegaPanelId(embeddable.uuid)].find((id) =>
+    panelIds.includes(id)
+  );
+  return panelId ? { context, link: { dashboardAttachmentId, panelId } } : { context };
+};
+
+const buildPanelCopy = (
+  embeddable: CopyablePanel,
+  dashboardContext?: { context: VisualizationContext; link?: PanelLink }
+): VisualizationAttachmentInput => {
   const timeRange = getTimeRange(embeddable);
   const dataSourceDescription = describeDataViews(embeddable);
   const copy: VisualizationAttachmentInput = isLensApi(embeddable)
@@ -124,6 +189,7 @@ const buildPanelCopy = (embeddable: CopyablePanel): VisualizationAttachmentInput
         title: getTitle(embeddable),
         dataSourceDescription,
         timeRange,
+        panelSettings: pick(embeddable.serializeState(), [...PANEL_SETTINGS_KEYS, 'description']),
       })
     : {
         type: VISUALIZATION_ATTACHMENT_TYPE,
@@ -132,20 +198,58 @@ const buildPanelCopy = (embeddable: CopyablePanel): VisualizationAttachmentInput
           { title: getPanelTitle(embeddable), query: dataSourceDescription, time_range: timeRange }
         ),
       };
-  const context = getContext(embeddable);
-  return context && copy.data ? { ...copy, data: { ...copy.data, context } } : copy;
+  const link = dashboardContext?.link;
+  const context: VisualizationContext = {
+    ...getPageContext(embeddable),
+    ...dashboardContext?.context,
+    ...(link && { dashboard_attachment_id: link.dashboardAttachmentId, panel_id: link.panelId }),
+  };
+  return {
+    ...copy,
+    // a linked copy keeps its id, so adding the panel again is a new version of the same copy
+    ...(link && { id: `panel-${link.dashboardAttachmentId}-${link.panelId}` }),
+    ...(copy.data && Object.keys(context).length && { data: { ...copy.data, context } }),
+  };
 };
 
-/** Sends a copy of any panel outside dashboards to the chat. */
+/**
+ * Sends a copy of any panel to the chat. A copy of a panel of the open dashboard links to the
+ * dashboard attachment the chat has of it, so the agent edits the panel there.
+ */
 export const createAddToChatAction = ({
   agentBuilder,
   analytics,
   dashboardAppApi$,
+  linkedDashboard$,
 }: AddToChatActionDeps): ActionDefinition<EmbeddableApiContext> => {
+  /** Adds the open dashboard to the chat unless it has it, returning the attachment copies link to. */
+  const attachDashboard = async (dashboardApi: DashboardApi): Promise<string | undefined> => {
+    const { activeConversation$ } = agentBuilder.events.ui;
+    if (!(await firstValueFrom(activeConversation$))) {
+      agentBuilder.openChat();
+    }
+    // the link arrives once the chat has published its conversation, however long it takes to load
+    const chatClosed$ = activeConversation$.pipe(
+      skipWhile((active) => !active),
+      filter((active) => !active)
+    );
+    const dashboardClosed$ = dashboardAppApi$.pipe(filter((api) => api !== dashboardApi));
+    const linkedDashboard = await firstValueFrom(
+      linkedDashboard$.pipe(
+        filter((linked) => linked?.api === dashboardApi),
+        takeUntil(merge(chatClosed$, dashboardClosed$))
+      ),
+      { defaultValue: undefined }
+    );
+    return linkedDashboard?.attach();
+  };
+
   const canAddToChat = async (embeddable: unknown): Promise<boolean> => {
     if (!isCopyablePanel(embeddable)) return false;
+    // custom content panels are edited through their own "Refine with chat" flow
+    if (embeddable.type === CUSTOM_CONTENT_EMBEDDABLE_TYPE) return false;
     const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
-    if (parent && (parent === dashboardAppApi$.getValue() || canvasDashboardApis.has(parent))) {
+    if (parent && canvasDashboardApis.has(parent)) {
       return false;
     }
     const { hasRequiredLicense, hasLlmConnector } = await agentBuilder.getAgentBuilderAccess();
@@ -166,7 +270,15 @@ export const createAddToChatAction = ({
       if (!isCopyablePanel(embeddable) || !(await canAddToChat(embeddable))) {
         return;
       }
-      await addAttachmentToChat(agentBuilder, buildPanelCopy(embeddable));
+      const dashboardApi = dashboardAppApi$.getValue();
+      const isOpenDashboardPanel =
+        dashboardApi !== undefined &&
+        apiHasParentApi(embeddable) &&
+        embeddable.parentApi === dashboardApi;
+      const dashboardContext = isOpenDashboardPanel
+        ? getDashboardContext(embeddable, dashboardApi, await attachDashboard(dashboardApi))
+        : undefined;
+      await addAttachmentToChat(agentBuilder, buildPanelCopy(embeddable, dashboardContext));
       try {
         analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.AddToChatClicked, {
           pathway: PANEL_ADD_TO_CHAT_PATHWAY,

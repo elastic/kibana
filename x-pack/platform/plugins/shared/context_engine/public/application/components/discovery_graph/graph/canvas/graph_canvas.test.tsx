@@ -10,8 +10,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Viewport } from '@xyflow/react';
 import { I18nProvider } from '@kbn/i18n-react';
-import React from 'react';
-import type { RenderedNode } from '../../types';
+import React, { forwardRef } from 'react';
+import { INITIAL_VIEWPORT, ZOOM_CSS_VARIABLE } from '../../constants';
+import type { GroupNode, KiNode, RenderedNode } from '../../types';
+import { HoverCardActionsContext, type HoverCardActions } from './hover_card/hover_card_context';
 import { DiscoveryGraphCanvas, type DiscoveryGraphCanvasProps } from './graph_canvas';
 import type { DiscoveryFlowNode } from './to_flow_node';
 
@@ -26,9 +28,18 @@ interface MockReactFlowProps {
   nodes: readonly DiscoveryFlowNode[];
   onPaneClick?: (event: React.MouseEvent<Element>) => void;
   onNodeClick?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
+  onNodeMouseEnter?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
+  onNodeMouseLeave?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
   onMove?: MoveHandler;
   children?: React.ReactNode;
 }
+
+const mockGetState = jest.fn<{ transform: readonly [number, number, number] }, []>();
+const mockSubscribe = jest.fn<
+  () => void,
+  [(state: { transform: readonly [number, number, number] }) => void]
+>();
+const mockUnsubscribe = jest.fn();
 
 // Captured on every render so tests can invoke onMove directly with chosen viewports.
 let lastReactFlowProps: MockReactFlowProps | undefined;
@@ -41,11 +52,16 @@ jest.mock('@xyflow/react', () => {
   const actual = jest.requireActual('@xyflow/react');
   return {
     ...actual,
-    ReactFlow: (props: MockReactFlowProps) => {
+    useStoreApi: () => ({
+      getState: mockGetState,
+      subscribe: mockSubscribe,
+    }),
+    ReactFlow: forwardRef<HTMLDivElement, MockReactFlowProps>((props, ref) => {
       lastReactFlowProps = props;
-      const { nodes, onPaneClick, onNodeClick, children } = props;
+      const { nodes, onPaneClick, onNodeClick, onNodeMouseEnter, onNodeMouseLeave, children } =
+        props;
       return (
-        <div data-test-subj="mockDiscoveryReactFlow">
+        <div ref={ref} data-test-subj="mockDiscoveryReactFlow">
           <div
             data-test-subj="mockDiscoveryReactFlowPane"
             onClick={onPaneClick}
@@ -57,13 +73,14 @@ jest.mock('@xyflow/react', () => {
               type="button"
               data-test-subj={`mockDiscoveryNode-${node.id}`}
               onClick={(event) => onNodeClick?.(event, node)}
+              onMouseEnter={(event) => onNodeMouseEnter?.(event, node)}
+              onMouseLeave={(event) => onNodeMouseLeave?.(event, node)}
             />
           ))}
           {children}
         </div>
       );
-    },
-    Background: () => <div data-test-subj="mockDiscoveryReactFlowBackground" />,
+    }),
     Panel: ({ children }: { children?: React.ReactNode }) => (
       <div data-test-subj="mockDiscoveryReactFlowPanel">{children}</div>
     ),
@@ -78,11 +95,10 @@ jest.mock('@xyflow/react', () => {
 const USER_MOVE_VIEWPORT: Viewport = { x: 100, y: 200, zoom: 1.5 };
 const AFTER_ZOOM_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 2 };
 
-const createDiscoveryNode = (
-  overrides: Partial<RenderedNode['node']> = {}
-): RenderedNode['node'] => ({
+const createGroupNode = (overrides: Partial<GroupNode> = {}): GroupNode => ({
   id: 'fact',
   level: 'group',
+  groupId: 'fact',
   key: 'fact',
   label: 'Facts',
   count: 10,
@@ -92,10 +108,25 @@ const createDiscoveryNode = (
   ...overrides,
 });
 
+const createKiNode = (overrides: Partial<KiNode> = {}): KiNode => ({
+  id: 'ki-1',
+  level: 'ki',
+  groupId: 'fact',
+  key: 'idx:ki-1',
+  label: 'idx:ki-1',
+  cx: 500,
+  cy: 500,
+  r: 120,
+  ki: { id: 'ki-1', index: 'idx' },
+  ...overrides,
+});
+
 const createRenderedNode = (overrides: Partial<RenderedNode> = {}): RenderedNode => ({
-  node: createDiscoveryNode(overrides.node),
+  node: createGroupNode(),
   isContainer: false,
   isSelected: false,
+  isDimmed: false,
+  isLabelVisible: true,
   ...overrides,
 });
 
@@ -108,14 +139,25 @@ const defaultProps = (): DiscoveryGraphCanvasProps => ({
   onUserMove: jest.fn(),
 });
 
-const renderCanvas = (overrides: Partial<DiscoveryGraphCanvasProps> = {}) =>
-  render(
+const renderCanvas = (
+  overrides: Partial<DiscoveryGraphCanvasProps> = {},
+  hoverActions?: HoverCardActions
+) => {
+  const canvas = <DiscoveryGraphCanvas {...defaultProps()} {...overrides} />;
+  return render(
     <EuiProvider>
       <I18nProvider>
-        <DiscoveryGraphCanvas {...defaultProps()} {...overrides} />
+        {hoverActions === undefined ? (
+          canvas
+        ) : (
+          <HoverCardActionsContext.Provider value={hoverActions}>
+            {canvas}
+          </HoverCardActionsContext.Provider>
+        )}
       </I18nProvider>
     </EuiProvider>
   );
+};
 
 describe('DiscoveryGraphCanvas', () => {
   beforeEach(() => {
@@ -123,10 +165,34 @@ describe('DiscoveryGraphCanvas', () => {
     mockZoomOut.mockReset();
     mockGetViewport.mockReset();
     mockUseIsAtHome.mockReturnValue(false);
+    mockGetState.mockReset();
+    mockSubscribe.mockReset();
+    mockUnsubscribe.mockReset();
+    mockSubscribe.mockReturnValue(mockUnsubscribe);
+    mockGetState.mockReturnValue({
+      transform: [0, 0, INITIAL_VIEWPORT.zoom],
+    });
     mockZoomIn.mockResolvedValue(true);
     mockZoomOut.mockResolvedValue(true);
     mockGetViewport.mockReturnValue(AFTER_ZOOM_VIEWPORT);
     lastReactFlowProps = undefined;
+  });
+
+  it('calls show with the node id when a node is hovered', () => {
+    const show = jest.fn();
+    const hide = jest.fn();
+    renderCanvas(
+      {
+        renderedNodes: [createRenderedNode({ node: createGroupNode({ id: 'group-hover' }) })],
+      },
+      { show, showOnFocus: jest.fn(), hide, setNotices: jest.fn() }
+    );
+
+    const nodeButton = screen.getByTestId('mockDiscoveryNode-group-hover');
+
+    fireEvent.mouseEnter(nodeButton);
+
+    expect(show).toHaveBeenCalledWith('group-hover', nodeButton);
   });
 
   it('calls onFocusUp when the pane is clicked on empty space', () => {
@@ -138,11 +204,11 @@ describe('DiscoveryGraphCanvas', () => {
     expect(onFocusUp).toHaveBeenCalledTimes(1);
   });
 
-  it('calls onFocusChange with the node id when a focusable non-container circle is clicked', () => {
+  it('calls onFocusChange with the node id when a focusable non-container node is clicked', () => {
     const onFocusChange = jest.fn();
     renderCanvas({
       onFocusChange,
-      renderedNodes: [createRenderedNode({ node: createDiscoveryNode({ id: 'type-a' }) })],
+      renderedNodes: [createRenderedNode({ node: createGroupNode({ id: 'type-a' }) })],
     });
 
     fireEvent.click(screen.getByTestId('mockDiscoveryNode-type-a'));
@@ -150,14 +216,14 @@ describe('DiscoveryGraphCanvas', () => {
     expect(onFocusChange).toHaveBeenCalledWith('type-a');
   });
 
-  it('does not call onFocusChange when a container circle is clicked', () => {
+  it('does not call onFocusChange when a container node is clicked', () => {
     const onFocusChange = jest.fn();
     renderCanvas({
       onFocusChange,
       renderedNodes: [
         createRenderedNode({
           isContainer: true,
-          node: createDiscoveryNode({ id: 'focused-type' }),
+          node: createGroupNode({ id: 'focused-type' }),
         }),
       ],
     });
@@ -173,7 +239,7 @@ describe('DiscoveryGraphCanvas', () => {
       onFocusChange,
       renderedNodes: [
         createRenderedNode({
-          node: createDiscoveryNode({ id: 'ki-1', level: 'ki', label: 'idx:ki-1' }),
+          node: createKiNode(),
         }),
       ],
     });
@@ -189,7 +255,13 @@ describe('DiscoveryGraphCanvas', () => {
     expect(screen.getByTestId('contextDiscoveryGraphGoUp')).toBeDisabled();
   });
 
-  it('calls onFocusChange with undefined when Reset view is clicked', async () => {
+  it('renders the graph legend on the canvas', () => {
+    renderCanvas();
+
+    expect(screen.getByTestId('contextDiscoveryGraphLegend')).toBeInTheDocument();
+  });
+
+  it('calls onFocusChange with undefined when Reset zoom is clicked', async () => {
     const user = userEvent.setup();
     const onFocusChange = jest.fn();
     renderCanvas({ onFocusChange });
@@ -197,6 +269,22 @@ describe('DiscoveryGraphCanvas', () => {
     await user.click(screen.getByTestId('contextDiscoveryGraphHome'));
 
     expect(onFocusChange).toHaveBeenCalledWith(undefined);
+  });
+
+  it('sets the zoom CSS variable on the React Flow wrapper from the store', () => {
+    let listener: ((state: { transform: readonly [number, number, number] }) => void) | undefined;
+    mockSubscribe.mockImplementation((onStoreChange) => {
+      listener = onStoreChange;
+      return mockUnsubscribe;
+    });
+
+    renderCanvas();
+
+    const flow = screen.getByTestId('mockDiscoveryReactFlow');
+    expect(flow.style.getPropertyValue(ZOOM_CSS_VARIABLE)).toBe(String(INITIAL_VIEWPORT.zoom));
+
+    listener?.({ transform: [0, 0, 0.35] });
+    expect(flow.style.getPropertyValue(ZOOM_CSS_VARIABLE)).toBe('0.35');
   });
 
   it('calls onUserMove with the viewport on a user-driven onMove', () => {
