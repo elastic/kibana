@@ -1,0 +1,203 @@
+{
+  "info": {
+    "title": "Bitdefender GravityZone API",
+    "version": "1.0"
+  },
+  "methods": [
+    {
+      "name": "createRemoveQuarantineItemTask",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "quarantineItemsIds",
+          "required": true,
+          "schema": {
+            "type": [
+              "array",
+              "object"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "boolean"
+        }
+      }
+    },
+    {
+      "name": "createRestoreQuarantineItemTask",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "quarantineItemsIds",
+          "required": true,
+          "schema": {
+            "type": [
+              "array",
+              "object"
+            ]
+          }
+        },
+        {
+          "name": "locationToRestore",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "addExclusionInPolicy",
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "boolean"
+        }
+      }
+    },
+    {
+      "name": "getQuarantineItemsList",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "endpointId",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "page",
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "name": "perPage",
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "name": "filters",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "items": {
+              "items": {
+                "properties": {
+                  "actionStatus": {
+                    "type": "integer"
+                  },
+                  "canBeRemoved": {
+                    "type": "boolean"
+                  },
+                  "canBeRestored": {
+                    "type": "boolean"
+                  },
+                  "companyId": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "properties": {
+                      "detectionPoint": {
+                        "type": "integer"
+                      },
+                      "email": {
+                        "properties": {
+                          "realRecipients": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "recipients": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "senderEmail": {
+                            "type": "string"
+                          },
+                          "senderIP": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "filePath": {
+                        "type": "string"
+                      },
+                      "fileSha256": {
+                        "type": "string"
+                      },
+                      "itemType": {
+                        "type": "integer"
+                      },
+                      "threatStatus": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "endpointAvailable": {
+                    "type": "boolean"
+                  },
+                  "endpointIP": {
+                    "type": "string"
+                  },
+                  "endpointId": {
+                    "type": "string"
+                  },
+                  "endpointName": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "quarantinedOn": {
+                    "type": "string"
+                  },
+                  "threatName": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "page": {
+              "type": "integer"
+            },
+            "pagesCount": {
+              "type": "integer"
+            },
+            "perPage": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "x-read-only": true
+    }
+  ],
+  "openrpc": "1.3.2"
+}
