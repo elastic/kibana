@@ -110,16 +110,24 @@ export const parseJsonBody = (
   }
 };
 
-/** Drops the headers undici reports as undefined, so the response type stays honest. */
+/**
+ * Drops the headers undici reports as undefined, so the response type stays honest, and puts
+ * `set-cookie` back in an array.
+ *
+ * Node, and superagent with it, always report `set-cookie` as an array. undici reports a
+ * string when the response carries one cookie and an array when it carries several, so the
+ * `headers['set-cookie'][0]` that callers write would read the first character of the cookie.
+ */
 export const normalizeHeaders = (
   headers: Record<string, string | string[] | undefined>
 ): Record<string, string | string[]> => {
   const normalized: Record<string, string | string[]> = {};
 
   for (const [key, value] of Object.entries(headers)) {
-    if (value !== undefined) {
-      normalized[key] = value;
+    if (value === undefined) {
+      continue;
     }
+    normalized[key] = key === 'set-cookie' && typeof value === 'string' ? [value] : value;
   }
 
   return normalized;

@@ -88,9 +88,28 @@ describe('normalizeHeaders', () => {
     expect(
       normalizeHeaders({
         'content-type': 'application/json',
-        'set-cookie': ['a=1', 'b=2'],
         'x-missing': undefined,
       })
-    ).toEqual({ 'content-type': 'application/json', 'set-cookie': ['a=1', 'b=2'] });
+    ).toEqual({ 'content-type': 'application/json' });
+  });
+
+  it('wraps a lone set-cookie in an array, as Node reports it', () => {
+    // undici hands back a string for a single cookie, so `headers['set-cookie'][0]`, which
+    // callers write, would read 's' instead of the cookie.
+    expect(normalizeHeaders({ 'set-cookie': 'sid=abc; Path=/; HttpOnly' })).toEqual({
+      'set-cookie': ['sid=abc; Path=/; HttpOnly'],
+    });
+  });
+
+  it('leaves several cookies as they are', () => {
+    expect(normalizeHeaders({ 'set-cookie': ['sid=abc', 'other=1'] })).toEqual({
+      'set-cookie': ['sid=abc', 'other=1'],
+    });
+  });
+
+  it('leaves other single-valued headers as strings', () => {
+    expect(normalizeHeaders({ 'content-type': 'application/json' })).toEqual({
+      'content-type': 'application/json',
+    });
   });
 });
