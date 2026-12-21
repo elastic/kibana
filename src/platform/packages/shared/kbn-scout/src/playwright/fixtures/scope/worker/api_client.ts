@@ -10,6 +10,7 @@
 import { Agent } from 'undici';
 import type { Dispatcher } from 'undici';
 import { format as formatUrl } from 'url';
+import { brotliDecompressSync, constants as zlibConstants, unzipSync } from 'zlib';
 import { samlAuthFixture as coreWorkerFixtures } from './saml_auth';
 
 /**
@@ -133,6 +134,53 @@ export const normalizeHeaders = (
   return normalized;
 };
 
+/**
+ * Folds request header names to lower case, so a later value replaces an earlier one that
+ * differs only in case. Node's `setHeader`, and superagent through it, did this.
+ *
+ * Callers merge header objects from several sources. The saved objects import tests spread
+ * `{ 'Content-Type': 'application/json' }` and then `formData.getHeaders()`, which is lower
+ * case. Kept apart, both go on the wire and the route answers 415.
+ */
+export const foldHeaderNames = (headers: Record<string, string>): Record<string, string> => {
+  const folded: Record<string, string> = {};
+
+  for (const [key, value] of Object.entries(headers)) {
+    folded[key.toLowerCase()] = value;
+  }
+
+  return folded;
+};
+
+/**
+ * Decompresses the body, which superagent did and undici's `request` does not.
+ *
+ * It matters for a route that compresses whatever the request asked for: the maps vector tile
+ * routes forward Elasticsearch's gzipped payload along with its `content-encoding`. That header
+ * is left in place, as superagent left it, because tests assert on it.
+ *
+ * A truncated stream yields what was decoded rather than throwing, which is what browsers and
+ * curl do, and what superagent did by swallowing `Z_BUF_ERROR`.
+ */
+export const decompressBody = (
+  buffer: Buffer,
+  contentEncoding: string | string[] | undefined
+): Buffer => {
+  const encoding = (Array.isArray(contentEncoding) ? contentEncoding[0] : contentEncoding)?.trim();
+
+  if (buffer.length === 0) {
+    return buffer;
+  }
+  if (encoding === 'gzip' || encoding === 'deflate') {
+    return unzipSync(buffer, { finishFlush: zlibConstants.Z_SYNC_FLUSH });
+  }
+  if (encoding === 'br') {
+    return brotliDecompressSync(buffer, { finishFlush: zlibConstants.BROTLI_OPERATION_FLUSH });
+  }
+
+  return buffer;
+};
+
 export const apiClientFixture = coreWorkerFixtures.extend<{}, { apiClient: ApiClientFixture }>({
   apiClient: [
     async ({ config, log }, use) => {
@@ -153,18 +201,15 @@ export const apiClientFixture = coreWorkerFixtures.extend<{}, { apiClient: ApiCl
           const describeRequest = `${HTTP_METHODS[method]} ${path}`;
 
           const isJsonBody = options.body !== undefined && isJsonShapedBody(options.body);
-          const hasContentType = Object.keys(options.headers ?? {}).some(
-            (key) => key.toLowerCase() === 'content-type'
-          );
+          const headers = foldHeaderNames(options.headers ?? {});
           const defaultContentType = defaultContentTypeFor(options.body);
 
-          const headers: Record<string, string> = {
-            ...options.headers,
-            ...(options.responseType === 'json' ? { Accept: 'application/json' } : {}),
-            ...(defaultContentType && !hasContentType
-              ? { 'Content-Type': defaultContentType }
-              : {}),
-          };
+          if (options.responseType === 'json') {
+            headers.accept = 'application/json';
+          }
+          if (defaultContentType !== undefined && headers['content-type'] === undefined) {
+            headers['content-type'] = defaultContentType;
+          }
 
           const body =
             options.body === undefined
@@ -184,8 +229,11 @@ export const apiClientFixture = coreWorkerFixtures.extend<{}, { apiClient: ApiCl
 
           // undici streams the body, so it is read once here and shaped per responseType.
           // Reading it is mandatory: an unconsumed body holds the socket out of the pool.
-          const buffer = Buffer.from(await res.body.arrayBuffer());
           const normalizedHeaders = normalizeHeaders(res.headers);
+          const buffer = decompressBody(
+            Buffer.from(await res.body.arrayBuffer()),
+            normalizedHeaders['content-encoding']
+          );
 
           if (options.responseType === 'buffer') {
             return {

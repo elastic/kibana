@@ -7,8 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { brotliCompressSync, deflateSync, gzipSync } from 'zlib';
 import {
+  decompressBody,
   defaultContentTypeFor,
+  foldHeaderNames,
   isJsonShapedBody,
   normalizeHeaders,
   normalizePathSlashes,
@@ -111,5 +114,68 @@ describe('normalizeHeaders', () => {
     expect(normalizeHeaders({ 'content-type': 'application/json' })).toEqual({
       'content-type': 'application/json',
     });
+  });
+});
+
+describe('foldHeaderNames', () => {
+  it('lets a later header replace an earlier one that differs only in case', () => {
+    // The saved objects import tests spread `COMMON_HEADERS` and then `formData.getHeaders()`.
+    // Sent as two content-type headers, the route answers 415.
+    expect(
+      foldHeaderNames({
+        'Content-Type': 'application/json;charset=UTF-8',
+        'content-type': 'multipart/form-data; boundary=abc',
+      })
+    ).toEqual({ 'content-type': 'multipart/form-data; boundary=abc' });
+  });
+
+  it('lower-cases every name and keeps the values', () => {
+    expect(foldHeaderNames({ 'kbn-xsrf': 'x', 'X-Elastic-Internal-Origin': 'kibana' })).toEqual({
+      'kbn-xsrf': 'x',
+      'x-elastic-internal-origin': 'kibana',
+    });
+  });
+
+  it('returns an empty object for no headers', () => {
+    expect(foldHeaderNames({})).toEqual({});
+  });
+});
+
+describe('decompressBody', () => {
+  const payload = Buffer.from('{"hello":"world"}');
+
+  it('gunzips a gzip body, which the maps vector tile routes always send', () => {
+    expect(decompressBody(gzipSync(payload), 'gzip')).toEqual(payload);
+  });
+
+  it('inflates a deflate body', () => {
+    expect(decompressBody(deflateSync(payload), 'deflate')).toEqual(payload);
+  });
+
+  it('decompresses a brotli body', () => {
+    expect(decompressBody(brotliCompressSync(payload), 'br')).toEqual(payload);
+  });
+
+  it('tolerates a trailing space in the header, as superagent did', () => {
+    expect(decompressBody(gzipSync(payload), ' gzip ')).toEqual(payload);
+  });
+
+  it('reads the first value when undici reports the header as an array', () => {
+    expect(decompressBody(gzipSync(payload), ['gzip'])).toEqual(payload);
+  });
+
+  it('returns a truncated gzip stream as far as it decoded, like browsers and curl', () => {
+    const truncated = gzipSync(payload).subarray(0, gzipSync(payload).length - 4);
+
+    expect(decompressBody(truncated, 'gzip').toString()).toBe(payload.toString());
+  });
+
+  it('leaves an uncompressed body alone', () => {
+    expect(decompressBody(payload, undefined)).toEqual(payload);
+    expect(decompressBody(payload, 'identity')).toEqual(payload);
+  });
+
+  it('leaves an empty body alone, which is what a HEAD response carries', () => {
+    expect(decompressBody(Buffer.alloc(0), 'gzip')).toEqual(Buffer.alloc(0));
   });
 });
