@@ -168,12 +168,14 @@ export const runAfterExecutionWorkflows = async ({
       }
 
       const execution = result.execution;
-      if (execution.status === ExecutionStatus.FAILED) {
+      if (execution.status !== ExecutionStatus.COMPLETED) {
         const workflowName = execution.workflow_name ?? execution.workflow_id;
         logger.error(
-          `Post-execution workflow "${workflowName}" execution failed: ${
-            execution.error_message ?? 'unknown error'
-          }`
+          execution.status === ExecutionStatus.FAILED
+            ? `Post-execution workflow "${workflowName}" execution failed: ${
+                execution.error_message ?? 'unknown error'
+              }`
+            : `Post-execution workflow "${workflowName}" did not complete (status: ${execution.status})`
         );
         continue;
       }
