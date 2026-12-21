@@ -38,6 +38,7 @@ import { caseStatuses } from '../../../common/types/domain';
 import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
 } from '../../../common/constants';
@@ -121,7 +122,6 @@ import type {
 import { bulkDecodeSOAttributes } from '../utils';
 import type { AttachmentSearchField } from './utils';
 import {
-  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   constructSearchQuery,
   convertFindQueryParams,
   isAttachmentSearchField,
@@ -436,7 +436,7 @@ export class CasesService {
   }
 
   /**
-   * The cases whose `cases-observables` objects have a value starting with the search, when the
+   * The cases whose `cases-observables` objects have a value containing the search, when the
    * search covers observable values. The case field is matched by the case query itself.
    */
   private async getCaseIdsByObservableValue(
@@ -448,8 +448,8 @@ export class CasesService {
       return [];
     }
 
-    return this.observableService.getter.findCaseIdsByValuePrefix({
-      prefix: search,
+    return this.observableService.getter.findCaseIdsByValue({
+      search,
       owners,
       size: MAX_CASES_BY_OBSERVABLE_VALUE,
     });

@@ -60,7 +60,7 @@ const SUBTITLE = i18n.translate('xpack.digitalExperience.errors.table.subtitle',
 const sessionSubtitle = (count: number) =>
   i18n.translate('xpack.digitalExperience.errors.table.sessionSubtitle', {
     defaultMessage:
-      '{count, plural, one {# exception} other {# exceptions}} in session summaries, before adjusting for sampling. Groups and stack traces come only from available events.',
+      '{count, plural, one {# exception} other {# exceptions}} in session summaries, extrapolated for sampling. Groups and stack traces come only from available events.',
     values: { count },
   });
 
