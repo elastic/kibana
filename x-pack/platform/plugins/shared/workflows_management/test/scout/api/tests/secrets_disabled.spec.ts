@@ -45,6 +45,43 @@ apiTest.describe(
       }
     });
 
+    apiTest('has no secret provider routes', async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+      const headers = {
+        'kbn-xsrf': 'scout',
+        'x-elastic-internal-origin': 'kibana',
+        'elastic-api-version': '1',
+        ...cookieHeader,
+      };
+      const path = 'internal/workflows/secret_providers';
+      const id = 'disabled-provider';
+      const body = {
+        name: 'AWS Production',
+        type: 'aws_ssm',
+        config: { region: 'eu-west-1' },
+        credentials: { accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: 'not-a-real-key' },
+      };
+
+      const responses = [
+        await apiClient.get(path, { headers, responseType: 'json' }),
+        await apiClient.post(path, { headers, body, responseType: 'json' }),
+        await apiClient.patch(`${path}/${id}`, {
+          headers,
+          body: { name: 'AWS Prod' },
+          responseType: 'json',
+        }),
+        await apiClient.post(`${path}/${id}/_test`, { headers, responseType: 'json' }),
+        await apiClient.delete(`${path}/${id}`, { headers, responseType: 'json' }),
+      ];
+
+      for (const response of responses) {
+        expect(response).toHaveStatusCode(404);
+        // The router's answer to an unknown route. The secret provider routes answer 404 only
+        // for a missing provider, with a message that names it.
+        expect(response.body.message).toBe('Not Found');
+      }
+    });
+
     apiTest('has no privilege that grants managing secrets', async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
 
