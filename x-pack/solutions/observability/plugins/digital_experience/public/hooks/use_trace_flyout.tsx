@@ -19,6 +19,7 @@ import {
   EuiTitle,
   EuiLink,
   useEuiTheme,
+  useIsInManagedFlyout,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -62,6 +63,8 @@ export const useTraceFlyout = () => {
   const titleId = useGeneratedHtmlId({ prefix: 'traceTitle' });
   const { euiTheme } = useEuiTheme();
   const { apmShared } = useKibanaServices();
+  // Opened from another flyout, it is the child of its session and fills what is left beside it.
+  const isChild = useIsInManagedFlyout();
   const [selected, setSelected] = useState<{
     traceId: string;
     rangeFrom: string;
@@ -97,7 +100,8 @@ export const useTraceFlyout = () => {
   };
   const flyout = selected && apmShared && (
     <EuiFlyout
-      size="l"
+      session="inherit"
+      size={isChild ? 'fill' : 'l'}
       onClose={() => setSelected(undefined)}
       aria-labelledby={titleId}
       data-test-subj="digitalExperienceTraceFlyout"

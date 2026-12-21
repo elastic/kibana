@@ -223,8 +223,11 @@ export function JsErrorFlyout({
   );
   return (
     <EuiFlyout
+      // A session, so that the trace of an occurrence opens beside the error, not over it.
+      session="start"
       onClose={onClose}
-      size={serviceName && range ? 'clamp(560px, 46vw, 900px)' : 'm'}
+      // Never `m`: the trace flyout, its child, would then be a pair of `m`, which EUI rejects.
+      size="clamp(560px, 46vw, 900px)"
       aria-labelledby={titleId}
       data-test-subj="digitalExperienceErrorFlyout"
     >
