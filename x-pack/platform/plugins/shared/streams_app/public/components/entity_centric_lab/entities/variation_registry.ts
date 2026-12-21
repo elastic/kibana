@@ -100,6 +100,32 @@ export const PHASE_DIMENSION: VariationDimension = {
   ],
 };
 
+/**
+ * Who can switch the infrastructure experience, and what that switch changes.
+ * Anyone is the default. Space (admin) stays available in the variant selector.
+ */
+export type ExperienceSwitchVariation = 'space' | 'personal';
+
+export const EXPERIENCE_SWITCH_DIMENSION: VariationDimension = {
+  id: 'experienceSwitch',
+  label: 'Experience switch',
+  defaultOption: 'personal',
+  options: [
+    {
+      id: 'personal',
+      label: 'Anyone',
+      description:
+        'Anyone can switch from the three dots menu. The choice is theirs. No Advanced Settings.',
+    },
+    {
+      id: 'space',
+      label: 'Space (admin)',
+      description:
+        'An admin switches this space. Everyone in the space sees it. Advanced Settings keeps the setting.',
+    },
+  ],
+};
+
 export type ScenarioVariation = 'default' | 'transition' | 'banner-admin' | 'banner-user';
 
 export const SCENARIO_DIMENSION: VariationDimension = {
@@ -451,6 +477,7 @@ export const isAccessibilityColorPalette = (): boolean => {
 /** All registered dimensions, in display order. */
 export const VARIATION_DIMENSIONS: readonly VariationDimension[] = [
   PHASE_DIMENSION,
+  EXPERIENCE_SWITCH_DIMENSION,
   SCENARIO_DIMENSION,
   DATA_DIMENSION,
   DETAIL_DIMENSION,

@@ -449,6 +449,47 @@ export const markDefaultAppliedThisSession = (): void => {
   }
 };
 
+// Last saved view that was open on each left-nav section, for this tab.
+// Coming back to that section (All entities, Kubernetes, …) reopens it.
+const LAST_LOADED_VIEW_BY_SCOPE_KEY = 'entityCentricLab.savedViews.lastByScope.v1';
+
+const readLastLoadedViewMap = (): Record<string, string> => {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.sessionStorage.getItem(LAST_LOADED_VIEW_BY_SCOPE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const map: Record<string, string> = {};
+    for (const [scope, id] of Object.entries(parsed)) {
+      if (typeof id === 'string' && id.length > 0) map[scope] = id;
+    }
+    return map;
+  } catch {
+    return {};
+  }
+};
+
+/** Saved view last opened on this inventory section, or `null` when none. */
+export const readLastLoadedViewForScope = (scope: string): string | null =>
+  readLastLoadedViewMap()[scope] ?? null;
+
+/** Remember or forget the saved view last opened on this inventory section. */
+export const writeLastLoadedViewForScope = (scope: string, viewId: string | null): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = readLastLoadedViewMap();
+    if (viewId) {
+      map[scope] = viewId;
+    } else {
+      delete map[scope];
+    }
+    window.sessionStorage.setItem(LAST_LOADED_VIEW_BY_SCOPE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+};
+
 const writeCurrentViewId = (id: string | null): void => {
   if (typeof window === 'undefined') return;
   try {

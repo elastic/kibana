@@ -13,20 +13,27 @@ import {
   EuiButtonIcon,
   EuiContextMenuItem,
   EuiContextMenuPanel,
+  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiForm,
+  EuiFormRow,
   EuiHorizontalRule,
   EuiIcon,
   EuiPanel,
+  EuiSelect,
+  EuiTextArea,
   EuiPopover,
   EuiSpacer,
   EuiSwitch,
   EuiText,
   EuiTitle,
+  EuiToast,
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 
 import oldHostsPageUrl from './assets/old_hosts_page.png';
 import newExperiencePreviewUrl from './assets/new_experience_preview.png';
@@ -35,12 +42,11 @@ import newExperiencePreviewUrl from './assets/new_experience_preview.png';
 const OLD_HOSTS_PAGE_WIDTH_PX = 3456;
 const OLD_HOSTS_PAGE_HEIGHT_PX = 1828;
 /** ⋮ button position in screenshot coordinates (top-left origin, 3456×1828 asset). */
-const OLD_PAGE_KEBAB_TOP_PX =
-  Math.round(66 * (OLD_HOSTS_PAGE_HEIGHT_PX / 541)) - 90;
-const OLD_PAGE_KEBAB_RIGHT_PX =
-  Math.round(130 * (OLD_HOSTS_PAGE_WIDTH_PX / 1024)) - 158;
+const OLD_PAGE_KEBAB_TOP_PX = Math.round(66 * (OLD_HOSTS_PAGE_HEIGHT_PX / 541)) - 90;
+const OLD_PAGE_KEBAB_RIGHT_PX = Math.round(130 * (OLD_HOSTS_PAGE_WIDTH_PX / 1024)) - 158;
 
 const TOUR_FLAG_KEY = 'elasticOn_showTour';
+const FEEDBACK_FORM_URL = 'https://ela.st/entity-centric-feedback';
 
 export const setTourFlag = (): void => {
   try {
@@ -87,9 +93,11 @@ const VALUE_PROPS = [
 interface TransitionModalProps {
   onSwitch: () => void;
   onDismiss: () => void;
+  /** Anyone can switch, for themselves. The space variant keeps the admin copy. */
+  personal?: boolean;
 }
 
-const TransitionModal = ({ onSwitch, onDismiss }: TransitionModalProps) => {
+const TransitionModal = ({ onSwitch, onDismiss, personal = false }: TransitionModalProps) => {
   const { euiTheme } = useEuiTheme();
   return (
     <div
@@ -127,7 +135,11 @@ const TransitionModal = ({ onSwitch, onDismiss }: TransitionModalProps) => {
           `}
         />
         <EuiTitle size="m">
-          <h2>Switch to the new infrastructure experience for this space</h2>
+          <h2>
+            {personal
+              ? 'Switch to the new infrastructure experience'
+              : 'Switch to the new infrastructure experience for this space'}
+          </h2>
         </EuiTitle>
         <EuiSpacer size="m" />
         <EuiFlexGroup gutterSize="l" responsive={false} alignItems="flexStart">
@@ -184,11 +196,20 @@ const TransitionModal = ({ onSwitch, onDismiss }: TransitionModalProps) => {
         <EuiHorizontalRule margin="m" />
         <EuiText size="xs" color="subdued">
           <p>
-            <strong>Note:</strong> As an admin, you can make this switch. Everyone using this space
-            will see the new experience. You can switch back from the three dots menu or from{' '}
-            <strong>Advanced Settings &gt; Observability</strong>.
-            If something feels off, hit &quot;Give feedback&quot; — this is still being shaped
-            and your input counts.
+            {personal ? (
+              <>
+                <strong>Note:</strong> this switch is just for you. It does not change what anyone
+                else sees. You can switch back anytime from the three dots menu.
+              </>
+            ) : (
+              <>
+                <strong>Note:</strong> As an admin, you can make this switch. Everyone using this
+                space will see the new experience. You can switch back from the three dots menu or
+                from <strong>Advanced Settings &gt; Observability</strong>.
+              </>
+            )}
+            If something feels off, hit &quot;Give feedback&quot; — this is still being shaped and
+            your input counts.
           </p>
         </EuiText>
         <EuiSpacer size="m" />
@@ -215,8 +236,10 @@ interface OldExperiencePageProps {
   onToggleNewExperience?: (enabled: boolean) => void;
   /** Whether to show the transition modal on mount (default: true). */
   showTransitionModal?: boolean;
-  /** Mirrors Advanced Settings → New infrastructure experience. */
+  /** Mirrors the current new-experience choice. */
   newExperienceEnabled?: boolean;
+  /** Anyone-can-switch variant. Rewrites the modal and skips Advanced Settings. */
+  personalSwitch?: boolean;
 }
 
 /**
@@ -244,10 +267,9 @@ const OldPageKebab = ({
         button={
           <EuiButtonIcon
             iconType="boxesVertical"
-            aria-label={i18n.translate(
-              'xpack.streams.entityCentricLab.oldPage.moreActions',
-              { defaultMessage: 'More actions' }
-            )}
+            aria-label={i18n.translate('xpack.streams.entityCentricLab.oldPage.moreActions', {
+              defaultMessage: 'More actions',
+            })}
             color="text"
             display="base"
             size="s"
@@ -283,10 +305,9 @@ const OldPageKebab = ({
                 responsive={false}
               >
                 <EuiFlexItem grow={false}>
-                  {i18n.translate(
-                    'xpack.streams.entityCentricLab.oldPage.newExperience',
-                    { defaultMessage: 'New experience' }
-                  )}
+                  {i18n.translate('xpack.streams.entityCentricLab.oldPage.newExperience', {
+                    defaultMessage: 'New experience',
+                  })}
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   <EuiSwitch
@@ -313,24 +334,22 @@ const OldPageKebab = ({
               }}
               data-test-subj="oldPageDocumentation"
             >
-              {i18n.translate(
-                'xpack.streams.entityCentricLab.entities.moreActions.documentation',
-                { defaultMessage: 'View documentation' }
-              )}
+              {i18n.translate('xpack.streams.entityCentricLab.entities.moreActions.documentation', {
+                defaultMessage: 'View documentation',
+              })}
             </EuiContextMenuItem>,
             <EuiContextMenuItem
               key="feedback"
               icon="editorComment"
               onClick={() => {
                 setIsOpen(false);
-                window.open('https://ela.st/entity-centric-feedback', '_blank');
+                window.open(FEEDBACK_FORM_URL, '_blank', 'noopener,noreferrer');
               }}
               data-test-subj="oldPageFeedback"
             >
-              {i18n.translate(
-                'xpack.streams.entityCentricLab.entities.moreActions.feedback',
-                { defaultMessage: 'Feedback' }
-              )}
+              {i18n.translate('xpack.streams.entityCentricLab.entities.moreActions.feedback', {
+                defaultMessage: 'Feedback',
+              })}
             </EuiContextMenuItem>,
           ]}
         />
@@ -339,14 +358,259 @@ const OldPageKebab = ({
   );
 };
 
+/**
+ * Shown on the classic screenshot after the new experience is turned off.
+ * Share feedback reveals a short form about why they switched back.
+ */
+const ClassicRevertModal = ({
+  personal,
+  onDismiss,
+  onSent,
+}: {
+  personal: boolean;
+  onDismiss: () => void;
+  onSent: () => void;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const [showFeedbackForm, setShowFeedbackForm] = useState(false);
+  const [reason, setReason] = useState('');
+  const [task, setTask] = useState('');
+  const [details, setDetails] = useState('');
+  const closeLabel = i18n.translate(
+    'xpack.streams.entityCentricLab.oldPage.revertModal.close',
+    { defaultMessage: 'Close' }
+  );
+  const reasonOptions = [
+    {
+      value: 'missing',
+      text: i18n.translate('xpack.streams.entityCentricLab.oldPage.revertModal.reasonMissing', {
+        defaultMessage: 'Something I need is missing',
+      }),
+    },
+    {
+      value: 'harder',
+      text: i18n.translate('xpack.streams.entityCentricLab.oldPage.revertModal.reasonHarder', {
+        defaultMessage: 'The new experience was harder to use',
+      }),
+    },
+    {
+      value: 'looking',
+      text: i18n.translate('xpack.streams.entityCentricLab.oldPage.revertModal.reasonLooking', {
+        defaultMessage: 'I was only taking a look',
+      }),
+    },
+    {
+      value: 'wrong',
+      text: i18n.translate('xpack.streams.entityCentricLab.oldPage.revertModal.reasonWrong', {
+        defaultMessage: 'Something looked wrong',
+      }),
+    },
+    {
+      value: 'other',
+      text: i18n.translate('xpack.streams.entityCentricLab.oldPage.revertModal.reasonOther', {
+        defaultMessage: 'Another reason',
+      }),
+    },
+  ];
+
+  return (
+    <>
+      <div
+        css={css`
+          position: absolute;
+          inset: 0;
+          z-index: 100002;
+          background: ${euiTheme.colors.backgroundBaseInteractiveOverlay};
+        `}
+      />
+      <div
+        css={css`
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          z-index: 100003;
+          padding: ${euiTheme.size.l};
+        `}
+        data-test-subj="entityCentricLabClassicRevertModal"
+      >
+        <EuiPanel
+          hasShadow
+          paddingSize="l"
+          css={css`
+            position: relative;
+            max-width: 520px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            border-radius: ${euiTheme.border.radius.medium};
+          `}
+        >
+          <EuiButtonIcon
+            iconType="cross"
+            aria-label={closeLabel}
+            color="text"
+            onClick={onDismiss}
+            css={css`
+              position: absolute;
+              top: 12px;
+              right: 12px;
+              z-index: 1;
+            `}
+            data-test-subj="entityCentricLabClassicRevertModalDismiss"
+          />
+          <EuiTitle size="m">
+            <h2>
+              {personal ? (
+                <FormattedMessage
+                  id="xpack.streams.entityCentricLab.oldPage.revertModal.personalTitle"
+                  defaultMessage="You are back on the classic experience"
+                />
+              ) : (
+                <FormattedMessage
+                  id="xpack.streams.entityCentricLab.oldPage.revertModal.spaceTitle"
+                  defaultMessage="This space is back on the classic experience"
+                />
+              )}
+            </h2>
+          </EuiTitle>
+          <EuiSpacer size="m" />
+          <EuiText size="s">
+            <p>
+              {personal ? (
+                <FormattedMessage
+                  id="xpack.streams.entityCentricLab.oldPage.revertModal.personalBody"
+                  defaultMessage="This only changes what you see."
+                />
+              ) : (
+                <FormattedMessage
+                  id="xpack.streams.entityCentricLab.oldPage.revertModal.spaceBody"
+                  defaultMessage="Everyone using this space sees the classic infrastructure experience again."
+                />
+              )}
+            </p>
+            <p>
+              <FormattedMessage
+                id="xpack.streams.entityCentricLab.oldPage.revertModal.reason"
+                defaultMessage="We want to learn more about why you came back to the classic experience."
+              />
+            </p>
+          </EuiText>
+          {showFeedbackForm ? (
+            <>
+              <EuiSpacer size="m" />
+              <EuiForm
+                component="form"
+                onSubmit={(event) => event.preventDefault()}
+                data-test-subj="entityCentricLabClassicRevertModalForm"
+              >
+                <EuiFormRow
+                  label={i18n.translate(
+                    'xpack.streams.entityCentricLab.oldPage.revertModal.reasonLabel',
+                    { defaultMessage: 'Why did you switch back?' }
+                  )}
+                >
+                  <EuiSelect
+                    hasNoInitialSelection
+                    options={reasonOptions}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    data-test-subj="entityCentricLabClassicRevertModalReason"
+                  />
+                </EuiFormRow>
+                <EuiFormRow
+                  label={i18n.translate(
+                    'xpack.streams.entityCentricLab.oldPage.revertModal.taskLabel',
+                    { defaultMessage: 'What were you trying to do?' }
+                  )}
+                >
+                  <EuiFieldText
+                    value={task}
+                    maxLength={200}
+                    onChange={(event) => setTask(event.target.value)}
+                    data-test-subj="entityCentricLabClassicRevertModalTask"
+                  />
+                </EuiFormRow>
+                <EuiFormRow
+                  label={i18n.translate(
+                    'xpack.streams.entityCentricLab.oldPage.revertModal.detailsLabel',
+                    { defaultMessage: 'Anything else we should know?' }
+                  )}
+                >
+                  <EuiTextArea
+                    value={details}
+                    maxLength={1000}
+                    rows={3}
+                    onChange={(event) => setDetails(event.target.value)}
+                    data-test-subj="entityCentricLabClassicRevertModalDetails"
+                  />
+                </EuiFormRow>
+              </EuiForm>
+            </>
+          ) : null}
+          <EuiSpacer size="l" />
+          <EuiFlexGroup justifyContent="flexEnd" gutterSize="m">
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty onClick={onDismiss} size="s">
+                {closeLabel}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              {showFeedbackForm ? (
+                <EuiButton
+                  fill
+                  size="s"
+                  disabled={reason.length === 0}
+                  onClick={onSent}
+                  data-test-subj="entityCentricLabClassicRevertModalSend"
+                >
+                  <FormattedMessage
+                    id="xpack.streams.entityCentricLab.oldPage.revertModal.send"
+                    defaultMessage="Send feedback"
+                  />
+                </EuiButton>
+              ) : (
+                <EuiButton
+                  fill
+                  size="s"
+                  iconType="editorComment"
+                  onClick={() => setShowFeedbackForm(true)}
+                  data-test-subj="entityCentricLabClassicRevertModalFeedback"
+                >
+                  <FormattedMessage
+                    id="xpack.streams.entityCentricLab.oldPage.revertModal.feedback"
+                    defaultMessage="Share feedback"
+                  />
+                </EuiButton>
+              )}
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiPanel>
+      </div>
+    </>
+  );
+};
+
 export const OldExperiencePage = ({
   onSwitch,
   onToggleNewExperience,
   showTransitionModal = true,
   newExperienceEnabled = false,
+  personalSwitch = false,
 }: OldExperiencePageProps) => {
   const { euiTheme } = useEuiTheme();
   const [showModal, setShowModal] = useState(showTransitionModal);
+  const [revertModalDismissed, setRevertModalDismissed] = useState(false);
+  const [feedbackThanksVisible, setFeedbackThanksVisible] = useState(false);
+
+  useEffect(() => {
+    if (!feedbackThanksVisible) {
+      return;
+    }
+    const timeoutId = window.setTimeout(() => setFeedbackThanksVisible(false), 5000);
+    return () => window.clearTimeout(timeoutId);
+  }, [feedbackThanksVisible]);
 
   // Parent turned off the transition flow — never leave the scrim up.
   useEffect(() => {
@@ -382,10 +646,7 @@ export const OldExperiencePage = ({
         css={css`
           position: relative;
           /* Largest “contain” box that fits the viewport (same as object-fit: contain). */
-          width: min(
-            100vw,
-            calc(100vh * ${OLD_HOSTS_PAGE_WIDTH_PX} / ${OLD_HOSTS_PAGE_HEIGHT_PX})
-          );
+          width: min(100vw, calc(100vh * ${OLD_HOSTS_PAGE_WIDTH_PX} / ${OLD_HOSTS_PAGE_HEIGHT_PX}));
           height: min(
             100vh,
             calc(100vw * ${OLD_HOSTS_PAGE_HEIGHT_PX} / ${OLD_HOSTS_PAGE_WIDTH_PX})
@@ -411,6 +672,16 @@ export const OldExperiencePage = ({
           />
         ) : null}
       </div>
+      {!modalActive && !newExperienceEnabled && !revertModalDismissed ? (
+        <ClassicRevertModal
+          personal={personalSwitch}
+          onDismiss={() => setRevertModalDismissed(true)}
+          onSent={() => {
+            setRevertModalDismissed(true);
+            setFeedbackThanksVisible(true);
+          }}
+        />
+      ) : null}
       {modalActive ? (
         <>
           <div
@@ -423,8 +694,40 @@ export const OldExperiencePage = ({
           <TransitionModal
             onSwitch={handleSwitch}
             onDismiss={() => setShowModal(false)}
+            personal={personalSwitch}
           />
         </>
+      ) : null}
+      {feedbackThanksVisible ? (
+        <div
+          css={css`
+            position: absolute;
+            z-index: 100004;
+            right: ${euiTheme.size.l};
+            bottom: ${euiTheme.size.l};
+            width: 360px;
+            max-width: calc(100% - ${euiTheme.size.xl});
+          `}
+        >
+          <EuiToast
+            title={
+              <FormattedMessage
+                id="xpack.streams.entityCentricLab.oldPage.revertModal.thanksTitle"
+                defaultMessage="Thanks for the feedback"
+              />
+            }
+            color="success"
+            onClose={() => setFeedbackThanksVisible(false)}
+            data-test-subj="entityCentricLabClassicRevertThanksToast"
+          >
+            <p>
+              <FormattedMessage
+                id="xpack.streams.entityCentricLab.oldPage.revertModal.thanksText"
+                defaultMessage="It helps us improve the new experience."
+              />
+            </p>
+          </EuiToast>
+        </div>
       ) : null}
     </div>,
     document.body

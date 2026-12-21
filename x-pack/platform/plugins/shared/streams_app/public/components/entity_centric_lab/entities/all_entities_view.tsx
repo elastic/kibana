@@ -277,6 +277,8 @@ import {
   consumePendingSearch,
   hasAppliedDefaultThisSession,
   markDefaultAppliedThisSession,
+  readLastLoadedViewForScope,
+  writeLastLoadedViewForScope,
   useSavedViews,
   type SavedView,
   type SavedViewState,
@@ -942,6 +944,24 @@ const AddDataOverlay = ({ onClose }: { readonly onClose: () => void }) => {
 };
 
 const NEW_INFRA_EXPERIENCE_UI_SETTING = 'observability:newInfraExperience';
+/** Per-user new experience. Missing or "on" means the new experience is on. */
+const PERSONAL_NEW_EXPERIENCE_KEY = 'elasticOn_personalNewExperience';
+
+const readPersonalNewExperience = (): boolean => {
+  try {
+    return window.localStorage.getItem(PERSONAL_NEW_EXPERIENCE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+};
+
+const writePersonalNewExperience = (enabled: boolean): void => {
+  try {
+    window.localStorage.setItem(PERSONAL_NEW_EXPERIENCE_KEY, enabled ? 'on' : 'off');
+  } catch {
+    // ignore
+  }
+};
 const TRANSITION_COMPLETED_SESSION_KEY = 'elasticOn_transitionCompleted';
 const HAS_REVERTED_TO_CLASSIC_SESSION_KEY = 'elasticOn_hasRevertedToClassic';
 const PENDING_TRANSITION_MODAL_SESSION_KEY = 'elasticOn_pendingTransitionModal';
@@ -1308,6 +1328,7 @@ const AllEntitiesViewInner = ({
   );
   const savedViewsInHeader = useVariation('savedViewPlacement') === 'header';
   const scenarioVariation = useVariation('scenario');
+  const isPersonalSwitch = useVariation('experienceSwitch') === 'personal';
   const variationCtx = useVariationContext();
 
   // Feature tour state: auto-starts after transition switch
@@ -1353,14 +1374,40 @@ const AllEntitiesViewInner = ({
     setRevertedViaToggle(false);
   }, []);
 
+  const [personalNewInfraEnabled, setPersonalNewInfraEnabled] = useState(readPersonalNewExperience);
+  const bannerDismissScope = isPersonalSwitch ? 'personal' : scenarioVariation;
+  const [bannerDismissed, setBannerDismissed] = useState(() =>
+    readScenarioBannerDismissed(bannerDismissScope)
+  );
+
+  const persistNewExperience = useCallback(
+    (enabled: boolean) => {
+      if (isPersonalSwitch) {
+        writePersonalNewExperience(enabled);
+        setPersonalNewInfraEnabled(enabled);
+        return;
+      }
+      uiSettings.set(NEW_INFRA_EXPERIENCE_UI_SETTING, enabled);
+    },
+    [isPersonalSwitch, uiSettings]
+  );
+
   const handleTransitionSwitch = useCallback(() => {
     sessionStorage.setItem(TRANSITION_COMPLETED_SESSION_KEY, 'true');
     sessionStorage.removeItem(PENDING_TRANSITION_MODAL_SESSION_KEY);
     sessionStorage.removeItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY);
     setTransitionCompleted(true);
     setRevertedViaToggle(false);
-    uiSettings.set(NEW_INFRA_EXPERIENCE_UI_SETTING, true);
-  }, [uiSettings]);
+    if (isPersonalSwitch) {
+      setBannerDismissed(false);
+      try {
+        sessionStorage.removeItem(scenarioBannerDismissedKey('personal'));
+      } catch {
+        // ignore
+      }
+    }
+    persistNewExperience(true);
+  }, [isPersonalSwitch, persistNewExperience]);
 
   const handleRevertToClassic = useCallback(() => {
     sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
@@ -1375,10 +1422,11 @@ const AllEntitiesViewInner = ({
     }
   }, [variationCtx]);
 
-  const newInfraEnabled = useObservable(
+  const uiNewInfraEnabled = useObservable(
     uiSettings.get$<boolean>(NEW_INFRA_EXPERIENCE_UI_SETTING, true),
     uiSettings.get<boolean>(NEW_INFRA_EXPERIENCE_UI_SETTING, true)
   );
+  const newInfraEnabled = isPersonalSwitch ? personalNewInfraEnabled : uiNewInfraEnabled;
   const prevNewInfraRef = useRef<boolean | undefined>(undefined);
 
   useEffect(() => {
@@ -1414,17 +1462,15 @@ const AllEntitiesViewInner = ({
   }, [newInfraEnabled, applyNewInfraEnabledFromAdvancedSettings, handleRevertToClassic]);
 
   const isBannerScenario =
+    (isPersonalSwitch && transitionCompleted) ||
     (scenarioVariation === 'transition' && transitionCompleted) ||
     scenarioVariation === 'banner-admin' ||
     scenarioVariation === 'banner-user';
-  const [bannerDismissed, setBannerDismissed] = useState(() =>
-    readScenarioBannerDismissed(scenarioVariation)
-  );
 
   const dismissScenarioBanner = useCallback(() => {
     setBannerDismissed(true);
-    persistScenarioBannerDismissed(scenarioVariation);
-  }, [scenarioVariation]);
+    persistScenarioBannerDismissed(bannerDismissScope);
+  }, [bannerDismissScope]);
 
   const startScenarioTour = useCallback(() => {
     dismissScenarioBanner();
@@ -1432,8 +1478,9 @@ const AllEntitiesViewInner = ({
     setTourStep(1);
   }, [dismissScenarioBanner]);
 
-  // Admins (default / transition / banner-admin) can revert; banner-user cannot.
-  const canRevertToClassicUx = scenarioVariation !== 'banner-user';
+  // Space variant: admins can revert; the non-admin scenario cannot.
+  // Anyone variant: the toggle is available to every scenario.
+  const canRevertToClassicUx = isPersonalSwitch || scenarioVariation !== 'banner-user';
 
   const pendingTransitionModal =
     sessionStorage.getItem(PENDING_TRANSITION_MODAL_SESSION_KEY) === 'true';
@@ -1442,7 +1489,9 @@ const AllEntitiesViewInner = ({
   const showOldForTransitionModal =
     newInfraEnabled &&
     !transitionCompleted &&
-    (pendingTransitionModal || (scenarioVariation === 'transition' && !hasRevertedToClassic));
+    (pendingTransitionModal ||
+      (isPersonalSwitch && !hasRevertedToClassic) ||
+      (scenarioVariation === 'transition' && !hasRevertedToClassic));
 
   const showOldExperiencePage =
     canRevertToClassicUx && (!newInfraEnabled || showOldForTransitionModal);
@@ -1463,8 +1512,8 @@ const AllEntitiesViewInner = ({
     sessionStorage.removeItem(PENDING_TRANSITION_MODAL_SESSION_KEY);
     setTransitionCompleted(false);
     variationCtx.set('scenario', 'transition');
-    uiSettings.set(NEW_INFRA_EXPERIENCE_UI_SETTING, false);
-  }, [uiSettings, variationCtx]);
+    persistNewExperience(false);
+  }, [persistNewExperience, variationCtx]);
 
   const handleToggleNewExperience = useCallback(
     (enabled: boolean) => {
@@ -1478,20 +1527,29 @@ const AllEntitiesViewInner = ({
       sessionStorage.removeItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY);
       setTransitionCompleted(false);
       variationCtx.set('scenario', 'transition');
-      uiSettings.set(NEW_INFRA_EXPERIENCE_UI_SETTING, true);
+      persistNewExperience(true);
     },
-    [uiSettings, variationCtx]
+    [persistNewExperience, variationCtx]
   );
 
   const prevScenarioRef = useRef(scenarioVariation);
   useEffect(() => {
     if (prevScenarioRef.current !== scenarioVariation) {
       prevScenarioRef.current = scenarioVariation;
-      setBannerDismissed(readScenarioBannerDismissed(scenarioVariation));
+      setBannerDismissed(readScenarioBannerDismissed(bannerDismissScope));
       sessionStorage.removeItem('elasticOn_transitionCompleted');
       setTransitionCompleted(false);
     }
-  }, [scenarioVariation]);
+  }, [bannerDismissScope, scenarioVariation]);
+
+  const prevBannerScopeRef = useRef(bannerDismissScope);
+  useEffect(() => {
+    if (prevBannerScopeRef.current === bannerDismissScope) {
+      return;
+    }
+    prevBannerScopeRef.current = bannerDismissScope;
+    setBannerDismissed(readScenarioBannerDismissed(bannerDismissScope));
+  }, [bannerDismissScope]);
 
   const flyoutSize = detailVariation === 'largeFlyout' ? 'l' : 'm';
   const dataset = useMemo(() => buildFakeEntities(dataVariation), [dataVariation]);
@@ -2185,12 +2243,76 @@ const AllEntitiesViewInner = ({
     history.replace({ pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' });
   }, [isLatest, loadViewId, savedViewsList, history, location.pathname, location.search]);
 
+  // Remember the saved view open on this section, and reopen it when the
+  // section is entered again (All entities → Kubernetes → All entities).
+  // Clearing the view while staying on the section forgets it, so the plain
+  // page stays reachable from that section's own nav item.
+  const hadLoadViewOnPageRef = useRef(false);
+  useEffect(() => {
+    if (!isLatest) return;
+    if (loadViewId) {
+      const view = savedViewsList.find((candidate) => candidate.id === loadViewId);
+      if (!view) return;
+      const viewScope = inventoryPreferenceScopeKey(
+        view.state.category,
+        view.state.cloudProvider,
+        view.state.cloudService
+      );
+      if (viewScope !== preferenceScopeKey) return;
+      hadLoadViewOnPageRef.current = true;
+      writeLastLoadedViewForScope(preferenceScopeKey, view.id);
+      return;
+    }
+    if (hadLoadViewOnPageRef.current) {
+      hadLoadViewOnPageRef.current = false;
+      writeLastLoadedViewForScope(preferenceScopeKey, null);
+      return;
+    }
+    const params = new URLSearchParams(location.search);
+    if (
+      params.has('groupBy') ||
+      params.has(ALERTS_FILTER_QUERY_PARAM) ||
+      params.has(INVENTORY_SHARE_QUERY_KEY)
+    ) {
+      return;
+    }
+    const lastId = readLastLoadedViewForScope(preferenceScopeKey);
+    if (!lastId) return;
+    const view = savedViewsList.find((candidate) => candidate.id === lastId);
+    if (!view) {
+      writeLastLoadedViewForScope(preferenceScopeKey, null);
+      return;
+    }
+    const viewScope = inventoryPreferenceScopeKey(
+      view.state.category,
+      view.state.cloudProvider,
+      view.state.cloudService
+    );
+    if (viewScope !== preferenceScopeKey) {
+      writeLastLoadedViewForScope(preferenceScopeKey, null);
+      return;
+    }
+    history.replace({
+      pathname: location.pathname,
+      search: `?loadView=${encodeURIComponent(view.id)}`,
+    });
+  }, [
+    isLatest,
+    loadViewId,
+    savedViewsList,
+    preferenceScopeKey,
+    location.pathname,
+    location.search,
+    history,
+  ]);
+
   // ElasticOn: the first time the Infrastructure landing (`/entities`) is opened
   // in a browser session, redirect to the user's default view (if any). We
   // rewrite the route to the view's exact page + `?loadView` so the existing
   // load effect applies its filters and the nav highlights it — identical to
-  // clicking the view in the nav. Gated by a per-session flag so subsequent
-  // visits keep the plain "All entities" landing reachable.
+  // clicking the view in the nav. A section you already opened a view on
+  // reopens that view instead. Gated by a per-session flag so a later visit
+  // with no remembered view stays on the plain landing.
   const { defaultViewId } = savedViewsApi;
   useEffect(() => {
     if (!isElasticOn) return;
@@ -2201,6 +2323,7 @@ const AllEntitiesViewInner = ({
     // user navigated to on purpose.
     if (categoryScope !== undefined) return;
     if (loadViewId) return;
+    if (readLastLoadedViewForScope(preferenceScopeKey)) return;
     if (!defaultViewId) return;
     if (hasAppliedDefaultThisSession()) return;
     const view = savedViewsList.find((candidate) => candidate.id === defaultViewId);
@@ -2224,7 +2347,16 @@ const AllEntitiesViewInner = ({
       pathname = `/entities/${viewCategory}`;
     }
     history.replace({ pathname, search: `?loadView=${encodeURIComponent(view.id)}` });
-  }, [isElasticOn, isPhase1, categoryScope, loadViewId, defaultViewId, savedViewsList, history]);
+  }, [
+    isElasticOn,
+    isPhase1,
+    categoryScope,
+    preferenceScopeKey,
+    loadViewId,
+    defaultViewId,
+    savedViewsList,
+    history,
+  ]);
 
   const filteredEntitiesBeforeCluster = useMemo(() => {
     // ElasticOn: `search` holds a KQL expression driven by the unified
@@ -3719,9 +3851,16 @@ const AllEntitiesViewInner = ({
 
   const turnOffNewExperienceModal = confirmTurnOffNewExperience ? (
     <EuiConfirmModal
-      title={i18n.translate('xpack.streams.entityCentricLab.entities.turnOffNewExperience.title', {
-        defaultMessage: 'Turn off the new experience for this space?',
-      })}
+      title={
+        isPersonalSwitch
+          ? i18n.translate(
+              'xpack.streams.entityCentricLab.entities.turnOffNewExperience.personalTitle',
+              { defaultMessage: 'Turn off the new experience?' }
+            )
+          : i18n.translate('xpack.streams.entityCentricLab.entities.turnOffNewExperience.title', {
+              defaultMessage: 'Turn off the new experience for this space?',
+            })
+      }
       onCancel={() => setConfirmTurnOffNewExperience(false)}
       onConfirm={turnOffNewExperience}
       cancelButtonText={i18n.translate(
@@ -3736,10 +3875,18 @@ const AllEntitiesViewInner = ({
       data-test-subj="entityCentricLabTurnOffNewExperienceModal"
     >
       <p>
-        {i18n.translate('xpack.streams.entityCentricLab.entities.turnOffNewExperience.body', {
-          defaultMessage:
-            'As an admin, you can turn this off. Everyone using this space will go back to the classic experience. You can toggle it back from the three dots menu or from Advanced Settings > Observability.',
-        })}
+        {isPersonalSwitch
+          ? i18n.translate(
+              'xpack.streams.entityCentricLab.entities.turnOffNewExperience.personalBody',
+              {
+                defaultMessage:
+                  'This only changes what you see. You can turn it back on from the three dots menu.',
+              }
+            )
+          : i18n.translate('xpack.streams.entityCentricLab.entities.turnOffNewExperience.body', {
+              defaultMessage:
+                'As an admin, you can turn this off. Everyone using this space will go back to the classic experience. You can toggle it back from the three dots menu or from Advanced Settings > Observability.',
+            })}
       </p>
     </EuiConfirmModal>
   ) : null;
@@ -3752,6 +3899,7 @@ const AllEntitiesViewInner = ({
           onToggleNewExperience={canRevertToClassicUx ? handleToggleNewExperience : undefined}
           showTransitionModal={showOldPageTransitionModal}
           newExperienceEnabled={newInfraEnabled}
+          personalSwitch={isPersonalSwitch}
         />
         {turnOffNewExperienceModal}
         {isElasticOn ? <VariationSwitcher /> : null}
@@ -3817,7 +3965,9 @@ const AllEntitiesViewInner = ({
           <p>
             Have feedback? Found something that could work better? Let us know — your input shapes
             what comes next.
-            {scenarioVariation !== 'banner-user' ? (
+            {isPersonalSwitch ? (
+              <> You can switch back anytime from the three dots menu.</>
+            ) : scenarioVariation !== 'banner-user' ? (
               <>
                 {' '}
                 You can switch back to the classic view anytime from{' '}
@@ -4359,6 +4509,7 @@ const AllEntitiesViewInner = ({
                       <InfrastructureExperienceBanner
                         scenarioVariation={scenarioVariation}
                         canRevert={canRevertToClassicUx}
+                        personalSwitch={isPersonalSwitch}
                         onTakeTour={startScenarioTour}
                         onRevert={openRevertSettings}
                         onDismiss={dismissScenarioBanner}
@@ -4571,6 +4722,7 @@ const AllEntitiesViewInner = ({
                       <InfrastructureExperienceBanner
                         scenarioVariation={scenarioVariation}
                         canRevert={canRevertToClassicUx}
+                        personalSwitch={isPersonalSwitch}
                         onTakeTour={startScenarioTour}
                         onRevert={openRevertSettings}
                         onDismiss={dismissScenarioBanner}

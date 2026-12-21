@@ -314,7 +314,16 @@ export const LabAnnouncementBanner = ({
   );
 };
 
-const scenarioBannerText = (scenarioVariation: ScenarioVariation): string => {
+const scenarioBannerText = (
+  scenarioVariation: ScenarioVariation,
+  personalSwitch: boolean
+): string => {
+  if (personalSwitch) {
+    return i18n.translate('xpack.streams.entityCentricLab.announcementBanner.personalText', {
+      defaultMessage:
+        'The new infrastructure experience is on for you. Turn it off anytime from the three dots menu.',
+    });
+  }
   if (scenarioVariation === 'transition') {
     return i18n.translate('xpack.streams.entityCentricLab.announcementBanner.transitionText', {
       defaultMessage:
@@ -336,6 +345,8 @@ const scenarioBannerText = (scenarioVariation: ScenarioVariation): string => {
 export interface InfrastructureExperienceBannerProps {
   scenarioVariation: ScenarioVariation;
   canRevert: boolean;
+  /** Anyone-can-switch variant. Hides the Advanced Settings action. */
+  personalSwitch?: boolean;
   onTakeTour: () => void;
   onRevert: () => void;
   onDismiss: () => void;
@@ -344,6 +355,7 @@ export interface InfrastructureExperienceBannerProps {
 export const InfrastructureExperienceBanner = ({
   scenarioVariation,
   canRevert,
+  personalSwitch = false,
   onTakeTour,
   onRevert,
   onDismiss,
@@ -352,9 +364,9 @@ export const InfrastructureExperienceBanner = ({
     title={i18n.translate('xpack.streams.entityCentricLab.announcementBanner.title', {
       defaultMessage: 'Your infrastructure view has been updated',
     })}
-    text={scenarioBannerText(scenarioVariation)}
+    text={scenarioBannerText(scenarioVariation, personalSwitch)}
     onTakeTour={onTakeTour}
-    onRevert={canRevert ? onRevert : undefined}
+    onRevert={canRevert && !personalSwitch ? onRevert : undefined}
     onDismiss={onDismiss}
   />
 );

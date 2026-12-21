@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.49';
+export const PROTOTYPE_VERSION = '1.50';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-21',
+    summary: 'Anyone can switch the new experience, and a section reopens the view you left.',
+    details:
+      'Experience switch defaults to Anyone. Each person turns the new experience on or off from the three dots menu, with no Advanced Settings. Space (admin) stays in the variant selector. After the Anyone switch modal, the inventory shows the announcement banner with Take a tour. Turning the experience off, for Anyone or for a space, opens a modal on the classic page. Share feedback asks why they switched back, what they were trying to do, and anything else, then a toast says thanks. Leaving a section and coming back reopens the saved view that was open there. Bump to v1.50.',
+  },
   {
     date: '2026-12-21',
     summary: 'The new experience switch is per space, and turning it off asks for confirmation.',
