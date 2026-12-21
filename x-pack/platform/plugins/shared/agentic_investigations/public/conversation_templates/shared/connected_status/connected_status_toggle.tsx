@@ -251,6 +251,7 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
   templateId,
   status,
   refetchConversation,
+  registerStatusChange,
 }) => {
   const { services } = useKibana<CoreStart>();
   const queryClient = useQueryClient();
@@ -493,6 +494,19 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
       templateId,
     ]
   );
+
+  // Close and Open asked for elsewhere in the flyout, such as its Actions menu, run as a click here,
+  // so this toggle shows them loading.
+  // Registered once, with a stable handler that runs the latest `handleToggle`, since the flyout
+  // re-renders on every registration.
+  const handleToggleRef = useRef(handleToggle);
+  useEffect(() => {
+    handleToggleRef.current = handleToggle;
+  });
+  useEffect(() => {
+    if (!canToggle || !registerStatusChange) return;
+    return registerStatusChange((newStatus) => handleToggleRef.current(newStatus));
+  }, [canToggle, registerStatusChange]);
 
   return (
     <>

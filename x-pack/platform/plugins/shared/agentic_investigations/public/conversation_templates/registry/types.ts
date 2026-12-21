@@ -63,6 +63,8 @@ export interface TemplateRegistrationContext {
   /** Read at render time: a solution registers the opener from its own start, after this plugin's. */
   getImpactEntityOpener: () => ImpactEntityOpener | undefined;
   getOverviewCallout?: (agentId: string) => InvestigationOverviewCallout | undefined;
+  /** Whether a solution gave this agent's investigations the flyout's Actions menu. */
+  hasFlyoutActions?: (agentId: string) => boolean;
 }
 
 /** A conversation template whose details flyout UI this plugin registers with Agent Builder. */

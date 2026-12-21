@@ -8,6 +8,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import type { StatusSlotRenderProps } from '@kbn/agentic-investigations-common';
 import { ConnectedStatusToggle } from './connected_status_toggle';
 import { statusSignal } from './status_signal';
 
@@ -181,7 +182,11 @@ describe('ConnectedStatusToggle while the conversation refreshes', () => {
     () => new Promise<void>((resolve) => (finishRefetch = resolve))
   );
 
-  const renderToggle = (props: { status: 'open' | 'closed'; refetch?: () => Promise<void> }) =>
+  const renderToggle = (props: {
+    status: 'open' | 'closed';
+    refetch?: () => Promise<void>;
+    registerStatusChange?: StatusSlotRenderProps['registerStatusChange'];
+  }) =>
     render(
       <QueryClientProvider client={new QueryClient()}>
         <ConnectedStatusToggle
@@ -189,6 +194,7 @@ describe('ConnectedStatusToggle while the conversation refreshes', () => {
           templateId="investigation"
           status={props.status}
           refetchConversation={'refetch' in props ? props.refetch : refetchConversation}
+          registerStatusChange={props.registerStatusChange}
         />
       </QueryClientProvider>
     );
@@ -206,6 +212,27 @@ describe('ConnectedStatusToggle while the conversation refreshes', () => {
 
     fireEvent.click(screen.getByText('reopen'));
 
+    expect(screen.getByTestId('statusLoading')).toBeInTheDocument();
+    await act(async () => finishRefetch());
+    expect(screen.queryByTestId('statusLoading')).not.toBeInTheDocument();
+  });
+
+  it('runs a re-open asked for elsewhere in the flyout as a click, loading until the refetch finishes', async () => {
+    let changeStatus: (status: 'open' | 'closed') => void = () => {};
+    renderToggle({
+      status: 'closed',
+      registerStatusChange: (handler) => {
+        changeStatus = handler;
+        return () => {};
+      },
+    });
+
+    act(() => changeStatus('open'));
+
+    expect(mockSetInvestigationStatus).toHaveBeenCalledWith(
+      { investigationId: 'conv-1', body: { status: 'open' } },
+      expect.anything()
+    );
     expect(screen.getByTestId('statusLoading')).toBeInTheDocument();
     await act(async () => finishRefetch());
     expect(screen.queryByTestId('statusLoading')).not.toBeInTheDocument();

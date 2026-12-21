@@ -17,8 +17,14 @@ import {
   type InvestigationDetailsFlyoutOptions,
 } from './details_flyout';
 import { ACTIONS_TRANSLATIONS } from '../components/actions/translations';
+import type { StatusSlotRenderProps } from './types';
 
-const OPEN_ESCALATION = ACTIONS_TRANSLATIONS.buttons.openEscalation;
+const {
+  openEscalation: OPEN_ESCALATION,
+  close: CLOSE,
+  reopen: REOPEN,
+} = ACTIONS_TRANSLATIONS.buttons;
+const DELETE = ACTIONS_TRANSLATIONS.buttons.delete;
 
 const conversation = (overrides: Partial<Conversation> = {}) =>
   ({
@@ -39,7 +45,7 @@ const renderInvestigation = (
 ) =>
   renderHook(() =>
     useInvestigationDetailsFlyout(
-      { conversation: conversation(overrides), isOpenedFromChat },
+      { conversation: conversation(overrides), isOpenedFromChat, closeFlyout: jest.fn() },
       { ...baseOptions, ...options }
     )
   ).result.current;
@@ -59,11 +65,20 @@ const renderBlocks = ({ header }: ConversationTemplateDetailsFlyoutDescriptor) =
 
 /**
  * Renders a module the way Agent Builder does: the descriptor inside the module's `Provider`, with
- * the footer actions as buttons.
+ * its header blocks, and the primary action and the Actions menu's items as buttons.
  */
 const renderModule = (
   options: Partial<InvestigationDetailsFlyoutOptions>,
-  initialConversation: Conversation = conversation()
+  initialConversation: Conversation = conversation(),
+  {
+    isOpenedFromChat = false,
+    closeFlyout = jest.fn(),
+    refetchConversation,
+  }: {
+    isOpenedFromChat?: boolean;
+    closeFlyout?: () => void;
+    refetchConversation?: () => Promise<void>;
+  } = {}
 ) => {
   const { Provider, useDetailsFlyout } = createInvestigationDetailsFlyoutModule({
     ...baseOptions,
@@ -73,15 +88,27 @@ const renderModule = (
   const Flyout = () => {
     const [shown, setShownState] = React.useState(initialConversation);
     setShown = setShownState;
-    const { footer } = useDetailsFlyout({
+    const { header, footer } = useDetailsFlyout({
       conversation: shown,
-      isOpenedFromChat: false,
-      closeFlyout: jest.fn(),
+      isOpenedFromChat,
+      refetchConversation,
+      closeFlyout,
     });
+    const items = footer?.primaryMenu?.panels.flatMap((panel) => panel.items) ?? [];
     return (
       <>
+        {header.infoBlocks?.map(({ id, children }) => (
+          <div key={id}>{children}</div>
+        ))}
         {footer?.primary && (
           <button onClick={footer.primary.onClick}>{footer.primary.label}</button>
+        )}
+        {items.map((item) =>
+          'name' in item && item.name ? (
+            <button key={item.key} onClick={(event) => item.onClick?.(event)}>
+              {item.name}
+            </button>
+          ) : null
         )}
       </>
     );
@@ -161,8 +188,85 @@ describe('useInvestigationDetailsFlyout', () => {
     expect(renderInvestigation({}, { isOpenedFromChat: true }).footer?.secondary).toBeUndefined();
   });
 
-  it('offers no escalation without a modal renderer', () => {
-    expect(renderInvestigation().footer?.primary).toBeUndefined();
+  describe('Close, Open and Delete', () => {
+    /** A status toggle that registers for the menu's requests, if the user may toggle, and records them. */
+    const statusChanges: string[] = [];
+    const FakeStatusToggle = ({
+      canToggle,
+      registerStatusChange,
+    }: Pick<StatusSlotRenderProps, 'registerStatusChange'> & { canToggle: boolean }) => {
+      React.useEffect(
+        () =>
+          canToggle ? registerStatusChange?.((status) => statusChanges.push(status)) : undefined,
+        [canToggle, registerStatusChange]
+      );
+      return null;
+    };
+    const renderDeleteModal = ({ onDeleting }: { onDeleting: () => void }) => (
+      <button onClick={onDeleting}>Confirm delete</button>
+    );
+    const hasActionsMenu = (agentId: string) => agentId === 'agent-1';
+    const menuOptions = ({
+      canToggle = true,
+      canDelete = true,
+    } = {}): Partial<InvestigationDetailsFlyoutOptions> => ({
+      hasActionsMenu,
+      renderStatus: (props) => <FakeStatusToggle {...props} canToggle={canToggle} />,
+      renderDeleteModal,
+      context: { useCanDeleteInvestigation: () => canDelete },
+    });
+    const buttonNames = () => screen.queryAllByRole('button').map((button) => button.textContent);
+
+    beforeEach(() => {
+      statusChanges.length = 0;
+    });
+
+    it.each([
+      ['an agent that opted in', hasActionsMenu, [OPEN_ESCALATION, CLOSE, DELETE]],
+      ['any other agent', () => false, [OPEN_ESCALATION]],
+    ])(
+      'offers %s the Actions menu, and keeps the escalation button for the others',
+      (_, hasMenu, expected) => {
+        renderModule({
+          ...menuOptions(),
+          hasActionsMenu: hasMenu,
+          renderEscalationModal: () => null,
+        });
+
+        expect(buttonNames()).toEqual(expected);
+      }
+    );
+
+    it.each([
+      ['closes an open', 'open', CLOSE, 'closed'],
+      ['reopens a closed', 'closed', REOPEN, 'open'],
+    ])('%s investigation through the header status toggle', (_, status, item, requested) => {
+      renderModule(menuOptions(), conversation({ metadata: { status } } as Partial<Conversation>));
+
+      fireEvent.click(screen.getByRole('button', { name: item }));
+
+      expect(statusChanges).toEqual([requested]);
+    });
+
+    it('closes the flyout as the delete starts', () => {
+      const closeFlyout = jest.fn();
+      renderModule(menuOptions(), conversation(), { closeFlyout });
+
+      fireEvent.click(screen.getByRole('button', { name: DELETE }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+
+      expect(closeFlyout).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['has no status toggle that can change it', { canToggle: false }, false, [DELETE]],
+      ['may not delete', { canDelete: false }, false, [CLOSE]],
+      ['is in the chat, where the header toggle closes and reopens', {}, true, []],
+    ])('offers only what applies when the user %s', (_, access, isOpenedFromChat, expected) => {
+      renderModule(menuOptions(access), conversation(), { isOpenedFromChat });
+
+      expect(buttonNames()).toEqual(expected);
+    });
   });
 
   it('opens the escalation modal from the footer action, and closes it', () => {
@@ -248,7 +352,7 @@ describe('useEscalationDetailsFlyout', () => {
     const useEscalationSync = jest.fn(() => true);
     const { result } = renderHook(() =>
       useEscalationDetailsFlyout(
-        { conversation: escalation, isOpenedFromChat: false },
+        { conversation: escalation, isOpenedFromChat: false, closeFlyout: jest.fn() },
         { context: { useEscalationSync } }
       )
     );
@@ -263,7 +367,7 @@ describe('useEscalationDetailsFlyout', () => {
     const renderAssignees = jest.fn(() => null);
     renderHook(() =>
       useEscalationDetailsFlyout(
-        { conversation: escalation, isOpenedFromChat: false },
+        { conversation: escalation, isOpenedFromChat: false, closeFlyout: jest.fn() },
         { renderStatus, renderAssignees }
       )
     );

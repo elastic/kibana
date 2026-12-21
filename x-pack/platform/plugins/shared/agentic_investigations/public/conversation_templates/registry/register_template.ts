@@ -29,6 +29,7 @@ export interface RegisterTemplateOptions {
   /** Read at render time: a solution registers the opener from its own start, after this plugin's. */
   getImpactEntityOpener: TemplateRegistrationContext['getImpactEntityOpener'];
   getOverviewCallout?: TemplateRegistrationContext['getOverviewCallout'];
+  hasFlyoutActions?: TemplateRegistrationContext['hasFlyoutActions'];
   templates: readonly TemplateDefinition[];
 }
 
@@ -44,6 +45,7 @@ export const registerTemplate = ({
   groupedAttachments,
   getImpactEntityOpener,
   getOverviewCallout,
+  hasFlyoutActions,
   templates,
 }: RegisterTemplateOptions): void => {
   const services: TemplateServices = { ...core, ...startDeps };
@@ -140,6 +142,7 @@ export const registerTemplate = ({
     renderStatus,
     getImpactEntityOpener,
     getOverviewCallout,
+    hasFlyoutActions,
   };
 
   for (const { templateId, register } of templates) {

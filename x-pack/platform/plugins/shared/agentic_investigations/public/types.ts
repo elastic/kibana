@@ -100,6 +100,11 @@ export interface AgenticInvestigationsPublicPluginStart {
     callout: InvestigationOverviewCallout
   ) => () => void;
   /**
+   * Gives this agent's investigations an Actions menu in the details flyout footer, outside the
+   * chat: Close or Open, and Delete, for users who may use them. Returns a function that undoes it.
+   */
+  registerInvestigationFlyoutActions: (agentId: string) => () => void;
+  /**
    * The investigation card the `investigation` template's brief card renders, for a solution
    * that lists investigations from the query API itself. Loaded on first render.
    */
