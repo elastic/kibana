@@ -71842,6 +71842,7 @@ paths:
         An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
         A `query` adds `note` to every alert it matches. A `query` that matches more than 2000 alerts is rejected and creates no notes.
         Listed alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+        An alert that already has 100 notes that are not attached to a timeline gets no note and is reported in `errors` with status code 403.
         A failure on one alert does not fail the request.
 
         Requires the **Timeline and Notes** write privilege (`notes_write`).
@@ -71861,38 +71862,21 @@ paths:
                     - alert_ids:
                         - 9b8d6f4e2c0a1b3d5f7e9a33
                       note: Benign. Scheduled backup job.
+              oneNoteForQueryMatches:
+                summary: Add one note to every alert a query matches
+                value:
+                  note: Reviewed as part of the web-01 incident.
+                  query:
+                    bool:
+                      filter:
+                        - term:
+                            host.name: web-01
+                        - term:
+                            kibana.alert.workflow_status: open
             schema:
-              type: object
-              properties:
-                note:
-                  description: The text of the note to add to every alert that `query` matches.
-                  format: nonempty
-                  maxLength: 60000
-                  minLength: 1
-                  type: string
-                notes:
-                  description: The notes to create, each with the alerts it goes on.
-                  items:
-                    $ref: '#/components/schemas/Security_Timeline_API_BulkCreateAlertNotesEntry'
-                  maxItems: 2000
-                  minItems: 1
-                  type: array
-                query:
-                  additionalProperties: true
-                  description: Elasticsearch query that selects the alerts to add `note` to.
-                  type: object
-                runtime_fields:
-                  additionalProperties:
-                    $ref: '#/components/schemas/Security_Timeline_API_RuntimeFieldType'
-                  description: Map of field name to runtime field type, read from `_source`, for fields that `query` references.
-                  maxProperties: 100
-                  type: object
-                runtime_mappings:
-                  additionalProperties:
-                    $ref: '#/components/schemas/Security_Timeline_API_RuntimeFieldMapping'
-                  description: Runtime field mappings with scripts, for data view runtime fields that `query` references.
-                  maxProperties: 100
-                  type: object
+              oneOf:
+                - $ref: '#/components/schemas/Security_Timeline_API_BulkCreateAlertNotesByNotes'
+                - $ref: '#/components/schemas/Security_Timeline_API_BulkCreateAlertNotesByQuery'
         required: true
       responses:
         '200':
@@ -71916,16 +71900,24 @@ paths:
           content:
             application/json:
               examples:
+                bothSelectors:
+                  value:
+                    message: '[request body]: Invalid input'
+                    status_code: 400
                 duplicateAlert:
                   summary: An alert listed in two entries
                   value:
                     message: Alert [id=5d4f1a7e9c1b3d2e8f6a0b11] is listed in more than one notes entry
                     status_code: 400
+                queryOverLimit:
+                  value:
+                    message: The query matches more than 2000 alerts
+                    status_code: 400
               schema:
                 oneOf:
                   - $ref: '#/components/schemas/Security_Timeline_API_PlatformErrorResponse'
                   - $ref: '#/components/schemas/Security_Timeline_API_SiemErrorResponse'
-          description: The request is invalid, for example an alert is listed in more than one entry or the entries list more than 2000 alerts.
+          description: The request is invalid, for example an alert is listed in more than one entry, the selection is larger than 2000 alerts, or `notes` and `query` are both set.
         '403':
           content:
             application/json:
@@ -221431,6 +221423,48 @@ components:
         - alert_id
         - message
         - status_code
+    Security_Timeline_API_BulkCreateAlertNotesByNotes:
+      additionalProperties: false
+      type: object
+      properties:
+        notes:
+          description: The notes to create, each with the alerts it goes on.
+          items:
+            $ref: '#/components/schemas/Security_Timeline_API_BulkCreateAlertNotesEntry'
+          maxItems: 2000
+          minItems: 1
+          type: array
+      required:
+        - notes
+    Security_Timeline_API_BulkCreateAlertNotesByQuery:
+      additionalProperties: false
+      type: object
+      properties:
+        note:
+          description: The text of the note to add to every alert that `query` matches.
+          format: nonempty
+          maxLength: 60000
+          minLength: 1
+          type: string
+        query:
+          additionalProperties: true
+          description: Elasticsearch query that selects the alerts to add `note` to.
+          type: object
+        runtime_fields:
+          additionalProperties:
+            $ref: '#/components/schemas/Security_Timeline_API_RuntimeFieldType'
+          description: Map of field name to runtime field type, read from `_source`, for fields that `query` references.
+          maxProperties: 100
+          type: object
+        runtime_mappings:
+          additionalProperties:
+            $ref: '#/components/schemas/Security_Timeline_API_RuntimeFieldMapping'
+          description: Runtime field mappings with scripts, for data view runtime fields that `query` references.
+          maxProperties: 100
+          type: object
+      required:
+        - query
+        - note
     Security_Timeline_API_BulkCreateAlertNotesEntry:
       type: object
       properties:
@@ -221934,7 +221968,7 @@ components:
         - zeek
       type: string
     Security_Timeline_API_RuntimeFieldMapping:
-      description: A runtime field included in the status-update query so the query can match fields that are not in the alerts index mapping, for example scripted fields on a data view. Elasticsearch evaluates the field at query time.
+      description: A runtime field included in the update query so the query can match fields that are not in the alerts index mapping, for example scripted fields on a data view. Elasticsearch evaluates the field at query time.
       type: object
       properties:
         format:
