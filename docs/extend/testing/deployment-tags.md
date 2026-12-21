@@ -182,9 +182,43 @@ Use `tags.performance` for performance tests. It assigns the `@perf` tag.
 
 For the authoritative list (and the exact tag strings), see `src/platform/packages/shared/kbn-scout/src/playwright/tags.ts` or just rely on editor autocomplete.
 
+## Subset tags [scout-deployment-tags-subset]
+
+Subset tags mark a suite as part of a **named slice** of the test suite that only some pipelines run, so those pipelines can ask for just that slice. Tags follow this shape:
+
+```
+@subset/<name>
+```
+
+| Subset        | Description                                                      |
+| ------------- | ---------------------------------------------------------------- |
+| `stagingGate` | Runs against a build candidate on Staging, before it is promoted |
+
+A subset tag is **additive**: it only matters to a run that asks for the subset by name. Adding one never takes the suite out of the pull request and on-merge runs it already takes part in.
+
+Add the subset tag next to the deployment tags:
+
+```ts
+test.describe(
+  'Build candidate smoke test',
+  { tag: [...tags.deploymentAgnostic, tags.subset.stagingGate] },
+  () => {
+    // ...
+  }
+);
+```
+
+A subset narrows a deployment selection rather than being one, so Scout rejects a suite that has only subset tags.
+
+### How subsets are applied [scout-deployment-tags-subset-runs]
+
+A run asks for a subset with `--subset <name>`, which Scout composes with the deployment tag into the single pattern Playwright filters on, so a suite needs **both** tags to run. Omitting the flag changes nothing, which is why pipelines that don't ask for a subset are unaffected. See [Run tests](./run-scout-tests.md#scout-run-tests-subset).
+
+Adding a new subset means adding its name to `SCOUT_TEST_SUBSET_VALUES` in `@kbn/scout-info` and its tag to `tags.subset`. Tagging suites for a subset that already exists touches only the test files.
+
 ## Limit tags [scout-deployment-tags-limit]
 
-Limit tags filter tests by **target attributes**: properties of the environment a run executes in that the deployment target doesn't capture, such as Kibana running in FIPS mode. They are a separate concept from deployment tags and complement them rather than replace them: a suite still needs at least one deployment tag to be discovered at all.
+Limit tags filter tests by **target attributes**: properties of the environment a run executes in that the deployment target doesn't capture, such as Kibana running in FIPS mode. They are a separate concept from deployment tags and complement them rather than replace them: a suite still needs at least one deployment tag to be discovered at all. Unlike a [subset tag](#scout-deployment-tags-subset), a limit tag is **exclusive**: it applies to every run, and takes the suite out of the ones whose attributes it does not match.
 
 Tags follow this shape:
 
@@ -223,7 +257,7 @@ test.describe(
 
 A single test can carry a limit tag too, as long as the enclosing `describe` provides the deployment tags: `test('...', { tag: [tags.limit.except.fips] }, async () => { ... })`. Suites without a limit tag run regardless of attributes.
 
-Scout rejects a suite that has only limit tags, or that combines `only` and `except` for the same attribute (it could never run).
+Scout rejects a suite that has only limit tags, or that combines `only` and `except` for the same attribute (it could never run). A limit and a subset combine with an "and": a run asking for `stagingGate` against a non-FIPS target skips a suite tagged `@subset/stagingGate` **and** `tags.limit.only.fips`.
 
 ### How limits are applied [scout-deployment-tags-limit-attributes]
 

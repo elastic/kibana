@@ -12,6 +12,7 @@ import {
   SCOUT_PERFORMANCE_PLAYWRIGHT_TAG,
   ScoutTestLimit,
   testLimits,
+  testSubsets,
   testTargets,
 } from '@kbn/scout-info';
 import type {
@@ -20,6 +21,7 @@ import type {
   ScoutTargetAttribute,
   ScoutTargetDomain,
   ScoutTargetLocation,
+  ScoutTestSubset,
 } from '@kbn/scout-info';
 import type { PlaywrightTestCLIOptions } from './cli_wrapper/run_tests';
 
@@ -102,6 +104,33 @@ export const getPlaywrightLimitOptions = (
 ): PlaywrightLimitOptions => {
   const grepInvert = getPlaywrightLimitGrepInvert(attributes);
   return grepInvert ? { grepInvert: grepInvert.source } : {};
+};
+
+/**
+ * Build the Playwright `grep` pattern selecting the tests a run executes: those tagged for
+ * its test target and, when the run asks for a subset, also carrying that subset's tag.
+ *
+ * @param targetPlaywrightTag Tag of the test target the tests are about to run against
+ * @param subset Subset the run asks for, if any
+ *
+ * @return Pattern to pass to Playwright as `--grep`
+ */
+export const getPlaywrightGrep = (
+  targetPlaywrightTag: string,
+  subset?: ScoutTestSubset
+): string => {
+  // Without a subset the target tag is the whole pattern, exactly as it has always been.
+  if (subset === undefined) {
+    return targetPlaywrightTag;
+  }
+
+  // Playwright matches this against the title path and tags joined by spaces, so each
+  // lookahead anchors on whitespace: an unanchored '@subset/release' would also match
+  // '@subset/releaseExtended'. Playwright offers no tags-only matcher, so a title
+  // containing one of these tags verbatim is still matched.
+  return [targetPlaywrightTag, testSubsets.playwrightTag(subset)]
+    .map((tag) => `(?=.*(?:^|\\s)${escapeRegExp(tag)}(?=\\s|$))`)
+    .join('');
 };
 
 export const tags = {
@@ -228,5 +257,21 @@ export const tags = {
       fips: getPlaywrightLimitTagFor('except', 'fips'),
       upgradeAssistant: getPlaywrightLimitTagFor('except', 'upgradeAssistant'),
     },
+  },
+
+  /**
+   * Named slices of the suite a run can ask for with `--subset`. Additive: the tag only
+   * matters to a run that asks for it, so adding one never drops the test from the runs
+   * it takes part in today. Like limits, it complements the deployment tags above rather
+   * than replacing them.
+   *
+   * ```ts
+   * test.describe('build candidate smoke test', {
+   *   tag: [...tags.deploymentAgnostic, tags.subset.stagingGate],
+   * }, () => { ... });
+   * ```
+   */
+  subset: {
+    stagingGate: testSubsets.playwrightTag('stagingGate'),
   },
 };
