@@ -87,12 +87,14 @@ test.describe('Console core', { tag: tags.deploymentAgnostic }, () => {
   });
 
   test('resizes the editor with the window', async ({ page, pageObjects }) => {
-    await page.setViewportSize({ width: 1300, height: 1100 });
+    // Keep #app-main-container above the `l` (992px) horizontal-split threshold with the nav open
+    // so shrinking the window narrows the side-by-side editor instead of stacking it to 100% width.
+    await page.setViewportSize({ width: 1500, height: 1100 });
     const initialSize = await pageObjects.console.inputEditor.boundingBox();
     // A visible editor always has a box; assert it here so a missing one fails clearly.
     expect(initialSize).not.toBeNull();
 
-    await page.setViewportSize({ width: 1000, height: 1100 });
+    await page.setViewportSize({ width: 1260, height: 1100 });
     await expect
       .poll(async () => (await pageObjects.console.inputEditor.boundingBox())?.width)
       .toBeLessThan(initialSize?.width ?? 0);

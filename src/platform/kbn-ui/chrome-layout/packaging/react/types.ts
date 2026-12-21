@@ -145,6 +145,7 @@ export declare const layoutLevels: {
   debug: number;
 };
 
+export declare const APP_MAIN_CONTAINER_ID: string;
 export declare const APP_MAIN_SCROLL_CONTAINER_ID: string;
 export declare const FLYOUT_SELECTOR: string;
 export declare const MAIN_CONTENT_SELECTORS: string[];
