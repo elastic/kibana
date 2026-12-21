@@ -11,10 +11,9 @@ import { pipe } from 'fp-ts/pipeable';
 import { map, fold } from 'fp-ts/Either';
 import { identity } from 'fp-ts/function';
 
-import type { SavedObjectsFindOptions } from '@kbn/core/server';
+import type { SavedObjectReference, SavedObjectsFindOptions } from '@kbn/core/server';
 import type { AuthenticatedUser } from '@kbn/security-plugin/common';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
-import * as Boom from '@hapi/boom';
 import { MAX_NOTES_PER_DOCUMENT, UNAUTHENTICATED_USER } from '../../../../../common/constants';
 import type {
   Note,
@@ -29,7 +28,10 @@ import type { FrameworkRequest } from '../../../framework';
 import { noteSavedObjectType } from '../../saved_object_mappings/notes';
 import { timelineSavedObjectType } from '../../saved_object_mappings';
 import { noteFieldsMigrator } from './field_migrator';
-import { countUnassignedNotesLinkedToDocument } from './count_unassigned_notes';
+import {
+  countUnassignedNotesLinkedToDocument,
+  tooManyUnassignedNotesError,
+} from './count_unassigned_notes';
 
 export const deleteNotesByTimelineId = async (request: FrameworkRequest, timelineId: string) => {
   const options: SavedObjectsFindOptions = {
@@ -110,6 +112,27 @@ export const persistNote = async ({
   return updateNote({ request, noteId, note, overrideOwner });
 };
 
+/**
+ * Builds the attributes and references a new note is saved with.
+ */
+export const toNoteSavedObject = (
+  note: BareNote | BareNoteWithoutExternalRefs
+): { attributes: SavedObjectNoteWithoutExternalRefs; references: SavedObjectReference[] } => {
+  const { transformedFields: migratedAttributes, references } =
+    noteFieldsMigrator.extractFieldsToReferences<BareNoteWithoutExternalRefs>({ data: note });
+  return {
+    attributes: {
+      eventId: migratedAttributes.eventId,
+      note: migratedAttributes.note,
+      created: migratedAttributes.created,
+      createdBy: migratedAttributes.createdBy,
+      updated: migratedAttributes.updated,
+      updatedBy: migratedAttributes.updatedBy,
+    },
+    references,
+  };
+};
+
 export const createNote = async ({
   request,
   noteId,
@@ -128,27 +151,14 @@ export const createNote = async ({
 
   const noteWithCreator = overrideOwner ? pickSavedNote(noteId, { ...note }, userInfo) : note;
 
-  const { transformedFields: migratedAttributes, references } =
-    noteFieldsMigrator.extractFieldsToReferences<BareNoteWithoutExternalRefs>({
-      data: noteWithCreator,
-    });
+  const { attributes: noteAttributes, references } = toNoteSavedObject(noteWithCreator);
   if (references.length === 1 && references[0].id === '' && note.eventId) {
     const notesCount = await countUnassignedNotesLinkedToDocument(savedObjectsClient, note.eventId);
 
     if (notesCount >= MAX_NOTES_PER_DOCUMENT) {
-      throw Boom.forbidden(
-        `Cannot create more than ${MAX_NOTES_PER_DOCUMENT} notes per document without associating them to a timeline`
-      );
+      throw tooManyUnassignedNotesError();
     }
   }
-  const noteAttributes: SavedObjectNoteWithoutExternalRefs = {
-    eventId: migratedAttributes.eventId,
-    note: migratedAttributes.note,
-    created: migratedAttributes.created,
-    createdBy: migratedAttributes.createdBy,
-    updated: migratedAttributes.updated,
-    updatedBy: migratedAttributes.updatedBy,
-  };
 
   const createdNote = await savedObjectsClient.create<SavedObjectNoteWithoutExternalRefs>(
     noteSavedObjectType,

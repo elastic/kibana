@@ -6,7 +6,10 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
-import { countUnassignedNotesLinkedToDocument } from './count_unassigned_notes';
+import {
+  countUnassignedNotesLinkedToDocument,
+  findDocumentsAtUnassignedNotesLimit,
+} from './count_unassigned_notes';
 
 describe('countUnassignedNotesLinkedToDocument', () => {
   let mockSavedObjectsClient: jest.Mocked<SavedObjectsClientContract>;
@@ -54,5 +57,42 @@ describe('countUnassignedNotesLinkedToDocument', () => {
     `);
 
     expect(result).toEqual(1);
+  });
+});
+
+describe('findDocumentsAtUnassignedNotesLimit', () => {
+  it('returns the documents the aggregation reports at the limit', async () => {
+    const find = jest.fn().mockResolvedValue({
+      total: 0,
+      aggregations: { documents: { buckets: [{ key: 'full', doc_count: 100 }] } },
+    });
+    const savedObjectsClient = { find } as unknown as SavedObjectsClientContract;
+
+    const result = await findDocumentsAtUnassignedNotesLimit(savedObjectsClient, ['ok', 'full']);
+
+    expect(result).toEqual(new Set(['full']));
+    expect(find).toHaveBeenCalledWith({
+      type: 'siem-ui-timeline-note',
+      hasReference: { type: 'siem-ui-timeline', id: '' },
+      perPage: 0,
+      aggs: {
+        documents: {
+          terms: {
+            field: 'siem-ui-timeline-note.attributes.eventId',
+            include: ['ok', 'full'],
+            size: 2,
+            min_doc_count: 100,
+          },
+        },
+      },
+    });
+  });
+
+  it('skips the query without documents', async () => {
+    const find = jest.fn();
+    const savedObjectsClient = { find } as unknown as SavedObjectsClientContract;
+
+    expect(await findDocumentsAtUnassignedNotesLimit(savedObjectsClient, [])).toEqual(new Set());
+    expect(find).not.toHaveBeenCalled();
   });
 });
