@@ -62,9 +62,9 @@
 - [PostHog](/reference/connectors-kibana/posthog-action-type.md): Triage error-tracking issues, run HogQL queries, and control feature flags.
 - [Prometheus](/reference/connectors-kibana/prometheus-action-type.md): Run PromQL queries, and read, silence, and manage alerts and alert groups in Alertmanager.
 - [Redis](/reference/connectors-kibana/redis-action-type.md): Browse keys, read values of every data type, inspect server info, and run commands in Redis.
-- [Rootly](/reference/connectors-kibana/rootly-action-type.md): Declare and drive incidents through their lifecycle.
+- [Rootly](/reference/connectors-kibana/rootly-action-type.md): Page on-call, declare and drive incidents through their lifecycle.
 - [Salesforce](/reference/connectors-kibana/salesforce-action-type.md): Query and retrieve data from your Salesforce org using SOQL and the REST API.
-- [Sentry](/reference/connectors-kibana/sentry-action-type.md): Triage Sentry issues and provision issue alert rules.
+- [Sentry](/reference/connectors-kibana/sentry-action-type.md): Triage Sentry issues and provision alerts.
 - [ServiceNow](/reference/connectors-kibana/servicenow-search-action-type.md): Search and retrieve records from ServiceNow, and start a workflow from incident, journal, and change-approval events.
 
   {applies_to}`stack: ga 9.6+` {applies_to}`serverless: ga` You can also read, create, update, and delete records, incidents, and events in {{sn}}.
@@ -98,7 +98,7 @@
 **Endpoint security**
 - [Bitdefender GravityZone](/reference/connectors-kibana/bitdefender-gravityzone-action-type.md): Find and isolate endpoints, scan them for malware, and manage quarantined files and blocklist entries.
 - [Microsoft Defender for Endpoint (v2)](/reference/connectors-kibana/microsoft-defender-for-endpoint-action-type.md): Contain and investigate devices in Microsoft Defender for Endpoint. List, isolate, and release devices, run live response scripts and antivirus scans, and manage block and allow indicators.
-- [Cortex XDR](/reference/connectors-kibana/cortex-xdr-action-type.md): Search endpoints, cases, issues, indicators, audit logs, and XQL data in Cortex XDR.
+- [Cortex XDR](/reference/connectors-kibana/cortex-xdr-action-type.md): Search endpoints, cases, issues, indicators, audit logs, and XQL data in Cortex XDR. Isolate and scan endpoints, quarantine and collect files, run scripts, and update cases and issues.
 - [CrowdStrike Falcon](/reference/connectors-kibana/crowdstrike2-action-type.md): Triage alerts, look up and contain hosts, run Real Time Response, manage IOCs, and check reputation and sandbox verdicts.
 - [Microsoft Defender XDR](/reference/connectors-kibana/microsoft-defender-xdr-action-type.md): Manage incidents and alerts, run advanced hunting KQL queries, and triage threats in Microsoft Defender XDR.
 - [SentinelOne (v2)](/reference/connectors-kibana/sentinelone-v2-action-type.md): Find and isolate endpoints, triage and mitigate threats, run remote scripts, retrieve files, and manage blocklists, exclusions, indicators, firewall and detection rules.
@@ -109,6 +109,7 @@
 **Email security**
 
 - [Abnormal AI](/reference/connectors-kibana/abnormal-security-action-type.md): Investigate email threats, cases, and reported campaigns, remediate threats, and update case status in Abnormal AI.
+- [Mimecast](/reference/connectors-kibana/mimecast-action-type.md): Trace messages, review held mail, remediation incidents, the threat feed, managed URLs, blocked-sender policies, and groups, and release or reject held mail and block URLs and senders in Mimecast.
 - [Sublime Security](/reference/connectors-kibana/sublime-security-action-type.md): Search flagged email, get verdicts, and quarantine, trash, or restore message groups in Sublime Security.
 
 **Network security**

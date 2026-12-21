@@ -64,9 +64,12 @@ describe('Rootly', () => {
     expect(types).toContain('bearer');
   });
 
-  it('does not mark the bearer auth type as sandbox capable', () => {
+  it('does not mark either auth type as sandbox capable', () => {
     const types = Rootly.auth?.types ?? [];
-    expect(types).toEqual([expect.objectContaining({ type: 'bearer', supportsSandbox: false })]);
+    expect(types).toEqual([
+      expect.objectContaining({ type: 'bearer', supportsSandbox: false }),
+      expect.objectContaining({ type: 'api_key_header', supportsSandbox: false }),
+    ]);
   });
 
   it('declares the Rootly API host as its only sandbox host', () => {

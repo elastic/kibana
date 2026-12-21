@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { parseDocument } from 'yaml';
 import {
   applyTypeChange,
   createEmptySchemaProperty,
@@ -306,6 +307,46 @@ describe('schema_property_model', () => {
       ];
 
       expect(isBuilderEditableSchema(schemaPropertiesToJsonSchema(fields))).toBe(true);
+    });
+  });
+
+  describe('a property that has no schema yet', () => {
+    // `input_1:` with nothing after it is a property whose schema is `null`, as the YAML reads while it is typed.
+    it('reads it as a string field', () => {
+      const fields = parseInputsToSchemaProperties({
+        type: 'object',
+        properties: { input_1: null },
+      });
+
+      expect(fields).toEqual([expect.objectContaining({ name: 'input_1', type: 'string' })]);
+    });
+
+    it('reads one nested in an object the same way', () => {
+      const fields = parseInputsToSchemaProperties({
+        type: 'object',
+        properties: { o: { type: 'object', properties: { v: null } } },
+      });
+
+      expect(fields).toEqual([
+        expect.objectContaining({
+          name: 'o',
+          properties: [expect.objectContaining({ name: 'v', type: 'string' })],
+        }),
+      ]);
+    });
+
+    it('reads the inputs of every state on the way to a typed schema without failing', () => {
+      const typed = [
+        'inputs:',
+        '  type: object',
+        '  properties:',
+        '    input_1:',
+        '      type: number',
+      ].join('\n');
+      for (let length = 1; length <= typed.length; length++) {
+        const { inputs } = parseDocument(typed.slice(0, length)).toJS() as { inputs?: unknown };
+        expect(() => parseInputsToSchemaProperties(inputs)).not.toThrow();
+      }
     });
   });
 

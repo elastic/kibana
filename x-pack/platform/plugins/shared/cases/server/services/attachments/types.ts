@@ -15,7 +15,11 @@ import type {
 } from '@kbn/core/server';
 import type { SavedObjectError } from '@kbn/core-saved-objects-common';
 import type { KueryNode } from '@kbn/es-query';
-import type { AttachmentType } from '../../../common';
+import type {
+  AttachmentType,
+  SECURITY_ATTACK_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
+} from '../../../common';
 import type {
   AttachmentAttributesV2,
   AttachmentPatchAttributesV2,
@@ -119,8 +123,23 @@ export interface AlertIdsAggsResult {
   };
 }
 
-export interface AttackIdsAggsResult {
-  attackIds: {
+/**
+ * Unified-only types (stored only in cases-attachments) that are looked up by id alone.
+ * Not the full unified-only set; add a type when a caller needs it.
+ */
+export type UnifiedOnlyAttachmentType =
+  | typeof SECURITY_ATTACK_ATTACHMENT_TYPE
+  | typeof SECURITY_TIMELINE_ATTACHMENT_TYPE;
+
+export interface GetAttachedUnifiedOnlyIdsArgs {
+  caseId: string;
+  type: UnifiedOnlyAttachmentType;
+  attachmentIds: string[];
+  filter?: KueryNode;
+}
+
+export interface AttachmentIdsAggsResult {
+  attachmentIds: {
     buckets: Array<{
       key: string;
     }>;

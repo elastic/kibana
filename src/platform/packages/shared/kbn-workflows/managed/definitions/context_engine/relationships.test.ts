@@ -97,6 +97,7 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW', () => {
       ai_index_id: 'support-cases',
       memories_index: 'ai-index-idx-support-cases',
       batch_workflow_id: 'system-context-engine-batch-relationships-support-cases-0123456789abcdef',
+      first_run_since: '1970-01-01T00:00:00.000Z',
     });
   });
 
@@ -165,6 +166,7 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW', () => {
       'paused',
       'last_run',
       'resume',
+      'window',
       'read_items',
       'active',
       'link',
@@ -185,7 +187,6 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW', () => {
   it('reads the facts and entities that changed since the cursor, the latest revision of each', () => {
     const read = findStep(render().steps, 'read_items').with;
     const [types, window] = (read?.query?.bool?.filter ?? []) as Array<Record<string, unknown>>;
-    const engine = createWorkflowLiquidEngine();
     const since = (
       window as { bool: { should: Array<{ range?: { updated_at: { gt: string } } }> } }
     ).bool.should[0].range?.updated_at.gt;
@@ -203,15 +204,40 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW', () => {
     expect(read?.collapse).toEqual(
       expect.objectContaining({ field: 'id', inner_hits: expect.objectContaining({ size: 1 }) })
     );
+    expect(since).toBe('{{ variables.resume_from }}');
+  });
+
+  it('reads from the beginning of history on a first run, and since the last run on a later one', () => {
+    const { resume_from: resumeFrom } = findStep(render().steps, 'window').with as {
+      resume_from: string;
+    };
+    const engine = createWorkflowLiquidEngine();
+    const consts = render().consts;
+    const firstRun = { output: { first_run: true, since: '2026-12-15T00:00:00.000Z' } };
+    const laterRun = { output: { first_run: false, since: '2026-11-01T00:00:00.000Z' } };
+    const from = (scope: Record<string, unknown>, overrides: Record<string, unknown> = {}) =>
+      engine.parseAndRenderSync(resumeFrom, { consts: { ...consts, ...overrides }, ...scope });
+
+    expect(from({ inputs: {}, steps: { last_run: firstRun } })).toBe('1970-01-01T00:00:00.000Z');
+    expect(from({ inputs: {}, steps: { last_run: laterRun } })).toBe('2026-11-01T00:00:00.000Z');
     expect(
-      engine.parseAndRenderSync(String(since), {
+      from({
         inputs: {},
         steps: {
-          last_run: { output: { since: '2026-11-01T00:00:00.000Z' } },
+          last_run: laterRun,
           last_output: { output: { context: { output: { resume_from: '2026-11-03T00:00:00Z' } } } },
         },
       })
     ).toBe('2026-11-03T00:00:00Z');
+    expect(
+      from(
+        { inputs: {}, steps: { last_run: firstRun } },
+        { first_run_since: '2026-01-01T00:00:00.000Z' }
+      )
+    ).toBe('2026-01-01T00:00:00.000Z');
+    expect(from({ inputs: { since: '2026-10-01T00:00:00Z' }, steps: { last_run: firstRun } })).toBe(
+      '2026-10-01T00:00:00Z'
+    );
   });
 
   it('links only the latest revisions that are neither deleted nor failed verification', () => {

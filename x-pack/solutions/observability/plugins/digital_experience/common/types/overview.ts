@@ -6,6 +6,8 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type { ApdexThreshold } from '../apdex';
+import type { ExperienceCounts } from '../experience_score';
 import type { OverviewFilterOptions, OverviewPercentile } from '../overview_filters';
 import type { ComparedValue, HistogramBuckets, WebVitals } from './applications';
 
@@ -16,6 +18,8 @@ export interface OverviewTrendPoint {
   pageLoads: number;
   /** The requested percentile of the load time in milliseconds, `null` without a timed page load. */
   loadTimePercentileMs: number | null;
+  /** The Session Apdex of the sessions that started in the bucket, from 0 to 1; `null` without one. */
+  experienceScore: number | null;
 }
 
 /** A percentile over the page loads of the time range. */
@@ -37,6 +41,8 @@ export interface ApplicationOverview {
   webVitals: WebVitals;
   /** The same buckets over the whole time range; empty ones included. */
   trend: OverviewTrendPoint[];
+  /** The Apdex target T the trend's sessions are rated with. */
+  apdexThreshold?: ApdexThreshold;
   /** Some or all buckets assign page loads to the start of their session. */
   trendFromSummaries?: boolean;
   /** The buckets of the trend. */
@@ -107,12 +113,23 @@ export interface ApplicationOverviewKpisResponse {
   failedHttpRequests: ComparedValue;
   /** The average duration of the HTTP requests, in milliseconds. */
   requestLatency: ComparedValue;
+  /** The application's Apdex target T, which the sessions are rated with. */
+  apdexThreshold: ApdexThreshold;
+  /**
+   * The Session Apdex of the sessions, from 0 to 1. Only the session summaries rate sessions, so
+   * `null` when the KPIs come from the events (a page filter, a query or no summaries).
+   */
+  experienceScore: ComparedValue;
   /** What each tile opens in Discover, for the KPI row and the charts of the same events. */
   discover: OverviewDiscoverQueries;
   /** The current period's counts that the tooltips name. */
   counts: {
     sessionsWithErrors: number;
     loadTimeSamples: number;
+    /** The estimated sessions of each rating the Session Apdex is over, weighted by the sampling rate. */
+    experience: ExperienceCounts;
+    /** The recorded sessions the Session Apdex is over; `null` when they can't be rated, 0 when there are none. */
+    experienceSamples: number | null;
     httpRequests: number;
     failedHttpRequests: number;
   };
@@ -128,7 +145,10 @@ export interface ApplicationOverviewKpisResponse {
 
 /** A page that sessions started on, and how those sessions went. */
 export interface EntryPage {
-  /** The path the session landed on, as the session summaries name it. */
+  /**
+   * The page the sessions landed on, as Top pages names it: its route (`/products/{slug}`), or the
+   * path of its URL without one, or in a summary written before routes were kept.
+   */
   page: string;
   sessions: number;
   /** The share of these sessions that left without visiting another page, from 0 to 1. */
@@ -140,6 +160,87 @@ export interface EntryPage {
  * summaries have too (browser, OS, device, country and app version), from the most sessions.
  */
 export interface ApplicationEntryPagesResponse {
-  /** Up to `PAGE_LIST_ROWS`, with the most sessions first. */
+  /**
+   * Whether the time range has session summaries, whatever the filters: with some, a page missing
+   * from a complete list had no session start on it.
+   */
+  hasSummaries: boolean;
+  /** The pages with the most sessions first. */
   entryPages: EntryPage[];
+  /**
+   * Whether every page sessions started on is listed, so a page that is not had none; otherwise it
+   * had fewer than the last one listed.
+   */
+  isComplete: boolean;
+  /**
+   * Whether the summaries of the time range were all written before they named pages by route, so
+   * a page named by its route is not found even if sessions started on it.
+   */
+  summariesWithoutRoutes: boolean;
+}
+
+/**
+ * Why the sessions of a page are not known: the session summaries do not reach the time range, the
+ * request has a filter they cannot answer (a KQL query reads single events), or the summaries of the
+ * range were written before they named pages by route.
+ */
+export type PageSessionsGap = 'noSummaries' | 'unsupportedFilter' | 'summariesWithoutRoutes';
+
+/** The attributes the web vitals of a page are broken down by, to find for whom it is poor. */
+export const PAGE_SEGMENT_DIMENSIONS = [
+  'appVersion',
+  'browser',
+  'os',
+  'device',
+  'country',
+] as const;
+export type PageSegmentDimension = (typeof PAGE_SEGMENT_DIMENSIONS)[number];
+
+/** Each attribute by itself, to map over into a value of each that the types check is complete. */
+export const BY_PAGE_SEGMENT_DIMENSION: Readonly<
+  Record<PageSegmentDimension, PageSegmentDimension>
+> = {
+  appVersion: 'appVersion',
+  browser: 'browser',
+  os: 'os',
+  device: 'device',
+  country: 'country',
+};
+
+/** The web vitals a page's segments are rated by. */
+export const PAGE_SEGMENT_VITALS = ['lcp', 'inp', 'cls'] as const;
+export type PageSegmentVital = (typeof PAGE_SEGMENT_VITALS)[number];
+
+/** Each vital by itself, as `BY_PAGE_SEGMENT_DIMENSION`. */
+export const BY_PAGE_SEGMENT_VITAL: Readonly<Record<PageSegmentVital, PageSegmentVital>> = {
+  lcp: 'lcp',
+  inp: 'inp',
+  cls: 'cls',
+};
+
+/** The Core Web Vitals of a page, with the share of the measurements in each rating. */
+export type PageWebVitals = Pick<WebVitals, PageSegmentVital>;
+
+/** One value of an attribute, e.g. a browser, and its measurements of each vital on the page. */
+export interface PageSegment {
+  name: string;
+  /** The measurements of each vital, and those rated poor. */
+  vitals: Record<PageSegmentVital, { samples: number; poor: number }>;
+}
+
+/** The details of one page of Top pages, for its flyout. */
+export interface ApplicationPageDetailsResponse {
+  /** The web vitals of the page, with the share of its measurements in each rating. */
+  webVitals: PageWebVitals;
+  /**
+   * The sessions that viewed the page among their first pages, those that started on it, and those
+   * of them that left without another page. `null` with `sessionsGap` saying why.
+   */
+  sessions: { viewed: number; started: number; bounced: number } | null;
+  sessionsGap: PageSessionsGap | null;
+  /**
+   * The values of each attribute with the most web vital measurements on the page, as the
+   * Overview's filters name them, so a segment where a vital is poor more often stands out.
+   */
+  segments: Record<PageSegmentDimension, PageSegment[]>;
 }

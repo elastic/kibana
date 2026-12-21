@@ -20,7 +20,6 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/security-plugin'
   - '@kbn/task-manager-plugin'
-  - '@kbn/config-schema'
   - '@kbn/security-plugin-types-server'
   - '@kbn/core-http-server'
   - '@kbn/core-http-server-utils'
@@ -30,12 +29,14 @@ dependsOn:
   - '@kbn/alerting-plugin'
   - '@kbn/features-plugin'
   - '@kbn/zod'
+  - '@kbn/config-schema'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - actions-registry-publisher
+  - jest-unit-tests
 fileGroups:
   src:
     - '**/*.ts'
