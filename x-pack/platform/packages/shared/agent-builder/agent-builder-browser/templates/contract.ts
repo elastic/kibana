@@ -8,6 +8,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { EuiFlyoutMenuAction, IconType } from '@elastic/eui';
 import type {
+  FlyoutFooterPrimaryActionMenuProps,
   FlyoutFooterPrimaryActionProps,
   FlyoutFooterSecondaryActionProps,
   FlyoutHeaderBadgeProps,
@@ -76,8 +77,16 @@ export interface ConversationTemplateDetailsFlyoutDescriptor {
   };
   footer?: {
     primary?: FlyoutFooterPrimaryActionProps;
+    /** A menu of actions in the primary slot, such as "Actions". Shown instead of `primary`. */
+    primaryMenu?: FlyoutFooterPrimaryActionMenuProps;
     secondary?: FlyoutFooterSecondaryActionProps;
   };
+}
+
+/** Props for `useDetailsFlyout`. */
+export interface ConversationTemplateDetailsFlyoutHookProps extends ConversationTemplateDetailsFlyoutRenderProps {
+  /** Closes the flyout, for example once an action has deleted its conversation. */
+  closeFlyout: () => void;
 }
 
 /** What a template's `detailsFlyout.load` resolves to. */
@@ -87,7 +96,7 @@ export interface ConversationTemplateDetailsFlyoutModule {
    * of the flyout, inside `Provider`.
    */
   useDetailsFlyout: (
-    props: ConversationTemplateDetailsFlyoutRenderProps
+    props: ConversationTemplateDetailsFlyoutHookProps
   ) => ConversationTemplateDetailsFlyoutDescriptor;
   /**
    * Wraps the flyout so `useDetailsFlyout` and the values it returns can use the template's own

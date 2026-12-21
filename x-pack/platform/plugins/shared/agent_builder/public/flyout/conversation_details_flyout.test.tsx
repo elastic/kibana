@@ -458,6 +458,38 @@ describe('ConversationDetailsFlyoutContent', () => {
     expect(onOpenChat).toHaveBeenCalledTimes(1);
   });
 
+  it('renders the footer menu in place of the primary action, whose items can close the flyout', async () => {
+    const onClose = jest.fn();
+    const load = async (): Promise<ConversationTemplateDetailsFlyoutModule> => ({
+      useDetailsFlyout: ({ conversation, closeFlyout }) => ({
+        header: { title: conversation.title },
+        footer: {
+          primary: { label: 'Ignored', onClick: jest.fn() },
+          primaryMenu: {
+            label: 'Actions',
+            panels: [{ id: 0, items: [{ name: 'Delete', onClick: closeFlyout }] }],
+          },
+        },
+      }),
+    });
+
+    render(
+      <ConversationDetailsFlyoutContent
+        isOpenedFromChat={false}
+        conversation={createConversation()}
+        conversationTemplatesService={createService({ detailsFlyout: { load } })}
+        onClose={onClose}
+      />,
+      { wrapper: FrameWrapper }
+    );
+    await act(async () => {});
+
+    expect(screen.queryByRole('button', { name: 'Ignored' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the error state when the template module fails to load', async () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
     const load = () => Promise.reject(new Error('chunk failed'));

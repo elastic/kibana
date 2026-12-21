@@ -176,10 +176,14 @@ const DetailsTemplate = ({
         ))}
       </FlyoutTemplate.Header>
       <FlyoutTemplate.Body data-test-subj={TEST_SUBJ.body}>{bodyContent}</FlyoutTemplate.Body>
-      {(footer?.primary || footer?.secondary) && (
+      {(footer?.primary || footer?.primaryMenu || footer?.secondary) && (
         <FlyoutTemplate.Footer data-test-subj={TEST_SUBJ.footer}>
           {footer.secondary && <FlyoutTemplate.Footer.SecondaryAction {...footer.secondary} />}
-          {footer.primary && <FlyoutTemplate.Footer.PrimaryAction {...footer.primary} />}
+          {footer.primaryMenu ? (
+            <FlyoutTemplate.Footer.PrimaryActionMenu {...footer.primaryMenu} />
+          ) : (
+            footer.primary && <FlyoutTemplate.Footer.PrimaryAction {...footer.primary} />
+          )}
         </FlyoutTemplate.Footer>
       )}
     </FlyoutTemplate>
@@ -221,7 +225,12 @@ const getLoadedDetails = (load: DetailsLoader): ComponentType<LoadedDetailsProps
       refetchConversation,
       ...rest
     }: LoadedDetailsProps) => {
-      const descriptor = useDetailsFlyout({ conversation, isOpenedFromChat, refetchConversation });
+      const descriptor = useDetailsFlyout({
+        conversation,
+        isOpenedFromChat,
+        refetchConversation,
+        closeFlyout: rest.onClose,
+      });
       return (
         <DetailsTemplate
           descriptor={descriptor}

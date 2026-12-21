@@ -73,7 +73,11 @@ const renderModule = (
   const Flyout = () => {
     const [shown, setShownState] = React.useState(initialConversation);
     setShown = setShownState;
-    const { footer } = useDetailsFlyout({ conversation: shown, isOpenedFromChat: false });
+    const { footer } = useDetailsFlyout({
+      conversation: shown,
+      isOpenedFromChat: false,
+      closeFlyout: jest.fn(),
+    });
     return (
       <>
         {footer?.primary && (
