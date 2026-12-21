@@ -13,7 +13,13 @@ import {
 } from '@kbn/actions-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
+import { asServiceAccountIdentity } from '@kbn/workflows';
 import type { EsWorkflowExecution } from '@kbn/workflows';
+
+const stripLeadingDot = (type: string): string => type.replace(/^\./, '');
+
+const isSameConnectorType = (a: string, b: string): boolean =>
+  stripLeadingDot(a) === stripLeadingDot(b);
 
 type WorkflowRun = Pick<
   EsWorkflowExecution,
@@ -33,18 +39,26 @@ function getWorkflowConnectorExecutionSource(
         'co.elastic.kibana/user_profile_uid': executedByUser?.profileUid,
         'co.elastic.kibana/workflow_id': workflowId,
         'co.elastic.kibana/workflow_execution_id': id,
-        'co.elastic.kibana/run_as': effectiveIdentity?.id,
+        'co.elastic.kibana/run_as': asServiceAccountIdentity(effectiveIdentity)?.id,
       }
     );
   }
-  if (actionTypeId.replace(/^\./, '') !== 'email') {
-    return undefined;
+  // Email keeps the notification source: the email connector only sends attachments from notifications.
+  if (stripLeadingDot(actionTypeId) === 'email') {
+    return asNotificationExecutionSource({
+      requesterId: WORKFLOWS_NOTIFICATION_REQUESTER_ID,
+      connectorId: actionId,
+    });
   }
 
-  return asNotificationExecutionSource({
-    requesterId: WORKFLOWS_NOTIFICATION_REQUESTER_ID,
-    connectorId: actionId,
-  });
+  // Without `meta`, so nothing is forwarded to the vendor. Marks the execution as coming from
+  // Workflows, which reports `connector.origin: workflow` instead of `none`.
+  return asWorkflowExecutionSource({ workflowId, executionId: id });
+}
+
+interface ResolvedConnector {
+  id: string;
+  actionTypeId: string;
 }
 
 export class ConnectorExecutor {
@@ -69,7 +83,15 @@ export class ConnectorExecutor {
       throw new Error('Connector type is required');
     }
 
-    const actionId = await this.resolveConnectorId(connectorNameOrId);
+    const { id: actionId, actionTypeId } = await this.resolveConnector(
+      connectorNameOrId,
+      connectorType
+    );
+    if (!isSameConnectorType(actionTypeId, connectorType)) {
+      throw new Error(
+        `Connector ${connectorNameOrId} has type "${actionTypeId}", but the step expects type "${connectorType}"`
+      );
+    }
 
     return this.runConnector({ actionTypeId: connectorType, actionId, input, abortController });
   }
@@ -126,18 +148,21 @@ export class ConnectorExecutor {
     return new Error(`Action type "${actionTypeId}" with ID "${actionId}" execution was aborted`);
   }
 
-  private async resolveConnectorId(connectorNameOrId: string): Promise<string> {
+  private async resolveConnector(
+    connectorNameOrId: string,
+    connectorType: string
+  ): Promise<ResolvedConnector> {
     if (this.allConnectorsCache) {
       const connector = this.allConnectorsCache.get(connectorNameOrId);
       if (connector) {
-        return connector.id;
+        return { id: connector.id, actionTypeId: connector.actionTypeId };
       }
     }
 
     // Prefer direct ID lookup: try to fetch by ID first, which is unambiguous
     try {
       const connector = await this.actionsClient.get({ id: connectorNameOrId });
-      return connector.id;
+      return { id: connector.id, actionTypeId: connector.actionTypeId };
     } catch {
       // Not found by ID -- fall through to name-based lookup
     }
@@ -155,8 +180,10 @@ export class ConnectorExecutor {
     if (connectors.length === 0) {
       throw new Error(`Connector ${connectorNameOrId} not found`);
     }
-    // Do not throw if multiple connectors are found. We will use the first one.
+    // Names are not unique. Prefer a connector of the step's type, else use the first one.
+    const connector =
+      connectors.find((c) => isSameConnectorType(c.actionTypeId, connectorType)) ?? connectors[0];
 
-    return connectors[0].id;
+    return { id: connector.id, actionTypeId: connector.actionTypeId };
   }
 }

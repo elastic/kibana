@@ -6,15 +6,21 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { DynamicMetricAgg, DynamicMetricUnit } from '@kbn/entity-store/common';
+import type {
+  DefinitionCategory,
+  DynamicMetricAgg,
+  DynamicMetricUnit,
+} from '@kbn/entity-store/common';
 
-export type { DynamicMetricAgg, DynamicMetricUnit };
+export type { DefinitionCategory, DynamicMetricAgg, DynamicMetricUnit };
 
 /** The most rows one list request may ask for, and the route's default `limit`. */
 export const MAX_LIST_LIMIT = 9_999;
 
 /** The longest text the values route accepts as a filter value, and so the longest it offers. */
 export const MAX_FILTER_VALUE_LENGTH = 256;
+
+export const MAX_FILTER_VALUES = 100;
 
 /** One ES|QL cell: a scalar, or an array when the column is multi-valued. */
 export type ESQLValue = estypes.FieldValue | estypes.FieldValue[];
@@ -102,9 +108,11 @@ export interface InventoryType {
   /**
    * Columns visible by default, in display order; absent shows every column. The first one leads
    * the row and names the entity, and the app falls back to the first non-null identity field when
-   * it is empty. The app does not read it yet.
+   * it is empty.
    */
   defaultColumns?: string[];
+  /** The definition's `dynamic.category`, the family the type is grouped under; absent when it declares none. */
+  category?: DefinitionCategory;
 }
 
 export interface GetTypesResponse {
@@ -177,6 +185,59 @@ export interface ListQueryDiagnostic extends QueryExecutionStats {
 }
 
 /**
+ * Why alert counts are missing or incomplete, safe to return to the caller; never a stack.
+ * - `failed`: Elasticsearch answered the count query with an error or did not answer.
+ * - `unusable`: no count query could be built, because the type's identity cannot be read from an alert.
+ * - `partial`: some shards or clusters did not answer, so counts may be missing.
+ * - `limitReached`: the query hit its entity limit, so entities with fewer alerts may show no count.
+ */
+export interface AlertCountsError {
+  indexPattern: string;
+  kind: 'failed' | 'unusable' | 'partial' | 'limitReached';
+  /** The HTTP status Elasticsearch answered with; null when there was no response, and for the other kinds. */
+  status: number | null;
+  reason: string;
+}
+
+/**
+ * The active alerts of the entities of a type, of every alert system added into one
+ * (`ListResponse.alertCounts`), or of one system (see `AlertCounts`).
+ */
+export interface CombinedAlertCounts {
+  /**
+   * Entity id to the number of active alerts (of one system, or of every system when combined) whose
+   * grouping fields reproduce the entity's identity. An entity with none is absent, and one whose
+   * alerts group by other fields than its identity is undercounted. Classic counts above the
+   * `COUNT_DISTINCT` precision threshold (3000) are approximate; alerting v2 counts are exact.
+   */
+  byEntityId: Record<string, number>;
+  /**
+   * Entity id to the number of the active alerts of `byEntityId` that are in a maintenance window
+   * (`kibana.alert.maintenance_window_ids` has a value). It is a snapshot from the last rule run: an
+   * alert is in a window when it was created while the window was active and no rule run since has
+   * seen the window end. An entity with none is absent.
+   */
+  inMaintenanceByEntityId: Record<string, number>;
+  /** Why counts are missing or incomplete, kept apart from the `error` of the list queries, which are about rows. */
+  errors: AlertCountsError[];
+}
+
+/** The count query of one alert system and why its counts are missing or incomplete. */
+export interface AlertCountsDiagnostic {
+  /**
+   * The query sent, or null when none was sent: it could not be built (see `errors` for why), or
+   * there was nothing to count, as when an alerting v2 space has no rule that groups by an identity
+   * field. Then `errors` is empty.
+   */
+  query: ListQueryDiagnostic | null;
+  /** Why the counts of this system are missing or incomplete. */
+  errors: AlertCountsError[];
+}
+
+/** The active alerts of the entities of a type, counted by one query over the alert indices of one alert system. */
+export type AlertCounts = CombinedAlertCounts & AlertCountsDiagnostic;
+
+/**
  * What the probe of one source pattern decided: `time_series` and `no_time_series` plan queries,
  * `failed` runs none (see the probe's `error`).
  */
@@ -227,6 +288,25 @@ export interface ListResponse {
   unavailableColumns: UnavailableColumn[];
   /** Metrics omitted from a plan's STATS because the engine cannot compute them (e.g. rates on `FROM`). */
   unsupportedMetrics: UnsupportedMetric[];
+  /**
+   * Present only when the request set `includeAlertCounts`; covers the returned rows only. The
+   * active alerts of every alert system as one count per entity, with one set of `errors`. See
+   * `alertCountsBySystem` for each system's own query and errors.
+   */
+  alertCounts?: CombinedAlertCounts;
+  /**
+   * Present with `alertCounts`, for diagnostics: the count query and errors of each alert system
+   * whose counts were added into `alertCounts`. `v2` is present when the stack has alerting v2.
+   * The systems are counted apart because they fail and change independently, and an alert id is
+   * only unique within its own system.
+   */
+  alertCountsBySystem?: AlertCountsBySystem;
+}
+
+/** The count query and errors of each alert system whose counts `ListResponse.alertCounts` adds into one. */
+export interface AlertCountsBySystem {
+  classic: AlertCountsDiagnostic;
+  v2?: AlertCountsDiagnostic;
 }
 
 /** The body the inventory sends to Elasticsearch's `POST /_query` for one query. */
@@ -234,6 +314,8 @@ export interface EsqlRequestBody {
   query: string;
   params: NamedParams;
   include_execution_metadata: true;
+  /** Query DSL that narrows the documents the query runs on; absent when nothing narrows them. */
+  filter?: estypes.QueryDslQueryContainer;
 }
 
 /** One probe the planning ran, and what it decided. */
@@ -267,9 +349,34 @@ export interface PlanResponse {
 export interface AttributeValuesResponse {
   /** The distinct values as the list shows them, sorted, at most the limit. */
   values: string[];
-  /** The selected values that are not among the values offered. */
+  /** The selected values that are not among the values offered; empty when the request has a search. */
   invalidSelections: string[];
   /** True only when the limit left values out; a failed source is reported in `errors`. */
   truncated: boolean;
   errors: AttributeValuesSourceError[];
+  /** Server phases of the call, as in `_list`; the probes are the longest of the types in scope. */
+  timings: ListTimings;
+}
+
+/** One point of a metric series: `x` is the bucket start as an ISO timestamp, `y` the metric value in that bucket. */
+export interface MetricSeriesPoint {
+  x: string;
+  y: number;
+}
+
+/** Metric series keyed by `entity.id`, then by metric column name; an entity or metric without a value is absent. */
+export type MetricSeriesByEntityId = Record<string, Record<string, MetricSeriesPoint[]>>;
+
+/** The most entities one `_details` request may name. */
+export const MAX_DETAILS_ENTITIES = 100;
+
+/** The metric series of the requested entities, merged across the type's sources, with the diagnostics of every probe and details query. */
+export interface DetailsResponse {
+  timeseries: MetricSeriesByEntityId;
+  /** True when a details query returned `DETAILS_ROW_LIMIT` (10000) rows, its `LIMIT`, so rows past it may be missing. */
+  truncated: boolean;
+  queries: ListQueryDiagnostic[];
+  probes: ListProbeDiagnostic[];
+  timings: ListTimings;
+  unsupportedMetrics: UnsupportedMetric[];
 }

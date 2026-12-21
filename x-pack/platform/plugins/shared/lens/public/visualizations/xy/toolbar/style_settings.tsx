@@ -37,7 +37,7 @@ import {
 } from '../state_helpers';
 import { getScaleType } from '../to_expression';
 
-export const getDataBounds = function (
+const getDataBounds = function (
   activeData: FramePublicAPI['activeData'],
   axes: AxisGroupConfiguration[]
 ) {
@@ -70,7 +70,7 @@ export const getDataBounds = function (
   return groups;
 };
 
-export function hasPercentageAxis(
+function hasPercentageAxis(
   axisGroups: AxisGroupConfiguration[],
   groupId: string,
   state: XYVisualizationState
@@ -86,14 +86,12 @@ export function hasPercentageAxis(
   );
 }
 
-export const axisKeyToTitleMapping: Record<
-  keyof AxesSettingsConfig,
-  'xTitle' | 'yTitle' | 'yRightTitle'
-> = {
-  x: 'xTitle',
-  yLeft: 'yTitle',
-  yRight: 'yRightTitle',
-};
+const axisKeyToTitleMapping: Record<keyof AxesSettingsConfig, 'xTitle' | 'yTitle' | 'yRightTitle'> =
+  {
+    x: 'xTitle',
+    yLeft: 'yTitle',
+    yRight: 'yRightTitle',
+  };
 
 type Props = VisualizationToolbarProps<XYVisualizationState>;
 

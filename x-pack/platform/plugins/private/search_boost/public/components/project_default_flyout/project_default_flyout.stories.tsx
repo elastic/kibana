@@ -8,6 +8,7 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 
 import type {
   BoostProfile,
@@ -49,7 +50,9 @@ const dataStreamsProfile = (
   ...overrides,
 });
 
-const MANAGED_INDICES_PROFILES: readonly BoostProfile[] = [indicesProfile('default_indices')];
+const MANAGED_INDICES_PROFILES: readonly BoostProfile[] = [
+  indicesProfile(LABELED_PROFILE_NAME.defaultIndices),
+];
 
 const CUSTOM_INDICES_PROFILES: readonly BoostProfile[] = [
   indicesProfile('catalog-fast', { is_builtin: false, min_boost: 2, max_boost: 8.5 }),
@@ -57,9 +60,9 @@ const CUSTOM_INDICES_PROFILES: readonly BoostProfile[] = [
 ];
 
 const MANAGED_DATA_STREAMS_PROFILES: readonly BoostProfile[] = [
-  dataStreamsProfile('data_streams_1d', '1d'),
-  dataStreamsProfile('data_streams_3d', '3d'),
-  dataStreamsProfile('default_data_streams_7d', '7d'),
+  dataStreamsProfile(LABELED_PROFILE_NAME.dataStreams1d, '1d'),
+  dataStreamsProfile(LABELED_PROFILE_NAME.dataStreams3d, '3d'),
+  dataStreamsProfile(LABELED_PROFILE_NAME.defaultDataStreams7d, '7d'),
 ];
 
 const CUSTOM_DATA_STREAMS_PROFILES: readonly BoostProfile[] = [
@@ -110,7 +113,7 @@ const INDICES_ARGS: Pick<
   type: 'indices',
   ruleName: 'default_indices',
   profiles: [...MANAGED_INDICES_PROFILES, ...CUSTOM_INDICES_PROFILES],
-  selectedProfileName: 'default_indices',
+  selectedProfileName: LABELED_PROFILE_NAME.defaultIndices,
   matches: INDICES_MATCHES,
   storageSizeInBytes: 2.1 * GIB,
 };
@@ -119,7 +122,7 @@ const DATA_STREAMS_ARGS: typeof INDICES_ARGS = {
   type: 'data_streams',
   ruleName: 'default_data_streams',
   profiles: [...MANAGED_DATA_STREAMS_PROFILES, ...CUSTOM_DATA_STREAMS_PROFILES],
-  selectedProfileName: 'default_data_streams_7d',
+  selectedProfileName: LABELED_PROFILE_NAME.defaultDataStreams7d,
   matches: DATA_STREAMS_MATCHES,
   storageSizeInBytes: 310.1 * GIB,
 };
@@ -133,7 +136,10 @@ const meta: Meta<ProjectDefaultFlyoutProps> = {
   ),
   args: {
     ...INDICES_ARGS,
-    onCreateProfile: action('onCreateProfile'),
+    onCreateProfile: async () => {
+      action('onCreateProfile')();
+      return undefined;
+    },
     onSave: action('onSave'),
     onClose: action('onClose'),
   },
@@ -157,12 +163,16 @@ export const IndicesNoCustomProfiles: Story = {
 };
 
 /**
- * A built-in profile with no label or description listed for it,
- * shows its name instead.
+ * Built-in profiles without a title and description are not shown as cards.
+ * Converted profiles are offered in the custom dropdown.
  */
 export const IndicesUntrackedBuiltInProfile: Story = {
   args: {
-    profiles: [indicesProfile('_converted_indices'), ...CUSTOM_INDICES_PROFILES],
+    profiles: [
+      indicesProfile(LABELED_PROFILE_NAME.defaultIndices),
+      indicesProfile('_converted_indices'),
+      ...CUSTOM_INDICES_PROFILES,
+    ],
     selectedProfileName: '_converted_indices',
   },
 };

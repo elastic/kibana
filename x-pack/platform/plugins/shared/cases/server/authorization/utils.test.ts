@@ -10,10 +10,12 @@ import { nodeBuilder } from '@kbn/es-query';
 import {
   combineFilterWithAuthorizationFilter,
   ensureFieldIsSafeForQuery,
+  getAttachmentAuthorizationFilter,
   groupByAuthorization,
   getOwnersFilter,
   includeFieldsRequiredForAuthentication,
 } from './utils';
+import { Operations } from '.';
 
 describe('utils', () => {
   describe('combineFilterWithAuthorizationFilter', () => {
@@ -302,6 +304,51 @@ describe('utils', () => {
 
       const res = groupByAuthorization([], authorizedOwners);
       expect(res).toEqual({ authorized: [], unauthorized: [] });
+    });
+  });
+
+  describe('getAttachmentAuthorizationFilter', () => {
+    const legacyFilter = nodeBuilder.is('cases-comments.attributes.owner', 'securitySolution');
+    const authorization = {
+      getAuthorizationFilter: jest.fn().mockResolvedValue({
+        filter: legacyFilter,
+        authorizedOwners: ['securitySolution'],
+        ensureSavedObjectsAreAuthorized: jest.fn(),
+      }),
+    };
+
+    it('ORs the legacy and unified owner filters', async () => {
+      const { filter } = await getAttachmentAuthorizationFilter(
+        authorization,
+        Operations.findComments
+      );
+
+      expect(JSON.stringify(filter)).toContain('cases-comments.attributes.owner');
+      expect(JSON.stringify(filter)).toContain('cases-attachments.attributes.owner');
+    });
+
+    it('returns the cases-attachments owner filter alone as attachmentFilter', async () => {
+      const { attachmentFilter } = await getAttachmentAuthorizationFilter(
+        authorization,
+        Operations.findComments
+      );
+
+      expect(attachmentFilter).toEqual(getOwnersFilter('cases-attachments', ['securitySolution']));
+    });
+
+    it('returns no attachmentFilter when security is disabled', async () => {
+      const { attachmentFilter } = await getAttachmentAuthorizationFilter(
+        {
+          getAuthorizationFilter: jest.fn().mockResolvedValue({
+            filter: undefined,
+            authorizedOwners: undefined,
+            ensureSavedObjectsAreAuthorized: jest.fn(),
+          }),
+        },
+        Operations.findComments
+      );
+
+      expect(attachmentFilter).toBeUndefined();
     });
   });
 });

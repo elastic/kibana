@@ -9,7 +9,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { SlackChannelBinding } from '@kbn/significant-events-plugin/common';
+import type { SlackChannelBinding } from '@kbn/elastic-apps-common';
 import {
   useAvailableChannels,
   useBindChannels,
@@ -33,6 +33,7 @@ jest.mock('../../../../data/automations/use_automations', () => ({
   useFetchAutomations: () => mockUseFetchAutomations(),
 }));
 const mockDisconnectWorkspace = jest.fn().mockResolvedValue(undefined);
+const mockCancelPendingInstall = jest.fn().mockResolvedValue(undefined);
 const mockConnectWorkspace = jest.fn().mockResolvedValue(undefined);
 const mockConfirmWorkspace = jest.fn().mockResolvedValue(undefined);
 const mockRetryStatusRequest = jest.fn();
@@ -81,6 +82,7 @@ const connected = () => ({
   retryStatusRequest: mockRetryStatusRequest,
   connect: mockConnectWorkspace,
   confirm: mockConfirmWorkspace,
+  cancelPendingInstall: mockCancelPendingInstall,
   disconnect: mockDisconnectWorkspace,
 });
 
@@ -179,12 +181,13 @@ describe('SlackChannelsSection', () => {
       expect(mockConfirmWorkspace).toHaveBeenCalledWith('T0123ABC');
     });
 
-    it('rejects the workspace by disconnecting it', () => {
+    it('rejects only the pending install for the workspace shown', () => {
       mockPendingConfirmation({ tenantKey: 'T0123ABC', url: 'https://acme.slack.com/' });
       setup();
 
       fireEvent.click(screen.getByTestId('streamsSlackAppRejectWorkspaceButton'));
-      expect(mockDisconnectWorkspace).toHaveBeenCalledWith('T0123ABC');
+      expect(mockCancelPendingInstall).toHaveBeenCalledWith('T0123ABC');
+      expect(mockDisconnectWorkspace).not.toHaveBeenCalled();
       expect(mockConfirmWorkspace).not.toHaveBeenCalled();
     });
 
@@ -270,7 +273,9 @@ describe('SlackChannelsSection', () => {
       'Waiting for authorization'
     );
     fireEvent.click(screen.getByTestId('streamsSlackAppCancelButton'));
-    expect(mockDisconnectWorkspace).toHaveBeenCalledTimes(1);
+    expect(mockCancelPendingInstall).toHaveBeenCalledTimes(1);
+    expect(mockCancelPendingInstall).toHaveBeenCalledWith();
+    expect(mockDisconnectWorkspace).not.toHaveBeenCalled();
   });
 
   it('shows the channels with a connected badge once the workspace is connected', async () => {
@@ -650,6 +655,7 @@ describe('SlackChannelsSection', () => {
     fireEvent.click(confirmBtn);
 
     await waitFor(() => expect(mockDisconnectWorkspace).toHaveBeenCalledTimes(1));
+    expect(mockCancelPendingInstall).not.toHaveBeenCalled();
   });
 
   it('cancel on the workspace disconnect confirm modal does not disconnect', async () => {

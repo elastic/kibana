@@ -5,14 +5,13 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { Logger } from '@kbn/core/server';
 import type { NightshiftSandboxStart } from '../sandbox_audit';
 import { scopeConversationId } from '../tools/sandbox_bash/tool_utils';
 import { getSandboxStepCaller } from './sandbox_caller';
 import { withTimeout } from './with_timeout';
+import { obtainSandboxStepCommonDefinition } from '../../common/workflows/steps/obtain_sandbox';
 
 /** Caps a stuck sandbox allocate so it cannot stall hydrate or optimize. */
 const ALLOCATE_TIMEOUT_MS = 45_000;
@@ -38,34 +37,7 @@ export const obtainSandboxStepDefinition = ({
   logger: Logger;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.obtainSandbox',
-    label: 'Obtain Nightshift Sandbox',
-    category: StepCategory.Ai,
-    description:
-      'Allocates the conversation sandbox and returns the space-scoped sandbox_id ' +
-      'that hydrate, agent tools, and optimize must share.',
-    inputSchema: z.object({
-      conversation_id: z
-        .string()
-        .min(1)
-        .max(1024)
-        .describe('Unscoped conversation id from the Agent Builder hook.'),
-      required: z
-        .boolean()
-        .optional()
-        .describe(
-          'When false, a missing sandbox config skips allocate and still returns sandbox_id. ' +
-            'Hydrate leaves this unset (fail closed). Optimize sets false so transcript ' +
-            'extraction still runs.'
-        ),
-    }),
-    outputSchema: z.object({
-      sandbox_id: z
-        .string()
-        .describe('Workspace key (`<space>__<conversation>`). Pass this to every writer.'),
-      conversation_id: z.string().describe('Unscoped conversation id from the hook.'),
-      skipped: z.boolean().optional(),
-    }),
+    ...obtainSandboxStepCommonDefinition,
     handler: async (context) => {
       const { conversation_id: conversationId, required = true } = context.input;
       const { spaceId } = context.contextManager.getContext().workflow;

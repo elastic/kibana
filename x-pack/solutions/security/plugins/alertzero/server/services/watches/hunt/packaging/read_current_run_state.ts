@@ -103,6 +103,46 @@ const currentVersionData = (attachment: VersionedAttachment): unknown => {
   return version?.data;
 };
 
+/** Every SSE attachment of this run and report that parses, confirmed and "Needs review" alike. */
+const readCurrentRunFindings = ({
+  attachments,
+  reportId,
+  runId,
+}: {
+  attachments: VersionedAttachment[] | undefined;
+  reportId: string;
+  runId: string;
+}): ParsedSse[] =>
+  (attachments ?? []).flatMap((attachment) => {
+    if (attachment.type !== SSE_ATTACHMENT_TYPE) {
+      return [];
+    }
+    const parsed = significantSecurityEventAttachmentReadSchema.safeParse(
+      currentVersionData(attachment)
+    );
+    return parsed.success && parsed.data.run_id === runId && parsed.data.report_id === reportId
+      ? [parsed.data]
+      : [];
+  });
+
+/** The host names on each current-run "Needs review" finding, keyed by its technique. */
+export const readUnconfirmedFindingHosts = (args: {
+  attachments: VersionedAttachment[] | undefined;
+  reportId: string;
+  runId: string;
+}): Record<string, string[]> => {
+  const hosts: Record<string, string[]> = {};
+  for (const sse of readCurrentRunFindings(args)) {
+    const techniqueId = sse.unconfirmed_technique_id;
+    if (techniqueId === undefined) {
+      continue;
+    }
+    const names = sse.entities.filter((e) => e.field === 'host.name').map((e) => e.value);
+    hosts[techniqueId] = [...new Set([...(hosts[techniqueId] ?? []), ...names])];
+  }
+  return hosts;
+};
+
 /**
  * Structured Tier 1 / Tier 2 evidence for the current run, extracted once from
  * `hunt_result` rather than quoting each SSE's `evidence_for`/`evidence_against` verbatim
@@ -162,8 +202,8 @@ const extractHuntWindow = (
 };
 
 /**
- * Reads current-run SSE attachments from a conversation and builds packaging state.
- * Returns undefined when no current-run SSE is present (run_incomplete).
+ * Reads the current run's confirmed SSE attachments and builds packaging state from them.
+ * Returns undefined when no confirmed current-run SSE is present.
  */
 export const readCurrentRunState = async ({
   attachments,
@@ -178,24 +218,9 @@ export const readCurrentRunState = async ({
   resolveHostEnrollment: ResolveHostEnrollment;
   rehydrateProcessSelectors: RehydrateProcessSelectors;
 }): Promise<CurrentRunState | undefined> => {
-  const sseAttachments = (attachments ?? []).filter((a) => a.type === SSE_ATTACHMENT_TYPE);
-  const currentRun: Array<ReturnType<typeof significantSecurityEventAttachmentReadSchema.parse>> =
-    [];
-
-  for (const attachment of sseAttachments) {
-    const raw = currentVersionData(attachment);
-    const parsed = significantSecurityEventAttachmentReadSchema.safeParse(raw);
-    if (!parsed.success) {
-      continue;
-    }
-    if (parsed.data.run_id !== runId) {
-      continue;
-    }
-    if (parsed.data.report_id !== reportId) {
-      continue;
-    }
-    currentRun.push(parsed.data);
-  }
+  const currentRun = readCurrentRunFindings({ attachments, reportId, runId }).filter(
+    (sse) => sse.unconfirmed_technique_id === undefined
+  );
 
   if (currentRun.length === 0) {
     return undefined;

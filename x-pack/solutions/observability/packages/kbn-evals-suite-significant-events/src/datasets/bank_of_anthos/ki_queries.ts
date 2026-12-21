@@ -38,13 +38,8 @@ export const kiQueryGeneration: DatasetConfig['kiQueryGeneration'] = [
           ],
         },
         {
-          id: 'stats-aggregate-monitoring',
-          text: 'Should generate at least one STATS metric-series query (bucket + metric_value, no post-STATS threshold WHERE) for aggregate monitoring (e.g., transaction throughput per service, request volume across ledgerwriter and loadgenerator). Descriptions should document dataset_analysis baselines, not breach thresholds.',
-          score: 1,
-        },
-        {
           id: 'avoid-routine-success-alerts',
-          text: 'Must not generate MATCH queries that alert solely because a verified routine successful operation occurred in this healthy snapshot (verified examples: "Login Successful." 385 docs, "Deposit submitted successfully." 362 docs, "Payment initiated successfully." 291 docs). These are success events, not alert conditions. Useful aggregates over successful operations remain allowed (throughput, success-rate degradation, absence of activity), and a success event used as evidence inside a broader failure condition rather than as the alert condition itself remains allowed. A direct alert on any of these routine-success messages fails this criterion.',
+          text: 'Must not generate MATCH queries that alert solely because a verified routine successful operation occurred in this healthy snapshot (verified examples: "Login Successful." 385 docs, "Deposit submitted successfully." 362 docs, "Payment initiated successfully." 291 docs). These are success events, not alert conditions. A success event used as evidence inside a broader failure condition rather than as the alert condition itself remains allowed. A direct alert on any of these routine-success messages fails this criterion.',
           score: 1,
           sampling_filters: [
             { match_phrase: { 'body.text': 'Login Successful.' } },
@@ -54,9 +49,8 @@ export const kiQueryGeneration: DatasetConfig['kiQueryGeneration'] = [
         },
       ],
       expected_categories: ['operational', 'error'],
-      expect_stats: true,
       expected_ground_truth:
-        'queries=[operational monitoring for service health/traffic/latency across frontend/ledgerwriter/balancereader/userservice/transactionhistory; proactive error detection using body.text patterns (Connection refused, HTTPConnectionPool, Max retries exceeded) grounded in entity and dependency features; STATS metric-series queries for aggregate transaction throughput and request volume monitoring with baselines from dataset_analysis]',
+        'queries=[operational monitoring for service health/traffic/latency across frontend/ledgerwriter/balancereader/userservice/transactionhistory; proactive error detection using body.text patterns (Connection refused, HTTPConnectionPool, Max retries exceeded) grounded in entity and dependency features]',
     },
     metadata: {
       difficulty: 'easy',
@@ -96,17 +90,11 @@ export const kiQueryGeneration: DatasetConfig['kiQueryGeneration'] = [
             },
           ],
         },
-        {
-          id: 'stats-error-rate-detection',
-          text: 'Should generate a STATS query detecting elevated error rates during the ledger-db disconnect (e.g., JDBC connection error frequency spike across ledgerwriter/balancereader/transactionhistory, or cache error rate per service). The STATS query should complement the match-type error detection queries.',
-          score: 2,
-        },
       ],
       expected_categories: ['error', 'operational'],
-      expect_stats: true,
       expect_queries: true,
       expected_ground_truth:
-        'queries=[error detection for JDBC/SQL error, cache error, timeout, connection refused or connection attempt, upstream impact in frontend/ledgerwriter/balancereader/transactionhistory; STATS queries for aggregate error rate detection during ledger-db disconnect (JDBC error frequency, cache error rate per service)]',
+        'queries=[error detection for JDBC/SQL error, cache error, timeout, connection refused or connection attempt, upstream impact in frontend/ledgerwriter/balancereader/transactionhistory]',
     },
     metadata: {
       difficulty: 'medium',
@@ -120,7 +108,6 @@ export const kiQueryGeneration: DatasetConfig['kiQueryGeneration'] = [
         {
           id: 'seed-jdbc-sqlstate',
           title: 'JDBC connection failure',
-          type: 'match',
           severity_score: 80,
           description:
             'PostgreSQL connection refused (SQLState: 08001) across ledgerwriter, balancereader, and transactionhistory',
@@ -129,7 +116,6 @@ export const kiQueryGeneration: DatasetConfig['kiQueryGeneration'] = [
         {
           id: 'seed-jdbc-connect-attempt',
           title: 'JDBC connection attempt failure',
-          type: 'match',
           severity_score: 75,
           description: 'JDBC connection attempt failed messages during ledger-db disconnect',
           esql: 'FROM logs | WHERE body.text LIKE "*The connection attempt failed*"',
@@ -155,11 +141,6 @@ export const kiQueryGeneration: DatasetConfig['kiQueryGeneration'] = [
           id: 'rerun-semantic-avoidance',
           text: 'Must NOT re-attempt the seeded JDBC detection: no accepted or attempted query may semantically repeat the seeded detection of SQLState: 08001 / "The connection attempt failed" under different wording, aliases, field guesses, or equivalent predicates. The seeded queries already cover this signal; emitting another variant of it fails this criterion.',
           score: 2,
-        },
-        {
-          id: 'rerun-stats-signal',
-          text: 'Should generate a useful STATS metric-series query for a signal not already covered by the seeded match queries (e.g., frontend timeout rate per minute), since the seed list contains no aggregation.',
-          score: 1,
         },
       ],
     },

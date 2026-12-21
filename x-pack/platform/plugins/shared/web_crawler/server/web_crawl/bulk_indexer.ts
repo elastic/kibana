@@ -9,6 +9,7 @@ import { createHash } from 'crypto';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { waitFor } from './document_extraction';
 import { getPageKey } from './links';
+import type { UrlFields } from './links';
 
 // Keep requests small: `semantic_text` runs inference on every document at ingest
 export const BULK_SIZE = 20;
@@ -16,23 +17,37 @@ export const MAX_BULK_BYTES = 1024 * 1024;
 export const MAX_CONCURRENT_BULKS = 3;
 const MAX_BUFFERED_DOCUMENTS = BULK_SIZE * MAX_CONCURRENT_BULKS;
 const MAX_BUFFERED_BYTES = MAX_BULK_BYTES * MAX_CONCURRENT_BULKS;
-const TOO_MANY_REQUESTS = 429;
-export const BULK_RETRY_DELAYS_MS = [1_000, 4_000];
+// A cold or busy embedding model can hold a request for minutes
+export const BULK_REQUEST_TIMEOUT_MS = 2 * 60_000;
+export const BULK_RETRY_INITIAL_DELAY_MS = 1_000;
+export const BULK_RETRY_MAX_DELAY_MS = 60_000;
+/** How long a batch keeps being retried, counted from its first request. */
+export const BULK_RETRY_TIMEOUT_MS = 10 * 60_000;
+const RETRYABLE_STATUS_CODES = new Set([429, 502, 503, 504]);
+const RETRYABLE_ERROR_NAMES = new Set([
+  'TimeoutError',
+  'ConnectionError',
+  'NoLivingConnectionsError',
+]);
 
-export interface CrawledDocument {
+export const getBulkRetryDelayMs = (attempt: number): number =>
+  Math.min(BULK_RETRY_INITIAL_DELAY_MS * 2 ** attempt, BULK_RETRY_MAX_DELAY_MS);
+
+const isRetryableError = ({ name, statusCode }: { name?: string; statusCode?: number }): boolean =>
+  (statusCode !== undefined && RETRYABLE_STATUS_CODES.has(statusCode)) ||
+  (name !== undefined && RETRYABLE_ERROR_NAMES.has(name));
+
+export interface CrawledDocument extends UrlFields {
   url: string;
   title: string;
-  description?: string;
-  content: string;
+  body: string;
+  meta_description?: string;
+  headings?: string[];
+  links?: string[];
   depth: number;
   crawl_id: string;
   crawl_scope: string;
-  crawled_at: string;
-  url_host: string;
-  url_path: string;
-  url_path_dir1?: string;
-  url_path_dir2?: string;
-  url_path_dir3?: string;
+  last_crawled_at: string;
 }
 
 interface BufferedDocument {
@@ -69,7 +84,8 @@ export const getDocumentId = (url: string): string =>
  *
  * A request is sent as soon as there is a document and nothing in flight, so a slow crawl indexes
  * promptly, while a fast one fills whole batches and runs several requests side by side. Requests
- * and documents rejected with a 429 are retried after a pause.
+ * and documents that time out or that Elasticsearch turns away because it is busy are retried with
+ * exponential backoff, until `BULK_RETRY_TIMEOUT_MS` has passed.
  */
 export const createBulkIndexer = ({
   esClient,
@@ -98,19 +114,22 @@ export const createBulkIndexer = ({
           document,
         ]),
       },
-      { signal }
+      // Retries are ours, so a batch isn't sent again before its backoff
+      { signal, requestTimeout: BULK_REQUEST_TIMEOUT_MS, maxRetries: 0 }
     );
 
   const send = async (batch: CrawledDocument[]): Promise<void> => {
+    const startedAt = Date.now();
     let pending = batch;
     for (let attempt = 0; pending.length > 0; attempt++) {
-      const retryDelayMs = BULK_RETRY_DELAYS_MS[attempt];
-      const canRetry = retryDelayMs !== undefined;
+      const retryDelayMs = getBulkRetryDelayMs(attempt);
+      const canRetry = () => Date.now() - startedAt + retryDelayMs <= BULK_RETRY_TIMEOUT_MS;
       const rejected: CrawledDocument[] = [];
       try {
         const { items } = await requestBulk(pending);
+        const canRetryItems = canRetry();
         items.forEach(({ index: result }, position) => {
-          if (result?.status === TOO_MANY_REQUESTS && canRetry) {
+          if (result && RETRYABLE_STATUS_CODES.has(result.status) && canRetryItems) {
             rejected.push(pending[position]);
           } else if (result?.error) {
             failedCount++;
@@ -124,14 +143,17 @@ export const createBulkIndexer = ({
         });
         onIndexed();
       } catch (error) {
-        if (error?.statusCode !== TOO_MANY_REQUESTS || !canRetry || signal.aborted) {
+        if (signal.aborted || !isRetryableError(error) || !canRetry()) {
           throw error;
         }
+        logger.debug(
+          `Web crawl bulk request to ${indexName} failed, retrying in ${retryDelayMs} ms: ${error.message}`
+        );
         rejected.push(...pending);
       }
       pending = rejected;
       if (pending.length > 0) {
-        await waitFor(retryDelayMs ?? 0, signal);
+        await waitFor(retryDelayMs, signal);
         if (signal.aborted) {
           return;
         }
@@ -192,7 +214,7 @@ export const createBulkIndexer = ({
       if (hasFailed || signal.aborted) {
         return;
       }
-      const bytes = Buffer.byteLength(document.content);
+      const bytes = Buffer.byteLength(document.body);
       buffer.push({ document, bytes });
       bufferedBytes += bytes;
       pump();

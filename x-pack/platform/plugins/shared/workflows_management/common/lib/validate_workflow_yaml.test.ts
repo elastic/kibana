@@ -698,6 +698,47 @@ steps:
     });
   });
 
+  describe('deprecated settings.timezone', () => {
+    const buildYaml = (settings: string) => `
+version: '1'
+name: timezone-setting
+enabled: true
+${settings}
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+
+    it('warns without invalidating a workflow that still sets settings.timezone', async () => {
+      const result = await validateWorkflowYaml(
+        buildYaml('settings:\n  timezone: Europe/Rome'),
+        schema
+      );
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({
+          severity: 'warning',
+          ruleId: 'ignoredTimezoneSetting',
+          message: expect.stringContaining('tzid'),
+          path: ['settings', 'timezone'],
+        }),
+      ]);
+    });
+
+    it('does not warn when settings.timezone is absent', async () => {
+      const result = await validateWorkflowYaml(buildYaml('settings:\n  timeout: 5m'), schema);
+
+      expect(result.diagnostics.some((diag) => diag.ruleId === 'ignoredTimezoneSetting')).toBe(
+        false
+      );
+    });
+  });
+
   describe('step exposure', () => {
     // `wait` stands for an internal step, and `console` for a managed-only one used in two nested steps.
     const yaml = `
@@ -927,6 +968,61 @@ steps:
         elastic-api-version: "1"
 `;
       const result = await validateWorkflowYaml(yaml, schema);
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
+
+  describe('settings.run_as mode guard', () => {
+    it.each(['owner', 'initiator', ' OWNER '] as const)(
+      'reports runAsModeUnavailable for settings.run_as: %s when checkRunAsModeAvailability is enabled',
+      async (runAs) => {
+        const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: "${runAs}"
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+        const result = await validateWorkflowYaml(yaml, schema, {
+          checkRunAsModeAvailability: true,
+        });
+
+        expect(result.valid).toBe(false);
+        expect(result.diagnostics).toContainEqual(
+          expect.objectContaining({
+            severity: 'error',
+            ruleId: 'runAsModeUnavailable',
+            path: ['settings', 'run_as'],
+          })
+        );
+      }
+    );
+
+    it('keeps service account ids valid', async () => {
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: kibana/workflow-sa
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+      });
 
       expect(result.valid).toBe(true);
       expect(result.diagnostics).toEqual([]);

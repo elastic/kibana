@@ -30,6 +30,7 @@ import { ensureDeprecatedFieldsAreCorrected } from './lib/correct_deprecated_fie
 import { retryableBulkUpdate } from './lib/retryable_bulk_update';
 import type { ErrorOutput } from './lib/bulk_operation_buffer';
 import { calculateNextRunAtFromSchedule } from './lib/get_next_run_at';
+import { getFirstRunAtFromSchedule } from './lib/get_first_run_at';
 import { TaskAlreadyRunningError } from './lib/errors';
 import type { TaskPollingLifecycle } from './polling_lifecycle';
 import type { TaskTypeDictionary } from './task_type_dictionary';
@@ -45,6 +46,14 @@ import {
   taskManagerClaimNudgeTelemetry,
   type ClaimNudgeSource,
 } from './otel/claim_nudge_telemetry';
+
+export interface BulkEnableOptions extends ApiKeyOptions {
+  /**
+   * When true, tasks with an rrule schedule run at their next occurrence (like newly scheduled
+   * tasks) instead of following `runSoon`
+   */
+  runRruleAtNextOccurrence?: boolean;
+}
 
 const scheduleOptionsToStoreApiKeyOptions = (
   options?: ScheduleOptions
@@ -203,6 +212,8 @@ export class TaskScheduling {
    * Schedules a task.
    *
    * @param task - The task being scheduled.
+   * @param options - Set `requestImmediateClaim` to also request a best-effort extra claim cycle
+   * for an enabled task; ignored otherwise.
    * @returns {Promise<ConcreteTaskInstance>}
    */
   public async schedule(
@@ -211,7 +222,7 @@ export class TaskScheduling {
   ): Promise<ConcreteTaskInstance> {
     const { runAs, ...taskInstanceWithoutRunAs } = taskInstance;
     const { taskInstance: modifiedTask } = await this.middleware.beforeSave({
-      ...omit(options, 'apiKey', 'request'),
+      ...omit(options, 'apiKey', 'request', 'requestImmediateClaim'),
       taskInstance: ensureDeprecatedFieldsAreCorrected(taskInstanceWithoutRunAs, this.logger),
     });
 
@@ -220,15 +231,30 @@ export class TaskScheduling {
         ? agent.currentTraceparent
         : '';
 
-    return await this.store.schedule(
-      {
-        ...omit(modifiedTask, 'runAs'),
-        ...(runAs ? { runAs } : {}),
-        traceparent: traceparent || '',
-        enabled: modifiedTask.enabled ?? true,
-      },
-      scheduleOptionsToStoreApiKeyOptions(options)
+    const normalTask = {
+      ...omit(modifiedTask, 'runAs'),
+      ...(runAs ? { runAs } : {}),
+      traceparent: traceparent || '',
+      enabled: modifiedTask.enabled ?? true,
+    };
+
+    // The refresh only serves the nudge, so both are skipped together.
+    const nudge =
+      options?.requestImmediateClaim === true &&
+      this.claimNudgeEnabled &&
+      normalTask.enabled !== false;
+
+    const storeOptions = scheduleOptionsToStoreApiKeyOptions(options);
+    const saved = await this.store.schedule(
+      normalTask,
+      nudge ? { ...storeOptions, refresh: true } : storeOptions
     );
+
+    if (nudge) {
+      void this.notifyClaimNudge(saved.id, 'schedule');
+    }
+
+    return saved;
   }
 
   /**
@@ -300,13 +326,18 @@ export class TaskScheduling {
     });
   }
 
-  public async bulkEnable(taskIds: string[], runSoon: boolean = true, options?: ApiKeyOptions) {
+  public async bulkEnable(taskIds: string[], runSoon: boolean = true, options?: BulkEnableOptions) {
+    const { runRruleAtNextOccurrence, ...storeOptions } = options ?? {};
     return await retryableBulkUpdate({
       taskIds,
       store: this.store,
       getTasks: async (ids) => await this.bulkGetTasksHelper(ids),
       filter: (task) => !task.enabled,
       map: (task, i, arr) => {
+        if (runRruleAtNextOccurrence && task.schedule?.rrule) {
+          const runAt = this.getRruleFirstRunAt(task);
+          return { ...task, enabled: true, runAt, scheduledAt: runAt };
+        }
         if (runSoon) {
           // Run now if there is only a single task.
           // Otherwise add jitter to avoid them firing together.
@@ -317,8 +348,17 @@ export class TaskScheduling {
         return { ...task, enabled: true };
       },
       validate: false,
-      options,
+      options: options && storeOptions,
     });
+  }
+
+  private getRruleFirstRunAt(task: ConcreteTaskInstance): Date {
+    try {
+      return getFirstRunAtFromSchedule(task.schedule);
+    } catch (e) {
+      this.logger.error(`runAt for the rrule of task ${task.id} could not be calculated: ${e}`);
+      return new Date();
+    }
   }
 
   public async bulkUpdateState(

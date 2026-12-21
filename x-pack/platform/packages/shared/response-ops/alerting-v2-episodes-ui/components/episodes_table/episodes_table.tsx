@@ -22,6 +22,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { CellActionsProvider } from '@kbn/cell-actions';
+import { useQueryClient } from '@kbn/react-query';
 import type {
   ApplicationStart,
   DocLinksStart,
@@ -56,11 +57,16 @@ import {
   type UnifiedDataTableSettings,
 } from '@kbn/unified-data-table';
 import type { EpisodesFilterState, EpisodesSortState } from '@kbn/alerting-v2-common-queries';
-import { AlertEpisodeDetailsFlyout } from '../details/details_flyout';
+import {
+  ALERT_EPISODE_DETAILS_FLYOUT_TEST_SUBJ,
+  AlertEpisodeDetailsFlyoutContent,
+} from '../details/details_flyout';
+import { AlertDetailsFrame } from '../details/alert_details_frame';
 import type { AlertEpisodeDetailsServices } from '../details/types';
 import { AlertEpisodeAssigneeCell } from '../assignee_cell';
 import {
   EpisodeDurationCell,
+  EpisodeGroupingCell,
   EpisodeReasonCell,
   EpisodeSuppressedCell,
   EpisodeSourceCell,
@@ -70,7 +76,10 @@ import {
   EpisodeRuleTagsCell,
   EpisodeSeverityCell,
 } from '../episodes_table_cell_renderers';
-import { ClassicAlertDetailsFlyout } from '../classic_alert_details_flyout';
+import {
+  CLASSIC_ALERT_DETAILS_FLYOUT_TEST_SUBJ,
+  ClassicAlertDetailsFlyoutContent,
+} from '../classic_alert_details_flyout';
 import { OPEN_ALERT_EVENTS_HISTORY_ACTION_ID, type EpisodeAction } from '../../actions';
 import { ALERT_EPISODES_LIST_PAGE_SIZE } from '../../constants';
 import { episodeSupportsTimeline } from '../../queries/episodes_query';
@@ -79,11 +88,16 @@ import { useAlertingRuleSourceDataViews } from '../../hooks/use_alerting_rule_so
 import { useEpisodeActions } from '../../hooks/use_episode_actions';
 import { useEpisodesBulkActions } from '../../hooks/use_episodes_bulk_actions';
 import { useAlertHost, type CachedRule } from '../../context/alert_host_context';
+import { useAdditionalEpisodesDataSource } from '../../context/episode_data_source_context';
+import { useSeverityRegistry } from '../../hooks/use_severity_registry';
 import { resolveTableHeight, TABLE_ROW_LINE_HEIGHT_PX } from '../../utils/resolve_table_height';
 import { useFetchAlertingEpisodesQuery } from '../../hooks/use_fetch_alerting_episodes_query';
+import { hasFetchError } from '../../utils/should_swallow_fetch_error';
+import { EpisodesFetchErrorCallOut } from '../episodes_fetch_error_callout';
 import { useInvalidateEpisodeQueries } from '../../hooks/use_invalidate_episode_queries';
 import { alertEpisodeToDataTableRecord } from '../../utils/alert_episode_to_data_table_record';
 import { dataTableRecordToEpisode } from '../../utils/data_table_record_to_episode';
+import { getFlyoutPagination } from '../../utils/get_flyout_pagination';
 import {
   DEFAULT_EPISODES_TABLE_COLUMN_SETTINGS,
   DEFAULT_EPISODES_TABLE_CONFIG,
@@ -100,13 +114,16 @@ import {
   SELECTOR_COLUMNS,
   SELECTOR_OPTIONS,
 } from './episodes_table_columns';
+import { createAlertsTableValueConverters } from './create_alerts_table_value_converters';
 import {
   EPISODES_LIST_COLUMN_ALERT_TAGS,
   EPISODES_LIST_COLUMN_ASSIGNEES,
+  EPISODES_LIST_COLUMN_GROUPING,
   EPISODES_LIST_COLUMN_REASON,
   EPISODES_LIST_COLUMN_SUPPRESSED,
   EPISODES_LIST_COLUMN_RULE_TAGS,
   EPISODES_LIST_COLUMN_SOURCE,
+  EPISODES_LIST_FETCH_ERROR,
   EPISODES_LIST_ITEM_COUNT,
   EPISODES_LIST_ITEM_COUNT_CAPPED,
   EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP,
@@ -149,6 +166,11 @@ const COLUMN_CUSTOMIZATIONS: CustomGridColumnsConfiguration = {
   reason: ({ column }) => ({
     ...column,
     displayAsText: EPISODES_LIST_COLUMN_REASON,
+    isSortable: false,
+  }),
+  grouping: ({ column }) => ({
+    ...column,
+    displayAsText: EPISODES_LIST_COLUMN_GROUPING,
     isSortable: false,
   }),
   // Always shown, including when the data view has no time field and the grid would offer Remove.
@@ -301,6 +323,13 @@ export const EpisodesTable = ({
 }: EpisodesTableProps) => {
   const { euiTheme } = useEuiTheme();
   const ariaLabelId = useGeneratedHtmlId({ prefix: 'alertingEpisodesTable' });
+  const queryClient = useQueryClient();
+  const additionalDataSource = useAdditionalEpisodesDataSource();
+  const alertSources = useMemo(
+    () => (additionalDataSource ? [additionalDataSource] : undefined),
+    [additionalDataSource]
+  );
+  const { registryMap: severityRegistryMap } = useSeverityRegistry();
   const host = useAlertHost();
   const getRuleDetailsHref = getRuleDetailsHrefProp ?? host.getRuleDetailsHref ?? noRuleDetailsHref;
   const getEpisodeDetailsHref =
@@ -362,6 +391,9 @@ export const EpisodesTable = ({
     data: episodesData,
     dataView,
     isLoading,
+    error: episodesError,
+    sourceErrors: episodesSourceErrors,
+    refetch: refetchEpisodes,
   } = useFetchAlertingEpisodesQuery({
     pageSize: fetchSize,
     services,
@@ -539,45 +571,63 @@ export const EpisodesTable = ({
   ]);
 
   const renderDocumentView = useCallback<RenderDocumentViewCallback>(
-    (hit) => {
-      if (!episodeSupportsTimeline(dataTableRecordToEpisode(hit))) {
-        return (
-          <ClassicAlertDetailsFlyout
-            alertId={hit.flattened['episode.id'] as string}
-            onClose={closeFlyout}
-            services={{ http: services.http }}
-            actions={actions}
-            onSuccess={invalidateEpisodeQueries}
-          />
-        );
-      }
+    (hit, displayedRows) => {
+      const pagination = getFlyoutPagination(displayedRows, hit.id, expandDoc);
+      const isClassic = !episodeSupportsTimeline(dataTableRecordToEpisode(hit));
+      /*
+       * One frame for both kinds keeps the flyout open while paging between Classic and
+       * Universal alerts; only the declared details inside it change.
+       */
       return (
-        <AlertEpisodeDetailsFlyout
-          episodeId={hit.flattened['episode.id'] as string}
-          groupHash={hit.flattened.group_hash as string | undefined}
-          sourceId={hit.flattened.source_id as string | undefined}
+        <AlertDetailsFrame
+          alertId={hit.id}
           onClose={closeFlyout}
-          actions={actions}
-          getRuleDetailsHref={(ruleId) => getRuleDetailsHref(ruleId) ?? ''}
-          getEpisodeDetailsHref={getEpisodeDetailsHref}
-          services={{
-            agentBuilder: services.agentBuilder,
-            application: services.application,
-            data: services.data,
-            http: services.http,
-            expressions: services.expressions,
-            userProfile: services.userProfile,
-            spaces: services.spaces,
-            uiSettings: services.uiSettings,
-            unifiedDocViewer: services.unifiedDocViewer,
-            dataViews: services.dataViews,
-          }}
-        />
+          pagination={pagination}
+          data-test-subj={
+            isClassic
+              ? CLASSIC_ALERT_DETAILS_FLYOUT_TEST_SUBJ
+              : ALERT_EPISODE_DETAILS_FLYOUT_TEST_SUBJ
+          }
+        >
+          {isClassic ? (
+            <ClassicAlertDetailsFlyoutContent
+              alertId={hit.flattened['episode.id'] as string}
+              onClose={closeFlyout}
+              services={{ http: services.http }}
+              actions={actions}
+              onSuccess={invalidateEpisodeQueries}
+            />
+          ) : (
+            <AlertEpisodeDetailsFlyoutContent
+              episodeId={hit.flattened['episode.id'] as string}
+              groupHash={hit.flattened.group_hash as string | undefined}
+              sourceId={hit.flattened.source_id as string | undefined}
+              onClose={closeFlyout}
+              actions={actions}
+              getRuleDetailsHref={(ruleId) => getRuleDetailsHref(ruleId) ?? ''}
+              getEpisodeDetailsHref={getEpisodeDetailsHref}
+              services={{
+                agentBuilder: services.agentBuilder,
+                application: services.application,
+                data: services.data,
+                http: services.http,
+                notifications: services.notifications,
+                expressions: services.expressions,
+                userProfile: services.userProfile,
+                spaces: services.spaces,
+                uiSettings: services.uiSettings,
+                unifiedDocViewer: services.unifiedDocViewer,
+                dataViews: services.dataViews,
+              }}
+            />
+          )}
+        </AlertDetailsFrame>
       );
     },
     [
       actions,
       closeFlyout,
+      expandDoc,
       getEpisodeDetailsHref,
       getRuleDetailsHref,
       invalidateEpisodeQueries,
@@ -655,9 +705,16 @@ export const EpisodesTable = ({
           {...props}
           rulesCache={rulesCache}
           isLoadingRules={isLoadingRules}
-          rowHeight={rowHeight}
           getRuleDetailsHref={getRuleDetailsHref}
           onRuleNameClick={onRuleNameClick}
+          sourceDataViewsByRule={sourceDataViewsByRule}
+        />
+      ),
+      grouping: (props) => (
+        <EpisodeGroupingCell
+          {...props}
+          rulesCache={rulesCache}
+          isLoadingRules={isLoadingRules}
           sourceDataViewsByRule={sourceDataViewsByRule}
         />
       ),
@@ -671,12 +728,23 @@ export const EpisodesTable = ({
     [
       rulesCache,
       isLoadingRules,
-      rowHeight,
       getRuleDetailsHref,
       onRuleNameClick,
       services.userProfile,
       sourceDataViewsByRule,
     ]
+  );
+
+  const copyValueConverters = useMemo(
+    () =>
+      createAlertsTableValueConverters({
+        rulesCache,
+        severityRegistryMap,
+        alertSources,
+        queryClient,
+        sourceDataViewsByRule,
+      }),
+    [rulesCache, severityRegistryMap, alertSources, queryClient, sourceDataViewsByRule]
   );
 
   return (
@@ -686,6 +754,13 @@ export const EpisodesTable = ({
       <EuiScreenReaderOnly>
         <span id={ariaLabelId}>{EPISODES_LIST_TABLE_ARIA_LABEL}</span>
       </EuiScreenReaderOnly>
+      {hasFetchError(episodesError, episodesSourceErrors) && (
+        <EpisodesFetchErrorCallOut
+          title={EPISODES_LIST_FETCH_ERROR}
+          onRetry={refetchEpisodes}
+          data-test-subj="alertingV2EpisodesListFetchError"
+        />
+      )}
       {!dataView ? (
         <EuiLoadingSpinner data-test-subj="alertingV2EpisodesListTable-loading" />
       ) : (
@@ -707,6 +782,7 @@ export const EpisodesTable = ({
           showTimeCol={!!dataView.timeFieldName}
           customGridColumnsConfiguration={CUSTOM_GRID_COLUMNS_CONFIGURATION}
           externalCustomRenderers={externalCustomRenderers}
+          copyValueConverters={copyValueConverters}
           rows={rows}
           totalHits={totalHits}
           loadingState={isLoading ? DataLoadingState.loading : DataLoadingState.loaded}

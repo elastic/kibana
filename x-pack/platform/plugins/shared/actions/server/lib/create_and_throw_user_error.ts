@@ -13,13 +13,23 @@ export const httpResponseUserErrorCodes = [
 ];
 
 /**
+ * Gateway errors returned by the external system (or a proxy in front of it) when the remote
+ * service can't be reached, i.e. a down or hibernated instance. Kept apart from
+ * `httpResponseUserErrorCodes` since they only make sense for requests to external systems.
+ */
+export const httpResponseUpstreamUserErrorCodes = [502];
+
+/**
  * Categorizes errored actions HTTP requests against external systems, creating user errors based
  * on the status code of the response and any overrides provided.
  */
 export const createAndThrowUserError = <T = unknown, D = unknown>(error: AxiosError<T, D>) => {
   const statusCode = error.response?.status;
   if (statusCode != null) {
-    if (httpResponseUserErrorCodes.includes(Number(statusCode))) {
+    if (
+      httpResponseUserErrorCodes.includes(Number(statusCode)) ||
+      httpResponseUpstreamUserErrorCodes.includes(Number(statusCode))
+    ) {
       throw createTaskRunError(error, TaskErrorSource.USER);
     }
   }

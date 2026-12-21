@@ -49,6 +49,7 @@ describe('Key rotation routes', () => {
         },
       });
       expect(routeConfig.options).toEqual({
+        spaceIsolated: false,
         access: 'public',
         tags: ['oas-tag:saved objects'],
         summary: `Rotate a key for encrypted saved objects`,
@@ -93,6 +94,7 @@ describe('Key rotation routes', () => {
       )!;
 
       expect(config.options).toEqual({
+        spaceIsolated: false,
         access: 'internal',
         tags: ['oas-tag:saved objects'],
         summary: `Rotate a key for encrypted saved objects`,

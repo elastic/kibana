@@ -2778,6 +2778,7 @@ describe('createRumClient', () => {
       rejectUnauthorized: true,
       cert: tls.certificate,
       key: tls.key,
+      allowPartialTrustChain: true,
     });
     expect(first).toMatchObject({ method: 'PUT', data: policy, maxRedirects: 0, timeout: 10_000 });
   });
@@ -2786,6 +2787,30 @@ describe('createRumClient', () => {
     configure({ url: 'https://agentless.example', tls });
     jest.mocked(axios).mockResolvedValueOnce({ status });
     await expect(agentlessAgentService.createRumClient().publish(policy)).resolves.toBeUndefined();
+  });
+
+  it('resolves with the stored revision when the API reports a revision conflict', async () => {
+    configure({ url: 'https://agentless.example', tls });
+    const conflict = new AxiosError('Conflict');
+    conflict.response = {
+      status: 409,
+      data: { code: 'RUM_REVISION_CONFLICT', error: 'stale', current_revision: 42 },
+    } as AxiosResponse;
+    jest.mocked(axios).mockRejectedValueOnce(conflict);
+    await expect(agentlessAgentService.createRumClient().publish(policy)).resolves.toBe(42);
+  });
+
+  it('rejects a 409 that does not carry a stored revision', async () => {
+    configure({ url: 'https://agentless.example', tls });
+    const conflict = new AxiosError('Conflict');
+    conflict.response = {
+      status: 409,
+      data: { code: 'RUM_REVISION_CONFLICT', error: 'stale' },
+    } as AxiosResponse;
+    jest.mocked(axios).mockRejectedValueOnce(conflict);
+    await expect(agentlessAgentService.createRumClient().publish(policy)).rejects.toThrow(
+      'Failed to publish the RUM policy to Agentless API'
+    );
   });
 
   it('rejects an unexpected publish status and logs it', async () => {

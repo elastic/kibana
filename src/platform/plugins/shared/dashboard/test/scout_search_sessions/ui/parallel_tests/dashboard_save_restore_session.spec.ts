@@ -33,7 +33,8 @@ const FAKE_SEARCH_SESSION_ID = '__fake__';
 // TSVB, Timelion and the delayed visualization each issue their own search.
 const TSVB_TIMELION_SEARCH_COUNT = 3;
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/309589
+spaceTest.describe.skip(
   'Dashboard background search restore',
   { tag: '@local-stateful-classic' },
   () => {

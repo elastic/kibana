@@ -12,7 +12,6 @@ import type {
   ElasticsearchServiceStart,
 } from '@kbn/core/server';
 import type { CurrentUser } from '@kbn/agent-builder-common';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { getUserFromRequest } from '../utils';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type { AgentsServiceStart } from '../agents';
@@ -29,7 +28,8 @@ export interface ConversationService {
   getScopedClient(options: { request: KibanaRequest }): Promise<ConversationClient>;
   getScopedClientAsUser(options: {
     request: KibanaRequest;
-    user: CurrentUser;
+    /** Defaults to the request's user. */
+    user?: CurrentUser;
     /** Service account the execution runs as; see `GetAgentOptions.runAs`. */
     runAs?: string;
   }): Promise<ConversationClient>;
@@ -39,7 +39,6 @@ interface ConversationServiceDeps {
   logger: Logger;
   security: SecurityServiceStart;
   elasticsearch: ElasticsearchServiceStart;
-  spaces?: SpacesPluginStart;
   agents: AgentsServiceStart;
   eventBus?: ConversationEventBus;
   conversationEvents: ConversationEventsServiceStart;
@@ -51,7 +50,6 @@ export class ConversationServiceImpl implements ConversationService {
   private readonly logger: Logger;
   private readonly security: SecurityServiceStart;
   private readonly elasticsearch: ElasticsearchServiceStart;
-  private readonly spaces?: SpacesPluginStart;
   private readonly agents: AgentsServiceStart;
   private readonly eventBus?: ConversationEventBus;
   private readonly conversationEvents: ConversationEventsServiceStart;
@@ -62,7 +60,6 @@ export class ConversationServiceImpl implements ConversationService {
     logger,
     security,
     elasticsearch,
-    spaces,
     agents,
     eventBus,
     conversationEvents,
@@ -72,7 +69,6 @@ export class ConversationServiceImpl implements ConversationService {
     this.logger = logger;
     this.security = security;
     this.elasticsearch = elasticsearch;
-    this.spaces = spaces;
     this.agents = agents;
     this.eventBus = eventBus;
     this.conversationEvents = conversationEvents;
@@ -96,9 +92,13 @@ export class ConversationServiceImpl implements ConversationService {
     runAs,
   }: {
     request: KibanaRequest;
-    user: CurrentUser;
+    user?: CurrentUser;
     runAs?: string;
   }): Promise<ConversationClient> {
+    if (!user) {
+      return this.getScopedClient({ request });
+    }
+
     return this.createScopedClient({ request, user, runAs });
   }
 
@@ -112,7 +112,7 @@ export class ConversationServiceImpl implements ConversationService {
     runAs?: string;
   }): Promise<ConversationClient> {
     const esClient = this.getScopedEsClient(request).asInternalUser;
-    const space = getCurrentSpaceId({ request, spaces: this.spaces });
+    const space = getCurrentSpaceId({ request });
     const agentRegistry = await this.agents.getRegistry({ request });
     const eventBus = this.eventBus;
     const analyticsService = this.analyticsService;
