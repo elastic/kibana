@@ -30,11 +30,15 @@ apiTest.describe(
         });
         expect(response).toHaveStatusCode(200);
 
-        // Kibana returns the default capabilities, with every flag off, when the anonymous service account
-        // cannot authenticate, so a feature that is shown proves that the role of the anonymous user applies.
+        // Two wrong outcomes have to fail here. Kibana returns the default capabilities, with every flag off,
+        // when the anonymous service account cannot authenticate, so a shown feature rules that out. Kibana
+        // would show every feature, user management included, if it used the credentials of this caller, the
+        // `elastic` superuser. The `editor` role has no `manage_security` cluster privilege, so user
+        // management stays off, and that rules out the second outcome.
         for (const feature of CAPABILITY_FEATURES) {
           expect(response.body[feature].show).toBe(true);
         }
+        expect(response.body.management.security.users).toBe(false);
       }
     );
   }

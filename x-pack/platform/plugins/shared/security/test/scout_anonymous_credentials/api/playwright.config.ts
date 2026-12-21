@@ -7,7 +7,9 @@
 
 import { createPlaywrightConfig } from '@kbn/scout';
 
-// The specs share one global native user, `anonymous_user`, so they run one at a time.
+// The specs share one global native user, `anonymous_user`, so they run one at a time on a single worker.
+// `workers: 1` is set here on purpose, so a change to the default cannot run them in parallel.
 export default createPlaywrightConfig({
   testDir: './tests',
+  workers: 1,
 });
