@@ -31,7 +31,8 @@
     "@kbn/visualizations-common",
     "@kbn/visualizations-components",
     "@kbn/palettes-components",
-    "@kbn/kibana-utils-browser"
+    "@kbn/kibana-utils-browser",
+    "@kbn/test-jest-helpers"
   ],
   "exclude": [
     "target/**/*",

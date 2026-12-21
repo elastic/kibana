@@ -8,7 +8,8 @@
  */
 
 import React from 'react';
-import { shallow } from 'enzyme';
+import { fireEvent, screen } from '@testing-library/react';
+import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
 import { MetricVisValue } from './metric_value';
 import type { MetricOptions, MetricStyle, VisParams } from '../../common/types';
@@ -40,7 +41,7 @@ const labelConfig: VisParams['metric']['labels'] = {
 
 describe('MetricVisValue', () => {
   it('should be wrapped in button if having a click listener', () => {
-    const component = shallow(
+    renderWithEuiTheme(
       <MetricVisValue
         style={font}
         metric={baseMetric}
@@ -50,11 +51,11 @@ describe('MetricVisValue', () => {
       />
     );
 
-    expect(component.find('[data-test-subj="metric_value_button"]').exists()).toBe(true);
+    expect(screen.getByTestId('metric_value_button')).toBeInTheDocument();
   });
 
   it('should not be wrapped in button without having a click listener', () => {
-    const component = shallow(
+    renderWithEuiTheme(
       <MetricVisValue
         style={font}
         metric={baseMetric}
@@ -62,12 +63,12 @@ describe('MetricVisValue', () => {
         labelConfig={labelConfig}
       />
     );
-    expect(component.find('button').exists()).toBe(false);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('should add -isfilterable class if onFilter is provided', () => {
     const onFilter = jest.fn();
-    const component = shallow(
+    renderWithEuiTheme(
       <MetricVisValue
         style={font}
         metric={baseMetric}
@@ -76,12 +77,14 @@ describe('MetricVisValue', () => {
         labelConfig={labelConfig}
       />
     );
-    component.simulate('click');
-    expect(component.find('.legacyMtrVis__container-isfilterable')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('metric_value_button'));
+    expect(screen.getByTestId('metric_value').parentElement).toHaveClass(
+      'legacyMtrVis__container-isfilterable'
+    );
   });
 
   it('should not add -isfilterable class if onFilter is not provided', () => {
-    const component = shallow(
+    renderWithEuiTheme(
       <MetricVisValue
         style={font}
         metric={baseMetric}
@@ -89,13 +92,15 @@ describe('MetricVisValue', () => {
         labelConfig={labelConfig}
       />
     );
-    component.simulate('click');
-    expect(component.find('.legacyMtrVis__container-isfilterable')).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('metric_value'));
+    expect(screen.getByTestId('metric_value').parentElement).not.toHaveClass(
+      'legacyMtrVis__container-isfilterable'
+    );
   });
 
   it('should call onFilter callback if provided', () => {
     const onFilter = jest.fn();
-    const component = shallow(
+    renderWithEuiTheme(
       <MetricVisValue
         style={font}
         metric={baseMetric}
@@ -104,12 +109,12 @@ describe('MetricVisValue', () => {
         labelConfig={labelConfig}
       />
     );
-    component.simulate('click');
+    fireEvent.click(screen.getByTestId('metric_value_button'));
     expect(onFilter).toHaveBeenCalled();
   });
 
   it('should add correct class name if colorFullBackground is true', () => {
-    const component = shallow(
+    renderWithEuiTheme(
       <MetricVisValue
         style={font}
         metric={baseMetric}
@@ -118,6 +123,8 @@ describe('MetricVisValue', () => {
         labelConfig={labelConfig}
       />
     );
-    expect(component.find('.legacyMtrVis__container-isfull').exists()).toBe(true);
+    expect(screen.getByTestId('metric_value').parentElement).toHaveClass(
+      'legacyMtrVis__container-isfull'
+    );
   });
 });

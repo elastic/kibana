@@ -8,8 +8,8 @@
  */
 
 import React from 'react';
-import { shallow, mount } from 'enzyme';
-import { EuiProvider } from '@elastic/eui';
+import { screen } from '@testing-library/react';
+import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 import type { Datatable } from '@kbn/expressions-plugin/common';
 import type { MetricVisComponentProps } from './metric_component';
 import MetricVisComponent from './metric_component';
@@ -83,11 +83,12 @@ describe('MetricVisComponent', function () {
   };
 
   it('should render component', () => {
-    expect(shallow(getComponent()).exists()).toBe(true);
+    renderWithEuiTheme(getComponent());
+    expect(screen.getByTestId('metric_value')).toBeInTheDocument();
   });
 
   it('should render correct structure for single metric', function () {
-    expect(shallow(getComponent())).toMatchSnapshot();
+    expect(renderWithEuiTheme(getComponent()).asFragment()).toMatchSnapshot();
   });
 
   it('should render correct structure for multi-value metrics', function () {
@@ -113,7 +114,7 @@ describe('MetricVisComponent', function () {
       },
     });
 
-    expect(shallow(component)).toMatchSnapshot();
+    expect(renderWithEuiTheme(component).asFragment()).toMatchSnapshot();
   });
 
   it('should call renderComplete once for multi-value metrics', function () {
@@ -141,7 +142,7 @@ describe('MetricVisComponent', function () {
       },
     });
 
-    mount(<EuiProvider>{component}</EuiProvider>);
+    renderWithEuiTheme(component);
 
     expect(renderComplete).toHaveBeenCalledTimes(1);
   });
