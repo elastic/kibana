@@ -10,13 +10,16 @@ import { isPlaceholderKind } from '../../conversation_input/message_editor/attac
 import {
   BADGE_LINK_PATTERN,
   COMMAND_SCHEMES,
+  decodeBadgeName,
   separateAttachmentBadges,
 } from './user_message_markdown_plugins';
 
-/** The text as people read it: badge links become their labels, as they show in the message. */
+/** The text as people read it: badge links become the names they show in the message. */
 export const toReadableText = (text: string): string =>
   separateAttachmentBadges(text).replace(
     BADGE_LINK_PATTERN,
-    (link, label: string, scheme: string) =>
-      isPlaceholderKind(scheme) || COMMAND_SCHEMES.has(scheme) ? unescapeLinkText(label) : link
+    (link, label: string, scheme: string, path: string) => {
+      if (isPlaceholderKind(scheme)) return decodeBadgeName(path.split('?')[0]);
+      return COMMAND_SCHEMES.has(scheme) ? unescapeLinkText(label) : link;
+    }
   );

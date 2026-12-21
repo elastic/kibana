@@ -24,6 +24,12 @@ describe('toReadableText', () => {
     expect(toReadableText('the graph.[a.md](text://a.md?id=1)')).toBe('the graph. a.md');
   });
 
+  it('copies an attachment name with brackets from the link path', () => {
+    expect(toReadableText('see [report1.pdf](binary://report%5B1%5D.pdf?id=1)')).toBe(
+      'see report[1].pdf'
+    );
+  });
+
   it('keeps escaped brackets in a label readable', () => {
     expect(toReadableText('[@dashboard/a \\[b\\]](sml://entry-1)')).toBe('@dashboard/a [b]');
   });
