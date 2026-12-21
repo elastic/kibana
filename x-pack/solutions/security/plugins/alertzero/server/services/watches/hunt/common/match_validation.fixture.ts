@@ -5,8 +5,15 @@
  * 2.0.
  */
 
-import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
+import type { VersionedAttachment } from '@kbn/agent-builder-common';
+import type { ActionCatalogEntry, HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
+import {
+  ALERTZERO_ACTION_ISOLATE_HOST_WORKFLOW_ID,
+  ALERTZERO_ACTION_KILL_PROCESS_WORKFLOW_ID,
+  ALERTZERO_ACTION_SUSPEND_PROCESS_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { HuntCoordinatorCoreResult } from '../hunt_coordinator';
+import type { ProcessSelector } from '../packaging/types';
 
 /** The model's words on every validation here. Only the card and the stored finding may hold them. */
 export const MATCH_REASON_SENTINEL = 'reason-sentinel-5b2e9c';
@@ -75,3 +82,54 @@ export const withValidatedMatches = (
     },
   };
 };
+
+/** The host the confirmed technique's rows are on, and the event that puts it there. */
+export const CONFIRMED_HOST = 'linked-host-1';
+export const CONFIRMED_EVENT = 'linked-evt-1';
+
+export const confirmedProcess: ProcessSelector = {
+  processKey: 'proc-1',
+  processName: 'payload-runner',
+  entityId: 'entity-1',
+  hostName: CONFIRMED_HOST,
+  iocMatched: true,
+};
+
+export const enrolled = async () => ({
+  enrolled: true as const,
+  agentId: 'agent-1',
+  capabilities: ['isolation'],
+  capabilitiesSource: 'reported' as const,
+});
+
+const catalogEntry = (workflowId: string, parameters: boolean): ActionCatalogEntry => ({
+  workflowId,
+  approvalPolicy: 'autonomy-dependent',
+  name: workflowId,
+  category: 'respond',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      endpoint_ids: { type: 'array', items: { type: 'string' } },
+      ...(parameters ? { parameters: { type: 'object' } } : {}),
+    },
+    required: parameters ? ['endpoint_ids', 'parameters'] : ['endpoint_ids'],
+  },
+});
+export const DEFEND_CATALOG = [
+  catalogEntry(ALERTZERO_ACTION_ISOLATE_HOST_WORKFLOW_ID, false),
+  catalogEntry(ALERTZERO_ACTION_KILL_PROCESS_WORKFLOW_ID, true),
+  catalogEntry(ALERTZERO_ACTION_SUSPEND_PROCESS_WORKFLOW_ID, true),
+];
+export const DEFEND_IDS = DEFEND_CATALOG.map(({ workflowId }) => workflowId);
+
+/** The finding attachment with its severity overridden on every version. */
+export const withSeverity =
+  (severity: 'medium' | 'critical') =>
+  (attachment: VersionedAttachment): VersionedAttachment => ({
+    ...attachment,
+    versions: attachment.versions.map((version) => ({
+      ...version,
+      data: { ...(version.data as object), severity },
+    })),
+  });

@@ -8,12 +8,7 @@
 import { pick } from 'lodash';
 import type { VersionedAttachment } from '@kbn/agent-builder-common';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
-import type { ActionCatalogEntry, HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
-import {
-  ALERTZERO_ACTION_ISOLATE_HOST_WORKFLOW_ID,
-  ALERTZERO_ACTION_KILL_PROCESS_WORKFLOW_ID,
-  ALERTZERO_ACTION_SUSPEND_PROCESS_WORKFLOW_ID,
-} from '@kbn/workflows/managed';
+import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
 import {
   buildSignificantSecurityEventHeadline,
   parseSignificantSecurityEventData,
@@ -30,9 +25,16 @@ import { buildImpactEntities } from '../common/build_impact_entities';
 import { buildHuntInvestigationConversationId } from '../common/hunt_investigation_id';
 import { MATCH_HOST, findingAttachments, matchRunResult } from '../common/match_run_shapes.fixture';
 import {
+  CONFIRMED_EVENT,
+  CONFIRMED_HOST,
+  DEFEND_CATALOG,
+  DEFEND_IDS,
   MATCH_REASON_SENTINEL,
   READ_AS_ROUTINE,
+  confirmedProcess,
+  enrolled,
   suspectedAt,
+  withSeverity,
   withValidatedMatches,
 } from '../common/match_validation.fixture';
 import { buildSseData, buildUnconfirmedSseData } from '../common/sse_mapper';
@@ -40,7 +42,7 @@ import { readCurrentRunState } from './read_current_run_state';
 import type { RehydrateProcessSelectors } from './rehydrate_process_selectors';
 import { runPackageReport } from './run_package_report';
 import { selectHostActions } from './select_process_actions';
-import type { CoverageSubject, ProcessSelector } from './types';
+import type { CoverageSubject } from './types';
 
 const REPORT_ID = 'rpt-suspected-1';
 const SPEC = { spaceId: 'default' };
@@ -51,49 +53,10 @@ const EXTRACTION_NUMBERS = /0\.93|93%|critical|risk_score/;
 
 const MATCHES_ONLY = 'matches only';
 const CONFIRMED_PLUS_MATCH = 'a confirmed technique plus a match on another';
-/** The host the confirmed technique's rows are on, and the event that puts it there. */
-const CONFIRMED_HOST = 'linked-host-1';
-const CONFIRMED_EVENT = 'linked-evt-1';
-
-const catalogEntry = (workflowId: string, parameters: boolean): ActionCatalogEntry => ({
-  workflowId,
-  approvalPolicy: 'autonomy-dependent',
-  name: workflowId,
-  category: 'respond',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      endpoint_ids: { type: 'array', items: { type: 'string' } },
-      ...(parameters ? { parameters: { type: 'object' } } : {}),
-    },
-    required: parameters ? ['endpoint_ids', 'parameters'] : ['endpoint_ids'],
-  },
-});
-const DEFEND_CATALOG = [
-  catalogEntry(ALERTZERO_ACTION_ISOLATE_HOST_WORKFLOW_ID, false),
-  catalogEntry(ALERTZERO_ACTION_KILL_PROCESS_WORKFLOW_ID, true),
-  catalogEntry(ALERTZERO_ACTION_SUSPEND_PROCESS_WORKFLOW_ID, true),
-];
-const DEFEND_IDS = DEFEND_CATALOG.map(({ workflowId }) => workflowId);
-
-const confirmedProcess: ProcessSelector = {
-  processKey: 'proc-1',
-  processName: 'payload-runner',
-  entityId: 'entity-1',
-  hostName: CONFIRMED_HOST,
-  iocMatched: true,
-};
 
 /** Rehydrates the confirmed event only, the way the real rehydrator reads the refs it is handed. */
 const rehydrateConfirmedEvent: RehydrateProcessSelectors = async ({ events }) =>
   events.some(({ event_id: id }) => id === CONFIRMED_EVENT) ? [confirmedProcess] : [];
-
-const enrolled = async () => ({
-  enrolled: true as const,
-  agentId: 'agent-1',
-  capabilities: ['isolation'],
-  capabilitiesSource: 'reported' as const,
-});
 
 const behaviorsOf = (result: HuntCoordinatorCoreResult): PackageReportBehavior[] =>
   (result.tier2?.behaviors ?? [])
@@ -329,16 +292,6 @@ describe('what a model made of a match, on every surface a run writes', () => {
 describe('Defend isolation beside a Suspected hit', () => {
   const beside = (validation: HuntUnlinkedMatchValidation) =>
     withValidatedMatches(matchRunResult(CONFIRMED_PLUS_MATCH), validation);
-
-  const withSeverity =
-    (severity: 'medium' | 'critical') =>
-    (attachment: VersionedAttachment): VersionedAttachment => ({
-      ...attachment,
-      versions: attachment.versions.map((version) => ({
-        ...version,
-        data: { ...(version.data as object), severity },
-      })),
-    });
 
   const readState = (result: HuntCoordinatorCoreResult, attachments: VersionedAttachment[]) =>
     readCurrentRunState({
