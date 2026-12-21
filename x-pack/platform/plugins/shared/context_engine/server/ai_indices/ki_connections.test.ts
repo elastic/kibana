@@ -36,22 +36,21 @@ const relationship = ({
   from,
   relation,
   to,
-  key = `${from}|${relation}|${to}`,
   ...rest
 }: {
   id: string;
   from: string;
   relation: string;
   to: string;
-  key?: string | null;
-} & Pick<KiDocument, 'governance' | 'permissions'>): KiDocument => ({
+} & Pick<KiDocument, 'type' | 'governance' | 'permissions'>): KiDocument => ({
   id,
   type: 'memory.relationship',
   title: `${from} ${relation} ${to}`,
-  attributes: {
-    'relationship.relation': relation,
-    ...(key !== null && { 'memory.key': key }),
-  },
+  attributes: { 'relationship.relation': relation },
+  references: [
+    { uri: `ki://${from}`, relation: 'relates_to' },
+    { uri: `ki://${to}`, relation: 'relates_to' },
+  ],
   ...rest,
 });
 
@@ -154,7 +153,6 @@ describe('findKiConnections', () => {
         {
           relationship: { id: 'rel-1', index: BACKING_INDEX, title: 'entity-a supplies entity-b' },
           relation: 'supplies',
-          direction: 'outgoing',
           ki: {
             id: 'entity-b',
             index: BACKING_INDEX,
@@ -166,7 +164,6 @@ describe('findKiConnections', () => {
         {
           relationship: { id: 'rel-2', index: BACKING_INDEX, title: 'entity-c hosts entity-a' },
           relation: 'hosts',
-          direction: 'incoming',
           ki: { id: 'entity-c', index: BACKING_INDEX, status: 'active', title: 'C' },
         },
       ],
@@ -191,11 +188,12 @@ describe('findKiConnections', () => {
     expect(connections.map(({ relationship: { id } }) => id)).toEqual(['rel-3']);
   });
 
-  it('skips relationships whose attributes do not name the KI', async () => {
+  it('skips documents that are not relationships or have no other end', async () => {
     queue([
-      single({ ...supplies(1), attributes: {} }),
-      single(supplies(2, { key: null })),
-      single(supplies(3, { key: 'something|else|entirely' })),
+      single(supplies(1, { type: 'memory.fact' })),
+      single({ ...supplies(2), attributes: {} }),
+      single({ ...supplies(3), references: [{ uri: 'ki://entity-a', relation: 'relates_to' }] }),
+      single({ ...supplies(4), references: [{ uri: 'ki://entity-4', relation: 'derived_from' }] }),
     ]);
 
     expect(await find()).toEqual({ connections: [], truncated: false });

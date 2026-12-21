@@ -8,11 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { MAX_KI_CONNECTIONS } from '../../common/constants';
-import {
-  RELATIONSHIP_KEY_ATTRIBUTE,
-  RELATIONSHIP_KI_TYPE,
-  RELATIONSHIP_RELATION_ATTRIBUTE,
-} from '../../common/dreaming';
+import { RELATIONSHIP_KI_TYPE, RELATIONSHIP_RELATION_ATTRIBUTE } from '../../common/dreaming';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import type {
   KiConnection,
@@ -21,14 +17,16 @@ import type {
   ListKiConnectionsResponse,
 } from '../../common/http_api/knowledge_indicators';
 import { readKiDocumentLifecycleStatus } from '../../common/ki_lifecycle_status';
-import { kiUri } from '../../common/ki_uri';
+import { kiIdFromUri, kiUri } from '../../common/ki_uri';
 import { pickCurrentRevision, REVISION_TIE_WINDOW } from './ki_get';
 import { findReferenceTargets, isKiDocumentVisible } from './ki_reference_targets';
 
 const CONNECTION_SOURCE = [
   'id',
+  'type',
   'title',
   'attributes',
+  'references',
   'governance.lifecycle.status',
   'permissions',
   'updated_at',
@@ -49,7 +47,6 @@ type RelationshipHit = estypes.SearchHit<KiDocument>;
 
 interface RelationshipLink {
   relation: string;
-  direction: KiConnection['direction'];
   otherId: string;
 }
 
@@ -101,35 +98,26 @@ const searchLinkingRelationships = async (
   });
 };
 
+const isRelationship = ({ type }: KiDocument): boolean =>
+  [type].flat().includes(RELATIONSHIP_KI_TYPE);
+
 const isCurrent = (document: KiDocument | undefined, spaceId: string): document is KiDocument =>
   document !== undefined &&
+  isRelationship(document) &&
   readKiDocumentLifecycleStatus(document) !== 'deleted' &&
   isKiDocumentVisible(document, spaceId);
 
-const linkFromKey = (
-  key: string,
-  relation: string,
-  kiId: string
-): Pick<RelationshipLink, 'direction' | 'otherId'> | undefined => {
-  const outgoingPrefix = `${kiId}|${relation}|`;
-  if (key.startsWith(outgoingPrefix)) {
-    return { direction: 'outgoing', otherId: key.slice(outgoingPrefix.length) };
-  }
-  const incomingSuffix = `|${relation}|${kiId}`;
-  if (key.endsWith(incomingSuffix)) {
-    return { direction: 'incoming', otherId: key.slice(0, -incomingSuffix.length) };
-  }
-  return undefined;
-};
+/** The id of the end that is not `kiId`, from the relationship's `relates_to` references. */
+const otherEndId = (document: KiDocument, kiId: string): string | undefined =>
+  document.references
+    ?.filter(({ relation }) => relation === 'relates_to')
+    .map(({ uri }) => (uri === undefined ? undefined : kiIdFromUri(uri)))
+    .find((id) => id !== undefined && id !== kiId);
 
 const linkOf = (document: KiDocument, kiId: string): RelationshipLink | undefined => {
   const relation = document.attributes?.[RELATIONSHIP_RELATION_ATTRIBUTE];
-  const key = document.attributes?.[RELATIONSHIP_KEY_ATTRIBUTE];
-  if (typeof relation !== 'string' || typeof key !== 'string') {
-    return undefined;
-  }
-  const end = linkFromKey(key, relation, kiId);
-  return end && { relation, ...end };
+  const otherId = otherEndId(document, kiId);
+  return typeof relation === 'string' && otherId !== undefined ? { relation, otherId } : undefined;
 };
 
 const linkedRelationship = (
@@ -194,7 +182,6 @@ export const findKiConnections = async (
     return {
       relationship: { id, index: hit._index, ...(typeof title === 'string' && { title }) },
       relation: link.relation,
-      direction: link.direction,
       ki,
     };
   });

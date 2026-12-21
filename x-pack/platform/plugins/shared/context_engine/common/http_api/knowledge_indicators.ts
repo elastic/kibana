@@ -151,14 +151,12 @@ export interface KiConnectionEnd {
   type?: string;
 }
 
-/** A relationship that links a KI, read from that KI's side. */
+/** A relationship that links a KI, with the KI at its other end. Which end is which is not reported. */
 export interface KiConnection {
   /** The relationship KI, in the backing index that stores its current revision. */
   relationship: { id: string; index: string; title?: string };
-  /** The relationship type, such as `hosts`, or `about` from a fact to the entity it is about. */
+  /** The relationship type, such as `hosts`, or `about` between a fact and the entity it is about. */
   relation: string;
-  /** `outgoing` when this KI is the `from` end of the relationship, `incoming` when it is the `to` end. */
-  direction: 'outgoing' | 'incoming';
   ki: KiConnectionEnd;
 }
 

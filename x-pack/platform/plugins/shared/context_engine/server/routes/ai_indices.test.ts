@@ -2227,10 +2227,8 @@ describe('ai indices routes', () => {
                 _source: {
                   id: 'relationship-1',
                   title: 'Team Search hosts Kibana',
-                  attributes: {
-                    'relationship.relation': 'hosts',
-                    'memory.key': 'entity-a|hosts|entity-b',
-                  },
+                  type: 'memory.relationship',
+                  attributes: { 'relationship.relation': 'hosts' },
                   references: [
                     { uri: 'ki://entity-a', relation: 'relates_to' },
                     { uri: 'ki://entity-b', relation: 'relates_to' },
@@ -2305,7 +2303,6 @@ describe('ai indices routes', () => {
                 title: 'Team Search hosts Kibana',
               },
               relation: 'hosts',
-              direction: 'outgoing',
               ki: {
                 id: 'entity-b',
                 index: 'other-backing-index',
@@ -2373,7 +2370,6 @@ describe('ai indices routes', () => {
           connections: [
             expect.objectContaining({
               relation: 'hosts',
-              direction: 'outgoing',
               ki: { id: 'entity-b' },
             }),
           ],
