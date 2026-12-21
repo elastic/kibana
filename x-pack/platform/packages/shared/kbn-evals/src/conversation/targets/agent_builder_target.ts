@@ -56,6 +56,8 @@ const DEFAULT_RECONNECT_DELAY_MS = 1000;
 // A proxy can return these after Kibana has started the turn, so they don't prove it didn't start.
 const AMBIGUOUS_START_STATUSES = new Set([502, 503, 504]);
 const REQUEST_ABORTED_CODE = 'requestAborted';
+// The follower's answer for an execution that doesn't exist yet; it repeats the same.
+const EXECUTION_NOT_FOUND = /Execution \S+ not found/;
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -144,12 +146,18 @@ export const agentBuilderTarget = ({
   const isSameError = (a: AgentBuilderExecutionStream, b: AgentBuilderExecutionStream) =>
     a.error?.code === b.error?.code && a.error?.message === b.error?.message;
 
+  const isCheckableError = (stream: AgentBuilderExecutionStream) =>
+    stream.terminal === 'error' &&
+    isClosedCleanly(stream) &&
+    !EXECUTION_NOT_FOUND.test(stream.error?.message ?? '');
+
   /**
    * Follows until the turn's outcome is stored. A stream closes cleanly once it is, except
-   * that an `error` frame also reports the follower's own failures, such as an execution it
-   * can't find yet; a failed turn's error is stored and replays the same, so an error counts
-   * once a second read repeats it. The budget counts reconnects in a row that add nothing, so
-   * a long turn can drop often.
+   * that an `error` frame also reports the follower's own failures. A failed turn's error is
+   * stored and replays the same, so an error counts once a second read repeats it; an
+   * execution that isn't found never counts, since it may still appear. The budget counts
+   * reconnects in a row that add nothing, so a long turn can drop often; the read that
+   * confirms an error is a check, not a reconnect, and may run once past it.
    */
   const followUntilStored = async (
     executionId: string,
@@ -158,22 +166,25 @@ export const agentBuilderTarget = ({
   ): Promise<{ stream: AgentBuilderExecutionStream; stored: boolean }> => {
     let stream = initial;
     let errorConfirmed = false;
+    let checkedPastBudget = false;
     let eventsSeen = 0;
     let fruitless = 0;
     const isStored = () =>
       isClosedCleanly(stream) && (stream.terminal !== 'error' || errorConfirmed);
-    while (!isStored() && fruitless < maxReconnects) {
+    const canFollow = () => {
+      if (fruitless < maxReconnects) return true;
+      if (checkedPastBudget || !isCheckableError(stream)) return false;
+      checkedPastBudget = true;
+      return true;
+    };
+    while (!isStored() && canFollow()) {
       await sleep(reconnectDelayMs, signal);
       signal.throwIfAborted();
       log?.debug(`[agentBuilderTarget] Following execution ${executionId}`);
       try {
         const followed = await client.followExecution({ executionId, signal });
         errorConfirmed =
-          followed.terminal === 'error' &&
-          isClosedCleanly(followed) &&
-          stream.terminal === 'error' &&
-          isClosedCleanly(stream) &&
-          isSameError(followed, stream);
+          isCheckableError(followed) && isCheckableError(stream) && isSameError(followed, stream);
         fruitless = followed.eventCount > eventsSeen ? 0 : fruitless + 1;
         eventsSeen = Math.max(eventsSeen, followed.eventCount);
         stream = {

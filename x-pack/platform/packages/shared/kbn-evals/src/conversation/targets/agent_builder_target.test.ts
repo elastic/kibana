@@ -274,6 +274,65 @@ describe('agentBuilderTarget', () => {
     expect(result.status).toBe('completed');
   });
 
+  it('keeps following an execution that is not found yet until it appears', async () => {
+    const notFound = {
+      terminal: 'error',
+      error: { code: 'internalError', message: 'Execution exec-1 not found' },
+      eventCount: 1,
+    };
+    const client = createClient({
+      startTurn: jest.fn().mockRejectedValue(new Error('fetch failed')),
+      followExecution: jest
+        .fn()
+        .mockResolvedValueOnce(notFound)
+        .mockResolvedValueOnce(notFound)
+        .mockResolvedValueOnce({ terminal: 'round_complete', eventCount: 4 }),
+    });
+
+    const result = await sendTurn(await startSession(client));
+
+    expect(client.followExecution).toHaveBeenCalledTimes(3);
+    expect(result.status).toBe('completed');
+  });
+
+  it('gives up on an execution that never appears after the reconnect budget', async () => {
+    const client = createClient({
+      startTurn: jest.fn().mockRejectedValue(new Error('fetch failed')),
+      followExecution: jest.fn().mockResolvedValue({
+        terminal: 'error',
+        error: { code: 'internalError', message: 'Execution exec-1 not found' },
+        eventCount: 1,
+      }),
+    });
+
+    const result = await sendTurn(await startSession(client, { maxReconnects: 2 }));
+
+    // The first read makes progress; the next two don't.
+    expect(client.followExecution).toHaveBeenCalledTimes(3);
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('(last error: Execution exec-1 not found)'),
+    });
+  });
+
+  it('confirms a turn error even with no reconnects allowed', async () => {
+    const interrupted = {
+      terminal: 'error',
+      error: { code: 'requestAborted', message: 'request was aborted' },
+      eventCount: 2,
+    };
+    const client = createClient({
+      startTurn: jest.fn().mockResolvedValue(interrupted),
+      followExecution: jest.fn().mockResolvedValue(interrupted),
+    });
+
+    const result = await sendTurn(await startSession(client, { maxReconnects: 0 }));
+
+    expect(client.followExecution).toHaveBeenCalledTimes(1);
+    expect(client.abortExecution).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: 'aborted', error: 'The turn was interrupted' });
+  });
+
   it('records an interrupted turn as aborted', async () => {
     const interrupted = {
       terminal: 'error',
