@@ -157,4 +157,16 @@ describe('starter and run requests', () => {
       expect.objectContaining({ request: runRequest })
     );
   });
+
+  it('rejects reserved user run_as modes on executeWorkflowStep with the unsupported-mode error', async () => {
+    const starterRequest = httpServerMock.createKibanaRequest();
+    const ownerWorkflow: WorkflowExecutionEngineModel = {
+      ...workflow,
+      definition: { ...workflow.definition, settings: { run_as: 'owner' } },
+    };
+
+    await expect(
+      pluginStart.executeWorkflowStep(ownerWorkflow, 'step-1', {}, {}, starterRequest)
+    ).rejects.toThrow('Workflow run_as mode "owner" is not supported by this Kibana version.');
+  });
 });

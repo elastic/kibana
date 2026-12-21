@@ -26,6 +26,7 @@ import { TaskPriority, throwUnrecoverableError } from '@kbn/task-manager-plugin/
 import {
   asServiceAccountIdentity,
   ExecutionStatus,
+  findRunAsMode,
   isTerminalStatus,
   isWorkflowStepTriggered,
   toWorkflowExecutionEngineModel,
@@ -2371,7 +2372,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       request
     ) => {
       await checkLicense(plugins.licensing);
-      if (workflow.definition?.settings?.run_as) {
+      const runAs = workflow.definition?.settings?.run_as;
+      if (runAs) {
+        const mode = findRunAsMode(runAs);
+        if (mode) {
+          throw Boom.badRequest(
+            `Workflow run_as mode "${mode}" is not supported by this Kibana version.`
+          );
+        }
         throw Boom.badRequest(
           'Service-account step tests could bypass the saved workflow control flow. Run the complete latest saved workflow instead.'
         );

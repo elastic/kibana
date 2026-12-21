@@ -135,8 +135,11 @@ async function runWorkflowWithRequest({
     logger,
   }).getWorkflow(execution.workflowId, spaceId, { includeGlobal: true, includeDeleted: true });
   // Older test executions have no isEphemeral flag and still require edit access.
+  // Saved debug runs also require edit access, even when isEphemeral is false.
+  const isDebugRun =
+    (execution.context?.debug as { enabled?: boolean } | undefined)?.enabled === true;
   const requiredPermission =
-    execution.isTestRun && execution.isEphemeral !== false ? 'edit' : 'execute';
+    (execution.isTestRun && execution.isEphemeral !== false) || isDebugRun ? 'edit' : 'execute';
   if (
     currentWorkflow &&
     !(await hasExecutionAccess(currentWorkflow, execution, fakeRequest, dependencies.coreStart, {

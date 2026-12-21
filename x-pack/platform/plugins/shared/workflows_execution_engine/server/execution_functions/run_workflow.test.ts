@@ -295,7 +295,10 @@ describe('runWorkflow', () => {
       });
 
       describe('with the profile admitted at start', () => {
-        const runAdmitted = async (entries: Array<{ id: string; role: 'executor' }>) => {
+        const runAdmitted = async (
+          entries: Array<{ id: string; role: 'executor' | 'editor' }>,
+          overrides: Record<string, unknown> = {}
+        ) => {
           mockGetCurrentWorkflow.mockResolvedValueOnce({
             owner_id: 'owner',
             access_control: {
@@ -312,6 +315,7 @@ describe('runWorkflow', () => {
           mockGetWorkflowExecutionFromState.mockReturnValue({
             ...defaultRunningExecution(),
             admittedProfileUid: 'u_alice',
+            ...overrides,
           });
           await runWorkflowWithDefaults();
         };
@@ -337,6 +341,32 @@ describe('runWorkflow', () => {
             })
           );
           expect(workflowRuntime.start).not.toHaveBeenCalled();
+        });
+
+        it('fails a queued saved debug run after that profile is downgraded from editor to executor', async () => {
+          await runAdmitted([{ id: 'u_alice', role: 'executor' }], {
+            isTestRun: true,
+            isEphemeral: false,
+            context: { debug: { enabled: true } },
+          });
+
+          expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+            expect.objectContaining({
+              status: ExecutionStatus.FAILED,
+              error: expect.objectContaining({ type: 'WorkflowAccessDeniedError' }),
+            })
+          );
+          expect(workflowRuntime.start).not.toHaveBeenCalled();
+        });
+
+        it('runs a queued saved debug run while that profile still has editor access', async () => {
+          await runAdmitted([{ id: 'u_alice', role: 'editor' }], {
+            isTestRun: true,
+            isEphemeral: false,
+            context: { debug: { enabled: true } },
+          });
+
+          expect(workflowRuntime.start).toHaveBeenCalled();
         });
       });
 

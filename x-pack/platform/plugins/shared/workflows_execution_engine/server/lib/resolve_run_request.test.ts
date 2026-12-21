@@ -62,10 +62,18 @@ describe('resolveRunRequest', () => {
   });
 
   it.each(['owner', 'initiator', 'OWNER'])(
-    'refuses reserved user run_as mode "%s" instead of treating it as a service account',
+    'refuses reserved user run_as mode "%s" even when inheritedIdentity is provided',
     async (runAs) => {
+      const inheritedIdentity = {
+        type: 'service_account' as const,
+        id: 'kibana/parent',
+        inheritedFrom: { workloadId: 'parent-workflow' },
+      };
       await expect(
         resolveRunRequest({ starterRequest, workflow: workflowWith(runAs) })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      await expect(
+        resolveRunRequest({ starterRequest, workflow: workflowWith(runAs), inheritedIdentity })
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
     }
   );

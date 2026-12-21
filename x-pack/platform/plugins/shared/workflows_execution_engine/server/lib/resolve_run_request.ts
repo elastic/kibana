@@ -31,7 +31,7 @@ export const resolveRunRequest = async ({
 }): Promise<RunRequests> => {
   const runAs = workflow.definition?.settings?.run_as;
   const mode = runAs ? findRunAsMode(runAs) : undefined;
-  if (!inheritedIdentity && mode) {
+  if (mode) {
     throw Boom.badRequest(
       `Workflow run_as mode "${mode}" is not supported by this Kibana version.`
     );
