@@ -62,6 +62,29 @@ interface Pages {
 
 const FIRST_PAGE: Array<string | undefined> = [undefined];
 
+/** Whether a search or type filter is set, and whether a search alone matched nothing. */
+const getFilterState = ({
+  search,
+  selectedTypeKeys,
+  isInitialLoading,
+  isError,
+  total,
+}: {
+  search: string;
+  selectedTypeKeys: string[];
+  isInitialLoading: boolean;
+  isError: boolean;
+  total: number;
+}): Pick<ObservablesList, 'isFiltered' | 'searchMatchesNone'> => ({
+  isFiltered: search.length > 0 || selectedTypeKeys.length > 0,
+  searchMatchesNone:
+    search.length > 0 &&
+    selectedTypeKeys.length === 0 &&
+    !isInitialLoading &&
+    !isError &&
+    total === 0,
+});
+
 /**
  * The state of the case view's observables list: one page at a time from the server, moved with a
  * cursor, so only previous and next pages are reachable. Changing the search, sort, page size or
@@ -146,13 +169,7 @@ export const useObservablesList = ({
   return {
     observables: hasResults ? data.observables : [],
     total,
-    isFiltered: search.length > 0 || selectedTypeKeys.length > 0,
-    searchMatchesNone:
-      search.length > 0 &&
-      selectedTypeKeys.length === 0 &&
-      !isInitialLoading &&
-      !isError &&
-      total === 0,
+    ...getFilterState({ search, selectedTypeKeys, isInitialLoading, isError, total }),
     pageIndex,
     pageSize,
     sort,
