@@ -680,7 +680,7 @@ export class UiamService implements UiamServicePublic {
     this.#userAgentHeader = `Kibana/${options.kibanaVersion}`;
 
     // Destructure existing config and re-create it again after validation to make TypeScript can infer the proper types.
-    const { enabled, url, sharedSecret, ssl, assertionExpiration = {}, unsafe = {} } = config;
+    const { enabled, url, sharedSecret, ssl, assertionExpiration, unsafe = {} } = config;
     if (!enabled) {
       throw new Error('UIAM is not enabled.');
     }
@@ -722,7 +722,7 @@ export class UiamService implements UiamServicePublic {
       return createUiamAssertionSigner({
         certificate: readFileSync(certificate, 'utf8'),
         key: readFileSync(key, 'utf8'),
-        lifetimeSeconds: { apiKey: apiKey?.asSeconds(), token: token?.asSeconds() },
+        lifetimeSeconds: { apiKey: apiKey.asSeconds(), token: token.asSeconds() },
       });
     } catch (err) {
       this.#logger.error(

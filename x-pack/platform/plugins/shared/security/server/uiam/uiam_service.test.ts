@@ -7,6 +7,7 @@
 
 import { createHash } from 'crypto';
 import fs from 'fs';
+import moment from 'moment';
 import undici from 'undici';
 
 import type { KibanaRequest } from '@kbn/core/server';
@@ -47,6 +48,10 @@ const UIAM_KEY_PATH = '/path/to/key.pem';
 const UIAM_CERTIFICATE = fs.readFileSync(KBN_CERT_PATH, 'utf8');
 const UIAM_KEY = fs.readFileSync(KBN_KEY_PATH, 'utf8');
 const UIAM_SSL = { certificate: UIAM_CERTIFICATE_PATH, key: UIAM_KEY_PATH };
+const ASSERTION_EXPIRATION = {
+  apiKey: moment.duration(5, 'minutes'),
+  token: moment.duration(30, 'seconds'),
+};
 
 const readAssertionClaims = (headerValue: string) =>
   JSON.parse(Buffer.from(headerValue.split('.')[1], 'base64url').toString('utf8'));
@@ -132,6 +137,7 @@ describe('UiamService', () => {
           new UiamService(
             loggingSystemMock.createLogger(),
             {
+              assertionExpiration: ASSERTION_EXPIRATION,
               enabled: false,
               url: 'https://uiam.service',
               sharedSecret: 'secret',
@@ -148,6 +154,7 @@ describe('UiamService', () => {
           new UiamService(
             loggingSystemMock.createLogger(),
             {
+              assertionExpiration: ASSERTION_EXPIRATION,
               enabled: true,
               sharedSecret: 'secret',
               ssl: { verificationMode: 'none' },
@@ -163,6 +170,7 @@ describe('UiamService', () => {
           new UiamService(
             loggingSystemMock.createLogger(),
             {
+              assertionExpiration: ASSERTION_EXPIRATION,
               enabled: true,
               url: 'https://uiam.service',
               ssl: { verificationMode: 'none' },
@@ -177,6 +185,7 @@ describe('UiamService', () => {
       new UiamService(
         loggingSystemMock.createLogger(),
         {
+          assertionExpiration: ASSERTION_EXPIRATION,
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
@@ -192,6 +201,7 @@ describe('UiamService', () => {
       new UiamService(
         loggingSystemMock.createLogger(),
         {
+          assertionExpiration: ASSERTION_EXPIRATION,
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
@@ -212,6 +222,7 @@ describe('UiamService', () => {
       new UiamService(
         loggingSystemMock.createLogger(),
         {
+          assertionExpiration: ASSERTION_EXPIRATION,
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
@@ -240,6 +251,7 @@ describe('UiamService', () => {
       new UiamService(
         loggingSystemMock.createLogger(),
         {
+          assertionExpiration: ASSERTION_EXPIRATION,
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
@@ -261,6 +273,7 @@ describe('UiamService', () => {
       new UiamService(
         loggingSystemMock.createLogger(),
         {
+          assertionExpiration: ASSERTION_EXPIRATION,
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
@@ -283,6 +296,7 @@ describe('UiamService', () => {
       new UiamService(
         loggingSystemMock.createLogger(),
         {
+          assertionExpiration: ASSERTION_EXPIRATION,
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
@@ -301,6 +315,7 @@ describe('UiamService', () => {
       new UiamService(
         loggingSystemMock.createLogger(),
         {
+          assertionExpiration: ASSERTION_EXPIRATION,
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
@@ -328,6 +343,7 @@ describe('UiamService', () => {
       new UiamService(
         loggingSystemMock.createLogger(),
         {
+          assertionExpiration: ASSERTION_EXPIRATION,
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',

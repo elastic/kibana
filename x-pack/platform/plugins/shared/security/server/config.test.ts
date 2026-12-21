@@ -15,6 +15,8 @@ jest.mock('@kbn/utils', () => ({
   getLogsPath: () => '/mock/kibana/logs/path',
 }));
 
+import moment from 'moment';
+
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 
 import { ConfigSchema, createConfig } from './config';
@@ -313,6 +315,10 @@ describe('config schema', () => {
           "userManagementEnabled": true,
         },
         "uiam": Object {
+          "assertionExpiration": Object {
+            "apiKey": "PT5M",
+            "token": "PT30S",
+          },
           "enabled": false,
           "ssl": Object {
             "verificationMode": "full",
@@ -1916,6 +1922,11 @@ describe('config schema', () => {
   });
 
   describe('uiam', () => {
+    const defaultAssertionExpiration = {
+      apiKey: moment.duration(5, 'minutes'),
+      token: moment.duration(30, 'seconds'),
+    };
+
     it('should throw error if UIAM is enabled, but UIAM URL is not specified', () => {
       expect(() =>
         ConfigSchema.validate({ uiam: { enabled: true } }, { serverless: true })
@@ -1941,7 +1952,11 @@ describe('config schema', () => {
     it('does not require UIAM URL or shared secret if UIAM is disabled', () => {
       expect(
         ConfigSchema.validate({ uiam: { enabled: false } }, { serverless: true }).uiam
-      ).toEqual({ enabled: false, ssl: { verificationMode: 'full' } });
+      ).toEqual({
+        enabled: false,
+        ssl: { verificationMode: 'full' },
+        assertionExpiration: defaultAssertionExpiration,
+      });
     });
 
     it('accepts both HTTP and HTTPS URLs for UIAM service', () => {
@@ -1956,6 +1971,7 @@ describe('config schema', () => {
           url,
           sharedSecret: 'some-secret',
           ssl: { verificationMode: 'full' },
+          assertionExpiration: defaultAssertionExpiration,
         });
       }
 
@@ -1978,6 +1994,7 @@ describe('config schema', () => {
         url: 'https://uiam.service',
         sharedSecret: 'some-secret',
         ssl: { verificationMode: 'full' },
+        assertionExpiration: defaultAssertionExpiration,
       });
 
       const validConfigs = [
@@ -2001,9 +2018,10 @@ describe('config schema', () => {
         },
       ];
       for (const uiamConfig of validConfigs) {
-        expect(ConfigSchema.validate({ uiam: uiamConfig }, { serverless: true }).uiam).toEqual(
-          uiamConfig
-        );
+        expect(ConfigSchema.validate({ uiam: uiamConfig }, { serverless: true }).uiam).toEqual({
+          ...uiamConfig,
+          assertionExpiration: defaultAssertionExpiration,
+        });
       }
     });
 
@@ -2065,13 +2083,14 @@ describe('config schema', () => {
       }
     );
 
-    it('does not set a UIAM assertion expiration by default', () => {
-      expect(
-        ConfigSchema.validate(
-          { uiam: { enabled: true, url: 'https://uiam.service', sharedSecret: 'some-secret' } },
-          { serverless: true }
-        ).uiam.assertionExpiration
-      ).toBeUndefined();
+    it('defaults the UIAM assertion expiration to 5 minutes for API keys and 30 seconds for tokens', () => {
+      const { assertionExpiration } = ConfigSchema.validate(
+        { uiam: { enabled: true, url: 'https://uiam.service', sharedSecret: 'some-secret' } },
+        { serverless: true }
+      ).uiam;
+
+      expect(assertionExpiration.apiKey.asSeconds()).toBe(300);
+      expect(assertionExpiration.token.asSeconds()).toBe(30);
     });
 
     it('accepts a UIAM assertion expiration for API keys and tokens separately', () => {
@@ -2087,8 +2106,8 @@ describe('config schema', () => {
         { serverless: true }
       ).uiam;
 
-      expect(assertionExpiration?.apiKey?.asSeconds()).toBe(300);
-      expect(assertionExpiration?.token?.asSeconds()).toBe(1);
+      expect(assertionExpiration.apiKey.asSeconds()).toBe(300);
+      expect(assertionExpiration.token.asSeconds()).toBe(1);
 
       expect(
         ConfigSchema.validate(
@@ -2101,8 +2120,8 @@ describe('config schema', () => {
             },
           },
           { serverless: true }
-        ).uiam.assertionExpiration?.apiKey
-      ).toBeUndefined();
+        ).uiam.assertionExpiration.apiKey.asSeconds()
+      ).toBe(300);
     });
 
     it.each(['apiKey', 'token'])(

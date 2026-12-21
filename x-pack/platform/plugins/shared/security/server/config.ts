@@ -218,14 +218,16 @@ export const DEFAULT_COOKIE_NAME = 'sid';
 
 // UIAM rejects an assertion that is valid for more than five minutes.
 const UIAM_ASSERTION_EXPIRATION_MAX_SECONDS = 5 * 60;
-const uiamAssertionExpirationSchema = schema.duration({
-  validate(value) {
-    const seconds = value.asSeconds();
-    if (seconds < 1 || seconds > UIAM_ASSERTION_EXPIRATION_MAX_SECONDS) {
-      return 'the value must be between 1 second and 5 minutes.';
-    }
-  },
-});
+const uiamAssertionExpirationSchema = (defaultValue: string) =>
+  schema.duration({
+    defaultValue,
+    validate(value) {
+      const seconds = value.asSeconds();
+      if (seconds < 1 || seconds > UIAM_ASSERTION_EXPIRATION_MAX_SECONDS) {
+        return 'the value must be between 1 second and 5 minutes.';
+      }
+    },
+  });
 
 export const ConfigSchema = schema.object({
   loginAssistanceMessage: schema.string({ defaultValue: '' }),
@@ -429,14 +431,11 @@ export const ConfigSchema = schema.object({
         schema.string(),
         schema.maybe(schema.string())
       ),
-      // How long a signed assertion is valid, by the kind of credential it is bound to. The signer
-      // defaults to 5 minutes for an API key and 30 seconds for a token.
-      assertionExpiration: schema.maybe(
-        schema.object({
-          apiKey: schema.maybe(uiamAssertionExpirationSchema),
-          token: schema.maybe(uiamAssertionExpirationSchema),
-        })
-      ),
+      // How long a signed assertion is valid, by the kind of credential it is bound to.
+      assertionExpiration: schema.object({
+        apiKey: uiamAssertionExpirationSchema('5m'),
+        token: uiamAssertionExpirationSchema('30s'),
+      }),
       unsafe: schema.maybe(
         schema.object({
           // Default expiration for internal API keys granted via UIAM without an explicit expiration,
