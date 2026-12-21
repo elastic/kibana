@@ -250,6 +250,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   toolManager.setEventEmitter(eventEmitter);
   toolManager.setMaxToolResultTokens(DEFAULT_MAX_TOOL_RESULT_TOKENS);
 
+  // A thread has no template or metadata of its own. It shows its parent's, which it cannot write.
   const metadataConversation = parentConversation ?? conversation;
 
   const processedConversation = await prepareConversation({

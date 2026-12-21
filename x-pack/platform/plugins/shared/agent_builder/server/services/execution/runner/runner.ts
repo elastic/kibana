@@ -158,6 +158,7 @@ export interface CreateScopedRunnerDeps {
   interactivity: InteractivityConfig;
   /** Id of the parent execution that spawned this one, if any. */
   parentExecutionId?: string;
+  /** The conversation this one is a thread of, when it is a thread and its parent could be read. */
   parentConversation?: Conversation;
   /** How this run relates to its conversation. */
   conversationAccess: ExecutionConversationAccess;
