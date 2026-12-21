@@ -10,6 +10,7 @@ import {
   esqlFilterEvals,
   esqlLogConditions,
   esqlPageLoadConditions,
+  esqlPageViewCondition,
 } from './overview_filters_esql';
 import { FILTER_SOURCE_FIELDS } from './overview_filter_fields';
 
@@ -130,5 +131,38 @@ describe('overview filters as ES|QL', () => {
     expect(esqlDocumentConditions({ country: [{ value: 'a"b', exclude: false }] })).toEqual([
       'filter_country IN ("a\\"b")',
     ]);
+  });
+
+  describe('esqlPageViewCondition', () => {
+    it('has none without a page filter, which counts every session', () => {
+      expect(esqlPageViewCondition({})).toBeUndefined();
+      expect(
+        esqlPageViewCondition({ browser: [{ value: 'Chrome', exclude: false }] })
+      ).toBeUndefined();
+    });
+
+    it('takes any log for a page route, which is on every log of the page but not on the spans', () => {
+      expect(esqlPageViewCondition({ pageUrl: [{ value: '/cart', exclude: false }] })).toBe(
+        'event_name IS NOT NULL'
+      );
+    });
+
+    it('takes the page loads of the URL text, which only they carry', () => {
+      const condition = esqlPageViewCondition({
+        pageContains: [{ value: 'checkout', exclude: false }],
+      });
+
+      expect(condition).toMatch(/^event_name == "browser.navigation_timing" AND /);
+      expect(condition).toContain('checkout');
+    });
+
+    it('takes the page loads for both, which the route has narrowed already', () => {
+      expect(
+        esqlPageViewCondition({
+          pageUrl: [{ value: '/cart', exclude: false }],
+          pageContains: [{ value: 'checkout', exclude: false }],
+        })
+      ).toMatch(/^event_name == "browser.navigation_timing" AND /);
+    });
   });
 });
