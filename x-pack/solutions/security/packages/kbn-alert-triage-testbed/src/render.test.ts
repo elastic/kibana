@@ -5,7 +5,14 @@
  * 2.0.
  */
 
-import { flattenDoc, mitreOf, normalizeAlert, ruleContextOf, toRecord } from './render';
+import {
+  flattenDoc,
+  mitreOf,
+  normalizeAlert,
+  planRecords,
+  ruleContextOf,
+  toRecord,
+} from './render';
 import type { PlannedRecord } from './render';
 import { CLOUD_PACK } from './packs/cloud_pack';
 
@@ -145,6 +152,32 @@ describe('toRecord', () => {
       )
     );
     expect(splits.size).toBe(1);
+  });
+
+  it('carries the planned enrichment onto an alert that kept only aggregation output', () => {
+    const enriched = planRecords([scenario], { enrichment: true })[0];
+    const record = toRecord(enriched, alertSource(), 's');
+    expect(record.alert['kibana.alert.context.source_ip.managed']).toBe(
+      enriched.enrichment?.['network_enrichment.source_ip.managed']
+    );
+    expect(record.alert['user.asset.criticality']).toBe(
+      enriched.enrichment?.['user.asset.criticality']
+    );
+    expect(record.alert['user.risk.calculated_level']).toBe(
+      enriched.enrichment?.['user.risk.calculated_level']
+    );
+  });
+
+  it('keeps a value the preview alert already carries, and adds only what it lacks', () => {
+    const enriched = planRecords([scenario], { enrichment: true })[0];
+    const carried = alertSource({
+      user: { name: 'svc-reporting-legacy', asset: { criticality: 'kept-from-event' } },
+    });
+    const withPlan = toRecord(enriched, carried, 's');
+    const withoutPlan = toRecord({ ...enriched, enrichment: undefined }, carried, 's');
+    expect(withPlan.alert['user.asset.criticality']).toBe('kept-from-event');
+    expect(withPlan.alert['user.risk.calculated_level']).toBeDefined();
+    expect(withoutPlan.alert['user.risk.calculated_level']).toBeUndefined();
   });
 
   it('marks provisional and names its origin', () => {

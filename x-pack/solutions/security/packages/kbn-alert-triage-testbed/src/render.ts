@@ -28,6 +28,7 @@ export interface PlannedRecord {
   timestamp: string;
   events: Array<Record<string, unknown>>;
   attribution?: string;
+  enrichment?: Fields;
 }
 
 const CROSSED_HOUR_SHARE = 0.35;
@@ -117,9 +118,10 @@ export const planRecords = (
       const neutral = scenario.fixedKeys
         ? neutralFields(merged, scenario.rule.ruleId, slots.get(key) ?? 0, scenario.fixedKeys)
         : merged;
-      const fields = options.enrichment
-        ? { ...neutral, ...structuralEnrichmentOf(neutral, scenario, key) }
-        : neutral;
+      const enrichment = options.enrichment
+        ? structuralEnrichmentOf(neutral, scenario, key)
+        : undefined;
+      const fields = enrichment ? { ...neutral, ...enrichment } : neutral;
       const timestamp = timestampOf(key, hourOf(key, scenario));
       const history = scenario.history?.[variantIndex];
       const attribution = scenario.attributeBy ? String(fields[scenario.attributeBy]) : undefined;
@@ -130,6 +132,7 @@ export const planRecords = (
         fields,
         timestamp,
         attribution,
+        ...(enrichment ? { enrichment } : {}),
         events: [
           ...(history
             ? [
@@ -290,9 +293,13 @@ export const buildRecord = (
   origin: string,
   timestamp: string,
   alertSource: Record<string, unknown>,
-  seed: string
+  seed: string,
+  enrichment: Fields = {}
 ): CorpusRecord => {
-  const alert = normalizeAlert(alertSource, spec.rule.ruleId, timestamp);
+  const planned = Object.fromEntries(
+    Object.entries(enrichment).map(([field, value]) => [alertKeyOf(field), value])
+  );
+  const alert = { ...planned, ...normalizeAlert(alertSource, spec.rule.ruleId, timestamp) };
   return {
     id: hashOf(alert),
     scenarioId: spec.id,
@@ -321,5 +328,12 @@ export const toRecord = (
   seed: string
 ): CorpusRecord => {
   const { scenario } = planned;
-  return buildRecord(scenario, `cloud_pack:${planned.key}`, planned.timestamp, alertSource, seed);
+  return buildRecord(
+    scenario,
+    `cloud_pack:${planned.key}`,
+    planned.timestamp,
+    alertSource,
+    seed,
+    planned.enrichment
+  );
 };
