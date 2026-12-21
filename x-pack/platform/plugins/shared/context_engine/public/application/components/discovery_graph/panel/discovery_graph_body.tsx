@@ -12,7 +12,7 @@ import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
 import { DiscoveryHoverCardProvider } from '../graph/canvas/hover_card/discovery_hover_card_provider';
 import { getFocusPath } from '../graph/focus/focus';
 import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
-import type { DiscoveryEdge, DiscoveryLayout } from '../types';
+import type { DiscoveryEdgeDestination, DiscoveryLayout } from '../types';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
 import { DiscoveryGraphNotices } from './discovery_graph_notices';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
@@ -40,7 +40,11 @@ export const DiscoveryGraphBody = ({
 
   const { selectedKi, selectKi, deselectKi } = useSelectedKiNode(kiNodes, isPending);
 
-  const { edges, notices: edgeNotices } = useDiscoveryKiEdges({
+  const {
+    edges,
+    notices: edgeNotices,
+    isTruncated,
+  } = useDiscoveryKiEdges({
     aiIndexId,
     layout,
     kiNodes,
@@ -54,13 +58,11 @@ export const DiscoveryGraphBody = ({
   );
 
   const handleEdgeNavigate = useCallback(
-    ({ destination: { focusId, kiNodeId } }: DiscoveryEdge) => {
+    ({ focusId, kiNodeId }: DiscoveryEdgeDestination) => {
       if (focusId !== focus) {
         goToFocus(focusId);
       }
-      if (kiNodeId !== undefined) {
-        selectKi(kiNodeId);
-      }
+      selectKi(kiNodeId);
     },
     [focus, goToFocus, selectKi]
   );
@@ -115,6 +117,7 @@ export const DiscoveryGraphBody = ({
         onKiSelect={selectKi}
         onKiDeselect={deselectKi}
         onEdgeNavigate={handleEdgeNavigate}
+        areConnectionsTruncated={isTruncated}
         breadcrumbs={
           <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
         }

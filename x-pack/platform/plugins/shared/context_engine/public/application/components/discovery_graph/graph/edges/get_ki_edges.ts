@@ -9,6 +9,7 @@ import type { KiConnection } from '../../../../../../common/http_api/knowledge_i
 import { getKiKey, getNodeId } from '../../helpers';
 import type {
   DiscoveryEdge,
+  DiscoveryEdgeLink,
   DiscoveryFocus,
   DiscoveryLayout,
   DiscoveryNode,
@@ -61,34 +62,36 @@ export const getKiEdges = ({
     seenKiNodeIds.add(kiNodeId);
 
     const typeId = getNodeId('type', ki.type);
+    const typeNode = layout.byId.get(typeId);
     const drawnKi = drawnKis.get(kiNodeId);
     // An undrawn KI points at its type, or at its group when the type is not drawn.
     const target = drawnKi ?? getTargetNode(layout, typeId, focusPathIds);
-    if (target === undefined) {
+    if (typeNode === undefined || target === undefined) {
       continue;
     }
 
+    const link: DiscoveryEdgeLink = {
+      label: ki.title || drawnKi?.label || ki.id,
+      relation,
+      typeLabel: typeNode.label,
+      groupId: typeNode.groupId,
+      destination: { focusId: typeId, kiNodeId },
+    };
+
     const existing = edgesByTargetId.get(target.id);
     if (existing !== undefined) {
-      // Another KI inside a type or group shape that already has an edge: count it on that edge.
-      edgesByTargetId.set(target.id, {
-        ...existing,
-        count: existing.count + 1,
-        // No single KI to select anymore, so a click focuses the shape.
-        destination: { focusId: target.id },
-      });
-    } else {
-      edgesByTargetId.set(target.id, {
-        id: `${source.id}->${target.id}`,
-        sourceId: source.id,
-        targetId: target.id,
-        targetGroupId: target.groupId,
-        label: ki.title || drawnKi?.label || ki.id,
-        relation,
-        count: 1,
-        destination: { focusId: typeId, kiNodeId },
-      });
+      // Another KI inside a type or group shape that already has an edge: add it to that edge.
+      edgesByTargetId.set(target.id, { ...existing, links: [...existing.links, link] });
+      continue;
     }
+
+    edgesByTargetId.set(target.id, {
+      id: `${source.id}->${target.id}`,
+      sourceId: source.id,
+      targetId: target.id,
+      targetGroupId: target.groupId,
+      links: [link],
+    });
   }
 
   return [...edgesByTargetId.values()];

@@ -50,10 +50,15 @@ const edgeTo = (sourceId: string, targetId: string): DiscoveryEdge => ({
   sourceId,
   targetId,
   targetGroupId: 'fact',
-  label: 'Ref',
-  relation: 'about',
-  count: 1,
-  destination: { focusId: factTypeId, kiNodeId: targetId },
+  links: [
+    {
+      label: 'Ref',
+      relation: 'about',
+      typeLabel: factType.label,
+      groupId: 'fact',
+      destination: { focusId: factTypeId, kiNodeId: targetId },
+    },
+  ],
 });
 
 describe('getRenderedNodes', () => {

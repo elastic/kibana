@@ -73,6 +73,7 @@ describe('useKiConnections', () => {
     });
 
     await waitFor(() => expect(result.current.connections).toEqual(response.connections));
+    expect(result.current.isTruncated).toBe(false);
     expect(core.http.get).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1/_connections',
       expect.objectContaining({ version: '1', query: { index: 'ai-index-idx-sample-ki' } })
@@ -91,5 +92,36 @@ describe('useKiConnections', () => {
     });
 
     await waitFor(() => expect(result.current.error).toBe(fetchError));
+  });
+
+  it('returns isTruncated true when the API response is truncated', async () => {
+    const core = coreMock.createStart();
+    const response: ListKiConnectionsResponse = {
+      connections: [],
+      truncated: true,
+    };
+    jest.mocked(core.http.get).mockResolvedValue(response);
+
+    const { result } = renderUseKiConnections(core, {
+      aiIndexId: 'sample-ki',
+      kiId: 'ki-1',
+      index: 'ai-index-idx-sample-ki',
+    });
+
+    await waitFor(() => expect(result.current.isTruncated).toBe(true));
+  });
+
+  it('returns isTruncated false when truncated is absent from the response', async () => {
+    const core = coreMock.createStart();
+    jest.mocked(core.http.get).mockResolvedValue({ connections: [] });
+
+    const { result } = renderUseKiConnections(core, {
+      aiIndexId: 'sample-ki',
+      kiId: 'ki-1',
+      index: 'ai-index-idx-sample-ki',
+    });
+
+    await waitFor(() => expect(result.current.connections).toEqual([]));
+    expect(result.current.isTruncated).toBe(false);
   });
 });

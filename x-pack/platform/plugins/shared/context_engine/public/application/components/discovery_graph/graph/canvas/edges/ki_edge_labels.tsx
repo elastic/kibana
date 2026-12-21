@@ -59,6 +59,12 @@ export const KiEdgeLabels = ({
           return null;
         }
 
+        const [firstLink] = edge.links;
+        const edgeLabel =
+          edge.links.length > 1
+            ? getMergedEdgeLabel(edge.links.length)
+            : capitalize(formatKiTypeLabel(firstLink.relation));
+
         const groupColor = GROUP_COLORS[edge.targetGroupId](euiTheme);
         const isHovered = edge.id === hoveredEdgeId;
         const tintAlpha = isHovered
@@ -93,9 +99,7 @@ export const KiEdgeLabels = ({
               transformOrigin: '0 0',
             })}
           >
-            {edge.count > 1
-              ? getMergedEdgeLabel(edge.count)
-              : capitalize(formatKiTypeLabel(edge.relation))}
+            {edgeLabel}
           </span>
         );
       })}

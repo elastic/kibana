@@ -66,7 +66,26 @@ export interface RenderedNode {
   isLabelVisible: boolean;
 }
 
-/** A reference from the selected KI to another KI. */
+export interface DiscoveryEdgeDestination {
+  /** Type node to focus. */
+  focusId: string;
+  /** KI to select after the focus change. */
+  kiNodeId: string;
+}
+
+/** One referenced KI behind an edge. */
+export interface DiscoveryEdgeLink {
+  /** Title of the referenced KI. */
+  label: string;
+  /** Relationship type from the connections API, e.g. `hosts` or `about`. */
+  relation: string;
+  /** Label of the KI's type node, e.g. `known issue`. */
+  typeLabel: string;
+  groupId: GroupId;
+  destination: DiscoveryEdgeDestination;
+}
+
+/** A reference from the selected KI to one or more other KIs. */
 export interface DiscoveryEdge {
   id: string;
   /** Node the edge starts at: the selected KI. */
@@ -75,12 +94,6 @@ export interface DiscoveryEdge {
   targetId: string;
   /** Group of the target node. Decides the edge color. */
   targetGroupId: GroupId;
-  /** Title of the referenced KI. */
-  label: string;
-  /** Relationship type from the connections API, e.g. `hosts` or `about`. */
-  relation: string;
-  /** Referenced KIs the edge stands for. Above 1 when undrawn KIs share a type or group node. */
-  count: number;
-  /** Where a click goes: focus `focusId`, then select `kiNodeId` when the edge stands for one KI. */
-  destination: { focusId: string; kiNodeId?: string };
+  /** The referenced KIs, in connection order. Several when undrawn KIs share a type or group node. */
+  links: readonly [DiscoveryEdgeLink, ...DiscoveryEdgeLink[]];
 }

@@ -11,7 +11,14 @@ import { ReactFlowProvider } from '@xyflow/react';
 import React from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
 import type { DiscoveryGraphCanvasProps } from '../graph/canvas/graph_canvas';
-import type { DiscoveryEdge, DiscoveryLayout, DiscoveryNode, KiNode } from '../types';
+import type {
+  DiscoveryEdge,
+  DiscoveryEdgeDestination,
+  DiscoveryEdgeLink,
+  DiscoveryLayout,
+  DiscoveryNode,
+  KiNode,
+} from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 import { DiscoveryGraphBody } from './discovery_graph_body';
 
@@ -28,7 +35,7 @@ const mockUseDiscoveryKiEdges = jest.fn();
 type MockCanvasProps = DiscoveryGraphCanvasProps & {
   edges?: readonly DiscoveryEdge[];
   onKiSelect?: (kiNodeId: string) => void;
-  onEdgeNavigate?: (edge: DiscoveryEdge) => void;
+  onEdgeNavigate?: (destination: DiscoveryEdgeDestination) => void;
 };
 
 const mockDiscoveryGraphCanvas = jest.fn(
@@ -390,6 +397,13 @@ describe('DiscoveryGraphBody', () => {
       selectKi: mockSelectKi,
       deselectKi: mockDeselectKi,
     });
+    const connectedEdgeLink: DiscoveryEdgeLink = {
+      label: 'Ref',
+      relation: 'about',
+      typeLabel: 'Playbook',
+      groupId: 'fact',
+      destination: { focusId: typeNode.id, kiNodeId: connectedKi.id },
+    };
     mockUseDiscoveryKiEdges.mockReturnValue({
       edges: [
         {
@@ -397,10 +411,7 @@ describe('DiscoveryGraphBody', () => {
           sourceId: sourceKi.id,
           targetId: connectedKi.id,
           targetGroupId: 'fact',
-          label: 'Ref',
-          relation: 'about',
-          count: 1,
-          destination: { focusId: typeNode.id, kiNodeId: connectedKi.id },
+          links: [connectedEdgeLink],
         },
       ],
       notices: [],
@@ -432,22 +443,12 @@ describe('DiscoveryGraphBody', () => {
   });
 
   describe('edge navigation', () => {
-    const sampleEdge = (
-      focusId: string,
-      kiNodeId: string | undefined,
-      count = 1
-    ): DiscoveryEdge => ({
-      id: 'edge-1',
-      sourceId: 'ki:source',
-      targetId: 'ki:target',
-      targetGroupId: 'fact',
-      label: 'Ref',
-      relation: 'about',
-      count,
-      destination: kiNodeId === undefined ? { focusId } : { focusId, kiNodeId },
+    const sampleDestination = (focusId: string, kiNodeId: string): DiscoveryEdgeDestination => ({
+      focusId,
+      kiNodeId,
     });
 
-    const canvasEdgeNavigate = (): ((edge: DiscoveryEdge) => void) => {
+    const canvasEdgeNavigate = (): ((destination: DiscoveryEdgeDestination) => void) => {
       const lastCall = mockDiscoveryGraphCanvas.mock.calls.at(-1)?.[0];
       const navigate = lastCall?.onEdgeNavigate;
       if (navigate === undefined) {
@@ -462,7 +463,7 @@ describe('DiscoveryGraphBody', () => {
 
       renderBody();
 
-      canvasEdgeNavigate()(sampleEdge('type:other', 'ki:remote'));
+      canvasEdgeNavigate()(sampleDestination('type:other', 'ki:remote'));
 
       expect(mockGoToFocus).toHaveBeenCalledWith('type:other');
       expect(mockSelectKi).toHaveBeenCalledWith('ki:remote');
@@ -474,22 +475,10 @@ describe('DiscoveryGraphBody', () => {
 
       renderBody();
 
-      canvasEdgeNavigate()(sampleEdge(typeNode.id, 'ki:local'));
+      canvasEdgeNavigate()(sampleDestination(typeNode.id, 'ki:local'));
 
       expect(mockGoToFocus).not.toHaveBeenCalled();
       expect(mockSelectKi).toHaveBeenCalledWith('ki:local');
-    });
-
-    it('focuses the target type without selecting a KI for a merged edge', () => {
-      mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
-      mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
-
-      renderBody();
-
-      canvasEdgeNavigate()(sampleEdge('type:other', undefined, 2));
-
-      expect(mockGoToFocus).toHaveBeenCalledWith('type:other');
-      expect(mockSelectKi).not.toHaveBeenCalled();
     });
   });
 

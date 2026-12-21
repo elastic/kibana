@@ -22,11 +22,13 @@ interface UseKiConnectionsArgs {
 interface UseKiConnectionsResult {
   connections: KiConnection[] | undefined;
   error: Error | undefined;
+  isTruncated: boolean;
 }
 
 const mockUseKiConnections = jest.fn<UseKiConnectionsResult, [UseKiConnectionsArgs]>(() => ({
   connections: undefined,
   error: undefined,
+  isTruncated: false,
 }));
 
 jest.mock('../../../hooks/use_ki_connections', () => ({
@@ -68,6 +70,7 @@ describe('useDiscoveryKiEdges', () => {
     mockUseKiConnections.mockReturnValue({
       connections: undefined,
       error: undefined,
+      isTruncated: false,
     });
 
     const { result } = renderHook(() =>
@@ -82,6 +85,7 @@ describe('useDiscoveryKiEdges', () => {
 
     expect(result.current.edges).toEqual([]);
     expect(result.current.notices).toEqual([]);
+    expect(result.current.isTruncated).toBe(false);
     expect(mockUseKiConnections).toHaveBeenCalledWith({
       aiIndexId: 'sample-ki',
       kiId: '',
@@ -94,6 +98,7 @@ describe('useDiscoveryKiEdges', () => {
     mockUseKiConnections.mockReturnValue({
       connections: [connectionToDrawnTarget],
       error: undefined,
+      isTruncated: false,
     });
 
     const { result } = renderHook(() =>
@@ -121,6 +126,7 @@ describe('useDiscoveryKiEdges', () => {
     mockUseKiConnections.mockReturnValue({
       connections: undefined,
       error: undefined,
+      isTruncated: false,
     });
 
     const { result } = renderHook(() =>
@@ -135,12 +141,14 @@ describe('useDiscoveryKiEdges', () => {
 
     expect(result.current.edges).toEqual([]);
     expect(result.current.notices).toEqual([]);
+    expect(result.current.isTruncated).toBe(false);
   });
 
   it('returns a danger notice when connections fail to load for the selected KI', () => {
     mockUseKiConnections.mockReturnValue({
       connections: undefined,
       error: new Error('boom'),
+      isTruncated: false,
     });
 
     const { result } = renderHook(() =>
@@ -161,5 +169,25 @@ describe('useDiscoveryKiEdges', () => {
         body: 'boom',
       }),
     ]);
+  });
+
+  it('passes through isTruncated from useKiConnections', () => {
+    mockUseKiConnections.mockReturnValue({
+      connections: [connectionToDrawnTarget],
+      error: undefined,
+      isTruncated: true,
+    });
+
+    const { result } = renderHook(() =>
+      useDiscoveryKiEdges({
+        aiIndexId: 'sample-ki',
+        layout,
+        kiNodes: factKis,
+        focus: factTypeId,
+        selectedKi: sourceKi,
+      })
+    );
+
+    expect(result.current.isTruncated).toBe(true);
   });
 });

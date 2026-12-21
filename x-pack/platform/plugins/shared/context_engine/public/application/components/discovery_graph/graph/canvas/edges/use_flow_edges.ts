@@ -9,21 +9,28 @@ import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { EdgeMouseHandler } from '@xyflow/react';
 import { useCallback, useMemo, useState } from 'react';
-import type { DiscoveryEdge } from '../../../types';
+import type { DiscoveryEdge, DiscoveryEdgeDestination } from '../../../types';
 import { GROUP_COLORS } from '../../levels';
 import { getEdgeStroke } from './get_edge_stroke';
 import { toFlowEdge, type DiscoveryFlowEdge } from './to_flow_edge';
 
-const getEdgeAriaLabel = ({ count, label }: DiscoveryEdge): string =>
-  count > 1
-    ? i18n.translate('xpack.contextEngine.discoveryGraph.edgeGoToKisAriaLabel', {
-        defaultMessage: 'Go to {count, number} connected Knowledge documents',
-        values: { count },
+const getEdgeAriaLabel = ({ links }: DiscoveryEdge): string =>
+  links.length > 1
+    ? i18n.translate('xpack.contextEngine.discoveryGraph.edgeShowKisAriaLabel', {
+        defaultMessage: 'Show {count, number} connected Knowledge documents',
+        values: { count: links.length },
       })
     : i18n.translate('xpack.contextEngine.discoveryGraph.edgeGoToKiAriaLabel', {
         defaultMessage: 'Go to {label}',
-        values: { label },
+        values: { label: links[0].label },
       });
+
+/** The edge whose connections list is open, and the viewport point it was opened at. */
+export interface EdgeMenuState {
+  edgeId: string;
+  x: number;
+  y: number;
+}
 
 export interface UseFlowEdgesResult {
   flowEdges: DiscoveryFlowEdge[];
@@ -35,13 +42,16 @@ export interface UseFlowEdgesResult {
 
 interface UseFlowEdgesOptions {
   edges: readonly DiscoveryEdge[];
-  onEdgeNavigate: (edge: DiscoveryEdge) => void;
+  onEdgeNavigate: (destination: DiscoveryEdgeDestination) => void;
+  /** Called instead of navigating when the clicked edge stands for several KIs. */
+  onEdgeMenuOpen: (menu: EdgeMenuState) => void;
 }
 
 /** Edges for `ReactFlow`, styled by hover, with the edge mouse handlers. */
 export const useFlowEdges = ({
   edges,
   onEdgeNavigate,
+  onEdgeMenuOpen,
 }: UseFlowEdgesOptions): UseFlowEdgesResult => {
   const { euiTheme } = useEuiTheme();
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | undefined>();
@@ -69,8 +79,15 @@ export const useFlowEdges = ({
   const onEdgeMouseLeave = useCallback(() => setHoveredEdgeId(undefined), []);
 
   const onEdgeClick = useCallback<EdgeMouseHandler<DiscoveryFlowEdge>>(
-    (_event, { data }) => onEdgeNavigate(data.edge),
-    [onEdgeNavigate]
+    ({ clientX, clientY }, { data: { edge } }) => {
+      const [first, ...rest] = edge.links;
+      if (rest.length === 0) {
+        onEdgeNavigate(first.destination);
+        return;
+      }
+      onEdgeMenuOpen({ edgeId: edge.id, x: clientX, y: clientY });
+    },
+    [onEdgeNavigate, onEdgeMenuOpen]
   );
 
   return { flowEdges, hoveredEdgeId, onEdgeClick, onEdgeMouseEnter, onEdgeMouseLeave };

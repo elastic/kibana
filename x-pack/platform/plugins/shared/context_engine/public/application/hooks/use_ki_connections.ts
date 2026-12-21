@@ -25,6 +25,7 @@ interface UseKiConnectionsArgs {
 interface UseKiConnectionsResult {
   connections: KiConnection[] | undefined;
   error: Error | undefined;
+  isTruncated: boolean;
 }
 
 export const useKiConnections = ({
@@ -47,5 +48,6 @@ export const useKiConnections = ({
   return {
     connections: data?.connections,
     error: error ?? undefined,
+    isTruncated: data?.truncated ?? false,
   };
 };

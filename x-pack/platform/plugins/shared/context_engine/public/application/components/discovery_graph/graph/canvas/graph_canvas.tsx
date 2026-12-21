@@ -10,12 +10,18 @@ import { i18n } from '@kbn/i18n';
 import { ConnectionMode, Panel, ReactFlow, type OnMove, type Viewport } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
 import '@xyflow/react/dist/style.css';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM } from '../../constants';
-import type { DiscoveryEdge, DiscoveryFocus, RenderedNode } from '../../types';
+import type {
+  DiscoveryEdge,
+  DiscoveryEdgeDestination,
+  DiscoveryFocus,
+  RenderedNode,
+} from '../../types';
 import { GRID_GAP_PX } from './canvas_constants';
+import { DiscoveryEdgeMenu } from './edges/discovery_edge_menu';
 import { KiEdgeLabels } from './edges/ki_edge_labels';
-import { useFlowEdges } from './edges/use_flow_edges';
+import { useFlowEdges, type EdgeMenuState } from './edges/use_flow_edges';
 import { LEVELS } from '../levels';
 import { DiscoveryGraphControls } from './discovery_graph_controls';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
@@ -47,8 +53,10 @@ export interface DiscoveryGraphCanvasProps {
   onKiDeselect: () => void;
   /** Zooms out one level. */
   onFocusUp: () => void;
-  /** Navigates via a reference edge click. */
-  onEdgeNavigate: (edge: DiscoveryEdge) => void;
+  /** Navigates to a KI chosen from a reference edge. */
+  onEdgeNavigate: (destination: DiscoveryEdgeDestination) => void;
+  /** Whether the connections list was capped by the API. */
+  areConnectionsTruncated: boolean;
   /**
    * Called with the new viewport when the user pans or zooms, and once when a zoom button
    * animation ends. Not called for other programmatic camera flights.
@@ -70,6 +78,7 @@ export const DiscoveryGraphCanvas = ({
   onKiDeselect,
   onFocusUp,
   onEdgeNavigate,
+  areConnectionsTruncated,
   onUserMove,
   breadcrumbs,
   notices,
@@ -77,8 +86,9 @@ export const DiscoveryGraphCanvas = ({
   const { colorMode } = useEuiTheme();
   const zoomCssVariableRef = useZoomCssVariable();
   const canvasColors = useCanvasColors();
+  const [edgeMenu, setEdgeMenu] = useState<EdgeMenuState | undefined>();
   const { flowEdges, hoveredEdgeId, onEdgeClick, onEdgeMouseEnter, onEdgeMouseLeave } =
-    useFlowEdges({ edges, onEdgeNavigate });
+    useFlowEdges({ edges, onEdgeNavigate, onEdgeMenuOpen: setEdgeMenu });
 
   // User gestures carry an event; programmatic camera flights (fitView, setViewport) don't.
   const handleMove = useCallback<OnMove>(
@@ -103,6 +113,21 @@ export const DiscoveryGraphCanvas = ({
   );
 
   const flowNodes = useMemo(() => renderedNodes.map((node) => toFlowNode(node)), [renderedNodes]);
+
+  const closeEdgeMenu = useCallback(() => {
+    setEdgeMenu(undefined);
+  }, []);
+
+  const handleEdgeMenuSelect = useCallback(
+    (destination: DiscoveryEdgeDestination) => {
+      onEdgeNavigate(destination);
+      closeEdgeMenu();
+    },
+    [onEdgeNavigate, closeEdgeMenu]
+  );
+
+  const openEdge =
+    edgeMenu === undefined ? undefined : edges.find(({ id }) => id === edgeMenu.edgeId);
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, { id, data }: DiscoveryFlowNode) => {
@@ -166,6 +191,7 @@ export const DiscoveryGraphCanvas = ({
         onNodeMouseLeave={onNodeMouseLeave}
         onPaneClick={handlePaneClick}
         onMove={handleMove}
+        onMoveStart={closeEdgeMenu}
         proOptions={{ hideAttribution: true }}
         // A static grid, unlike React Flow's `Background`, whose dots shrink out of sight when zoomed out.
         css={{
@@ -189,6 +215,15 @@ export const DiscoveryGraphCanvas = ({
           />
         </Panel>
       </ReactFlow>
+      {openEdge !== undefined && edgeMenu !== undefined ? (
+        <DiscoveryEdgeMenu
+          links={openEdge.links}
+          anchor={{ x: edgeMenu.x, y: edgeMenu.y }}
+          isTruncated={areConnectionsTruncated}
+          onSelect={handleEdgeMenuSelect}
+          onClose={closeEdgeMenu}
+        />
+      ) : null}
     </DiscoveryGraphFrame>
   );
 };

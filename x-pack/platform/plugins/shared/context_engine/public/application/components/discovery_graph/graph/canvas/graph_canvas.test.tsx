@@ -6,13 +6,20 @@
  */
 
 import { EuiProvider } from '@elastic/eui';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Viewport } from '@xyflow/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React, { forwardRef } from 'react';
 import { INITIAL_VIEWPORT, ZOOM_CSS_VARIABLE } from '../../constants';
-import type { DiscoveryEdge, GroupNode, KiNode, RenderedNode } from '../../types';
+import type {
+  DiscoveryEdge,
+  DiscoveryEdgeDestination,
+  DiscoveryEdgeLink,
+  GroupNode,
+  KiNode,
+  RenderedNode,
+} from '../../types';
 import {
   EDGE_INTERACTION_WIDTH,
   EDGE_STROKE_WIDTH,
@@ -34,6 +41,30 @@ jest.mock('./use_canvas_colors', () => ({
   }),
 }));
 
+jest.mock('./edges/discovery_edge_menu', () => ({
+  DiscoveryEdgeMenu: ({
+    links,
+    onSelect,
+    onClose,
+  }: {
+    links: readonly DiscoveryEdgeLink[];
+    onSelect: (destination: DiscoveryEdgeDestination) => void;
+    onClose: () => void;
+  }) => (
+    <div data-test-subj="mockDiscoveryEdgeMenu">
+      {links.map((link, index) => (
+        <button
+          key={link.destination.kiNodeId}
+          type="button"
+          data-test-subj={`mockDiscoveryEdgeMenuLink-${index}`}
+          onClick={() => onSelect(link.destination)}
+        />
+      ))}
+      <button type="button" data-test-subj="mockDiscoveryEdgeMenuClose" onClick={onClose} />
+    </div>
+  ),
+}));
+
 const mockZoomIn = jest.fn();
 const mockZoomOut = jest.fn();
 const mockGetViewport = jest.fn<Viewport, []>();
@@ -52,6 +83,7 @@ interface MockReactFlowProps {
   onNodeMouseEnter?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
   onNodeMouseLeave?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
   onMove?: MoveHandler;
+  onMoveStart?: () => void;
   children?: React.ReactNode;
 }
 
@@ -175,17 +207,34 @@ const createRenderedNode = (overrides: Partial<RenderedNode> = {}): RenderedNode
   ...overrides,
 });
 
-const createDiscoveryEdge = (overrides: Partial<DiscoveryEdge> = {}): DiscoveryEdge => ({
-  id: 'edge-ki-ref',
-  sourceId: 'ki-source',
-  targetId: 'ki-target',
-  targetGroupId: 'fact',
+const createDiscoveryEdgeLink = (
+  overrides: Partial<DiscoveryEdgeLink> = {}
+): DiscoveryEdgeLink => ({
   label: 'Referenced KI',
   relation: 'relates_to',
-  count: 1,
+  typeLabel: 'Playbook',
+  groupId: 'fact',
   destination: { focusId: 'type-a', kiNodeId: 'ki-target' },
   ...overrides,
 });
+
+const createDiscoveryEdge = (
+  overrides: Partial<Omit<DiscoveryEdge, 'links'>> & {
+    links?: readonly DiscoveryEdgeLink[];
+  } = {}
+): DiscoveryEdge => {
+  const { links: linksOverride, ...rest } = overrides;
+  const links = linksOverride ?? [createDiscoveryEdgeLink()];
+  const [first, ...restLinks] = links;
+  return {
+    id: 'edge-ki-ref',
+    sourceId: 'ki-source',
+    targetId: 'ki-target',
+    targetGroupId: 'fact',
+    links: [first, ...restLinks],
+    ...rest,
+  };
+};
 
 const defaultProps = (): DiscoveryGraphCanvasProps => ({
   renderedNodes: [createRenderedNode()],
@@ -197,6 +246,7 @@ const defaultProps = (): DiscoveryGraphCanvasProps => ({
   onKiDeselect: jest.fn(),
   onFocusUp: jest.fn(),
   onEdgeNavigate: jest.fn(),
+  areConnectionsTruncated: false,
   onUserMove: jest.fn(),
 });
 
@@ -372,7 +422,9 @@ describe('DiscoveryGraphCanvas', () => {
   });
 
   it('renders relation labels when source and target nodes are on the canvas', () => {
-    const discoveryEdge = createDiscoveryEdge({ relation: 'upgrades_to' });
+    const discoveryEdge = createDiscoveryEdge({
+      links: [createDiscoveryEdgeLink({ relation: 'upgrades_to' })],
+    });
     renderCanvas({
       edges: [discoveryEdge],
       renderedNodes: [
@@ -387,7 +439,14 @@ describe('DiscoveryGraphCanvas', () => {
   });
 
   it('renders merged count labels and aria labels when multiple KIs share an edge', () => {
-    const discoveryEdge = createDiscoveryEdge({ id: 'edge-merged', count: 3 });
+    const discoveryEdge = createDiscoveryEdge({
+      id: 'edge-merged',
+      links: [
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-a', kiNodeId: 'ki-1' } }),
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-b', kiNodeId: 'ki-2' } }),
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-c', kiNodeId: 'ki-3' } }),
+      ],
+    });
     renderCanvas({
       edges: [discoveryEdge],
       renderedNodes: [
@@ -400,18 +459,103 @@ describe('DiscoveryGraphCanvas', () => {
       '3 connections'
     );
     expect(lastReactFlowProps?.edges?.[0]).toMatchObject({
-      ariaLabel: 'Go to 3 connected Knowledge documents',
+      ariaLabel: 'Show 3 connected Knowledge documents',
     });
   });
 
-  it('calls onEdgeNavigate with the discovery edge when an edge is clicked', () => {
-    const discoveryEdge = createDiscoveryEdge();
+  it('calls onEdgeNavigate with the link destination when a single-link edge is clicked', () => {
+    const destination = { focusId: 'type-a', kiNodeId: 'ki-target' };
+    const discoveryEdge = createDiscoveryEdge({
+      links: [createDiscoveryEdgeLink({ destination })],
+    });
     const onEdgeNavigate = jest.fn();
     renderCanvas({ edges: [discoveryEdge], onEdgeNavigate });
 
     fireEvent.click(screen.getByTestId('mockDiscoveryEdge-edge-ki-ref'));
 
-    expect(onEdgeNavigate).toHaveBeenCalledWith(discoveryEdge);
+    expect(onEdgeNavigate).toHaveBeenCalledWith(destination);
+    expect(screen.queryByTestId('mockDiscoveryEdgeMenu')).not.toBeInTheDocument();
+  });
+
+  it('opens the edge menu and does not navigate when a multi-link edge is clicked', () => {
+    const discoveryEdge = createDiscoveryEdge({
+      links: [
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-a', kiNodeId: 'ki-1' } }),
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-b', kiNodeId: 'ki-2' } }),
+      ],
+    });
+    const onEdgeNavigate = jest.fn();
+    renderCanvas({ edges: [discoveryEdge], onEdgeNavigate });
+
+    fireEvent.click(screen.getByTestId('mockDiscoveryEdge-edge-ki-ref'), {
+      clientX: 50,
+      clientY: 60,
+    });
+
+    expect(onEdgeNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('mockDiscoveryEdgeMenu')).toBeInTheDocument();
+  });
+
+  it('navigates and closes the menu when a menu row is selected', () => {
+    const firstDestination = { focusId: 'type-a', kiNodeId: 'ki-1' };
+    const discoveryEdge = createDiscoveryEdge({
+      links: [
+        createDiscoveryEdgeLink({ destination: firstDestination }),
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-b', kiNodeId: 'ki-2' } }),
+      ],
+    });
+    const onEdgeNavigate = jest.fn();
+    renderCanvas({ edges: [discoveryEdge], onEdgeNavigate });
+
+    fireEvent.click(screen.getByTestId('mockDiscoveryEdge-edge-ki-ref'));
+
+    fireEvent.click(screen.getByTestId('mockDiscoveryEdgeMenuLink-0'));
+
+    expect(onEdgeNavigate).toHaveBeenCalledWith(firstDestination);
+    expect(screen.queryByTestId('mockDiscoveryEdgeMenu')).not.toBeInTheDocument();
+  });
+
+  it('closes the edge menu on React Flow onMoveStart', () => {
+    const discoveryEdge = createDiscoveryEdge({
+      links: [
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-a', kiNodeId: 'ki-1' } }),
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-b', kiNodeId: 'ki-2' } }),
+      ],
+    });
+    renderCanvas({ edges: [discoveryEdge] });
+
+    fireEvent.click(screen.getByTestId('mockDiscoveryEdge-edge-ki-ref'));
+    expect(screen.getByTestId('mockDiscoveryEdgeMenu')).toBeInTheDocument();
+
+    act(() => {
+      lastReactFlowProps?.onMoveStart?.();
+    });
+
+    expect(screen.queryByTestId('mockDiscoveryEdgeMenu')).not.toBeInTheDocument();
+  });
+
+  it('closes the edge menu when the open edge is no longer in edges', () => {
+    const discoveryEdge = createDiscoveryEdge({
+      id: 'edge-to-remove',
+      links: [
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-a', kiNodeId: 'ki-1' } }),
+        createDiscoveryEdgeLink({ destination: { focusId: 'type-b', kiNodeId: 'ki-2' } }),
+      ],
+    });
+    const { rerender } = renderCanvas({ edges: [discoveryEdge] });
+
+    fireEvent.click(screen.getByTestId('mockDiscoveryEdge-edge-to-remove'));
+    expect(screen.getByTestId('mockDiscoveryEdgeMenu')).toBeInTheDocument();
+
+    rerender(
+      <EuiProvider>
+        <I18nProvider>
+          <DiscoveryGraphCanvas {...defaultProps()} edges={[]} />
+        </I18nProvider>
+      </EuiProvider>
+    );
+
+    expect(screen.queryByTestId('mockDiscoveryEdgeMenu')).not.toBeInTheDocument();
   });
 
   it('disables Back one level when canFocusUp is false', () => {
