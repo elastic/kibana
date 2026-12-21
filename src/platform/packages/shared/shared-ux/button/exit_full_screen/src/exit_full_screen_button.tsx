@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { useEuiTheme, keys } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -18,6 +18,11 @@ import type { ExitFullScreenButtonProps as Props } from '../types';
 
 import { ExitFullScreenButton as Component } from './exit_full_screen_button.component';
 import { useServices } from './services';
+
+const openedFullScreenMessage = i18n.translate(
+  'sharedUXPackages.exitFullScreenButton.openedFullScreenModeAnnouncement',
+  { defaultMessage: 'Opened full screen mode' }
+);
 
 const exitedFullScreenMessage = i18n.translate(
   'sharedUXPackages.exitFullScreenButton.exitedFullScreenModeAnnouncement',
@@ -62,7 +67,6 @@ const focusMainContent = () => {
 export const ExitFullScreenButton = ({ onExit = () => {}, toggleChrome = true }: Props) => {
   const { euiTheme } = useEuiTheme();
   const { setIsFullscreen, customBranding$, announceToScreenReader } = useServices();
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
   const isMounted = useMountedState();
   const customBranding = useObservable(customBranding$);
   const customLogo = customBranding?.logo;
@@ -97,17 +101,16 @@ export const ExitFullScreenButton = ({ onExit = () => {}, toggleChrome = true }:
     };
   }, [onKeyDown, toggleChrome, setIsFullscreen, onClick]);
 
-  // Full screen mode leaves this button as the only control on screen, and takes it away again on
-  // the way out, so focus is moved both ways instead of falling to the body. Entering is already
-  // announced by the button's own description, and is left to the focused button to introduce.
-  // This has an effect of its own because the one above re-runs whenever its handlers change
-  // identity, which would repeat the announcement and pull focus back.
+  // Entering and leaving are only visible on screen, so both are announced, and leaving also hands
+  // focus to the main content rather than letting it fall to the body with this button. This has an
+  // effect of its own because the one above re-runs whenever its handlers change identity, which
+  // would repeat the announcements.
   useEffect(() => {
     if (!toggleChrome) {
       return;
     }
 
-    buttonRef.current?.focus();
+    announceToScreenReader(openedFullScreenMessage);
 
     return () => {
       announceToScreenReader(exitedFullScreenMessage);
@@ -130,7 +133,5 @@ export const ExitFullScreenButton = ({ onExit = () => {}, toggleChrome = true }:
     z-index: 5;
   `;
 
-  return (
-    <Component css={buttonCSS} customLogo={customLogo} buttonRef={buttonRef} {...{ onClick }} />
-  );
+  return <Component css={buttonCSS} customLogo={customLogo} {...{ onClick }} />;
 };

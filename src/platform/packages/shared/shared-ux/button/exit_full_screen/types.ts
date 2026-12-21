@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { MouseEventHandler, HTMLAttributes, Ref } from 'react';
+import type { MouseEventHandler, HTMLAttributes } from 'react';
 import type { Observable } from 'rxjs';
 import type { CustomBranding } from '@kbn/core-custom-branding-common';
 
@@ -77,6 +77,4 @@ export interface ExitFullScreenButtonComponentProps extends Pick<
   onClick: MouseEventHandler<HTMLButtonElement>;
   /** If set, custom logo is displayed instead of Elastic logo */
   customLogo?: string;
-  /** Gives access to the button itself, which full screen mode focuses as it opens. */
-  buttonRef?: Ref<HTMLButtonElement>;
 }
