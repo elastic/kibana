@@ -24,6 +24,10 @@ import {
 import type { BaseEsQuery } from '@kbn/cloud-security-posture';
 import { showErrorToast } from '@kbn/cloud-security-posture';
 import type { CspVulnerabilityFinding } from '@kbn/cloud-security-posture-common/schema/vulnerabilities/latest';
+import {
+  FINDINGS_CONSTANT_FIELDS,
+  normalizeFindingHit,
+} from '@kbn/cloud-security-posture-common/utils/normalize_finding_source';
 import { VULNERABILITY_FIELDS } from '../../../common/constants';
 import { useKibana } from '../../../common/hooks/use_kibana';
 import { getCaseInsensitiveSortScript } from '../utils/custom_sort_script';
@@ -61,6 +65,7 @@ export const getVulnerabilitiesQuery = (
   ignore_unavailable: true,
   sort: getMultiFieldsSort(sort),
   size: MAX_FINDINGS_TO_LOAD,
+  fields: FINDINGS_CONSTANT_FIELDS,
   query: {
     ...query,
     bool: {
@@ -107,7 +112,7 @@ export const useLatestVulnerabilities = (options: VulnerabilitiesQuery) => {
       );
 
       return {
-        page: hits.hits.map((hit) => buildDataTableRecord(hit as EsHitRecord)),
+        page: hits.hits.map((hit) => buildDataTableRecord(normalizeFindingHit(hit) as EsHitRecord)),
         total: number.is(hits.total) ? hits.total : 0,
       };
     },

@@ -16,6 +16,12 @@ describe('getFindingsQuery', () => {
   };
   const emptyRulesStates = {};
 
+  it('requests the data_stream fields that a logsdb_columnar _source omits', () => {
+    const result = getFindingsQuery(baseOptions, emptyRulesStates, undefined);
+
+    expect(result.fields).toEqual(['data_stream.*']);
+  });
+
   describe('sort behavior', () => {
     it('uses regular field sort with unmapped_type for standard fields', () => {
       const result = getFindingsQuery(
