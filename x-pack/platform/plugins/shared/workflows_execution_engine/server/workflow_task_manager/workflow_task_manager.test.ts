@@ -2048,15 +2048,15 @@ describe('WorkflowTaskManager', () => {
 
     it('makes zero lock-index writes for short or uncancelled inline executions', async () => {
       const sharedLockManager = createInMemoryLockManager();
-      const isCancelRequested = jest.fn().mockResolvedValue(false);
+      const getCancelState = jest.fn().mockResolvedValue({ cancelRequested: false });
 
       // Short inline run: finishes before the first poll tick (0 reads, 0 lock writes).
       await withInlineExecutionLease('exec-short-inline', async () => 'fast', {
         lockManager: sharedLockManager,
-        isCancelRequested,
+        getCancelState,
         pollIntervalMs: 50,
       });
-      expect(isCancelRequested).not.toHaveBeenCalled();
+      expect(getCancelState).not.toHaveBeenCalled();
       expect(sharedLockManager.withLock).not.toHaveBeenCalled();
 
       // Long uncancelled inline run: polls cancel state, never acquires a lock.
@@ -2065,11 +2065,11 @@ describe('WorkflowTaskManager', () => {
         () => new Promise((resolve) => setTimeout(resolve, 45)),
         {
           lockManager: sharedLockManager,
-          isCancelRequested,
+          getCancelState,
           pollIntervalMs: 10,
         }
       );
-      expect(isCancelRequested).toHaveBeenCalled();
+      expect(getCancelState).toHaveBeenCalled();
       expect(sharedLockManager.withLock).not.toHaveBeenCalled();
     });
 
@@ -2114,7 +2114,7 @@ describe('WorkflowTaskManager', () => {
         },
         {
           lockManager: sharedLockManager,
-          isCancelRequested: async () => cancelRequested,
+          getCancelState: async () => ({ cancelRequested, cancelledAt: recentCancelledAt }),
           pollIntervalMs: 5,
         }
       );
@@ -2159,6 +2159,195 @@ describe('WorkflowTaskManager', () => {
       expect(afterNodeAFinished).toBe(false);
     });
 
+    it('retries after a transient first lock failure so Node B still sees an active runner past the grace window', async () => {
+      mockTaskManager.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+      const sharedLockManager = createInMemoryLockManager();
+      const baseWithLock = sharedLockManager.withLock;
+      let acquireAttempts = 0;
+      let secondAcquireSucceeded!: () => void;
+      const waitForSecondAcquire = new Promise<void>((resolve) => {
+        secondAcquireSucceeded = resolve;
+      });
+      sharedLockManager.withLock = jest.fn(async (lockId, callback, options) => {
+        acquireAttempts += 1;
+        if (acquireAttempts === 1) {
+          throw new LockAcquisitionError('transient first acquire failure');
+        }
+        return baseWithLock(
+          lockId,
+          async () => {
+            secondAcquireSucceeded();
+            return await callback();
+          },
+          options
+        );
+      });
+
+      let nodeA!: typeof import('./workflow_task_manager');
+      let nodeB!: typeof import('./workflow_task_manager');
+      jest.isolateModules(() => {
+        nodeA = require('./workflow_task_manager');
+      });
+      jest.isolateModules(() => {
+        nodeB = require('./workflow_task_manager');
+      });
+
+      let finishNodeA!: () => void;
+      const nodeARunning = new Promise<void>((resolve) => {
+        finishNodeA = resolve;
+      });
+      const logger = { warn: jest.fn() };
+      let observedSignal!: AbortSignal;
+
+      const nodeAPromise = nodeA.withInlineExecutionLease(
+        'exec-transient-lock-fail',
+        async (signal) => {
+          observedSignal = signal;
+          await nodeARunning;
+        },
+        {
+          lockManager: sharedLockManager,
+          getCancelState: async () => ({ cancelRequested: true, cancelledAt: recentCancelledAt }),
+          pollIntervalMs: 5,
+          retryIntervalMs: 5,
+          now: () => nowMs,
+          logger,
+        }
+      );
+
+      await waitForSecondAcquire;
+      expect(acquireAttempts).toBe(2);
+      expect(observedSignal.aborted).toBe(false);
+
+      const nodeBTaskManager = new nodeB.WorkflowTaskManager(mockTaskManager);
+      const activePastGrace = await nodeBTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-transient-lock-fail',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+        },
+        { nowMs, lockManager: sharedLockManager }
+      );
+      expect(activePastGrace).toBe(true);
+
+      finishNodeA();
+      await nodeAPromise;
+    });
+
+    it('re-acquires the cross-node lease if renewal lapses while the inline execution is still running', async () => {
+      mockTaskManager.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+      const heldLocks = new Map<
+        string,
+        { createdAt: string; expiresAt: string; metadata: Record<string, any>; token: string }
+      >();
+      let acquireCount = 0;
+      let firstAcquired!: () => void;
+      const waitForFirstAcquire = new Promise<void>((resolve) => {
+        firstAcquired = resolve;
+      });
+      let reacquired!: () => void;
+      const waitForReacquire = new Promise<void>((resolve) => {
+        reacquired = resolve;
+      });
+      const lockManager: InlineExecutionLockManager = {
+        withLock: jest.fn(async (lockId, callback) => {
+          acquireCount += 1;
+          const token = `token-${acquireCount}`;
+          heldLocks.set(lockId, {
+            createdAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 30_000).toISOString(),
+            metadata: {},
+            token,
+          });
+          if (acquireCount === 1) firstAcquired();
+          if (acquireCount === 2) reacquired();
+          try {
+            return await callback();
+          } finally {
+            if (heldLocks.get(lockId)?.token === token) {
+              heldLocks.delete(lockId);
+            }
+          }
+        }),
+        getLock: jest.fn(async (lockId) => heldLocks.get(lockId)),
+      };
+
+      let finishRun!: () => void;
+      const runDone = new Promise<void>((resolve) => {
+        finishRun = resolve;
+      });
+      const logger = { warn: jest.fn() };
+
+      const runPromise = withInlineExecutionLease(
+        'exec-renewal-lapse',
+        async () => {
+          await runDone;
+        },
+        {
+          lockManager,
+          getCancelState: async () => ({ cancelRequested: true, cancelledAt: recentCancelledAt }),
+          pollIntervalMs: 5,
+          retryIntervalMs: 5,
+          now: () => nowMs,
+          logger,
+        }
+      );
+
+      await waitForFirstAcquire;
+      // Simulate the lock expiring / disappearing due to a renewal lapse.
+      heldLocks.delete(inlineExecutionLockId('exec-renewal-lapse'));
+
+      await waitForReacquire;
+      expect(acquireCount).toBe(2);
+      expect(await lockManager.getLock(inlineExecutionLockId('exec-renewal-lapse'))).toBeDefined();
+
+      finishRun();
+      await runPromise;
+    });
+
+    it('aborts the inline runner signal if lock acquisition keeps failing past the cancel grace window', async () => {
+      const logger = { warn: jest.fn() };
+      const lockManager: InlineExecutionLockManager = {
+        withLock: jest.fn().mockRejectedValue(new LockAcquisitionError('lock unavailable')),
+        getLock: jest.fn().mockResolvedValue(undefined),
+      };
+      let abortedObserved = false;
+
+      const result = await withInlineExecutionLease(
+        'exec-lock-acquire-fail-past-grace',
+        (signal) =>
+          new Promise<string>((resolve) => {
+            if (signal.aborted) {
+              abortedObserved = true;
+              resolve('aborted');
+              return;
+            }
+            signal.addEventListener(
+              'abort',
+              () => {
+                abortedObserved = true;
+                resolve('aborted');
+              },
+              { once: true }
+            );
+          }),
+        {
+          lockManager,
+          getCancelState: async () => ({ cancelRequested: true, cancelledAt: staleCancelledAt }),
+          pollIntervalMs: 5,
+          retryIntervalMs: 5,
+          now: () => nowMs,
+          logger,
+        }
+      );
+
+      expect(result).toBe('aborted');
+      expect(abortedObserved).toBe(true);
+      expect(logger.warn).toHaveBeenCalled();
+    });
+
     it('fails safe and returns true when checking the cross-node inline lease throws', async () => {
       mockTaskManager.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
       const lockManager: Pick<InlineExecutionLockManager, 'getLock'> = {
@@ -2177,35 +2366,6 @@ describe('WorkflowTaskManager', () => {
       );
 
       expect(result).toBe(true);
-    });
-
-    it('continues executing locally once if acquiring the inline lease fails after cancel is observed', async () => {
-      const logger = { warn: jest.fn() };
-      let leaseAttempted!: () => void;
-      const waitForLeaseAttempt = new Promise<void>((resolve) => {
-        leaseAttempted = resolve;
-      });
-      const lockManager: Pick<InlineExecutionLockManager, 'withLock'> = {
-        withLock: jest.fn(async () => {
-          leaseAttempted();
-          throw new LockAcquisitionError('lock unavailable');
-        }),
-      };
-      const fn = jest.fn(async () => {
-        await waitForLeaseAttempt;
-        return 'ok';
-      });
-
-      const result = await withInlineExecutionLease('exec-lock-acquire-fail', fn, {
-        lockManager,
-        isCancelRequested: async () => true,
-        pollIntervalMs: 5,
-        logger,
-      });
-
-      expect(result).toBe('ok');
-      expect(fn).toHaveBeenCalledTimes(1);
-      expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 
     it('propagates errors from fn and releases the lease when inline execution throws after acquiring it', async () => {
@@ -2233,7 +2393,7 @@ describe('WorkflowTaskManager', () => {
       await expect(
         withInlineExecutionLease('exec-fn-throws', fn, {
           lockManager: sharedLockManager,
-          isCancelRequested: async () => true,
+          getCancelState: async () => ({ cancelRequested: true, cancelledAt: recentCancelledAt }),
           pollIntervalMs: 5,
         })
       ).rejects.toThrow('step failed');

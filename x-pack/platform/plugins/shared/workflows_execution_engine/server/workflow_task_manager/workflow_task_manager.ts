@@ -69,6 +69,9 @@ export const ORPHANED_RUNNING_CANCEL_GRACE_MS = 30_000;
  */
 export const INLINE_LEASE_CANCEL_POLL_INTERVAL_MS = 10_000;
 
+/** Fast retry delay after a transient lock-acquire or renewal failure. */
+export const INLINE_LEASE_RETRY_INTERVAL_MS = 1_000;
+
 /**
  * Task statuses that can still execute or be claimed by Task Manager.
  * Terminal/retained statuses (`Failed`, `DeadLetter`, `ShouldDelete`, `Unrecognized`)
@@ -109,101 +112,229 @@ export const trackActiveInlineExecution = (executionId: string): (() => void) =>
   };
 };
 
+export interface InlineCancelState {
+  cancelRequested?: boolean;
+  cancelledAt?: string | null;
+}
+
 /**
  * Runs an inline `runWorkflow` invocation under a same-node process tracker and
  * acquires a cross-node `@kbn/lock-manager` lease only when the run is still
- * alive after `pollIntervalMs` and `cancelRequested` has been set. This avoids
- * lock-index writes for normal (short or uncancelled) inline runs while still
- * proving liveness to another node's `workflow:resume` task before the 30s
- * grace window expires.
+ * alive after `pollIntervalMs` and `cancelRequested` has been set.
+ *
+ * If lock acquisition fails transiently or renewal lapses while running, the
+ * lease is retried with short backoff. If ownership still cannot be proven once
+ * the post-cancel grace window expires, the runner's `AbortSignal` is aborted so
+ * it does not keep mutating the checkpoint concurrently with another node.
  */
 export const withInlineExecutionLease = async <T>(
   executionId: string,
-  fn: () => Promise<T>,
+  fn: (signal: AbortSignal) => Promise<T>,
   options?: {
-    lockManager?: Pick<InlineExecutionLockManager, 'withLock'>;
-    isCancelRequested?: () => Promise<boolean>;
+    lockManager?: InlineExecutionLockManager;
+    getCancelState?: () => Promise<InlineCancelState | null | undefined>;
     pollIntervalMs?: number;
+    retryIntervalMs?: number;
+    graceWindowMs?: number;
+    now?: () => number;
     logger?: Pick<Logger, 'warn'>;
   }
 ): Promise<T> => {
   const releaseLocal = trackActiveInlineExecution(executionId);
+  const leaseAbortController = new AbortController();
   const lockManager = options?.lockManager;
-  const isCancelRequested = options?.isCancelRequested;
+  const getCancelState = options?.getCancelState;
 
-  if (!lockManager || !isCancelRequested) {
+  if (!lockManager || !getCancelState) {
     try {
-      return await fn();
+      return await fn(leaseAbortController.signal);
     } finally {
       releaseLocal();
     }
   }
 
   const pollIntervalMs = options.pollIntervalMs ?? INLINE_LEASE_CANCEL_POLL_INTERVAL_MS;
-  let finished = false;
-  let pollTimer: ReturnType<typeof setTimeout> | undefined;
-  let inFlightPoll: Promise<void> | undefined;
-  let leasePromise: Promise<void> | undefined;
-  let resolveDone!: () => void;
-  const donePromise = new Promise<void>((resolve) => {
-    resolveDone = resolve;
-  });
+  const retryIntervalMs =
+    options.retryIntervalMs ?? Math.min(pollIntervalMs, INLINE_LEASE_RETRY_INTERVAL_MS);
+  const graceWindowMs = options.graceWindowMs ?? ORPHANED_RUNNING_CANCEL_GRACE_MS;
+  const now = options.now ?? (() => Date.now());
+  const lockId = inlineExecutionLockId(executionId);
 
-  const scheduleNextPoll = () => {
+  let finished = false;
+  let leaseActive = false;
+  let observedCancelledAtMs: number | undefined;
+  let activeTimer: ReturnType<typeof setTimeout> | undefined;
+  let inFlightCheck: Promise<void> | undefined;
+  let leasePromise: Promise<void> | undefined;
+  let releaseCurrentLease: (() => void) | undefined;
+
+  const clearActiveTimer = () => {
+    if (activeTimer) {
+      clearTimeout(activeTimer);
+      activeTimer = undefined;
+    }
+  };
+
+  const scheduleTimer = (delayMs: number, callback: () => void) => {
+    clearActiveTimer();
+    if (finished) {
+      return;
+    }
+    activeTimer = setTimeout(() => {
+      activeTimer = undefined;
+      if (!finished) {
+        callback();
+      }
+    }, delayMs);
+    activeTimer.unref?.();
+  };
+
+  const abortIfGraceExpired = () => {
+    if (
+      !finished &&
+      !leaseActive &&
+      observedCancelledAtMs !== undefined &&
+      now() >= observedCancelledAtMs + graceWindowMs &&
+      !leaseAbortController.signal.aborted
+    ) {
+      options.logger?.warn(
+        `Inline execution ${executionId} could not maintain cross-node lease past cancel grace window; aborting runner.`
+      );
+      leaseAbortController.abort();
+    }
+  };
+
+  const scheduleWatchdog = () => {
+    if (finished || !leaseActive) {
+      return;
+    }
+    scheduleTimer(pollIntervalMs, () => {
+      if (finished || !leaseActive) {
+        return;
+      }
+      inFlightCheck = (async () => {
+        let activeLock: unknown;
+        try {
+          activeLock = await lockManager.getLock(lockId);
+        } catch (error) {
+          options.logger?.warn(
+            `Failed to verify cross-node inline execution lease for ${executionId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          scheduleWatchdog();
+          return;
+        }
+        if (finished || !leaseActive) {
+          return;
+        }
+        if (activeLock) {
+          scheduleWatchdog();
+          return;
+        }
+        // Renewal lapsed or the lock document disappeared while still running:
+        // end the stale callback so the finally handler fences/re-acquires.
+        options.logger?.warn(
+          `Cross-node inline execution lease lapsed for ${executionId}; re-acquiring.`
+        );
+        releaseCurrentLease?.();
+      })();
+    });
+  };
+
+  const acquireLease = () => {
     if (finished || leasePromise) {
       return;
     }
-    pollTimer = setTimeout(() => {
-      pollTimer = undefined;
+    let releaseLease!: () => void;
+    const holdLease = new Promise<void>((resolve) => {
+      releaseLease = resolve;
+    });
+    releaseCurrentLease = releaseLease;
+
+    const currentLeasePromise = lockManager
+      .withLock(lockId, async () => {
+        if (finished) {
+          return;
+        }
+        leaseActive = true;
+        scheduleWatchdog();
+        try {
+          await holdLease;
+        } finally {
+          leaseActive = false;
+          clearActiveTimer();
+        }
+      })
+      .catch((error) => {
+        options.logger?.warn(
+          `Failed to acquire cross-node inline execution lease for ${executionId}; retrying: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      })
+      .finally(() => {
+        if (leasePromise === currentLeasePromise) {
+          leasePromise = undefined;
+        }
+        if (releaseCurrentLease === releaseLease) {
+          releaseCurrentLease = undefined;
+        }
+        if (!finished) {
+          abortIfGraceExpired();
+          scheduleTimer(retryIntervalMs, acquireLease);
+        }
+      });
+
+    leasePromise = currentLeasePromise;
+  };
+
+  const scheduleCancelPoll = () => {
+    if (finished || leasePromise) {
+      return;
+    }
+    scheduleTimer(pollIntervalMs, () => {
       if (finished || leasePromise) {
         return;
       }
-      inFlightPoll = (async () => {
-        let cancelled = false;
+      inFlightCheck = (async () => {
+        let cancelState: InlineCancelState | null | undefined;
         try {
-          cancelled = await isCancelRequested();
+          cancelState = await getCancelState();
         } catch (error) {
           options.logger?.warn(
             `Failed to check cancellation state for inline execution ${executionId}: ${
               error instanceof Error ? error.message : String(error)
             }`
           );
-          scheduleNextPoll();
+          scheduleCancelPoll();
           return;
         }
         if (finished) {
           return;
         }
-        if (!cancelled) {
-          scheduleNextPoll();
+        if (!cancelState?.cancelRequested) {
+          scheduleCancelPoll();
           return;
         }
-        leasePromise = lockManager
-          .withLock(inlineExecutionLockId(executionId), () => donePromise)
-          .catch((error) => {
-            options.logger?.warn(
-              `Failed to acquire cross-node inline execution lease for ${executionId}; continuing with local tracking: ${
-                error instanceof Error ? error.message : String(error)
-              }`
-            );
-          });
+        const parsedCancelledAt = cancelState.cancelledAt
+          ? Date.parse(cancelState.cancelledAt)
+          : NaN;
+        observedCancelledAtMs = Number.isFinite(parsedCancelledAt) ? parsedCancelledAt : now();
+        acquireLease();
       })();
-    }, pollIntervalMs);
-    pollTimer.unref?.();
+    });
   };
 
-  scheduleNextPoll();
+  scheduleCancelPoll();
 
   try {
-    return await fn();
+    return await fn(leaseAbortController.signal);
   } finally {
     finished = true;
-    if (pollTimer) {
-      clearTimeout(pollTimer);
-      pollTimer = undefined;
-    }
-    resolveDone();
-    await inFlightPoll;
+    clearActiveTimer();
+    releaseCurrentLease?.();
+    await inFlightCheck;
     await leasePromise;
     releaseLocal();
   }

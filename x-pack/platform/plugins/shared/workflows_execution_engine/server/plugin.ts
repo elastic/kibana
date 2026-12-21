@@ -818,7 +818,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     workflowRunId,
                     spaceId
                   );
-                  if (!execution || isTerminalStatus(execution.status)) {
+                  if (
+                    !execution ||
+                    (isTerminalStatus(execution.status) &&
+                      execution.context?.cancellationCleanupPending !== true)
+                  ) {
                     await new WorkflowTaskManager(pluginsStart.taskManager).removeTasksForExecution(
                       workflowRunId,
                       { exceptTaskId: taskInstance.id }
@@ -1893,13 +1897,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
         await withInlineExecutionLease(
           workflowExecution.id,
-          () =>
+          (signal) =>
             runWorkflow({
               workflowExecutionRepository,
               stepExecutionRepository,
               workflowRunId: workflowExecution.id,
               spaceId: workflowExecution.spaceId,
-              signal: new AbortController().signal, // TODO: We need to think how to pass this properly from outer task
+              signal,
               logger: this.logger,
               config: this.config,
               fakeRequest: request,
@@ -1910,14 +1914,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             }),
           {
             lockManager: this.lockManager,
-            isCancelRequested: async () =>
-              Boolean(
-                (
-                  await workflowExecutionRepository.getWorkflowExecutionCancelState(
-                    workflowExecution.id,
-                    workflowExecution.spaceId
-                  )
-                )?.cancelRequested
+            getCancelState: () =>
+              workflowExecutionRepository.getWorkflowExecutionCancelState(
+                workflowExecution.id,
+                workflowExecution.spaceId
               ),
             logger: this.logger,
           }

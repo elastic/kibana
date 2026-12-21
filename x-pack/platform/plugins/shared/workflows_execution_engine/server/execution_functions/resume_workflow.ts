@@ -108,6 +108,33 @@ async function resumeWorkflowWithRequest({
   } = setupResult;
 
   const loadedExecution = workflowExecutionState.getWorkflowExecution();
+  if (
+    loadedExecution.status === ExecutionStatus.CANCELLED &&
+    loadedExecution.context?.cancellationCleanupPending === true
+  ) {
+    workflowExecutionCursor.stop();
+    await finalizeCancelledExecution({
+      execution: loadedExecution,
+      workflowExecutionRepository,
+      stepExecutionRepository,
+      cancelChildExecution: (childExecutionId) =>
+        workflowsExecutionEngine.cancelWorkflowExecution(childExecutionId, spaceId, fakeRequest),
+      signal,
+    });
+    await eventQueue.flush({ signal });
+    await handlePostExecutionLoop({
+      workflowRunId,
+      spaceId,
+      logger,
+      workflowExecutionRepository,
+      stepExecutionRepository,
+      internalResumeWorkflowExecution,
+      workflowTaskManager,
+      meteringService,
+      cloudSetup: dependencies.cloudSetup,
+    });
+    return {};
+  }
   if (isTerminalStatus(loadedExecution.status)) {
     logger.info(
       `Resume skipped for ${workflowRunId}: already in terminal status ${loadedExecution.status}`

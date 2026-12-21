@@ -183,6 +183,16 @@ export async function resolveInterruptedWorkflowResumeTask({
     return { action: 'resume_workflow' };
   }
 
+  if (
+    execution.status === ExecutionStatus.CANCELLED &&
+    execution.context?.cancellationCleanupPending === true
+  ) {
+    logger.warn(
+      `workflow:resume retry (attempts=${taskAttempts}) for execution ${workflowRunId} still has pending cancellation cleanup - invoking resume handler again`
+    );
+    return { action: 'resume_workflow' };
+  }
+
   if (isTerminalStatus(execution.status)) {
     return { action: 'task_complete', reason: 'noop', execution };
   }
