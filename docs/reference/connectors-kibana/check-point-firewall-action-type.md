@@ -93,7 +93,7 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 :   Removes the object of an address or subnet from the block group. Give the same `hostName` as in `blockIp`, or leave it out to use the default name. The object itself is kept: delete a host with `deleteHost`. Returns the group with its members.
 
 `updateGroupMembers` _(Not exposed to agents)_
-:   Adds the objects in `addMembers` to a network group and removes those in `removeMembers` (names or UIDs of existing objects, up to 1,000 each). Give at least one member, and use either `addMembers` or `removeMembers`: the server accepts one change of members per call, so add and remove in two calls. Returns the group with its members.
+:   Adds the objects in `addMembers` to a network group, given by exactly one of `name` or `uid`, and removes those in `removeMembers` (names or UIDs of existing objects, up to 1,000 each). Give at least one member, and use either `addMembers` or `removeMembers`: the server accepts one change of members per call, so add and remove in two calls. Returns the group with its members.
 
 `addNetwork` _(Not exposed to agents)_
 :   Creates a network object from `name`, `subnet`, and exactly one of `maskLength` (0 to 128) or `subnetMask`. With `setIfExists` set to `true`, an existing object with the same name is updated instead of failing. Returns the object. To remove a network object before it's published, use `discardSession`.

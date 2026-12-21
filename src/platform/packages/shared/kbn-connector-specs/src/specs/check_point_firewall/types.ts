@@ -89,13 +89,24 @@ export const UnblockIpInputSchema = lazySchema(() =>
 );
 export type UnblockIpInput = z.infer<typeof UnblockIpInputSchema>;
 
+const nameOrUidFields = (what: string) => ({
+  name: nameField(`Name of the ${what}. Give name or uid.`).optional(),
+  uid: nameField(`UID of the ${what}. Give name or uid.`).optional(),
+});
+
+const NAME_OR_UID = {
+  check: (input: { name?: string; uid?: string }) => exactlyOne([input.name, input.uid]),
+  message: 'Give exactly one of name or uid',
+};
+
 export const UpdateGroupMembersInputSchema = lazySchema(() =>
   z
     .strictObject({
-      name: nameField('Name or UID of the group.'),
+      ...nameOrUidFields('group'),
       addMembers: nameListField('Names or UIDs of existing objects to add.').optional(),
       removeMembers: nameListField('Names or UIDs of objects to remove.').optional(),
     })
+    .refine(NAME_OR_UID.check, { message: NAME_OR_UID.message })
     .refine((input) => (input.addMembers?.length ?? 0) + (input.removeMembers?.length ?? 0) > 0, {
       message: 'Give at least one member in addMembers or removeMembers',
     })
@@ -132,16 +143,6 @@ export const AddNetworkInputSchema = lazySchema(() =>
     })
 );
 export type AddNetworkInput = z.infer<typeof AddNetworkInputSchema>;
-
-const nameOrUidFields = (what: string) => ({
-  name: nameField(`Name of the ${what}. Give name or uid.`).optional(),
-  uid: nameField(`UID of the ${what}. Give name or uid.`).optional(),
-});
-
-const NAME_OR_UID = {
-  check: (input: { name?: string; uid?: string }) => exactlyOne([input.name, input.uid]),
-  message: 'Give exactly one of name or uid',
-};
 
 export const DeleteHostInputSchema = lazySchema(() =>
   z

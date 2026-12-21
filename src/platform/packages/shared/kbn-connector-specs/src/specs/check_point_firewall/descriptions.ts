@@ -14,7 +14,7 @@ const TASK = 'Returns a task-id at once; poll showTask for the result.';
 export const ACTION_DESCRIPTIONS = {
   blockIp: `Block an IPv4 or IPv6 address or a CIDR subnet: creates a new host object (a network object for a CIDR) as a member of a block group that a drop rule already uses. Fails when an object with that name already exists; add an existing object with updateGroupMembers. ${STAGED} Returns the new object. Reverse with unblockIp.`,
   unblockIp: `Remove the object of an address or CIDR subnet from the block group; the object itself is kept (deleteHost removes a host). ${STAGED} Returns the group with its members.`,
-  updateGroupMembers: `Add members to or remove members from a network group by name or UID of existing objects; one of the two per call. ${STAGED} Returns the group with its members.`,
+  updateGroupMembers: `Add members to or remove members from a network group, given by exactly one of name or uid; the members are names or UIDs of existing objects; one of the two per call. ${STAGED} Returns the group with its members.`,
   addNetwork: `Create a network object from a name, a subnet address and a mask length or subnet mask, for use in rules and groups. ${STAGED} Returns the object.`,
   deleteHost: `Delete a host object by name or UID, for example the one blockIp created. ${STAGED} discardSession undoes it before publish.`,
   showGroup:

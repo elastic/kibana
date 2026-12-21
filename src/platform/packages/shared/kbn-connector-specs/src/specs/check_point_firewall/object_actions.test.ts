@@ -178,6 +178,25 @@ describe('updateGroupMembers', () => {
     ]);
   });
 
+  it('sends the group uid as uid, not as name', async () => {
+    replies(group);
+    await run('updateGroupMembers', { uid: 'g-uid-1', addMembers: ['a'] });
+    expect(commandCalls()).toEqual([
+      [`${API}/set-group`, { uid: 'g-uid-1', members: { add: ['a'] } }],
+    ]);
+  });
+
+  it.each([[{ addMembers: ['a'] }], [{ name: 'g', uid: 'g-uid-1', addMembers: ['a'] }]])(
+    'rejects %j without exactly one of name or uid',
+    (input) => {
+      const result = parse('updateGroupMembers', input);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+        'Give exactly one of name or uid',
+      ]);
+    }
+  );
+
   it('drops an empty list', async () => {
     replies(group);
     await run('updateGroupMembers', { name: 'g', addMembers: [], removeMembers: ['c'] });

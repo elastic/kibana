@@ -86,7 +86,7 @@ export const objectActions: ConnectorSpec['actions'] = {
     input: UpdateGroupMembersInputSchema,
     handler: async (ctx, input: UpdateGroupMembersInput) =>
       runCommand(ctx, 'updateGroupMembers', 'set-group', {
-        name: input.name,
+        ...compact({ name: input.name, uid: input.uid }),
         members: compact({
           add: input.addMembers?.length ? input.addMembers : undefined,
           remove: input.removeMembers?.length ? input.removeMembers : undefined,
