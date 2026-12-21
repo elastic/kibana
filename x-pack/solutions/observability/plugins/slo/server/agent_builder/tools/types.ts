@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
-import type { SloClientFactory } from '../../client/create_slo_client_factory';
+import type { SloClientFactory } from '../../client';
 
 export interface SloToolDeps {
   getSloClient: SloClientFactory;

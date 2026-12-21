@@ -8,7 +8,7 @@
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { CoreSetup, Logger } from '@kbn/core/server';
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
-import type { SloClientFactory } from '../client/create_slo_client_factory';
+import type { SloClientFactory } from '../client';
 import type { SLOPluginStartDependencies } from '../types';
 import { sloManagementSkill } from './skills/slo_management';
 import { createSloCreateTool } from './tools/create/tool';
