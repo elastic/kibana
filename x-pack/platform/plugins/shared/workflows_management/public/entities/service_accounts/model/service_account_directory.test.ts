@@ -50,13 +50,20 @@ describe('service account directory', () => {
   it.each([
     [404, 'not_found'],
     [403, 'unknown'],
-    [500, 'unknown'],
+    [401, 'unknown'],
+    [500, 'error'],
   ])('looks up an account that fails with HTTP %s as %s', async (status, expected) => {
     http.get.mockRejectedValue(
       createHttpFetchError('Failed', 'Error', undefined, { status } as Response)
     );
     const directory = createServiceAccountDirectory(http, queryClient, isEnabled);
     expect(await directory.lookup('a')).toEqual({ status: expected });
+  });
+
+  it('looks up an account that fails with a network error as error', async () => {
+    http.get.mockRejectedValue(new Error('Network error'));
+    const directory = createServiceAccountDirectory(http, queryClient, isEnabled);
+    expect(await directory.lookup('a')).toEqual({ status: 'error' });
   });
 
   it('looks up nothing with the feature disabled', async () => {
