@@ -26,7 +26,7 @@ import {
 import type { StepDeprecationInfo } from '../spec/deprecated_step_metadata';
 import type {
   SerializedError,
-  WorkflowEffectiveIdentitySchema,
+  WorkflowEffectiveIdentity,
   WorkflowStepTokenUsageSchema,
   WorkflowTokenUsageSchema,
   WorkflowYaml,
@@ -189,7 +189,12 @@ export interface EsWorkflowExecution {
   createdAt: string;
   error: SerializedError | null;
   createdBy?: string; // Keep for backwards compatibility with existing documents
-  effectiveIdentity?: z.infer<typeof WorkflowEffectiveIdentitySchema>;
+  effectiveIdentity?: WorkflowEffectiveIdentity;
+  /**
+   * The profile that passed the start-time access check of a private workflow. Later checks of the
+   * run use it, because `executedByUser.profileUid` is empty for an API key caller.
+   */
+  admittedProfileUid?: string;
   executedBy?: string; // User who triggered the workflow
   /** Identity snapshot of the user who triggered the workflow, captured at trigger time. */
   executedByUser?: WorkflowExecutionExecutedByUser;
@@ -365,7 +370,7 @@ export interface WorkflowExecutionDto {
   /** Ordered step IDs returned by modern runs, which support pagination beyond the search window. */
   stepExecutionIds?: string[];
   duration: number | null;
-  effectiveIdentity?: z.infer<typeof WorkflowEffectiveIdentitySchema>;
+  effectiveIdentity?: WorkflowEffectiveIdentity;
   executedBy?: string; // User who triggered the workflow
   /** Profile of `executedBy`, resolved server-side so readers don't need `bulkGetUserProfiles`. */
   executedByProfile?: UserProfile<{ avatar?: UserProfileAvatarData }>;
