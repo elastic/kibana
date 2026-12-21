@@ -65,7 +65,7 @@ export const ERROR_FREE_PAGE_NOTE = i18n.translate(
   'xpack.digitalExperience.pageFilterNotes.errorFreePage',
   {
     defaultMessage:
-      'Of the sessions that viewed the page, those with a JS error on it. Failed requests belong to no page, so they are left out.',
+      'Of the sessions that viewed the page, the share without a JS error on it. Failed requests belong to no page, so they are left out.',
   }
 );
 

@@ -109,7 +109,11 @@ const discoverQueryOf = (
   ];
   // With a page filter the sessions are those that viewed the page: not the spans' or other pages'
   const pageView = esqlPageViewCondition(filters);
-  const isSessionTile = tile === 'sessions' || tile === 'errorFreeSessions';
+  // Under URL text the share of error-free sessions is unknown, as the errors carry no URL: their
+  // events are listed as they are, since none is a page load
+  const isSessionTile =
+    tile === 'sessions' ||
+    (tile === 'errorFreeSessions' && esqlPageLoadConditions(filters).length === 0);
   const tileConditions = [
     ...(condition ? [condition] : []),
     ...pageLoadConditions,

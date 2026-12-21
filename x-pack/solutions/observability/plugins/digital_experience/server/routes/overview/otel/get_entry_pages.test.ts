@@ -171,8 +171,8 @@ describe('getEntryPages', () => {
     await expect(getEntryPages(client, PARAMS)).resolves.toEqual({
       hasSummaries: true,
       entryPages: [
-        { page: '/', sessions: 30, bounceRate: 0.4 },
-        { page: '/products/{slug}', sessions: 15, bounceRate: 0 },
+        { page: '/', sessions: 30, recordedSessions: 30, bounceRate: 0.4 },
+        { page: '/products/{slug}', sessions: 15, recordedSessions: 15, bounceRate: 0 },
       ],
       isComplete: true,
       summariesWithoutRoutes: false,
@@ -189,8 +189,8 @@ describe('getEntryPages', () => {
     await expect(getEntryPages(client, PARAMS)).resolves.toEqual({
       hasSummaries: true,
       entryPages: [
-        { page: '/products/jacket', sessions: 40, bounceRate: 0.1 },
-        { page: '/cart', sessions: 20, bounceRate: 0.5 },
+        { page: '/products/jacket', sessions: 40, recordedSessions: 40, bounceRate: 0.1 },
+        { page: '/cart', sessions: 20, recordedSessions: 20, bounceRate: 0.5 },
       ],
       isComplete: true,
       summariesWithoutRoutes: false,
@@ -230,8 +230,8 @@ describe('getEntryPages', () => {
 
     await expect(getEntryPages(client, PARAMS)).resolves.toMatchObject({
       entryPages: [
-        { page: '/products/{slug}', sessions: 30, bounceRate: 0 },
-        { page: '/', sessions: 13, bounceRate: 0.4 },
+        { page: '/products/{slug}', sessions: 30, recordedSessions: 15, bounceRate: 0 },
+        { page: '/', sessions: 13, recordedSessions: 4, bounceRate: 0.4 },
       ],
     });
     const { aggs } = buildEntryPagesRequest(PARAMS);

@@ -133,7 +133,8 @@ export const pageEntryOf = (
     kind: 'known',
     page,
     sessions: entry.sessions,
-    bounceRate: entry.sessions >= PAGE_MIN_ENTRY_SESSIONS ? entry.bounceRate : null,
+    // Enough sessions recorded, whatever each stands for under sampling
+    bounceRate: entry.recordedSessions >= PAGE_MIN_ENTRY_SESSIONS ? entry.bounceRate : null,
   };
 };
 

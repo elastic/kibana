@@ -123,12 +123,22 @@ const failedHttpHint = (failedCount: number, count: number) =>
     values: { failedCount, count },
   });
 
-const errorFreeSessionsHint = (sessionsWithErrors: number) =>
-  i18n.translate('xpack.digitalExperience.overview.kpis.errorFreeSessionsTooltip', {
+const ERROR_FREE_UNKNOWN_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.errorFreeSessionsUnknownTooltip',
+  {
     defaultMessage:
-      'The share of the sessions without a JS error or a failed HTTP request. {sessionsWithErrors, plural, one {# session} other {# sessions}} had one.',
-    values: { sessionsWithErrors },
-  });
+      'The share of the sessions without a JS error or a failed HTTP request. It is not known with URL contains: JS errors carry no URL.',
+  }
+);
+
+const errorFreeSessionsHint = (sessionsWithErrors: number | null) =>
+  sessionsWithErrors === null
+    ? ERROR_FREE_UNKNOWN_HINT
+    : i18n.translate('xpack.digitalExperience.overview.kpis.errorFreeSessionsTooltip', {
+        defaultMessage:
+          'The share of the sessions without a JS error or a failed HTTP request. {sessionsWithErrors, plural, one {# session} other {# sessions}} had one.',
+        values: { sessionsWithErrors },
+      });
 
 type KpiPanel = Pick<
   ComparedKpiPanelProps,
@@ -149,9 +159,12 @@ const kpiPanels = ({
   formatNumber,
   formatDecimal,
   formatKpiPercent,
+  hasUrlText,
 }: {
   percentile: OverviewPercentile;
   counts: KpiCounts;
+  /** URL text is set, which the sessions with an error can't be told for. */
+  hasUrlText: boolean;
   formatNumber: (value: number) => string;
   formatDecimal: (value: number, decimals: number) => string;
   formatKpiPercent: (share: number) => string;
@@ -185,7 +198,7 @@ const kpiPanels = ({
     title: i18n.translate('xpack.digitalExperience.overview.kpis.errorFreeSessionsLabel', {
       defaultMessage: 'Error-free sessions',
     }),
-    tooltip: errorFreeSessionsHint(counts.sessionsWithErrors),
+    tooltip: errorFreeSessionsHint(hasUrlText ? null : counts.sessionsWithErrors),
     formatValue: formatKpiPercent,
     changeUnit: 'percentagePoints',
     higherIsBetter: true,
@@ -377,6 +390,7 @@ export function OverviewKpis({
     formatNumber,
     formatDecimal,
     formatKpiPercent,
+    hasUrlText,
   });
 
   return (

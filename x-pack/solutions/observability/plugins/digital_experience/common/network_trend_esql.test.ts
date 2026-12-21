@@ -206,7 +206,7 @@ describe('requestStatusTrendQuery', () => {
       'server_error = SUM(session_weight) WHERE attributes.http.response.status_code >= 500,'
     );
     expect(esql).toContain(`no_response = SUM(session_weight) WHERE ${NO_RESPONSE}`);
-    expect(esql).toContain('success = ROUND(COALESCE(success, 0))');
+    expect(esql).toContain('success = ROUND(COALESCE(success, 0.0))');
   });
 
   it('puts an error span with the status 0 of a failed XMLHttpRequest in no response, in no other class', () => {

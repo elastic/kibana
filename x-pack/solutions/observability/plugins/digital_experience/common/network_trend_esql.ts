@@ -159,7 +159,7 @@ export const requestStatusTrendQuery = (params: NetworkTrendQueryParams): string
   const { time, success, redirect, clientError, serverError, noResponse } = NETWORK_TREND_COLUMNS;
   const sum = `SUM(${SESSION_WEIGHT_COLUMN})`;
   const rounded = [success, redirect, clientError, serverError, noResponse]
-    .map((column) => `${column} = ROUND(COALESCE(${column}, 0))`)
+    .map((column) => `${column} = ROUND(COALESCE(${column}, 0.0))`)
     .join(', ');
   return [
     ...requestLines(params),

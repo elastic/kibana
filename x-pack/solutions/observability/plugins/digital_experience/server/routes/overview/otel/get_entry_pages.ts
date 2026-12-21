@@ -131,19 +131,21 @@ export const buildEntryPagesRequest = ({
 const mergeEntryPages = (
   lists: EntryPageBucket[][]
 ): ApplicationEntryPagesResponse['entryPages'] => {
-  const pages = new Map<string, { sessions: number; bounced: number }>();
-  for (const { key, weight, bounced } of lists.flat()) {
+  const pages = new Map<string, { sessions: number; recorded: number; bounced: number }>();
+  for (const { key, doc_count: recorded, weight, bounced } of lists.flat()) {
     const page = String(key);
-    const counted = pages.get(page) ?? { sessions: 0, bounced: 0 };
+    const counted = pages.get(page) ?? { sessions: 0, recorded: 0, bounced: 0 };
     pages.set(page, {
       sessions: counted.sessions + (weight.value ?? 0),
+      recorded: counted.recorded + recorded,
       bounced: counted.bounced + (bounced.weight.value ?? 0),
     });
   }
   return [...pages]
-    .map(([page, { sessions, bounced }]) => ({
+    .map(([page, { sessions, recorded, bounced }]) => ({
       page,
       sessions: Math.round(sessions),
+      recordedSessions: recorded,
       bounceRate: sessions > 0 ? bounced / sessions : 0,
     }))
     .sort((a, b) => b.sessions - a.sessions || a.page.localeCompare(b.page));

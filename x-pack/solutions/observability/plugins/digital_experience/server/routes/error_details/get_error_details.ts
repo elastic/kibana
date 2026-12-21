@@ -61,7 +61,7 @@ const errorDetailsQuery = (
        | SORT events DESC, app_version
        | LIMIT ${TOP_ROWS})
       (WHERE session_id IS NOT NULL
-       | STATS events = COUNT(*), last_seen = MAX(@timestamp),
+       | STATS events = TO_DOUBLE(COUNT(*)), last_seen = MAX(@timestamp),
            browser_name = LAST(browser_name, @timestamp) BY session_id
        | SORT last_seen DESC, session_id
        | LIMIT ${SAMPLE_SESSIONS})`)

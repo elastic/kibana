@@ -185,8 +185,8 @@ const respond = respondWith(1533);
 
 const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
   entryPages: [
-    { page: '/', sessions: 30, bounceRate: 0.4 },
-    { page: '/products', sessions: 10, bounceRate: 0.1 },
+    { page: '/', sessions: 30, recordedSessions: 30, bounceRate: 0.4 },
+    { page: '/products', sessions: 10, recordedSessions: 10, bounceRate: 0.1 },
   ],
   hasSummaries: true,
   isComplete: true,

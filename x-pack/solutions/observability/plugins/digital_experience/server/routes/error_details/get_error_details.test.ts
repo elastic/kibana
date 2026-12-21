@@ -66,6 +66,8 @@ describe('getErrorDetails', () => {
     expect(query).toContain('WHERE app_version IS NOT NULL');
     expect(query).toContain('first_seen = MIN(@timestamp) BY app_version');
     expect(query).toContain('SORT events DESC, app_version | LIMIT 10');
+    // The branches' same-named columns have to be of one type: the weighted events are doubles
+    expect(query).toContain('events = TO_DOUBLE(COUNT(*))');
     expect(query).toContain('WHERE session_id IS NOT NULL');
     expect(query).toContain('last_seen = MAX(@timestamp)');
     expect(query).toContain('BY session_id | SORT last_seen DESC, session_id | LIMIT 3');
