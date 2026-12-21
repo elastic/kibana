@@ -13,7 +13,10 @@ import {
   getDefaultEuiMarkdownProcessingPlugins,
 } from '@elastic/eui';
 import type { PluggableList } from 'unified';
-import { sortedCommandDefinitions } from '../../conversation_input/message_editor/command_menu';
+import {
+  getCommandDefinition,
+  sortedCommandDefinitions,
+} from '../../conversation_input/message_editor/command_menu';
 import { CommandId } from '../../conversation_input/message_editor/command_menu/types';
 import { unescapeLinkText } from '../../conversation_input/message_editor/command_badge/command_badge_serializer';
 import {
@@ -36,9 +39,7 @@ export const COMMAND_SCHEMES = new Set(
   sortedCommandDefinitions.map((definition) => definition.scheme)
 );
 
-const MENTION_SCHEME = sortedCommandDefinitions.find(
-  (definition) => definition.id === CommandId.Mention
-)?.scheme;
+const MENTION_SCHEME = getCommandDefinition(CommandId.Mention)?.scheme;
 
 export const ALLOWED_LINK_PROTOCOLS = [
   'https:',
