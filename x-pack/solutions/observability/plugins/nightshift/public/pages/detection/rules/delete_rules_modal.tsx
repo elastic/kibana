@@ -6,8 +6,10 @@
  */
 
 import { EuiConfirmModal, EuiText, useGeneratedHtmlId } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import type { DetectionRule } from '../../../data/rules/use_detection_rules';
 
 export const DeleteRulesModal = ({
@@ -38,6 +40,14 @@ export const DeleteRulesModal = ({
       })}
       confirmButtonText={i18n.translate('xpack.nightshift.detectionPage.rules.confirmDelete', {
         defaultMessage: 'Delete',
+      })}
+      cancelButtonProps={getEbtProps({
+        action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_DELETE_RULES,
+        element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_DELETE_RULES_MODAL,
+      })}
+      confirmButtonProps={getEbtProps({
+        action: NIGHTSHIFT_EBT_ACTIONS.CONFIRM_DELETE_RULE,
+        element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_DELETE_RULES_MODAL,
       })}
       buttonColor="danger"
       isLoading={isLoading}

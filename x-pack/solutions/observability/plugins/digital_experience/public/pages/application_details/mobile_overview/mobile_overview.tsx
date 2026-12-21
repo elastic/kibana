@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { orderBy } from 'lodash';
 import {
   EuiEmptyPrompt,
@@ -14,6 +15,7 @@ import {
   EuiFlexItem,
   EuiSpacer,
   EuiSwitch,
+  EuiText,
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -42,6 +44,10 @@ import {
   MOBILE_USERS_DESCRIPTION,
 } from '../../../labels';
 import { ComparedKpiPanel } from '../../../components/compared_kpi_panel';
+import { ExperienceScoreInfo } from '../../../components/experience_info';
+import { ExperienceScore } from '../../../components/apdex_score';
+import { experienceCountsLabel, NO_SCORE_LABEL } from '../../../labels';
+import { experienceSessions } from '../../../../common/experience_score';
 import { ApplicationSloChips } from '../../slos/application_slo_chips';
 import { useApplicationSlos } from '../../slos/use_application_slos';
 import type { ComparedKpiPanelProps } from '../../../components/compared_kpi_panel';
@@ -87,6 +93,7 @@ type MobileKpi =
   | 'crashRate'
   | 'crashFreeSessions'
   | 'crashFreeUsers'
+  | 'experienceScore'
   | 'errorRate'
   | 'failedHttpRequests'
   | 'requestLatency'
@@ -99,12 +106,52 @@ const MOBILE_KPIS: ReadonlyArray<
     'title' | 'changeUnit' | 'higherIsBetter' | 'emptyLabel' | 'data-test-subj'
   > & {
     kpi: MobileKpi;
-    /** How the value is calculated, or a function of the response, e.g. to name the samples. */
-    tooltip: string | ((kpis: MobileKpisResponse | undefined, isComparing: boolean) => string);
+    /**
+     * How the value is calculated, or a function of the response, e.g. to name the samples. Left
+     * out with `infoAction`, which the tile shows in its place.
+     */
+    tooltip?: string | ((kpis: MobileKpisResponse | undefined, isComparing: boolean) => string);
+    /** A richer explanation, e.g. a popover, in place of the tooltip. */
+    infoAction?: ReactNode;
     /** The user's number format unless set. */
     formatValue?: (formatters: Formatters) => (value: number) => string;
+    /** Renders the current value in place of `formatValue`, e.g. colored by its rating. */
+    renderValue?: (kpis: MobileKpisResponse | undefined) => (value: number) => ReactNode;
+    /** A line under the value. */
+    footer?: (kpis: MobileKpisResponse | undefined) => ReactNode;
   }
 > = [
+  {
+    kpi: 'experienceScore',
+    'data-test-subj': 'digitalExperienceMobileKpiExperienceScore',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.sessionApdexLabel', {
+      defaultMessage: 'Session Apdex',
+    }),
+    infoAction: <ExperienceScoreInfo applicationType="mobile" />,
+    changeUnit: 'score',
+    higherIsBetter: true,
+    emptyLabel: NO_SCORE_LABEL,
+    formatValue:
+      ({ formatDecimal }) =>
+      (score) =>
+        formatDecimal(score, 2),
+    renderValue: (kpis) => (score) => (
+      <ExperienceScore
+        score={score}
+        samples={kpis ? experienceSessions(kpis.experienceCounts) : 0}
+      />
+    ),
+    footer: (kpis) =>
+      kpis && experienceSessions(kpis.experienceCounts) > 0 ? (
+        <EuiText
+          size="xs"
+          color="subdued"
+          data-test-subj="digitalExperienceMobileKpiExperienceScoreCounts"
+        >
+          {experienceCountsLabel(kpis.experienceCounts)}
+        </EuiText>
+      ) : undefined,
+  },
   {
     kpi: 'sessions',
     'data-test-subj': 'digitalExperienceMobileKpiSessions',
@@ -493,12 +540,12 @@ export function MobileOverview({
               </EuiFlexGroup>
               <EuiSpacer size="m" />
               <EuiFlexGrid columns={4} gutterSize="m" data-test-subj="digitalExperienceMobileKpis">
-                {MOBILE_KPIS.map(({ kpi, formatValue, tooltip, ...panel }) => (
+                {MOBILE_KPIS.map(({ kpi, formatValue, renderValue, footer, tooltip, ...panel }) => (
                   <ComparedKpiPanel
                     key={kpi}
                     {...panel}
                     tooltip={
-                      typeof tooltip === 'string' ? tooltip : tooltip(currentKpis, isComparing)
+                      typeof tooltip === 'function' ? tooltip(currentKpis, isComparing) : tooltip
                     }
                     alertAction={
                       kpi === 'crashFreeSessions' || kpi === 'crashRate' ? (
@@ -515,6 +562,8 @@ export function MobileOverview({
                     }
                     value={currentKpis?.[kpi]}
                     formatValue={formatValue?.(formatters) ?? formatNumber}
+                    renderValue={renderValue?.(currentKpis)}
+                    footer={footer?.(currentKpis)}
                     isComparing={isComparing}
                     isLoading={isLoading}
                   />

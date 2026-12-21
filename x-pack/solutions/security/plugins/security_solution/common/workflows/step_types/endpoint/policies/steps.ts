@@ -9,7 +9,11 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
-import { expectedVersionInputSchema, policyIdentifierInputSchema } from './input_schemas';
+import {
+  expectedVersionInputSchema,
+  policyIdentifierInputSchema,
+  proposalDigestInputSchema,
+} from './input_schemas';
 import {
   createPolicyFieldReferenceSelectorSchema,
   policyFieldKeywordsInputSchema,
@@ -76,6 +80,13 @@ const assessEndpointPolicyChangeInputSchema = lazySchema(() => {
     }
   );
   return paramsSchema.extend({
+    includeApprovalContent: z
+      .boolean()
+      .optional()
+      .default(false)
+      .describe(
+        'Include complete bounded approval Markdown and raw approval readiness for a workflow approval gate.'
+      ),
     idOrName: stepPolicyIdentifierInputSchema,
     changes: paramsSchema.shape.changes.describe(
       'Bounded setting operations to simulate against one live policy.'
@@ -84,12 +95,15 @@ const assessEndpointPolicyChangeInputSchema = lazySchema(() => {
 });
 
 const applyEndpointPolicyChangeInputSchema = lazySchema(() =>
-  assessEndpointPolicyChangeInputSchema.extend({
+  assessEndpointPolicyChangeInputSchema.omit({ includeApprovalContent: true }).extend({
     idOrName: policyIdentifierInputSchema.describe(
       'Policy ID or exact stored name in the execution space. Use an untruncated ID from the assessment.'
     ),
     changes: assessEndpointPolicyChangeInputSchema.shape.changes.describe(
       'The setting operations assessed for this policy.'
+    ),
+    expectedProposalDigest: proposalDigestInputSchema.describe(
+      'Proposal digest from the matching approval assessment.'
     ),
     expectedVersion: expectedVersionInputSchema.describe(
       'Opaque policy version from the matching assessment, not a revision or a later read.'

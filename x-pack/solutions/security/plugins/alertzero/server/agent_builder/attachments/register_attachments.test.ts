@@ -65,6 +65,7 @@ describe('registerAttachments', () => {
       The payload contains:
       - title, severity, confidence, status: the headline classification of the event
       - source_watch, capability, run_id, report_id: provenance of the hunt run that produced this event; report_id names the triggering threat report
+      - unconfirmed_technique_id: set only on a \\"Needs review\\" finding, whose technique's query matched rows that nothing ties to the report. Nothing on it is confirmed, and its rows still need review
       - security_knowledge_indicators: typed taxonomy labels (technology/threat/risk/technique/ioc); technique entries carry technique_id, ioc entries carry a typed ioc value.
         These are NOT Discover IOCs by default (technology/threat/risk labels). Do not invent logs-* field mappings from \`type\`.
       - entities: ECS \`{ field, value }\` refs (allowlisted entity fields only)

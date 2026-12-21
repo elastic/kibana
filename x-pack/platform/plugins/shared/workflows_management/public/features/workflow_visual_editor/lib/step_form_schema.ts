@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import {
+  ByteSizeSchema,
   DYNAMIC_TIMEOUT_TEMPLATE_MAX_LENGTH,
   getBuiltInStepDefinition,
   getStepDeprecationInfo,
@@ -102,8 +103,11 @@ export interface StepFormField {
   readonly valueFormWhenWhole?: true;
   /** Clearing the field removes its key, instead of keeping an empty string (a step-level `if`). */
   readonly deleteWhenEmpty?: true;
-  /** A text field that holds a duration (`30s`, `1h30m`), or a `{{ }}` template where it is templatable. */
-  readonly format?: 'duration';
+  /**
+   * A text field that holds a duration (`30s`, `1h30m`), or a `{{ }}` template where it is templatable;
+   * or a literal byte size (`10mb`, `1gb`).
+   */
+  readonly format?: 'duration' | 'byte-size';
   /**
    * A map whose values may be of any type (`data.set`): a single word typed in a row is read as
    * YAML reads it, so `true` is a boolean and `1` a number. See `coerceSingleWord`.
@@ -120,6 +124,8 @@ export interface StepFormSchema {
   readonly condition?: StepFormField;
   /** The step-level `timeout`; absent for a step that takes none. */
   readonly timeout?: StepFormField;
+  /** The step-level `max-step-size`; every step schema takes it. */
+  readonly maxStepSize: StepFormField;
 }
 
 /** True when the display label is more than a casing/spacing variant of the key. */
@@ -919,6 +925,21 @@ const STATIC_STEP_TIMEOUT_FIELD: StepFormField = {
   templatable: false,
 };
 
+const STEP_MAX_STEP_SIZE_FIELD: StepFormField = {
+  key: 'max-step-size',
+  path: ['max-step-size'],
+  label: i18n.translate('workflows.stepConfigPanel.maxStepSizeLabel', { defaultMessage: 'Size' }),
+  description: i18n.translate('workflows.stepConfigPanel.maxStepSizeDescription', {
+    defaultMessage:
+      'Fail the step if its output is larger than this, e.g. 10mb or 1gb. It overrides the workflow setting.',
+  }),
+  required: false,
+  kind: 'text',
+  format: 'byte-size',
+  deleteWhenEmpty: true,
+  templatable: false,
+};
+
 const getStepTimeout = (stepType: string): StepFormField | undefined => {
   if (STEP_TYPES_WITHOUT_TIMEOUT.has(stepType)) return undefined;
   return STATIC_TIMEOUT_STEP_TYPES.has(stepType) ? STATIC_STEP_TIMEOUT_FIELD : STEP_TIMEOUT_FIELD;
@@ -958,6 +979,7 @@ export const getStepFormSchema = (
       ]),
       condition: getStepCondition(builtIn.configSchema),
       timeout: getStepTimeout(stepType),
+      maxStepSize: STEP_MAX_STEP_SIZE_FIELD,
     };
   }
 
@@ -987,6 +1009,7 @@ export const getStepFormSchema = (
     fields: withConnectorIdKind(stepType, fields),
     condition: getStepCondition(connector.configSchema),
     timeout: getStepTimeout(stepType),
+    maxStepSize: STEP_MAX_STEP_SIZE_FIELD,
   };
 };
 
@@ -1125,6 +1148,14 @@ export const validateStepField = (field: StepFormField, value: unknown): string 
 
   if (field.format === 'duration' && typeof value === 'string') {
     return validateDuration(value, field.templatable !== false);
+  }
+
+  if (field.format === 'byte-size' && typeof value === 'string') {
+    return ByteSizeSchema.safeParse(value).success
+      ? undefined
+      : i18n.translate('workflows.stepConfigPanel.validation.mustBeByteSize', {
+          defaultMessage: 'Must be a size, e.g. 10mb or 1gb',
+        });
   }
 
   if (field.kind === 'boolean' && typeof value !== 'boolean' && !isReference) {
