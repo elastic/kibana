@@ -2268,11 +2268,7 @@ describe('ai indices routes', () => {
         body: {
           connections: [
             {
-              relationship: {
-                id: 'relationship-1',
-                index: kiBackingIndex,
-                title: 'Team Search hosts Kibana',
-              },
+              relationship: { id: 'relationship-1', title: 'Team Search hosts Kibana' },
               relation: 'hosts',
               ki: {
                 id: 'entity-b',
