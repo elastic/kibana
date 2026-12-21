@@ -205,15 +205,20 @@ describe('createCheckpointWatcher', () => {
     expect(seen).toEqual([5, 6]);
   });
 
-  it('backs off longer after each consecutive error, and starts over after a success', async () => {
+  it('backs off longer while the long poll keeps failing, and starts over only after one succeeds', async () => {
     const fake = createFakeEventsIndex();
     const retryDelayMs = jest.fn(() => 0);
-    [1, 2].forEach(() =>
-      fake.failNextRequest(new esErrors.ConnectionError('connect ECONNREFUSED'))
-    );
     collect(watch(fake, { retryDelayMs }));
     await waitFor(() => fake.openLongPolls() === 1);
 
+    // The read without waiting between these two failures succeeds, and must not reset the count.
+    fake.failLongPolls(new esErrors.ConnectionError('connect ECONNREFUSED'));
+    await waitFor(() => fake.openLongPolls() === 1);
+    fake.failLongPolls(new esErrors.ConnectionError('connect ECONNREFUSED'));
+    await waitFor(() => fake.openLongPolls() === 1);
+
+    fake.advance(1);
+    await waitFor(() => fake.openLongPolls() === 1);
     fake.failLongPolls(new esErrors.ConnectionError('connect ECONNREFUSED'));
     await waitFor(() => retryDelayMs.mock.calls.length === 3);
 

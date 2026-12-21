@@ -129,12 +129,18 @@ export const createCheckpointWatcher = ({
     // Unset until the first answer, and after an error: the index may have been recreated, or its
     // primary moved, so the next checkpoint is read without waiting, and may be lower.
     let lastSeen: number | undefined;
+    // Counts failed requests in a row. Only a long poll that answers resets it: the read without
+    // waiting that follows an error can succeed while the long poll keeps failing, and resetting
+    // here would keep every retry at the shortest delay.
     let consecutiveErrors = 0;
     while (!signal.aborted) {
       try {
-        lastSeen =
-          lastSeen === undefined ? await readCheckpoint(signal) : await longPoll(lastSeen, signal);
-        consecutiveErrors = 0;
+        if (lastSeen === undefined) {
+          lastSeen = await readCheckpoint(signal);
+        } else {
+          lastSeen = await longPoll(lastSeen, signal);
+          consecutiveErrors = 0;
+        }
         emit(lastSeen);
       } catch (error) {
         if (signal.aborted) {
@@ -157,7 +163,9 @@ export const createCheckpointWatcher = ({
     // A timed-out poll, or a read after an error, can repeat the last checkpoint.
     distinctUntilChanged(),
     takeUntil(stop$),
-    // Late subscribers get the current checkpoint; nothing is kept once the last one leaves.
+    // One shared subscription, so every subscriber uses the same long poll. The subject keeps the
+    // last checkpoint and hands it to whoever subscribes later. When the last subscriber leaves,
+    // that subscription is dropped: the long poll stops, and the checkpoint is forgotten.
     share({ connector: () => new ReplaySubject<number>(1), resetOnRefCountZero: true })
   );
 
