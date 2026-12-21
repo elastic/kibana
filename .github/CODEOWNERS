@@ -50,7 +50,7 @@ examples/unified_tabs_examples @elastic/kibana-discover
 examples/user_activity_example @elastic/kibana-core
 examples/user_profile_examples @elastic/kibana-security
 examples/v8_profiler_examples @elastic/response-ops
-examples/vega_sandbox_example @elastic/kibana-visualizations
+examples/vega_sandbox_example @elastic/kibana-dashboards
 examples/workflows_extensions_example @elastic/workflows-eng
 oas_docs @elastic/kibana-core
 packages/kbn-api-contracts @elastic/kibana-core
@@ -465,7 +465,7 @@ src/platform/packages/private/kbn-transpose-utils @elastic/kibana-dashboards
 src/platform/packages/private/kbn-ui-shared-deps-npm @elastic/kibana-operations
 src/platform/packages/private/kbn-ui-shared-deps-src @elastic/kibana-operations
 src/platform/packages/private/kbn-validate-oas @elastic/kibana-core
-src/platform/packages/private/kbn-vega-sandbox @elastic/kibana-visualizations
+src/platform/packages/private/kbn-vega-sandbox @elastic/kibana-dashboards
 src/platform/packages/private/kbn-workflow-graph-screenshot-cli @elastic/workflows-eng
 src/platform/packages/private/kbn-workflow-step-schema-cli @elastic/workflows-eng
 src/platform/packages/private/kbn-workflow-yaml-validate-cli @elastic/workflows-eng
@@ -578,10 +578,10 @@ src/platform/packages/shared/kbn-coloring-components @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-config @elastic/kibana-core
 src/platform/packages/shared/kbn-config-schema @elastic/kibana-core
 src/platform/packages/shared/kbn-connector-cli @elastic/workchat-eng
-src/platform/packages/shared/kbn-connector-emulate @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-schemas @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs @elastic/response-ops
 src/platform/packages/shared/kbn-connector-topics @elastic/workflows-eng @elastic/response-ops
+src/platform/packages/shared/kbn-connector-vendor-api-tooling @elastic/workflows-eng
 src/platform/packages/shared/kbn-content-management-utils @elastic/kibana-discover
 src/platform/packages/shared/kbn-core-server-benchmarks @elastic/kibana-core
 src/platform/packages/shared/kbn-cps-server-utils @elastic/kibana-core
@@ -1330,6 +1330,7 @@ x-pack/platform/plugins/shared/global_search @elastic/appex-sharedux
 x-pack/platform/plugins/shared/index_management @elastic/kibana-management
 x-pack/platform/plugins/shared/inference @elastic/search-ml-ux
 x-pack/platform/plugins/shared/inference_endpoint @elastic/search-ml-ux
+x-pack/platform/plugins/shared/inference_management @elastic/search-ml-ux
 x-pack/platform/plugins/shared/inference_workflows @elastic/search-ml-ux
 x-pack/platform/plugins/shared/ingest_pipelines @elastic/kibana-management
 x-pack/platform/plugins/shared/isomer @elastic/appex-sharedux
@@ -1353,7 +1354,6 @@ x-pack/platform/plugins/shared/sample_data_ingest @elastic/search-ml-ux
 x-pack/platform/plugins/shared/sandbox @elastic/nightshift
 x-pack/platform/plugins/shared/saved_objects_tagging @elastic/appex-sharedux
 x-pack/platform/plugins/shared/screenshotting @elastic/kibana-reporting-services
-x-pack/platform/plugins/shared/search_inference_endpoints @elastic/search-ml-ux
 x-pack/platform/plugins/shared/searchprofiler @elastic/kibana-management
 x-pack/platform/plugins/shared/security @elastic/kibana-security
 x-pack/platform/plugins/shared/serverless @elastic/appex-sharedux
@@ -1379,6 +1379,7 @@ x-pack/platform/test_plugins/fleet_add_integration_modal_host @elastic/streams-u
 x-pack/platform/test_plugins/functional_cors/plugins/kibana_cors_test @elastic/kibana-security
 x-pack/platform/test_plugins/functional_embedded/iframe_embedded @elastic/kibana-core
 x-pack/platform/test_plugins/functional_execution_context/alerts @elastic/kibana-core
+x-pack/platform/test_plugins/inference_management_fixtures @elastic/search-ml-ux
 x-pack/platform/test_plugins/licensing_plugin/plugins/test_feature_usage @elastic/kibana-security
 x-pack/platform/test_plugins/plugin_api_integration/elasticsearch_client @elastic/kibana-core
 x-pack/platform/test_plugins/plugin_api_integration/plugins/feature_usage_test @elastic/kibana-security
@@ -1395,7 +1396,6 @@ x-pack/platform/test_plugins/response_ops/reporting_api_integration/reporting_fi
 x-pack/platform/test_plugins/response_ops/reporting_api_integration/reporting_test_routes @elastic/response-ops
 x-pack/platform/test_plugins/response_ops/task_manager/service_accounts @elastic/response-ops
 x-pack/platform/test_plugins/saved_object_api_integration/common/plugins/saved_object_test_plugin @elastic/kibana-security
-x-pack/platform/test_plugins/search_inference_endpoints_fixtures @elastic/search-ml-ux
 x-pack/platform/test_plugins/security_api_integration/packages/helpers @elastic/kibana-security
 x-pack/platform/test_plugins/security_api_integration/plugins/audit_log @elastic/kibana-security
 x-pack/platform/test_plugins/security_api_integration/plugins/features_provider @elastic/kibana-security
@@ -1491,6 +1491,7 @@ x-pack/solutions/security/packages/ecs-data-quality-dashboard @elastic/security-
 x-pack/solutions/security/packages/features @elastic/security-investigations
 x-pack/solutions/security/packages/index-adapter @elastic/security-investigations
 x-pack/solutions/security/packages/kbn-alertzero-common @elastic/alertzero-common-layer
+x-pack/solutions/security/packages/kbn-alertzero-perf @elastic/alertzero-common-layer
 x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common @elastic/siem-beacon
 x-pack/solutions/security/packages/kbn-cloud-security-posture/common @elastic/contextual-security-apps
 x-pack/solutions/security/packages/kbn-cloud-security-posture/graph @elastic/contextual-security-apps
@@ -2740,8 +2741,6 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/kubernetes_* @el
 
 # Connector Specs
 src/platform/packages/shared/kbn-connector-specs/src/specs_allowed_events.ts @elastic/workflows-eng
-src/platform/packages/shared/kbn-connector-specs/scripts/connector_emulate.ts @elastic/workflows-eng
-src/platform/packages/shared/kbn-connector-specs/scripts/connector_vendor_api.ts @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/README.md @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/all_specs.ts
 src/platform/packages/shared/kbn-connector-specs/src/connector_icons_map.ts
@@ -2822,6 +2821,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_entra_id/**
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_graph/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_sql_server/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_teams/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/mimecast/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/misp/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/monday_com/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/mongodb/** @elastic/workchat-eng
@@ -2882,7 +2882,6 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/datadog/** @elastic/w
 
 # Connector vendor API contracts (must stay after the per-connector rules above)
 src/platform/packages/shared/kbn-connector-specs/src/specs/**/vendor_api/ @elastic/workflows-eng
-src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/ @elastic/workflows-eng
 
 
 # Connector Workflow Tests
@@ -3336,6 +3335,9 @@ src/platform/packages/shared/kbn-workflows/managed/definitions/context_engine @e
 # Digital Experience managed workflows
 src/platform/packages/shared/kbn-workflows/managed/definitions/digital_experience @elastic/obs-signals-rum-team
 
+# Web Crawler managed workflows
+src/platform/packages/shared/kbn-workflows/managed/definitions/web_crawler @elastic/search-ml-ux
+
 # AlertZero managed workflows (shared files: index, constants, template values)
 src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero @elastic/alertzero-common-layer
 # Per-watch definitions without an override below fall back to @elastic/alertzero-common-layer.
@@ -3365,7 +3367,7 @@ src/platform/packages/shared/kbn-workflows/managed/definitions/threat_intel @ela
 x-pack/solutions/security/plugins/security_solution/common/workflows/alert_analysis_workflow.ts @elastic/security-investigations
 
 # AlertZero Hunt Watch services
-/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/hunt @elastic/security-investigations
+/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/continuous_threat_hunt @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/hunt @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/ip_ranges.ts @elastic/alertzero-common-layer @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/ip_ranges.test.ts @elastic/alertzero-common-layer @elastic/security-investigations
@@ -3392,7 +3394,10 @@ x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule
 x-pack/solutions/security/plugins/security_solution/server/workflows/alert_analysis_workflow @elastic/security-investigations
 
 # AlertZero Detection Watch services
-/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection @elastic/security-detection-engineering
+/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_coverage @elastic/security-detection-engineering
+/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_preview @elastic/security-detection-engineering
+/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_stale_proposals @elastic/security-detection-engineering
+/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/telemetry/to_detection_rule_type.ts @elastic/security-detection-engineering
@@ -3406,7 +3411,7 @@ x-pack/solutions/security/plugins/security_solution/server/workflows/alert_analy
 /x-pack/solutions/security/plugins/alertzero/server/workers/rule_tuning @elastic/security-detection-engineering
 
 # AlertZero Triage Watch
-/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/floor_alert_analysis.* @elastic/security-investigations
+/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/alert_triage @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/alert_triage @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/step_types/alert_triage @elastic/security-investigations
 
@@ -4138,6 +4143,7 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.github/workflows/mitre_version_update.yml @elastic/security-detection-engineering @elastic/kibana-operations
 /.github/scripts/ @elastic/apps-dx
 /.github/scripts/bundle_size_limits_comment* @elastic/kibana-operations
+/.github/scripts/resolve_backport_conflicts* @elastic/kibana-operations
 /.github/aw/ @elastic/kibana-operations
 /.buildkite/ @elastic/kibana-operations
 /.buildkite/scripts/steps/code_quality/architecture_review* @elastic/kibana-operations @elastic/search-ml-ux
@@ -4246,14 +4252,14 @@ pnpm-workspace.yaml @elastic/kibana-operations
 /x-pack/performance/journeys_e2e/web_logs_dashboard_esql_long_running.ts @elastic/kibana-dashboards
 /x-pack/performance/journeys_e2e/promotion_tracking_dashboard.ts @elastic/kibana-dashboards
 /x-pack/performance/journeys_e2e/ecommerce_dashboard_map_only.ts @elastic/kibana-dashboards
-/x-pack/performance/journeys_e2e/ecommerce_dashboard_tsvb_gauge_only.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/data_stress_test_lens.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/data_stress_test_lens_esql.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/many_fields_lens_editor.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/many_points_chart_dashboard.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/million_points_chart_dashboard.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/many_series_chart_dashboard.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/many_series_chart_line_dashboard.ts @elastic/kibana-visualizations
+/x-pack/performance/journeys_e2e/ecommerce_dashboard_tsvb_gauge_only.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/data_stress_test_lens.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/data_stress_test_lens_esql.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/many_fields_lens_editor.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/many_points_chart_dashboard.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/million_points_chart_dashboard.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/many_series_chart_dashboard.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/many_series_chart_line_dashboard.ts @elastic/kibana-dashboards
 
 ####
 ## These rules are always last so they take ultimate priority over everything else

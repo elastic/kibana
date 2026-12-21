@@ -20,6 +20,7 @@ import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/s
 import { ServiceAccountCredentialRefusedError } from './credential_refused_error';
 import { ServiceAccountCredentialStore } from './credentials';
 import { EsServiceAccounts } from './es_service_accounts';
+import { serviceAccountsMetrics } from './metrics';
 import { ServiceAccountTokenExchangeError } from './token_exchange_error';
 import { licenseMock } from '../../common/licensing/index.mock';
 import { auditServiceMock } from '../audit/mocks';
@@ -458,6 +459,97 @@ describe('Elasticsearch service account token exchange', () => {
       expect(JSON.stringify(logger.error.mock.calls)).not.toContain(credential.token);
     }
   );
+
+  describe('renewal metrics', () => {
+    const workload = { pluginId: 'alerting', workloadType: 'rule' };
+    let recordCredentialRefresh: jest.SpyInstance;
+    let recordExchangeAttempts: jest.SpyInstance;
+
+    beforeEach(() => {
+      recordCredentialRefresh = jest.spyOn(serviceAccountsMetrics, 'recordCredentialRefresh');
+      recordExchangeAttempts = jest.spyOn(serviceAccountsMetrics, 'recordExchangeAttempts');
+    });
+
+    afterEach(() => {
+      recordCredentialRefresh.mockRestore();
+      recordExchangeAttempts.mockRestore();
+    });
+
+    it('counts a renewal after a 401 by its final outcome, as the stack backend', async () => {
+      const { backend, exchange } = setup();
+      const request = await backend.createFakeRequest({ serviceAccountId: ACCOUNT_ID, workload });
+      jest.advanceTimersByTime(10_000);
+      exchange.mockRejectedValueOnce(
+        new errors.ResponseError(
+          securityMock.createApiResponse({ statusCode: 401, body: { error: 'security_exception' } })
+        )
+      );
+
+      // The backend turns the refusal into `null`, but the registry counted it first.
+      await expect(backend.reauthenticateFakeRequest(request)).resolves.toBeNull();
+      await expect(backend.reauthenticateFakeRequest(request)).resolves.toBeNull();
+
+      expect(recordCredentialRefresh.mock.calls).toEqual([
+        [
+          {
+            backend: 'stack',
+            workload,
+            trigger: 'reauthenticate',
+            result: 'refused',
+            errorType: 'exchange_rejected',
+          },
+        ],
+        [{ backend: 'stack', workload, trigger: 'reauthenticate', result: 'latched' }],
+      ]);
+    });
+
+    it('counts a renewal that fails to read the stored credential for now as failed', async () => {
+      const { backend, credentialStore } = setup();
+      const request = await backend.createFakeRequest({ serviceAccountId: ACCOUNT_ID, workload });
+      jest.advanceTimersByTime(10_000);
+      credentialStore.getDecrypted.mockRejectedValueOnce(Boom.serverUnavailable());
+
+      await expect(backend.reauthenticateFakeRequest(request)).resolves.toBeNull();
+
+      expect(recordCredentialRefresh).toHaveBeenCalledWith({
+        backend: 'stack',
+        workload,
+        trigger: 'reauthenticate',
+        result: 'failed',
+        errorType: 'exchange_unavailable',
+      });
+    });
+
+    it('counts a reused token, and counts nothing for a request it did not mint', async () => {
+      const { backend } = setup();
+      const request = await backend.createFakeRequest({ serviceAccountId: ACCOUNT_ID, workload });
+
+      await backend.reauthenticateFakeRequest(request);
+      await backend.reauthenticateFakeRequest(
+        httpServerMock.createFakeKibanaRequest({
+          headers: { authorization: 'Bearer short-lived-secret' },
+        })
+      );
+
+      expect(recordCredentialRefresh.mock.calls).toEqual([
+        [{ backend: 'stack', workload, trigger: 'reauthenticate', result: 'reused' }],
+      ]);
+    });
+
+    it('records the exchange attempts of a request once, when it is released', async () => {
+      const { backend } = setup();
+      const request = await backend.createFakeRequest({ serviceAccountId: ACCOUNT_ID, workload });
+      jest.advanceTimersByTime(10_000);
+      await backend.reauthenticateFakeRequest(request);
+
+      backend.releaseFakeRequest(request);
+      backend.releaseFakeRequest(request);
+
+      expect(recordExchangeAttempts.mock.calls).toEqual([
+        [{ backend: 'stack', workload, attempts: 2 }],
+      ]);
+    });
+  });
 
   describe('#refreshFakeRequestBeforeUse', () => {
     it('replaces the token once Elasticsearch says it would expire within the call', async () => {

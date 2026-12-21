@@ -27,6 +27,7 @@ import { reportFileRejected } from './file_events';
 import { useImageUpload } from './use_image_upload';
 import { useBinaryUpload } from './use_binary_upload';
 import { useTextFileUpload } from './use_text_file_upload';
+import { removeMatchingAttachments } from '../../../context/conversation/remove_matching_attachments';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useSupportedBinaryTypes } from '../../../hooks/use_supported_binary_types';
@@ -35,6 +36,7 @@ export interface UseAttachmentUploadsParams {
   addErrorToast: (input: ToastInput) => void;
   messageEditorController: MessageEditorController;
   modelSupportsImages: boolean;
+  inFlightAttachments: readonly ConversationAttachment[];
 }
 
 export interface LoadingFile {
@@ -55,20 +57,24 @@ export const useAttachmentUploads = ({
   addErrorToast,
   messageEditorController,
   modelSupportsImages,
+  inFlightAttachments,
 }: UseAttachmentUploadsParams) => {
   const { attachments, removeAttachments } = useConversationContext();
   const { services } = useKibana();
 
   const {
     uploadingNames,
+    uploadingPreviews,
     handlePasteFile: handlePasteImage,
     handleAfterInput: handleAfterImageInput,
+    handleRemoveUploadingImage,
     handleRemoveAttachment: handleRemoveImageAttachment,
     removeAllImages,
   } = useImageUpload({
     addErrorToast,
     messageEditorController,
     modelSupportsImages,
+    inFlightAttachments,
   });
 
   const supportedBinaryMimeTypes = useSupportedBinaryTypes();
@@ -110,6 +116,8 @@ export const useAttachmentUploads = ({
 
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
+  const inFlightAttachmentsRef = useRef(inFlightAttachments);
+  inFlightAttachmentsRef.current = inFlightAttachments;
 
   const handlePasteFile = useCallback(
     (file: File): string | undefined => {
@@ -124,7 +132,9 @@ export const useAttachmentUploads = ({
       // Read from refs and the editor, not from state: React can re-render between the files of
       // one batch, and a finished file is in the state only after the next render.
       const namesInUse = new Set([
-        ...getAddedFileNames(attachmentsRef.current),
+        ...getAddedFileNames(
+          removeMatchingAttachments(attachmentsRef.current ?? [], inFlightAttachmentsRef.current)
+        ),
         ...getUploadingBinaryNames(),
         ...getReadingTextFileNames(),
         ...messageEditorController.getPlaceholderNames('binary'),
@@ -219,7 +229,7 @@ export const useAttachmentUploads = ({
   );
 
   return {
-    uploadingNames,
+    uploadingPreviews,
     loadingFiles,
     uploadingChipNames,
     isUploading: uploadingNames.size > 0 || loadingFiles.length > 0,
@@ -229,6 +239,7 @@ export const useAttachmentUploads = ({
     handleAfterInput,
     handleRemoveAttachment,
     handleRemoveLoadingFile,
+    handleRemoveUploadingImage,
     adoptAttachments,
     removeAllImages,
   };

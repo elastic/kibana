@@ -1,5 +1,5 @@
 {
-  "sha1": "34629d8a73c78553495bb0d6ea8d7ffc1098e660",
+  "sha1": "3f8f191b0c5d97da8097db4d5b755ac9bd6977f3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,6 +16,62 @@
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/global.setup.ts",
         "line": 5,
         "column": 1
+      }
+    },
+    {
+      "id": "a346e1b14b34b5a-cff945dfd6cbd0e",
+      "title": "Digital Experience Apdex threshold lets the all privilege save a threshold, read it back and restore the default",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/apdex_threshold.spec.ts",
+        "line": 41,
+        "column": 37
+      }
+    },
+    {
+      "id": "a346e1b14b34b5a-7d7ea4f0fea025b",
+      "title": "Digital Experience Apdex threshold keeps a threshold per space for the same application",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/apdex_threshold.spec.ts",
+        "line": 77,
+        "column": 27
+      }
+    },
+    {
+      "id": "a346e1b14b34b5a-51837b885ef9984",
+      "title": "Digital Experience Apdex threshold refuses a threshold out of bounds or not whole with a 400",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/apdex_threshold.spec.ts",
+        "line": 113,
+        "column": 18
+      }
+    },
+    {
+      "id": "a346e1b14b34b5a-0604f90ea7441d8",
+      "title": "Digital Experience Apdex threshold lets the read privilege read the default, and refuses it saving with a 403",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/apdex_threshold.spec.ts",
+        "line": 144,
+        "column": 43
       }
     },
     {
@@ -366,7 +422,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 275,
+        "line": 278,
         "column": 32
       }
     },
@@ -380,7 +436,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 275,
+        "line": 278,
         "column": 32
       }
     },
@@ -394,7 +450,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 275,
+        "line": 278,
         "column": 32
       }
     },
@@ -408,7 +464,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 275,
+        "line": 278,
         "column": 32
       }
     },
@@ -422,7 +478,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 275,
+        "line": 278,
         "column": 32
       }
     },
@@ -436,7 +492,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 275,
+        "line": 278,
         "column": 32
       }
     },
@@ -450,7 +506,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 275,
+        "line": 278,
         "column": 32
       }
     },
@@ -1920,6 +1976,20 @@
       }
     },
     {
+      "id": "59468d73c852014-b5818e6539a42ef",
+      "title": "Digital Experience sessions API by experience rating rates the sessions and lists them by rating",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_experience.spec.ts",
+        "line": 82,
+        "column": 8
+      }
+    },
+    {
       "id": "174cbaee3887102-e3061db65ec42fc",
       "title": "Digital Experience session summaries settings lets a user who manages sessions in every space read and save them",
       "expectedStatus": "passed",
@@ -2181,7 +2251,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 43,
+        "line": 44,
         "column": 36
       }
     },
@@ -2195,7 +2265,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 62,
+        "line": 63,
         "column": 18
       }
     },
@@ -2209,7 +2279,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 83,
+        "line": 84,
         "column": 25
       }
     },
@@ -2223,7 +2293,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 95,
+        "line": 96,
         "column": 20
       }
     },
@@ -2237,7 +2307,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 121,
+        "line": 122,
         "column": 99
       }
     },

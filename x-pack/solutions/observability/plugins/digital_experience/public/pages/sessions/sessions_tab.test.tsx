@@ -1194,6 +1194,23 @@ describe('SessionsTab', () => {
     expect(pill).toHaveAttribute('title', expect.stringContaining('waiting to be summarized'));
   });
 
+  it('clears the experience filter from its own list with "Any"', async () => {
+    respondWith();
+    const history = renderTab();
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsExperienceFilter'));
+    fireEvent.click(
+      await screen.findByTestId('digitalExperienceSessionsExperienceFilterOption-frustrated')
+    );
+    await waitFor(() => expect(searchParams(history).experience).toBe('frustrated'));
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsExperienceFilter'));
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsExperienceFilterOption-'));
+
+    await waitFor(() => expect(searchParams(history).experience).toBeUndefined());
+  });
+
   it('shows the web rating rule with the application T beside the filter', async () => {
     respondWith();
     renderTab();

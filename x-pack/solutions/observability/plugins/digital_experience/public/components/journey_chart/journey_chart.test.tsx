@@ -157,8 +157,7 @@ describe('JourneyChart', () => {
     });
 
     expect(screen.getByTestId('journeyChartBadge-cart-jsErrors')).toHaveTextContent('25%');
-    expect(screen.getByTestId('journeyChartNode-cart')).toHaveAttribute(
-      'aria-label',
+    expect(screen.getByTestId('journeyChartNode-cart')).toHaveAccessibleName(
       expect.stringContaining(tooltip)
     );
   });
@@ -391,6 +390,28 @@ describe('JourneyChart', () => {
       screen.getByRole('img', { name: 'Cloud - Home to /cart, 9 sessions' })
     ).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '/cart to a.help, 4 sessions' })).toBeInTheDocument();
+  });
+
+  it('keeps the names of the places out of the attributes that clicks are reported with', () => {
+    const { container } = renderChart({ onNodeClick: jest.fn() });
+
+    // Clicks are reported with every attribute of what was clicked and of its parents, but `title`.
+    const reported = Array.from(container.querySelectorAll('*')).flatMap((element) =>
+      Array.from(element.attributes)
+        .filter(({ name }) => name !== 'title')
+        .map(({ value }) => value)
+    );
+
+    expect(
+      reported.filter((value) => /Cloud - Home|\/cart|\/checkout|a\.help/.test(value))
+    ).toEqual([]);
+    // The names are still there for screen readers, on the cards and on the links.
+    expect(
+      screen.getByRole('button', { name: 'Viewed page: /cart, 1 session, 100% of the column' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'Cloud - Home to /cart, 9 sessions' })
+    ).toBeInTheDocument();
   });
 
   it('says one session, not "1 sessions", for a link that one session took', () => {

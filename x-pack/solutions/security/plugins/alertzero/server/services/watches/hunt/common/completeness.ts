@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import type {
-  HuntCompleteness,
-  HuntIncompleteness,
-  HuntIncompleteReason,
+import {
+  isUnlinkedExecution,
+  type HuntCompleteness,
+  type HuntIncompleteness,
+  type HuntIncompleteReason,
 } from '@kbn/alertzero-common';
 
 /**
@@ -54,6 +55,13 @@ const RETRYABLE_REASONS: ReadonlySet<HuntIncompleteReason> = new Set<HuntIncompl
 
 export const isRetryableIncompleteReason = (reason: HuntIncompleteReason): boolean =>
   RETRYABLE_REASONS.has(reason);
+
+/**
+ * Whether a gap is a match the hunt could not tie to the report. It never keeps a report
+ * retryable, but a retry for another reason searches it again, since IOC Hunt may match by then.
+ */
+export const isUnlinkedMatch = (reason: HuntIncompleteReason): boolean =>
+  isUnlinkedExecution({ inconclusive_reason: reason });
 
 /**
  * Reasons that stop being retryable when Tier 1 mapped nothing to search

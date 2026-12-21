@@ -13,11 +13,13 @@ import {
   EuiHealth,
   EuiIcon,
   EuiPanel,
+  EuiScreenReaderOnly,
   EuiText,
   EuiTextBlockTruncate,
   euiCanAnimate,
   useEuiShadow,
   useEuiTheme,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { Node, NodeProps } from '@xyflow/react';
 import { Handle, Position, useStore } from '@xyflow/react';
@@ -158,6 +160,12 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
   const scale = useStore((state) =>
     highlightScale(isHighlighted ? state.transform[2] : 1, { isFocused, isHighlighted })
   );
+  // The column and the row tell the cards apart: the id of the node is the caller's, and is not made
+  // an attribute of the page, as clicks are reported with all the attributes of what was clicked.
+  const labelId = useGeneratedHtmlId({
+    prefix: 'journeyCard',
+    suffix: `${layout.columnIndex}-${Math.round(layout.rect.y)}`,
+  });
 
   // What EUI does not give: the color of the kind on the edge of the card. The step the journey is
   // about and the nodes that were left out are told apart by the color of the panel.
@@ -243,7 +251,15 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
       <EuiFlexItem grow={false}>
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           <EuiFlexItem>
-            <ShareBar value={node.value} total={columnValue} label={node.label} color={kindColor} />
+            <ShareBar
+              value={node.value}
+              total={columnValue}
+              // Not the name of the card, which the card has: what the meter is of.
+              label={i18n.translate('xpack.digitalExperience.journeyChart.shareBarAriaLabel', {
+                defaultMessage: 'Share of the column',
+              })}
+              color={kindColor}
+            />
           </EuiFlexItem>
           <EuiFlexItem grow={false} data-test-subj={`journeyChartShare-${node.id}`}>
             <ShareValue value={node.value} total={columnValue} wholePercent />
@@ -292,13 +308,18 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
       {isInteractive ? (
         <EuiPanel
           {...panelProps}
-          aria-label={ariaLabel}
+          // The name is the text of a node that the card points at, and not an attribute: a card is
+          // named after a page, and clicks are reported with the attributes of what was clicked.
+          aria-labelledby={labelId}
           onClick={() => onNodeClick(nodeKey)}
           {...getEbtProps({
             action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_JOURNEY_NODE,
             element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_NODE,
           })}
         >
+          <EuiScreenReaderOnly>
+            <span id={labelId}>{ariaLabel}</span>
+          </EuiScreenReaderOnly>
           {content}
         </EuiPanel>
       ) : (

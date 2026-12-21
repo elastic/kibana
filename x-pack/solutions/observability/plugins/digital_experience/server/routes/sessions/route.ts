@@ -628,7 +628,7 @@ const listRoute = createDigitalExperienceServerRoute({
       // Read on every request, so a changed T applies to past sessions at once.
       const [reach, apdexThreshold] = await Promise.all([
         preview ? null : getSummariesReachFor({ indices, getSessionsServices, logger }),
-        getApdexThreshold(savedObjects.client, params.path.serviceName),
+        getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
       ]);
       const end = Date.parse(filterQuery.end);
       const summariesFrom = canRateSessions(Date.parse(filterQuery.start), reach)
@@ -668,7 +668,11 @@ const histogramRoute = createDigitalExperienceServerRoute({
     const { elasticsearch, savedObjects } = await context.core;
     const indices = await getIndices(context.core, logger);
     try {
-      const apdexThreshold = await getApdexThreshold(savedObjects.client, params.path.serviceName);
+      const apdexThreshold = await getApdexThreshold(
+        savedObjects.client,
+        params.path.serviceName,
+        logger
+      );
       return await getSessionsHistogram(elasticsearch.client.asCurrentUser, {
         ...filterParamsOf(params.query),
         indices,
@@ -698,7 +702,11 @@ const detailRoute = createDigitalExperienceServerRoute({
     const indices = await getIndices(context.core, logger);
     let session: SessionDetailResponse | null;
     try {
-      const apdexThreshold = await getApdexThreshold(savedObjects.client, params.path.serviceName);
+      const apdexThreshold = await getApdexThreshold(
+        savedObjects.client,
+        params.path.serviceName,
+        logger
+      );
       session = await getSession(elasticsearch.client.asCurrentUser, {
         ...params.path,
         indices,

@@ -18,7 +18,9 @@ import {
   buildProposalSummaryBullets,
   canFillRespondAction,
   collectSubjects,
+  decideMatchHandling,
   decidePackageReport,
+  type MatchRunFacts,
 } from './decide_package_report';
 import {
   MAX_SUMMARY_BULLETS_CHARS,
@@ -741,6 +743,32 @@ describe('decidePackageReport', () => {
       expect(keyIn('conv-1')).toEqual(keyIn('conv-1'));
       expect(keyIn('conv-1')).not.toEqual(keyIn('conv-2'));
     });
+
+    it('keeps one analyst recommendation key on an Investigation, whatever a run recommends', () => {
+      const recommendationKey = (
+        state: CurrentRunState,
+        catalog: Parameters<typeof decidePackageReport>[0]['catalog']
+      ) =>
+        decidePackageReport({ conversationId: 'conv-1', state, catalog }).proposals.find(
+          (proposal) => proposal.title === 'Analyst recommendation'
+        )?.subjectKey;
+
+      const keys = [
+        recommendationKey(baseHitState({ hosts: [] }), { ok: true, actions: [isolateHost] }),
+        recommendationKey(
+          baseHitState({
+            runId: 'run-2',
+            techniques: ['T1098.004'],
+            corroboratedTechniques: ['T1098.004'],
+            hosts: [{ name: 'ghost', enrolled: false, capabilities: [] }],
+            users: ['svc-deploy'],
+          }),
+          { ok: false, reason: 'catalog_error' }
+        ),
+      ];
+
+      expect(keys).toEqual([expect.any(String), keys[0]]);
+    });
   });
 
   it('carries subject and hostName on host and process mints', () => {
@@ -1348,5 +1376,48 @@ describe('buildProposalSummaryBullets', () => {
       bullets: [expect.stringContaining('`host-a`')],
       omittedCount: 0,
     });
+  });
+});
+
+describe('decideMatchHandling', () => {
+  const facts = (overrides: Partial<MatchRunFacts>): MatchRunFacts => ({
+    huntStatus: 'retired_incomplete',
+    hasConfirmedHit: false,
+    confirmedFindingsMissing: false,
+    matchCount: 1,
+    reviewFindingsMissing: false,
+    ...overrides,
+  });
+
+  it.each([
+    [
+      'a retired run with a hit and a match opens a review beside the hit',
+      { hasConfirmedHit: true },
+      'review_beside_hit',
+    ],
+    [
+      'a retired run with no hit and a match opens a review without a hit',
+      {},
+      'review_without_hit',
+    ],
+    [
+      'a retired hit run whose review finding is missing packages as today',
+      { hasConfirmedHit: true, reviewFindingsMissing: true },
+      'as_today',
+    ],
+    [
+      'a retired no-hit run whose review finding is missing still reviews without a hit',
+      { reviewFindingsMissing: true },
+      'review_without_hit',
+    ],
+    [
+      'a missing confirmed finding packages as today',
+      { hasConfirmedHit: true, confirmedFindingsMissing: true },
+      'as_today',
+    ],
+    ['a partial run packages as today', { huntStatus: 'partial' }, 'as_today'],
+    ['a retired run with no match packages as today', { matchCount: 0 }, 'as_today'],
+  ] as Array<[string, Partial<MatchRunFacts>, string]>)('%s', (_name, overrides, handling) => {
+    expect(decideMatchHandling(facts(overrides))).toBe(handling);
   });
 });
