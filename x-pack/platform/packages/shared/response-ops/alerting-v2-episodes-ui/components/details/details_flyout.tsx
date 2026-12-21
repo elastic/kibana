@@ -76,8 +76,8 @@ const metadataBodyStyles = css`
   [data-test-subj='euiFlyoutBodyOverflow']:has(.${METADATA_SCOPE_CLASS}) {
     overflow: hidden;
 
-    /* The content wrapper. Padding off so the table reaches the edges, and a real
-       height so it can fill. The controls get their padding back below. */
+    /* The content wrapper. Padding off here, since the table wrapper applies its own,
+       and a real height so it can fill. */
     > *:has(.${METADATA_SCOPE_CLASS}) {
       padding: 0;
       block-size: 100%;
