@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { startsWithIgnoringCase } from '../../../common/observables/starts_with_ignoring_case';
+import { buildIncludesIgnoringCase } from '../../../common/observables/includes_ignoring_case';
 import type { SimilarCaseUI } from '../../../common/ui/types';
 import type { ObservablesList } from '../observables/use_observables_list';
 import { OBSERVABLES_PAGE_SIZES } from '../observables/use_observables_list';
@@ -95,11 +95,13 @@ export const useSharedObservablesList = ({
 
   const matching = useMemo(() => {
     const typeKeys = new Set(selectedTypeKeys);
+    const includesSearch =
+      searchTerm.length > 0 ? buildIncludesIgnoringCase(searchTerm) : undefined;
 
     return listed.filter(
       ({ typeKey, value }) =>
         (typeKeys.size === 0 || typeKeys.has(typeKey)) &&
-        (searchTerm.length === 0 || startsWithIgnoringCase(value, searchTerm))
+        (includesSearch == null || includesSearch(value))
     );
   }, [listed, searchTerm, selectedTypeKeys]);
 
