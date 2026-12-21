@@ -8,7 +8,6 @@
  */
 
 import type { KbnClient } from '@kbn/kbn-client';
-import { kibanaPackageJson } from '@kbn/repo-info';
 import type { SamlSessionManager } from '@kbn/test-saml-auth';
 import { createSamlSessionManager } from '../../../../../common/services';
 import type { ElasticsearchRoleDescriptor, KibanaRole } from '../../../../../common/services';
@@ -53,17 +52,22 @@ function isGlobalUiSettingOverrideConflict(err: unknown): boolean {
   );
 }
 
-const toMajorMinor = (version: string): [number, number] => {
-  const [major, minor] = version.split('.').map((part) => Number.parseInt(part, 10));
-  return [major, minor];
-};
+// The global `hideAnnouncements` setting exists since Kibana 9.4. An older Kibana, for example the
+// start version of an upgrade test, has no such setting and answers the write with a 500.
+const GLOBAL_HIDE_ANNOUNCEMENTS_SINCE = { major: 9, minor: 4 } as const;
 
-// A released Kibana from an older branch (for example the start version of an upgrade test) may not
-// have every global setting this branch has, and answers such a write with a generic 500.
-const isOlderKibana = async (kbnClient: KbnClient): Promise<boolean> => {
-  const [serverMajor, serverMinor] = toMajorMinor(await kbnClient.version.get());
-  const [scoutMajor, scoutMinor] = toMajorMinor(kibanaPackageJson.version);
-  return serverMajor < scoutMajor || (serverMajor === scoutMajor && serverMinor < scoutMinor);
+const hasGlobalHideAnnouncements = async (kbnClient: KbnClient): Promise<boolean> => {
+  const [major, minor] = (await kbnClient.version.get())
+    .split('.')
+    .map((part) => Number.parseInt(part, 10));
+
+  // A version that cannot be parsed counts as current, so the write is attempted as before.
+  if (!Number.isInteger(major) || !Number.isInteger(minor)) {
+    return true;
+  }
+
+  const { major: sinceMajor, minor: sinceMinor } = GLOBAL_HIDE_ANNOUNCEMENTS_SINCE;
+  return major > sinceMajor || (major === sinceMajor && minor >= sinceMinor);
 };
 
 export interface SamlAuth {
@@ -165,21 +169,24 @@ export const samlAuthFixture = coreWorkerFixtures.extend<{}, { samlAuth: SamlAut
       // it from interfering with test flows. Default Scout server config_sets do not set
       // globalOverrides (ECH/MKI parity); a plugin-specific config_set may add
       // `--uiSettings.globalOverrides.hideAnnouncements`, in which case this POST returns 400.
-      try {
-        await kbnClient.uiSettings.updateGlobal({ hideAnnouncements: true });
-      } catch (err: unknown) {
-        if (isGlobalUiSettingOverrideConflict(err)) {
-          const detail = formatUnknownError(err);
-          log.debug(
-            `Skipping hideAnnouncements update — already enforced by server-level override: ${detail}`
-          );
-        } else if (await isOlderKibana(kbnClient).catch(() => false)) {
-          log.debug(
-            `Skipping hideAnnouncements update — rejected by a Kibana older than this branch: ${formatUnknownError(err)}`
-          );
-        } else {
-          throw err;
+      // When the Kibana version cannot be read the write is attempted, as before.
+      if (await hasGlobalHideAnnouncements(kbnClient).catch(() => true)) {
+        try {
+          await kbnClient.uiSettings.updateGlobal({ hideAnnouncements: true });
+        } catch (err: unknown) {
+          if (isGlobalUiSettingOverrideConflict(err)) {
+            const detail = formatUnknownError(err);
+            log.debug(
+              `Skipping hideAnnouncements update — already enforced by server-level override: ${detail}`
+            );
+          } else {
+            throw err;
+          }
         }
+      } else {
+        log.debug(
+          'Skipping hideAnnouncements update — this Kibana version has no global setting for it'
+        );
       }
 
       // Expose a plain object (not a class instance) so that consumers that
