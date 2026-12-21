@@ -46,6 +46,7 @@ import {
   SavedObjectsRepository,
 } from '@kbn/core-saved-objects-api-server-internal';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { savedObjectsExtensionsMock } from '@kbn/core-saved-objects-api-server-mocks';
 
 import { SavedObjectsService } from './saved_objects_service';
 
@@ -738,6 +739,27 @@ describe('SavedObjectsService', () => {
           ).mock.calls;
 
           expect(includedHiddenTypes).toEqual(['someHiddenType']);
+        });
+
+        it('adds the fail-closed OLS extension to extensions that leave it out', async () => {
+          const coreContext = createCoreContext({ skipMigration: false });
+          const soService = new SavedObjectsService(coreContext);
+          await soService.setup(createSetupDeps());
+          const { createScopedRepository } = await soService.start(createStartDeps());
+
+          const req = httpServerMock.createKibanaRequest();
+          const securityExtension = savedObjectsExtensionsMock.createSecurityExtension();
+          createScopedRepository(req, [], { securityExtension });
+          createScopedRepository(req);
+
+          const calls = (SavedObjectsRepository.createRepository as jest.Mocked<any>).mock.calls;
+          // With the security extension alone, the repository would check privileges but no ACLs.
+          expect(calls[0][6]).toEqual({
+            securityExtension,
+            olsExtension: expect.objectContaining({ enabled: true }),
+          });
+          // Without extensions, it stays a system path.
+          expect(calls[1][6]).toBeUndefined();
         });
       });
 

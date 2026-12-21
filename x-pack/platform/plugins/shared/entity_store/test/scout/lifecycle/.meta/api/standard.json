@@ -1,5 +1,5 @@
 {
-  "sha1": "4d1bb608dd7613fa88d68dac3957c6c2ef3d1482",
+  "sha1": "8619a95f11213c26a3d79aed8799cdc967a4cf89",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -167,7 +167,7 @@
     {
       "id": "073124add88b3c4-879855ef4ecd93b",
       "title": "Entity Store dual-process union equivalence flag off: single-process extraction builds the baseline",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -176,14 +176,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 364,
-        "column": 25
+        "line": 398,
+        "column": 68
       }
     },
     {
       "id": "073124add88b3c4-72f3e03302fc3b9",
       "title": "Entity Store dual-process union equivalence flag on: priority then non-priority matches single-process output",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -192,14 +192,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 377,
-        "column": 18
+        "line": 413,
+        "column": 17
       }
     },
     {
       "id": "073124add88b3c4-ce4317c5ca9ad92",
       "title": "Entity Store dual-process union equivalence flag on: non-priority then priority gives the same entities and levels as single-process",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -208,14 +208,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 393,
-        "column": 23
+        "line": 384,
+        "column": 24
       }
     },
     {
       "id": "073124add88b3c4-ec4c198ff60b40c",
       "title": "Entity Store dual-process union equivalence flag on: public stop and start act on both processes",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -224,30 +224,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 416,
-        "column": 25
+        "line": 449,
+        "column": 53
       }
     },
     {
       "id": "073124add88b3c4-177173137fbbdf1",
       "title": "Entity Store dual-process union equivalence dual-process: run order decides newest and oldest values",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 439,
-        "column": 6
-      }
-    },
-    {
-      "id": "073124add88b3c4-2099f470353f8e7",
-      "title": "Entity Store dual-process union equivalence flag on: a forced sampling rate samples non-priority only",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -257,13 +241,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/dual_process_union_equivalence.spec.ts",
         "line": 475,
-        "column": 19
+        "column": 5
       }
     },
     {
-      "id": "073124add88b3c4-fa691e94a328f4b",
-      "title": "Entity Store dual-process union equivalence flag on: a lowered maxLogsPerWindow engages sampling dynamically, without an override",
-      "expectedStatus": "skipped",
+      "id": "073124add88b3c4-2099f470353f8e7",
+      "title": "Entity Store dual-process union equivalence flag on: a forced sampling rate samples non-priority only",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -272,8 +256,24 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 506,
-        "column": 15
+        "line": 509,
+        "column": 24
+      }
+    },
+    {
+      "id": "073124add88b3c4-fa691e94a328f4b",
+      "title": "Entity Store dual-process union equivalence flag on: a lowered maxLogsPerWindow engages sampling dynamically, without an override",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/dual_process_union_equivalence.spec.ts",
+        "line": 541,
+        "column": 43
       }
     },
     {

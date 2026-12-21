@@ -32,11 +32,11 @@ import { useQueryParam } from '../../hooks/use_query_param';
 import { useShareAction } from '../../hooks/use_share_action';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
+import { useOverviewKuery } from '../../hooks/use_overview_search';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
 import { NETWORK_SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
 import { AlertsTab } from '../alerts/alerts_tab';
-import type { CreateAlertPrefill } from '../alerts/create_alert_context';
 import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
 import { useCreateSloMenuItem } from '../slos/use_create_slo_menu_item';
 import { ErrorsTab } from '../errors/errors_tab';
@@ -65,34 +65,34 @@ const tabsOf = (source: ApplicationSource): readonly WebApplicationTabId[] =>
 const isTabOf = (source: ApplicationSource, tab: ApplicationTabId): boolean =>
   tabsOf(source).some((id) => id === tab);
 
-/** The header's Create alert starts from the tab's own metric and the filters the tab applies. */
-const getTabAlertPrefill = (
+const getTabAlertFilters = (
   tab: ApplicationTabId,
   filters: OverviewFilters,
   sessionsFilters: SessionsAlertFilters,
-  search: string
-): Pick<
-  CreateAlertPrefill,
-  'templateId' | 'vital' | 'metric' | 'filters' | 'hasUnsupportedFilters'
-> => {
+  search: string,
+  kuery: string | undefined
+): { filters?: OverviewFilters; hasUnsupportedFilters?: boolean; kuery?: string } => {
   switch (tab) {
+    case 'overview':
+      return { filters, kuery };
+    // The Errors tab shares the Overview's KQL query; the other tabs don't apply it.
     case 'errors':
       return {
-        templateId: 'js_error_rate',
         filters: omit(filters, URL_FILTER_NAMES),
         hasUnsupportedFilters: new URLSearchParams(search).has('errorFacets'),
+        kuery,
       };
     case 'network':
       return {
-        templateId: 'traffic_drop',
-        metric: 'page_loads',
         filters: pick(filters, NETWORK_SHARED_FILTER_NAMES),
         hasUnsupportedFilters: new URLSearchParams(search).has('networkFacets'),
       };
+    case 'alerts':
+      return {};
     case 'sessions':
-      return { templateId: 'traffic_drop', metric: 'sessions', ...sessionsFilters };
+      return sessionsFilters;
     default:
-      return { templateId: 'web_vital', vital: 'lcp', filters };
+      return { filters };
   }
 };
 const sessionsUnavailablePrompt = (
@@ -262,13 +262,14 @@ function WebApplicationPage({
   const isUnsupportedTab = selectedTab !== 'sessions' && !isTabOf(source, selectedTab);
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
+  const { kuery } = useOverviewKuery();
   const sessionsAlertFilters = useSessionsAlertFilters();
   const createAlertMenuItem = useCreateAlertMenuItem(
-    source === APPLICATION_SOURCE.otel && selectedTab !== 'alerts' && !isUnsupportedTab
+    source === APPLICATION_SOURCE.otel && !isUnsupportedTab
       ? {
           serviceName,
           environment,
-          ...getTabAlertPrefill(selectedTab, filters, sessionsAlertFilters, search),
+          ...getTabAlertFilters(selectedTab, filters, sessionsAlertFilters, search, kuery),
         }
       : undefined
   );

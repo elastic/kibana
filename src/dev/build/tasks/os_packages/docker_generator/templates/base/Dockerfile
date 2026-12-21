@@ -9,7 +9,16 @@
 # Build stage 0 `builder`:
 # Extract Kibana artifact
 ################################################################################
+{{#dockerCrossCompile}}
+# The builder stage only downloads and unpacks files that are copied into the
+# final image, so it runs on the build platform. Running it for the target
+# platform would put every command under emulation when cross compiling.
+FROM --platform=$BUILDPLATFORM {{{baseImageName}}} AS builder
+ARG TARGETARCH
+{{/dockerCrossCompile}}
+{{^dockerCrossCompile}}
 FROM {{{baseImageName}}} AS builder
+{{/dockerCrossCompile}}
 
 {{#ubi}}
 RUN microdnf install -y findutils tar gzip{{#tarZstd}} zstd{{/tarZstd}}
@@ -51,13 +60,18 @@ RUN tar \
 # Add an init process, check the checksum to make sure it's a match
 RUN set -e ; \
     TINI_BIN="" ; \
+{{#dockerCrossCompile}}
+    arch="${TARGETARCH}"; \
+{{/dockerCrossCompile}}
+{{^dockerCrossCompile}}
     {{#wolfi}}arch="$(apk --print-arch)"{{/wolfi}}{{#ubi}}arch="$(rpm --query --queryformat='%{ARCH}' rpm)"{{/ubi}}; \
+{{/dockerCrossCompile}}
     case "$arch" in \
-        aarch64) \
+        aarch64|arm64) \
             TINI_BIN='tini-arm64' ; \
             TINI_CHECKSUM='07952557df20bfd2a95f9bef198b445e006171969499a1d361bd9e6f8e5e0e81' ; \
             ;; \
-        x86_64) \
+        x86_64|amd64) \
             TINI_BIN='tini-amd64' ; \
             TINI_CHECKSUM='93dcc18adc78c65a028a84799ecf8ad40c936fdfc5f2a57b1acda5a8117fa82c' ; \
             ;; \

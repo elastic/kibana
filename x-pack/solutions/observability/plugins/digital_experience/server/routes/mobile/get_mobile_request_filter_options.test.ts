@@ -91,4 +91,17 @@ describe('getMobileRequestFilterOptions', () => {
     expect(network?.time_zone).toBe('Europe/Madrid');
     expect(requestOf(client, 'request_country')?.query).toContain('IN ("cell")');
   });
+
+  it('lists the screens the requests were made on', async () => {
+    const { client, run } = setup((query) =>
+      query.includes('EVAL value = request_screen') ? [{ value: 'Checkout', count: 12 }] : []
+    );
+
+    const { options } = await run();
+
+    expect(options.screen).toEqual([{ key: 'Checkout', count: 12 }]);
+    expect(requestOf(client, 'request_screen')?.query).toContain(
+      'request_screen = `attributes.app.screen.name`'
+    );
+  });
 });

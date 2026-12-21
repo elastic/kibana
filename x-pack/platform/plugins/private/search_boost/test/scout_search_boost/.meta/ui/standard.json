@@ -1,5 +1,5 @@
 {
-  "sha1": "8a6519defea688e4c6a7d1092e936142714b76d9",
+  "sha1": "859f7f20d8fdbfa8aeebb8ba533f6ffd3ba5d593",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -122,6 +122,32 @@
       }
     },
     {
+      "id": "738c7f746441625-54c11309a75398b",
+      "title": "Search boost duplicate duplicates profiles and rules",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_duplicate.spec.ts",
+        "line": 47,
+        "column": 18
+      }
+    },
+    {
+      "id": "738c7f746441625-bfce8ebe776cad6",
+      "title": "Search boost duplicate doesn't offer duplicating to users who can only read",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_duplicate.spec.ts",
+        "line": 143,
+        "column": 19
+      }
+    },
+    {
       "id": "79eba99270dbe05-38707c2a01cae22",
       "title": "Search boost rules and profiles shows the boost rules and what each applies to",
       "expectedStatus": "passed",
@@ -195,8 +221,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 53,
-        "column": 61
+        "line": 68,
+        "column": 8
       }
     },
     {
@@ -208,7 +234,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 95,
+        "line": 105,
         "column": 13
       }
     },
@@ -221,8 +247,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 127,
-        "column": 34
+        "line": 138,
+        "column": 28
       }
     },
     {
@@ -234,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 156,
-        "column": 24
+        "line": 166,
+        "column": 9
       }
     },
     {
@@ -247,8 +273,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 189,
-        "column": 8
+        "line": 194,
+        "column": 24
       }
     },
     {
@@ -260,8 +286,21 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/project_defaults.spec.ts",
-        "line": 88,
-        "column": 8
+        "line": 110,
+        "column": 24
+      }
+    },
+    {
+      "id": "628d89c65ecb75a-b041952558a7d3a",
+      "title": "Search boost project defaults changes a project default",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/project_defaults.spec.ts",
+        "line": 153,
+        "column": 11
       }
     },
     {

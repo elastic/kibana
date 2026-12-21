@@ -21,6 +21,7 @@ export function initGetSpaceApi(deps: ExternalRouteDeps) {
   router.versioned
     .get({
       path: '/api/spaces/space/{id}',
+      spaceIsolated: false,
       access: 'public',
       summary: `Get a space`,
       description: 'Retrieve a single Kibana space by its identifier.',

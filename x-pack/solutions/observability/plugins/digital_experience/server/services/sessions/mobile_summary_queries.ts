@@ -5,32 +5,31 @@
  * 2.0.
  */
 
-import { BasicPrettyPrinter, type ESQLAstExpression } from '@elastic/esql';
+import { BasicPrettyPrinter, esql, type ESQLAstExpression } from '@elastic/esql';
 import {
   DURATION,
   HTTP_RESPONSE_STATUS_CODE,
   KIND,
   OTEL_EVENT_NAME,
   TELEMETRY_SDK_LANGUAGE,
-  TELEMETRY_SDK_NAME,
 } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { uniq } from 'lodash';
 import {
-  BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
   DATA_STREAM_TYPE,
-  ELASTIC_DISTRO,
+  EVENT_DEVICE_APP_LIFECYCLE,
+  EVENT_SCREEN_CLICK,
   EVENT_WIDGET_CLICK,
   LOGS_DATA_STREAM_TYPE,
-  MOBILE_OS_NAMES,
-  MOBILE_SDK_NAMES,
   OS_NAME,
   OTEL_SCOPE_NAME,
   OTEL_LOGS_INDEX,
   OTEL_SPAN_ID,
+  OTEL_SPAN_NAME,
   OTEL_TRACE_ID,
   OTEL_TRACES_INDEX,
+  SCREEN_LOAD_SPAN,
   SPAN_KIND_CLIENT,
   TELEMETRY_DISTRO_NAME,
   VIEW_CONTROLLER_SCOPE,
@@ -42,6 +41,7 @@ import {
   START_TYPE_LIST,
 } from '../../../common/mobile/app_starts';
 import { CRASH_TIME, SENT_LATE } from '../../../common/mobile/crash_time';
+import { mobileSelector } from '../../../common/mobile/selector';
 import {
   JAVASCRIPT_EXCEPTION_SOURCE,
   JAVASCRIPT_EXCEPTION_SUFFIX,
@@ -49,7 +49,10 @@ import {
   reportRelease,
 } from '../../../common/mobile/crash_fingerprint';
 import { FREEZE_KINDS, MOBILE_FIELDS, nonEmpty } from '../../../common/mobile/fields';
-import { HTTP_CANCELLED_ERROR_TYPES } from '../../../common/mobile/network';
+import {
+  HTTP_CANCELLED_ERROR_TYPES,
+  httpRequestFailedCondition,
+} from '../../../common/mobile/network';
 import { BOUNDED_HANG_BINS, HANG_DURATION_BINS } from '../../../common/mobile/freezes';
 import { MOBILE_MAX_CRASH_DELAY_HOURS, SESSIONS_MAX_SESSION_HOURS } from '../../../common/sessions';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
@@ -59,6 +62,7 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import {
+  CLEANED_PREFIX,
   ESQL_MAX_ROWS,
   HTTP_REQUEST_EVALS,
   RAW_PREFIX,
@@ -114,6 +118,7 @@ const ATTRIBUTE_RANK = `attribute_rank = CASE(is_crash, @timestamp - 100 years, 
 const {
   seenEvals: SEEN_EVALS,
   stats: ATTRIBUTE_STATS,
+  cleanedEvals: CLEANED_EVALS,
   evals: ATTRIBUTE_EVALS,
 } = attributeQueryParts(
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
@@ -133,15 +138,14 @@ const LATE_CRASH = `COALESCE(${OTEL_EVENT_NAME} IN (${texts(
   CRASH_EVENTS
 )}) AND ${SENT_LATE}, false)`;
 
-const SDK_LANGUAGE = resourceAttributeField(TELEMETRY_SDK_LANGUAGE);
-
-// EDOT Browser is the Elastic distro too, and its resource could be enriched with the OS.
-const MOBILE_SDK = `(${resourceAttributeField(TELEMETRY_SDK_NAME)} IN (${texts(MOBILE_SDK_NAMES)})
-    OR (${resourceAttributeField(TELEMETRY_DISTRO_NAME)} == ${escapeStringValue(ELASTIC_DISTRO)}
-      AND ${resourceAttributeField(OS_NAME)} IN (${texts(Object.values(MOBILE_OS_NAMES).flat())})
-      AND (${SDK_LANGUAGE} IS NULL OR ${SDK_LANGUAGE} != ${escapeStringValue(
-        BROWSER_SDK_LANGUAGE
-      )})))`;
+// The events of the indices' own resource attributes, which is where the sessions are read from.
+const MOBILE_SDK = BasicPrettyPrinter.print(
+  mobileSelector({
+    distroName: esql.col(resourceAttributeField(TELEMETRY_DISTRO_NAME)),
+    osName: esql.col(resourceAttributeField(OS_NAME)),
+    sdkLanguage: esql.col(resourceAttributeField(TELEMETRY_SDK_LANGUAGE)),
+  })
+);
 
 /** The EDOT Android and EDOT iOS events with a session and an application, but late crashes. */
 const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
@@ -172,6 +176,31 @@ const {
   startType: START_TYPE_FIELD,
   appStartDuration: APP_START_DURATION,
 } = MOBILE_FIELDS;
+
+const IOS_APP_STATE = 'attributes.ios.app.state';
+const ANDROID_APP_STATE = 'attributes.android.app.state';
+
+/**
+ * The `app.state` values of a lifecycle event that show the app in front of the user, or out of
+ * sight, per SDK: they tell a foreground session from a background-only one. EDOT Android's
+ * `created` counts as foreground, as it comes before an activity resumes, so a start that only
+ * runs in the background, e.g. for a push message, is a foreground session if the SDK reports it
+ * `created`.
+ */
+const FOREGROUND_APP_STATES = {
+  ios: ['active', 'inactive', 'foreground'],
+  android: ['created', 'foreground'],
+} as const;
+const BACKGROUND_APP_STATES = {
+  ios: ['background', 'terminate'],
+  android: ['background'],
+} as const;
+
+/** `is_foreground_lifecycle` or `is_background_lifecycle`: a lifecycle event of one of the states. */
+const lifecycleCondition = (states: typeof FOREGROUND_APP_STATES | typeof BACKGROUND_APP_STATES) =>
+  `event == ${escapeStringValue(EVENT_DEVICE_APP_LIFECYCLE)} AND COALESCE(TO_STRING(${IOS_APP_STATE}) IN (${texts(
+    states.ios
+  )}) OR TO_STRING(${ANDROID_APP_STATE}) IN (${texts(states.android)}), false)`;
 
 /** The hang duration bins as conditions over `hang_duration_ms`: each from the end of the last. */
 const HANG_BIN_CONDITIONS = HANG_DURATION_BINS.map((bin) => {
@@ -212,7 +241,10 @@ const IOS_REPORT_EVALS = [
 const MOBILE_HTTP_STATUS = `TO_LONG(${HTTP_RESPONSE_STATUS_CODE})`;
 const MOBILE_HTTP_REQUEST_CONDITIONS = {
   http_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} IS NOT NULL AND ${MOBILE_HTTP_STATUS} != 0) OR no_response)`,
-  http_failed_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} >= 400 AND ${MOBILE_HTTP_STATUS} < 600) OR (no_response AND (${MOBILE_HTTP_STATUS} IS NULL OR ${MOBILE_HTTP_STATUS} == 0)))`,
+  http_failed_request_count: `is_http_request AND ${httpRequestFailedCondition({
+    status: MOBILE_HTTP_STATUS,
+    hasNoResponse: 'no_response',
+  })}`,
 };
 
 const MOBILE_SESSION_STATS: Stat[] = [
@@ -235,9 +267,11 @@ const MOBILE_SESSION_STATS: Stat[] = [
     [`start_${type}_count`, `COUNT(start_${type}_ms)`],
   ]),
   ['screen_view_count', 'COUNT(*) WHERE is_screen_view'],
-  // Older EDOT Android sends no `os.name`, only its SDK name.
-  ['sdk_name', `LAST(${resourceAttributeField(TELEMETRY_SDK_NAME)}, @timestamp)`],
-  ['tap_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_WIDGET_CLICK)}`],
+  // The screens the session showed, as the events name them, for the Overview's screen filter.
+  ['screen_names', `VALUES(${MOBILE_FIELDS.screenName})`],
+  ['tap_count', `COUNT(*) WHERE event IN (${texts([EVENT_WIDGET_CLICK, EVENT_SCREEN_CLICK])})`],
+  ['foreground_lifecycle_count', 'COUNT(*) WHERE is_foreground_lifecycle'],
+  ['background_lifecycle_count', 'COUNT(*) WHERE is_background_lifecycle'],
   // EDOT Android and EDOT iOS export from a disk buffer at least once, so a retried export can
   // store the same span twice.
   ...Object.entries(MOBILE_HTTP_REQUEST_CONDITIONS).map(([column, condition]): Stat => [
@@ -285,7 +319,9 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
 | EVAL is_crash = event IN (${texts(CRASH_EVENTS)}),
        is_screen_view = COALESCE(${OTEL_SCOPE_NAME} == ${escapeStringValue(
          VIEW_CONTROLLER_SCOPE
-       )}, false),
+       )} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(SCREEN_LOAD_SPAN)}, false),
+       is_foreground_lifecycle = ${lifecycleCondition(FOREGROUND_APP_STATES)},
+       is_background_lifecycle = ${lifecycleCondition(BACKGROUND_APP_STATES)},
        is_native_crash = is_crash AND NOT COALESCE(${EXCEPTION_TYPE_FIELD} LIKE ${escapeStringValue(
          `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
        )} OR ${EXCEPTION_SOURCE_FIELD} == ${escapeStringValue(JAVASCRIPT_EXCEPTION_SOURCE)}, false),
@@ -302,8 +338,9 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
 | EVAL event_time = CASE(is_crash, ${CRASH_TIME}, @timestamp)
 | STATS ${renderStats(MOBILE_SESSION_STATS, '        ')}
   BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD})
+| EVAL ${CLEANED_EVALS.join(',\n       ')}
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
-| DROP ${RAW_PREFIX}*
+| DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
 });

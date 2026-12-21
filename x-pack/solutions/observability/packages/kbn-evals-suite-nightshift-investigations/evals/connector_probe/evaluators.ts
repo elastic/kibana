@@ -123,9 +123,13 @@ export const createReferenceBehaviourEvaluator = (
 });
 
 export const createConnectorProbeEvaluators = (
-  evaluators: Pick<DefaultEvaluators, 'criteria'>
+  evaluators: Pick<DefaultEvaluators, 'criteria' | 'traceBasedEvaluators'>
 ): ConnectorProbeEvaluator[] => [
   connectorUsedEvaluator,
   createWithinTimeBudgetEvaluator(),
   createReferenceBehaviourEvaluator(evaluators),
+  evaluators.traceBasedEvaluators.inputTokens,
+  evaluators.traceBasedEvaluators.outputTokens,
+  evaluators.traceBasedEvaluators.latency,
+  evaluators.traceBasedEvaluators.estimatedCost,
 ];

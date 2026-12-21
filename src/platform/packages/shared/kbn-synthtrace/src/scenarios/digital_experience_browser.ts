@@ -135,11 +135,63 @@
  * - most sessions have none, about a quarter one or two, and a few 5 to 15 or more: a few users
  *   are far more impatient than the rest
  *
+ * Journeys and leaving: checkout-web is a flow. Its sessions go through shipping, payment and the
+ * confirmation in that order and end on the confirmation, and a step only leads to the next once its
+ * button works (Continue to payment, Pay now): a buyer whose payment keeps failing never sees the
+ * confirmation. Elsewhere, users who give up on a click that keeps failing may leave the site there
+ * (add to cart of storefront-web, submitting a ticket in support-center-web), so the sessions that
+ * hit an error are shorter and convert less than the others, as an impact analysis expects. A
+ * session that leaves early ends before the time it is generated for.
+ *
+ * Web vital attribution (written with `includeRawAttribution`), as web-vitals reports it:
+ * - LCP: the element, the image it paints (`url`) and its four phases, which add up to the LCP:
+ *   time to first byte, resource load delay, resource load duration and element render delay. The
+ *   phases follow the image's own resource timing, and the LCP never comes before the image has
+ *   arrived. The lead images of media-portal-web's front page and video page are only found once
+ *   the scripts run, so their resource load delay is long: the first thing to fix
+ * - INP: the element of the interaction, whether by pointer or keyboard, its load state, and its
+ *   input delay, processing and presentation delay. INP is the slowest interaction: elements with a
+ *   heavy handler make it worse (the search box of storefront-web, the address autocomplete of
+ *   checkout-web, the ticket editor of support-center-web)
+ * - CLS: the element that shifts the most on each page (ad slots, a late promo strip or reviews
+ *   summary, the card form's iframe), and the share of the CLS it caused
+ *
+ * Feature flags (`featureFlags`, on by default): OTel `feature_flag.evaluation` events
+ * (`feature_flag.key`, `.provider.name`, `.result.variant`, `.result.value`, `.result.reason` and
+ * `.context.id`), one per flag on every full page load, with the session's attributes. Variants
+ * are drawn for the signed-in user, who keeps them across sessions, or for the session. Each variant
+ * changes what it changes:
+ * - storefront-web `recommendations-ml-ranking`: `ml-ranked` loads a heavier bundle and responds
+ *   slower; `checkout-button-color` changes nothing
+ * - checkout-web `express-checkout`: `on` (30%) loads a wallet SDK whose session sometimes expires on
+ *   Pay now (`WalletSdkError`), and loads a little slower
+ * - media-portal-web `hero-image-priority`: `high` makes LCP a quarter faster
+ * - support-center-web `smart-reply-suggestions`: `on` (25%) types slower and throws on some submits
+ * - elastic-co-web `pricing-page-layout` changes nothing
+ *
+ * Bots (`bots`, on by default): sessions of bots that run the pages' scripts, each a new session
+ * with no user and no flags, from data centers (Ashburn, Council Bluffs, The Dalles, Boardman,
+ * Dublin, Frankfurt):
+ * - Googlebot's renderer, which EDOT Browser can't identify: one to three full page loads, a second
+ *   or so each, no clicks
+ * - headless Chrome (`browser.name: HeadlessChrome`): one or two page loads, under a second, no clicks
+ * - AI agents in an ordinary desktop Chrome on Linux: a few pages and clicks, faster than a person,
+ *   which only their behavior and location give away
+ * - docs-web gets the most of them, then media-portal-web, storefront-web and elastic-co-web
+ *
  * Versions, traffic and incidents:
  * - storefront-web runs 4.12.0 (a `ChunkLoadError` now and then on add to cart) and 4.13.0, whose
  *   add to cart throws reading `variant.sku` for a fifth of its users. checkout-web runs 2.3.1 and
  *   2.4.0, whose Continue to payment throws reading `address.postalCode` for a third of its users.
  *   Errors are worded the way each browser engine does
+ * - storefront-web deploys 4.14.0 halfway through the run (`deploys`): from then on it runs 85% of
+ *   the sessions, and the older tabs the rest. It fixes the size picker, brings the cart drawer's
+ *   `ChunkLoadError` back (a regression of what 4.13.0 had fixed) and its search suggestions throw
+ *   reading `thumbnailUrl` (a new error), so error groups appear, go and come back with the release
+ * - every 6 hours, the mount error of checkout-web's payment script, rare otherwise, escalates for
+ *   30 to 60 minutes on the payment page, as when a third party ships a bad build
+ * - every 6 hours, media-portal-web loses 85% of its sessions for 10 to 25 minutes, as when a CDN
+ *   purge serves HTML that doesn't load the SDK: a traffic drop
  * - traffic follows the day, peaking at 16:00 UTC with about a third of it at night, with the same
  *   number of sessions a day as without the curve
  * - every 3 hours, `POST /api/cart/items` of storefront-web and `POST /api/payment` of
@@ -207,6 +259,15 @@
  *   with no session ID before the user returns, as EDOT Browser does, so no session claims them.
  *   Set to false when every request should belong to a session, e.g. to compare the session
  *   summaries with the raw events
+ * - featureFlags (boolean, default: true): evaluate the apps' flags and give each variant its
+ *   effect, as described above. Set to false for no flags and no effects
+ * - bots (boolean, default: true): add the bots' sessions described above. Set to false for real
+ *   users only
+ * - deploys (boolean, default: true): deploy storefront-web 4.14.0 halfway through the run, or 30
+ *   minutes after its start in live mode. Set to false to keep 4.12.0 and 4.13.0 throughout
+ * - sessionSampleRate (number above 0, up to 1, default: 1): share of sessions the SDK keeps, like a
+ *   session sample rate. The others write nothing, and those kept carry `session.sampling_rate`,
+ *   from which Digital Experience counts the sessions they stand for. 1 writes no rate
  * - scale (number, default: 1): multiplies the number of sessions per minute of every app
  * - seed (string or number, default: the run's `from` in milliseconds): makes the data
  *   reproducible
@@ -224,6 +285,9 @@
  *   node scripts/synthtrace digital_experience_browser --live --scenarioOpts sessionLength=long,ongoingSessions=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts signedInRate=1
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts idleRequests=false
+ *   node scripts/synthtrace digital_experience_browser --from=now-6h --to=now --scenarioOpts includeRawAttribution=true
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts bots=false,featureFlags=false,deploys=false
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts sessionSampleRate=0.25
  */
 
 import type { Scenario } from '../cli/scenario';
@@ -238,7 +302,7 @@ import {
 
 const ENVIRONMENT = getSynthtraceEnvironment(__filename);
 
-const scenario: Scenario<OtelDocument> = async ({ scenarioOpts, logger, from }) => {
+const scenario: Scenario<OtelDocument> = async ({ scenarioOpts, logger, from, to, live }) => {
   const opts = parseDigitalExperienceScenarioOpts(scenarioOpts, from);
   logger.info(`Generating EDOT Browser data with ${JSON.stringify(opts)}; ${SEED_LOG_HINT}`);
 
@@ -247,7 +311,13 @@ const scenario: Scenario<OtelDocument> = async ({ scenarioOpts, logger, from }) 
     generate: ({ range, clients: { otelEsClient } }) =>
       withClient(
         otelEsClient,
-        generateEdotBrowserSessions(range, { ...opts, environment: ENVIRONMENT, from })
+        generateEdotBrowserSessions(range, {
+          ...opts,
+          environment: ENVIRONMENT,
+          from,
+          // A live run has no end: its `to` is only where it starts streaming
+          to: live ? undefined : to,
+        })
       ),
   };
 };

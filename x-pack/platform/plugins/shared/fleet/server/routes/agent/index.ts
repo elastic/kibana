@@ -138,6 +138,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -177,6 +178,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .get({
         path: AGENT_API_ROUTES.EFFECTIVE_CONFIG_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -244,6 +246,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.REMOVE_COLLECTOR_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -274,6 +277,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.BULK_REMOVE_COLLECTORS_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -319,6 +323,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.MIGRATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -358,6 +363,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_MIGRATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -396,6 +402,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .put({
       path: AGENT_API_ROUTES.UPDATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -434,6 +441,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_UPDATE_AGENT_TAGS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -473,6 +481,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .delete({
       path: AGENT_API_ROUTES.DELETE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -511,6 +520,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.LIST_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -549,6 +559,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.LIST_TAGS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -587,6 +598,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.ACTIONS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -629,6 +641,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.CANCEL_ACTIONS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -672,6 +685,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.LIST_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -710,6 +724,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.UNENROLL_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -735,6 +750,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.REASSIGN_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -772,6 +788,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.REQUEST_DIAGNOSTICS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -809,6 +826,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_REQUEST_DIAGNOSTICS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -847,6 +865,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.LIST_UPLOADS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -884,6 +903,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.GET_UPLOAD_FILE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -921,6 +941,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .delete({
       path: AGENT_API_ROUTES.DELETE_UPLOAD_FILE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -959,6 +980,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     // @ts-ignore  https://github.com/elastic/kibana/issues/203170
     .get({
       path: AGENT_API_ROUTES.STATUS_PATTERN,
+      spaceIsolated: false,
       // TODO move to kibana authz https://github.com/elastic/kibana/issues/203170
       fleetAuthz: (fleetAuthz: FleetAuthz): boolean =>
         calculateRouteAuthz(
@@ -997,6 +1019,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.DATA_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -1035,6 +1058,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.UPGRADE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1072,6 +1096,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_UPGRADE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1110,6 +1135,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.ACTION_STATUS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -1148,6 +1174,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_REASSIGN_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1186,6 +1213,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_UNENROLL_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1224,6 +1252,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.AVAILABLE_VERSIONS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -1263,6 +1292,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.PRIVILEGE_LEVEL_CHANGE_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1351,6 +1381,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.BULK_PRIVILEGE_LEVEL_CHANGE_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1481,6 +1512,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.ROLLBACK_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1551,6 +1583,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.BULK_ROLLBACK_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1638,6 +1671,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.RESTART_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1745,6 +1779,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_RESTART_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],

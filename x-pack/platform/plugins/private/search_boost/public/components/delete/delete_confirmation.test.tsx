@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -30,7 +31,7 @@ const createServices = () => {
             {
               name: 'catalog-products',
               nextRuleName: 'default_indices',
-              nextProfileName: 'default_indices',
+              nextProfileName: LABELED_PROFILE_NAME.defaultIndices,
             },
           ],
         }
@@ -63,7 +64,7 @@ describe('DeleteConfirmation', () => {
 
     expect(screen.getByTestId('searchBoostModalLoading')).toBeInTheDocument();
     expect(await screen.findByTestId('searchBoostDeleteRuleModalTableRow')).toHaveTextContent(
-      'catalog-productsdefault_indicesdefault_indices'
+      `catalog-productsdefault_indices${LABELED_PROFILE_NAME.defaultIndices}`
     );
     expect(services.http.get).toHaveBeenCalledWith(
       '/internal/search_boost/rules/catalog/fallbacks',

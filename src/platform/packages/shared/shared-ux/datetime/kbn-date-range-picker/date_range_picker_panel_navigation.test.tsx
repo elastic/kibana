@@ -44,10 +44,15 @@ const NavigationControls = () => {
   );
 };
 
-const renderNavigation = (defaultPanelId = 'main') =>
+const renderNavigation = ({
+  initialPanelId,
+  onActivePanelChange,
+}: { initialPanelId?: string; onActivePanelChange?: (panelId: string) => void } = {}) =>
   render(
     <DateRangePickerPanelNavigationProvider
-      defaultPanelId={defaultPanelId}
+      defaultPanelId="main"
+      initialPanelId={initialPanelId}
+      onActivePanelChange={onActivePanelChange}
       panelDescriptors={panels}
     >
       <NavigationControls />
@@ -162,6 +167,41 @@ describe('DateRangePickerPanelNavigation', () => {
     expect(screen.queryByTestId('panel-presets')).not.toBeInTheDocument();
   });
 
+  it('renders `initialPanelId` on mount, with the default panel beneath it', () => {
+    renderNavigation({ initialPanelId: 'calendar' });
+
+    expect(screen.getByTestId('panel-calendar')).toBeInTheDocument();
+    expect(screen.getByTestId('canGoBack')).toHaveTextContent('true');
+
+    fireEvent.click(screen.getByTestId('goBack'));
+
+    expect(screen.getByTestId('panel-main')).toBeInTheDocument();
+    expect(screen.getByTestId('canGoBack')).toHaveTextContent('false');
+  });
+
+  it('treats an `initialPanelId` equal to the default panel as the root', () => {
+    renderNavigation({ initialPanelId: 'main' });
+
+    expect(screen.getByTestId('panel-main')).toBeInTheDocument();
+    expect(screen.getByTestId('canGoBack')).toHaveTextContent('false');
+  });
+
+  it('reports the active panel on mount and on every change', () => {
+    const onActivePanelChange = jest.fn();
+    renderNavigation({ onActivePanelChange });
+
+    fireEvent.click(screen.getByTestId('goToPresets'));
+    fireEvent.click(screen.getByTestId('goToCalendar'));
+    fireEvent.click(screen.getByTestId('goBack'));
+
+    expect(onActivePanelChange.mock.calls).toEqual([
+      ['main'],
+      ['presets'],
+      ['calendar'],
+      ['presets'],
+    ]);
+  });
+
   it('throws when useDateRangePickerPanelNavigation is used outside provider', () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -173,9 +213,13 @@ describe('DateRangePickerPanelNavigation', () => {
   });
 
   describe('focus restoration', () => {
-    const renderWithFocusableButtons = (options?: RenderOptions) =>
+    const renderWithFocusableButtons = (options?: RenderOptions, initialPanelId?: string) =>
       render(
-        <DateRangePickerPanelNavigationProvider defaultPanelId="main" panelDescriptors={panels}>
+        <DateRangePickerPanelNavigationProvider
+          defaultPanelId="main"
+          initialPanelId={initialPanelId}
+          panelDescriptors={panels}
+        >
           <NavigationControls />
           <DateRangePickerPanel id="main">
             <button data-test-subj="main-btn-a">A</button>
@@ -212,6 +256,16 @@ describe('DateRangePickerPanelNavigation', () => {
       renderWithFocusableButtons({ reactStrictMode: true });
 
       expect(screen.getByTestId('main-btn-a')).not.toHaveFocus();
+    });
+
+    it('leaves focus alone for `initialPanelId`, and moves it into the default panel on going back', () => {
+      renderWithFocusableButtons(undefined, 'calendar');
+
+      expect(screen.getByTestId('calendar-btn-y')).not.toHaveFocus();
+
+      fireEvent.click(screen.getByTestId('goBack'));
+
+      expect(screen.getByTestId('main-btn-a')).toHaveFocus();
     });
 
     it('moves focus to the first focusable element on first visit to a panel', () => {

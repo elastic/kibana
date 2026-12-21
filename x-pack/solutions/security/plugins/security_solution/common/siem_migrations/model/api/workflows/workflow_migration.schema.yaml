@@ -283,8 +283,9 @@ paths:
       x-internal: true
       description: >
         Parses Tines story exports and stores each story as an original workflow with vendor tines
-        and format json. Use this for a raw Tines story export. An empty list stores nothing.
-        A body that is not a Tines story is rejected and stores nothing. A missing migration id returns 404.
+        and format json. Embedded send_to_stories are stored as their own workflows. Use this for a
+        raw Tines story export. An empty list stores nothing. A body that is not a Tines story is
+        rejected and stores nothing. A missing migration id returns 404.
       tags:
         - SIEM Workflow Migrations
         - Tines

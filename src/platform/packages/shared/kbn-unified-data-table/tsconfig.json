@@ -22,6 +22,7 @@
     "@kbn/cell-actions",
     "@kbn/utility-types",
     "@kbn/data-view-field-editor-plugin",
+    "@kbn/field-formats-common",
     "@kbn/field-formats-plugin",
     "@kbn/react-kibana-context-common",
     "@kbn/data-plugin",
