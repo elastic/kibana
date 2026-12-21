@@ -175,23 +175,19 @@ export function ESQLEditor({
   const [isLayerAccordionOpen, setIsLayerAccordionOpen] = useState(true);
   const [suggestsLimitedColumns, setSuggestsLimitedColumns] = useState(false);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
-  const [dataGridAttrs, setDataGridAttrs] = useState<ESQLDataGridAttrs | undefined>(undefined);
+  const [dataGridAttrs, setDataGridAttrsState] = useState<ESQLDataGridAttrs | undefined>(undefined);
   const [isSuggestionsAccordionOpen, setIsSuggestionsAccordionOpen] = useState(false);
   const [isESQLResultsAccordionOpen, setIsESQLResultsAccordionOpen] = useResultsAccordionState();
   const [isInitialized, setIsInitialized] = useState(false);
   const { isLoading: isResultsLoading, track: trackPreview } = usePreviewTracking();
 
-  // A failed preview is remembered together with the rows it left behind. Those rows belong to an
-  // older query, so they stay hidden until new rows arrive, whatever happens to the editor meanwhile.
-  const dataGridAttrsRef = useRef(dataGridAttrs);
-  dataGridAttrsRef.current = dataGridAttrs;
-  const [failedPreview, setFailedPreview] = useState<{ staleAttrs?: ESQLDataGridAttrs }>();
-  const markPreviewFailed = useCallback(
-    () => setFailedPreview({ staleAttrs: dataGridAttrsRef.current }),
-    []
-  );
-  const hasPreviewFailed =
-    failedPreview !== undefined && failedPreview.staleAttrs === dataGridAttrs;
+  // The rows of a failed preview belong to an older query, so they stay hidden until new rows arrive.
+  const [hasPreviewFailed, setHasPreviewFailed] = useState(false);
+  const markPreviewFailed = useCallback(() => setHasPreviewFailed(true), []);
+  const setDataGridAttrs = useCallback((attrs: ESQLDataGridAttrs) => {
+    setDataGridAttrsState(attrs);
+    setHasPreviewFailed(false);
+  }, []);
   useEffect(() => {
     if (errors.length > 0) {
       markPreviewFailed();
@@ -363,6 +359,7 @@ export function ESQLEditor({
       setCurrentAttributes,
       updateSuggestion,
       onLayerQuerySubmit,
+      setDataGridAttrs,
     ]
   );
 
@@ -438,6 +435,7 @@ export function ESQLEditor({
     isApproximate,
     projectRouting,
     markPreviewFailed,
+    setDataGridAttrs,
   ]);
 
   // Track and report query state to parent
@@ -540,6 +538,7 @@ export function ESQLEditor({
     fetchGridAttrs,
     fetchSuggestions,
     markPreviewFailed,
+    setDataGridAttrs,
   ]);
 
   if (!isOfAggregateQueryType(query)) {
