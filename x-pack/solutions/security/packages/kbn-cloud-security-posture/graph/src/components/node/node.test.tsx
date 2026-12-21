@@ -26,12 +26,8 @@ import {
   GRAPH_ENTITY_NODE_LAYERS_PANEL_ID,
   GRAPH_STACKED_SHAPE_ID,
 } from '../test_ids';
-import {
-  DEFAULT_GRAPH_DISPLAY_OPTIONS,
-  GraphDisplayOptionsContext,
-} from '../graph/graph_display_options_context';
+import moment from 'moment';
 import { ENTITY_NODE_WITH_RISK_SCORE_CHANGE_WIDTH, NODE_WIDTH } from '../constants';
-import { formatRiskScoreChangeSince } from './utils/risk_score';
 
 // Turn off the optimization that hides elements that are not visible in the viewport
 jest.mock('../constants', () => ({
@@ -317,39 +313,8 @@ describe('Entity Nodes', () => {
   });
 
   describe('Risk Level and Score Change', () => {
-    const TIME_RANGE_FROM = 'now-7d';
-
-    const renderOriginWithTimeRange = (
-      nodeData: EntityNodeTestData,
-      timeRange = { from: TIME_RANGE_FROM, to: 'now' }
-    ) =>
-      render(
-        <TestProviders>
-          <GraphDisplayOptionsContext.Provider
-            value={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, timeRange }}
-          >
-            <ReactFlow
-              fitView
-              nodeTypes={nodeTypes}
-              nodes={[
-                {
-                  id: 'test-node-id',
-                  type: 'entity',
-                  position: { x: 0, y: 0 },
-                  data: {
-                    color: 'primary',
-                    kind: 'entity',
-                    interactive: true,
-                    isOrigin: true,
-                    ...nodeData,
-                  },
-                },
-              ]}
-              edges={[]}
-            />
-          </GraphDisplayOptionsContext.Provider>
-        </TestProviders>
-      );
+    // In a past year, so the label is the full date whatever day the test runs.
+    const FIRST_SCORED_AT = moment('2020-03-05T10:00:00').toISOString();
 
     const withRisk = (
       entity: NonNullable<NonNullable<EntityNodeViewModel['documentsData']>[number]['entity']>
@@ -403,44 +368,52 @@ describe('Entity Nodes', () => {
       expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID)).not.toBeInTheDocument();
     });
 
-    it('shows an increase with the start of the time range', () => {
-      renderOriginWithTimeRange({
+    it('shows an increase since the first score in the time range', () => {
+      renderNodeInFlow({
+        isOrigin: true,
         riskScore: { min: 72, max: 72 },
-        ...withRisk({ riskScoreChange: 22 }),
+        ...withRisk({ riskScoreChange: 22, riskScoreChangeSince: FIRST_SCORED_AT }),
       });
       const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
       expect(change).toHaveTextContent('Increased by');
-      expect(change).toHaveTextContent('↑ 22.0');
-      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID).className).toMatch(
-        /euiTextColor-success/
-      );
-      expect(change).toHaveTextContent(`since ${formatRiskScoreChangeSince(TIME_RANGE_FROM)}`);
-    });
-
-    it('shows a decrease rounded to one decimal', () => {
-      renderOriginWithTimeRange({
-        riskScore: { min: 40, max: 40 },
-        ...withRisk({ riskScoreChange: -12.345 }),
-      });
-      const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
-      expect(change).toHaveTextContent('Decreased by');
-      expect(change).toHaveTextContent('↓ 12.3');
+      expect(change).toHaveTextContent('↑ 22.0 since Mar 5, 2020');
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID).className).toMatch(
         /euiTextColor-danger/
       );
     });
 
-    it('shows a zero change as unchanged', () => {
-      renderOriginWithTimeRange({
+    it('shows a decrease rounded to one decimal', () => {
+      renderNodeInFlow({
+        isOrigin: true,
         riskScore: { min: 40, max: 40 },
-        ...withRisk({ riskScoreChange: 0 }),
+        ...withRisk({ riskScoreChange: -12.345, riskScoreChangeSince: FIRST_SCORED_AT }),
+      });
+      const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
+      expect(change).toHaveTextContent('Decreased by');
+      expect(change).toHaveTextContent('↓ 12.3');
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID).className).toMatch(
+        /euiTextColor-success/
+      );
+    });
+
+    it.each([
+      ['a zero change', 0],
+      ['a change that rounds to zero', -0.04],
+    ])('shows %s as unchanged', (_, riskScoreChange) => {
+      renderNodeInFlow({
+        isOrigin: true,
+        riskScore: { min: 40, max: 40 },
+        ...withRisk({ riskScoreChange, riskScoreChangeSince: FIRST_SCORED_AT }),
       });
       const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
       expect(change).toHaveTextContent('Unchanged');
-      expect(change).toHaveTextContent('= 0.0');
+      expect(change).toHaveTextContent('= 0.0 since Mar 5, 2020');
+      expect(
+        screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID)
+      ).not.toBeInTheDocument();
     });
 
-    it('omits the since label when the graph has no time range', () => {
+    it('omits the since label when the change has no start timestamp', () => {
       renderNodeInFlow({
         isOrigin: true,
         riskScore: { min: 72, max: 72 },
@@ -462,6 +435,16 @@ describe('Entity Nodes', () => {
       [
         'a non-origin with a score and a change',
         { riskScore: { min: 72, max: 72 }, ...withRisk({ riskScoreChange: 22 }) },
+        NODE_WIDTH,
+      ],
+      [
+        'a grouped origin with a score and a change',
+        {
+          isOrigin: true,
+          count: 3,
+          riskScore: { min: 72, max: 72 },
+          ...withRisk({ riskScoreChange: 22 }),
+        },
         NODE_WIDTH,
       ],
     ])('sizes the card for %s', (_, nodeData: EntityNodeTestData, width) => {

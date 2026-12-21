@@ -1031,7 +1031,6 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
               interactive={true}
               isLocked={isPopoverOpen}
               showMinimap={true}
-              timeRange={timeRange}
               onToggleSearch={
                 dataView && showToggleSearch ? () => setSearchToggled(!searchToggled) : undefined
               }

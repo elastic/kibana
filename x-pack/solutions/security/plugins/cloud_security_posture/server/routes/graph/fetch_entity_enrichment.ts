@@ -33,9 +33,11 @@ export interface EntityEnrichmentFields {
   /** Origin entity only: risk level, score change and resolution group risk. See fetchOriginEntityRisk. */
   riskLevel?: RiskLevel;
   riskScoreChange?: number;
+  riskScoreChangeSince?: string;
   resolutionRiskScore?: number;
   resolutionRiskLevel?: RiskLevel;
   resolutionRiskScoreChange?: number;
+  resolutionRiskScoreChangeSince?: string;
 }
 
 // Capped at 1000 to stay under Elasticsearch's dynamic boolean-clause limit

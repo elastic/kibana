@@ -270,9 +270,8 @@ export const showStackedShape = (count?: number) => !!count && count > 1;
 
 /** Returns the card width of an entity node, widened when the origin's risk score section shows a change. */
 export const getEntityNodeWidth = (node: EntityNodeViewModel): number => {
-  const { count, riskScore, documentsData } = node;
-  const isOrigin = Boolean((node as Record<string, unknown>).isOrigin);
-  return isOrigin &&
+  const { count, riskScore, documentsData, isOrigin } = node;
+  return Boolean(isOrigin) &&
     !showStackedShape(count) &&
     riskScore?.max != null &&
     documentsData?.[0]?.entity?.riskScoreChange != null

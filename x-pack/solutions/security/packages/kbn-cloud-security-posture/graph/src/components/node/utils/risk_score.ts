@@ -20,10 +20,8 @@
 // ---------------------------------------------------------------------------
 
 import type { EuiThemeComputed } from '@elastic/eui';
-import dateMath from '@kbn/datemath';
-
-/** Risk severity levels, ordered ascending. */
-export type RiskLevel = 'Unknown' | 'Low' | 'Moderate' | 'High' | 'Critical';
+import moment from 'moment';
+import type { RiskLevel } from '@kbn/cloud-security-posture-common/schema/graph/v1';
 
 /** Bucket a numeric risk score into a severity level. Thresholds match Entity Analytics. */
 export const getRiskLevel = (score: number): RiskLevel => {
@@ -35,15 +33,15 @@ export const getRiskLevel = (score: number): RiskLevel => {
 };
 
 /**
- * Formats the start of the risk score change window (a date math or ISO string) as a short date:
- * time only when it is today, month and day within the current year, otherwise the full date.
+ * Formats the timestamp a risk score change is measured from as a short date: time only when it
+ * is today, month and day within the current year, otherwise the full date.
  */
 export const formatRiskScoreChangeSince = (
-  from: string,
+  since: string,
   now: Date = new Date()
 ): string | undefined => {
-  const start = dateMath.parse(from, { forceNow: now });
-  if (!start?.isValid()) {
+  const start = moment(since, moment.ISO_8601);
+  if (!start.isValid()) {
     return undefined;
   }
   if (start.isSame(now, 'day')) {

@@ -36,7 +36,6 @@ dependsOn:
   - '@kbn/react-query'
   - '@kbn/entity-store'
   - '@kbn/object-utils'
-  - '@kbn/datemath'
   - '@kbn/fleet-plugin'
 tags:
   - shared-browser

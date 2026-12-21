@@ -28,10 +28,10 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { EuiThemeComputed } from '@elastic/eui';
+import type { RiskLevel } from '@kbn/cloud-security-posture-common/schema/graph/v1';
 import { NodeContainer, NodeShapeContainer, NodeButton, HandleStyleOverride } from './styles';
 import { NodeExpandButton } from './node_expand_button';
 import { ENTITY_CARD_HEADER_HEIGHT } from '../constants';
-import type { RiskLevel } from './utils/risk_score';
 import { formatRiskScoreChangeSince, getRiskLevel, getRiskScoreColors } from './utils/risk_score';
 import {
   GRAPH_ENTITY_NODE_ID,
@@ -710,7 +710,7 @@ const RiskLevelBadge = memo<{ level: RiskLevel; euiTheme: EuiThemeComputed }>(
 );
 RiskLevelBadge.displayName = 'RiskLevelBadge';
 
-/** Risk score change over the graph's time range, e.g. "↑ 24.0 since Dec 18". */
+/** Risk score change since its first score in the graph's time range, e.g. "↑ 24.0 since Dec 18". */
 const RiskScoreChange = memo<{ change: number; since?: string }>(({ change, since }) => {
   // Compare the displayed (rounded) value so a change shown as 0.0 isn't flagged as a rise or drop.
   const delta = Number(change.toFixed(1));
@@ -741,7 +741,7 @@ const RiskScoreChange = memo<{ change: number; since?: string }>(({ change, sinc
   return (
     <EuiText size="s" data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID} css={noWrapCss}>
       <EuiTextColor
-        color={isIncrease ? 'success' : 'danger'}
+        color={isIncrease ? 'danger' : 'success'}
         data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID}
       >
         <EuiScreenReaderOnly>
@@ -766,8 +766,7 @@ interface SingleEntityRisk {
 /** Returns the risk shown in the origin's risk score section, or undefined for any other node. */
 const getSingleEntityRisk = (
   { count, riskScore, documentsData }: EntityNodeViewModel,
-  isOrigin: boolean,
-  timeRangeFrom?: string
+  isOrigin: boolean
 ): SingleEntityRisk | undefined => {
   const score = riskScore?.max;
   if (!isOrigin || showStackedShape(count) || score == null) {
@@ -775,12 +774,12 @@ const getSingleEntityRisk = (
   }
   const entity = documentsData?.[0]?.entity;
   const change = entity?.riskScoreChange;
+  const since = entity?.riskScoreChangeSince;
   return {
     score,
     level: entity?.riskLevel ?? getRiskLevel(score),
     change,
-    changeSince:
-      change != null && timeRangeFrom ? formatRiskScoreChangeSince(timeRangeFrom) : undefined,
+    changeSince: change != null && since ? formatRiskScoreChangeSince(since) : undefined,
   };
 };
 
@@ -1080,11 +1079,7 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
   // Risk score: one badge for single nodes, two badges (min + max) for grouped nodes.
   const riskBadges = computeRiskBadges(riskScore, euiTheme);
 
-  const singleEntityRisk = getSingleEntityRisk(
-    props.data as EntityNodeViewModel,
-    isOrigin,
-    globalOpts.timeRange?.from
-  );
+  const singleEntityRisk = getSingleEntityRisk(props.data as EntityNodeViewModel, isOrigin);
   const cardWidth = getEntityNodeWidth(props.data as EntityNodeViewModel);
 
   // Sub type: taken from the first document's entity (only meaningful for single nodes).

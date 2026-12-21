@@ -247,12 +247,15 @@ export const entitySchema = schema.object({
   // Last minus first risk score of this entity within the graph's time range. Omitted when the
   // range holds fewer than two scores.
   riskScoreChange: schema.maybe(schema.number()),
+  // ISO timestamp of the first score the change is measured from. Present with `riskScoreChange`.
+  riskScoreChangeSince: schema.maybe(schema.string()),
   // Score and level of the resolution group this entity belongs to
   // (`entity.relationships.resolution.risk.*`, stored on the group's target), and the group's
   // score change within the graph's time range. Require an Enterprise license.
   resolutionRiskScore: schema.maybe(schema.number()),
   resolutionRiskLevel: schema.maybe(riskLevelSchema),
   resolutionRiskScoreChange: schema.maybe(schema.number()),
+  resolutionRiskScoreChangeSince: schema.maybe(schema.string()),
   // Raw asset criticality level for this entity (e.g. "extreme_impact"). Omitted when
   // unassigned. Node-level `assetCriticality` carries the same raw levels as a
   // distribution; see `entityNodeDataSchema`.

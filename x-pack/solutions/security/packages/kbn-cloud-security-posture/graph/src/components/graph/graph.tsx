@@ -29,7 +29,6 @@ import {
 import type { CommonProps } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import type { TimeRange } from '@kbn/es-query';
 import { SvgDefsMarker } from '../edge/markers';
 import { EntityCardNode, EventNode, EdgeGroupNode, RelationshipNode } from '../node';
 import { layoutGraph } from './layout_graph';
@@ -100,11 +99,6 @@ export interface GraphProps extends CommonProps {
    * When undefined, the shortcut is disabled and hidden from the keyboard shortcuts panel.
    */
   onToggleSearch?: () => void;
-  /**
-   * Time range the nodes and edges were fetched for. Nodes use it to label time-bound values,
-   * such as the risk score change.
-   */
-  timeRange?: TimeRange;
 }
 
 const nodeTypes = {
@@ -154,7 +148,6 @@ export const Graph = memo<GraphProps>(
     children,
     onCenterGraphAfterRefresh,
     onToggleSearch,
-    timeRange,
     ...rest
   }: GraphProps) => {
     const { euiTheme } = useEuiTheme();
@@ -171,8 +164,6 @@ export const Graph = memo<GraphProps>(
       entity: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS.entity, ...storedDisplayOptions?.entity },
       event: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS.event, ...storedDisplayOptions?.event },
     };
-    // Kept out of `displayOptions` so the layers panel never writes it to local storage.
-    const nodeDisplayOptions: GraphDisplayOptions = { ...displayOptions, timeRange };
     const [isLayersPanelOpen, setIsLayersPanelOpen] = useState(false);
     const [isKeyboardShortcutsPanelOpen, setIsKeyboardShortcutsPanelOpen] = useState(false);
     const graphRootRef = useRef<HTMLDivElement | null>(null);
@@ -351,7 +342,7 @@ export const Graph = memo<GraphProps>(
     );
 
     return (
-      <GraphDisplayOptionsContext.Provider value={nodeDisplayOptions}>
+      <GraphDisplayOptionsContext.Provider value={displayOptions}>
         {/* Focusable so that clicking the canvas scopes keyboard shortcuts to this graph */}
         <div ref={graphRootRef} tabIndex={-1} {...rest}>
           <SvgDefsMarker />

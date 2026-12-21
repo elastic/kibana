@@ -13,9 +13,11 @@ export type OriginEntityRisk = Pick<
   EntityEnrichmentFields,
   | 'riskLevel'
   | 'riskScoreChange'
+  | 'riskScoreChangeSince'
   | 'resolutionRiskScore'
   | 'resolutionRiskLevel'
   | 'resolutionRiskScoreChange'
+  | 'resolutionRiskScoreChangeSince'
 >;
 
 // Mirrors security_solution's `getRiskScoreTimeSeriesIndex`, which this plugin cannot depend on.
@@ -34,13 +36,20 @@ interface RiskScoreChangeRecord {
   is_group: number;
   first_score: number | null;
   last_score: number | null;
+  first_timestamp: string | null;
   score_count: number;
+}
+
+/** A score change and the timestamp of the first score it is measured from. */
+interface RiskScoreChange {
+  change: number;
+  since: string;
 }
 
 /** Own and group score changes of one entity id; the group change exists only on a group's target. */
 interface RiskScoreChanges {
-  own?: number;
-  group?: number;
+  own?: RiskScoreChange;
+  group?: RiskScoreChange;
 }
 
 const isRiskLevel = (value: string | null): value is RiskLevel =>
@@ -80,8 +89,9 @@ FROM ${entityStoreIndexName}
 };
 
 /**
- * Reads the first and last risk score of each entity within [start, end] from the risk score
- * time series, split into its own (base) scores and its group (resolution) scores. Group scores
+ * Reads the first and last risk score of each entity within [start, end], and when the first was
+ * written, from the risk score time series, split into its own (base) scores and its group
+ * (resolution) scores. Group scores
  * are written under the id of the group's target.
  */
 const fetchRiskScoreChanges = async ({
@@ -113,7 +123,7 @@ FROM ${getRiskScoreIndex(spaceId)}
        risk_score = COALESCE(host.risk.calculated_score_norm, user.risk.calculated_score_norm, service.risk.calculated_score_norm),
        is_group = CASE(COALESCE(host.risk.score_type, user.risk.score_type, service.risk.score_type) == "resolution", 1, 0)
 | WHERE id_field == "entity.id" AND risk_score IS NOT NULL
-| STATS first_score = FIRST(risk_score, @timestamp), last_score = LAST(risk_score, @timestamp), score_count = COUNT(risk_score) BY entity_id, is_group`,
+| STATS first_score = FIRST(risk_score, @timestamp), last_score = LAST(risk_score, @timestamp), first_timestamp = MIN(@timestamp), score_count = COUNT(risk_score) BY entity_id, is_group`,
       params,
     })
     .toRecords<RiskScoreChangeRecord>();
@@ -124,12 +134,18 @@ FROM ${getRiskScoreIndex(spaceId)}
     is_group: isGroup,
     first_score,
     last_score,
+    first_timestamp,
     score_count,
   } of records) {
     // One score is not a change; a range with a single scoring run has no change to show.
-    if (first_score == null || last_score == null || score_count < 2) continue;
+    if (first_score == null || last_score == null || first_timestamp == null || score_count < 2) {
+      continue;
+    }
     const entry = changes.get(entityId) ?? {};
-    entry[isGroup === 1 ? 'group' : 'own'] = last_score - first_score;
+    entry[isGroup === 1 ? 'group' : 'own'] = {
+      change: last_score - first_score,
+      since: first_timestamp,
+    };
     changes.set(entityId, entry);
   }
   return changes;
@@ -203,7 +219,10 @@ export const fetchOriginEntityRisk = async ({
       const riskLevel = toRiskLevel(originRecords.get(id)?.['entity.risk.calculated_level']);
       if (riskLevel) risk.riskLevel = riskLevel;
       const ownChange = scoreChanges.get(id)?.own;
-      if (ownChange != null) risk.riskScoreChange = ownChange;
+      if (ownChange) {
+        risk.riskScoreChange = ownChange.change;
+        risk.riskScoreChangeSince = ownChange.since;
+      }
 
       const targetId = groupTargetByOrigin.get(id);
       if (targetId) {
@@ -217,7 +236,10 @@ export const fetchOriginEntityRisk = async ({
         );
         if (groupLevel) risk.resolutionRiskLevel = groupLevel;
         const groupChange = scoreChanges.get(targetId)?.group;
-        if (groupChange != null) risk.resolutionRiskScoreChange = groupChange;
+        if (groupChange) {
+          risk.resolutionRiskScoreChange = groupChange.change;
+          risk.resolutionRiskScoreChangeSince = groupChange.since;
+        }
       }
 
       if (Object.keys(risk).length > 0) result.set(id, risk);

@@ -15,17 +15,13 @@ import { EntityCardNode } from '.';
 
 import '@xyflow/react/dist/style.css';
 import { GlobalGraphStyles } from '../graph/styles';
-import {
-  DEFAULT_GRAPH_DISPLAY_OPTIONS,
-  GraphDisplayOptionsContext,
-} from '../graph/graph_display_options_context';
 
 /** Static toolbar items used in Storybook to preview the node toolbar. */
 const storybookToolbarItems = () => [
   { iconType: 'cluster', label: 'Show entity relationships', onClick: () => {} },
   { iconType: 'sortRight', label: "Show this entity's actions", onClick: () => {} },
   { iconType: 'sortLeft', label: 'Show actions done to this entity', onClick: () => {} },
-  { iconType: 'analyzeEvent', label: 'Show related events', onClick: () => {} },
+  { iconType: 'cube', label: 'Show related events', onClick: () => {} },
   { iconType: 'maximize', label: 'Show entity details', onClick: () => {} },
 ];
 
@@ -122,26 +118,40 @@ export const OriginHighlight: StoryObj<NodeViewModel> = {
   },
 };
 
+const riskScoreChangeSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
 const riskUseCases = {
   'No risk score': {},
   'Score and level': { riskScore: { min: 45, max: 45 } },
   'Score increase': {
     riskScore: { min: 93, max: 93 },
     documentsData: [
-      { id: 'risk-up', type: 'entity', entity: { riskLevel: 'Critical', riskScoreChange: 24 } },
+      {
+        id: 'risk-up',
+        type: 'entity',
+        entity: { riskLevel: 'Critical', riskScoreChange: 24, riskScoreChangeSince },
+      },
     ],
   },
   'Score decrease': {
     riskScore: { min: 32.5, max: 32.5 },
-    documentsData: [{ id: 'risk-down', type: 'entity', entity: { riskScoreChange: -8.25 } }],
+    documentsData: [
+      {
+        id: 'risk-down',
+        type: 'entity',
+        entity: { riskScoreChange: -8.25, riskScoreChangeSince },
+      },
+    ],
   },
   'No change': {
     riskScore: { min: 72, max: 72 },
-    documentsData: [{ id: 'risk-flat', type: 'entity', entity: { riskScoreChange: 0 } }],
+    documentsData: [
+      { id: 'risk-flat', type: 'entity', entity: { riskScoreChange: 0, riskScoreChangeSince } },
+    ],
   },
 };
 
-/** Origin risk score section with the score, level and change over the graph time range. */
+/** Origin risk score section with the score, level and change since its first score. */
 export const RiskScoreChange: StoryObj = {
   parameters: {
     controls: { disable: true },
@@ -165,15 +175,13 @@ export const RiskScoreChange: StoryObj = {
     }));
 
     return (
-      <GraphDisplayOptionsContext.Provider
-        value={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, timeRange: { from: 'now-24h', to: 'now' } }}
-      >
+      <>
         <ReactFlow fitView attributionPosition={undefined} nodeTypes={nodeTypes} nodes={nodes}>
           <Controls />
           <Background />
         </ReactFlow>
         <GlobalGraphStyles />
-      </GraphDisplayOptionsContext.Provider>
+      </>
     );
   },
 };

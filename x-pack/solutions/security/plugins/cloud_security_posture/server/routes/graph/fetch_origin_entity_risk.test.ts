@@ -10,6 +10,8 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { fetchOriginEntityRisk } from './fetch_origin_entity_risk';
 
 const ENTITY_STORE_INDEX = '.entities.v2.latest.default-00001';
+const FIRST_SCORED_AT = '2026-12-12T10:00:00.000Z';
+const GROUP_FIRST_SCORED_AT = '2026-12-14T10:00:00.000Z';
 
 interface EsqlArgs {
   query: string;
@@ -90,7 +92,14 @@ describe('fetchOriginEntityRisk', () => {
     mockEsql({
       entities: { 'user:alice': { 'entity.risk.calculated_level': 'High' } },
       history: [
-        { entity_id: 'user:alice', is_group: 0, first_score: 50, last_score: 72.5, score_count: 3 },
+        {
+          entity_id: 'user:alice',
+          is_group: 0,
+          first_score: 50,
+          last_score: 72.5,
+          first_timestamp: FIRST_SCORED_AT,
+          score_count: 3,
+        },
       ],
     });
 
@@ -100,7 +109,11 @@ describe('fetchOriginEntityRisk', () => {
       hasEntityResolutionLicense: false,
     });
 
-    expect(result.get('user:alice')).toEqual({ riskLevel: 'High', riskScoreChange: 22.5 });
+    expect(result.get('user:alice')).toEqual({
+      riskLevel: 'High',
+      riskScoreChange: 22.5,
+      riskScoreChangeSince: FIRST_SCORED_AT,
+    });
   });
 
   it('reads the history of the space within the graph time range', async () => {
@@ -110,6 +123,7 @@ describe('fetchOriginEntityRisk', () => {
 
     const [history] = historyCalls();
     expect(history.query).toContain('FROM risk-score.risk-score-default');
+    expect(history.query).toContain('first_timestamp = MIN(@timestamp)');
     expect(history.filter).toEqual({ range: { '@timestamp': { gte: 'now-30d', lte: 'now' } } });
     expect(queriedIds(history)).toEqual(['user:alice']);
   });
@@ -118,8 +132,22 @@ describe('fetchOriginEntityRisk', () => {
     mockEsql({
       entities: { 'user:alice': {}, 'user:bob': {} },
       history: [
-        { entity_id: 'user:alice', is_group: 0, first_score: 40, last_score: 40, score_count: 2 },
-        { entity_id: 'user:bob', is_group: 0, first_score: 40, last_score: 40, score_count: 1 },
+        {
+          entity_id: 'user:alice',
+          is_group: 0,
+          first_score: 40,
+          last_score: 40,
+          first_timestamp: FIRST_SCORED_AT,
+          score_count: 2,
+        },
+        {
+          entity_id: 'user:bob',
+          is_group: 0,
+          first_score: 40,
+          last_score: 40,
+          first_timestamp: FIRST_SCORED_AT,
+          score_count: 1,
+        },
       ],
     });
 
@@ -129,7 +157,10 @@ describe('fetchOriginEntityRisk', () => {
       hasEntityResolutionLicense: false,
     });
 
-    expect(result.get('user:alice')).toEqual({ riskScoreChange: 0 });
+    expect(result.get('user:alice')).toEqual({
+      riskScoreChange: 0,
+      riskScoreChangeSince: FIRST_SCORED_AT,
+    });
     expect(result.has('user:bob')).toBe(false);
   });
 
@@ -154,8 +185,22 @@ describe('fetchOriginEntityRisk', () => {
         },
       },
       history: [
-        { entity_id: 'user:alice', is_group: 0, first_score: 40, last_score: 45, score_count: 4 },
-        { entity_id: 'user:alice', is_group: 1, first_score: 70, last_score: 85, score_count: 4 },
+        {
+          entity_id: 'user:alice',
+          is_group: 0,
+          first_score: 40,
+          last_score: 45,
+          first_timestamp: FIRST_SCORED_AT,
+          score_count: 4,
+        },
+        {
+          entity_id: 'user:alice',
+          is_group: 1,
+          first_score: 70,
+          last_score: 85,
+          first_timestamp: GROUP_FIRST_SCORED_AT,
+          score_count: 4,
+        },
       ],
     });
 
@@ -164,9 +209,11 @@ describe('fetchOriginEntityRisk', () => {
     expect(result.get('user:alice')).toEqual({
       riskLevel: 'Moderate',
       riskScoreChange: 5,
+      riskScoreChangeSince: FIRST_SCORED_AT,
       resolutionRiskScore: 85,
       resolutionRiskLevel: 'High',
       resolutionRiskScoreChange: 15,
+      resolutionRiskScoreChangeSince: GROUP_FIRST_SCORED_AT,
     });
     expect(entityStoreCalls()).toHaveLength(1);
   });
@@ -189,6 +236,7 @@ describe('fetchOriginEntityRisk', () => {
           is_group: 0,
           first_score: 60,
           last_score: 75,
+          first_timestamp: FIRST_SCORED_AT,
           score_count: 2,
         },
         {
@@ -196,6 +244,7 @@ describe('fetchOriginEntityRisk', () => {
           is_group: 1,
           first_score: 80,
           last_score: 91,
+          first_timestamp: GROUP_FIRST_SCORED_AT,
           score_count: 2,
         },
       ],
@@ -209,9 +258,11 @@ describe('fetchOriginEntityRisk', () => {
     expect(result.get('user:alice@aws')).toEqual({
       riskLevel: 'High',
       riskScoreChange: 15,
+      riskScoreChangeSince: FIRST_SCORED_AT,
       resolutionRiskScore: 91,
       resolutionRiskLevel: 'Critical',
       resolutionRiskScoreChange: 11,
+      resolutionRiskScoreChangeSince: GROUP_FIRST_SCORED_AT,
     });
     expect(queriedIds(entityStoreCalls()[1])).toEqual(['user:alice@okta']);
     expect(queriedIds(historyCalls()[0])).toEqual(['user:alice@aws', 'user:alice@okta']);
@@ -231,6 +282,7 @@ describe('fetchOriginEntityRisk', () => {
           is_group: 1,
           first_score: 10,
           last_score: 90,
+          first_timestamp: FIRST_SCORED_AT,
           score_count: 2,
         },
       ],

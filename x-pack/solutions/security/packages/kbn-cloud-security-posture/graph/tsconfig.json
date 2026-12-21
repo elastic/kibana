@@ -25,6 +25,5 @@
     "@kbn/react-query",
     "@kbn/entity-store",
     "@kbn/object-utils",
-    "@kbn/datemath",
   ]
 }
