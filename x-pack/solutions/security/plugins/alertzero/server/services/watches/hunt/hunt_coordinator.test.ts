@@ -16,6 +16,7 @@ import { huntCoordinator } from './hunt_coordinator';
 import { buildHuntHeadline, buildHuntNarrative } from './common/build_hunt_narrative';
 import type { HuntCoordinatorParams } from './hunt_coordinator';
 import { SUMMARIZE_HIT_SOURCE_FIELDS } from './common/summarize_hit';
+import { MAX_SKIP_DETAIL_LENGTH } from './common/write_hunt_evidence';
 
 /** The universe the routes hand the coordinator: the space's default data view. */
 const INDEX_PATTERNS = ['logs-*', 'filebeat-*', '-*elastic-cloud-logs-*'];
@@ -4057,6 +4058,7 @@ describe('huntCoordinator: a report about a technology this environment holds no
     expect(result.retryable_reasons).toEqual([]);
     expect(result.incomplete?.map(({ reason }) => reason)).toEqual(['no_data_for_technology']);
     expect(result.incomplete?.[0].detail).toContain('IOC Hunt found no match in any index');
+    expect(result.technology_gate_skip_detail).toBe(result.incomplete?.[0].detail);
     expect(result.message).toContain('no data for this technology in this environment');
     expect(result.next_step).toContain('onboard its logs');
     expect(result.next_step).toContain('run a hunt on this report');
@@ -4072,6 +4074,17 @@ describe('huntCoordinator: a report about a technology this environment holds no
     expect(logger.info).toHaveBeenCalledWith(
       expect.stringMatching(/ot-report-1.*Siemens RUGGEDCOM APE1808.*no_data/)
     );
+  });
+
+  it('caps the skip detail it hands the evidence route to what the skip stamp stores', async () => {
+    setUp({
+      report: otReport({ technologies: deviceTechnologies({ label: 'x'.repeat(600) }) }),
+    });
+
+    const result = await run();
+
+    expect(result.tier2_skipped_reason).toBe('no_data_for_technology');
+    expect(result.technology_gate_skip_detail).toHaveLength(MAX_SKIP_DETAIL_LENGTH);
   });
 
   it('takes precedence over no_tier2_targets in an environment with no process telemetry', async () => {
@@ -4111,6 +4124,7 @@ describe('huntCoordinator: a report about a technology this environment holds no
       expect(result.incomplete?.map((gap) => gap.reason) ?? []).not.toContain(
         'no_data_for_technology'
       );
+      expect(result.technology_gate_skip_detail).toBeUndefined();
       return result;
     };
 

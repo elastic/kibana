@@ -73,6 +73,7 @@ export const registerWriteHuntEvidenceRoute = ({
             replayedWholeReport,
             retryableReasons,
             gaveUp,
+            technologyGateSkipDetail,
           } = request.body;
 
           const visible = await isReportVisibleToSpace(reportsEsClient, { spaceId, reportId });
@@ -94,6 +95,7 @@ export const registerWriteHuntEvidenceRoute = ({
               replayedWholeReport,
               retryableReasons,
               gaveUp,
+              technologyGateSkipDetail,
             },
             logger
           );

@@ -251,6 +251,11 @@ export interface WriteHuntEvidenceParams {
    * settled is left as it was.
    */
   gaveUp?: boolean;
+  /**
+   * The coordinator's `technology_gate_skip_detail`. A run with no hit is then written as the
+   * technology gate's skip stamp, not as `incomplete`, unless the report already has hunt work.
+   */
+  technologyGateSkipDetail?: string;
 }
 
 /** What a give-up records whatever else the caller sent: an attempt, with no result. */
@@ -328,7 +333,17 @@ export const writeHuntEvidence = async (
     replayedWholeReport = false,
     retryableReasons,
     gaveUp = false,
+    technologyGateSkipDetail,
   }: WriteHuntEvidenceParams = params.gaveUp ? { ...params, ...GAVE_UP_RUN } : params;
+  if (technologyGateSkipDetail && !gaveUp && !hasConfirmedHit) {
+    const { recorded } = await writeTechnologyGateStamp(
+      esClient,
+      { spaceId, reportId, runId, skipDetail: technologyGateSkipDetail },
+      logger
+    );
+    // The skip stamp declines a report with earlier hunt work, which the run below still settles.
+    if (recorded) return { settledByCap: false, keptHit: false, recorded };
+  }
   const stamp = shouldStampHunt({ hasConfirmedHit, completeness });
   // A retryable run that found nothing, searched nothing and left nothing pending (a blocked
   // scope, no model) has nothing to record: no stamp, and a ledger with no ids says nothing a

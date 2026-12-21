@@ -416,6 +416,14 @@ components:
             failed rather than that no model was configured, and, for
             no_data_for_technology, to the technology the report is about.
             Capped to match the producer clamp on the failure message.
+        technology_gate_skip_detail:
+          type: string
+          maxLength: 500
+          description: >-
+            Set only when Behavior Hunt was skipped as no_data_for_technology:
+            the technology and what was checked, capped to the length the
+            report's skip stamp stores. The hunt child sends it to the evidence
+            route so the run is recorded as a versioned technology check skip.
         unavailable_model_tiers:
           type: array
           description: >-

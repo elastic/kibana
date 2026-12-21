@@ -309,50 +309,52 @@ describe('buildCandidateQuery', () => {
     // `exists` on `feedback.last_hunted_at` therefore matches nothing, the
     // `must_not` always passes, and every sweep re-hunts the whole pool. These two
     // assertions are the regression guard for exactly that.
-    it('excludes reports already hunted in this space via a nested evidence query', async () => {
-      const esClient = elasticsearchServiceMock.createElasticsearchClient();
-      esClient.search.mockResolvedValue(searchResponseOf([]));
-      await buildCandidateQuery(esClient, logger, {
-        trigger: 'scheduled',
-        spaceId: 'hunt-a',
-      });
-      expect(searchBodyOf(esClient).query.bool.filter).toContainEqual({
-        bool: {
-          must_not: [
-            {
-              nested: {
-                path: 'evidence',
-                query: {
-                  bool: {
-                    filter: [
-                      { term: { 'evidence.space_id': 'hunt-a' } },
-                      { exists: { field: 'evidence.last_hunted_at' } },
-                    ],
-                    must_not: [
-                      { term: { 'evidence.coverage_pending': true } },
-                      {
-                        bool: {
-                          filter: [
-                            { term: { 'evidence.last_hunt_status': 'not_applicable' } },
-                            {
-                              range: {
-                                'evidence.hunt_skip_version': {
-                                  lt: CURRENT_TECHNOLOGY_GATE_VERSION,
-                                },
-                              },
-                            },
-                          ],
-                        },
-                      },
-                    ],
+    const anySkipStamp = { term: { 'evidence.last_hunt_status': 'not_applicable' } };
+    const staleSkipStamp = {
+      bool: {
+        filter: [
+          anySkipStamp,
+          { range: { 'evidence.hunt_skip_version': { lt: CURRENT_TECHNOLOGY_GATE_VERSION } } },
+        ],
+      },
+    };
+
+    it.each([
+      ['omitted', 'a stale skip stamp', undefined, staleSkipStamp],
+      ['on', 'a stale skip stamp', true, staleSkipStamp],
+      ['off', 'any skip stamp', false, anySkipStamp],
+    ])(
+      'excludes reports already hunted in this space via a nested evidence query (setting %s: %s counts as unhunted)',
+      async (_setting, _unhunted, technologyGateEnabled, skipStamp) => {
+        const esClient = elasticsearchServiceMock.createElasticsearchClient();
+        esClient.search.mockResolvedValue(searchResponseOf([]));
+        await buildCandidateQuery(esClient, logger, {
+          trigger: 'scheduled',
+          spaceId: 'hunt-a',
+          technologyGateEnabled,
+        });
+        expect(searchBodyOf(esClient).query.bool.filter).toContainEqual({
+          bool: {
+            must_not: [
+              {
+                nested: {
+                  path: 'evidence',
+                  query: {
+                    bool: {
+                      filter: [
+                        { term: { 'evidence.space_id': 'hunt-a' } },
+                        { exists: { field: 'evidence.last_hunted_at' } },
+                      ],
+                      must_not: [{ term: { 'evidence.coverage_pending': true } }, skipStamp],
+                    },
                   },
                 },
               },
-            },
-          ],
-        },
-      });
-    });
+            ],
+          },
+        });
+      }
+    );
 
     it('lets a hunted report back in when an earlier run left its coverage pending', async () => {
       const esClient = elasticsearchServiceMock.createElasticsearchClient();

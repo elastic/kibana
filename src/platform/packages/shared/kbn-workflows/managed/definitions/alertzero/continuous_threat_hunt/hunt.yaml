@@ -339,6 +339,9 @@ steps:
         # The coordinator's own classification: a reason can be final in this run's context, so the
         # route must not reclassify the raw gaps by name.
         retryableReasons: '${{ steps.read_hunt_result.output.data.result.retryable_reasons }}'
+        # Set only on a `no_data_for_technology` skip, so the route writes the versioned skip stamp.
+        # Missing on every other run, which drops the key the same way as pendingTechniqueIds.
+        technologyGateSkipDetail: '${{ steps.read_hunt_result.output.data.result.technology_gate_skip_detail }}'
     on-failure:
       continue: true
 

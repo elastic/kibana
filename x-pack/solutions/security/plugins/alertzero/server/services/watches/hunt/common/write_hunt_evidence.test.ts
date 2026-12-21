@@ -723,6 +723,71 @@ describe('writeHuntEvidence', () => {
     });
   });
 
+  describe('a run that skipped Behavior Hunt for no data on the technology', () => {
+    const skipDetail = 'Siemens RUGGEDCOM APE1808. Checked: IOC Hunt found no match in any index.';
+    const noData = {
+      spaceId: 'default',
+      reportId: 'report-1',
+      runId: 'run-1',
+      hasConfirmedHit: false,
+      completeness: 'incomplete_final' as const,
+      totalHits: 0,
+      technologyGateSkipDetail: skipDetail,
+    };
+
+    it('writes the versioned skip stamp rather than incomplete', async () => {
+      const esClient = makeEsClient(undefined, 'updated');
+
+      expect(await write(esClient, noData)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: true,
+      });
+      expect(esClient.update).toHaveBeenCalledTimes(1);
+      expect(esClient.update.mock.calls[0][0].script.params).toEqual(
+        expect.objectContaining({
+          not_applicable: true,
+          last_hunt_status: 'not_applicable',
+          last_hunt_run_id: 'run-1',
+          skip_reason: TECHNOLOGY_GATE_SKIP_REASON,
+          skip_detail: skipDetail,
+          skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+        })
+      );
+    });
+
+    it('records the run as before when the skip stamp declines a report with earlier hunt work', async () => {
+      const esClient = makeEsClient();
+      esClient.update.mockResolvedValueOnce({ result: 'noop' });
+
+      expect(await write(esClient, noData)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: true,
+      });
+      expect(esClient.update).toHaveBeenCalledTimes(2);
+      expect(esClient.update.mock.calls[1][0].script.params).toEqual(
+        expect.objectContaining({
+          not_applicable: false,
+          stamp: true,
+          last_hunt_status: 'incomplete',
+        })
+      );
+    });
+
+    it.each([
+      ['a confirmed hit', { hasConfirmedHit: true, totalHits: 2 }],
+      ['a give-up', { gaveUp: true }],
+    ])('writes %s as a hunt, not a skip', async (_label, overrides) => {
+      const esClient = makeEsClient();
+
+      await write(esClient, { ...noData, ...overrides });
+
+      expect(esClient.update).toHaveBeenCalledTimes(1);
+      expect(esClient.update.mock.calls[0][0].script.params.not_applicable).toBe(false);
+    });
+  });
+
   it('does not call a hit the run confirmed itself a kept hit', async () => {
     const esClient = makeEsClient([
       { space_id: 'default', coverage_pending: true, last_hunt_status: 'hit' },

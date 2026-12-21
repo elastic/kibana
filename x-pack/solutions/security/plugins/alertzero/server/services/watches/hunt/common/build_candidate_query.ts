@@ -26,6 +26,8 @@ export interface CandidateQueryParams {
    * (1 to 3650) is the only caller's gate.
    */
   lookbackDays?: number;
+  /** The space's technology check setting. Off, every skip stamp counts as unhunted. Default on. */
+  technologyGateEnabled?: boolean;
 }
 
 export interface CandidateQueryResult {
@@ -115,13 +117,15 @@ const assertCompleteAnswer = (
  */
 const buildScheduledClauses = (
   spaceId: string,
-  lookbackDays: number
+  lookbackDays: number,
+  technologyGateEnabled: boolean
 ): {
   notHunted: estypes.QueryDslQueryContainer;
   nothingToHunt: estypes.QueryDslQueryContainer;
   inLookback: estypes.QueryDslQueryContainer;
 } => {
   const lookbackRange = { gte: `now-${lookbackDays}d` };
+  const skipStamp = { term: { 'evidence.last_hunt_status': 'not_applicable' } };
   return {
     notHunted: {
       bool: {
@@ -137,21 +141,24 @@ const buildScheduledClauses = (
                   ],
                   must_not: [
                     { term: { 'evidence.coverage_pending': true } },
-                    // A skip stamp from an older gate version is not a hunt: the gate decides again.
-                    {
-                      bool: {
-                        filter: [
-                          { term: { 'evidence.last_hunt_status': 'not_applicable' } },
-                          {
-                            range: {
-                              'evidence.hunt_skip_version': {
-                                lt: CURRENT_TECHNOLOGY_GATE_VERSION,
+                    // A skip stamp is not a hunt when the setting is off, or when an older gate
+                    // version wrote it: the report is hunted, or the gate decides again.
+                    technologyGateEnabled
+                      ? {
+                          bool: {
+                            filter: [
+                              skipStamp,
+                              {
+                                range: {
+                                  'evidence.hunt_skip_version': {
+                                    lt: CURRENT_TECHNOLOGY_GATE_VERSION,
+                                  },
+                                },
                               },
-                            },
+                            ],
                           },
-                        ],
-                      },
-                    },
+                        }
+                      : skipStamp,
                   ],
                 },
               },
@@ -261,7 +268,11 @@ export const buildCandidateQuery = async (
   const namedIds =
     trigger === 'manual' && report_ids && report_ids.length > 0 ? report_ids : undefined;
 
-  const scheduledClauses = buildScheduledClauses(spaceId, lookbackDays);
+  const scheduledClauses = buildScheduledClauses(
+    spaceId,
+    lookbackDays,
+    params.technologyGateEnabled ?? true
+  );
 
   const filterClauses: estypes.QueryDslQueryContainer[] = [
     buildHuntSpaceFilterTerms(spaceId),

@@ -20,6 +20,7 @@ import { buildCandidateQuery } from '../../services/watches/hunt/common/build_ca
 import type { OpenProposalConversationIdsReader } from '../../services/watches/hunt/common/build_candidate_query';
 import { withAlertZeroEnabled } from '../with_alertzero_enabled';
 import type { RouteDependencies } from '../register_routes';
+import { isTechnologyGateEnabled } from './lib/is_technology_gate_enabled';
 
 export { CANDIDATES_URL };
 
@@ -117,8 +118,13 @@ export const registerCandidatesRoute = ({
           // Kibana feature privileges grant no Elasticsearch privileges on it, so
           // asCurrentUser fails for every non-superuser. Access is gated by the route
           // authz above and narrowed by the explicit space filter in the query.
-          const esClient = (await context.core).elasticsearch.client.asInternalUser;
+          const core = await context.core;
+          const esClient = core.elasticsearch.client.asInternalUser;
           const { report_ids, limit, lookback_days } = request.body;
+          const technologyGateEnabled = await isTechnologyGateEnabled(
+            core.uiSettings.client,
+            logger
+          );
 
           const trigger =
             report_ids && report_ids.length > 0 ? ('manual' as const) : ('scheduled' as const);
@@ -136,6 +142,7 @@ export const registerCandidatesRoute = ({
               spaceId,
               limit,
               lookbackDays: lookback_days,
+              technologyGateEnabled,
             },
             readOpenProposalConversationIds
           );

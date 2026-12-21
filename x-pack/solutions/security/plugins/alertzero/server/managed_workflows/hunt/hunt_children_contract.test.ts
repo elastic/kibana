@@ -23,6 +23,7 @@ import {
   FIND_OR_CREATE_INVESTIGATION_URL,
   HUNT_COORDINATOR_URL,
   HUNT_INDEX_SCOPE_URL,
+  HuntCoordinatorResult,
   HuntIncompleteness,
   SYSTEM_SECURITY_HUNT_PACKAGE_REPORT_ID,
   SYSTEM_SECURITY_HUNT_PROPOSAL_GATE_ID,
@@ -294,6 +295,27 @@ describe('system-security-hunt-execute', () => {
     expect(body.retryableReasons).toBe(
       '${{ steps.read_hunt_result.output.data.result.retryable_reasons }}'
     );
+  });
+
+  it("sends the coordinator's technology check skip detail, which the stored result keeps and the route accepts", () => {
+    const body = stepNamed(workflow, 'write_evidence').with?.body as Record<string, string>;
+    const detail = 'Siemens RUGGEDCOM APE1808. Checked: IOC Hunt found no match in any index.';
+
+    expect(body.technologyGateSkipDetail).toBe(
+      '${{ steps.read_hunt_result.output.data.result.technology_gate_skip_detail }}'
+    );
+    // The stored result strips keys it does not list, so the field has to be one of them.
+    expect(Object.keys(HuntCoordinatorResult.shape)).toContain('technology_gate_skip_detail');
+    expect(
+      WriteHuntEvidenceRequestBody.parse({
+        reportId: 'report-1',
+        runId: 'run-1',
+        hasConfirmedHit: false,
+        completeness: 'incomplete_final',
+        totalHits: 0,
+        technologyGateSkipDetail: detail,
+      }).technologyGateSkipDetail
+    ).toBe(detail);
   });
 
   describe('a hunt that did not finish', () => {

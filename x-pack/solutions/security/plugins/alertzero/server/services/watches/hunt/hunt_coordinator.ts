@@ -35,6 +35,7 @@ import {
   datasetMatchAnswerOf,
 } from './common/evaluate_technology_gate';
 import { buildNoDataGapDetail } from './common/no_data_gap_detail';
+import { MAX_SKIP_DETAIL_LENGTH } from './common/write_hunt_evidence';
 import { generateRecommendations } from './common/build_recommendations';
 import { selectHuntCallModel } from './common/select_hunt_call_model';
 import { buildHuntHeadline, buildHuntNarrative } from './common/build_hunt_narrative';
@@ -177,6 +178,11 @@ export interface HuntCoordinatorCoreResult {
    * the dataset-match model call failed on a model that was selected, not that none was configured.
    */
   tier2_skip_detail?: string;
+  /**
+   * Set only on a `no_data_for_technology` skip: the gap's full detail, capped to what the skip stamp
+   * stores. The hunt child sends it to the evidence route, which records a versioned skip stamp.
+   */
+  technology_gate_skip_detail?: string;
   /**
    * Tiers whose consumers had no model on this run, in tier order; absent when every
    * consumer resolved. A Cyber domain model covers the consumers it is selected for, so a
@@ -1038,14 +1044,18 @@ const huntCoordinatorCore = async (
   }
   if (applicability.outcome === 'no_data') {
     const { technology, checked } = applicability;
-    return tier1Only({
-      reason: 'no_data_for_technology',
-      message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no data for this technology in this environment: ${technology}).`,
-      nextStep: `This environment has no data for the technology the report is about (${technology}), so Behavior Hunt was skipped and the report is retired. To hunt it, onboard its logs, then run a hunt on this report.`,
-      skipDetail: technology,
-      skipGapDetail: buildNoDataGapDetail(technology, checked),
-      surfaceSkipDetail: true,
-    });
+    const skipGapDetail = buildNoDataGapDetail(technology, checked);
+    return {
+      ...tier1Only({
+        reason: 'no_data_for_technology',
+        message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no data for this technology in this environment: ${technology}).`,
+        nextStep: `This environment has no data for the technology the report is about (${technology}), so Behavior Hunt was skipped and the report is retired. To hunt it, onboard its logs, then run a hunt on this report.`,
+        skipDetail: technology,
+        skipGapDetail,
+        surfaceSkipDetail: true,
+      }),
+      technology_gate_skip_detail: skipGapDetail.slice(0, MAX_SKIP_DETAIL_LENGTH),
+    };
   }
 
   // Nothing to point Tier 2 at is not a failure to run it: every signal came up empty,

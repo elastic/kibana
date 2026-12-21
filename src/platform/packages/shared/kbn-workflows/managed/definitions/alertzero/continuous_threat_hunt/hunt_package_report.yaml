@@ -16,24 +16,26 @@ tags:
   - security
   - continuous-threat-hunt
 settings:
-  # Keyed per Investigation, not per report or globally: the Worker's own per-space
-  # concurrency (hunt-continuous-threat-hunt, max 1) only serializes sweeps against each
-  # other, and does nothing for a manual report_ids bypass or a direct invocation of this
-  # workflow racing one. Kept for what it still buys, not for Proposal correctness: two runs on
-  # one Investigation write its coverage knowledge items and read its settlement baseline one
-  # after the other rather than interleaved, and a rerun's look-up does not overlap another's.
+  # Keyed per report, not globally: concurrency groups are per space, and there is one
+  # Investigation per (space, report), so this is per Investigation too, and it still holds for
+  # a skip, which runs with an empty investigation id. The Worker's own per-space concurrency
+  # (hunt-continuous-threat-hunt, max 1) only serializes sweeps against each other, and does
+  # nothing for a manual report_ids bypass or a direct invocation of this workflow racing one.
+  # Kept for what it still buys, not for Proposal correctness: two runs on one Investigation
+  # write its coverage knowledge items and read its settlement baseline one after the other
+  # rather than interleaved, and a rerun's look-up does not overlap another's.
   # It does not close the race over a Proposal itself, and does not need to: dispatch_gate below
   # is workflow.executeAsync, so this workflow releases its slot before any gate has created its
   # Proposal, but each gate creates it under an id derived from what it proposes, and the
   # Proposals service refuses a second create of that id. `queue`, not `drop`, means a racing run
   # still packages (just after the first), rather than being silently lost. The key itself is a
   # template and does resolve (ConcurrencyManager renders it with Liquid against the workflow
-  # context, same as every other concurrency key here): the point is only that
-  # investigationConversationId arrives as an already-rendered, concrete conversation id by the
-  # time this workflow runs, not as a nested template this engine would not re-render -- the same
-  # precedent attack_discovery_review.yaml's attack_discovery_id sets.
+  # context, same as every other concurrency key here): the point is only that reportId
+  # arrives as an already-rendered, concrete id by the time this workflow runs, not as a nested
+  # template this engine would not re-render -- the same precedent
+  # attack_discovery_review.yaml's attack_discovery_id sets.
   concurrency:
-    key: "hunt-package-report-{{ inputs.investigationConversationId }}"
+    key: "hunt-package-report-{{ inputs.reportId }}"
     strategy: queue
     max: 1
 triggers:
