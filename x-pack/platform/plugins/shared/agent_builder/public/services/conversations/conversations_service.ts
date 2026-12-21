@@ -15,6 +15,7 @@ import type {
   AddConversationEventsResponse,
   GetConversationResponse,
   ListConversationsResponse,
+  ListThreadsResponse,
   SearchConversationsResponse,
   DeleteConversationResponse,
   MarkPinnedConversationResponse,
@@ -47,6 +48,7 @@ export class ConversationsService {
     perPage,
     sortOrder,
     pinned,
+    includeThreads,
   }: ConversationListOptions): Promise<ListConversationsResponse> {
     return await this.http.get<ListConversationsResponse>(
       buildPath(`${publicApiPath}/conversations`),
@@ -57,6 +59,7 @@ export class ConversationsService {
           per_page: perPage,
           sort_order: sortOrder,
           pinned,
+          include_threads: includeThreads || undefined,
         },
       }
     );
@@ -101,6 +104,19 @@ export class ConversationsService {
         parentConversationId,
       }),
       { body: JSON.stringify(body) }
+    );
+  }
+
+  /** Lists summaries of all threads started from a parent conversation. */
+  async listThreads({
+    parentConversationId,
+  }: {
+    parentConversationId: string;
+  }): Promise<ListThreadsResponse> {
+    return await this.http.get<ListThreadsResponse>(
+      buildPath(`${internalApiPath}/conversations/{parentConversationId}/threads`, {
+        parentConversationId,
+      })
     );
   }
 

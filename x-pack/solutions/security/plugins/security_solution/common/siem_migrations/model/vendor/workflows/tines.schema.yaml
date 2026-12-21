@@ -60,6 +60,54 @@ components:
           minimum: 0
           description: Index of the receiver agent.
 
+    TinesPageField:
+      type: object
+      description: A field on a Tines page or form.
+      additionalProperties: true
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: The field name.
+        type:
+          type: string
+          maxLength: 256
+          description: The field type, such as SHORT_TEXT or EMAIL.
+        required:
+          type: boolean
+          description: Whether the field must be filled in.
+        description:
+          type: string
+          nullable: true
+          maxLength: 10000
+          description: The field description. Tines exports often set this to an empty string.
+        options:
+          type: array
+          maxItems: 200
+          description: Selectable values for the field.
+          items:
+            type: string
+            maxLength: 1024
+
+    TinesPage:
+      type: object
+      description: A Tines page or form attached to a story.
+      additionalProperties: true
+      properties:
+        name:
+          type: string
+          maxLength: 1024
+          description: The page or form name.
+        fields:
+          type: array
+          maxItems: 1000
+          description: Fields on the page or form.
+          items:
+            $ref: '#/components/schemas/TinesPageField'
+
     TinesStoryExport:
       type: object
       description: A Tines story export JSON document.
@@ -102,3 +150,18 @@ components:
           description: Links between agents.
           items:
             $ref: '#/components/schemas/TinesLink'
+        send_to_stories:
+          type: array
+          maxItems: 1000
+          description: Stories embedded in this export. Each entry is itself a story export.
+          items:
+            $ref: '#/components/schemas/TinesStoryExport'
+        form:
+          description: The story form, when the export uses a single form.
+          $ref: '#/components/schemas/TinesPage'
+        pages:
+          type: array
+          maxItems: 100
+          description: Pages attached to the story.
+          items:
+            $ref: '#/components/schemas/TinesPage'

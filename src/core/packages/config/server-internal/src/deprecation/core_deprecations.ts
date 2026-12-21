@@ -57,4 +57,5 @@ export const coreDeprecationProvider: ConfigDeprecationProvider = ({ unusedFromR
   unusedFromRoot('xpack.searchPlayground', { level: 'warning' }),
   unusedFromRoot('xpack.searchNotebooks', { level: 'warning' }),
   unusedFromRoot('xpack.search.notebooks', { level: 'warning' }),
+  unusedFromRoot('xpack.inbox', { level: 'warning' }),
 ];

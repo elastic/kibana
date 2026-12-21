@@ -36,6 +36,7 @@ const HEALTHY: SessionsStatus = {
   summarizedUntil: '2026-10-20T10:05:00.000Z',
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
+  lastWriteAt: '2026-10-20T10:05:30.000Z',
   lastError: null,
   retentionError: null,
   enabledBy: null,
@@ -198,6 +199,26 @@ describe('MobileSummariesCallout', () => {
     expect(
       screen.queryByTestId('digitalExperienceMobileSummariesNoComparison')
     ).not.toBeInTheDocument();
+  });
+
+  it('gives the cutoff without milliseconds', () => {
+    renderCallout(HEALTHY, { rangeStart: Date.now() - 60 * DAY_MS });
+
+    expect(screen.getByTestId('digitalExperienceSessionsRetention').textContent).not.toMatch(
+      /\d:\d\d:\d\d|\.\d{3}/
+    );
+  });
+
+  it('keeps the retention and the missing comparison in one note when both are the case', () => {
+    // The previous period of a range that reaches back past the summaries does too: one block,
+    // with the second said in a few words.
+    renderCallout(HEALTHY, { rangeStart: Date.now() - 60 * DAY_MS, hasNoComparison: true });
+
+    const retention = screen.getByTestId('digitalExperienceSessionsRetention');
+    const comparison = screen.getByTestId('digitalExperienceMobileSummariesNoComparison');
+    expect(retention.parentElement).toBe(comparison.parentElement);
+    expect(comparison).toHaveTextContent('There is nothing to compare with.');
+    expect(comparison).not.toHaveTextContent('Mobile sessions cover the last');
   });
 
   it('says the previous period starts before the days the summaries cover when the KPIs compared nothing', () => {

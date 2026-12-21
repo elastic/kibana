@@ -48,6 +48,21 @@ describe('LifecycleQuery', () => {
     );
   });
 
+  it('skips concrete indices the user cannot read, so an unreadable alerts index does not fail the whole search', async () => {
+    const client = elasticsearchServiceMock.createScopedClusterClient();
+    client.asCurrentUser.search.mockResolvedValue({
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+      hits: { hits: [] },
+    });
+
+    await createQuery().search(client, ['node-1']);
+
+    const [request] = client.asCurrentUser.search.mock.calls[0];
+    expect(request?.ignore_unavailable).toBe(true);
+  });
+
   it('builds its result from the returned fields and ignores a flat _source', async () => {
     const client = elasticsearchServiceMock.createScopedClusterClient();
     client.asCurrentUser.search.mockResolvedValue({

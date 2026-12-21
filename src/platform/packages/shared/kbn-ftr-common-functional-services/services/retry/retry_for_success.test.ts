@@ -62,6 +62,7 @@ describe('Retry for success', () => {
     });
 
     afterEach(() => {
+      jest.restoreAllMocks();
       jest.useRealTimers();
     });
 
@@ -106,6 +107,28 @@ describe('Retry for success', () => {
       await jest.advanceTimersByTimeAsync(100);
       await expect(result).resolves.toBe(42);
       expect(block).toHaveBeenCalledTimes(2);
+    });
+
+    it('runs the block once even when the clock passes a zero timeout before the first attempt', async () => {
+      jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(1);
+      const block = jest.fn().mockResolvedValue(42);
+
+      await expect(
+        retryForSuccess(new ToolingLog(), { methodName: 'poll', timeout: 0, block })
+      ).resolves.toBe(42);
+      expect(block).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports the first attempt error when a zero timeout is exceeded', async () => {
+      jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(1);
+      const block = jest.fn().mockRejectedValue(new Error('not displayed'));
+      const result = expect(
+        retryForSuccess(new ToolingLog(), { methodName: 'poll', timeout: 0, block })
+      ).rejects.toThrow(/poll reached timeout 0 ms\n.*not displayed/);
+
+      await jest.advanceTimersByTimeAsync(100);
+      await result;
+      expect(block).toHaveBeenCalledTimes(1);
     });
   });
 });

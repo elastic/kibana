@@ -43,6 +43,7 @@ export const importExceptionsRoute = (router: ListsPluginRouter, config: ConfigT
           requiredPrivileges: [EXCEPTIONS_API_ALL],
         },
       },
+      spaceIsolated: false,
     })
     .addVersion(
       {

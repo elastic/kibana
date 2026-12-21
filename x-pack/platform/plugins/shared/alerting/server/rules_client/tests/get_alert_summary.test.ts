@@ -6,6 +6,8 @@
  */
 
 import { omit, mean } from 'lodash';
+import { Frequency } from '@kbn/rrule';
+import type { Rrule } from '@kbn/response-ops-scheduling-types';
 import { RulesClient } from '../rules_client';
 import { eventLogClientMock } from '@kbn/event-log-plugin/server/mocks';
 import type { QueryEventsBySavedObjectResult } from '@kbn/event-log-plugin/server';
@@ -236,6 +238,85 @@ describe('getAlertSummary()', () => {
     const expectedDuration = 60 * RuleIntervalSeconds * 1000;
     expect(endMillis - startMillis).toBeGreaterThan(expectedDuration - 2);
     expect(endMillis - startMillis).toBeLessThan(expectedDuration + 2);
+  });
+
+  describe('with an rrule schedule', () => {
+    const mockRrule: Rrule = {
+      freq: Frequency.HOURLY,
+      interval: 1,
+      tzid: 'UTC',
+      byminute: [0, 30],
+    };
+
+    const getExecutionEventsResult = (starts: string[]): QueryEventsBySavedObjectResult => ({
+      ...AlertSummaryFindEventsResult,
+      total: starts.length,
+      data: starts.map((start) => ({
+        '@timestamp': new Date(Date.parse(start) + 1000).toISOString(),
+        event: { provider: 'alerting', action: 'execute', start },
+        _id: 'test-id',
+        _index: 'test',
+        _seq_no: 1,
+        _primary_term: 1,
+      })),
+    });
+
+    test('starts the events search at the oldest of the last executions', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(
+        getRuleSavedObject({ schedule: { rrule: mockRrule } })
+      );
+      eventLogClient.findEventsBySavedObjectIds
+        .mockResolvedValueOnce(
+          getExecutionEventsResult(['2019-02-12T21:00:00.000Z', '2019-02-12T20:30:00.000Z'])
+        )
+        .mockResolvedValueOnce(AlertSummaryFindEventsResult);
+
+      const result = await rulesClient.getAlertSummary({ id: '1', numberOfExecutions: 2 });
+
+      expect(eventLogClient.findEventsBySavedObjectIds).toHaveBeenCalledTimes(2);
+      const [[, , executionsQuery], [, , eventsQuery]] =
+        eventLogClient.findEventsBySavedObjectIds.mock.calls;
+      expect(executionsQuery).toEqual(
+        expect.objectContaining({
+          per_page: 2,
+          filter: 'event.provider: alerting AND event.action:execute',
+        })
+      );
+      expect(eventsQuery).toEqual(
+        expect.objectContaining({ start: '2019-02-12T20:30:00.000Z', end: mockedDateString })
+      );
+      expect(result.statusStartDate).toBe('2019-02-12T20:30:00.000Z');
+    });
+
+    test('searches no events when the rule has never run', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(
+        getRuleSavedObject({ schedule: { rrule: mockRrule } })
+      );
+      eventLogClient.findEventsBySavedObjectIds
+        .mockResolvedValueOnce(AlertSummaryFindEventsResult)
+        .mockResolvedValueOnce(AlertSummaryFindEventsResult);
+
+      await rulesClient.getAlertSummary({ id: '1' });
+
+      const [, , eventsQuery] = eventLogClient.findEventsBySavedObjectIds.mock.calls[1];
+      expect(eventsQuery).toEqual(
+        expect.objectContaining({ start: mockedDateString, end: mockedDateString })
+      );
+    });
+
+    test('uses the given start date', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(
+        getRuleSavedObject({ schedule: { rrule: mockRrule } })
+      );
+      eventLogClient.findEventsBySavedObjectIds.mockResolvedValueOnce(AlertSummaryFindEventsResult);
+
+      await rulesClient.getAlertSummary({ id: '1', dateStart: '2019-02-12T20:00:00.000Z' });
+
+      const [, , eventsQuery] = eventLogClient.findEventsBySavedObjectIds.mock.calls[0];
+      expect(eventsQuery).toEqual(
+        expect.objectContaining({ start: '2019-02-12T20:00:00.000Z', per_page: 10000 })
+      );
+    });
   });
 
   test('calls event log client with legacy ids param', async () => {

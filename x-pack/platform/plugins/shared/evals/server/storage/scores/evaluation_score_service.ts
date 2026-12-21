@@ -26,6 +26,19 @@ export interface WriteResult {
 const DEFAULT_SUITE_ID = 'unknown-suite';
 type DataStreamSearchResponse = Awaited<ReturnType<AnyIDataStreamClient['search']>>;
 
+// `@kbn/data-streams` rejects any `_id` containing this separator.
+const RESERVED_ID_SEPARATOR = '::';
+
+/**
+ * Escapes `%` and `:` so the part can no longer contribute a reserved separator.
+ */
+const encodeIdPart = (part: string): string => part.replace(/%/g, '%25').replace(/:/g, '%3A');
+
+const toIdPart = (part: string | number): string => {
+  const value = String(part);
+  return value.includes(RESERVED_ID_SEPARATOR) ? encodeIdPart(value) : value;
+};
+
 export const computeScoreDocumentId = (document: EvaluationScoreDocument): string => {
   const suiteId = document.metadata?.suite_id ?? DEFAULT_SUITE_ID;
   return [
@@ -36,7 +49,9 @@ export const computeScoreDocumentId = (document: EvaluationScoreDocument): strin
     document.example.id,
     document.evaluator.name,
     document.task.repetition_index,
-  ].join('-');
+  ]
+    .map(toIdPart)
+    .join('-');
 };
 
 type IngestScore = IngestScoresRequestBody['scores'][number];

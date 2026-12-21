@@ -11,11 +11,8 @@ import React, { memo, useEffect } from 'react';
 import { Router, Routes, Route } from '@kbn/shared-ux-router';
 import { useDispatch } from 'react-redux-v7';
 
-import {
-  ALERT_DETAILS_REDIRECT_PATH,
-  APP_ID,
-  ATTACK_DETAILS_REDIRECT_PATH,
-} from '../../common/constants';
+import { ATTACK_DETAILS_REDIRECT_PATH } from '@kbn/elastic-assistant-common';
+import { ALERT_DETAILS_REDIRECT_PATH, APP_ID } from '../../common/constants';
 import { RouteCapture } from '../common/components/endpoint/route_capture';
 import { useKibana } from '../common/lib/kibana';
 import type { AppAction } from '../common/store/actions';

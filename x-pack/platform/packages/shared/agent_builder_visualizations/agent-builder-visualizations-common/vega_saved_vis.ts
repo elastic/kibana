@@ -29,18 +29,20 @@ interface VegaSavedVis {
   data: { aggs: unknown[]; searchSource: Record<string, unknown> };
 }
 
-/** Build the by-value `savedVis` the inline chat renderer embeds for a Vega/Vega-Lite spec. */
-export const buildVegaSavedVis = ({
-  spec,
-  title = '',
-  description = '',
-}: VegaConfig): VegaSavedVis => ({
+/**
+ * Build the by-value `savedVis` the inline chat renderer embeds for a Vega/Vega-Lite spec, with
+ * the panel's own query and filters in its search source.
+ */
+export const buildVegaSavedVis = (
+  { spec, title = '', description = '' }: VegaConfig,
+  searchSource: Record<string, unknown> = {}
+): VegaSavedVis => ({
   title,
   description,
   type: VEGA_VIS_NAME,
   params: { spec },
   uiState: {},
-  data: { aggs: [], searchSource: {} },
+  data: { aggs: [], searchSource },
 });
 
 /**

@@ -29,6 +29,10 @@ import { collectStepExposureDiagnostics } from './collect_step_exposure_diagnost
 import { collectVariableDiagnostics } from './collect_variable_diagnostics';
 import { connectorParamsSchemaResolver } from './connector_params_schema_resolver';
 import { collectEsqlDiagnostics } from './esql_validation/collect_esql_diagnostics';
+import {
+  collectServiceAccountDiagnostics,
+  type ServiceAccountLookup,
+} from './validate_service_account_reference';
 import type { TriggerDefinitionForValidateTriggers } from './validate_triggers';
 import { validateTriggers } from './validate_triggers';
 
@@ -81,6 +85,23 @@ export interface ValidateWorkflowYamlOptions {
    * in `notChecked`. Unlimited when omitted.
    */
   esqlMaxSteps?: number;
+  /**
+   * When true, reports an error diagnostic when `settings.run_as` names an
+   * unavailable Run as mode (`owner` / `initiator`). Enabled by
+   * `POST /api/workflows/validate` so validation agrees with save and test runs,
+   * while `applyYamlUpdate` preview keeps parsing drafts for impact checks.
+   */
+  checkRunAsModeAvailability?: boolean;
+  /**
+   * Looks up the service account named by `settings.run_as` to report missing,
+   * unavailable, or unverifiable accounts (`serviceAccountNotFound`,
+   * `serviceAccountUnavailable`, `serviceAccountLookupFailed`).
+   *
+   * Omitted by default for the same reason as `variableValidationRegistry` and
+   * `esqlCallbacks`: saving or running does not block on missing accounts, so
+   * only reporting callers such as `POST /api/workflows/validate` set it.
+   */
+  lookupServiceAccount?: ServiceAccountLookup;
 }
 
 // Ids of the workflows `workflow.execute` steps run, when written out rather than templated.
@@ -307,6 +328,11 @@ export async function validateWorkflowYaml(
     parsed = { diagnostics: collectParseErrorDiagnostics(parseResult.error), notChecked: [] };
   }
 
+  const serviceAccountDiagnostics = await collectServiceAccountDiagnostics(parseResult.document, {
+    checkRunAsModeAvailability: options.checkRunAsModeAvailability,
+    lookupServiceAccount: options.lookupServiceAccount,
+  });
+
   const liquidDiagnostics: WorkflowDiagnostic[] = validateLiquidTemplate(
     yaml,
     parseResult.document
@@ -321,7 +347,12 @@ export async function validateWorkflowYaml(
     ? await collectEsqlDiagnostics(yaml, options.esqlCallbacks, options.esqlMaxSteps)
     : { diagnostics: [], notChecked: [] };
 
-  const diagnostics = [...parsed.diagnostics, ...liquidDiagnostics, ...esqlValidation.diagnostics];
+  const diagnostics = [
+    ...parsed.diagnostics,
+    ...serviceAccountDiagnostics,
+    ...liquidDiagnostics,
+    ...esqlValidation.diagnostics,
+  ];
   const notChecked = [...parsed.notChecked, ...esqlValidation.notChecked];
 
   return {

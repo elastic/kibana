@@ -6,6 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { proposalDigestInputSchema } from './input_schemas';
 import { ProtectionModes } from '../../../../endpoint/types';
 import {
   POLICY_TRUNCATION_REASONS,
@@ -485,6 +486,21 @@ const changeFact = lazySchema(() =>
 export const assessPolicyChangeOutputSchema = lazySchema(() =>
   z
     .object({
+      approvedProposalDigest: proposalDigestInputSchema
+        .optional()
+        .describe('Proposal digest from the complete approval assessment.'),
+      confirmationMarkdown: z
+        .string()
+        .optional()
+        .describe(
+          'Complete bounded server-rendered approval content with disclosed value and name trimming; present only when includeApprovalContent is true.'
+        ),
+      approvable: z
+        .boolean()
+        .optional()
+        .describe(
+          'Raw assessment approval readiness, independent of projection trimming; not write authorization.'
+        ),
       policy: policyIdentityOutputSchema,
       spaceId: text,
       requestedOperations: z

@@ -9,14 +9,11 @@ import { isEqual } from 'lodash';
 import type { AgentTargetVersion } from '../../../common/types';
 
 import { AgentPolicyInvalidError, FleetUnauthorizedError } from '../../errors';
-import { appContextService, licenseService } from '..';
+import { licenseService } from '..';
 import { checkTargetVersionsValidity } from '../../../common/services/agent_utils';
 
 export function isAutomaticAgentUpgradesAvailable(): boolean {
-  return (
-    !!appContextService.getExperimentalFeatures().enableAutomaticAgentUpgrades &&
-    !!licenseService.isEnterprise()
-  );
+  return !!licenseService.isEnterprise();
 }
 
 export function validateRequiredVersions(
@@ -27,11 +24,6 @@ export function validateRequiredVersions(
 ): void {
   if (!requiredVersions) {
     return;
-  }
-  if (!appContextService.getExperimentalFeatures().enableAutomaticAgentUpgrades) {
-    throw new AgentPolicyInvalidError(
-      `Policy "${name}" failed validation: required_versions are not allowed when automatic upgrades feature is disabled`
-    );
   }
   if (requiredVersions && !licenseService.isEnterprise()) {
     throw new FleetUnauthorizedError(

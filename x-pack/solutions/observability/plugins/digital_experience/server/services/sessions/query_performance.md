@@ -299,6 +299,133 @@ Both wrote the same 19,855 summaries, identical by id and source.
   The response is mostly strings, which Arrow holds as UTF-8 but the summaries need as JS strings,
   and decoding cell by cell costs more than `JSON.parse`. Dropped.
 
+### Cross-cluster search (December 9, 2026)
+
+The views read the remote clusters a space selects besides this one (see the README's
+"Cross-cluster search"), and each cluster builds its own session summaries, so a remote cluster
+adds a leg to every search instead of a second task. This is what the leg costs, on a laptop with
+two local 9.7 snapshot clusters (`dx-ccs-central` with the remote `dxremote`, sniff mode,
+`skip_unavailable: true`, over loopback), Kibana from the same branch against the central one. Each
+cluster holds three hours of synthtrace browser data: 1,629 summaries on the central cluster, 3,329
+on the remote. Median Kibana route time of 21 calls per view and mode, alternating the two modes
+over three rounds after a warm-up call (the first measure ran the modes in turn and read as
+faster with the remote: the order and warm-up mattered more than the leg):
+
+| View | This cluster only | With the remote | Added |
+| --- | --- | --- | --- |
+| Applications list | 25 ms | 35 ms | 10 ms |
+| Overview | 12 ms | 17 ms | 5 ms |
+| Overview KPIs | 32 ms | 49 ms | 17 ms |
+| Sessions list | 8 ms | 14 ms | 6 ms |
+| Errors | 7 ms | 10 ms | 4 ms |
+| Network | 7 ms | 12 ms | 5 ms |
+
+The Sessions list counted 510 sessions on the central cluster and 1,547 with the remote.
+
+- **Over loopback, so only the leg's own work.** A real remote adds the round-trip time between the
+  clusters to every search, once per search request (the requests of a view run in parallel, so a
+  view pays about one). The numbers are what to expect on top of that.
+- **A cluster that is down** is skipped: a search answers with the cluster `skipped`, ES|QL with
+  `is_partial: true`, and every route above kept answering with the central cluster's data, as the
+  limits `allow_partial_search_results: false` and ES|QL's partial results do not turn a skipped
+  cluster into an error. A cluster registered with `skip_unavailable: false` fails every search.
+- **An idle remote cluster reads as not connected** in `_remote/info` until a search needs it, and
+  that first search skips it while it connects (here, many minutes after a restart). The settings
+  therefore filter the selected clusters by whether this cluster still has them, never by whether
+  they are connected, and the status probe searches a skipped cluster once more after a second.
+- **Not measured:** the summaries task reading remote raw events, which stays on the cluster it
+  runs on (see the README), and real inter-cluster latency.
+
+### Eager attribute `COALESCE` (December 15, 2026)
+
+Cleaning each raw attribute column inside `COALESCE` (`COALESCE(CASE(TRIM(TO_STRING(raw_x)) ...))`)
+kept ES|QL on `CoalesceBytesRefLazyEvaluator`, because any function argument disables the eager
+evaluator. On the single final coordinator driver after the merge `STATS`, lazy `COALESCE`
+filtered every column of the wide page per remaining null candidate. Cleaning each unique raw
+column once into `c_raw_*` in a dedicated `EVAL` lets `COALESCE` read only plain columns and
+take `CoalesceBytesRefEagerEvaluator`, then `DROP raw_*, c_raw_*` removes both sets
+(elastic/rum-dev#203).
+
+Single node, ES 9.7.0-SNAPSHOT with elasticsearch#165726, 3.4M synthetic events cloned from
+synthtrace (24 h, time ordered), one segment per index, query cache off, `data_partitioning=segment`,
+identical rows and 70 columns, medians of 7 wall (`took`) and 5 `profile` CPU runs.
+
+| Layout | Ids | Wall before | Wall after | CPU before | CPU after | Final driver CPU before / after |
+| --- | --- | --- | --- | --- | --- | --- |
+| Old sort (host, time) | 3,170 | 422 ms | 329 ms (−22%) | 508 ms | 409 ms (−19%) | 150 / 56 ms |
+| Old sort (host, time) | 5,000 | 705 ms | 575 ms (−18%) | 980 ms | 838 ms (−14%) | 238 / 91 ms |
+| Session sorted | 3,170 | 403 ms | 314 ms (−22%) | | | |
+| Session sorted | 5,000 | 607 ms | 476 ms (−22%) | | | |
+
+Removing cleaning altogether gave 309 ms and 529 ms on the old sort, so the rewrite captures most
+of what is available. Trimming every raw column up front while leaving `CASE` inside `COALESCE`
+was slower (476 ms vs 425 ms), and dropping only `TRIM` or only `CASE` saved 10 to 18 ms
+because any function argument keeps the lazy path.
+
+On a local single-node ES 9.7.0-SNAPSHOT sandbox with synthetic OTel data (query cache off, one
+segment per backing index, medians of 7 alternating unprofiled wall runs and 5 profiled CPU runs,
+identical 70 browser and 38 mobile columns and rows.
+
+| Query and synthetic dataset | Ids | Wall before / after | Total CPU before / after | Final driver CPU before / after |
+| --- | --- | --- | --- | --- |
+| Browser (heavy fallback, 120k events) | 3,170 | 2,447 / 797 ms (−67.4%) | 3,132 / 1,397 ms (−55.4%) | 1,910 / 192 ms (−89.9%) |
+| Browser (heavy fallback, 120k events) | 5,000 | 3,753 / 1,120 ms (−70.2%) | 4,916 / 2,291 ms (−53.4%) | 3,012 / 316 ms (−89.5%) |
+| Browser (primary populated, 25k events) | 5,000 | 896 / 537 ms (−40.1%) | 941 / 569 ms (−39.5%) | 530 / 165 ms (−68.9%) |
+| Mobile (80k events) | 3,170 | 1,960 / 1,467 ms (−25.2%) | 2,006 / 1,503 ms (−25.1%) | 536 / 53 ms (−90.2%) |
+| Mobile (80k events) | 5,000 | 3,110 / 2,322 ms (−25.3%) | 3,166 / 2,411 ms (−23.8%) | 866 / 82 ms (−90.5%) |
+
+How much the lazy path costs depends on how many attributes fall past their first candidate. On the
+primary populated dataset, the 10 attributes present on their first candidate took 0.4 to 1.5 ms
+each, while `attribute_user` (80% null across 6 candidates) alone took 361.5 ms of the 373.2 ms
+final `EvalOperator` (compared to 25.0 ms `CaseLazyEvaluator` + 0.7 ms
+`CoalesceBytesRefEagerEvaluator` after). Not measured on a production dataset yet.
+
+#### Dataset sweep (December 15, 2026)
+
+The same two queries, run on synthetic datasets that differ only in where each session attribute's
+value lives among its `COALESCE` candidates. Each dataset has 6,000 sessions, of which the first
+5,000 are asked for: 40 events per session unless named, one segment per backing index, query
+cache off, single node ES 9.7.0-SNAPSHOT, medians of 9 alternating wall runs and 5 profiled runs.
+Every pair returned identical rows and columns (70 browser, 38 mobile).
+
+| Dataset | Wall before / after | Total CPU before / after | Final driver CPU before / after |
+| --- | --- | --- | --- |
+| **Browser** | | | |
+| Every attribute on its first candidate | 455 / 401 ms (−12%) | 799 / 749 ms (−6%) | 190 / 142 ms |
+| Every attribute on its last candidate | 398 / 403 ms (+1%) | 769 / 765 ms (−1%) | 136 / 142 ms |
+| Earlier candidates blank (`""`, `"null"`), value on the last | 724 / 728 ms (+1%) | 1,376 / 1,416 ms (+3%) | 155 / 172 ms |
+| Mixed, realistic spread over candidates | 1,598 / 521 ms (−67%) | 2,069 / 1,004 ms (−51%) | 1,214 / 141 ms |
+| Mixed, 1,000 ids | 360 / 145 ms (−60%) | 446 / 228 ms (−49%) | 247 / 29 ms |
+| Mixed, 5 events per session | 1,150 / 225 ms (−80%) | 1,140 / 239 ms (−79%) | 955 / 49 ms |
+| Mixed, 400 events per session | 4,767 / 3,319 ms (−30%) | 8,884 / 7,570 ms (−15%) | 1,930 / 521 ms |
+| Each candidate equally likely | 2,302 / 675 ms (−71%) | 2,846 / 1,319 ms (−54%) | 1,691 / 153 ms |
+| 92% of attributes missing everywhere | 2,563 / 643 ms (−75%) | 3,244 / 1,207 ms (−63%) | 2,095 / 144 ms |
+| **Mobile** | | | |
+| Every attribute on its first candidate | 546 / 519 ms (−5%) | 626 / 641 ms (+2%) | 42 / 33 ms |
+| Every attribute on its last candidate | 483 / 487 ms (+1%) | 606 / 613 ms (+1%) | 27 / 32 ms |
+| Earlier candidates blank, value on the last | 764 / 763 ms (0%) | 1,040 / 1,053 ms (+1%) | 50 / 55 ms |
+| Mixed | 1,012 / 652 ms (−36%) | 1,181 / 819 ms (−31%) | 399 / 38 ms |
+| Mixed, 5 events per session | 504 / 143 ms (−72%) | 522 / 163 ms (−69%) | 396 / 36 ms |
+| Mixed, 400 events per session | 6,841 / 6,530 ms (−5%) | 8,650 / 8,061 ms (−7%) | 396 / 37 ms |
+| 92% of attributes missing everywhere | 2,554 / 1,220 ms (−52%) | 1,505 / 843 ms (−44%) | 680 / 30 ms |
+
+What decides the gain:
+
+- **Only partly populated attributes.** The saving is in the final driver, and it grows with the
+  number of attributes that some sessions of the batch have on a candidate and others don't. Where
+  every session has its value on the same candidate, or every earlier candidate is blank, the two
+  forms cost the same within run-to-run noise (about ±2%, the spread of the 9 runs).
+- **Sessions per batch, not events.** The saving is about the same size per session whatever the
+  events per session, so it is a larger share of short sessions (−80% at 5 events) and a smaller
+  one of long sessions (−30% at 400 events, −5% for mobile, where the event scan dominates).
+- **Never slower.** No dataset got slower beyond that noise, so cleaning every raw column up front
+  costs nothing measurable even when no attribute needs a fallback.
+- **Mobile.** Most mobile attributes have one candidate, so only user, environment and geo can
+  gain. The earlier −25% (80k events) and the flat 6,000 session run differ by how many of those
+  are partly populated.
+
+These datasets are synthetic: the spread over candidates is chosen, not sampled from production.
+
 ## Tried and dropped
 
 On the 5 minute window of the Elastic Cloud node, against the `FORK` query, identical rows unless

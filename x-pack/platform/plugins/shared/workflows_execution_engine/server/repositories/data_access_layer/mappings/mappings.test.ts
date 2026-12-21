@@ -9,8 +9,8 @@ import type { MappingProperty, MappingTypeMapping } from '@elastic/elasticsearch
 import { WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS } from './step_executions_mappings';
 import { WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS } from './workflow_executions_mappings';
 
-// The workflow index mappings are read by the engine, the inbox
-// provider, telemetry, and any cross-workflow listing. Pinning them
+// The workflow index mappings are read by the engine, telemetry, and
+// any cross-workflow listing. Pinning them
 // at the property-shape level here turns accidental schema drift
 // (e.g. flipping `dynamic: false` off, retyping a keyword as text,
 // or unintentionally dropping a core lifecycle field) into a clear
@@ -36,7 +36,7 @@ describe('WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS', () => {
     // The audit fields are namespaced under `hitl` rather than living
     // at the top level so the step schema stays generic — only
     // HITL-aware steps populate them. Pinning the nested types makes
-    // the contract explicit for downstream readers (inbox query
+    // the contract explicit for downstream readers (execution query
     // service, mapper) and guards against a future "promote one of
     // these to top level" refactor that would silently break queries.
     const hitl = WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS.properties?.hitl as
@@ -211,6 +211,21 @@ describe('WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS', () => {
         executionId: { type: 'keyword', ignore_above: 1024 },
         workflowId: { type: 'keyword', ignore_above: 1024 },
         invocation: { type: 'keyword', ignore_above: 1024 },
+      },
+    });
+  });
+
+  it('indexes the effective identity under the field-level security grant for effectiveIdentity.*', () => {
+    const properties = WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS.properties ?? {};
+    expect(properties.effectiveIdentity).toEqual({
+      type: 'object',
+      dynamic: false,
+      properties: {
+        type: { type: 'keyword', ignore_above: 1024 },
+        id: { type: 'keyword', ignore_above: 1024 },
+        mode: { type: 'keyword', ignore_above: 1024 },
+        profileUid: { type: 'keyword', ignore_above: 1024 },
+        activationId: { type: 'keyword', ignore_above: 1024 },
       },
     });
   });

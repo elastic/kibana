@@ -7,6 +7,7 @@
 
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import {
+  AbortProposalStepId,
   CheckDecidePrivilegesStepId,
   CloneProposalStepId,
   CreateProposalStepId,
@@ -33,13 +34,13 @@ describe('proposals public step definitions', () => {
   it('should register every step as a loader, so none reaches the page-load bundle', () => {
     const registered = register();
 
-    expect(registered).toHaveLength(7);
+    expect(registered).toHaveLength(8);
     for (const definition of registered) {
       expect(typeof definition).toBe('function');
     }
   });
 
-  it('should resolve to the seven distinct step ids', async () => {
+  it('should resolve to the eight distinct step ids', async () => {
     // Near-identical modules, so a copy-paste slip would otherwise silently
     // register the same definition twice and drop a step from the YAML editor.
     const resolved = await Promise.all(register().map((load) => load()));
@@ -47,6 +48,7 @@ describe('proposals public step definitions', () => {
     expect(resolved.map((definition) => definition?.id)).toEqual([
       CreateProposalStepId,
       UpdateProposalStepId,
+      AbortProposalStepId,
       CheckDecidePrivilegesStepId,
       GetProposalStepId,
       CloneProposalStepId,
