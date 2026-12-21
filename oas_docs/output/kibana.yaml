@@ -96890,6 +96890,7 @@ paths:
       summary: Get stream list
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -96930,6 +96931,7 @@ paths:
       summary: Disable streams
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -96970,6 +96972,7 @@ paths:
       summary: Enable streams
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -97010,6 +97013,7 @@ paths:
       summary: Resync streams
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -97057,6 +97061,7 @@ paths:
       summary: Delete a stream
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -146815,6 +146820,7 @@ paths:
       summary: Fork a stream
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -146892,6 +146898,7 @@ paths:
       summary: Get ingest stream settings
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
