@@ -23,7 +23,6 @@ import {
 } from '@kbn/significant-events-schema';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import type { SourcesClient } from '@kbn/nightshift-sources-plugin/server';
-import { deriveQueryType } from '@kbn/streams-schema';
 import {
   MAX_EXISTING_QUERIES_FOR_CONTEXT,
   resolveNightshiftModelForRequest,
@@ -66,7 +65,10 @@ import type {
 } from '../../../../lib/knowledge_indicators';
 import { cleanupStaleEvents } from '../../../../lib/significant_events/events/cleanup_stale_events';
 import { QueryNotFoundError } from '../../../../lib/errors/query_not_found_error';
-import { validateEsqlQueryForSourceOrThrow } from '../../../../lib/significant_events/validate_esql_query';
+import {
+  assertFilterOnlyQueryOrThrow,
+  validateEsqlQueryForSourceOrThrow,
+} from '../../../../lib/significant_events/validate_esql_query';
 import { getWorkflowExecutionIdFromRequest } from '../../../../lib/telemetry/ebt/workflow_execution_id';
 
 // Id lookups are for deep links into the discovery table, not bulk reads.
@@ -96,12 +98,6 @@ const requestParamsSchema = baseRequestParamsSchema.extend({
   searchMode: searchModeSchema,
 });
 
-/**
- * Promotes unbacked queries to rule-backed status. Ineligible queries are
- * skipped and counted by reason: `skipped_stats` for STATS (unbacked until
- * #265778) and `skipped_ineligible` for MATCH that is not filter-only. The two
- * are reported separately so the UI can tell the user which one they hit.
- */
 const promoteUnbackedQueriesRoute = createServerRoute({
   endpoint: 'POST /internal/streams/queries/_promote',
   options: {
@@ -649,6 +645,9 @@ const persistQueriesRoute = createServerRoute({
     ]);
 
     assertSourceEnabled(source);
+    for (const { esql } of queries) {
+      assertFilterOnlyQueryOrThrow(esql.query);
+    }
 
     return persistQueries(source.id, queries, {
       kiClient,
@@ -730,11 +729,7 @@ const upsertQueryRoute = createServerRoute({
       viewName: source.view_name,
     });
 
-    const query: StreamQuery = {
-      ...queryBody,
-      id: queryId,
-      type: deriveQueryType(queryBody.esql.query),
-    };
+    const query: StreamQuery = { ...queryBody, id: queryId };
     await kiClient.upsertQuery(source.id, query);
 
     return { acknowledged: true };
