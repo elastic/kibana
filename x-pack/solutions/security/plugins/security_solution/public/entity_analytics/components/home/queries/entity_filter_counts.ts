@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { AggregationsStringTermsAggregate } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  AggregationsAggregationContainer,
+  AggregationsStringTermsAggregate,
+} from '@elastic/elasticsearch/lib/api/types';
 import { RiskSeverity } from '../../../../../common/search_strategy';
 import { SEVERITY_UI_SORT_ORDER } from '../../../common/utils';
 import { RESOLUTION_RISK_LEVEL_FIELD } from '../entities_grid/common';
@@ -25,7 +28,9 @@ const RISK_LEVEL_TERMS = {
 };
 
 /** A resolved entity's risk level is its group's, else its own: both are stored on its doc. */
-export const buildRiskLevelAggs = (rowsMode: RowsMode) =>
+export const buildRiskLevelAggs = (
+  rowsMode: RowsMode
+): Record<string, AggregationsAggregationContainer> =>
   rowsMode === 'resolved'
     ? {
         risk_levels: {

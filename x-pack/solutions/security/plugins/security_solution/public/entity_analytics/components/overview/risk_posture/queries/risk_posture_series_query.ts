@@ -6,7 +6,7 @@
  */
 
 import type { ESQLSearchResponse } from '@kbn/es-types';
-import { getRiskScoreIndex } from '../../../home/entities_grid/queries/esql';
+import { getRiskScoreTimeSeriesIndex } from '../../../../../../common/entity_analytics/risk_engine';
 import {
   BOUNDARY_WINDOW_HOURS,
   buildRiskLevelEvals,
@@ -113,7 +113,7 @@ export const buildRiskPostureSeriesQuery = (
 
   return [
     `SET unmapped_fields="nullify";`,
-    `FROM ${getRiskScoreIndex(spaceId)}`,
+    `FROM ${getRiskScoreTimeSeriesIndex(spaceId)}`,
     // Throw away every doc older than the oldest point's window
     `| WHERE @timestamp >= NOW() - ${oldestHoursBack + BOUNDARY_WINDOW_HOURS}h`,
     // Keep only the docs inside a point's window: the 2 hours before its moment. Docs between two windows are dropped

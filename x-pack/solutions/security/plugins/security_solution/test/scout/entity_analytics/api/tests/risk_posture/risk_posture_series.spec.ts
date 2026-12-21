@@ -11,7 +11,7 @@ import { ENTITY_LATEST, getEntitiesAlias } from '@kbn/entity-store/server';
 import type { EsClient } from '@kbn/scout-security';
 import { apiTest, tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import { getRiskScoreIndex } from '../../../../../../public/entity_analytics/components/home/entities_grid/queries/esql';
+import { getRiskScoreTimeSeriesIndex } from '../../../../../../common/entity_analytics/risk_engine';
 import {
   buildCurrentRiskLevelCountsRequest,
   parseCurrentRiskLevelCounts,
@@ -124,9 +124,12 @@ const loadFixture = async (client: EsClient) => {
       },
     },
   });
-  await client.indices.create({ index: getRiskScoreIndex(NAMESPACE), mappings: riskMappings });
+  await client.indices.create({
+    index: getRiskScoreTimeSeriesIndex(NAMESPACE),
+    mappings: riskMappings,
+  });
 
-  const index = getRiskScoreIndex(NAMESPACE);
+  const index = getRiskScoreTimeSeriesIndex(NAMESPACE);
   const operations = ENTITIES.flatMap((seed) => {
     const entityDoc = seed.noEntityDoc
       ? []
@@ -173,7 +176,7 @@ apiTest.describe(
 
     apiTest.afterAll(async ({ esClient }) => {
       await esClient.indices.delete({
-        index: [ENTITY_INDEX, getRiskScoreIndex(NAMESPACE)],
+        index: [ENTITY_INDEX, getRiskScoreTimeSeriesIndex(NAMESPACE)],
         ignore_unavailable: true,
       });
     });
