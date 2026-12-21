@@ -31,23 +31,28 @@ import { getClaudeModelKey } from '../../utils/claude_model_key';
 import { getTemperatureIfValid } from '../../utils/get_temperature';
 import { resolveToolChoice } from '../../utils/forced_tool_choice';
 
-// Some models support manual checkpoints but reject request-level cache_control.
+// Assume newer versions in each family retain support for request-level cache_control.
 // See "Automatic caching" in https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html
-const claudeModelsWithAutomaticCaching = new Set([
-  'haiku-4-5',
-  'sonnet-4-6',
-  'opus-4-7',
-  'opus-4-8',
-  'opus-5',
-  'sonnet-5',
-  'haiku-5-5',
-  'sonnet-5-5',
-  'opus-5-5',
+const automaticCachingMinVersions = new Map<string, readonly [major: number, minor: number]>([
+  ['haiku', [4, 5]],
+  ['sonnet', [4, 6]],
+  ['opus', [4, 7]],
 ]);
 
 const supportsAutomaticCaching = (modelId?: string): boolean => {
   const modelKey = modelId && getClaudeModelKey(modelId);
-  return modelKey !== undefined && claudeModelsWithAutomaticCaching.has(modelKey);
+  if (!modelKey) {
+    return false;
+  }
+
+  const [family, major, minor = '0'] = modelKey.split('-');
+  const minimum = automaticCachingMinVersions.get(family);
+  if (!minimum) {
+    return false;
+  }
+
+  const [minMajor, minMinor] = minimum;
+  return Number(major) > minMajor || (Number(major) === minMajor && Number(minor) >= minMinor);
 };
 
 export const bedrockClaudeAdapter: InferenceConnectorAdapter = {

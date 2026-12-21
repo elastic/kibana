@@ -102,6 +102,9 @@ describe('bedrockClaudeAdapter', () => {
         'anthropic.claude-haiku-5-5',
         'eu.anthropic.claude-sonnet-5-5',
         'anthropic.claude-opus-5-5',
+        'anthropic.claude-haiku-4-10',
+        'anthropic.claude-sonnet-5-9',
+        'us.anthropic.claude-opus-6',
       ].forEach((defaultModel) => {
         it(`forwards cache control for default model ${defaultModel}`, () => {
           expect(invoke({ defaultModel, cacheControl })).toHaveProperty(
@@ -136,13 +139,21 @@ describe('bedrockClaudeAdapter', () => {
         expect(params).not.toHaveProperty('cacheControl');
       });
 
-      [undefined, 'opaque-profile', 'amazon.nova-pro-v1:0', 'anthropic.claude-sonnet-5-9'].forEach(
-        (modelName) => {
-          it(`omits cache control for unrecognized model ${modelName}`, () => {
-            expect(invoke({ modelName, cacheControl })).not.toHaveProperty('cacheControl');
-          });
-        }
-      );
+      [
+        undefined,
+        'opaque-profile',
+        'amazon.nova-pro-v1:0',
+        'anthropic.claude-haiku-4-4',
+        'anthropic.claude-sonnet-4-5-20250929-v1:0',
+        'anthropic.claude-opus-4-20250514-v1:0',
+        'anthropic.claude-fable-6',
+        'anthropic.claude-mythos-6',
+        'anthropic.claude-unknown-6',
+      ].forEach((modelName) => {
+        it(`omits cache control for unsupported model ${modelName}`, () => {
+          expect(invoke({ modelName, cacheControl })).not.toHaveProperty('cacheControl');
+        });
+      });
     });
 
     it('calls `executor.invoke` with the right fixed parameters', () => {
