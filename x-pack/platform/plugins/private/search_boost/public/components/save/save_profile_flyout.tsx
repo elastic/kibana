@@ -20,11 +20,11 @@ import { FLYOUT_PADDING_SIZE } from '../profile_flyout/form_layout';
 import type { ProfileSaveButton } from '../profile_flyout/profile_flyout';
 import { ProfileFlyoutContent } from '../profile_flyout/profile_flyout';
 import {
-  CREATE_TITLE,
   SAVE_AND_CREATE_RULE_BUTTON_LABEL,
   SAVE_BUTTON_LABEL,
-  getEditTitle,
+  getTitle,
 } from '../profile_flyout/translations';
+import { getCopyName } from '../copy_name';
 import { getUsage, withStorageSizes } from '../usage';
 import { FlyoutLoadState } from './flyout_load_state';
 import { useProfileSave } from './use_save';
@@ -51,6 +51,8 @@ const getAppliesTo = (
 export interface SaveProfileFlyoutProps {
   /** The profile to edit. Without one, the flyout creates a profile. */
   profile?: BoostProfile;
+  /** A profile to copy into a new one, under a suggested name. */
+  duplicateOf?: BoostProfile;
   /**
    * Adds "Save and create rule" when creating a profile. Called with the profile's name once it's
    * saved, instead of `onClose`.
@@ -60,15 +62,24 @@ export interface SaveProfileFlyoutProps {
 }
 
 /** Creates or edits a boost profile, loading what the form needs and saving on its own. */
-export const SaveProfileFlyout = ({ profile, onCreateRule, onClose }: SaveProfileFlyoutProps) => {
+export const SaveProfileFlyout = ({
+  profile,
+  duplicateOf,
+  onCreateRule,
+  onClose,
+}: SaveProfileFlyoutProps) => {
   const { http } = useSearchBoostServices();
   const titleId = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutTitle' });
   const limitsQuery = useBoostLimits(http);
-  const { data: lists } = useBoostLists(http);
+  const listsQuery = useBoostLists(http);
+  const { data: lists } = listsQuery;
   const { data: simulation } = useBoostSimulation(http, profile && { profile });
   const { isSaving, isNameTaken, save } = useProfileSave();
   const isNew = profile === undefined;
-  const title = profile ? getEditTitle(profile.name) : CREATE_TITLE;
+  const title = getTitle(profile, duplicateOf);
+  // A duplicate's suggested name skips the names in use, so it waits for the lists.
+  const needsLists = duplicateOf !== undefined;
+  const queries = needsLists ? [limitsQuery, listsQuery] : [limitsQuery];
 
   const appliesTo = useMemo(
     () =>
@@ -109,11 +120,13 @@ export const SaveProfileFlyout = ({ profile, onCreateRule, onClose }: SaveProfil
       onClose={onClose}
       data-test-subj="searchBoostProfileFlyout"
     >
-      {limitsQuery.data ? (
+      {limitsQuery.data && (!needsLists || lists) ? (
         <ProfileFlyoutContent
           title={title}
           titleId={titleId}
           profile={profile}
+          duplicateOf={duplicateOf}
+          initialName={duplicateOf && lists && getCopyName(duplicateOf.name, lists.profiles)}
           limits={limitsQuery.data}
           matches={appliesTo?.matches}
           storageSizeInBytes={appliesTo?.storageSizeInBytes}
@@ -123,7 +136,7 @@ export const SaveProfileFlyout = ({ profile, onCreateRule, onClose }: SaveProfil
           onClose={onClose}
         />
       ) : (
-        <FlyoutLoadState title={title} titleId={titleId} queries={[limitsQuery]} />
+        <FlyoutLoadState title={title} titleId={titleId} queries={queries} />
       )}
     </EuiFlyout>
   );

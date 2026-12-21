@@ -7,13 +7,13 @@
 
 import Boom from '@hapi/boom';
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { UiamOAuthType } from '@kbn/core-security-server';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
 
+import type { updateClientBodySchema } from './schemas';
 import { defineUpdateOAuthClientRoute } from './update_client';
 import type { InternalAuthenticationServiceStart } from '../../authentication';
 import { authenticationServiceMock } from '../../authentication/authentication_service.mock';
@@ -71,36 +71,34 @@ describe('Update OAuth Client route', () => {
   });
 
   describe('client_name length validation aligned with UIAM (128)', () => {
-    const getBodySchema = () => (routeConfig.validate as any).body as ObjectType;
+    const getBodySchema = () => (routeConfig.validate as any).body as typeof updateClientBodySchema;
 
     it('accepts a client_name at the 128-character limit', () => {
-      expect(() => getBodySchema().validate({ client_name: 'a'.repeat(128) })).not.toThrow();
+      expect(() => getBodySchema().parse({ client_name: 'a'.repeat(128) })).not.toThrow();
     });
 
     it('rejects a client_name over the 128-character limit', () => {
-      expect(() => getBodySchema().validate({ client_name: 'a'.repeat(129) })).toThrow(
-        /client_name/
-      );
+      expect(() => getBodySchema().parse({ client_name: 'a'.repeat(129) })).toThrow(/client_name/);
     });
   });
 
   describe('redirect_uris size validation aligned with UIAM (1-20)', () => {
-    const getBodySchema = () => (routeConfig.validate as any).body as ObjectType;
+    const getBodySchema = () => (routeConfig.validate as any).body as typeof updateClientBodySchema;
     const uri = 'https://example.com/cb';
 
     it('rejects an empty redirect_uris array', () => {
-      expect(() => getBodySchema().validate({ redirect_uris: [] })).toThrow(/redirect_uris/);
+      expect(() => getBodySchema().parse({ redirect_uris: [] })).toThrow(/redirect_uris/);
     });
 
     it('accepts 20 redirect URIs', () => {
       expect(() =>
-        getBodySchema().validate({ redirect_uris: Array.from({ length: 20 }, () => uri) })
+        getBodySchema().parse({ redirect_uris: Array.from({ length: 20 }, () => uri) })
       ).not.toThrow();
     });
 
     it('rejects 21 redirect URIs', () => {
       expect(() =>
-        getBodySchema().validate({ redirect_uris: Array.from({ length: 21 }, () => uri) })
+        getBodySchema().parse({ redirect_uris: Array.from({ length: 21 }, () => uri) })
       ).toThrow(/redirect_uris/);
     });
   });
