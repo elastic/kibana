@@ -6,6 +6,7 @@
  */
 
 import { sloDefinitionResponseSchema } from '@kbn/slo-schema';
+import { Duration } from '../../../domain/models';
 import { createSLO } from '../../../services/fixtures/slo';
 import { createSloClientMock, createSloToolDeps, createToolHandlerContext } from '../test_helpers';
 import { createSloUpdateTool } from './tool';
@@ -26,6 +27,24 @@ describe('SLO update tool', () => {
 
     expect(sloClient.update).toHaveBeenCalledWith('my-slo-id', { name: 'new name' });
     expect(result).toMatchObject({ results: [{ type: 'other', data: updated }] });
+  });
+
+  it('decodes the time window after Agent Builder parsed the params twice', async () => {
+    const sloClient = createSloClientMock();
+    const tool = createSloUpdateTool(createSloToolDeps(sloClient));
+    const input = { id: 'my-slo-id', changes: { timeWindow: { duration: '7d', type: 'rolling' } } };
+
+    await tool.handler(tool.schema.parse(tool.schema.parse(input)), createToolHandlerContext());
+
+    expect(sloClient.update).toHaveBeenCalledWith('my-slo-id', {
+      timeWindow: { duration: Duration.fromString('7d'), type: 'rolling' },
+    });
+  });
+
+  it('rejects params without a field to change', () => {
+    const tool = createSloUpdateTool(createSloToolDeps(createSloClientMock()));
+
+    expect(tool.schema.safeParse({ id: 'my-slo-id', changes: {} }).success).toBe(false);
   });
 
   it('asks the user to confirm with the changed fields', async () => {

@@ -10,16 +10,14 @@ import { observabilitySloTools } from '@kbn/agent-builder-common/tools';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { i18n } from '@kbn/i18n';
 import { createSLOParamsSchema } from '@kbn/slo-schema';
-import { lazySchema } from '@kbn/zod/v4';
 import { runSloTool } from '../run_slo_tool';
 import { createSloToolAvailability } from '../slo_tool_availability';
 import type { SloToolDeps } from '../types';
-
-const sloCreateSchema = lazySchema(() => createSLOParamsSchema.shape.body);
+import { sloCreateWireSchema } from '../wire_schema';
 
 export const createSloCreateTool = (
   deps: SloToolDeps
-): BuiltinToolDefinition<typeof sloCreateSchema> => ({
+): BuiltinToolDefinition<typeof sloCreateWireSchema> => ({
   id: observabilitySloTools.create,
   type: ToolType.builtin,
   description: `Create an SLO in the current space. Only call this tool when the user explicitly asks to create an SLO, never to explore or test a definition.
@@ -32,7 +30,7 @@ If the creation fails, the error message says which field is invalid: fix that f
     idempotentHint: false,
     openWorldHint: false,
   },
-  schema: sloCreateSchema,
+  schema: sloCreateWireSchema,
   tags: ['observability', 'slo'],
   confirmation: {
     askUser: 'always',
@@ -57,6 +55,6 @@ If the creation fails, the error message says which field is invalid: fix that f
     runSloTool(deps, {
       action: 'create SLO',
       request,
-      run: async (sloClient) => sloClient.create(params),
+      run: async (sloClient) => sloClient.create(createSLOParamsSchema.shape.body.parse(params)),
     }),
 });

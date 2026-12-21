@@ -14,11 +14,12 @@ import { lazySchema, z } from '@kbn/zod/v4';
 import { runSloTool } from '../run_slo_tool';
 import { createSloToolAvailability } from '../slo_tool_availability';
 import type { SloToolDeps } from '../types';
+import { sloUpdateWireSchema } from '../wire_schema';
 
 const sloUpdateSchema = lazySchema(() =>
   z.object({
     id: sloIdSchema.describe('The SLO id. The SLO to update.'),
-    changes: updateSLOParamsSchema.shape.body
+    changes: sloUpdateWireSchema
       .refine((changes) => Object.keys(changes).length > 0, {
         message: 'At least one field to change is required.',
       })
@@ -66,6 +67,7 @@ The user is asked to confirm before the SLO is updated. Changing the indicator, 
     runSloTool(deps, {
       action: 'update SLO',
       request,
-      run: async (sloClient) => sloClient.update(id, changes),
+      run: async (sloClient) =>
+        sloClient.update(id, updateSLOParamsSchema.shape.body.parse(changes)),
     }),
 });

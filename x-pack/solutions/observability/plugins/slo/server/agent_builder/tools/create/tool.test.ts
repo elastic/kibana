@@ -35,16 +35,42 @@ describe('SLO create tool', () => {
     expect(tool.schema.safeParse({ ...input, indicator: undefined }).success).toBe(false);
   });
 
-  it('creates the SLO', async () => {
+  it('parses its own output, as Agent Builder parses the params twice', () => {
+    const tool = createSloCreateTool(createSloToolDeps(createSloClientMock()));
+    const parsedOnce = tool.schema.parse(input);
+
+    expect(tool.schema.parse(parsedOnce)).toEqual(input);
+  });
+
+  it('creates the SLO with the decoded params', async () => {
     const sloClient = createSloClientMock();
     sloClient.create.mockResolvedValue({ id: 'my-slo-id' });
     const tool = createSloCreateTool(createSloToolDeps(sloClient));
-    const params = createSLOParamsSchema.shape.body.parse(input);
 
-    const result = await tool.handler(params, createToolHandlerContext());
+    const result = await tool.handler(tool.schema.parse(input), createToolHandlerContext());
 
-    expect(sloClient.create).toHaveBeenCalledWith(params);
+    expect(sloClient.create).toHaveBeenCalledWith(createSLOParamsSchema.shape.body.parse(input));
     expect(result).toMatchObject({ results: [{ type: 'other', data: { id: 'my-slo-id' } }] });
+  });
+
+  it('returns an error result when the params cannot be decoded', async () => {
+    const sloClient = createSloClientMock();
+    const tool = createSloCreateTool(createSloToolDeps(sloClient));
+
+    const result = await tool.handler(
+      tool.schema.parse({ ...input, timeWindow: { duration: '30x', type: 'rolling' } }),
+      createToolHandlerContext()
+    );
+
+    expect(sloClient.create).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      results: [
+        {
+          type: 'error',
+          data: { message: expect.stringContaining('Invalid duration: 30x') },
+        },
+      ],
+    });
   });
 
   it('returns an error result when the user cannot create SLOs', async () => {
@@ -54,10 +80,7 @@ describe('SLO create tool', () => {
     );
     const tool = createSloCreateTool(createSloToolDeps(sloClient));
 
-    const result = await tool.handler(
-      createSLOParamsSchema.shape.body.parse(input),
-      createToolHandlerContext()
-    );
+    const result = await tool.handler(tool.schema.parse(input), createToolHandlerContext());
 
     expect(result).toMatchObject({
       results: [
@@ -77,7 +100,7 @@ describe('SLO create tool', () => {
 
     expect(tool.confirmation?.askUser).toBe('always');
     const confirmation = await tool.confirmation?.getConfirmation?.({
-      toolParams: createSLOParamsSchema.shape.body.parse(input),
+      toolParams: tool.schema.parse(input),
       context: createToolHandlerContext(),
     });
 
