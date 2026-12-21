@@ -337,12 +337,22 @@ describe('chart rules', () => {
     describe('progress bars', () => {
       const CPU_QUERY = 'FROM metrics | STATS cpu = AVG(usage), requests = COUNT(*) BY os';
 
-      it('accepts omitted, auto and Status colors without prescribing range, fill or steps', () => {
+      it('accepts default and explicit gradient fills with omitted, auto or Status colors', () => {
         const bar = { column: 'cpu', apply_color_to: 'progress_bar' };
         expect(tableWith([os], [bar], CPU_QUERY)).toEqual([]);
         expect(tableWith([os], [{ ...bar, color: { type: 'auto' } }], CPU_QUERY)).toEqual([]);
         const color = { type: 'distributed_palette', palette: 'status', steps: 3 };
-        expect(tableWith([os], [{ ...bar, color, fill_mode: 'solid' }], CPU_QUERY)).toEqual([]);
+        expect(tableWith([os], [{ ...bar, color, fill_mode: 'gradient' }], CPU_QUERY)).toEqual([]);
+      });
+
+      it.each(['single', 'solid'])('flags %s fill even with auto color', (fillMode) => {
+        const bar = { ...capacityBar, color: { type: 'auto' }, fill_mode: fillMode };
+        expect(tableWith([os], [bar], CPU_QUERY)).toMatchObject([
+          {
+            path: 'metrics[0].fill_mode',
+            detail: 'progress bar on "cpu" must use the default gradient fill',
+          },
+        ]);
       });
 
       it('checks grouping by query, not by the rows or metrics slot', () => {

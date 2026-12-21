@@ -21,13 +21,14 @@ const withDataSource = (config: object): object => {
 describe('Lens config examples', () => {
   const tables = getConfigExamples(SupportedChartType.Datatable).map(({ config }) => config);
 
-  it('shows a capacity ratio as the only decoration, with a 0-1 bar and explicit auto color', () => {
+  it('shows a capacity ratio as the only decoration, with a 0-1 gradient bar and auto color', () => {
     const plain = { column: expect.any(String) };
     const bar = {
       column: expect.any(String),
       format: expect.objectContaining({ type: 'percent' }),
       apply_color_to: 'progress_bar',
       color: { type: 'auto' },
+      fill_mode: 'gradient',
       value_range: { type: 'custom', min: 0, max: 1 },
     };
     expect(tables).toContainEqual(

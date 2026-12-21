@@ -172,7 +172,13 @@ const getProgressBarViolation = (
       path: `${path}.apply_color_to`,
     };
   }
-  const { color } = entry;
+  const { fill_mode: fillMode, color } = entry;
+  if (fillMode !== undefined && fillMode !== 'gradient') {
+    return {
+      detail: `progress bar on "${name}" must use the default gradient fill`,
+      path: `${path}.fill_mode`,
+    };
+  }
   const usesStatus =
     isRecord(color) && color.type === 'distributed_palette' && color.palette === 'status';
   return isDefaultColor(color) || usesStatus

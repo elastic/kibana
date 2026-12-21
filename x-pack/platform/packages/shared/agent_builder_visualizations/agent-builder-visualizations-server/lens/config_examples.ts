@@ -353,6 +353,7 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
             format: { type: 'percent', decimals: 1, compact: true },
             apply_color_to: 'progress_bar',
             color: { type: 'auto' },
+            fill_mode: 'gradient',
             value_range: { type: 'custom', min: 0, max: 1 },
           },
         ],

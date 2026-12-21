@@ -29,7 +29,7 @@ Chart presentation is checked on each panel's Lens Config API config, against th
   - metrics color the value, never the background, and set a primary metric's `apply_color_to` only together with its `color`
   - tables decorate at most one column (`apply_color_to`):
     - A badge needs an explicit non-`auto` color. A categorical color mapping needs explicit `values` in every entry, and a decorated grouping (`BY`) must use such a mapping or `range: "absolute"` steps.
-    - A progress bar cannot be on a grouping. It uses the default Status palette (`color` omitted, `auto` or an explicit `distributed_palette` with `palette: "status"`).
+    - A progress bar cannot be on a grouping. It uses a gradient fill (`fill_mode` omitted or `gradient`) and the default Status palette (`color` omitted, `auto` or an explicit `distributed_palette` with `palette: "status"`).
     - Dashboard Panel Edits checks scenario-specific column choices, ranges, colors and `unassigned` fallbacks. It takes over for seeded tables identified by panel ID whose gold lists `decoratedTableColumns`. Added tables still get checked by Chart Styling.
 - **Dashboard Color & Format** (`CODE`), checks:
   - no legacy palettes (`eui_amsterdam`, `kibana_v7_legacy`, `elastic_brand_2023`)
