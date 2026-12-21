@@ -1076,7 +1076,7 @@ steps:
         checkRunAsModeAvailability: true,
         lookupServiceAccount: async () => ({
           status: 'found',
-          account: { name: 'Disabled SA', enabled: false, assumable: true },
+          account: { id: 'disabled-sa', name: 'Disabled SA', enabled: false, assumable: true },
         }),
       });
 
