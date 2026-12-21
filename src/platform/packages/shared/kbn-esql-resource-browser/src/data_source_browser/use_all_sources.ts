@@ -161,7 +161,7 @@ export const useAllSources = ({
           const normalized = normalizeTimeseriesIndices(result);
           if (isMountedRef.current && isEffectActive) setAllSources(normalized);
         } else {
-          const fetched = (await getSources?.()) ?? [];
+          const fetched = ((await getSources?.()) ?? []).filter(({ hidden }) => !hidden);
           if (isMountedRef.current && isEffectActive) {
             setAllSources(fetched);
             await appendOptionalSources(fetched);

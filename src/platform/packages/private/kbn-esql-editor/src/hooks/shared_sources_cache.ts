@@ -13,23 +13,25 @@ import { SOURCES_TYPES, type ESQLSourceResult } from '@kbn/esql-types';
 import { getESQLSourcesByLocation } from '@kbn/esql-utils';
 import { CACHE_INVALIDATE_DELAY } from './use_memoized_caches';
 
-// Sources that are not all there are kept for a shorter time: a list without indices can be a
-// failed request, which is reported as no indices, and the remote sources can fail to load.
+// Sources that are not all there are kept for a shorter time: either request can fail, and with a
+// project routing a failed request is reported as a list without indices.
 export const INCOMPLETE_SOURCES_CACHE_DELAY = 60 * 1000;
 
 const hasIndices = (sources: ESQLSourceResult[]): boolean =>
   sources.some(({ type }) => type !== SOURCES_TYPES.INTEGRATION);
 
-type RemoteSourcesState =
+type SourcesState =
   | { status: 'loading' }
   | { status: 'loaded'; sources: ESQLSourceResult[] }
   | { status: 'failed' };
 
 interface SharedSourcesEntry {
+  /** Resolves to no sources when the request fails. */
   local: Promise<ESQLSourceResult[]>;
+  /** Resolves to no sources when the request fails. */
   remote: Promise<ESQLSourceResult[]>;
-  loadedLocal?: ESQLSourceResult[];
-  remoteState: RemoteSourcesState;
+  localState: SourcesState;
+  remoteState: SourcesState;
   expiresAt: number;
   controller: AbortController;
   consumers: Set<object>;
@@ -59,8 +61,8 @@ const getEntry = (projectRouting: string = ''): SharedSourcesEntry | undefined =
   return entriesByProjectRouting.get(projectRouting);
 };
 
-const getLoadedRemote = ({ remoteState }: SharedSourcesEntry): ESQLSourceResult[] | undefined =>
-  remoteState.status === 'loaded' ? remoteState.sources : undefined;
+const getLoaded = (state: SourcesState): ESQLSourceResult[] | undefined =>
+  state.status === 'loaded' ? state.sources : undefined;
 
 const getOrCreateEntry = ({
   core,
@@ -77,14 +79,16 @@ const getOrCreateEntry = ({
 
   const key = projectRouting ?? '';
   const controller = new AbortController();
+  const requests = getESQLSourcesByLocation({
+    core,
+    getLicense,
+    enrichSources,
+    signal: controller.signal,
+    projectRouting,
+  });
   const entry: SharedSourcesEntry = {
-    ...getESQLSourcesByLocation({
-      core,
-      getLicense,
-      enrichSources,
-      signal: controller.signal,
-      projectRouting,
-    }),
+    ...requests,
+    localState: { status: 'loading' },
     remoteState: { status: 'loading' },
     expiresAt: Date.now() + CACHE_INVALIDATE_DELAY,
     controller,
@@ -97,31 +101,35 @@ const getOrCreateEntry = ({
   };
   // Clusters that only query remote clusters have no local indices, so the check waits for both.
   const expireSoonWithoutIndices = () => {
-    const { loadedLocal } = entry;
-    const loadedRemote = getLoadedRemote(entry);
+    const loadedLocal = getLoaded(entry.localState);
+    const loadedRemote = getLoaded(entry.remoteState);
     if (loadedLocal && loadedRemote && !hasIndices([...loadedLocal, ...loadedRemote])) {
       expireSoon();
     }
   };
-  entry.local.then(
-    (loaded) => {
-      entry.loadedLocal = loaded;
-      expireSoonWithoutIndices();
-    },
-    () => {
-      if (entriesByProjectRouting.get(key) === entry) entriesByProjectRouting.delete(key);
-    }
-  );
-  entry.remote.then(
-    (loaded) => {
-      entry.remoteState = { status: 'loaded', sources: loaded };
-      expireSoonWithoutIndices();
-    },
-    () => {
-      entry.remoteState = { status: 'failed' };
-      expireSoon();
-    }
-  );
+  // A failed request is kept as failed until the entry expires, so that typing does not fetch again.
+  const track = (
+    request: Promise<ESQLSourceResult[]>,
+    setState: (state: SourcesState) => void
+  ): Promise<ESQLSourceResult[]> =>
+    request.then(
+      (loaded) => {
+        setState({ status: 'loaded', sources: loaded });
+        expireSoonWithoutIndices();
+        return loaded;
+      },
+      () => {
+        setState({ status: 'failed' });
+        expireSoon();
+        return [];
+      }
+    );
+  entry.local = track(requests.local, (state) => {
+    entry.localState = state;
+  });
+  entry.remote = track(requests.remote, (state) => {
+    entry.remoteState = state;
+  });
 
   return entry;
 };
@@ -137,7 +145,7 @@ export const fetchSharedSources = async (
   const local = await entry.local;
 
   return {
-    sources: [...local, ...(getLoadedRemote(entry) ?? [])],
+    sources: [...local, ...(getLoaded(entry.remoteState) ?? [])],
     hasPendingSources: entry.remoteState.status === 'loading',
   };
 };
@@ -147,7 +155,7 @@ export const fetchAllSharedSources = async (
   params: FetchSharedSourcesParams
 ): Promise<ESQLSourceResult[]> => {
   const entry = getOrCreateEntry(params);
-  const [local, remote] = await Promise.all([entry.local, entry.remote.catch(() => [])]);
+  const [local, remote] = await Promise.all([entry.local, entry.remote]);
 
   return [...local, ...remote];
 };
@@ -155,8 +163,9 @@ export const fetchAllSharedSources = async (
 /** Returns the shared sources when all of them are loaded and they include indices. */
 export const getLoadedSharedSources = (projectRouting?: string): ESQLSourceResult[] | undefined => {
   const entry = getEntry(projectRouting);
-  const loadedLocal = entry?.loadedLocal;
-  const loadedRemote = entry && getLoadedRemote(entry);
+  if (!entry) return undefined;
+  const loadedLocal = getLoaded(entry.localState);
+  const loadedRemote = getLoaded(entry.remoteState);
   if (!loadedLocal || !loadedRemote) return undefined;
 
   const sources = [...loadedLocal, ...loadedRemote];
@@ -167,7 +176,8 @@ export const getLoadedSharedSources = (projectRouting?: string): ESQLSourceResul
 export const releaseSharedSources = (consumer: object): void => {
   for (const [key, entry] of entriesByProjectRouting) {
     entry.consumers.delete(consumer);
-    const isLoading = !entry.loadedLocal || entry.remoteState.status === 'loading';
+    const isLoading =
+      entry.localState.status === 'loading' || entry.remoteState.status === 'loading';
     if (isLoading && entry.consumers.size === 0) {
       entry.controller.abort();
       entriesByProjectRouting.delete(key);

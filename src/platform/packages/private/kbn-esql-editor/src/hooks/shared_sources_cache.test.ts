@@ -138,6 +138,13 @@ describe('shared sources cache', () => {
       expect(getLoadedSharedSources()).toBeUndefined();
     });
 
+    it('does not report the sources as loaded when the local ones cannot be loaded', async () => {
+      mockSources(Promise.reject(new Error('local failed')), Promise.resolve([remoteLogs]));
+
+      expect(await fetchAllSharedSources({ core, consumer: {} })).toEqual([remoteLogs]);
+      expect(getLoadedSharedSources()).toBeUndefined();
+    });
+
     it.each([
       ['an empty list', []],
       ['integrations only', [{ name: 'nginx', hidden: false, type: SOURCES_TYPES.INTEGRATION }]],
@@ -199,6 +206,11 @@ describe('shared sources cache', () => {
         Promise.resolve([logs]),
         Promise.reject(new Error('remote failed')),
       ],
+      [
+        'local sources that cannot be loaded',
+        Promise.reject(new Error('local failed')),
+        Promise.resolve([remoteLogs]),
+      ],
     ])('keeps %s for a shorter time', async (_, local, remote) => {
       mockSources(local, remote);
       await fetchFor({});
@@ -230,14 +242,6 @@ describe('shared sources cache', () => {
       await fetchFor({});
 
       expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(1);
-    });
-
-    it('forgets the sources when the local ones cannot be loaded', async () => {
-      mockSources(Promise.reject(new Error('failed')), Promise.resolve([]));
-      await expect(fetchFor({})).rejects.toThrow('failed');
-
-      mockSources();
-      expect((await fetchFor({})).sources).toEqual([logs, remoteLogs]);
     });
 
     it('fetches the sources again after they are cleared', async () => {

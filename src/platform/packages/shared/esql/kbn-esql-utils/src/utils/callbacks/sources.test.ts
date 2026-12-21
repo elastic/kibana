@@ -145,10 +145,13 @@ describe('getESQLSourcesByLocation', () => {
   const logs = { name: 'logs', hidden: false, type: SOURCES_TYPES.INDEX };
   const remoteLogs = { name: 'remote:logs', hidden: false, type: SOURCES_TYPES.INDEX };
 
-  const setup = ({ remote }: { remote?: Promise<unknown> } = {}) => {
+  const setup = ({
+    local,
+    remote,
+  }: { local?: Promise<unknown>; remote?: Promise<unknown> } = {}) => {
     const core = coreMock.createStart();
     const get = jest.fn(async (path: string, _options?: { signal?: AbortSignal }) => {
-      if (path === `${SOURCES_AUTOCOMPLETE_ROUTE}local`) return [logs];
+      if (path === `${SOURCES_AUTOCOMPLETE_ROUTE}local`) return local ?? [logs];
       if (path === `${SOURCES_AUTOCOMPLETE_ROUTE}remote`) return remote ?? [remoteLogs];
       throw new Error(`unexpected request to ${path}`);
     });
@@ -207,6 +210,18 @@ describe('getESQLSourcesByLocation', () => {
 
     await expect(remote).rejects.toThrow('remote failed');
     expect(await local).toEqual([logs]);
+  });
+
+  it('rejects the local sources when they cannot be fetched, and keeps the remote ones', async () => {
+    const { core } = setup({ local: Promise.reject(new Error('local failed')) });
+
+    const { local, remote } = getESQLSourcesByLocation({
+      core,
+      getLicense: async () => licenseWithCcr(true),
+    });
+
+    await expect(local).rejects.toThrow('local failed');
+    expect(await remote).toEqual([remoteLogs]);
   });
 
   it('enriches only the local sources', async () => {

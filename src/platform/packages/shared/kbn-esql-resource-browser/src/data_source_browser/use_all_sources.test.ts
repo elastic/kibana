@@ -48,6 +48,28 @@ describe('useAllSources', () => {
     });
   });
 
+  it('does not list hidden sources', async () => {
+    const params = makeParams({
+      getSources: jest
+        .fn()
+        .mockResolvedValue([
+          mockIndex,
+          { name: '.kibana', hidden: true, type: SOURCES_TYPES.INDEX },
+        ]),
+    });
+    const { result } = renderHook(() => useAllSources(params));
+
+    await waitFor(() =>
+      expect(result.current.allSources.map(({ name }) => name)).toEqual([
+        'my-index',
+        'ds-1',
+        'ds-2',
+        'view-1',
+        'view-2',
+      ])
+    );
+  });
+
   it('keeps the regular source when a dataset shares its name', async () => {
     const params = makeParams({
       getDatasets: jest.fn().mockResolvedValue({

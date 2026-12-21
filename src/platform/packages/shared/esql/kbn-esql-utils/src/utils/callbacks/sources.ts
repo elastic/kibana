@@ -152,7 +152,7 @@ interface GetESQLSourcesByLocationParams {
 }
 
 export interface ESQLSourcesByLocation {
-  /** The local indices, aliases and data streams, and the integrations. */
+  /** The local indices, aliases and data streams, and the integrations. Rejects when the local indices cannot be fetched. */
   local: Promise<ESQLSourceResult[]>;
   /** The sources of the remote clusters, not enriched. Rejects when they cannot be fetched. */
   remote: Promise<ESQLSourceResult[]>;
@@ -181,7 +181,7 @@ export const getESQLSourcesByLocation = ({
   }
 
   return {
-    local: Promise.all([getIndicesList(core, false, signal), getIntegrations(core, signal)]).then(
+    local: Promise.all([fetchIndices(core, 'local', signal), getIntegrations(core, signal)]).then(
       ([indices, integrations]) => {
         const sources = [...indices, ...integrations];
         return enrichSources ? enrichSources(sources) : sources;
