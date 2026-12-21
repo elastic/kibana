@@ -7,7 +7,11 @@
 
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { ActionButton, HeaderBadge } from '@kbn/agent-builder-browser/attachments';
-import { findingMatchStatus, isUnlinkedExecution } from '@kbn/alertzero-common';
+import {
+  findingMatchStatus,
+  isUnconfirmedStatus,
+  isUnlinkedExecution,
+} from '@kbn/alertzero-common';
 import { i18n } from '@kbn/i18n';
 import type { AttachmentNavigationDeps } from '../navigation';
 import { buildAlertsLookupEsql, buildEventsLookupEsql } from '../navigation';
@@ -233,7 +237,8 @@ export const toSseViewModel = (parsed: SignificantSecurityEventAttachmentData): 
 
   const eventGroups = groupEventsByDetection(events, detections, huntResult);
 
-  const needsReview = huntResult !== undefined && findingMatchStatus(huntResult) === 'needs_review';
+  const needsReview =
+    huntResult !== undefined && isUnconfirmedStatus(findingMatchStatus(huntResult));
 
   return {
     summary: summary || parsed.title,

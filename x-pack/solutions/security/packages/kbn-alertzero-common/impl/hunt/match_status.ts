@@ -7,7 +7,7 @@
 
 import type { HuntResult } from '../schemas/hunt/hunt_result';
 
-export type FindingMatchStatus = 'confirmed' | 'needs_review';
+export type FindingMatchStatus = 'confirmed' | 'suspected' | 'needs_review';
 
 /** Whether a behavior's execution matched rows that nothing ties to the report. */
 export const isUnlinkedExecution = (
@@ -19,8 +19,15 @@ export const findingMatchStatus = (huntResult: HuntResult): FindingMatchStatus |
   if (huntResult.has_confirmed_hit) {
     return 'confirmed';
   }
-  const hasMatch = (huntResult.tier2?.behaviors ?? []).some(({ execution }) =>
+  const matches = (huntResult.tier2?.behaviors ?? []).filter(({ execution }) =>
     isUnlinkedExecution(execution)
   );
-  return hasMatch ? 'needs_review' : undefined;
+  if (matches.some(({ unlinked_match: match }) => match?.validation?.outcome === 'suspected')) {
+    return 'suspected';
+  }
+  return matches.length > 0 ? 'needs_review' : undefined;
 };
+
+/** Whether a status names a match that nothing has confirmed, whatever a model made of it. */
+export const isUnconfirmedStatus = (status: FindingMatchStatus | undefined): boolean =>
+  status === 'needs_review' || status === 'suspected';

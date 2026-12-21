@@ -80,6 +80,27 @@ const NEEDS_REVIEW_HUNT_RESULT: HuntResult = {
   },
 };
 
+const [matchBehavior] = NEEDS_REVIEW_HUNT_RESULT.tier2?.behaviors ?? [];
+const SUSPECTED_HUNT_RESULT: HuntResult = {
+  ...NEEDS_REVIEW_HUNT_RESULT,
+  tier2: {
+    status: 'behaviors_proposed',
+    behaviors: [
+      {
+        ...matchBehavior,
+        unlinked_match: {
+          validation: {
+            outcome: 'suspected',
+            severity: 'high',
+            reason_code: 'attack',
+            verdict: 'needs_more_work',
+          },
+        },
+      },
+    ],
+  },
+};
+
 const CONFIRMED_HUNT_RESULT: HuntResult = {
   ...CLEAN_HUNT_RESULT,
   has_confirmed_hit: true,
@@ -598,6 +619,7 @@ describe('code scores', () => {
 
 describe('scoreNeedsReview', () => {
   const reviewFinding = { severity: 'low', hunt_result: NEEDS_REVIEW_HUNT_RESULT };
+  const suspectedFinding = { severity: 'high', hunt_result: SUSPECTED_HUNT_RESULT };
   const confirmedFinding = { severity: 'high', hunt_result: CONFIRMED_HUNT_RESULT };
   const actioned = reviewRecommendation({ actionWorkflowId: 'isolate-host' });
   const run = (
@@ -625,6 +647,18 @@ describe('scoreNeedsReview', () => {
       true,
       { sseEvents: [reviewFinding], proposals: [reviewRecommendation()] },
       1,
+    ],
+    [
+      'a Suspected hit at the severity the model gave and one pending review recommendation with no action',
+      true,
+      { sseEvents: [suspectedFinding], proposals: [reviewRecommendation()] },
+      1,
+    ],
+    [
+      'a Suspected hit whose review recommendation proposes an action',
+      true,
+      { sseEvents: [suspectedFinding], proposals: [actioned] },
+      0,
     ],
     [
       'the only finding being a confirmed hit',
@@ -689,6 +723,12 @@ describe('scoreNeedsReview', () => {
       'a row pinned to no match when the run attached a Needs review finding',
       false,
       { sseEvents: [reviewFinding] },
+      0,
+    ],
+    [
+      'a row pinned to no match when the run attached a Suspected hit',
+      false,
+      { sseEvents: [suspectedFinding] },
       0,
     ],
     [

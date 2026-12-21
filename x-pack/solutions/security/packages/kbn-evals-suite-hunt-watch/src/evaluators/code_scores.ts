@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { MATCH_REVIEW_TITLE, findingMatchStatus } from '@kbn/alertzero-common';
+import { MATCH_REVIEW_TITLE, findingMatchStatus, isUnconfirmedStatus } from '@kbn/alertzero-common';
 import type { ProposalWithMetadata } from '@kbn/proposals-common';
 import type { HuntArtifacts, HuntReportArtifacts } from '../collect';
 import type { HuntExpected, HuntReportExpectation, HuntTier1Status } from '../types';
@@ -506,9 +506,8 @@ export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifact
     artifacts,
     (report, actual) => {
       if (report.needsReview === undefined) return notApplicable('match to review not pinned');
-      const findings = actual.sseEvents.filter(
-        ({ hunt_result: huntResult }) =>
-          huntResult && findingMatchStatus(huntResult) === 'needs_review'
+      const findings = actual.sseEvents.filter(({ hunt_result: huntResult }) =>
+        isUnconfirmedStatus(huntResult && findingMatchStatus(huntResult))
       );
 
       if (!report.needsReview) {
@@ -527,7 +526,13 @@ export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifact
         return missing('no Investigation conversation to read findings from');
       }
       if (findings.length === 0) return fail('no "Needs review" finding attached');
-      const notLow = findings.filter((finding) => finding.severity !== 'low');
+      // A Suspected hit carries the model's severity; only a "Needs review" finding is held to low.
+      const notLow = findings.filter(
+        ({ severity, hunt_result: huntResult }) =>
+          severity !== 'low' &&
+          huntResult !== undefined &&
+          findingMatchStatus(huntResult) === 'needs_review'
+      );
       if (notLow.length > 0) {
         return fail(
           `"Needs review" finding severity ${notLow.map((f) => f.severity).join(', ')}, report low`

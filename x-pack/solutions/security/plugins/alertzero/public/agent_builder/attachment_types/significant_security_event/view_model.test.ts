@@ -95,6 +95,33 @@ const needsReviewPayload = {
   },
 };
 
+/** The same finding read by the model as an attack, at the severity it gave. */
+const suspectedPayload = {
+  ...needsReviewPayload,
+  severity: 'high' as const,
+  hunt_result: {
+    ...needsReviewPayload.hunt_result,
+    tier2: {
+      status: 'behaviors_proposed' as const,
+      behaviors: [
+        {
+          ...matchBehavior,
+          unlinked_match: {
+            ...matchBehavior.unlinked_match,
+            validation: {
+              outcome: 'suspected' as const,
+              severity: 'high' as const,
+              reason_code: 'attack' as const,
+              verdict: 'needs_more_work' as const,
+              reason: 'A service unit is written from a temporary path.',
+            },
+          },
+        },
+      ],
+    },
+  },
+};
+
 const parseOrThrow = (data: unknown): SignificantSecurityEventAttachmentData => {
   const parsed = parseSignificantSecurityEventData(data);
   if (!parsed) {
@@ -392,6 +419,16 @@ describe('toSseViewModel', () => {
     expect(entityLine).toMatchObject({ hostCount: 1, userCount: 1 });
   });
 
+  it('builds the same card for a Suspected hit as for one that needs review', () => {
+    expect(toSseViewModel(parseOrThrow(suspectedPayload))).toEqual(
+      toSseViewModel(parseOrThrow(needsReviewPayload))
+    );
+    expect(toSseViewModel(parseOrThrow(suspectedPayload))).toMatchObject({
+      needsReview: true,
+      entityLine: { hostCount: 1, userCount: 1 },
+    });
+  });
+
   it('keeps the larger IOC Hunt counts on a confirmed finding with a match row', () => {
     expect(toSseViewModel(confirmedWithMatch()).entityLine.hostCount).toBe(5);
   });
@@ -473,6 +510,12 @@ describe('buildSignificantSecurityEventHeadline', () => {
 
     expect(headline.basisBadge).toEqual({ label: 'Needs review', color: 'warning' });
     expect(headline.title).toBe('Suspicious lateral movement');
+  });
+
+  it('badges a Suspected hit as one that needs review in the header', () => {
+    expect(
+      buildSignificantSecurityEventHeadline(parseOrThrow(suspectedPayload), undefined)
+    ).toEqual(buildSignificantSecurityEventHeadline(parseOrThrow(needsReviewPayload), undefined));
   });
 
   it('keeps the basis badge on a confirmed finding with a match row', () => {

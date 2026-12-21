@@ -482,6 +482,41 @@ describe('createSignificantSecurityEventAttachmentType', () => {
       });
     });
 
+    it('reads a Suspected hit as one that needs review, at the severity the model gave', async () => {
+      const [{ data }] = buildUnconfirmedSseData(matchRunResult('matches only'), 'tr-1', spec);
+      const [behavior] = data.hunt_result?.tier2?.behaviors ?? [];
+      const suspected = {
+        ...data,
+        severity: 'high' as const,
+        hunt_result: data.hunt_result && {
+          ...data.hunt_result,
+          tier2: {
+            status: 'behaviors_proposed' as const,
+            behaviors: [
+              {
+                ...behavior,
+                unlinked_match: {
+                  ...behavior.unlinked_match,
+                  validation: {
+                    outcome: 'suspected' as const,
+                    severity: 'high' as const,
+                    reason_code: 'attack' as const,
+                    verdict: 'needs_more_work' as const,
+                    reason: 'reason-sentinel-7f3a',
+                  },
+                },
+              },
+            ],
+          },
+        },
+      };
+      const needsReviewLines = (await textOfNeedsReview('matches only')).split('\n');
+
+      expect((await formatToText(attachmentType, formatContext, suspected)).split('\n')).toEqual(
+        needsReviewLines.map((line) => (line === 'Severity: low' ? 'Severity: high' : line))
+      );
+    });
+
     it("says IOC Hunt's figures are the whole report's and none is tied to the match", async () => {
       const value = await textOfNeedsReview(
         'a confirmed IOC Hunt hit with no technique plus a match'

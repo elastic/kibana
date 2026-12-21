@@ -305,6 +305,7 @@ export { isPlaceholderEmailHost, isPlaceholderEmailIoc } from './impl/hunt/place
 export { parseUnlinkedMatch } from './impl/hunt/parse_unlinked_match';
 export {
   findingMatchStatus,
+  isUnconfirmedStatus,
   isUnlinkedExecution,
   type FindingMatchStatus,
 } from './impl/hunt/match_status';

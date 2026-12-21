@@ -6,7 +6,7 @@
  */
 
 import type { HuntResult } from '../schemas/hunt/hunt_result';
-import { findingMatchStatus, isUnlinkedExecution } from './match_status';
+import { findingMatchStatus, isUnconfirmedStatus, isUnlinkedExecution } from './match_status';
 
 type Behavior = NonNullable<HuntResult['tier2']>['behaviors'][number];
 
@@ -23,6 +23,17 @@ const unlinkedRows = behavior({
   row_count: 3,
   hit: false,
   inconclusive_reason: 'unlinked_to_report',
+});
+
+const validatedAs = (
+  validation: NonNullable<NonNullable<Behavior['unlinked_match']>['validation']>
+): Behavior => ({ ...unlinkedRows, unlinked_match: { hosts: ['host-1'], validation } });
+
+const suspectedRows = validatedAs({
+  outcome: 'suspected',
+  severity: 'high',
+  reason_code: 'attack',
+  verdict: 'needs_more_work',
 });
 
 const resultWith = (hasConfirmedHit: boolean, behaviors: Behavior[] | undefined): HuntResult => ({
@@ -64,6 +75,26 @@ describe('findingMatchStatus', () => {
       [noRows, unlinkedRows],
       'needs_review',
     ],
+    [
+      'suspected when the model read a match as an attack',
+      false,
+      [noRows, suspectedRows],
+      'suspected',
+    ],
+    [
+      'needs_review when the model left a match for review',
+      false,
+      [
+        validatedAs({
+          outcome: 'needs_review',
+          severity: 'low',
+          reason_code: 'read_as_routine',
+          verdict: 'not_important',
+        }),
+      ],
+      'needs_review',
+    ],
+    ['confirmed for a confirmed hit beside a suspected match', true, [suspectedRows], 'confirmed'],
     ['neither when no behavior matched untied rows', false, [noRows, unclassifiable], undefined],
     ['neither when the hunt proposed no behaviors', false, undefined, undefined],
   ])('is %s', (_name, hasConfirmedHit, behaviors, expected) => {
@@ -79,5 +110,16 @@ describe('isUnlinkedExecution', () => {
     [undefined, false],
   ])('reads %j as %s', (execution, expected) => {
     expect(isUnlinkedExecution(execution)).toBe(expected);
+  });
+});
+
+describe('isUnconfirmedStatus', () => {
+  it.each([
+    ['needs_review', true],
+    ['suspected', true],
+    ['confirmed', false],
+    [undefined, false],
+  ] as const)('reads %s as %s', (status, expected) => {
+    expect(isUnconfirmedStatus(status)).toBe(expected);
   });
 });

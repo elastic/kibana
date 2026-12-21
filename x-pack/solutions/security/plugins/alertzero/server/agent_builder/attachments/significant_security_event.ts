@@ -6,7 +6,11 @@
  */
 
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import { findingMatchStatus, isUnlinkedExecution } from '@kbn/alertzero-common';
+import {
+  findingMatchStatus,
+  isUnconfirmedStatus,
+  isUnlinkedExecution,
+} from '@kbn/alertzero-common';
 import { ALERTZERO_ATTACHMENT_TYPES } from '../../../common/constants';
 import {
   significantSecurityEventAttachmentDataSchema,
@@ -124,7 +128,7 @@ const formatSignificantSecurityEventForAgent = (
   data: SignificantSecurityEventAttachmentData
 ): string => {
   const needsReview =
-    data.hunt_result !== undefined && findingMatchStatus(data.hunt_result) === 'needs_review';
+    data.hunt_result !== undefined && isUnconfirmedStatus(findingMatchStatus(data.hunt_result));
   const matchTechniques = new Set(
     (data.hunt_result?.tier2?.behaviors ?? [])
       .filter(isMatchRow)
