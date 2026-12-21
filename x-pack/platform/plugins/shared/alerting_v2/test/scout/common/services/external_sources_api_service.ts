@@ -9,7 +9,7 @@ import type { KbnClient, ScoutLogger } from '@kbn/scout';
 import { measurePerformanceAsync } from '@kbn/scout';
 import type { CreateExternalSourceData, ExternalSourceResponse } from '@kbn/alerting-v2-schemas';
 import { COMMON_HEADERS, EXTERNAL_SOURCE_SAVED_OBJECT_TYPE } from '../constants';
-import { getConnectorUrl, getListExternalSourcesUrl } from '../urls';
+import { getConnectorUrl, getListExternalSourcesUrl, getRotateEventTokenUrl } from '../urls';
 
 const KBN_CLIENT_SO_PATH = '/internal/ftr/kbn_client_so';
 const FIND_PAGE_SIZE = 100;
@@ -27,6 +27,8 @@ export interface ExternalSourcesApiService {
   ) => Promise<ExternalSourceResponse>;
   /** Whether an external source saved object with this id exists. */
   exists: (id: string) => Promise<boolean>;
+  /** Rotates the ingest token of an external source's connector and returns the new token. */
+  rotateIngestToken: (connectorId: string, options?: { spaceId?: string }) => Promise<string>;
   /**
    * Deletes the external sources in the default space and the connector each one references, plus
    * the connectors of the sources created in other spaces. Deleting such a space removes the
@@ -92,6 +94,21 @@ export const getExternalSourcesApiService = ({
           ignoreErrors: [404],
         });
         return status === 200;
+      }),
+
+    rotateIngestToken: (connectorId, { spaceId } = {}) =>
+      measurePerformanceAsync(log, 'externalSources.rotateIngestToken', async () => {
+        const { data } = await kbnClient.request<{ ingest_token?: string }>({
+          method: 'POST',
+          path: getRotateEventTokenUrl(connectorId, spaceId),
+          headers: COMMON_HEADERS,
+        });
+        if (!data.ingest_token) {
+          throw new Error(
+            `Rotating the ingest token of connector ${connectorId} returned no token`
+          );
+        }
+        return data.ingest_token;
       }),
 
     cleanUp: () =>
