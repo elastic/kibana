@@ -171,7 +171,15 @@ describe('ConversationDetailsFlyoutSnapshot', () => {
       // The title lives in the header so it stays asserted-on whichever tab is selected.
       detailsFlyout: {
         load: async () => ({
-          useDetailsFlyout: ({ conversation }) => ({ header: { title: conversation.title } }),
+          useDetailsFlyout: ({ conversation, deleteConversation }) => ({
+            header: { title: conversation.title },
+            footer: {
+              primary: {
+                label: 'Delete conversation',
+                onClick: () => void deleteConversation?.().catch(() => {}),
+              },
+            },
+          }),
         }),
       },
     }));
@@ -180,7 +188,9 @@ describe('ConversationDetailsFlyoutSnapshot', () => {
 
   const renderSnapshot = (onNotFound?: () => void, onConversationUpdated?: () => void) => {
     const get = jest.fn();
-    const conversationsService = { get } as unknown as ConversationsService;
+    const deleteMock = jest.fn();
+    const onClose = jest.fn();
+    const conversationsService = { get, delete: deleteMock } as unknown as ConversationsService;
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
       // Several tests reject on purpose; react-query would otherwise log each failure.
@@ -198,12 +208,12 @@ describe('ConversationDetailsFlyoutSnapshot', () => {
           conversationsService={conversationsService}
           conversationTemplatesService={createTemplatesService()}
           onNotFound={onNotFound}
-          onClose={jest.fn()}
+          onClose={onClose}
           onConversationUpdated={onConversationUpdated}
         />,
         { wrapper: Wrapper }
       );
-    return { get, renderResult };
+    return { get, deleteMock, onClose, renderResult };
   };
 
   const advance = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
@@ -313,6 +323,42 @@ describe('ConversationDetailsFlyoutSnapshot', () => {
 
     expect(get).toHaveBeenCalledTimes(1);
     expect(onNotFound).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes the conversation for the template without polling it or reporting it missing, then closes', async () => {
+    const onNotFound = jest.fn();
+    const { get, deleteMock, onClose, renderResult } = renderSnapshot(onNotFound);
+    get.mockResolvedValue(createConversation());
+    let finishDelete: () => void = () => {};
+    deleteMock.mockReturnValue(new Promise<void>((resolve) => (finishDelete = resolve)));
+    renderResult();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete conversation' }));
+
+    // Agent Builder drops the conversation before the delete returns: a poll now would 404.
+    get.mockRejectedValue({ response: { status: 404 } });
+    await advance(10_000);
+
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => finishDelete());
+    expect(deleteMock).toHaveBeenCalledWith({ conversationId: 'conversation' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onNotFound).not.toHaveBeenCalled();
+  });
+
+  it('stays open and polls again when the delete fails', async () => {
+    const { get, deleteMock, onClose, renderResult } = renderSnapshot();
+    get.mockResolvedValue(createConversation());
+    deleteMock.mockRejectedValue(new Error('Forbidden'));
+    renderResult();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete conversation' }));
+    await act(async () => {});
+    const callsAfterFailure = get.mock.calls.length;
+
+    await advance(5_000);
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(get.mock.calls.length).toBeGreaterThan(callsAfterFailure);
   });
 
   it('keeps polling after a transient error exhausts its retries and recovers once the backend does', async () => {
@@ -458,16 +504,16 @@ describe('ConversationDetailsFlyoutContent', () => {
     expect(onOpenChat).toHaveBeenCalledTimes(1);
   });
 
-  it('renders the footer menu in place of the primary action, whose items can close the flyout', async () => {
-    const onClose = jest.fn();
+  it('renders the footer menu in place of the primary action', async () => {
+    const onDelete = jest.fn();
     const load = async (): Promise<ConversationTemplateDetailsFlyoutModule> => ({
-      useDetailsFlyout: ({ conversation, closeFlyout }) => ({
+      useDetailsFlyout: ({ conversation }) => ({
         header: { title: conversation.title },
         footer: {
           primary: { label: 'Ignored', onClick: jest.fn() },
           primaryMenu: {
             label: 'Actions',
-            panels: [{ id: 0, items: [{ name: 'Delete', onClick: closeFlyout }] }],
+            panels: [{ id: 0, items: [{ name: 'Delete', onClick: onDelete }] }],
           },
         },
       }),
@@ -478,7 +524,7 @@ describe('ConversationDetailsFlyoutContent', () => {
         isOpenedFromChat={false}
         conversation={createConversation()}
         conversationTemplatesService={createService({ detailsFlyout: { load } })}
-        onClose={onClose}
+        onClose={jest.fn()}
       />,
       { wrapper: FrameWrapper }
     );
@@ -487,7 +533,7 @@ describe('ConversationDetailsFlyoutContent', () => {
     expect(screen.queryByRole('button', { name: 'Ignored' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
   it('shows the error state when the template module fails to load', async () => {

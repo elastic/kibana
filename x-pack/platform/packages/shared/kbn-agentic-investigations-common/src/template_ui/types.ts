@@ -65,10 +65,19 @@ export interface StatusSlotRenderProps {
   /**
    * Lets the toggle carry out the status changes the flyout's other controls ask for, such as the
    * Actions menu's Close and Open, as if the user had used the toggle. The menu offers them only
-   * while a handler is registered, so register one only when the user may change the status, and
-   * keep it stable. Returns a function that unregisters it. Stable across renders.
+   * while a handle is registered, so register one only when the user may change the status, and
+   * register it again when `isChanging` changes. Returns a function that unregisters it. Stable
+   * across renders.
    */
-  registerStatusChange?: (changeStatus: (status: 'open' | 'closed') => void) => () => void;
+  registerStatusChange?: (handle: StatusChangeHandle) => () => void;
+}
+
+/** What the status toggle registers through `StatusSlotRenderProps.registerStatusChange`. */
+export interface StatusChangeHandle {
+  /** Changes the status as the toggle would. Does nothing while `isChanging`. */
+  changeStatus: (status: 'open' | 'closed') => void;
+  /** Whether a change is still being saved or read back, during which the menu disables its items. */
+  isChanging: boolean;
 }
 
 /**

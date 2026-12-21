@@ -85,8 +85,12 @@ export interface ConversationTemplateDetailsFlyoutDescriptor {
 
 /** Props for `useDetailsFlyout`. */
 export interface ConversationTemplateDetailsFlyoutHookProps extends ConversationTemplateDetailsFlyoutRenderProps {
-  /** Closes the flyout, for example once an action has deleted its conversation. */
-  closeFlyout: () => void;
+  /**
+   * Deletes the conversation, then closes the flyout. The flyout stops polling the conversation
+   * while the delete runs, so it does not report it missing. Rejects, leaving the flyout open,
+   * when the delete fails. Only provided when the flyout was opened through the public API.
+   */
+  deleteConversation?: () => Promise<void>;
 }
 
 /** What a template's `detailsFlyout.load` resolves to. */

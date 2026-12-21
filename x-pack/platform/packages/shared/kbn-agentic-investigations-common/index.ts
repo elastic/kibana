@@ -90,6 +90,7 @@ export {
   type AssigneesSlotRenderProps,
   type RenderStatus,
   type StatusSlotRenderProps,
+  type StatusChangeHandle,
   type RenderSeverity,
   type SeveritySlotRenderProps,
   type RenderLinkedInvestigations,

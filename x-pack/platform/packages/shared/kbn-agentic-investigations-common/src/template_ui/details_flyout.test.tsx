@@ -45,7 +45,7 @@ const renderInvestigation = (
 ) =>
   renderHook(() =>
     useInvestigationDetailsFlyout(
-      { conversation: conversation(overrides), isOpenedFromChat, closeFlyout: jest.fn() },
+      { conversation: conversation(overrides), isOpenedFromChat },
       { ...baseOptions, ...options }
     )
   ).result.current;
@@ -72,11 +72,11 @@ const renderModule = (
   initialConversation: Conversation = conversation(),
   {
     isOpenedFromChat = false,
-    closeFlyout = jest.fn(),
+    deleteConversation = jest.fn(async () => {}),
     refetchConversation,
   }: {
     isOpenedFromChat?: boolean;
-    closeFlyout?: () => void;
+    deleteConversation?: () => Promise<void>;
     refetchConversation?: () => Promise<void>;
   } = {}
 ) => {
@@ -92,7 +92,7 @@ const renderModule = (
       conversation: shown,
       isOpenedFromChat,
       refetchConversation,
-      closeFlyout,
+      deleteConversation,
     });
     const items = footer?.primaryMenu?.panels.flatMap((panel) => panel.items) ?? [];
     return (
@@ -105,7 +105,11 @@ const renderModule = (
         )}
         {items.map((item) =>
           'name' in item && item.name ? (
-            <button key={item.key} onClick={(event) => item.onClick?.(event)}>
+            <button
+              key={item.key}
+              disabled={item.disabled}
+              onClick={(event) => item.onClick?.(event)}
+            >
               {item.name}
             </button>
           ) : null
@@ -193,25 +197,37 @@ describe('useInvestigationDetailsFlyout', () => {
     const statusChanges: string[] = [];
     const FakeStatusToggle = ({
       canToggle,
+      isChanging,
       registerStatusChange,
-    }: Pick<StatusSlotRenderProps, 'registerStatusChange'> & { canToggle: boolean }) => {
+    }: Pick<StatusSlotRenderProps, 'registerStatusChange'> & {
+      canToggle: boolean;
+      isChanging: boolean;
+    }) => {
       React.useEffect(
         () =>
-          canToggle ? registerStatusChange?.((status) => statusChanges.push(status)) : undefined,
-        [canToggle, registerStatusChange]
+          canToggle
+            ? registerStatusChange?.({
+                isChanging,
+                changeStatus: (status) => statusChanges.push(status),
+              })
+            : undefined,
+        [canToggle, isChanging, registerStatusChange]
       );
       return null;
     };
-    const renderDeleteModal = ({ onDeleting }: { onDeleting: () => void }) => (
-      <button onClick={onDeleting}>Confirm delete</button>
+    const renderDeleteModal = ({ onDelete }: { onDelete: () => Promise<void> }) => (
+      <button onClick={() => void onDelete()}>Confirm delete</button>
     );
     const hasActionsMenu = (agentId: string) => agentId === 'agent-1';
     const menuOptions = ({
       canToggle = true,
+      isChanging = false,
       canDelete = true,
     } = {}): Partial<InvestigationDetailsFlyoutOptions> => ({
       hasActionsMenu,
-      renderStatus: (props) => <FakeStatusToggle {...props} canToggle={canToggle} />,
+      renderStatus: (props) => (
+        <FakeStatusToggle {...props} canToggle={canToggle} isChanging={isChanging} />
+      ),
       renderDeleteModal,
       context: { useCanDeleteInvestigation: () => canDelete },
     });
@@ -248,14 +264,20 @@ describe('useInvestigationDetailsFlyout', () => {
       expect(statusChanges).toEqual([requested]);
     });
 
-    it('closes the flyout as the delete starts', () => {
-      const closeFlyout = jest.fn();
-      renderModule(menuOptions(), conversation(), { closeFlyout });
+    it('disables Close and Open while a status change is still being saved or read back', () => {
+      renderModule(menuOptions({ isChanging: true }));
+
+      expect(screen.getByRole('button', { name: CLOSE })).toBeDisabled();
+    });
+
+    it("deletes through Agent Builder's flyout once the user confirms", () => {
+      const deleteConversation = jest.fn(async () => {});
+      renderModule(menuOptions(), conversation(), { deleteConversation });
 
       fireEvent.click(screen.getByRole('button', { name: DELETE }));
       fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
 
-      expect(closeFlyout).toHaveBeenCalledTimes(1);
+      expect(deleteConversation).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -352,7 +374,7 @@ describe('useEscalationDetailsFlyout', () => {
     const useEscalationSync = jest.fn(() => true);
     const { result } = renderHook(() =>
       useEscalationDetailsFlyout(
-        { conversation: escalation, isOpenedFromChat: false, closeFlyout: jest.fn() },
+        { conversation: escalation, isOpenedFromChat: false },
         { context: { useEscalationSync } }
       )
     );
@@ -367,7 +389,7 @@ describe('useEscalationDetailsFlyout', () => {
     const renderAssignees = jest.fn(() => null);
     renderHook(() =>
       useEscalationDetailsFlyout(
-        { conversation: escalation, isOpenedFromChat: false, closeFlyout: jest.fn() },
+        { conversation: escalation, isOpenedFromChat: false },
         { renderStatus, renderAssignees }
       )
     );

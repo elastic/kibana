@@ -33,6 +33,7 @@ import { TEMPLATE_UI_LABELS } from './translations';
 import type {
   EscalationDetailsFlyoutContext,
   InvestigationDetailsFlyoutContext,
+  StatusChangeHandle,
   RenderAssignees,
   RenderLiveState,
   RenderSeverity,
@@ -107,12 +108,10 @@ const useNoEscalationGate = () => true;
 
 const useNoDelete = () => false;
 
-type ChangeStatus = (status: 'open' | 'closed') => void;
-
 /** A modal one of the footer's actions opens. */
 type FooterModal =
   | { kind: 'escalation'; mode: EscalationModalMode }
-  | { kind: 'delete'; onDeleting: () => void };
+  | { kind: 'delete'; onDelete: () => Promise<void> };
 
 interface FooterModalControls {
   open: (modal: FooterModal) => void;
@@ -156,10 +155,7 @@ const FooterModalHost = ({
         return renderDeleteModal?.({
           investigation,
           onClose: closeModal,
-          onDeleting: () => {
-            closeModal();
-            modal.onDeleting();
-          },
+          onDelete: modal.onDelete,
         });
     }
   };
@@ -197,7 +193,7 @@ export const useInvestigationDetailsFlyout = (
     conversation,
     isOpenedFromChat,
     refetchConversation,
-    closeFlyout,
+    deleteConversation,
   }: ConversationTemplateDetailsFlyoutHookProps,
   {
     renderAssignees,
@@ -230,13 +226,10 @@ export const useInvestigationDetailsFlyout = (
   // change loading, and confirms, reports and refetches it as when it is used itself. They are
   // offered while the toggle has registered, which it does once it has loaded, for a user who may
   // change the status.
-  const [changeStatus, setChangeStatus] = useState<ChangeStatus>();
-  const registerStatusChange = useCallback((handler: ChangeStatus) => {
-    setChangeStatus(() => handler);
-    return () =>
-      setChangeStatus((current: ChangeStatus | undefined) =>
-        current === handler ? undefined : current
-      );
+  const [statusChange, setStatusChange] = useState<StatusChangeHandle>();
+  const registerStatusChange = useCallback((handle: StatusChangeHandle) => {
+    setStatusChange(handle);
+    return () => setStatusChange((current) => (current === handle ? undefined : current));
   }, []);
   const canOfferEscalation = Boolean(footerModals && renderEscalationModal && canOpenEscalation);
   // Not in the chat: there the header's status toggle already closes and reopens, and deleting
@@ -258,13 +251,17 @@ export const useInvestigationDetailsFlyout = (
         'data-test-subj': 'investigationFlyoutOpenEscalation',
       });
     }
-    if (changeStatus) {
+    if (statusChange) {
+      // Until the change is read back, `isClosed` still names the old status, so the item it
+      // offers would ask for the change again.
+      const { changeStatus, isChanging } = statusChange;
       items.push(
         isClosed
           ? {
               key: 'reopen',
               icon: 'refresh',
               name: ACTIONS_TRANSLATIONS.buttons.reopen,
+              disabled: isChanging,
               onClick: () => changeStatus('open'),
               'data-test-subj': 'investigationFlyoutReopen',
             }
@@ -272,12 +269,13 @@ export const useInvestigationDetailsFlyout = (
               key: 'close',
               icon: 'check',
               name: ACTIONS_TRANSLATIONS.buttons.close,
+              disabled: isChanging,
               onClick: () => changeStatus('closed'),
               'data-test-subj': 'investigationFlyoutClose',
             }
       );
     }
-    if (canDelete && renderDeleteModal) {
+    if (canDelete && renderDeleteModal && deleteConversation) {
       if (items.length > 0) {
         items.push({ key: 'deleteSeparator', isSeparator: true });
       }
@@ -286,7 +284,7 @@ export const useInvestigationDetailsFlyout = (
         icon: 'trash',
         color: 'danger',
         name: ACTIONS_TRANSLATIONS.buttons.delete,
-        onClick: () => footerModals.open({ kind: 'delete', onDeleting: closeFlyout }),
+        onClick: () => footerModals.open({ kind: 'delete', onDelete: deleteConversation }),
         'data-test-subj': 'investigationFlyoutDelete',
       });
     }
@@ -294,12 +292,12 @@ export const useInvestigationDetailsFlyout = (
   }, [
     canDelete,
     canOfferEscalation,
-    changeStatus,
-    closeFlyout,
+    deleteConversation,
     footerModals,
     hasActionsMenu,
     isClosed,
     renderDeleteModal,
+    statusChange,
   ]);
   const statusNode = renderStatus?.({
     conversationId,

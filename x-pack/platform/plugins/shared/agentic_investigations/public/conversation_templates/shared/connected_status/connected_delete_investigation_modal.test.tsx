@@ -11,14 +11,12 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { Investigation } from '@kbn/agentic-investigations-common';
 import { ConnectedDeleteInvestigationModal } from './connected_delete_investigation_modal';
 
-const mockDelete = jest.fn();
 const mockAddSuccess = jest.fn();
 const mockAddError = jest.fn();
 
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useKibana: () => ({
     services: {
-      http: { delete: mockDelete },
       notifications: { toasts: { addSuccess: mockAddSuccess, addError: mockAddError } },
     },
   }),
@@ -30,45 +28,37 @@ const investigation = {
   title: 'Checkout errors',
 } as Investigation;
 
-const renderModal = () => {
+const renderModal = (onDelete: () => Promise<void>) => {
   const onClose = jest.fn();
-  const onDeleting = jest.fn();
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ConnectedDeleteInvestigationModal
         investigation={investigation}
         onClose={onClose}
-        onDeleting={onDeleting}
+        onDelete={onDelete}
       />
     </QueryClientProvider>
   );
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-  return { onClose, onDeleting };
+  return { onClose };
 };
 
 describe('ConnectedDeleteInvestigationModal', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("lets the host close the flyout as soon as the conversation's delete starts, then reports it", async () => {
-    let finishDelete: () => void = () => {};
-    mockDelete.mockReturnValue(new Promise<void>((resolve) => (finishDelete = resolve)));
-    const { onDeleting } = renderModal();
+  it('deletes through the host and reports it once the investigation is gone', async () => {
+    const onDelete = jest.fn(async () => {});
+    renderModal(onDelete);
 
-    expect(mockDelete).toHaveBeenCalledWith('/api/agent_builder/conversations/conv-1', {
-      version: '2023-10-31',
-    });
-    expect(onDeleting).toHaveBeenCalledTimes(1);
-    expect(mockAddSuccess).not.toHaveBeenCalled();
-
-    finishDelete();
     await waitFor(() => expect(mockAddSuccess).toHaveBeenCalled());
+    expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a failed delete', async () => {
-    mockDelete.mockRejectedValue(new Error('Forbidden'));
-    renderModal();
+  it('reports a failed delete and closes, leaving the flyout to the host', async () => {
+    const { onClose } = renderModal(jest.fn(async () => Promise.reject(new Error('Forbidden'))));
 
     await waitFor(() => expect(mockAddError).toHaveBeenCalled());
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(mockAddSuccess).not.toHaveBeenCalled();
   });
 });

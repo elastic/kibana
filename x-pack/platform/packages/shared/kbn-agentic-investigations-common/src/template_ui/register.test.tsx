@@ -106,7 +106,7 @@ const renderDetailsFlyout = async (
   }
   const { useDetailsFlyout, Provider } = await load();
   const Flyout = () => {
-    const { header, footer } = useDetailsFlyout({ ...props, closeFlyout: jest.fn() });
+    const { header, footer } = useDetailsFlyout(props);
     return (
       <>
         <h3>{header.title}</h3>

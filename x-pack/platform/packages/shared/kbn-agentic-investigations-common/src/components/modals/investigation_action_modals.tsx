@@ -24,10 +24,11 @@ export interface DeleteInvestigationModalRenderProps {
   /** Called when the modal is dismissed without deleting. */
   onClose: () => void;
   /**
-   * Called as the delete starts, once the user confirms. The host closes the flyout then, so it
-   * stops showing and polling a conversation that is going away. The modal reports the outcome.
+   * Deletes the investigation once the user confirms. Resolves once it is gone, when the host has
+   * closed the flyout; rejects, leaving the flyout open, when the delete fails. The modal reports
+   * the outcome.
    */
-  onDeleting: () => void;
+  onDelete: () => Promise<void>;
 }
 
 export interface EscalationModalRenderProps {
