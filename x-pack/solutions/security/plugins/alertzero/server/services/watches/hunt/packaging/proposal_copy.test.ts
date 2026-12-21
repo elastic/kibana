@@ -6,12 +6,20 @@
  */
 
 import type { ActionCatalogEntry } from '@kbn/alertzero-common';
+import { MAX_COMMENT_LENGTH } from '@kbn/proposals-common';
 import {
+  buildMatchReviewComment,
   buildProposalComment,
   buildProposalTitle,
   buildRecommendationComment,
 } from './proposal_copy';
-import type { CurrentRunHost, CurrentRunState, ProcessSelector, Subject } from './types';
+import type {
+  CurrentRunHost,
+  CurrentRunState,
+  ProcessSelector,
+  Subject,
+  UnconfirmedMatch,
+} from './types';
 
 const host: CurrentRunHost = {
   name: 'WIN-ANALYST01',
@@ -402,5 +410,48 @@ describe('buildRecommendationComment', () => {
     );
     expect(comment.indexOf('**Why**')).toBeLessThan(comment.indexOf('**Held back**'));
     expect(comment.indexOf('**Held back**')).toBeLessThan(comment.indexOf('**Recommended steps**'));
+  });
+});
+
+describe('buildMatchReviewComment', () => {
+  const match = (index: number): UnconfirmedMatch => ({
+    techniqueId: `T${1000 + index}`,
+    techniqueName: `Technique number ${index} with a fairly long descriptive name`,
+    rowCount: index + 1,
+    rowLimitReached: false,
+    hosts: ['host-a', 'host-b', 'host-c'],
+  });
+
+  it('lists every match on its own line when they fit', () => {
+    const comment = buildMatchReviewComment([match(1), match(2)]);
+
+    expect(comment.split('\n').filter((line) => line.includes('Needs review,'))).toEqual([
+      '- Technique number 1 with a fairly long descriptive name (T1001): Needs review, 2 rows on host-a, host-b, host-c.',
+      '- Technique number 2 with a fairly long descriptive name (T1002): Needs review, 3 rows on host-a, host-b, host-c.',
+    ]);
+    expect(comment).not.toContain('more match');
+  });
+
+  it('keeps whole lines and counts the matches it leaves out when they do not fit', () => {
+    const matches = Array.from({ length: 150 }, (_, index) => match(index));
+    const comment = buildMatchReviewComment(matches);
+    const lines = comment.split('\n');
+    const listed = lines.filter((line) => line.includes('Needs review,'));
+
+    expect(comment.length).toBeLessThanOrEqual(MAX_COMMENT_LENGTH);
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.length).toBeLessThan(matches.length);
+    expect(listed.every((line) => line.endsWith('.'))).toBe(true);
+    expect(lines[lines.length - 1]).toBe(`- and ${matches.length - listed.length} more matches.`);
+  });
+
+  it('says "1 more match" when a single match is left out', () => {
+    const matches = Array.from({ length: 150 }, (_, index) => match(index));
+    const fitting = buildMatchReviewComment(matches)
+      .split('\n')
+      .filter((line) => line.includes('Needs review,')).length;
+    const comment = buildMatchReviewComment(matches.slice(0, fitting + 1));
+
+    expect(comment.split('\n').pop()).toBe('- and 1 more match.');
   });
 });
