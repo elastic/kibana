@@ -4905,8 +4905,8 @@ importers:
         specifier: 1.4.4
         version: 1.4.4
       nodemailer:
-        specifier: 10.6.1
-        version: 10.6.1
+        specifier: 10.6.8
+        version: 10.6.8
       normalize-path:
         specifier: 3.0.0
         version: 3.0.0
@@ -21495,8 +21495,8 @@ packages:
     resolution: {integrity: sha512-X75ZN8DCLftGM5iKwoYLA3rjnrAEs97MkzvSd4q2746Tgpg8b8XWiBGiBG4ZpgcAqBgtgPHTiAc8ZMCvZuikDw==}
     engines: {node: '>=10'}
 
-  nodemailer@10.6.1:
-    resolution: {integrity: sha512-d7kfFfS/tR4Aca+SBvRaQ+MXKNv7d2JiRe5TxaRcFT/kYMh4GGPnW9aKksTIEvyEbA7d/7HYWE4YPDEHxzJj/g==}
+  nodemailer@10.6.8:
+    resolution: {integrity: sha512-Z4WeCSM29G73P3h4ootS2M78AmFIqj5Th4mPT4oiJCZQr+UARQjS41qrqVGvdnt6roD341TXliqT0tuqD1Gg1A==}
     engines: {node: '>=20.0.0'}
 
   nopt@4.0.3:
@@ -38836,7 +38836,7 @@ snapshots:
       util: 0.12.5
       vm-browserify: 1.1.2
 
-  nodemailer@10.6.1: {}
+  nodemailer@10.6.8: {}
 
   nopt@4.0.3:
     dependencies:
