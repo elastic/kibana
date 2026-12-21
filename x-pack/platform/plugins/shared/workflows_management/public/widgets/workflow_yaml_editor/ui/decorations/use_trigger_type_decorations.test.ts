@@ -19,7 +19,7 @@ jest.mock('../../../../trigger_schemas', () => ({
   triggerSchemas: {
     getTriggerDefinition: jest.fn(() => undefined),
     getRegisteredIds: jest.fn(() => []),
-    getTriggerSchemaOptions: jest.fn(() => ({ includePageTrigger: false })),
+    getTriggerSchemaOptions: jest.fn(() => ({ includeFormTrigger: false })),
   },
 }));
 
@@ -84,8 +84,8 @@ describe('applyTriggerTypeDecorations', () => {
     expect(decorations[0].options.inlineClassName).toContain('type-alert');
   });
 
-  it('decorates the page trigger only with workflowsManagement.pages.enabled', () => {
-    const yamlString = ['name: test', 'triggers:', '  - type: page', 'steps: []'].join('\n');
+  it('decorates the form trigger only with workflowsManagement.forms.enabled', () => {
+    const yamlString = ['name: test', 'triggers:', '  - type: form', 'steps: []'].join('\n');
     const doc = parseDocument(yamlString, { keepSourceTokens: true });
     const decorate = () => {
       const { editor } = createMockEditor(yamlString);
@@ -97,10 +97,10 @@ describe('applyTriggerTypeDecorations', () => {
 
     jest
       .mocked(triggerSchemas.getTriggerSchemaOptions)
-      .mockReturnValueOnce({ includePageTrigger: true });
+      .mockReturnValueOnce({ includeFormTrigger: true });
     expect(decorate()).toEqual([
       expect.objectContaining({
-        options: expect.objectContaining({ inlineClassName: 'type-inline-highlight type-page' }),
+        options: expect.objectContaining({ inlineClassName: 'type-inline-highlight type-form' }),
       }),
     ]);
   });

@@ -8,7 +8,10 @@
 import React from 'react';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
+import { Container } from 'inversify';
 import { I18nProvider } from '@kbn/i18n-react';
+import { PluginStart } from '@kbn/core-di';
+import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
@@ -16,14 +19,20 @@ import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { applicationServiceMock, coreMock, uiSettingsServiceMock } from '@kbn/core/public/mocks';
 import { lensPluginMock } from '@kbn/lens-plugin/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
-import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import { ESQLVariableType } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
+import { CREATE_WITH_AGENT_INITIAL_PROMPT } from './constants';
+import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
 import type { AlertingV2KibanaServices } from './kibana_services';
-import { AGENT_BUILDER_NEW_CONVERSATION_PATH, CREATE_WITH_AGENT_INITIAL_PROMPT } from './constants';
+
+const mockOpenChat = jest.fn();
+const mockNavigateToApp = jest.fn();
 
 const createMockServices = (): AlertingV2KibanaServices => {
-  const application = applicationServiceMock.createStartContract();
+  const application = {
+    ...applicationServiceMock.createStartContract(),
+    navigateToApp: mockNavigateToApp,
+  };
   application.capabilities = {
     ...application.capabilities,
     agentBuilder: {
@@ -38,6 +47,11 @@ const createMockServices = (): AlertingV2KibanaServices => {
   const uiSettings = uiSettingsServiceMock.createStartContract();
   (uiSettings.get as jest.Mock).mockReturnValue(true);
 
+  const container = new Container();
+  container.bind(CoreStart('application')).toConstantValue(application);
+  container.bind(PluginStart('agentBuilder')).toConstantValue({ openChat: mockOpenChat });
+  container.bind(PluginStart('share')).toConstantValue({});
+
   return {
     http: httpServiceMock.createStartContract(),
     data: dataPluginMock.createStartContract(),
@@ -49,7 +63,7 @@ const createMockServices = (): AlertingV2KibanaServices => {
     uiSettings,
     featureFlags: coreMock.createStart().featureFlags,
     expressions: {} as AlertingV2KibanaServices['expressions'],
-    container: {} as AlertingV2KibanaServices['container'],
+    container,
   };
 };
 
@@ -100,11 +114,6 @@ jest.mock('./hooks/use_create_action_policy_disabled_reason', () => ({
   useCreateActionPolicyDisabledReason: () => mockCreateActionPolicyDisabledReason,
 }));
 
-jest.mock('@kbn/core-di-browser', () => ({
-  ...jest.requireActual('@kbn/core-di-browser'),
-  useService: () => ({}),
-}));
-
 jest.mock('./application/bind_locators_to_host', () => ({
   getAlertingV2Locators: () => ({
     actionPolicyLocators: {
@@ -137,10 +146,12 @@ jest.mock('./services/rules_api', () => ({
 import { CreateRuleOptionsFlyout } from './create_rule_options_flyout';
 import { RulesApi } from './services/rules_api';
 
-const renderFlyout = (props: Partial<React.ComponentProps<typeof CreateRuleOptionsFlyout>> = {}) =>
+const renderFlyout = (
+  props: React.ComponentProps<typeof CreateRuleOptionsFlyout> = { onClose: jest.fn() }
+) =>
   render(
     <I18nProvider>
-      <CreateRuleOptionsFlyout onClose={props.onClose ?? jest.fn()} {...props} />
+      <CreateRuleOptionsFlyout {...props} />
     </I18nProvider>
   );
 
@@ -172,6 +183,91 @@ describe('CreateRuleOptionsFlyout', () => {
       await waitFor(() => {
         expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('direct ES|QL creation', () => {
+    const initialRule = {
+      kind: 'alert',
+      metadata: { name: 'High error count', tags: ['web'], routing_tags: ['on-call'] },
+      time_field: '@timestamp',
+      schedule: { every: '1m', lookback: '5m' },
+      query: {
+        base: 'FROM logs-* | STATS errors = COUNT(*)',
+        breach: { segment: 'WHERE errors > 5' },
+      },
+      recovery: { strategy: 'no_breach' },
+    } satisfies CreateRuleData;
+
+    it('opens without the picker and dismisses without reporting a creation', async () => {
+      const onCreated = jest.fn();
+      const onClose = jest.fn();
+      renderFlyout({ initialRule, onCreated, onClose });
+      resolveServices(mockServices);
+
+      await screen.findByTestId('mockComposeDiscoverFlyout');
+      expect(screen.queryByTestId('mockRuleCreateOptionsFlyout')).not.toBeInTheDocument();
+      expect(capturedComposeProps).toMatchObject({
+        mode: 'create',
+        initialRule,
+        stackedOnPicker: false,
+        onClose,
+      });
+      act(() => (capturedComposeProps.onHistoryBack as () => void)());
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onCreated).not.toHaveBeenCalled();
+    });
+
+    it('closes without reporting a failed save if the host callback throws', async () => {
+      const onClose = jest.fn();
+      const onCreated = () => {
+        throw new Error('Host refresh failed');
+      };
+      (RulesApi as jest.Mock).mockImplementationOnce(() => ({
+        createRule: jest.fn().mockResolvedValue(initialRule),
+      }));
+      renderFlyout({ initialRule, onCreated, onClose });
+      resolveServices(mockServices);
+      await screen.findByTestId('mockComposeDiscoverFlyout');
+
+      const submit = capturedComposeProps.onCreateRule as (
+        payload: CreateRuleData
+      ) => Promise<void>;
+      await act(async () => {
+        await expect(submit(initialRule)).rejects.toThrow('Host refresh failed');
+      });
+      expect(mockServices.notifications.toasts.addDanger).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports the saved rule once before closing after a successful retry', async () => {
+      const onCreated = jest.fn();
+      const onClose = jest.fn();
+      const savedRule = { ...initialRule, id: 'saved-rule' };
+      const createRule = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('failed'))
+        .mockResolvedValueOnce(savedRule);
+      (RulesApi as jest.Mock).mockImplementationOnce(() => ({ createRule }));
+      renderFlyout({ initialRule, onCreated, onClose });
+      resolveServices(mockServices);
+
+      await screen.findByTestId('mockComposeDiscoverFlyout');
+      const submit = capturedComposeProps.onCreateRule as (
+        payload: CreateRuleData
+      ) => Promise<void>;
+      await act(() => submit(initialRule));
+      expect(capturedComposeProps.isSaving).toBe(false);
+      expect(onCreated).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      await act(() => submit(initialRule));
+      expect(onCreated).toHaveBeenCalledTimes(1);
+      expect(onCreated).toHaveBeenCalledWith(savedRule);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onCreated.mock.invocationCallOrder[0]).toBeLessThan(
+        onClose.mock.invocationCallOrder[0]
+      );
     });
   });
 
@@ -213,7 +309,11 @@ describe('CreateRuleOptionsFlyout', () => {
       const esqlVariables: ESQLControlVariable[] = [
         { key: 'host', value: 'web-1', type: ESQLVariableType.VALUES },
       ];
-      renderFlyout({ initialQuery: 'FROM logs-* | WHERE host == ?host', esqlVariables });
+      renderFlyout({
+        onClose: jest.fn(),
+        initialQuery: 'FROM logs-* | WHERE host == ?host',
+        esqlVariables,
+      });
       resolveServices(mockServices);
 
       await waitFor(() => {
@@ -289,7 +389,7 @@ describe('CreateRuleOptionsFlyout', () => {
   });
 
   describe('selector → agent builder navigation', () => {
-    it('navigates to agent builder and closes when the AI option is clicked', async () => {
+    it('opens the agent builder side chat and closes when the AI option is clicked', async () => {
       const onClose = jest.fn();
       renderFlyout({ onClose });
       resolveServices(mockServices);
@@ -303,10 +403,13 @@ describe('CreateRuleOptionsFlyout', () => {
 
       fireEvent.click(screen.getByTestId('agentBtn'));
 
-      expect(mockServices.application.navigateToApp).toHaveBeenCalledWith(AGENT_BUILDER_APP_ID, {
-        path: AGENT_BUILDER_NEW_CONVERSATION_PATH,
-        state: { initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT },
+      expect(mockOpenChat).toHaveBeenCalledTimes(1);
+      expect(mockOpenChat).toHaveBeenCalledWith({
+        newConversation: true,
+        initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT,
+        autoSendInitialMessage: true,
       });
+      expect(mockNavigateToApp).not.toHaveBeenCalled();
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
@@ -356,6 +459,7 @@ describe('CreateRuleOptionsFlyout', () => {
       ));
 
       renderFlyout({
+        onClose: jest.fn(),
         legacyRuleTypes: [
           { id: 'search-threshold', label: 'Search threshold rule', render: legacyRender },
         ],

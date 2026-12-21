@@ -28,9 +28,8 @@ export const installDiscoveryAgents = async ({
   spaceId: string;
   availability?: AgentAvailabilityConfig;
 }): Promise<void> => {
-  // Nightshift runs in the default space only, so the discovery agent must not show up in another
-  // space's Agent Builder.
-  assertNightshiftSpace(spaceId);
+  // The discovery agent must not show up in a space Nightshift does not run in.
+  await assertNightshiftSpace(spaceId);
   await agentBuilder.agents.ensure({
     spaceId,
     availability,

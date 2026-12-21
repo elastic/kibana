@@ -1,5 +1,5 @@
 {
-  "sha1": "b23c97d6d4393050d08cf08ec62af41463233f60",
+  "sha1": "254b1e671c3b5e5c88c705704c153533403dae3a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -28,6 +28,48 @@
         "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/builtin_roles_kibana_access.spec.ts",
         "line": 105,
         "column": 24
+      }
+    },
+    {
+      "id": "0ff2442084c97b1-16c55c4bbd4dfed",
+      "title": "Elasticsearch has application privileges returns true for the assigned privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/es_has_privileges.spec.ts",
+        "line": 78,
+        "column": 73
+      }
+    },
+    {
+      "id": "0ff2442084c97b1-cf06534d0997553",
+      "title": "Elasticsearch has application privileges recognizes an action added to an existing privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/es_has_privileges.spec.ts",
+        "line": 100,
+        "column": 37
+      }
+    },
+    {
+      "id": "72e5958300de83d-0cf005e17227345",
+      "title": "Elasticsearch application privileges creates and updates privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/es_put_privileges.spec.ts",
+        "line": 23,
+        "column": 54
       }
     },
     {
@@ -1029,6 +1071,20 @@
         "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
         "line": 39,
         "column": 78
+      }
+    },
+    {
+      "id": "bff66c5a1319030-bd7df678fd0959b",
+      "title": "Cookie session logout invalidates the saved session cookie on logout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/logout_invalidates_session.spec.ts",
+        "line": 31,
+        "column": 32
       }
     },
     {

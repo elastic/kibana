@@ -23,12 +23,12 @@ import {
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { getCoreVitalsComponent } from '@kbn/observability-plugin/public';
-import type { OverviewFilters } from '../../../../../common/overview_filters';
 import { ALERT_WEB_VITALS, type AlertWebVital } from '../../../../../common/types/alerts';
 import type { DurationVital, WebVitals } from '../../../../../common/types/applications';
-import { CREATE_ALERT_LABEL } from '../../../../labels';
+import { CREATE_ALERT_LABEL, CREATE_SLO_LABEL } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
-import { useCreateAlert } from '../../../alerts/create_alert_context';
+import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
+import { useSlos } from '../../../slos/slo_context';
 import { toUxMetrics } from '../utils/to_ux_metrics';
 
 const OTHER_METRICS_TITLE = i18n.translate(
@@ -105,9 +105,10 @@ export function CoreWebVitalsPanel({
 }: {
   webVitals: WebVitals;
   isLoading: boolean;
-  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  alertContext?: OverviewAlertContext;
 }) {
   const { canManageRules, openCreateAlert } = useCreateAlert();
+  const { canWriteSlos, openCreateSlo } = useSlos();
   const [isAlertMenuOpen, setIsAlertMenuOpen] = useState(false);
 
   const coreVitals = useMemo(
@@ -175,6 +176,19 @@ export function CoreWebVitalsPanel({
             />
           </EuiPopover>
         </>
+      )}
+      {canWriteSlos && alertContext && (
+        <EuiButtonEmpty
+          size="xs"
+          iconType="visGauge"
+          iconSide="left"
+          onClick={() =>
+            openCreateSlo({ serviceName: alertContext.serviceName, templateId: 'lcp' })
+          }
+          data-test-subj="digitalExperienceVitalsCreateSlo"
+        >
+          {CREATE_SLO_LABEL}
+        </EuiButtonEmpty>
       )}
       <EuiSpacer size="m" />
       <EuiHorizontalRule margin="none" />

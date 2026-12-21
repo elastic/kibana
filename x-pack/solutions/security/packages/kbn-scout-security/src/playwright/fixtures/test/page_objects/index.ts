@@ -48,6 +48,7 @@ export type { RuleDetailsPage } from './rule_details_page';
 export type { RulesManagementPage } from './rules_management_page';
 export type { ThreatMatchRuleCreatePage } from './threat_match_rule_create_page';
 export { AddExceptionButtonType } from './add_exception_flyout';
+export { SecurityCasesPage } from './security_cases_page';
 
 export interface SecurityPageObjects extends PageObjects {
   addExceptionFlyoutPage: AddExceptionFlyoutPage;

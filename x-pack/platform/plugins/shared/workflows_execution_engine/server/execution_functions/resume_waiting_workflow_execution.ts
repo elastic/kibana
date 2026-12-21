@@ -101,7 +101,7 @@ const prepareResume = async (
   // doc with `status: waiting_for_input` but `finishedAt` set — writing
   // resumeInput and scheduling a resume task in that state is a no-op that
   // silently swallows the analyst's response. Reject explicitly so the
-  // caller sees a 409 and the Inbox provider can surface a real error.
+  // caller sees a 409 and can surface a real error.
   if (execution.finishedAt) {
     throw new WorkflowExecutionInvalidStatusError(
       executionId,

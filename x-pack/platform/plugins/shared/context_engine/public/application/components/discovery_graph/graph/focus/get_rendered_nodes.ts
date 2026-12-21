@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode, RenderedNode } from '../../types';
+import type { DiscoveryFocus, DiscoveryLayout, KiNode, RenderedNode } from '../../types';
+import { LEVELS } from '../levels';
 import { getFocusPath } from './focus';
 
 /** Show nodes whose parent is on the focus path (top-level nodes always qualify). */
@@ -15,7 +16,7 @@ export const getRenderedNodes = ({
   focus,
 }: {
   layout: DiscoveryLayout;
-  kiNodes: readonly DiscoveryNode[];
+  kiNodes: readonly KiNode[];
   focus: DiscoveryFocus;
 }): RenderedNode[] => {
   const path = getFocusPath(layout, focus);
@@ -25,10 +26,18 @@ export const getRenderedNodes = ({
     [...layout.nodes, ...kiNodes]
       // KIs load only for the focused type, so only groups and types are filtered by path.
       .filter(({ parentId }) => parentId === undefined || pathIds.has(parentId))
-      .map((node) => ({
-        node,
-        isContainer: pathIds.has(node.id),
-        isSelected: node.id === focus,
-      }))
+      .map((node) => {
+        const isSelected = node.id === focus;
+        const { depth, isLabeledWhenFocused } = LEVELS[node.level];
+        const isLabelVisible = depth === path.length || (isSelected && isLabeledWhenFocused);
+        const isDimmed = focus !== undefined && !pathIds.has(node.id) && node.parentId !== focus;
+        return {
+          node,
+          isContainer: pathIds.has(node.id),
+          isSelected,
+          isDimmed,
+          isLabelVisible,
+        };
+      })
   );
 };

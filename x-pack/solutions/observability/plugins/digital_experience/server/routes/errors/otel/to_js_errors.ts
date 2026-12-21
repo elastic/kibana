@@ -5,32 +5,85 @@
  * 2.0.
  */
 
-import { EXCEPTION_MESSAGE } from '@kbn/apm-types';
-import type { JsErrorGroup } from '../../../../common/types/errors';
+import {
+  JS_ERROR_HISTOGRAM_BUCKETS,
+  type JsErrorGroup,
+  type JsErrorMetrics,
+  type JsErrorSummary,
+} from '../../../../common/types/errors';
+import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { toLastSeen } from '../../../lib/helpers/aggregations';
-import { NO_STACKTRACE, NO_TYPE } from './search_request';
-import type { ErrorsAggregations, MessageAggregation } from './search_response';
+import {
+  histogramColumn,
+  type HistogramRow,
+  type JsErrorGroupRow,
+  type JsErrorSummaryRow,
+} from './errors_query';
 
-const toMessage = ({ hits }: MessageAggregation): string | null => {
-  const message = hits.hits[0]?.fields?.[EXCEPTION_MESSAGE]?.[0];
-  return typeof message === 'string' ? message : null;
+/** `value`, or `null` when missing or empty. */
+const nonEmptyOrNull = (value: string | null | undefined): string | null =>
+  value === undefined || value === null || value === '' ? null : value;
+
+/** The errors per bucket of a group; a bucket the row has no count for has none. */
+const toHistogram = (row?: HistogramRow): number[] =>
+  Array.from(
+    { length: JS_ERROR_HISTOGRAM_BUCKETS },
+    (_, index) => row?.[histogramColumn(index)] ?? 0
+  );
+
+const observedVersions = (rows: readonly JsErrorSummaryRow[]) => {
+  const versions = rows
+    .flatMap(({ app_version: version, first_seen: firstSeen, is_current: current }) =>
+      version && firstSeen ? [{ version, firstSeen: Date.parse(firstSeen), current }] : []
+    )
+    .sort((a, b) => a.firstSeen - b.firstSeen || a.version.localeCompare(b.version));
+
+  // With no version history, the first observation is a baseline, not a change.
+  return versions
+    .filter(({ current, firstSeen }) => current && firstSeen > versions[0].firstSeen)
+    .map(({ version, firstSeen }) => ({ version, firstSeen: new Date(firstSeen).toISOString() }));
 };
 
-/** Whether the search left out less frequent groups. */
-export const toHasMoreErrors = (aggregations?: ErrorsAggregations): boolean => {
-  return (aggregations?.inEnvironment.exceptions.groups.sum_other_doc_count ?? 0) > 0;
-};
-
-/** Maps the error groups, most frequent first; missing aggregations map to no groups. */
-export const toJsErrors = (aggregations?: ErrorsAggregations): JsErrorGroup[] => {
-  const buckets = aggregations?.inEnvironment.exceptions.groups.buckets ?? [];
-  return buckets.map(({ key: [type, stacktrace], doc_count: count, message, lastSeen }) => {
+export const toJsErrorSummary = (rows: readonly JsErrorSummaryRow[]): JsErrorSummary => {
+  const totals = (current: boolean) =>
+    rows.find((row) => row.is_current === current && row.total != null);
+  const viewSource = rows.some((row) => row.nav_views) ? 'nav_views' : 'load_views';
+  const metrics = (current: boolean): JsErrorMetrics => {
+    const row = totals(current);
     return {
-      type: type === NO_TYPE ? null : type,
-      stacktrace: stacktrace === NO_STACKTRACE ? null : stacktrace,
-      message: toMessage(message),
-      count,
-      lastSeen: toLastSeen(lastSeen.value),
+      total: row?.total ?? 0,
+      groups: rows.find((item) => item.is_current === current && item.groups != null)?.groups ?? 0,
+      sessions: row?.sessions ?? 0,
+      ...(row?.total_sessions != null && { totalSessions: row.total_sessions }),
+      pageViews: row?.[viewSource] ?? 0,
     };
-  });
+  };
+  const releases = observedVersions(rows);
+  return {
+    current: metrics(true),
+    previous: metrics(false),
+    histogram: toHistogram(totals(true)),
+    ...(releases.length > 0 && { releases }),
+  };
 };
+
+/** Whether the query left out less frequent groups: it reads one more than the tab lists. */
+export const toHasMoreErrors = (rows: readonly JsErrorGroupRow[]): boolean =>
+  rows.length > ERROR_GROUPS_ROWS;
+
+/** Maps the error groups, most frequent first, as many as the tab lists. */
+export const toJsErrors = (rows: readonly JsErrorGroupRow[]): JsErrorGroup[] =>
+  rows.slice(0, ERROR_GROUPS_ROWS).map((row) => ({
+    fingerprint: row.fingerprint,
+    type: nonEmptyOrNull(row.type),
+    stacktrace: nonEmptyOrNull(row.stacktrace),
+    message: nonEmptyOrNull(row.message),
+    count: row.events,
+    ...(row.first_seen && { firstSeen: new Date(row.first_seen).toISOString() }),
+    ...(row.previous_count !== undefined && {
+      sessions: row.sessions,
+      previousCount: row.previous_count,
+    }),
+    lastSeen: toLastSeen(Date.parse(row.last_seen)),
+    histogram: toHistogram(row),
+  }));

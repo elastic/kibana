@@ -29,6 +29,7 @@ import { AlertEpisodeAssigneeCell } from '../assignee_cell';
 import { UserProfileDisplay } from '../user_profile_display';
 import { CopyableShortId } from '../copyable_short_id';
 import { AlertEpisodeContextSection } from './context_section';
+import { AlertEpisodeDetailsExtensionsSection } from './episode_details_extensions_section';
 import { AlertEpisodeTrendChartSection } from './trend_chart_section';
 import { AlertEpisodeTimelineHeatmapsSection } from './timeline_heatmaps_section';
 import { AlertEpisodeRuleOverviewPanelSection } from './rule_overview_panel_section';
@@ -153,6 +154,8 @@ export interface AlertEpisodeDetailsFlyoutProps {
   actions?: EpisodeAction[];
   getRuleDetailsHref: (ruleId: string) => string;
   getEpisodeDetailsHref: (episodeId: string) => string;
+  /** The EUI history group that the flyout joins. The default is `ALERT_DETAILS_FLYOUT_HISTORY_KEY`. */
+  historyKey?: symbol;
 }
 
 /**
@@ -485,6 +488,13 @@ export const AlertEpisodeDetailsFlyoutContent = ({
             >
               <EuiFlexGroup direction="column" gutterSize="m" responsive={false}>
                 <AlertEpisodeContextSection episodeId={episodeId} services={services} compressed />
+                {episode && loadedRule && (
+                  <AlertEpisodeDetailsExtensionsSection
+                    episode={episode}
+                    rule={loadedRule}
+                    compressed
+                  />
+                )}
                 <AlertEpisodeTrendChartSection
                   episodeId={episodeId}
                   services={services}
@@ -614,11 +624,12 @@ export const AlertEpisodeDetailsFlyoutContent = ({
  * Universal alert details in a standalone flyout.
  */
 export const AlertEpisodeDetailsFlyout = (props: AlertEpisodeDetailsFlyoutProps) => {
-  const { onClose } = props;
+  const { onClose, historyKey } = props;
   return (
     <AlertDetailsFrame
       alertId={props.episodeId}
       onClose={onClose}
+      historyKey={historyKey}
       data-test-subj={ALERT_EPISODE_DETAILS_FLYOUT_TEST_SUBJ}
     >
       <AlertEpisodeDetailsFlyoutContent {...props} />

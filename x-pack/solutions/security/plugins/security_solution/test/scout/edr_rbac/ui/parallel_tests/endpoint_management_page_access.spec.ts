@@ -8,6 +8,22 @@
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest, ENDPOINT_MANAGEMENT_AREAS } from '../fixtures';
 
+const WRITABLE_ARTIFACT_PREFIXES: readonly string[] = [
+  'trusted_applications_',
+  'trusted_devices_',
+  'event_filters_',
+  'blocklist_',
+  'host_isolation_exceptions_',
+];
+
+const writableArtifactAreas = WRITABLE_ARTIFACT_PREFIXES.map((prefix) => {
+  const area = ENDPOINT_MANAGEMENT_AREAS.find(({ privilegePrefix }) => privilegePrefix === prefix);
+  if (!area) {
+    throw new Error(`No Endpoint management area has the privilege prefix ${prefix}`);
+  }
+  return area;
+});
+
 spaceTest.describe(
   'Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst',
   // Local serverless only, like the @skipInServerlessMKI Cypress test it replaces; not verified on MKI.
@@ -24,6 +40,16 @@ spaceTest.describe(
         await endpointManagementPages.goto(area);
 
         await expect(endpointManagementPages.readyContent(area)).toBeVisible();
+      });
+    }
+
+    for (const area of writableArtifactAreas) {
+      spaceTest(`can add an entry on ${area.pagePath}`, async ({ pageObjects }) => {
+        const { endpointManagementPages } = pageObjects;
+
+        await endpointManagementPages.goto(area);
+
+        await expect(endpointManagementPages.artifactAddControl(area)).toBeVisible();
       });
     }
 

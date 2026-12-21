@@ -19,7 +19,7 @@ import { agentsKueryNamespaceFilter, buildFilterWithNamespace } from '../spaces/
 import { getCurrentNamespace } from '../spaces/get_current_namespace';
 import { licenseService } from '../license';
 import { LICENSE_FOR_AGENT_ROLLBACK } from '../../../common/constants';
-import { isAgentUpgrading } from '../../../common/services';
+import { isAgentUpgradeBlockingRollback } from '../../../common/services';
 
 import {
   getAgentPolicyForAgent,
@@ -64,7 +64,7 @@ export async function sendRollbackAgentAction(
     throw new AgentRollbackError('cannot roll back an unenrolling or unenrolled agent');
   }
 
-  if (isAgentUpgrading(agent)) {
+  if (isAgentUpgradeBlockingRollback(agent)) {
     throw new AgentRollbackError('cannot roll back an upgrading agent');
   }
 

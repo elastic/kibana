@@ -21,7 +21,6 @@
     "../../../typings/**/*",
     "../../../src/platform/packages/shared/kbn-test/types/ftr_globals/**/*",
     "../../*.json",
-    "./api_integration/apis/telemetry/fixtures/*.json",
     "./monitoring_api_integration/fixtures/**/*.json",
     "./plugin_api_integration/test_suites/event_log/fixtures/*.json"
   ],
@@ -130,7 +129,6 @@
     "@kbn/server-route-repository",
     "@kbn/ml-string-hash",
     "@kbn/cloud-integration-saml-provider-plugin",
-    "@kbn/ci-stats-reporter",
     "@kbn/gen-ai-functional-testing",
     "@kbn/sse-utils-server",
     "@kbn/inference-common",
@@ -156,7 +154,6 @@
     "@kbn/connector-specs",
     "@kbn/ui-actions-plugin",
     "@kbn/product-doc-common",
-    "@kbn/inbox-common",
     "@kbn/core-spaces-common",
     "@kbn/deeplinks-analytics",
     "@kbn/core-user-profile-common",

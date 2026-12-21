@@ -5,13 +5,17 @@
  * 2.0.
  */
 
-import { notFound, serverUnavailable } from '@hapi/boom';
+import { badRequest, notFound, serverUnavailable } from '@hapi/boom';
 import {
   ALERT_EVENTS_DATA_STREAM,
   ALERTING_V2_ENABLED_SETTING_ID,
 } from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
-import { getBreachEsqlQuery, type RuleResponse } from '@kbn/alerting-v2-schemas';
+import {
+  getBreachEsqlQuery,
+  MAX_ESQL_QUERY_LENGTH,
+  type RuleResponse,
+} from '@kbn/alerting-v2-schemas';
 import type {
   ElasticsearchClient,
   IUiSettingsClient,
@@ -29,28 +33,35 @@ import {
   isMobileAlertTemplate,
 } from '../../../common/alert_templates';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../common/feature';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import { REPLAY_INDEX } from '../../../common/otel_data';
 import { SOURCE_SESSION_ID_FIELD } from '../../../common/otel_source_fields';
 import {
   DEFAULT_ALERT_LOOKBACK,
   DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_SAMPLE_SESSIONS,
-  getAlertTemplateComparison,
   type ActiveAlertSummary,
   type ActiveAlertsResponse,
-  type AlertPreviewRow,
-  type AlertRulePreviewResponse,
+  type AlertHistoryResponse,
   type AlertRuleSummary,
   type AlertRulesListResponse,
   type AlertRulesStatusResponse,
   type CreateAlertRuleInput,
   type DeleteAlertRuleResponse,
 } from '../../../common/types/alerts';
+import type { MobilePlatform } from '../../../common/types/applications';
+import {
+  HISTORY_BUCKET_COUNT,
+  HISTORY_BUCKET_MS,
+  browserHistoryQuery,
+  mobileHistoryQuery,
+  trafficHistoryQuery,
+} from './alert_history_queries';
 
 const LIST_PAGE_SIZE = 100;
 const MAX_LIST_PAGES = 10;
-const PREVIEW_LIMIT = 25;
 const ACTIVE_ALERTS_LIMIT = 200;
+const RELEASE_MEASUREMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_LOOKBACK_MS = 15 * 60 * 1000;
 const DIGITAL_EXPERIENCE_RULES_FILTER = `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}"`;
 const MIN_ACTIVE_ALERTS_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -70,6 +81,8 @@ const DURATION_UNITS_MS: Readonly<Record<string, number>> = {
 const GROUP_VALUE_COLUMNS = [
   'page',
   'version',
+  'current_version',
+  'previous_version',
   'environment',
   'exception_type',
   'exception_message',
@@ -274,8 +287,9 @@ const fetchDigitalExperienceRules = async ({
 }: {
   client: RulesClientApi;
   serviceName?: string;
-}): Promise<DigitalExperienceRule[]> => {
+}): Promise<{ rules: DigitalExperienceRule[]; truncated: boolean }> => {
   const collected: RuleResponse[] = [];
+  let truncated = false;
 
   for (let page = 1; page <= MAX_LIST_PAGES; page += 1) {
     const response = await client.findRules({
@@ -286,15 +300,17 @@ const fetchDigitalExperienceRules = async ({
       sortOrder: 'asc',
     });
     collected.push(...response.items);
-    if (response.items.length < LIST_PAGE_SIZE || collected.length >= response.total) {
+    truncated = collected.length < response.total;
+    if (!truncated || response.items.length < LIST_PAGE_SIZE) {
       break;
     }
   }
 
-  return collected
+  const rules = collected
     .filter(isDigitalExperienceRule)
     .map(resolveRule)
     .filter((entry) => serviceName === undefined || entry.serviceName === serviceName);
+  return { rules, truncated };
 };
 
 const findSessionsWithReplay = async (
@@ -379,8 +395,16 @@ export const listAlertRules = async ({
   const client = await services.alertingVTwo.getRulesClientWithRequest(request, {
     app: DIGITAL_EXPERIENCE_FEATURE_ID,
   });
-  const rules = await fetchDigitalExperienceRules({ client, serviceName });
-  return { available: true, rules: rules.map(toAlertRuleSummary) };
+  const { rules, truncated } = await fetchDigitalExperienceRules({ client, serviceName });
+  return { available: true, rules: rules.map(toAlertRuleSummary), truncated };
+};
+
+const buildSavableRule = (input: CreateAlertRuleInput, spaceId: string, publicBaseUrl?: string) => {
+  const rule = buildAlertRuleData(input, { spaceId, publicBaseUrl });
+  if (rule.query.base.length > MAX_ESQL_QUERY_LENGTH) {
+    throw badRequest('The alert query is too long. Remove some filters and try again.');
+  }
+  return rule;
 };
 
 /** Creates a Digital Experience alert rule on Universal Alerting. */
@@ -396,10 +420,7 @@ export const createAlertRule = async ({
   input: CreateAlertRuleInput;
 }): Promise<AlertRuleSummary> => {
   const client = await getRulesClient(services, request, globalUiSettings);
-  const ruleData = buildAlertRuleData(input, {
-    spaceId: request.spaceId,
-    publicBaseUrl: services.publicBaseUrl,
-  });
+  const ruleData = buildSavableRule(input, request.spaceId, services.publicBaseUrl);
   const created = await client.createRule({ data: ruleData });
   return toAlertRuleSummary(resolveRule(created));
 };
@@ -442,89 +463,106 @@ export const deleteAlertRule = async ({
   return { id };
 };
 
-/** Previews a template's generated ES|QL query and recent group values against its threshold. */
-export const previewAlertRule = async ({
+const emptyHistory = (): Array<number | null> => Array(HISTORY_BUCKET_COUNT).fill(null);
+
+/** Returns the last seven complete days in the same units and at the same sample floors as the rules. */
+export const getAlertHistory = async ({
   esClient,
-  request,
-  input,
+  isMobile,
+  signal,
   now = new Date(),
+  ...app
 }: {
   esClient: ElasticsearchClient;
-  request: KibanaRequest;
-  input: CreateAlertRuleInput;
+  indices: DigitalExperienceIndices;
+  serviceName: string;
+  environment?: string;
+  isMobile: boolean;
+  signal: AbortSignal;
   now?: Date;
-}): Promise<AlertRulePreviewResponse> => {
-  const defaults = getAlertTemplateDefaults(input.templateId, {
-    vital: input.templateId === 'web_vital' ? input.vital : undefined,
-    freezeKind: input.templateId === 'mobile_freeze_rate' ? input.freezeKind : undefined,
-  });
-  const threshold =
-    input.threshold !== undefined && Number.isFinite(input.threshold)
-      ? input.threshold
-      : defaults.threshold;
-  const minSamples =
-    input.minSamples !== undefined && Number.isFinite(input.minSamples)
-      ? Math.max(1, Math.trunc(input.minSamples))
-      : defaults.minSamples;
-  const lookback = input.lookback ?? defaults.lookback;
-  const comparison = getAlertTemplateComparison(input.templateId);
-
-  const ruleData = buildAlertRuleData(input, { spaceId: request.spaceId });
-  const fullQuery = getBreachEsqlQuery(ruleData.query);
-
-  const rangeTo = now.toISOString();
-  const rangeFrom = new Date(now.getTime() - parseDurationMs(lookback)).toISOString();
-  const sortDirection = comparison === 'gt' ? 'DESC' : 'ASC';
-  const previewQuery = `${ruleData.query.base}\n| SORT value ${sortDirection}\n| LIMIT ${PREVIEW_LIMIT}`;
-
-  let rows: AlertPreviewRow[] = [];
-  try {
-    const response = await esClient.esql.query({
-      query: previewQuery,
-      filter: {
-        range: {
-          '@timestamp': {
-            gte: rangeFrom,
-            lte: rangeTo,
+}): Promise<AlertHistoryResponse> => {
+  const end = Math.floor(now.getTime() / HISTORY_BUCKET_MS) * HISTORY_BUCKET_MS;
+  const start = end - HISTORY_BUCKET_COUNT * HISTORY_BUCKET_MS;
+  const readBuckets = async (
+    query: string,
+    collect: (index: number, row: Record<string, unknown>) => void
+  ) => {
+    try {
+      const response = await esClient.esql.query(
+        {
+          query,
+          filter: {
+            range: {
+              '@timestamp': { gte: new Date(start).toISOString(), lt: new Date(end).toISOString() },
+            },
           },
+          allow_partial_results: false,
         },
-      },
-      params: [{ _tstart: rangeFrom }, { _tend: rangeTo }],
-    });
-    rows = esqlRows(response).map((record) => {
-      const value = toNumberOrNull(record.value);
-      const samples = toNumberOrNull(record.samples) ?? 0;
-      const meetsMinSamples =
-        input.templateId === 'error_group_spike' ? true : samples >= minSamples;
-      const breaching =
-        meetsMinSamples &&
-        value !== null &&
-        (comparison === 'gt' ? value > threshold : value < threshold);
-      return {
-        application: toNonEmptyString(record.application) ?? input.serviceName,
-        groupValues: extractGroupValues(record),
-        value,
-        samples,
-        breaching,
-        sampleSessionIds: toSessionIds(record.sample_sessions),
-      };
-    });
-  } catch (error) {
-    if (!isMissingIndexError(error)) {
-      throw error;
+        { signal }
+      );
+      for (const row of esqlRows(response)) {
+        const time = typeof row.time === 'string' ? Date.parse(row.time) : NaN;
+        const index = (time - start) / HISTORY_BUCKET_MS;
+        if (Number.isInteger(index) && index >= 0 && index < HISTORY_BUCKET_COUNT) {
+          collect(index, row);
+        }
+      }
+    } catch (error) {
+      if (!isMissingIndexError(error)) {
+        throw error;
+      }
     }
+  };
+
+  if (isMobile) {
+    const platforms = new Set<MobilePlatform>();
+    const series = { crash: emptyHistory(), anr: emptyHistory(), hang: emptyHistory() };
+    const minSessions = getAlertTemplateDefaults('mobile_crash_free_sessions').minSamples;
+    const minUsers = getAlertTemplateDefaults('mobile_freeze_rate').minSamples;
+    await readBuckets(mobileHistoryQuery(app), (index, row) => {
+      const sessions = toNumberOrNull(row.sessions) ?? 0;
+      const crashed = toNumberOrNull(row.crashed_sessions);
+      if (sessions >= minSessions && crashed !== null) {
+        series.crash[index] = Math.max(0, 1 - crashed / sessions);
+      }
+      for (const kind of ['anr', 'hang'] as const) {
+        const users = toNumberOrNull(kind === 'anr' ? row.android_users : row.ios_users) ?? 0;
+        if (users > 0) platforms.add(kind === 'anr' ? 'android' : 'ios');
+        const affected = toNumberOrNull(row[`${kind}_users`]);
+        if (users >= minUsers && affected !== null) {
+          series[kind][index] = Math.min(affected / users, 1);
+        }
+      }
+    });
+    return { series, platforms: [...platforms] };
   }
 
-  return {
-    query: fullQuery,
-    threshold,
-    minSamples,
-    lookback,
-    rangeFrom,
-    rangeTo,
-    comparison,
-    rows,
+  const series = {
+    lcp: emptyHistory(),
+    inp: emptyHistory(),
+    js: emptyHistory(),
+    traffic: emptyHistory(),
   };
+  const minVitals = getAlertTemplateDefaults('web_vital').minSamples;
+  const minViews = getAlertTemplateDefaults('js_error_rate').minSamples;
+  await Promise.all([
+    readBuckets(browserHistoryQuery(app), (index, row) => {
+      for (const vital of ['lcp', 'inp'] as const) {
+        if ((toNumberOrNull(row[`${vital}_samples`]) ?? 0) >= minVitals) {
+          series[vital][index] = toNumberOrNull(row[vital]);
+        }
+      }
+      const views = toNumberOrNull(row.nav_views) || toNumberOrNull(row.load_views) || 0;
+      const errors = toNumberOrNull(row.errors);
+      if (views >= minViews && errors !== null) {
+        series.js[index] = errors / views;
+      }
+    }),
+    readBuckets(trafficHistoryQuery(app), (index, row) => {
+      series.traffic[index] = toNumberOrNull(row.traffic);
+    }),
+  ]);
+  return { series };
 };
 
 /**
@@ -553,7 +591,7 @@ export const listActiveAlerts = async ({
   const client = await services.alertingVTwo.getRulesClientWithRequest(request, {
     app: DIGITAL_EXPERIENCE_FEATURE_ID,
   });
-  const rules = await fetchDigitalExperienceRules({ client, serviceName });
+  const { rules } = await fetchDigitalExperienceRules({ client, serviceName });
   if (rules.length === 0) {
     return { available: true, alerts: [], countsByServiceName: {} };
   }
@@ -655,13 +693,14 @@ export const listActiveAlerts = async ({
     const groupHash = toNonEmptyString(row.group_hash) ?? ruleId;
     const episodeId = toNonEmptyString(row.alert_id) ?? groupHash;
     const timestamp = toNonEmptyString(row.last_timestamp) ?? new Date().toISOString();
-    const lookbackMs = parseDurationMs(rule.schedule.lookback ?? DEFAULT_ALERT_LOOKBACK);
-    const fallbackRangeTo = timestamp;
-    const fallbackRangeFrom = new Date(
-      (Date.parse(toNonEmptyString(row.first_timestamp) ?? timestamp) || Date.now()) - lookbackMs
-    ).toISOString();
-    const rangeFrom = toNonEmptyString(data.range_from) ?? fallbackRangeFrom;
-    const rangeTo = toNonEmptyString(data.range_to) ?? fallbackRangeTo;
+    const rangeTo = toNonEmptyString(data.range_to) ?? timestamp;
+    // The release schedule also scans first sightings, which don't belong in the Overview.
+    const fallbackStart =
+      templateId === 'release_regression'
+        ? (Date.parse(rangeTo) || Date.now()) - RELEASE_MEASUREMENT_WINDOW_MS
+        : (Date.parse(toNonEmptyString(row.first_timestamp) ?? timestamp) || Date.now()) -
+          parseDurationMs(rule.schedule.lookback ?? DEFAULT_ALERT_LOOKBACK);
+    const rangeFrom = toNonEmptyString(data.range_from) ?? new Date(fallbackStart).toISOString();
     const groupValues = extractGroupValues(data);
     const baseViewUrl = toNonEmptyString(data.view_url) ?? undefined;
     const viewUrl = buildAlertGroupViewUrl({

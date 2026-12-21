@@ -6,12 +6,16 @@
  */
 
 import { alertsRouteRepository } from './alerts/route';
+import { apdexRouteRepository } from './apdex/route';
 import { applicationsRouteRepository } from './applications/route';
 import { applicationsIngestRouteRepository } from './applications/ingest/route';
+import { errorDetailsRouteRepository } from './error_details/route';
+import { errorOccurrenceRouteRepository } from './error_occurrence/route';
 import { errorsRouteRepository } from './errors/route';
 import { mobileCrashesRouteRepository } from './mobile/crashes/route';
 import { mobileRouteRepository } from './mobile/route';
-import { networkRouteRepository } from './network/route';
+import { mobileSessionsRouteRepository } from './mobile/sessions/route';
+import { networkCoverageRouteRepository, networkRouteRepository } from './network/route';
 import { overviewRouteRepository } from './overview/route';
 import { reportRouteRepository } from './report/route';
 import { scheduledReportsRouteRepository } from './report/scheduled_routes';
@@ -23,16 +27,21 @@ import { savedViewsRouteRepository } from './views/route';
 
 export const getGlobalDigitalExperienceServerRouteRepository = () => ({
   ...alertsRouteRepository,
+  ...apdexRouteRepository,
   ...applicationsRouteRepository,
   ...applicationsIngestRouteRepository,
   ...mobileRouteRepository,
   ...mobileCrashesRouteRepository,
+  ...mobileSessionsRouteRepository,
   ...overviewRouteRepository,
   ...usageRouteRepository,
+  ...errorDetailsRouteRepository,
+  ...errorOccurrenceRouteRepository,
   ...errorsRouteRepository,
   ...reportRouteRepository,
   ...scheduledReportsRouteRepository,
   ...networkRouteRepository,
+  ...networkCoverageRouteRepository,
   ...sessionsRouteRepository,
   ...savedViewsRouteRepository,
   ...sessionsSettingsRouteRepository,

@@ -8,11 +8,25 @@
  */
 
 import type { HttpStart } from '@kbn/core/public';
+import { buildPath } from '@kbn/core-http-browser';
+import { i18n } from '@kbn/i18n';
 import type { SavedQuery } from './types';
 import type { SavedQueryAttributes } from '../../../common';
 import { SAVED_QUERY_BASE_URL } from '../../../common/constants';
 
 const version = '1';
+
+const savedQueryPath = (id: string): string => {
+  if (!id || id === '.' || id === '..') {
+    throw new Error(
+      i18n.translate('data.savedQuery.invalidIdErrorMessage', {
+        defaultMessage: 'Invalid saved query ID.',
+      })
+    );
+  }
+
+  return buildPath(`${SAVED_QUERY_BASE_URL}/{id}`, { id });
+};
 
 export const createSavedQueryService = (http: HttpStart) => {
   const isDuplicateTitle = async (title: string, id?: string) => {
@@ -35,7 +49,7 @@ export const createSavedQueryService = (http: HttpStart) => {
   };
 
   const updateQuery = async (id: string, attributes: SavedQueryAttributes) => {
-    const savedQuery = await http.put<SavedQuery>(`${SAVED_QUERY_BASE_URL}/${id}`, {
+    const savedQuery = await http.put<SavedQuery>(savedQueryPath(id), {
       body: JSON.stringify(attributes),
       version,
     });
@@ -59,12 +73,12 @@ export const createSavedQueryService = (http: HttpStart) => {
     return { total, queries };
   };
 
-  const getSavedQuery = (id: string): Promise<SavedQuery> => {
-    return http.get<SavedQuery>(`${SAVED_QUERY_BASE_URL}/${id}`, { version });
+  const getSavedQuery = async (id: string): Promise<SavedQuery> => {
+    return http.get<SavedQuery>(savedQueryPath(id), { version });
   };
 
-  const deleteSavedQuery = (id: string) => {
-    return http.delete<{}>(`${SAVED_QUERY_BASE_URL}/${id}`, { version });
+  const deleteSavedQuery = async (id: string) => {
+    return http.delete<{}>(savedQueryPath(id), { version });
   };
 
   const getSavedQueryCount = async (): Promise<number> => {

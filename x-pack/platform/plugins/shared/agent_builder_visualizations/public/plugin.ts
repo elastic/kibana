@@ -48,7 +48,6 @@ export class AgentBuilderVisualizationsPublicPlugin implements Plugin<
         embeddable: plugins.embeddable,
         customContent: {
           http: core.http,
-          uiSettings: core.uiSettings,
           search: plugins.data.search,
         },
       })

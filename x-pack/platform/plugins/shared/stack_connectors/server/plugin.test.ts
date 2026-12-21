@@ -271,14 +271,14 @@ describe('Stack Connectors Plugin', () => {
         12,
         expect.objectContaining({
           id: '.sentinelone',
-          name: 'Sentinel One',
+          name: 'SentinelOne - Response Console',
         })
       );
       expect(actionsSetup.registerSubActionConnectorType).toHaveBeenNthCalledWith(
         13,
         expect.objectContaining({
           id: '.crowdstrike',
-          name: 'CrowdStrike',
+          name: 'CrowdStrike - Response Console',
         })
       );
     });
