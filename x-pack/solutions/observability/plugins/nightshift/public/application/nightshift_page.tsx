@@ -23,6 +23,10 @@ import {
 import { NIGHTSHIFT_APP_ROUTE } from '../../common/constants';
 import { getNightshiftPageBackground } from '../common/page_background';
 import {
+  clearNightshiftStartInvestigationParam,
+  hasNightshiftStartInvestigationParam,
+} from '../common/url_params';
+import {
   DETECTION_PAGE_TITLE,
   KNOWLEDGE_PAGE_TITLE,
   NightshiftAppHeader,
@@ -293,6 +297,18 @@ export function NightshiftPage(): React.ReactElement | null {
   // don't depend on what the landing list renders.
   const canStartInvestigation =
     canManage && isLandingContent && nightshiftInvestigations?.investigationsClient != null;
+  const shouldOpenStartInvestigation = hasNightshiftStartInvestigationParam(
+    history.location.search
+  );
+  useEffect(() => {
+    if (!shouldOpenStartInvestigation || !canStartInvestigation) {
+      return;
+    }
+    setIsStartInvestigationOpen(true);
+    const params = new URLSearchParams(history.location.search);
+    clearNightshiftStartInvestigationParam(params);
+    history.replace({ search: params.toString() });
+  }, [shouldOpenStartInvestigation, canStartInvestigation, history]);
 
   // Nightshift only works as its service account, so a space that is not set up shows the setup
   // step instead of the app. A failed status read (e.g. missing privileges) does not block it.

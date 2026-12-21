@@ -8,6 +8,9 @@
 import {
   buildNightshiftEventFlyoutShareUrl,
   buildNightshiftEventsPageUrl,
+  buildNightshiftStartInvestigationUrl,
+  clearNightshiftStartInvestigationParam,
+  hasNightshiftStartInvestigationParam,
   clearNightshiftEventIdParam,
   getNightshiftEventIdFromSearch,
   getNightshiftSearchQueryFromSearch,
@@ -90,5 +93,21 @@ describe('url_params', () => {
     const params = new URLSearchParams();
     setNightshiftSeverityParam(params, 'critical');
     expect(params.get(NIGHTSHIFT_SEVERITY_QUERY_PARAM)).toBe('critical');
+  });
+});
+
+describe('start investigation param', () => {
+  it('is set by the deep link, detected on load and removed once the modal opens', () => {
+    const url = new URL(
+      buildNightshiftStartInvestigationUrl(
+        (appId, options) => `/s/space-1/app/${appId}${options?.path}`
+      )
+    );
+
+    expect(hasNightshiftStartInvestigationParam(url.search)).toBe(true);
+
+    const params = new URLSearchParams(url.search);
+    clearNightshiftStartInvestigationParam(params);
+    expect(hasNightshiftStartInvestigationParam(params.toString())).toBe(false);
   });
 });

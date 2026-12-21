@@ -50,6 +50,25 @@ export const buildNightshiftEventsPageUrl = (
   return new URL(getUrlForApp(NIGHTSHIFT_APP_ID, { path }), window.location.origin).toString();
 };
 
+export const NIGHTSHIFT_START_INVESTIGATION_QUERY_PARAM = 'startInvestigation';
+
+export const hasNightshiftStartInvestigationParam = (search: string): boolean =>
+  new URLSearchParams(search).has(NIGHTSHIFT_START_INVESTIGATION_QUERY_PARAM);
+
+export const clearNightshiftStartInvestigationParam = (params: URLSearchParams): void => {
+  params.delete(NIGHTSHIFT_START_INVESTIGATION_QUERY_PARAM);
+};
+
+/** The link to Nightshift's landing page with the start investigation modal open. */
+export const buildNightshiftStartInvestigationUrl = (
+  getUrlForApp: ApplicationStart['getUrlForApp']
+): string => {
+  const path = `/?${new URLSearchParams({
+    [NIGHTSHIFT_START_INVESTIGATION_QUERY_PARAM]: 'true',
+  }).toString()}`;
+  return new URL(getUrlForApp(NIGHTSHIFT_APP_ID, { path }), window.location.origin).toString();
+};
+
 export const NIGHTSHIFT_RULE_ID_QUERY_PARAM = 'ruleId';
 
 export const getNightshiftRuleIdFromSearch = (search: string): string | undefined =>
