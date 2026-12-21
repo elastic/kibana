@@ -10,14 +10,14 @@ import {
   RESOLUTION_RISK_LEVEL_FIELD,
   RESOLVED_TO_FIELD,
   RISK_LEVEL_FIELD,
+  WATCHLISTS_FIELD,
 } from '../../home/entities_grid/common';
 import {
   ENTITY_TYPE_FILTER,
   SET_UNMAPPED_NULLIFY,
   buildLookupJoinClause,
   getEntityAlias,
-} from '../../home/entities_grid/queries/esql';
-import { WATCHLISTS_FIELD } from '../../home/entities_grid/queries/resolved_entities';
+} from '../../home/entities_grid/queries/esql_fragments';
 import type { EsqlRunner } from '../../home/entities_grid/queries/types';
 
 /** Members of each watchlist by risk level: watchlist id, then level, then count. */

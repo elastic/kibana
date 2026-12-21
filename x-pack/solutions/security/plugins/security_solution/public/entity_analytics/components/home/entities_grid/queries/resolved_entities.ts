@@ -16,6 +16,7 @@ import {
   CRITICALITY_FIELD,
   ENTITY_ID_FIELD,
   RESOLVED_TO_FIELD,
+  WATCHLISTS_FIELD,
   getEntityId,
   getEntityIds,
 } from '../common';
@@ -36,8 +37,9 @@ import type { EntityAggregation } from './esql';
 import { buildSearchedTargetsQuery } from './entities_in_view';
 import type { EsqlRunner } from './types';
 
+export { WATCHLISTS_FIELD };
+
 export const SOURCE_FIELD = 'entity.source';
-export const WATCHLISTS_FIELD = 'entity.attributes.watchlists';
 const FIRST_SEEN_FIELD = 'entity.lifecycle.first_seen';
 const LAST_SEEN_FIELD = '`@timestamp`';
 
