@@ -5,17 +5,11 @@
  * 2.0.
  */
 
-import {
-  buildUnitGraph,
-  getSlotProcessorIds,
-  processingNodeId,
-} from '../../../../../services/unit_graph';
+import { processingNodeId } from '../../../../../services/unit_graph';
+import { diffUnits } from '../../../../../services/unit_changes';
 import type { Unit } from '../../../../../services/unit_repository';
 import { getUnitDestinations } from '../../../../streams_layout/destinations/destination_models';
-import {
-  connectedDestinations,
-  getUnitSources,
-} from '../../../../streams_layout/sources/source_models';
+import { connectedDestinations } from '../../../../streams_layout/sources/source_models';
 import type { ComponentWithActivityKind } from './component_with_activity_kind';
 
 /**
@@ -41,28 +35,24 @@ export type ComponentIds = Record<ComponentWithActivityKind, string[]>;
 
 /**
  * What a save added to the unit: its sources, and its processing slots. A slot is added when it
- * has processors in `saved` and had none in `previous`. This is the only place that decides
- * what counts as added, so it can be replaced, for example by the unit changes of the unsaved
- * changes work, with no change to its callers.
+ * has processors in `saved` and had none in `previous`.
  */
 export const getAddedComponents = (
   previous: Unit,
   saved: Unit
 ): Pick<ComponentIds, 'source' | 'processing'> => {
-  const previousSourceIds = new Set(getUnitSources(previous).map(({ id }) => id));
+  const added: Pick<ComponentIds, 'source' | 'processing'> = { source: [], processing: [] };
 
-  return {
-    source: getUnitSources(saved)
-      .map(({ id }) => id)
-      .filter((id) => !previousSourceIds.has(id)),
-    processing: buildUnitGraph(saved)
-      .processingNodes.filter(
-        ({ ref }) =>
-          getSlotProcessorIds(saved, ref).length > 0 &&
-          getSlotProcessorIds(previous, ref).length === 0
-      )
-      .map(({ ref }) => processingNodeId(ref)),
-  };
+  diffUnits(previous, saved).forEach((change) => {
+    if (change.kind === 'source' && change.op === 'added') {
+      added.source.push(change.id);
+    }
+    if (change.kind === 'processing' && change.op === 'added') {
+      added.processing.push(processingNodeId(change.slot));
+    }
+  });
+
+  return added;
 };
 
 const getFedDestinationIds = (unit: Unit): Set<string> =>
