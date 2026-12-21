@@ -17,6 +17,7 @@ import type {
   HuntCoordinatorTier2,
 } from '../hunt_coordinator';
 import type { ValidatedBehavior } from '../tier2/types';
+import { unlinkedMatchGapDetail } from '../validation/unlinked_match_text';
 import {
   MATCH_EXTRACTION_CONFIDENCE,
   MATCH_EXTRACTION_SEVERITY,
@@ -736,6 +737,137 @@ describe('buildHuntNarrative', () => {
         });
       }
     );
+  });
+
+  describe('a match the model checked', () => {
+    const REASON = 'synthetic-model-reason-sentinel';
+    type Validation = NonNullable<NonNullable<ValidatedBehavior['unlinked_match']>['validation']>;
+    const checked = (validation: Validation, overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+      result({
+        completeness: 'incomplete_final',
+        completed_successfully: false,
+        tier2: tier2(
+          [
+            behavior({
+              technique_id: 'T1543.002',
+              technique_name: 'Systemd Service',
+              execution: {
+                executed: true,
+                row_count: 2,
+                hit: false,
+                inconclusive_reason: 'unlinked_to_report',
+              },
+              affected_hosts: undefined,
+              affected_users: undefined,
+              unlinked_match: { validation },
+            }),
+          ],
+          {
+            incomplete: [
+              {
+                reason: 'unlinked_to_report',
+                technique_id: 'T1543.002',
+                detail: unlinkedMatchGapDetail({
+                  techniqueId: 'T1543.002',
+                  rowCount: 2,
+                  rowLimitReached: false,
+                  validation,
+                }),
+              },
+            ],
+          }
+        ),
+        ...overrides,
+      });
+    const suspected = (overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+      checked(
+        {
+          outcome: 'suspected',
+          severity: 'critical',
+          reason_code: 'attack',
+          verdict: 'needs_more_work',
+          reason: REASON,
+        },
+        overrides
+      );
+    const routine = (overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+      checked(
+        {
+          outcome: 'needs_review',
+          severity: 'low',
+          reason_code: 'read_as_routine',
+          verdict: 'not_important',
+          reason: REASON,
+        },
+        overrides
+      );
+    const lineOf = (narrative: string) =>
+      narrative.split('\n').find((line) => line.startsWith('- **T1543.002'));
+
+    it('names a Suspected hit and its severity in the summary, the review list and the behavior line, and never the reason', () => {
+      const narrative = buildHuntNarrative(suspected(), ctx);
+
+      expect({
+        summary: narrative.split('\n\n')[1],
+        reviewList: narrative.includes('- Suspected hit, critical: the query for T1543.002'),
+        line: lineOf(narrative),
+        reason: narrative.includes(REASON),
+      }).toEqual({
+        summary:
+          'Hunt Watch found no confirmed hits for threat report **"CloudTrail retrospective: AdministratorAccess attach"** (`ti-report-aws-iam-historic-01`). Behavior Hunt matched rows for 1 technique that nothing ties to this report. They need review. The model reads 1 match as a Suspected hit, critical.',
+        reviewList: true,
+        line: '- **T1543.002 Systemd Service** ("AssumeRole into escalated-role"): Suspected hit, critical. Its query matched 2 rows, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).',
+        reason: false,
+      });
+    });
+
+    it('names a Suspected hit beside a confirmed hit and beside a search that did not run', () => {
+      const besideHit = buildHuntNarrative(
+        suspected({ tier1: hitTier1(), has_confirmed_hit: true }),
+        ctx
+      );
+      const besideGap = buildHuntNarrative(
+        suspected({
+          completeness: 'incomplete_retryable',
+          incomplete: [
+            { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
+          ],
+        }),
+        ctx
+      );
+
+      expect([besideHit, besideGap].map((narrative) => narrative.split('\n\n')[1])).toEqual([
+        expect.stringMatching(
+          /nothing ties it to this report\. The model reads 1 match as a Suspected hit, critical\.$/
+        ),
+        expect.stringMatching(
+          /1 match needs review\. The model reads 1 match as a Suspected hit, critical\.$/
+        ),
+      ]);
+    });
+
+    it('labels a match the model did not read as an attack with its outcome and no Suspected hit', () => {
+      const narrative = buildHuntNarrative(routine(), ctx);
+
+      expect({
+        suspected: narrative.includes('Suspected'),
+        line: lineOf(narrative),
+        reason: narrative.includes(REASON),
+        readsCleared: /benign|not a hit|not counted as a hit/i.test(narrative),
+      }).toEqual({
+        suspected: false,
+        line: '- **T1543.002 Systemd Service** ("AssumeRole into escalated-role"): Needs review, low. Its query matched 2 rows, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).',
+        reason: false,
+        readsCleared: false,
+      });
+    });
+
+    it('keeps the headline byte-identical for a critical Suspected hit and the same run read as routine', () => {
+      expect(buildHuntHeadline(suspected(), ctx)).toBe(buildHuntHeadline(routine(), ctx));
+      expect(buildHuntHeadline(suspected(), ctx)).toBe(
+        'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; 1 match needs review'
+      );
+    });
   });
 
   describe('a run with a match', () => {

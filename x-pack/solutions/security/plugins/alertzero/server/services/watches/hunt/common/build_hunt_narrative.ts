@@ -23,6 +23,7 @@ import { tier1SearchedEnvironment } from './searched_environment';
 import { TIER2_MODEL_TIERS, describeModelTiers } from './hunt_model_tiers';
 import { MAX_LISTED, code, codeList, listOf, plural } from './text_lists';
 import type { Tier2TargetSource } from './resolve_tier2_targets';
+import { matchOutcomeLabel } from '../validation/unlinked_match_text';
 
 /**
  * Report facts the coordinator learns while it runs, which the result payload
@@ -112,13 +113,28 @@ const describeTier2Skip = (
 const matchesNeedReview = (count: number): string =>
   `${plural(count, 'match', 'matches')} ${count === 1 ? 'needs' : 'need'} review`;
 
+const SEVERITIES_HIGHEST_FIRST = ['critical', 'high', 'medium', 'low'] as const;
+
+const describeSuspectedHits = (result: HuntCoordinatorCoreResult): string => {
+  const severities = (result.tier2?.behaviors ?? []).flatMap(({ unlinked_match: match }) =>
+    match?.validation?.outcome === 'suspected' ? [match.validation.severity] : []
+  );
+  if (severities.length === 0) return '';
+  const highest = SEVERITIES_HIGHEST_FIRST.find((severity) => severities.includes(severity));
+  return severities.length === 1
+    ? ` The model reads 1 match as a Suspected hit, ${highest}.`
+    : ` The model reads ${severities.length} matches as Suspected hits, the highest ${highest}.`;
+};
+
 const describeBehavior = (behavior: ValidatedBehavior): string => {
   const label = `**${behavior.technique_id} ${behavior.technique_name}**`.trim();
   const { execution } = behavior;
   // Extraction severity and confidence made the false criticals, so a match line gives only the title.
   if (execution?.executed && isUnlinkedExecution(execution)) {
     const title = behavior.title ? ` ("${behavior.title}")` : '';
-    return `- ${label}${title}: needs review. Its query matched ${
+    const validation = behavior.unlinked_match?.validation;
+    const outcome = validation ? matchOutcomeLabel(validation) : 'needs review';
+    return `- ${label}${title}: ${outcome}. Its query matched ${
       execution.row_limit_reached ? 'at least ' : ''
     }${plural(
       execution.row_count,
@@ -512,7 +528,9 @@ const describeOutcome = (
       heading: 'Hunt Watch did not complete the hunt',
       summary: `Hunt Watch did not complete the hunt for ${report}: ${describeTier1Outcome(
         result.tier1
-      )}; ${describeTier2Outcome(result)}.${matches > 0 ? ` ${matchesNeedReview(matches)}.` : ''}`,
+      )}; ${describeTier2Outcome(result)}.${
+        matches > 0 ? ` ${matchesNeedReview(matches)}.${describeSuspectedHits(result)}` : ''
+      }`,
     };
   }
   if (tier1Hit && tier2Hit) {
@@ -530,7 +548,9 @@ const describeOutcome = (
     const tier2Note = result.tier2
       ? result.tier2.status === 'behaviors_proposed'
         ? gaps.unlinked.length > 0
-          ? 'Behavior Hunt derived behaviors from the report text, and what they matched needs review because nothing ties it to this report.'
+          ? `Behavior Hunt derived behaviors from the report text, and what they matched needs review because nothing ties it to this report.${describeSuspectedHits(
+              result
+            )}`
           : 'Behavior Hunt derived behaviors from the report text but none matched live activity.'
         : 'Behavior Hunt derived no executable behaviors from the report text.'
       : result.tier2_skipped_reason
@@ -567,7 +587,7 @@ const describeOutcome = (
         ? ` Behavior Hunt matched rows for ${plural(
             unlinked,
             'technique'
-          )} that nothing ties to this report. They need review.`
+          )} that nothing ties to this report. They need review.${describeSuspectedHits(result)}`
         : ''
     }`,
   };
