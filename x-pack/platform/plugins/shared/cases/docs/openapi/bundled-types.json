@@ -2786,8 +2786,9 @@
     "/api/cases/{caseId}/alerts": {
       "get": {
         "summary": "Get all alerts for a case",
-        "description": "You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases you're seeking.\n",
+        "description": "You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases you're seeking. Deprecated in 9.7.0. Use `GET /api/cases/{caseId}/attachments` with `type` set to the alert attachment type instead.\n",
         "x-state": "Technical preview",
+        "deprecated": true,
         "operationId": "getCaseAlertsDefaultSpace",
         "tags": [
           "cases"
@@ -2839,7 +2840,6 @@
         "summary": "Create a case attachment",
         "operationId": "createCaseAttachmentDefaultSpace",
         "description": "Adds a single attachment, such as a comment or an alert, to a case. You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case. NOTE: Each case can have a maximum of 1,000 alerts.\n",
-        "x-state": "Technical preview; added in 9.6.0",
         "tags": [
           "cases"
         ],
@@ -2966,7 +2966,6 @@
         "summary": "Find case attachments",
         "operationId": "findCaseAttachmentsDefaultSpace",
         "description": "Returns a paginated list of attachments for a case, optionally filtered by type. Attachments that you do not have privileges to read are not returned. You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case.\n",
-        "x-state": "Technical preview; added in 9.6.0",
         "tags": [
           "cases"
         ],
@@ -3039,7 +3038,6 @@
         "summary": "Delete all case attachments",
         "operationId": "deleteCaseAttachmentsDefaultSpace",
         "description": "Deletes all attachments from a case. Attached files are also deleted. You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case.\n",
-        "x-state": "Technical preview; added in 9.6.0",
         "tags": [
           "cases"
         ],
@@ -3108,7 +3106,6 @@
         "summary": "Get a case attachment",
         "operationId": "getCaseAttachmentDefaultSpace",
         "description": "Returns a single attachment from a case. You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case.\n",
-        "x-state": "Technical preview; added in 9.6.0",
         "tags": [
           "cases"
         ],
@@ -3187,7 +3184,6 @@
         "summary": "Replace a case attachment",
         "operationId": "replaceCaseAttachmentDefaultSpace",
         "description": "Fully replaces an attachment. You cannot change the attachment type or owner. You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case.\n",
-        "x-state": "Technical preview; added in 9.6.0",
         "tags": [
           "cases"
         ],
@@ -3314,7 +3310,6 @@
         "summary": "Delete a case attachment",
         "operationId": "deleteCaseAttachmentDefaultSpace",
         "description": "Deletes a single attachment from a case. If it's a file, the file is also deleted. If it's an attack (`security.attack`), the alerts it added are also removed from the case, unless they're attached separately or by another attack. You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case.\n",
-        "x-state": "Technical preview; added in 9.6.0",
         "tags": [
           "cases"
         ],
@@ -3385,7 +3380,8 @@
       "post": {
         "summary": "Add a case comment or alert",
         "operationId": "addCaseCommentDefaultSpace",
-        "description": "You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case you're creating. NOTE: Each case can have a maximum of 1,000 alerts.\n",
+        "description": "You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case you're creating. NOTE: Each case can have a maximum of 1,000 alerts. Deprecated in 9.7.0. Use `POST /api/cases/{caseId}/attachments` instead.\n",
+        "deprecated": true,
         "tags": [
           "cases"
         ],
@@ -3448,7 +3444,8 @@
       "delete": {
         "summary": "Delete all case comments and alerts",
         "operationId": "deleteCaseCommentsDefaultSpace",
-        "description": "Deletes all comments and alerts from a case. The files of any file attachments are also deleted. You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases you're deleting.\n",
+        "description": "Deletes all comments and alerts from a case. The files of any file attachments are also deleted. You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases you're deleting. Deprecated in 9.7.0. Use `DELETE /api/cases/{caseId}/attachments` instead.\n",
+        "deprecated": true,
         "tags": [
           "cases"
         ],
@@ -3496,7 +3493,8 @@
       "patch": {
         "summary": "Update a case comment or alert",
         "operationId": "updateCaseCommentDefaultSpace",
-        "description": "You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case you're updating. NOTE: You cannot change the comment type or the owner of a comment.\n",
+        "description": "You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case you're updating. NOTE: You cannot change the comment type or the owner of a comment. Deprecated in 9.7.0. Use `PUT /api/cases/{caseId}/attachments/{attachmentId}` instead.\n",
+        "deprecated": true,
         "tags": [
           "cases"
         ],
@@ -3561,7 +3559,8 @@
       "get": {
         "summary": "Find case comments",
         "operationId": "findCaseCommentsDefaultSpace",
-        "description": "Retrieves a paginated list of comments for a case. You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases with the comments you're seeking.\n",
+        "description": "Retrieves a paginated list of comments for a case. You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases with the comments you're seeking. Deprecated in 9.7.0. Use `GET /api/cases/{caseId}/attachments` instead.\n",
+        "deprecated": true,
         "tags": [
           "cases"
         ],
@@ -3617,7 +3616,8 @@
       "delete": {
         "summary": "Delete a case comment or alert",
         "operationId": "deleteCaseCommentDefaultSpace",
-        "description": "Deletes a comment or alert from a case. If it is a file attachment, its file is also deleted. You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases you're deleting.\n",
+        "description": "Deletes a comment or alert from a case. If it is a file attachment, its file is also deleted. You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases you're deleting. Deprecated in 9.7.0. Use `DELETE /api/cases/{caseId}/attachments/{attachmentId}` instead.\n",
+        "deprecated": true,
         "tags": [
           "cases"
         ],
@@ -3668,7 +3668,8 @@
       "get": {
         "summary": "Get a case comment or alert",
         "operationId": "getCaseCommentDefaultSpace",
-        "description": "You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases with the comments you're seeking.\n",
+        "description": "You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases with the comments you're seeking. Deprecated in 9.7.0. Use `GET /api/cases/{caseId}/attachments/{attachmentId}` instead.\n",
+        "deprecated": true,
         "tags": [
           "cases"
         ],

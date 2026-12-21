@@ -9,10 +9,11 @@ import { schema } from '@kbn/config-schema';
 import { AttachmentType } from '../../../../common';
 import type { alertApiV1 } from '../../../../common/types/api';
 
-import { CASE_DETAILS_ALERTS_URL } from '../../../../common/constants';
+import { CASE_ATTACHMENTS_URL, CASE_DETAILS_ALERTS_URL } from '../../../../common/constants';
 import { createCaseError } from '../../../common/error';
 import { createCasesRoute } from '../create_cases_route';
 import { DEFAULT_CASES_ROUTE_SECURITY } from '../constants';
+import { getCommentsRouteDeprecation } from './deprecation';
 
 export const getAllAlertsAttachedToCaseRoute = createCasesRoute({
   method: 'get',
@@ -23,8 +24,10 @@ export const getAllAlertsAttachedToCaseRoute = createCasesRoute({
       case_id: schema.string({ minLength: 1 }),
     }),
   },
+  options: { deprecated: true },
   routerOptions: {
     access: 'public',
+    deprecated: getCommentsRouteDeprecation('GET', CASE_ATTACHMENTS_URL),
     summary: `Get all alerts for a case`,
     tags: ['oas-tag:cases'],
     // description: 'You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases you\'re seeking.',

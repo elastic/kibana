@@ -30,12 +30,12 @@ const routes = [
 const toDocsPath = (routePath: string): string =>
   routePath.replace('{case_id}', '{caseId}').replace('{id}', '{attachmentId}');
 
-describe('attachments routes technical preview', () => {
-  it.each(routes)('%s is a public technical preview route', (_, route) => {
+describe('attachments routes availability', () => {
+  it.each(routes)('%s is a public stable route', (_, route) => {
     expect(route.routerOptions).toEqual(
       expect.objectContaining({
         access: 'public',
-        availability: { stability: 'tech_preview', since: '9.6.0' },
+        availability: { stability: 'stable', since: '9.6.0' },
       })
     );
   });
@@ -45,10 +45,11 @@ describe('attachments routes technical preview', () => {
       readFileSync(resolve(__dirname, '../../../../docs/openapi/bundled-types.json'), 'utf8')
     );
 
-    it.each(routes)('%s is marked technical preview', (_, route) => {
-      expect(spec.paths[toDocsPath(route.path)]?.[route.method]?.['x-state']).toBe(
-        'Technical preview; added in 9.6.0'
-      );
+    it.each(routes)('%s has no x-state', (_, route) => {
+      const operation = spec.paths[toDocsPath(route.path)]?.[route.method];
+
+      expect(operation).toBeDefined();
+      expect(operation?.['x-state']).toBeUndefined();
     });
   });
 });

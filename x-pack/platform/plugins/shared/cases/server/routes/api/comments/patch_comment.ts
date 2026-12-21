@@ -6,12 +6,13 @@
  */
 
 import { schema } from '@kbn/config-schema';
-import { CASE_COMMENTS_URL } from '../../../../common/constants';
+import { CASE_ATTACHMENT_DETAILS_URL, CASE_COMMENTS_URL } from '../../../../common/constants';
 import { createCaseError } from '../../../common/error';
 import { createCasesRoute } from '../create_cases_route';
 import type { caseDomainV1 } from '../../../../common/types/domain';
 import { DEFAULT_CASES_ROUTE_SECURITY } from '../constants';
 import { toLegacyCaseResponse, toUnifiedAttachmentPatchRequest } from '../../../common/attachments';
+import { getCommentsRouteDeprecation } from './deprecation';
 
 export const patchCommentRoute = createCasesRoute({
   method: 'patch',
@@ -22,8 +23,10 @@ export const patchCommentRoute = createCasesRoute({
       case_id: schema.string(),
     }),
   },
+  options: { deprecated: true },
   routerOptions: {
     access: 'public',
+    deprecated: getCommentsRouteDeprecation('PUT', CASE_ATTACHMENT_DETAILS_URL),
     summary: `Update a case comment or alert`,
     tags: ['oas-tag:cases'],
     description: 'You cannot change the comment type or the owner of a comment.',

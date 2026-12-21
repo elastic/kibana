@@ -6,6 +6,8 @@ post:
     **Management**, **Observability**, or **Security** section of the Kibana
     feature privileges, depending on the owner of the case you're creating.
     NOTE: Each case can have a maximum of 1,000 alerts.
+    Deprecated in 9.7.0. Use `POST /api/cases/{caseId}/attachments` instead.
+  deprecated: true
   tags:
     - cases
   parameters:
@@ -49,6 +51,8 @@ delete:
     You must have `all` privileges for the **Cases** feature in the
     **Management**, **Observability**, or **Security** section of the Kibana
     feature privileges, depending on the owner of the cases you're deleting.
+    Deprecated in 9.7.0. Use `DELETE /api/cases/{caseId}/attachments` instead.
+  deprecated: true
   tags:
     - cases
   parameters:
@@ -87,6 +91,8 @@ patch:
     **Management**, **Observability**, or **Security** section of the Kibana
     feature privileges, depending on the owner of the case you're updating.
     NOTE: You cannot change the comment type or the owner of a comment.
+    Deprecated in 9.7.0. Use `PUT /api/cases/{caseId}/attachments/{attachmentId}` instead.
+  deprecated: true
   tags:
     - cases
   parameters:

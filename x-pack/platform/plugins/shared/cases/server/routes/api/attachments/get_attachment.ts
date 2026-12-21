@@ -28,7 +28,7 @@ export const getAttachmentRoute = createCasesRoute({
   },
   routerOptions: {
     access: 'public',
-    availability: { stability: 'tech_preview', since: '9.6.0' },
+    availability: { stability: 'stable', since: '9.6.0' },
     summary: `Get a case attachment`,
     tags: ['oas-tag:cases'],
   },
