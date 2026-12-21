@@ -34,7 +34,6 @@ const allowedMatchers = new Set([
   'toThrowError',
   // Custom response matchers
   'toHaveStatusCode',
-  'toHaveStatusText',
   'toHaveHeaders',
 ]);
 
