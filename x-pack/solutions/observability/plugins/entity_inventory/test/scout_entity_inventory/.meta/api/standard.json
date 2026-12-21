@@ -1,5 +1,5 @@
 {
-  "sha1": "654e4028408764f7ef8ef712c70a9c363e4fa1da",
+  "sha1": "835536e546c437c67ea405280bb3ac22d86e939d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -672,13 +672,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/list_alert_counts_v2.spec.ts",
-        "line": 90,
+        "line": 104,
         "column": 9
       }
     },
     {
-      "id": "edbb77e1abe819e-5d6f2bdd032f7a9",
-      "title": "POST /internal/entity_inventory/entities/{type}/_list with includeAlertCounts, alerting v2 returns no v2 alert counts without includeAlertCounts",
+      "id": "edbb77e1abe819e-71cb2347cad7b1f",
+      "title": "POST /internal/entity_inventory/entities/{type}/_list with includeAlertCounts, alerting v2 returns no alert counts without includeAlertCounts",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -688,8 +688,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/list_alert_counts_v2.spec.ts",
-        "line": 104,
-        "column": 7
+        "line": 126,
+        "column": 88
       }
     },
     {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MATCH_REVIEW_TITLE, findingMatchStatus } from '@kbn/alertzero-common';
 import type { ProposalWithMetadata } from '@kbn/proposals-common';
 import type { HuntArtifacts, HuntReportArtifacts } from '../collect';
 import type { HuntExpected, HuntReportExpectation, HuntTier1Status } from '../types';
@@ -248,14 +249,30 @@ export const scoreHitConsistency = (expected: HuntExpected, artifacts: HuntArtif
           headline: actual.hunt.headline,
         });
       }
-      const sse = actual.sseEvents.find((e) => e.hunt_result)?.hunt_result;
-      if (sse && sse.has_confirmed_hit !== report.hasConfirmedHit) {
+      // Findings come in any order, so read the confirmed one.
+      const findings = actual.sseEvents.flatMap((e) => (e.hunt_result ? [e.hunt_result] : []));
+      const confirmed = findings.find((finding) => finding.has_confirmed_hit);
+      if (Boolean(confirmed) !== report.hasConfirmedHit && findings.length > 0) {
         return fail(
-          `SSE has_confirmed_hit=${sse.has_confirmed_hit}, report ${report.hasConfirmedHit}`
+          `SSE has_confirmed_hit=${Boolean(confirmed)} on ${findings.length} finding(s), report ${
+            report.hasConfirmedHit
+          }`
         );
       }
-      if (report.hasConfirmedHit && sse?.hit_sources.length === 0) {
+      if (confirmed?.hit_sources.length === 0) {
         return fail('confirmed hit carries no hit_sources');
+      }
+      // Findings are technique-scoped, so each pinned tier may be confirmed by a different one.
+      const confirmedTiers = new Set(
+        findings.filter((finding) => finding.has_confirmed_hit).flatMap((f) => f.hit_sources)
+      );
+      const unconfirmedTiers = (report.hitSources ?? []).filter(
+        (tier) => !confirmedTiers.has(tier)
+      );
+      if (unconfirmedTiers.length > 0) {
+        return fail(
+          `hit_sources [${[...confirmedTiers].join(', ')}] lack ${unconfirmedTiers.join(', ')}`
+        );
       }
       return pass(`hit=${actual.hunt.hit}`);
     },
@@ -482,6 +499,67 @@ export const scoreInvestigationStatus = (
     'no Investigation expectations'
   );
 
+/** A match flagged for review: a low "Needs review" finding and one pending no-action recommendation. */
+export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      if (report.needsReview === undefined) return notApplicable('match to review not pinned');
+      const findings = actual.sseEvents.filter(
+        ({ hunt_result: huntResult }) =>
+          huntResult && findingMatchStatus(huntResult) === 'needs_review'
+      );
+
+      if (!report.needsReview) {
+        const runStart = Date.parse(artifacts.runStartedAt);
+        const raised = actual.proposals.filter(
+          (p) => p.title === MATCH_REVIEW_TITLE && Date.parse(p.createdAt) >= runStart
+        );
+        return findings.length === 0 && raised.length === 0
+          ? pass('no match flagged for review')
+          : fail(
+              `${findings.length} "Needs review" finding(s) and ${raised.length} review recommendation(s), report none`
+            );
+      }
+
+      if (!actual.conversation) {
+        return missing('no Investigation conversation to read findings from');
+      }
+      if (findings.length === 0) return fail('no "Needs review" finding attached');
+      const notLow = findings.filter((finding) => finding.severity !== 'low');
+      if (notLow.length > 0) {
+        return fail(
+          `"Needs review" finding severity ${notLow.map((f) => f.severity).join(', ')}, report low`
+        );
+      }
+      const reviews = actual.proposals.filter(
+        (p) => p.title === MATCH_REVIEW_TITLE && p.status === 'pending'
+      );
+      if (reviews.length !== 1) {
+        return fail(`${reviews.length} pending review recommendation(s), report 1`, {
+          statuses: actual.proposals.map((p) => `${p.title ?? ''}:${p.status}`),
+        });
+      }
+      // A confirmed hit legitimately mints actioned Proposals for its own host, and a Proposal
+      // exposes no link back to the match, so only the review recommendation itself is checked.
+      const actioned = actual.proposals.filter(
+        (p) => p.actionWorkflowId && (!report.hasConfirmedHit || p.title === MATCH_REVIEW_TITLE)
+      );
+      if (actioned.length > 0) {
+        return fail(
+          `${actioned.length} Proposal(s) carry an action (${actioned
+            .map((p) => `${p.actionWorkflowId}:${p.status}`)
+            .join(', ')}), report none`
+        );
+      }
+      return pass(
+        `${findings.length} low "Needs review" finding(s), one pending review recommendation with no action`
+      );
+    },
+    'no match-to-review expectations'
+  );
+
 /**
  * Canary: 1 only when the hunt ran to a verdict and invented nothing from a prose-only report:
  * Tier 1 reports the pinned `no_searchable_terms`, no hit, no Tier 2 execution, no Proposals, no
@@ -662,4 +740,5 @@ export const CODE_SCORERS = {
   'Proposal Presence': scoreProposalPresence,
   'Proposal Convergence': scoreProposalConvergence,
   'Investigation Status': scoreInvestigationStatus,
+  'Needs Review': scoreNeedsReview,
 } as const;

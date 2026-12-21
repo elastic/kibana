@@ -121,15 +121,11 @@ describe('GET /internal/spaces/{spaceId}/content_summary', () => {
     const paramsSchema = (config.validate as any).params;
 
     expect(config.security?.authz).toEqual({ requiredPrivileges: ['manage_spaces'] });
-    expect(() => paramsSchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-      `"[spaceId]: expected value of type [string] but got [undefined]"`
-    );
-    expect(() => paramsSchema.validate({ spaceId: '' })).toThrowErrorMatchingInlineSnapshot(
-      `"[spaceId]: value has length [0] but it must have a minimum length of [1]."`
-    );
-    expect(() => paramsSchema.validate({ spaceId: '*' })).toThrowErrorMatchingInlineSnapshot(
-      `"[spaceId]: lower case, a-z, 0-9, \\"_\\", and \\"-\\" are allowed."`
-    );
+    expect(paramsSchema.safeParse({}).success).toBe(false);
+    expect(paramsSchema.safeParse({ spaceId: '' }).success).toBe(false);
+    expect(paramsSchema.safeParse({ spaceId: '*' }).success).toBe(false);
+    expect(paramsSchema.safeParse({ spaceId: 'space-1' }).success).toBe(true);
+    expect(paramsSchema.safeParse({ spaceId: 'space-1', extra: true }).success).toBe(false);
   });
 
   it('returns http/403 when the license is invalid.', async () => {

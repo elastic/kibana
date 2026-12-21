@@ -459,6 +459,23 @@ describe('seeded article bodies and email join keys', () => {
     ),
   ];
 
+  it('never flags a seeded ip join key as version_wording in a rendered body or feed', () => {
+    const offenders = Object.values(PACK_TI_SCENARIOS)
+      .flat()
+      .flatMap((scenario) => {
+        const ips = new Set(
+          scenario.joinIocs.filter(({ type }) => type === 'ip').map((e) => e.value)
+        );
+        return renderedBodies(scenario).flatMap((body, index) =>
+          extractIocs({ text: body })
+            .iocs.filter((ioc) => ioc.type === 'ip' && ips.has(ioc.value))
+            .filter((ioc) => ioc.tier_basis === 'version_wording')
+            .map((ioc) => `${scenario.reportIdSlug}#${index}:${ioc.value}`)
+        );
+      });
+    expect(offenders).toEqual([]);
+  });
+
   it('gives every email join key a defanged form', () => {
     for (const scenario of Object.values(PACK_TI_SCENARIOS).flat()) {
       for (const ioc of scenario.joinIocs.filter((entry) => entry.type === 'email')) {
