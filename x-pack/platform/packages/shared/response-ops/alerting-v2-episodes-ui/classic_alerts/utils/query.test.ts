@@ -78,6 +78,18 @@ describe('buildClassicAlertsQuery', () => {
     );
   });
 
+  it('adds a terms filter for ruleIds and match_none when empty', () => {
+    const multi = buildClassicAlertsQuery({ ruleIds: ['rule-1', 'rule-2', 'rule-1'] });
+    expect(getFilters(multi)).toEqual(
+      expect.arrayContaining([{ terms: { 'kibana.alert.rule.uuid': ['rule-1', 'rule-2'] } }])
+    );
+
+    const empty = buildClassicAlertsQuery({ ruleIds: [] });
+    expect(getFilters(empty)).toEqual(
+      expect.arrayContaining([{ bool: { must_not: { match_all: {} } } }])
+    );
+  });
+
   it('adds a tags filter', () => {
     const query = buildClassicAlertsQuery({ tags: ['error', 'prod'] });
 

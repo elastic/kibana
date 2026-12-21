@@ -345,9 +345,15 @@ export const runWorkflow = async (
       }
     );
   } catch (error) {
-    if (!enteredExecution && getExecutionServiceAccountId(execution)) {
+    const isUnsupportedUserIdentity = execution.effectiveIdentity?.type === 'user';
+    if (
+      !enteredExecution &&
+      (getExecutionServiceAccountId(execution) || isUnsupportedUserIdentity)
+    ) {
       const executionError = {
-        type: 'ServiceAccountExecutionError',
+        type: isUnsupportedUserIdentity
+          ? 'UnsupportedRunAsModeError'
+          : 'ServiceAccountExecutionError',
         message: error instanceof Error ? error.message : String(error),
       };
       const failedExecution = await finalizeWorkflowStartFailure({

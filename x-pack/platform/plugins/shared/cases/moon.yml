@@ -136,6 +136,7 @@ dependsOn:
   - '@kbn/workflows-ui'
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-common'
+  - '@kbn/ui-callout'
 tags:
   - plugin
   - prod
