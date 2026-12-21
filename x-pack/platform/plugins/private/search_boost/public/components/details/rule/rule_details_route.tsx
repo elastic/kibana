@@ -21,8 +21,13 @@ import { DEFAULT_RULE_BADGE, EDIT_RULE_LABEL, RULES_TAB_LABEL } from '../../../t
 import type { DeleteTarget } from '../../delete/delete_confirmation';
 import { DeleteConfirmation } from '../../delete/delete_confirmation';
 import type { SaveTarget } from '../../save/save_flyout';
-import { SaveFlyout } from '../../save/save_flyout';
-import { DetailsLayout, getDeleteHeaderAction, getEditHeaderAction } from '../details_layout';
+import { SaveFlyout, getRuleEditTarget } from '../../save/save_flyout';
+import {
+  DetailsLayout,
+  getDeleteHeaderAction,
+  getDuplicateHeaderAction,
+  getEditHeaderAction,
+} from '../details_layout';
 import { useLeaveAfterAction } from '../use_leave_after_action';
 import { RuleDetailsPage } from './rule_details_page';
 
@@ -77,30 +82,35 @@ export const RuleDetailsRoute = ({
       },
     [listedRule, simulation]
   );
-  const editableRule = canEdit && rule && !isDefaultRule(rule) ? rule : undefined;
+  const customRule = canEdit && rule && !isDefaultRule(rule) ? rule : undefined;
+  // Default rules can't be duplicated: a second one would match everything, as the first does.
   const headerActions = useMemo(
     () =>
-      editableRule
+      customRule
         ? [
+            getDuplicateHeaderAction({
+              run: () => setSaveTarget({ kind: 'rule', duplicateOf: customRule }),
+              testId: 'searchBoostDetailsDuplicateRule',
+            }),
             getDeleteHeaderAction({
-              run: () => setDeleteTarget({ kind: 'rule', rule: editableRule }),
+              run: () => setDeleteTarget({ kind: 'rule', rule: customRule }),
               testId: 'searchBoostDetailsDeleteRule',
             }),
           ]
         : undefined,
-    [editableRule]
+    [customRule]
   );
-  const editAction = useMemo(
-    () =>
-      editableRule
-        ? getEditHeaderAction({
-            label: EDIT_RULE_LABEL,
-            run: () => setSaveTarget({ kind: 'rule', rule: editableRule }),
-            testId: 'searchBoostDetailsEditRule',
-          })
-        : undefined,
-    [editableRule]
-  );
+  const editAction = useMemo(() => {
+    if (!canEdit || !rule) {
+      return undefined;
+    }
+    const target = getRuleEditTarget(rule);
+    return getEditHeaderAction({
+      label: EDIT_RULE_LABEL,
+      run: () => setSaveTarget(target),
+      testId: 'searchBoostDetailsEditRule',
+    });
+  }, [canEdit, rule]);
   const profile = rule && lists?.profiles.find(({ name }) => name === rule.boost_profile);
 
   const getMatchLinkProps = (name: string): LinkProps | undefined => {

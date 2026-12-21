@@ -45,6 +45,7 @@
 - [Jira Cloud](/reference/connectors-kibana/jira-cloud-action-type.md): Search issues with JQL, retrieve project and issue details, and look up users in Jira Cloud.
 - [Kubernetes](/reference/connectors-kibana/kubernetes-action-type.md): Read and modify resources in a Kubernetes cluster through its REST API.
 - [Mattermost](/reference/connectors-kibana/mattermost-action-type.md): Search posts, read threads, and find teams, channels, and users in Mattermost, and post updates and manage channels, memberships, reactions, and users in workflows.
+- [Microsoft Graph](/reference/connectors-kibana/microsoft-graph-action-type.md): Call Microsoft Graph from a workflow with the permissions of a Microsoft Entra app.
 - [Microsoft SQL Server](/reference/connectors-kibana/microsoft-sql-server-action-type.md): Query tables, search rows, explore schema, and execute SQL in a Microsoft SQL Server database.
 - [Microsoft Teams](/reference/connectors-kibana/microsoft-teams-action-type.md): Search messages and browse teams, channels, and chats in Microsoft Teams, and start a workflow from channel, chat, and team events.
 - [Monday.com](/reference/connectors-kibana/monday-com-action-type.md): Search boards, read and create items, post updates, and manage workspaces in Monday.com.
@@ -61,9 +62,9 @@
 - [PostHog](/reference/connectors-kibana/posthog-action-type.md): Triage error-tracking issues, run HogQL queries, and control feature flags.
 - [Prometheus](/reference/connectors-kibana/prometheus-action-type.md): Run PromQL queries, and read, silence, and manage alerts and alert groups in Alertmanager.
 - [Redis](/reference/connectors-kibana/redis-action-type.md): Browse keys, read values of every data type, inspect server info, and run commands in Redis.
-- [Rootly](/reference/connectors-kibana/rootly-action-type.md): Declare and drive incidents through their lifecycle.
+- [Rootly](/reference/connectors-kibana/rootly-action-type.md): Page on-call, declare and drive incidents through their lifecycle.
 - [Salesforce](/reference/connectors-kibana/salesforce-action-type.md): Query and retrieve data from your Salesforce org using SOQL and the REST API.
-- [Sentry](/reference/connectors-kibana/sentry-action-type.md): Triage Sentry issues and provision issue alert rules.
+- [Sentry](/reference/connectors-kibana/sentry-action-type.md): Triage Sentry issues and provision alerts.
 - [ServiceNow](/reference/connectors-kibana/servicenow-search-action-type.md): Search and retrieve records from ServiceNow, and start a workflow from incident, journal, and change-approval events.
 
   {applies_to}`stack: ga 9.6+` {applies_to}`serverless: ga` You can also read, create, update, and delete records, incidents, and events in {{sn}}.
@@ -97,7 +98,7 @@
 **Endpoint security**
 - [Bitdefender GravityZone](/reference/connectors-kibana/bitdefender-gravityzone-action-type.md): Find and isolate endpoints, scan them for malware, and manage quarantined files and blocklist entries.
 - [Microsoft Defender for Endpoint (v2)](/reference/connectors-kibana/microsoft-defender-for-endpoint-action-type.md): Contain and investigate devices in Microsoft Defender for Endpoint. List, isolate, and release devices, run live response scripts and antivirus scans, and manage block and allow indicators.
-- [Cortex XDR](/reference/connectors-kibana/cortex-xdr-action-type.md): Search endpoints, cases, issues, indicators, audit logs, and XQL data in Cortex XDR.
+- [Cortex XDR](/reference/connectors-kibana/cortex-xdr-action-type.md): Search endpoints, cases, issues, indicators, audit logs, and XQL data in Cortex XDR. Isolate and scan endpoints, quarantine and collect files, run scripts, and update cases and issues.
 - [CrowdStrike Falcon](/reference/connectors-kibana/crowdstrike2-action-type.md): Triage alerts, look up and contain hosts, run Real Time Response, manage IOCs, and check reputation and sandbox verdicts.
 - [Microsoft Defender XDR](/reference/connectors-kibana/microsoft-defender-xdr-action-type.md): Manage incidents and alerts, run advanced hunting KQL queries, and triage threats in Microsoft Defender XDR.
 - [SentinelOne (v2)](/reference/connectors-kibana/sentinelone-v2-action-type.md): Find and isolate endpoints, triage and mitigate threats, run remote scripts, retrieve files, and manage blocklists, exclusions, indicators, firewall and detection rules.
@@ -108,11 +109,13 @@
 **Email security**
 
 - [Abnormal AI](/reference/connectors-kibana/abnormal-security-action-type.md): Investigate email threats, cases, and reported campaigns, remediate threats, and update case status in Abnormal AI.
+- [Mimecast](/reference/connectors-kibana/mimecast-action-type.md): Trace messages, review held mail, remediation incidents, the threat feed, managed URLs, blocked-sender policies, and groups, and release or reject held mail and block URLs and senders in Mimecast.
 - [Sublime Security](/reference/connectors-kibana/sublime-security-action-type.md): Search flagged email, get verdicts, and quarantine, trash, or restore message groups in Sublime Security.
 
 **Network security**
 
 - [Cisco Secure Firewall Management Center](/reference/connectors-kibana/cisco-fmc-action-type.md): Block addresses with network groups and access rules, review staged changes, and deploy them to managed firewalls.
+- [Cisco FTD](/reference/connectors-kibana/cisco-ftd-action-type.md): Block IP addresses and manage access rules, network objects, network groups and deployments on a Cisco FTD device managed by Firewall Device Manager.
 - [Forescout DEX](/reference/connectors-kibana/forescout-dex-action-type.md): Update host properties and add or remove values in Forescout lists to drive policy enforcement.
 - [Cato Networks](/reference/connectors-kibana/cato-action-type.md): Block domains and IP addresses, quarantine users, isolate hosts, revoke sessions, and read XDR stories, events and policy rules in Cato SASE Cloud.
 - [Forescout eyeSight](/reference/connectors-kibana/forescout-eyesight-action-type.md): Find endpoints by IP address, MAC address, or policy, and read their properties, policies, and host fields.
@@ -121,6 +124,7 @@
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
+- [Cloudflare](/reference/connectors-kibana/cloudflare-action-type.md): Block or challenge attackers at the Cloudflare edge, manage WAF custom rules, IP lists and DNS records, purge the cache, and read firewall events.
 
 **Threat intelligence**
 

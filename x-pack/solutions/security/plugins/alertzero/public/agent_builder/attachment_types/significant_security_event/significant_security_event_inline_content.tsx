@@ -30,6 +30,7 @@ import {
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { isUnlinkedExecution } from '@kbn/alertzero-common';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { DistributionBar } from '@kbn/security-solution-distribution-bar';
 import { KbnInfoCallout } from '@kbn/ui-callout';
@@ -60,6 +61,8 @@ import { formatPercent } from '../shared/severity';
 import {
   basisHeaderBadge,
   buildSignificantSecurityEventActionButtons,
+  isMatchRow,
+  NEEDS_REVIEW_LABEL,
   parseSignificantSecurityEventData,
   toSseViewModel,
 } from './view_model';
@@ -984,10 +987,36 @@ const BehaviorExecutionCell: React.FC<{ execution?: HuntResultBehaviorExecution 
   if (execution.hit) {
     return (
       <EuiBadge color="danger">
-        {i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorHit', {
-          defaultMessage: 'Hit: {count, plural, one {# row} other {# rows}}',
-          values: { count: execution.row_count },
-        })}
+        {execution.row_limit_reached
+          ? i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorHitAtLeast', {
+              defaultMessage: 'Hit: at least {count, plural, one {# row} other {# rows}}',
+              values: { count: execution.row_count },
+            })
+          : i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorHit', {
+              defaultMessage: 'Hit: {count, plural, one {# row} other {# rows}}',
+              values: { count: execution.row_count },
+            })}
+      </EuiBadge>
+    );
+  }
+
+  // The badge gives the rows' count, not a bare reason code.
+  if (isUnlinkedExecution(execution)) {
+    return (
+      <EuiBadge color="warning">
+        {execution.row_limit_reached
+          ? i18n.translate(
+              'xpack.alertzero.agentBuilder.attachments.sse.behaviorNeedsReviewAtLeast',
+              {
+                defaultMessage:
+                  'Needs review: at least {count, plural, one {# row} other {# rows}}',
+                values: { count: execution.row_count },
+              }
+            )
+          : i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorNeedsReview', {
+              defaultMessage: 'Needs review: {count, plural, one {# row} other {# rows}}',
+              values: { count: execution.row_count },
+            })}
       </EuiBadge>
     );
   }
@@ -1210,16 +1239,17 @@ const QueriesRun: React.FC<{
         defaultMessage: 'Match',
       }),
       width: '5em',
-      render: ({ behavior }: QueriesRunRow) => (
-        <EuiText
-          size="xs"
-          css={css`
-            font-variant-numeric: tabular-nums;
-          `}
-        >
-          {formatPercent(behavior.confidence)}
-        </EuiText>
-      ),
+      render: ({ behavior }: QueriesRunRow) =>
+        isMatchRow(behavior) ? null : (
+          <EuiText
+            size="xs"
+            css={css`
+              font-variant-numeric: tabular-nums;
+            `}
+          >
+            {formatPercent(behavior.confidence)}
+          </EuiText>
+        ),
     },
     {
       name: i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorActions', {
@@ -1712,8 +1742,10 @@ export const SignificantSecurityEventInlineContent: React.FC<
   const huntResult = parsed.hunt_result;
   const tier2 = huntResult?.tier2;
 
-  const { basis, detections, eventGroups, hypothesisDisplay, entityLine, summary } = viewModel;
+  const { basis, detections, eventGroups, hypothesisDisplay, entityLine, summary, needsReview } =
+    viewModel;
   const basisBadge = basis ? basisHeaderBadge(basis) : undefined;
+  const iocHuntReportHits = needsReview ? (huntResult?.tier1.counts.total_hits ?? 0) : 0;
 
   const hasChromeHeader =
     buildSignificantSecurityEventActionButtons({ parsed, navigation }).length > 0;
@@ -1747,20 +1779,29 @@ export const SignificantSecurityEventInlineContent: React.FC<
               ) : null}
               {huntResult ? (
                 <EuiFlexItem grow={false}>
-                  <EuiBadge
-                    color={huntResult.has_confirmed_hit ? 'danger' : 'hollow'}
-                    data-test-subj="alertzeroSignificantSecurityEventConfirmedHit"
-                  >
-                    {huntResult.has_confirmed_hit
-                      ? i18n.translate(
-                          'xpack.alertzero.agentBuilder.attachments.sse.huntConfirmedHit',
-                          { defaultMessage: 'Confirmed hit' }
-                        )
-                      : i18n.translate(
-                          'xpack.alertzero.agentBuilder.attachments.sse.huntNoConfirmedHit',
-                          { defaultMessage: 'No confirmed hit' }
-                        )}
-                  </EuiBadge>
+                  {needsReview ? (
+                    <EuiBadge
+                      color="warning"
+                      data-test-subj="alertzeroSignificantSecurityEventConfirmedHit"
+                    >
+                      {NEEDS_REVIEW_LABEL}
+                    </EuiBadge>
+                  ) : (
+                    <EuiBadge
+                      color={huntResult.has_confirmed_hit ? 'danger' : 'hollow'}
+                      data-test-subj="alertzeroSignificantSecurityEventConfirmedHit"
+                    >
+                      {huntResult.has_confirmed_hit
+                        ? i18n.translate(
+                            'xpack.alertzero.agentBuilder.attachments.sse.huntConfirmedHit',
+                            { defaultMessage: 'Confirmed hit' }
+                          )
+                        : i18n.translate(
+                            'xpack.alertzero.agentBuilder.attachments.sse.huntNoConfirmedHit',
+                            { defaultMessage: 'No confirmed hit' }
+                          )}
+                    </EuiBadge>
+                  )}
                 </EuiFlexItem>
               ) : null}
               <EuiFlexItem grow={false}>
@@ -1780,6 +1821,22 @@ export const SignificantSecurityEventInlineContent: React.FC<
           {huntResult ? (
             <EuiFlexItem grow={false}>
               <HuntConfirmation huntResult={huntResult} />
+            </EuiFlexItem>
+          ) : null}
+          {/* IOC Hunt's status and counts are the whole report's, never this match's. */}
+          {iocHuntReportHits > 0 ? (
+            <EuiFlexItem grow={false}>
+              <EuiText
+                size="xs"
+                color="subdued"
+                data-test-subj="alertzeroSignificantSecurityEventIocHuntWholeReport"
+              >
+                {i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.iocHuntWholeReport', {
+                  defaultMessage:
+                    'IOC Hunt matched {count, plural, one {# event} other {# events}} across the whole report. None of them is tied to this match.',
+                  values: { count: iocHuntReportHits },
+                })}
+              </EuiText>
             </EuiFlexItem>
           ) : null}
           <EuiFlexItem grow={false}>

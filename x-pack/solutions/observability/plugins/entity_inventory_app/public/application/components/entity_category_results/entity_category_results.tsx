@@ -7,7 +7,9 @@
 
 import React, { useState } from 'react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { useKibana } from '../../../hooks/use_kibana';
 import { useEntityTypes } from '../../context/entity_types_context';
+import { useAlertCountsToast } from '../../hooks/use_alert_counts_toast';
 import { EntitySection } from '../entity_section/entity_section';
 import { EntityTableTruncationCallout } from './truncation_callout';
 import {
@@ -27,11 +29,16 @@ export interface EntityCategoryResultsProps {
 /**
  * One section per entity type of the page, in the order of the `types` response. A prefix that no
  * type of the response starts with gets a "not available" prompt instead of a section.
- * One truncation callout shows above the sections while any of their lists is truncated.
+ * One truncation callout shows above the sections while any of their lists is truncated, and one
+ * toast while any of them misses alert counts.
  */
 export const EntityCategoryResults = ({ entityTypeIdPrefix }: EntityCategoryResultsProps) => {
   const { data: availableEntityTypes, loading, error, refresh } = useEntityTypes();
   const [isTruncated, setIsTruncated] = useState(false);
+  const {
+    services: { notifications },
+  } = useKibana();
+  const onMissingAlertCountsChange = useAlertCountsToast(notifications.toasts);
 
   if (error && !loading) {
     return (
@@ -62,7 +69,11 @@ export const EntityCategoryResults = ({ entityTypeIdPrefix }: EntityCategoryResu
       )}
       {pageTypes.map((entityType) => (
         <EuiFlexItem key={entityType.type} grow={false}>
-          <EntitySection entityType={entityType} onTruncatedChange={setIsTruncated} />
+          <EntitySection
+            entityType={entityType}
+            onTruncatedChange={setIsTruncated}
+            onMissingAlertCountsChange={onMissingAlertCountsChange}
+          />
         </EuiFlexItem>
       ))}
       {isPrefixUnmatched && (

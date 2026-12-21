@@ -16,6 +16,22 @@ export const LIQUID_FILTERS = [
     example: '{{ -17 | abs }} => 17',
   },
   {
+    name: 'aes_gcm_decrypt',
+    description:
+      'Decrypts base64 AES-GCM ciphertext produced by aes_gcm_encrypt using a base64-encoded 16, 24, or 32-byte key',
+    insertText: 'aes_gcm_decrypt: ${1:consts.aes_key}',
+    example:
+      '{{ "AQEBAQEBAQEBAQEBHoTl2/82QKeGu1+KTgTP8O1Ls0T5" | aes_gcm_decrypt: key }} => "hello"',
+  },
+  {
+    name: 'aes_gcm_encrypt',
+    description:
+      'Encrypts a string with AES-GCM using a base64-encoded 16, 24, or 32-byte key. Returns base64 of IV, ciphertext, and tag',
+    insertText: 'aes_gcm_encrypt: ${1:consts.aes_key}',
+    example:
+      '{{ "hello" | aes_gcm_encrypt: key }} => "AQEBAQEBAQEBAQEBHoTl2/82QKeGu1+KTgTP8O1Ls0T5"',
+  },
+  {
     name: 'append',
     description: 'Concatenates two strings and returns the concatenated value',
     insertText: 'append: "${1:string}"',
@@ -258,6 +274,19 @@ export const LIQUID_FILTERS = [
     description: 'Converts a JSON string to an object',
     insertText: 'json_parse',
     example: '{{ "{"name": "John", "age": 30}" | json_parse }} => {name: "John", age: 30}',
+  },
+  {
+    name: 'jwt_sign',
+    description: 'Signs a claims object as an HS256 JWT using the given secret',
+    insertText: 'jwt_sign: "${1:secret}"',
+    example: '{{ claims | jwt_sign: "secret" }} => "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."',
+  },
+  {
+    name: 'jwt_verify',
+    description:
+      'Verifies an HS256 JWT with the given secret, rejects it when exp or nbf is out of range, and returns the payload',
+    insertText: 'jwt_verify: "${1:secret}"',
+    example: '{{ token | jwt_verify: "secret" }} => {"sub": "123"}',
   },
   {
     name: 'last',

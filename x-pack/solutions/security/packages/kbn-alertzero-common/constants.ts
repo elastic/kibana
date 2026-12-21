@@ -13,6 +13,9 @@ import {
 
 export const ALERTZERO_FEATURE_ID = 'alertzero' as const;
 export const ALERTZERO_PLUGIN_NAME = 'AlertZero' as const;
+
+/** The title of the Analyst recommendation that lists Behavior Hunt matches nothing ties to a report. */
+export const MATCH_REVIEW_TITLE = 'Review Behavior Hunt matches' as const;
 /** Mirrored as `ALERTZERO_APP_ID` in `@kbn/security-solution-navigation`; keep the two in sync. */
 export const ALERTZERO_APP_ID = 'alertzero' as const;
 export const ALERTZERO_APP_PATH = '/app/alertzero' as const;

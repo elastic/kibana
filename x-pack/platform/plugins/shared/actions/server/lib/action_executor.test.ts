@@ -18,7 +18,7 @@ import {
 import { eventLoggerMock } from '@kbn/event-log-plugin/server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { spacesServiceMock } from '@kbn/spaces-plugin/server/spaces_service/spaces_service.mock';
-import type { ActionType as ConnectorType } from '../types';
+import type { ActionType as ConnectorType, ActionTypeExecutorRawResult } from '../types';
 import { ConnectorUsageCollector } from '../types';
 import { actionsAuthorizationMock, actionsMock } from '../mocks';
 import {
@@ -2122,6 +2122,43 @@ describe('Connector metrics', () => {
     });
   });
 
+  test('reports the failure class, vendor status and error name, and keeps them off the result', async () => {
+    mockConnector();
+    connectorTypeRegistry.isSpecActionType.mockReturnValueOnce(true);
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockResolvedValueOnce({
+      actionId: CONNECTOR_ID,
+      status: 'error',
+      message: 'Request failed with status code 429',
+      // What the spec executor returns: `ConnectorType['executor']` is declared with the
+      // public result, which deliberately has no room for these.
+      failure: { class: 'vendor_4xx', statusCode: 429, errorName: 'AxiosError' },
+    } as ActionTypeExecutorRawResult<void>);
+
+    const result = await actionExecutor.execute(executeParams);
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        'error.failure_class': 'vendor_4xx',
+        'error.status_code': '429',
+      })
+    );
+    // The class already says why; the name would only add series.
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.not.objectContaining({ 'error.name': expect.anything() })
+    );
+
+    // Telemetry only: these must not reach the `_execute` response, Agent Builder or Workflows.
+    expect(result).not.toHaveProperty('failure');
+    expect(result).toMatchObject({
+      status: 'error',
+      message: 'Request failed with status code 429',
+    });
+  });
+
   test('flags a spec-based connector type', async () => {
     mockConnector();
     connectorTypeRegistry.isSpecActionType.mockReturnValueOnce(true);
@@ -2242,6 +2279,7 @@ describe('Connector metrics', () => {
       success: false,
       'error.type': 'auth_failed',
       'error.source': 'user',
+      'error.name': 'ConnectorAuthorizationError',
     });
   });
 });
@@ -3264,6 +3302,97 @@ describe('execute() - spec version dispatch', () => {
       requireMajorOne: true,
     });
     expect(executor).toHaveBeenCalledTimes(1);
+  });
+
+  describe('recording the executed spec version in the event log', () => {
+    const specTypeAt = (specVersion: string, executor = jest.fn()): ConnectorType => {
+      executor.mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+      return {
+        ...connectorType,
+        validate: {
+          config: { schema: z.object({}).passthrough() },
+          secrets: { schema: z.object({}).passthrough() },
+          params: { schema: z.object({}).passthrough() },
+        },
+        executor,
+        spec: {
+          metadata: { id: 'test', specVersion },
+        } as unknown as ConnectorType['spec'],
+      };
+    };
+
+    const loggedActions = () =>
+      eventLogger.logEvent.mock.calls.map(([event]) => ({
+        action: event?.event?.action,
+        specVersion: event?.kibana?.action?.spec_version,
+        hasSpecVersion: Object.prototype.hasOwnProperty.call(
+          event?.kibana?.action ?? {},
+          'spec_version'
+        ),
+      }));
+
+    test('records the pinned version on execute-start and execute', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.0')
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0'));
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedActions()).toEqual([
+        { action: 'execute-start', specVersion: '1.0', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.0', hasSpecVersion: true },
+      ]);
+    });
+
+    test('records the resolved 1.y version when the connector has no pin', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.3'));
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedActions()).toEqual([
+        { action: 'execute-start', specVersion: '1.3', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.3', hasSpecVersion: true },
+      ]);
+    });
+
+    test('omits spec_version for connector types without a spec version', async () => {
+      const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({ ...connectorType, executor });
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedActions()).toEqual([
+        { action: 'execute-start', specVersion: undefined, hasSpecVersion: false },
+        { action: 'execute', specVersion: undefined, hasSpecVersion: false },
+      ]);
+    });
+
+    test('omits spec_version when the version cannot be resolved', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.4')
+      );
+      connectorTypeRegistry.get.mockImplementationOnce(() => {
+        throw new SpecVersionUnavailableError({
+          reason: 'not_loaded',
+          actionTypeId: 'test',
+          specVersion: '1.4',
+        });
+      });
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedActions()).toEqual([
+        { action: 'execute-start', specVersion: undefined, hasSpecVersion: false },
+        { action: 'execute', specVersion: undefined, hasSpecVersion: false },
+      ]);
+    });
   });
 
   describe('when the version is unavailable', () => {
