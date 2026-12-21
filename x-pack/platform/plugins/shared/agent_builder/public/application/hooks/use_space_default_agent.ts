@@ -44,10 +44,13 @@ export const useEffectiveSpaceDefaultAgent = () => {
       ? defaultAgentId
       : null;
 
+  const isRestricted = !!effectiveDefaultAgentId && !manageAgents;
+
   return {
     effectiveDefaultAgentId,
     isReady,
-    isRestricted: !!effectiveDefaultAgentId && !manageAgents,
+    isRestricted,
+    pinnedAgentId: isRestricted ? effectiveDefaultAgentId : null,
   };
 };
 
