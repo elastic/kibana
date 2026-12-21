@@ -2515,10 +2515,15 @@ class ConversationClientImpl implements ConversationClient {
     const now = new Date().toISOString();
 
     if (isThread(conversation)) {
-      const threadStarted = threadStartedEvent(id, {
-        created_at: now,
-        actor: currentUserActor(this.getUser()),
-      });
+      const cutEventId = conversation.events?.at(-1)?.id;
+      const threadStarted = threadStartedEvent(
+        id,
+        {
+          created_at: now,
+          actor: currentUserActor(this.getUser()),
+        },
+        cutEventId
+      );
 
       return {
         createdAt: now,

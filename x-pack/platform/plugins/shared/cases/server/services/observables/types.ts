@@ -77,6 +77,6 @@ export interface FindObservablesPageArgs {
   sortField: ObservableSortField;
   sortOrder: estypes.SortOrder;
   typeKeys?: string[];
-  /** Matches values that start with it, ignoring case. */
+  /** Matches values that contain it, ignoring case. */
   search?: string;
 }

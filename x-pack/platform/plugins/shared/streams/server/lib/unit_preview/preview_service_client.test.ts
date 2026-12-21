@@ -391,9 +391,35 @@ describe('createPreviewServiceClient', () => {
       );
 
       await expect(callWith(fetchImpl, callerController.signal)).rejects.toMatchObject({
-        statusCode: 502,
-        message: expect.stringContaining('This operation was aborted'),
+        statusCode: 499,
+        message: 'The request to streams-pipeline-preview was cancelled by its caller.',
       });
+    });
+
+    it('names the timeout when the service does not answer in time', async () => {
+      jest.useFakeTimers();
+      try {
+        const fetchImpl = jest.fn(
+          (_url: string, { signal }: { signal: AbortSignal }) =>
+            new Promise<never>((_, reject) => {
+              signal.addEventListener('abort', () =>
+                reject(new Error('This operation was aborted'))
+              );
+            })
+        );
+
+        const rejection = expect(
+          callWith(fetchImpl, new AbortController().signal)
+        ).rejects.toMatchObject({
+          statusCode: 502,
+          message:
+            'Failed to reach streams-pipeline-preview at https://preview.example:8443: no response within 30 seconds.',
+        });
+        await jest.advanceTimersByTimeAsync(30_000);
+        await rejection;
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

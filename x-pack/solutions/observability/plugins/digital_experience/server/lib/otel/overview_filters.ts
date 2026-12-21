@@ -28,6 +28,7 @@ import {
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
 import { facetAggregations, facetBuckets, type FacetAggregation } from '../helpers/aggregations';
 import { environmentFilter } from '../helpers/environment';
+import { containsQuery } from '../helpers/wildcard';
 import { eventCount } from './queries';
 
 /** The runtime field that coalesces the alternatives of a filter. */
@@ -185,14 +186,6 @@ export const geoSubdivisionRuntimeMappings = (): estypes.MappingRuntimeFields =>
       },
     },
   },
-});
-
-/** `value` as a wildcard pattern's literal text: `*` and `?` match themselves. */
-const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
-
-/** One query for the page URLs that contain `text`, whatever its case. */
-const containsQuery = (field: string, text: string): estypes.QueryDslQueryContainer => ({
-  wildcard: { [field]: { value: `*${escapeWildcard(text)}*`, case_insensitive: true } },
 });
 
 /**
