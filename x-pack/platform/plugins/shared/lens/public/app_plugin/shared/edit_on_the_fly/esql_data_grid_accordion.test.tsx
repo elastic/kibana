@@ -197,6 +197,37 @@ describe('ESQLDataGridAccordion', () => {
     expect(screen.queryByTestId('ESQLQueryResultsLoading')).not.toBeInTheDocument();
   });
 
+  describe('when the query returns no rows', () => {
+    const emptyAttrs = { ...dataGridAttrs, rows: [] };
+
+    it('explains the empty result without mounting the data grid', () => {
+      renderAccordion({ isAccordionOpen: true, dataGridAttrs: emptyAttrs });
+
+      expect(screen.getByTestId('ESQLQueryResultsNoRows')).toHaveTextContent(
+        'No rows match this query.'
+      );
+      expect(screen.getByTestId('ESQLQueryResultsNoRows')).toHaveTextContent(
+        'Check your filters and time range.'
+      );
+      expect(screen.queryByTestId('mockESQLDataGrid')).not.toBeInTheDocument();
+    });
+
+    it('keeps the zero count in the header badge', () => {
+      renderAccordion({ dataGridAttrs: emptyAttrs });
+
+      expect(
+        within(screen.getByTestId('ESQLQueryResultsBadge')).getByText('0')
+      ).toBeInTheDocument();
+    });
+
+    it('prefers the failed message over the empty one', () => {
+      renderAccordion({ isAccordionOpen: true, dataGridAttrs: emptyAttrs, hasError: true });
+
+      expect(screen.getByTestId('ESQLQueryResultsFailed')).toBeInTheDocument();
+      expect(screen.queryByTestId('ESQLQueryResultsNoRows')).not.toBeInTheDocument();
+    });
+  });
+
   it('reports toggles through the callbacks', async () => {
     const setIsAccordionOpen = jest.fn();
     const onAccordionToggleCb = jest.fn();

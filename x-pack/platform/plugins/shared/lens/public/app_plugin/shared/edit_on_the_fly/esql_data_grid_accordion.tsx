@@ -13,7 +13,9 @@ import {
   EuiTitle,
   EuiAccordion,
   EuiBadge,
+  EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiLoadingSpinner,
   EuiNotificationBadge,
   EuiText,
@@ -51,6 +53,40 @@ const LoadingSpinner = () => (
 const failedMessage = i18n.translate('xpack.lens.config.ESQLQueryResultsFailedMessage', {
   defaultMessage: "Couldn't load the query results.",
 });
+
+interface ResultsMessageProps {
+  iconType?: string;
+  title: string;
+  hint?: string;
+  'data-test-subj': string;
+}
+
+/** The single look shared by every body state that has no grid to show. */
+const ResultsMessage = ({
+  iconType,
+  title,
+  hint,
+  'data-test-subj': dataTestSubj,
+}: ResultsMessageProps) => (
+  <EuiFlexGroup
+    gutterSize="s"
+    alignItems="flexStart"
+    responsive={false}
+    data-test-subj={dataTestSubj}
+  >
+    {iconType ? (
+      <EuiFlexItem grow={false}>
+        <EuiIcon type={iconType} color="subdued" aria-hidden="true" />
+      </EuiFlexItem>
+    ) : null}
+    <EuiFlexItem>
+      <EuiText size="s" color="subdued">
+        <p>{title}</p>
+        {hint ? <p>{hint}</p> : null}
+      </EuiText>
+    </EuiFlexItem>
+  </EuiFlexGroup>
+);
 
 const ResultsBadge = ({
   isLoading,
@@ -106,10 +142,20 @@ const ResultsBody = ({
 
   const renderContent = () => {
     if (hasError && !isLoading) {
+      return <ResultsMessage title={failedMessage} data-test-subj="ESQLQueryResultsFailed" />;
+    }
+    if (dataGridAttrs && dataGridAttrs.rows.length === 0) {
       return (
-        <EuiText size="s" color="subdued" data-test-subj="ESQLQueryResultsFailed">
-          <p>{failedMessage}</p>
-        </EuiText>
+        <ResultsMessage
+          iconType="magnify"
+          title={i18n.translate('xpack.lens.config.ESQLQueryResultsNoRows', {
+            defaultMessage: 'No rows match this query.',
+          })}
+          hint={i18n.translate('xpack.lens.config.ESQLQueryResultsNoRowsHint', {
+            defaultMessage: 'Check your filters and time range.',
+          })}
+          data-test-subj="ESQLQueryResultsNoRows"
+        />
       );
     }
     if (dataGridAttrs) {
@@ -135,13 +181,13 @@ const ResultsBody = ({
       );
     }
     return (
-      <EuiText size="s" color="subdued" data-test-subj="ESQLQueryResultsEmpty">
-        <p>
-          {i18n.translate('xpack.lens.config.ESQLQueryResultsEmpty', {
-            defaultMessage: 'No results to display',
-          })}
-        </p>
-      </EuiText>
+      <ResultsMessage
+        iconType="iInCircle"
+        title={i18n.translate('xpack.lens.config.ESQLQueryResultsEmpty', {
+          defaultMessage: 'No results to display',
+        })}
+        data-test-subj="ESQLQueryResultsEmpty"
+      />
     );
   };
 
