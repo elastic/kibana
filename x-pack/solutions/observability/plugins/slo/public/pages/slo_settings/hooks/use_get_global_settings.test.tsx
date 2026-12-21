@@ -65,7 +65,7 @@ describe('useGetGlobalSettings', () => {
 
     mockFetch.mockRejectedValueOnce(new Error('Service Unavailable'));
     await act(async () => {
-      await result.current.refetch();
+      await result.current.refresh();
     });
 
     expect(result.current.data).toEqual(settings);
@@ -80,7 +80,7 @@ describe('useGetGlobalSettings', () => {
     await waitFor(() => expect(result.current.data).toEqual(settings));
 
     await act(async () => {
-      await result.current.refetch();
+      await result.current.refresh();
     });
 
     expect(mockAddError).not.toHaveBeenCalled();

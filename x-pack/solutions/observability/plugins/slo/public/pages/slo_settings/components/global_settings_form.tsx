@@ -243,7 +243,7 @@ export function GlobalSettingsForm({ settings, onRefresh, isRefreshing }: Props)
                   defaultMessage: 'Rounding',
                 })}
                 helpText={
-                  sliIndexRounding.source === 'default' || sliIndexRounding.updatedAt === null
+                  sliIndexRounding.updatedAt === null
                     ? i18n.translate('xpack.slo.globalSettings.roundingDefaultHelpText', {
                         defaultMessage:
                           'Default rounding. Elastic picks it once from the SLI volume, or uses monthly.',

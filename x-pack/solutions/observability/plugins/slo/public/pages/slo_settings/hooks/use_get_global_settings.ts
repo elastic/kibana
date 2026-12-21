@@ -21,7 +21,7 @@ interface UseGetGlobalSettingsResponse {
   isLoading: boolean;
   isError: boolean;
   isFetching: boolean;
-  refetch: () => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
 export const useGetGlobalSettings = (): UseGetGlobalSettingsResponse => {
@@ -52,5 +52,5 @@ export const useGetGlobalSettings = (): UseGetGlobalSettingsResponse => {
     }
   };
 
-  return { data, isLoading, isError, isFetching, refetch: refresh };
+  return { data, isLoading, isError, isFetching, refresh };
 };

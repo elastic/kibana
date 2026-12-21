@@ -38,7 +38,7 @@ jest.mock('./components/global_settings_form', () => ({
 
 const useKibanaMock = useKibana as jest.Mock;
 const useGetGlobalSettingsMock = useGetGlobalSettings as jest.Mock;
-const mockRefetch = jest.fn();
+const mockRefresh = jest.fn();
 
 const globalSettings: GetSLOGlobalSettingsResponse = {
   sliRetention: {
@@ -62,7 +62,7 @@ const mockGlobalSettings = ({
     isLoading,
     isError: !data && !isLoading,
     isFetching: false,
-    refetch: mockRefetch,
+    refresh: mockRefresh,
   });
 
 describe('SloSettingsPage', () => {
@@ -117,22 +117,22 @@ describe('SloSettingsPage', () => {
       expect(screen.queryByTestId('spaceSettingsForm')).not.toBeInTheDocument();
     });
 
-    it('refetches the global settings when the form asks for a refresh', () => {
+    it('refreshes the global settings when the form asks for it', () => {
       render(<SloSettingsPage tab="global" />);
 
       fireEvent.click(screen.getByTestId('globalSettingsForm'));
 
-      expect(mockRefetch).toHaveBeenCalledTimes(1);
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
   });
 
-  it('keeps the global settings form when a refetch fails with cached data', () => {
+  it('keeps the global settings form when a refresh fails with cached data', () => {
     useGetGlobalSettingsMock.mockReturnValue({
       data: globalSettings,
       isLoading: false,
       isError: true,
       isFetching: false,
-      refetch: mockRefetch,
+      refresh: mockRefresh,
     });
 
     render(<SloSettingsPage tab="global" />);

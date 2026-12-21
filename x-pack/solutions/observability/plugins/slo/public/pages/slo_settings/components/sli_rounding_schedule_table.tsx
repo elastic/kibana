@@ -83,7 +83,8 @@ const columns: Array<EuiBasicTableColumn<SegmentRow>> = [
           <EuiIconTip
             type="info"
             content={i18n.translate('xpack.slo.globalSettings.roundingSchedule.legacyTooltip', {
-              defaultMessage: 'Monthly before 3.6, daily for 3.6, monthly after 3.6.',
+              defaultMessage:
+                'Monthly before SLI index version 3.6, daily for 3.6, monthly after 3.6.',
             })}
           />
         </>
