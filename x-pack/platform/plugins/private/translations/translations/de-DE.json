@@ -7731,7 +7731,6 @@
     "indexPatternManagement.customLabel": "Benutzerdefiniertes Label",
     "indexPatternManagement.dataView.sectionsHeader": "Datenquellen",
     "indexPatternManagement.dataViews.badge.readOnly.tooltip": "Datenquellen können nicht gespeichert werden",
-    "indexPatternManagement.dataViews.createBreadcrumb": "Erstellen Sie eine Datenquelle",
     "indexPatternManagement.dataViews.listBreadcrumb": "Datenquellen",
     "indexPatternManagement.dataViewTable.columnDelete": "Löschen",
     "indexPatternManagement.dataViewTable.columnDeleteDescription": "Diese Datenquelle löschen",

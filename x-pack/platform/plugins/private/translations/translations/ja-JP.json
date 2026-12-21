@@ -7752,7 +7752,6 @@
     "indexPatternManagement.customLabel": "カスタムラベル",
     "indexPatternManagement.dataView.sectionsHeader": "データビュー",
     "indexPatternManagement.dataViews.badge.readOnly.tooltip": "データビューの保存に失敗しました",
-    "indexPatternManagement.dataViews.createBreadcrumb": "データビューを作成",
     "indexPatternManagement.dataViews.listBreadcrumb": "データビュー",
     "indexPatternManagement.dataViewTable.columnDelete": "削除",
     "indexPatternManagement.dataViewTable.columnDeleteDescription": "このデータビューを削除",

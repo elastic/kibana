@@ -7771,7 +7771,6 @@
     "indexPatternManagement.customLabel": "Rótulo personalizado",
     "indexPatternManagement.dataView.sectionsHeader": "Data views",
     "indexPatternManagement.dataViews.badge.readOnly.tooltip": "Não foi possível salvar as Data views",
-    "indexPatternManagement.dataViews.createBreadcrumb": "Criar Data view",
     "indexPatternManagement.dataViews.listBreadcrumb": "Visualizações de dados",
     "indexPatternManagement.dataViewTable.columnDelete": "Excluir",
     "indexPatternManagement.dataViewTable.columnDeleteDescription": "Excluir esta Data view",

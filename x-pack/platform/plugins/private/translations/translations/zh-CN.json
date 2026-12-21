@@ -7748,7 +7748,6 @@
     "indexPatternManagement.customLabel": "自定义标签",
     "indexPatternManagement.dataView.sectionsHeader": "数据视图",
     "indexPatternManagement.dataViews.badge.readOnly.tooltip": "无法保存数据视图",
-    "indexPatternManagement.dataViews.createBreadcrumb": "创建数据视图",
     "indexPatternManagement.dataViews.listBreadcrumb": "数据视图",
     "indexPatternManagement.dataViewTable.columnDelete": "删除",
     "indexPatternManagement.dataViewTable.columnDeleteDescription": "删除此数据视图",

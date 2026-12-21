@@ -7736,7 +7736,6 @@
     "indexPatternManagement.customLabel": "Étiquette personnalisée",
     "indexPatternManagement.dataView.sectionsHeader": "Vues de données",
     "indexPatternManagement.dataViews.badge.readOnly.tooltip": "Échec de l'enregistrement des vues de données",
-    "indexPatternManagement.dataViews.createBreadcrumb": "Créer une vue de données",
     "indexPatternManagement.dataViews.listBreadcrumb": "Vues de données",
     "indexPatternManagement.dataViewTable.columnDelete": "Supprimer",
     "indexPatternManagement.dataViewTable.columnDeleteDescription": "Supprimer cette vue de données",
