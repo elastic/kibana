@@ -359,7 +359,9 @@ describe('UnifiedHistoryTable', () => {
     });
 
     it('shows re-run with writeLiveQueries and readPacks without runSavedQueries', () => {
-      mockKibana(permissionsFor({ writeLiveQueries: true, runSavedQueries: false, readPacks: true }));
+      mockKibana(
+        permissionsFor({ writeLiveQueries: true, runSavedQueries: false, readPacks: true })
+      );
       mockPacks(existingPack);
       mockHistory({ data: [packRow()] });
 
@@ -369,7 +371,9 @@ describe('UnifiedHistoryTable', () => {
     });
 
     it('shows re-run with runSavedQueries and readPacks without writeLiveQueries', () => {
-      mockKibana(permissionsFor({ writeLiveQueries: false, runSavedQueries: true, readPacks: true }));
+      mockKibana(
+        permissionsFor({ writeLiveQueries: false, runSavedQueries: true, readPacks: true })
+      );
       mockPacks(existingPack);
       mockHistory({ data: [packRow()] });
 
@@ -379,7 +383,9 @@ describe('UnifiedHistoryTable', () => {
     });
 
     it('hides re-run with readPacks but neither writeLiveQueries nor runSavedQueries', () => {
-      mockKibana(permissionsFor({ writeLiveQueries: false, runSavedQueries: false, readPacks: true }));
+      mockKibana(
+        permissionsFor({ writeLiveQueries: false, runSavedQueries: false, readPacks: true })
+      );
       mockPacks(existingPack);
       mockHistory({ data: [packRow()] });
 
@@ -389,7 +395,9 @@ describe('UnifiedHistoryTable', () => {
     });
 
     it('hides re-run without readPacks', () => {
-      mockKibana(permissionsFor({ writeLiveQueries: true, runSavedQueries: true, readPacks: false }));
+      mockKibana(
+        permissionsFor({ writeLiveQueries: true, runSavedQueries: true, readPacks: false })
+      );
       mockPacks(existingPack);
       mockHistory({ data: [packRow()] });
 
@@ -399,7 +407,9 @@ describe('UnifiedHistoryTable', () => {
     });
 
     it('hides re-run when the pack no longer exists', () => {
-      mockKibana(permissionsFor({ writeLiveQueries: true, runSavedQueries: false, readPacks: true }));
+      mockKibana(
+        permissionsFor({ writeLiveQueries: true, runSavedQueries: false, readPacks: true })
+      );
       mockPacks([]);
       mockHistory({ data: [packRow()] });
 
