@@ -11,10 +11,11 @@ import userEvent from '@testing-library/user-event';
 import type { estypes } from '@elastic/elasticsearch';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { FileUploadResults } from '@kbn/file-upload-common';
-import { renderWithHomeContext } from '../../../test_utils';
-import { UploadFileSearch } from './upload_file_search';
+import { CodeLanguageProvider } from '../../code_language_context';
+import { renderWithHomeContext } from '../../test_utils';
+import { IndexSearch } from './index_search';
 
-jest.mock('../../../hooks/use_elasticsearch_url', () => ({
+jest.mock('../../hooks/use_elasticsearch_url', () => ({
   useElasticsearchUrl: () => ({ url: 'https://my-project.es.example.com', isLoading: false }),
 }));
 
@@ -60,10 +61,21 @@ const searchResponse = {
 const data = dataPluginMock.createStartContract();
 const { dsl } = data.search as jest.Mocked<typeof data.search>;
 
-const renderSearch = (results: FileUploadResults = uploadResults) =>
-  renderWithHomeContext(<UploadFileSearch uploadResults={results} />, { services: { data } });
+const renderSearch = ({ index, mappings, pipelines }: FileUploadResults = uploadResults) =>
+  renderWithHomeContext(
+    <CodeLanguageProvider>
+      <IndexSearch
+        index={index}
+        mappings={mappings}
+        pipelines={pipelines}
+        testSubjPrefix="elasticsearchHomeUploadFileSearch"
+        telemetryPrefix="uploadFile-search"
+      />
+    </CodeLanguageProvider>,
+    { services: { data } }
+  );
 
-describe('UploadFileSearch', () => {
+describe('IndexSearch', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     window.localStorage.clear();
@@ -98,6 +110,7 @@ describe('UploadFileSearch', () => {
     const apiExample = screen.getByTestId('elasticsearchHomeUploadFileSearchApiExample');
     expect(apiExample).toHaveTextContent('POST /national-parks/_search');
     expect(apiExample).toHaveTextContent('"content": ""');
+    expect(apiExample).not.toHaveTextContent('"size"');
 
     await userEvent.type(
       screen.getByTestId('elasticsearchHomeUploadFileSearchInput'),
@@ -125,7 +138,10 @@ describe('UploadFileSearch', () => {
   });
 
   it('runs the match query and lists the ranked results', async () => {
-    dsl.mockResolvedValue({ rawResponse: searchResponse });
+    const allDocuments = { ...searchResponse, hits: { total: 5, hits: [] } };
+    dsl.mockImplementation(async ({ trackTotalHits }) => ({
+      rawResponse: trackTotalHits ? allDocuments : searchResponse,
+    }));
     renderSearch();
 
     await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), 'geysers');
@@ -133,6 +149,10 @@ describe('UploadFileSearch', () => {
 
     expect(dsl).toHaveBeenCalledWith(
       { index: 'national-parks', query: { match: { content: 'geysers' } }, size: 3 },
+      { abortSignal: expect.any(AbortSignal) }
+    );
+    expect(dsl).toHaveBeenCalledWith(
+      { index: 'national-parks', size: 0, trackTotalHits: true },
       { abortSignal: expect.any(AbortSignal) }
     );
     expect(await screen.findByTestId('elasticsearchHomeUploadFileSearchResults')).toHaveTextContent(
@@ -148,10 +168,27 @@ describe('UploadFileSearch', () => {
     expect(hits[1]).toHaveTextContent('Known for its mountains.');
   });
 
+  it('disables the search until there is query text', async () => {
+    renderSearch();
+
+    const searchButton = screen.getByTestId('elasticsearchHomeUploadFileSearchButton');
+    expect(searchButton).toBeDisabled();
+
+    await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), '   ');
+    expect(searchButton).toBeDisabled();
+
+    await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), '{enter}');
+    expect(dsl).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), 'geysers');
+    expect(searchButton).toBeEnabled();
+  });
+
   it('shows the raw JSON response', async () => {
     dsl.mockResolvedValue({ rawResponse: searchResponse });
     renderSearch();
 
+    await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), 'geysers');
     await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchButton'));
     await userEvent.click(
       await screen.findByTestId('elasticsearchHomeUploadFileSearchJsonViewButton')
@@ -167,6 +204,7 @@ describe('UploadFileSearch', () => {
     dsl.mockRejectedValue(new Error('index_not_found_exception'));
     renderSearch();
 
+    await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), 'geysers');
     await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchButton'));
 
     await waitFor(() =>
@@ -225,6 +263,7 @@ describe('UploadFileSearch', () => {
     });
 
     await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchTab-exactMatch'));
+    await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), 'Wyoming');
     await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchButton'));
 
     expect(await screen.findByTestId('elasticsearchHomeUploadFileSearchHit')).toHaveTextContent(
@@ -253,6 +292,7 @@ describe('UploadFileSearch', () => {
     });
 
     await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchTab-semantic'));
+    await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), 'geysers');
     await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchButton'));
 
     expect(await screen.findByTestId('elasticsearchHomeUploadFileSearchHit')).toHaveTextContent(
