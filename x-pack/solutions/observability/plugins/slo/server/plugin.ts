@@ -22,6 +22,7 @@ import { mapValues } from 'lodash';
 import { registerDataProviders } from './agent_builder/register_data_provider';
 import { getSloClientWithRequest } from './client';
 import { registerSloUsageCollector } from './lib/collectors/register';
+import { registerAlertContextProvider } from './lib/nightshift/register_alert_context_provider';
 import { registerAlertsEmbeddable } from './lib/embeddables/register_alerts_embeddable';
 import { registerBurnRateEmbeddable } from './lib/embeddables/register_burn_rate_embeddable';
 import { registerErrorBudgetEmbeddable } from './lib/embeddables/register_error_budget_embeddable';
@@ -53,7 +54,7 @@ import { DefaultCompositeSLORepository } from './services/composites/composite_s
 import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
-import { SummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
+import { generateSummaryTransform } from './services/summary_transform_generator/summary_transform_generator';
 import { BulkDeleteTask } from './services/tasks/bulk_delete/bulk_delete_task';
 import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_task/composite_slo_summary_task';
 import { HealthScanTask } from './services/tasks/health_scan_task/health_scan_task';
@@ -63,10 +64,7 @@ import { SliEmptyIndexCleanupTask } from './services/tasks/sli_empty_index_clean
 import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
-import {
-  createTransformGenerators,
-  RollupTransformGenerator,
-} from './services/transform_generators';
+import { generateRollupTransform } from './services/transform_generators';
 import { DEFAULT_RETRY_OPTIONS, REQUEST_RETRY_OPTIONS } from './utils/retry';
 import type {
   SLOConfig,
@@ -201,13 +199,25 @@ export class SLOPlugin implements Plugin<
     }) as SLORoutesDependencies['plugins'];
 
     registerDataProviders({ core, plugins, logger: this.logger });
+    registerAlertContextProvider({
+      core,
+      nightshiftInvestigations: plugins.nightshiftInvestigations,
+      logger: this.logger.get('nightshift'),
+    });
 
     const resourceInstallState = new ResourceInstallState({
       installerFactory: async (retryOptions) => {
         const [coreStart] = await core.getStartServices();
+        const settingsRepository = new DefaultSLOGlobalSettingsRepository(
+          new SavedObjectsClient(
+            coreStart.savedObjects.createInternalRepository([SO_SLO_GLOBAL_SETTINGS_TYPE])
+          ),
+          this.logger
+        );
         return new DefaultResourceInstaller(
           coreStart.elasticsearch.client.asInternalUser,
           this.logger,
+          { settingsRepository, now: () => new Date() },
           retryOptions
         );
       },
@@ -222,7 +232,6 @@ export class SLOPlugin implements Plugin<
     registerServerRoutes({
       core,
       dependencies: {
-        corePlugins: core,
         plugins: mappedPlugins,
         resourceInstallState,
         config: {
@@ -275,20 +284,27 @@ export class SLOPlugin implements Plugin<
           const templateRepository = new DefaultSLOTemplateRepository(soClient);
 
           const transformManager = new TransformManager(
-            new RollupTransformGenerator(
-              createTransformGenerators(
-                spaceId,
-                dataViewsService,
-                this.isServerless,
-                isCpsAvailable
-              )
-            ),
+            {
+              generate: (sloDefinition) =>
+                generateRollupTransform(sloDefinition, {
+                  spaceId,
+                  dataViewsService,
+                  isServerless: this.isServerless,
+                  isCpsAvailable,
+                }),
+            },
             scopedClusterClient,
             logger,
             { transformType: 'rollup', retryOptions: REQUEST_RETRY_OPTIONS }
           );
           const summaryTransformManager = new TransformManager(
-            new SummaryTransformGenerator(this.isServerless, isCpsAvailable),
+            {
+              generate: (sloDefinition) =>
+                generateSummaryTransform(sloDefinition, {
+                  isServerless: this.isServerless,
+                  isCpsAvailable,
+                }),
+            },
             scopedClusterClient,
             logger,
             { transformType: 'summary', retryOptions: REQUEST_RETRY_OPTIONS }
@@ -311,6 +327,8 @@ export class SLOPlugin implements Plugin<
             summaryTransformManager,
             racClient,
             telemetry: telemetryService.getReporter(toEventOrigin(request)),
+            username: coreStart.security.authc.getCurrentUser(request)?.username,
+            basePath: coreStart.http.basePath,
           };
         },
       },
@@ -350,6 +368,7 @@ export class SLOPlugin implements Plugin<
     });
 
     this.resourcesReconcileTask = new ResourcesReconcileTask({
+      core,
       taskManager: plugins.taskManager,
       logFactory: this.initContext.logger,
       resourceInstallState,

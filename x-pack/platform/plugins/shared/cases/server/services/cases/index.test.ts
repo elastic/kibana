@@ -4043,10 +4043,7 @@ describe('CasesService', () => {
 
       it('joins the cases whose cases-observables objects match, once each, with the comment matches', async () => {
         const searchMock = mockSearch();
-        observableService.getter.findCaseIdsByValuePrefix.mockResolvedValueOnce([
-          'case-2',
-          'case-3',
-        ]);
+        observableService.getter.findCaseIdsByValue.mockResolvedValueOnce(['case-2', 'case-3']);
 
         await service.searchCasesGroupedByID({
           caseOptions: {
@@ -4057,8 +4054,8 @@ describe('CasesService', () => {
           observableValueOwners: ['securitySolution'],
         });
 
-        expect(observableService.getter.findCaseIdsByValuePrefix).toHaveBeenCalledWith({
-          prefix: '10.0.0',
+        expect(observableService.getter.findCaseIdsByValue).toHaveBeenCalledWith({
+          search: '10.0.0',
           owners: ['securitySolution'],
           size: 1_000,
         });
@@ -4073,7 +4070,7 @@ describe('CasesService', () => {
       it('rejects when the search of cases-observables objects fails', async () => {
         const searchMock = mockSearch();
         const error = new Error('cases-observables search failed');
-        observableService.getter.findCaseIdsByValuePrefix.mockRejectedValueOnce(error);
+        observableService.getter.findCaseIdsByValue.mockRejectedValueOnce(error);
 
         await expect(
           service.searchCasesGroupedByID({
@@ -4095,7 +4092,7 @@ describe('CasesService', () => {
 
         await service.searchCasesGroupedByID({ caseOptions, namespaces });
 
-        expect(observableService.getter.findCaseIdsByValuePrefix).not.toHaveBeenCalled();
+        expect(observableService.getter.findCaseIdsByValue).not.toHaveBeenCalled();
       });
     });
 

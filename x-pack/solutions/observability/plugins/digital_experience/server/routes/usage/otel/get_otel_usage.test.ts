@@ -18,7 +18,15 @@ import {
 } from '../../../lib/helpers/aggregate_fixtures.test_helpers';
 import { getOtelUsage } from './get_otel_usage';
 
-const PARAMS = { indices: LOCAL_INDICES, serviceName: 'shop', start: 10, end: 20, summaries: null };
+const APDEX_THRESHOLD = { thresholdMs: 3000, isDefault: true };
+const PARAMS = {
+  indices: LOCAL_INDICES,
+  serviceName: 'shop',
+  start: 10,
+  end: 20,
+  summaries: null,
+  apdexThreshold: APDEX_THRESHOLD,
+};
 
 describe('getOtelUsage', () => {
   it('searches the OTel logs of the application', async () => {
@@ -39,6 +47,7 @@ describe('getOtelUsage', () => {
 
     await expect(getOtelUsage({ esClient, ...PARAMS })).resolves.toEqual({
       serviceName: 'shop',
+      apdexThreshold: APDEX_THRESHOLD,
       topPages: [],
       breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [], countries: [] },
       hasCountryVitals: false,
@@ -104,6 +113,7 @@ describe('getOtelUsage', () => {
       serviceName: 'shop',
       start: NOW - 2 * DAY,
       end: NOW - DAY,
+      apdexThreshold: APDEX_THRESHOLD,
       withSegments: true,
       summaries: {
         until: NOW - 2 * MINUTE,

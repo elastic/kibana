@@ -17,11 +17,13 @@ import {
 } from '@elastic/eui';
 import { getEbtProps, type EbtClickAttrs } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import type { useTraceFlyout } from '../../../hooks/use_trace_flyout';
 import type { SampleRequest } from '../../../../common/types/network';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, NETWORK_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
 import {
   NOT_IN_APM_REASON,
+  CHECK_PROPAGATION,
   NO_BACKEND_REASONS,
   REMOTE_CLUSTER_REASON,
 } from '../../../utils/trace_messages';
@@ -31,7 +33,7 @@ export const TRACE_COLUMN_DESCRIPTION = i18n.translate(
   'xpack.digitalExperience.network.httpRequests.traceColumnDescription',
   {
     defaultMessage:
-      'Open the trace of the slowest request in the time range, or of the slowest request that failed, in APM or Discover. Each opens in a new tab.',
+      'Inspect the slowest request or the slowest failed request. Traces with an APM transaction open in a waterfall. Other spans are available in Discover.',
   }
 );
 
@@ -144,6 +146,7 @@ type TraceTarget =
       description: string;
       testSubj: string;
       ebt: EbtClickAttrs;
+      waterfallRequest?: SampleRequest;
     }
   | { noBackend: string; testSubj: string };
 
@@ -229,11 +232,14 @@ const toTraceTarget = (
     description: description(backendSpanCount),
     testSubj: linkTestSubj,
     ebt: APM_EBT,
+    waterfallRequest: request,
   };
 };
 
 /** A table row with the requests whose traces its Trace menu opens. */
 interface WithSampleRequests {
+  url?: string;
+  method?: string;
   slowestRequest: SampleRequest | null;
   slowestFailedRequest: SampleRequest | null;
 }
@@ -244,10 +250,21 @@ interface WithSampleRequests {
  * shows without a target.
  */
 function RequestTracesMenu({
+  traceAction,
+  triggerId,
+  url,
+  method,
   slowestRequest,
   slowestFailedRequest,
   hasOwnSpan,
-}: WithSampleRequests & { hasOwnSpan: boolean }) {
+  propagationHelp,
+}: WithSampleRequests & {
+  hasOwnSpan: boolean;
+  /** What to check when the trace has no backend span, after the likely causes. */
+  propagationHelp: string;
+  traceAction?: ReturnType<typeof useTraceFlyout>['traceAction'];
+  triggerId?: string;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useGeneratedHtmlId({ prefix: 'requestTraces' });
   const toTraceHref = useTraceHref();
@@ -274,20 +291,27 @@ function RequestTracesMenu({
         <EuiContextMenuItem key={kind} icon="minusCircle" disabled data-test-subj={target.testSubj}>
           {label}
           <EuiText size="xs" color="subdued">
-            {`${target.noBackend}. ${NO_BACKEND_REASONS}`}
+            {`${target.noBackend}. ${NO_BACKEND_REASONS} ${propagationHelp}`}
           </EuiText>
         </EuiContextMenuItem>
       );
     }
+    const showTrace = traceAction?.(
+      target.waterfallRequest && { ...target.waterfallRequest, url, method },
+      target.href,
+      triggerId
+    );
     return (
       <EuiContextMenuItem
         key={kind}
         icon={target.icon}
-        href={target.href}
-        target="_blank"
+        {...(showTrace ? {} : { href: target.href, target: '_blank' })}
         toolTipContent={target.description}
         aria-label={target.description}
-        onClick={close}
+        onClick={() => {
+          close();
+          showTrace?.();
+        }}
         data-test-subj={target.testSubj}
         {...getEbtProps(target.ebt)}
       >
@@ -306,10 +330,11 @@ function RequestTracesMenu({
       aria-label={VIEW_TRACE}
       button={
         <EuiButtonEmpty
+          id={triggerId}
           size="xs"
           iconType="chevronSingleDown"
           iconSide="right"
-          onClick={() => setIsOpen((open) => !open)}
+          onClick={() => setIsOpen((previous) => !previous)}
           data-test-subj="digitalExperienceNetworkTraceMenuButton"
           {...getEbtProps({
             action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_TRACE_MENU,
@@ -331,7 +356,17 @@ function RequestTracesMenu({
  */
 export const requestTraceActions = <T extends WithSampleRequests>({
   hasOwnSpan = false,
+  traceAction,
+  triggerId,
+  urlOf,
+  propagationHelp = CHECK_PROPAGATION,
 }: {
+  traceAction?: ReturnType<typeof useTraceFlyout>['traceAction'];
+  triggerId?: (row: T) => string;
+  /** The URL the waterfall's title names, for a row that has none of its own, e.g. a mobile one. */
+  urlOf?: (row: T) => string | undefined;
+  /** What to check when a trace has no backend span: the browser's, unless set. */
+  propagationHelp?: string;
   /**
    * Whether the request's own span is worth opening without backend spans, e.g. a mobile app's
    * request to an uninstrumented API; the browser's tab keeps its marker.
@@ -341,10 +376,13 @@ export const requestTraceActions = <T extends WithSampleRequests>({
   {
     available: ({ slowestRequest, slowestFailedRequest }) =>
       slowestRequest !== null || slowestFailedRequest !== null,
-    render: ({ slowestRequest, slowestFailedRequest }) => (
+    render: (row) => (
       <RequestTracesMenu
-        slowestRequest={slowestRequest}
-        slowestFailedRequest={slowestFailedRequest}
+        {...row}
+        url={urlOf?.(row) ?? row.url}
+        propagationHelp={propagationHelp}
+        traceAction={traceAction}
+        triggerId={triggerId?.(row)}
         hasOwnSpan={hasOwnSpan}
       />
     ),

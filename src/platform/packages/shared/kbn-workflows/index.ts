@@ -64,6 +64,7 @@ export * from './common/privileges';
 export * from './common/utils';
 export * from './common/step_types';
 export * from './common/hitl';
+export { getIfGuardStepId } from './common/if_guard_step_id';
 export * from './common/hitl_slack_interactive';
 export * from './common/wait_for_approval';
 export {
@@ -96,11 +97,11 @@ export {
   SCHEDULED_INTERVAL_PATTERN,
   timezoneNames,
   ManualTriggerSchema,
-  DEFAULT_PAGE_TRIGGER_ID,
-  getPageTriggerId,
-  isPageTrigger,
-  PageTriggerSchema,
-  type PageTrigger,
+  DEFAULT_FORM_TRIGGER_ID,
+  getFormTriggerId,
+  isFormTrigger,
+  FormTriggerSchema,
+  type FormTrigger,
   TriggerSchema,
   getCustomTriggerZodSchema,
   getTriggerSchema,

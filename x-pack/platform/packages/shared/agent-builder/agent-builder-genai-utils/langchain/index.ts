@@ -43,6 +43,7 @@ export {
 export {
   toolToLangchain,
   renderDynamicToolDefinition,
+  getToolLlmDescription,
   INTENT_PARAM,
   toolIdentifierFromToolCall,
   sanitizeToolId,

@@ -27,7 +27,7 @@ export const schema = {
     label: i18n.OBSERVABLE_TYPE_LABEL,
     validations: [
       {
-        validator: emptyField(i18n.REQUIRED_FIELD(i18n.OBSERVABLE_TYPE_LABEL.toLocaleLowerCase())),
+        validator: emptyField(i18n.REQUIRED_FIELD(i18n.OBSERVABLE_TYPE_LABEL)),
       },
       {
         validator: maxLengthField({
