@@ -378,6 +378,64 @@ describe('validateMatchesWithinBudget', () => {
     });
   });
 
+  it('logs one warning per failed call with the technique and the error, cutting a long message', async () => {
+    const settled = await validateMatchesWithinBudget({
+      matches: [match('T1059'), match('T1105')],
+      validate: async ({ technique }) => {
+        if (technique.id === 'T1059') throw new TypeError('synthetic model failure');
+        throw new Error(`long failure ${'x'.repeat(1_000)}`);
+      },
+      logger,
+    });
+
+    expect({
+      outcomes: countBy(settled),
+      warned: logger.warn.mock.calls.map(([line]) => String(line)),
+    }).toEqual({
+      outcomes: { check_failed: 2 },
+      warned: [
+        '[hunt:validate] T1059: the model call failed (TypeError: synthetic model failure); recorded check_failed.',
+        `[hunt:validate] T1105: the model call failed (Error: long failure ${'x'.repeat(
+          187
+        )}...); recorded check_failed.`,
+      ],
+    });
+  });
+
+  it('logs a deadline warning, not an error, when a call runs past its 20 second deadline', async () => {
+    const { pending } = start([match('T1059')], () => new Promise(() => {}));
+    await jest.advanceTimersByTimeAsync(20_000);
+    const settled = await pending;
+
+    expect({
+      validation: settled.get('T1059')?.validation,
+      warned: logger.warn.mock.calls,
+    }).toEqual({
+      validation: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
+      warned: [
+        ['[hunt:validate] T1059: the model call passed its 20.0s deadline; recorded check_failed.'],
+      ],
+    });
+  });
+
+  it('logs no row value, report text or model reason', async () => {
+    const { pending } = start([match('T1059'), match('T1105'), match('T1003')], ({ technique }) => {
+      if (technique.id === 'T1059') return Promise.reject(new Error('synthetic model failure'));
+      if (technique.id === 'T1105') return new Promise(() => {});
+      return Promise.resolve(answer());
+    });
+    await jest.advanceTimersByTimeAsync(20_000);
+    await pending;
+    const logged = JSON.stringify([logger.warn.mock.calls, logger.info.mock.calls]);
+
+    expect({
+      warnings: logger.warn.mock.calls.length,
+      rowValue: logged.includes('2026-12-01T00:00:0'),
+      reportText: logged.includes('synthetic report'),
+      reason: logged.includes(REASON),
+    }).toEqual({ warnings: 2, rowValue: false, reportText: false, reason: false });
+  });
+
   it('logs one line with the calls made, the wall time, the count per reason code and the matches at the row limit', async () => {
     const { validate } = slowCalls(2_000);
 

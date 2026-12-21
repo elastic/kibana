@@ -26,7 +26,17 @@ const HUNT_BUDGET_MS = 60_000;
 const CALL_BUDGET_MS = 20_000;
 const MIN_CALL_MS = 5_000;
 const MAX_CALLS_IN_FLIGHT = 3;
+const LOGGED_ERROR_MESSAGE_MAX = 200;
 const FIELDS_LEFT_OUT_OF_PROMPT: ReadonlySet<string> = new Set(['_id', '_index']);
+
+const describeError = (error: unknown): string => {
+  const { name, message } = error instanceof Error ? error : { name: typeof error, message: '' };
+  const cut =
+    message.length > LOGGED_ERROR_MESSAGE_MAX
+      ? `${message.slice(0, LOGGED_ERROR_MESSAGE_MAX)}...`
+      : message;
+  return cut ? `${name}: ${cut}` : name;
+};
 
 export interface MatchToValidate {
   techniqueId: string;
@@ -104,13 +114,28 @@ export const validateMatchesWithinBudget = async ({
         settled.set(match.techniqueId, settle(match, { kind: 'not_called', budgetSpent: true }));
       } else {
         calls += 1;
-        const { input } = match;
+        const { input, techniqueId } = match;
+        const deadlineMs = Math.min(CALL_BUDGET_MS, left);
         const answer = await runWithinDeadline<HuntMatchValidation | undefined>({
           abortSignal: hunt.signal,
-          deadlineMs: Math.min(CALL_BUDGET_MS, left),
-          onDeadline: () => undefined,
+          deadlineMs,
+          onDeadline: () => {
+            logger.warn(
+              `[hunt:validate] ${techniqueId}: the model call passed its ${(
+                deadlineMs / 1000
+              ).toFixed(1)}s deadline; recorded check_failed.`
+            );
+            return undefined;
+          },
           task: (signal) => validate(input, signal),
-        }).catch(() => undefined);
+        }).catch((error: unknown) => {
+          logger.warn(
+            `[hunt:validate] ${techniqueId}: the model call failed (${describeError(
+              error
+            )}); recorded check_failed.`
+          );
+          return undefined;
+        });
         settled.set(
           match.techniqueId,
           settle(match, answer ? { kind: 'answered', answer } : { kind: 'failed' })
