@@ -14,6 +14,7 @@ import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
 import { useEntityAnalyticsUrlState } from '../components/home/entities_grid';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
+import { RiskPostureSection } from '../components/overview/risk_posture/risk_posture_section';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { EntityStoreDisabledEmptyPrompt } from './entity_store_disabled_empty_prompt';
 import { OVERVIEW_PAGE_TITLE } from './translations';
@@ -37,6 +38,9 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
           <EntityAnalyticsHomeHeader title={OVERVIEW_PAGE_TITLE} />
           <SecuritySolutionPageWrapper>
             <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
+              <EuiFlexItem grow={false}>
+                <RiskPostureSection timeRange={timeRange} />
+              </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiFlexGrid columns={2} gutterSize="m">
                   <NeedsAttentionSection timeRange={timeRange} />
