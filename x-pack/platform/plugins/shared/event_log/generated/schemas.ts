@@ -268,6 +268,7 @@ export const EventSchema = schema.maybe(
             name: ecsString(),
             id: ecsString(),
             type_id: ecsString(),
+            spec_version: ecsString(),
             execution: schema.maybe(
               schema.object({
                 source: ecsString(),
