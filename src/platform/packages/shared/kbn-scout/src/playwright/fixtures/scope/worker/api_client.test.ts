@@ -16,6 +16,7 @@ import {
   normalizeHeaders,
   normalizePathSlashes,
   parseJsonBody,
+  prepareBody,
 } from './api_client';
 
 describe('normalizePathSlashes', () => {
@@ -177,5 +178,31 @@ describe('decompressBody', () => {
 
   it('leaves an empty body alone, which is what a HEAD response carries', () => {
     expect(decompressBody(Buffer.alloc(0), 'gzip')).toEqual(Buffer.alloc(0));
+  });
+});
+
+describe('prepareBody', () => {
+  it('serializes an object and an array as JSON', () => {
+    expect(prepareBody({ a: 1 })).toBe('{"a":1}');
+    expect(prepareBody([])).toBe('[]');
+  });
+
+  it('passes a string, a Buffer and a Uint8Array straight through', () => {
+    expect(prepareBody('SAMLResponse=abc')).toBe('SAMLResponse=abc');
+    expect(prepareBody(Buffer.from('abc'))).toEqual(Buffer.from('abc'));
+    expect(prepareBody(new Uint8Array([1, 2]))).toEqual(new Uint8Array([1, 2]));
+  });
+
+  it('turns an ArrayBuffer into a Buffer, which undici accepts', () => {
+    expect(prepareBody(new Uint8Array([1, 2]).buffer)).toEqual(Buffer.from([1, 2]));
+  });
+
+  it('sends no body for a value undici rejects, as superagent did', () => {
+    // The synthetics specs post each of these in turn to check how a route validates input.
+    // undici throws InvalidArgumentError on them, so the request has to go out bodyless.
+    expect(prepareBody(false)).toBeUndefined();
+    expect(prepareBody(0)).toBeUndefined();
+    expect(prepareBody(null)).toBeUndefined();
+    expect(prepareBody(undefined)).toBeUndefined();
   });
 });

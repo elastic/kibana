@@ -90,6 +90,31 @@ export const defaultContentTypeFor = (body: unknown): string | undefined => {
 };
 
 /**
+ * Shapes the body into something undici will dispatch: a string, a Buffer or a Uint8Array.
+ *
+ * An object or an array goes as JSON. A value undici rejects outright, such as `false` or a
+ * number, is dropped and the request carries no body, which is what superagent did: it only
+ * wrote a truthy body it could serialize. The synthetics specs rely on it, posting `false`,
+ * `null` and `[]` in turn to check how a route validates its input.
+ */
+export const prepareBody = (body: unknown): Dispatcher.DispatchOptions['body'] => {
+  if (body === undefined || body === null) {
+    return undefined;
+  }
+  if (isJsonShapedBody(body)) {
+    return JSON.stringify(body);
+  }
+  if (typeof body === 'string' || Buffer.isBuffer(body) || body instanceof Uint8Array) {
+    return body;
+  }
+  if (body instanceof ArrayBuffer) {
+    return Buffer.from(body);
+  }
+
+  return undefined;
+};
+
+/**
  * Parses the body only when the server declared it as JSON, which is what superagent did: a
  * text, empty or 204 response leaves `body` an empty object rather than throwing.
  */
@@ -200,7 +225,6 @@ export const apiClientFixture = coreWorkerFixtures.extend<{}, { apiClient: ApiCl
           const fullUrl = new URL(path, kibanaServerUrl);
           const describeRequest = `${HTTP_METHODS[method]} ${path}`;
 
-          const isJsonBody = options.body !== undefined && isJsonShapedBody(options.body);
           const headers = foldHeaderNames(options.headers ?? {});
           const defaultContentType = defaultContentTypeFor(options.body);
 
@@ -211,12 +235,7 @@ export const apiClientFixture = coreWorkerFixtures.extend<{}, { apiClient: ApiCl
             headers['content-type'] = defaultContentType;
           }
 
-          const body =
-            options.body === undefined
-              ? undefined
-              : isJsonBody
-                ? JSON.stringify(options.body)
-                : options.body;
+          const body = prepareBody(options.body);
 
           const res = await dispatcher.request({
             origin: fullUrl.origin,
@@ -275,7 +294,10 @@ export const apiClientFixture = coreWorkerFixtures.extend<{}, { apiClient: ApiCl
       });
 
       // Keep-alive sockets would otherwise hold the worker process open past teardown.
-      await dispatcher.close();
+      // `destroy` rather than `close`, which waits for in-flight requests: every test has
+      // finished by now, and a request left hanging would hold teardown for the 300s undici
+      // allows a response.
+      await dispatcher.destroy();
     },
     { scope: 'worker' },
   ],
