@@ -29,21 +29,26 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
   const { timeRange } = useEntityAnalyticsUrlState();
   const spaceId = useSpaceId();
   const { readAccess } = useNeedsAttentionAccess();
-  const { cards: needsAttentionCards, signalsEntityIds: needsAttentionSignalsEntityIds } = useNeedsAttentionSignals({
-    page: 'overview',
-    spaceId: spaceId ?? 'default',
-    timeRange,
-    entityFilters: EMPTY_ENTITY_FILTERS,
-    readAccess,
-    skip: !spaceId,
-    withTrends: false,
-  });
+  const { cards: needsAttentionCards, signalsEntityIds: needsAttentionSignalsEntityIds } =
+    useNeedsAttentionSignals({
+      page: 'overview',
+      spaceId: spaceId ?? 'default',
+      timeRange,
+      entityFilters: EMPTY_ENTITY_FILTERS,
+      readAccess,
+      skip: !spaceId,
+      withTrends: false,
+    });
   const needsAttentionIsWaitingForAccess =
     !spaceId ||
     readAccess.alerts === undefined ||
     readAccess.anomalies === undefined ||
     readAccess.risk === undefined;
-  const aiBriefAction = useOverviewAiBriefAction({ cards: needsAttentionCards, timeRange, isWaitingForAccess: needsAttentionIsWaitingForAccess });
+  const aiBriefAction = useOverviewAiBriefAction({
+    cards: needsAttentionCards,
+    timeRange,
+    isWaitingForAccess: needsAttentionIsWaitingForAccess,
+  });
 
   if (isLoading || entityStoreStatus?.status === 'installing') return <PageLoader />;
 
@@ -56,7 +61,10 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
         <EntityStoreDisabledEmptyPrompt title={OVERVIEW_PAGE_TITLE} />
       ) : (
         <>
-          <EntityAnalyticsHomeHeader title={OVERVIEW_PAGE_TITLE} primaryActionItem={aiBriefAction} />
+          <EntityAnalyticsHomeHeader
+            title={OVERVIEW_PAGE_TITLE}
+            primaryActionItem={aiBriefAction}
+          />
           <SecuritySolutionPageWrapper>
             <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
               <EuiFlexItem grow={false}>
