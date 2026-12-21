@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isModelProvenance } from './schema';
 import { attackRecord, twinRecord } from './test_helpers';
 import { validateManifest, validateRecords } from './validate';
 import { buildManifest } from './corpus_io';
@@ -109,6 +110,12 @@ describe('validateRecords', () => {
       'label_inconsistent'
     );
     expect(codes([attackRecord({ derivedFromContext: true })])).toContain('derived_flag_on_attack');
+  });
+
+  it('accepts real alerts as a provenance that no model wrote', () => {
+    const real = attackRecord({ provenance: 'real' });
+    expect(codes([real])).not.toContain('invalid_field');
+    expect(isModelProvenance(real.provenance)).toBe(false);
   });
 
   it('reports unknown enum values and stops before cross-record checks', () => {

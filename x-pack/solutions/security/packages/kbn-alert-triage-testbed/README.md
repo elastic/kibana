@@ -2,7 +2,7 @@
 
 A labelled alert corpus for evaluating first-line alert filters. Dev only; makes no model calls.
 
-Events are generated from rule definitions, indexed, and turned into alerts by running the real prebuilt rules through Rule Preview. Labels (`attack`, `benign`, `expected_middle`) come from how each scenario is constructed, not from a model. Each record carries its provenance (`authored`, `replay`, `replay-edit`, `generated`, `llm-drafted`) and a split (`dev` or `test`, assigned by rule so a rule never appears in both).
+Events are generated from rule definitions, indexed, and turned into alerts by running the real prebuilt rules through Rule Preview. Labels (`attack`, `benign`, `expected_middle`) come from how each scenario is constructed, not from a model. Each record carries its provenance (`authored`, `replay`, `replay-edit`, `generated`, `llm-drafted`, `real`) and a split (`dev` or `test`, assigned by rule so a rule never appears in both).
 
 ## CLI
 

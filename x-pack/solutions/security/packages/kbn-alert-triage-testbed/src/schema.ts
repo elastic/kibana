@@ -16,6 +16,7 @@ export const PROVENANCES = [
   'replay-edit',
   'generated',
   'llm-drafted',
+  'real',
 ] as const;
 export type Provenance = (typeof PROVENANCES)[number];
 
