@@ -81,14 +81,15 @@ export const useEsqlCallbacks = ({
   const lifecycleAbortControllerRef = useRef(new AbortController());
   const sourcesConsumerRef = useRef({});
 
-  const getSources = useCallback(
-    () =>
+  const getSources = useCallback<NonNullable<ESQLCallbacks['getSources']>>(
+    (options) =>
       fetchSharedSources({
         core,
         getLicense: esqlService?.getLicense,
         enrichSources: esqlService?.enrichSources,
         projectRouting,
         consumer: sourcesConsumerRef.current,
+        forceRefresh: options?.forceRefresh,
       }),
     [core, esqlService, projectRouting]
   );

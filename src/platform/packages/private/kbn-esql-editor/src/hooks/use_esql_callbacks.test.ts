@@ -93,6 +93,20 @@ describe('useEsqlCallbacks', () => {
   });
 
   describe('getSources', () => {
+    it('forwards forced refresh to the shared sources cache', async () => {
+      const params = createDefaultParams();
+      const fetchSpy = jest
+        .spyOn(sharedSourcesCache, 'fetchSharedSources')
+        .mockResolvedValue([logs]);
+      const { result } = renderHook(() => useEsqlCallbacks(params));
+
+      await result.current.getSources?.({ forceRefresh: true });
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ core: params.core, forceRefresh: true })
+      );
+    });
+
     it('fetches the shared sources with the project routing of the editor', async () => {
       const params = { ...createDefaultParams(), projectRouting: '_alias:_origin' };
       const fetchSpy = jest

@@ -30,6 +30,8 @@ Path constants are defined in `@kbn/esql-types` (`kbn-esql-types/src/constants.t
 | POST | `/internal/esql/optimize_query` | Suggest an optimized query (requires the inference plugin) |
 | GET | `/internal/esql_registry/extensions/{solutionId}/{query}` | Registered extensions that match a query's index pattern |
 
+The sources route supports browser caching when the client sends a `user-hash` header. Successful responses include an ETag, `Vary: accept-encoding, user-hash`, and `Cache-Control: private, max-age=15, stale-while-revalidate=45`. Matching `If-None-Match` requests return 304 after fetching the current sources. Requests without a user hash, errors, and aborted requests do not receive cache headers. Scope and project routing are part of the URL and therefore the browser cache key.
+
 ## Extensions registry
 
 Plugins register extensions on the server so the editor can offer context-aware suggestions. Two kinds are supported:

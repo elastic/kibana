@@ -28,10 +28,11 @@ interface SharedSourcesEntry {
 }
 
 interface FetchSharedSourcesParams {
-  core: Pick<CoreStart, 'application' | 'http'>;
+  core: Pick<CoreStart, 'application' | 'http'> & Partial<Pick<CoreStart, 'security'>>;
   getLicense?: () => Promise<ILicense | undefined>;
   enrichSources?: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>;
   projectRouting?: string;
+  forceRefresh?: boolean;
   /** The editor that waits for the sources, to pass to {@link releaseSharedSources} when it unmounts. */
   consumer: object;
 }
@@ -52,9 +53,10 @@ export const fetchSharedSources = ({
   enrichSources,
   projectRouting,
   consumer,
+  forceRefresh = false,
 }: FetchSharedSourcesParams): Promise<ESQLSourceResult[]> => {
   const existingEntry = getEntry(projectRouting);
-  if (existingEntry) {
+  if (existingEntry && !forceRefresh) {
     existingEntry.consumers.add(consumer);
     return existingEntry.result;
   }
@@ -62,7 +64,14 @@ export const fetchSharedSources = ({
   const key = projectRouting ?? '';
   const controller = new AbortController();
   const entry: SharedSourcesEntry = {
-    result: getESQLSources(core, getLicense, enrichSources, controller.signal, projectRouting),
+    result: getESQLSources(
+      core,
+      getLicense,
+      enrichSources,
+      controller.signal,
+      projectRouting,
+      forceRefresh
+    ),
     expiresAt: Date.now() + CACHE_INVALIDATE_DELAY,
     controller,
     consumers: new Set([consumer]),
