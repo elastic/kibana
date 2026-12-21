@@ -164,6 +164,16 @@ describe('clearStreams', () => {
     );
   });
 
+  it('names every stream it is about to delete in full, so the reset is not mistaken for a cleanup of test bed events', async () => {
+    const { stack, calls } = stackWith(() => ({}));
+    const said: string[] = [];
+    await clearStreams(stack, ['logs-a-default', 'logs-b-default'], true, (m) => said.push(m));
+    expect(said).toEqual([
+      '--reset-streams deletes these whole data streams: logs-a-default, logs-b-default',
+    ]);
+    expect(calls).toEqual(['DELETE /_data_stream/logs-a-default', 'DELETE /_data_stream/logs-b-default']);
+  });
+
   it('refuses when events that are not the test bed own remain in the stream', async () => {
     const { stack } = stackWith((_method, path) => (path.endsWith('_count') ? { count: 3 } : {}));
     await expect(clearStreams(stack, ['logs-okta.system-default'], false)).rejects.toThrow(

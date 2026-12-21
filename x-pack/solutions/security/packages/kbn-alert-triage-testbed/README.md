@@ -10,7 +10,7 @@ Events are generated from rule definitions, indexed, and turned into alerts by r
 
 | Command | What it does |
 |---|---|
-| `render-pack <corpus dir>` | Index the pack events and run the rules in Rule Preview. `--reset-streams` first deletes and rewrites this test bed's pack events and clears preview alerts for the pack rules. |
+| `render-pack <corpus dir>` | Index the pack events and run the rules in Rule Preview. `--reset-streams` first deletes the whole standard data streams the pack writes to (for example the CloudTrail, Okta, GitHub and Kubernetes streams), including data that is not the test bed's, and clears preview alerts for the pack rules. It prints the stream names first. Use it on a local stack only. Without it, only events labelled as the test bed's are removed. |
 | `render-replay <corpus dir>` | Replay recorded events against the stack. Changes the stack (clones hosts). |
 | `validate <corpus dir>` | Check the manifest and records. |
 | `report <corpus dir>` | Print the acceptance criteria and the shortcut gates (exact-value and field-presence giveaways), plus a crude no-model indicator rule for reference. `--family <variant kind>` scopes the gates to one twin family. |

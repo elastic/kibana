@@ -249,8 +249,10 @@ const removeOwnEvents = async (stack: Stack, stream: string): Promise<number> =>
 export const clearStreams = async (
   stack: Stack,
   streams: string[],
-  reset: boolean
+  reset: boolean,
+  log: (message: string) => void = () => undefined
 ): Promise<void> => {
+  if (reset) log(`--reset-streams deletes these whole data streams: ${streams.join(', ')}`);
   for (const stream of streams) {
     if (reset) {
       try {
@@ -322,7 +324,7 @@ export const renderPack = async (
   const ruleIds = new Set(usable.map((scenario) => scenario.rule.ruleId));
 
   const streams = [...new Set(usable.map((scenario) => streamOf(scenario.builder)))];
-  await clearStreams(stack, streams, options.resetStreams === true);
+  await clearStreams(stack, streams, options.resetStreams === true, log);
   const indexed = await stack.bulk(bulkLines(planned));
   const rejected = rejectedKeys(indexed, planned);
   if (rejected.size) {
