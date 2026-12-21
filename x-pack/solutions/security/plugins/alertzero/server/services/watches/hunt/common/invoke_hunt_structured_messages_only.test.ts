@@ -6,7 +6,9 @@
  */
 
 import type { ScopedModel } from '@kbn/agent-builder-server';
-import type { ChatCompleteTemplate } from '@kbn/inference-common';
+import type { ChatCompleteTemplate, InferenceConnector } from '@kbn/inference-common';
+import { InferenceConnectorType } from '@kbn/inference-common';
+import { InferenceChatModel } from '@kbn/inference-langchain';
 import { z } from '@kbn/zod/v4';
 import { invokeHuntStructured } from './invoke_hunt_structured';
 import { selectHuntCallModel } from './select_hunt_call_model';
@@ -55,6 +57,49 @@ describe('invokeHuntStructured on the model selected for a messages-only call', 
     ).resolves.toEqual({ verdict: 'from messages' });
     expect(tier.invoke).toHaveBeenCalledWith('validate this match');
     expect(tier.chatComplete).not.toHaveBeenCalled();
+    expect(cyber.chatComplete).not.toHaveBeenCalled();
+  });
+
+  it('ends a call the client never answers when the signal aborts', async () => {
+    const chatComplete = jest.fn().mockReturnValue(new Promise(() => {}));
+    const connector: InferenceConnector = {
+      connectorId: 'messages',
+      type: InferenceConnectorType.Inference,
+      name: 'messages',
+      config: {},
+      capabilities: {},
+      isInferenceEndpoint: true,
+      isPreconfigured: true,
+    };
+    const tierModel = {
+      connector,
+      chatModel: new InferenceChatModel({ connector, chatComplete }),
+      inferenceClient: { chatComplete: jest.fn() },
+    } as unknown as ScopedModel;
+    const cyber = buildModel(true);
+    const model = selectHuntCallModel({ tierModel, cyberModel: cyber.model, messagesOnly: true });
+    const controller = new AbortController();
+    const settled = jest.fn();
+
+    expect(model).toBe(tierModel);
+
+    const call = invokeHuntStructured({
+      model: tierModel,
+      schema,
+      prompt: 'validate this match',
+      signal: controller.signal,
+    });
+    call.then(settled, settled);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(chatComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ abortSignal: controller.signal })
+    );
+    expect(settled).not.toHaveBeenCalled();
+
+    controller.abort();
+
+    await expect(call).rejects.toThrow();
     expect(cyber.chatComplete).not.toHaveBeenCalled();
   });
 
