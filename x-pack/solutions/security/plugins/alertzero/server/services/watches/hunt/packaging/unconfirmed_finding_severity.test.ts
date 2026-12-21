@@ -82,12 +82,12 @@ const read = (attachments: VersionedAttachment[]) =>
     rehydrateProcessSelectors: async () => [iocMatchedProcess],
   });
 
-const hostInput = {
+const hostInput: ActionCatalogEntry['inputSchema'] = {
   type: 'object',
   properties: { endpoint_ids: { type: 'array', items: { type: 'string' } } },
   required: ['endpoint_ids'],
 };
-const processInput = {
+const processInput: ActionCatalogEntry['inputSchema'] = {
   type: 'object',
   properties: {
     endpoint_ids: { type: 'array', items: { type: 'string' } },
@@ -95,7 +95,10 @@ const processInput = {
   },
   required: ['endpoint_ids', 'parameters'],
 };
-const defendEntry = (workflowId: string, inputSchema: object): ActionCatalogEntry => ({
+const defendEntry = (
+  workflowId: string,
+  inputSchema: ActionCatalogEntry['inputSchema']
+): ActionCatalogEntry => ({
   workflowId,
   approvalPolicy: 'autonomy-dependent',
   name: workflowId,
