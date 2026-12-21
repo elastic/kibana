@@ -324,8 +324,6 @@ export const buildEpisodesBaseQuery = (
     const uniqueRuleIds = [...new Set(filterState.ruleIds.map((id) => id.trim()).filter(Boolean))];
     if (uniqueRuleIds.length === 0) {
       query.pipe('WHERE false');
-    } else if (uniqueRuleIds.length === 1) {
-      query.where`rule.id == ${uniqueRuleIds[0]} OR rule_id == ${uniqueRuleIds[0]}`;
     } else {
       const list = uniqueRuleIds.map(escapeStringValue).join(', ');
       query.pipe(`WHERE rule.id IN (${list}) OR rule_id IN (${list})`);

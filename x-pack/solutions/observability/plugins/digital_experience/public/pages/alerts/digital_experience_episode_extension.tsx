@@ -103,7 +103,9 @@ export function DigitalExperienceEpisodeExtension({
       version: groupValues.version,
       rangeFrom,
       rangeTo,
-      isMobile: artifact.is_mobile,
+      // A release regression compares versions, so the sessions of the day say little; a mobile
+      // application has no sample sessions.
+      hasSampleSessions: !artifact.is_mobile && artifact.template_id !== 'release_regression',
       viewHref: http.basePath.prepend(viewPath),
     };
   }, [artifact, episode.episode_data, episode.first_timestamp, episode.last_timestamp, http]);
@@ -112,7 +114,7 @@ export function DigitalExperienceEpisodeExtension({
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
 
   useEffect(() => {
-    if (!context || context.isMobile) {
+    if (!context || !context.hasSampleSessions) {
       setSampleSessions([]);
       setIsLoadingSessions(false);
       return;
@@ -188,7 +190,7 @@ export function DigitalExperienceEpisodeExtension({
         </EuiFlexItem>
       </EuiFlexGroup>
 
-      {!context.isMobile && (isLoadingSessions || sampleSessions.length > 0) && (
+      {context.hasSampleSessions && (isLoadingSessions || sampleSessions.length > 0) && (
         <>
           <EuiSpacer size="s" />
           <EuiFlexGroup alignItems="center" gutterSize="s" wrap responsive={false}>

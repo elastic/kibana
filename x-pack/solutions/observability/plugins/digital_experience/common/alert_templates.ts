@@ -74,6 +74,11 @@ import {
 } from './overview_filters_esql';
 import { encodeOverviewFilters, readOverviewFilters } from './overview_filters_param';
 import {
+  RELEASE_REGRESSION_DEFAULTS,
+  releaseMetricLabel,
+  releaseRegressionQuery,
+} from './release_regression';
+import {
   ALERT_GROUP_BY_FIELDS,
   ALERT_TEMPLATE_IDS,
   DEFAULT_ALERT_EVERY,
@@ -114,6 +119,8 @@ export const getAlertTemplateDefaults = (
   options?: { vital?: AlertWebVital; freezeKind?: MobileFreezeKind }
 ): AlertTemplateDefaults => {
   switch (templateId) {
+    case 'release_regression':
+      return RELEASE_REGRESSION_DEFAULTS;
     case 'web_vital': {
       const vital = options?.vital ?? 'lcp';
       return {
@@ -512,6 +519,8 @@ const defaultRuleName = (
   resolved: { vital?: AlertWebVital; metric?: TrafficDropMetric; freezeKind?: MobileFreezeKind }
 ): string => {
   switch (input.templateId) {
+    case 'release_regression':
+      return `${releaseMetricLabel(input.metric)} release regression — ${input.serviceName}`;
     case 'web_vital':
       return `${(resolved.vital ?? 'lcp').toUpperCase()} p75 — ${input.serviceName}`;
     case 'js_error_rate':
@@ -594,8 +603,9 @@ export const buildAlertRuleData = (
       ? input.threshold
       : defaults.threshold;
   const minSamples = normalizeMinSamples(input.minSamples, defaults.minSamples);
-  const every = input.every ?? defaults.every;
-  const lookback = input.lookback ?? defaults.lookback;
+  const isRegression = input.templateId === 'release_regression';
+  const every = isRegression ? defaults.every : (input.every ?? defaults.every);
+  const lookback = isRegression ? defaults.lookback : (input.lookback ?? defaults.lookback);
   const groupBy = normalizeGroupBy(input.groupBy);
   const maxGroups = clampMaxGroups(input.maxGroups);
   const viewUrl = buildAlertViewUrl(input, options);
@@ -616,7 +626,21 @@ export const buildAlertRuleData = (
 
   const groupSuffix = formatGroupSuffix(groupBy, input.templateId === 'error_group_spike');
 
-  if (input.templateId === 'web_vital') {
+  if (isRegression) {
+    const label = releaseMetricLabel(input.metric);
+    baseQuery = releaseRegressionQuery(input, {
+      threshold,
+      version: browserVersionExpr(),
+      environment: environmentExpr(),
+    });
+    groupingFields = ['application', 'environment', 'current_version', 'previous_version'];
+    breachSegment = `WHERE value >= threshold | SORT value DESC | LIMIT ${DEFAULT_ALERT_MAX_GROUPS}`;
+    noData = { strategy: noDataStrategy.keep_last };
+    description = `${label} increased by at least ${Number((threshold * 100).toFixed(6))}% compared with the previous release (min ${defaults.minSamples} recorded sessions per version)`;
+    const unit = input.metric === 'lcp' || input.metric === 'inp' ? ' ms' : '';
+    const precision = unit ? 1 : 6;
+    reasonTemplate = `${label} on {{data.application}} ({{data.environment}}) rose {{data.change_pct}}% from {{data.previous_value | round: ${precision}}}${unit} ({{data.previous_version}}, {{data.previous_sessions}} sessions) to {{data.current_value | round: ${precision}}}${unit} ({{data.current_version}}, {{data.current_sessions}} sessions)`;
+  } else if (input.templateId === 'web_vital') {
     const resolvedVital = vital ?? 'lcp';
     const filters = input.filters ?? {};
     const lines = [

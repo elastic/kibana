@@ -15,6 +15,8 @@ import { ResponseActions } from '../response/response_actions';
 import { UserMessageAttachmentTiles } from './user_message_attachment_tiles';
 import { isTileAttachment, useUserMessageFiles } from './use_user_message_files';
 import { AttachmentReferences } from '../attachments/attachment_references';
+import { useResolvedAttachmentReferences } from '../attachments/use_resolved_attachment_references';
+import type { ResolvedReference } from '../attachments/use_resolved_attachment_references';
 import type { UserMessageFile } from './use_user_message_files';
 import { useUserMessageThumbnails } from './use_user_message_thumbnails';
 import type { UserMessageThumbnail } from './use_user_message_thumbnails';
@@ -44,6 +46,7 @@ jest.mock('./user_message_attachment_tiles', () => ({
 }));
 
 jest.mock('./use_user_message_thumbnails');
+jest.mock('../attachments/use_resolved_attachment_references');
 jest.mock('./use_user_message_files');
 
 const mockUseCurrentUser = jest.mocked(useCurrentUser);
@@ -53,6 +56,14 @@ const mockUseUserProfiles = jest.mocked(useUserProfiles);
 const MockResponseActions = jest.mocked(ResponseActions);
 const MockUserMessageAttachmentTiles = jest.mocked(UserMessageAttachmentTiles);
 const MockAttachmentReferences = jest.mocked(AttachmentReferences);
+const mockUseResolvedAttachmentReferences = jest.mocked(useResolvedAttachmentReferences);
+
+const otherReference: ResolvedReference = {
+  attachment: { id: 'attachment-1', type: 'text', versions: [], current_version: 1, active: true },
+  version: 1,
+  operation: 'created',
+  actor: 'user',
+};
 
 const thumbnail: UserMessageThumbnail = {
   key: 'img1-v1',
@@ -91,6 +102,7 @@ describe('UserMessage', () => {
     MockUserMessageAttachmentTiles.mockClear();
     mockUseUserMessageThumbnails.mockReturnValue([]);
     mockUseUserMessageFiles.mockReturnValue([]);
+    mockUseResolvedAttachmentReferences.mockReturnValue([]);
     mockUseCurrentUser.mockReturnValue({
       currentUser,
       isLoading: false,
@@ -115,7 +127,20 @@ describe('UserMessage', () => {
     expect(props.copyTarget).toBe('prompt');
   });
 
-  it('renders the avatar beside the authored input content', () => {
+  it('copies the readable text, not the badge links', () => {
+    render(
+      <UserMessage
+        input="[@Elastic AI Agent](mention://agent-1?kind=agent) hello"
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+      />
+    );
+
+    const [props] = MockResponseActions.mock.calls[0];
+    expect(props.content).toBe('@Elastic AI Agent hello');
+  });
+
+  it("puts the current user's message on the right, the avatar after the name", () => {
     render(
       <UserMessage
         input="Show me the preview"
@@ -129,14 +154,81 @@ describe('UserMessage', () => {
     const layout = screen.getByTestId('agentBuilderUserMessageLayout');
     const avatar = screen.getByTestId('agentBuilderUserMessageAvatar');
     const content = screen.getByTestId('agentBuilderUserMessageContent');
+    const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+    const header = avatar.parentElement;
 
     expect(screen.getByText('AM')).toBeInTheDocument();
-    expect(content).toContainElement(screen.getByText('Alice Maria'));
+    expect(header).toContainElement(screen.getByText('Alice Maria'));
     expect(content).toContainElement(screen.getByText('Show me the preview'));
-    expect(content).toContainElement(screen.getByTestId('agentBuilderUserMessageAttachments'));
-    expect(content).toContainElement(screen.getByTestId('agentBuilderUserMessageActions'));
-    expect(layout.firstElementChild).toBe(avatar);
-    expect(avatar.nextElementSibling).toBe(content);
+    expect(footer).toContainElement(screen.getByTestId('agentBuilderUserMessageActions'));
+    expect(Array.from(layout.children)).toEqual([header, content, footer]);
+    expect(header).toHaveStyleRule('flex-direction', 'row-reverse');
+    expect(layout).toHaveStyleRule('align-items', 'flex-end');
+  });
+
+  it('lists the other attachments without the "Added" heading', () => {
+    mockUseResolvedAttachmentReferences.mockReturnValue([otherReference]);
+    render(
+      <UserMessage
+        input="Show me the preview"
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+        attachmentRefs={[{ attachment_id: 'attachment-1', version: 1 }]}
+      />
+    );
+
+    expect(MockAttachmentReferences).toHaveBeenCalledWith(
+      expect.objectContaining({ showLabel: false }),
+      expect.anything()
+    );
+  });
+
+  it("puts another person's message on the left, the avatar before the name", () => {
+    render(
+      <UserMessage
+        input="Seeing it too"
+        author={{ id: 'other-user', username: 'bob', full_name: 'Bob Stone' }}
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+      />
+    );
+
+    const layout = screen.getByTestId('agentBuilderUserMessageLayout');
+    const avatar = screen.getByTestId('agentBuilderUserMessageAvatar');
+
+    expect(avatar.parentElement).toHaveStyleRule('flex-direction', 'row');
+    expect(layout).toHaveStyleRule('align-items', 'flex-start');
+  });
+
+  it('shows the time in the footer row, not in the header', () => {
+    render(
+      <UserMessage
+        input="hello agent"
+        isPendingCurrentRound={false}
+        startedAt="2020-03-04T10:48:00.000Z"
+      />
+    );
+
+    const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+    const header = screen.getByTestId('agentBuilderUserMessageAvatar').parentElement;
+
+    expect(footer).toHaveTextContent(/Mar 4, 2020 at \d{2}:\d{2} (AM|PM)/);
+    expect(header).not.toHaveTextContent(/\d{2}:\d{2}/);
+  });
+
+  it('shows the time but no copy action when the message has no text', () => {
+    render(
+      <UserMessage
+        input=""
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+        attachmentRefs={[{ attachment_id: 'file-1', version: 1 }]}
+      />
+    );
+
+    const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+    expect(footer.querySelector('time')).toBeInTheDocument();
+    expect(footer.querySelector('button')).not.toBeInTheDocument();
   });
 
   it('renders UserMessageAttachmentTiles inside the panel when attachments are present', () => {
@@ -188,11 +280,15 @@ describe('UserMessage', () => {
       expect(screen.queryByTestId('agentBuilderUserMessageActions')).not.toBeInTheDocument();
     });
 
-    it('still renders the avatar, the author header and the attachments', () => {
+    it('keeps the bubble with the other attachments when there is no text', () => {
+      mockUseResolvedAttachmentReferences.mockReturnValue([otherReference]);
+
       renderMessage('');
 
       expect(screen.getByTestId('agentBuilderUserMessageAvatar')).toBeInTheDocument();
-      expect(screen.getByTestId('agentBuilderUserMessageAttachments')).toBeInTheDocument();
+      expect(screen.getByTestId('agentBuilderUserMessageContent')).toContainElement(
+        screen.getByTestId('agentBuilderUserMessageAttachments')
+      );
     });
 
     it('keeps the bubble with the images when there are image thumbnails', () => {
@@ -217,6 +313,7 @@ describe('UserMessage', () => {
   });
 
   it('keeps the attachments that show as tiles out of the references list', () => {
+    mockUseResolvedAttachmentReferences.mockReturnValue([otherReference]);
     render(
       <UserMessage
         input="hello"

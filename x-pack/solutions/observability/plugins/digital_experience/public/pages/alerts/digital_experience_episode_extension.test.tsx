@@ -74,6 +74,36 @@ describe('DigitalExperienceEpisodeExtension', () => {
     } as never);
   });
 
+  it('links a release regression to the measured day and environment, without sample sessions', async () => {
+    const rule = makeRule({ templateId: 'release_regression', serviceName: 'shop', metric: 'cls' });
+    const rangeFrom = '2026-12-06T12:15:00.000Z';
+    const rangeTo = '2026-12-07T12:15:00.000Z';
+
+    renderExtension({
+      episode: makeEpisode({
+        application: 'shop',
+        environment: 'prod',
+        current_version: '2',
+        previous_version: '1',
+        range_from: rangeFrom,
+        range_to: rangeTo,
+      }),
+      rule,
+    });
+
+    const url = new URL(
+      (await screen.findByTestId('digitalExperienceActiveAlertOpenView')).getAttribute('href') ??
+        '',
+      'https://kibana.example.com'
+    );
+    expect(url.pathname).toBe('/kbn/s/obs/app/digital_experience/shop');
+    expect(url.searchParams.get('environment')).toBe('prod');
+    expect(url.searchParams.get('rangeFrom')).toBe(rangeFrom);
+    expect(url.searchParams.get('rangeTo')).toBe(rangeTo);
+    expect(url.searchParams.has('filters')).toBe(false);
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('returns null for rules without a Digital Experience view artifact', () => {
     const rule = {
       ...makeRule({ templateId: 'web_vital', serviceName: 'otel-shop' }),

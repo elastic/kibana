@@ -270,6 +270,29 @@ describe('alerts_service', () => {
     ]);
   });
 
+  it('creates a release rule with the fixed schedule and release pair grouping', async () => {
+    const input = {
+      templateId: 'release_regression',
+      serviceName: 'shop',
+      metric: 'inp',
+      threshold: 0.2,
+    } as const;
+    const result = await createAlertRule({
+      services: makeServices({ createRule: async ({ data }) => makeRuleResponse('rollout', data) }),
+      request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
+      input,
+    });
+
+    expect(result).toMatchObject({
+      templateId: 'release_regression',
+      serviceName: 'shop',
+      every: '15m',
+      lookback: '31d',
+      groupingFields: ['application', 'environment', 'current_version', 'previous_version'],
+    });
+  });
+
   it('leaves out a rule whose Digital Experience tag was removed', async () => {
     const shopRule = makeRuleResponse('rule-shop');
     const untaggedRule = { ...shopRule, metadata: { ...shopRule.metadata, tags: [] } };

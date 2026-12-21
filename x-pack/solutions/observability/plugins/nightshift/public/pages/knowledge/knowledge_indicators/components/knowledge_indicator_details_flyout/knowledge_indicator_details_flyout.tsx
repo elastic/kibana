@@ -30,7 +30,7 @@ import { i18n } from '@kbn/i18n';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import type { KnowledgeIndicator } from '@kbn/nightshift-ai';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
-import { isComputedFeature, QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
+import { isComputedFeature } from '@kbn/significant-events-schema';
 import type { AggregatedFeature } from '@kbn/significant-events-schema';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
@@ -60,7 +60,6 @@ import {
 } from '../../hooks/use_knowledge_indicator_actions';
 import { durabilityMenuItem } from '../durability_menu_item';
 import { useBlocksNewActivity } from '../../../../../data/maintenance/use_significant_events_maintenance';
-import { STATS_PROMOTE_DISABLED_TOOLTIP } from '../../translations';
 import { DeleteTableItemsModal } from '../delete_table_items_modal';
 import { KnowledgeIndicatorSourceBadge } from '../knowledge_indicator_source_badge';
 import { getKnowledgeIndicatorSourceId } from '../../utils/get_knowledge_indicator_source_id';
@@ -278,10 +277,7 @@ export function KnowledgeIndicatorDetailsFlyout({
       return [];
     }
 
-    const isStats = knowledgeIndicator.query.type === QUERY_TYPE_STATS;
-    const isPromoteDisabled = isMutating || blocksActivity || isStats;
-    const promoteTooltip =
-      activityBlockTooltip ?? (isStats ? STATS_PROMOTE_DISABLED_TOOLTIP : undefined);
+    const isPromoteDisabled = isMutating || blocksActivity;
     return [
       ...(!knowledgeIndicator.rule.backed
         ? [
@@ -293,7 +289,7 @@ export function KnowledgeIndicatorDetailsFlyout({
               })}
               icon="plusCircle"
               disabled={isPromoteDisabled}
-              toolTipContent={promoteTooltip}
+              toolTipContent={activityBlockTooltip}
               onClick={() => {
                 setIsActionsMenuOpen(false);
                 promoteQuery(knowledgeIndicator.query.id);

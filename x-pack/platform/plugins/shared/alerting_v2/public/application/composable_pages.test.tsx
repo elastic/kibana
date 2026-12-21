@@ -89,8 +89,8 @@ jest.mock('../pages/execution_history_page/execution_history_page', () => ({
   ExecutionHistoryPage: () => <div data-test-subj="executionHistoryPage">history</div>,
 }));
 
-jest.mock('../pages/imports_page/imports_page', () => ({
-  ImportsPage: () => <div data-test-subj="importsPage">imports</div>,
+jest.mock('../pages/external_sources_page/external_sources_page', () => ({
+  ExternalSourcesPage: () => <div data-test-subj="externalSourcesPage">external sources</div>,
 }));
 
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
@@ -165,7 +165,7 @@ describe('composable pages', () => {
   let AlertingV2EpisodesPage: React.ComponentType<InternalPageProps>;
   let AlertingV2ActionPoliciesPage: React.ComponentType<InternalPageProps>;
   let AlertingV2ExecutionHistoryPage: React.ComponentType<InternalPageProps>;
-  let AlertingV2ImportsPage: React.ComponentType<InternalPageProps>;
+  let AlertingV2ExternalSourcesPage: React.ComponentType<InternalPageProps>;
 
   beforeAll(async () => {
     const mod = await import('./composable_pages');
@@ -174,7 +174,7 @@ describe('composable pages', () => {
     AlertingV2EpisodesPage = mod.AlertingV2EpisodesPage;
     AlertingV2ActionPoliciesPage = mod.AlertingV2ActionPoliciesPage;
     AlertingV2ExecutionHistoryPage = mod.AlertingV2ExecutionHistoryPage;
-    AlertingV2ImportsPage = mod.AlertingV2ImportsPage;
+    AlertingV2ExternalSourcesPage = mod.AlertingV2ExternalSourcesPage;
   });
 
   describe('AlertingV2RulesPage', () => {
@@ -353,50 +353,70 @@ describe('composable pages', () => {
       expect(screen.getByTestId('executionHistoryPage')).toBeInTheDocument();
     });
 
-    it('ImportsPage renders when parent route matches', () => {
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
-      expect(screen.getByTestId('importsPage')).toBeInTheDocument();
+    it('ExternalSourcesPage renders when parent route matches', () => {
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ExternalSourcesPage {...defaultProps()} />
+      );
+      expect(screen.getByTestId('externalSourcesPage')).toBeInTheDocument();
     });
 
-    it('ImportsPage renders for a user who can read alerts but has no rules access', () => {
+    it('ExternalSourcesPage renders for a user who can read alerts but has no rules access', () => {
       mockCapabilities = {
         ...ALL_CAPABILITIES,
         alerting_v2_rules: { read: false, all: false },
         alerting_v2_alerts: { read: true, all: false },
       };
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ExternalSourcesPage {...defaultProps()} />
+      );
 
-      expect(screen.getByTestId('importsPage')).toBeInTheDocument();
+      expect(screen.getByTestId('externalSourcesPage')).toBeInTheDocument();
       mockCapabilities = ALL_CAPABILITIES;
     });
 
-    it('ImportsPage asks for alerts access when the user cannot read alerts', () => {
+    it('ExternalSourcesPage asks for alerts access when the user cannot read alerts', () => {
       mockCapabilities = { ...ALL_CAPABILITIES, alerting_v2_alerts: { read: false, all: false } };
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ExternalSourcesPage {...defaultProps()} />
+      );
 
-      expect(screen.queryByTestId('importsPage')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('externalSourcesPage')).not.toBeInTheDocument();
       expect(
         screen.getByTestId('alertingRequiredPrivilege-alerting_v2_alerts')
       ).toBeInTheDocument();
       mockCapabilities = ALL_CAPABILITIES;
     });
 
-    it('ImportsPage asks for connector access when the user cannot read connectors', () => {
+    it('ExternalSourcesPage renders without connector access, since the list reads external sources', () => {
       mockCanReadConnectors = false;
       mockUseBreadcrumbs.mockClear();
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ExternalSourcesPage {...defaultProps()} />
+      );
 
-      expect(screen.queryByTestId('importsPage')).not.toBeInTheDocument();
-      expect(screen.getByTestId('alertingRequiredPrivilege-actions')).toBeInTheDocument();
-      expect(mockUseBreadcrumbs).toHaveBeenCalledWith('imports_list');
+      expect(screen.getByTestId('externalSourcesPage')).toBeInTheDocument();
+      expect(screen.queryByTestId('alertingRequiredPrivilege-actions')).not.toBeInTheDocument();
+      expect(mockUseBreadcrumbs).toHaveBeenCalledWith('external_sources_list');
       mockCanReadConnectors = true;
     });
 
-    it('ImportsPage redirects away when experimental features are disabled', () => {
+    it('ExternalSourcesPage redirects away when experimental features are disabled', () => {
       mockAlertingV2ExperimentalFeaturesEnabled = false;
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ExternalSourcesPage {...defaultProps()} />
+      );
 
-      expect(screen.queryByTestId('importsPage')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('externalSourcesPage')).not.toBeInTheDocument();
       mockAlertingV2ExperimentalFeaturesEnabled = true;
     });
   });
