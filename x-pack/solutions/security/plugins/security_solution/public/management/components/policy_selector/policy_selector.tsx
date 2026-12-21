@@ -226,18 +226,18 @@ export const PolicySelector = memo<PolicySelectorProps>(
         const searchTerms = userSearchValue.trim();
 
         if (searchTerms) {
-          // Match each word separately (AND-ed) in every field: `description` is a `text` field
-          // whose tokens are matched one at a time, so a single `*a*b*` pattern would not match.
+          // Every word must match in at least one field. Words are matched one at a time because
+          // `description` is a `text` field, so a single `*a*b*` pattern would not match its tokens.
           // Words are escaped individually so that `or`/`and`/`not` are not parsed as KQL operators.
           const words = searchTerms.split(/\s+/).map(escapeKuery);
-          const kueryWithSearchValue: string = searchFields
-            .map((field) => {
-              const wordClauses = words
-                .map((word) => `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${word}*`)
-                .join(' AND ');
-              return `(${wordClauses})`;
+          const kueryWithSearchValue: string = words
+            .map((word) => {
+              const fieldClauses = searchFields
+                .map((field) => `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${word}*`)
+                .join(' OR ');
+              return `(${fieldClauses})`;
             })
-            .join(' OR ');
+            .join(' AND ');
 
           if (kuery) {
             setSearchKuery(`(${kuery}) AND (${kueryWithSearchValue})`);

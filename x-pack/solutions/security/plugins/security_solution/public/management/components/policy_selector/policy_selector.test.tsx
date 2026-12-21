@@ -162,7 +162,7 @@ describe('PolicySelector component', () => {
         packagePolicyRouteService.getListPath(),
         {
           query: {
-            kuery: `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name: endpoint) AND ((${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.name:*foo*) OR (${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.description:*foo*))`,
+            kuery: `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name: endpoint) AND ((${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.name:*foo* OR ${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.description:*foo*))`,
             page: 1,
             perPage: 20,
             sortField: 'name',
@@ -190,20 +190,22 @@ describe('PolicySelector component', () => {
       userEvent.type(getByTestId('test-searchbar'), typedValue);
     });
 
-    // Each word is matched on its own (`description` is a `text` field, matched token by token)
-    const fieldClause = (field: string) =>
-      `(${expectedWords
-        .map((word) => `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${word}*`)
-        .join(' AND ')})`;
+    // Every word must match in at least one field (`description` is a `text` field, matched token by token)
+    const expectedKuery = expectedWords
+      .map(
+        (word) =>
+          `(${['name', 'description']
+            .map((field) => `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${word}*`)
+            .join(' OR ')})`
+      )
+      .join(' AND ');
 
     await waitFor(() => {
       expect(mockedContext.coreStart.http.get).toHaveBeenCalledWith(
         packagePolicyRouteService.getListPath(),
         expect.objectContaining({
           query: expect.objectContaining({
-            kuery: expect.stringContaining(
-              `${fieldClause('name')} OR ${fieldClause('description')}`
-            ),
+            kuery: expect.stringContaining(expectedKuery),
           }),
         })
       );
