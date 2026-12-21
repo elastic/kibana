@@ -54,7 +54,9 @@ const toRequestError = (path: string, error: unknown): unknown => {
     return Object.assign(new Error(message), { code: error.code });
   }
   const { status, headers, data } = error.response;
-  const detail = vendorErrorText(data);
+  // A body without reply.err_msg or err_extra (seen on a live HTTP 400) is shown as it is, shortened.
+  const body = describeDetail(data);
+  const detail = vendorErrorText(data) || (body === '{}' ? '' : body);
   const message =
     status === 429
       ? 'Cortex XDR rate limit reached (HTTP 429): the tenant allows 10 API requests per second, shared by all API keys, and Cortex XDR sends no Retry-After header. Call the action again later.'
@@ -96,11 +98,32 @@ export const xdrPost = async <T = unknown>(
   requestData: unknown
 ): Promise<T> => xdrRequest<T>(ctx, { path, body: { request_data: requestData } });
 
+/**
+ * The tag and hash list APIs answer a bare boolean. Anything but true (false, or an err_code
+ * object) means the change was not confirmed.
+ */
+export const expectTrue = (body: unknown, action: string): void => {
+  const confirmed =
+    body === true ||
+    (typeof body === 'object' && body !== null && (body as { reply?: unknown }).reply === true);
+  if (!confirmed) {
+    const detail = vendorErrorText(body) || describeDetail(body);
+    throw new Error(
+      `${action}: Cortex XDR did not confirm the change: ${detail || 'the answer was not true'}`
+    );
+  }
+};
+
 export interface Filter {
   readonly field: string;
   readonly operator: string;
   readonly value: unknown;
 }
+
+/** The filter that targets exactly these endpoints. */
+export const endpointIdFilter = (endpointIds: readonly string[]): Filter[] => [
+  { field: 'endpoint_id_list', operator: 'in', value: [...endpointIds] },
+];
 
 /** Adds a filter when its value was given (and, for lists, is not empty). */
 export const pushFilter = (

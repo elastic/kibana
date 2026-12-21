@@ -174,4 +174,96 @@ describe('Cortex XDR case actions', () => {
       },
     ]);
   });
+  describe('updateCase', () => {
+    it('sends only the given fields as update_data to the case route', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce({ status: 204, data: '' });
+      const result = await runAction(ctx, 'updateCase', {
+        caseId: 42,
+        status: 'Resolved',
+        resolveReason: 'Resolved - False Positive',
+        resolveComment: 'benign',
+        userSeverity: '',
+      });
+      expect(sent(request)).toEqual([
+        {
+          url: `${BASE}/case/update/42`,
+          body: {
+            update_data: {
+              status_progress: 'Resolved',
+              resolve_reason: 'Resolved - False Positive',
+              resolve_comment: 'benign',
+              user_severity: '',
+            },
+          },
+        },
+      ]);
+      expect(result).toEqual({
+        success: true,
+        caseId: 42,
+        updatedFields: ['status_progress', 'resolve_reason', 'resolve_comment', 'user_severity'],
+      });
+    });
+
+    it('refuses a call without a field, and Resolved without a reason', () => {
+      const parse = (input: unknown) => CortexXdr.actions.updateCase.input.parse(input);
+      expect(() => parse({ caseId: 42 })).toThrow('Give at least one field to update');
+      expect(() => parse({ caseId: 42, status: 'Resolved' })).toThrow(
+        'resolveReason is required when status is'
+      );
+      expect(() => parse({ caseId: 42, notes: 'x', extra: 1 })).toThrow('extra');
+    });
+
+    it('throws a 5xx answer with the status', async () => {
+      const { ctx, request } = createContext();
+      request.mockRejectedValueOnce(httpError(502));
+      const error = await runAction(ctx, 'updateCase', { caseId: 42, notes: 'x' }).catch((e) => e);
+      expect(error.message).toBe('Cortex XDR request to /case/update/42 failed (HTTP 502)');
+      expect(error.response.status).toBe(502);
+    });
+  });
+
+  describe('updateIssue', () => {
+    it('sends one request for the issue and returns the fields sent', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce({ status: 204, data: '' });
+      const result = await runAction(ctx, 'updateIssue', {
+        issueId: 11,
+        status: 'In Progress',
+        severity: 'HIGH',
+      });
+      expect(sent(request)).toEqual([
+        {
+          url: `${BASE}/issue/11`,
+          body: { update_data: { status: 'In Progress', severity: 'HIGH' } },
+        },
+      ]);
+      expect(result).toEqual({
+        success: true,
+        issueId: 11,
+        updatedFields: ['status', 'severity'],
+      });
+    });
+
+    it('throws the vendor error with its status', async () => {
+      const { ctx, request } = createContext();
+      request.mockRejectedValueOnce(httpError(404, { reply: { err_msg: 'Issue not found' } }));
+      const error = await runAction(ctx, 'updateIssue', { issueId: 99, status: 'New' }).catch(
+        (e) => e
+      );
+      expect(error.message).toBe(
+        'Cortex XDR request to /issue/99 failed (HTTP 404): Issue not found'
+      );
+      expect(error.response.status).toBe(404);
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a call without a change, without an issue id, or with a list of ids', () => {
+      const parse = (input: unknown) => CortexXdr.actions.updateIssue.input.parse(input);
+      expect(() => parse({ issueId: 1 })).toThrow('Give at least one of status, severity');
+      expect(() => parse({ status: 'New' })).toThrow('issueId');
+      expect(() => parse({ issueId: 0, status: 'New' })).toThrow('>=1');
+      expect(() => parse({ issueIds: [1], status: 'New' })).toThrow('issueIds');
+    });
+  });
 });
