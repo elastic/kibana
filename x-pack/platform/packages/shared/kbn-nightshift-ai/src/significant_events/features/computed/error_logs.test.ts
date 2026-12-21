@@ -174,6 +174,50 @@ describe('errorLogsGenerator', () => {
     });
   });
 
+  it('keeps distinct exceptions behind a shared log and error message', async () => {
+    const ts = '1970-01-01T00:00:00.150Z';
+    const fields = [
+      ['message', 'text', 3, 'failed'],
+      ['error.message', 'text', 2, 'request failed'],
+      ['exception.message', 'text', 1, 'disk full'],
+      ['attributes.error.message', 'keyword', 1, 'quota exceeded'],
+      ['attributes.exception.message', 'keyword', 1, 'connection refused'],
+    ] as const;
+    query.mockResolvedValueOnce({
+      columns: fields.map(([name, type]) => ({ name, type })),
+      values: [],
+    });
+    for (const [, , total] of fields) {
+      query.mockResolvedValueOnce(count(total));
+    }
+    for (const [, , total, sample] of fields) {
+      query.mockResolvedValueOnce(patterns([[total, sample, sample, ts]]));
+    }
+    const documents = [
+      { message: 'failed', 'error.message': 'request failed', 'exception.message': 'disk full' },
+      {
+        message: 'failed',
+        'error.message': 'request failed',
+        'attributes.exception.message': 'connection refused',
+      },
+      { message: 'failed', 'attributes.error.message': 'quota exceeded' },
+    ];
+    query.mockResolvedValueOnce(
+      response(
+        ['_id', '_source'],
+        documents.map((doc, i) => [String(i), doc])
+      )
+    );
+    getSampleDocumentsEsqlMock.mockResolvedValueOnce({ hits: [], total: 0 });
+
+    expect(await errorLogsGenerator.generate(options)).toEqual({ samples: documents });
+    const queries = query.mock.calls.map(([params]) => params.query);
+    for (const [field, , , sample] of fields) {
+      expect(queries).toContainEqual(expect.stringContaining(`CATEGORIZE(${field},`));
+      expect(queries.at(-1)).toContain(`MV_CONTAINS(${field}::KEYWORD, "${sample}")`);
+    }
+  });
+
   it('fills spare slots with distinct level-only errors', async () => {
     query
       .mockResolvedValueOnce(schema('body.text'))
@@ -201,7 +245,7 @@ describe('errorLogsGenerator', () => {
     });
     expect(query.mock.calls[3][0].query).toContain('METADATA _id, _source');
     expect(getSampleDocumentsEsqlMock.mock.calls[0][0].kql).toBe(
-      `(${levelKql}) AND NOT message:* AND NOT body.text:*`
+      `(${levelKql}) AND NOT message:* AND NOT body.text:* AND NOT error.message:* AND NOT exception.message:* AND NOT attributes.error.message:* AND NOT attributes.exception.message:*`
     );
   });
 

@@ -8,10 +8,10 @@
 import type { SearchHit } from '@elastic/elasticsearch/lib/api/types';
 import { getSampleDocumentsEsql } from '@kbn/ai-tools';
 import { ERROR_LOGS_FEATURE_TYPE } from '@kbn/significant-events-schema';
-import { uniqBy } from 'lodash';
+import { uniq, uniqBy } from 'lodash';
 import type { ComputedFeatureGenerator } from './types';
 import { formatRawDocument } from '../utils/format_raw_document';
-import { getErrorLogSamples, LOG_MESSAGE_FIELDS } from './error_log_samples';
+import { ERROR_DETAIL_FIELDS, getErrorLogSamples, LOG_MESSAGE_FIELDS } from './error_log_samples';
 
 const SAMPLE_SIZE = 5;
 const FALLBACK_CANDIDATES = SAMPLE_SIZE * 5;
@@ -66,7 +66,10 @@ const ERROR_KQL = [
   ERROR_LEVEL_KQL,
   ...LOG_MESSAGE_FIELDS.flatMap((field) => ERROR_KEYWORDS.map((keyword) => `${field}:${keyword}`)),
 ].join(' OR ');
-const LEVEL_ONLY_KQL = `(${ERROR_LEVEL_KQL}) AND NOT message:* AND NOT body.text:*`;
+const LEVEL_ONLY_KQL = [
+  `(${ERROR_LEVEL_KQL})`,
+  ...[...LOG_MESSAGE_FIELDS, ...ERROR_DETAIL_FIELDS].map((field) => `NOT ${field}:*`),
+].join(' AND ');
 
 const sampleKey = (fields: Record<string, unknown>): string => {
   const normalized = Object.fromEntries(
@@ -76,7 +79,7 @@ const sampleKey = (fields: Record<string, unknown>): string => {
     normalized['service.name'],
     LOG_MESSAGE_FIELDS.map((field) => normalized[field]).filter(Boolean),
     normalized['error.type'] ?? normalized['exception.type'],
-    normalized['error.message'] ?? normalized['exception.message'],
+    uniq(ERROR_DETAIL_FIELDS.map((field) => fields[field] ?? normalized[field]).filter(Boolean)),
   ]);
 };
 
@@ -95,7 +98,7 @@ export const errorLogsGenerator: ComputedFeatureGenerator = {
   description: 'Representative error logs extracted from the source',
 
   llmInstructions: `Contains logs matching log.level:error, OTel severity_text in the ERROR or FATAL range, severity_number >= 17, or messages containing error/exception keywords.
-Use the \`properties.samples\` array to see actual error log entries. Samples prioritize distinct recurring patterns; do not infer frequency from the number of examples.
+Use the \`properties.samples\` array to see actual error log entries. Samples prioritize distinct patterns in the log body, error message, and exception message. Do not infer frequency from the number of examples.
 This is useful for understanding error patterns, identifying recurring issues, and diagnosing problems in the system.`,
 
   generate: async (options) => {

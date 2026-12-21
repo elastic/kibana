@@ -24,7 +24,13 @@ import { orderBy, uniqBy } from 'lodash';
 import type { ComputedFeatureGeneratorOptions } from './types';
 
 export const LOG_MESSAGE_FIELDS = ['message', 'body.text'] as const;
-type MessageField = (typeof LOG_MESSAGE_FIELDS)[number];
+export const ERROR_DETAIL_FIELDS = [
+  'error.message',
+  'exception.message',
+  'attributes.error.message',
+  'attributes.exception.message',
+] as const;
+type MessageField = (typeof LOG_MESSAGE_FIELDS)[number] | (typeof ERROR_DETAIL_FIELDS)[number];
 type Representative = TimestampedSampleRow & { field: MessageField };
 
 export async function getErrorLogSamples({
@@ -48,9 +54,14 @@ export async function getErrorLogSamples({
     fields: keepFields,
     signal,
   });
-  const fields = LOG_MESSAGE_FIELDS.filter((field) =>
-    columns.some(({ name, type }) => name === field && type === 'text')
-  );
+  const types = new Map(columns.map(({ name, type }) => [name, type]));
+  const fields = [
+    ...LOG_MESSAGE_FIELDS.filter((field) => types.get(field) === 'text'),
+    ...ERROR_DETAIL_FIELDS.filter((field) => {
+      const type = types.get(field);
+      return type === 'text' || type === 'keyword';
+    }),
+  ];
   if (!fields.length) return [];
 
   const esClient = createTracedEsClient({ client, logger, abortSignal: signal, plugin: 'streams' });
