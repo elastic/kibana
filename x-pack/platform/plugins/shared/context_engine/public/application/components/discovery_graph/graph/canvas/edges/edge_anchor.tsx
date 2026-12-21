@@ -16,7 +16,8 @@ const ANCHOR_STYLE: React.CSSProperties = {
   left: '50%',
   transform: 'translate(-50%, -50%)',
   width: 1,
-  height: 1,
+  // React Flow anchors a top handle at its top edge, so zero height puts the edge end at the centre.
+  height: 0,
   minWidth: 0,
   minHeight: 0,
   border: 'none',

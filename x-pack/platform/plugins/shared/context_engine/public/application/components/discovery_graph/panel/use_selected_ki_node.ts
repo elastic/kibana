@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { KiNode } from '../types';
 
 interface UseSelectedKiNodeResult {
@@ -19,32 +19,18 @@ export const useSelectedKiNode = (
   isPending: boolean
 ): UseSelectedKiNodeResult => {
   const [selectedKiNodeId, setSelectedKiNodeId] = useState<string | undefined>();
+  const selectedKi = kiNodes.find(({ id }) => id === selectedKiNodeId);
 
-  const selectedKi = useMemo(
-    () => kiNodes.find(({ id }) => id === selectedKiNodeId),
-    [kiNodes, selectedKiNodeId]
-  );
+  // Keep the id while the list loads; drop it once loading ends and the node is gone.
+  const isSelectionStale = selectedKiNodeId !== undefined && selectedKi === undefined && !isPending;
 
   useEffect(() => {
-    if (selectedKiNodeId === undefined) {
-      return;
+    if (isSelectionStale) {
+      setSelectedKiNodeId(undefined);
     }
-    if (selectedKi !== undefined) {
-      return;
-    }
-    if (isPending) {
-      return;
-    }
-    setSelectedKiNodeId(undefined);
-  }, [isPending, selectedKi, selectedKiNodeId]);
+  }, [isSelectionStale]);
 
-  const selectKi = useCallback((kiNodeId: string) => {
-    setSelectedKiNodeId(kiNodeId);
-  }, []);
+  const deselectKi = useCallback(() => setSelectedKiNodeId(undefined), []);
 
-  const deselectKi = useCallback(() => {
-    setSelectedKiNodeId(undefined);
-  }, []);
-
-  return { selectedKi, selectKi, deselectKi };
+  return { selectedKi, selectKi: setSelectedKiNodeId, deselectKi };
 };

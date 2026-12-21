@@ -38,6 +38,8 @@ export interface TypeNode extends BaseDiscoveryNode {
 
 export interface KiNode extends BaseDiscoveryNode {
   level: 'ki';
+  /** The type node the KI is packed in. */
+  parentId: string;
   /** Radius of the drawn dot, once placed in its cell. `r` is the room around it, for the label. */
   dotR?: number;
   /** Where to fetch the document, so nothing parses it back out of `key`. */

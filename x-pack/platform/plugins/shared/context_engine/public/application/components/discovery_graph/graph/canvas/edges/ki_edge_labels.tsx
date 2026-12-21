@@ -5,16 +5,16 @@
  * 2.0.
  */
 
-import { transparentize, useEuiFontSize, useEuiTheme } from '@elastic/eui';
+import { useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EdgeLabelRenderer } from '@xyflow/react';
 import { css } from '@emotion/react';
 import { capitalize } from 'lodash';
 import React, { useMemo } from 'react';
 import { formatKiTypeLabel } from '../../../../../utils/ki_display';
-import { ZOOM_CSS_VARIABLE } from '../../../constants';
+import { ZOOM_COMPENSATION_SCALE } from '../../../helpers';
 import type { DiscoveryEdge, RenderedNode } from '../../../types';
-import { GROUP_COLORS } from '../../levels';
+import { EDGE_LABEL_Z_INDEX, GROUP_COLORS } from '../../levels';
 import { useCanvasColors } from '../use_canvas_colors';
 import {
   EDGE_LABEL_BACKGROUND_ALPHA,
@@ -22,6 +22,7 @@ import {
   LABEL_DISTANCE_IN_SOURCE_RADII,
 } from './edge_constants';
 import { getEdgeLabelFlowPosition } from './get_edge_label_position';
+import { getEdgeStroke } from './get_edge_stroke';
 
 const getMergedEdgeLabel = (count: number): string =>
   i18n.translate('xpack.contextEngine.discoveryGraph.mergedEdgeLabel', {
@@ -29,17 +30,17 @@ const getMergedEdgeLabel = (count: number): string =>
     values: { count },
   });
 
-export interface DiscoveryKiEdgeLabelsProps {
+export interface KiEdgeLabelsProps {
   edges: readonly DiscoveryEdge[];
   renderedNodes: readonly RenderedNode[];
   hoveredEdgeId?: string;
 }
 
-export const DiscoveryKiEdgeLabels = ({
+export const KiEdgeLabels = ({
   edges,
   renderedNodes,
   hoveredEdgeId,
-}: DiscoveryKiEdgeLabelsProps): React.ReactElement => {
+}: KiEdgeLabelsProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { background: canvasBackground } = useCanvasColors();
   const { fontSize, lineHeight } = useEuiFontSize('xs');
@@ -59,12 +60,10 @@ export const DiscoveryKiEdgeLabels = ({
         }
 
         const groupColor = GROUP_COLORS[edge.targetGroupId](euiTheme);
-        const tint = transparentize(
-          groupColor,
-          edge.id === hoveredEdgeId
-            ? EDGE_LABEL_BACKGROUND_ALPHA_HOVER
-            : EDGE_LABEL_BACKGROUND_ALPHA
-        );
+        const isHovered = edge.id === hoveredEdgeId;
+        const tintAlpha = isHovered
+          ? EDGE_LABEL_BACKGROUND_ALPHA_HOVER
+          : EDGE_LABEL_BACKGROUND_ALPHA;
         const sourceRadius = source.level === 'ki' ? (source.dotR ?? source.r) : source.r;
         const { x, y } = getEdgeLabelFlowPosition(
           source,
@@ -75,23 +74,22 @@ export const DiscoveryKiEdgeLabels = ({
         return (
           <span
             key={edge.id}
-            className="nodrag nopan"
             data-test-subj={`contextDiscoveryGraphEdgeLabel-${edge.id}`}
             css={css({
               position: 'absolute',
-              // Brings the hovered label above overlapping ones.
-              zIndex: edge.id === hoveredEdgeId ? euiTheme.levels.menu : undefined,
+              // Labels sit above edge strokes and KI dots. The hovered one also tops overlapping labels.
+              zIndex: isHovered ? euiTheme.levels.menu : EDGE_LABEL_Z_INDEX,
               pointerEvents: 'none',
               fontSize,
               fontWeight: euiTheme.font.weight.semiBold,
               lineHeight,
               padding: `${euiTheme.size.xxs} ${euiTheme.size.xs}`,
-              borderRadius: euiTheme.border.radius.small,
+              border: `${euiTheme.border.width.thin} solid ${getEdgeStroke(groupColor, isHovered)}`,
+              borderRadius: euiTheme.border.radius.inline,
               color: euiTheme.colors.textHeading,
-              // Opaque base hides the edge stroke; the tint on top is the visible fill.
-              backgroundColor: canvasBackground,
-              backgroundImage: `linear-gradient(${tint}, ${tint})`,
-              transform: `translate(${x}px, ${y}px) scale(calc(1 / var(${ZOOM_CSS_VARIABLE}))) translate(-50%, -50%)`,
+              // Group color mixed into the canvas background: opaque, so the edge stroke is hidden.
+              backgroundColor: `color-mix(in srgb, ${groupColor} ${Math.round(tintAlpha * 100)}%, ${canvasBackground})`,
+              transform: `translate(${x}px, ${y}px) ${ZOOM_COMPENSATION_SCALE} translate(-50%, -50%)`,
               transformOrigin: '0 0',
             })}
           >

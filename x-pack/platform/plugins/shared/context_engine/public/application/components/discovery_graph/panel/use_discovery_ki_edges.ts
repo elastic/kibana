@@ -10,7 +10,7 @@ import { useMemo } from 'react';
 import { useKiConnections } from '../../../hooks/use_ki_connections';
 import { getErrorMessage } from '../../../utils/get_error_message';
 import { getKiEdges } from '../graph/edges/get_ki_edges';
-import type { DiscoveryEdge, DiscoveryLayout, KiNode, RenderedNode } from '../types';
+import type { DiscoveryEdge, DiscoveryFocus, DiscoveryLayout, KiNode } from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 
 const EMPTY_EDGES: DiscoveryEdge[] = [];
@@ -31,12 +31,14 @@ export interface UseDiscoveryKiEdgesResult {
 export const useDiscoveryKiEdges = ({
   aiIndexId,
   layout,
-  renderedNodes,
+  kiNodes,
+  focus,
   selectedKi,
 }: {
   aiIndexId: string;
   layout: DiscoveryLayout;
-  renderedNodes: readonly RenderedNode[];
+  kiNodes: readonly KiNode[];
+  focus: DiscoveryFocus;
   selectedKi: KiNode | undefined;
 }): UseDiscoveryKiEdgesResult => {
   const { connections, error } = useKiConnections({
@@ -53,10 +55,11 @@ export const useDiscoveryKiEdges = ({
     return getKiEdges({
       source: selectedKi,
       connections,
-      renderedNodes,
+      kiNodes,
       layout,
+      focus,
     });
-  }, [selectedKi, connections, renderedNodes, layout]);
+  }, [selectedKi, connections, kiNodes, layout, focus]);
 
   const notices = useMemo((): DiscoveryGraphNotice[] => {
     if (selectedKi === undefined || error === undefined) {

@@ -11,16 +11,17 @@ import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
 import { toLabelLength, toScreenLength } from '../../../helpers';
 import { GROUP_COLORS, LEVELS } from '../../levels';
+import { EdgeAnchor } from '../edges/edge_anchor';
+import {
+  KI_HOVER_FILL_ALPHA,
+  KI_SELECTED_RING_DIAMETER_SCALE,
+  KI_SELECTED_RING_FILL_ALPHA,
+} from '../ki_visual_constants';
+import { KiSelectedLabel } from '../labels/ki_selected_label';
 import type { DiscoveryFlowNode } from '../to_flow_node';
 import { useCanvasColors } from '../use_canvas_colors';
 import { useIsLargeOnScreen } from '../use_is_large_on_screen';
-import { EdgeAnchor } from './edge_anchor';
-import { KiSelectedLabel } from './ki_selected_label';
 import { ShapeLabel } from './shape_label';
-
-const KI_HOVER_FILL_ALPHA = 0.6;
-const KI_SELECTED_RING_DIAMETER_SCALE = 2.2;
-const KI_SELECTED_RING_FILL_ALPHA = 0.18;
 
 const DotNodeComponent = ({ data, selected }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();

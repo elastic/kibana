@@ -5,18 +5,18 @@
  * 2.0.
  */
 
-import { COLOR_MODES_STANDARD, EuiProgress, transparentize, useEuiTheme } from '@elastic/eui';
+import { COLOR_MODES_STANDARD, EuiProgress, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ConnectionMode, Panel, ReactFlow, type OnMove, type Viewport } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
 import '@xyflow/react/dist/style.css';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM } from '../../constants';
 import type { DiscoveryEdge, DiscoveryFocus, RenderedNode } from '../../types';
-import { EDGE_STROKE_ALPHA, EDGE_STROKE_ALPHA_HOVER } from './edges/edge_constants';
-import { DiscoveryKiEdgeLabels } from './edges/discovery_ki_edge_labels';
-import { toFlowEdge, type DiscoveryFlowEdge } from './edges/to_flow_edge';
-import { EDGE_LABEL_Z_INDEX, GROUP_COLORS, LEVELS } from '../levels';
+import { GRID_GAP_PX } from './canvas_constants';
+import { KiEdgeLabels } from './edges/ki_edge_labels';
+import { useFlowEdges } from './edges/use_flow_edges';
+import { LEVELS } from '../levels';
 import { DiscoveryGraphControls } from './discovery_graph_controls';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
 import { DiscoveryGraphLegend } from './discovery_graph_legend';
@@ -28,7 +28,6 @@ import { useCanvasColors } from './use_canvas_colors';
 import { useZoomCssVariable } from './use_zoom_css_variable';
 
 const NODE_TYPES = { circle: ShapeNode, diamond: ShapeNode, dot: DotNode };
-const GRID_GAP_PX = 20;
 
 const canvasAriaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.canvasAriaLabel', {
   defaultMessage: 'Discovery graph. Select a group or type to zoom in.',
@@ -75,10 +74,11 @@ export const DiscoveryGraphCanvas = ({
   breadcrumbs,
   notices,
 }: DiscoveryGraphCanvasProps): React.ReactElement => {
-  const { colorMode, euiTheme } = useEuiTheme();
+  const { colorMode } = useEuiTheme();
   const zoomCssVariableRef = useZoomCssVariable();
   const canvasColors = useCanvasColors();
-  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | undefined>();
+  const { flowEdges, hoveredEdgeId, onEdgeClick, onEdgeMouseEnter, onEdgeMouseLeave } =
+    useFlowEdges({ edges, onEdgeNavigate });
 
   // User gestures carry an event; programmatic camera flights (fitView, setViewport) don't.
   const handleMove = useCallback<OnMove>(
@@ -103,48 +103,6 @@ export const DiscoveryGraphCanvas = ({
   );
 
   const flowNodes = useMemo(() => renderedNodes.map((node) => toFlowNode(node)), [renderedNodes]);
-
-  const flowEdges = useMemo(
-    () =>
-      edges.map((discoveryEdge) => {
-        const groupColor = GROUP_COLORS[discoveryEdge.targetGroupId](euiTheme);
-        const isHovered = discoveryEdge.id === hoveredEdgeId;
-        const stroke = transparentize(
-          groupColor,
-          isHovered ? EDGE_STROKE_ALPHA_HOVER : EDGE_STROKE_ALPHA
-        );
-        const ariaLabel =
-          discoveryEdge.count > 1
-            ? i18n.translate('xpack.contextEngine.discoveryGraph.edgeGoToKisAriaLabel', {
-                defaultMessage: 'Go to {count, number} connected Knowledge documents',
-                values: { count: discoveryEdge.count },
-              })
-            : i18n.translate('xpack.contextEngine.discoveryGraph.edgeGoToKiAriaLabel', {
-                defaultMessage: 'Go to {label}',
-                values: { label: discoveryEdge.label },
-              });
-        return toFlowEdge(discoveryEdge, { stroke, isHovered, ariaLabel });
-      }),
-    [edges, euiTheme, hoveredEdgeId]
-  );
-
-  const handleEdgeMouseEnter = useCallback(
-    (_event: React.MouseEvent, { id }: DiscoveryFlowEdge) => {
-      setHoveredEdgeId(id);
-    },
-    []
-  );
-
-  const handleEdgeMouseLeave = useCallback(() => {
-    setHoveredEdgeId(undefined);
-  }, []);
-
-  const handleEdgeClick = useCallback(
-    (_event: React.MouseEvent, { data }: DiscoveryFlowEdge) => {
-      onEdgeNavigate(data.edge);
-    },
-    [onEdgeNavigate]
-  );
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, { id, data }: DiscoveryFlowNode) => {
@@ -186,9 +144,9 @@ export const DiscoveryGraphCanvas = ({
         nodes={flowNodes}
         edges={flowEdges}
         edgesFocusable={false}
-        onEdgeClick={handleEdgeClick}
-        onEdgeMouseEnter={handleEdgeMouseEnter}
-        onEdgeMouseLeave={handleEdgeMouseLeave}
+        onEdgeClick={onEdgeClick}
+        onEdgeMouseEnter={onEdgeMouseEnter}
+        onEdgeMouseLeave={onEdgeMouseLeave}
         // Lets the single anchor handle of each node serve as both ends of an edge.
         connectionMode={ConnectionMode.Loose}
         nodeTypes={NODE_TYPES}
@@ -214,20 +172,9 @@ export const DiscoveryGraphCanvas = ({
           '--xy-background-color': canvasColors.background,
           backgroundImage: `radial-gradient(${canvasColors.grid} 1px, transparent 1px)`,
           backgroundSize: `${GRID_GAP_PX}px ${GRID_GAP_PX}px`,
-          '& .react-flow__edge-interaction': {
-            cursor: 'pointer',
-          },
-          // Labels sit above edge strokes and KI dots.
-          '& .react-flow__edgelabel-renderer': {
-            zIndex: EDGE_LABEL_Z_INDEX,
-          },
         }}
       >
-        <DiscoveryKiEdgeLabels
-          edges={edges}
-          renderedNodes={renderedNodes}
-          hoveredEdgeId={hoveredEdgeId}
-        />
+        <KiEdgeLabels edges={edges} renderedNodes={renderedNodes} hoveredEdgeId={hoveredEdgeId} />
         <Panel position="top-left">{breadcrumbs}</Panel>
         <Panel position="top-center">{notices}</Panel>
         <Panel position="top-right">

@@ -39,6 +39,7 @@ export const toFlowEdge = (
   zIndex: EDGE_Z_INDEX,
   interactionWidth: EDGE_INTERACTION_WIDTH,
   ariaLabel,
+  selectable: true,
   data: { edge },
   style: {
     stroke,

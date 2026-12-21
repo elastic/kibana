@@ -39,6 +39,7 @@ export const useDiscoveryCamera = (layout: DiscoveryLayout): DiscoveryCamera => 
       if (node === undefined) {
         return;
       }
+      // We can't use `fitView` here. It ignores nodes that are not rendered yet, like an edge target in another group.
       const { x, y } = getBoundingBoxOrigin(node);
       const diameter = 2 * node.r;
       fitBounds({ x, y, width: diameter, height: diameter }, FIT_BOUNDS_OPTIONS);

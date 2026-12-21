@@ -6,9 +6,11 @@
  */
 
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
-import type { KiConnection } from '../../../../../../common/http_api/knowledge_indicators';
+import type {
+  KiConnection,
+  KiConnectionEnd,
+} from '../../../../../../common/http_api/knowledge_indicators';
 import { getKiKey, getNodeId } from '../../helpers';
-import { getRenderedNodes } from '../focus/get_rendered_nodes';
 import { packKiLayout, packTypeLayout } from '../layout/pack_layout';
 import { getKiEdges } from './get_ki_edges';
 
@@ -42,22 +44,13 @@ if (
 }
 
 const kiConnection = ({
-  id,
-  index = 'idx',
-  title,
-  type,
   relationshipId = 'rel',
-}: {
-  id: string;
-  index?: string;
-  title?: string;
-  type?: string;
-  relationshipId?: string;
-}): KiConnection => ({
+  ...ki
+}: Partial<KiConnectionEnd> & { id: string; relationshipId?: string }): KiConnection => ({
   relationship: { id: relationshipId, index: 'rel-idx' },
   relation: 'relates_to',
   direction: 'outgoing',
-  ki: { id, index, title, type },
+  ki: { index: 'idx', type: `${FACT_TYPE_PREFIX}query`, ...ki },
 });
 
 describe('getKiEdges', () => {
@@ -75,12 +68,11 @@ describe('getKiEdges', () => {
 
   drawnTargetKi.label = 'Drawn title';
 
-  const renderedNodes = getRenderedNodes({ layout, kiNodes: factKis, focus: factTypeId });
-
   const baseParams = {
     source: sourceKi,
-    renderedNodes,
+    kiNodes: factKis,
     layout,
+    focus: factTypeId,
   };
 
   it('links a drawn connected KI and prefers ki.title', () => {
@@ -208,15 +200,10 @@ describe('getKiEdges', () => {
     expect(mergedEdge?.destination).toEqual({ focusId: factPolicyTypeId });
   });
 
-  it('skips connections whose resolved type is a focus-path container', () => {
+  it('skips a KI of the focused type that is not drawn', () => {
     const entityKis = packKiLayout(entityType, [
       { id: 'entity-ki', index: 'idx', status: 'active' },
     ]);
-    const entityRendered = getRenderedNodes({
-      layout,
-      kiNodes: [...factKis, ...entityKis],
-      focus: entityTypeId,
-    });
     const entitySource = entityKis[0];
     if (entitySource === undefined) {
       throw new Error('entity KI missing');
@@ -225,17 +212,19 @@ describe('getKiEdges', () => {
     expect(
       getKiEdges({
         source: entitySource,
-        renderedNodes: entityRendered,
+        kiNodes: [...factKis, ...entityKis],
         layout,
+        focus: entityTypeId,
         connections: [kiConnection({ id: 'in-focused-type', type: `${ENTITY_TYPE_PREFIX}user` })],
       })
     ).toEqual([]);
   });
 
-  it('skips missing index, unknown types, self connections, and duplicate targets', () => {
+  it('skips missing index or type, unknown types, self connections, and duplicate targets', () => {
     const connections = [
       kiConnection({ id: 'source', index: 'idx' }),
       kiConnection({ id: 'missing-index', index: undefined }),
+      kiConnection({ id: 'missing-type', type: undefined }),
       kiConnection({ id: 'unknown', type: 'fact.unknown' }),
       kiConnection({ id: 'drawn-target', title: 'first' }),
       kiConnection({ id: 'drawn-target', title: 'duplicate', relationshipId: 'rel-2' }),

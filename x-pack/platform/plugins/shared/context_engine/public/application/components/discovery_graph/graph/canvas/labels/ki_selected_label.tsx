@@ -10,7 +10,7 @@ import { css } from '@emotion/react';
 import { NodeToolbar, Position, useStore } from '@xyflow/react';
 import React from 'react';
 
-const GAP_PX = 4;
+import { KI_SELECTED_LABEL_GAP_PX, KI_SELECTED_LABEL_MAX_WIDTH } from '../ki_visual_constants';
 
 export interface GetSelectedLabelOffsetParams {
   r: number;
@@ -23,11 +23,11 @@ export const getSelectedLabelOffset = ({
   r,
   ringRadius,
   zoom,
-}: GetSelectedLabelOffsetParams): number => GAP_PX - (r - ringRadius) * zoom;
+}: GetSelectedLabelOffsetParams): number => KI_SELECTED_LABEL_GAP_PX - (r - ringRadius) * zoom;
 
 export interface KiSelectedLabelProps {
   label: string;
-  /** Flow px; equals 2.2 × dot radius. */
+  /** Flow px; `KI_SELECTED_RING_DIAMETER_SCALE` × dot radius. */
   ringRadius: number;
   /** Flow px; node box half-size. */
   r: number;
@@ -52,7 +52,7 @@ export const KiSelectedLabel = ({
           data-test-subj="contextDiscoveryGraphKiSelectedLabel"
           css={css({
             borderRadius: euiTheme.border.radius.small,
-            maxWidth: '28em',
+            maxWidth: KI_SELECTED_LABEL_MAX_WIDTH,
           })}
         >
           <EuiText
