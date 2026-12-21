@@ -12,6 +12,7 @@ import type { CommonXYDataLayerConfig } from '../../common';
 import { getXDomain } from './x_domain';
 
 interface DateHistogramMeta {
+  interval?: string;
   timeRange?: { from: string; to: string };
   dropPartials?: boolean;
 }
@@ -103,33 +104,30 @@ describe('getXDomain', () => {
     });
 
     it('keeps the last row value as the max when it is past the end of the range', () => {
-      const withBars = getXDomain(
-        datatableUtilities,
-        [createLayer([2000, 9500])],
-        1000,
-        true,
-        false,
-        true,
-        'UTC'
-      );
-      const withoutBars = getXDomain(
-        datatableUtilities,
-        [createLayer([2000, 9500])],
-        1000,
-        true,
-        false,
-        false,
-        'UTC'
+      const shortRangeUtilities = createDatatableUtilities({
+        timeRange: { from: '1970-01-01T00:00:00.000Z', to: '1970-01-01T00:00:08.500Z' },
+        dropPartials: false,
+      });
+      const [withBars, withoutBars] = [true, false].map((hasBars) =>
+        getXDomain(
+          shortRangeUtilities,
+          [createLayer([2000, 9000])],
+          1000,
+          true,
+          false,
+          hasBars,
+          'UTC'
+        )
       );
 
-      expect(withBars.extendedDomain).toHaveProperty('max', 9500);
-      expect(withoutBars.extendedDomain).toHaveProperty('max', 10500);
+      expect(withBars.extendedDomain).toHaveProperty('max', 9000);
+      expect(withoutBars.extendedDomain).toHaveProperty('max', 10000);
     });
 
     it('extends the precomputed max by one interval when there are no bars', () => {
       const { extendedDomain } = getXDomain(
         datatableUtilities,
-        [createLayer([2000, 5000], { min: 500, max: 8500 })],
+        [createLayer([2000, 5000], { min: 1000, max: 8000 })],
         1000,
         true,
         false,
@@ -137,7 +135,7 @@ describe('getXDomain', () => {
         'UTC'
       );
 
-      expect(extendedDomain).toEqual({ min: 500, max: 9500, minInterval: 1000 });
+      expect(extendedDomain).toEqual({ min: 1000, max: 9000, minInterval: 1000 });
     });
 
     it('merges precomputed extents across layers', () => {
@@ -173,17 +171,18 @@ describe('getXDomain', () => {
       expect(extendedDomain).toHaveProperty('minInterval', 1000);
     });
 
-    it('adjusts the interval from the data for calendar units', () => {
-      const DAY = 24 * 60 * 60 * 1000;
+    it('adjusts the interval and lastBucketEnd for calendar units', () => {
       const months = ['2026-01-01', '2026-02-01', '2026-03-01'].map((day) =>
         Date.parse(`${day}T00:00:00.000Z`)
       );
       const monthlyUtilities = createDatatableUtilities({
+        interval: '1M',
         timeRange: { from: '2026-01-01T00:00:00.000Z', to: '2026-03-30T00:00:00.000Z' },
         dropPartials: false,
       });
+      const DAY = 24 * 60 * 60 * 1000;
 
-      const { extendedDomain } = getXDomain(
+      const { extendedDomain, lastBucketStart, lastBucketEnd } = getXDomain(
         monthlyUtilities,
         [createLayer(months)],
         30 * DAY,
@@ -193,8 +192,13 @@ describe('getXDomain', () => {
         'UTC'
       );
 
-      // The shortest bucket in the data (February) wins over the nominal 30 days.
-      expect(extendedDomain).toEqual({ min: months[0], max: months[2], minInterval: 28 * DAY });
+      expect(extendedDomain).toEqual({
+        min: months[0],
+        max: Date.parse('2026-04-01T00:00:00.000Z') - 28 * DAY,
+        minInterval: 28 * DAY,
+      });
+      expect(lastBucketStart).toBe(months[2]);
+      expect(lastBucketEnd).toBe(Date.parse('2026-04-01T00:00:00.000Z'));
     });
   });
 

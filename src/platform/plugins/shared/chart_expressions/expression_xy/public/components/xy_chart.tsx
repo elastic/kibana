@@ -466,7 +466,12 @@ export function XYChart({
     yAxesConfiguration
   );
 
-  const { baseDomain: rawXDomain, extendedDomain: xDomain } = getXDomain(
+  const {
+    baseDomain: rawXDomain,
+    extendedDomain: xDomain,
+    lastBucketStart,
+    lastBucketEnd,
+  } = getXDomain(
     data.datatableUtilities,
     dataLayers,
     minInterval,
@@ -1098,6 +1103,8 @@ export function XYChart({
               <XyEndzones
                 baseDomain={rawXDomain}
                 extendedDomain={xDomain}
+                {...(lastBucketStart !== undefined ? { lastBucketStart } : {})}
+                {...(lastBucketEnd !== undefined ? { lastBucketEnd } : {})}
                 darkMode={darkMode}
                 histogramMode={dataLayers.every(
                   (layer) =>

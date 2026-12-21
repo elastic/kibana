@@ -587,6 +587,7 @@ describe('XYChart component', () => {
             expect.objectContaining({
               interval: 24 * 60 * 60 * 1000,
               isFullBin: false,
+              lastBucketEnd: new Date('2021-04-25').valueOf(),
             })
           );
         }

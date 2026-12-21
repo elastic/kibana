@@ -36,6 +36,13 @@ export {
   LegendToggleLazy,
   LegendToggle,
 } from './static';
+export type {
+  TimeChartInterval,
+  TimeChartIntervalInput,
+  TimeChartIntervalUnit,
+  TimeChartXDomain,
+  TimeChartXDomainInput,
+} from './static';
 export { lightenColor } from './services/palettes/lighten_color';
 export { decreaseOpacity } from './services/palettes/decrease_opacity';
 export { COMPATIBILITY_PALETTE_ID } from './services/palettes/palettes';

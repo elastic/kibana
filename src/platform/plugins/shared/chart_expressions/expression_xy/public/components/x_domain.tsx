@@ -10,7 +10,13 @@
 import { isUndefined, uniq } from 'lodash';
 import React from 'react';
 import moment from 'moment';
-import { Endzones, getTimeChartXDomain } from '@kbn/charts-plugin/public';
+import type { DomainRange } from '@elastic/charts';
+import {
+  Endzones,
+  getTimeChartXDomain,
+  type TimeChartInterval,
+  type TimeChartIntervalUnit,
+} from '@kbn/charts-plugin/public';
 import type { DatatableUtilitiesService } from '@kbn/data-plugin/common';
 import { getAccessorByDimension, getColumnByAccessor } from '@kbn/chart-expressions-common';
 import type { AxisExtentConfigResult, CommonXYDataLayerConfig } from '../../common';
@@ -20,6 +26,14 @@ export interface XDomain {
   max?: number;
   minInterval?: number;
 }
+
+export interface XDomainResult {
+  baseDomain?: DomainRange;
+  extendedDomain?: DomainRange;
+  lastBucketStart?: number;
+  lastBucketEnd?: number;
+}
+
 const getTimeVisMeta = (
   datatableUtilitites: DatatableUtilitiesService,
   layers: CommonXYDataLayerConfig[]
@@ -59,6 +73,25 @@ const getTimeVisMeta = (
   };
 };
 
+const INTERVAL_STRING_RE = /^(\d+(?:\.\d+)?)\s*(ms|[smhdwMy])$/;
+
+const parseMetaInterval = (
+  interval: string | undefined,
+  minIntervalMs: number
+): TimeChartInterval | undefined => {
+  const match = interval?.trim().match(INTERVAL_STRING_RE);
+  if (!match) return undefined;
+  const parsed: TimeChartInterval = {
+    value: parseFloat(match[1]),
+    unit: match[2] as TimeChartIntervalUnit,
+  };
+  // Only preserve the meta unit (e.g. '1M' / '1y') when it matches minIntervalMs,
+  // so explicit minTimeBarInterval overrides stay in effect.
+  return moment.duration(parsed.value, parsed.unit).asMilliseconds() === minIntervalMs
+    ? parsed
+    : undefined;
+};
+
 export const getXValues = (layers: CommonXYDataLayerConfig[]) => {
   return uniq(
     layers
@@ -80,7 +113,7 @@ export const getXDomain = (
   hasBars: boolean,
   timeZone: string,
   xExtent?: AxisExtentConfigResult
-) => {
+): XDomainResult => {
   if (!isTimeVis) {
     const baseDomain = isHistogram ? { minInterval, min: NaN, max: NaN } : undefined;
 
@@ -149,14 +182,19 @@ export const getXDomain = (
   }
 
   const xValues = getXValues(layers);
+  const interval =
+    parseMetaInterval(dateHistogram?.meta?.interval, baseDomain.minInterval) ??
+    baseDomain.minInterval;
 
   const {
     min,
     max,
     minInterval: minIntervalForDomain,
+    lastBucketStart,
+    lastBucketEnd,
   } = getTimeChartXDomain({
     keys: xValues,
-    interval: baseDomain.minInterval,
+    interval,
     range: { start: baseDomain.min, end: baseDomain.max },
     timeZone,
     hasBars,
@@ -170,6 +208,8 @@ export const getXDomain = (
       minInterval: minIntervalForDomain,
     },
     baseDomain,
+    ...(Number.isFinite(lastBucketStart) ? { lastBucketStart } : {}),
+    ...(Number.isFinite(lastBucketEnd) ? { lastBucketEnd } : {}),
   };
 };
 
@@ -187,11 +227,15 @@ function isFullyQualified(
 export const XyEndzones = function ({
   baseDomain,
   extendedDomain,
+  lastBucketStart,
+  lastBucketEnd,
   histogramMode,
   darkMode,
 }: {
   baseDomain?: XDomain;
   extendedDomain?: XDomain;
+  lastBucketStart?: number;
+  lastBucketEnd?: number;
   histogramMode: boolean;
   darkMode: boolean;
 }) {
@@ -204,6 +248,8 @@ export const XyEndzones = function ({
       interval={extendedDomain.minInterval}
       domainMin={extendedDomain.min}
       domainMax={extendedDomain.max}
+      lastBucketStart={lastBucketStart}
+      lastBucketEnd={lastBucketEnd}
       hideTooltips={false}
     />
   ) : null;
