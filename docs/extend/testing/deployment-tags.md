@@ -138,6 +138,40 @@ Use `tags.performance` for performance tests. It assigns the `@perf` tag.
 
 For the authoritative list (and the exact tag strings), see `src/platform/packages/shared/kbn-scout/src/playwright/tags.ts` or just rely on editor autocomplete.
 
+## Subset tags [scout-deployment-tags-subset]
+
+Subset tags mark a suite as part of a **named slice** of the test suite that only some pipelines run, so those pipelines can ask for just that slice. Tags follow this shape:
+
+```
+@subset/<name>
+```
+
+| Subset        | Description                                                      |
+| ------------- | ---------------------------------------------------------------- |
+| `stagingGate` | Runs against a build candidate on Staging, before it is promoted |
+
+A subset tag is **additive**: it only matters to a run that asks for the subset by name. Adding one never takes the suite out of the pull request and on-merge runs it already takes part in.
+
+Add the subset tag next to the deployment tags:
+
+```ts
+test.describe(
+  'Build candidate smoke test',
+  { tag: [...tags.deploymentAgnostic, tags.subset.stagingGate] },
+  () => {
+    // ...
+  }
+);
+```
+
+A subset narrows a deployment selection rather than being one, so Scout rejects a suite that has only subset tags.
+
+### How subsets are applied [scout-deployment-tags-subset-runs]
+
+A run asks for a subset with `--subset <name>`, which Scout composes with the deployment tag into the single pattern Playwright filters on, so a suite needs **both** tags to run. Omitting the flag changes nothing, which is why pipelines that don't ask for a subset are unaffected. See [Run tests](./run-scout-tests.md#scout-run-tests-subset).
+
+Adding a new subset means adding its name to `SCOUT_TEST_SUBSET_VALUES` in `@kbn/scout-info` and its tag to `tags.subset`. Tagging suites for a subset that already exists touches only the test files.
+
 ::::::{note}
 Use tags to **include** suites where they make sense, instead of skipping suites after the fact.
 ::::::
