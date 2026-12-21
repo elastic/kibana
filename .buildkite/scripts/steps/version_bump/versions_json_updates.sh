@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# versions.json, .backportrc.json and pipeline resource definition updates for the version bump.
+# versions.json, .backportrc.json, renovate.json and pipeline resource definition updates for the version bump.
 # Source-only: reads NEW_VERSION and BRANCH, edits files in the current directory.
 
 update_patch_versions_json() {
@@ -29,6 +29,72 @@ prune_superseded_minors() {
       (.branchType == "release" and (.branch | startswith($major + ".")) and ((.branch | split(".")[1] | tonumber) < $minMinor)) | not
     ))' \
     versions.json > versions.json.tmp && mv versions.json.tmp versions.json
+}
+
+# On the X.Y.1 patch bump (right after X.Y.0 ships), add the new release branch to baseBranches
+# in renovate.json right after "main" and drop same-major branches older than X.(Y-1).
+update_renovate_json() {
+  local major minor patch
+  IFS=. read -r major minor patch <<< "$NEW_VERSION"
+
+  if [ "$patch" != "1" ]; then
+    return
+  fi
+
+  local updated_base_branches
+  updated_base_branches=$(jq -r \
+    --arg branch "$BRANCH" \
+    --arg major "$major" \
+    --argjson minMinor "$((minor - 1))" '
+      def superseded:
+        split(".") as $parts
+        | ($parts | length) == 2
+          and $parts[0] == $major
+          and ($parts[1] | test("^[0-9]+$"))
+          and (($parts[1] | tonumber) < $minMinor);
+      .baseBranches as $current
+      | ($current | if index($branch) then . else .[0:1] + [$branch] + .[1:] end | map(select(superseded | not))) as $updated
+      | if $updated == $current then ""
+        else $updated | map(@json) | "[" + join(", ") + "]"
+        end
+    ' renovate.json)
+
+  if [ -z "$updated_base_branches" ]; then
+    echo "renovate.json baseBranches already up to date — skipping"
+    return
+  fi
+
+  echo "First patch of ${major}.${minor}: updating renovate.json baseBranches to ${updated_base_branches}"
+
+  UPDATED_BASE_BRANCHES="$updated_base_branches" awk '
+    BEGIN { replacement = ENVIRON["UPDATED_BASE_BRANCHES"] }
+    !done && /^[ \t]*"baseBranches"[ \t]*:[ \t]*\[/ {
+      prefix = substr($0, 1, index($0, "[") - 1)
+      if (index($0, "]") > 0) {
+        suffix = substr($0, index($0, "]") + 1)
+        print prefix replacement suffix
+        done = 1
+      } else {
+        in_base_branches = 1
+      }
+      next
+    }
+    in_base_branches {
+      if (index($0, "]") > 0) {
+        suffix = substr($0, index($0, "]") + 1)
+        print prefix replacement suffix
+        in_base_branches = 0
+        done = 1
+      }
+      next
+    }
+    { print }
+  ' renovate.json > renovate.json.tmp && mv renovate.json.tmp renovate.json
+
+  if ! jq -e --argjson expected "$updated_base_branches" '.baseBranches == $expected' renovate.json > /dev/null 2>&1; then
+    echo "ERROR: Failed to update renovate.json baseBranches to ${updated_base_branches}" >&2
+    return 1
+  fi
 }
 
 # Drops the same release branches as prune_superseded_minors from the branch_configuration and

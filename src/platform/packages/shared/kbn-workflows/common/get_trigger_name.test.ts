@@ -19,7 +19,7 @@ describe('getTriggerName', () => {
     expect(getTriggerName('manual')).toBe('Manual');
     expect(getTriggerName('alert', '   ')).toBe('Alert');
     expect(getTriggerName('scheduled', '')).toBe('Scheduled');
-    expect(getTriggerName('page')).toBe('Page');
+    expect(getTriggerName('form')).toBe('Form');
   });
 
   it('translates the built-in labels', () => {
@@ -27,11 +27,11 @@ describe('getTriggerName', () => {
       .spyOn(i18n, 'translate')
       .mockImplementation((id, { defaultMessage }) => `translated ${defaultMessage}`);
 
-    expect(['manual', 'alert', 'scheduled', 'page'].map((type) => getTriggerName(type))).toEqual([
+    expect(['manual', 'alert', 'scheduled', 'form'].map((type) => getTriggerName(type))).toEqual([
       'translated Manual',
       'translated Alert',
       'translated Scheduled',
-      'translated Page',
+      'translated Form',
     ]);
 
     translate.mockRestore();

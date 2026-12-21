@@ -25,14 +25,17 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/metrics'
   - '@kbn/metrics-config'
+  - '@kbn/scout'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - server/**/*
+    - test/scout/**/*
     - '!target/**/*'
 tasks: {}
