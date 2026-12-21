@@ -12,7 +12,11 @@ import { OTEL_TRACE_ID } from '../../../../common/otel_data';
 import { clusterOfIndex } from '../../../../common/indices';
 import { DOMAIN_FIELD } from '../../../lib/otel/tab_filters';
 import { describeError } from '../../../lib/helpers/errors';
-import { getBackendTraces, isSearchComplete } from '../../../lib/otel/backend_spans';
+import {
+  getBackendTraces,
+  isSearchComplete,
+  type BackendTracesResult,
+} from '../../../lib/otel/backend_spans';
 import type { ApplicationSearch } from '../../application_tab_route';
 import { httpRequestsSearch } from './search_requests';
 import { onCluster } from './with_backend_spans';
@@ -43,6 +47,10 @@ export const getHostCoverage = async (
     const cluster = clusterOfIndex(index);
     const indices = cluster ? onCluster(backendIndices, cluster) : backendIndices;
     let after: Record<string, string> | undefined;
+    // The last trace of the last page looked up: its hosts may go on to the next page, which must
+    // not count them as unchecked, as it did not look for it.
+    let boundary: { trace: string; outcome: Outcome } | undefined;
+    let isIncompleteLogged = false;
     do {
       const result = await esClient.search('get_digital_experience_host_traces', {
         ...defaults,
@@ -67,16 +75,25 @@ export const getHostCoverage = async (
         },
       });
       const pairs = result.aggregations?.pairs;
-      if (!pairs || !isSearchComplete(result)) {
+      if (!pairs) {
+        if (!cluster) {
+          throw new Error('Incomplete browser trace search');
+        }
+        logger.warn(`Could not count the browser traces of the cluster ${cluster}: no answer`);
+        break;
+      }
+      if (!isSearchComplete(result)) {
         if (!cluster) {
           throw new Error('Incomplete browser trace search');
         }
         // A remote cluster that is skipped or fails leaves its traces out, as it does the other
-        // views, without losing the hosts of the clusters that answered.
-        logger.warn(
-          `Could not count the browser traces of the cluster ${cluster}: incomplete search`
-        );
-        break;
+        // views. Under a wildcard, the clusters that answered still count.
+        if (!isIncompleteLogged) {
+          isIncompleteLogged = true;
+          logger.warn(
+            `Counted the browser traces of the cluster ${cluster} from the part of it that answered`
+          );
+        }
       }
       if (!pairs.buckets.length) break;
       const isChecked = Boolean(indices) && checkedPages < MAX_BACKEND_CHECKED_PAGES;
@@ -96,15 +113,24 @@ export const getHostCoverage = async (
         const trace = String(key.trace);
         const host = String(key.host);
         const row = hosts.get(host) ?? { host, checked: 0, reached: 0, unchecked: 0 };
-        if (backend?.traces.has(trace)) {
+        const outcome = backend
+          ? outcomeOf(backend, trace)
+          : boundary?.trace === trace
+            ? boundary.outcome
+            : 'unchecked';
+        if (outcome === 'reached') {
           row.reached++;
           row.checked++;
-        } else if (backend?.complete) {
+        } else if (outcome === 'checked') {
           row.checked++;
         } else {
           row.unchecked++;
         }
         hosts.set(host, row);
+      }
+      if (backend) {
+        const lastTrace = String(pairs.buckets[pairs.buckets.length - 1].key.trace);
+        boundary = { trace: lastTrace, outcome: outcomeOf(backend, lastTrace) };
       }
       after =
         pairs.buckets.length === PAGE_SIZE && pairs.after_key
@@ -113,6 +139,16 @@ export const getHostCoverage = async (
     } while (after);
   }
   return [...hosts.values()];
+};
+
+type Outcome = 'reached' | 'checked' | 'unchecked';
+
+/** A trace with a backend span is reached, one without it in a complete search checked. */
+const outcomeOf = (backend: BackendTracesResult, trace: string): Outcome => {
+  if (backend.traces.has(trace)) {
+    return 'reached';
+  }
+  return backend.complete ? 'checked' : 'unchecked';
 };
 
 /**

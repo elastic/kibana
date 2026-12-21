@@ -31,6 +31,12 @@ export interface ActivityFilters {
   search: string;
 }
 
+/** Every kind of activity, with no search: nothing hidden. */
+export const ALL_ACTIVITY_FILTERS: ActivityFilters = {
+  kinds: new Set(ACTIVITY_KINDS),
+  search: '',
+};
+
 /**
  * Rows a page shows before "Show all": the page scrolls as a whole, so a busy page stays compact
  * without a scroll box of its own.

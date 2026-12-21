@@ -1352,6 +1352,58 @@ describe('SessionDetailPage', () => {
       );
     });
 
+    it('clears the filters that hide the issue a badge leads to', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      const requestFilter = screen.getByTestId('digitalExperienceActivityFilter-request');
+      fireEvent.click(requestFilter);
+      expect(screen.queryAllByTestId('digitalExperienceActivityRequest')).toHaveLength(0);
+
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      await waitFor(() => expectOnlyHighlighted(cart, '/api/pay'));
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('scrolls to the failed request of a run of repeated ones, not to the head of the run', async () => {
+      const scrolled: Array<string | undefined> = [];
+      window.HTMLElement.prototype.scrollIntoView = jest.fn(
+        function scrollIntoView(this: HTMLElement) {
+          scrolled.push(this.dataset.activityKey);
+        }
+      );
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: Array.from({ length: 6 }, (_, index) =>
+            request('https://shop.example.com/api/poll', 31_000 + index * 200, 1, {
+              initiatorType: 'fetch',
+              method: 'GET',
+              failed: index === 4,
+              statusCode: index === 4 ? 500 : 200,
+            })
+          ),
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+
+      // The rows scroll by their key, unlike the cards and the sessions list.
+      const rows = scrolled.filter(Boolean);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatch(/:4$/);
+      expectOnlyHighlighted(cart, '/api/poll');
+    });
+
     it('shows a failed request past the first rows of a busy page', async () => {
       const images = Array.from({ length: 20 }, (_, index) =>
         request(`https://shop.example.com/img/${index}.png`, 31_000 + index * 100, 1, {

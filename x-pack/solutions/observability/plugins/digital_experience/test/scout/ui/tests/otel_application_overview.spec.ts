@@ -287,7 +287,8 @@ test.describe(
           operations: spanIds.flatMap((spanDocId, span) => [
             { create: { _id: spanDocId } },
             {
-              '@timestamp': '2021-01-18T12:32:30.011Z',
+              // One after the other, so that their order in the waterfall does not depend on the index.
+              '@timestamp': new Date(Date.parse('2021-01-18T12:32:30.011Z') + span).toISOString(),
               trace: { id: traceId },
               processor: { event: 'span', name: 'span' },
               span: {

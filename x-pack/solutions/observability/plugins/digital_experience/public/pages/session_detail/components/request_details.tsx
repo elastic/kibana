@@ -115,6 +115,11 @@ const viewSpansInDiscoverLabel = (backendSpanCount: number) =>
     values: { count: backendSpanCount },
   });
 
+const VIEW_SPANS_IN_DISCOVER_LABEL = i18n.translate(
+  'xpack.digitalExperience.sessionDetail.request.viewSpansInDiscoverNoCountLabel',
+  { defaultMessage: 'View spans in Discover' }
+);
+
 const NO_BACKEND_SPANS_LABEL = i18n.translate(
   'xpack.digitalExperience.sessionDetail.request.noBackendSpansLabel',
   { defaultMessage: 'No backend spans in its trace.' }
@@ -342,7 +347,7 @@ export function TraceLink({
   /**
    * The trace is an error's or a frustration signal's, not a request's. Such a trace need not hold
    * a backend span, as the error may have been thrown by code that made no request, so none is not
-   * counted as missing propagation, and the plain link stays.
+   * counted as missing propagation: the link stays, to Discover where APM can't open the trace.
    */
   isEvent?: boolean;
   /** Whether APM can open the trace, when the spans were counted. */
@@ -350,9 +355,10 @@ export function TraceLink({
   'data-test-subj': string;
 }) {
   const { traceAction, flyout } = useTraceFlyout();
-  const counted = source?.backendSpanCount ?? undefined;
-  const backendSpanCount = isEvent && counted === 0 ? undefined : counted;
-  if (backendSpanCount === 0) {
+  const backendSpanCount = source?.backendSpanCount ?? undefined;
+  // An event with a trace of the browser alone has no backend span to count, and no help to give.
+  const hasNoBackendSpan = backendSpanCount === 0 && isEvent;
+  if (backendSpanCount === 0 && !isEvent) {
     if (!href) {
       return null;
     }
@@ -389,7 +395,9 @@ export function TraceLink({
             element: SESSIONS_EBT_ELEMENTS.TRACE_DISCOVER_LINK,
           })}
         >
-          {viewSpansInDiscoverLabel(backendSpanCount)}
+          {hasNoBackendSpan
+            ? VIEW_SPANS_IN_DISCOVER_LABEL
+            : viewSpansInDiscoverLabel(backendSpanCount)}
         </EuiButtonEmpty>
       </>
     );
@@ -414,7 +422,7 @@ export function TraceLink({
             : SESSIONS_EBT_ELEMENTS.TRACE_LINK,
         })}
       >
-        {backendSpanCount === undefined
+        {backendSpanCount === undefined || hasNoBackendSpan
           ? VIEW_TRACE_LABEL
           : viewTraceWithBackendLabel(backendSpanCount)}
       </EuiButtonEmpty>

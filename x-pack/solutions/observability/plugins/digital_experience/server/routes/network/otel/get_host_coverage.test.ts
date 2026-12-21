@@ -177,12 +177,67 @@ describe('getHostCoverage', () => {
     ).resolves.toEqual([
       {
         host: 'shop.example',
-        checked: MAX_BACKEND_CHECKED_PAGES * PAGE_SIZE,
+        // The last trace of the last page looked up is on the page after, which counts it as it was.
+        checked: MAX_BACKEND_CHECKED_PAGES * PAGE_SIZE + 1,
         reached: 0,
-        unchecked: PAGE_SIZE + 1,
+        unchecked: PAGE_SIZE,
       },
     ]);
     expect(browserSearches).toBe(pages);
     expect(backendSearches).toBe(MAX_BACKEND_CHECKED_PAGES);
+  });
+
+  it('counts the clusters that answered when a wildcard search skips one', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    const logger = loggingSystemMock.createLogger();
+    client.search
+      .mockResolvedValueOnce({ aggregations: { pairs: { buckets: [] } } } as never)
+      .mockResolvedValueOnce({
+        _clusters: { total: 2, successful: 1, skipped: 1, partial: 0, failed: 0 },
+        aggregations: { pairs: { buckets: [bucket('a', 'eu.shop.example')] } },
+      } as never)
+      .mockResolvedValueOnce(backendTraces('a') as never);
+    await expect(
+      getHostCoverage({ esClient, ...params, indices: resolveIndices(['*']) }, 'traces-*', logger)
+    ).resolves.toEqual([{ host: 'eu.shop.example', checked: 1, reached: 1, unchecked: 0 }]);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the result of the last trace looked up for the hosts of it on the page after', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    const pages = MAX_BACKEND_CHECKED_PAGES + 1;
+    const pageOf = (page: number) =>
+      page <= MAX_BACKEND_CHECKED_PAGES
+        ? Array.from({ length: PAGE_SIZE }, (_, index) =>
+            // The last trace of the last page looked up goes on to the page after.
+            bucket(index === PAGE_SIZE - 1 ? 'boundary' : `p${page}-${index}`, 'shop.example')
+          )
+        : [bucket('boundary', 'cdn.example'), bucket('later', 'shop.example')];
+    let browserSearches = 0;
+    client.search.mockImplementation((async (request: { aggs?: Record<string, unknown> }) => {
+      if (request.aggs && 'pairs' in request.aggs) {
+        browserSearches++;
+        return {
+          aggregations: {
+            pairs: { buckets: pageOf(browserSearches), after_key: { trace: 't', host: 'h' } },
+          },
+        };
+      }
+      return backendTraces('boundary');
+    }) as never);
+    const coverage = await getHostCoverage(
+      { esClient, ...params },
+      'traces-*',
+      loggingSystemMock.createLogger()
+    );
+    expect(browserSearches).toBe(pages);
+    // Not unchecked, though its page was not looked up: its trace was, on the page before.
+    expect(coverage.find(({ host }) => host === 'cdn.example')).toEqual({
+      host: 'cdn.example',
+      checked: 1,
+      reached: 1,
+      unchecked: 0,
+    });
+    expect(coverage.find(({ host }) => host === 'shop.example')?.unchecked).toBe(1);
   });
 });

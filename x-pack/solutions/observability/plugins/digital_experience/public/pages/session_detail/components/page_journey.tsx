@@ -40,7 +40,9 @@ import { formatBytes } from '../../../utils/format_bytes';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import type { VisitDetailsState } from '../hooks/use_visit_details';
 import {
+  ALL_ACTIVITY_FILTERS,
   buildVisitActivity,
+  findIssueTargets,
   formatElapsed,
   type ActivityFilters,
   type IssueKind,
@@ -211,6 +213,7 @@ const VisitCard = memo(function VisitCard({
   onToggle,
   onRequestDetails,
   onRetryDetails,
+  onShowAllActivity,
 }: {
   index: number;
   visit: SessionPageVisit;
@@ -226,6 +229,8 @@ const VisitCard = memo(function VisitCard({
   onToggle: (index: number) => void;
   onRequestDetails: (startTime: string) => void;
   onRetryDetails: (startTime: string) => void;
+  /** Clears the filters of the activity, which may hide the issue a badge leads to. */
+  onShowAllActivity: () => void;
 }) {
   const { euiTheme } = useEuiTheme();
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -261,6 +266,27 @@ const VisitCard = memo(function VisitCard({
     },
     [isOpen, onToggle, index]
   );
+  // The badges count every issue, whatever the filters: when they hide the one a badge leads to,
+  // the filters are cleared, so that it shows.
+  const revealedFocusId = useRef<number>();
+  useEffect(() => {
+    if (!focus || !loaded || !activity || revealedFocusId.current === focus.id) {
+      return;
+    }
+    if (findIssueTargets(activity.rows, focus.kind).length > 0) {
+      return;
+    }
+    revealedFocusId.current = focus.id;
+    const everything = buildVisitActivity(
+      visit,
+      loaded.events,
+      loaded.requests,
+      ALL_ACTIVITY_FILTERS
+    );
+    if (findIssueTargets(everything.rows, focus.kind).length > 0) {
+      onShowAllActivity();
+    }
+  }, [focus, loaded, activity, visit, onShowAllActivity]);
   // A card the user closes shows its issues no more when it opens again.
   useEffect(() => {
     if (!isOpen) {
@@ -460,6 +486,7 @@ export function PageJourney({
   onToggleVisit,
   onRequestDetails,
   onRetryDetails,
+  onShowAllActivity,
   rangeStore,
   topEdge,
 }: {
@@ -477,6 +504,8 @@ export function PageJourney({
   onToggleVisit: (index: number) => void;
   onRequestDetails: (startTime: string) => void;
   onRetryDetails: (startTime: string) => void;
+  /** Clears the filters of the activity, which may hide the issue a badge leads to. */
+  onShowAllActivity: () => void;
   /** Told which visits are on the screen as the page scrolls, for the timeline to highlight. */
   rangeStore: VisibleRangeStore;
   /** What sticks to the top of the page above the journey, which the visits on the screen start under. */
@@ -607,6 +636,7 @@ export function PageJourney({
         onToggle={onToggleVisit}
         onRequestDetails={onRequestDetails}
         onRetryDetails={onRetryDetails}
+        onShowAllActivity={onShowAllActivity}
       />
     );
   };

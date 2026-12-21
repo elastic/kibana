@@ -127,6 +127,17 @@ const webVitalOf = ({ kind, name, detail }: SessionTimelineEvent) => {
     : null;
 };
 
+/** What `data-activity-key` holds for a request of a run of repeated ones. */
+const innerRowKey = (runKey: string, index: number) => `${runKey}:${index}`;
+
+/** Clears the toolbar and headers that stick to the top, as the card does when it is scrolled to. */
+const useRowScrollMargin = () => {
+  const { euiTheme } = useEuiTheme();
+  return css({
+    scrollMarginTop: `calc(${STICKY_TOP} + var(${TOOLBAR_HEIGHT_VAR}, ${JOURNEY_TOOLBAR_HEIGHT_PX}px) + ${euiTheme.size.m})`,
+  });
+};
+
 /** The width of the first column, the time offset, which a row's expanded details sit past. */
 const OFFSET_COLUMN_PX = 56;
 
@@ -451,6 +462,7 @@ function RepeatedRequestsRow({
   onToggle: () => void;
 }) {
   const { euiTheme } = useEuiTheme();
+  const rowCss = useRowScrollMargin();
   const [first] = row.requests;
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const focusIndex = focus?.index;
@@ -534,15 +546,16 @@ function RepeatedRequestsRow({
           })}
         >
           {row.requests.map((request, index) => (
-            <RequestRow
-              key={index}
-              request={request}
-              axis={axis}
-              pageOrigin={pageOrigin}
-              expanded={openIndex === index}
-              highlighted={highlighted && openIndex === index}
-              onToggle={() => setOpenIndex(openIndex === index ? null : index)}
-            />
+            <div key={index} data-activity-key={innerRowKey(row.key, index)} css={rowCss}>
+              <RequestRow
+                request={request}
+                axis={axis}
+                pageOrigin={pageOrigin}
+                expanded={openIndex === index}
+                highlighted={highlighted && openIndex === index}
+                onToggle={() => setOpenIndex(openIndex === index ? null : index)}
+              />
+            </div>
           ))}
         </div>
       )}
@@ -694,11 +707,12 @@ export function VisitActivity({
     if (!focus || handledFocusId.current === focus.id) {
       return;
     }
-    handledFocusId.current = focus.id;
     const targets = findIssueTargets(allRows, focus.kind);
+    // None while the filters hide them: the rows are drawn again once they are cleared.
     if (targets.length === 0) {
       return;
     }
+    handledFocusId.current = focus.id;
     const target = targets[focus.ordinal % targets.length];
     if (target.index >= ACTIVITY_ROW_LIMIT) {
       setShowAll(true);
@@ -710,7 +724,10 @@ export function VisitActivity({
         ? undefined
         : { key: target.key, index: target.innerIndex, id: focus.id }
     );
-    setScrollToKey(target.key);
+    // The failed request of a long run of repeated ones, not the head of the run.
+    setScrollToKey(
+      target.innerIndex === undefined ? target.key : innerRowKey(target.key, target.innerIndex)
+    );
   }, [focus, allRows]);
 
   // After the row is drawn, which may take showing all the rows.
@@ -732,10 +749,7 @@ export function VisitActivity({
     setHighlightedKey(null);
     setExpandedKey(expandedKey === key ? null : key);
   };
-  // Clears the toolbar and headers that stick to the top, as the card does when it is scrolled to.
-  const rowCss = css({
-    scrollMarginTop: `calc(${STICKY_TOP} + var(${TOOLBAR_HEIGHT_VAR}, ${JOURNEY_TOOLBAR_HEIGHT_PX}px) + ${euiTheme.size.m})`,
-  });
+  const rowCss = useRowScrollMargin();
 
   if (activity.rows.length === 0) {
     return (

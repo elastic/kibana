@@ -75,7 +75,7 @@ import {
 } from './utils/journey_navigation';
 import { layoutWaterfall } from './utils/session_timeline';
 import { createVisibleRangeStore } from './utils/visible_range';
-import { ACTIVITY_KINDS, type ActivityFilters } from './utils/visit_activity';
+import { ACTIVITY_KINDS, ALL_ACTIVITY_FILTERS, type ActivityFilters } from './utils/visit_activity';
 
 const BACK_TO_SESSIONS = i18n.translate(
   'xpack.digitalExperience.sessionDetail.backToSessionsButtonLabel',
@@ -259,6 +259,7 @@ function SessionDetail({
     kinds: new Set(ACTIVITY_KINDS),
     search: '',
   }));
+  const showAllActivity = useCallback(() => setFilters(ALL_ACTIVITY_FILTERS), []);
   // A long session starts with its visits closed, so that its page is not a wall of them.
   const [openVisits, setOpenVisits] = useState<ReadonlySet<number>>(() =>
     initialOpenVisits(pageVisits)
@@ -640,6 +641,7 @@ function SessionDetail({
               onToggleVisit={toggleVisit}
               onRequestDetails={requestDetails}
               onRetryDetails={retryDetails}
+              onShowAllActivity={showAllActivity}
               rangeStore={rangeStore}
               topEdge={toolbarRef}
             />

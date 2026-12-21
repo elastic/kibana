@@ -155,36 +155,47 @@ describe('RequestDetails trace', () => {
 });
 
 describe('TraceLink of an error or a frustration signal', () => {
-  const renderLink = (backendSpanCount: number) =>
+  const renderLink = (openableInApm: boolean | undefined, discoverHref?: string) =>
     render(
       <EuiProvider>
         <KibanaContextProvider services={{ apmShared: apmSharedMock.createStartContract() }}>
           <TraceLink
             isEvent
             href={TRACE_HREF}
+            discoverHref={discoverHref}
             source={{
               traceId: 'a'.repeat(32),
               startTime: '2021-01-18T12:30:00.000Z',
               durationMs: 0,
-              backendSpanCount,
+              backendSpanCount: 0,
             }}
-            openableInApm={false}
+            openableInApm={openableInApm}
             data-test-subj="digitalExperienceEventTraceLink"
           />
         </KibanaContextProvider>
       </EuiProvider>
     );
 
-  it('keeps the plain link when the trace has no backend span, without the propagation help', () => {
-    renderLink(0);
+  it('keeps the plain link when the trace has no backend span and APM is not known to fail', () => {
+    renderLink(undefined);
 
-    expect(screen.getByTestId('digitalExperienceEventTraceLink')).toHaveTextContent('View trace');
-    expect(screen.getByTestId('digitalExperienceEventTraceLink')).not.toHaveTextContent(
-      'backend span'
-    );
+    const link = screen.getByTestId('digitalExperienceEventTraceLink');
+    expect(link).toHaveTextContent('View trace');
+    expect(link).not.toHaveTextContent('backend span');
     expect(
       screen.queryByTestId('digitalExperienceEventTraceLinkNoBackend')
     ).not.toBeInTheDocument();
+    expect(screen.queryByText(/traceparent/)).not.toBeInTheDocument();
+  });
+
+  it('links the spans of a trace APM cannot open to Discover, without the propagation help', () => {
+    renderLink(false, DISCOVER_HREF);
+
+    const link = screen.getByTestId('digitalExperienceEventTraceLinkDiscover');
+    expect(link).toHaveAttribute('href', DISCOVER_HREF);
+    expect(link).toHaveTextContent('View spans in Discover');
+    expect(link).not.toHaveTextContent('backend span');
+    expect(screen.queryByTestId('digitalExperienceEventTraceLink')).not.toBeInTheDocument();
     expect(screen.queryByText(/traceparent/)).not.toBeInTheDocument();
   });
 });
