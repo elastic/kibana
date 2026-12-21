@@ -19,6 +19,7 @@ import {
   euiFontSize,
   keys,
   useEuiMemoizedStyles,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
@@ -131,6 +132,7 @@ export const DataGridCellDetails = ({
   children,
 }: DataGridCellDetailsProps): React.ReactElement => {
   const styles = useEuiMemoizedStyles(getDataGridCellDetailsStyles);
+  const bodyId = useGeneratedHtmlId({ prefix: 'dataGridCellDetailsBody' });
   // Measured before the details are first painted.
   const [placement, setPlacement] = useState<DataGridCellDetailsPlacement>();
   useLayoutEffect(() => {
@@ -226,21 +228,23 @@ export const DataGridCellDetails = ({
           repositionOnScroll
           buffer={placement.buffer}
           panelPaddingSize="none"
-          panelProps={{
-            tabIndex: -1,
-            css: [
-              styles.panel,
-              { inlineSize: placement.inlineSize, maxBlockSize: placement.maxBlockSize },
-            ],
-          }}
+          panelProps={{ tabIndex: -1, css: { inlineSize: placement.inlineSize } }}
           panelRef={setPanelRef}
+          // Focus starts on the body, which scrolls, so that keys such as Page Down scroll it.
+          initialFocus={`[id="${bodyId}"]`}
           focusTrapProps={focusTrapProps}
           aria-label={i18n.translate('discoverDataGrid.cellDetails.dialogAriaLabel', {
             defaultMessage: 'Cell details',
           })}
           onKeyDown={onKeyDown}
         >
-          <div css={styles.body}>
+          <div
+            id={bodyId}
+            tabIndex={-1}
+            css={styles.body}
+            style={{ maxBlockSize: placement.maxBlockSize }}
+            data-test-subj="discoverDataGridCellDetailsBody"
+          >
             <div css={styles.content}>
               <div css={styles.children}>{children}</div>
               <EuiToolTip content={closeLabel} disableScreenReaderOutput repositionOnScroll>
@@ -281,14 +285,14 @@ const getDataGridCellDetailsStyles = (themeContext: UseEuiTheme) => {
       display: 'grid',
       pointerEvents: 'none',
     }),
-    panel: css({
-      overflowY: 'auto',
-      '&:focus': { outline: 'none' },
-    }),
+    // Scrolls inside the panel rather than the panel itself, which would move the panel's border
+    // with the content.
     body: css({
+      overflowY: 'auto',
       color: euiTheme.colors.textParagraph,
       fontFamily: euiTheme.font.family,
       ...euiFontSize(themeContext, 's'),
+      '&:focus': { outline: 'none' },
     }),
     content: css({
       display: 'flex',
