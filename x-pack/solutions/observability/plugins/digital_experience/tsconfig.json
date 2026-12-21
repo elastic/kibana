@@ -71,7 +71,6 @@
     "@kbn/share-plugin",
     "@kbn/slo-plugin",
     "@kbn/slo-schema",
-    "@kbn/spaces-plugin",
     "@kbn/cps",
     "@kbn/cps-utils",
     "@kbn/shared-ux-column-presets",
