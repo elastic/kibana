@@ -121,8 +121,11 @@ const SUSPECTED_HIT_NOTE = i18n.translate(
   }
 );
 
+/** An attack read settles as a Suspected hit, so it never needs a "Needs review" note. */
+type NeedsReviewReasonCode = Exclude<HuntUnlinkedMatchValidation['reason_code'], 'attack'>;
+
 /** Why a match is still "Needs review" after a model's read. None of them clears it. */
-const NEEDS_REVIEW_NOTES: Record<HuntUnlinkedMatchValidation['reason_code'], string> = {
+const NEEDS_REVIEW_NOTES: Record<NeedsReviewReasonCode, string> = {
   not_validated: i18n.translate(
     'xpack.alertzero.agentBuilder.attachments.sse.needsReviewNotValidated',
     {
@@ -154,11 +157,12 @@ const NEEDS_REVIEW_NOTES: Record<HuntUnlinkedMatchValidation['reason_code'], str
         'A model could not tell whether these rows are an attack. A person still has to look at them.',
     }
   ),
-  attack: i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.needsReviewAttack', {
-    defaultMessage:
-      'A model read at least one of these rows as attack activity. A person still has to look at them.',
-  }),
 };
+
+const needsReviewNoteOf = ({
+  reason_code: reasonCode,
+}: HuntUnlinkedMatchValidation): string | undefined =>
+  reasonCode === 'attack' ? undefined : NEEDS_REVIEW_NOTES[reasonCode];
 
 /** Whether a behavior's query matched rows that nothing ties to the report. */
 export const isMatchRow = ({ execution }: HuntResultBehavior): boolean =>
@@ -220,10 +224,8 @@ const toUnconfirmedView = (huntResult: HuntResult): SseUnconfirmedView | undefin
       ...(validation?.reason ? { reason: validation.reason } : {}),
     };
   }
-  return {
-    status: 'needs_review',
-    ...(validation ? { note: NEEDS_REVIEW_NOTES[validation.reason_code] } : {}),
-  };
+  const note = validation ? needsReviewNoteOf(validation) : undefined;
+  return { status: 'needs_review', ...(note ? { note } : {}) };
 };
 
 const uniqueNamesForField = (entities: readonly SseEntityRef[], field: string): number =>
