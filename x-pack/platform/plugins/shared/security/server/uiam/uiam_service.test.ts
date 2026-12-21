@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import fs from 'fs';
 import undici from 'undici';
 
@@ -17,6 +18,7 @@ import {
   UIAM_ERROR_CODES,
   UIAM_INTERNAL_CALLER_ATTESTATION_HEADER,
 } from '@kbn/core-security-server';
+import { KBN_CERT_PATH, KBN_KEY_PATH } from '@kbn/dev-utils';
 
 import type { UiamClientAuthentication } from './get_client_authentication';
 import type { UiamServiceAccount } from './service_account_types';
@@ -39,6 +41,23 @@ jest.mock('../otel/instrumentation', () => ({
 }));
 
 const AGENT_MOCK = { name: "I'm the danger. I'm the one who knocks." };
+
+const UIAM_CERTIFICATE_PATH = '/path/to/cert.pem';
+const UIAM_KEY_PATH = '/path/to/key.pem';
+const UIAM_CERTIFICATE = fs.readFileSync(KBN_CERT_PATH, 'utf8');
+const UIAM_KEY = fs.readFileSync(KBN_KEY_PATH, 'utf8');
+const UIAM_SSL = { certificate: UIAM_CERTIFICATE_PATH, key: UIAM_KEY_PATH };
+
+const readAssertionClaims = (headerValue: string) =>
+  JSON.parse(Buffer.from(headerValue.split('.')[1], 'base64url').toString('utf8'));
+
+const assertionFor = (credentials: string) => ({
+  asymmetricMatch: (value: unknown) =>
+    typeof value === 'string' &&
+    value.startsWith('Assertion ') &&
+    readAssertionClaims(value).ath === createHash('sha256').update(credentials).digest('base64url'),
+  toAsymmetricMatcher: () => `assertionFor(${credentials})`,
+});
 
 /**
  * Builds a request carrying a UIAM credential and, optionally, an inbound client authentication
@@ -67,7 +86,13 @@ describe('UiamService', () => {
   beforeEach(() => {
     readFileSyncSpy = jest
       .spyOn(fs, 'readFileSync')
-      .mockImplementation((path) => `mocked file content for ${path}`);
+      .mockImplementation((path) =>
+        path === UIAM_CERTIFICATE_PATH
+          ? UIAM_CERTIFICATE
+          : path === UIAM_KEY_PATH
+            ? UIAM_KEY
+            : `mocked file content for ${path}`
+      );
     agentSpy = jest.spyOn(undici, 'Agent').mockImplementation(() => AGENT_MOCK as any);
     fetchSpy = jest.spyOn(window, 'fetch');
 
@@ -290,8 +315,8 @@ describe('UiamService', () => {
       expect(agentSpy).toHaveBeenCalledTimes(1);
       expect(agentSpy).toHaveBeenCalledWith({
         connect: {
-          cert: 'mocked file content for /path/to/cert.pem',
-          key: 'mocked file content for /path/to/key.pem',
+          cert: UIAM_CERTIFICATE,
+          key: UIAM_KEY,
           allowPartialTrustChain: true,
           rejectUnauthorized: true,
         },
@@ -319,8 +344,8 @@ describe('UiamService', () => {
       expect(agentSpy).toHaveBeenCalledWith({
         connect: {
           ca: ['mocked file content for /some/ca/path'],
-          cert: 'mocked file content for /path/to/cert.pem',
-          key: 'mocked file content for /path/to/key.pem',
+          cert: UIAM_CERTIFICATE,
+          key: UIAM_KEY,
           allowPartialTrustChain: true,
           rejectUnauthorized: true,
         },
@@ -1120,6 +1145,155 @@ describe('UiamService', () => {
     });
   });
 
+  describe('#getEphemeralTokenHeaders', () => {
+    const EXCHANGE_URL =
+      'https://uiam.service/uiam/api/v1/authentication/_authenticate?include_token=true';
+
+    const createService = (uiamConfig: Record<string, unknown> = { ssl: UIAM_SSL }) =>
+      new UiamService(
+        uiamServiceLogger,
+        ConfigSchema.validate(
+          {
+            uiam: {
+              enabled: true,
+              url: 'https://uiam.service',
+              sharedSecret: 'secret',
+              ...uiamConfig,
+            },
+          },
+          { serverless: true }
+        ).uiam,
+        { kibanaServerResourceURL: 'https://kibana.test', kibanaVersion: '9.0.0' }
+      );
+
+    const mockExchangeResponse = (payload: unknown) =>
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => payload });
+
+    it('exchanges the bearer token on the request and signs the ephemeral token', async () => {
+      mockExchangeResponse({ token: 'essu_ephemeral-token' });
+
+      const headers = await createService().getEphemeralTokenHeaders(createUiamRequest('secret'));
+
+      expect(headers).toEqual({
+        authorization: 'Bearer essu_ephemeral-token',
+        [ES_CLIENT_AUTHENTICATION_HEADER]: assertionFor('essu_ephemeral-token'),
+      });
+      const claims = readAssertionClaims(headers[ES_CLIENT_AUTHENTICATION_HEADER]);
+      expect(claims.sub).toBe(
+        'EIDENT.abcdef12345678901234567890123456.project.elasticsearch.type.org1234567890.organization'
+      );
+      expect(claims.exp - claims.iat).toBe(30);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(EXCHANGE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Kibana/9.0.0',
+          Authorization: 'Bearer essu_access-token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'secret',
+        },
+        dispatcher: AGENT_MOCK,
+      });
+    });
+
+    it('presents its own client authentication for the token of a fake request', async () => {
+      mockExchangeResponse({ token: 'essu_ephemeral-token' });
+
+      const headers = await createService().getEphemeralTokenHeaders(
+        httpServerMock.createFakeKibanaRequest({
+          headers: { authorization: 'Bearer essu_access-token' },
+        })
+      );
+
+      expect(headers[ES_CLIENT_AUTHENTICATION_HEADER]).toEqual(
+        assertionFor('essu_ephemeral-token')
+      );
+      expect(fetchSpy.mock.calls[0][1].headers).toEqual({
+        'Content-Type': 'application/json',
+        'User-Agent': 'Kibana/9.0.0',
+        Authorization: 'Bearer essu_access-token',
+        [ES_CLIENT_AUTHENTICATION_HEADER]: 'secret',
+      });
+    });
+
+    it('signs the assertion with the configured token expiration', async () => {
+      mockExchangeResponse({ token: 'essu_ephemeral-token' });
+
+      const headers = await createService({
+        ssl: UIAM_SSL,
+        assertionExpiration: { token: '10s' },
+      }).getEphemeralTokenHeaders(createUiamRequest('secret'));
+
+      const claims = readAssertionClaims(headers[ES_CLIENT_AUTHENTICATION_HEADER]);
+      expect(claims.exp - claims.iat).toBe(10);
+    });
+
+    it.each([
+      ['an API key', 'ApiKey essu_api-key', 400, 'Only a UIAM bearer token can be exchanged'],
+      ['a credential that is not from UIAM', 'Bearer some-token', 400, 'not compatible with UIAM'],
+      ['no credential', undefined, 401, 'does not contain an authorization header'],
+    ])(
+      'does not call UIAM for a request with %s',
+      async (_, authorization, statusCode, message) => {
+        const request = httpServerMock.createKibanaRequest({
+          headers: authorization ? { authorization } : {},
+        });
+
+        const error = await createService()
+          .getEphemeralTokenHeaders(request)
+          .catch((err) => err);
+
+        expect(error.message).toContain(message);
+        expect(getErrorStatusCode(error)).toBe(statusCode);
+        expect(fetchSpy).not.toHaveBeenCalled();
+      }
+    );
+
+    it('throws when UIAM rejects the exchange', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: async () => ({
+          error: { message: 'Authentication failed', type: 'AUTHENTICATION.TOKEN' },
+        }),
+        headers: new Headers(),
+      });
+
+      const error = await createService()
+        .getEphemeralTokenHeaders(createUiamRequest('secret'))
+        .catch((err) => err);
+
+      expect(getErrorStatusCode(error)).toBe(401);
+      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws without calling UIAM when no client certificate is configured', async () => {
+      await expect(
+        createService({ ssl: {} }).getEphemeralTokenHeaders(createUiamRequest('secret'))
+      ).rejects.toThrow('UIAM assertion signer is not available.');
+      expect(uiamServiceLogger.error).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('logs a certificate that cannot sign assertions and throws without calling UIAM', async () => {
+      const service = createService({
+        ssl: { certificate: '/path/to/other-cert.pem', key: '/path/to/other-key.pem' },
+      });
+
+      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
+      const [[getMessage]] = uiamServiceLogger.error.mock.calls;
+      expect(typeof getMessage === 'function' ? getMessage() : getMessage).toContain(
+        'Failed to create the UIAM assertion signer'
+      );
+
+      await expect(service.getEphemeralTokenHeaders(createUiamRequest('secret'))).rejects.toThrow(
+        'UIAM assertion signer is not available.'
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+  });
+
   describe('#grantApiKey', () => {
     it('properly calls UIAM service to grant an API key with Bearer scheme and name', async () => {
       const mockResponse: GrantUiamApiKeyResponse = {
@@ -1238,8 +1412,8 @@ describe('UiamService', () => {
       expect(agentSpy).toHaveBeenCalledWith({
         connect: {
           ca: ['mocked file content for /some/ca/path'],
-          cert: 'mocked file content for /path/to/cert.pem',
-          key: 'mocked file content for /path/to/key.pem',
+          cert: UIAM_CERTIFICATE,
+          key: UIAM_KEY,
           allowPartialTrustChain: true,
           rejectUnauthorized: true,
         },
@@ -2168,8 +2342,8 @@ describe('UiamService', () => {
       expect(agentSpy).toHaveBeenCalledWith({
         connect: {
           ca: ['mocked file content for /some/ca/path'],
-          cert: 'mocked file content for /path/to/cert.pem',
-          key: 'mocked file content for /path/to/key.pem',
+          cert: UIAM_CERTIFICATE,
+          key: UIAM_KEY,
           allowPartialTrustChain: true,
           rejectUnauthorized: true,
         },
@@ -2644,8 +2818,8 @@ describe('UiamService', () => {
       expect(agentSpy).toHaveBeenLastCalledWith(
         expect.objectContaining({
           connect: expect.objectContaining({
-            cert: 'mocked file content for /path/to/cert.pem',
-            key: 'mocked file content for /path/to/key.pem',
+            cert: UIAM_CERTIFICATE,
+            key: UIAM_KEY,
           }),
         })
       );
@@ -2755,8 +2929,8 @@ describe('UiamService', () => {
       expect(agentSpy).toHaveBeenLastCalledWith(
         expect.objectContaining({
           connect: expect.objectContaining({
-            cert: 'mocked file content for /path/to/cert.pem',
-            key: 'mocked file content for /path/to/key.pem',
+            cert: UIAM_CERTIFICATE,
+            key: UIAM_KEY,
           }),
         })
       );

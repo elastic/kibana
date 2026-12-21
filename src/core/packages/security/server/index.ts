@@ -113,6 +113,7 @@ export {
   markExternalUiamCredential,
   isExternalUiamCredential,
   resolveUiamClientAuthentication,
+  createUiamAssertionSigner,
 } from './src/uiam';
 export type { CoreFipsService } from './src/fips';
 export {
@@ -127,5 +128,7 @@ export { ApiPrivileges, ApiOperation } from './src/api_privileges';
 export type {
   UiamProjectType,
   UiamClientAuthenticationParams,
+  UiamAssertionSigner,
+  UiamAssertionSignerParams,
   CoreUiamAuthorizationService,
 } from './src/uiam';

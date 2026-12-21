@@ -216,6 +216,17 @@ const providersConfigSchema = schema.object(
 
 export const DEFAULT_COOKIE_NAME = 'sid';
 
+// UIAM rejects an assertion that is valid for more than five minutes.
+const UIAM_ASSERTION_EXPIRATION_MAX_SECONDS = 5 * 60;
+const uiamAssertionExpirationSchema = schema.duration({
+  validate(value) {
+    const seconds = value.asSeconds();
+    if (seconds < 1 || seconds > UIAM_ASSERTION_EXPIRATION_MAX_SECONDS) {
+      return 'the value must be between 1 second and 5 minutes.';
+    }
+  },
+});
+
 export const ConfigSchema = schema.object({
   loginAssistanceMessage: schema.string({ defaultValue: '' }),
   showInsecureClusterWarning: schema.boolean({ defaultValue: true }),
@@ -417,6 +428,14 @@ export const ConfigSchema = schema.object({
         true,
         schema.string(),
         schema.maybe(schema.string())
+      ),
+      // How long a signed assertion is valid, by the kind of credential it is bound to. The signer
+      // defaults to 5 minutes for an API key and 30 seconds for a token.
+      assertionExpiration: schema.maybe(
+        schema.object({
+          apiKey: schema.maybe(uiamAssertionExpirationSchema),
+          token: schema.maybe(uiamAssertionExpirationSchema),
+        })
       ),
       unsafe: schema.maybe(
         schema.object({

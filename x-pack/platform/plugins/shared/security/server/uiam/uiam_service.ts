@@ -15,9 +15,11 @@ import { Agent } from 'undici';
 import { schema } from '@kbn/config-schema';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import {
+  createUiamAssertionSigner,
   deriveInternalCallerAttestation,
   HTTPAuthorizationHeader,
   isExternalUiamCredential,
+  isUiamBearerCredential,
   isUiamCredential,
   resolveUiamClientAuthentication,
   UIAM_ERROR_CODES,
@@ -25,6 +27,7 @@ import {
 } from '@kbn/core-security-server';
 import type {
   CreateUiamOAuthClientParams,
+  UiamAssertionSigner,
   UiamOAuthClientLogo,
   UiamOAuthClientResponse,
   UiamOAuthClientType,
@@ -313,6 +316,16 @@ export interface OAuthClientsResponse {
 }
 
 /**
+ * Headers that present an internal UIAM credential together with its client authentication.
+ */
+export interface UiamInternalCredentialHeaders {
+  /** The credential with its scheme, such as `Bearer <token>`. */
+  authorization: string;
+  /** The client authentication for the credential, such as `Assertion <jwt>`. */
+  [ES_CLIENT_AUTHENTICATION_HEADER]: string;
+}
+
+/**
  * Response containing a list of OAuth connections.
  */
 export interface OAuthConnectionsResponse {
@@ -398,6 +411,14 @@ export interface UiamServicePublic {
    * @returns The ephemeral token.
    */
   exchangeOAuthToken(accessToken: string, spacePrefix: string): Promise<string>;
+
+  /**
+   * Exchanges the UIAM bearer token on the request for an ephemeral token, and returns the headers
+   * for a call to another Elastic service on behalf of the same principal: the ephemeral token and
+   * an assertion that Kibana signed for it. Throws if the request has no UIAM bearer token.
+   * @param request The request that carries the UIAM bearer token.
+   */
+  getEphemeralTokenHeaders(request: KibanaRequest): Promise<UiamInternalCredentialHeaders>;
 
   /**
    * Revokes a UIAM API key by its ID. Authenticates the call with the request's own UIAM
@@ -639,6 +660,7 @@ export class UiamService implements UiamServicePublic {
   readonly #logger: Logger;
   readonly #config: Required<UiamConfigType>;
   readonly #dispatcher: Agent | undefined;
+  readonly #assertionSigner: UiamAssertionSigner | undefined;
   readonly #kibanaServerResourceURL: string;
   readonly #elasticsearchUrl?: string;
   readonly #userAgentHeader: string;
@@ -667,7 +689,7 @@ export class UiamService implements UiamServicePublic {
     this.#userAgentHeader = `Kibana/${options.kibanaVersion}`;
 
     // Destructure existing config and re-create it again after validation to make TypeScript can infer the proper types.
-    const { enabled, url, sharedSecret, ssl, unsafe = {} } = config;
+    const { enabled, url, sharedSecret, ssl, assertionExpiration = {}, unsafe = {} } = config;
     if (!enabled) {
       throw new Error('UIAM is not enabled.');
     }
@@ -680,7 +702,7 @@ export class UiamService implements UiamServicePublic {
       throw new Error('UIAM shared secret is not configured.');
     }
 
-    this.#config = { enabled, url, sharedSecret, ssl, unsafe };
+    this.#config = { enabled, url, sharedSecret, ssl, assertionExpiration, unsafe };
 
     if (unsafe.grantedApiKeyDefaultExpiration) {
       this.#logger.warn(
@@ -688,6 +710,34 @@ export class UiamService implements UiamServicePublic {
       );
     }
     this.#dispatcher = this.#createFetchDispatcher();
+    this.#assertionSigner = this.#createAssertionSigner();
+  }
+
+  /**
+   * Creates the signer from the UIAM client certificate and key. A certificate that cannot sign
+   * assertions is logged and leaves the service without a signer, since the shared secret still
+   * authenticates every other call.
+   */
+  #createAssertionSigner(): UiamAssertionSigner | undefined {
+    const {
+      ssl: { certificate, key },
+      assertionExpiration: { apiKey, token },
+    } = this.#config;
+    if (!certificate || !key) {
+      return;
+    }
+
+    try {
+      return createUiamAssertionSigner({
+        certificate: readFileSync(certificate, 'utf8'),
+        key: readFileSync(key, 'utf8'),
+        lifetimeSeconds: { apiKey: apiKey?.asSeconds(), token: token?.asSeconds() },
+      });
+    } catch (err) {
+      this.#logger.error(
+        () => `Failed to create the UIAM assertion signer: ${getDetailedErrorMessage(err)}`
+      );
+    }
   }
 
   /**
@@ -906,6 +956,55 @@ export class UiamService implements UiamServicePublic {
 
       this.#logger.error(
         () => `Failed to exchange OAuth access token: ${getDetailedErrorMessage(err)}`
+      );
+
+      throw err;
+    }
+  }
+
+  /**
+   * See {@link UiamServicePublic.getEphemeralTokenHeaders}.
+   */
+  async getEphemeralTokenHeaders(request: KibanaRequest): Promise<UiamInternalCredentialHeaders> {
+    if (!this.#assertionSigner) {
+      throw new Error('UIAM assertion signer is not available.');
+    }
+
+    const credential = getUiamAuthorizationHeaderFromRequest(request);
+    if (!isUiamBearerCredential(credential)) {
+      throw Boom.badRequest('Only a UIAM bearer token can be exchanged for an ephemeral token');
+    }
+
+    this.#logger.debug('Attempting to exchange a UIAM bearer token for an ephemeral token.');
+
+    const url = new URL(`${this.#config.url}/uiam/api/v1/authentication/_authenticate`);
+    url.searchParams.set('include_token', 'true');
+
+    try {
+      const { token }: { token: string } = await UiamService.#parseUiamResponse(
+        await fetch(url.toString(), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': this.#userAgentHeader,
+            ...this.#getRequestAuthenticationHeaders(request),
+          },
+          // @ts-expect-error Undici `fetch` supports `dispatcher` option, see https://github.com/nodejs/undici/pull/1411.
+          dispatcher: this.#dispatcher,
+        })
+      );
+
+      const authorization = new HTTPAuthorizationHeader('Bearer', token);
+      return {
+        authorization: authorization.toString(),
+        [ES_CLIENT_AUTHENTICATION_HEADER]: this.#assertionSigner.sign(authorization),
+      };
+    } catch (err) {
+      this.#logger.error(
+        () =>
+          `Failed to exchange a UIAM bearer token for an ephemeral token: ${getDetailedErrorMessage(
+            err
+          )}`
       );
 
       throw err;
