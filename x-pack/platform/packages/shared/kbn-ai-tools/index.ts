@@ -52,7 +52,6 @@ export {
   categorizeTopPatterns,
   categorizeWithNoiseExclusion,
   columnPath,
-  hasUsableSample,
   type CategorizeWithSampleRow,
   type TimestampedSampleRow,
 } from './src/utils/esql_categorize';

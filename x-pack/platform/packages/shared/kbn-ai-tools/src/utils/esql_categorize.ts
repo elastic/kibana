@@ -20,7 +20,7 @@ export interface CategorizeWithSampleRow {
 
 export type TimestampedSampleRow = CategorizeWithSampleRow & { timestamp: string };
 
-export const hasUsableSample = ({ pattern, sample }: CategorizeWithSampleRow): boolean =>
+const hasUsableSample = ({ pattern, sample }: CategorizeWithSampleRow): boolean =>
   /[\p{L}\p{N}]/u.test(pattern) && /[\p{L}\p{N}]/u.test(sample);
 
 // Token form feeds `MATCH(field, tokens, {operator: "AND"})` exclusion in the two-pass flow.

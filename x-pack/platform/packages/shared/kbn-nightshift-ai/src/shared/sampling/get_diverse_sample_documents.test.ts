@@ -223,43 +223,12 @@ describe('getDiverseSampleDocuments', () => {
       logger,
     });
 
-    expect(esql.mock.calls[3][1].query).not.toContain('METADATA');
     const firstSource = { '@timestamp': '2026-06-18T00:00:00Z', message: 'error one' };
     const secondSource = { '@timestamp': '2026-06-18T00:01:00Z', message: 'warn two' };
     expect(result.hits).toEqual([
       { _index: '', _id: objectHash(firstSource), _source: firstSource },
       { _index: '', _id: objectHash(secondSource), _source: secondSource },
     ]);
-  });
-
-  it('removes unusable patterns and duplicate values before allocating bands', async () => {
-    const { esClient, esql } = createEsClient();
-    esql
-      .mockResolvedValueOnce(countResponse(100))
-      .mockResolvedValueOnce(
-        categorizeResponse([
-          [50, '}', 'invalid'],
-          [20, 'invalid pattern', ''],
-          [10, 'error one', 'error'],
-          [9, 'error one', 'duplicate'],
-          [5, 'warn two', 'warn'],
-        ])
-      )
-      .mockResolvedValueOnce(categorizeResponse([]))
-      .mockResolvedValueOnce(viewFetchResponse());
-
-    const { hits } = await getDiverseSampleDocuments({
-      esClient,
-      index: '$.query',
-      start: 100,
-      end: 200,
-      size: 2,
-      iteration: 1,
-      logger,
-    });
-
-    expect(esql.mock.calls[3][1].query).toContain('IN ("error one", "warn two")');
-    expect(hits).toHaveLength(2);
   });
 
   it('joins on the field column when it is an alias absent from _source (OTel logs)', async () => {

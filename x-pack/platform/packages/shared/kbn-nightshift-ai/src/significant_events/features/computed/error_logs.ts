@@ -51,12 +51,22 @@ export const pickErrorLogFields = (fields: Record<string, unknown>): Record<stri
   return result;
 };
 
+// Keyword mappings are case-sensitive, and OTel defines four levels per severity band.
+const OTEL_ERROR_LEVELS = ['ERROR', 'Error', 'error', 'FATAL', 'Fatal', 'fatal'].flatMap(
+  (level) => [level, `${level}2`, `${level}3`, `${level}4`]
+);
+
 // KQL resolves union-typed log.level per index without a cast blocking OR pushdown.
-const ERROR_KQL = [
+const ERROR_LEVEL_KQL = [
   'log.level:error',
+  `severity_text:(${OTEL_ERROR_LEVELS.join(' OR ')})`,
+  'severity_number >= 17',
+].join(' OR ');
+const ERROR_KQL = [
+  ERROR_LEVEL_KQL,
   ...LOG_MESSAGE_FIELDS.flatMap((field) => ERROR_KEYWORDS.map((keyword) => `${field}:${keyword}`)),
 ].join(' OR ');
-const LEVEL_ONLY_KQL = 'log.level:error AND NOT message:* AND NOT body.text:*';
+const LEVEL_ONLY_KQL = `(${ERROR_LEVEL_KQL}) AND NOT message:* AND NOT body.text:*`;
 
 const sampleKey = (fields: Record<string, unknown>): string => {
   const normalized = Object.fromEntries(
@@ -84,7 +94,7 @@ export const errorLogsGenerator: ComputedFeatureGenerator = {
 
   description: 'Representative error logs extracted from the source',
 
-  llmInstructions: `Contains sample error logs from the source, filtered by log.level: error or messages containing error/exception keywords.
+  llmInstructions: `Contains logs matching log.level:error, OTel severity_text in the ERROR or FATAL range, severity_number >= 17, or messages containing error/exception keywords.
 Use the \`properties.samples\` array to see actual error log entries. Samples prioritize distinct recurring patterns; do not infer frequency from the number of examples.
 This is useful for understanding error patterns, identifying recurring issues, and diagnosing problems in the system.`,
 

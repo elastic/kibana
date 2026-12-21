@@ -33,8 +33,12 @@ const logger = {
 } as unknown as Logger;
 const signal = new AbortController().signal;
 const options = { target, start: 100, end: 200, esClient, logger, signal };
-const kql =
-  'log.level:error OR message:error OR message:exception OR body.text:error OR body.text:exception';
+const levelKql =
+  'log.level:error OR severity_text:(' +
+  'ERROR OR ERROR2 OR ERROR3 OR ERROR4 OR Error OR Error2 OR Error3 OR Error4 OR error OR error2 OR error3 OR error4 OR ' +
+  'FATAL OR FATAL2 OR FATAL3 OR FATAL4 OR Fatal OR Fatal2 OR Fatal3 OR Fatal4 OR fatal OR fatal2 OR fatal3 OR fatal4' +
+  ') OR severity_number >= 17';
+const kql = `${levelKql} OR message:error OR message:exception OR body.text:error OR body.text:exception`;
 
 const response = (names: string[], values: unknown[][]) => ({
   body: { columns: names.map((name) => ({ name, type: 'keyword' })), values },
@@ -53,7 +57,7 @@ describe('errorLogsGenerator', () => {
     query.mockReset().mockResolvedValue(schema());
   });
 
-  it('samples errors when no text field exists', async () => {
+  it('samples errors without a text field', async () => {
     getSampleDocumentsEsqlMock.mockResolvedValueOnce({
       hits: [
         {
@@ -197,7 +201,7 @@ describe('errorLogsGenerator', () => {
     });
     expect(query.mock.calls[3][0].query).toContain('METADATA _id, _source');
     expect(getSampleDocumentsEsqlMock.mock.calls[0][0].kql).toBe(
-      'log.level:error AND NOT message:* AND NOT body.text:*'
+      `(${levelKql}) AND NOT message:* AND NOT body.text:*`
     );
   });
 
