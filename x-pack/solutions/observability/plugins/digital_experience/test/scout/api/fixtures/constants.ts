@@ -22,7 +22,7 @@ export const APPLICATIONS_PATH = 'internal/digital_experience/applications';
  */
 export const applicationTabPath = (
   serviceName: string,
-  tabPath: 'usage' | 'errors' | 'network',
+  tabPath: 'usage' | 'errors' | 'network' | 'network/coverage',
   environment?: string,
   /** Params of the route besides the range and the environment, e.g. the usage's `withSegments`. */
   extraQuery: Record<string, string> = {}
@@ -95,6 +95,12 @@ export const mobileNetworkPath = (
   serviceName: string,
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'network', query);
+
+/** The Network tab's traces by request host route of a mobile application in `TIME_RANGE`. */
+export const mobileNetworkCoveragePath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'network/coverage', query);
 
 /** The Network tab's filter options route of a mobile application in `TIME_RANGE`. */
 export const mobileNetworkFilterOptionsPath = (
