@@ -9,6 +9,8 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { MAX_FILTER_ENDPOINTS, PAGE_SIZE, SHA256_PATTERN } from './constants';
 
+const ACTION_ID_PATTERN = /^[1-9][0-9]{0,15}$/;
+
 // ---------------------------------------------------------------------------
 // Shared fields
 // ---------------------------------------------------------------------------
@@ -60,3 +62,43 @@ export const maxResults = () =>
     .describe(
       `How many rows to return in this call (1-${PAGE_SIZE}, default ${PAGE_SIZE}). To read more, call again with searchFrom set to nextSearchFrom.`
     );
+
+// ---------------------------------------------------------------------------
+// Response actions
+// ---------------------------------------------------------------------------
+
+/** Explicit endpoint ids of a response action: never empty, so no call targets every endpoint. */
+export const requiredEndpointIds = (max: number) =>
+  z
+    .array(EndpointIdSchema)
+    .min(1)
+    .max(max)
+    .describe(`Endpoint (agent) ids from getEndpoints, 1 to ${max}`);
+
+/** Optional case id of the response actions that take it as a string of digits. */
+export const IncidentIdSchema = lazySchema(() =>
+  z
+    .string()
+    .max(32)
+    .regex(/^[0-9]{1,32}$/, 'Enter a numeric case id')
+    .optional()
+    .describe("Optional case id (digits); the action then appears on the case's timeline")
+);
+
+/** Case id of the APIs that type it as an integer. */
+export const CaseIdNumberSchema = lazySchema(() =>
+  z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).describe('Case id, from getCases')
+);
+
+/**
+ * Action id returned by a response action. Kept as a string of up to 16 digits; a number is
+ * accepted and converted with String(), so an id is never rounded.
+ */
+export const ActionIdSchema = lazySchema(() =>
+  z
+    .union([
+      z.string().max(16).regex(ACTION_ID_PATTERN, 'Enter a numeric action id of up to 16 digits'),
+      z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    ])
+    .describe('Action id (reply.action_id) returned by a response action, e.g. "1234"')
+);

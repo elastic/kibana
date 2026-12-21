@@ -18,6 +18,6 @@ export const toWorkflowPayload = ({
   id,
   policyId,
   groupKey,
-  alerts,
+  alerts: alerts.map(({ routing: _routing, ...alert }) => alert),
   rules,
 });

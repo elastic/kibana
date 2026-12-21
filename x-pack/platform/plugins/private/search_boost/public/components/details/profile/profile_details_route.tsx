@@ -26,7 +26,12 @@ import type { DeleteTarget } from '../../delete/delete_confirmation';
 import { DeleteConfirmation } from '../../delete/delete_confirmation';
 import type { SaveTarget } from '../../save/save_flyout';
 import { SaveFlyout, getRuleEditTarget } from '../../save/save_flyout';
-import { DetailsLayout, getDeleteHeaderAction, getEditHeaderAction } from '../details_layout';
+import {
+  DetailsLayout,
+  getDeleteHeaderAction,
+  getDuplicateHeaderAction,
+  getEditHeaderAction,
+} from '../details_layout';
 import { useLeaveAfterAction } from '../use_leave_after_action';
 import { ProfileDetailsPage } from './profile_details_page';
 
@@ -61,33 +66,37 @@ export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDeta
     [lists, profileName, simulation]
   );
   const isUsedByDefaultRule = rules.some(isDefaultRule);
-  const editableProfile = canEdit && profile && !isManagedProfile(profile) ? profile : undefined;
-  const headerActions = useMemo(
-    () =>
-      editableProfile
-        ? [
-            getDeleteHeaderAction({
-              run: () => setDeleteTarget({ kind: 'profile', profile: editableProfile }),
-              disabledReason: isUsedByDefaultRule
-                ? USED_BY_DEFAULT_RULE_REASONS[editableProfile.type]
-                : undefined,
-              testId: 'searchBoostDetailsDeleteProfile',
-            }),
-          ]
-        : undefined,
-    [editableProfile, isUsedByDefaultRule]
-  );
-  const editAction = useMemo(
-    () =>
-      editableProfile
-        ? getEditHeaderAction({
-            label: EDIT_PROFILE_LABEL,
-            run: () => setSaveTarget({ kind: 'profile', profile: editableProfile }),
-            testId: 'searchBoostDetailsEditProfile',
-          })
-        : undefined,
-    [editableProfile]
-  );
+  const { headerActions, editAction } = useMemo(() => {
+    if (!canEdit || !profile) {
+      return {};
+    }
+    // Elastic-managed profiles can only be duplicated.
+    const editableProfile = isManagedProfile(profile) ? undefined : profile;
+    const duplicateAction = getDuplicateHeaderAction({
+      run: () => setSaveTarget({ kind: 'profile', duplicateOf: profile }),
+      testId: 'searchBoostDetailsDuplicateProfile',
+    });
+    if (!editableProfile) {
+      return { headerActions: [duplicateAction] };
+    }
+    return {
+      headerActions: [
+        duplicateAction,
+        getDeleteHeaderAction({
+          run: () => setDeleteTarget({ kind: 'profile', profile: editableProfile }),
+          disabledReason: isUsedByDefaultRule
+            ? USED_BY_DEFAULT_RULE_REASONS[editableProfile.type]
+            : undefined,
+          testId: 'searchBoostDetailsDeleteProfile',
+        }),
+      ],
+      editAction: getEditHeaderAction({
+        label: EDIT_PROFILE_LABEL,
+        run: () => setSaveTarget({ kind: 'profile', profile: editableProfile }),
+        testId: 'searchBoostDetailsEditProfile',
+      }),
+    };
+  }, [canEdit, profile, isUsedByDefaultRule]);
   return (
     <>
       <DetailsLayout
@@ -110,6 +119,7 @@ export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDeta
           canEdit={canEdit}
           onCreateRule={() => setSaveTarget({ kind: 'rule', profileName })}
           onEditRule={(rule) => setSaveTarget(getRuleEditTarget(rule))}
+          onDuplicateRule={(rule) => setSaveTarget({ kind: 'rule', duplicateOf: rule })}
           onDeleteRule={(rule) => setDeleteTarget({ kind: 'rule', rule })}
         />
       </DetailsLayout>

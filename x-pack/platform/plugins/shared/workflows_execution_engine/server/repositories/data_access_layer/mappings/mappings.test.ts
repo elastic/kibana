@@ -217,6 +217,21 @@ describe('WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS', () => {
     });
   });
 
+  it('indexes the effective identity under the field-level security grant for effectiveIdentity.*', () => {
+    const properties = WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS.properties ?? {};
+    expect(properties.effectiveIdentity).toEqual({
+      type: 'object',
+      dynamic: false,
+      properties: {
+        type: { type: 'keyword', ignore_above: 1024 },
+        id: { type: 'keyword', ignore_above: 1024 },
+        mode: { type: 'keyword', ignore_above: 1024 },
+        profileUid: { type: 'keyword', ignore_above: 1024 },
+        activationId: { type: 'keyword', ignore_above: 1024 },
+      },
+    });
+  });
+
   it('indexes aggregate and per-step token usage fields', () => {
     const properties = WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS.properties ?? {};
     expect(properties.usage).toEqual({

@@ -676,6 +676,46 @@ describe('bulkScheduleWorkflow', () => {
     }
   });
 
+  it('enforces private access without persisting admittedProfileUid before the reader strip rolls out', async () => {
+    coreStart.userProfile.getCurrentProfileId.mockResolvedValue('executor');
+    mockGetWorkflowExecutionStates.mockResolvedValue(
+      new Map([
+        [
+          'default:private',
+          {
+            enabled: true,
+            owner_id: 'owner',
+            access_control: {
+              access_mode: 'private',
+              entries: [{ type: 'user', id: 'executor', role: 'executor', added_at: '2026-09-17' }],
+            },
+          },
+        ],
+        ['default:public', { enabled: true }],
+      ])
+    );
+    mockBulkCreateWorkflowExecutions.mockImplementation(async (executions: Array<{ id: string }>) =>
+      executions.map(({ id }) => ({ id }))
+    );
+
+    await pluginStart.bulkScheduleWorkflow(
+      ['private', 'public'].map((id) => ({
+        workflow: createWorkflow(id),
+        context: { spaceId: 'default' },
+      })),
+      request
+    );
+
+    const [executions] = mockBulkCreateWorkflowExecutions.mock.calls[0];
+    expect(executions).toEqual([
+      expect.objectContaining({ workflowId: 'private' }),
+      expect.objectContaining({ workflowId: 'public' }),
+    ]);
+    for (const execution of executions) {
+      expect(execution).not.toHaveProperty('admittedProfileUid');
+    }
+  });
+
   it('marks a disabled workflow as error and still schedules the rest', async () => {
     const enabledWorkflow = createWorkflow('wf-ok');
     const disabledWorkflow = createWorkflow('wf-bad');

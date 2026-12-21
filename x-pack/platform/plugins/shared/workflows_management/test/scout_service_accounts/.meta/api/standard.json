@@ -401,7 +401,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 577,
+        "line": 579,
         "column": 32
       }
     },
@@ -414,7 +414,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 577,
+        "line": 579,
         "column": 32
       }
     },
@@ -427,7 +427,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 620,
+        "line": 624,
         "column": 13
       }
     },
@@ -440,7 +440,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 643,
+        "line": 647,
         "column": 23
       }
     },
@@ -453,7 +453,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 657,
+        "line": 661,
         "column": 26
       }
     },
@@ -466,7 +466,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 687,
+        "line": 691,
         "column": 16
       }
     },
@@ -479,7 +479,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 695,
+        "line": 699,
         "column": 67
       }
     },
@@ -492,7 +492,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 710,
+        "line": 714,
         "column": 78
       }
     },
@@ -505,7 +505,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 721,
+        "line": 725,
         "column": 9
       }
     },
@@ -518,7 +518,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 752,
+        "line": 756,
         "column": 34
       }
     },
