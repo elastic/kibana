@@ -148,7 +148,6 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   VIEW_DETECTION_TAB: 'viewDetectionTab',
   VIEW_ENTITY: 'viewEntity',
   VIEW_ONBOARDING_STEP: 'viewOnboardingStep',
-  VIEW_KNOWLEDGE: 'viewKnowledge',
   VIEW_KNOWLEDGE_INDICATOR_SOURCE: 'viewKnowledgeIndicatorSource',
   VIEW_RULE: 'viewRule',
   VIEW_SIGNAL: 'viewSignal',

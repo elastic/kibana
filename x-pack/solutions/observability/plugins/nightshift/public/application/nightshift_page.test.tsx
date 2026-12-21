@@ -359,7 +359,7 @@ describe('NightshiftPage', () => {
     await openAppMenuOverflow();
 
     const settingsLink = await screen.findByTestId('nightshiftSettingsLink');
-    expect(settingsLink).toHaveAttribute('href', '/app/nightshift/settings');
+    expect(settingsLink).toHaveAttribute('href', '/app/nightshift/settings/general');
 
     let trackedClick: { action: string | null; element: string | null } | undefined;
     const captureTrackedClick = (event: MouseEvent) => {
@@ -382,7 +382,7 @@ describe('NightshiftPage', () => {
         element: 'nightshiftPageHeader',
       })
     );
-    expect(navigateToUrl).toHaveBeenCalledWith('/app/nightshift/settings');
+    expect(navigateToUrl).toHaveBeenCalledWith('/app/nightshift/settings/general');
   });
 
   it('renders Settings inside Nightshift', async () => {
@@ -398,6 +398,16 @@ describe('NightshiftPage', () => {
 
       expect(await screen.findByTestId('knowledgePageStub')).toBeInTheDocument();
       expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('Knowledge');
+    });
+
+    it('opens the Detections settings tab from the More menu', async () => {
+      renderPage('/knowledge/wiki');
+      await openAppMenuOverflow();
+
+      expect(await screen.findByTestId('nightshiftSettingsLink')).toHaveAttribute(
+        'href',
+        '/app/nightshift/settings/detections'
+      );
     });
   });
 
@@ -439,14 +449,6 @@ describe('NightshiftPage', () => {
     expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('Detections');
     expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
 
-    await openAppMenuOverflow();
-    const knowledgeLink = await screen.findByTestId('nightshiftKnowledgeLink');
-    expect(knowledgeLink).toHaveAttribute('href', '/app/nightshift/knowledge');
-    expect(screen.getAllByRole('menuitem')[0]).toBe(knowledgeLink);
-
-    await act(async () => fireEvent.click(knowledgeLink));
-    expect(navigateToUrl).toHaveBeenCalledWith('/app/nightshift/knowledge');
-
     const sourcesLink = screen.getByTestId('nightshiftSourcesLink');
     expect(sourcesLink).toBeVisible();
     expect(sourcesLink).toHaveAttribute('href', '/app/nightshift/sources');
@@ -456,10 +458,10 @@ describe('NightshiftPage', () => {
 
     await openAppMenuOverflow();
     const settingsLink = await screen.findByTestId('nightshiftSettingsLink');
-    expect(settingsLink).toHaveAttribute('href', '/app/nightshift/settings');
+    expect(settingsLink).toHaveAttribute('href', '/app/nightshift/settings/detections');
 
     await act(async () => fireEvent.click(settingsLink));
-    expect(navigateToUrl).toHaveBeenLastCalledWith('/app/nightshift/settings');
+    expect(navigateToUrl).toHaveBeenLastCalledWith('/app/nightshift/settings/detections');
   });
 
   describe('app menu', () => {
@@ -482,7 +484,7 @@ describe('NightshiftPage', () => {
       });
     };
 
-    it('leaves Automations, Detections and Knowledge out of the Overview header', async () => {
+    it('leaves Automations and Detections out of the Overview header', async () => {
       withServices({ nightshiftInvestigations: { investigationsClient: { fetch: jest.fn() } } });
       renderPage();
       await openAppMenuOverflow();
@@ -490,7 +492,6 @@ describe('NightshiftPage', () => {
       expect(await screen.findByTestId('nightshiftSettingsLink')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAutomationsPrimaryAction')).not.toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftDetectionsPrimaryAction')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('nightshiftKnowledgeLink')).not.toBeInTheDocument();
     });
 
     it('shows the automations list as its own page at /automations', async () => {
@@ -510,10 +511,10 @@ describe('NightshiftPage', () => {
 
       await openAppMenuOverflow();
       const settingsLink = await screen.findByTestId('nightshiftSettingsLink');
-      expect(settingsLink).toHaveAttribute('href', '/app/nightshift/settings');
+      expect(settingsLink).toHaveAttribute('href', '/app/nightshift/settings/investigations');
 
       await act(async () => fireEvent.click(settingsLink));
-      expect(navigateToUrl).toHaveBeenLastCalledWith('/app/nightshift/settings');
+      expect(navigateToUrl).toHaveBeenLastCalledWith('/app/nightshift/settings/investigations');
     });
 
     it('keeps the automations page mounted for a detail route', async () => {

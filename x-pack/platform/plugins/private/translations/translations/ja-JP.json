@@ -47398,7 +47398,6 @@
     "xpack.nightshift.knowledge.sources.knowledgeIndicators.sourceColumnLabel": "ソース",
     "xpack.nightshift.knowledge.tableTitle.showing": "{count}/{total}件の{label}を表示中",
     "xpack.nightshift.knowledgeIndicatorsDeepLinkTitle": "ナレッジインジケーター",
-    "xpack.nightshift.knowledgeLinkLabel": "ナレッジ",
     "xpack.nightshift.knowledgePage.tabs.decisionTrees": "決定木",
     "xpack.nightshift.knowledgePage.tabs.knowledgeIndicators": "ナレッジインジケーター",
     "xpack.nightshift.knowledgePage.tabs.memory": "メモリ",

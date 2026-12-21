@@ -49,17 +49,8 @@ const settingsLabel = i18n.translate('xpack.nightshift.settingsLinkLabel', {
   defaultMessage: 'Settings',
 });
 
-const knowledgeLabel = i18n.translate('xpack.nightshift.knowledgeLinkLabel', {
-  defaultMessage: 'Knowledge',
-});
-
 const settingsEbtProps = getEbtProps({
   action: NIGHTSHIFT_EBT_ACTIONS.VIEW_SETTINGS,
-  element: NIGHTSHIFT_EBT_ELEMENTS.PAGE_HEADER,
-});
-
-const knowledgeEbtProps = getEbtProps({
-  action: NIGHTSHIFT_EBT_ACTIONS.VIEW_KNOWLEDGE,
   element: NIGHTSHIFT_EBT_ELEMENTS.PAGE_HEADER,
 });
 
@@ -91,8 +82,6 @@ export interface NightshiftAppHeaderProps {
   hideMenu?: boolean;
   onSourcesClick?: () => void | Promise<void>;
   sourcesHref?: string;
-  onKnowledgeClick?: () => void | Promise<void>;
-  knowledgeHref?: string;
   onSettingsClick?: () => void | Promise<void>;
   settingsHref?: string;
   /** Renders "Investigate" (opens the start investigation modal) as the primary action when set. */
@@ -106,8 +95,6 @@ export function NightshiftAppHeader({
   hideMenu = false,
   onSourcesClick,
   sourcesHref,
-  onKnowledgeClick,
-  knowledgeHref,
   onSettingsClick,
   settingsHref,
   onStartInvestigationClick,
@@ -130,23 +117,6 @@ export function NightshiftAppHeader({
         },
       }),
       items: [
-        // Detections: Knowledge in overflow.
-        ...(isDetectionPage && onKnowledgeClick && knowledgeHref
-          ? [
-              {
-                id: 'nightshiftKnowledge',
-                label: knowledgeLabel,
-                iconType: 'documentation' as const,
-                href: knowledgeHref,
-                run: (params?: AppMenuRunActionParams) => {
-                  applyEbtProps(knowledgeEbtProps, params);
-                  void onKnowledgeClick();
-                },
-                testId: 'nightshiftKnowledgeLink',
-                overflow: true,
-              },
-            ]
-          : []),
         ...(onSettingsClick && settingsHref
           ? [
               {
@@ -184,8 +154,6 @@ export function NightshiftAppHeader({
     }),
     [
       isDetectionPage,
-      knowledgeHref,
-      onKnowledgeClick,
       onSourcesClick,
       onSettingsClick,
       onStartInvestigationClick,

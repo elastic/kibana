@@ -47284,7 +47284,6 @@
     "xpack.nightshift.knowledge.sources.knowledgeIndicators.sourceColumnLabel": "Quelle",
     "xpack.nightshift.knowledge.tableTitle.showing": "Zeigt {count} von {total} {label}",
     "xpack.nightshift.knowledgeIndicatorsDeepLinkTitle": "Wissensindikatoren",
-    "xpack.nightshift.knowledgeLinkLabel": "Wissen",
     "xpack.nightshift.knowledgePage.tabs.decisionTrees": "Entscheidungsstrukturen",
     "xpack.nightshift.knowledgePage.tabs.knowledgeIndicators": "Wissensindikatoren",
     "xpack.nightshift.knowledgePage.tabs.memory": "Speicher",

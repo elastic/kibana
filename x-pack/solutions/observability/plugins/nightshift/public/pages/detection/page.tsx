@@ -85,13 +85,11 @@ const TopologyTab = lazy(() =>
 
 export type DetectionPageHeaderProps = Pick<
   NightshiftAppHeaderProps,
-  | 'onSourcesClick'
-  | 'sourcesHref'
-  | 'onKnowledgeClick'
-  | 'knowledgeHref'
-  | 'onSettingsClick'
-  | 'settingsHref'
->;
+  'onSourcesClick' | 'sourcesHref' | 'onSettingsClick' | 'settingsHref'
+> & {
+  onKnowledgeClick?: () => void;
+  knowledgeHref?: string;
+};
 
 export const DetectionPage = ({
   headerProps,
@@ -100,6 +98,7 @@ export const DetectionPage = ({
   headerProps: DetectionPageHeaderProps;
   tab: DetectionTabId;
 }): React.ReactElement => {
+  const { knowledgeHref, onKnowledgeClick, ...appHeaderProps } = headerProps;
   const { application } = useKibana().services;
   const history = useHistory();
   const location = useLocation();
@@ -186,7 +185,7 @@ export const DetectionPage = ({
       `}
       data-test-subj="nightshiftDetectionPage"
     >
-      <NightshiftAppHeader {...headerProps} hideMenu={view.type !== 'workspace'} page="detection" />
+      <NightshiftAppHeader {...appHeaderProps} hideMenu={view.type !== 'workspace'} page="detection" />
       <EuiPageTemplate.Section
         component="div"
         color="transparent"
@@ -304,8 +303,8 @@ export const DetectionPage = ({
                     <EntitiesPanel
                       timeRange={timeRange}
                       selection={selection}
-                      knowledgeHref={headerProps.knowledgeHref}
-                      onKnowledgeClick={headerProps.onKnowledgeClick}
+                      knowledgeHref={knowledgeHref}
+                      onKnowledgeClick={onKnowledgeClick}
                     />
                   </EuiFlexItem>
                   <EuiFlexItem

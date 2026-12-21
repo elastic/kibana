@@ -47381,7 +47381,6 @@
     "xpack.nightshift.knowledge.sources.knowledgeIndicators.sourceColumnLabel": "源",
     "xpack.nightshift.knowledge.tableTitle.showing": "显示 {count} / {total} {label}",
     "xpack.nightshift.knowledgeIndicatorsDeepLinkTitle": "知识指标",
-    "xpack.nightshift.knowledgeLinkLabel": "知识",
     "xpack.nightshift.knowledgePage.tabs.decisionTrees": "决策树",
     "xpack.nightshift.knowledgePage.tabs.knowledgeIndicators": "知识指标",
     "xpack.nightshift.knowledgePage.tabs.memory": "内存",

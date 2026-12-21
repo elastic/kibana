@@ -19,6 +19,7 @@ import {
   getNightshiftCapabilities,
   NIGHTSHIFT_ENABLED_FLAG,
   SETTINGS_TAB_IDS,
+  type SettingsTabId,
 } from '@kbn/nightshift-shared';
 import { NIGHTSHIFT_APP_ROUTE } from '../../common/constants';
 import { getNightshiftPageBackground } from '../common/page_background';
@@ -180,9 +181,6 @@ export function NightshiftPage(): React.ReactElement | null {
   const { canShow, canManage, canManageAndConfigure } = getNightshiftCapabilities(
     application.capabilities.nightshift
   );
-  const settingsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-    path: '/settings',
-  });
   const knowledgeHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
     path: '/knowledge',
   });
@@ -195,13 +193,6 @@ export function NightshiftPage(): React.ReactElement | null {
   const automationsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
     path: '/automations',
   });
-  const navigateToSettings = useCallback(
-    () => application.navigateToUrl(settingsHref),
-    [application, settingsHref]
-  );
-  const settingsHeaderProps = canManageAndConfigure
-    ? { onSettingsClick: navigateToSettings, settingsHref }
-    : {};
   const navigateToKnowledge = useCallback(
     () => application.navigateToUrl(knowledgeHref),
     [application, knowledgeHref]
@@ -219,6 +210,22 @@ export function NightshiftPage(): React.ReactElement | null {
   const isDetectionPage = pathname === '/detections' || pathname.startsWith('/detections/');
   const isSettingsPage = pathname === '/settings' || pathname.startsWith('/settings/');
   const canUseAutomationsPage = canUseAutomations && pathname.startsWith('/automations');
+  const settingsTab: SettingsTabId =
+    isDetectionPage || isKnowledgePage
+      ? 'detections'
+      : canUseAutomationsPage
+        ? 'investigations'
+        : 'general';
+  const settingsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+    path: `/settings/${settingsTab}`,
+  });
+  const navigateToSettings = useCallback(
+    () => application.navigateToUrl(settingsHref),
+    [application, settingsHref]
+  );
+  const settingsHeaderProps = canManageAndConfigure
+    ? { onSettingsClick: navigateToSettings, settingsHref }
+    : {};
   const isAutomationDetailRoute = pathname.startsWith('/automations/');
 
   // The custom context API is disabled (404) unless the nightshift.enabled flag is on.
@@ -460,8 +467,6 @@ export function NightshiftPage(): React.ReactElement | null {
         <>
           <NightshiftAppHeader
             page={canUseAutomationsPage ? 'automations' : 'landing'}
-            onKnowledgeClick={navigateToKnowledge}
-            knowledgeHref={knowledgeHref}
             {...settingsHeaderProps}
             onStartInvestigationClick={canStartInvestigation ? toggleStartInvestigation : undefined}
           />
