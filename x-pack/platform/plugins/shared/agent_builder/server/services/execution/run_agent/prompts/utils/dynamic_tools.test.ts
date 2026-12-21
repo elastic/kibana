@@ -10,6 +10,8 @@ import type { DynamicToolDefinition } from '@kbn/agent-builder-common';
 import { sanitizeToolId } from '@kbn/agent-builder-genai-utils/langchain';
 import type { ToolManager } from '@kbn/agent-builder-server/runner';
 import { createExecuteDynamicTool } from '../../tools/execute_dynamic_tool';
+import { createListDynamicTools } from '../../tools/list_dynamic_tools';
+import { createGetDynamicToolSchema } from '../../tools/get_dynamic_tool_schema';
 import { formatDynamicToolsNotice, getDynamicToolsInstructions } from './dynamic_tools';
 
 describe('dynamic tools prompt', () => {
@@ -50,5 +52,13 @@ describe('dynamic tools prompt', () => {
     argumentNames.forEach((argumentName) => {
       expect(instructions).toContain(`- ${argumentName}: `);
     });
+  });
+
+  it('names in the instructions the tools that list the dynamic tools and get a schema', () => {
+    const toolManager = {} as ToolManager;
+    const instructions = getDynamicToolsInstructions();
+
+    expect(instructions).toContain(sanitizeToolId(createListDynamicTools({ toolManager }).id));
+    expect(instructions).toContain(sanitizeToolId(createGetDynamicToolSchema({ toolManager }).id));
   });
 });

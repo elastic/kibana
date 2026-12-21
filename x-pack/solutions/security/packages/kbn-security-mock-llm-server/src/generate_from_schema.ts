@@ -127,13 +127,49 @@ const generateArray = (
   );
 };
 
-const generateObject = (schema: JsonSchema, ctx: GenerateContext, depth: number): JsonObject =>
-  Object.fromEntries(
-    Object.entries(schema.properties ?? {}).map(([name, property]) => [
-      name,
-      generateValue(property, ctx, name, depth + 1),
-    ])
+/** Whether a value for `schema` would hold ids, which the mock can only take from the prompt. */
+const citesIds = (schema: JsonSchema, key: string | undefined, depth: number): boolean => {
+  if (depth > MAX_DEPTH) {
+    return false;
+  }
+  if (isIdKey(key) || isIdListKey(key)) {
+    return true;
+  }
+  const merged = schema.allOf ? mergeAllOf(schema.allOf) : schema;
+  const alternatives = merged.anyOf ?? merged.oneOf ?? [];
+  return (
+    Object.entries(merged.properties ?? {}).some(([name, property]) =>
+      citesIds(property, name, depth + 1)
+    ) ||
+    (merged.items !== undefined && citesIds(merged.items, undefined, depth + 1)) ||
+    alternatives.some((alternative) => citesIds(alternative, key, depth + 1))
   );
+};
+
+/** `ai.prompt` wraps the caller's schema in a lone `response` property, without `required`. */
+const isPromptWrapper = ({ properties = {} }: JsonSchema): boolean => {
+  const names = Object.keys(properties);
+  return names.length === 1 && names[0] === 'response';
+};
+
+/**
+ * Optional properties that hold ids are left out, because prompt alert ids are wrong there: FP/TP
+ * analysis checks cited `claims` against evidence the mock never saw, and the Attack Discovery
+ * gate would drop every candidate listed in `remove_alert_ids`. The `ai.prompt` wrapper's
+ * `response` is always filled.
+ */
+const generateObject = (schema: JsonSchema, ctx: GenerateContext, depth: number): JsonObject => {
+  const { required = [] } = schema;
+  const keepAll = isPromptWrapper(schema);
+  return Object.fromEntries(
+    Object.entries(schema.properties ?? {})
+      .filter(
+        ([name, property]) =>
+          keepAll || required.includes(name) || !citesIds(property, name, depth + 1)
+      )
+      .map(([name, property]) => [name, generateValue(property, ctx, name, depth + 1)])
+  );
+};
 
 /**
  * Builds a value that satisfies `schema`, so a forced tool call passes the caller's validation.

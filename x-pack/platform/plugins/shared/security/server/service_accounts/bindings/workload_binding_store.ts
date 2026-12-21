@@ -18,6 +18,7 @@ import type {
 import { isSavedObjectErrorResult, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ALL_NAMESPACES_STRING } from '@kbn/core-saved-objects-utils-server';
 import type {
+  CoreSecurityDelegateServiceAccounts,
   ServiceAccountWorkloadBinder,
   ServiceAccountWorkloadBinding,
 } from '@kbn/core-security-server';
@@ -30,6 +31,8 @@ import {
   SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
 } from './binding_saved_object';
 import { getDetailedErrorMessage, toErrorStatusCode } from '../../errors';
+import type { ServiceAccountBindingIntegrityReason, ServiceAccountBindingReader } from '../metrics';
+import { markBindingFailure, serviceAccountsMetrics, toRegisteredWorkload } from '../metrics';
 
 /** Pages of this size are walked when listing every workload bound to a service account. */
 const FIND_PAGE_SIZE = 100;
@@ -119,6 +122,11 @@ export interface WorkloadBindingStoreOptions {
   encryptedClient: EncryptedSavedObjectsClient;
   isEncryptionError: (error: Error) => boolean;
   logger: Logger;
+  /**
+   * What Core knows about the workload types plugins register. A failed read of a binding whose
+   * workload type this node has not registered is counted without its plugin and type.
+   */
+  workloadTypes: Pick<CoreSecurityDelegateServiceAccounts, 'getWorkloadTypeName'>;
 }
 
 const toBinding = (attributes: WorkloadBindingAttributes): ServiceAccountWorkloadBinding => ({
@@ -176,12 +184,20 @@ export class WorkloadBindingStore {
   private readonly encryptedClient: EncryptedSavedObjectsClient;
   private readonly isEncryptionError: (error: Error) => boolean;
   private readonly logger: Logger;
+  private readonly workloadTypes: WorkloadBindingStoreOptions['workloadTypes'];
 
-  constructor({ client, encryptedClient, isEncryptionError, logger }: WorkloadBindingStoreOptions) {
+  constructor({
+    client,
+    encryptedClient,
+    isEncryptionError,
+    logger,
+    workloadTypes,
+  }: WorkloadBindingStoreOptions) {
     this.client = client;
     this.encryptedClient = encryptedClient;
     this.isEncryptionError = isEncryptionError;
     this.logger = logger;
+    this.workloadTypes = workloadTypes;
   }
 
   /**
@@ -288,18 +304,29 @@ export class WorkloadBindingStore {
    *
    * Throws when the stored document fails verification, which means its attributes were modified
    * outside of Kibana — callers must treat this as a refusal and never fall back to minting a
-   * credential.
+   * credential. Every such failure is counted under `reader`, the caller that read the binding.
    */
   async getVerified(
-    coordinates: WorkloadBindingCoordinates
+    coordinates: WorkloadBindingCoordinates,
+    reader: ServiceAccountBindingReader
   ): Promise<ServiceAccountWorkloadBinding | null> {
-    return (await this.getVerifiedRead(coordinates))?.binding ?? null;
+    return (await this.getVerifiedRead(coordinates, reader))?.binding ?? null;
   }
 
   private async getVerifiedRead(
-    coordinates: WorkloadBindingCoordinates
+    coordinates: WorkloadBindingCoordinates,
+    reader: ServiceAccountBindingReader
   ): Promise<VerifiedWorkloadBindingRead | null> {
     const id = getWorkloadBindingId(coordinates);
+    // Counted here, before any caller decides what the failure means for it.
+    const integrityFailure = (reason: ServiceAccountBindingIntegrityReason, message: string) => {
+      serviceAccountsMetrics.recordBindingIntegrityFailure({
+        workload: toRegisteredWorkload(this.workloadTypes, coordinates),
+        reason,
+        reader,
+      });
+      return markBindingFailure(Boom.forbidden(message), 'binding_integrity');
+    };
 
     let savedObject: SavedObject<WorkloadBindingAttributes>;
     try {
@@ -320,7 +347,8 @@ export class WorkloadBindingStore {
             e
           )}`
         );
-        throw Boom.forbidden(
+        throw integrityFailure(
+          'decryption_failed',
           'The service account binding for this workload failed integrity verification.'
         );
       }
@@ -337,7 +365,8 @@ export class WorkloadBindingStore {
       this.logger.error(
         `Service account workload binding [${id}] failed integrity verification: the canary is missing.`
       );
-      throw Boom.forbidden(
+      throw integrityFailure(
+        'canary_missing',
         'The service account binding for this workload failed integrity verification.'
       );
     }
@@ -356,7 +385,10 @@ export class WorkloadBindingStore {
           '; '
         )}`
       );
-      throw Boom.forbidden('The service account binding for this workload is inconsistent.');
+      throw integrityFailure(
+        'coordinates_mismatch',
+        'The service account binding for this workload is inconsistent.'
+      );
     }
 
     return { binding: toBinding(attributes), version };
@@ -586,15 +618,17 @@ export class WorkloadBindingStore {
 
   /**
    * Re-reads a binding, verified, to check that it is still the one that was read before. Errors
-   * other than a failed integrity check propagate, since they say nothing about the binding.
+   * other than a failed integrity check propagate, since they say nothing about the binding. A
+   * failed integrity check is counted under `reader`, as for {@link getVerified}.
    */
   async verifyUnchanged(
     coordinates: WorkloadBindingCoordinates,
-    expected: Pick<ServiceAccountWorkloadBinding, 'serviceAccountId' | 'boundAt'>
+    expected: Pick<ServiceAccountWorkloadBinding, 'serviceAccountId' | 'boundAt'>,
+    reader: ServiceAccountBindingReader
   ): Promise<WorkloadBindingVerification> {
     let read: VerifiedWorkloadBindingRead | null;
     try {
-      read = await this.getVerifiedRead(coordinates);
+      read = await this.getVerifiedRead(coordinates, reader);
     } catch (e) {
       if (Boom.isBoom(e) && e.output.statusCode === 403) {
         return 'integrity_failed';

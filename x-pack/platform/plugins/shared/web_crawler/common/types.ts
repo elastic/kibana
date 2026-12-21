@@ -16,8 +16,7 @@ export interface WebCrawlStartRequest {
   /** Path prefixes to skip. Wins over `includePaths`. */
   excludePaths?: string[];
   indexName?: string;
-  /** Defaults to the Elastic Inference Service endpoint, or the first one available */
-  inferenceId?: string;
+  inferenceId: string;
   seedUrls?: string[];
   sitemapUrls?: string[];
   fileExtensions?: string[];
@@ -26,7 +25,7 @@ export interface WebCrawlStartRequest {
 export interface WebCrawl {
   id: string;
   indexName: string;
-  inferenceId?: string;
+  inferenceId: string;
   url: string;
   status: WebCrawlStatus;
   maxDepth: number;
@@ -63,6 +62,10 @@ export interface WebCrawlInferenceEndpointsResponse {
   endpoints: WebCrawlInferenceEndpoint[];
 }
 
+export interface WebCrawlIndicesResponse {
+  indices: string[];
+}
+
 export interface WebCrawlListResponse {
   crawls: WebCrawl[];
 }
@@ -72,10 +75,44 @@ export type WebCrawlScheduleUnit = 'h' | 'd';
 export interface WebCrawlScheduleRequest extends WebCrawlStartRequest {
   every: number;
   unit: WebCrawlScheduleUnit;
+  enabled?: boolean;
+}
+
+export interface WebCrawlScheduleUpdateRequest extends WebCrawlScheduleRequest {
+  expectedVersion?: number;
 }
 
 export interface WebCrawlSchedule {
-  workflowId: string;
+  id: string;
   name: string;
+  url: string;
+  indexName: string;
+  inferenceId: string;
+  maxDepth: number;
+  maxDocuments: number;
+  includePaths: string[];
+  excludePaths: string[];
+  seedUrls: string[];
+  sitemapUrls: string[];
+  fileExtensions: string[];
+  every: number;
+  unit: WebCrawlScheduleUnit;
   enabled: boolean;
+  version?: number;
+}
+
+export interface WebCrawlScheduleListResponse {
+  available: boolean;
+  schedules: WebCrawlSchedule[];
+}
+
+export interface WebCrawlScheduleSetEnabledResponse {
+  id: string;
+  enabled: boolean;
+  version?: number;
+  previousVersion?: number;
+}
+
+export interface WebCrawlScheduleRunResponse {
+  executionId: string;
 }

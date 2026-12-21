@@ -875,10 +875,14 @@ describe('POST /internal/evals/_evaluate', () => {
       buildContext() as unknown as Parameters<typeof handler>[0],
       {
         body: {
-          subject: {
-            mode: 'multi-turn',
-            traces: [{ trace_id: 'trace-1' }, { trace_id: 'trace-2' }],
-          },
+          subject: EvaluateRequestBody.parse({
+            subject: {
+              mode: 'multi-turn',
+              completed: true,
+              turns: [{ turn_id: 't1', conversation_id: 'default', trace_ids: [CLAUDE_TRACE_ID] }],
+            },
+            evaluators: [{ name: 'groundedness', connector_id: 'connector-1' }],
+          }).subject,
           evaluators: [{ name: 'groundedness', connector_id: 'connector-1' }],
         },
       } as unknown as Parameters<typeof handler>[1],

@@ -24,6 +24,7 @@ import {
   pollFor,
   QUERY_PROPOSAL,
   RULE_TUNING_REVIEW_WORKFLOW_ID,
+  RULE_TUNING_SWEEP_WORKFLOW_ID,
   runCleanupSteps,
   runWorkflow,
   seedRuleWithFalsePositives,
@@ -123,6 +124,7 @@ apiTest.describe(
           const executionId = await waitForReviewExecution({
             ...space,
             workflowId: RULE_TUNING_REVIEW_WORKFLOW_ID,
+            sweepWorkflowId: RULE_TUNING_SWEEP_WORKFLOW_ID,
             timeoutMs: STEP_TIMEOUT_MS,
           });
           executionIds.push(executionId);

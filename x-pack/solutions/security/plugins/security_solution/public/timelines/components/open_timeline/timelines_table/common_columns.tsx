@@ -78,7 +78,7 @@ export const getCommonColumns = ({
     dataType: 'string' as EuiTableDataType,
     field: 'title',
     name:
-      timelineType === TimelineTypeEnum.default ? i18n.TIMELINE_NAME : i18n.TIMELINE_TEMPLATE_NAME,
+      timelineType === TimelineTypeEnum.template ? i18n.TIMELINE_TEMPLATE_NAME : i18n.TIMELINE_NAME,
     render: (title: string, timelineResult: OpenTimelineResult) =>
       timelineResult.savedObjectId != null ? (
         <EuiLink
