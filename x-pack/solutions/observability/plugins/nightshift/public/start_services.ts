@@ -46,6 +46,10 @@ export const startNightshiftServices = ({
   const { agenticInvestigations, nightshiftInvestigations } = pluginsStart;
   const { canShow } = getNightshiftCapabilities(application.capabilities.nightshift);
   if (agenticInvestigations && nightshiftInvestigations && canShow) {
+    // Close or Open, and Delete, in the investigation flyout's footer.
+    subscription.add(
+      agenticInvestigations.registerInvestigationFlyoutActions(NIGHTSHIFT_INVESTIGATION_AGENT_ID)
+    );
     subscription.add(
       agenticInvestigations.registerInvestigationOverviewCallout(
         NIGHTSHIFT_INVESTIGATION_AGENT_ID,
