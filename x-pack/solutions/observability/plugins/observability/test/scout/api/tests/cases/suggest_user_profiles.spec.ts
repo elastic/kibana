@@ -32,17 +32,22 @@ apiTest.describe(
   () => {
     for (const { name, role } of canSuggest) {
       apiTest(`${name} can retrieve user profile suggestions`, async ({ apiClient, samlAuth }) => {
+        // Search for another, fully privileged user: a caller who can only find themselves would
+        // pass a search for their own username.
+        const { cookieHeader: adminCookieHeader } = await samlAuth.asInteractiveUser('admin');
+        const { username: adminUsername } = await getCurrentUser(apiClient, adminCookieHeader);
         const { cookieHeader } = await samlAuth.asInteractiveUser(role);
-        const { username } = await getCurrentUser(apiClient, cookieHeader);
 
         const response = await apiClient.post(SUGGEST_USER_PROFILES_URL, {
           headers: { ...INTERNAL_API_HEADERS, ...cookieHeader },
-          body: { name: username, owners: [OBSERVABILITY_OWNER], size: 1 },
+          body: { name: adminUsername, owners: [OBSERVABILITY_OWNER] },
           responseType: 'json',
         });
         expect(response).toHaveStatusCode(200);
-        expect(response.body).toHaveLength(1);
-        expect(response.body[0].user.username).toBe(username);
+        const usernames = response.body.map(
+          ({ user }: { user: { username: string } }) => user.username
+        );
+        expect(usernames).toContain(adminUsername);
       });
     }
 

@@ -14,6 +14,7 @@ import {
   SECURITY_SOLUTION_OWNER,
 } from '../../../../common/constants';
 import { INTERNAL_API_HEADERS } from './requests';
+import type { CookieHeader } from './requests';
 
 export const CASES_FILE_KIND = constructFileKindIdByOwner(GENERAL_CASES_OWNER);
 export const OBSERVABILITY_FILE_KIND = constructFileKindIdByOwner(OBSERVABILITY_OWNER);
@@ -24,8 +25,6 @@ export const FILE_NAME = 'testFile';
 export const FILE_MIME_TYPE = 'image/png';
 export const FILE_CONTENT = 'abc';
 
-type CookieHeader = Record<string, string>;
-
 export const getFileUrl = (fileKind: string, suffix = ''): string =>
   `${FILES_URL}/${fileKind}${suffix}`;
 
@@ -33,7 +32,7 @@ export const createAndUploadFile = async (
   apiClient: ApiClientFixture,
   cookieHeader: CookieHeader,
   fileKind: string,
-  onCreated?: (fileId: string) => void
+  onCreated: (fileId: string) => void
 ): Promise<string> => {
   const createResponse = await apiClient.post(getFileUrl(fileKind), {
     headers: { ...INTERNAL_API_HEADERS, ...cookieHeader },
@@ -44,7 +43,7 @@ export const createAndUploadFile = async (
 
   const fileId: string = createResponse.body.file.id;
   // Let the caller register the file before the upload, so a failed upload can still be cleaned up.
-  onCreated?.(fileId);
+  onCreated(fileId);
   const uploadResponse = await apiClient.put(getFileUrl(fileKind, `/${fileId}/blob`), {
     headers: { ...INTERNAL_API_HEADERS, ...cookieHeader, 'Content-Type': FILE_MIME_TYPE },
     body: FILE_CONTENT,
@@ -74,4 +73,6 @@ export const deleteFilesByIds = async (
     responseType: 'json',
   });
   expect(deleteResponse).toHaveStatusCode(200);
+  // The route answers 200 even when individual deletes fail and reports them in `failed`.
+  expect(deleteResponse.body.failed).toBeUndefined();
 };

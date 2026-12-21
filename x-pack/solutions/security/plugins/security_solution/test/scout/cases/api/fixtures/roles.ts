@@ -5,9 +5,14 @@
  * 2.0.
  */
 
-import { buildKibanaFeatureRole as buildRole } from '@kbn/cases-plugin/test/scout/api/fixtures/roles';
+import { buildRole } from '@kbn/cases-plugin/test/scout/api/fixtures/roles';
 
-export const secAll = buildRole({ siem: ['all'], securitySolutionCases: ['all'] });
+export {
+  secAll,
+  secAllCasesNone,
+  secReadCasesRead,
+} from '@kbn/cases-plugin/test/scout/api/fixtures/roles';
+
 export const secCasesV2All = buildRole({ siem: ['all'], securitySolutionCasesV2: ['all'] });
 export const secCasesV3All = buildRole({ siem: ['all'], securitySolutionCasesV3: ['all'] });
 export const secAllCasesNoDelete = buildRole({
@@ -19,9 +24,7 @@ export const secAllCasesOnlyDelete = buildRole({
   securitySolutionCases: ['cases_delete'],
 });
 export const secAllCasesRead = buildRole({ siem: ['all'], securitySolutionCases: ['read'] });
-export const secAllCasesNone = buildRole({ siem: ['all'] });
 export const secReadCasesAll = buildRole({ siem: ['read'], securitySolutionCases: ['all'] });
-export const secReadCasesRead = buildRole({ siem: ['read'], securitySolutionCases: ['read'] });
 export const secReadCasesNone = buildRole({ siem: ['read'] });
 export const secCasesV2NoReopenWithCreateComment = buildRole({
   siem: ['all'],

@@ -10,7 +10,7 @@ import type { KibanaRole } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { GENERAL_CASES_OWNER } from '../../../../common/constants';
 import {
-  NO_KIBANA_PRIVILEGES_ROLE,
+  connectorsOnlyRole,
   casesAll,
   casesRead,
   obsCasesRead,
@@ -74,9 +74,9 @@ apiTest.describe('Bulk get user profiles', { tag: tags.stateful.classic }, () =>
   }
 
   apiTest(
-    'a user without Kibana privileges cannot bulk get user profiles because they lack the bulkGetUserProfiles privilege',
+    'a user with only connector privileges cannot bulk get user profiles because they lack the bulkGetUserProfiles privilege',
     async ({ apiClient, samlAuth }) => {
-      const { cookieHeader } = await samlAuth.asInteractiveUser(NO_KIBANA_PRIVILEGES_ROLE);
+      const { cookieHeader } = await samlAuth.asInteractiveUser(connectorsOnlyRole);
       const response = await apiClient.post(BULK_GET_USER_PROFILES_URL, {
         headers: { ...INTERNAL_API_HEADERS, ...cookieHeader },
         body: { uids: ['1'], dataPath: 'avatar' },

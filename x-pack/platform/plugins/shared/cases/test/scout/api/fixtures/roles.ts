@@ -11,17 +11,16 @@ import type { KibanaRole } from '@kbn/scout';
  * Builds a role with no base privileges and full index access, scoped to the given Kibana
  * feature privileges. Shared with the Security and Observability cases suites.
  */
-export const buildKibanaFeatureRole = (feature: Record<string, string[]>): KibanaRole => ({
+export const buildRole = (feature: Record<string, string[]>): KibanaRole => ({
   elasticsearch: { cluster: [], indices: [{ names: ['*'], privileges: ['all'] }] },
   kibana: [{ base: [], feature, spaces: ['*'] }],
 });
 
-const buildRole = buildKibanaFeatureRole;
-
-export const NO_KIBANA_PRIVILEGES_ROLE: KibanaRole = {
-  elasticsearch: { cluster: [], indices: [{ names: ['*'], privileges: ['all'] }] },
-  kibana: [],
-};
+/**
+ * A role with a Kibana feature privilege unrelated to Cases. It must still be rejected by the
+ * Cases and user profile routes.
+ */
+export const connectorsOnlyRole = buildRole({ actions: ['all'] });
 
 export const casesAll = buildRole({ generalCases: ['all'] });
 export const casesV2All = buildRole({ generalCasesV2: ['all'] });

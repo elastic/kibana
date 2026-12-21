@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ApiClientFixture } from '@kbn/scout';
+import type { ApiClientFixture, ApiClientResponse } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { Owner } from '../../../../common/constants/types';
 import { canStoreExtractObservablesTrue } from '../../../../common/utils/case_settings';
@@ -23,13 +23,24 @@ export const getDeleteCasesUrl = (caseIds: string[]): string =>
 export const SUGGEST_USER_PROFILES_URL = 'internal/cases/_suggest_user_profiles';
 export const BULK_GET_USER_PROFILES_URL = 'internal/security/user_profile/_bulk_get';
 
-type CookieHeader = Record<string, string>;
+export type CookieHeader = Record<string, string>;
+
+interface CasePayload {
+  title: string;
+  description: string;
+  tags: string[];
+  severity: 'low';
+  connector: { id: string; name: string; type: string; fields: null };
+  settings: { syncAlerts: boolean; extractObservables: boolean };
+  owner: Owner;
+  assignees: Array<{ uid: string }>;
+}
 
 /**
  * Owners that cannot auto-extract observables (Stack and Observability) are rejected by the
  * server when `extractObservables` is true.
  */
-export const getCasePayload = (owner: Owner) => ({
+export const getCasePayload = (owner: Owner): CasePayload => ({
   title: 'Super Bad Security Issue',
   description: 'This is a brand new case of a bad meanie defacing data',
   tags: ['defacement'],
@@ -67,7 +78,7 @@ export const patchCase = (
   apiClient: ApiClientFixture,
   cookieHeader: CookieHeader,
   caseUpdate: CaseUpdate
-) =>
+): Promise<ApiClientResponse> =>
   apiClient.patch(CASES_URL, {
     headers: { ...PUBLIC_API_HEADERS, ...cookieHeader },
     body: { cases: [caseUpdate] },
@@ -80,9 +91,20 @@ export const addComment = (
   cookieHeader: CookieHeader,
   caseId: string,
   owner: Owner
-) =>
+): Promise<ApiClientResponse> =>
   apiClient.post(`${CASES_URL}/${caseId}/comments`, {
     headers: { ...PUBLIC_API_HEADERS, ...cookieHeader },
     body: { comment: 'test', owner, type: 'user' },
+    responseType: 'json',
+  });
+
+/** Reads a single case as the owner of the session cookie. */
+export const getCase = (
+  apiClient: ApiClientFixture,
+  cookieHeader: CookieHeader,
+  caseId: string
+): Promise<ApiClientResponse> =>
+  apiClient.get(`${CASES_URL}/${caseId}`, {
+    headers: { ...PUBLIC_API_HEADERS, ...cookieHeader },
     responseType: 'json',
   });

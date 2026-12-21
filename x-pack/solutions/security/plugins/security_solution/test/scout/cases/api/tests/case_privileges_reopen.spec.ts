@@ -9,7 +9,11 @@ import { apiTest, tags } from '@kbn/scout-security';
 import type { KibanaRole } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { SECURITY_SOLUTION_OWNER } from '@kbn/cases-plugin/common/constants';
-import { getCasePayload, patchCase } from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
+import {
+  getCase,
+  getCasePayload,
+  patchCase,
+} from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
 import {
   secAll,
   secCasesV2All,
@@ -76,12 +80,13 @@ apiTest.describe(
           await apiServices.cases.update([
             { id: createdCase.id, version: createdCase.version, status: 'closed' },
           ]);
-          const { data: closedCase } = await apiServices.cases.get(createdCase.id);
-
           const { cookieHeader } = await samlAuth.asInteractiveUser(role);
+          const getResponse = await getCase(apiClient, cookieHeader, createdCase.id);
+          expect(getResponse).toHaveStatusCode(200);
+
           const response = await patchCase(apiClient, cookieHeader, {
-            id: closedCase.id,
-            version: closedCase.version,
+            id: createdCase.id,
+            version: getResponse.body.version,
             status: 'open',
           });
           expect(response).toHaveStatusCode(200);
@@ -97,12 +102,13 @@ apiTest.describe(
         await apiServices.cases.update([
           { id: createdCase.id, version: createdCase.version, status: 'closed' },
         ]);
-        const { data: closedCase } = await apiServices.cases.get(createdCase.id);
-
         const { cookieHeader } = await samlAuth.asInteractiveUser(role);
+        const getResponse = await getCase(apiClient, cookieHeader, createdCase.id);
+        expect(getResponse).toHaveStatusCode(200);
+
         const response = await patchCase(apiClient, cookieHeader, {
-          id: closedCase.id,
-          version: closedCase.version,
+          id: createdCase.id,
+          version: getResponse.body.version,
           status: 'open',
         });
         expect(response).toHaveStatusCode(403);

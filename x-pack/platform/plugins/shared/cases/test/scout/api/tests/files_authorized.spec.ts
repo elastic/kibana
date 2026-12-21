@@ -20,6 +20,7 @@ import {
   getFileUrl,
 } from '../fixtures/files';
 import { INTERNAL_API_HEADERS } from '../fixtures/requests';
+import type { CookieHeader } from '../fixtures/requests';
 import {
   casesAll,
   casesRead,
@@ -54,13 +55,11 @@ const findFileById = (files: Array<{ id: string; name: string }>, fileId: string
   files.find(({ id }) => id === fileId);
 
 apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.classic }, () => {
-  // The cases file kinds are not space-scoped, so each test records what it created and the
-  // teardown removes exactly those files rather than every file of the kind.
   const createdFileIds: string[] = [];
 
   const createTrackedFile = async (
     apiClient: ApiClientFixture,
-    cookieHeader: Record<string, string>,
+    cookieHeader: CookieHeader,
     fileKind: string
   ): Promise<string> => {
     return createAndUploadFile(apiClient, cookieHeader, fileKind, (fileId) =>

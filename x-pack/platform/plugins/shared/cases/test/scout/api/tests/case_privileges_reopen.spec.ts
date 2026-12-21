@@ -17,7 +17,7 @@ import {
   casesV3All,
   casesV3NoAssignee,
 } from '../fixtures/roles';
-import { getCasePayload, patchCase } from '../fixtures/requests';
+import { getCase, getCasePayload, patchCase } from '../fixtures/requests';
 
 interface Scenario {
   name: string;
@@ -75,12 +75,13 @@ apiTest.describe('Cases feature privileges - reopen', { tag: tags.stateful.class
         await apiServices.cases.update([
           { id: createdCase.id, version: createdCase.version, status: 'closed' },
         ]);
-        const { data: closedCase } = await apiServices.cases.get(createdCase.id);
-
         const { cookieHeader } = await samlAuth.asInteractiveUser(role);
+        const getResponse = await getCase(apiClient, cookieHeader, createdCase.id);
+        expect(getResponse).toHaveStatusCode(200);
+
         const response = await patchCase(apiClient, cookieHeader, {
-          id: closedCase.id,
-          version: closedCase.version,
+          id: createdCase.id,
+          version: getResponse.body.version,
           status: 'open',
         });
         expect(response).toHaveStatusCode(200);
@@ -96,12 +97,13 @@ apiTest.describe('Cases feature privileges - reopen', { tag: tags.stateful.class
       await apiServices.cases.update([
         { id: createdCase.id, version: createdCase.version, status: 'closed' },
       ]);
-      const { data: closedCase } = await apiServices.cases.get(createdCase.id);
-
       const { cookieHeader } = await samlAuth.asInteractiveUser(role);
+      const getResponse = await getCase(apiClient, cookieHeader, createdCase.id);
+      expect(getResponse).toHaveStatusCode(200);
+
       const response = await patchCase(apiClient, cookieHeader, {
-        id: closedCase.id,
-        version: closedCase.version,
+        id: createdCase.id,
+        version: getResponse.body.version,
         status: 'open',
       });
       expect(response).toHaveStatusCode(403);
