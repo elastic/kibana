@@ -11,9 +11,11 @@ interface RunPermissions {
 }
 
 /**
- * Whether the user may run stored content (a saved query or a pack). Mirrors the server, where
- * `writeLiveQueries` is a superset of `runSavedQueries`. Callers still need to check read access
- * to the stored object type (`readSavedQueries` or `readPacks`).
+ * Whether the user holds either privilege that can run a query: `runSavedQueries` or
+ * `writeLiveQueries`. Mirrors the server, where `writeLiveQueries` is a superset of
+ * `runSavedQueries`. This is the privilege check only. To offer a saved query or pack, callers
+ * also check read access to it (`readSavedQueries` or `readPacks`); the server still decides
+ * whether a run-only user's SQL matches a stored query.
  */
 export const canRunStoredQueries = (permissions: RunPermissions): boolean =>
   !!(permissions.runSavedQueries || permissions.writeLiveQueries);
