@@ -11,7 +11,12 @@ import { ERROR_LOGS_FEATURE_TYPE } from '@kbn/significant-events-schema';
 import { uniq, uniqBy } from 'lodash';
 import type { ComputedFeatureGenerator } from './types';
 import { formatRawDocument } from '../utils/format_raw_document';
-import { ERROR_DETAIL_FIELDS, getErrorLogSamples, LOG_MESSAGE_FIELDS } from './error_log_samples';
+import {
+  ERROR_DETAIL_FIELDS,
+  getErrorLogSamples,
+  LOG_MESSAGE_FIELDS,
+  NO_ERROR_LOG_SAMPLES,
+} from './error_log_samples';
 
 const SAMPLE_SIZE = 5;
 const FALLBACK_CANDIDATES = SAMPLE_SIZE * 5;
@@ -52,24 +57,23 @@ export const pickErrorLogFields = (fields: Record<string, unknown>): Record<stri
 };
 
 // Keyword mappings are case-sensitive, and OTel defines four levels per severity band.
-const OTEL_ERROR_LEVELS = ['ERROR', 'Error', 'error', 'FATAL', 'Fatal', 'fatal'].flatMap(
-  (level) => [level, `${level}2`, `${level}3`, `${level}4`]
-);
+const ERROR_LEVELS = ['ERROR', 'Error', 'error', 'FATAL', 'Fatal', 'fatal']
+  .flatMap((level) => [level, `${level}2`, `${level}3`, `${level}4`])
+  .join(' OR ');
 
 // KQL resolves union-typed log.level per index without a cast blocking OR pushdown.
 const ERROR_LEVEL_KQL = [
-  'log.level:error',
-  `severity_text:(${OTEL_ERROR_LEVELS.join(' OR ')})`,
+  `log.level:(${ERROR_LEVELS})`,
+  `severity_text:(${ERROR_LEVELS})`,
   'severity_number >= 17',
 ].join(' OR ');
 const ERROR_KQL = [
   ERROR_LEVEL_KQL,
   ...LOG_MESSAGE_FIELDS.flatMap((field) => ERROR_KEYWORDS.map((keyword) => `${field}:${keyword}`)),
 ].join(' OR ');
-const LEVEL_ONLY_KQL = [
-  `(${ERROR_LEVEL_KQL})`,
-  ...[...LOG_MESSAGE_FIELDS, ...ERROR_DETAIL_FIELDS].map((field) => `NOT ${field}:*`),
-].join(' AND ');
+// Excluding a field that was never categorized would drop errors no pattern can represent.
+const levelOnlyKql = (categorizedFields: readonly string[]) =>
+  [`(${ERROR_LEVEL_KQL})`, ...categorizedFields.map((field) => `NOT ${field}:*`)].join(' AND ');
 
 const sampleKey = (fields: Record<string, unknown>): string => {
   const normalized = Object.fromEntries(
@@ -97,14 +101,14 @@ export const errorLogsGenerator: ComputedFeatureGenerator = {
 
   description: 'Representative error logs extracted from the source',
 
-  llmInstructions: `Contains logs matching log.level:error, OTel severity_text in the ERROR or FATAL range, severity_number >= 17, or messages containing error/exception keywords.
+  llmInstructions: `Contains logs with log.level or OTel severity_text in the ERROR or FATAL range, severity_number >= 17, or messages containing error/exception keywords.
 Use the \`properties.samples\` array to see actual error log entries. Samples prioritize distinct patterns in the log body, error message, and exception message. Do not infer frequency from the number of examples.
 This is useful for understanding error patterns, identifying recurring issues, and diagnosing problems in the system.`,
 
   generate: async (options) => {
     const { target, start, end, esClient, signal, logger } = options;
     signal.throwIfAborted();
-    const hits = await getErrorLogSamples({
+    const { hits, categorizedFields } = await getErrorLogSamples({
       ...options,
       kql: ERROR_KQL,
       size: SAMPLE_SIZE,
@@ -112,7 +116,7 @@ This is useful for understanding error patterns, identifying recurring issues, a
     }).catch((error) => {
       signal.throwIfAborted();
       logger.warn(`Error log pattern sampling failed; using random candidates: ${error}`);
-      return [];
+      return NO_ERROR_LOG_SAMPLES;
     });
     signal.throwIfAborted();
     const samples = formatSamples(hits);
@@ -123,7 +127,7 @@ This is useful for understanding error patterns, identifying recurring issues, a
         start,
         end,
         sampleSize: FALLBACK_CANDIDATES,
-        kql: samples.length ? LEVEL_ONLY_KQL : ERROR_KQL,
+        kql: samples.length ? levelOnlyKql(categorizedFields) : ERROR_KQL,
         abortSignal: signal,
       }).catch((error) => {
         signal.throwIfAborted();

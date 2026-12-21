@@ -33,6 +33,14 @@ export const ERROR_DETAIL_FIELDS = [
 type MessageField = (typeof LOG_MESSAGE_FIELDS)[number] | (typeof ERROR_DETAIL_FIELDS)[number];
 type Representative = TimestampedSampleRow & { field: MessageField };
 
+export interface ErrorLogSamples {
+  hits: Array<SearchHit<Record<string, unknown>>>;
+  /** Fields whose patterns were searched; errors populating none of them are not covered. */
+  categorizedFields: MessageField[];
+}
+
+export const NO_ERROR_LOG_SAMPLES: ErrorLogSamples = { hits: [], categorizedFields: [] };
+
 const DOMINANT_BODY_FRACTION = 0.8;
 
 function selectRepresentatives(candidates: Representative[], size: number): Representative[] {
@@ -51,9 +59,11 @@ export async function getErrorLogSamples({
   kql,
   size,
   keepFields,
-}: ComputedFeatureGeneratorOptions & { kql: string; size: number; keepFields: string[] }): Promise<
-  Array<SearchHit<Record<string, unknown>>>
-> {
+}: ComputedFeatureGeneratorOptions & {
+  kql: string;
+  size: number;
+  keepFields: string[];
+}): Promise<ErrorLogSamples> {
   const columns = await getEsqlColumnSchema({
     esClient: client,
     index,
@@ -63,12 +73,13 @@ export async function getErrorLogSamples({
     signal,
   });
   const types = new Map(columns.map(({ name, type }) => [name, type]));
-  const bodyFields = LOG_MESSAGE_FIELDS.filter((field) => types.get(field) === 'text');
-  const detailFields = ERROR_DETAIL_FIELDS.filter((field) => {
+  const isCategorizable = (field: MessageField) => {
     const type = types.get(field);
     return type === 'text' || type === 'keyword';
-  });
-  if (!bodyFields.length && !detailFields.length) return [];
+  };
+  const bodyFields = LOG_MESSAGE_FIELDS.filter(isCategorizable);
+  const detailFields = ERROR_DETAIL_FIELDS.filter(isCategorizable);
+  if (!bodyFields.length && !detailFields.length) return NO_ERROR_LOG_SAMPLES;
 
   const esClient = createTracedEsClient({ client, logger, abortSignal: signal, plugin: 'streams' });
   const categorize = async (field: MessageField) => {
@@ -84,12 +95,14 @@ export async function getErrorLogSamples({
       end,
       kql,
       field,
+      fieldType: types.get(field),
       size,
       total,
     });
     return { total, rows: rows.map((row) => ({ ...row, field })) };
   };
 
+  const categorizedFields: MessageField[] = [...bodyFields];
   const bodies = await Promise.all(bodyFields.map(categorize));
   const candidates = bodies.flatMap(({ rows }) => rows);
   let selected = selectRepresentatives(candidates, size);
@@ -100,19 +113,21 @@ export async function getErrorLogSamples({
   if (detailFields.length && (selected.length < size || hasDominantBody)) {
     signal.throwIfAborted();
     const details = await Promise.all(detailFields.map(categorize));
+    categorizedFields.push(...detailFields);
     selected = selectRepresentatives([...candidates, ...details.flatMap(({ rows }) => rows)], size);
   }
-  if (!selected.length) return [];
+  if (!selected.length) return { hits: [], categorizedFields };
 
   const query = buildRepresentativeQuery({ index, start, end, kql, columns, selected });
   const response = (await esClient.esql('error_logs_fetch', {
     query,
   })) as unknown as ESQLSearchResponse;
-  return parseEsqlSourceDocuments(response).map(({ source, id }) => ({
+  const hits = parseEsqlSourceDocuments(response).map(({ source, id }) => ({
     _source: source,
     _index: '',
     _id: id,
   }));
+  return { hits, categorizedFields };
 }
 
 function buildRepresentativeQuery({

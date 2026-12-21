@@ -124,6 +124,7 @@ describe('categorizeTopPatterns', () => {
   const scope = {
     indices: ['$.logs'],
     field: 'message',
+    fieldType: 'text',
     start: 100,
     end: 200,
     size: 5,
@@ -188,6 +189,23 @@ describe('categorizeTopPatterns', () => {
       ['rare', 1],
       ['first', 100],
     ]);
+  });
+
+  it('skips the residual pass on a keyword field', async () => {
+    const esql = jest.fn().mockResolvedValueOnce(
+      latest([
+        [60000, 'noisy', 'noise', timestamp],
+        [100, 'other error', 'other', timestamp],
+      ])
+    );
+    const rows = await categorizeTopPatterns({
+      ...scope,
+      fieldType: 'keyword',
+      esClient: createTracedEsClient(esql),
+      total: 1_000_000,
+    });
+    expect(esql).toHaveBeenCalledTimes(1);
+    expect(rows.map(({ count }) => count)).toEqual([600000, 1000]);
   });
 
   it.each([[50000], [20000, 20000, 20000, 20000, 20000]])(

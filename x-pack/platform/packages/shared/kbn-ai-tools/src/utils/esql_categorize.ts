@@ -156,11 +156,14 @@ export async function categorizeTopPatterns({
   esClient,
   total,
   size,
+  fieldType,
   ...scope
 }: {
   esClient: TracedElasticsearchClient;
   indices: string[];
   field: string;
+  /** ES|QL column type of `field`; only `text` gets the exact residual pass. */
+  fieldType?: string;
   start: number;
   end: number;
   kql: string;
@@ -198,7 +201,13 @@ export async function categorizeTopPatterns({
   const estimated = normalizeCounts(rows, probability);
   const head = estimated.filter(({ count }) => count > total * NOISE_FRACTION_DEFAULT);
   const estimatedResidual = total - head.reduce((sum, row) => sum + row.count, 0);
-  if (!head.length || head.length >= size || estimatedResidual > CATEGORIZE_MAX_DOCS_TO_SAMPLE) {
+  // MATCH compares a keyword's whole value, so token exclusion would remove nothing.
+  if (
+    fieldType !== 'text' ||
+    !head.length ||
+    head.length >= size ||
+    estimatedResidual > CATEGORIZE_MAX_DOCS_TO_SAMPLE
+  ) {
     return estimated;
   }
   const remaining = await run(

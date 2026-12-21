@@ -33,11 +33,10 @@ const logger = {
 } as unknown as Logger;
 const signal = new AbortController().signal;
 const options = { target, start: 100, end: 200, esClient, logger, signal };
-const levelKql =
-  'log.level:error OR severity_text:(' +
+const levels =
   'ERROR OR ERROR2 OR ERROR3 OR ERROR4 OR Error OR Error2 OR Error3 OR Error4 OR error OR error2 OR error3 OR error4 OR ' +
-  'FATAL OR FATAL2 OR FATAL3 OR FATAL4 OR Fatal OR Fatal2 OR Fatal3 OR Fatal4 OR fatal OR fatal2 OR fatal3 OR fatal4' +
-  ') OR severity_number >= 17';
+  'FATAL OR FATAL2 OR FATAL3 OR FATAL4 OR Fatal OR Fatal2 OR Fatal3 OR Fatal4 OR fatal OR fatal2 OR fatal3 OR fatal4';
+const levelKql = `log.level:(${levels}) OR severity_text:(${levels}) OR severity_number >= 17`;
 const kql = `${levelKql} OR message:error OR message:exception OR body.text:error OR body.text:exception`;
 
 const response = (names: string[], values: unknown[][]) => ({
@@ -298,8 +297,29 @@ describe('errorLogsGenerator', () => {
     });
     expect(query.mock.calls[3][0].query).toContain('METADATA _id, _source');
     expect(getSampleDocumentsEsqlMock.mock.calls[0][0].kql).toBe(
-      `(${levelKql}) AND NOT message:* AND NOT body.text:* AND NOT error.message:* AND NOT exception.message:* AND NOT attributes.error.message:* AND NOT attributes.exception.message:*`
+      `(${levelKql}) AND NOT body.text:*`
     );
+  });
+
+  it('categorizes a keyword body and backfills errors in uncategorized fields', async () => {
+    query
+      .mockResolvedValueOnce({
+        columns: [
+          { name: 'message', type: 'keyword' },
+          { name: 'body.text', type: 'unsupported' },
+        ],
+        values: [],
+      })
+      .mockResolvedValueOnce(count(1))
+      .mockResolvedValueOnce(patterns([[1, 'disk full', 'disk full', '1970-01-01T00:00:00.150Z']]))
+      .mockResolvedValueOnce(response(['_id', '_source'], [['id', { message: 'disk full' }]]));
+    getSampleDocumentsEsqlMock.mockResolvedValueOnce({ hits: [], total: 0 });
+
+    expect(await errorLogsGenerator.generate(options)).toEqual({
+      samples: [{ message: 'disk full' }],
+    });
+    expect(query.mock.calls[2][0].query).toContain('CATEGORIZE(message,');
+    expect(getSampleDocumentsEsqlMock.mock.calls[0][0].kql).toBe(`(${levelKql}) AND NOT message:*`);
   });
 
   it('preserves union-typed levels even if backfill fails', async () => {
