@@ -200,7 +200,7 @@ export const search = async (
       caseOptions: {
         ...paramArgs,
         ...caseQueryOptions,
-        // Trimmed as the cases list trims it, so padding never stops a value matching its start.
+        // Trimmed as the cases list trims it, so padding never stops a value matching.
         search: paramArgs.search?.trim(),
         searchFields: asArray(paramArgs.searchFields),
       },
