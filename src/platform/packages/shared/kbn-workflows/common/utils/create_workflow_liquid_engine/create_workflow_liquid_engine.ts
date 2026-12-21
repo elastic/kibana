@@ -163,7 +163,9 @@ export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void =>
 
   // Flattens a nested object into one whose keys are the dotted paths to its leaves, so a name
   // that was split on its dots (`{ session: { ips } }`) reads as one entry again (`session.ips`).
-  engine.registerFilter('flatten_keys', (value: unknown): unknown => flattenObjectKeys(value));
+  engine.registerFilter('flatten_keys', function (value: unknown): unknown {
+    return flattenObjectKeys(value, (size) => this.context.memoryLimit.use(size));
+  });
 
   // Splits an array into consecutive groups of at most `size` items, so a `foreach` can
   // iterate batches instead of single items

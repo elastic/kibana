@@ -186,5 +186,11 @@ columns: "${{ alert.Esql | flatten_keys }}"
 # => { 'session.user_agents': ['curl/8'], 'session.source_ips': ['10.0.0.1'] }
 ```
 
-A path with `__proto__` in it is dropped before the filter runs, and keys that collide when they
-are nested (`a` and `a.b`) cannot be told apart afterwards.
+The filter cannot always undo the split. A key that already contains a dot and a nested path that
+spell the same name both become one key, and only the last one is kept: `{ 'a.b': 1, a: { b: 2 } }`
+becomes `{ 'a.b': 2 }`. The split itself also loses information: `Esql.a.b` and an `Esql.a` that
+holds `{ b }` look the same once nested, so the filter returns `a.b` for both.
+
+Every key repeats the whole path to its leaf, so the result can be much larger than the input. The
+keys count toward the template memory limit, and an object too large to flatten fails the render
+with `memory alloc limit exceeded`.
