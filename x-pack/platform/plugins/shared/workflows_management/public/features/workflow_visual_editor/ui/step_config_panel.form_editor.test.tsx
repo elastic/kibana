@@ -193,6 +193,18 @@ describe('StepConfigPanel questions and preview (waitForInput)', () => {
       expect(screen.queryByTestId('workflowFormPreviewPanel')).not.toBeInTheDocument();
     });
 
+    it('sits in the footer, after the Reset button, as a primary (filled) button', () => {
+      renderPanel();
+      const preview = screen.getByTestId('workflowFormPreviewButton');
+      const reset = screen.getByTestId('workflowStepConfigPanelResetNode');
+
+      expect(preview.className).toMatch(/fill/i);
+      expect(reset.compareDocumentPosition(preview)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.getByTestId('workflowStepConfigPanelClose').parentElement).not.toContainElement(
+        preview
+      );
+    });
+
     it('closes with its close button or Escape, leaving the step panel open', () => {
       renderPanel();
       openPreview();

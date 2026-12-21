@@ -484,14 +484,6 @@ export function TriggerConfigPanel({
                 </h2>
               </EuiTitle>
             </div>
-            {showFormSettings ? (
-              <div css={{ flex: '0 0 auto' }}>
-                <FormPreviewButton
-                  isOpen={previewOpen}
-                  onToggle={() => setPreviewOpen((open) => !open)}
-                />
-              </div>
-            ) : null}
           </div>
           <EuiToolTip content={closeLabel} disableScreenReaderOutput>
             <EuiButtonIcon
@@ -795,6 +787,14 @@ export function TriggerConfigPanel({
                 </EuiButtonEmpty>
               )}
             </EuiFlexItem>
+            {showFormSettings ? (
+              <EuiFlexItem grow={false}>
+                <FormPreviewButton
+                  isOpen={previewOpen}
+                  onToggle={() => setPreviewOpen((open) => !open)}
+                />
+              </EuiFlexItem>
+            ) : null}
           </EuiFlexGroup>
         </div>
 

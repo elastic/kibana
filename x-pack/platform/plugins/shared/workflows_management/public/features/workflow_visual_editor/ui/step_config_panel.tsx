@@ -7,7 +7,6 @@
 
 import {
   EuiAccordion,
-  EuiButton,
   EuiButtonEmpty,
   EuiConfirmModal,
   EuiFlexGroup,
@@ -163,8 +162,10 @@ export interface StepConfigPanelProps {
    * read-only YAML tab, a plain name, and no Remove / Reset. `onFragmentChange` never fires.
    */
   readonly readOnly?: boolean;
-  /** Read-only footer action: run just this step. Omitted when the user cannot run it. */
+  /** Header play button, like the node's: run just this step. Omitted when the user cannot run it. */
   readonly onRunStep?: () => void;
+  /** Header ⋯ menu's Delete, like the node's. Omitted when the user cannot edit the workflow. */
+  readonly onDeleteStep?: () => void;
   /** Read-only footer action: show this step in the workflow's YAML. */
   readonly onOpenInYaml?: () => void;
 }
@@ -242,6 +243,7 @@ export function StepConfigPanel({
   syncedFragment,
   readOnly = false,
   onRunStep,
+  onDeleteStep,
   onOpenInYaml,
 }: StepConfigPanelProps) {
   const { euiTheme } = useEuiTheme();
@@ -667,13 +669,16 @@ export function StepConfigPanel({
             nameEditor={nameEditor}
             onClose={attemptClose}
             readOnly={readOnly}
-            actions={
-              formField ? (
-                <FormPreviewButton
-                  isOpen={previewOpen}
-                  onToggle={() => setPreviewOpen((open) => !open)}
-                />
-              ) : undefined
+            onRun={mode === 'insert' ? undefined : onRunStep}
+            onDelete={mode === 'insert' ? undefined : onDeleteStep}
+            deleteLabel={
+              isFallbackStep
+                ? i18n.translate('workflows.stepConfigPanel.removeErrorRoute', {
+                    defaultMessage: 'Remove error route',
+                  })
+                : i18n.translate('workflows.stepConfigPanel.deleteStep', {
+                    defaultMessage: 'Delete step',
+                  })
             }
           >
             <EuiTabs
@@ -904,20 +909,6 @@ export function StepConfigPanel({
                       </EuiButtonEmpty>
                     </EuiFlexItem>
                   ) : null}
-                  {onRunStep ? (
-                    <EuiFlexItem grow={false}>
-                      <EuiButton
-                        fill
-                        iconType="play"
-                        onClick={onRunStep}
-                        data-test-subj="workflowStepConfigPanelRunStep"
-                      >
-                        {i18n.translate('workflows.stepConfigPanel.runStep', {
-                          defaultMessage: 'Run step',
-                        })}
-                      </EuiButton>
-                    </EuiFlexItem>
-                  ) : null}
                 </>
               ) : (
                 <EuiFlexItem grow={false}>
@@ -946,6 +937,14 @@ export function StepConfigPanel({
                   )}
                 </EuiFlexItem>
               )}
+              {formField ? (
+                <EuiFlexItem grow={false}>
+                  <FormPreviewButton
+                    isOpen={previewOpen}
+                    onToggle={() => setPreviewOpen((open) => !open)}
+                  />
+                </EuiFlexItem>
+              ) : null}
             </EuiFlexGroup>
           </div>
 

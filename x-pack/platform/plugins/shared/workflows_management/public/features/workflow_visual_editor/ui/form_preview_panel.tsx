@@ -6,7 +6,7 @@
  */
 
 import {
-  EuiButtonEmpty,
+  EuiButton,
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
@@ -36,16 +36,15 @@ export const FormPreviewButton = ({
   readonly isOpen: boolean;
   readonly onToggle: () => void;
 }) => (
-  <EuiButtonEmpty
-    size="s"
-    color="text"
+  <EuiButton
+    fill
     iconType="eye"
-    aria-pressed={isOpen}
+    isSelected={isOpen}
     onClick={onToggle}
     data-test-subj="workflowFormPreviewButton"
   >
     {i18n.translate('workflows.formPreview.button', { defaultMessage: 'Preview' })}
-  </EuiButtonEmpty>
+  </EuiButton>
 );
 
 export interface FormPreviewPanelProps {
