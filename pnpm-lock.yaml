@@ -459,8 +459,8 @@ importers:
         specifier: 1.24.2
         version: 1.24.2(@types/react@18.2.79)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)
       '@elastic/request-converter':
-        specifier: 9.6.0
-        version: 9.6.0
+        specifier: 9.6.7
+        version: 9.6.7
       '@elastic/request-crypto':
         specifier: 2.0.4
         version: 2.0.4
@@ -11556,12 +11556,15 @@ packages:
       react: '>= 16.8.0 < 20'
       react-dom: '>= 16.8.0 < 20'
 
-  '@elastic/request-converter@9.6.0':
-    resolution: {integrity: sha512-NbhcFXPKbyknRekybRTc5NwzHsT4S0GI0g9aFZJwbLyegHEFFRrKXXqmqG1UO00dnhvmNe5EW0ez4KaZuHDIdg==}
+  '@elastic/request-converter@9.6.7':
+    resolution: {integrity: sha512-hel8RjIhdU2TLye4aaj540fKVJcWIYakDkuw1S7nIsvf0XRQrkOJtpB7rCYY3YwG8rijYNDMc02c9cg89Ff7jw==}
     hasBin: true
     peerDependencies:
-      '@elastic/request-converter-dotnet': latest
+      '@elastic/request-converter-cli': 0.2.0
+      '@elastic/request-converter-dotnet': ~9.6.0
     peerDependenciesMeta:
+      '@elastic/request-converter-cli':
+        optional: true
       '@elastic/request-converter-dotnet':
         optional: true
 
@@ -27428,7 +27431,7 @@ snapshots:
       - '@types/react'
       - supports-color
 
-  '@elastic/request-converter@9.6.0':
+  '@elastic/request-converter@9.6.7':
     dependencies:
       base64url: 3.0.1
       commander: 12.1.0
