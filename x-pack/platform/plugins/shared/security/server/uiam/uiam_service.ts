@@ -28,6 +28,7 @@ import {
 import type {
   CreateUiamOAuthClientParams,
   UiamAssertionSigner,
+  UiamInternalCredentialHeaders,
   UiamOAuthClientLogo,
   UiamOAuthClientResponse,
   UiamOAuthClientType,
@@ -313,16 +314,6 @@ const SESSION_TOKEN_REFRESH_CACHE_TTL_MS = 10 * 1000;
  */
 export interface OAuthClientsResponse {
   clients: OAuthClientResponse[];
-}
-
-/**
- * Headers that present an internal UIAM credential together with its client authentication.
- */
-export interface UiamInternalCredentialHeaders {
-  /** The credential with its scheme, such as `Bearer <token>`. */
-  authorization: string;
-  /** The client authentication for the credential, such as `Assertion <jwt>`. */
-  [ES_CLIENT_AUTHENTICATION_HEADER]: string;
 }
 
 /**

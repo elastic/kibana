@@ -781,6 +781,40 @@ describe('buildSecurityApi', () => {
         ).rejects.toThrow('UIAM service is not available.');
       });
 
+      it('should ask the UIAM service for the ephemeral token headers of the request', async () => {
+        const request = httpServerMock.createKibanaRequest();
+        const headers = {
+          authorization: 'Bearer essu_ephemeral-token',
+          'x-client-authentication': 'Assertion some-assertion',
+        };
+        uiam.getEphemeralTokenHeaders.mockResolvedValue(headers);
+
+        await expect(api.authc.uiam!.getEphemeralTokenHeaders(request)).resolves.toBe(headers);
+        expect(uiam.getEphemeralTokenHeaders).toHaveBeenCalledTimes(1);
+        expect(uiam.getEphemeralTokenHeaders).toHaveBeenCalledWith(request);
+      });
+
+      it('should fail to get the ephemeral token headers until the UIAM service is available', async () => {
+        api = buildSecurityApi({
+          getAuthc: () => authc,
+          getSession: () => session,
+          getServiceAccounts: () => serviceAccounts,
+          getOlsService: jest.fn(),
+          getUiam: () => {
+            throw new Error('UIAM service is not available.');
+          },
+          organizationId: 'org-1',
+          audit: auditService,
+          config: { uiam: { enabled: true } },
+          license: licenseMock.create(),
+          logger,
+        });
+
+        await expect(
+          api.authc.uiam!.getEphemeralTokenHeaders(httpServerMock.createKibanaRequest())
+        ).rejects.toThrow('UIAM service is not available.');
+      });
+
       it('should properly delegate grant to the service', async () => {
         const request = httpServerMock.createKibanaRequest();
         const grantParams = {
@@ -875,6 +909,7 @@ describe('buildSecurityApi', () => {
 
       it('should set uiam to null', () => {
         expect(api.authc.apiKeys.uiam).toBeNull();
+        expect(api.authc.uiam).toBeNull();
         expect(api.authz.uiam).toBeNull();
       });
     });
@@ -899,6 +934,7 @@ describe('buildSecurityApi', () => {
 
       it('should set uiam to null', () => {
         expect(api.authc.apiKeys.uiam).toBeNull();
+        expect(api.authc.uiam).toBeNull();
         expect(api.authz.uiam).toBeNull();
       });
     });

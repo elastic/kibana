@@ -80,6 +80,7 @@ export type {
   AuthcRequestHandlerContext,
   AuthzRequestHandlerContext,
   UiamAuthzRequestHandlerContext,
+  UiamAuthcRequestHandlerContext,
   AuditRequestHandlerContext,
 } from './src/request_handler_context';
 export type {
@@ -131,4 +132,6 @@ export type {
   UiamAssertionSigner,
   UiamAssertionSignerParams,
   CoreUiamAuthorizationService,
+  CoreUiamAuthenticationService,
+  UiamInternalCredentialHeaders,
 } from './src/uiam';
