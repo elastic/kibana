@@ -33,7 +33,6 @@ describe('significant event query category', () => {
 
   it('keeps category optional on the generated query wire schema', () => {
     const query = {
-      type: 'match',
       title: 'Failures',
       description: 'Detects failures',
       esql: { query: 'FROM logs | WHERE message == "failure"' },

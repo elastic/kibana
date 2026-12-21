@@ -156,7 +156,6 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
             label,
             'aria-label': ariaLabel,
             onClick: handleErrorClick,
-            'data-test-subj': 'dataSourceNotFoundMessage-edit',
           }
         : undefined,
     refreshDashboard,
