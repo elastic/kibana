@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isMatch } from 'lodash';
 import {
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW,
@@ -44,6 +45,10 @@ const PROPOSALS_API_PATH = '/internal/proposals';
 const REVISE_TOOL_ID = 'platform.proposals.revise';
 /** The skill that gives an agent the revise tool. */
 const REVISE_SKILL_ID = 'proposal-management';
+/** Elastic capabilities give an agent that skill without naming it. */
+const ELASTIC_CAPABILITIES_OFF = {
+  configuration_overrides: { enable_elastic_capabilities: false },
+};
 
 describe('Rule Coverage workflows never revise a proposal themselves', () => {
   describe.each(WORKFLOWS)('%s', (_file, definition) => {
@@ -83,6 +88,15 @@ describe('Rule Coverage workflows never revise a proposal themselves', () => {
       expect(
         agentSteps.filter((step) => step.includes(REVISE_TOOL_ID) || step.includes(REVISE_SKILL_ID))
       ).toEqual([]);
+    });
+
+    it('turns Elastic capabilities off on every agent step', () => {
+      const stillOn = steps
+        .filter(({ type }) => type === 'ai.agent')
+        .filter((step) => !isMatch(step.with ?? {}, ELASTIC_CAPABILITIES_OFF))
+        .map(({ name }) => name);
+
+      expect(stillOn).toEqual([]);
     });
   });
 });
