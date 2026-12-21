@@ -22,10 +22,12 @@ import type { OnMissingAlertCountsChange } from '../../hooks/use_alert_counts_to
 import { hasMissingAlertCounts } from '../../hooks/use_alert_counts_toast';
 import { useEntityList } from '../../hooks/use_entity_list';
 import { useIsNearViewport } from '../../hooks/use_is_near_viewport';
+import { getEntitiesWithAlertsCount } from '../../utils/alert_counts';
 import type { SourceProblem } from '../../utils/list_source_problems';
 import { listSourceProblems } from '../../utils/list_source_problems';
 import { EntityTable } from '../entity_table/entity_table';
 import {
+  ENTITIES_WITH_ALERTS_COUNT_LABEL,
   ENTITY_COUNT_LABEL,
   getEntityCountValue,
   getListWarningsTitle,
@@ -93,6 +95,7 @@ export const EntitySection = ({
   const showEntityCount = !error && (!loading || list.rows.length > 0);
   const showWarnings = sourceProblems.length > 0 || list.unsupportedMetrics.length > 0;
   const isMissingAlertCounts = hasMissingAlertCounts(list);
+  const entitiesWithAlertsCount = getEntitiesWithAlertsCount(list);
 
   useEffect(() => {
     if (!truncated) {
@@ -146,6 +149,18 @@ export const EntitySection = ({
                   {getEntityCountValue({ count: list.rows.length, truncated })}
                 </EuiBadge>
               </EuiFlexItem>
+              {entitiesWithAlertsCount && (
+                <>
+                  <EuiFlexItem grow={false}>
+                    <EuiText size="s">{ENTITIES_WITH_ALERTS_COUNT_LABEL}</EuiText>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiBadge color="hollow" data-test-subj="entityInventoryTypeSectionAlertCount">
+                      {getEntityCountValue(entitiesWithAlertsCount)}
+                    </EuiBadge>
+                  </EuiFlexItem>
+                </>
+              )}
             </EuiFlexGroup>
           )
         }
