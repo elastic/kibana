@@ -53,13 +53,15 @@ const TimelineConnectorComponent: React.FC = () => {
           items={items}
           agent={agent}
           parentConversationId={
-          isThread(conversation) ? conversation.parent_conversation?.id : undefined
-        }conversationAttachments={conversation?.attachments}
+            isThread(conversation) ? conversation.parent_conversation?.id : undefined
+          }
+          conversationAttachments={conversation?.attachments}
           isResuming={isResuming}
           isStreaming={isStreaming}
           threadSummaries={threadSummaries}
           isThreadSummariesLoading={isThreadSummariesLoading}
-        isEmbeddedContext={isEmbeddedContext}/>
+          isEmbeddedContext={isEmbeddedContext}
+        />
       </ConversationViewProvider>
     </OpenThreadProvider>
   );
