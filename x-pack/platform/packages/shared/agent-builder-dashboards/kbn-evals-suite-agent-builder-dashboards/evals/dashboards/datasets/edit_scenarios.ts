@@ -20,14 +20,13 @@ const editScenario = (gold: Parameters<typeof layoutEditExample>[0]): DashboardD
 
 const severityColor = (index: number) => ({ type: 'from_palette', palette: 'severity', index });
 
-// The sample logs have no capacity measure. ROW supplies both without another index.
-const CAPACITY_QUERY = [
-  'ROW host = ["web-01", "web-02", "web-03", "web-04"]',
-  '| MV_EXPAND host',
-  '| EVAL `Memory used %` = CASE(host == "web-01", 64.0, host == "web-02", 38.5, host == "web-03", 82.1, 55.0),',
-  '`CPU used %` = CASE(host == "web-01", 12.3, host == "web-02", 45.0, host == "web-03", 71.8, 93.4)',
-  '| SORT `CPU used %` DESC',
-].join(' ');
+// ROW supplies the capacity measures missing from the sample logs. Memory comes first
+// and has the highest value, but disk determines the sort.
+const HOST_CAPACITY_QUERY = `ROW host = ["web-01", "web-02"]
+| MV_EXPAND host
+| EVAL \`Memory used %\` = CASE(host == "web-01", 92.5, 44.0),
+       \`Disk used %\` = CASE(host == "web-01", 23.5, 71.0)
+| SORT \`Disk used %\` DESC`;
 
 /**
  * Edits of the seeded sectioned logs dashboard beyond moving ES|QL panels:
@@ -210,19 +209,19 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
     ],
   }),
   editScenario({
-    question: `add a table of memory and CPU use per host to the Traffic section, using this ES|QL query: ${CAPACITY_QUERY}`,
+    question: `add a table of memory and disk usage per host to the Traffic section, using this ES|QL query: ${HOST_CAPACITY_QUERY}`,
     layoutEdit: {
       changes: ['traffic'],
       placements: [{ item: { added: 'data_table' }, in: 'traffic' }],
     },
     structure: {
-      sections: [{ titleIncludesAny: ['traffic'], queries: [CAPACITY_QUERY] }],
+      sections: [{ titleIncludesAny: ['traffic'], queries: [HOST_CAPACITY_QUERY] }],
     },
     panelEdits: [
       {
         // Both measures qualify, but only the one the query sorts by gets a bar.
         panel: { added: 'data_table' },
-        decoratedTableColumns: ['CPU used %'],
+        decoratedTableColumns: ['Disk used %'],
         config: {
           rows: [{ column: 'host', visible: true }],
           metrics: [
@@ -232,7 +231,7 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
               format: { type: 'number', suffix: '%' },
             },
             {
-              column: 'CPU used %',
+              column: 'Disk used %',
               visible: true,
               format: { type: 'number', suffix: '%' },
               apply_color_to: 'progress_bar',
