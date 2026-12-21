@@ -66,6 +66,7 @@ import type {
 } from '../create_execute_function';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import { connectorAuditEvent, ConnectorAuditAction } from '../lib/audit_events';
+import { ensureConnectorOperation } from '../lib/connector_access';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type {
   OAuthClientCredentialsParams,
@@ -538,14 +539,6 @@ export class ActionsClient {
       throw error;
     }
 
-    this.context.auditLogger?.log(
-      connectorAuditEvent({
-        action: ConnectorAuditAction.DELETE,
-        outcome: 'unknown',
-        savedObject: { type: 'action', id },
-      })
-    );
-
     let rawAction;
     try {
       rawAction = await this.context.unsecuredSavedObjectsClient.get<RawAction>('action', id);
@@ -563,6 +556,17 @@ export class ActionsClient {
       }
       throw e;
     }
+    // Decided before the audit event and any side effect below, which cannot be undone.
+    await ensureConnectorOperation(this.context, { connector: rawAction, operation: 'delete' });
+
+    this.context.auditLogger?.log(
+      connectorAuditEvent({
+        action: ConnectorAuditAction.DELETE,
+        outcome: 'unknown',
+        savedObject: { type: 'action', id },
+      })
+    );
+
     const {
       attributes: { actionTypeId, config, authMode },
     } = rawAction;

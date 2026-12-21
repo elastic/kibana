@@ -43,6 +43,7 @@ import { actionsAuthorizationMock } from '../authorization/actions_authorization
 import { ConnectorTokenClient } from '../lib/connector_token_client';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import type { SavedObject } from '@kbn/core/server';
+import type { StoredAcl } from '@kbn/ols';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { connectorTokenClientMock } from '../lib/connector_token_client.mock';
 import { inMemoryMetricsMock } from '../monitoring/in_memory_metrics.mock';
@@ -2119,6 +2120,124 @@ describe('delete()', () => {
         'evictClientPoolFinished',
         'deleteConnectorTokens',
       ]);
+    });
+  });
+
+  describe('object-level security', () => {
+    const acl: StoredAcl = {
+      version: [1],
+      owner: { type: ['user'], id: ['u_owner'] },
+      general: { access: ['use'] },
+      entries: [],
+    };
+    const restrictedRawAction: SavedObject & { acl: StoredAcl } = {
+      id: '1',
+      type: 'action',
+      attributes: {
+        actionTypeId: 'my-action-delete',
+        isMissingSecrets: false,
+        config: {},
+        secrets: {},
+      },
+      references: [],
+      acl,
+    };
+    const scopedOls = securityServiceMock.createScopedOls();
+    const evictClientPool = jest.fn();
+    let olsClient: ActionsClient;
+
+    beforeEach(() => {
+      const ols = securityServiceMock.createOls();
+      ols.asScoped.mockReturnValue(scopedOls);
+      securityService.authz.ols = ols;
+      unsecuredSavedObjectsClient.get.mockReset();
+      unsecuredSavedObjectsClient.get.mockResolvedValue(restrictedRawAction);
+      olsClient = new ActionsClient({
+        logger,
+        actionTypeRegistry,
+        authTypeRegistry,
+        unsecuredSavedObjectsClient,
+        scopedClusterClient,
+        kibanaIndices,
+        inMemoryConnectors: [],
+        actionExecutor,
+        bulkExecutionEnqueuer,
+        request,
+        authorization: authorization as unknown as ActionsAuthorization,
+        auditLogger,
+        connectorTokenClient,
+        getEventLogClient,
+        encryptedSavedObjectsClient,
+        isESOCanEncrypt,
+        getAxiosInstanceWithAuth,
+        securityService,
+        evictClientPool,
+      });
+    });
+
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    const expectNoSideEffect = () => {
+      expect(evictClientPool).not.toHaveBeenCalled();
+      expect(connectorTokenClient.deleteConnectorTokens).not.toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.delete).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalledWith(
+        expect.objectContaining({ event: expect.objectContaining({ outcome: 'unknown' }) })
+      );
+    };
+
+    test('decides delete with the stored ACL and deletes when allowed', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(new Map([['1', { status: 'allowed' }]]));
+
+      await olsClient.delete({ id: '1' });
+
+      expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'action',
+          operation: 'delete',
+          objects: [{ id: '1', acl }],
+        })
+      );
+      expect(evictClientPool).toHaveBeenCalledWith('1');
+      expect(unsecuredSavedObjectsClient.delete).toHaveBeenCalledWith('action', '1');
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'connector_delete', outcome: 'unknown' }),
+        })
+      );
+    });
+
+    test('stops a forbidden delete before any side effect', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['1', { status: 'forbidden', operation: 'delete' }]])
+      );
+
+      await expect(olsClient.delete({ id: '1' })).rejects.toMatchObject({
+        output: { statusCode: 403 },
+      });
+
+      expectNoSideEffect();
+    });
+
+    test('reports a hidden connector as missing before any side effect', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(new Map([['1', { status: 'not_found' }]]));
+
+      await expect(olsClient.delete({ id: '1' })).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+
+      expectNoSideEffect();
+    });
+
+    test('makes no OLS call while object-level security is disabled', async () => {
+      securityService.authz.ols = null;
+
+      await olsClient.delete({ id: '1' });
+
+      expect(scopedOls.authorizeObjectAccess).not.toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.delete).toHaveBeenCalledWith('action', '1');
     });
   });
 
