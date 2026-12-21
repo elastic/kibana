@@ -45,7 +45,7 @@ export function AlertDetailsFlyout({ alert, onClose }: AlertDetailsFlyoutProps) 
   if (!hasUniversalAlertDetailsServices(services)) {
     return null;
   }
-  const { http, application, uiSettings, userProfile, data, dataViews } = services;
+  const { http, application, uiSettings, userProfile, data, dataViews, notifications } = services;
   const { expressions, spaces, unifiedDocViewer, agentBuilder, share } = services;
   const episodesLocator = share.url.locators.get(ALERTING_V2_EPISODES_LOCATOR);
   return (
@@ -67,6 +67,7 @@ export function AlertDetailsFlyout({ alert, onClose }: AlertDetailsFlyoutProps) 
         userProfile,
         data,
         dataViews,
+        notifications,
         expressions,
         spaces,
         unifiedDocViewer,
