@@ -20,7 +20,7 @@ import {
   Walker,
 } from '@elastic/esql';
 import type { ESQLAstCommand, ESQLAstItem, ESQLAstQueryExpression } from '@elastic/esql/types';
-import { buildEsQuery, nodeTypes } from '@kbn/es-query';
+import { buildEsQuery } from '@kbn/es-query';
 import type { Filter, Query } from '@kbn/es-query';
 import type { Feature } from '@kbn/significant-events-schema';
 import { getServiceName, isServiceFeature } from '../../service_features';
@@ -55,6 +55,9 @@ export type EsQueryEntityResolution =
 /**
  * The fields that name the service a document belongs to. Exact names only: `peer.service.name`
  * or `upstream.service.name` name another service, not the document's own.
+ *
+ * The reader sees the query, not the mapping. It assumes these are plain fields of the documents:
+ * a field alias that points at one of them, or an ES|QL view that redefines one, is not seen.
  */
 const SERVICE_FIELDS: ReadonlySet<string> = new Set([
   'service.name',
@@ -140,12 +143,18 @@ const isValue = (node: ESQLAstItem): boolean =>
     (isList(node) &&
       node.values.every((value) => isLiteral(value) && value.literalType !== 'param')));
 
+/**
+ * Whether a field name can reach a service field: the field itself, a parent object, a multi-field
+ * below it, a pattern, or a metadata field such as `_field_names` that refers to other fields.
+ */
 const mayTargetService = (field: string): boolean => {
-  const unboosted = field.split('^', 1)[0];
-  if (unboosted.includes('?')) return true;
-  if (!unboosted.includes('*')) return SERVICE_PATHS.includes(unboosted);
-  const pattern = nodeTypes.wildcard.buildNode(unboosted);
-  return SERVICE_PATHS.some((path) => nodeTypes.wildcard.test(pattern, path));
+  const name = field.split('^', 1)[0];
+  return (
+    /[*?`]/.test(name) ||
+    name.startsWith('_') ||
+    SERVICE_PATHS.includes(name) ||
+    [...SERVICE_FIELDS].some((serviceField) => name.startsWith(`${serviceField}.`))
+  );
 };
 
 const functionName = ({ name }: { name: string }): string =>
@@ -154,6 +163,10 @@ const functionName = ({ name }: { name: string }): string =>
     : name
   ).toLowerCase();
 
+/**
+ * Operators, and the functions real alert rules use that read nothing but their arguments. A
+ * function that is not listed makes the reader abstain, so a missing entry is never unsafe.
+ */
 const SAFE_ESQL_FUNCTIONS: ReadonlySet<string> = new Set([
   '=',
   'as',
@@ -236,22 +249,6 @@ const isServiceFreeEsql = (node: ESQLAstItem | ESQLAstCommand): boolean =>
 const isUnrelatedEsql = (node: ESQLAstItem): boolean =>
   Walker.findAll(node, isColumn).length > 0 && isServiceFreeEsql(node);
 
-const ESQL_COMPARISONS = new Set([
-  '==',
-  '!=',
-  ':',
-  'in',
-  'not in',
-  'like',
-  'not like',
-  'rlike',
-  'not rlike',
-  '<',
-  '<=',
-  '>',
-  '>=',
-]);
-
 /**
  * Reads `AND`, `OR`, `==`, `:` and `IN` on a service field. Any other part is unread, unless it
  * provably touches no service field.
@@ -267,9 +264,8 @@ const readEsqlExpression = (node: ESQLAstItem): QueryEvidence => {
     return operator === 'and' ? allQueries(clauses) : alternative(clauses);
   }
   const field = serviceFieldOfColumn(left);
-  if (field === undefined || !isValue(right)) return isUnrelatedEsql(node) ? noService : unread;
-  if (!SERVICE_FIELDS.has(field)) {
-    return ESQL_COMPARISONS.has(operator) && isUnrelatedEsql(node) ? noService : unread;
+  if (field === undefined || !isValue(right) || !SERVICE_FIELDS.has(field)) {
+    return isUnrelatedEsql(node) ? noService : unread;
   }
   if (operator === ':' && !KEYWORD_SERVICE_FIELDS.has(field)) return unread;
   if ((operator === '==' || operator === ':') && !Array.isArray(right) && isStringLiteral(right)) {
@@ -348,7 +344,7 @@ const readEsql = (esql: unknown): QueryStatement => {
     } else if (name === 'stats' || name === 'inline stats') {
       if (statsMayRestrictService(command)) clauses.push(unread);
       canReadWhere = false;
-    } else if (['eval', 'rename'].includes(name) && isServiceFreeEsql(command)) {
+    } else if (name === 'eval' && isServiceFreeEsql(command)) {
       canReadWhere = false;
     } else {
       clauses.push(unread);
@@ -402,39 +398,10 @@ const readDslLeaf = (clause: unknown, exact: boolean): QueryEvidence => {
     : unread;
 };
 
-const readFieldList = (fields: unknown): QueryEvidence =>
-  Array.isArray(fields) &&
-  fields.length > 0 &&
-  fields.every(
-    (field) => typeof field === 'string' && field !== '_exists_' && !mayTargetService(field)
-  )
-    ? noService
-    : unread;
-
-const SAFE_QUERY_STRING_OPTIONS: ReadonlySet<string> = new Set([
-  'query',
-  'fields',
-  'default_field',
-  'boost',
-  'analyzer',
-  'default_operator',
-  'lenient',
-  'allow_leading_wildcard',
-  'analyze_wildcard',
-]);
-const SAFE_MULTI_MATCH_OPTIONS: ReadonlySet<string> = new Set([
-  'query',
-  'fields',
-  'type',
-  'boost',
-  'analyzer',
-  'operator',
-  'lenient',
-]);
-
 /**
  * Reads what a matching document must satisfy. A clause it cannot classify is unread, never
- * ignored. Optional `should` clauses do not restrict and state nothing.
+ * ignored: that includes `multi_match` and any `query_string` with options.
+ * Optional `should` clauses do not restrict and state nothing.
  */
 const readDsl = (query: unknown): QueryEvidence => {
   if (!isRecord(query)) return unread;
@@ -484,26 +451,22 @@ const readDsl = (query: unknown): QueryEvidence => {
   }
   if (isRecord(query.constant_score)) return readDsl(query.constant_score.filter);
   if (isRecord(query.nested)) {
-    const child = readDsl(query.nested.query);
-    return child.unread || child.names.length > 0 ? unread : noService;
+    const { path, query: child } = query.nested;
+    const { names, unread: unclassified } = readDsl(child);
+    return typeof path !== 'string' || mayTargetService(path) || unclassified || names.length > 0
+      ? unread
+      : noService;
   }
   if (isRecord(query.query_string)) {
-    const { fields, default_field: defaultField, query: text } = query.query_string;
-    if (
-      typeof text !== 'string' ||
-      text.includes(':') ||
-      Object.keys(query.query_string).some((key) => !SAFE_QUERY_STRING_OPTIONS.has(key)) ||
-      (typeof defaultField === 'string' &&
-        (defaultField === '_exists_' || mayTargetService(defaultField)))
-    )
-      return unread;
-    return fields === undefined
-      ? readFieldList(defaultField === undefined ? [] : [defaultField])
-      : readFieldList(fields);
-  }
-  if (isRecord(query.multi_match)) {
-    return Object.keys(query.multi_match).every((key) => SAFE_MULTI_MATCH_OPTIONS.has(key))
-      ? readFieldList(query.multi_match.fields)
+    // Only the form KQL gives a wildcard value, such as `message: *debug*`: fields and text.
+    const { fields, query: text, ...options } = query.query_string;
+    return isEmpty(options) &&
+      typeof text === 'string' &&
+      !text.includes(':') &&
+      Array.isArray(fields) &&
+      fields.length > 0 &&
+      fields.every((field) => typeof field === 'string' && !mayTargetService(field))
+      ? noService
       : unread;
   }
   if (isRecord(query.ids) || isRecord(query.match_all) || isRecord(query.match_none)) {
@@ -573,16 +536,6 @@ const mayRedefineFields = (params: Record<string, unknown>): boolean => {
   return hasEntries(parseDslBody(params.esQuery)?.runtime_mappings);
 };
 
-/** The saved search's query in a form `buildEsQuery` translates, or `undefined` when it has none. */
-const toTranslatableQuery = (query: unknown): Query | [] | undefined => {
-  if (query === undefined) return [];
-  if (isQuery(query)) return ['kuery', 'lucene'].includes(query.language) ? query : undefined;
-  // A legacy saved query: Lucene text or a query DSL object.
-  return typeof query === 'string' || (isRecord(query) && !('language' in query))
-    ? { language: 'lucene', query }
-    : undefined;
-};
-
 /** What the rule's query states, for each of the three kinds of ES query rule. */
 const readRuleQuery = (params: Record<string, unknown>): QueryStatement => {
   try {
@@ -592,7 +545,10 @@ const readRuleQuery = (params: Record<string, unknown>): QueryStatement => {
     if (params.searchType === 'searchSource') {
       if (mayRedefineFields(params)) return unread;
       const { query, filter, nonHighlightingFilters } = getSearchConfiguration(params);
-      const translatable = toTranslatableQuery(query);
+      // A query in another form, such as a legacy saved query, is not translated and stays unread.
+      const translatable =
+        isQuery(query) && ['kuery', 'lucene'].includes(query.language) ? query : undefined;
+      const readable = query === undefined || translatable !== undefined;
       // Kibana's own translation of a saved search: KQL and filter pills become query DSL.
       const translated = readDsl(
         buildEsQuery(
@@ -607,7 +563,7 @@ const readRuleQuery = (params: Record<string, unknown>): QueryStatement => {
           }
         )
       );
-      return translatable === undefined ? allQueries([translated, unread]) : translated;
+      return readable ? translated : allQueries([translated, unread]);
     }
     const body = parseDslBody(params.esQuery);
     if (body === undefined) return 'unparsable';
