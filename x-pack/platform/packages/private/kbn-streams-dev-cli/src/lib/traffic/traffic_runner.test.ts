@@ -294,16 +294,37 @@ describe('runTraffic', () => {
     expect(stats.format()[0]).toContain('no response (network) "ECONNREFUSED"');
   });
 
-  it('carries on when Kibana gives no new key', async () => {
+  it('asks for a key once an interval while Kibana gives none', async () => {
     sendMock.mockResolvedValue({ status: 401, body: '', error: 'unauthenticated' });
     const renewApiKey = jest.fn(async (): Promise<string> => {
-      throw new Error('source not found');
+      throw new Error('Kibana is unavailable');
     });
 
     const stats = await run({ targets: [logsTarget('shop-logs', { renewApiKey })], batchSize: 10 });
 
+    expect(sendMock.mock.calls.length).toBeGreaterThan(1);
     expect(renewApiKey).toHaveBeenCalledTimes(1);
     expect(stats.acceptedItems).toBe(0);
+  });
+
+  it('asks for a key again in a later interval, and uses it once Kibana answers', async () => {
+    sendMock.mockImplementation(async (_request, { apiKey }) =>
+      apiKey === 'fresh' ? OTLP_OK : { status: 401, body: '', error: 'unauthenticated' }
+    );
+    const renewApiKey = jest
+      .fn<Promise<string>, []>()
+      .mockRejectedValueOnce(new Error('Kibana is unavailable'))
+      .mockResolvedValue('fresh');
+
+    const stats = await run({
+      targets: [logsTarget('shop-logs', { renewApiKey })],
+      once: false,
+      durationMs: 120,
+      intervalMs: 50,
+    });
+
+    expect(renewApiKey).toHaveBeenCalledTimes(2);
+    expect(stats.acceptedItems).toBeGreaterThan(0);
   });
 
   it('ends at its duration rather than after another interval', async () => {

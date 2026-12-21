@@ -14,6 +14,7 @@ import type { CheckResult, PlatformComponent, PlatformContext } from './types';
 const READY_POLL_MS = 2000;
 const READY_ATTEMPTS = 90;
 const GONE_ATTEMPTS = 45;
+const UNIT_POD_SELECTOR = `app.kubernetes.io/instance=${UNIT_ID}`;
 
 interface Condition {
   type: string;
@@ -123,7 +124,8 @@ export const waitForUnitCollectorGone = async ({
 }: PlatformContext): Promise<void> => {
   const namespace = projectNamespace(targetId);
   for (let attempt = 0; attempt < GONE_ATTEMPTS; attempt++) {
-    const pods = await kubectl.list('pods', { namespace });
+    // Other units, such as the sample the controller's Tilt setup applies, keep their pods.
+    const pods = await kubectl.list('pods', { namespace, selector: UNIT_POD_SELECTOR });
     if (pods.length === 0) {
       return;
     }

@@ -122,6 +122,9 @@ export const runTraffic = async ({
   /** Sources that did not answer in the current interval, with why; tried again in the next. */
   const silent = new Map<TrafficTarget, string | undefined>();
 
+  /** Sources Kibana gave no new key for in the current interval; asked again in the next. */
+  const unrenewed = new Set<TrafficTarget>();
+
   // Sources send in parallel and lose the connection together; they share one attempt.
   let reconnecting: Promise<void> | undefined;
   const reconnectOnce = (): Promise<void> => {
@@ -168,16 +171,22 @@ export const runTraffic = async ({
     if (response.status === NO_RESPONSE_STATUS) {
       silent.set(target, response.error);
     }
-    if (response.status === 401 && target.renewApiKey) {
+    if (response.status === 401 && target.renewApiKey && !unrenewed.has(target)) {
       // The key was revoked, for example by a reset from the UI. Mint another.
       log.warning(`The API key for ${id} was refused; asking Kibana for a new one.`);
+      let minted = false;
       try {
         target.apiKey = await target.renewApiKey();
-        response = await send(target.apiKey);
+        minted = true;
       } catch (error) {
+        // Kibana may only be away for a moment, so the next interval asks again.
+        unrenewed.add(target);
         log.warning(`Kibana gave no new key for ${id}: ${(error as Error).message}`);
       }
-      if (response.status === 401) {
+      if (minted) {
+        response = await send(target.apiKey);
+      }
+      if (minted && response.status === 401) {
         // A key minted a moment ago is refused too, so asking again will not help.
         target.renewApiKey = undefined;
         log.warning(
@@ -212,6 +221,7 @@ export const runTraffic = async ({
 
     // Sources receive in parallel; one source's requests go in order, as an exporter's do.
     silent.clear();
+    unrenewed.clear();
     await Promise.all(
       [...plan.entries()].map(async ([target, exports]) => {
         for (const sourceExport of exports) {
