@@ -24,7 +24,6 @@ interface UseKiConnectionsArgs {
 
 interface UseKiConnectionsResult {
   connections: KiConnection[] | undefined;
-  isLoading: boolean;
   error: Error | undefined;
 }
 
@@ -38,7 +37,7 @@ export const useKiConnections = ({
     services: { http },
   } = useKibana();
 
-  const { data, isLoading, error } = useQuery<ListKiConnectionsResponse, Error>({
+  const { data, error } = useQuery<ListKiConnectionsResponse, Error>({
     queryKey: contextEngineQueryKeys.aiIndex.kiConnections(aiIndexId, index, kiId),
     queryFn: ({ signal }) => getKiConnections(http, { aiIndexId, kiId, index, signal }),
     staleTime: VIEW_KI_QUERY_STALE_TIME_MS,
@@ -47,7 +46,6 @@ export const useKiConnections = ({
 
   return {
     connections: data?.connections,
-    isLoading,
     error: error ?? undefined,
   };
 };

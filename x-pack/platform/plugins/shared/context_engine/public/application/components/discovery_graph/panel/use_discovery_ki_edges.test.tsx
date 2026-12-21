@@ -22,13 +22,11 @@ interface UseKiConnectionsArgs {
 
 interface UseKiConnectionsResult {
   connections: KiConnection[] | undefined;
-  isLoading: boolean;
   error: Error | undefined;
 }
 
 const mockUseKiConnections = jest.fn<UseKiConnectionsResult, [UseKiConnectionsArgs]>(() => ({
   connections: undefined,
-  isLoading: false,
   error: undefined,
 }));
 
@@ -72,7 +70,6 @@ describe('useDiscoveryKiEdges', () => {
   it('returns an empty list when nothing is selected', () => {
     mockUseKiConnections.mockReturnValue({
       connections: undefined,
-      isLoading: false,
       error: undefined,
     });
 
@@ -85,7 +82,8 @@ describe('useDiscoveryKiEdges', () => {
       })
     );
 
-    expect(result.current).toEqual([]);
+    expect(result.current.edges).toEqual([]);
+    expect(result.current.notices).toEqual([]);
     expect(mockUseKiConnections).toHaveBeenCalledWith({
       aiIndexId: 'sample-ki',
       kiId: '',
@@ -97,7 +95,6 @@ describe('useDiscoveryKiEdges', () => {
   it('returns one edge when the selected KI has a connection to a drawn KI', () => {
     mockUseKiConnections.mockReturnValue({
       connections: [connectionToDrawnTarget],
-      isLoading: false,
       error: undefined,
     });
 
@@ -110,8 +107,9 @@ describe('useDiscoveryKiEdges', () => {
       })
     );
 
-    expect(result.current).toHaveLength(1);
-    expect(result.current[0]?.targetId).toBe(drawnTargetKi.id);
+    expect(result.current.edges).toHaveLength(1);
+    expect(result.current.edges[0]?.targetId).toBe(drawnTargetKi.id);
+    expect(result.current.notices).toEqual([]);
     expect(mockUseKiConnections).toHaveBeenCalledWith({
       aiIndexId: 'sample-ki',
       kiId: 'source',
@@ -123,7 +121,6 @@ describe('useDiscoveryKiEdges', () => {
   it('returns an empty list while connections are still loading', () => {
     mockUseKiConnections.mockReturnValue({
       connections: undefined,
-      isLoading: true,
       error: undefined,
     });
 
@@ -136,6 +133,32 @@ describe('useDiscoveryKiEdges', () => {
       })
     );
 
-    expect(result.current).toEqual([]);
+    expect(result.current.edges).toEqual([]);
+    expect(result.current.notices).toEqual([]);
+  });
+
+  it('returns a danger notice when connections fail to load for the selected KI', () => {
+    mockUseKiConnections.mockReturnValue({
+      connections: undefined,
+      error: new Error('boom'),
+    });
+
+    const { result } = renderHook(() =>
+      useDiscoveryKiEdges({
+        aiIndexId: 'sample-ki',
+        layout,
+        renderedNodes,
+        selectedKi: sourceKi,
+      })
+    );
+
+    expect(result.current.edges).toEqual([]);
+    expect(result.current.notices).toEqual([
+      expect.objectContaining({
+        id: 'kiConnectionsError',
+        severity: 'danger',
+        body: 'boom',
+      }),
+    ]);
   });
 });

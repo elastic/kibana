@@ -5,12 +5,28 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { useMemo } from 'react';
 import { useKiConnections } from '../../../hooks/use_ki_connections';
+import { getErrorMessage } from '../../../utils/get_error_message';
 import { getKiEdges } from '../graph/edges/get_ki_edges';
 import type { DiscoveryEdge, DiscoveryLayout, KiNode, RenderedNode } from '../types';
+import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 
 const EMPTY_EDGES: DiscoveryEdge[] = [];
+const EMPTY_NOTICES: DiscoveryGraphNotice[] = [];
+
+const kiConnectionsErrorTitle = i18n.translate(
+  'xpack.contextEngine.discoveryGraph.kiConnectionsErrorTitle',
+  {
+    defaultMessage: 'Unable to load connections for this Knowledge document',
+  }
+);
+
+export interface UseDiscoveryKiEdgesResult {
+  edges: DiscoveryEdge[];
+  notices: DiscoveryGraphNotice[];
+}
 
 export const useDiscoveryKiEdges = ({
   aiIndexId,
@@ -22,15 +38,15 @@ export const useDiscoveryKiEdges = ({
   layout: DiscoveryLayout;
   renderedNodes: readonly RenderedNode[];
   selectedKi: KiNode | undefined;
-}): DiscoveryEdge[] => {
-  const { connections } = useKiConnections({
+}): UseDiscoveryKiEdgesResult => {
+  const { connections, error } = useKiConnections({
     aiIndexId,
     kiId: selectedKi?.ki.id ?? '',
     index: selectedKi?.ki.index ?? '',
     enabled: selectedKi !== undefined,
   });
 
-  return useMemo(() => {
+  const edges = useMemo(() => {
     if (selectedKi === undefined || connections === undefined) {
       return EMPTY_EDGES;
     }
@@ -41,4 +57,21 @@ export const useDiscoveryKiEdges = ({
       layout,
     });
   }, [selectedKi, connections, renderedNodes, layout]);
+
+  const notices = useMemo((): DiscoveryGraphNotice[] => {
+    if (selectedKi === undefined || error === undefined) {
+      return EMPTY_NOTICES;
+    }
+    return [
+      {
+        id: 'kiConnectionsError',
+        severity: 'danger',
+        'data-test-subj': 'contextDiscoveryGraphKiConnectionsError',
+        title: kiConnectionsErrorTitle,
+        body: getErrorMessage(error),
+      },
+    ];
+  }, [selectedKi, error]);
+
+  return { edges, notices };
 };
