@@ -1,7 +1,7 @@
 ---
 navigation_title: "Grafana"
 type: reference
-description: "Use the Grafana connector to read alerts and rules, manage silences, post dashboard annotations, search dashboards using the Grafana HTTP API, and start a workflow from a Grafana alert notification."
+description: "Use the Grafana connector to read alerts and rules, manage silences, post dashboard annotations, and search dashboards through the Grafana HTTP API. The connector can also start a workflow from a Grafana alert notification."
 applies_to:
   stack: preview 9.6
   serverless: preview
@@ -9,9 +9,11 @@ applies_to:
 
 # Grafana connector [grafana-action-type]
 
-The Grafana connector connects directly to the Grafana HTTP API. It lets a workflow or agent read Grafana-managed alerts and rules, manage silences, post dashboard annotations, and search dashboards and notification configuration, for both self-hosted Grafana and Grafana Cloud. It can also start a workflow from a Grafana alert notification.
+The Grafana connector connects directly to the Grafana HTTP API. It lets a workflow or agent read Grafana-managed alerts and rules, manage silences, post dashboard annotations, and search dashboards and notification configuration, for both self-hosted Grafana and Grafana Cloud.
 
 You can use this connector in **Agent Builder** and **Workflows**.
+
+{applies_to}`serverless: preview, stack: preview 9.7+` The connector can also start a workflow from a Grafana alert notification.
 
 ## Overview
 
@@ -33,14 +35,26 @@ Authentication
 :   Bearer token. Use a Grafana service account token (**Administration** > **Users and access** > **Service accounts**). Grafana Cloud tokens are typically prefixed `glsa_`.
 
 ## Receive Grafana alert notifications [grafana-inbound-events]
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
 
-The connector can start a workflow from a Grafana alerting notification. A saved connector does not receive events until **Receive events** is turned on for that connector. After you save a new connector, {{kib}} shows the **Webhook URL** and the ingest token once, so copy them then. For an existing connector, save it, then select **Rotate ingest token**. A new token stops the previous one from working. This toggle appears when `xpack.actions.inboundEvents.enabled` is `true`.
+The connector can start a workflow from a Grafana alerting notification.
 
-In Grafana, you need permission to create a contact point and to route alerts to it with a notification policy. Grafana must be able to reach a {{kib}} URL. Grafana Cloud cannot call `localhost`.
+### Prerequisites [grafana-inbound-prerequisites]
 
-In {{kib}}, you need an Enterprise license and `server.publicBaseUrl` set to the host that Grafana uses to reach {{kib}}. `xpack.actions.inboundEvents.enabled` defaults to `true`. Set it to `false` to turn receive events off.
+- In {{kib}}, you need an Enterprise license and `server.publicBaseUrl` set to the host that Grafana uses to reach {{kib}}. `xpack.actions.inboundEvents.enabled` defaults to `true`. Set it to `false` to turn receive events off.
+- In Grafana, you need permission to create a contact point and to route alerts to it with a notification policy.
+- Grafana must be able to reach a {{kib}} URL. Grafana Cloud cannot call `localhost`.
 
-The connector supports one event. A workflow subscribes to it by using `grafana.alert` as the trigger `type`. The webhook JSON is on `event.body`. Grafana groups alerts into one notification, so `event.body.alerts` holds one or more alerts, each with its own `status`. A body without a non-empty `alerts` array of objects does not start a workflow.
+### Turn on receive events [grafana-inbound-enable]
+
+A saved connector does not receive events until **Receive events** is turned on for that connector. After you save a new connector, {{kib}} shows the **Webhook URL** and the ingest token only once. Copy them at that point. For an existing connector, save it, then select **Rotate ingest token**. A new token stops the previous one from working. This toggle appears when `xpack.actions.inboundEvents.enabled` is `true`.
+
+### Workflow event [grafana-inbound-event]
+
+The connector supports one event. A workflow subscribes to it by using `grafana.alert` as the trigger `type`. The webhook JSON is on `event.body`. Grafana groups alerts into one notification. `event.body.alerts` holds each alert in the group, with its own `status`. A body without a non-empty `alerts` array of objects does not start a workflow.
 
 | Workflow event | When it runs | Fields |
 | --- | --- | --- |
@@ -62,14 +76,18 @@ Send the ingest token as `Authorization: Bearer <ingest-token>`. The Grafana web
 The ingest token authenticates the webhook request. The workflow runs with the identity of the last user who saved the connector. The token is separate from the connector's service account token.
 
 ## Start a workflow from Grafana alert notifications [grafana-inbound-howto]
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
 
 To run a {{kib}} workflow when a Grafana alert fires or resolves, create a webhook contact point and route alerts to it. {{kib}} does not create the contact point for you.
 
-Before you start, meet the requirements in [Receive Grafana alert notifications](#grafana-inbound-events) and turn on **Receive events** on the connector. Create the contact point after the connector is saved. Only alerts that a notification policy routes to the contact point are delivered.
+Before you start, meet the [prerequisites](#grafana-inbound-prerequisites) and [turn on **Receive events**](#grafana-inbound-enable) on the connector. Create the contact point after the connector is saved. Only alerts that a notification policy routes to the contact point are delivered.
 
 ### Create the Grafana contact point [grafana-inbound-contact-point]
 
-In Grafana, go to **Alerting** > **Contact points** and create a contact point with the **Webhook** integration. Set **URL** to the connector **Webhook URL**, then expand **Optional Webhook settings** and set:
+In Grafana, go to **Alerting** → **Contact points** and create a contact point with the **Webhook** integration. Set **URL** to the connector **Webhook URL**, then expand **Optional Webhook settings** and set:
 
 - **HTTP Method**: `POST`.
 - **Authorization Header - Scheme**: `Bearer`.
@@ -77,7 +95,7 @@ In Grafana, go to **Alerting** > **Contact points** and create a contact point w
 - **Username** and **Password**: leave empty.
 - **Custom payload**: leave unset. The connector expects the default Grafana webhook JSON.
 
-Save the contact point. Then go to **Alerting** > **Notification policies** and route the alerts you want in {{kib}} to it.
+Save the contact point. Then go to **Alerting** → **Notification policies** and route the alerts you want in {{kib}} to it.
 
 ### Confirm that Grafana calls {{kib}} [grafana-inbound-confirm]
 
@@ -88,7 +106,7 @@ Select **Test** on the contact point, or wait for a routed alert to fire. Then o
 - **HTTP 202 and no workflow run.** The body has no non-empty `alerts` array of objects, or no enabled workflow is subscribed to `grafana.alert`.
 - **HTTP 202 and a workflow run.** {{kib}} accepted the notification.
 
-The test notification is a firing alert named `TestAlert`, so the managed workflow creates an active Grafana alert for it. Grafana never sends a resolved notification for `TestAlert`, so that alert stays active until you deactivate it in {{kib}}.
+The test notification is a firing alert named `TestAlert`. The managed workflow creates an active Grafana alert for it. Grafana never sends a resolved notification for `TestAlert`. The alert stays active until you select **Resolve** on it in the {{kib}} alerts list.
 
 ### Subscribe a workflow to an event [grafana-inbound-subscribe]
 
