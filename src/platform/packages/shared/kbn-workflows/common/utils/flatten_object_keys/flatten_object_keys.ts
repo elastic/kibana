@@ -7,8 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+};
 
 /**
  * Turns a nested object into a flat one keyed by the dotted paths to its leaves (`{ a: { b: 1 } }` → `{ 'a.b': 1 }`).
@@ -21,15 +26,18 @@ export const flattenObjectKeys = (
     return value;
   }
   const entries: Array<[string, unknown]> = [];
+  // The objects on the current path, so a cyclic reference is kept as a leaf instead of followed.
+  const ancestors: object[] = [value];
   // `prefix` is undefined at the root, so an empty key stays part of the dotted name.
   const visit = (node: Record<string, unknown>, prefix: string | undefined): void => {
     for (const [key, child] of Object.entries(node)) {
-      // Every leaf key repeats its whole path, so the output can be far larger than the input:
-      // charge each path before building it, so an oversized result fails fast.
-      chargeMemory(prefix === undefined ? key.length : prefix.length + 1 + key.length);
       const path = prefix === undefined ? key : `${prefix}.${key}`;
-      if (isPlainObject(child) && Object.keys(child).length > 0) {
+      // Every leaf key repeats its whole path, so the output can be far larger than the input.
+      chargeMemory(path.length);
+      if (isPlainObject(child) && Object.keys(child).length > 0 && !ancestors.includes(child)) {
+        ancestors.push(child);
         visit(child, path);
+        ancestors.pop();
       } else {
         entries.push([path, child]);
       }

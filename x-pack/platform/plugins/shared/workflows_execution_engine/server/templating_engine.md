@@ -177,8 +177,9 @@ data: "{{ jsonString | json_parse | json }}"
 
 Flattens a nested object into one whose keys are the dotted paths to its leaves. Use it when a
 name that contains dots was split into nested objects, such as the ES|QL columns of an alert
-(`Esql.session.user_agents`), so each name reads as one entry again. Arrays and empty objects are
-leaves, and a value that is not an object is returned unchanged.
+(`Esql.session.user_agents`), so each name reads as one entry again. Arrays, `null`, empty objects
+and values that are not plain objects (such as a `Date`) are leaves, and a value that is not a plain
+object is returned unchanged. A cyclic reference is kept as a leaf instead of being followed.
 
 ```yaml
 # alert.Esql is { session: { user_agents: ['curl/8'], source_ips: ['10.0.0.1'] } }

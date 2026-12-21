@@ -34,9 +34,43 @@ describe('flattenObjectKeys', () => {
     expect(flattenObjectKeys({ a: { b: 2 }, 'a.b': 1 }, noCharge)).toEqual({ 'a.b': 1 });
   });
 
+  it('keeps a value that is not a plain object as it is', () => {
+    class Holder {
+      a = { b: 1 };
+    }
+    const holder = new Holder();
+    const date = new Date(0);
+    expect(flattenObjectKeys(holder, noCharge)).toBe(holder);
+    expect(flattenObjectKeys(date, noCharge)).toBe(date);
+    expect(flattenObjectKeys({ x: { holder, date } }, noCharge)).toEqual({
+      'x.holder': holder,
+      'x.date': date,
+    });
+  });
+
   it('keeps an empty key as part of the dotted name instead of treating it as the root', () => {
     expect(flattenObjectKeys({ '': { a: 1 }, a: 2 }, noCharge)).toEqual({ '.a': 1, a: 2 });
     expect(flattenObjectKeys({ a: { '': 1 } }, noCharge)).toEqual({ 'a.': 1 });
+  });
+
+  it('keeps a key named __proto__ as an ordinary key', () => {
+    const result = flattenObjectKeys(
+      JSON.parse('{"a":{"__proto__":1},"__proto__":{"b":2}}'),
+      noCharge
+    );
+    expect(JSON.stringify(result)).toBe('{"a.__proto__":1,"__proto__.b":2}');
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
+
+  it('keeps a cyclic reference as a leaf', () => {
+    const inner: Record<string, unknown> = { b: 1 };
+    inner.self = inner;
+    expect(flattenObjectKeys({ a: inner }, noCharge)).toEqual({ 'a.b': 1, 'a.self': inner });
+  });
+
+  it('flattens an object that is reached twice without a cycle each time', () => {
+    const shared = { z: 1 };
+    expect(flattenObjectKeys({ a: shared, b: shared }, noCharge)).toEqual({ 'a.z': 1, 'b.z': 1 });
   });
 
   it('charges the length of every path it builds', () => {
@@ -46,7 +80,7 @@ describe('flattenObjectKeys', () => {
     expect(charges).toEqual([2, 4, 5]);
   });
 
-  it('stops before building more paths once the charge throws', () => {
+  it('stops once the charge throws', () => {
     const chargeMemory = jest.fn((size: number): void => {
       if (size > 3) {
         throw new RangeError('memory alloc limit exceeded');
