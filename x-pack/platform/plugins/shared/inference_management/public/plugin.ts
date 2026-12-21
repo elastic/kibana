@@ -19,29 +19,29 @@ import { docLinks } from '../common/doc_links';
 import type {
   AppPluginSetupDependencies,
   AppPluginStartDependencies,
-  SearchInferenceEndpointsConfigType,
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementConfigType,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
 } from './types';
 import { registerLocators } from './locators';
 
-export class SearchInferenceEndpointsPlugin implements Plugin<
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart
+export class InferenceManagementPlugin implements Plugin<
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart
 > {
-  private config: SearchInferenceEndpointsConfigType;
+  private config: InferenceManagementConfigType;
   private registerInferenceEndpoints?: ManagementApp;
   private registerModelSettings?: ManagementApp;
   private registerElasticInferenceService?: ManagementApp;
   private licenseSubscription?: Subscription;
   constructor(initializerContext: PluginInitializerContext) {
-    this.config = initializerContext.config.get<SearchInferenceEndpointsConfigType>();
+    this.config = initializerContext.config.get<InferenceManagementConfigType>();
   }
 
   public setup(
-    core: CoreSetup<AppPluginStartDependencies, SearchInferenceEndpointsPluginStart>,
+    core: CoreSetup<AppPluginStartDependencies, InferenceManagementPluginStart>,
     plugins: AppPluginSetupDependencies
-  ): SearchInferenceEndpointsPluginSetup {
+  ): InferenceManagementPluginSetup {
     if (!this.config.ui?.enabled) return {};
 
     registerLocators(plugins.share);
@@ -112,7 +112,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
   public start(
     core: CoreStart,
     { licensing }: AppPluginStartDependencies
-  ): SearchInferenceEndpointsPluginStart {
+  ): InferenceManagementPluginStart {
     docLinks.setDocLinks(core.docLinks.links);
 
     this.licenseSubscription = licensing.license$.subscribe((license) => {
