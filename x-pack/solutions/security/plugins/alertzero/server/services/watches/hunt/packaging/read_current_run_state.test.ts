@@ -16,6 +16,7 @@ import {
   MATCH_REASON_SENTINEL,
   READ_AS_ROUTINE,
   suspectedAt,
+  uncheckedAs,
   withValidatedMatches,
 } from '../common/match_validation.fixture';
 import { readCurrentRunState, readUnconfirmedFindings } from './read_current_run_state';
@@ -1184,6 +1185,13 @@ describe('readCurrentRunState', () => {
     it.each([
       ['a Suspected hit, with its severity', suspectedAt('high'), { suspectedSeverity: 'high' }],
       ['a match a model read as routine, as one that needs review', READ_AS_ROUTINE, {}],
+      ['a match whose model call failed', uncheckedAs('check_failed'), { checkFailed: true }],
+      [
+        'a match the hunt had no time to check',
+        uncheckedAs('not_validated'),
+        { checkFailed: true },
+      ],
+      ['a match over the row limit, as no failed check', uncheckedAs('row_limit'), {}],
     ])('reads %s and never the model reason', (_name, validation, outcome) => {
       const validated = findingAttachments(withValidatedMatches(result, validation), reportId);
       const findings = hostsOf([...validated.confirmed, ...validated.unconfirmed]);

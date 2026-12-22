@@ -74,6 +74,8 @@ describe('shipped Continuous Threat Hunt Worker YAML and the reportWorkerOutcome
           proposals_prepared: 0,
           tier2_invoked: true,
           unlinked_matches: 0,
+          unlinked_matches_check_failed: 0,
+          unlinked_matches_suspected: 0,
         },
       });
     });

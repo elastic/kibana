@@ -39,6 +39,15 @@ export const READ_AS_ROUTINE: HuntUnlinkedMatchValidation = {
   reason: MATCH_REASON_SENTINEL,
 };
 
+/** A match that needs review because no model answer settled it. */
+export const uncheckedAs = (
+  reasonCode: 'check_failed' | 'not_validated' | 'row_limit'
+): HuntUnlinkedMatchValidation => ({
+  outcome: 'needs_review',
+  severity: 'low',
+  reason_code: reasonCode,
+});
+
 const outcomeLabel = ({ outcome, severity }: HuntUnlinkedMatchValidation): string =>
   outcome === 'suspected' ? `Suspected hit, ${severity}` : 'Needs review';
 

@@ -140,6 +140,8 @@ export interface UnconfirmedFinding {
   hosts: string[];
   /** The model's severity, set only on a Suspected hit. */
   suspectedSeverity?: HuntUnlinkedMatchValidation['severity'];
+  /** Set only when the model check of the match returned no answer in time. */
+  checkFailed?: true;
 }
 
 /** A Behavior Hunt query whose rows nothing ties to the report, which the review recommendation lists. */
@@ -153,6 +155,8 @@ export interface UnconfirmedMatch {
   hosts?: string[];
   /** Set when its finding is a Suspected hit; absent when it needs review or was not read. */
   suspectedSeverity?: HuntUnlinkedMatchValidation['severity'];
+  /** Set only when the model check of the match returned no answer in time. */
+  checkFailed?: true;
 }
 
 /** What one current-run SSE contributes to a coverage subject. */

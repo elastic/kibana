@@ -184,6 +184,11 @@ steps:
             coverage_kis_written: 0
             coverage_kis_skipped: 0
             unlinked_matches: "${{ inputs.coverageGaps | where: 'reason', 'unlinked_to_report' | size }}"
+            unlinked_matches_check_failed: |-
+              {%- assign call_failed = inputs.behaviors | where: 'unlinked_match.validation.reason_code', 'check_failed' | size -%}
+              {%- assign not_called = inputs.behaviors | where: 'unlinked_match.validation.reason_code', 'not_validated' | size -%}
+              {{ call_failed | plus: not_called }}
+            unlinked_matches_suspected: "${{ inputs.behaviors | where: 'unlinked_match.validation.outcome', 'suspected' | size }}"
             investigation_id: "{{ inputs.investigationConversationId }}"
         - name: emit_package_failed
           type: workflow.output
@@ -442,6 +447,8 @@ steps:
       # corroborates. They are no hit, and a run that retires the report with any of them keeps
       # the Investigation open for their review recommendation.
       unlinked_matches: "${{ steps.decide_and_package.output.unconfirmedMatches | default: 0 }}"
+      unlinked_matches_check_failed: "${{ steps.decide_and_package.output.failedMatchChecks | default: 0 }}"
+      unlinked_matches_suspected: "${{ steps.decide_and_package.output.suspectedMatches | default: 0 }}"
       investigation_id: "{{ inputs.investigationConversationId }}"
 
   - name: emit_result

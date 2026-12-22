@@ -41,6 +41,8 @@ export interface AlertZeroHuntReportCompletedPayload extends AlertZeroEnvelope {
   proposals_prepared: number;
   tier2_invoked?: boolean;
   unlinked_matches: number;
+  unlinked_matches_check_failed: number;
+  unlinked_matches_suspected: number;
 }
 
 export interface ContinuousThreatHuntTelemetryEventPayloads {
@@ -86,6 +88,12 @@ export const ALERTZERO_HUNT_REPORT_COMPLETED_EVENT: EventTypeOpts<AlertZeroHuntR
       },
       unlinked_matches: countField(
         'Behavior Hunt matches that nothing ties to the report. A packaged run counts only the matches packaging flagged for review (zero when a confirmed finding corroborates the technique), and the fallback when packaging fails counts the `unlinked_to_report` coverage gaps, one per technique, read from the first 100 gaps'
+      ),
+      unlinked_matches_check_failed: countField(
+        'Those of `unlinked_matches` whose model check returned no answer: its call failed or timed out, or the hunt ran out of time first. Zero when the check is turned off'
+      ),
+      unlinked_matches_suspected: countField(
+        'Those of `unlinked_matches` that a model read as a Suspected hit'
       ),
     },
   };

@@ -7,6 +7,7 @@
 
 import type { VersionedAttachment } from '@kbn/agent-builder-common';
 import { findingMatchValidation } from '@kbn/alertzero-common';
+import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
 import type { significantSecurityEventAttachmentDataSchema } from '../../../../../common/significant_security_event_schema';
 import { significantSecurityEventAttachmentReadSchema } from '../../../../../common/significant_security_event_schema';
 import { splitRemoteCluster } from '../../../../../common/remote_cluster';
@@ -127,6 +128,12 @@ const readCurrentRunFindings = ({
       : [];
   });
 
+/** The check returned no answer: its call failed or timed out, or the hunt ran out of time first. */
+const NO_ANSWER_REASON_CODES: ReadonlySet<HuntUnlinkedMatchValidation['reason_code']> = new Set([
+  'check_failed',
+  'not_validated',
+]);
+
 /** Each current-run unconfirmed finding's host names and outcome, keyed by its technique. */
 export const readUnconfirmedFindings = (args: {
   attachments: VersionedAttachment[] | undefined;
@@ -144,9 +151,13 @@ export const readUnconfirmedFindings = (args: {
     const validation = sse.hunt_result ? findingMatchValidation(sse.hunt_result) : undefined;
     const suspectedSeverity =
       validation?.outcome === 'suspected' ? validation.severity : read?.suspectedSeverity;
+    const checkFailed = validation
+      ? NO_ANSWER_REASON_CODES.has(validation.reason_code)
+      : read?.checkFailed;
     findings[techniqueId] = {
       hosts: [...new Set([...(read?.hosts ?? []), ...names])],
       ...(suspectedSeverity ? { suspectedSeverity } : {}),
+      ...(checkFailed ? { checkFailed: true } : {}),
     };
   }
   return findings;

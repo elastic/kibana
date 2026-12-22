@@ -197,8 +197,19 @@ const buildNoHitClosureSummary = ({
   return `${found}, but ${consequence}.${namedGapLists(gaps)} Closing: ${retiredPhrase(gaps)}.`;
 };
 
-/** How many matches the review recommendation holds: all once it exists, none when it could not be settled. */
-const flaggedMatchCount = ({
+type FlaggedMatchCounts = Pick<
+  Extract<PackageReportOutput, { status: 'packaged' }>,
+  'unconfirmedMatches' | 'suspectedMatches' | 'failedMatchChecks'
+>;
+
+const NO_FLAGGED_MATCHES: FlaggedMatchCounts = {
+  unconfirmedMatches: 0,
+  suspectedMatches: 0,
+  failedMatchChecks: 0,
+};
+
+/** How many matches the review recommendation holds, and how the model check of them went: all once it exists, none when it could not be settled. */
+const countFlaggedMatches = ({
   review,
   matches,
   resolved: { proposals, converged, alreadyOpenSubjectKeys, mintSuppression },
@@ -209,13 +220,18 @@ const flaggedMatchCount = ({
     ResolvedProposals<UnresolvedMintPayload>,
     'proposals' | 'converged' | 'alreadyOpenSubjectKeys' | 'mintSuppression'
   >;
-}): number => {
-  if (mintSuppression === 'check_failed') return 0;
+}): FlaggedMatchCounts => {
+  if (mintSuppression === 'check_failed') return NO_FLAGGED_MATCHES;
   const exists =
     proposals.some(({ subjectKey }) => subjectKey === review.subjectKey) ||
     alreadyOpenSubjectKeys.includes(review.subjectKey) ||
     converged.some(({ title }) => title === review.title);
-  return exists ? matches.length : 0;
+  if (!exists) return NO_FLAGGED_MATCHES;
+  return {
+    unconfirmedMatches: matches.length,
+    suspectedMatches: matches.filter(({ suspectedSeverity }) => suspectedSeverity).length,
+    failedMatchChecks: matches.filter(({ checkFailed }) => checkFailed).length,
+  };
 };
 
 /**
@@ -254,7 +270,8 @@ const packageMatchReview = async ({
   });
   const { proposals, converged, alreadyOpenCount, expectedProposalCount, mintSuppression } =
     resolved;
-  const flaggedMatches = flaggedMatchCount({ review, matches, resolved });
+  const flaggedCounts = countFlaggedMatches({ review, matches, resolved });
+  const { unconfirmedMatches: flaggedMatches } = flaggedCounts;
   const unsearched = dedupeCoverageGaps(coordinator.coverageGaps);
   const subjects = deriveCleanCoverageSubjects({
     spaceId,
@@ -300,7 +317,7 @@ const packageMatchReview = async ({
     })}${flaggedMatches > 0 ? ` ${flagged} flagged for review in an Analyst recommendation.` : ''}`,
     expectedProposalCount,
     mintSuppression,
-    unconfirmedMatches: flaggedMatches,
+    ...flaggedCounts,
   };
 };
 
@@ -448,7 +465,7 @@ export const runPackageReport = async ({
         closureSummary: `Hunt for report ${reportId} did not finish, and the report keeps the confirmed hit an earlier run recorded, so this run changed nothing on the Investigation.`,
         expectedProposalCount: 0,
         mintSuppression: 'none',
-        unconfirmedMatches: 0,
+        ...NO_FLAGGED_MATCHES,
       };
     }
     if (!hasConfirmedHit && (huntStatus === 'success' || retired)) {
@@ -504,7 +521,7 @@ export const runPackageReport = async ({
         }),
         expectedProposalCount: 0,
         mintSuppression: 'none',
-        unconfirmedMatches: 0,
+        ...NO_FLAGGED_MATCHES,
       };
     }
     return {
@@ -650,8 +667,8 @@ export const runPackageReport = async ({
         : decided.closureSummary,
     expectedProposalCount,
     mintSuppression,
-    unconfirmedMatches: matchReview
-      ? flaggedMatchCount({ review: matchReview, matches, resolved })
-      : 0,
+    ...(matchReview
+      ? countFlaggedMatches({ review: matchReview, matches, resolved })
+      : NO_FLAGGED_MATCHES),
   };
 };

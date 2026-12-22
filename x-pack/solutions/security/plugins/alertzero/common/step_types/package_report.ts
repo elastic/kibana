@@ -236,6 +236,10 @@ export const packageReportOutputSchema = lazySchema(() =>
       dismissHold: z.enum(['none', 'open_proposal', 'check_failed']),
       /** Behavior Hunt matches nothing ties to the report, listed on the review recommendation. */
       unconfirmedMatches: z.number().int().min(0),
+      /** Those of `unconfirmedMatches` the model read as a Suspected hit. */
+      suspectedMatches: z.number().int().min(0),
+      /** Those of `unconfirmedMatches` whose model check returned no answer in time. */
+      failedMatchChecks: z.number().int().min(0),
     }),
     z.object({
       status: z.literal('run_incomplete'),
