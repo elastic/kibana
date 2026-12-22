@@ -19,6 +19,12 @@ describe('escapeMarkdown', () => {
     );
   });
 
+  it('keeps comparison operators readable and shows HTML tags as text', () => {
+    expect(escapeMarkdown('latency < 300ms, foo=bar & <b>x</b>')).toBe(
+      'latency &lt; 300ms, foo=bar &amp; &lt;b\\>x&lt;/b\\>'
+    );
+  });
+
   it('returns an empty string for a missing value', () => {
     expect(escapeMarkdown(undefined)).toBe('');
   });

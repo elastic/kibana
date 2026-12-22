@@ -13,7 +13,11 @@ import type { SloToolDeps } from './types';
  * Agent Builder builds the confirmation before it validates the tool params, so the value may be missing.
  */
 export const escapeMarkdown = (text: string | undefined): string =>
-  (text ?? '').replace(/[\\`*_{}[\]()#+\-.!|<>~=]/g, '\\$&');
+  (text ?? '')
+    // The confirmation parser (remark, GFM) drops HTML tags and only unescapes the GFM punctuation.
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/[\\`*_{}[\]()#+\-.!|>~]/g, '\\$&');
 
 /**
  * Names the SLO by its name and id for a confirmation, or by its id alone when the SLO cannot be read.
