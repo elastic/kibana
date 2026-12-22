@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { schema } from '@kbn/config-schema';
+import { boundedString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '.';
 
@@ -28,9 +28,11 @@ export function defineVerifyRoute({ router, verificationCode }: RouteDefinitionP
         },
       },
       validate: {
-        body: schema.object({
-          code: schema.string(),
-        }),
+        body: z
+          .object({
+            code: boundedString.warn({ maxLength: 1024, label: 'interactive_setup.verify.code' }),
+          })
+          .strict(),
       },
     },
     async (context, request, response) => {

@@ -16,11 +16,18 @@ export const EVENT_APP_START = 'elastic.app.start';
 export const EVENT_SCREEN_CLICK = 'app.screen.click';
 
 export const SPAN_SCREEN_LOAD = 'elastic.app.screen.load';
+// One per screen view, when the user leaves it, only from Android API 24+ and iOS 18+
+export const EVENT_SCREEN_RENDERING = 'elastic.app.screen.rendering';
 
 export const ATTR_SESSION_PREVIOUS_ID = 'session.previous_id';
 export const ATTR_START_TYPE = 'start.type';
 export const ATTR_APP_START_DURATION = 'elastic.app.start.duration';
 export const ATTR_SCREEN_NAME = 'app.screen.name';
+// Frames of a screen view, the first one left out: all of them, those over 16 ms up to 700 ms, and
+// those over 700 ms. Slow and frozen don't overlap.
+export const ATTR_FRAME_COUNT = 'elastic.app.screen.frame.count';
+export const ATTR_FRAME_SLOW_COUNT = 'elastic.app.screen.frame.slow.count';
+export const ATTR_FRAME_FROZEN_COUNT = 'elastic.app.screen.frame.frozen.count';
 export const ATTR_ERROR_KIND = 'elastic.error.kind';
 // On a freeze: how long the main thread was blocked and the SDK's threshold for reporting it, in
 // milliseconds, whether the app was killed during it, and on Android whether the user could see it

@@ -21,6 +21,8 @@ export const JUDGE_CASE_SETTINGS = {
   max_candidates: 3,
   /** Members of one event whose evidence is read, so a large event does not fill the case. */
   members_per_event: 2,
+  /** Titles of an event's other members, the ones whose evidence is not read, so the judge knows what the event holds. */
+  unread_member_titles_per_event: 10,
   /** Reasons kept per candidate. */
   max_reasons: 5,
   /** Longest free-text string the caller gave (titles, summaries, reasons), in UTF-16 code units. */

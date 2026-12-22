@@ -6,6 +6,6 @@
  */
 
 import type { z } from '@kbn/zod';
-import type { readResponseBodySchema } from './schemas';
+import type { getReadResponseBodySchema } from './schemas';
 
-export type MapReadResponseBody = z.output<typeof readResponseBodySchema>;
+export type MapReadResponseBody = z.output<ReturnType<typeof getReadResponseBodySchema>>;

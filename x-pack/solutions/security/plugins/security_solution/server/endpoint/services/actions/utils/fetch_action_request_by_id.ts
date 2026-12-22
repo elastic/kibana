@@ -23,6 +23,13 @@ import { CustomHttpRequestError } from '../../../../utils/custom_http_request_er
 import { fetchOrphanActionsSpaceId } from './fetch_orphan_actions_space_id';
 
 /**
+ * Message of the NotFoundError thrown when an action id has no action request document. Exported so callers
+ * that classify this error (e.g. the response action workflow steps) stay in sync with it.
+ */
+export const buildActionNotFoundMessage = (actionId: string): string =>
+  `Action with id '${actionId}' not found.`;
+
+/**
  * Fetches a single Action request document.
  * @param endpointService
  * @param spaceId
@@ -67,7 +74,7 @@ export const fetchActionRequestById = async <
   const actionRequest = searchResponse.hits?.hits?.[0]?._source;
 
   if (!actionRequest) {
-    throw new NotFoundError(`Action with id '${actionId}' not found.`);
+    throw new NotFoundError(buildActionNotFoundMessage(actionId));
   } else if (!bypassSpaceValidation && cpsRead) {
     // Visibility is the OR of two rules. The document's own `originSpaceId` covers the fanned-in
     // case, where the Fleet lookup would throw because the agent is not enrolled locally and would

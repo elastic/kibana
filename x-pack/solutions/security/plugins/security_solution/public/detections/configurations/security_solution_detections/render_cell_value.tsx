@@ -8,11 +8,8 @@
 import React, { useMemo, memo, type ComponentProps, useContext } from 'react';
 import { EuiIconTip, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { find, getOr } from 'lodash/fp';
-import type { Alert } from '@kbn/alerting-types';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
-import type { TimelineNonEcsData } from '@kbn/securitysolution-timeline-common';
 import { useKibana } from '../../../common/lib/kibana';
-import { expandDottedObject } from '../../../../common/utils/expand_dotted';
 import { defaultRowRenderers } from '../../../timelines/components/timeline/body/renderers';
 
 import { SIGNAL_RULE_NAME_FIELD_NAME } from '../../../timelines/components/timeline/body/renderers/constants';
@@ -22,6 +19,8 @@ import { SUPPRESSED_ALERT_TOOLTIP } from './translations';
 import type { GetSecurityAlertsTableProp } from '../../components/alerts_table/types';
 import type { CellValueElementProps, ColumnHeaderOptions } from '../../../../common/types';
 import { AlertTableCellContext } from './cell_value_context';
+import type { AlertRow } from './get_alert_row';
+import { getAlertRow } from './get_alert_row';
 
 /**
  * This implementation of `EuiDataGrid`'s `renderCellValue`
@@ -84,56 +83,20 @@ export const CellValue = memo(function RenderCellValue({
 
   const { browserFields, browserFieldsByName, columnHeaders } = cellValueContext;
 
-  // Derive legacyAlert (flat {field, value[]} array) from alert
-  const legacyAlert = useMemo<TimelineNonEcsData[]>(() => {
-    if (!alert) return [];
-    return Object.entries(alert).map(([field, value]) => ({
-      field,
-      value: (Array.isArray(value) ? value : [value]).map((v) =>
-        typeof v === 'object' && v !== null ? JSON.stringify(v) : (v as string)
-      ),
-    }));
-  }, [alert]);
-
-  // Derive ecsAlert (nested object) from alert
-  const ecsAlert = useMemo<Ecs>(() => {
-    if (!alert) return {} as Ecs;
-    return expandDottedObject(alert as Alert) as Ecs;
-  }, [alert]);
-
-  /**
-   * There is difference between how `triggers actions` fetched data v/s
-   * how security solution fetches data via timelineSearchStrategy
-   *
-   * _id and _index fields are array in timelineSearchStrategy  but not in
-   * ruleStrategy
-   *
-   *
-   */
-
-  const finalData = useMemo(() => {
-    return (legacyAlert as TimelineNonEcsData[]).map((field) => {
-      if (['_id', '_index'].includes(field.field)) {
-        const newValue = field.value ?? '';
-        return {
-          field: field.field,
-          value: Array.isArray(newValue) ? newValue : [newValue],
-        };
-      } else {
-        return field;
-      }
-    });
-  }, [legacyAlert]);
+  const { data, ecs } = useMemo<AlertRow>(
+    () => (alert ? getAlertRow(alert, columnId) : { data: [], ecs: {} as Ecs }),
+    [alert, columnId]
+  );
 
   const actualSuppressionCount = useMemo(() => {
-    // We check both ecsAlert and data for the suppression count because it could be in either one,
+    // We check both ecs and data for the suppression count because it could be in either one,
     // depending on where RenderCellValue is being used - when used in cases, data is populated,
-    // whereas in the regular security alerts table it's in ecsAlert
-    const ecsSuppressionCount = ecsAlert?.kibana?.alert?.suppression?.docs_count?.[0];
-    const dataSuppressionCount = find({ field: 'kibana.alert.suppression.docs_count' }, legacyAlert)
+    // whereas in the regular security alerts table it's in ecs
+    const ecsSuppressionCount = ecs?.kibana?.alert?.suppression?.docs_count?.[0];
+    const dataSuppressionCount = find({ field: 'kibana.alert.suppression.docs_count' }, data)
       ?.value?.[0] as number | undefined;
     return ecsSuppressionCount ? parseInt(ecsSuppressionCount, 10) : dataSuppressionCount;
-  }, [ecsAlert, legacyAlert]);
+  }, [ecs, data]);
 
   const myHeader = useMemo(
     () => header ?? ({ id: columnId, ...browserFieldsByName[columnId] } as ColumnHeaderOptions),
@@ -145,8 +108,8 @@ export const CellValue = memo(function RenderCellValue({
     [columnHeaders, columnId]
   );
   const localLinkValues = useMemo(
-    () => getOr([], colHeader?.linkField ?? '', ecsAlert),
-    [colHeader?.linkField, ecsAlert]
+    () => getOr([], colHeader?.linkField ?? '', ecs),
+    [colHeader?.linkField, ecs]
   );
 
   const CellRenderer = useMemo(() => {
@@ -154,8 +117,8 @@ export const CellValue = memo(function RenderCellValue({
       <DefaultCellRenderer
         browserFields={browserFields}
         columnId={columnId}
-        data={finalData}
-        ecsData={ecsAlert}
+        data={data}
+        ecsData={ecs}
         eventId={eventId}
         header={myHeader}
         isDetails={isDetails}
@@ -175,8 +138,8 @@ export const CellValue = memo(function RenderCellValue({
   }, [
     browserFields,
     columnId,
-    finalData,
-    ecsAlert,
+    data,
+    ecs,
     eventId,
     myHeader,
     isDetails,

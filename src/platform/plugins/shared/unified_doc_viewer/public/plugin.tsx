@@ -98,7 +98,6 @@ export class UnifiedDocViewerPublicPlugin implements Plugin<
             // so the doc viewer preserves the state even after the record disappears from hits list.
             esqlHit={Array.isArray(textBasedHits) ? hit : undefined}
             decreaseAvailableHeightBy={decreaseAvailableHeightBy}
-            onRefresh={() => {}}
             initialState={initialState}
             onInitialStateChange={onInitialStateChange}
           />

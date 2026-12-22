@@ -28,8 +28,8 @@ test.describe('PKI authentication — with role mapping', { tag: tags.stateful.c
     await esClient.security.deleteRoleMapping({ name: 'first_client_pki' }, { ignore: [404] });
   });
 
-  test('logs in via client certificate without the login form', async ({ page }) => {
-    await page.goto(`${KIBANA_TLS_ORIGIN}/app/home`);
+  test('logs in via client certificate without the login form', async ({ page, pageObjects }) => {
+    await pageObjects.home.goto();
     await expect(page.testSubj.locator('userMenuButton')).toBeVisible();
     await expect(page.testSubj.locator('loginUsername')).toHaveCount(0);
   });

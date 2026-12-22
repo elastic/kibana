@@ -36,6 +36,7 @@ export function registerUpgradeStatusRoute({
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: `Get upgrade readiness status`,
       },

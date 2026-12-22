@@ -9,7 +9,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { renderHook } from '@testing-library/react';
 
-import type { EditPackagePolicyFrom } from '../types';
+import type { PackagePolicyReturnTarget } from '../../../../../../services/package_policy_return_target';
 
 import { useCancelAddPackagePolicy } from './navigation';
 
@@ -36,11 +36,14 @@ jest.mock('../../../../hooks', () => ({
   useIntraAppState: jest.fn(() => undefined),
 }));
 
-const renderWithSearch = (search: string, from: EditPackagePolicyFrom = 'package') =>
+const renderWithSearch = (
+  search: string,
+  returnTarget: PackagePolicyReturnTarget = 'integration-overview'
+) =>
   renderHook(
     () =>
       useCancelAddPackagePolicy({
-        from,
+        returnTarget,
         pkgkey: 'nginx-1.3.0',
         agentPolicyId: undefined,
       }),
@@ -59,12 +62,8 @@ describe('useCancelAddPackagePolicy', () => {
   });
 
   describe('cancelUrl', () => {
-    it.each([
-      'installed-integrations',
-      'copy-from-installed-integrations',
-      'upgrade-from-installed-integrations',
-    ] as const)('returns to Installed integrations from %s', (from) => {
-      const { result } = renderWithSearch('', from);
+    it('returns to Installed integrations with the policies flyout open', () => {
+      const { result } = renderWithSearch('', 'installed-integrations');
       expect(result.current.cancelUrl).toBe('/installed?viewPolicies=nginx');
     });
 

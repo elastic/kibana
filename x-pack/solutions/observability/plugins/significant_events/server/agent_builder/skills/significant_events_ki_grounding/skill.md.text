@@ -37,7 +37,7 @@ on it (the Confirm step's table says what depends on what).
 
 **`candidates:` line.** Right after the entry of a rule whose `affected` is above 0 (Confirm step), write
 `candidates: {field} ({type}), ...` (working text, never copied into the signal): at most 20 fields a
-`dimensions` query will measure; an aggregate KI writes `candidates: none`. Pick the fields that best
+`dimensions` query will measure. Pick the fields that best
 read the failure, by what a field says about it and not by its column position or how few values
 it has. Order them: first the field that separates the row's reporter (the service that wrote the
 line) from what the line reports, when the row names a different component than the rule name or
@@ -80,7 +80,7 @@ row, is never a source for a description.
 
 ki_search, query kind:
 ```json
-{ "view": "compact", "kind": ["query"], "query_types": ["..."], "query_ids": ["..."], "rule_ids": ["..."], "rule_backed": true, "page": 1, "per_page": 50 }
+{ "view": "compact", "kind": ["query"], "query_ids": ["..."], "rule_ids": ["..."], "rule_backed": true, "page": 1, "per_page": 50 }
 ```
 
 ki_search, feature kind (Consolidate step):
@@ -94,7 +94,7 @@ When `feature_ids` seeds a feature search, the response also has
 the search used its in-memory fallback. When `truncated` is true, related features may be missing;
 use only returned KIs and treat missing topology as unknown, not as evidence that no relation exists.
 
-ES|QL call for a row-level sample, with the modifications from `<query_rules>` applied (`{1|3}` is `1` for the `sample` and `3` for the `re-sample`; an aggregate KI has no `SORT` and gets `| LIMIT 2`):
+ES|QL call for a row-level sample, with the modifications from `<query_rules>` applied (`{1|3}` is `1` for the `sample` and `3` for the `re-sample`):
 ```json
 { "query": "FROM {view_name} | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend | WHERE {KI predicate} | SORT @timestamp DESC | LIMIT {1|3}", "time_range": { "from": "{sample_from}", "to": "now" }, "timeout_seconds": 60 }
 ```
@@ -195,7 +195,7 @@ Run steps 1–5 in order for the whole batch; Confirm and Profile run once per r
 
 ### 1. Retrieve: get the query KIs
 
-One call: `kind: ["query"]`, `rule_ids`, `query_types: ["match"]`, `rule_backed: true`, `page: 1`,
+One call: `kind: ["query"]`, `rule_ids`, `rule_backed: true`, `page: 1`,
 `per_page: 50`. Omit `slugs`; `rule_ids` already limits the search to the batch. Then:
 
 1. Match results to detections by exact `rule.id`.
@@ -228,9 +228,8 @@ One sample per rule proves whether its failure is happening now. Apply `<query_r
 - **Definitions.**
   - `affected`: the failing count of the rule's latest `spread`. An `off_topic` rule's second `spread`
     replaces its first, whose figure no longer applies.
-  - A rule has no `affected` when its `spread` failed or was never sent: an aggregate KI sends none,
-    and an `off_topic` rule with no isolating observed-error condition keeps its profile not
-    measured. Such a rule never has `affected` above 0. A `spread` of 0 with a sample
+  - A rule has no `affected` when its `spread` failed or was never sent: an `off_topic` rule with
+    no isolating observed-error condition keeps its profile not measured. Such a rule never has `affected` above 0. A `spread` of 0 with a sample
     that returns rows is not "no failure". A sample that returns 0 rows takes the empty-result path;
     `affected` does not explain it.
   - text field: the plain field that is the first argument of a top-level `AND` `MATCH_PHRASE` or
@@ -256,9 +255,9 @@ One sample per rule proves whether its failure is happening now. Apply `<query_r
 
   | Stage | Runs for | Shape and limits |
   |---|---|---|
-  | `spread` | every rule except an aggregate KI | the Profile step's `spread` on the KI's own `{failure}`, in its variant, over the Profile table's window; the rule's only `spread`, except the `off_topic` rule's second one (Definitions) |
-  | `sample` | every rule | always `LIMIT 1`; an aggregate KI gets `LIMIT 2`; an authored KI limit of 3 or fewer rows stays instead of ours; `time_range.from` is the rule's `sample_from` (`<query_rules>` rule 3) |
-  | `re-sample` | once, when the sample row does not show the rule's failure (healthy, or `off_topic`), or the rule has a text field and the sample result has no usable field for it (Definitions), or the `sample` failed with a verification or syntax error in what you added to the KI's query (the time filter, or the sort and limit tail), never one in the KI's own query | `LIMIT 3`, a new query rebuilt from the KI's query under `<query_rules>`, not a re-run; row-level KIs only. Never after an empty sample, a timeout or any other error, or an authored limit of 3 or less, and never just to get a text column that an authored projection omits |
+  | `spread` | every rule | the Profile step's `spread` on the KI's own `{failure}`, in its variant, over the Profile table's window; the rule's only `spread`, except the `off_topic` rule's second one (Definitions) |
+  | `sample` | every rule | always `LIMIT 1`; an authored KI limit of 3 or fewer rows stays instead of ours; `time_range.from` is the rule's `sample_from` (`<query_rules>` rule 3) |
+  | `re-sample` | once, when the sample row does not show the rule's failure (healthy, or `off_topic`), or the rule has a text field and the sample result has no usable field for it (Definitions), or the `sample` failed with a verification or syntax error in what you added to the KI's query (the time filter, or the sort and limit tail), never one in the KI's own query | `LIMIT 3`, a new query rebuilt from the KI's query under `<query_rules>`, not a re-run. Never after an empty sample, a timeout or any other error, or an authored limit of 3 or less, and never just to get a text column that an authored projection omits |
   | `dimensions` | the rule's `affected` is above 0 and it has 2 or more candidates | one query over the candidates |
   | `examples` | the rule's `affected` is above 0, and has a usable text field | up to 5 message categories, one sampled message each |
   | `trend`, `baseline` | every rule, except an `off_topic` rule with no isolating observed-error condition | |
@@ -270,7 +269,7 @@ One sample per rule proves whether its failure is happening now. Apply `<query_r
 - **Dispatch, one sample per response.** Each response carries at most one sample query and at most
   10 calls.
   - Rules are pipelined, one response apart: a rule's stages go out in consecutive
-    responses (an aggregate KI starts at `sample`), and the next rule starts one response later (R3 holds rule 1's profile set, rule 2's
+    responses, and the next rule starts one response later (R3 holds rule 1's profile set, rule 2's
     `sample` and rule 3's `spread`). Each response starts with `queue: R{n} = {rule_uuid}
     {stage}, ...`; write the fields of each `dimensions` and `breakdown` after its name (`r1
     dimensions(a, b)`), each in the `candidates:` line.
@@ -284,16 +283,14 @@ One sample per rule proves whether its failure is happening now. Apply `<query_r
 - **FROM target.** If the KI's `query.esql.query` starts with `FROM $.{name}`, copy that `FROM`
   verbatim. Otherwise copy the `view_name` of the response `sources` entry whose `slug` equals the
   KI's `source_id`. Do not assemble view names or strip `$.`.
-- **Row-level queries** keep the authored KI shape: never add a `KEEP` projection or choose a text
+- **KI queries** keep the authored shape: never add a `KEEP` projection or choose a text
   field in the sample query, and leave any authored projection unchanged. Otherwise append
   `| SORT @timestamp DESC | LIMIT 1` (`| LIMIT 3` for a `re-sample`), so the sample returns the most
   recent matching logs, which is the current state the severity rests on. An authored limit of 3 or
   fewer rows stays instead of ours, for a `re-sample` too, so such a KI can return fewer than 3 rows;
   when it has no preceding `SORT @timestamp DESC`, insert that sort immediately before the limit.
-- **Aggregation queries** (`STATS`/`BY`) keep the aggregation and add `| LIMIT 2`; add no projection.
 - **Executed vs stored.** The block shows the three forms of one query. `Stored`
-  (`evidence.esql_query`, `<output_format>`) is the executed query without the `SORT`/`LIMIT` tail. An
-  aggregation gets only `| LIMIT 2`, because `@timestamp` does not exist after a `STATS`.
+  (`evidence.esql_query`, `<output_format>`) is the executed query without the `SORT`/`LIMIT` tail.
 
 ```
 KI as authored: FROM {view_name} METADATA _id, _source | WHERE {KI predicate} | LIMIT {existing lower cap}
@@ -672,7 +669,7 @@ Each entry:
      the failure. Claim "repeated" or "the only failure" only from rows that show it:
      - a single-row sample: introduce its values as "a sampled row shows" (not "one sampled row
        has"), with no claim of repetition from that row alone;
-     - a `re-sample` that returned fewer than 3 rows (not an aggregation): give the number of sampled
+     - a `re-sample` that returned fewer than 3 rows: give the number of sampled
        rows; the sample window (`<query_rules>` rule 3) holds only those, which says nothing about
        the profile windows;
      - a value `dimensions` found constant across the failing rows (`f` is 1 and `present_{field} =

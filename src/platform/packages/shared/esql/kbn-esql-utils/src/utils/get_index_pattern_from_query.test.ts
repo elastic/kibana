@@ -13,6 +13,9 @@ import {
   getSourceCommandFromESQLQuery,
   getSourceCommandQueryFromESQLQuery,
   getAnySourceCommandFromESQLQuery,
+  getSourceTreeFromESQLQuery,
+  flattenESQLSourceTree,
+  type ESQLSourceTree,
 } from './get_index_pattern_from_query';
 
 describe('getIndexPatternFromESQLQuery', () => {
@@ -95,6 +98,17 @@ describe('getIndexPatternFromESQLQuery', () => {
       'PROMQL index = kibana_sample_data_logstsdb step="5m" start=?_tstart end=?_tend avg(bytes)'
     );
     expect(idxPattern23).toBe('kibana_sample_data_logstsdb');
+  });
+
+  it('should return the targets of an EQL command, also in a subquery', () => {
+    expect(
+      getIndexPatternFromESQLQuery(
+        'EQL logs-*, -logs-old "sequence [any where true] [any where true]" METADATA _id | KEEP a'
+      )
+    ).toBe('logs-*,-logs-old');
+    expect(
+      getIndexPatternFromESQLQuery('FROM index1, (EQL index2 "any where true" | KEEP a)')
+    ).toBe('index1,index2');
   });
 });
 
@@ -280,6 +294,18 @@ describe('getSourceCommandQueryFromESQLQuery', () => {
     ).toBe('FROM "metrics-a,metrics-b"');
   });
 
+  it('uses FROM over the EQL targets and METADATA, without running the EQL query', () => {
+    expect(
+      getSourceCommandQueryFromESQLQuery(
+        'EQL logs-* "any where true" METADATA _index WITH { "size": 100 } | KEEP a'
+      )
+    ).toBe('FROM logs-* METADATA _index');
+    expect(
+      getSourceCommandQueryFromESQLQuery('FROM index1, (EQL index2 "any where true" | KEEP a)')
+    ).toBe('FROM index1, (FROM index2)');
+    expect(getSourceCommandQueryFromESQLQuery('EQL ')).toBe('');
+  });
+
   it('returns an empty string without a FROM or TS command', () => {
     expect(getSourceCommandQueryFromESQLQuery('')).toBe('');
     expect(getSourceCommandQueryFromESQLQuery(undefined)).toBe('');
@@ -301,6 +327,10 @@ describe('getSourceCommandFromESQLQuery', () => {
 
   it('should return TS for TS queries', () => {
     expect(getSourceCommandFromESQLQuery('TS metrics-*')).toBe('TS');
+  });
+
+  it('should not return EQL, whose sources need its EQL query', () => {
+    expect(getSourceCommandFromESQLQuery('EQL logs "any where true"')).toBe('');
   });
 
   it('should return an empty string for empty or missing input', () => {
@@ -343,5 +373,124 @@ describe('getAnySourceCommandFromESQLQuery', () => {
         'PROMQL index=metrics step=1m start=?_tstart end=?_tend (avg(cpu_usage))'
       )
     ).toBe('PROMQL');
+  });
+});
+
+describe('getSourceTreeFromESQLQuery', () => {
+  const node = (
+    sources: string[],
+    subqueries: ESQLSourceTree[] = [],
+    processingSubqueries: ESQLSourceTree[] = []
+  ): ESQLSourceTree => ({ sources, subqueries, processingSubqueries });
+
+  it('keeps the sources of each subquery, at any depth', () => {
+    const tree = getSourceTreeFromESQLQuery(
+      'FROM a, -a-old, (FROM b, (FROM c, -c-old | KEEP x) | KEEP y) | LIMIT 10'
+    );
+    expect(tree).toEqual(node(['a', '-a-old'], [node(['b'], [node(['c', '-c-old'])])]));
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['a', '-a-old', 'b', 'c', '-c-old']);
+  });
+
+  it('reads TS sources and the PROMQL index, which defaults to metrics-*', () => {
+    expect(getSourceTreeFromESQLQuery('TS metrics-a | STATS max(cpu)')).toEqual(
+      node(['metrics-a'])
+    );
+    expect(
+      getSourceTreeFromESQLQuery(
+        'PROMQL index=metrics-a step=1m start=?_tstart end=?_tend (avg(cpu))'
+      )
+    ).toEqual(node(['metrics-a']));
+    expect(
+      getSourceTreeFromESQLQuery('PROMQL step=1m start=?_tstart end=?_tend (avg(cpu))')
+    ).toEqual(node(['metrics-*']));
+  });
+
+  it('returns nothing without a source command', () => {
+    expect(getSourceTreeFromESQLQuery('ROW a = 1')).toBeUndefined();
+    expect(getSourceTreeFromESQLQuery('')).toBeUndefined();
+  });
+
+  it('keeps the subqueries of other commands apart, at any depth and in query order, and leaves their sources out of the flattened list', () => {
+    const tree = getSourceTreeFromESQLQuery(
+      'FROM logs-* | WHERE id IN (FROM allowed-*, -allowed-old | KEEP id) AND COALESCE(user IN (FROM users | WHERE team IN (FROM teams) | KEEP user), false)'
+    );
+    expect(tree).toEqual(
+      node(
+        ['logs-*'],
+        [],
+        [node(['allowed-*', '-allowed-old']), node(['users'], [], [node(['teams'])])]
+      )
+    );
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['logs-*']);
+  });
+
+  it('reads the subqueries of other commands inside subqueries, LET bodies and FORK branches', () => {
+    expect(
+      getSourceTreeFromESQLQuery('FROM a, (FROM b | WHERE id IN (FROM c | KEEP id)) | LIMIT 10')
+    ).toEqual(node(['a'], [node(['b'], [], [node(['c'])])]));
+    expect(
+      getSourceTreeFromESQLQuery(
+        'LET base = (FROM logs-* | WHERE id IN (FROM allowed-* | KEEP id)); FROM base | WHERE user IN (FROM base | KEEP user)'
+      )
+    ).toEqual(
+      node(
+        [],
+        [node(['logs-*'], [], [node(['allowed-*'])])],
+        [node([], [node(['logs-*'], [], [node(['allowed-*'])])])]
+      )
+    );
+    expect(
+      getSourceTreeFromESQLQuery(
+        'FROM logs-* | FORK (WHERE id IN (FROM a | KEEP id)) (WHERE id IN (FROM b | KEEP id))'
+      )
+    ).toEqual(node(['logs-*'], [], [node(['a']), node(['b'])]));
+  });
+
+  it('reads a LET binding as a subquery with the sources of its body', () => {
+    const tree = getSourceTreeFromESQLQuery(
+      'LET base = (FROM logs-*, -logs-old | WHERE a > 1); FROM base, metrics-* | LIMIT 10'
+    );
+    expect(tree).toEqual(node(['metrics-*'], [node(['logs-*', '-logs-old'])]));
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['metrics-*', 'logs-*', '-logs-old']);
+  });
+
+  it('shares the tree of a binding read more than once', () => {
+    const tree = getSourceTreeFromESQLQuery(
+      'LET a = (FROM logs-*); LET b = (FROM a, metrics-*); FROM a, b'
+    );
+    expect(tree?.subqueries[1].subqueries[0]).toBe(tree?.subqueries[0]);
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['logs-*', 'metrics-*']);
+  });
+
+  it('reads only bindings declared before, and only by an unqualified name', () => {
+    expect(getSourceTreeFromESQLQuery('LET a = (FROM b); LET b = (FROM logs-*); FROM a')).toEqual(
+      node([], [node([], [node([])])])
+    );
+    expect(getSourceTreeFromESQLQuery('LET a = (FROM logs-*); FROM remote:a')).toEqual(
+      node(['remote:a'])
+    );
+  });
+
+  it('reads each source of a quoted list', () => {
+    expect(
+      getSourceTreeFromESQLQuery('FROM "cluster1:idx1, cluster2:idx2", "logs-*,-logs-old"')
+    ).toEqual(node(['cluster1:idx1', 'cluster2:idx2', 'logs-*', '-logs-old']));
+  });
+
+  it('reads the sources of an EQL command, also in a subquery', () => {
+    expect(
+      getSourceTreeFromESQLQuery('EQL logs-*, -logs-old "any where true" METADATA _id | KEEP a')
+    ).toEqual(node(['logs-*', '-logs-old']));
+    expect(
+      getSourceTreeFromESQLQuery('FROM index1, (EQL index2 "any where true" | KEEP a)')
+    ).toEqual(node(['index1'], [node(['index2'])]));
+  });
+
+  it('reads a LET chain as long as the query allows', () => {
+    const bindings = Array.from({ length: 2000 }, (_, i) => `LET b${i + 1} = (FROM b${i});`).join(
+      ' '
+    );
+    const tree = getSourceTreeFromESQLQuery(`LET b0 = (FROM logs-*); ${bindings} FROM b2000`);
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['logs-*']);
   });
 });

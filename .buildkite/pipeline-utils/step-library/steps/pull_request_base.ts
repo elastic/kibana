@@ -10,6 +10,7 @@
 import { commandStep, gateStep } from '../helpers.ts';
 import {
   agentZones,
+  minimalImage,
   withHyperdisk,
   onDemandAgent,
   retry,
@@ -18,8 +19,6 @@ import {
   usZones,
 } from '../presets.ts';
 import type { Step } from '../types.ts';
-
-const minimalImage = 'family/kibana-minimal-ubuntu-2604';
 
 export const prBaseEnv = { KBN_ES_SNAPSHOT_USE_CACHED: 'true' } as const;
 

@@ -14,6 +14,7 @@ import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { I18nProvider } from '@kbn/i18n-react';
+import type { ReplayMarker } from '@kbn/session-replay-player';
 import { RouterProvider } from '@kbn/typed-react-router-config';
 import { emptyFrustration } from '../../../common/frustration';
 import {
@@ -35,19 +36,28 @@ import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_p
 import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_router';
 import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../../route_definitions';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
-import { SessionDetailPage } from './session_detail_page';
+import { remoteSessionHref, SessionDetailPage } from './session_detail_page';
 import {
   AUTO_OPEN_ISSUE_VISITS,
   AUTO_OPEN_ISSUES_UP_TO_VISITS,
   VIRTUALIZE_ABOVE_VISITS,
 } from './utils/journey_navigation';
+import { useIndices } from '../../hooks/use_indices';
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 
+jest.mock('../../hooks/use_indices');
 jest.mock('../../breadcrumbs/use_route_breadcrumb');
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_digital_experience_router');
 // The player is tested in its package; it needs a browser to play.
-jest.mock('@kbn/session-replay-player', () => ({ SessionReplayPlayer: () => null }));
+const mockReplayPlayer = jest.fn<void, [{ markers: ReplayMarker[] }]>();
+jest.mock('@kbn/session-replay-player', () => ({
+  SessionReplayPlayer: (props: { markers: ReplayMarker[] }) => {
+    mockReplayPlayer(props);
+    return null;
+  },
+}));
 
 const mockFetch = jest.fn();
 const mockDetail = jest.fn();
@@ -77,6 +87,9 @@ interface Fixture {
   pageVisits: Array<Omit<SessionPageVisit, 'requestCount' | 'failedRequestCount' | 'transferSize'>>;
   requests: SessionRequest[];
   requestsTruncated: boolean;
+  /** What the session-level search for the replay's clicks returns, if the test sets it. */
+  clickMarkers?: SessionTimelineEvent[];
+  clickMarkersTruncated?: boolean;
 }
 
 /** The visit an event happened in: the last one that started at or before it. */
@@ -115,6 +128,8 @@ const toSkeleton = (fixture: Fixture): SessionDetailResponse => {
     pageVisitsTruncated: fixture.timelineTruncated,
     markers: fixture.timeline.filter(({ kind }) => kind === 'error' || kind === 'frustration'),
     markersTruncated: false,
+    clickMarkers: fixture.clickMarkers ?? [],
+    clickMarkersTruncated: fixture.clickMarkersTruncated ?? false,
     counts,
   };
 };
@@ -256,14 +271,21 @@ const detail = (overrides: Partial<Fixture> = {}): Fixture => ({
     frustration: emptyFrustration(),
     bounced: false,
     hasReplay: null,
+    cluster: null,
+    kibanaUrl: null,
     entryPage: '/',
     exitPage: '/cart',
     journey: ['/', '/cart'],
+    jsErrorPages: [],
+    failedRequestPages: [],
+    frustrationPages: [],
     environment: 'production',
+    release: null,
     user: 'jane@example.com',
     userAgent: { browser: 'Firefox', browserVersion: '131', os: 'Linux', device: null },
     geo: { countryIso: 'NL', region: 'North Holland', city: 'Amsterdam' },
     webVitals: { ...emptyWebVitals(), lcp: 1800, cls: 0.3 },
+    experience: 'tolerating',
   },
   timeline: [
     event('page_view', 0, 'browser.navigation', 'https://shop.example.com/'),
@@ -426,6 +448,9 @@ const listedSession = (sessionId: string, user: string | null, jsErrorCount = 0)
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   visitsFail = false;
   matchesFail = false;
   window.localStorage.clear();
@@ -492,6 +517,54 @@ describe('SessionDetailPage', () => {
       expect(screen.getByRole('heading', { name: 'Replay' })).toBeInTheDocument();
       const timeline = screen.getByRole('heading', { name: 'Timeline' });
       expect(replay.compareDocumentPosition(timeline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    describe('click markers', () => {
+      const click = (offsetMs: number, label: string): SessionTimelineEvent => ({
+        kind: 'click',
+        name: 'browser.user_action.click',
+        timestamp: new Date(
+          Date.parse(withReplay(true).session.startTime) + offsetMs
+        ).toISOString(),
+        offsetMs,
+        page: '/',
+        detail: label,
+        clickCount: null,
+        stacktrace: null,
+        traceId: null,
+        spanId: null,
+      });
+      const lastMarkers = (): ReplayMarker[] =>
+        mockReplayPlayer.mock.calls[mockReplayPlayer.mock.calls.length - 1][0].markers;
+
+      beforeEach(() => mockReplayPlayer.mockClear());
+
+      it('marks the clicks on the replay, labelled with what was clicked, next to the errors', async () => {
+        mockDetail.mockResolvedValue({
+          ...withReplay(true),
+          clickMarkers: [click(2_000, 'button.add'), click(4_000, '#pay')],
+        });
+        renderPage();
+
+        await screen.findByTestId('digitalExperienceSessionReplay');
+
+        const clicks = lastMarkers().filter(({ kind }) => kind === 'click');
+        expect(clicks.map(({ label }) => label)).toEqual(['button.add', '#pay']);
+        expect(screen.queryByTestId('digitalExperienceSessionClickMarkersTruncated')).toBeNull();
+      });
+
+      it('says the replay marks only the first clicks when there are more', async () => {
+        mockDetail.mockResolvedValue({
+          ...withReplay(true),
+          clickMarkers: [click(2_000, 'button.add')],
+          clickMarkersTruncated: true,
+        });
+        renderPage();
+
+        expect(
+          await screen.findByTestId('digitalExperienceSessionClickMarkersTruncated')
+        ).toHaveTextContent('more clicks than the replay can mark, so it marks only the first 1');
+      });
     });
 
     describe('focus on the replay', () => {
@@ -631,7 +704,7 @@ describe('SessionDetailPage', () => {
     );
     expect(screen.queryByTestId('digitalExperienceSessionBadge-bounced')).not.toBeInTheDocument();
 
-    expect(mockGetRedirectUrl).toHaveBeenLastCalledWith({
+    expect(mockGetRedirectUrl).toHaveBeenCalledWith({
       query: {
         esql: [
           'FROM traces-*.otel-*, logs-*.otel-*',
@@ -646,6 +719,76 @@ describe('SessionDetailPage', () => {
       'href',
       '/app/discover#/?esql'
     );
+  });
+
+  it('opens the Discover query of a session in the cluster it lives on alone, not in every cluster the space searches', async () => {
+    jest.mocked(useIndices).mockReturnValue({
+      indices: resolveIndices(['eu-west', 'us-east']),
+      isLoading: false,
+      isCrossProjectSearch: false,
+    });
+    const base = detail();
+    mockDetail.mockResolvedValue({ ...base, session: { ...base.session, cluster: 'eu-west' } });
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceSessionStarted');
+    expect(mockGetRedirectUrl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          esql: expect.stringContaining('FROM eu-west:traces-*.otel-*, eu-west:logs-*.otel-*'),
+        },
+      })
+    );
+    expect(mockGetRedirectUrl).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: { esql: expect.stringContaining('us-east:') },
+      })
+    );
+  });
+
+  it('names the remote cluster a session lives on, and opens it in the Kibana of that cluster', async () => {
+    const base = detail();
+    mockDetail.mockResolvedValue({
+      ...base,
+      session: {
+        ...base.session,
+        cluster: 'eu-west',
+        kibanaUrl: 'https://kibana.eu.example.com/',
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceSessionBadge-cluster')).toHaveTextContent(
+      'eu-west'
+    );
+    await openAppMenuOverflow();
+    expect(screen.getByTestId('digitalExperienceSessionOpenInRemoteKibana')).toHaveAttribute(
+      'href',
+      'https://kibana.eu.example.com/app/digital_experience/shop/sessions/abcdef123456?source=otel'
+    );
+  });
+
+  it('shows the cluster of a remote session without a link when its Kibana is not known', async () => {
+    const base = detail();
+    mockDetail.mockResolvedValue({
+      ...base,
+      session: { ...base.session, cluster: 'eu-west', kibanaUrl: null },
+    });
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceSessionBadge-cluster')).toBeInTheDocument();
+    await openAppMenuOverflow();
+    expect(
+      screen.queryByTestId('digitalExperienceSessionOpenInRemoteKibana')
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no cluster for a session of this cluster's own", async () => {
+    mockDetail.mockResolvedValue(detail());
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceSessionStarted');
+    expect(screen.queryByTestId('digitalExperienceSessionBadge-cluster')).not.toBeInTheDocument();
   });
 
   it('draws a waterfall segment per page visit with error markers', async () => {
@@ -1085,6 +1228,251 @@ describe('SessionDetailPage', () => {
 
     const click = await screen.findByTestId('digitalExperienceSessionEvent-click');
     expect(within(click).getByTitle('button#add')).toBeInTheDocument();
+  });
+
+  describe('the badges of a page lead to its issues', () => {
+    const failedCall = (path: string, offsetMs: number, statusCode: number) =>
+      request(`https://shop.example.com/api/${path}`, offsetMs, 1, {
+        initiatorType: 'fetch',
+        method: 'POST',
+        failed: true,
+        statusCode,
+      });
+    const rowOf = (page: HTMLElement, text: string) =>
+      within(page)
+        .getAllByTestId('digitalExperienceActivityRequest')
+        .find((row) => row.textContent?.includes(text));
+    const expectOnlyHighlighted = (page: HTMLElement, text: string) => {
+      const highlighted = within(page)
+        .getAllByTestId('digitalExperienceActivityRequest')
+        .filter((row) => row.dataset.highlighted === 'true');
+      expect(highlighted).toHaveLength(1);
+      expect(highlighted[0]).toHaveTextContent(text);
+      expect(within(highlighted[0]).getByRole('button', { expanded: true })).toBeInTheDocument();
+    };
+
+    it('shows each failed request in turn, with its details open, and wraps round', async () => {
+      const scrollIntoView = jest.fn();
+      window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+            failedCall('retry', 36_000, 503),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      const badge = within(cart).getByTestId('digitalExperienceVisitFailed');
+      expect(badge).toHaveTextContent('2 failed');
+      expect(badge).toHaveAccessibleName('Show the next of 2 failed requests');
+      expect(
+        within(cart)
+          .getAllByTestId('digitalExperienceActivityRequest')
+          .filter((row) => row.dataset.highlighted === 'true')
+      ).toHaveLength(0);
+
+      fireEvent.click(badge);
+      expectOnlyHighlighted(cart, '/api/pay');
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+      fireEvent.click(badge);
+      expectOnlyHighlighted(cart, '/api/retry');
+      fireEvent.click(badge);
+      expectOnlyHighlighted(cart, '/api/pay');
+    });
+
+    it('stops marking the row once the user opens another', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      expectOnlyHighlighted(cart, '/api/pay');
+
+      fireEvent.click(within(rowOf(cart, 'app.js') as HTMLElement).getByRole('button'));
+      expect(rowOf(cart, 'app.js')?.dataset.highlighted).toBeUndefined();
+      expect(rowOf(cart, '/api/pay')?.dataset.highlighted).toBeUndefined();
+    });
+
+    it('opens a page that is closed, then shows the issue once its activity has loaded', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      const toggle = within(cart).getByTestId('digitalExperienceVisitToggle');
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(within(cart).queryByTestId('digitalExperienceVisitActivity')).toBeNull();
+
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      await waitFor(() => expectOnlyHighlighted(cart, '/api/pay'));
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+      // Closing the page and opening it again does not point at the issue again.
+      fireEvent.click(toggle);
+      fireEvent.click(toggle);
+      await waitFor(() => expect(within(cart).getByTestId('digitalExperienceVisitActivity')));
+      expect(rowOf(cart, '/api/pay')?.dataset.highlighted).toBeUndefined();
+    });
+
+    it('shows a frustration signal, and an error, from their badges', async () => {
+      mockDetail.mockResolvedValue(withFrustration());
+      renderPage();
+
+      const [, cart] = await findVisits();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFrustration'));
+      const [rage, dead] = within(cart).getAllByTestId('digitalExperienceSessionEvent-frustration');
+      expect(rage).toHaveAttribute('data-highlighted', 'true');
+      expect(dead).not.toHaveAttribute('data-highlighted');
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFrustration'));
+      expect(dead).toHaveAttribute('data-highlighted', 'true');
+
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitErrors'));
+      expect(within(cart).getByTestId('digitalExperienceSessionEvent-error')).toHaveAttribute(
+        'data-highlighted',
+        'true'
+      );
+    });
+
+    it('clears the filters that hide the issue a badge leads to', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      const requestFilter = screen.getByTestId('digitalExperienceActivityFilter-request');
+      fireEvent.click(requestFilter);
+      expect(screen.queryAllByTestId('digitalExperienceActivityRequest')).toHaveLength(0);
+
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      await waitFor(() => expectOnlyHighlighted(cart, '/api/pay'));
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('leaves the filters the user sets after a click alone', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      expectOnlyHighlighted(cart, '/api/pay');
+
+      // The issue was in view, so the badge has nothing to reveal: hiding requests is the user's.
+      const requestFilter = screen.getByTestId('digitalExperienceActivityFilter-request');
+      fireEvent.click(requestFilter);
+      await waitFor(() =>
+        expect(screen.queryAllByTestId('digitalExperienceActivityRequest')).toHaveLength(0)
+      );
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('clears the filters again for a click after the page was closed and opened', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      const requestFilter = screen.getByTestId('digitalExperienceActivityFilter-request');
+      fireEvent.click(requestFilter);
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      await waitFor(() => expectOnlyHighlighted(cart, '/api/pay'));
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'true');
+
+      // Close the page, hide requests again, and click the badge of the closed page.
+      const toggle = within(cart).getByTestId('digitalExperienceVisitToggle');
+      fireEvent.click(toggle);
+      fireEvent.click(requestFilter);
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+
+      await waitFor(() => expectOnlyHighlighted(cart, '/api/pay'));
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('scrolls to the failed request of a run of repeated ones, not to the head of the run', async () => {
+      const scrolled: Array<string | undefined> = [];
+      window.HTMLElement.prototype.scrollIntoView = jest.fn(
+        function scrollIntoView(this: HTMLElement) {
+          scrolled.push(this.dataset.activityKey);
+        }
+      );
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: Array.from({ length: 6 }, (_, index) =>
+            request('https://shop.example.com/api/poll', 31_000 + index * 200, 1, {
+              initiatorType: 'fetch',
+              method: 'GET',
+              failed: index === 4,
+              statusCode: index === 4 ? 500 : 200,
+            })
+          ),
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+
+      // The rows scroll by their key, unlike the cards and the sessions list.
+      const rows = scrolled.filter(Boolean);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatch(/:4$/);
+      expectOnlyHighlighted(cart, '/api/poll');
+    });
+
+    it('shows a failed request past the first rows of a busy page', async () => {
+      const images = Array.from({ length: 20 }, (_, index) =>
+        request(`https://shop.example.com/img/${index}.png`, 31_000 + index * 100, 1, {
+          initiatorType: 'img',
+        })
+      );
+      mockDetail.mockResolvedValue(
+        detail({ requests: [...images, failedCall('late', 40_000, 500)] })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      expect(rowOf(cart, '/api/late')).toBeUndefined();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      expectOnlyHighlighted(cart, '/api/late');
+    });
   });
 
   it('says a request that never got a response failed, not that it answered 0', async () => {
@@ -1848,5 +2236,45 @@ describe('SessionDetailPage', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceSessionRetry'));
 
     expect(await screen.findByTestId('digitalExperienceSessionSummary')).toBeInTheDocument();
+  });
+});
+
+describe('remoteSessionHref', () => {
+  const remote = (kibanaUrl: string | null) => ({
+    ...detail().session,
+    cluster: 'eu-west',
+    kibanaUrl,
+  });
+  const SESSION_PAGE = 'app/digital_experience/shop/sessions/abcdef123456?source=otel';
+
+  it('opens the session at the Kibana of its cluster, whatever slashes close the address', () => {
+    expect(remoteSessionHref(remote('https://kibana.eu.example.com'))).toBe(
+      `https://kibana.eu.example.com/${SESSION_PAGE}`
+    );
+    expect(remoteSessionHref(remote('https://kibana.eu.example.com///'))).toBe(
+      `https://kibana.eu.example.com/${SESSION_PAGE}`
+    );
+  });
+
+  it('keeps the base path of a Kibana served under one', () => {
+    expect(remoteSessionHref(remote('https://example.com/kibana/'))).toBe(
+      `https://example.com/kibana/${SESSION_PAGE}`
+    );
+  });
+
+  it('has no link for a session of this cluster, or one whose Kibana is not a web address', () => {
+    expect(remoteSessionHref(undefined)).toBeUndefined();
+    expect(remoteSessionHref({ ...detail().session, kibanaUrl: 'https://a.example.com' })).toBe(
+      undefined
+    );
+    expect(remoteSessionHref(remote(null))).toBeUndefined();
+    expect(remoteSessionHref(remote('not a url'))).toBeUndefined();
+    expect(remoteSessionHref(remote('ftp://kibana.eu.example.com'))).toBeUndefined();
+  });
+
+  it('is not slow on an address with many slashes', () => {
+    const started = Date.now();
+    remoteSessionHref(remote(`https://example.com/${'/'.repeat(50_000)}x`));
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });

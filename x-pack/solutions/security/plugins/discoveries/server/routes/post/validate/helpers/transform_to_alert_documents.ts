@@ -38,6 +38,7 @@ import {
   replaceAnonymizedValuesWithOriginalValues,
 } from '@kbn/discoveries/impl/attack_discovery/anonymization';
 import { getGenerationSourceHashSuffix } from '@kbn/attack-discovery-schedules-common';
+import { getAttackDetailsUrl } from '@kbn/elastic-assistant-common';
 import {
   ALERT_ATTACK_DISCOVERY_ALERT_IDS,
   ALERT_ATTACK_DISCOVERY_ALERTS_CONTEXT_COUNT,
@@ -201,12 +202,15 @@ const getAlertRiskScore = ({
 export const transformToAlertDocuments = ({
   authenticatedUser,
   generationSource,
+  index,
   now,
   spaceId,
   validateRequestBody,
 }: {
   authenticatedUser: AuthenticatedUser;
   generationSource?: string;
+  /** The index the alert documents are written to, used to build the attack details URL */
+  index: string;
   now: Date;
   spaceId: string;
   validateRequestBody: PostValidateRequestBody;
@@ -234,7 +238,12 @@ export const transformToAlertDocuments = ({
         alertIds: attackDiscovery.alertIds,
         anonymizedAlerts: restParams.anonymizedAlerts,
       }),
-      [ALERT_URL]: `/s/${spaceId}/app/security/attacks/${alertHash}`,
+      [ALERT_URL]: getAttackDetailsUrl({
+        attackId: alertHash,
+        index,
+        spaceId,
+        timestamp: now.toISOString(),
+      }),
 
       // Attack discovery fields
       [ALERT_ATTACK_DISCOVERY_ALERT_IDS]: attackDiscovery.alertIds,

@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { stringify as yamlStringify } from 'yaml';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { TemplateSchema } from '../../../../common/types/domain/template/v1';
 
 /**
@@ -16,19 +17,57 @@ import { TemplateSchema } from '../../../../common/types/domain/template/v1';
  * computes or ignores them, but a public contract must not appear to accept inputs it discards.
  * Unknown keys are rejected so the accepted surface can grow without ambiguity.
  */
-export const PublicTemplateWriteBodySchema = z.strictObject({
-  /**
-   * Template identity name (unique per owner, case-insensitive). Optional when the YAML
-   * definition provides a case-default title (`name:`), which is then used as the identity name.
-   */
-  name: TemplateSchema.shape.name.optional(),
-  owner: TemplateSchema.shape.owner,
-  /** The template definition as a YAML string. */
-  definition: TemplateSchema.shape.definition,
-  description: TemplateSchema.shape.description,
-  tags: TemplateSchema.shape.tags,
-  /** Disabled templates are hidden from the case creation flow. Defaults to enabled. */
-  isEnabled: TemplateSchema.shape.isEnabled,
-});
+const PublicTemplateWriteInputSchema = lazySchema(() =>
+  z.strictObject({
+    /**
+     * Template identity name (unique per owner, case-insensitive). Optional when the YAML
+     * definition provides a case-default title (`name:`), which is then used as the identity name.
+     */
+    name: TemplateSchema.shape.name.optional(),
+    owner: TemplateSchema.shape.owner,
+    /**
+     * The template definition: a YAML string, or an object (the `definition` GET returns). Provide
+     * exactly one of `definition` or `definitionString`.
+     */
+    definition: z
+      .union([TemplateSchema.shape.definition, z.record(z.string(), z.unknown())])
+      .optional(),
+    /** The template definition as a YAML string (the `definitionString` GET returns). */
+    definitionString: TemplateSchema.shape.definition.optional(),
+    description: TemplateSchema.shape.description,
+    tags: TemplateSchema.shape.tags,
+    /** Disabled templates are hidden from the case creation flow. Defaults to enabled. */
+    isEnabled: TemplateSchema.shape.isEnabled,
+  })
+);
+
+/**
+ * Validates the body and normalizes the definition to a single YAML string in `definition`, so
+ * callers can send back either field GET returns. `definitionString` is consumed here.
+ */
+export const PublicTemplateWriteBodySchema = lazySchema(() =>
+  PublicTemplateWriteInputSchema.superRefine(({ definition, definitionString }, ctx) => {
+    if (definition === undefined && definitionString === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'One of `definition` or `definitionString` is required.',
+        path: ['definition'],
+      });
+    }
+    if (definition !== undefined && definitionString !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Provide either `definition` or `definitionString`, not both.',
+        path: ['definitionString'],
+      });
+    }
+  }).transform(({ definition, definitionString, ...rest }) => {
+    const rawDefinition = definitionString ?? definition;
+    return {
+      ...rest,
+      definition: typeof rawDefinition === 'string' ? rawDefinition : yamlStringify(rawDefinition),
+    };
+  })
+);
 
 export type PublicTemplateWriteBody = z.infer<typeof PublicTemplateWriteBodySchema>;

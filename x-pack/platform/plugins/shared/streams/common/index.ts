@@ -20,6 +20,7 @@ export {
   STREAMS_DEFAULT_UNIT_ID,
   MAX_STATS_STREAM_NAMES,
   UNIT_METRICS_STREAM,
+  UNIT_REJECTED_BEFORE_WRITE_CODE,
 } from './constants';
 
 export type { StreamDocsStat } from './doc_counts';
@@ -79,6 +80,7 @@ export type {
   UnitPreviewSimulateStep,
   UnitPreviewStepResult,
 } from './unit_preview';
+export { isUnitPreviewRecordWithinDepth } from './unit_preview_depth';
 
 export type { StreamSummary } from './stream_summary';
 export type { PaginatedResponse } from './pagination';

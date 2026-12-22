@@ -5,17 +5,15 @@
  * 2.0.
  */
 
-import { z, lazySchema } from '@kbn/zod';
 import { getAsCodeTagsSchema } from '@kbn/as-code-shared-schemas';
-import { mapAttributesSchema } from '../../content_management/schema/v1/map_attributes_schema/map_attributes_schema';
-import { readResponseBodySchema } from '../read/schemas';
+import { getMapAttributesSchema } from '../schemas/map_attributes_schema';
+import { getReadResponseBodySchema } from '../read/schemas';
 
-export const createRequestBodySchema = lazySchema(() =>
-  mapAttributesSchema
+export const getCreateRequestBodySchema = () =>
+  getMapAttributesSchema()
     .extend({
       tags: getAsCodeTagsSchema().optional(),
     })
-    .strict()
-);
+    .strict();
 
-export const createResponseBodySchema = z.lazy(() => readResponseBodySchema);
+export const getCreateResponseBodySchema = () => getReadResponseBodySchema();

@@ -10,9 +10,10 @@
 import React from 'react';
 import { BehaviorSubject } from 'rxjs';
 import { act, render, renderHook } from '@testing-library/react';
-import { EuiThemeProvider } from '@elastic/eui';
+import { EuiThemeProvider, useEuiTheme } from '@elastic/eui';
 import {
   BubbleSeries,
+  PointShape,
   Position,
   ScaleType,
   type GeometryValue,
@@ -135,6 +136,39 @@ describe('overlay points', () => {
 
     expect(jest.mocked(BubbleSeries)).toHaveBeenCalledWith(
       expect.objectContaining({ data: sameBucketPoints, xAccessor: '@timestamp' }),
+      expect.anything()
+    );
+  });
+
+  it('draws subdued points, so the chart series stays the most visible element', () => {
+    const { result } = renderHook(() => useEuiTheme(), { wrapper: EuiThemeProvider });
+    const { colors } = result.current.euiTheme;
+
+    render(
+      <EuiThemeProvider>
+        <OverlayPoints
+          overlays={[overlay]}
+          yAxesConfiguration={yAxesConfiguration}
+          dataLayers={[createLayer()]}
+          defaultXScaleType={XScaleTypes.TIME}
+        />
+      </EuiThemeProvider>
+    );
+
+    expect(jest.mocked(BubbleSeries)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        color: colors.textSubdued,
+        bubbleSeriesStyle: {
+          point: {
+            shape: PointShape.Diamond,
+            radius: 3.5,
+            strokeWidth: 1,
+            fill: colors.textSubdued,
+            stroke: colors.backgroundBasePlain,
+            opacity: 0.65,
+          },
+        },
+      }),
       expect.anything()
     );
   });

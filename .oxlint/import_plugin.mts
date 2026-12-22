@@ -168,7 +168,9 @@ export const importPluginOverrides: OxlintOverride[] = [
   {
     files: inDirs([
       'x-pack/solutions/security/packages/test-api-clients',
+      'x-pack/solutions/security/packages/kbn-alertzero-perf',
       'x-pack/solutions/security/packages/kbn-security-evals-matrix',
+      'x-pack/solutions/security/packages/kbn-security-mock-llm-server',
       'x-pack/solutions/security/packages/kbn-test-suites-xpack-security-endpoint',
     ]),
     rules: {
@@ -244,7 +246,6 @@ export const importPluginOverrides: OxlintOverride[] = [
     // Node-only dev tooling, not reachable from the package entry points
     files: [
       'src/platform/packages/shared/kbn-connector-specs/**/*.test.{ts,tsx}',
-      'src/platform/packages/shared/kbn-connector-specs/scripts/**/*.ts',
       'src/platform/packages/shared/kbn-connector-specs/src/test/**/*.ts',
     ],
     rules: {
@@ -335,6 +336,7 @@ export const importPluginOverrides: OxlintOverride[] = [
         'kbn-evals-suite-alerts-rag',
         'kbn-evals-suite-attack-discovery-fp-tp',
         'kbn-evals-suite-attack-discovery',
+        'kbn-evals-suite-attack-discovery-worker',
         'kbn-evals-suite-hunt-watch',
         'kbn-evals-suite-lead-generation',
         'kbn-evals-suite-security-alert-triage',

@@ -16,14 +16,14 @@ import type {
   MobileCrashGroup,
   MobileCrashGroupDetailResponse,
 } from '../../../../common/types/mobile';
-import { useDiscoverHref } from '../../../hooks/use_discover_href';
+import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
 import { useMobileCrashGroup, type MobileCrashGroupState } from './use_mobile_crash_group';
 
 jest.mock('../../../hooks/use_kibana_services');
-jest.mock('../../../hooks/use_discover_href');
+jest.mock('../../../hooks/use_application_links');
 jest.mock('./use_mobile_crash_group');
 
 const CRASH_TIME = '2021-01-18T12:30:00.000Z';
@@ -131,12 +131,19 @@ const renderFlyout = ({
     }
   );
 
+const mockSessionHref = jest.fn(
+  (sessionId: string, _query?: unknown, _focus?: unknown, options?: { fromCrash?: string }) =>
+    `/app/digital_experience#/trailmap-android/sessions/${sessionId}${options?.fromCrash ? `?fromCrash=${options.fromCrash}` : ''}`
+);
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
-  jest.mocked(useDiscoverHref).mockReturnValue('/app/discover#/session');
+  jest.mocked(useApplicationLinks).mockReturnValue({
+    sessionHref: mockSessionHref,
+  } as unknown as ReturnType<typeof useApplicationLinks>);
   mockDetail({});
 });
 
@@ -150,13 +157,7 @@ describe('MobileCrashFlyout', () => {
     );
     expect(flyout).toHaveTextContent('New in 4.2.0');
     expect(flyout).toHaveTextContent('184');
-    // With the group's type, so the detail fingerprints only the crashes of that type.
-    expect(useMobileCrashGroup).toHaveBeenCalledWith(
-      'trailmap-android',
-      'npe',
-      'java.lang.NullPointerException',
-      'crashes'
-    );
+    expect(useMobileCrashGroup).toHaveBeenCalledWith('trailmap-android', 'npe', 'crashes');
   });
 
   it('names the latest crash in the header once loaded, though the list named another', () => {
@@ -227,12 +228,7 @@ describe('MobileCrashFlyout', () => {
     });
     renderFlyout({ kind: 'freezes' });
 
-    expect(useMobileCrashGroup).toHaveBeenCalledWith(
-      'trailmap-android',
-      'npe',
-      'java.lang.NullPointerException',
-      'freezes'
-    );
+    expect(useMobileCrashGroup).toHaveBeenCalledWith('trailmap-android', 'npe', 'freezes');
     const flyout = screen.getByTestId('digitalExperienceMobileCrashFlyout');
     expect(flyout).toHaveTextContent('Main thread of the latest freeze');
     expect(flyout).toHaveTextContent('Freezes by app version, OS and device');
@@ -346,22 +342,15 @@ describe('MobileCrashFlyout', () => {
     expect(rows[2]).toHaveTextContent('At the crash');
   });
 
-  it("opens the crash's session in Discover", () => {
+  it("opens the crash's mobile session detail page with crash return context", () => {
     renderFlyout();
 
     expect(screen.getByTestId('digitalExperienceMobileCrashOpenSession')).toHaveAttribute(
       'href',
-      '/app/discover#/session'
+      '/app/digital_experience#/trailmap-android/sessions/7f4b0c7e?fromCrash=npe'
     );
-    const [esql, timeRange] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
-    // The session as "Before the crash" matches it: the id as the crash has it, in either case.
-    expect(esql).toContain('`attributes.session.id` IN ("7f4b0c7e", "7f4b0c7e", "7F4B0C7E")');
-    expect(esql).toContain('`service.name` == "trailmap-android"');
-    // From the longest a session lasts before the crash to just after it was sent, so the crash
-    // is in it.
-    expect(timeRange).toEqual({
-      from: '2021-01-17T12:29:00.000Z',
-      to: '2021-01-18T14:35:00.000Z',
+    expect(mockSessionHref).toHaveBeenCalledWith('7f4b0c7e', undefined, undefined, {
+      fromCrash: 'npe',
     });
   });
 
@@ -497,5 +486,27 @@ describe('MobileCrashFlyout', () => {
 
     fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves remote cluster when linking Open session from a crash flyout', () => {
+    const sessionHref = jest
+      .fn()
+      .mockReturnValue('/app/digital_experience/trailmap/sessions/7f4b0c7e?cluster=eu-west');
+    jest.mocked(useApplicationLinks).mockReturnValue({
+      sessionHref,
+    } as unknown as ReturnType<typeof useApplicationLinks>);
+    mockDetail({
+      detail: {
+        ...DETAIL,
+        latestCrash: { ...LATEST_CRASH, cluster: 'eu-west' },
+      },
+    });
+
+    renderFlyout();
+
+    expect(sessionHref).toHaveBeenCalledWith('7f4b0c7e', undefined, undefined, {
+      fromCrash: 'npe',
+      cluster: 'eu-west',
+    });
   });
 });

@@ -259,14 +259,14 @@ export const ConversationAppHeader: React.FC = () => {
       />
       {share.isOpen && (
         <ConversationShareFlyout
-          key={savedConversation.id}
+          key={`share-${savedConversation.id}`}
           conversation={savedConversation}
           onClose={share.close}
         />
       )}
       {chatDetails.isOpen && (
         <ConversationMetadataFlyout
-          key={savedConversation.id}
+          key={`details-${savedConversation.id}`}
           conversation={savedConversation}
           onClose={chatDetails.close}
         />

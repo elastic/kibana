@@ -117,6 +117,34 @@ describe('SyntheticsPrivateLocation', () => {
     (serverMock.fleet.packagePolicyService.getByIDs as jest.Mock).mockResolvedValue([]);
   });
 
+  describe('inspectPackagePolicy', () => {
+    const request = {
+      privateConfig: { config: testConfig, globalParams: {} },
+      maintenanceWindows: [],
+      spaceId: 'default',
+    };
+
+    it('skips Fleet template lookup for an unknown private location', async () => {
+      const service = new SyntheticsPrivateLocation(serverMock);
+      await expect(
+        service.inspectPackagePolicy({ ...request, allPrivateLocations: [] })
+      ).resolves.toBeNull();
+      expect(mockBuildPackagePolicy).not.toHaveBeenCalled();
+    });
+
+    it('returns no preview when the package is missing without requesting installation', async () => {
+      const service = new SyntheticsPrivateLocation(serverMock);
+      await expect(
+        service.inspectPackagePolicy({ ...request, allPrivateLocations: [mockPrivateLocation] })
+      ).resolves.toBeNull();
+      expect(mockBuildPackagePolicy).toHaveBeenCalledWith(
+        expect.anything(),
+        'synthetics',
+        expect.objectContaining({ installMissingPackage: false })
+      );
+    });
+  });
+
   describe('getPolicyNamespace', () => {
     it('prioritizes config namespace', async () => {
       const configNamespace = 'nonDefaultSpace';

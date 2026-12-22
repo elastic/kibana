@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { isUiamCredential, isUiamBearerCredential } from './utils';
-export { isMissingApiKey, isRevokedApiKey } from './errors';
+export { hasUiamCredential, isUiamCredential, isUiamBearerCredential } from './utils';
+export { isExpiredApiKey, isMissingApiKey, isRevokedApiKey } from './errors';
 export { UIAM_ERROR_CODES } from '@kbn/core-security-common';
 export {
   UIAM_INTERNAL_CALLER_ATTESTATION_HEADER,

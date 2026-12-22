@@ -61,6 +61,10 @@ export interface AgenticInvestigationsPublicPluginSetup {
 /** Opens the entity flyout for one impacted entity. Supplied by the solution that owns the flyout. */
 export type ImpactEntityOpener = (entity: ImpactEntityTarget) => void;
 
+export type InvestigationOverviewCallout = ComponentType<{
+  investigationId: string;
+}>;
+
 /** A flyout a solution registers for the alerts of one `source`. */
 export interface AlertFlyoutRegistration {
   Component: ComponentType<AlertFlyoutProps>;
@@ -79,6 +83,8 @@ export interface AlertFlyoutProps {
   snapshot?: AlertSubjectSnapshot;
   /** The alert's details page, for a registered flyout fallback. */
   detailsHref?: string;
+  /** The history group of the flyout that opens this one; pass it to the flyout's own `historyKey` to join that session stack. */
+  historyKey?: symbol;
   onClose: () => void;
 }
 
@@ -88,6 +94,11 @@ export interface AgenticInvestigationsPublicPluginStart {
    * plugin's start, so the overview reads it when a row is clicked rather than at registration.
    */
   registerImpactEntityOpener: (opener: ImpactEntityOpener) => void;
+  /** Registers the callout shown in the investigation overview for this agent. */
+  registerInvestigationOverviewCallout: (
+    agentId: string,
+    callout: InvestigationOverviewCallout
+  ) => () => void;
   /**
    * The investigation card the `investigation` template's brief card renders, for a solution
    * that lists investigations from the query API itself. Loaded on first render.
