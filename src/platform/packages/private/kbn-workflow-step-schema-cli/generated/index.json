@@ -86,6 +86,7 @@
     ".microsoft_defender_xdr",
     ".microsoft_entra_id",
     ".microsoft_sql_server",
+    ".mimecast",
     ".misp",
     ".monday_com",
     ".mongodb",
@@ -1296,6 +1297,26 @@
     "microsoft_sql_server.listTables",
     "microsoft_sql_server.query",
     "microsoft_sql_server.searchRows",
+    "mimecast.addGroupMember",
+    "mimecast.createManagedUrl",
+    "mimecast.createRemediationIncident",
+    "mimecast.decodeUrl",
+    "mimecast.deleteManagedUrl",
+    "mimecast.findGroups",
+    "mimecast.findRemediationIncidents",
+    "mimecast.getMessageInfo",
+    "mimecast.getRemediationIncident",
+    "mimecast.getThreatFeed",
+    "mimecast.listBlockedSenderPolicies",
+    "mimecast.listGroupMembers",
+    "mimecast.listHeldMessages",
+    "mimecast.listManagedUrls",
+    "mimecast.permitOrBlockSender",
+    "mimecast.rejectHeldMessage",
+    "mimecast.releaseHeldMessage",
+    "mimecast.removeGroupMember",
+    "mimecast.removeManagedSender",
+    "mimecast.searchMessages",
     "misp.addAttribute",
     "misp.addSighting",
     "misp.addTagToEvent",
@@ -1646,18 +1667,18 @@
     "sentinelone2.updateThreatVerdict",
     "sentry.assignIssue",
     "sentry.bulkUpdateIssues",
-    "sentry.createIssueAlertRule",
+    "sentry.createAlert",
     "sentry.deleteIssue",
     "sentry.getEvent",
     "sentry.getIssue",
     "sentry.ignoreIssue",
-    "sentry.listIssueAlertRules",
+    "sentry.listAlerts",
     "sentry.listIssueEvents",
     "sentry.listIssues",
     "sentry.listProjects",
     "sentry.resolveIssue",
     "sentry.unresolveIssue",
-    "sentry.updateIssueAlertRule",
+    "sentry.updateAlert",
     "servicenow",
     "servicenow-itom.addEvent",
     "servicenow-itom.getChoices",
@@ -2087,11 +2108,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "c59890a79d0579cfe13f0d6317db03671ec2e9d7f845ed30205f38db4d079548"
+      "sha256": "7108ea8b547164b0b9b99fc0c584eef210ec5025292709caa87bd11189e3ef51"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "82878bd6003001bd95aea5d84759acaa5123d17bf9e7354f1d22d75ea3b717d6"
+      "sha256": "2a6075a135d0ef1b11e1ceb013472625f0b9d88ff4b259c024565c5cc318138c"
     }
   }
 }
