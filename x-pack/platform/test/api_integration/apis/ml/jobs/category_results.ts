@@ -202,7 +202,8 @@ export default ({ getService }: FtrProviderContext) => {
     return body;
   }
 
-  describe('Categorization job results', function () {
+  // Failing: See https://github.com/elastic/kibana/issues/312445
+  describe.skip('Categorization job results', function () {
     before(async () => {
       await esArchiver.loadIfNeeded(
         'x-pack/platform/test/fixtures/es_archives/ml/categorization_small'

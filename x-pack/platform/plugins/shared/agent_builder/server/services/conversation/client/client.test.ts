@@ -466,6 +466,9 @@ describe('ConversationClient', () => {
       );
 
       expect(thread.events?.[0].type).toBe(TimelineEventType.threadStarted);
+      expect(thread.events?.[0].data).toEqual({
+        cut_event_id: completedRoundTimeline('r1').at(-1)?.id,
+      });
       expect(thread.rounds).toEqual([]);
       expect(thread.permissions).toEqual({
         rename: true,
@@ -490,9 +493,10 @@ describe('ConversationClient', () => {
         { source: 'http_api' }
       );
 
-      const types = indexedDocument(THREAD_ID)?.events?.map(({ type }) => type);
+      const threadEvents = indexedDocument(THREAD_ID)?.events;
 
-      expect(types).toEqual([TimelineEventType.threadStarted]);
+      expect(threadEvents?.map(({ type }) => type)).toEqual([TimelineEventType.threadStarted]);
+      expect(threadEvents?.[0].data).toEqual({});
     });
 
     it('records thread_created on the parent', async () => {
