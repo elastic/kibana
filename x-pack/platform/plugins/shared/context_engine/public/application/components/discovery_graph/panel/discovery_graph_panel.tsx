@@ -23,6 +23,8 @@ import { getErrorMessage } from '../../../utils/get_error_message';
 import type { KiViewMode } from '../../ki/ki_view_mode_toggle';
 import { KiViewModeToggle } from '../../ki/ki_view_mode_toggle';
 import { DISCOVERY_GRAPH_TYPE_PATTERNS } from '../constants';
+import { DiscoveryDetailsPanelSkeleton } from '../details/discovery_details_panel';
+import { DiscoveryGraphWithDetails } from '../details/discovery_graph_with_details';
 import { DiscoveryGraphFrame } from '../graph/canvas/discovery_graph_frame';
 import { packTypeLayout } from '../graph/layout/pack_layout';
 import { DiscoveryGraphBody } from './discovery_graph_body';
@@ -35,14 +37,19 @@ export interface DiscoveryGraphPanelProps {
 }
 
 const DiscoveryGraphLoading = (): React.ReactElement => (
-  <DiscoveryGraphFrame>
-    <EuiSkeletonRectangle
-      width="100%"
-      height="100%"
-      borderRadius="none"
-      data-test-subj="contextDiscoveryGraphLoading"
-    />
-  </DiscoveryGraphFrame>
+  <DiscoveryGraphWithDetails
+    canvas={
+      <DiscoveryGraphFrame>
+        <EuiSkeletonRectangle
+          width="100%"
+          height="100%"
+          borderRadius="none"
+          data-test-subj="contextDiscoveryGraphLoading"
+        />
+      </DiscoveryGraphFrame>
+    }
+    details={<DiscoveryDetailsPanelSkeleton />}
+  />
 );
 
 interface DiscoveryGraphTypeCountsErrorProps {

@@ -71,6 +71,8 @@ describe('DiscoveryGraphPanel', () => {
     renderPanel();
 
     expect(screen.getByTestId('contextDiscoveryGraphLoading')).toBeInTheDocument();
+    expect(screen.getByTestId('contextDiscoveryGraphDetailsPanelSkeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('contextDiscoveryGraphDetailsPanel')).toBeInTheDocument();
     expect(screen.getByTestId('contextListKiViewMode')).toBeInTheDocument();
     expect(mockUseKiTypeCounts).toHaveBeenCalledWith({
       aiIndexId: listKiTestAiIndex.id,

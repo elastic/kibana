@@ -11,6 +11,8 @@ import { MAX_TYPES_PER_GROUP } from '../constants';
 import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
 import { DiscoveryHoverCardProvider } from '../graph/canvas/hover_card/discovery_hover_card_provider';
 import { getFocusPath } from '../graph/focus/focus';
+import { DiscoveryDetailsPanel } from '../details/discovery_details_panel';
+import { DiscoveryGraphWithDetails } from '../details/discovery_graph_with_details';
 import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
 import type { DiscoveryLayout } from '../types';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
@@ -80,17 +82,29 @@ export const DiscoveryGraphBody = ({
       kiNodes={kiNodes}
       onNoticesChange={setHoverCardNotices}
     >
-      <DiscoveryGraphCanvas
-        renderedNodes={renderedNodes}
-        isLoading={isPending}
-        canFocusUp={focus !== undefined}
-        onFocusChange={goToFocus}
-        onFocusUp={focusUp}
-        onUserMove={revealFromViewport}
-        breadcrumbs={
-          <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
+      <DiscoveryGraphWithDetails
+        canvas={
+          <DiscoveryGraphCanvas
+            renderedNodes={renderedNodes}
+            isLoading={isPending}
+            canFocusUp={focus !== undefined}
+            onFocusChange={goToFocus}
+            onFocusUp={focusUp}
+            onUserMove={revealFromViewport}
+            breadcrumbs={
+              <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
+            }
+            notices={<DiscoveryGraphNotices notices={mergedNotices} />}
+          />
         }
-        notices={<DiscoveryGraphNotices notices={mergedNotices} />}
+        details={
+          <DiscoveryDetailsPanel
+            aiIndexId={aiIndexId}
+            layout={layout}
+            focus={focus}
+            onFocusChange={goToFocus}
+          />
+        }
       />
     </DiscoveryHoverCardProvider>
   );

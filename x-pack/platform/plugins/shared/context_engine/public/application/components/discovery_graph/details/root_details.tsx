@@ -1,0 +1,81 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
+import React from 'react';
+import type { DiscoveryLayout } from '../types';
+import { GROUP_COLORS, LEVELS } from '../graph/levels';
+import { DetailsHeader } from './details_header';
+import { DetailsRow } from './details_row';
+import { DetailsSectionTitle } from './details_section_title';
+import { getGroupSummaries } from './get_details_summaries';
+
+interface RootDetailsProps {
+  layout: DiscoveryLayout;
+  onFocusChange: (focus: string) => void;
+}
+
+export const RootDetails = ({ layout, onFocusChange }: RootDetailsProps): React.ReactElement => {
+  const { euiTheme } = useEuiTheme();
+  const groupSummaries = getGroupSummaries(layout);
+  const documentCount = groupSummaries.reduce(
+    (sum, { documentCount: groupDocuments }) => sum + groupDocuments,
+    0
+  );
+  const groupCount = groupSummaries.length;
+
+  return (
+    <div data-test-subj="contextDiscoveryGraphDetailsRoot">
+      <DetailsHeader
+        title={i18n.translate('xpack.contextEngine.discoveryGraph.details.rootTitle', {
+          defaultMessage: 'Knowledge graph',
+        })}
+        summary={
+          <FormattedMessage
+            id="xpack.contextEngine.discoveryGraph.details.rootSummary"
+            defaultMessage="{documents, number} knowledge documents in {groups, plural, one {# group} other {# groups}}. Pick a group to see its types, then a type to see its documents."
+            values={{ documents: documentCount, groups: groupCount }}
+          />
+        }
+      />
+      <EuiSpacer size="m" />
+      <DetailsSectionTitle
+        title={
+          <FormattedMessage
+            id="xpack.contextEngine.discoveryGraph.details.groupsSectionTitle"
+            defaultMessage="Groups"
+          />
+        }
+        count={groupCount}
+        data-test-subj="contextDiscoveryGraphDetailsGroupsSection"
+      />
+      <EuiSpacer size="s" />
+      {groupSummaries.map(({ node, typeCount, documentCount: groupDocuments }) => (
+        <DetailsRow
+          key={node.id}
+          shape={LEVELS.group.shape}
+          color={GROUP_COLORS[node.groupId](euiTheme)}
+          title={node.label}
+          isTitleCapitalized={LEVELS.group.isLabelCapitalized}
+          meta={
+            <FormattedMessage
+              id="xpack.contextEngine.discoveryGraph.details.groupRowMeta"
+              defaultMessage="{types, plural, one {# type} other {# types}} · {documents, plural, one {# document} other {# documents}}"
+              values={{ types: typeCount, documents: groupDocuments }}
+            />
+          }
+          onClick={() => {
+            onFocusChange(node.id);
+          }}
+          data-test-subj={`contextDiscoveryGraphDetailsGroupRow-${node.groupId}`}
+        />
+      ))}
+    </div>
+  );
+};

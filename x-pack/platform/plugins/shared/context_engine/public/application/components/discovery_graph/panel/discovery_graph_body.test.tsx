@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ReactFlowProvider } from '@xyflow/react';
 import React from 'react';
@@ -20,6 +20,23 @@ const mockFocusUp = jest.fn();
 const mockRevealFromViewport = jest.fn();
 const mockUseDiscoveryFocus = jest.fn();
 const mockUseDiscoveryKiNodes = jest.fn();
+const mockDiscoveryDetailsPanel = jest.fn(
+  ({
+    focus,
+    onFocusChange,
+  }: {
+    focus: string | undefined;
+    onFocusChange: (focus: string) => void;
+  }) => (
+    <div data-test-subj="mockDiscoveryDetailsPanel" data-focus={focus ?? ''}>
+      <button
+        type="button"
+        data-test-subj="mockDetailsFocusChange"
+        onClick={() => onFocusChange('group:facts')}
+      />
+    </div>
+  )
+);
 const mockDiscoveryGraphCanvas = jest.fn(
   ({ isLoading, canFocusUp, notices, renderedNodes }: DiscoveryGraphCanvasProps) => (
     <div
@@ -51,6 +68,30 @@ const mockDiscoveryBreadcrumbs = jest.fn(
 
 jest.mock('../graph/canvas/graph_canvas', () => ({
   DiscoveryGraphCanvas: (props: DiscoveryGraphCanvasProps) => mockDiscoveryGraphCanvas(props),
+}));
+
+jest.mock('../details/discovery_graph_with_details', () => ({
+  DiscoveryGraphWithDetails: ({
+    canvas,
+    details,
+  }: {
+    canvas: React.ReactNode;
+    details: React.ReactNode;
+  }) => (
+    <div data-test-subj="mockDiscoveryGraphWithDetails">
+      {canvas}
+      {details}
+    </div>
+  ),
+}));
+
+jest.mock('../details/discovery_details_panel', () => ({
+  DiscoveryDetailsPanel: (props: {
+    aiIndexId: string;
+    layout: DiscoveryLayout;
+    focus: string | undefined;
+    onFocusChange: (focus: string) => void;
+  }) => mockDiscoveryDetailsPanel(props),
 }));
 
 jest.mock('../graph/canvas/hover_card/discovery_hover_card_provider', () => ({
@@ -317,6 +358,40 @@ describe('DiscoveryGraphBody', () => {
     const provider = screen.getByTestId('mockDiscoveryHoverCardProvider');
     expect(provider).toHaveAttribute('data-hover-card-ai-index-id', 'sample-ki');
     expect(provider).toHaveAttribute('data-hover-card-node-count', String(layout.nodes.length));
-    expect(provider).toContainElement(screen.getByTestId('mockDiscoveryGraphCanvas'));
+    expect(provider).toContainElement(screen.getByTestId('mockDiscoveryGraphWithDetails'));
+  });
+
+  it.each([
+    { focus: undefined, expectedFocus: '' },
+    { focus: typeNode.id, expectedFocus: typeNode.id },
+    { focus: cappedGroup.id, expectedFocus: cappedGroup.id },
+  ])('passes focus=$focus to the details panel', ({ focus, expectedFocus }) => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(focus));
+    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+    renderBody(undefined, focus === cappedGroup.id ? groupsLayout : layout);
+
+    expect(screen.getByTestId('mockDiscoveryDetailsPanel')).toHaveAttribute(
+      'data-focus',
+      expectedFocus
+    );
+    expect(mockDiscoveryDetailsPanel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        aiIndexId: 'sample-ki',
+        focus,
+        onFocusChange: mockGoToFocus,
+      })
+    );
+  });
+
+  it('forwards focus changes from the details panel to goToFocus', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(undefined));
+    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+    renderBody();
+
+    fireEvent.click(screen.getByTestId('mockDetailsFocusChange'));
+
+    expect(mockGoToFocus).toHaveBeenCalledWith('group:facts');
   });
 });
