@@ -150,6 +150,12 @@ Below is a document in the expected structure, with descriptions of the fields:
       action_subgroup: "alert action subgroup, for relevant documents",
       status: "overall alert status, after rule  execution",
     },
+    action: {
+      id: "connector id, for actions events",
+      name: "connector name, for actions events",
+      type_id: "connector type id, for actions events",
+      spec_version: "exact major.minor spec version that ran, for actions events of versioned spec-backed connectors; absent for other connectors",
+    },
     saved_objects: [
       {
         rel: "'primary' | undefined; see below",

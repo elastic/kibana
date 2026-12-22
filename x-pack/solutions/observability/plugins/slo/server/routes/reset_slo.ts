@@ -9,7 +9,6 @@ import path from 'path';
 import { resetSLOParamsSchema, resetSLOResponseSchema } from '@kbn/slo-schema';
 import { ResetSLO } from '../services/reset_slo';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const resetSLORoute = createSloServerRoute({
   endpoint: 'POST /api/observability/slos/{id}/_reset 2023-10-31',
@@ -20,6 +19,7 @@ export const resetSLORoute = createSloServerRoute({
       'You must have the `write` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges.',
     operationId: 'resetSloOp',
     oasOperationObject: () => path.join(__dirname, 'examples/reset_slo.yaml'),
+    requiresResources: true,
   },
   security: {
     authz: {
@@ -30,18 +30,7 @@ export const resetSLORoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful request', body: () => resetSLOResponseSchema },
   },
-  handler: async ({
-    params,
-    logger,
-    request,
-    plugins,
-    corePlugins,
-    getScopedClients,
-    resourceInstallState,
-  }) => {
-    await assertPlatinumLicense(plugins);
-    await resourceInstallState.ensureInstalled();
-
+  handler: async ({ params, logger, request, getScopedClients }) => {
     const {
       scopedClusterClient,
       spaceId,
@@ -49,9 +38,8 @@ export const resetSLORoute = createSloServerRoute({
       transformManager,
       summaryTransformManager,
       telemetry,
+      basePath,
     } = await getScopedClients({ request, logger });
-
-    const basePath = corePlugins.http.basePath;
 
     const resetSLO = new ResetSLO(
       scopedClusterClient,
