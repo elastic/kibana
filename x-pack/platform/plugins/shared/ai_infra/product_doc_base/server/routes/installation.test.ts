@@ -91,6 +91,16 @@ describe('installation routes', () => {
       expect(response.payload).toEqual({ installed: false, failureReason: 'Invalid API key' });
     });
 
+    it('returns installed: false when the installer throws and existing content was kept', async () => {
+      documentationManager.installSecurityLabs.mockRejectedValue(esUnauthorizedError());
+      documentationManager.getSecurityLabsStatus.mockResolvedValue({ status: 'installed' });
+
+      const response = await callInstall(ResourceTypes.securityLabs);
+
+      expect(response.status).toBe(200);
+      expect(response.payload).toEqual({ installed: false, failureReason: expect.any(String) });
+    });
+
     it('falls back to the thrown message when no failure reason was recorded', async () => {
       documentationManager.installSecurityLabs.mockRejectedValue(
         new Error('Security Labs content requires an enterprise license')

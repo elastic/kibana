@@ -234,7 +234,7 @@ export const registerInstallationRoutes = ({
 
         return res.ok<PerformInstallResponse>({
           body: {
-            installed: securityLabsStatus.status === 'installed',
+            installed: installError === undefined && securityLabsStatus.status === 'installed',
             ...(failureReason ? { failureReason } : {}),
           },
         });
@@ -257,7 +257,7 @@ export const registerInstallationRoutes = ({
 
         return res.ok<PerformInstallResponse>({
           body: {
-            installed: openApiSpecStatus.status === 'installed',
+            installed: installError === undefined && openApiSpecStatus.status === 'installed',
             ...(failureReason ? { failureReason } : {}),
           },
         });
