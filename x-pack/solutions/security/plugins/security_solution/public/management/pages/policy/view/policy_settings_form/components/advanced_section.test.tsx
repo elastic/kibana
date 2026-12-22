@@ -17,7 +17,7 @@ import { licenseService as licenseServiceMocked } from '../../../../../../common
 import type { AdvancedSectionProps } from './advanced_section';
 import { AdvancedSection } from './advanced_section';
 import userEvent from '@testing-library/user-event';
-import { cloneDeep } from 'lodash';
+import { cloneDeep, get } from 'lodash';
 import { AdvancedPolicySchema } from '../../../../../../../common/endpoint/service/policy/advanced_policy_schema';
 import { within } from '@testing-library/react';
 import { set } from '@kbn/safer-lodash-set';
@@ -491,8 +491,8 @@ describe('Policy Advanced Settings section', () => {
       await userEvent.type(renderResult.getByTestId(key), '7');
       await userEvent.type(renderResult.getByTestId(secondKey), '9');
 
-      expect(latestPolicy.linux.advanced.agent.connection_delay).toBe('7');
-      expect(latestPolicy.mac.advanced.agent.connection_delay).toBe('9');
+      expect(get(latestPolicy, key)).toBe('7');
+      expect(get(latestPolicy, secondKey)).toBe('9');
     });
 
     it('only re-renders the edited setting', async () => {
