@@ -151,7 +151,12 @@ import {
 } from '../common/endpoint/constants';
 
 import { registerLeadGenerationTask } from './lib/entity_analytics/lead_generation/tasks';
-import { removeRetiredPrivmonTasks } from './lib/entity_analytics/utils/remove_retired_privmon_tasks';
+import { removeLeftoverPrivmonApiKeys } from './lib/entity_analytics/utils/remove_leftover_privmon_api_keys';
+import { SO_PRIVILEGE_MONITORING_API_KEY_TYPE } from './lib/entity_analytics/privilege_monitoring/auth/saved_object';
+import {
+  getEntitySourceApiKeyIds,
+  watchlistEntitySourceTypeName,
+} from './lib/entity_analytics/watchlists/entity_sources/infra';
 import { ProductFeaturesService } from './lib/product_features_service/product_features_service';
 import { registerRiskScoreMaintainer } from './lib/entity_analytics/risk_score/maintainer/register_risk_score_maintainer';
 import { accessesFrequentlyMaintainer } from './lib/entity_analytics/maintainers/accesses';
@@ -1180,23 +1185,26 @@ export class Plugin implements ISecuritySolutionPlugin {
         .catch(() => {}); // it shouldn't refuse, but just in case
       this.exportProviderKeyCleanupTask.start({ taskManager: plugins.taskManager }).catch(() => {}); // it shouldn't refuse, but just in case
 
-      // The privilege monitoring task type is no longer registered. Remove any
-      // leftover Task Manager documents so they don't linger as orphans after upgrade.
-      // This does not block startup, and anything it misses is retried on the next start.
-      // Remove this call together with the legacy privilege monitoring saved object types and
-      // API keys (step 3c of https://github.com/elastic/kibana/issues/290283).
-      removeRetiredPrivmonTasks({
-        taskRepo: core.savedObjects.createInternalRepository(['task']),
-        logger: this.logger,
-      })
-        .then((removed) => {
-          if (removed > 0) {
-            this.logger.info(`Removed ${removed} leftover privilege monitoring task document(s)`);
-          }
-        })
+      // The legacy privilege monitoring engine created API keys that never expire and were never
+      // invalidated. Invalidate the ones whose ids it stored, and delete those documents so the
+      // saved object type can be removed in a later release. This does not block startup, and a
+      // second run finds nothing left to do.
+      getEntitySourceApiKeyIds(
+        core.savedObjects.createInternalRepository([watchlistEntitySourceTypeName])
+      )
+        .then((protectedKeyIds) =>
+          removeLeftoverPrivmonApiKeys({
+            repository: core.savedObjects.createInternalRepository([
+              SO_PRIVILEGE_MONITORING_API_KEY_TYPE,
+            ]),
+            invalidateApiKeys: core.security.authc.apiKeys.invalidateAsInternalUser,
+            logger: this.logger,
+            protectedKeyIds,
+          })
+        )
         .catch((error) => {
           this.logger.warn(
-            `Failed to remove leftover privilege monitoring task documents: ${error.message}`
+            `Skipped removing leftover privilege monitoring API keys: ${error.message}`
           );
         });
     }
