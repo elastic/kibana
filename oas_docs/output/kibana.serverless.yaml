@@ -57734,6 +57734,13 @@ paths:
         '409':
           content:
             application/json:
+              examples:
+                conflictErrorResponseExample:
+                  description: Example of a conflict error response
+                  value:
+                    error: Conflict
+                    message: A columnar update is in progress for aws. Retry later.
+                    statusCode: 409
               schema:
                 additionalProperties: false
                 description: Generic Error
@@ -58174,6 +58181,13 @@ paths:
         '409':
           content:
             application/json:
+              examples:
+                conflictErrorResponseExample:
+                  description: Example of a conflict error response
+                  value:
+                    error: Conflict
+                    message: A columnar update is in progress for aws. Retry later.
+                    statusCode: 409
               schema:
                 additionalProperties: false
                 description: Generic Error

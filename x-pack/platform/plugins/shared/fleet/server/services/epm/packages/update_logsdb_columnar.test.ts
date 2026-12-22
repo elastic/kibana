@@ -187,7 +187,7 @@ describe('setLogsdbColumnarChoice', () => {
     expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
     expect(savedObjectsClient.update).not.toHaveBeenCalled();
     expect(handleNamespaceTemplateRestoreAfterPackageInstall).toHaveBeenCalledWith(
-      expect.objectContaining({ strict: true })
+      expect.objectContaining({ strict: false })
     );
     expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledWith(
       esClient,
@@ -199,6 +199,64 @@ describe('setLogsdbColumnarChoice', () => {
       ]),
       { reconcileColumnarOnly: true }
     );
+
+    jest.mocked(handleNamespaceTemplateRestoreAfterPackageInstall).mockClear();
+    jest.mocked(getInstalledPackageInfoForRecovery).mockResolvedValue(packageInfo());
+    await expect(
+      setLogsdbColumnarChoice({
+        savedObjectsClient,
+        esClient,
+        logger,
+        pkgName: 'pkg',
+        enabled: true,
+        installation: installation({
+          logsdb_columnar_enabled: true,
+          namespace_customization_enabled_for: ['production'],
+        }),
+        reconcileOnly: true,
+      })
+    ).resolves.toEqual({ changed: false });
+    expect(handleNamespaceTemplateRestoreAfterPackageInstall).toHaveBeenCalledWith(
+      expect.objectContaining({ strict: true })
+    );
+  });
+
+  it('guards the persisted choice with the saved object version and rejects mid-update upgrades', async () => {
+    const current = { ...installation(), version: 'v1' };
+    jest.mocked(getInstallationObject).mockResolvedValueOnce(current);
+    await expect(setChoice(true)).resolves.toEqual({ changed: true });
+    expect(savedObjectsClient.update).toHaveBeenCalledWith(
+      PACKAGES_SAVED_OBJECT_TYPE,
+      'pkg',
+      { logsdb_columnar_enabled: true },
+      { version: 'v1' }
+    );
+
+    savedObjectsClient.update.mockReset();
+    const withNs = {
+      ...installation({
+        install_status: 'installed',
+        install_started_at: 't1',
+        namespace_customization_enabled_for: ['production'],
+      }),
+      version: 'v1',
+    };
+    const upgrading = {
+      ...installation({
+        install_status: 'installing',
+        install_started_at: new Date().toISOString(),
+        namespace_customization_enabled_for: ['production'],
+      }),
+      version: 'v2',
+    };
+    jest
+      .mocked(getInstallationObject)
+      .mockResolvedValueOnce(withNs)
+      .mockResolvedValueOnce(upgrading)
+      .mockResolvedValueOnce(upgrading);
+
+    await expect(setChoice(true)).rejects.toMatchObject({ statusCode: 409 });
+    expect(savedObjectsClient.update).not.toHaveBeenCalled();
   });
 
   it('reconciles drifted index templates when the stored choice already matches', async () => {

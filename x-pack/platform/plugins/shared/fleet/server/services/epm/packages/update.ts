@@ -17,6 +17,7 @@ import { FleetError, FleetErrorWithStatusCode, PackageNotFoundError } from '../.
 import { auditLoggingService } from '../../audit_logging';
 
 import { getInstallationObject, getPackageInfo } from './get';
+import { isInstallationInProgress } from './install_state_machine/steps/step_create_restart_installation';
 import { setLogsdbColumnarChoice } from './update_logsdb_columnar';
 
 export interface NamespaceCustomizationDiff {
@@ -100,7 +101,11 @@ export async function updatePackage(
           pkgName,
           failOnUnexpectedError: true,
         });
-        if (!current || current.version !== installedPackage.version) {
+        if (
+          !current ||
+          current.version !== installedPackage.version ||
+          isInstallationInProgress(current)
+        ) {
           throw new FleetErrorWithStatusCode(
             `Installation changed while updating ${pkgName}. Retry the change.`,
             409

@@ -762,7 +762,7 @@ export function parseDataStreamElasticsearchEntry(
     parsedElasticsearchEntry.dynamic_namespace = expandedElasticsearch.dynamic_namespace;
   }
 
-  // Columnar readiness for the logsdb_columnar index mode (package-spec 3.8.0). At data stream
+  // Columnar readiness for the logsdb_columnar index mode. At data stream
   // level it overrides the package-level value and may additionally be `unsupported`.
   const logsdbColumnar = (expandedElasticsearch as { logsdb_columnar?: unknown } | undefined)
     ?.logsdb_columnar;
@@ -827,7 +827,7 @@ export function parseTopLevelElasticsearchEntry(elasticsearch?: Record<string, a
     );
   }
 
-  // Package-level columnar readiness for the logsdb_columnar index mode (package-spec 3.8.0).
+  // Package-level columnar readiness for the logsdb_columnar index mode.
   // It applies to every logs data stream that does not override it in its own manifest.
   const logsdbColumnar = (expandedElasticsearch as { logsdb_columnar?: unknown } | undefined)
     ?.logsdb_columnar;

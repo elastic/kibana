@@ -204,8 +204,10 @@ export async function setLogsdbColumnarChoice({
     templatesAlreadyMatch
   ) {
     // A lazy rollover may have completed while a previous save was failing.
+    // Keep interactive no-op package updates best-effort on pre-existing namespace conflicts,
+    // while retaining strict failure propagation for background reconciliation retries.
     if (installedPackage.attributes.namespace_customization_enabled_for?.length) {
-      await restoreNamespaceTemplates(true);
+      await restoreNamespaceTemplates(reconcileOnly);
     }
     await reconcileWriters();
     return { changed: false };
@@ -225,6 +227,27 @@ export async function setLogsdbColumnarChoice({
       signal,
     });
     if (reconcileOnly) return { changed: false };
+    let saveVersion = installedPackage.version;
+    if (saveVersion && installedPackage.attributes.namespace_customization_enabled_for?.length) {
+      const current = await getInstallationObject({
+        savedObjectsClient,
+        pkgName,
+        failOnUnexpectedError: true,
+      });
+      if (
+        !current ||
+        isInstallationInProgress(current) ||
+        current.attributes.version !== installedPackage.attributes.version ||
+        current.attributes.install_started_at !== installedPackage.attributes.install_started_at
+      ) {
+        saveAttempted = true;
+        throw new FleetErrorWithStatusCode(
+          `Installation changed while updating ${pkgName}. Retry the change.`,
+          409
+        );
+      }
+      saveVersion = current.version;
+    }
     auditLoggingService.writeCustomSoAuditLog({
       action: 'update',
       id: installedPackage.id,
@@ -232,9 +255,12 @@ export async function setLogsdbColumnarChoice({
       savedObjectType: PACKAGES_SAVED_OBJECT_TYPE,
     });
     saveAttempted = true;
-    await savedObjectsClient.update<Installation>(PACKAGES_SAVED_OBJECT_TYPE, installedPackage.id, {
-      logsdb_columnar_enabled: enabled,
-    });
+    await savedObjectsClient.update<Installation>(
+      PACKAGES_SAVED_OBJECT_TYPE,
+      installedPackage.id,
+      { logsdb_columnar_enabled: enabled },
+      ...(saveVersion ? [{ version: saveVersion }] : [])
+    );
   } catch (err) {
     logger.error(`Could not change ${LOGSDB_COLUMNAR_INDEX_MODE} for ${pkgName}: ${err}`);
     // Retry a partial repair from current state instead of restoring stale templates.
