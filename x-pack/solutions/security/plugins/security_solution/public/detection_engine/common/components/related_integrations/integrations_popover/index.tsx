@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import styled from 'styled-components';
+import styled from '@emotion/styled';
 import {
   EuiPopover,
   EuiBadge,
@@ -38,7 +38,7 @@ const PopoverContentWrapper = styled('div')`
   max-height: 400px;
   max-width: 390px;
   overflow: auto;
-  line-height: ${({ theme }) => theme.eui.euiLineHeight};
+  line-height: ${({ theme }) => theme.euiTheme.font.lineHeightMultiplier};
 `;
 
 const IntegrationListItem = styled('li')`
