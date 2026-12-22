@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import type { VerdictType } from './decision_input';
+import { SCORE_LEVELS } from './decision_input';
+
 export interface AlertAnswer {
   attackProbability: number;
   confidence: number;
@@ -22,8 +25,42 @@ type RawProbabilities = Record<string, number> | Array<{ value?: string; probabi
 
 interface RawAnswer {
   probabilities?: RawProbabilities;
+  probability?: number;
   confidence?: number;
 }
+
+type Verdict = Pick<AlertAnswer, 'attackProbability' | 'confidence' | 'probabilities'>;
+
+const verdictOf = (answer: RawAnswer | undefined, type: VerdictType, number: number): Verdict => {
+  const missing = () => new Error(`response has no probability and confidence for alert_${number}`);
+  if (type === 'predicate') {
+    const p = answer?.probability;
+    if (typeof p !== 'number') throw missing();
+    return {
+      attackProbability: p,
+      confidence: Math.abs(2 * p - 1),
+      probabilities: { true_positive: p, false_positive: 1 - p },
+    };
+  }
+  const probabilities = probabilitiesOf(answer?.probabilities);
+  if (probabilities === undefined || typeof answer?.confidence !== 'number') throw missing();
+  if (type === 'score') {
+    if (SCORE_LEVELS.some((level) => typeof probabilities[level] !== 'number')) throw missing();
+    const attackProbability = probabilities.suspicious + probabilities.malicious;
+    return {
+      attackProbability,
+      confidence: answer.confidence,
+      probabilities: {
+        ...probabilities,
+        true_positive: attackProbability,
+        false_positive: 1 - attackProbability,
+      },
+    };
+  }
+  const attackProbability = probabilities.true_positive;
+  if (typeof attackProbability !== 'number') throw missing();
+  return { attackProbability, confidence: answer.confidence, probabilities };
+};
 
 const probabilitiesOf = (raw: RawProbabilities | undefined): Record<string, number> | undefined => {
   if (!raw) return undefined;
@@ -52,7 +89,8 @@ const extrasOf = (
 export const parseDecision = (
   body: unknown,
   alertCount: number,
-  extraIds: readonly string[] = []
+  extraIds: readonly string[] = [],
+  verdictType: VerdictType = 'choice'
 ): AlertAnswer[] => {
   const answers = (body as { decision?: { answers?: Record<string, RawAnswer> } })?.decision
     ?.answers;
@@ -60,19 +98,8 @@ export const parseDecision = (
   return Array.from({ length: alertCount }, (_, index) => {
     const number = index + 1;
     const answer = answers[`alert_${number}`];
-    const probabilities = probabilitiesOf(answer?.probabilities);
-    const attackProbability = probabilities?.true_positive;
-    if (
-      probabilities === undefined ||
-      typeof attackProbability !== 'number' ||
-      typeof answer?.confidence !== 'number'
-    ) {
-      throw new Error(`response has no probability and confidence for alert_${number}`);
-    }
     return {
-      attackProbability,
-      confidence: answer.confidence,
-      probabilities,
+      ...verdictOf(answer, verdictType, number),
       extras: extrasOf(answers, number, extraIds),
     };
   });
@@ -84,7 +111,8 @@ export const sendDecision = async (
   target: DecisionEndpoint,
   request: { input: string; questions: Record<string, unknown> },
   alertCount: number,
-  extraIds: readonly string[] = []
+  extraIds: readonly string[] = [],
+  verdictType: VerdictType = 'choice'
 ): Promise<AlertAnswer[]> => {
   const response = await fetch(
     `${target.es.replace(/\/$/, '')}/_inference/decision/${encodeURIComponent(target.endpoint)}`,
@@ -102,5 +130,5 @@ export const sendDecision = async (
   }
   if (!response.ok)
     throw new Error(`status ${response.status}: ${(await response.text()).slice(0, 300)}`);
-  return parseDecision(await response.json(), alertCount, extraIds);
+  return parseDecision(await response.json(), alertCount, extraIds, verdictType);
 };

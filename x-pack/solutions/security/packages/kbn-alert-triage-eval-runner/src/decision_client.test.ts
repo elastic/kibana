@@ -89,4 +89,42 @@ describe('parseDecision', () => {
   it('fails loudly when an asked extra question has no answer', () => {
     expect(() => parseDecision(body, 2, ['routine_admin'])).toThrow('alert_1_routine_admin');
   });
+
+  it('reads a predicate verdict and derives confidence from how far the probability is from 0.5', () => {
+    const predicate = {
+      decision: { answers: { alert_1: { type: 'predicate', probability: 0.04 } } },
+    };
+    const [answer] = parseDecision(predicate, 1, [], 'predicate');
+    expect(answer.attackProbability).toBe(0.04);
+    expect(answer.confidence).toBeCloseTo(0.92);
+    expect(answer.probabilities).toEqual({ true_positive: 0.04, false_positive: 0.96 });
+  });
+
+  it('reads a score verdict as the probability of the two highest levels', () => {
+    const score = {
+      decision: {
+        answers: {
+          alert_1: {
+            type: 'score',
+            score: 1.35,
+            probabilities: [
+              { value: 0, label: 'harmless', probability: 0.06 },
+              { value: 1, label: 'unusual', probability: 0.54 },
+              { value: 2, label: 'suspicious', probability: 0.39 },
+              { value: 3, label: 'malicious', probability: 0.01 },
+            ].map(({ label, probability }) => ({ value: label, probability })),
+            confidence: 0.53,
+          },
+        },
+      },
+    };
+    const [answer] = parseDecision(score, 1, [], 'score');
+    expect(answer.attackProbability).toBeCloseTo(0.4);
+    expect(answer.confidence).toBe(0.53);
+  });
+
+  it('fails loudly when the answer does not match the asked verdict type', () => {
+    expect(() => parseDecision(body, 1, [], 'predicate')).toThrow('alert_1');
+    expect(() => parseDecision(body, 1, [], 'score')).toThrow('alert_1');
+  });
 });

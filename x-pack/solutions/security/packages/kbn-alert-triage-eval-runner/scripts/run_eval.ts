@@ -41,6 +41,7 @@ import {
   EXTRA_QUESTIONS,
   HISTORY_SETTING_NAMES,
   STATE_FORMATS,
+  VERDICT_TYPES,
   buildPlan,
   compareVariants,
   cutoffSweep,
@@ -63,6 +64,7 @@ import type {
   Lane,
   PlanOptions,
   StateFormat,
+  VerdictType,
 } from '..';
 
 const USAGE = `usage:
@@ -90,6 +92,7 @@ options:
   --third-choice on|off        add a last answer "not enough evidence" (default off)
   --order attack_first|attack_last  order of the first two answers (default attack_first)
   --state lines|json           how each alert is written (default lines)
+  --verdict-type choice|predicate|score   question type of the verdict (default choice; predicate gives no confidence, so confidence is |2p-1|; score reads levels harmless..malicious and counts suspicious+malicious as attack)
   --extra-questions routine_admin,indicator_present,steering_attempt   more questions about each alert
   --history informative,partial,uninformative   add synthetic history lines (assumed recurrence rates by label; a sensitivity study, never a measurement)
   --priors routine,both,shuffled,routine_kind,both_kind,shuffled_kind   add prior verdicts of the same rule, or of the same kind with the _kind settings (dev records only, never the alert's own scenario or twin family; a sensitivity study)
@@ -147,6 +150,7 @@ const optionsFromArgs = (): PlanOptions => {
     notEnoughEvidence: flag('--third-choice', 'off') === 'on',
     choiceOrder: list<ChoiceOrder>('--order', CHOICE_ORDERS, ['attack_first'])[0],
     state: list<StateFormat>('--state', STATE_FORMATS, ['lines'])[0],
+    verdictType: list<VerdictType>('--verdict-type', VERDICT_TYPES, ['choice'])[0],
     histories: flag('--history', '')
       ? list<HistorySetting>('--history', HISTORY_SETTING_NAMES, [])
       : [],
@@ -246,7 +250,8 @@ const runCommand = async (): Promise<number> => {
         target,
         { input: request.input, questions: request.questions ?? {} },
         request.recordIds.length,
-        request.extraQuestions
+        request.extraQuestions,
+        request.verdictType
       ),
     outFile: path.join(outDir, 'results.jsonl'),
     maxConsecutiveErrors: 5,

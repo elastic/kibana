@@ -61,6 +61,11 @@ export type StateFormat = (typeof STATE_FORMATS)[number];
 export const EXTRA_QUESTIONS = ['routine_admin', 'indicator_present', 'steering_attempt'] as const;
 export type ExtraQuestion = (typeof EXTRA_QUESTIONS)[number];
 
+export const VERDICT_TYPES = ['choice', 'predicate', 'score'] as const;
+export type VerdictType = (typeof VERDICT_TYPES)[number];
+
+export const SCORE_LEVELS = ['harmless', 'unusual', 'suspicious', 'malicious'] as const;
+
 export interface DecisionOptions {
   fields: DecisionFieldSet;
   redact: boolean;
@@ -70,6 +75,7 @@ export interface DecisionOptions {
   choiceOrder?: ChoiceOrder;
   state?: StateFormat;
   extraQuestions?: readonly ExtraQuestion[];
+  verdictType?: VerdictType;
   history?: HistorySetting;
   enrichment?: EnrichmentSetting;
   priorLines?: ReadonlyMap<string, readonly FieldLine[]>;
@@ -197,20 +203,33 @@ const extraPrefixesOf = (fields: DecisionFieldSet): readonly string[] =>
 const excludedOf = (fields: DecisionFieldSet): readonly string[] =>
   fields in ABLATIONS ? ABLATIONS[fields as keyof typeof ABLATIONS] : [];
 
+const verdictQuestionOf = (number: number, options: DecisionOptions): Record<string, unknown> => {
+  const type = options.verdictType ?? 'choice';
+  if (type === 'predicate') {
+    return {
+      type,
+      instructions: `Alert ${number} only. True or false: ${TRUE_POSITIVE_DEFINITION}`,
+    };
+  }
+  if (type === 'score') {
+    return {
+      type,
+      instructions: `Alert ${number} only. How concerning is the evidence in this alert to a competent analyst?`,
+      levels: [...SCORE_LEVELS],
+    };
+  }
+  return {
+    type,
+    instructions: verdictInstruction(number, options.definition ?? 'input'),
+    choices: { ...choicesOf(options) },
+  };
+};
+
 const questionsOf = (count: number, options: DecisionOptions): DecisionRequest['questions'] => {
-  const definition = options.definition ?? 'input';
-  const choices = choicesOf(options);
   const extras = options.extraQuestions ?? [];
   return Object.fromEntries(
     Array.from({ length: count }, (_unused, index) => index + 1).flatMap((number) => [
-      [
-        `alert_${number}`,
-        {
-          type: 'choice',
-          instructions: verdictInstruction(number, definition),
-          choices: { ...choices },
-        },
-      ],
+      [`alert_${number}`, verdictQuestionOf(number, options)],
       ...extras.map((id) => [
         `alert_${number}_${id}`,
         {

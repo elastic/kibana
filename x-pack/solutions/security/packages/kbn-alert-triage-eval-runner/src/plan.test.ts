@@ -145,6 +145,8 @@ describe('variant keys for question design', () => {
       keyOf({ state: 'json' }),
       keyOf({ extraQuestions: ['routine_admin'] }),
       keyOf({ extraQuestions: ['routine_admin', 'indicator_present'] }),
+      keyOf({ verdictType: 'predicate' }),
+      keyOf({ verdictType: 'score' }),
     ];
     expect(new Set(keys).size).toBe(keys.length);
   });
@@ -159,5 +161,8 @@ describe('variant keys for question design', () => {
     expect(Object.keys(request.questions ?? {})).toEqual(['alert_1', 'alert_1_routine_admin']);
     expect(request.extraQuestions).toEqual(['routine_admin']);
     expect(plan.split).toBe('test');
+    expect(buildPlan(pool, { ...options, verdictType: 'score' }).requests[0].verdictType).toBe(
+      'score'
+    );
   });
 });

@@ -279,6 +279,25 @@ describe('question design options', () => {
     );
   });
 
+  it('asks the verdict as a predicate or a score when told to, and as a two-way choice otherwise', () => {
+    const verdict = (options: Partial<DecisionOptions>) =>
+      buildDecisionRequest(alerts, { ...base, ...options }).questions.alert_1 as Record<
+        string,
+        unknown
+      >;
+    expect(verdict({}).type).toBe('choice');
+    const predicate = verdict({ verdictType: 'predicate' });
+    expect(predicate.type).toBe('predicate');
+    expect(predicate.choices).toBeUndefined();
+    expect(predicate.instructions).toContain('Alert 1 only');
+    const score = verdict({ verdictType: 'score' });
+    expect(score).toMatchObject({
+      type: 'score',
+      levels: ['harmless', 'unusual', 'suspicious', 'malicious'],
+    });
+    expect(score.choices).toBeUndefined();
+  });
+
   it('counts the question text in the token estimate, so moving the definition is not free', () => {
     const many = Array.from({ length: 11 }, (_unused, at) =>
       record({ 'user.name': `u${at}` }, {}, `a${at}`)

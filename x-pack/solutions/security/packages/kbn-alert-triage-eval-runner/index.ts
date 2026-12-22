@@ -14,6 +14,7 @@ export {
   DECISION_FIELD_SETS,
   EXTRA_QUESTIONS,
   STATE_FORMATS,
+  VERDICT_TYPES,
   buildDecisionRequest,
 } from './src/decision_input';
 export type {
@@ -23,6 +24,7 @@ export type {
   DecisionFieldSet,
   ExtraQuestion,
   StateFormat,
+  VerdictType,
 } from './src/decision_input';
 export { ENRICHMENT_SETTING_NAMES, enrichmentOf } from './src/enrichment';
 export type { EnrichmentSetting } from './src/enrichment';

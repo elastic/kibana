@@ -15,6 +15,7 @@ import type {
   DecisionFieldSet,
   ExtraQuestion,
   StateFormat,
+  VerdictType,
 } from './decision_input';
 import type { EnrichmentSetting } from './enrichment';
 import type { HistorySetting } from './history';
@@ -44,6 +45,7 @@ export interface PlanOptions {
   choiceOrder?: ChoiceOrder;
   state?: StateFormat;
   extraQuestions?: readonly ExtraQuestion[];
+  verdictType?: VerdictType;
   histories?: HistorySetting[];
   enrichments?: EnrichmentSetting[];
   priors?: PriorSetting[];
@@ -56,6 +58,7 @@ export interface PlannedRequest {
   input: string;
   questions?: Record<string, Record<string, unknown>>;
   extraQuestions?: readonly string[];
+  verdictType?: VerdictType;
   approxTokens: number;
   overLimit: boolean;
   missing: string[];
@@ -143,6 +146,7 @@ const designSuffixOf = (
       ? `order=${options.choiceOrder}`
       : '',
     options.state && options.state !== 'lines' ? `state=${options.state}` : '',
+    options.verdictType && options.verdictType !== 'choice' ? `verdict=${options.verdictType}` : '',
     options.extraQuestions?.length ? `q=${options.extraQuestions.join('+')}` : '',
     history ? `history=${history}` : '',
     enrichment ? `enrichment=${enrichment}` : '',
@@ -205,6 +209,7 @@ const variantsOf = (
                   choiceOrder: options.choiceOrder,
                   state: options.state,
                   extraQuestions: options.extraQuestions,
+                  verdictType: options.verdictType,
                   history,
                   enrichment,
                   priorLines,
@@ -213,6 +218,7 @@ const variantsOf = (
                   input: built.input,
                   questions: built.questions,
                   extraQuestions: options.extraQuestions,
+                  verdictType: options.verdictType,
                   approxTokens: built.approxTokens,
                   overLimit: built.overLimit,
                   missing: built.missing,
