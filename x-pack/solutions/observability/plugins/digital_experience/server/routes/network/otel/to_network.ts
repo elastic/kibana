@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { DURATION } from '@kbn/apm-types';
+import { DURATION, HTTP_RESPONSE_STATUS_CODE } from '@kbn/apm-types';
 import { OTEL_TRACE_ID } from '../../../../common/otel_data';
 import type {
   HttpRequestGroup,
@@ -24,6 +24,7 @@ const toSampleRequest = ({ request }: RequestBucket['slowest']): SampleRequest |
   const fields = request.hits.hits[0]?.fields;
   const traceId = fields?.[OTEL_TRACE_ID]?.[0];
   const startTime = fields?.['@timestamp']?.[0];
+  const statusCode = fields?.[HTTP_RESPONSE_STATUS_CODE]?.[0];
   const duration = fields?.[DURATION]?.[0];
   if (
     typeof traceId !== 'string' ||
@@ -35,6 +36,7 @@ const toSampleRequest = ({ request }: RequestBucket['slowest']): SampleRequest |
   return {
     traceId,
     startTime,
+    ...(typeof statusCode === 'number' && statusCode > 0 ? { statusCode } : {}),
     durationMs: duration / NANOSECONDS_PER_MILLISECOND,
     backendSpanCount: null,
     openableInApm: null,
@@ -45,32 +47,32 @@ const toSampleRequest = ({ request }: RequestBucket['slowest']): SampleRequest |
 /** Maps the requests by URL and method, most made first; span durations are in nanoseconds. */
 export const toHttpRequests = (aggregations?: HttpRequestsAggregations): HttpRequestGroup[] => {
   const buckets = aggregations?.inEnvironment.requests.buckets ?? [];
-  return buckets.map(
-    ({ key: [url, method], doc_count: count, withOutcome, failed, duration, slowest }) => {
-      const p95 = getPercentile(duration);
-      return {
-        method,
-        url,
-        count,
-        p95Ms: p95 === null ? null : p95 / NANOSECONDS_PER_MILLISECOND,
-        failedCount: failed.doc_count,
-        failedRatio: ratio(failed.doc_count, withOutcome.doc_count),
-        slowestRequest: toSampleRequest(slowest),
-        slowestFailedRequest: toSampleRequest(failed.slowest),
-      };
-    }
-  );
+  return buckets.map(({ key: [url, method], weight, withOutcome, failed, duration, slowest }) => {
+    const p95 = getPercentile(duration);
+    const failedWeight = failed.weight.value ?? 0;
+    const withOutcomeWeight = withOutcome.weight.value ?? 0;
+    return {
+      method,
+      url,
+      count: Math.round(weight.value ?? 0),
+      p95Ms: p95 === null ? null : p95 / NANOSECONDS_PER_MILLISECOND,
+      failedCount: Math.round(failedWeight),
+      failedRatio: ratio(failedWeight, withOutcomeWeight),
+      slowestRequest: toSampleRequest(slowest),
+      slowestFailedRequest: toSampleRequest(failed.slowest),
+    };
+  });
 };
 
 /** The slowest resources, in the order of the search (p75 duration, descending). */
 export const toSlowestResources = (aggregations?: ResourcesAggregations): SlowResource[] => {
   return (aggregations?.inEnvironment.resources.urls.buckets ?? []).map(
-    ({ key, doc_count: count, initiatorType, renderBlocking, duration, transferSize }) => {
+    ({ key, weight, initiatorType, renderBlocking, duration, transferSize }) => {
       return {
         url: String(key),
         initiatorType: firstBucketKey(initiatorType),
         renderBlocking: renderBlocking.doc_count > 0,
-        count,
+        count: Math.round(weight.value ?? 0),
         p75Ms: getP75(duration),
         transferSizeP75Bytes: getP75(transferSize),
       };

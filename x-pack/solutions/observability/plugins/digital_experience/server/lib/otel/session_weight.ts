@@ -54,9 +54,10 @@ export const sessionWeightRuntimeMappings = (): estypes.MappingRuntimeFields => 
  * session is `1 / rate` times as many. Percentiles and ratios of the recorded sessions are left
  * as they are (see `extrapolatedCount`), only counts are scaled.
  */
-export const sessionWeightSum = (): estypes.AggregationsAggregationContainer => ({
-  sum: { field: SESSION_WEIGHT_FIELD },
-});
+export const sessionWeightSum = () =>
+  ({
+    sum: { field: SESSION_WEIGHT_FIELD },
+  }) satisfies estypes.AggregationsAggregationContainer;
 
 /**
  * The rule of a session summary's weight: `1 / rate` for a rate in (0, 1], else 1. An index that
