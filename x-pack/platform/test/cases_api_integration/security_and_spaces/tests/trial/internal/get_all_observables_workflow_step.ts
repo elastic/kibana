@@ -104,7 +104,8 @@ export default ({ getService }: FtrProviderContext): void => {
       space = null,
     }: {
       caseId: string;
-      typeKeys?: string[];
+      /** A list, or a template, in which `inputs.type_keys` is an empty list. */
+      typeKeys?: string[] | string;
       inCommonWithCaseId?: string;
       user?: User;
       space?: string | null;
@@ -122,6 +123,13 @@ name: cases-get-all-observables-ftr
 enabled: true
 triggers:
   - type: manual
+    inputs:
+      properties:
+        type_keys:
+          type: array
+          items:
+            type: string
+          default: []
 steps:
   - name: ${STEP_ID}
     type: cases.getAllObservables
@@ -213,6 +221,31 @@ steps:
         typeIp(theCase.id).id,
       ]);
     });
+
+    // The engine does not check rendered input against the step's schema, so the step has to.
+    for (const { typeKeys, rendersTo, error } of [
+      {
+        typeKeys: '${{ inputs.type_keys }}',
+        rendersTo: 'an empty list',
+        error: 'Too small: expected array to have >=1 items',
+      },
+      {
+        typeKeys: '${{ inputs.type_keys | default: [] }}',
+        rendersTo: 'nothing',
+        error: 'its template rendered to nothing',
+      },
+    ]) {
+      it(`fails, rather than return every type, when the type_keys template renders to ${rendersTo}`, async () => {
+        const theCase = await createCase(supertest, getPostCaseRequest());
+        await seedStoredObservables(theCase.id, { field: [fieldIp], type: [typeIp(theCase.id)] });
+
+        const stepExecution = await runGetAllObservables({ caseId: theCase.id, typeKeys });
+
+        expect(stepExecution.status).to.be('failed');
+        expect(getObservablesOutput(stepExecution.output)).to.eql([]);
+        expect(JSON.stringify(stepExecution.error)).to.contain(error);
+      });
+    }
 
     it('reads every observable a case shares with another case, from both stores, as many as similar cases counts', async () => {
       const source = await createCase(supertest, getPostCaseRequest());

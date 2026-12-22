@@ -122,6 +122,33 @@ describe('getAllObservablesStepDefinition', () => {
     expect(getAllObservables).not.toHaveBeenCalled();
   });
 
+  // The engine renders `${{ x | default: [] }}`, and a path that does not exist, to undefined.
+  it.each(['type_keys', 'in_common_with_case_id'])(
+    'returns an error without reading the case when the template of %s renders to undefined',
+    async (inputName) => {
+      const getAllObservables = jest.fn();
+      const { definition, getCasesClient } = setup(getAllObservables);
+
+      const result = await definition.handler(
+        createStepHandlerContext({
+          input: { case_id: 'case-1', [inputName]: undefined },
+          stepType: 'cases.getAllObservables',
+          overrides: {
+            rawInput: { case_id: 'case-1', [inputName]: '${{ steps.missing.output.value }}' },
+          },
+        })
+      );
+
+      expect(result).toEqual({
+        error: new Error(
+          `"${inputName}" is set, but its template rendered to nothing. Remove it to read the observables without this filter.`
+        ),
+      });
+      expect(getCasesClient).not.toHaveBeenCalled();
+      expect(getAllObservables).not.toHaveBeenCalled();
+    }
+  );
+
   it.each([
     ['cannot read the case', Boom.forbidden('Unauthorized to find case observables')],
     ['the case does not exist', Boom.notFound('Saved object [cases/case-1] not found')],

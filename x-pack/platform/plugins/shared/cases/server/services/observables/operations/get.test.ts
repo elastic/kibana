@@ -624,109 +624,18 @@ describe('ObservableGetter', () => {
       );
     });
 
-    it(`searches with a perPage of up to ${MAX_DOCS_PER_PAGE}`, async () => {
+    it('keeps only the objects holding one of the keys exactly, with one clause per type key', async () => {
       unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
 
       await getter.findPage({
         caseId: CASE_ID,
-        perPage: MAX_DOCS_PER_PAGE,
+        perPage: 20,
         sortField: 'createdAt',
-        sortOrder: 'asc',
-      });
-
-      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({ size: MAX_DOCS_PER_PAGE })
-      );
-    });
-
-    it.each([0, MAX_DOCS_PER_PAGE + 1])(
-      'rejects a perPage of %s with a 400 without searching',
-      async (perPage) => {
-        await expect(
-          getter.findPage({ caseId: CASE_ID, perPage, sortField: 'createdAt', sortOrder: 'asc' })
-        ).rejects.toMatchObject({
-          message: `perPage must be from 1 to ${MAX_DOCS_PER_PAGE}, got ${perPage}`,
-          output: { statusCode: 400 },
-        });
-        expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
-      }
-    );
-  });
-
-  describe('findOldestForCase', () => {
-    it('reads the oldest objects of the case in one search, with how many it holds', async () => {
-      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
-        searchResponse({
-          hits: [rawHit('observable-1', { value: '10.0.0.1' }), rawHit('observable-2')],
-          total: 12_000,
-        })
-      );
-
-      const result = await getter.findOldestForCase({ caseId: CASE_ID, size: MAX_DOCS_PER_PAGE });
-
-      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledTimes(1);
-      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
-        type: CASE_OBSERVABLE_SAVED_OBJECT,
-        namespaces: [NAMESPACE],
-        size: MAX_DOCS_PER_PAGE,
-        track_total_hits: true,
-        sort: OLDEST_FIRST,
-        query: { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
-      });
-      expect(result).toEqual({
-        observables: [
-          expect.objectContaining({ id: 'observable-1', value: '10.0.0.1' }),
-          expect.objectContaining({ id: 'observable-2' }),
-        ],
-        total: 12_000,
-      });
-    });
-
-    it('matches only the objects of the type keys', async () => {
-      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
-
-      await getter.findOldestForCase({
-        caseId: CASE_ID,
-        size: 10,
-        typeKeys: ['observable-type-ipv4'],
-      });
-
-      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {
-            bool: {
-              filter: [
-                caseReferenceQuery([CASE_ID]),
-                { terms: { 'cases-observables.type_key': ['observable-type-ipv4'] } },
-              ],
-            },
-          },
-        })
-      );
-    });
-
-    it('matches every type when the type keys are empty', async () => {
-      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
-
-      await getter.findOldestForCase({ caseId: CASE_ID, size: 10, typeKeys: [] });
-
-      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
-        })
-      );
-    });
-
-    it('matches only the objects of the type keys holding one of the keys exactly', async () => {
-      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
-
-      await getter.findOldestForCase({
-        caseId: CASE_ID,
-        size: 10,
-        typeKeys: ['observable-type-ipv4'],
+        sortOrder: 'desc',
         keys: [
           { typeKey: 'observable-type-ipv4', value: '10.0.0.1' },
           { typeKey: 'observable-type-hostname', value: 'host-a' },
+          { typeKey: 'observable-type-ipv4', value: '10.0.0.2' },
         ],
       });
 
@@ -736,7 +645,6 @@ describe('ObservableGetter', () => {
             bool: {
               filter: [
                 caseReferenceQuery([CASE_ID]),
-                { terms: { 'cases-observables.type_key': ['observable-type-ipv4'] } },
                 {
                   bool: {
                     should: [
@@ -744,7 +652,7 @@ describe('ObservableGetter', () => {
                         bool: {
                           filter: [
                             { term: { 'cases-observables.type_key': 'observable-type-ipv4' } },
-                            { terms: { 'cases-observables.value': ['10.0.0.1'] } },
+                            { terms: { 'cases-observables.value': ['10.0.0.1', '10.0.0.2'] } },
                           ],
                         },
                       },
@@ -768,17 +676,40 @@ describe('ObservableGetter', () => {
     });
 
     it('finds nothing without searching when the keys are empty', async () => {
-      const result = await getter.findOldestForCase({ caseId: CASE_ID, size: 10, keys: [] });
+      const page = await getter.findPage({
+        caseId: CASE_ID,
+        perPage: 20,
+        sortField: 'createdAt',
+        sortOrder: 'desc',
+        keys: [],
+      });
 
-      expect(result).toEqual({ observables: [], total: 0 });
+      expect(page).toEqual({ items: [], total: 0 });
       expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
     });
 
+    it(`searches with a perPage of up to ${MAX_DOCS_PER_PAGE}`, async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
+
+      await getter.findPage({
+        caseId: CASE_ID,
+        perPage: MAX_DOCS_PER_PAGE,
+        sortField: 'createdAt',
+        sortOrder: 'asc',
+      });
+
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({ size: MAX_DOCS_PER_PAGE })
+      );
+    });
+
     it.each([0, MAX_DOCS_PER_PAGE + 1])(
-      'rejects a size of %s with a 400 without searching',
-      async (size) => {
-        await expect(getter.findOldestForCase({ caseId: CASE_ID, size })).rejects.toMatchObject({
-          message: `size must be from 1 to ${MAX_DOCS_PER_PAGE}, got ${size}`,
+      'rejects a perPage of %s with a 400 without searching',
+      async (perPage) => {
+        await expect(
+          getter.findPage({ caseId: CASE_ID, perPage, sortField: 'createdAt', sortOrder: 'asc' })
+        ).rejects.toMatchObject({
+          message: `perPage must be from 1 to ${MAX_DOCS_PER_PAGE}, got ${perPage}`,
           output: { statusCode: 400 },
         });
         expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();

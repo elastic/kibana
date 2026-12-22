@@ -12,6 +12,7 @@ import {
 import type { Observable } from '../../../common/types/domain';
 import { Operations } from '../../authorization';
 import { mockCases } from '../../mocks';
+import { getSortValues } from '../../services/observables/utils';
 import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
 import { getAllObservables } from './get_all_observables';
 
@@ -44,6 +45,15 @@ const caseWithField = (fieldObservables: Observable[]) => ({
 
 const ids = (observables: Observable[]) => observables.map(({ id }) => id);
 
+/** A page of `cases-observables` objects as `findPage` returns it. */
+const pageOf = (observables: Observable[], total = observables.length) => ({
+  items: observables.map((item) => ({
+    observable: item,
+    sort: getSortValues(item, 'createdAt'),
+  })),
+  total,
+});
+
 describe('getAllObservables', () => {
   const fieldObservables = [
     observable('field-1', IPV4, '10.0.0.1', '2026-11-01T00:00:00.000Z'),
@@ -57,10 +67,7 @@ describe('getAllObservables', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     caseService.getCase.mockResolvedValue(caseWithField(fieldObservables));
-    getter.findOldestForCase.mockResolvedValue({
-      observables: typeObservables,
-      total: typeObservables.length,
-    });
+    getter.findPage.mockResolvedValue(pageOf(typeObservables));
   });
 
   it('authorizes finding the observables of the case owner', async () => {
@@ -78,7 +85,7 @@ describe('getAllObservables', () => {
     await expect(getAllObservables({ caseId: CASE_ID }, clientArgs, casesClient)).rejects.toThrow(
       'Unauthorized'
     );
-    expect(getter.findOldestForCase).not.toHaveBeenCalled();
+    expect(getter.findPage).not.toHaveBeenCalled();
   });
 
   it('fails when the case does not exist', async () => {
@@ -87,16 +94,18 @@ describe('getAllObservables', () => {
     await expect(getAllObservables({ caseId: 'missing' }, clientArgs, casesClient)).rejects.toThrow(
       'Failed to get all observables of case id: missing'
     );
-    expect(getter.findOldestForCase).not.toHaveBeenCalled();
+    expect(getter.findPage).not.toHaveBeenCalled();
   });
 
   it('returns the observables of both stores oldest first', async () => {
     const result = await getAllObservables({ caseId: CASE_ID }, clientArgs, casesClient);
 
     expect(ids(result)).toEqual(['field-1', 'type-1', 'field-2', 'type-2']);
-    expect(getter.findOldestForCase).toHaveBeenCalledWith({
+    expect(getter.findPage).toHaveBeenCalledWith({
       caseId: CASE_ID,
-      size: MAX_STORED_OBSERVABLES_PER_CASE,
+      perPage: MAX_STORED_OBSERVABLES_PER_CASE,
+      sortField: 'createdAt',
+      sortOrder: 'asc',
       typeKeys: undefined,
     });
   });
@@ -109,13 +118,12 @@ describe('getAllObservables', () => {
         observable('field-c', IPV4, '10.0.0.0', createdAt),
       ])
     );
-    getter.findOldestForCase.mockResolvedValue({
-      observables: [
+    getter.findPage.mockResolvedValue(
+      pageOf([
         observable('type-a', IPV4, '10.0.0.1', createdAt),
         observable('type-d', HOSTNAME, 'host-a', createdAt),
-      ],
-      total: 2,
-    });
+      ])
+    );
 
     const result = await getAllObservables({ caseId: CASE_ID }, clientArgs, casesClient);
 
@@ -123,7 +131,7 @@ describe('getAllObservables', () => {
   });
 
   it('returns only the observables of the type keys from both stores', async () => {
-    getter.findOldestForCase.mockResolvedValue({ observables: [typeObservables[1]], total: 1 });
+    getter.findPage.mockResolvedValue(pageOf([typeObservables[1]]));
 
     const result = await getAllObservables(
       { caseId: CASE_ID, typeKeys: [IPV4] },
@@ -132,9 +140,11 @@ describe('getAllObservables', () => {
     );
 
     expect(ids(result)).toEqual(['field-1', 'type-2']);
-    expect(getter.findOldestForCase).toHaveBeenCalledWith({
+    expect(getter.findPage).toHaveBeenCalledWith({
       caseId: CASE_ID,
-      size: MAX_STORED_OBSERVABLES_PER_CASE,
+      perPage: MAX_STORED_OBSERVABLES_PER_CASE,
+      sortField: 'createdAt',
+      sortOrder: 'asc',
       typeKeys: [IPV4],
     });
   });
@@ -151,7 +161,7 @@ describe('getAllObservables', () => {
 
   it('returns no observables when the case holds none', async () => {
     caseService.getCase.mockResolvedValue(caseWithField([]));
-    getter.findOldestForCase.mockResolvedValue({ observables: [], total: 0 });
+    getter.findPage.mockResolvedValue(pageOf([]));
 
     await expect(getAllObservables({ caseId: CASE_ID }, clientArgs, casesClient)).resolves.toEqual(
       []
@@ -159,10 +169,7 @@ describe('getAllObservables', () => {
   });
 
   it('warns when the case holds more observables than the limit', async () => {
-    getter.findOldestForCase.mockResolvedValue({
-      observables: typeObservables,
-      total: MAX_STORED_OBSERVABLES_PER_CASE,
-    });
+    getter.findPage.mockResolvedValue(pageOf(typeObservables, MAX_STORED_OBSERVABLES_PER_CASE));
 
     const result = await getAllObservables({ caseId: CASE_ID }, clientArgs, casesClient);
 
@@ -189,10 +196,7 @@ describe('getAllObservables', () => {
         observable('field-older', HOSTNAME, 'host-old', '2026-09-01T00:00:00.000Z'),
       ])
     );
-    getter.findOldestForCase.mockResolvedValue({
-      observables: oldestInType,
-      total: MAX_STORED_OBSERVABLES_PER_CASE + 1,
-    });
+    getter.findPage.mockResolvedValue(pageOf(oldestInType, MAX_STORED_OBSERVABLES_PER_CASE + 1));
 
     const result = await getAllObservables({ caseId: CASE_ID }, clientArgs, casesClient);
 
@@ -219,7 +223,7 @@ describe('getAllObservables', () => {
         clientArgs,
         casesClient
       )
-    ).rejects.toThrow();
+    ).rejects.toThrow(`Too big: expected array to have <=${MAX_OBSERVABLES_FIND_TYPE_KEYS} items`);
     expect(caseService.getCase).not.toHaveBeenCalled();
   });
 
@@ -252,16 +256,17 @@ describe('getAllObservables', () => {
       );
     };
 
-    /** Serves `findOldestForCase` from `stored`, filtered as Elasticsearch filters it. */
+    /** Serves `findPage` from `stored`, filtered as Elasticsearch filters it. */
     const holdInType = (stored: Observable[]) => {
-      getter.findOldestForCase.mockImplementation(async ({ typeKeys, keys }) => {
-        const observables = stored.filter(
-          ({ typeKey, value }) =>
-            (typeKeys == null || typeKeys.length === 0 || typeKeys.includes(typeKey)) &&
-            (keys == null || keys.some((key) => key.typeKey === typeKey && key.value === value))
-        );
-        return { observables, total: observables.length };
-      });
+      getter.findPage.mockImplementation(async ({ typeKeys, keys }) =>
+        pageOf(
+          stored.filter(
+            ({ typeKey, value }) =>
+              (typeKeys == null || typeKeys.length === 0 || typeKeys.includes(typeKey)) &&
+              (keys == null || keys.some((key) => key.typeKey === typeKey && key.value === value))
+          )
+        )
+      );
     };
 
     const getInCommon = (params: { typeKeys?: string[] } = {}) =>
@@ -304,7 +309,7 @@ describe('getAllObservables', () => {
         ],
       });
       expect(getter.getKeysForCase).not.toHaveBeenCalled();
-      expect(getter.findOldestForCase).not.toHaveBeenCalled();
+      expect(getter.findPage).not.toHaveBeenCalled();
     });
 
     it('returns the observables of both stores whose type key and value the other case holds, oldest first', async () => {
@@ -312,9 +317,11 @@ describe('getAllObservables', () => {
 
       expect(ids(result)).toEqual(['field-1', 'type-1']);
       expect(getter.getKeysForCase).toHaveBeenCalledWith(OTHER_CASE_ID);
-      expect(getter.findOldestForCase).toHaveBeenCalledWith({
+      expect(getter.findPage).toHaveBeenCalledWith({
         caseId: CASE_ID,
-        size: MAX_STORED_OBSERVABLES_PER_CASE,
+        perPage: MAX_STORED_OBSERVABLES_PER_CASE,
+        sortField: 'createdAt',
+        sortOrder: 'asc',
         typeKeys: undefined,
         keys: [
           { typeKey: IPV4, value: '10.0.0.1' },
@@ -363,14 +370,14 @@ describe('getAllObservables', () => {
       holdCases(fieldObservables, [[DELETED, '10.0.0.1']], []);
 
       await expect(getInCommon()).resolves.toEqual([]);
-      expect(getter.findOldestForCase).toHaveBeenCalledWith(expect.objectContaining({ keys: [] }));
+      expect(getter.findPage).toHaveBeenCalledWith(expect.objectContaining({ keys: [] }));
     });
 
     it('fails, rather than return nothing, when the configured types cannot be read', async () => {
       casesClient.configure.get = jest.fn().mockRejectedValue(new Error('Configuration failed'));
 
       await expect(getInCommon()).rejects.toThrow('Configuration failed');
-      expect(getter.findOldestForCase).not.toHaveBeenCalled();
+      expect(getter.findPage).not.toHaveBeenCalled();
     });
 
     it('fails when the other case does not exist', async () => {
@@ -385,7 +392,7 @@ describe('getAllObservables', () => {
         `Saved object [cases/${OTHER_CASE_ID}] not found`
       );
       expect(authorization.ensureAuthorized).not.toHaveBeenCalled();
-      expect(getter.findOldestForCase).not.toHaveBeenCalled();
+      expect(getter.findPage).not.toHaveBeenCalled();
     });
   });
 });

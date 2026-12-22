@@ -55,12 +55,15 @@ export const getAllObservables = async (
     );
     // The full limit, not the limit minus the field's count: over the limit, a field observable
     // can be newer than the objects it would otherwise push out.
-    const { observables: inType, total } = await observableService.getter.findOldestForCase({
+    const { items, total } = await observableService.getter.findPage({
       caseId: theCase.id,
-      size: MAX_STORED_OBSERVABLES_PER_CASE,
+      perPage: MAX_STORED_OBSERVABLES_PER_CASE,
+      sortField: 'createdAt',
+      sortOrder: 'asc',
       typeKeys,
       keys: inCommon?.keys,
     });
+    const inType = items.map(({ observable }) => observable);
 
     // Adds that run at the same time, or a saved object import, can take a case past its limit.
     const held = inField.length + total;
