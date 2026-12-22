@@ -12,7 +12,6 @@ import {
   AS_CODE_DATA_VIEW_SPEC_TYPE,
 } from '@kbn/as-code-data-views-schema';
 import type { MetricVisualizationState, TermsIndexPatternColumn } from '@kbn/lens-common';
-import type { CustomPaletteParams } from '@kbn/coloring';
 
 import { validator } from '../utils/validator';
 import { DEFAULT_LAYER_ID } from '../../constants';
@@ -20,7 +19,6 @@ import { metricConfigSchema, type MetricConfig } from '../../schema/charts/metri
 import { AUTO_COLOR, NO_COLOR } from '../../schema/color';
 import { getPalettes } from '@kbn/palettes';
 import { LensConfigBuilder } from '../../config_builder';
-import type { LensAttributes } from '../../types';
 import {
   simpleMetricAttributes,
   breakdownMetricAttributes,
@@ -30,7 +28,6 @@ import {
   defaultColorByValueAttributes,
   dynamicColorsMetricAttributes,
   singleBandMetricAttributes,
-  singleBandMetricPalettes,
   tsvbSingleRuleMetricAttributes,
 } from './lens_state_config.mock';
 import {
@@ -726,49 +723,39 @@ describe('Metric', () => {
   });
 
   describe('single band color by value', () => {
-    // A metric built in the Lens editor stores the data max at edit time (3447) as the band stop
-    const withPalette = (params: CustomPaletteParams): LensAttributes => {
-      const attributes = structuredClone(singleBandMetricAttributes);
-      const visualization = attributes.state.visualization as MetricVisualizationState;
-      visualization.palette = { type: 'palette', name: 'custom', params };
-      return attributes;
-    };
+    const builder = new LensConfigBuilder();
 
     it.each([
-      ['above', singleBandMetricAttributes, [{ gte: 2000 }]],
-      ['none', withPalette(singleBandMetricPalettes.none), [{ gte: 2000, lte: 3000 }]],
-      ['below', withPalette(singleBandMetricPalettes.below), [{ lte: 3000 }]],
-    ])(
+      ['above', { gte: 2000 }],
+      ['none', { gte: 2000, lte: 3000 }],
+      ['below', { lte: 3000 }],
+    ] as const)(
       '(SO -> API) exports a band made in the editor with continuity %s as one step',
-      (_continuity, attributes, steps) => {
+      (continuity, step) => {
+        const attributes = singleBandMetricAttributes[continuity];
         validator.metric.fromState(attributes);
-        const apiOutput = new LensConfigBuilder().toAPIFormat(attributes) as MetricConfig;
+        const apiOutput = metricConfigSchema.parse(builder.toAPIFormat(attributes));
         expect(apiOutput.metrics[0].color).toEqual({
           type: 'dynamic',
           range: 'absolute',
-          steps: steps.map((step) => ({ ...step, color: '#24c292' })),
+          steps: [{ ...step, color: '#24c292' }],
         });
       }
     );
 
     it('(SO -> API -> SO) keeps the max typed in the editor, as a dashboard save does', () => {
-      const builder = new LensConfigBuilder();
-      const { state } = builder.fromAPIFormat(
-        builder.toAPIFormat(withPalette(singleBandMetricPalettes.none))
-      );
+      const { state } = builder.fromAPIFormat(builder.toAPIFormat(singleBandMetricAttributes.none));
 
-      expect((state.visualization as MetricVisualizationState).palette?.params).toMatchObject({
-        continuity: 'none',
-        rangeMin: 2000,
-        rangeMax: 3000,
+      expect(state.visualization).toMatchObject({
+        palette: { params: { continuity: 'none', rangeMin: 2000, rangeMax: 3000 } },
       });
     });
 
     it('(SO -> API) exports a TSVB color rule converted to Lens as one step', () => {
       validator.metric.fromState(tsvbSingleRuleMetricAttributes);
-      const apiOutput = new LensConfigBuilder().toAPIFormat(
-        tsvbSingleRuleMetricAttributes
-      ) as MetricConfig;
+      const apiOutput = metricConfigSchema.parse(
+        builder.toAPIFormat(tsvbSingleRuleMetricAttributes)
+      );
       expect(apiOutput.metrics[0].color).toEqual({
         type: 'dynamic',
         range: 'absolute',

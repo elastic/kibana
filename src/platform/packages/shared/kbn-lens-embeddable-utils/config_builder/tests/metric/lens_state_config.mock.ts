@@ -13,7 +13,6 @@ import type {
   FormulaIndexPatternColumn,
   MathIndexPatternColumn,
   MedianIndexPatternColumn,
-  StructuredDatasourceStates,
   TermsIndexPatternColumn,
 } from '@kbn/lens-common';
 import type { CustomPaletteParams } from '@kbn/coloring';
@@ -274,7 +273,7 @@ export const complexMetricAttributes: LensAttributes = {
 /**
  * Simple metric generated from kibana
  */
-export const simpleMetricAttributes: LensAttributes = {
+export const simpleMetricAttributes = {
   title: 'Lens Metric - By Ref',
   description: '',
   visualizationType: 'lnsMetric',
@@ -316,7 +315,6 @@ export const simpleMetricAttributes: LensAttributes = {
           },
         },
       },
-      // @ts-expect-error - deprecated layer
       indexpattern: {
         layers: {},
       },
@@ -676,7 +674,7 @@ export const selectorColorByValueAttributes: LensAttributes = {
   ],
 };
 
-export const dynamicColorsMetricAttributes: LensAttributes = {
+export const dynamicColorsMetricAttributes = {
   description: 'Metric - dynamic colors',
   state: {
     visualization: {
@@ -788,7 +786,6 @@ export const dynamicColorsMetricAttributes: LensAttributes = {
           },
         },
       },
-      // @ts-expect-error
       indexpattern: {
         layers: {},
       },
@@ -811,202 +808,66 @@ export const dynamicColorsMetricAttributes: LensAttributes = {
   ],
 } satisfies LensAttributes;
 
-/**
- * Metric built in the Lens editor: count by the top values of agent.keyword, Panel color with one
- * band >= 2000, open above. The editor stores the data max at edit time (3447) as the band stop.
- */
-export const singleBandMetricAttributes: LensAttributes = {
-  description: '',
-  visualizationType: 'lnsMetric',
+const withBackgroundPalette = (
+  metric: typeof dynamicColorsMetricAttributes | typeof simpleMetricAttributes,
+  params: CustomPaletteParams
+): Extract<LensAttributes, { visualizationType: 'lnsMetric' }> => ({
+  ...metric,
   state: {
+    ...metric.state,
     visualization: {
-      layerId: '9654c301-d7a2-49c1-9d6c-67e217fd5142',
-      layerType: 'data',
-      titlesTextAlign: 'left',
-      primaryPosition: 'bottom',
-      primaryAlign: 'right',
-      secondaryAlign: 'right',
-      density: 'default',
-      palette: {
-        name: 'custom',
-        type: 'palette',
-        params: {
-          steps: 3,
-          name: 'custom',
-          reverse: false,
-          rangeType: 'number',
-          rangeMin: 2000,
-          rangeMax: Infinity,
-          progression: 'fixed',
-          stops: [{ color: '#24c292', stop: 3447 }],
-          colorStops: [{ color: '#24c292', stop: 2000 }],
-          continuity: 'above',
-        },
-      },
-      breakdownByAccessor: '5a77293e-7098-41d8-be7e-3106c0ca3ab3',
-      metricAccessor: '4d6010d3-152a-44a5-bc2f-fc0b9c2cbc4e',
+      ...metric.state.visualization,
       applyColorTo: 'background',
+      palette: { type: 'palette', name: 'custom', params },
     },
-    query: { query: '', language: 'kuery' },
-    filters: [],
-    // Lens still saves the empty legacy `indexpattern` datasource, which the type omits
-    datasourceStates: {
-      formBased: {
-        layers: {
-          '9654c301-d7a2-49c1-9d6c-67e217fd5142': {
-            columns: {
-              '5a77293e-7098-41d8-be7e-3106c0ca3ab3': {
-                label: 'Top 9 values of agent.keyword',
-                dataType: 'string',
-                operationType: 'terms',
-                sourceField: 'agent.keyword',
-                isBucketed: true,
-                params: {
-                  size: 9,
-                  orderBy: { type: 'column', columnId: '4d6010d3-152a-44a5-bc2f-fc0b9c2cbc4e' },
-                  orderDirection: 'desc',
-                  otherBucket: true,
-                  missingBucket: false,
-                  parentFormat: { id: 'terms' },
-                  include: [],
-                  exclude: [],
-                  includeIsRegex: false,
-                  excludeIsRegex: false,
-                },
-              } as TermsIndexPatternColumn,
-              '4d6010d3-152a-44a5-bc2f-fc0b9c2cbc4e': {
-                label: 'Count of records',
-                dataType: 'number',
-                operationType: 'count',
-                isBucketed: false,
-                sourceField: '___records___',
-                params: { emptyAsNull: true },
-              } as CountIndexPatternColumn,
-            },
-            columnOrder: [
-              '5a77293e-7098-41d8-be7e-3106c0ca3ab3',
-              '4d6010d3-152a-44a5-bc2f-fc0b9c2cbc4e',
-            ],
-            sampling: 1,
-            ignoreGlobalFilters: false,
-            incompleteColumns: {},
-          },
-        },
-      },
-      indexpattern: { layers: {} },
-      textBased: { layers: {} },
-    } as StructuredDatasourceStates,
-    internalReferences: [],
-    adHocDataViews: {},
   },
-  title: 'UI-created single band above',
-  version: 3,
-  references: [
-    {
-      type: 'index-pattern',
-      id: '90943e30-9a47-11e8-b64d-95841ca0b247',
-      name: 'indexpattern-datasource-layer-9654c301-d7a2-49c1-9d6c-67e217fd5142',
-    },
-  ],
-};
+});
 
 /**
- * Palettes of the same metric with one band from 2000 to 3000, and one band <= 3000, open below
+ * A metric built in the Lens editor stores the data max at edit time (3447) as the band stop,
+ * even when the user sets an upper bound of 3000.
  */
-export const singleBandMetricPalettes = {
-  none: {
-    steps: 3,
-    name: 'custom',
-    reverse: false,
-    rangeType: 'number',
-    rangeMin: 2000,
-    rangeMax: 3000,
-    progression: 'fixed',
-    stops: [{ color: '#24c292', stop: 3447 }],
-    colorStops: [{ color: '#24c292', stop: 2000 }],
-    continuity: 'none',
-  },
-  below: {
-    steps: 3,
-    name: 'custom',
-    reverse: false,
-    rangeType: 'number',
+const editorBand = {
+  steps: 3,
+  name: 'custom',
+  reverse: false,
+  rangeType: 'number',
+  rangeMin: 2000,
+  rangeMax: 3000,
+  progression: 'fixed',
+  stops: [{ color: '#24c292', stop: 3447 }],
+  colorStops: [{ color: '#24c292', stop: 2000 }],
+  continuity: 'none',
+} satisfies CustomPaletteParams;
+
+export const singleBandMetricAttributes = {
+  above: withBackgroundPalette(dynamicColorsMetricAttributes, {
+    ...editorBand,
+    rangeMax: Infinity,
+    continuity: 'above',
+  }),
+  none: withBackgroundPalette(dynamicColorsMetricAttributes, editorBand),
+  below: withBackgroundPalette(dynamicColorsMetricAttributes, {
+    ...editorBand,
     rangeMin: -Infinity,
-    rangeMax: 3000,
-    progression: 'fixed',
-    stops: [{ color: '#24c292', stop: 3447 }],
     colorStops: [{ color: '#24c292', stop: -Infinity }],
     continuity: 'below',
-  },
-} satisfies Record<'none' | 'below', CustomPaletteParams>;
+  }),
+};
 
 /**
  * TSVB metric with one background color rule (>= 1000) and no base color, converted to Lens
  */
-export const tsvbSingleRuleMetricAttributes: LensAttributes = {
-  description: '',
-  visualizationType: 'lnsMetric',
-  state: {
-    visualization: {
-      layerId: '70c978d5-ee2b-4e77-b0a6-44838f9b3c10',
-      layerType: 'data',
-      density: 'default',
-      metricAccessor: '6bff5d56-a6c3-422c-b9d6-ed831dc032cb',
-      palette: {
-        name: 'custom',
-        params: {
-          continuity: 'above',
-          maxSteps: 5,
-          name: 'custom',
-          progression: 'fixed',
-          rangeMax: Infinity,
-          rangeMin: 1000,
-          rangeType: 'number',
-          reverse: false,
-          colorStops: [{ color: '#24c292', stop: 1000 }],
-          steps: 2,
-          stops: [{ color: '#24c292', stop: Infinity }],
-        },
-        type: 'palette',
-      },
-      applyColorTo: 'background',
-    },
-    query: { query: '', language: 'kuery' },
-    filters: [],
-    // Lens still saves the empty legacy `indexpattern` datasource, which the type omits
-    datasourceStates: {
-      formBased: {
-        layers: {
-          '70c978d5-ee2b-4e77-b0a6-44838f9b3c10': {
-            ignoreGlobalFilters: false,
-            columns: {
-              '6bff5d56-a6c3-422c-b9d6-ed831dc032cb': {
-                label: 'Count of records',
-                dataType: 'number',
-                operationType: 'count',
-                isBucketed: false,
-                sourceField: '___records___',
-                params: { emptyAsNull: true },
-              } as CountIndexPatternColumn,
-            },
-            columnOrder: ['6bff5d56-a6c3-422c-b9d6-ed831dc032cb'],
-            incompleteColumns: {},
-          },
-        },
-      },
-      indexpattern: { layers: {} },
-      textBased: { layers: {} },
-    } as StructuredDatasourceStates,
-    internalReferences: [],
-    adHocDataViews: {},
-  },
-  title: 'UI-created TSVB converted to Lens',
-  version: 3,
-  references: [
-    {
-      type: 'index-pattern',
-      id: '90943e30-9a47-11e8-b64d-95841ca0b247',
-      name: 'indexpattern-datasource-layer-70c978d5-ee2b-4e77-b0a6-44838f9b3c10',
-    },
-  ],
-};
+export const tsvbSingleRuleMetricAttributes = withBackgroundPalette(simpleMetricAttributes, {
+  continuity: 'above',
+  maxSteps: 5,
+  name: 'custom',
+  progression: 'fixed',
+  rangeMax: Infinity,
+  rangeMin: 1000,
+  rangeType: 'number',
+  reverse: false,
+  colorStops: [{ color: '#24c292', stop: 1000 }],
+  steps: 2,
+  stops: [{ color: '#24c292', stop: Infinity }],
+});
