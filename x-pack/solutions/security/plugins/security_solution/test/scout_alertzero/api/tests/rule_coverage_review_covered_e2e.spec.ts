@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout-security/api';
 import type { LlmProxy } from '@kbn/ftr-llm-proxy';
 import type { Proposal } from '@kbn/proposals-common';
+import { ExecutionStatus } from '@kbn/workflows';
 import {
   apiTest,
   COVERAGE_TEST_TIMEOUT_MS,
@@ -38,10 +39,13 @@ interface CoveredCase {
   installedRule?: { enabled: boolean };
   prebuiltRule?: boolean;
   prebuiltVersion?: number;
-  action: 'approve' | 'dismiss';
+  /** The decision on the coverage proposal. Absent when the review makes none. */
+  action?: 'approve' | 'dismiss';
   beforeDecision?: ScriptedCoverageCaseInput['beforeCoverageDecision'];
   expected: {
-    proposal: Partial<Proposal>;
+    proposal?: Partial<Proposal>;
+    /** Set when the review fails: part of its error message. */
+    error?: string;
     outcome: Partial<ReturnType<typeof readReviewOutcome>>;
     /** Whether the covering rule ends enabled. Absent when the space ends without it. */
     ruleEnabled?: boolean;
@@ -235,11 +239,22 @@ const CASES: readonly CoveredCase[] = [
       gap: 'pending',
     },
   },
+  {
+    // The answer schema allows only the known verdicts, so an unknown one leaves the review none.
+    title: 'an unknown verdict fails the review and leaves the gap for the next sweep',
+    name: 'unknown-verdict',
+    verdict: 'partially_covered',
+    expected: {
+      error: 'coverage_check produced no verdict',
+      outcome: {},
+      gap: 'pending',
+    },
+  },
 ];
 
 // Each test has its own space: the worker reviews every pending gap of its space.
 apiTest.describe(
-  'Rule Coverage review - end to end - existing rule',
+  'Rule Coverage review - end to end - verdicts',
   // Local only: the scripted model listens on the loopback of the test runner, which a Kibana on
   // Elastic Cloud cannot reach.
   { tag: [...getPlaywrightTagsFor('stateful', 'classic', 'local')] },
@@ -281,15 +296,24 @@ apiTest.describe(
             name,
             adminHeaders,
             proxy: llmProxy,
-            scenario: { autonomy: 'assisted', decisions: [{ gate: 'coverage_proposal', action }] },
+            scenario: {
+              autonomy: 'assisted',
+              decisions: action ? [{ gate: 'coverage_proposal', action }] : [],
+            },
             installedRule,
             prebuiltRule,
             answerVerdict: (rule) => coveredVerdict({ verdict, ...rule, prebuiltVersion }),
             beforeCoverageDecision: beforeDecision,
+            reviewStatus: expected.error ? ExecutionStatus.FAILED : undefined,
           },
           async ({ review, rules, indicatorId, space }) => {
             const proposals = await readReviewProposals(space, review);
-            expect(proposals).toStrictEqual([expect.objectContaining(expected.proposal)]);
+            expect(proposals).toStrictEqual(
+              expected.proposal ? [expect.objectContaining(expected.proposal)] : []
+            );
+            expect(review.error?.message).toStrictEqual(
+              expected.error ? expect.stringContaining(expected.error) : undefined
+            );
             expect(readReviewOutcome(review)).toMatchObject(expected.outcome);
             expect(rules).toStrictEqual(
               expected.ruleEnabled === undefined
