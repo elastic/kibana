@@ -9,6 +9,7 @@ import type { ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/
 import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 
 import { appContextService } from '../app_context';
+import { SO_SEARCH_LIMIT } from '../../constants';
 
 import { createAgentAction, createErrorActionResults } from './actions';
 import { getCancelledActions } from './action_status';
@@ -244,6 +245,28 @@ describe('uninstallBatch', () => {
       expect(result).toEqual({ actionId: 'bulk-action' });
       expect(mockCreateAgentAction).not.toHaveBeenCalled();
       expect(mockCreateErrorActionResults).not.toHaveBeenCalled();
+    });
+
+    it('still skips a cancelled action when its cancel is on a full page of cancels', async () => {
+      mockGetCancelledActions.mockResolvedValue([
+        ...Array.from({ length: SO_SEARCH_LIMIT - 1 }, (_, i) => ({ actionId: `other-${i}` })),
+        { actionId: 'bulk-action' },
+      ]);
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
+
+      expect(mockCreateAgentAction).not.toHaveBeenCalled();
+    });
+
+    it('fails the batch instead of publishing when a full page of cancels does not settle it', async () => {
+      mockGetCancelledActions.mockResolvedValue(
+        Array.from({ length: SO_SEARCH_LIMIT }, (_, i) => ({ actionId: `other-${i}` }))
+      );
+
+      await expect(
+        uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions)
+      ).rejects.toThrow('Could not tell whether uninstall action bulk-action was cancelled');
+      expect(mockCreateAgentAction).not.toHaveBeenCalled();
     });
 
     it('only looks for cancels made since the action was requested', async () => {

@@ -15,6 +15,7 @@ import {
   HostedAgentPolicyRestrictionRelatedError,
 } from '../../errors';
 import { appContextService } from '../app_context';
+import { SO_SEARCH_LIMIT } from '../../constants';
 import { getAgentUninstallIneligibleReason } from '../../../common/services';
 import type { AgentUninstallIneligibleReason } from '../../../common/services';
 
@@ -86,6 +87,13 @@ export async function uninstallBatch(
         .getLogger()
         .info(`Not publishing uninstall action ${actionId}: it was cancelled`);
       return { actionId };
+    }
+    // A full page may have left this action's cancel out. Publishing on that guess could uninstall
+    // agents the operator cancelled, so fail the batch and let it be retried.
+    if (cancelledActions.length >= SO_SEARCH_LIMIT) {
+      throw new FleetError(
+        `Could not tell whether uninstall action ${actionId} was cancelled: too many cancel actions to read`
+      );
     }
   }
 
