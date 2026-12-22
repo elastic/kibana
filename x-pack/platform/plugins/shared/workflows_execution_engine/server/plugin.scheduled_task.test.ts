@@ -106,6 +106,7 @@ jest.mock('./repositories/workflow_execution_repository', () => ({
   })),
 }));
 
+import { handleConcurrencyBlockedExecution } from './concurrency/maybe_schedule_dormant_queued_run';
 import { UNKNOWN_EXECUTION_IDENTITY } from './lib/execution_identity';
 import { getAuthenticatedUser } from './lib/get_user';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
@@ -441,6 +442,42 @@ describe('workflow:scheduled task runner', () => {
       space_id: spaceId,
       outcome: 'skipped',
     });
+  });
+
+  it('writes a run that has to wait once, as queued, and hands it over for promotion', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValue({
+      id: workflowId,
+      enabled: true,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: true,
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+        settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
+      },
+    });
+    mockGetAdmissionOverflow.mockResolvedValue({ status: ExecutionStatus.QUEUED });
+
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: createTaskInstance(),
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
+    const [execution, options] = mockCreateWorkflowExecution.mock.calls[0];
+    expect(execution.status).toBe(ExecutionStatus.QUEUED);
+    expect(options).toEqual({ refresh: 'wait_for' });
+    expect(mockCheckConcurrency).not.toHaveBeenCalled();
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+    expect(handleConcurrencyBlockedExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowExecutionId: execution.id, spaceId })
+    );
   });
 
   it('stamps completed on happy-path scheduled run', async () => {

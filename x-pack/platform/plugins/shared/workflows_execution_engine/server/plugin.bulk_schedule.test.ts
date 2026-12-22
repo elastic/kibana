@@ -364,6 +364,33 @@ describe('bulkScheduleWorkflow', () => {
     expect(taskManager.schedule).not.toHaveBeenCalled();
   });
 
+  it('leaves the decision to the normal concurrency check when the check before the write fails', async () => {
+    const workflow = createWorkflow('wf-a', {
+      definition: {
+        name: 'wf-a',
+        enabled: true,
+        version: '1',
+        triggers: [{ type: 'alert' }],
+        steps: [],
+        settings: { concurrency: { key: 'same-group', strategy: 'drop', max: 1 } },
+      },
+    });
+    mockEvaluateConcurrencyKey.mockReturnValue('same-group');
+    mockGetAdmissionOverflow.mockRejectedValue(new Error('search failed'));
+    mockConcurrencyCheckConcurrency.mockResolvedValue(true);
+
+    await expect(
+      pluginStart.scheduleWorkflow(workflow, { spaceId: 'default' }, request)
+    ).resolves.toEqual({ workflowExecutionId: expect.any(String) });
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ExecutionStatus.PENDING }),
+      { refresh: 'wait_for' }
+    );
+    expect(mockConcurrencyCheckConcurrency).toHaveBeenCalledTimes(1);
+    expect(taskManager.schedule).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     { method: 'executeWorkflow', contendedRefresh: 'wait_for', refresh: true },
     { method: 'scheduleWorkflow', contendedRefresh: 'wait_for', refresh: 'wait_for' },
