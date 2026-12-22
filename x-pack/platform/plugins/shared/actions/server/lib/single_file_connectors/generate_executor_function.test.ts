@@ -1399,9 +1399,26 @@ describe('generateExecutorFunction', () => {
         message:
           'Sub-action "constrainedAction" is not supported by authentication type "bearer". Available sub-actions: "availableAction".',
         actionId: connectorId,
+        retry: false,
+        errorSource: TaskErrorSource.USER,
+        failure: { class: 'user' },
       });
       expect(mockHandler).not.toHaveBeenCalled();
       expect(mockGetAxiosInstanceWithAuth).not.toHaveBeenCalled();
+    });
+
+    it('lists only actions that are enabled for the connector', async () => {
+      const executor = makeExecutorForActions(makeConstrainedActions());
+
+      const result = await executor({
+        ...makeExecOptions({ subAction: 'constrainedAction', subActionParams: {} }),
+        config: { selectedActions: ['constrainedAction'] },
+        secrets: { authType: 'bearer' },
+      });
+
+      expect(result.message).toBe(
+        'Sub-action "constrainedAction" is not supported by authentication type "bearer".'
+      );
     });
 
     it('uses the custom message for an unsupported auth type when provided', async () => {
@@ -1420,6 +1437,9 @@ describe('generateExecutorFunction', () => {
         status: 'error',
         message: 'Use OAuth to run this action.',
         actionId: connectorId,
+        retry: false,
+        errorSource: TaskErrorSource.USER,
+        failure: { class: 'user' },
       });
       expect(mockHandler).not.toHaveBeenCalled();
       expect(mockGetAxiosInstanceWithAuth).not.toHaveBeenCalled();

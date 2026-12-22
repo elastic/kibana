@@ -10,26 +10,33 @@ import { getMeta } from '@kbn/connector-specs/src/lib';
 
 import type { ActionsConfigurationUtilities } from '../../actions_config';
 
-export const getAllowedHostsKeysFromShape = (shape: z.ZodRawShape): string[] => {
-  const keys: string[] = [];
+interface AllowedHostsField {
+  key: string;
+  sensitive: boolean;
+}
+
+export const getAllowedHostsFieldsFromShape = (shape: z.ZodRawShape): AllowedHostsField[] => {
+  const fields: AllowedHostsField[] = [];
   for (const [key, fieldSchema] of Object.entries(shape)) {
     const meta = getMeta(fieldSchema as ZodType);
     if (meta?.validate?.allowedHosts === true) {
-      keys.push(key);
+      fields.push({ key, sensitive: meta.sensitive === true });
     }
   }
-  return keys;
+  return fields;
 };
 
-export const validateAllowedHostsKeys = (
+export const validateAllowedHostsFields = (
   record: Record<string, unknown>,
-  keys: readonly string[],
+  fields: readonly AllowedHostsField[],
   configurationUtilities: ActionsConfigurationUtilities
 ): void => {
-  for (const key of keys) {
+  for (const { key, sensitive } of fields) {
     const value = record[key];
     if (typeof value === 'string') {
-      configurationUtilities.ensureUriAllowed(value);
+      // The error contains the URL that is checked. Only the host matters for the check, so the
+      // path of a sensitive URL, which can be a secret, is left out.
+      configurationUtilities.ensureUriAllowed(sensitive ? new URL(value).origin : value);
     }
   }
 };

@@ -19,10 +19,7 @@ import { getBaseConnectorType } from '@kbn/workflows-ui';
 import { getStepNodesWithType } from '../../../../../common/lib/yaml';
 import { getCachedAllConnectorsMap } from '../../../../../common/schema';
 import { stepSchemas } from '../../../../../common/step_schemas';
-import {
-  buildConnectorActionCapabilitiesIndex,
-  classifyConnectorAction,
-} from '../../../../shared/lib/action_type_utils';
+import { getUnavailableConnectorAction } from '../../../../shared/lib/action_type_utils';
 
 const isTechPreviewStep = (connectorType: string): boolean => {
   const connector = getCachedAllConnectorsMap()?.get(connectorType);
@@ -147,9 +144,6 @@ export const useConnectorTypeDecorations = ({
 
       const decorations: monaco.editor.IModelDeltaDecoration[] = [];
       const stepNodes = getStepNodesWithType(yamlDocument);
-      const capabilityIndex = connectorTypes
-        ? buildConnectorActionCapabilitiesIndex(connectorTypes)
-        : undefined;
 
       for (const stepNode of stepNodes) {
         const typePair = extractScalarPair(stepNode, 'type');
@@ -208,9 +202,9 @@ export const useConnectorTypeDecorations = ({
         const connectorId = connectorIdPair?.value.value;
         const isUnavailable =
           typeof connectorId === 'string' &&
-          capabilityIndex !== undefined &&
-          classifyConnectorAction(connectorId, resolvedConnectorType, capabilityIndex)?.status ===
-            'unavailable';
+          connectorTypes !== undefined &&
+          getUnavailableConnectorAction(connectorTypes, connectorId, resolvedConnectorType) !==
+            undefined;
 
         decorations.push(
           buildConnectorDecoration(
