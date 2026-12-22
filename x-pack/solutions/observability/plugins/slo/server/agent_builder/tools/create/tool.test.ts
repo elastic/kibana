@@ -95,7 +95,7 @@ describe('SLO create tool', () => {
     });
   });
 
-  it('asks the user to confirm with a summary of the SLO', async () => {
+  it('asks the user to confirm with the SLO name and indicator type', async () => {
     const tool = createSloCreateTool(createSloToolDeps(createSloClientMock()));
 
     expect(tool.confirmation?.askUser).toBe('always');
@@ -104,8 +104,9 @@ describe('SLO create tool', () => {
       context: createToolHandlerContext(),
     });
 
-    expect(confirmation).toMatchObject({ title: 'Create SLO', color: 'primary' });
-    expect(confirmation?.message).toContain('**checkout availability**');
-    expect(confirmation?.message).toContain('- **Indicator:** Custom Query');
+    expect(confirmation).toMatchObject({
+      title: 'Create SLO',
+      message: 'Create the SLO "checkout availability" with a sli.kql.custom indicator?',
+    });
   });
 });

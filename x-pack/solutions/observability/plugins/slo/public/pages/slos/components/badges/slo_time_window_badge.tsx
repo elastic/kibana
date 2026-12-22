@@ -14,7 +14,7 @@ import type { MouseEvent } from 'react';
 import React, { useCallback } from 'react';
 import { useRouteMatch } from 'react-router-dom';
 import { toCalendarAlignedMomentUnitOfTime } from '../../../../utils/slo/duration';
-import { toDurationLabel } from '../../../../../common/labels';
+import { toDurationLabel } from '../../../../utils/slo/labels';
 import { useUrlSearchState } from '../../hooks/use_url_search_state';
 
 export interface Props {

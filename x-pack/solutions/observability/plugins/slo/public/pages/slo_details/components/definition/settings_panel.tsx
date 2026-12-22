@@ -27,7 +27,7 @@ import {
   BUDGETING_METHOD_TIMESLICES,
   toDurationAdverbLabel,
   toDurationLabel,
-} from '../../../../../common/labels';
+} from '../../../../utils/slo/labels';
 import { ProjectScopeRow } from './project_scope_row';
 
 export interface Props {

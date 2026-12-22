@@ -12,7 +12,7 @@ import { useQuery } from '@kbn/react-query';
 import type { SLOWithSummaryResponse } from '@kbn/slo-schema';
 import React from 'react';
 import { useKibana } from '../../../hooks/use_kibana';
-import { toDurationLabel } from '../../../../common/labels';
+import { toDurationLabel } from '../../../utils/slo/labels';
 
 interface SyntheticsMonitor {
   schedule?: {

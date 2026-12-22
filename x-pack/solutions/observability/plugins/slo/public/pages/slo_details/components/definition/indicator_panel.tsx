@@ -22,7 +22,7 @@ import type { SLOWithSummaryResponse } from '@kbn/slo-schema';
 import { ALL_VALUE, is, querySchema } from '@kbn/slo-schema';
 import React, { useMemo } from 'react';
 import { useKibana } from '../../../../hooks/use_kibana';
-import { toIndicatorTypeLabel } from '../../../../../common/labels';
+import { toIndicatorTypeLabel } from '../../../../utils/slo/labels';
 import { createDiscoverLocator } from '../../utils/discover_links/get_discover_link';
 import { ApmIndicatorOverview } from '../overview/apm_indicator_overview';
 import { DisplayQuery } from '../overview/display_query';
