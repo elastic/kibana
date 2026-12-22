@@ -7,7 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { IKibanaResponse } from '@kbn/core-http-server';
-import type { ElasticsearchClient } from '@kbn/core/server';
+import type { ElasticsearchClient, RouteValidationFunction } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
@@ -23,14 +23,45 @@ import {
 } from '../../../../utils/alert_query_runtime_mappings';
 import { buildFrameworkRequest } from '../../utils/common';
 import {
+  BulkCreateAlertNotesByNotes,
+  BulkCreateAlertNotesByQuery,
   BulkCreateAlertNotesRequestBody,
-  type BulkCreateAlertNotesByNotes,
   type BulkCreateAlertNotesResponse,
 } from '../../../../../common/api/timeline';
 import { bulkCreateAlertNotes } from '../../saved_object/notes/bulk_create_alert_notes';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import { auditAlertNotesCreate } from './audit_alert_notes';
 import { findReadableAlertIds } from './find_readable_alert_ids';
+
+const ALERT_NOTES_SELECTOR_VALIDATION_ERROR =
+  'Either notes, or query with note, must be provided and not both in the same request.';
+
+const validateByNotes = buildRouteValidationWithZod(BulkCreateAlertNotesByNotes);
+const validateByQuery = buildRouteValidationWithZod(BulkCreateAlertNotesByQuery);
+
+// The generated union reports the errors of both branches, so a caller who sends a `query`
+// reads that `notes` is missing. The selector check picks the branch first.
+const validateBody: RouteValidationFunction<BulkCreateAlertNotesRequestBody> = (
+  body,
+  validation
+) => {
+  if (typeof body !== 'object' || body === null) {
+    return validation.badRequest(ALERT_NOTES_SELECTOR_VALIDATION_ERROR);
+  }
+  const byNotes = 'notes' in body && !('query' in body) && !('note' in body);
+  const byQuery = !('notes' in body) && 'query' in body && 'note' in body;
+  if (byNotes) {
+    return validateByNotes(body, validation);
+  }
+  if (byQuery) {
+    return validateByQuery(body, validation);
+  }
+  return validation.badRequest(ALERT_NOTES_SELECTOR_VALIDATION_ERROR);
+};
+
+// The OpenAPI generator recovers the Zod schema from `_sourceSchema` on the validator.
+// The wrapper must carry the property, or the route documents an empty request body.
+Object.assign(validateBody, { _sourceSchema: BulkCreateAlertNotesRequestBody });
 
 const findAlertIdsByQuery = async ({
   esClient,
@@ -97,7 +128,7 @@ export const bulkCreateAlertNotesRoute = (
     .addVersion(
       {
         validate: {
-          request: { body: buildRouteValidationWithZod(BulkCreateAlertNotesRequestBody) },
+          request: { body: validateBody },
         },
         version: '2023-10-31',
       },

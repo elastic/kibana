@@ -276,22 +276,31 @@ describe('bulkCreateAlertNotesRoute', () => {
       expect(bulkCreateAlertNotesMock).not.toHaveBeenCalled();
     });
 
-    it('rejects a request without exactly one of notes, or query with note', () => {
+    describe('selector validation', () => {
       const notes = [{ alert_ids: ['a'], note: 'text' }];
-      for (const body of [
-        { notes, query, note: 'text' },
-        { notes, query },
-        { notes, note: 'text' },
-        { notes, runtime_fields: { 'custom.field': 'keyword' } },
-        { query },
-        { note: 'text' },
-        {},
-      ]) {
-        const { badRequest } = server.validate(
+      const validate = (body: object) =>
+        server.validate(
           requestMock.create({ method: 'post', path: BULK_CREATE_ALERT_NOTES_URL, body })
         );
-        expect(badRequest).toHaveBeenCalled();
-      }
+
+      it.each([
+        ['notes, query and note', { notes, query, note: 'text' }],
+        ['notes and query', { notes, query }],
+        ['notes and note', { notes, note: 'text' }],
+        ['query without note', { query }],
+        ['note without query', { note: 'text' }],
+        ['an empty body', {}],
+      ])('rejects %s with the selector message', (_, body) => {
+        expect(validate(body).badRequest).toHaveBeenCalledWith(
+          'Either notes, or query with note, must be provided and not both in the same request.'
+        );
+      });
+
+      it('rejects query-only fields next to notes', () => {
+        expect(
+          validate({ notes, runtime_fields: { 'custom.field': 'keyword' } }).badRequest
+        ).toHaveBeenCalledWith('Unrecognized key: "runtime_fields"');
+      });
     });
 
     describe('runtime field cap across runtime_fields and runtime_mappings', () => {

@@ -14,6 +14,7 @@ export {
 } from './persist_note/persist_note_route.gen';
 export {
   BulkCreateAlertNotesByNotes,
+  BulkCreateAlertNotesByQuery,
   BulkCreateAlertNotesRequestBody,
   BulkCreateAlertNotesResponse,
   BulkCreateAlertNotesResult,

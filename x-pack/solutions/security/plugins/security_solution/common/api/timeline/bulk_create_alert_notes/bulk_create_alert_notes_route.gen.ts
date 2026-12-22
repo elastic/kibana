@@ -82,14 +82,14 @@ export const BulkCreateAlertNotesByQuery = lazySchema(() =>
           'Map of field name to runtime field type, for fields that `query` references. Kibana reads each value from the alert `_source`. Use `runtime_mappings` instead when a field needs a script. Combined with `runtime_mappings`, at most 100 unique field names.'
         ),
       /**
-       * Use this when `query` references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script. Unlike `runtime_fields`, Elasticsearch runs your script at query time instead of reading the value from `_source`. Combined with `runtime_fields`, at most 100 unique field names.
+       * Use this when `query` references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script. Unlike `runtime_fields`, Elasticsearch runs your script at query time instead of reading the value from `_source`. When a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, that field has no value for the alert and the search continues. Combined with `runtime_fields`, at most 100 unique field names.
        */
       runtime_mappings: z
         .object({})
         .catchall(RuntimeFieldMapping)
         .optional()
         .describe(
-          'Use this when `query` references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script. Unlike `runtime_fields`, Elasticsearch runs your script at query time instead of reading the value from `_source`. Combined with `runtime_fields`, at most 100 unique field names.'
+          'Use this when `query` references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script. Unlike `runtime_fields`, Elasticsearch runs your script at query time instead of reading the value from `_source`. When a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, that field has no value for the alert and the search continues. Combined with `runtime_fields`, at most 100 unique field names.'
         ),
       /**
        * The text of the note to add to every alert that `query` matches.
