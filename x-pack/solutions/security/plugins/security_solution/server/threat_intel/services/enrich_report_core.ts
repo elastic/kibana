@@ -276,9 +276,12 @@ the source as a whole, not about the behaviors above, which may be hypothetical.
 part of the source: activity stated only there still counts:
 - "observed": the source reports activity that took place, for example exploitation in the wild,
   an incident, a victim, a campaign, a threat actor's operations, or malware or attacker tooling
-  that was found, analyzed, or used;
+  that was found, analyzed, or used. Activity that is only suspected, unconfirmed, or still under
+  investigation counts, and so does a flaw listed as known to be exploited, for example in the
+  Known Exploited Vulnerabilities (KEV) catalog;
 - "potential": the source only describes what a flaw could allow, how it could be exploited, or a
-  researcher's proof of concept, and reports nobody doing it;
+  proof of concept or exploit code that was published, and neither reports nor suspects anyone of
+  using it. A statement that no exploitation is known is "potential";
 - if the source does both, or if unsure, choose "observed".
 
 Artifacts are literal host or campaign evidence that is not already an IOC. Supported artifact
