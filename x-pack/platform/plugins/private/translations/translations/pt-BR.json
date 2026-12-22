@@ -15898,7 +15898,6 @@
     "xpack.agentBuilder.embeddableConversationTitle.readOnly": "Somente leitura",
     "xpack.agentBuilder.embeddableHeader.newConversation": "Nova conversa",
     "xpack.agentBuilder.embeddableMenuButton.openMenu": "Abrir menu de navegação",
-    "xpack.agentBuilder.errorPrompt.conversationNotFoundErrorDescription": "O ID da conversa na URL não existe. Navegue pelas conversas anteriores ou inicie uma nova.",
     "xpack.agentBuilder.errorPrompt.conversationNotFoundErrorTitle": "Conversa não encontrada",
     "xpack.agentBuilder.errorPrompt.genericErrorDescription": "Encontramos um problema ao executar esta solicitação. Tente novamente ou comece uma nova conversa.",
     "xpack.agentBuilder.errorPrompt.genericErrorTitle": "Algo não funcionou",
