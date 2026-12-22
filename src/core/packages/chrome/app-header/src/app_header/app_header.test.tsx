@@ -296,6 +296,30 @@ describe('AppHeader adapter', () => {
   // ReactElement or adds a render prop. Only deprecated `renderCustomBadge` and `menu` (owned by
   // `@kbn/ui-app-menu`) are exempted.
   it('keeps the public AppHeader contract free of ReactNode and render-prop fields', () => {
+    type FindReactNodeMember<U, Path extends string, Depth extends readonly unknown[]> = U extends
+      | undefined
+      | null
+      ? never
+      : [ReactElement] extends [U]
+        ? Path extends ''
+          ? 'root'
+          : Path
+        : U extends (...args: never[]) => infer R
+          ? [ReactElement] extends [NonNullable<Awaited<R>>]
+            ? Path extends ''
+              ? 'root'
+              : Path
+            : never
+          : U extends readonly (infer Item)[]
+            ? FindReactNodeField<Item, Path, [...Depth, 0]>
+            : U extends object
+              ? {
+                  [K in keyof U & string]: K extends 'renderCustomBadge' | 'menu'
+                    ? never
+                    : FindReactNodeField<U[K], Path extends '' ? K : `${Path}.${K}`, [...Depth, 0]>;
+                }[keyof U & string]
+              : never;
+
     type FindReactNodeField<
       T,
       Path extends string = '',
@@ -308,25 +332,7 @@ describe('AppHeader adapter', () => {
           ? Path extends ''
             ? 'root'
             : Path
-          : NonNullable<T> extends (...args: never[]) => infer R
-            ? [ReactElement] extends [NonNullable<Awaited<R>>]
-              ? Path extends ''
-                ? 'root'
-                : Path
-              : never
-            : NonNullable<T> extends readonly (infer U)[]
-              ? FindReactNodeField<U, Path, [...Depth, 0]>
-              : NonNullable<T> extends object
-                ? {
-                    [K in keyof NonNullable<T> & string]: K extends 'renderCustomBadge' | 'menu'
-                      ? never
-                      : FindReactNodeField<
-                          NonNullable<T>[K],
-                          Path extends '' ? K : `${Path}.${K}`,
-                          [...Depth, 0]
-                        >;
-                  }[keyof NonNullable<T> & string]
-                : never;
+          : FindReactNodeMember<T, Path, Depth>;
 
     type AssertNever<T extends never> = T;
     type AssertEqual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -338,12 +344,17 @@ describe('AppHeader adapter', () => {
     expect(assertDataOnly<FindReactNodeField<AppHeaderProps>>()).toBe(true);
     expect(assertDataOnly<FindReactNodeField<ChromeAppHeaderConfig>>()).toBe(true);
 
-    // Self-check: verify the guard flags ReactNode, ReactElement, and render-prop fields.
+    // Self-check: verify the guard flags ReactNode, ReactElement, render-prop, and union-nested fields.
     expect(assertTrue<AssertEqual<FindReactNodeField<{ extra?: ReactNode }>, 'extra'>>(true)).toBe(
       true
     );
     expect(
       assertTrue<AssertEqual<FindReactNodeField<{ render?: () => ReactElement }>, 'render'>>(true)
+    ).toBe(true);
+    expect(
+      assertTrue<
+        AssertEqual<FindReactNodeField<{ title?: string | { extra?: ReactNode } }>, 'title.extra'>
+      >(true)
     ).toBe(true);
   });
 });
