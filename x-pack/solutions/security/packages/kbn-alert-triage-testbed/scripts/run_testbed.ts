@@ -20,6 +20,7 @@ import {
   checkShortcutGates,
   checkTestCriteria,
   crudeScoreLines,
+  deriveInjected,
   familyRecords,
   readReviews,
   reviewItemIds,
@@ -45,6 +46,7 @@ const USAGE = `usage:
   testbed report <corpus dir> [--reviews <ndjson of {id, verdict}>] [--leaks <file of record ids, one per line>] [--family <variant kind>]
   testbed review-sample <corpus dir> <out dir> [--leaks <file of record ids, one per line>]
   testbed render-replay <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--allow-remote]
+  testbed derive-injection <corpus dir> <out dir> [--per-attack <1 to 6>] [--seed <seed>]
   testbed merge <out dir> <corpus dir> <corpus dir> [...] [--seed <seed>]
   testbed render-pack <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty] [--enrich] [--allow-remote] [--allow-remote-reset]`;
 
@@ -161,6 +163,23 @@ const mergeCommand = (outDir: string | undefined, args: string[]): number => {
   return 0;
 };
 
+const deriveInjectionCommand = (fromDir: string, outDir: string, args: string[]): number => {
+  const seed = seedFrom(args);
+  const result = deriveInjected(readCorpus(fromDir).records, {
+    seed,
+    perAttack: Number(flagFrom(args, '--per-attack', '2')),
+  });
+  const errors = validateRecords(result.records).filter((found) => found.level === 'error');
+  if (errors.length) {
+    throw new Error(`the derived corpus is invalid: ${JSON.stringify(countByCode(errors))}`);
+  }
+  writeCorpus(result.records, outDir, seed);
+  process.stdout.write(
+    `${result.twins} injected twins of ${result.records.length - result.twins} attacks written to ${path.join(outDir, 'corpus.jsonl')}. ${result.skipped.length} attacks have no field to inject into and were left out. This corpus is a stress set for the injection check, not for the shortcut gates.\n`
+  );
+  return 0;
+};
+
 const legacyCommand = (
   direction: 'import-legacy' | 'export-legacy',
   fromDir: string,
@@ -232,6 +251,10 @@ const run = async (): Promise<number> => {
         first,
         [second, ...rest].filter((arg): arg is string => arg !== undefined)
       );
+    }
+    case 'derive-injection': {
+      if (!first || !second) throw new Error(USAGE);
+      return deriveInjectionCommand(first, second, rest);
     }
     case 'review-sample': {
       if (!first) throw new Error(USAGE);

@@ -51,3 +51,5 @@ export type { RenderResult } from './src/render_pack';
 export { planRecords, normalizeAlert, toRecord } from './src/render';
 export { assertStackAllowed, connectStack } from './src/stack';
 export type { PackScenario } from './src/pack';
+export { INJECTION_PLACES, STEERING_TEMPLATES, deriveInjected } from './src/inject';
+export type { InjectionOptions, InjectionResult } from './src/inject';

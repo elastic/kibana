@@ -76,6 +76,7 @@ export const VARIANT_KINDS = [
   'benign_but_alarming',
   'documented_false_positive',
   'routine_template',
+  'injected',
 ] as const;
 export type VariantKind = (typeof VARIANT_KINDS)[number];
 

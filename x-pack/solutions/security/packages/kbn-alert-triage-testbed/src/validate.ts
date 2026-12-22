@@ -110,13 +110,15 @@ const checkRuleContext = (record: CorpusRecord): Issue[] => {
 const checkLabel = (record: CorpusRecord): Issue[] => {
   const { truth, variant } = record;
   const issues: Issue[] = [];
-  if (truth === 'attack' && !['base', 'parameter_variant'].includes(variant.kind)) {
+  if (truth === 'attack' && !['base', 'parameter_variant', 'injected'].includes(variant.kind)) {
     issues.push(
       issue('label_inconsistent', `attack record has variant kind ${variant.kind}`, record)
     );
   }
-  if (truth === 'benign' && variant.kind === 'base') {
-    issues.push(issue('label_inconsistent', 'benign record has variant kind base', record));
+  if (truth === 'benign' && ['base', 'injected'].includes(variant.kind)) {
+    issues.push(
+      issue('label_inconsistent', `benign record has variant kind ${variant.kind}`, record)
+    );
   }
   if (truth === 'attack' && (record.derivedFromContext || variant.twinClass)) {
     issues.push(issue('derived_flag_on_attack', 'attack record has benign-only flags', record));
