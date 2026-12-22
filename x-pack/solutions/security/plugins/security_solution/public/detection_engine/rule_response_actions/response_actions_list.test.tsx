@@ -24,6 +24,20 @@ jest.mock('react-router-dom', () => ({
 }));
 jest.mock('../rule_management/logic', () => ({ useRule: () => ({}) }));
 jest.mock('../../common/components/user_privileges');
+// The script selector clears a saved script it can't find in the list, so the list must include ours
+jest.mock('../../management/hooks/custom_scripts/use_get_custom_scripts', () => ({
+  useGetCustomScripts: () => ({
+    isFetched: true,
+    isFetching: false,
+    data: [
+      {
+        id: 'my-script',
+        name: 'My script',
+        meta: { id: 'my-script', name: 'My script', platform: ['linux'] },
+      },
+    ],
+  }),
+}));
 jest.mock('../../common/hooks/use_experimental_features', () => ({
   useIsExperimentalFeatureEnabled: () => true,
 }));
@@ -81,6 +95,17 @@ const isolateWithComment = {
 const suspendProcess = {
   actionTypeId: '.endpoint',
   params: { command: 'suspend-process', config: { overwrite: true, field: '' } },
+};
+const runscript = {
+  actionTypeId: '.endpoint',
+  params: {
+    command: 'runscript',
+    config: {
+      linux: { scriptId: 'my-script', scriptInput: '--verbose', timeout: 60 },
+      macos: { scriptId: '', scriptInput: '', timeout: undefined },
+      windows: { scriptId: '', scriptInput: '', timeout: undefined },
+    },
+  },
 };
 const killProcess = {
   actionTypeId: '.endpoint',
@@ -179,6 +204,7 @@ describe('ResponseActionsList: removing a card', () => {
         [isolate, killProcess],
         1,
       ],
+      ['Kill process above Runscript', [killProcess, runscript], [runscript], 0],
     ])('%s: removing a card', async (_, saved, expected, removedIndex) => {
       renderCards(saved);
       await run();
@@ -235,6 +261,23 @@ describe('ResponseActionsList: removing a card', () => {
 
       expect(form.getFormData().responseActions).toEqual([isolate, killProcess]);
     });
+
+    it('lets you add a new card after removing one', async () => {
+      renderCards();
+      await addDefendCard(0, 'isolate');
+      await addOsqueryCard(1, 'A');
+
+      await removeCard(0);
+      await addDefendCard(1, 'kill-process');
+
+      expect(form.getFormData().responseActions).toEqual([
+        osquery('A'),
+        {
+          actionTypeId: '.endpoint',
+          params: { command: 'kill-process', config: expect.anything() },
+        },
+      ]);
+    });
   });
 
   describe('permissions of the surviving card', () => {
@@ -287,6 +330,7 @@ describe('ResponseActionsList: removing a card', () => {
       }
 
       expect(screen.getByTestId('remove-response-action')).toBeDisabled();
+      expect(screen.getByTestId('commandTypeField')).toBeDisabled();
       expect(enabledCommits).toBe(0);
     });
   });
