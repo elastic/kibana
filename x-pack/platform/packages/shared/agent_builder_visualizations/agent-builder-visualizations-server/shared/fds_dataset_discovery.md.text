@@ -38,8 +38,8 @@ entry, not something to fix in a chart query.
 
 Determine the **finest partition unit** from `partition_spec` (e.g. `hour` when the spec includes `hour(@timestamp)`, `day` when it stops at `day(@timestamp)`). When `partition_spec` is absent, default to `day`.
 
-- If the user gave a precise `SAMPLE_START` and `SAMPLE_END` that already span one partition unit or less, use them.
-- If the user named a broad range (e.g. "Nov 20") wider than one partition unit, pick a window of one partition unit at the **end** of that range (e.g. the last hour of "Nov 20"). Do not use the full range.
+- If the user gave a precise `SAMPLE_START` and `SAMPLE_END` that already span one partition unit or less, use them as the **discovery window**.
+- If the user named a broad range (e.g. "Nov 20") wider than one partition unit, pick a **discovery window** of one partition unit at the **end** of that range (e.g. the last hour of "Nov 20"). Keep the user's original range as the **dashboard time range** — narrowing applies only to discovery (probe, sample, profile), not to the final dashboard.
 - Otherwise, probe for the latest partition that has data.
 
 Probe with `LIMIT 1`:
