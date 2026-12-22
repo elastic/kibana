@@ -28,11 +28,17 @@ Severity: use the general skill's `blocker` / `major` / `minor` / `nit`. Suggest
 
 ### Page objects — use and placement  [see severities below]
 
-New page objects belong in `kbn-scout-security/src/playwright/fixtures/test/page_objects/`, registered via the `pageObjects` fixture so specs access them as `pageObjects.myPage`. Before accepting a new one, check the script output for an existing page object covering the same screen (apply general **Critical check 7**).
+**Where a new page object goes** (apply general **Critical check 7**; decide by who can reuse its elements and actions):
+
+- **Only reusable in the Security Solution application** → `kbn-scout-security/src/playwright/fixtures/test/page_objects/`, registered via the `pageObjects` fixture so specs access it as `pageObjects.myPage`.
+- **Reusable beyond Security** (it wraps a Kibana component or screen that other solutions or plugins also render) → `@kbn/scout`, not `kbn-scout-security`. Ask the author to move it.
+- **Used by a single plugin's tests only** → keep it plugin-local under that plugin's `test/scout*/**/fixtures/page_objects/`.
+
+Before accepting a new one, check the script output for an existing page object covering the same screen. For consumer counts run `node scripts/scout audit`.
 
 - **`blocker`** — a new page object is not registered in the `pageObjects` fixture, or a PR renames or removes an existing `pageObjects.<key>` (breaks every consumer; ask for the key to stay).
 - **`major`** — a **new or edited test** does not use `pageObjects` where it should: the interaction is multi-step or repeated across specs, or a page object already covers that screen (see the script output), yet the spec drives raw locators or re-implements the steps. Short inline locator calls for a simple one-off assertion are fine (see the general skill's **Page objects** checklist item). Also `major`: a new page object duplicates an existing one or a class name that already exists in another Scout location.
-- **`minor`** — a page object sits in the wrong package but works (plugin-specific code in `kbn-scout-security`, or code several plugins use kept in one plugin).
+- **`minor`** — a page object sits in the wrong package but works (e.g. elements and actions reusable beyond Security placed in `kbn-scout-security` instead of `@kbn/scout`, or code several plugins use kept in one plugin).
 
 ### Data cleanup — Security Solution resources  [`major` by default; `blocker` when a collision is shown]
 
