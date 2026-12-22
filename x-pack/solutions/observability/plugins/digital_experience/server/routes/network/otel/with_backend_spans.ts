@@ -21,8 +21,8 @@ interface WithSampleRequests {
  * The requests with the backend spans of the trace of each sample request counted, so the Network
  * tab can say whether a trace leads anywhere. The count is on top of the requests: if it can't be
  * made (no read access to the APM indices, or a failed search), the requests come back as they are,
- * with their spans not counted, and the tab is not lost. A sample read from a remote cluster's
- * rollup is looked for in that cluster's backend indices, and its Discover destination is there.
+ * with their spans not counted, and the tab is not lost. A sample read from a remote cluster is
+ * looked for in that cluster's backend indices, and its Discover destination is there.
  */
 export const withBackendSpans = async <TGroup extends WithSampleRequests = HttpRequestGroup>(
   requests: TGroup[],
@@ -46,7 +46,7 @@ export const withBackendSpans = async <TGroup extends WithSampleRequests = HttpR
   const samples = requests.flatMap(({ slowestRequest, slowestFailedRequest }) => {
     return [slowestRequest, slowestFailedRequest].flatMap((request) => (request ? [request] : []));
   });
-  // Each cluster's traces are looked for in its own indices: a remote rollup's request was traced
+  // Each cluster's traces are looked for in its own indices: a remote cluster's request was traced
   // there, and this cluster's indices would say it has no backend spans.
   const clusters = [...new Set(samples.map(({ cluster }) => cluster ?? ''))];
   const tracesByCluster = new Map(
@@ -114,8 +114,12 @@ const splitAlias = (index: string): { alias?: string; pattern: string } => {
  * the trace was recorded on this one. An index exclusion stays one after the alias
  * (`-pattern` and `-eu-*:pattern` become `cluster:-pattern`). Empty when there is nothing to read
  * there: a cluster exclusion (`-cluster:*`, `-eu-*:*`) names it, or only exclusions are left.
+ * A `cluster` that is itself a pattern (`*`, every remote cluster) spans the clusters of the
+ * others, so what they name stays as it is (`eu-west:custom-traces-*`) next to the local patterns
+ * put on all of them (`*:traces-apm*`).
  */
 export const onCluster = (indices: string, cluster: string): string => {
+  const isClusterPattern = cluster.includes('*');
   const patterns = indices
     .split(',')
     .map((index) => splitAlias(index.trim()))
@@ -127,17 +131,25 @@ export const onCluster = (indices: string, cluster: string): string => {
   if (isExcluded) {
     return '';
   }
-  const onIt = patterns.flatMap(({ alias, pattern }) => {
+  const onIt = patterns.flatMap(({ alias, pattern }): Array<{ text: string; isRead: boolean }> => {
     if (alias === undefined) {
-      return [pattern];
+      return [{ text: `${cluster}:${pattern}`, isRead: !pattern.startsWith('-') }];
     }
     const isExclusion = alias.startsWith('-');
-    if (!namesCluster(isExclusion ? alias.slice(1) : alias, cluster)) {
+    const named = isExclusion ? alias.slice(1) : alias;
+    if (namesCluster(named, cluster)) {
+      return [{ text: `${cluster}:${isExclusion ? '-' : ''}${pattern}`, isRead: !isExclusion }];
+    }
+    if (!isClusterPattern) {
       return [];
     }
-    return [isExclusion ? `-${pattern}` : pattern];
+    const isClusterExclusion = isExclusion && pattern === '*';
+    return [
+      {
+        text: isClusterExclusion ? alias + ':*' : `${named}:${isExclusion ? '-' : ''}${pattern}`,
+        isRead: !isExclusion,
+      },
+    ];
   });
-  return onIt.every((pattern) => pattern.startsWith('-'))
-    ? ''
-    : onIt.map((pattern) => `${cluster}:${pattern}`).join(',');
+  return onIt.some(({ isRead }) => isRead) ? onIt.map(({ text }) => text).join(',') : '';
 };

@@ -18,16 +18,25 @@ import {
   deleteAllSyntheticsPackagePolicies,
   getSyntheticsPackagePolicies,
 } from '../../../common/fixtures/fleet';
-import { delay, tryForTime } from '../../../common/fixtures/retry';
+import { createDeadline, delay, tryForTime } from '../../../common/fixtures/retry';
 import { httpMonitorFixture } from '../../../common/fixtures/data/http_monitor';
 
 const MONITOR_WITH_PARAM_A = 'test-monitor-with-paramA';
 const MONITOR_WITH_PARAM_B = 'test-monitor-with-paramB';
 const MONITOR_WITH_BOTH_PARAMS = 'test-monitor-with-both-params';
 const MONITOR_WITHOUT_PARAMS = 'test-monitor-without-params';
+const MONITOR_WITH_OWN_PARAMS = 'test-monitor-with-own-params';
+const OWN_PARAMS_TEST_TIMEOUT = 2 * 60 * 1000;
 
 const findPolicyByMonitorName = (policies: PackagePolicy[], monitorName: string) =>
   policies.find((p) => p.name.startsWith(monitorName));
+
+const getCompiledHttpUrls = (policy: PackagePolicy) =>
+  (
+    policy.inputs.find((i) => i.type === 'synthetics/http')?.streams?.[0]?.compiled_stream as
+      | Record<string, unknown>
+      | undefined
+  )?.urls;
 
 /**
  * Ported from FTR
@@ -149,6 +158,63 @@ apiTest.describe(
           | undefined;
         expect(compiledStream != null).toBe(true);
         expect(compiledStream!.urls).toBe('https://example.com/updatedValueA/health');
+      }
+    );
+
+    apiTest(
+      "keeps resolving the monitor's own params when a global param change re-syncs its policy",
+      async ({ apiClient, apiServices }) => {
+        apiTest.setTimeout(OWN_PARAMS_TEST_TIMEOUT);
+        const deadline = createDeadline(OWN_PARAMS_TEST_TIMEOUT - 10_000);
+        const location = await apiServices.syntheticsPrivateLocations.addTestPrivateLocation();
+
+        const syncPathRes = await createParam(apiClient, editorHeaders, {
+          key: 'syncPath',
+          value: 'before',
+        });
+        const syncPathId = (syncPathRes.body as { id: string }).id;
+        await createParam(apiClient, editorHeaders, { key: 'overriddenKey', value: 'global' });
+
+        // `monitorHost` exists only on the monitor; `overriddenKey` is also a global param
+        await addMonitor(apiClient, editorHeaders, {
+          ...httpMonitorFixture,
+          name: MONITOR_WITH_OWN_PARAMS,
+          urls: 'https://${monitorHost}/${syncPath}/${overriddenKey}',
+          params: JSON.stringify({ monitorHost: 'monitor.example.com', overriddenKey: 'monitor' }),
+          locations: [location],
+        });
+
+        await tryForTime(30_000, async () => {
+          const policies = await getSyntheticsPackagePolicies(apiClient, adminHeaders);
+          const policy = findPolicyByMonitorName(policies, MONITOR_WITH_OWN_PARAMS);
+          expect(policy != null).toBe(true);
+          expect(getCompiledHttpUrls(policy!)).toBe('https://monitor.example.com/before/monitor');
+        });
+
+        // allow the syncs scheduled by creating the params to settle before capturing the revision
+        await delay(10_000);
+
+        const policyBefore = findPolicyByMonitorName(
+          await getSyntheticsPackagePolicies(apiClient, adminHeaders),
+          MONITOR_WITH_OWN_PARAMS
+        )!;
+
+        await updateParam(apiClient, editorHeaders, syncPathId, {
+          key: 'syncPath',
+          value: 'after',
+        });
+
+        // the background sync rebuilds the policy: the monitor's own params must still resolve
+        await tryForTime(deadline.remaining(), async () => {
+          const policyAfter = findPolicyByMonitorName(
+            await getSyntheticsPackagePolicies(apiClient, adminHeaders),
+            MONITOR_WITH_OWN_PARAMS
+          )!;
+          expect(policyAfter.revision).toBeGreaterThan(policyBefore.revision);
+          expect(getCompiledHttpUrls(policyAfter)).toBe(
+            'https://monitor.example.com/after/monitor'
+          );
+        });
       }
     );
   }

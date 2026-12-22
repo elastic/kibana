@@ -11,7 +11,7 @@ import { MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
 import { useListKi } from '../../../hooks/use_list_ki';
 import { getErrorMessage } from '../../../utils/get_error_message';
 import { packKiLayout } from '../graph/layout/pack_layout';
-import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../types';
+import type { DiscoveryFocus, DiscoveryLayout, KiNode } from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 
 const kiListLoadErrorTitle = i18n.translate(
@@ -22,7 +22,7 @@ const kiListLoadErrorTitle = i18n.translate(
 );
 
 interface UseDiscoveryKiNodesResult {
-  kiNodes: DiscoveryNode[];
+  kiNodes: KiNode[];
   isPending: boolean;
   notices: DiscoveryGraphNotice[];
 }

@@ -22,9 +22,10 @@ export const DIGITAL_EXPERIENCE_LOCATOR_ID = 'DIGITAL_EXPERIENCE_LOCATOR';
 /**
  * The params of the app's pages that a link keeps, as the URL holds them: the time range,
  * environment and source, the Overview's filters, KQL query and percentile, the mobile page's
- * filters, Crashes KQL query and open crash group, the Reports tab's open scheduled report, and the Sessions list's
- * own state. Any other param is left out of the location, so a stored link can only set these. The
- * routes check their values, and replace an invalid one by its default.
+ * filters, Sessions, Crashes and Network KQL queries and open crash group, the Reports tab's open
+ * scheduled report, and the Sessions list's own state. Any other param is left out of the location,
+ * so a stored link can only set these. The routes check their values, and replace an invalid one by
+ * its default.
  *
  * The params of a locator end up in short URLs and in whatever else stores a link, so they live as
  * long as those do: a key that is renamed or removed here needs a migration of the locator's
@@ -41,7 +42,9 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'mobileFilters',
   'compare',
   'crashGroup',
+  'sessionsKuery',
   'crashesKuery',
+  'networkKuery',
   'schedule',
   'filters',
   'errorFacets',
@@ -51,7 +54,9 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'search',
   'browser',
   'os',
+  'device',
   'country',
+  'appVersion',
   'entryPage',
   'facets',
   'withJsErrors',
@@ -59,10 +64,17 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'withFrustration',
   'withReplay',
   'withoutUser',
+  'withCrashes',
+  'withFreezes',
+  'withErrors',
+  'includeBackground',
   'frustrationTarget',
   'frustrationPage',
+  'visitedPage',
   'duration',
+  'experience',
   'sortField',
+  'mobileSortField',
   'sortDirection',
   'page',
   'perPage',

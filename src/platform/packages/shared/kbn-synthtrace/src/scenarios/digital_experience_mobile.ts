@@ -24,6 +24,10 @@
  * - every span and log of a session carries its `session.id`, lowercase on Android and uppercase
  *   on iOS, except the `exception` span events, which only link to their span. Neither SDK writes
  *   a React Native marker, a launch span or Android screen spans.
+ * - `feature_flag.evaluation` events, as the OpenFeature OTel hook writes them, at every launch
+ *   right after the app start: `feature_flag.key`, `feature_flag.provider.name`,
+ *   `feature_flag.result.variant`, `feature_flag.result.value`, `feature_flag.result.reason` and
+ *   `feature_flag.context.id`, the installation ID, so an installation keeps its variant
  *
  * Apps (`service.name`):
  * - weather-demo-react-native: healthy, like the EDOT weather demos: forecasts for New York fail
@@ -33,10 +37,33 @@
  * - news-mobile: slow, high HTTP latency and many cellular connections
  * - field-service-mobile: critical, Android only, no environment
  *
+ * Traffic, incidents, flags and devices:
+ * - traffic follows the day, peaking at 16:00 UTC with about a third of it at night
+ * - every 6 hours `POST /api/orders` of shop-mobile is down for 10 to 25 minutes, and every 4 hours
+ *   `POST /api/transfers` of banking-mobile for 10 to 20 minutes. Times come from the seed, the
+ *   same in `--live` and in a backfill
+ * - shop-mobile evaluates `one-tap-checkout` (on for 30% of the installations), whose orders fail
+ *   more often. news-mobile evaluates `video-autoplay` (50%), whose video manifest loads 5 times
+ *   slower. banking-mobile evaluates `quick-balance-widget` (20%), which changes nothing
+ * - news-mobile crashes 6 times as often on the Galaxy A14, with an `OutOfMemoryError` decoding hero
+ *   images that no other device has: a bug that the app's overall crash rate hides
+ *
  * Scenario options:
  * - platform (android | ios | both, default: both): generates sessions of one platform only
  * - withManualSpans (boolean, default: true): set to false to drop the `app.launch` and screen
  *   spans the apps create themselves, which leaves only what the SDKs record on their own
+ * - geo (boolean, default: false): write the country of each installation, as GeoIP enrichment adds
+ *   it at ingest (the SDKs send no location). An installation keeps its country across sessions
+ * - geoFieldNames (ecs | otel, default: ecs): write it as an Elasticsearch ingest pipeline does
+ *   (`attributes.client.geo.*`), or as the `geoip` processor of an OTel Collector does
+ *   (`resource.attributes.geo.*`)
+ * - trafficCurve (boolean, default: true): make traffic follow the day, as the browser apps' does:
+ *   about a third of the peak at 04:00 UTC and the most at 16:00 UTC, with the same number of
+ *   sessions a day as without it
+ * - incidents (boolean, default: true): take down the backend endpoints of the apps' incidents now
+ *   and then, at times drawn from the seed
+ * - featureFlags (boolean, default: true): evaluate the apps' feature flags at every launch and give
+ *   the installations the effects of their variants. Off, there are no evaluations and no effects
  * - scale (number, default: 1): multiplies the number of sessions per minute of every app
  * - seed (string or number, default: the run's `from` in milliseconds): makes the data
  *   reproducible

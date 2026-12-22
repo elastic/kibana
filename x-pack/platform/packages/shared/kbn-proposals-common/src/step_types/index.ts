@@ -6,6 +6,13 @@
  */
 
 export {
+  AbortProposalStepId,
+  abortProposalStepCommonDefinition,
+  abortProposalStepInputSchema,
+  abortProposalStepOutputSchema,
+} from './abort_proposal_step';
+
+export {
   CheckDecidePrivilegesStepId,
   checkDecidePrivilegesStepCommonDefinition,
   checkDecidePrivilegesStepInputSchema,

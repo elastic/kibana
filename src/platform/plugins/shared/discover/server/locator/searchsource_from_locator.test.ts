@@ -1034,6 +1034,35 @@ describe('tabs of the Discover session', () => {
         await expect(provider({ savedSearchId: mockSavedSearchId })).rejects.toThrow(message);
       });
 
+      test('ignores an ES|QL tab that was switched to Classic without saving, when the locator params have its data view', async () => {
+        setTabs([createTab('tab-esql', { isTextBasedQuery: true })]);
+
+        const provider = searchSourceFromLocatorFactory(mockServices);
+        const searchSource = await provider({
+          savedSearchId: mockSavedSearchId,
+          tab: { id: 'tab-esql' },
+          dataViewId: 'current-data-view',
+          columns: ['message'],
+        });
+
+        expect(searchSource.getField('index')).toBeDefined();
+        // nothing of the saved ES|QL tab is used
+        expect(searchSource.getSerializedFields().fields).not.toEqual(firstTabFields);
+      });
+
+      test('ignores an ES|QL first tab for a new Classic tab, when the locator params have an ad hoc data view', async () => {
+        setTabs([createTab('tab-esql', { isTextBasedQuery: true })]);
+
+        const provider = searchSourceFromLocatorFactory(mockServices);
+        await expect(
+          provider({
+            savedSearchId: mockSavedSearchId,
+            tab: { id: 'new' },
+            dataViewSpec: { title: 'logs-*' },
+          })
+        ).resolves.toBeDefined();
+      });
+
       test('exports another tab of a session that has an ES|QL tab', async () => {
         setTabs([firstTab, createTab('tab-esql', { isTextBasedQuery: true })]);
 

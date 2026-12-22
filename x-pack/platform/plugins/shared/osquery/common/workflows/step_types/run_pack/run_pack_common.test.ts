@@ -7,6 +7,7 @@
 
 import { OutputErrorCode, PreDispatchErrorCode } from '../../contract/error_codes';
 import {
+  EXACTLY_ONE_PACK_MESSAGE,
   RunPackStepId,
   runPackInputSchema,
   runPackOutputSchema,
@@ -31,27 +32,17 @@ describe('runPackInputSchema', () => {
     ).toBe(true);
   });
 
-  it('rejects both pack and prebuilt_pack', () => {
-    const result = runPackInputSchema.safeParse({
-      pack: 'abc',
-      prebuilt_pack: 'forensic-persistence',
-      ...target,
-    });
+  it.each([{ pack: 'abc', prebuilt_pack: 'forensic-persistence' }, {}])(
+    'rejects invalid pack selection %j',
+    (selection) => {
+      const result = runPackInputSchema.safeParse({ ...selection, ...target });
 
-    expect(result.success).toBe(false);
-    expect(JSON.stringify(result.error?.issues)).toContain(
-      'Set exactly one of pack or prebuilt_pack'
-    );
-  });
-
-  it('rejects neither pack nor prebuilt_pack', () => {
-    const result = runPackInputSchema.safeParse({ ...target });
-
-    expect(result.success).toBe(false);
-    expect(JSON.stringify(result.error?.issues)).toContain(
-      'Set exactly one of pack or prebuilt_pack'
-    );
-  });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toEqual([
+        { code: 'custom', path: [], message: EXACTLY_ONE_PACK_MESSAGE },
+      ]);
+    }
+  );
 
   it('rejects the old pack_id key', () => {
     expect(runPackInputSchema.safeParse({ pack_id: 'abc', ...target }).success).toBe(false);

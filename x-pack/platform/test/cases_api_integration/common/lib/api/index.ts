@@ -54,6 +54,8 @@ import type {
   CaseWithUpdateSummary,
   CustomFieldPutRequest,
   DocumentResponse,
+  FindObservablesRequest,
+  FindObservablesResponse,
   GetRelatedCasesByAlertResponse,
   SimilarCasesSearchRequest,
   UpdateObservableRequest,
@@ -64,6 +66,7 @@ import {
   getCaseBulkDeleteObservablesUrl,
   getCaseCreateObservableUrl,
   getCaseDeleteObservableUrl,
+  getCaseFindObservablesUrl,
   getCaseFindUserActionsUrl,
   getCaseUpdateObservableUrl,
 } from '@kbn/cases-plugin/common/api';
@@ -345,6 +348,8 @@ export interface ObservableToSeed {
   typeKey: string;
   value: string;
   createdAt: string;
+  /** The case the object references, when not the case of the call. */
+  caseId?: string;
 }
 
 /** Writes `cases-observables` objects of a case straight to the index; no API writes them yet. */
@@ -361,7 +366,7 @@ export const seedObservables = async ({
   owner?: string;
   space?: string;
 }): Promise<void> => {
-  const operations = observables.flatMap(({ id, typeKey, value, createdAt }) => {
+  const operations = observables.flatMap(({ id, typeKey, value, createdAt, caseId: ownCaseId }) => {
     const attributes: ObservablePersistedAttributes = {
       owner,
       type_key: typeKey,
@@ -385,7 +390,11 @@ export const seedObservables = async ({
         type: CASE_OBSERVABLE_SAVED_OBJECT,
         [CASE_OBSERVABLE_SAVED_OBJECT]: attributes,
         references: [
-          { type: CASE_SAVED_OBJECT, id: caseId, name: `associated-${CASE_SAVED_OBJECT}` },
+          {
+            type: CASE_SAVED_OBJECT,
+            id: ownCaseId ?? caseId,
+            name: `associated-${CASE_SAVED_OBJECT}`,
+          },
         ],
         namespaces: [space],
         created_at: createdAt,
@@ -1218,6 +1227,33 @@ export const bulkDeleteObservables = async ({
     .expect(expectedHttpCode);
 
   return updatedCase;
+};
+
+export const findObservables = async ({
+  supertest,
+  caseId,
+  params = {},
+  expectedHttpCode = 200,
+  auth = { user: superUser, space: null },
+}: {
+  supertest: SuperTest.Agent;
+  caseId: string;
+  params?: FindObservablesRequest;
+  expectedHttpCode?: number;
+  auth?: { user: User; space: string | null } | null;
+}): Promise<FindObservablesResponse> => {
+  const apiCall = supertest.post(
+    `${getSpaceUrlPrefix(auth?.space)}${getCaseFindObservablesUrl(caseId)}`
+  );
+  void setupAuth({ apiCall, headers: {}, auth });
+
+  const { body } = await apiCall
+    .set('kbn-xsrf', 'true')
+    .set('x-elastic-internal-origin', 'foo')
+    .send(params)
+    .expect(expectedHttpCode);
+
+  return body;
 };
 
 export const similarCases = async ({

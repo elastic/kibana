@@ -83,6 +83,29 @@ describe('InvestigationCard', () => {
       expect(screen.getByText(/Updated/)).toHaveTextContent('Updated 2 hours ago');
       expect(screen.queryByText('2 days ago')).not.toBeInTheDocument();
     });
+
+    it('marks the age with a dot when the host says the viewer has not seen the result', () => {
+      const { rerender } = renderCard({
+        investigation: investigation(aged),
+        timestamp: 'updated',
+        isNew: true,
+      });
+
+      const marker = screen.getByTestId('investigationCardNew');
+      expect(marker).toHaveTextContent('Updated 2 hours ago');
+      expect(marker).not.toHaveTextContent('(new)');
+      expect(screen.getByText('New result')).toBeInTheDocument();
+
+      rerender(
+        <EuiProvider>
+          <I18nProvider>
+            <InvestigationCard investigation={investigation(aged)} timestamp="updated" />
+          </I18nProvider>
+        </EuiProvider>
+      );
+      expect(screen.queryByTestId('investigationCardNew')).not.toBeInTheDocument();
+      expect(screen.queryByText('New result')).not.toBeInTheDocument();
+    });
   });
 
   it('shows the title, summary, and impacted entities, but not subjects or proposals', () => {
@@ -199,6 +222,28 @@ describe('InvestigationCard', () => {
 
     expect(onClick).toHaveBeenCalledTimes(2);
     expect(onClick).toHaveBeenCalledWith(item);
+  });
+
+  it('announces a new result in the card button name, which replaces its content for screen readers', () => {
+    const item = investigation({ title: 'Checkout latency' });
+    const { rerender } = renderCard({ investigation: item, onClick: jest.fn(), isNew: true });
+
+    expect(screen.getByTestId('investigationCardButton')).toHaveAttribute(
+      'aria-label',
+      'Checkout latency, new result'
+    );
+
+    rerender(
+      <EuiProvider>
+        <I18nProvider>
+          <InvestigationCard investigation={item} onClick={jest.fn()} />
+        </I18nProvider>
+      </EuiProvider>
+    );
+    expect(screen.getByTestId('investigationCardButton')).toHaveAttribute(
+      'aria-label',
+      'Checkout latency'
+    );
   });
 
   it('keeps trailing actions outside the card button so they do not open the card', () => {

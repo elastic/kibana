@@ -31,11 +31,14 @@ jest.mock('./settings_form', () => ({
   SettingsForm: () => <div data-test-subj="spaceSettingsForm" />,
 }));
 jest.mock('./components/global_settings_form', () => ({
-  GlobalSettingsForm: () => <div data-test-subj="globalSettingsForm" />,
+  GlobalSettingsForm: ({ onRefresh }: { onRefresh: () => void }) => (
+    <button data-test-subj="globalSettingsForm" onClick={onRefresh} />
+  ),
 }));
 
 const useKibanaMock = useKibana as jest.Mock;
 const useGetGlobalSettingsMock = useGetGlobalSettings as jest.Mock;
+const mockRefresh = jest.fn();
 
 const globalSettings: GetSLOGlobalSettingsResponse = {
   sliRetention: {
@@ -44,7 +47,7 @@ const globalSettings: GetSLOGlobalSettingsResponse = {
     updatedAt: null,
     effective: { enabled: false, periodDays: 365, source: 'default' },
   },
-  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
+  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null, schedule: null },
 };
 
 const mockGlobalSettings = ({
@@ -53,7 +56,14 @@ const mockGlobalSettings = ({
 }: {
   data?: GetSLOGlobalSettingsResponse;
   isLoading?: boolean;
-}) => useGetGlobalSettingsMock.mockReturnValue({ data, isLoading, isError: !data && !isLoading });
+}) =>
+  useGetGlobalSettingsMock.mockReturnValue({
+    data,
+    isLoading,
+    isError: !data && !isLoading,
+    isFetching: false,
+    refresh: mockRefresh,
+  });
 
 describe('SloSettingsPage', () => {
   beforeEach(() => {
@@ -106,13 +116,23 @@ describe('SloSettingsPage', () => {
       expect(screen.getByTestId('globalSettingsForm')).toBeInTheDocument();
       expect(screen.queryByTestId('spaceSettingsForm')).not.toBeInTheDocument();
     });
+
+    it('refreshes the global settings when the form asks for it', () => {
+      render(<SloSettingsPage tab="global" />);
+
+      fireEvent.click(screen.getByTestId('globalSettingsForm'));
+
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+    });
   });
 
-  it('keeps the global settings form when a refetch fails with cached data', () => {
+  it('keeps the global settings form when a refresh fails with cached data', () => {
     useGetGlobalSettingsMock.mockReturnValue({
       data: globalSettings,
       isLoading: false,
       isError: true,
+      isFetching: false,
+      refresh: mockRefresh,
     });
 
     render(<SloSettingsPage tab="global" />);

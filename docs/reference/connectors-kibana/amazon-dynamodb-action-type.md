@@ -12,7 +12,7 @@ applies_to:
 The Amazon DynamoDB connector lets AI agents list tables, inspect table schemas, and read items from Amazon DynamoDB by primary key, key condition, or full scan. The connector also includes actions that write and delete items, which agents can't run.
 
 ::::{note}
-This connector is currently available in **Agent Builder** only. Actions marked _(API only)_ are not exposed to agents, because an agent-driven write can silently overwrite or delete existing data. You can run them only through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+This connector is currently available in **Agent Builder** only. Actions marked _(API only)_ are not exposed to agents, because an agent-driven write can silently overwrite or delete existing data. You can run them only through the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 ## Create connectors in {{kib}} [define-amazon-dynamodb-ui]
@@ -33,7 +33,7 @@ Grant these permissions for the actions that agents can use:
 - `dynamodb:Query`
 - `dynamodb:Scan`
 
-Add `dynamodb:PutItem` and `dynamodb:DeleteItem` only if you run the **Put item** and **Delete item** actions through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Follow the principle of least privilege: grant only the permissions required for your use case.
+Add `dynamodb:PutItem` and `dynamodb:DeleteItem` only if you run the **Put item** and **Delete item** actions through the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Follow the principle of least privilege: grant only the permissions required for your use case.
 
 To restrict access to specific tables, scope the permissions to a table ARN (for example, `arn:aws:dynamodb:<region>:<account-id>:table/my-table`) instead of `*`. To query or scan a secondary index, also allow the index ARNs (for example, `arn:aws:dynamodb:<region>:<account-id>:table/my-table/index/*`). `dynamodb:ListTables` always requires `*` as the resource.
 

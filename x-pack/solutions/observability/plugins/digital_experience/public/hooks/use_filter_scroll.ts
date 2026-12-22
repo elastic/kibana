@@ -8,7 +8,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { SavedViewScope } from '../../common/saved_views';
 
-export type FilterFlyoutTab = SavedViewScope | 'scorecard';
+/** Toolbars without saved views: the mobile Network and Sessions tabs. */
+export type UnsavedViewTab = 'mobileNetwork' | 'mobileSessions';
+
+export type FilterFlyoutTab = SavedViewScope | 'scorecard' | UnsavedViewTab;
 
 /** Restore the unfiltered list's position even when its options arrive after the flyout opens. */
 export const useFilterScroll = (tab: FilterFlyoutTab, searching: boolean) => {

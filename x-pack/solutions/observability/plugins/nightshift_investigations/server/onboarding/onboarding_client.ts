@@ -7,6 +7,7 @@
 
 import type { ElasticsearchServiceStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
+import { isToolCallEvent } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
@@ -14,9 +15,14 @@ import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugi
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { z, lazySchema } from '@kbn/zod/v4';
+import {
+  MAX_ONBOARDING_PROGRESS_INTENT_LENGTH,
+  MAX_ONBOARDING_PROGRESS_STEPS,
+} from '../../common/onboarding';
 import type {
   EnableOnboardingResponse,
   GetOnboardingResponse,
+  OnboardingProgressStep,
   OnboardingSuggestionsExecution,
   OnboardingSuggestionsStatus,
   StartOnboardingSuggestionsResponse,
@@ -61,7 +67,11 @@ export interface OnboardingClientDeps {
  * workflow: the latest execution's output holds the suggested first investigations.
  */
 export interface OnboardingClient {
-  get: (request: KibanaRequest) => Promise<GetOnboardingResponse>;
+  /** `includeProgress`: add the running agent's tool calls (callers with the manage privilege). */
+  get: (
+    request: KibanaRequest,
+    options?: { includeProgress?: boolean }
+  ) => Promise<GetOnboardingResponse>;
   /** Enables Nightshift in the space: installs the investigation agent, and the assistant when enabled, there. */
   enable: (request: KibanaRequest) => Promise<EnableOnboardingResponse>;
   /** Starts an exploration run of the investigation agent. */
@@ -139,6 +149,48 @@ export const createOnboardingClient = ({
     }
   };
 
+  /**
+   * The newest tool calls of the agent exploring for this workflow execution. The agent execution
+   * is found by the `workflow_execution_id` metadata the managed workflow's `suggest` step sets, so
+   * that tag has to stay in the workflow definition. Best effort: progress is a nicety, never a
+   * reason to fail the onboarding response.
+   */
+  const getProgress = async (
+    request: KibanaRequest,
+    workflowExecutionId: string
+  ): Promise<OnboardingProgressStep[] | undefined> => {
+    const executionService = getDeps().agentBuilder?.execution;
+    if (!executionService) return undefined;
+    try {
+      const [agentExecution] = await executionService.findExecutions(request, {
+        filter: { metadata: { workflow_execution_id: workflowExecutionId } },
+        sort: { field: '@timestamp', order: 'desc' },
+        size: 1,
+      });
+      if (!agentExecution) return undefined;
+      const withEvents = await executionService.getExecution(agentExecution.executionId);
+      // Only ids and the intent leave the server: params and results can hold queries and secrets.
+      const steps = (withEvents?.events ?? [])
+        .filter(isToolCallEvent)
+        .map(({ data }): OnboardingProgressStep => {
+          const intent = data.intent?.trim().slice(0, MAX_ONBOARDING_PROGRESS_INTENT_LENGTH);
+          return {
+            tool_call_id: data.tool_call_id,
+            tool_id: data.tool_id,
+            ...(intent ? { intent } : {}),
+          };
+        });
+      return steps.length > 0 ? steps.slice(-MAX_ONBOARDING_PROGRESS_STEPS) : undefined;
+    } catch (error) {
+      logger.warn(
+        `Could not read the onboarding agent's progress for execution "${workflowExecutionId}": ${
+          (error as Error).message
+        }`
+      );
+      return undefined;
+    }
+  };
+
   const getAssignedConnectorIds = async (
     request: KibanaRequest
   ): Promise<Set<string> | undefined> => {
@@ -156,7 +208,7 @@ export const createOnboardingClient = ({
   };
 
   return {
-    get: async (request) => {
+    get: async (request, { includeProgress = false } = {}) => {
       const agentInstalled = await isAgentInstalled(request);
       const { management } = getWorkflowsManagement();
       const spaceId = getSpaceId(request);
@@ -178,11 +230,16 @@ export const createOnboardingClient = ({
         omitStepExecutions: true,
         request,
       });
-      const assignedIds =
-        execution && agentInstalled ? await getAssignedConnectorIds(request) : undefined;
+      if (!execution) return { agent_installed: agentInstalled };
+      const assignedIds = agentInstalled ? await getAssignedConnectorIds(request) : undefined;
+      const response = toExecutionResponse(execution, assignedIds);
+      const progress =
+        includeProgress && response.status === 'running'
+          ? await getProgress(request, execution.id)
+          : undefined;
       return {
         agent_installed: agentInstalled,
-        ...(execution ? { execution: toExecutionResponse(execution, assignedIds) } : {}),
+        execution: progress ? { ...response, progress } : response,
       };
     },
 

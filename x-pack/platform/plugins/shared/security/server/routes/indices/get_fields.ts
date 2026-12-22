@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { searchFilter, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { wrapIntoCustomErrorResponse } from '../../errors';
@@ -20,7 +20,11 @@ export function defineGetFieldsRoutes({ router }: RouteDefinitionParams) {
           reason: `This route delegates authorization to Core's scoped ES cluster client`,
         },
       },
-      validate: { params: schema.object({ query: schema.string() }) },
+      validate: {
+        params: z.strictObject({
+          query: searchFilter.warn({ label: 'security.fields.query' }),
+        }),
+      },
     },
     async (context, request, response) => {
       try {

@@ -20,7 +20,7 @@ jest.mock('@kbn/custom-content-renderer', () => ({
 }));
 
 jest.mock('../services', () => ({
-  getServices: () => ({ core: { http: {}, uiSettings: {} }, search: jest.fn() }),
+  getServices: () => ({ core: { http: {} }, search: jest.fn() }),
 }));
 
 const makeData = (
