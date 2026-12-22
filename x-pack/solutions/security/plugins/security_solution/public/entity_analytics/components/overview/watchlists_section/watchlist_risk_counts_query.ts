@@ -23,7 +23,7 @@ import type { EsqlRunner } from '../../home/entities_grid/queries/types';
 /** Members of each watchlist by risk level: watchlist id, then level, then count. */
 export type WatchlistRiskCounts = Record<string, Record<string, number>>;
 
-interface WatchlistMembers {
+export interface WatchlistMembers {
   // Members of each watchlist by risk level: watchlist id, then level, then count. e.g. { 'watchlist1': { Critical: 10, High: 20, Medium: 30, Low: 40, Unknown: 50 } }
   byWatchlist: WatchlistRiskCounts;
   // Entities on at least one watchlist, each counted once, by risk level. e.g. { Critical: 10, High: 20, Medium: 30, Low: 40, Unknown: 50 }
