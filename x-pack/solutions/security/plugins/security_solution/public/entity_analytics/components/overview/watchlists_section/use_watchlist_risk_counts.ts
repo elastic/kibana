@@ -11,6 +11,8 @@ import { useResolvedLatestEntitiesIndexName } from '../../../../common/hooks/use
 import { createEsqlRunner } from '../../home/entities_grid/queries/esql';
 import { fetchWatchlistRiskCounts } from './watchlist_risk_counts_query';
 
+export const WATCHLIST_RISK_COUNTS_QUERY_KEY = 'overview-watchlist-risk-counts';
+
 export const useWatchlistRiskCounts = (spaceId: string | undefined) => {
   const { data: dataServices } = useKibana().services;
   const indexQuery = useResolvedLatestEntitiesIndexName(spaceId);
@@ -21,7 +23,7 @@ export const useWatchlistRiskCounts = (spaceId: string | undefined) => {
   const isIndexUnavailable = !isWaitingForIndex && (indexQuery.isError || !concreteEntityIndexName);
 
   const query = useQuery({
-    queryKey: ['overview-watchlist-risk-counts', spaceId, concreteEntityIndexName],
+    queryKey: [WATCHLIST_RISK_COUNTS_QUERY_KEY, spaceId, concreteEntityIndexName],
     enabled: !!spaceId && !!concreteEntityIndexName,
     retry: 1,
     queryFn: ({ signal }) =>

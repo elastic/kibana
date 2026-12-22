@@ -6,9 +6,10 @@
  */
 
 import { renderHook, waitFor } from '@testing-library/react';
+import { useQueryClient } from '@kbn/react-query';
 import { TestProviders } from '../../../../common/mock';
 import { useResolvedLatestEntitiesIndexName } from '../../../../common/hooks/use_resolved_latest_entities_index_name';
-import { useWatchlistRiskCounts } from './use_watchlist_risk_counts';
+import { WATCHLIST_RISK_COUNTS_QUERY_KEY, useWatchlistRiskCounts } from './use_watchlist_risk_counts';
 import { fetchWatchlistRiskCounts } from './watchlist_risk_counts_query';
 
 jest.mock('../../../../common/hooks/use_resolved_latest_entities_index_name');
@@ -78,5 +79,23 @@ describe('useWatchlistRiskCounts', () => {
     expect(result.current.isError).toBe(false);
     expect(result.current.counts).toEqual({ a: { High: 2 } });
     expect(result.current.distinctByLevel).toEqual({ High: 2 });
+  });
+
+  it('counts again when its query is invalidated, as after a risk recalculation', async () => {
+    mockIndex({ data: { indexName: '.entities.v2.latest.default-00001' } });
+    (fetchWatchlistRiskCounts as jest.Mock).mockResolvedValue({
+      byWatchlist: {},
+      distinctByLevel: {},
+    });
+    const { result } = renderHook(
+      () => ({ counts: useWatchlistRiskCounts('default'), queryClient: useQueryClient() }),
+      { wrapper: TestProviders }
+    );
+    await waitFor(() => expect(result.current.counts.isLoading).toBe(false));
+    expect(fetchWatchlistRiskCounts).toHaveBeenCalledTimes(1);
+
+    await result.current.queryClient.invalidateQueries({ queryKey: [WATCHLIST_RISK_COUNTS_QUERY_KEY] });
+
+    await waitFor(() => expect(fetchWatchlistRiskCounts).toHaveBeenCalledTimes(2));
   });
 });
