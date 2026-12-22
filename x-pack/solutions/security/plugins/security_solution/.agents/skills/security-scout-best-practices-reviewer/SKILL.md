@@ -33,18 +33,9 @@ New page objects belong in `kbn-scout-security/src/playwright/fixtures/test/page
 
 ### Data cleanup — Security Solution resources  [major when missing]
 
-Flag missing cleanup — leaked state breaks parallel tests. Apply general **Critical checks 5 and 6**; this section only maps Security resources to the helper that cleans them. Prefer a service method from the script output; if none exists, use `kbnClient` / `esClient` with id/name-based deletes.
+Flag missing cleanup — leaked state breaks parallel tests. Apply general **Critical checks 5 and 6**; this section only says where to find the cleanup helper.
 
-| Resource | Cleanup |
-|----------|---------|
-| Detection rules | `apiServices.detectionRule.deleteAll()` |
-| Detection alerts | `apiServices.detectionAlerts.deleteAll()` |
-| Timelines / templates | `apiServices.timeline.deleteAll()` |
-| Endpoint artifacts (exception lists/items) | `apiServices.endpointArtifacts.deleteItem()` / `deleteList()` / `deleteAll(listIds)` |
-| Entity Store / watchlists | `apiServices.entityAnalytics.deleteEntityStoreEngines()` / `deleteEntityStoreEntries()` / `deleteWatchlist()` |
-| Cloud connectors / package policies | `apiServices.cloudConnectorApi.deleteAllCloudConnectors()` / `deleteAllPackagePolicies()` |
-| Analyzer, correlations, host, network, prevalence, user fixtures | the matching `cleanup*Fixture()` method |
-| Cases, Risk Engine, Asset Criticality, endpoint policies, Fleet agents | no helper — `kbnClient` / `esClient`, id-based |
+For every resource the suite creates, look in the script output for the matching `apiServices.*` method (`delete*`, `deleteAll`, `cleanup*Fixture`) and expect the suite to use it in `afterAll` / `afterEach`. If the service for that resource has no cleanup method, or no service exists, expect `kbnClient` / `esClient` with id/name-based deletes. Do not flag a missing helper as the author's omission when the output shows none exists. Typical Security resources: detection rules and alerts, timelines and templates, exception lists and items, Entity Store and watchlists, cloud connectors and package policies, cases, Risk Engine, Asset Criticality, endpoint policies, Fleet agents.
 
 **Scope of the `deleteAll()` helpers.** `detectionRule`, `detectionAlerts`, and `timeline` `deleteAll()` are scoped to the worker's space only when the spec runs with `spaceTest` / `scoutSpace` (detection alerts wipe the whole `.alerts-security.alerts-<space>` index with `match_all`). That is safe in a parallel space. In a sequential `test` suite they run against the **default** space and remove every rule/alert/timeline there, including data other suites may own — apply general **Critical check 6**: acceptable only when the suite owns that data, otherwise delete by id.
 
@@ -56,16 +47,13 @@ Flag missing cleanup — leaked state breaks parallel tests. Apply general **Cri
 
 ### Auth and roles  [minor; `major` if the test hides an RBAC regression]
 
-Read the available helpers from the script output (`browserAuth.*` in `kbn-scout-security/.../browser_auth/index.ts`) rather than a fixed table. Common ones:
+Read the available helpers from the script output (`browserAuth.*`, defined in `kbn-scout-security/.../browser_auth/index.ts`) — don't assume a fixed set. Pick by intent:
 
-| Helper | When to use |
-|--------|-------------|
-| `loginAsPlatformEngineer()` | Default — standard CRUD privileges |
-| `loginAsT1Analyst()` / `loginAsT2Analyst()` / `loginAsT3Analyst()` | Analyst tiers, read-only and RBAC testing |
-| `loginAsRuleAuthor()`, `loginAsDetectionsAdmin()`, `loginAsSocManager()`, `loginAsThreatIntelligenceAnalyst()` | Role-specific flows |
-| `loginAsEndpointOperationsAnalyst()`, `loginAsEndpointPolicyManager()` | Endpoint / EDR flows |
-| `loginAsSecurityRole('role_name')` | Any role defined in `roles.yml` without a named helper |
-| `loginWithCustomRole(roleDescriptor)` | Ad-hoc RBAC with inline descriptors |
+- **Default:** the platform-engineer helper (standard CRUD privileges)
+- **Read-only / RBAC testing:** the analyst-tier helpers
+- **A named role-specific helper exists** (rule author, SOC manager, endpoint roles, …): use it
+- **Any role defined in `roles.yml` with no named helper:** `loginAsSecurityRole('role_name')`
+- **Ad-hoc privileges:** `loginWithCustomRole(roleDescriptor)`
 
 Flag **new** uses of `loginAsAdmin()` — prefer the least-privileged helper that still exercises the behaviour under test, since admin masks RBAC regressions and doesn't reflect real usage. Admin is acceptable only when the test genuinely requires it. Existing admin logins in untouched code are not in scope for the PR. Prefer a named helper over `loginAsSecurityRole('<same role>')` when one exists.
 
@@ -77,7 +65,7 @@ Serverless Security tiers are `tags.serverless.security.complete`, `.essentials`
 
 ### API services reuse  [minor]
 
-Before suggesting or accepting a new API service, check the script output: the service may already exist (e.g. `endpointArtifacts`, `attackDiscovery`, `threatIntelligence`, `host`, `network`, `user`, `prevalence`, `correlations`, `analyzer`). If a new API service is added, verify it:
+Before suggesting or accepting a new API service, check the script output: the service may already exist. If a new API service is added, verify it:
 1. Lives in `kbn-scout-security/src/playwright/fixtures/worker/apis/`
 2. Exports from the `apis/index.ts` barrel
 3. Registers in `SecurityApiServicesFixture` (types), `parallel_run_fixtures.ts`, and `single_thread_fixtures.ts`
