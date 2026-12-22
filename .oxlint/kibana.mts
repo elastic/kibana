@@ -112,6 +112,7 @@ export const kibanaOverrides: OxlintOverride[] = [
       'x-pack/solutions/security/packages/test-api-clients/**',
       'x-pack/solutions/security/packages/kbn-alert-triage-eval-runner/**',
       'x-pack/solutions/security/packages/kbn-alert-triage-testbed/**',
+      'x-pack/solutions/security/packages/kbn-alert-triage-worker-replay/**',
       'x-pack/solutions/security/packages/kbn-alertzero-perf/**',
       'x-pack/solutions/security/packages/kbn-security-evals-matrix/**',
       'x-pack/solutions/security/packages/kbn-test-suites-xpack-security-endpoint/**',

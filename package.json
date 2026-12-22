@@ -1808,6 +1808,7 @@
     "@jest/types": "29.6.3",
     "@kbn/alert-triage-eval-runner": "workspace:*",
     "@kbn/alert-triage-testbed": "workspace:*",
+    "@kbn/alert-triage-worker-replay": "workspace:*",
     "@kbn/alerting-api-integration-helpers": "workspace:*",
     "@kbn/alertzero-perf": "workspace:*",
     "@kbn/ambient-common-types": "workspace:*",
