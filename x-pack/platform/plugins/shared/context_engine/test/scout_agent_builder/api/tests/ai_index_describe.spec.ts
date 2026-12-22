@@ -340,7 +340,7 @@ apiTest.describe('context engine AI index describe API', { tag: tags.stateful.cl
           `Use platform.context_engine.remember to save a session memory, with \`${SINGLE_AI_INDEX_ID}\` in aiIndexIds so dreaming can promote it into this AI index.`,
           'Use platform.context_engine.forget with the ids returned by remember to forget session memories. It does not change KIs stored in this AI index.',
           'Dreaming stores what it learns as fact.<type> and entity.<type> KIs, linked by memory.relationship KIs. Query them like any other KI.',
-          'The attributes of a memory.relationship KI hold the ids of the KIs it links, "relationship.from" and "relationship.to", and its type, "relationship.relation". Read them with FIELD_EXTRACT. For example, to keep only the relationships that go from a KI (?id):',
+          'The attributes of a memory.relationship KI hold the ids of the KIs it links, "relationship.from" and "relationship.to", and its type, "relationship.relation". Read them with FIELD_EXTRACT. For example, this keeps only the relationships that go from a KI (?id); use "relationship.to" for the ones that go to it:',
           '| WHERE type == "memory.relationship" AND FIELD_EXTRACT(attributes, "relationship.from") == ?id',
           'Older memory.session and memory.session_fact KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:',
         ])
