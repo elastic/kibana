@@ -26,6 +26,7 @@ import {
 import { useIsThread } from '../../../hooks/threads/use_thread';
 import { useExperimentalFeatures } from '../../../hooks/use_experimental_features';
 import { useIsAwaitingPrompt } from '../../../hooks/use_is_awaiting_prompt';
+import { useIsSendLockedByRun } from '../../../hooks/use_is_send_locked_by_run';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useSubmitMessage } from '../../../hooks/use_submit_message';
@@ -78,6 +79,9 @@ jest.mock('../../../hooks/use_experimental_features', () => ({
 }));
 jest.mock('../../../hooks/use_is_awaiting_prompt', () => ({
   useIsAwaitingPrompt: jest.fn(),
+}));
+jest.mock('../../../hooks/use_is_send_locked_by_run', () => ({
+  useIsSendLockedByRun: jest.fn(),
 }));
 jest.mock('../../../context/conversation/use_conversation_id', () => ({
   useConversationId: jest.fn(),
@@ -280,6 +284,7 @@ const mockedUseIsSharedConversation = jest.mocked(useIsSharedConversation);
 const mockedUseIsThread = jest.mocked(useIsThread);
 const mockedUseExperimentalFeatures = jest.mocked(useExperimentalFeatures);
 const mockedUseIsAwaitingPrompt = jest.mocked(useIsAwaitingPrompt);
+const mockedUseIsSendLockedByRun = jest.mocked(useIsSendLockedByRun);
 const mockedUseConversationId = jest.mocked(useConversationId);
 const mockedUseConversationContext = jest.mocked(useConversationContext);
 const mockedUseSubmitMessage = jest.mocked(useSubmitMessage);
@@ -392,6 +397,7 @@ describe('ConversationInput', () => {
     mockedUseIsThread.mockReturnValue(false);
     mockedUseExperimentalFeatures.mockReturnValue(false);
     mockedUseIsAwaitingPrompt.mockReturnValue(false);
+    mockedUseIsSendLockedByRun.mockReturnValue(false);
     mockedUseConversationId.mockReturnValue(undefined);
     mockedUseConversationContext.mockReturnValue({
       attachments: [],
@@ -1129,6 +1135,28 @@ describe('ConversationInput', () => {
         expect(mockSendSteer).not.toHaveBeenCalled();
         expect(submitMessage).not.toHaveBeenCalled();
         await waitFor(() => expect(editorController.clear).toHaveBeenCalledTimes(1));
+      });
+
+      it('does not send while the agent runs for someone else', () => {
+        mockedUseIsSendLockedByRun.mockReturnValue(true);
+        renderInput(<ConversationInput />);
+
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        expect(mockSendSteer).not.toHaveBeenCalled();
+        expect(sendUserMessage).not.toHaveBeenCalled();
+        expect(submitMessage).not.toHaveBeenCalled();
+      });
+
+      it('still posts to the team when skipping the agent while the agent runs for someone else', () => {
+        mockedUseIsSendLockedByRun.mockReturnValue(true);
+        renderInput(<ConversationInput />);
+
+        selectTalkToUsers();
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        expect(sendUserMessage).toHaveBeenCalledWith('hello agent');
+        expect(mockSendSteer).not.toHaveBeenCalled();
       });
 
       it('steers the running agent when asking the agent', async () => {

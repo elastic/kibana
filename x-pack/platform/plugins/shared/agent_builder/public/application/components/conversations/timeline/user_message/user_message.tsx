@@ -123,14 +123,23 @@ export const UserMessage = ({
   const avatarColumnWidth = euiTheme.size.l;
   const textInset = `calc(${avatarColumnWidth} + ${euiTheme.size.m})`;
 
+  // A steer reaches back to the agent's avatar once read, and sits in line with the agent's text
+  // until then. The current user's, on the right, never moves.
+  const steerInsetStart = isCurrentUser
+    ? undefined
+    : isSteer
+      ? `calc(-1 * ${textInset})`
+      : steerStatus
+        ? textInset
+        : undefined;
+
   const layoutStyles = css`
     display: flex;
     flex-direction: column;
     align-items: flex-${side};
     row-gap: ${euiTheme.size.xxs};
     inline-size: 100%;
-    ${isSteer && !isCurrentUser ? `margin-inline-start: calc(-1 * ${textInset});` : ''}
-    ${steerStatus && !isCurrentUser ? `margin-inline-start: ${textInset};` : ''}
+    ${steerInsetStart ? `margin-inline-start: ${steerInsetStart};` : ''}
   `;
 
   const headerStyles = css`
