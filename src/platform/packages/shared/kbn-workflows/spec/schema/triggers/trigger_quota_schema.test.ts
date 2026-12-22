@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { TriggerQuotaSchema } from './trigger_quota_schema';
+import { EventTriggerQuotaSchema, TriggerQuotaSchema } from './trigger_quota_schema';
 import { IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
 import { isIssueOnTemplateValue } from '../../../common/utils/template_value/template_value';
 import {
@@ -42,7 +42,7 @@ describe('TriggerQuotaSchema', () => {
     }
   );
 
-  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])('rejects max %s', (max) => {
+  it.each([0, -1, 1.5, 10_001])('rejects max %s', (max) => {
     expect(TriggerQuotaSchema.safeParse({ ...quota, max }).success).toBe(false);
   });
 
@@ -60,7 +60,7 @@ describe('TriggerQuotaSchema', () => {
   it('accepts KQL comparisons, wildcard values and Boolean operators', () => {
     const condition =
       'event.status: (act* or pending) and not (event.score < 10 or event.error: *)';
-    expect(TriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(true);
+    expect(EventTriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(true);
   });
 
   it.each([
@@ -72,13 +72,13 @@ describe('TriggerQuotaSchema', () => {
     'not inputs.x: 1',
     'event: active',
   ])('rejects KQL that the quota evaluator cannot evaluate: %s', (condition) => {
-    expect(TriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(false);
+    expect(EventTriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(false);
   });
 
   it.each(['invalid (', `event.id: ${'x'.repeat(IF_CONDITION_MAX_LENGTH)}`])(
     'rejects invalid or long KQL',
     (condition) => {
-      expect(TriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(false);
+      expect(EventTriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(false);
     }
   );
 });
@@ -93,10 +93,10 @@ describe.each([
   ['connector', connectorSchema],
   ['lightweight', lightweightSchema],
 ] as const)('%s workflow quota validation', (_name, schema) => {
-  it('keeps quotas on all built-in triggers and allows distinct conditions in a shared bucket', () => {
+  it('keeps quotas on all built-in triggers and lets them share a bucket', () => {
     const triggers = [
       { type: 'manual', quota },
-      { type: 'alert', quota: { ...quota, key: 'manual', condition: 'event.status: "active"' } },
+      { type: 'alert', quota: { ...quota, key: 'manual' } },
       { type: 'scheduled', with: { every: '5m' }, quota },
       { type: 'form', title: 'Submit', quota },
     ];
@@ -116,7 +116,7 @@ describe.each([
     [{ type: 'manual', quota }, { type: 'manual' }],
     [
       { type: 'alert', quota },
-      { type: 'alert', quota: { ...quota, condition: 'event.id: 1' } },
+      { type: 'alert', quota: { ...quota, key: 'other' } },
     ],
     [
       { type: 'scheduled', with: { every: '5m' }, quota },
@@ -127,10 +127,17 @@ describe.each([
     expect(result.error?.issues).toMatchObject([{ path: ['triggers', 1, 'quota'] }]);
   });
 
-  it('rejects a quota condition on a form trigger, which has no event', () => {
-    const form = { type: 'form', title: 'Submit', quota: { ...quota, condition: 'event.id: 1' } };
-    const result = schema.safeParse({ ...workflow, triggers: [...workflow.triggers, form] });
-    expect(result.error?.issues).toMatchObject([{ path: ['triggers', 1, 'quota', 'condition'] }]);
+  it.each([
+    { type: 'manual' },
+    { type: 'alert' },
+    { type: 'scheduled', with: { every: '5m' } },
+    { type: 'form', title: 'Submit' },
+  ])('rejects a quota condition on the built-in $type trigger', (trigger) => {
+    const triggers = [{ ...trigger, quota: { ...quota, condition: 'event.id: 1' } }];
+    const result = schema.safeParse({ ...workflow, triggers });
+    expect(result.error?.issues).toMatchObject([
+      { code: 'unrecognized_keys', keys: ['condition'], path: ['triggers', 0, 'quota'] },
+    ]);
   });
 
   it('allows repeated triggers with equivalent quotas or no quotas', () => {
@@ -158,7 +165,7 @@ it.each([connectorSchema, lightweightSchema])(
   (schema) => {
     const shared = { ...quota, key: 'events' };
     const triggers = [
-      { type: 'cases.updated', quota: shared },
+      { type: 'cases.updated', quota: { ...shared, condition: 'event.id: 1' } },
       { type: 'slack.message', 'connector-id': 'slack', quota: shared },
       { type: 'slack.message', 'connector-id': 'other', quota },
     ];
@@ -175,6 +182,10 @@ it.each([connectorSchema, lightweightSchema])(
       [
         { type: 'cases.updated', quota },
         { type: 'cases.updated', quota: { ...quota, key: 'other' } },
+      ],
+      [
+        { type: 'cases.updated', quota },
+        { type: 'cases.updated', quota: { ...quota, condition: 'event.id: 1' } },
       ],
       [
         { type: 'slack.message', 'connector-id': 'slack', quota },

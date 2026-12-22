@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
 import { evaluateKql } from '@kbn/eval-kql';
-import type { CustomTrigger, TriggerQuotaUsage, WorkflowYaml } from '@kbn/workflows';
+import type { CustomTrigger, TriggerQuota, TriggerQuotaUsage, WorkflowYaml } from '@kbn/workflows';
 import {
   buildTriggerQuotaSkipReason,
   ExecutionStatus,
@@ -22,6 +23,7 @@ import { findMatchingWorkflowTrigger } from '../trigger_events/filter_workflows_
 import type { WorkflowExecutionForInputRendering } from '../workflow_context_manager/build_workflow_context';
 
 type QuotaReader = Pick<WorkflowExecutionRepository, 'countQuotaUsage'>;
+type QuotaLogger = Pick<Logger, 'warn'>;
 interface QuotaDefinition {
   triggers: ReadonlyArray<WorkflowYaml['triggers'][number] | CustomTrigger>;
 }
@@ -35,12 +37,10 @@ const resolveTrigger = ({ workflowDefinition, triggeredBy, metadata, context }: 
     return;
   }
 
-  if (
-    triggeredBy === FORM_TRIGGER_SOURCE ||
-    triggeredBy === 'alert' ||
-    triggeredBy === 'scheduled'
-  ) {
-    return triggers.find((trigger) => trigger.type === triggeredBy);
+  // Alerting v2 action policies use the same quota as v1 rule actions.
+  const source = triggeredBy === 'action_policy' ? 'alert' : triggeredBy;
+  if (source === FORM_TRIGGER_SOURCE || source === 'alert' || source === 'scheduled') {
+    return triggers.find((trigger) => trigger.type === source);
   }
   if (triggeredBy && metadata?.eventTriggerId === triggeredBy) {
     const requiresConnector = triggers.some(
@@ -106,7 +106,10 @@ export const getTriggerQuotaUsage = async (
   return result;
 };
 
-const matchingQuota = (execution: Execution) => {
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+const matchingQuota = (execution: Execution, logger: QuotaLogger) => {
   if (
     execution.isTestRun ||
     execution.isEphemeral ||
@@ -118,14 +121,18 @@ const matchingQuota = (execution: Execution) => {
   if (!trigger?.quota) {
     return;
   }
-  const { quota } = trigger;
+  const quota: TriggerQuota = trigger.quota;
   if (quota.condition) {
     try {
       if (!evaluateKql(quota.condition, { event: execution.context?.event ?? {} })) {
         return;
       }
-    } catch (cause) {
-      throw new Error('Failed to evaluate the trigger quota condition', { cause });
+    } catch (error) {
+      logger.warn(
+        `Could not evaluate the quota condition of workflow ${execution.workflowId}, so run ${
+          execution.id
+        } counts toward the quota: ${getErrorMessage(error)}`
+      );
     }
   }
   return { ...quota, key: quota.key ?? trigger.type };
@@ -151,149 +158,117 @@ const LOCAL_ADMISSION_TTL_MS = 10_000;
 const bucketId = ({ spaceId, workflowId, workflowUid, key, start }: QuotaBucket) =>
   JSON.stringify([spaceId, workflowId, workflowUid, key, start]);
 
+interface QuotaGroup {
+  id: string;
+  bucket: QuotaBucket;
+  runs: Execution[];
+}
+
 /**
- * Best-effort trigger quotas with no cluster lock. Admissions on one Kibana node are exact as long as
- * the index refreshes within `LOCAL_ADMISSION_TTL_MS` of a write; nodes that admit runs for the same
- * bucket at the same time can each pass the limit.
+ * Best-effort trigger quotas with no lock. One Kibana node does not exceed the limit as long as the
+ * index refreshes within `LOCAL_ADMISSION_TTL_MS` of a write; nodes that admit runs for the same
+ * bucket at the same time can each pass it. If the usage search fails, runs still start.
  */
 export class TriggerQuotaAdmission {
-  private readonly lines = new Map<string, Promise<void>>();
-  private readonly recent = new Map<string, Map<string, number>>();
-  private readonly writing = new Map<string, string>();
+  private readonly recent = new Map<string, { bucket: string; expiresAt: number }>();
 
-  /** Runs `fn` after every earlier call that shares one of `ids`. */
-  private inLine<T>(ids: readonly string[], fn: () => Promise<T>): Promise<T> {
-    const result = Promise.all(ids.map((id) => this.lines.get(id))).then(fn);
-    const tail = result.then(
-      () => undefined,
-      () => undefined
-    );
-    ids.forEach((id) => this.lines.set(id, tail));
-    void tail.then(() =>
-      ids.forEach((id) => {
-        if (this.lines.get(id) === tail) {
-          this.lines.delete(id);
-        }
-      })
-    );
-    return result;
-  }
+  constructor(private readonly logger: QuotaLogger) {}
 
-  private prune() {
+  /** Runs that this node admitted to a bucket and that a search can still miss. */
+  private recentIds(bucket: string): string[] {
     const now = Date.now();
-    for (const [key, admissions] of this.recent) {
-      for (const [runId, expiresAt] of admissions) {
-        if (expiresAt <= now) {
-          admissions.delete(runId);
-        }
-      }
-      if (!admissions.size) {
-        this.recent.delete(key);
-      }
-    }
-  }
-
-  /** Admitted runs stay counted until their write ends, so a slow write cannot expire them. */
-  private remember(id: string, runs: readonly Execution[]) {
-    const admissions = this.recent.get(id) ?? new Map<string, number>();
-    runs.forEach((run) => {
-      if (run.quotaKey) {
-        admissions.set(run.id, Infinity);
-        this.writing.set(run.id, id);
+    const ids: string[] = [];
+    this.recent.forEach((admission, runId) => {
+      if (admission.expiresAt <= now) {
+        this.recent.delete(runId);
+      } else if (admission.bucket === bucket) {
+        ids.push(runId);
       }
     });
-    if (admissions.size) {
-      this.recent.set(id, admissions);
-    }
-  }
-
-  /** Starts the expiry of written runs and forgets the runs that Elasticsearch rejected. */
-  private settle(runs: readonly Execution[], rejectedIds: ReadonlySet<string>) {
-    const expiresAt = Date.now() + LOCAL_ADMISSION_TTL_MS;
-    runs.forEach(({ id }) => {
-      const bucket = this.writing.get(id);
-      if (bucket === undefined) {
-        return;
-      }
-      this.writing.delete(id);
-      const admissions = this.recent.get(bucket);
-      if (!admissions) {
-        return;
-      }
-      if (rejectedIds.has(id)) {
-        admissions.delete(id);
-      } else {
-        admissions.set(id, expiresAt);
-      }
-      if (!admissions.size) {
-        this.recent.delete(bucket);
-      }
-    });
+    return ids;
   }
 
   /**
-   * Writes admitted runs. A run stays counted if the write throws, because the document can still
-   * have been saved.
+   * Writes admitted runs. They stay counted until `write` ends, so a slow write cannot expire them,
+   * and also if it throws, because the document can still have been saved.
    */
   public async persist<T>(
     runs: readonly Execution[],
     write: () => Promise<T>,
     rejectedIds: (result: T) => readonly string[] = () => []
   ): Promise<T> {
-    let rejected = new Set<string>();
     try {
       const result = await write();
-      rejected = new Set(rejectedIds(result));
+      rejectedIds(result).forEach((id) => this.recent.delete(id));
       return result;
     } finally {
-      this.settle(runs, rejected);
+      const expiresAt = Date.now() + LOCAL_ADMISSION_TTL_MS;
+      runs.forEach(({ id }) => {
+        const admission = this.recent.get(id);
+        if (admission) {
+          admission.expiresAt = expiresAt;
+        }
+      });
     }
   }
 
-  private admitAll(
-    repository: QuotaReader,
-    groups: ReadonlyArray<{ bucket: QuotaBucket; runs: Execution[] }>
-  ): Promise<void> {
-    const ids = groups.map(({ bucket }) => bucketId(bucket));
-    return this.inLine(ids, async () => {
-      this.prune();
-      const excluded = ids.map((id) => [...(this.recent.get(id)?.keys() ?? [])]);
-      const counts = await repository.countQuotaUsage(
-        groups.map(({ bucket }, index) => ({ ...bucket, excludeIds: excluded[index] }))
-      );
-      groups.forEach(({ bucket, runs }, index) => {
-        const used = counts[index] + excluded[index].length;
-        runs.forEach((run, offset) => admit(run, bucket, used + offset));
-        this.remember(ids[index], runs);
+  private async admitAll(repository: QuotaReader, groups: readonly QuotaGroup[]): Promise<void> {
+    const searches = groups.map(({ id, bucket }) => ({
+      ...bucket,
+      excludeIds: this.recentIds(id),
+    }));
+    // A quota that this node already filled needs no search.
+    const open = searches.filter(({ excludeIds, max }) => excludeIds.length < max);
+    let counts: number[] = [];
+    if (open.length) {
+      try {
+        counts = await repository.countQuotaUsage(open);
+      } catch (error) {
+        const workflowIds = [...new Set(open.map(({ workflowId }) => workflowId))].join(', ');
+        this.logger.warn(
+          `Could not read the quota usage of workflows [${workflowIds}], so their runs can exceed the quota: ${getErrorMessage(
+            error
+          )}`
+        );
+      }
+    }
+    // No await from here on: other runs were admitted during the search and must be counted too.
+    groups.forEach(({ id, bucket, runs }, index) => {
+      const search = searches[index];
+      const local = new Set([...search.excludeIds, ...this.recentIds(id)]);
+      const used = (counts[open.indexOf(search)] ?? 0) + local.size;
+      runs.forEach((run, offset) => {
+        admit(run, bucket, used + offset);
+        if (run.quotaKey) {
+          this.recent.set(run.id, { bucket: id, expiresAt: Infinity });
+        }
       });
     });
   }
 
-  /** Decides the quota inside the concurrency lock, then writes the run. */
+  /** Decides the quota inside the concurrency lock, then runs `write` in the same lock. */
   public async withExecutionAdmission<T>(
     repository: QuotaReader,
     execution: Execution,
-    create: () => Promise<void>,
-    afterCreate: () => Promise<T>
+    write: () => Promise<T>
   ): Promise<T> {
     const { spaceId, concurrencyGroupKey } = execution;
-    const quota = matchingQuota(execution);
+    const quota = matchingQuota(execution, this.logger);
     return withConcurrencyGroupLock(
       getConcurrencyGroupLock(),
       spaceId,
       concurrencyGroupKey,
       async () => {
-        if (quota) {
-          const now = new Date();
+        const now = new Date();
+        // Stamp inside the lock so cancel-in-progress order matches admission order.
+        if (quota || (concurrencyGroupKey && execution.status === ExecutionStatus.PENDING)) {
           execution.createdAt = now.toISOString();
-          await this.admitAll(repository, [
-            { bucket: quotaBucket(execution, quota, now), runs: [execution] },
-          ]);
-        } else if (concurrencyGroupKey && execution.status === ExecutionStatus.PENDING) {
-          execution.createdAt = new Date().toISOString();
         }
-        await this.persist([execution], create);
-        return afterCreate();
+        if (quota) {
+          const bucket = quotaBucket(execution, quota, now);
+          await this.admitAll(repository, [{ id: bucketId(bucket), bucket, runs: [execution] }]);
+        }
+        return this.persist([execution], write);
       }
     );
   }
@@ -302,41 +277,22 @@ export class TriggerQuotaAdmission {
   public async applyTriggerQuotas(
     repository: QuotaReader,
     executions: readonly Execution[]
-  ): Promise<Map<Execution, string>> {
-    const errors = new Map<Execution, string>();
-    const groups = new Map<string, { bucket: QuotaBucket; runs: Execution[] }>();
+  ): Promise<void> {
+    const groups = new Map<string, QuotaGroup>();
     executions.forEach((execution) => {
-      try {
-        const quota = matchingQuota(execution);
-        if (!quota) {
-          return;
-        }
-        const bucket = quotaBucket(execution, quota, new Date(execution.createdAt));
-        const id = bucketId(bucket);
-        const group = groups.get(id);
-        if (group) {
-          group.runs.push(execution);
-        } else {
-          groups.set(id, { bucket, runs: [execution] });
-        }
-      } catch (error) {
-        errors.set(execution, error instanceof Error ? error.message : String(error));
+      const quota = matchingQuota(execution, this.logger);
+      if (!quota) {
+        return;
+      }
+      const bucket = quotaBucket(execution, quota, new Date(execution.createdAt));
+      const id = bucketId(bucket);
+      const group = groups.get(id);
+      if (group) {
+        group.runs.push(execution);
+      } else {
+        groups.set(id, { id, bucket, runs: [execution] });
       }
     });
-    if (!groups.size) {
-      return errors;
-    }
-    const entries = Array.from(groups.values());
-    try {
-      await this.admitAll(repository, entries);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      for (const { runs } of entries) {
-        for (const run of runs) {
-          errors.set(run, message);
-        }
-      }
-    }
-    return errors;
+    await this.admitAll(repository, [...groups.values()]);
   }
 }

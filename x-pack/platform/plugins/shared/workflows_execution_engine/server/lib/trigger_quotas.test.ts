@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { loggerMock } from '@kbn/logging-mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import { getTriggerQuotaUsage, TriggerQuotaAdmission } from './trigger_quotas';
 
@@ -34,10 +35,12 @@ const run = (overrides: Partial<Run> = {}): Run => ({
 describe('trigger quota admission', () => {
   const countQuotaUsage = jest.fn();
   const repository = { countQuotaUsage };
+  const logger = loggerMock.create();
   let quotas: TriggerQuotaAdmission;
   beforeEach(() => {
     countQuotaUsage.mockReset();
-    quotas = new TriggerQuotaAdmission();
+    logger.warn.mockClear();
+    quotas = new TriggerQuotaAdmission(logger);
   });
 
   it('charges only active alerts across both alert sources and lets recoveries through at the limit', async () => {
@@ -88,14 +91,9 @@ describe('trigger quota admission', () => {
     ]);
     await Promise.all(
       runs.map((item) =>
-        quotas.withExecutionAdmission(
-          repository,
-          item,
-          async () => {
-            saved.push(item);
-          },
-          async () => item.status
-        )
+        quotas.withExecutionAdmission(repository, item, async () => {
+          saved.push(item);
+        })
       )
     );
     expect(saved).toHaveLength(200);
@@ -111,9 +109,8 @@ describe('trigger quota admission', () => {
       await quotas.applyTriggerQuotas(repository, [first]);
       await quotas.persist([first], async () => undefined);
       await quotas.applyTriggerQuotas(repository, [second]);
-      expect(countQuotaUsage).toHaveBeenLastCalledWith([
-        expect.objectContaining({ excludeIds: ['first'] }),
-      ]);
+      // This node already filled the quota, so it needs no second search.
+      expect(countQuotaUsage).toHaveBeenCalledTimes(1);
       expect(first.quotaKey).toBe('manual');
       expect(second.status).toBe(ExecutionStatus.SKIPPED);
 
@@ -137,27 +134,16 @@ describe('trigger quota admission', () => {
       const slowWrite = quotas.withExecutionAdmission(
         repository,
         first,
-        () => new Promise<void>((resolve) => setTimeout(resolve, 15_000)),
-        async () => undefined
+        () => new Promise<void>((resolve) => setTimeout(resolve, 15_000))
       );
       await jest.advanceTimersByTimeAsync(12_000);
-      await quotas.withExecutionAdmission(
-        repository,
-        second,
-        async () => {},
-        async () => undefined
-      );
+      await quotas.withExecutionAdmission(repository, second, async () => {});
       expect(second.status).toBe(ExecutionStatus.SKIPPED);
 
       await jest.advanceTimersByTimeAsync(3_000);
       await slowWrite;
       await jest.advanceTimersByTimeAsync(10_000);
-      await quotas.withExecutionAdmission(
-        repository,
-        third,
-        async () => {},
-        async () => undefined
-      );
+      await quotas.withExecutionAdmission(repository, third, async () => {});
       expect(first.quotaKey).toBe('manual');
       expect(third.quotaKey).toBe('manual');
     } finally {
@@ -187,23 +173,54 @@ describe('trigger quota admission', () => {
     expect(next.status).toBe(ExecutionStatus.SKIPPED);
   });
 
-  it('reports a broken stored condition only for that run, never as a quota bypass', async () => {
-    const broken = run({
-      workflowDefinition: {
-        triggers: [{ type: 'manual', quota: { ...quota, condition: 'event.status: (' } }],
-      },
-    });
-    const valid = run();
+  it('counts a run whose stored condition is broken, so it cannot bypass the quota', async () => {
+    const [first, second] = ['first', 'second'].map((id) =>
+      run({
+        id,
+        triggeredBy: 'alerting.alertStatusChanged',
+        metadata: { eventTriggerId: 'alerting.alertStatusChanged' },
+        workflowDefinition: {
+          triggers: [
+            {
+              type: 'alerting.alertStatusChanged',
+              quota: { ...quota, condition: 'event.status: (' },
+            },
+          ],
+        },
+      })
+    );
     countQuotaUsage.mockResolvedValue([0]);
-    const errors = await quotas.applyTriggerQuotas(repository, [broken, valid]);
-    const message = 'Failed to evaluate the trigger quota condition';
-    expect([...errors]).toEqual([[broken, message]]);
-    expect(valid.quotaKey).toBe('manual');
-    const create = jest.fn();
-    await expect(
-      quotas.withExecutionAdmission(repository, broken, create, jest.fn())
-    ).rejects.toThrow(message);
-    expect(create).not.toHaveBeenCalled();
+    await quotas.applyTriggerQuotas(repository, [first, second]);
+    expect(first.quotaKey).toBe('alerting.alertStatusChanged');
+    expect(second.status).toBe(ExecutionStatus.SKIPPED);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Could not evaluate the quota condition of workflow checkout')
+    );
+  });
+
+  it('starts runs when the usage search fails but still applies its own count', async () => {
+    countQuotaUsage.mockRejectedValue(new Error('search_phase_execution_exception'));
+    const [first, second] = [run({ id: 'first' }), run({ id: 'second' })];
+    await quotas.applyTriggerQuotas(repository, [first, second]);
+    expect(first.quotaKey).toBe('manual');
+    expect(second.status).toBe(ExecutionStatus.SKIPPED);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/workflows \[checkout\].*search_phase_execution_exception/)
+    );
+  });
+
+  it('counts the runs that this node admitted while a slow search was open', async () => {
+    let finishSearch: (counts: number[]) => void = () => {};
+    countQuotaUsage
+      .mockImplementationOnce(() => new Promise((resolve) => (finishSearch = resolve)))
+      .mockResolvedValueOnce([0]);
+    const [slow, fast] = [run({ id: 'slow' }), run({ id: 'fast' })];
+    const slowAdmission = quotas.applyTriggerQuotas(repository, [slow]);
+    await quotas.applyTriggerQuotas(repository, [fast]);
+    finishSearch([0]);
+    await slowAdmission;
+    expect(fast.quotaKey).toBe('manual');
+    expect(slow.status).toBe(ExecutionStatus.SKIPPED);
   });
 
   it('uses the exact connector before the wildcard for repeated trigger types', async () => {
@@ -250,6 +267,19 @@ describe('trigger quota admission', () => {
       expect(execution.quotaKey).toBe(triggeredBy);
     }
   );
+
+  it('uses the alert quota for Alerting v2 action policies, never the manual one', async () => {
+    const triggers = [{ type: 'manual', quota }];
+    const manualOnly = run({ triggeredBy: 'action_policy', workflowDefinition: { triggers } });
+    const withAlert = run({
+      triggeredBy: 'action_policy',
+      workflowDefinition: { triggers: [...triggers, { type: 'alert', quota }] },
+    });
+    countQuotaUsage.mockResolvedValue([0]);
+    await quotas.applyTriggerQuotas(repository, [manualOnly, withAlert]);
+    expect(manualOnly.quotaKey).toBeUndefined();
+    expect(withAlert.quotaKey).toBe('alert');
+  });
 
   it('does no quota IO for unconfigured, test, inline, unmatched and rejected runs', async () => {
     const runs = [

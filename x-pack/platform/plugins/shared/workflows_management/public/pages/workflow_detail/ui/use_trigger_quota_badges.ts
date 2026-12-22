@@ -20,16 +20,14 @@ const resetTimeOptions: Intl.DateTimeFormatOptions = {
   minute: '2-digit',
   timeZoneName: 'short',
 };
-const resetTime = new Intl.DateTimeFormat(i18n.getLocale(), resetTimeOptions);
-const resetTimeWithSeconds = new Intl.DateTimeFormat(i18n.getLocale(), {
-  ...resetTimeOptions,
-  second: '2-digit',
-});
 
-// Windows such as 90s can reset in the middle of a minute.
 const formatResetTime = (resetsAt: string): string => {
   const date = new Date(resetsAt);
-  return (date.getUTCSeconds() ? resetTimeWithSeconds : resetTime).format(date);
+  return new Intl.DateTimeFormat(i18n.getLocale(), {
+    ...resetTimeOptions,
+    // Windows such as 90s can reset in the middle of a minute.
+    ...(date.getUTCSeconds() && { second: '2-digit' }),
+  }).format(date);
 };
 
 export const useTriggerQuotaBadges = (
@@ -50,7 +48,6 @@ export const useTriggerQuotaBadges = (
     queryKey: ['workflows', workflowId, 'quotas'],
     enabled,
     queryFn: ({ signal }) => api.getTriggerQuotaUsage({ ids, signal }),
-    refetchInterval: 30_000,
   });
 
   return useMemo<AppHeaderBadge[]>(() => {

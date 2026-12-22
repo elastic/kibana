@@ -282,7 +282,7 @@ describe('WorkflowDetailHeader', () => {
       }
     );
 
-    it('loads and refreshes usage only for the saved trigger quotas', async () => {
+    it('loads usage for the saved trigger quotas and refreshes it on focus instead of polling', async () => {
       jest.useFakeTimers();
       mockUseWorkflowsCapabilities.mockReturnValue({
         ...defaultWorkflowsCapabilities,
@@ -319,17 +319,17 @@ describe('WorkflowDetailHeader', () => {
       ).toBeInTheDocument();
 
       act(() => {
-        jest.advanceTimersByTime(30_000);
+        jest.advanceTimersByTime(60_000);
       });
+      expect(getTriggerQuotaUsage).toHaveBeenCalledTimes(1);
+      fireEvent.focus(window);
       expect(await screen.findByText('Quota: 5 / 5 (manual)')).toBeInTheDocument();
 
       act(() => {
         store.dispatch(setWorkflow(mockWorkflow));
       });
       expect(screen.queryByTestId('workflowTriggerQuotaUsage')).not.toBeInTheDocument();
-      act(() => {
-        jest.advanceTimersByTime(30_000);
-      });
+      fireEvent.focus(window);
       expect(getTriggerQuotaUsage).toHaveBeenCalledTimes(2);
     });
 

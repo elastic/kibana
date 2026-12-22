@@ -229,7 +229,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   // Task Manager mints a runAs task's request from the workload alone; this names the execution
   // the request is minted for, for the service account audit events.
   private readonly runAsExecutionId = new AsyncLocalStorage<string>();
-  private readonly triggerQuotas = new TriggerQuotaAdmission();
+  private readonly triggerQuotas: TriggerQuotaAdmission;
 
   /** Set in start(); used by task runners to pass parent-resume into run/resume without exposing it on the public plugin contract. */
   private internalResumeWorkflowExecutionHandler?: InternalResumeWorkflowExecution;
@@ -466,6 +466,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
   constructor(initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
+    this.triggerQuotas = new TriggerQuotaAdmission(this.logger);
     this.config = initializerContext.config.get<WorkflowsExecutionEngineConfig>();
   }
 
@@ -1325,12 +1326,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   workflowExecutionRepository,
                   workflowExecution,
                   async () => {
-                    // Subsequent scheduled tasks must see this execution for deduplication.
-                    await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-                      refresh: 'wait_for',
-                    });
-                  },
-                  async () => {
                     await maybeDrainConcurrencyQueueBeforeEnqueue({
                       workflowExecution,
                       workflowExecutionRepository,
@@ -1339,6 +1334,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       failureLogLabel: 'Scheduled workflow concurrency queue drain failed',
                     });
 
+                    // Use refresh: 'wait_for' to ensure the execution is immediately searchable
+                    // for deduplication checks by subsequent scheduled tasks
+                    await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
+                      refresh: 'wait_for',
+                    });
                     await ensureBoundExecutionAdmitted(
                       workflowExecution,
                       workflowRepository,
@@ -1730,23 +1730,22 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         workflowExecutionRepository,
         workflowExecution,
         async () => {
-          // Bound executions must be searchable before the final admission check so
-          // force deletion cannot miss an admitted run.
-          await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-            refresh: workflowExecution.effectiveIdentity
-              ? options.refresh || 'wait_for'
-              : workflowExecution.concurrencyGroupKey
-                ? options.refresh
-                : false,
-          });
-        },
-        async () => {
           await maybeDrainConcurrencyQueueBeforeEnqueue({
             workflowExecution,
             workflowExecutionRepository,
             workflowTaskManager,
             logger: this.logger,
             failureLogLabel: 'Concurrency queue drain before enqueue failed',
+          });
+
+          // Bound executions must be searchable before the final admission check so
+          // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
+          await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
+            refresh: workflowExecution.effectiveIdentity
+              ? options.refresh || 'wait_for'
+              : workflowExecution.concurrencyGroupKey
+                ? options.refresh
+                : false,
           });
           await ensureBoundExecutionAdmitted(
             workflowExecution,
@@ -2116,7 +2115,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       // The group lock is taken per item and released before the next, so one bulk
       // request cannot hold the group for the whole bucket. Everything else stays in one bulk write.
       const keyedItems: PreparedItem[] = [];
-      const unkeyedItems: PreparedItem[] = [];
+      const bulkItems: PreparedItem[] = [];
       for (const item of prepared) {
         if (
           item.workflowExecution.concurrencyGroupKey &&
@@ -2124,25 +2123,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         ) {
           keyedItems.push(item);
         } else {
-          unkeyedItems.push(item);
+          bulkItems.push(item);
         }
       }
 
       const succeeded: PreparedItem[] = [];
-      const quotaErrors = await this.triggerQuotas.applyTriggerQuotas(
-        workflowExecutionRepository,
-        unkeyedItems.map(({ workflowExecution }) => workflowExecution)
-      );
-      const bulkItems = unkeyedItems.filter(({ idx, workflowExecution }) => {
-        const message = quotaErrors.get(workflowExecution);
-        if (message === undefined) {
-          return true;
-        }
-        results[idx] = { status: 'error', error: { message } };
-        return false;
-      });
       if (bulkItems.length > 0) {
         const executions = bulkItems.map(({ workflowExecution }) => workflowExecution);
+        await this.triggerQuotas.applyTriggerQuotas(workflowExecutionRepository, executions);
         const bulkWriteResults = await this.triggerQuotas.persist(
           executions,
           () =>
@@ -2224,13 +2212,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 workflowExecutionRepository,
                 item.workflowExecution,
                 async () => {
-                  await workflowExecutionRepository.createWorkflowExecution(
-                    item.workflowExecution,
-                    { refresh: 'wait_for' }
-                  );
-                  persisted = true;
-                },
-                async () => {
                   await maybeDrainConcurrencyQueueBeforeEnqueue({
                     workflowExecution: item.workflowExecution,
                     workflowExecutionRepository,
@@ -2238,6 +2219,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     logger: this.logger,
                     failureLogLabel: 'Bulk concurrency queue drain failed',
                   });
+                  await workflowExecutionRepository.createWorkflowExecution(
+                    item.workflowExecution,
+                    { refresh: 'wait_for' }
+                  );
+                  persisted = true;
                   await ensureBoundExecutionAdmitted(
                     item.workflowExecution,
                     workflowRepository,

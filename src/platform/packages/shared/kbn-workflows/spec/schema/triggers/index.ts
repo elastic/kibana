@@ -12,7 +12,7 @@ import { AlertRuleTriggerSchema } from './alert_trigger_schema';
 import { FormTriggerSchema, validateFormTriggers } from './form_trigger_schema';
 import { ManualTriggerSchema } from './manual_trigger_schema';
 import { ScheduledTriggerSchema } from './scheduled_trigger_schema';
-import { TriggerQuotaSchema, validateTriggerQuotas } from './trigger_quota_schema';
+import { EventTriggerQuotaSchema, validateTriggerQuotas } from './trigger_quota_schema';
 import { CONNECTOR_ID_MAX_LENGTH, IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
 
 export { AlertRuleTriggerSchema } from './alert_trigger_schema';
@@ -76,7 +76,7 @@ const CustomTriggerShapeSchema = lazySchema(() =>
     type: z.string(),
     'connector-id': z.string().optional(),
     on: CustomTriggerOnSchema,
-    quota: TriggerQuotaSchema.optional(),
+    quota: EventTriggerQuotaSchema.optional(),
   })
 );
 
@@ -138,14 +138,14 @@ export const getCustomTriggerZodSchema = ({
       type: z.literal(id),
       'connector-id': connectorIdSchema,
       on: CustomTriggerOnSchema,
-      quota: TriggerQuotaSchema.optional(),
+      quota: EventTriggerQuotaSchema.optional(),
     });
   }
 
   return z.object({
     type: z.literal(id),
     on: CustomTriggerOnSchema,
-    quota: TriggerQuotaSchema.optional(),
+    quota: EventTriggerQuotaSchema.optional(),
   });
 };
 

@@ -505,7 +505,7 @@ describe('bulkScheduleWorkflow', () => {
         concurrency: { key: 'group', max: 1, strategy: 'drop' },
       });
       mockEvaluateConcurrencyKey.mockReturnValueOnce('busy').mockReturnValueOnce('free');
-      // The second search cannot see the first admission yet, so this node adds it.
+      // Neither search can see the other run yet, so this node adds it.
       mockCountQuotaUsage.mockResolvedValueOnce([1]).mockResolvedValueOnce([1]);
       mockConcurrencyCheckConcurrency.mockResolvedValueOnce(false);
       await pluginStart.bulkScheduleWorkflow(
@@ -521,9 +521,6 @@ describe('bulkScheduleWorkflow', () => {
       const busy = runs.find(({ concurrencyGroupKey }) => concurrencyGroupKey === 'busy');
       const free = runs.find(({ concurrencyGroupKey }) => concurrencyGroupKey === 'free');
       expect(busy?.quotaKey).toBe('daily');
-      expect(mockCountQuotaUsage).toHaveBeenLastCalledWith([
-        expect.objectContaining({ excludeIds: [busy?.id] }),
-      ]);
       expect(free?.status).toBe('skipped');
       expect(free?.cancellationReason).toContain('Trigger quota reached');
       expect(mockConcurrencyCheckConcurrency).toHaveBeenCalledTimes(1);
@@ -555,62 +552,30 @@ describe('bulkScheduleWorkflow', () => {
       }
     );
 
-    it('does not persist or schedule any run that needs a failed quota lookup', async () => {
-      mockCountQuotaUsage.mockRejectedValueOnce(new Error('Quota lookup failed'));
-      const results = await pluginStart.bulkScheduleWorkflow(
-        [{ workflow: withoutConcurrency, context }],
-        request
-      );
-      expect(results).toEqual([{ status: 'error', error: { message: 'Quota lookup failed' } }]);
-      expect(mockBulkCreateWorkflowExecutions).not.toHaveBeenCalled();
-      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
-      expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
-      expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
-    });
-
-    it('keeps unrelated runs and result order when the shared lookup fails', async () => {
-      const conditional = createWorkflow('conditional');
-      if (!conditional.definition) {
-        throw new Error('Missing definition');
-      }
-      conditional.definition.triggers = [
-        { type: 'alert', quota: { ...quota, condition: 'event.status: active' } },
-      ];
+    it('still schedules bulk runs when the quota lookup fails', async () => {
+      mockCountQuotaUsage.mockRejectedValue(new Error('Quota lookup failed'));
       mockGetWorkflowExecutionStates.mockResolvedValueOnce(
-        new Map(
-          ['plain', 'keyless', 'conditional', 'keyed'].map((id) => [
-            `default:${id}`,
-            { enabled: true },
-          ])
-        )
+        new Map(['keyless', 'keyed'].map((id) => [`default:${id}`, { enabled: true }]))
       );
-      mockCountQuotaUsage
-        .mockRejectedValueOnce(new Error('Quota lookup failed'))
-        .mockResolvedValueOnce([0]);
       mockBulkCreateWorkflowExecutions.mockImplementationOnce(async (runs: EsWorkflowExecution[]) =>
         runs.map(({ id }) => ({ id }))
       );
       const results = await pluginStart.bulkScheduleWorkflow(
         [
-          { workflow: createWorkflow('plain'), context },
           { workflow: withoutConcurrency, context },
-          { workflow: conditional, context: { ...context, event: { status: 'recovered' } } },
           { workflow: withConcurrency, context },
         ],
         request
       );
-      expect(results.map(({ status }) => status)).toEqual([
-        'scheduled',
-        'error',
-        'scheduled',
-        'scheduled',
-      ]);
-      expect(results[1]).toEqual({ status: 'error', error: { message: 'Quota lookup failed' } });
+      expect(results.map(({ status }) => status)).toEqual(['scheduled', 'scheduled']);
       expect(mockBulkCreateWorkflowExecutions.mock.calls[0][0]).toMatchObject([
-        { workflowId: 'plain' },
-        { workflowId: 'conditional' },
+        { workflowId: 'keyless', quotaKey: 'daily' },
       ]);
-      expect(taskManager.bulkSchedule.mock.calls[0][0]).toHaveLength(3);
+      expect(mockCreateWorkflowExecution.mock.calls[0][0]).toMatchObject({
+        workflowId: 'keyed',
+        quotaKey: 'daily',
+      });
+      expect(taskManager.bulkSchedule.mock.calls[0][0]).toHaveLength(2);
     });
 
     it('takes no quota lock and checks the quota before concurrency', async () => {

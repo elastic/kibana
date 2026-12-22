@@ -36,9 +36,13 @@ const isSupportedQuotaCondition = (node: KueryNode): boolean => {
   );
 };
 
+// This limit also bounds the run ids that the engine sends in one usage search.
+const MAX_QUOTA_RUNS = 10_000;
+
+/** Quota for built-in triggers. They have no `condition` because it needs a registered event. */
 export const TriggerQuotaSchema = lazySchema(() =>
   z.strictObject({
-    max: z.number().int().positive().describe('Maximum runs per quota window.'),
+    max: z.number().int().positive().max(MAX_QUOTA_RUNS).describe('Maximum runs per quota window.'),
     window: z
       .string()
       .max(MAX_DURATION_LENGTH)
@@ -56,6 +60,12 @@ export const TriggerQuotaSchema = lazySchema(() =>
       .regex(/^(?!.*\{[{%])\S(?:.*\S)?$/, 'Use a static quota key without surrounding whitespace.')
       .optional()
       .describe('Triggers with the same key share a quota. Defaults to the trigger type.'),
+  })
+);
+
+/** Quota for registered event triggers, which can count only some events. */
+export const EventTriggerQuotaSchema = lazySchema(() =>
+  TriggerQuotaSchema.extend({
     condition: z
       .string()
       .max(IF_CONDITION_MAX_LENGTH, { abort: true })
@@ -71,7 +81,7 @@ export const TriggerQuotaSchema = lazySchema(() =>
   })
 );
 
-export type TriggerQuota = z.infer<typeof TriggerQuotaSchema>;
+export type TriggerQuota = z.infer<typeof EventTriggerQuotaSchema>;
 
 export interface TriggerQuotaUsage {
   key: string;
@@ -89,15 +99,6 @@ export const validateTriggerQuotas = (
   const firstByTrigger = new Map<string, TriggerQuota | undefined>();
   triggers.forEach(({ type, 'connector-id': connectorId, quota }, index) => {
     const key = quota?.key ?? type;
-
-    // A form submission has no event, so a condition would let its runs bypass the quota.
-    if (type === 'form' && quota?.condition) {
-      ctx.addIssue({
-        code: 'custom',
-        path: [index, 'quota', 'condition'],
-        message: 'Form triggers do not support a quota condition because forms have no event.',
-      });
-    }
 
     // The engine selects the first trigger of a type and connector, even for different schedules.
     const triggerKey = JSON.stringify([type, connectorId?.trim()]);

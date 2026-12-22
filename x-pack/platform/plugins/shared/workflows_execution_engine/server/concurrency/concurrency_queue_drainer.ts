@@ -78,7 +78,6 @@ interface DrainConcurrencyQueueSlotsParams {
   spaceId: string;
   concurrencyGroupKey: string;
   concurrencySettings: ConcurrencySettings;
-  excludeExecutionId?: string;
 }
 
 export async function drainConcurrencyQueueSlots(
@@ -115,8 +114,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
       await workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
         concurrencyGroupKey,
         spaceId,
-        ConcurrencySlotOccupyingExecutionStatuses,
-        params.excludeExecutionId
+        ConcurrencySlotOccupyingExecutionStatuses
       );
 
     if (slotCount >= maxConcurrency) {
@@ -236,10 +234,7 @@ export async function maybeDrainConcurrencyQueueBeforeEnqueue({
   failureLogLabel,
 }: {
   workflowExecution: Partial<
-    Pick<
-      EsWorkflowExecution,
-      'id' | 'status' | 'spaceId' | 'concurrencyGroupKey' | 'workflowDefinition'
-    >
+    Pick<EsWorkflowExecution, 'spaceId' | 'concurrencyGroupKey' | 'workflowDefinition'>
   >;
   workflowExecutionRepository: WorkflowExecutionRepository;
   workflowTaskManager: WorkflowTaskManager;
@@ -248,7 +243,6 @@ export async function maybeDrainConcurrencyQueueBeforeEnqueue({
 }): Promise<void> {
   const concurrencySettings = workflowExecution.workflowDefinition?.settings?.concurrency;
   if (
-    workflowExecution.status !== ExecutionStatus.PENDING ||
     concurrencySettings?.strategy !== 'queue' ||
     !workflowExecution.concurrencyGroupKey ||
     !workflowExecution.spaceId
@@ -264,8 +258,6 @@ export async function maybeDrainConcurrencyQueueBeforeEnqueue({
       spaceId: workflowExecution.spaceId,
       concurrencyGroupKey: workflowExecution.concurrencyGroupKey,
       concurrencySettings,
-      // The new pending document is already searchable. Older queued runs still take priority.
-      excludeExecutionId: workflowExecution.id,
     });
   } catch (drainErr) {
     logger.debug(

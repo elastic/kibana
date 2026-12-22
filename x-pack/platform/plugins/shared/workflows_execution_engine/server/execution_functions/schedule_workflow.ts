@@ -175,7 +175,7 @@ export async function checkAndSkipIfExistingScheduledExecution(
           {
             message: taskRecoveryMessages.scheduledAbandonedPending,
           },
-          { refresh: 'wait_for' },
+          { refresh: 'wait_for', releaseQuota: true },
           existingExecution
         );
         return { skipped: false };

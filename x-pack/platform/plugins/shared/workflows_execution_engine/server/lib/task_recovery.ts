@@ -240,7 +240,7 @@ export async function markExecutionFailedTaskRecovery(
       | 'TaskAttemptsExhaustedError'
       | typeof MISSING_EXECUTION_IDENTITY_ERROR_TYPE;
   },
-  options: { refresh?: boolean | 'wait_for' } = {},
+  options: { refresh?: boolean | 'wait_for'; releaseQuota?: boolean } = {},
   sourceExecution?: Partial<EsWorkflowExecution>
 ): Promise<void> {
   const error = { type, message };
@@ -252,6 +252,7 @@ export async function markExecutionFailedTaskRecovery(
       status: ExecutionStatus.FAILED,
       error,
       finishedAt,
+      ...(options.releaseQuota && sourceExecution?.quotaKey && { quotaKey: null }),
     },
     { refresh: options.refresh ?? false }
   );
