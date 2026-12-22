@@ -10,7 +10,6 @@ import { test } from '../fixtures';
 import {
   SUMMARIES_APP,
   SUMMARIES_NPE_SESSION,
-  SUMMARIES_NPE_SESSION_EVENTS,
   SUMMARIES_TIME_RANGE,
 } from '../../common/fixtures/mobile_data';
 import { mobileFilters } from '../../common/fixtures/mobile_filters';
@@ -32,7 +31,7 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
 
   test("lists a mobile application's crash groups and opens one's detail", async ({
     page,
-    pageObjects: { digitalExperience, discover },
+    pageObjects: { digitalExperience },
   }) => {
     // The API spec and the table's component tests check the ranking and the New badges.
     await test.step('lists the crash groups', async () => {
@@ -83,15 +82,16 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
       await expect(page).not.toHaveURL(/crashGroup=/);
     });
 
-    await test.step("opens the crash's session in Discover", async () => {
+    await test.step("opens the crash's mobile session detail page", async () => {
       await digitalExperience.mobileCrashGroupLinks
         .filter({ hasText: 'java.lang.NullPointerException' })
         .click();
       await digitalExperience.mobileCrashOpenSession.click();
 
-      await expect(page).toHaveURL(/\/app\/discover/);
-      await expect.poll(() => discover.getEsqlQueryValue()).toContain(SUMMARIES_NPE_SESSION);
-      await expect(discover.getHitCountLocator()).toHaveText(String(SUMMARIES_NPE_SESSION_EVENTS));
+      await expect(page).toHaveURL(new RegExp(`/sessions/${SUMMARIES_NPE_SESSION}`));
+      await expect(page).toHaveURL(/fromCrash=/);
+      await expect(digitalExperience.mobileSessionDetailPage).toBeVisible();
+      await expect(digitalExperience.mobileSessionTimeline).toBeVisible();
     });
   });
 

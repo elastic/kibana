@@ -1027,5 +1027,124 @@ steps:
       expect(result.valid).toBe(true);
       expect(result.diagnostics).toEqual([]);
     });
+
+    it('reports serviceAccountNotFound when lookupServiceAccount returns not_found', async () => {
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: missing-sa
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount: async () => ({ status: 'not_found' }),
+      });
+
+      expect(result.valid).toBe(false);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'error',
+          ruleId: 'serviceAccountNotFound',
+          source: 'service-account-validation',
+          path: ['settings', 'run_as'],
+        })
+      );
+    });
+
+    it('reports serviceAccountUnavailable warning when account is disabled or not assumable', async () => {
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: disabled-sa
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount: async () => ({
+          status: 'found',
+          account: { name: 'Disabled SA', enabled: false, assumable: true },
+        }),
+      });
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'warning',
+          ruleId: 'serviceAccountUnavailable',
+          source: 'service-account-validation',
+          path: ['settings', 'run_as'],
+        })
+      );
+    });
+
+    it('reports serviceAccountLookupFailed warning when lookupServiceAccount returns error', async () => {
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: kibana/nonexistent
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount: async () => ({ status: 'error' }),
+      });
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'warning',
+          ruleId: 'serviceAccountLookupFailed',
+          source: 'service-account-validation',
+          path: ['settings', 'run_as'],
+        })
+      );
+    });
+
+    it('skips lookupServiceAccount for unavailable run_as modes', async () => {
+      const lookupServiceAccount = jest.fn();
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: owner
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount,
+      });
+
+      expect(lookupServiceAccount).not.toHaveBeenCalled();
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({ ruleId: 'runAsModeUnavailable', severity: 'error' })
+      );
+    });
   });
 });
