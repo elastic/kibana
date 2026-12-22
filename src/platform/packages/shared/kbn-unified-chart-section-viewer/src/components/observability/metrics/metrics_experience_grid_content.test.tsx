@@ -433,7 +433,7 @@ describe('MetricsExperienceGridContent', () => {
 
   it('shows the coverage sentence and an info icon when metrics were returned within a limited range', () => {
     const { getByTestId, queryByTestId } = render(
-      <MetricsExperienceGridContent {...defaultProps} timeRangeLimited />,
+      <MetricsExperienceGridContent {...defaultProps} timeRangeLimited hasFetchedMetrics />,
       { wrapper: IntlProvider }
     );
 
@@ -444,7 +444,7 @@ describe('MetricsExperienceGridContent', () => {
     expect(queryByTestId('metricsExperienceTimeRangeLimitEmpty')).not.toBeInTheDocument();
     expect(mockTrackTimeRangeLimit).toHaveBeenCalledWith({ notice: 'icon', action: 'shown' });
 
-    fireEvent.mouseEnter(getByTestId('metricsExperienceTimeRangeLimitInfo'));
+    fireEvent.click(getByTestId('metricsExperienceTimeRangeLimitInfo'));
     fireEvent.click(getByTestId('metricsExperienceTimeRangeLimitLearnMore'));
 
     expect(getByTestId('metricsExperienceTimeRangeLimitLearnMore')).toHaveAttribute(
@@ -493,17 +493,42 @@ describe('MetricsExperienceGridContent', () => {
   });
 
   it('keeps the icon notice when a toolbar filter leaves nothing but Elasticsearch returned metrics', () => {
+    const { getByTestId, queryByTestId, rerender } = render(
+      <MetricsExperienceGridContent
+        {...defaultProps}
+        timeRangeLimited
+        hasSearchResults
+        hasFetchedMetrics
+      />,
+      { wrapper: IntlProvider }
+    );
+
+    expect(getByTestId('metricsExperienceTimeRangeLimitInfo')).toBeInTheDocument();
+    expect(queryByTestId('metricsExperienceTimeRangeLimitEmpty')).not.toBeInTheDocument();
+    expect(mockTrackTimeRangeLimit).toHaveBeenCalledTimes(1);
+    expect(mockTrackTimeRangeLimit).toHaveBeenCalledWith({ notice: 'icon', action: 'shown' });
+
     usePaginationMock.mockReturnValue({ currentPageItems: [], totalPages: 0, totalCount: 0 });
 
-    const { getByTestId, queryByTestId } = render(
-      <MetricsExperienceGridContent {...defaultProps} timeRangeLimited hasSearchResults />,
-      { wrapper: IntlProvider }
+    rerender(
+      <MetricsExperienceGridContent
+        {...defaultProps}
+        metricItems={[]}
+        timeRangeLimited
+        hasSearchResults
+        hasFetchedMetrics
+      />
     );
 
     expect(queryByTestId('metricsExperienceTimeRangeLimitEmpty')).not.toBeInTheDocument();
     expect(getByTestId('metricsExperienceRendered')).toHaveTextContent(
       '0 metrics ingesting data in the last 1 day of the selected time range'
     );
+    expect(mockTrackTimeRangeLimit).toHaveBeenCalledTimes(1);
+    expect(mockTrackTimeRangeLimit).not.toHaveBeenCalledWith({
+      notice: 'message',
+      action: 'shown',
+    });
   });
 
   it('keeps the histogram bounds fetch disabled while the chart section is hidden', () => {

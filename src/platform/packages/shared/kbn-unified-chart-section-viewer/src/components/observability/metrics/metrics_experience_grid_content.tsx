@@ -58,6 +58,11 @@ export interface MetricsExperienceGridContentProps extends Pick<
   timeRangeLimited?: boolean;
   /** True when the host search finished with rows. Gates the centered time-range message. */
   hasSearchResults?: boolean;
+  /**
+   * True when the unfiltered METRICS_INFO response contains metrics. Toolbar search must not
+   * change the notice.
+   */
+  hasFetchedMetrics?: boolean;
 }
 
 const useEsqlQueryParts = (query: Query | AggregateQuery | undefined) => {
@@ -95,6 +100,7 @@ export const MetricsExperienceGridContent = ({
   isComponentVisible,
   timeRangeLimited = false,
   hasSearchResults = false,
+  hasFetchedMetrics = false,
 }: MetricsExperienceGridContentProps) => {
   const { query } = fetchParams;
   const euiThemeContext = useEuiTheme();
@@ -164,7 +170,7 @@ export const MetricsExperienceGridContent = ({
 
   const { notice, learnMoreHref, onLearnMoreClick } = useTimeRangeLimitNotice({
     timeRangeLimited,
-    hasMetrics: metricItems.length > 0,
+    hasMetrics: hasFetchedMetrics,
     hasSearchResults,
     isComponentVisible,
     isTabSelected,

@@ -238,6 +238,7 @@ export const MetricsExperienceGrid = ({
           isComponentVisible={isComponentVisible}
           timeRangeLimited={timeRangeLimited}
           hasSearchResults={hasSearchResults}
+          hasFetchedMetrics={metricItems.length > 0}
         />
       </ChartsGrid>
       {isGridSettingsFlyoutOpen && (
