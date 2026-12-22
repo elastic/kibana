@@ -11,7 +11,7 @@ import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { useCurrentUser } from '../../../../hooks/use_current_user';
 import { useUserProfiles } from '../../../../hooks/use_user_profiles';
 import { ConversationOriginType } from '@kbn/agent-builder-common';
-import { ConversationViewProvider } from '../conversation_view_context';
+import { useHasOtherAuthors } from '../use_has_other_authors';
 import { UserMessage } from './user_message';
 import { ResponseActions } from '../response/response_actions';
 import { UserMessageAttachmentTiles } from './user_message_attachment_tiles';
@@ -22,6 +22,10 @@ import type { ResolvedReference } from '../attachments/use_resolved_attachment_r
 import type { UserMessageFile } from './use_user_message_files';
 import { useUserMessageThumbnails } from './use_user_message_thumbnails';
 import type { UserMessageThumbnail } from './use_user_message_thumbnails';
+
+jest.mock('../use_has_other_authors', () => ({
+  useHasOtherAuthors: jest.fn(),
+}));
 
 jest.mock('../../../../hooks/use_current_user', () => ({
   useCurrentUser: jest.fn(),
@@ -100,6 +104,7 @@ const currentUser = {
 
 describe('UserMessage', () => {
   beforeEach(() => {
+    jest.mocked(useHasOtherAuthors).mockReturnValue(true);
     MockResponseActions.mockClear();
     MockUserMessageAttachmentTiles.mockClear();
     mockUseUserMessageThumbnails.mockReturnValue([]);
@@ -359,18 +364,18 @@ describe('UserMessage', () => {
   });
 
   describe('in a conversation with a single person', () => {
-    const renderSinglePerson = (props: Partial<React.ComponentProps<typeof UserMessage>> = {}) =>
-      render(
-        <ConversationViewProvider isMultiUser={false}>
-          <UserMessage
-            input="Show me the preview"
-            author={{ id: 'current-user', username: 'alice', full_name: 'Alice Maria' }}
-            isPendingCurrentRound={false}
-            startedAt="2026-01-01T00:00:00.000Z"
-            {...props}
-          />
-        </ConversationViewProvider>
+    const renderSinglePerson = (props: Partial<React.ComponentProps<typeof UserMessage>> = {}) => {
+      jest.mocked(useHasOtherAuthors).mockReturnValue(false);
+      return render(
+        <UserMessage
+          input="Show me the preview"
+          author={{ id: 'current-user', username: 'alice', full_name: 'Alice Maria' }}
+          isPendingCurrentRound={false}
+          startedAt="2026-01-01T00:00:00.000Z"
+          {...props}
+        />
       );
+    };
 
     it('has no avatar or header, and keeps the author for screen readers', () => {
       renderSinglePerson();

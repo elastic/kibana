@@ -23,7 +23,7 @@ import { ExecutionAbortedEvent } from './items/execution_aborted_event';
 import { PendingPrompts } from './items/pending_prompts';
 import type { AgentTurnItem } from './types';
 import { useHoverOrFocus } from './use_hover_or_focus';
-import { useIsMultiUserView } from './conversation_view_context';
+import { useHasOtherAuthors } from './use_has_other_authors';
 import { turnAvatarColumnWidth, turnColumnGap } from './turn_content_inset';
 import {
   isCompletedTurn,
@@ -140,7 +140,7 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const { isActive, handlers } = useHoverOrFocus();
-  const isMultiUser = useIsMultiUserView();
+  const isMultiUser = useHasOtherAuthors();
   const conversationId = useConversationId();
   const { status, startedAt, origin } = item;
   const isLoading = status === 'running' || isResuming;

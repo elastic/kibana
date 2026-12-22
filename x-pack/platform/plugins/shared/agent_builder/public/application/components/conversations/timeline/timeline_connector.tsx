@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import { isSharedConversation, isThread } from '@kbn/agent-builder-common';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useConversation, useAgentId } from '../../../hooks/use_conversation';
@@ -16,9 +16,6 @@ import { OpenThreadProvider } from '../../../context/threads/open_thread_context
 import { TimelineScreenReaderStatus } from './screen_reader_status';
 import { useTimelineItems } from './use_timeline_items';
 import { Timeline } from './timeline';
-import { useCurrentUser } from '../../../hooks/use_current_user';
-import { isMultiUserConversation } from './conversation_view';
-import { ConversationViewProvider } from './conversation_view_context';
 import type { AgentTurnItem } from './types';
 
 /**
@@ -30,11 +27,6 @@ const TimelineConnectorComponent: React.FC = () => {
   const agentId = useAgentId();
   const { agent } = useAgentBuilderAgentById(agentId);
   const items = useTimelineItems();
-  const { currentUser } = useCurrentUser();
-  const isMultiUser = useMemo(
-    () => isMultiUserConversation(items, currentUser?.uid),
-    [items, currentUser?.uid]
-  );
   const { isResuming, isStreaming } = useConversationStream();
   const lastTurn = items.filter((item): item is AgentTurnItem => item.kind === 'agentTurn').at(-1);
   const hasThreadCreated = items.some((item) => item.kind === 'threadCreated');
@@ -48,21 +40,19 @@ const TimelineConnectorComponent: React.FC = () => {
   return (
     <OpenThreadProvider>
       <TimelineScreenReaderStatus responseMessage={lastTurn?.response?.message} />
-      <ConversationViewProvider isMultiUser={isMultiUser}>
-        <Timeline
-          items={items}
-          agent={agent}
-          parentConversationId={
-            isThread(conversation) ? conversation.parent_conversation?.id : undefined
-          }
-          conversationAttachments={conversation?.attachments}
-          isResuming={isResuming}
-          isStreaming={isStreaming}
-          threadSummaries={threadSummaries}
-          isThreadSummariesLoading={isThreadSummariesLoading}
-          isEmbeddedContext={isEmbeddedContext}
-        />
-      </ConversationViewProvider>
+      <Timeline
+        items={items}
+        agent={agent}
+        parentConversationId={
+          isThread(conversation) ? conversation.parent_conversation?.id : undefined
+        }
+        conversationAttachments={conversation?.attachments}
+        isResuming={isResuming}
+        isStreaming={isStreaming}
+        threadSummaries={threadSummaries}
+        isThreadSummariesLoading={isThreadSummariesLoading}
+        isEmbeddedContext={isEmbeddedContext}
+      />
     </OpenThreadProvider>
   );
 };

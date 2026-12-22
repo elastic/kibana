@@ -38,7 +38,7 @@ import {
 } from './user_message_attachment_tiles';
 import { isTileAttachment, useUserMessageFiles } from './use_user_message_files';
 import { useHoverOrFocus } from '../use_hover_or_focus';
-import { useIsMultiUserView } from '../conversation_view_context';
+import { useHasOtherAuthors } from '../use_has_other_authors';
 import { useUserMessageThumbnails } from './use_user_message_thumbnails';
 import { withLinkedAttachmentRefs } from './with_linked_attachment_refs';
 
@@ -103,7 +103,7 @@ export const UserMessage = ({
     (ref) => !isTileAttachment(ref)
   );
 
-  const isMultiUser = useIsMultiUserView();
+  const isMultiUser = useHasOtherAuthors();
   const visibleName = isMultiUser ? authorName : undefined;
   const showHeader = isMultiUser || Boolean(origin);
 

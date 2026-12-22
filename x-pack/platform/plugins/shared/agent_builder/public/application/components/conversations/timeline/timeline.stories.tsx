@@ -17,6 +17,7 @@ import {
 } from '@elastic/eui';
 import type { Meta, StoryObj } from '@storybook/react';
 import type { ChatEvent, ConversationEvent, TimelineEvent } from '@kbn/agent-builder-common';
+import { EventActorType } from '@kbn/agent-builder-common';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import { AgentBuilderStorybookProvider } from '../../../__storybook__/agent_builder_storybook_provider';
 import {
@@ -28,7 +29,6 @@ import {
 } from '../../../__storybook__/agent_builder_services';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { Timeline } from './timeline';
-import { ConversationViewProvider } from './conversation_view_context';
 import { DevSseEmitter } from './dev_sse_emitter';
 import type { AddItemButton } from './dev_sse_emitter';
 import { sseToEvents, emptyLiveEventsState } from '../../../../services/events/sse_to_events';
@@ -128,25 +128,36 @@ export const Default: Story = {
   },
 };
 
-export const SingleUser: Story = {
+const teammateMessage = createUserMessageEvent({
+  id: 'user-2',
+  actor: { type: EventActorType.user, id: 'teammate', username: 'teammate' },
+  data: { message: 'And what about the last 24 hours?' },
+});
+
+export const MultiUser: Story = {
   decorators: [
     (Story) => (
-      <ConversationViewProvider isMultiUser={false}>
+      <AgentBuilderStorybookProvider
+        conversationId="story-conversation-1"
+        services={{
+          conversationsService: {
+            get: () =>
+              Promise.resolve({
+                id: 'story-conversation-1',
+                events: [createUserMessageEvent(), teammateMessage],
+              }),
+          } as never,
+        }}
+      >
         <Story />
-      </ConversationViewProvider>
+      </AgentBuilderStorybookProvider>
     ),
   ],
   args: {
     items: [
       createUserMessageItem(),
       createCompletedTurnItem(),
-      createUserMessageItem({
-        key: 'user-2',
-        event: createUserMessageEvent({
-          id: 'user-2',
-          data: { message: 'And what about the last 24 hours?' },
-        }),
-      }),
+      createUserMessageItem({ key: 'user-2', event: teammateMessage }),
       createCompletedTurnItem({ key: 'execution-2' }),
     ],
   },

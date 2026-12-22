@@ -21,7 +21,11 @@ import type { AgentDefinition } from '@kbn/agent-builder-common';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { TimelineItem } from './types';
 import { Timeline } from './timeline';
-import { ConversationViewProvider } from './conversation_view_context';
+import { useHasOtherAuthors } from './use_has_other_authors';
+
+jest.mock('./use_has_other_authors', () => ({
+  useHasOtherAuthors: jest.fn(),
+}));
 
 jest.mock('../../../context/conversation/use_conversation_id', () => ({
   useConversationId: () => 'conv-1',
@@ -124,6 +128,7 @@ const renderTimeline = (item: TimelineItem, conversationAttachments?: VersionedA
 describe('AgentTurn', () => {
   beforeEach(() => {
     mockOnResponseRender.mockClear();
+    jest.mocked(useHasOtherAuthors).mockReturnValue(true);
   });
 
   it.each([running, completedLive, failed, aborted])(
@@ -344,16 +349,16 @@ describe('AgentTurn', () => {
     const older: TimelineItem = { ...completedSaved, key: 'older', executionId: 'older' };
     const newer: TimelineItem = { ...completedSaved, key: 'newer', executionId: 'newer' };
 
-    const renderReplies = (isMultiUser: boolean) =>
-      render(
+    const renderReplies = (hasOtherAuthors: boolean) => {
+      jest.mocked(useHasOtherAuthors).mockReturnValue(hasOtherAuthors);
+      return render(
         <I18nProvider>
           <EuiProvider>
-            <ConversationViewProvider isMultiUser={isMultiUser}>
-              <Timeline items={[older, newer]} agent={agent} />
-            </ConversationViewProvider>
+            <Timeline items={[older, newer]} agent={agent} />
           </EuiProvider>
         </I18nProvider>
       );
+    };
 
     it('has no agent name and puts the avatar on the newest reply only', () => {
       renderReplies(false);
