@@ -39,6 +39,7 @@ export class NightshiftPlugin implements Plugin<
 > {
   private readonly appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({ visibleIn: [] }));
   private readonly focusedSignificantEventService = new FocusedSignificantEventService();
+  private readonly hidesSectionLinks$ = new BehaviorSubject(false);
   private servicesSubscription?: Subscription;
   private stopped = false;
   private isSignificantEventsAvailable = false;
@@ -178,6 +179,7 @@ export class NightshiftPlugin implements Plugin<
           pluginsStart,
           isServerless: this.context.env.packageInfo.buildFlavor === 'serverless',
           focusedSignificantEventService: this.focusedSignificantEventService,
+          hidesSectionLinks$: this.hidesSectionLinks$,
         });
       },
     });
@@ -200,6 +202,7 @@ export class NightshiftPlugin implements Plugin<
           chrome: coreStart.chrome,
           application: coreStart.application,
           focusedSignificantEventService: this.focusedSignificantEventService,
+          hidesSectionLinks$: this.hidesSectionLinks$,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;
           },

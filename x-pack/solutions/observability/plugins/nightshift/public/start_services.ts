@@ -14,7 +14,16 @@ import type {
 } from '@kbn/core/public';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '@kbn/nightshift-investigations-plugin/common';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
-import { catchError, from, map, of, Subscription, tap, type BehaviorSubject } from 'rxjs';
+import {
+  catchError,
+  combineLatest,
+  from,
+  map,
+  of,
+  Subscription,
+  tap,
+  type BehaviorSubject,
+} from 'rxjs';
 import type { FocusedSignificantEventService } from './chat/focused_significant_event_service';
 import type { NightshiftStartDependencies } from './types';
 
@@ -32,6 +41,7 @@ export const startNightshiftServices = ({
   chrome,
   application,
   focusedSignificantEventService,
+  hidesSectionLinks$,
   onAvailabilityChange,
 }: {
   pluginsStart: NightshiftStartDependencies;
@@ -40,6 +50,7 @@ export const startNightshiftServices = ({
   chrome: ChromeStart;
   application: ApplicationStart;
   focusedSignificantEventService: FocusedSignificantEventService;
+  hidesSectionLinks$: BehaviorSubject<boolean>;
   onAvailabilityChange: (isAvailable: boolean) => void;
 }): Subscription => {
   const subscription = new Subscription();
@@ -67,27 +78,30 @@ export const startNightshiftServices = ({
 
   // Single source of truth: aggregates rollout flag, project type, pricing tier, license and
   // required plugins. The flag alone would surface the app where the feature cannot run.
-  subscription.add(
-    from(
-      pluginsStart.significantEvents.significantEventsRepositoryClient.fetch(
-        'GET /internal/significant_events/availability',
-        { signal: null }
-      )
+  const isAvailable$ = from(
+    pluginsStart.significantEvents.significantEventsRepositoryClient.fetch(
+      'GET /internal/significant_events/availability',
+      { signal: null }
     )
+  ).pipe(
+    map(({ available }) => available),
+    catchError((error) => {
+      context.logger
+        .get('nightshiftAvailability')
+        .error(`Failed to fetch Significant Events availability: ${error}`);
+      return of(false);
+    }),
+    tap(onAvailabilityChange)
+  );
+  subscription.add(
+    combineLatest([isAvailable$, hidesSectionLinks$])
       .pipe(
-        map(({ available }) => available),
-        catchError((error) => {
-          context.logger
-            .get('nightshiftAvailability')
-            .error(`Failed to fetch Significant Events availability: ${error}`);
-          return of(false);
-        }),
-        tap(onAvailabilityChange),
-        map((isAvailable): AppUpdater => (app) => ({
+        map(([isAvailable, hidesSectionLinks]): AppUpdater => (app) => ({
           visibleIn: isAvailable ? ['globalSearch', 'projectSideNav'] : [],
           deepLinks: (app.deepLinks ?? [])
             .filter(({ id }) => id !== 'settings' || canManageAndConfigure)
             .filter(({ id }) => id !== 'automations' || nightshiftInvestigations)
+            .filter(({ id }) => !hidesSectionLinks || (id !== 'automations' && id !== 'detections'))
             .map((link) => ({
               ...link,
               visibleIn: isAvailable ? ['globalSearch', 'projectSideNav'] : [],

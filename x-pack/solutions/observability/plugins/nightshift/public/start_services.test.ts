@@ -16,6 +16,50 @@ jest.mock('./chat/agent_builder/significant_event_attachments', () => ({
   registerNightshiftAgentBuilderAttachments: jest.fn(() => mockCleanup),
 }));
 
+const getDeepLinkIds = async ({
+  nightshiftInvestigations,
+  hidesSectionLinks = false,
+}: {
+  nightshiftInvestigations?: object;
+  hidesSectionLinks?: boolean;
+}) => {
+  const appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
+  const subscription = startNightshiftServices({
+    pluginsStart: {
+      nightshiftInvestigations,
+      significantEvents: {
+        significantEventsRepositoryClient: {
+          fetch: jest.fn().mockResolvedValue({ available: true }),
+        },
+      },
+    } as never,
+    appUpdater$,
+    context: {
+      logger: {
+        get: jest.fn(() => ({ error: jest.fn() })),
+      },
+    } as never,
+    chrome: {} as never,
+    application: { capabilities: {} } as never,
+    focusedSignificantEventService: new FocusedSignificantEventService(),
+    hidesSectionLinks$: new BehaviorSubject(hidesSectionLinks),
+    onAvailabilityChange: jest.fn(),
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  subscription.unsubscribe();
+
+  const app = {
+    deepLinks: [
+      { id: 'automations', title: 'Automations', path: '/automations' },
+      { id: 'detections', title: 'Detections', path: '/detections' },
+      { id: 'knowledge', title: 'Knowledge', path: '/knowledge' },
+    ],
+  };
+  return appUpdater$
+    .getValue()(app as never)
+    ?.deepLinks?.map(({ id }) => id);
+};
+
 describe('startNightshiftServices', () => {
   beforeEach(() => {
     mockCleanup.mockClear();
@@ -42,6 +86,7 @@ describe('startNightshiftServices', () => {
       chrome: {} as never,
       application: { capabilities: {} } as never,
       focusedSignificantEventService: new FocusedSignificantEventService(),
+      hidesSectionLinks$: new BehaviorSubject(false),
       onAvailabilityChange,
     });
 
@@ -71,6 +116,7 @@ describe('startNightshiftServices', () => {
       chrome: {} as never,
       application: { capabilities: {} } as never,
       focusedSignificantEventService: new FocusedSignificantEventService(),
+      hidesSectionLinks$: new BehaviorSubject(false),
       onAvailabilityChange,
     });
 
@@ -81,46 +127,18 @@ describe('startNightshiftServices', () => {
   });
 
   it('shows the Automations deep link only when Nightshift investigations is loaded', async () => {
-    const getDeepLinkIds = async (nightshiftInvestigations?: object) => {
-      const appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
-      const subscription = startNightshiftServices({
-        pluginsStart: {
-          nightshiftInvestigations,
-          significantEvents: {
-            significantEventsRepositoryClient: {
-              fetch: jest.fn().mockResolvedValue({ available: true }),
-            },
-          },
-        } as never,
-        appUpdater$,
-        context: {
-          logger: {
-            get: jest.fn(() => ({ error: jest.fn() })),
-          },
-        } as never,
-        chrome: {} as never,
-        application: { capabilities: {} } as never,
-        focusedSignificantEventService: new FocusedSignificantEventService(),
-        onAvailabilityChange: jest.fn(),
-      });
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      subscription.unsubscribe();
+    expect(await getDeepLinkIds({})).toEqual(['detections', 'knowledge']);
+    expect(await getDeepLinkIds({ nightshiftInvestigations: { investigationsClient: {} } })).toEqual(
+      ['automations', 'detections', 'knowledge']
+    );
+  });
 
-      const app = {
-        deepLinks: [
-          { id: 'automations', title: 'Automations', path: '/automations' },
-          { id: 'detections', title: 'Detections', path: '/detections' },
-        ],
-      };
-      return appUpdater$
-        .getValue()(app as never)
-        ?.deepLinks?.map(({ id }) => id);
-    };
-
-    expect(await getDeepLinkIds()).toEqual(['detections']);
-    expect(await getDeepLinkIds({ investigationsClient: {} })).toEqual([
-      'automations',
-      'detections',
-    ]);
+  it('hides the Automations and Detections deep links while the Overview hides them', async () => {
+    expect(
+      await getDeepLinkIds({
+        nightshiftInvestigations: { investigationsClient: {} },
+        hidesSectionLinks: true,
+      })
+    ).toEqual(['knowledge']);
   });
 });

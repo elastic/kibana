@@ -173,6 +173,7 @@ export function NightshiftPage(): React.ReactElement | null {
     serverless,
     observabilityShared,
     nightshiftInvestigations,
+    hidesSectionLinks$,
   } = useKibana().services;
   const { PageTemplate: ObservabilityPageTemplate } = observabilityShared.navigation;
   const { pathname, search } = useLocation();
@@ -287,6 +288,11 @@ export function NightshiftPage(): React.ReactElement | null {
   const isSetupPending = requiresSetup && serviceAccount.isLoading;
   const needsSetup =
     requiresSetup && serviceAccount.isSuccess && !isNightshiftSetUp(serviceAccount.data);
+  const hidesSectionLinks =
+    isSetupPending || needsSetup || isOnboarding || onboarding.isLoading;
+  useEffect(() => {
+    hidesSectionLinks$.next(hidesSectionLinks);
+  }, [hidesSectionLinks, hidesSectionLinks$]);
   useBreadcrumbs(
     [
       {

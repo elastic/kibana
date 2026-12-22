@@ -8,6 +8,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { createMemoryHistory } from 'history';
+import { BehaviorSubject } from 'rxjs';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
@@ -127,6 +128,7 @@ const getUrlForApp = jest.fn(
     `/app/${appId}${path.startsWith('/') ? path : `/${path}`}`
 );
 const navigateToUrl = jest.fn();
+let hidesSectionLinks$: BehaviorSubject<boolean>;
 const navigateToApp = jest.fn();
 const featureFlags = { useBooleanValue: jest.fn() };
 let nextTestSpace = 1;
@@ -150,6 +152,7 @@ function renderPage(initialPath = '/') {
 
 describe('NightshiftPage', () => {
   beforeEach(() => {
+    hidesSectionLinks$ = new BehaviorSubject(true);
     mockSpaceBasePath = `/s/nightshift-page-test-${nextTestSpace++}`;
     navigateToApp.mockClear();
     navigateToUrl.mockClear();
@@ -187,6 +190,7 @@ describe('NightshiftPage', () => {
           },
         },
         serverless: undefined,
+        hidesSectionLinks$,
         observabilityShared: {
           navigation: {
             PageTemplate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -340,6 +344,7 @@ describe('NightshiftPage', () => {
           },
         },
         serverless: undefined,
+        hidesSectionLinks$,
         observabilityShared: {
           navigation: {
             PageTemplate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -553,6 +558,27 @@ describe('NightshiftPage', () => {
           forceOnboarding: false,
         })
       );
+    });
+
+    it('hides the Automations and Detections links while the space onboards', async () => {
+      withInvestigationsClient();
+      mockUseOnboardingVisibility.mockReturnValue({
+        isLoading: false,
+        showOnboarding: true,
+        dismiss: jest.fn(),
+      });
+      renderPage();
+
+      expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
+      expect(hidesSectionLinks$.getValue()).toBe(true);
+    });
+
+    it('shows the Automations and Detections links once onboarding ends', async () => {
+      withInvestigationsClient();
+      renderPage();
+
+      expect(await screen.findByTestId('nightshiftAppStub')).toBeInTheDocument();
+      expect(hidesSectionLinks$.getValue()).toBe(false);
     });
 
     it('shows the Investigate action once onboarding ends', async () => {
