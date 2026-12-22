@@ -14377,7 +14377,6 @@
     "workflows.executionFlyout.result": "结果",
     "workflows.executionFlyout.result.failed": "失败",
     "workflows.executionFlyout.result.failedAtStep": "在步骤 {n} 处失败",
-    "workflows.executionFlyout.runAs": "以…身份运行",
     "workflows.executionFlyout.runMode.stepTest": "步骤测试：{name}",
     "workflows.executionFlyout.runMode.testRun": "测试运行",
     "workflows.executionFlyout.share": "共享",

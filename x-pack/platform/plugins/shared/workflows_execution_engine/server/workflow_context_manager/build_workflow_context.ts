@@ -18,12 +18,34 @@ import { buildWorkflowExecutionUrl, getKibanaUrl } from '../utils';
 export type WorkflowExecutionForInputRendering = Partial<EsWorkflowExecution> &
   Pick<EsWorkflowExecution, 'id' | 'workflowId' | 'spaceId' | 'createdAt'>;
 
+const buildExecutionContext = (
+  execution: WorkflowExecutionForInputRendering,
+  url: string
+): WorkflowContext['execution'] => {
+  const { id, isTestRun, startedAt, createdAt, executedBy, triggeredBy, effectiveIdentity, usage } =
+    execution;
+  const isScheduledOwner =
+    triggeredBy === 'scheduled' &&
+    effectiveIdentity?.type === 'user' &&
+    effectiveIdentity.mode === 'owner';
+
+  return {
+    id,
+    isTestRun: !!isTestRun,
+    startedAt: new Date(startedAt ?? createdAt),
+    url,
+    executedBy: executedBy ?? (isScheduledOwner ? 'schedule' : 'unknown'),
+    effectiveIdentity,
+    triggeredBy,
+    usage,
+  };
+};
+
 export function buildInputDefaultRenderContext(
   workflowExecution: WorkflowExecutionForInputRendering,
   coreStart?: CoreStart,
   dependencies?: ContextDependencies
 ): WorkflowContext {
-  const startedAt = workflowExecution.startedAt ?? workflowExecution.createdAt;
   const kibanaUrl = getKibanaUrl(coreStart, dependencies?.cloudSetup);
   const executionUrl = buildWorkflowExecutionUrl(
     kibanaUrl,
@@ -42,16 +64,7 @@ export function buildInputDefaultRenderContext(
     | undefined;
 
   return {
-    execution: {
-      id: workflowExecution.id,
-      isTestRun: !!workflowExecution.isTestRun,
-      startedAt: new Date(startedAt),
-      url: executionUrl,
-      executedBy: workflowExecution.executedBy ?? 'unknown',
-      effectiveIdentity: workflowExecution.effectiveIdentity,
-      triggeredBy: workflowExecution.triggeredBy,
-      usage: workflowExecution.usage,
-    },
+    execution: buildExecutionContext(workflowExecution, executionUrl),
     workflow: {
       id: workflowExecution.workflowId,
       name: workflowExecution.workflowDefinition?.name ?? '',

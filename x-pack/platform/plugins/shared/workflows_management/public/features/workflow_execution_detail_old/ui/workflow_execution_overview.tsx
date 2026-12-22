@@ -5,15 +5,7 @@
  * 2.0.
  */
 
-import {
-  EuiDescriptionList,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIcon,
-  EuiPanel,
-  EuiText,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React from 'react';
 
@@ -27,9 +19,9 @@ import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json
 import { getExecutionStatusIcon } from './shared/status_badge';
 import { TokenUsageBadge } from './shared/token_usage_badge';
 import { StepExecutionDataView } from './step_execution_data_view';
-import { ServiceAccountName } from '../../../entities/service_accounts';
 import { formatDuration } from '../../../shared/lib/format_duration';
 import { getStatusLabel } from '../../../shared/translations/status_translations';
+import { ExecutionIdentity } from '../../../shared/ui/execution_identity';
 import { FormattedRelativeEnhanced } from '../../../shared/ui/formatted_relative_enhanced/formatted_relative_enhanced';
 import {
   type ApprovalLabels,
@@ -90,6 +82,7 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
       | {
           isTestRun?: boolean;
           executedBy?: string;
+          triggeredBy?: string;
           effectiveIdentity?: WorkflowExecutionDto['effectiveIdentity'];
         }
       | undefined;
@@ -111,28 +104,12 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
           gutterSize="m"
           css={{ height: '100%', overflow: 'hidden' }}
         >
-          {executionData?.effectiveIdentity?.type === 'service_account' && (
+          {executionData?.effectiveIdentity && (
             <EuiFlexItem grow={false}>
-              <EuiDescriptionList
-                data-test-subj="workflowExecutionIdentity"
-                listItems={[
-                  {
-                    title: i18n.translate('workflows.execution.triggeredByLabel', {
-                      defaultMessage: 'Triggered by',
-                    }),
-                    description: executionData.executedBy ?? '-',
-                  },
-                  {
-                    title: executionData.effectiveIdentity.inheritedFrom
-                      ? i18n.translate('workflows.execution.inheritedRunAsLabel', {
-                          defaultMessage: 'Run as (inherited from parent)',
-                        })
-                      : i18n.translate('workflows.execution.runAsLabel', {
-                          defaultMessage: 'Run as',
-                        }),
-                    description: <ServiceAccountName id={executionData.effectiveIdentity.id} />,
-                  },
-                ]}
+              <ExecutionIdentity
+                identity={executionData.effectiveIdentity}
+                executedBy={executionData.executedBy}
+                triggeredBy={executionData.triggeredBy}
               />
             </EuiFlexItem>
           )}

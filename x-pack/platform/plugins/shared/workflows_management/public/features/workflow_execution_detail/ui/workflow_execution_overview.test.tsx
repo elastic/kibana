@@ -18,6 +18,11 @@ import { createStartServicesMock, createUseKibanaMockValue } from '../../../mock
 import { createQueryClientWrapper } from '../../../shared/test_utils/query_client_wrapper';
 
 jest.mock('../../../hooks/use_kibana');
+const mockShowExecutor = jest.fn(() => true);
+jest.mock('@kbn/kibana-react-plugin/public', () => ({
+  ...jest.requireActual('@kbn/kibana-react-plugin/public'),
+  useUiSetting: () => mockShowExecutor(),
+}));
 
 const renderWithIntl = (component: React.ReactElement) => {
   return render(<I18nProvider>{component}</I18nProvider>, { wrapper: createQueryClientWrapper() });
@@ -73,6 +78,21 @@ const createMockStepExecution = (
 describe('WorkflowExecutionOverview', () => {
   beforeEach(() => {
     jest.mocked(useKibana).mockImplementation(() => createUseKibanaMockValue());
+  });
+
+  it('shows the mode but not user details when identities are hidden', () => {
+    mockShowExecutor.mockReturnValueOnce(false);
+    const stepExecution = createMockStepExecution({
+      input: {
+        execution: {
+          executedBy: 'bob',
+          effectiveIdentity: { type: 'user', username: 'alice', mode: 'owner', realm: 'native' },
+        },
+      },
+    });
+    renderWithIntl(<WorkflowExecutionOverview stepExecution={stepExecution} />);
+    expect(screen.getByText('Owner')).toBeInTheDocument();
+    expect(screen.queryByText(/bob|alice/i)).not.toBeInTheDocument();
   });
 
   it('resolves the execution identity rather than a workflow definition account', async () => {

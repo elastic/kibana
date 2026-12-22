@@ -15,6 +15,7 @@ import type {
   WorkflowExecutionSortOrder,
 } from '@kbn/workflows';
 import { useWorkflowsApi } from '@kbn/workflows-ui';
+import type { ExecutionIdentityFilters } from '../../../../common/execution_identity_filters';
 
 /** Window size for cursor-based infinite scroll (newest-first). */
 const DEFAULT_PAGE_SIZE = 50;
@@ -22,7 +23,7 @@ const MAX_RETRIES = 3;
 /** Prefetch when the sentinel is within ~2 windows of the viewport. */
 const SCROLL_ROOT_MARGIN = '800px';
 
-interface UseWorkflowExecutionsParams {
+interface UseWorkflowExecutionsParams extends ExecutionIdentityFilters {
   /** Workflow ID. */
   workflowId: string | null;
   /** Filter by execution status. */
@@ -83,6 +84,11 @@ export function useWorkflowExecutions(
       return api.getWorkflowExecutions(params.workflowId, {
         statuses: params.statuses,
         executionTypes: params.executionTypes,
+        ...(params.ranAsProfileUid && { ranAsProfileUid: params.ranAsProfileUid }),
+        ...(params.ranAsServiceAccountId && {
+          ranAsServiceAccountId: params.ranAsServiceAccountId,
+        }),
+        ...(params.runAsMode && { runAsMode: params.runAsMode }),
         ...(runName ? { runName } : {}),
         ...(params.executedBy && params.executedBy.length > 0
           ? { executedBy: params.executedBy }
@@ -110,6 +116,9 @@ export function useWorkflowExecutions(
       params.statuses,
       params.executionTypes,
       params.executedBy,
+      params.ranAsProfileUid,
+      params.ranAsServiceAccountId,
+      params.runAsMode,
       runName,
       params.omitStepRuns,
       params.startedAfter,
@@ -151,6 +160,9 @@ export function useWorkflowExecutions(
       params.statuses,
       params.executionTypes,
       params.executedBy,
+      params.ranAsProfileUid,
+      params.ranAsServiceAccountId,
+      params.runAsMode,
       runName,
       params.omitStepRuns,
       params.startedAfter,

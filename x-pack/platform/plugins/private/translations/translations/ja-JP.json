@@ -14383,7 +14383,6 @@
     "workflows.executionFlyout.result": "結果",
     "workflows.executionFlyout.result.failed": "失敗",
     "workflows.executionFlyout.result.failedAtStep": "ステップ {n} で失敗しました",
-    "workflows.executionFlyout.runAs": "実行者として",
     "workflows.executionFlyout.runMode.stepTest": "ステップテスト：{name}",
     "workflows.executionFlyout.runMode.testRun": "テスト実行",
     "workflows.executionFlyout.share": "共有",

@@ -13,6 +13,7 @@ import { type ExecutionStatus, type ExecutionType, isInProgressStatus } from '@k
 import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { useWorkflowsApi, useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { WorkflowExecutionList as WorkflowExecutionListComponent } from './workflow_execution_list';
+import type { ExecutionIdentityFilters } from '../../../../common/execution_identity_filters';
 import { useWorkflowExecutions } from '../../../entities/workflows/model/use_workflow_executions';
 import {
   WORKFLOW_EXECUTIONS_LIST_POLL_ACTIVE_INTERVAL_MS,
@@ -23,7 +24,7 @@ import { useSerialPolling } from '../../../hooks/use_serial_polling';
 import { useTelemetry } from '../../../hooks/use_telemetry';
 import { useWorkflowUrlState } from '../../../hooks/use_workflow_url_state';
 
-export interface ExecutionListFiltersQueryParams {
+export interface ExecutionListFiltersQueryParams extends ExecutionIdentityFilters {
   statuses: ExecutionStatus[];
   executionTypes: ExecutionType[];
   executedBy: string[];
@@ -56,9 +57,8 @@ export function WorkflowExecutionList({ workflowId }: WorkflowExecutionListProps
     hasNextPage,
   } = useWorkflowExecutions({
     workflowId,
-    statuses: executionListFilters.statuses,
-    executionTypes: executionListFilters.executionTypes,
-    executedBy: executionListFilters.executedBy,
+    ...executionListFilters,
+    ranAsProfileUid: showExecutor ? executionListFilters.ranAsProfileUid : undefined,
     runName,
   });
 
@@ -89,6 +89,9 @@ export function WorkflowExecutionList({ workflowId }: WorkflowExecutionListProps
         executionStatuses: next.statuses,
         executionTypes: next.executionTypes,
         executedBy: next.executedBy,
+        ranAsProfileUid: next.ranAsProfileUid,
+        ranAsServiceAccountId: next.ranAsServiceAccountId,
+        runAsMode: next.runAsMode,
         runName: next.runName || undefined,
       });
     },

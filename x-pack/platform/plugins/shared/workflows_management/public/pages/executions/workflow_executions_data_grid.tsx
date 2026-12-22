@@ -37,6 +37,7 @@ import { WorkflowExecutionsSelectionBar } from './workflow_executions_selection_
 import { useWorkflowExecutionsTrailingControlColumns } from './workflow_executions_table_actions';
 import {
   WorkflowExecutionDurationCell,
+  WorkflowExecutionIdentityCell,
   WorkflowExecutionRunNameCell,
   WorkflowExecutionStartedAtCell,
   WorkflowExecutionTagsCell,
@@ -176,6 +177,9 @@ const RenderCellValue = ({
       return <WorkflowExecutionTagsCell execution={execution} />;
     case 'triggers':
       return <WorkflowExecutionTriggersCell execution={execution} />;
+    case 'executedBy':
+    case 'effectiveIdentity':
+      return <WorkflowExecutionIdentityCell execution={execution} field={columnId} />;
     case 'startedAt':
       return <WorkflowExecutionStartedAtCell execution={execution} />;
     case 'duration':

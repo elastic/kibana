@@ -18,9 +18,8 @@ import { migrateExecutionFilterControls } from './migrate_execution_filter_contr
 import { getWorkflowExecutionsFilterDataViewSpec } from './workflow_executions_data_view';
 import {
   DEFAULT_EXECUTION_PAGE_FILTERS,
-  EXECUTED_BY_FILTER_FIELD,
   EXECUTION_FILTERS_STORAGE_KEY,
-  LEGACY_EXECUTED_BY_FILTER_FIELD,
+  EXECUTOR_FILTER_FIELDS,
 } from './workflow_executions_page_constants';
 import {
   buildExcludeManagedExecutionsFilter,
@@ -36,10 +35,7 @@ import {
 } from '../../shared/ui/filter_controls';
 
 const withoutExecutorControls = <T extends { field_name: string }>(controls: T[] | undefined) =>
-  controls?.filter(
-    ({ field_name: fieldName }) =>
-      fieldName !== EXECUTED_BY_FILTER_FIELD && fieldName !== LEGACY_EXECUTED_BY_FILTER_FIELD
-  );
+  controls?.filter(({ field_name: fieldName }) => !EXECUTOR_FILTER_FIELDS.has(fieldName));
 
 export interface WorkflowExecutionsFiltersProps {
   controlsUrlState?: FilterControlConfig[];
@@ -67,7 +63,7 @@ export const WorkflowExecutionsFilters = React.memo<WorkflowExecutionsFiltersPro
     const { canReadManagedWorkflowExecution } = useWorkflowsCapabilities();
     const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
 
-    // When executor identities are hidden, the "Triggered by" control is removed from defaults,
+    // When executor identities are hidden, user controls are removed from defaults,
     // URL state, and whatever local storage restores. The data view also drops the fields so the
     // add-control editor cannot put the control back.
     const defaultControls = useMemo(
@@ -169,7 +165,7 @@ export const WorkflowExecutionsFilters = React.memo<WorkflowExecutionsFiltersPro
           dataViewSpec={dataViewSpec}
           defaultControls={defaultControls}
           filters={filters}
-          maxControls={5}
+          maxControls={DEFAULT_EXECUTION_PAGE_FILTERS.length}
           onFiltersChange={onFiltersChange}
           onInit={onFilterGroupInit}
           parentFilters={parentFilters}

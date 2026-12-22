@@ -154,6 +154,9 @@ describe('WorkflowExecutionsFilters', () => {
     expect(defaultControls?.map(({ field_name: fieldName }) => fieldName)).toContain(
       EXECUTED_BY_FILTER_FIELD
     );
+    expect(defaultControls?.map(({ field_name: fieldName }) => fieldName)).toEqual(
+      expect.arrayContaining(['effectiveIdentity.profileUid', 'effectiveIdentity.mode'])
+    );
   });
 
   it('migrates a saved executedBy control onto the display-name field', async () => {
@@ -188,6 +191,7 @@ describe('WorkflowExecutionsFilters', () => {
         { field_name: 'status' },
         { field_name: LEGACY_EXECUTED_BY_FILTER_FIELD, selected_options: ['u_jane'] },
         { field_name: EXECUTED_BY_FILTER_FIELD, selected_options: ['Jane Doe'] },
+        { field_name: 'effectiveIdentity.profileUid', selected_options: ['u_jane'] },
       ],
     });
 
@@ -197,6 +201,7 @@ describe('WorkflowExecutionsFilters', () => {
     expect(defaultControls?.map(({ field_name: fieldName }) => fieldName)).toEqual([
       'status',
       'workflowId',
+      'effectiveIdentity.mode',
       'runName',
       'triggeredBy',
     ]);
@@ -205,12 +210,14 @@ describe('WorkflowExecutionsFilters', () => {
     const fields = dataViewSpec?.fields ?? {};
     expect(Object.keys(fields)).not.toContain(EXECUTED_BY_FILTER_FIELD);
     expect(Object.keys(fields)).not.toContain(LEGACY_EXECUTED_BY_FILTER_FIELD);
+    expect(Object.keys(fields)).not.toContain('effectiveIdentity.profileUid');
     expect(transformControls).toEqual(expect.any(Function));
     expect(
       transformControls?.([
         { field_name: 'status' },
         { field_name: LEGACY_EXECUTED_BY_FILTER_FIELD, selected_options: ['u_jane'] },
         { field_name: EXECUTED_BY_FILTER_FIELD, selected_options: ['Jane Doe'] },
+        { field_name: 'effectiveIdentity.profileUid', selected_options: ['u_jane'] },
       ])
     ).toEqual([{ field_name: 'status' }]);
   });

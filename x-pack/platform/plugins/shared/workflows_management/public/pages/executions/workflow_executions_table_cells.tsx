@@ -21,13 +21,18 @@ import {
 import { css } from '@emotion/react';
 import React, { useCallback, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import {
   ExecutionStatus,
   isTerminalStatus,
   type WorkflowExecutionListItemDto,
 } from '@kbn/workflows';
+import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { formatExecutionTriggerLabel } from './format_execution_table_values';
+import { executedByFallbackLabel, getExecutedByLabel } from '../../entities/user_profiles';
+import { useKibana } from '../../hooks/use_kibana';
 import { formatDuration } from '../../shared/lib/format_duration';
+import { getRunIdentityLabel, scheduleStarter } from '../../shared/ui/execution_identity';
 import { FormattedRelativeEnhanced } from '../../shared/ui/formatted_relative_enhanced/formatted_relative_enhanced';
 import { ManagedWorkflowBadge } from '../../shared/ui/managed_workflow_badge';
 import { getExecutionStatusIcon } from '../../shared/ui/status_badge';
@@ -287,6 +292,30 @@ export const WorkflowExecutionTriggersCell = ({
   }
 
   return <span data-test-subj="workflowExecutionTriggerCell">{label}</span>;
+};
+
+export const WorkflowExecutionIdentityCell = ({
+  execution,
+  field,
+}: {
+  execution: WorkflowExecutionListItemDto;
+  field: 'executedBy' | 'effectiveIdentity';
+}) => {
+  const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
+  const { cloud } = useKibana().services;
+  const { executedBy, executedByProfile, effectiveIdentity } = execution;
+  if (field === 'effectiveIdentity') {
+    return effectiveIdentity ? getRunIdentityLabel(effectiveIdentity, showExecutor) : null;
+  }
+  return (
+    scheduleStarter(execution) ??
+    (showExecutor
+      ? getExecutedByLabel(
+          executedByProfile,
+          executedByFallbackLabel(executedBy, !cloud?.isServerlessEnabled)
+        )
+      : null)
+  );
 };
 
 export const WorkflowExecutionStartedAtCell = ({

@@ -26,10 +26,17 @@ describe('searchWorkflowExecutions', () => {
   });
 
   describe('response transformation', () => {
-    it('should include execution names and concurrencyGroupKey in list results when present', async () => {
+    it('returns the starter and run identity separately without the admission profile', async () => {
+      const effectiveIdentity = {
+        type: 'user',
+        mode: 'owner',
+        username: 'alice',
+        realm: 'native',
+        profileUid: 'u_alice',
+      };
       mockWorkflowDataClient.search.mockResolvedValue({
         hits: {
-          total: { value: 1 },
+          total: { value: 3 },
           hits: [
             {
               _id: 'exec-1',
@@ -49,10 +56,17 @@ describe('searchWorkflowExecutions', () => {
                 },
                 managed: true,
                 triggeredBy: 'manual',
-                executedBy: 'elastic',
+                executedBy: 'bob',
+                admittedProfileUid: 'u_bob',
+                effectiveIdentity,
                 concurrencyGroupKey: 'streams-ki-onboarding-my-stream',
               },
             },
+            {
+              _id: 'scheduled',
+              _source: { triggeredBy: 'scheduled', createdBy: 'editor', effectiveIdentity },
+            },
+            { _id: 'legacy', _source: { createdBy: 'legacy-user' } },
           ],
         },
       } as any);
@@ -72,9 +86,16 @@ describe('searchWorkflowExecutions', () => {
           runName: 'Report for October',
           tags: ['reporting'],
           managed: true,
+          executedBy: 'bob',
+          effectiveIdentity,
           concurrencyGroupKey: 'streams-ki-onboarding-my-stream',
         })
       );
+      expect(result.results[0]).not.toHaveProperty('admittedProfileUid');
+      expect(result.results[1].executedBy).toBeUndefined();
+      expect(result.results[1].effectiveIdentity).toEqual(effectiveIdentity);
+      expect(result.results[2].executedBy).toBe('legacy-user');
+      expect(result.results[2].effectiveIdentity).toBeUndefined();
     });
 
     it('should include version in list results when present', async () => {

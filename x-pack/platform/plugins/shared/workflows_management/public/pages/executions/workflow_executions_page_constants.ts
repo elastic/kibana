@@ -26,6 +26,13 @@ export const EXECUTION_TABLE_SORT_FIELD_MAP: Record<string, string> = {
 export const EXECUTED_BY_FILTER_FIELD = 'executedByUser.name';
 /** Field the Triggered by control used before display names were stored on the execution. */
 export const LEGACY_EXECUTED_BY_FILTER_FIELD = 'executedBy';
+export const RAN_AS_PROFILE_FIELD = 'effectiveIdentity.profileUid';
+export const RUN_AS_MODE_FIELD = 'effectiveIdentity.mode';
+export const EXECUTOR_FILTER_FIELDS = new Set([
+  EXECUTED_BY_FILTER_FIELD,
+  LEGACY_EXECUTED_BY_FILTER_FIELD,
+  RAN_AS_PROFILE_FIELD,
+]);
 
 export const DEFAULT_EXECUTION_PAGE_FILTERS: FilterControlConfig[] = [
   {
@@ -49,6 +56,18 @@ export const DEFAULT_EXECUTION_PAGE_FILTERS: FilterControlConfig[] = [
     // The display-name snapshot persisted on the execution document; filtering by it keeps
     // the options list human-readable without any client-side profile lookup.
     field_name: EXECUTED_BY_FILTER_FIELD,
+  },
+  {
+    title: i18n.translate('workflows.executionsPage.filterRanAs', {
+      defaultMessage: 'Ran as (profile UID)',
+    }),
+    field_name: RAN_AS_PROFILE_FIELD,
+  },
+  {
+    title: i18n.translate('workflows.executionsPage.filterRunAsMode', {
+      defaultMessage: 'Run as mode',
+    }),
+    field_name: RUN_AS_MODE_FIELD,
   },
   {
     title: i18n.translate('workflows.executionsPage.filterExecutionNameLabel', {

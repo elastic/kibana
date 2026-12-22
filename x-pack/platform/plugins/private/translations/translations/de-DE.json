@@ -14352,7 +14352,6 @@
     "workflows.executionFlyout.result": "Ergebnis",
     "workflows.executionFlyout.result.failed": "Fehlgeschlagen",
     "workflows.executionFlyout.result.failedAtStep": "Fehler bei Schritt {n}",
-    "workflows.executionFlyout.runAs": "Ausführen als",
     "workflows.executionFlyout.runMode.stepTest": "Schritttest: {name}",
     "workflows.executionFlyout.runMode.testRun": "Testlauf",
     "workflows.executionFlyout.share": "Teilen",

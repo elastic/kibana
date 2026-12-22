@@ -93,7 +93,13 @@ export interface TestWorkflowParams {
   };
 }
 
-export interface SearchExecutionsParams {
+interface ExecutionIdentityFilters {
+  ranAsProfileUid?: string;
+  ranAsServiceAccountId?: string;
+  runAsMode?: 'owner' | 'initiator' | 'service_account';
+}
+
+export interface SearchExecutionsParams extends ExecutionIdentityFilters {
   kql?: string;
   statuses?: ExecutionStatus[];
   executionTypes?: ExecutionType[];
@@ -110,7 +116,7 @@ export interface SearchExecutionsParams {
   trackTotalHits?: boolean;
 }
 
-export interface GetWorkflowExecutionsParams {
+export interface GetWorkflowExecutionsParams extends ExecutionIdentityFilters {
   statuses?: ExecutionStatus[];
   executionTypes?: ExecutionType[];
   executedBy?: string[];

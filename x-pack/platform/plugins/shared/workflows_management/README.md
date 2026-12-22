@@ -16,6 +16,7 @@ The workflows management plugin provides the user interface and management capab
 - [Dependencies](#dependencies)
 - [API versioning, compatibility, and stability](#api-versioning-compatibility-and-stability)
 - [API Endpoints](#api-endpoints)
+- [Execution identities in templates and history](#execution-identities-in-templates-and-history)
 - [UI Application](#ui-application)
 - [Development](#development)
 
@@ -249,6 +250,40 @@ These routes use `access: internal` and are **not** included in the public OpenA
 | GET | `/internal/workflows/library/health` | Diagnostic — returns the cache's `sourceMode`, `lastRefreshAt`, and `lastError`. Not gated by the library toggle so admins can reach it while the feature is off. |
 
 ---
+
+## Execution identities in templates and history
+
+`execution.executedBy` identifies the starter (for example, a username or profile UID).
+`execution.triggeredBy` identifies the trigger. A scheduled owner run records `triggeredBy: scheduled`
+and no starter user. Templates show `schedule` in `execution.executedBy` for these runs and
+`unknown` for other runs without a recorded starter.
+`execution.effectiveIdentity` records whose permissions the steps used.
+It can differ from the starter and is not inferred from the current workflow settings.
+
+```yaml
+- name: describe_run
+  type: console
+  with:
+    message: >-
+      Started by: {{ execution.executedBy }}.
+      Ran as: {% if execution.effectiveIdentity.type == 'user' %}
+      {{ execution.effectiveIdentity.username }} ({{ execution.effectiveIdentity.mode }})
+      {% elsif execution.effectiveIdentity.type == 'service_account' %}
+      {{ execution.effectiveIdentity.id }}{% else %}not recorded{% endif %}.
+```
+
+When Bob starts Alice's owner workflow, the starter is Bob's identifier and the run identity
+is Alice (`mode: owner`). In `initiator` mode, the run identity is the caller. User identities
+also have `realm` and, when available, `profileUid`. For an inherited service account,
+`execution.effectiveIdentity.inheritedFrom.workloadId` identifies the parent workload.
+Older runs and workflows without an explicit run identity can omit `effectiveIdentity`.
+
+Both `GET /api/workflows/workflow/executions` and `GET /api/workflows/workflow/{workflowId}/executions`
+accept `ranAsProfileUid`, `ranAsServiceAccountId` and `runAsMode` (`owner`, `initiator` or
+`service_account`). For example, `?ranAsProfileUid=u_alice&runAsMode=owner` matches Alice's
+owner runs regardless of who started them. A profile filter never matches by username alone.
+In the Executions search bar, use `effectiveIdentity.profileUid: "u_alice" and effectiveIdentity.mode: owner`
+or `effectiveIdentity.id: "kibana/reader"` for a service account.
 
 ## UI Application
 
