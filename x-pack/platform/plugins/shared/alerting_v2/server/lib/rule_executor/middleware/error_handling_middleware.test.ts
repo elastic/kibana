@@ -24,9 +24,11 @@ import { createExecutionContext, RuleExecutionCancellationError } from '../../ex
 describe('ErrorHandlingMiddleware', () => {
   let middleware: ErrorHandlingMiddleware;
   let logger: jest.Mocked<Logger>;
+  let loggerService: ReturnType<typeof createLoggerService>['loggerService'];
 
   beforeEach(() => {
-    const { loggerService, mockLogger } = createLoggerService();
+    const { loggerService: service, mockLogger } = createLoggerService();
+    loggerService = service;
     logger = mockLogger;
     middleware = new ErrorHandlingMiddleware(loggerService);
   });
@@ -65,6 +67,34 @@ describe('ErrorHandlingMiddleware', () => {
           step: 'fetch_rule',
           error_source: 'framework',
         },
+      })
+    );
+  });
+
+  it('uses the input rule logger when a step throws before yielding', async () => {
+    const error = new Error('Query rejected');
+    const state = createRulePipelineState({
+      logger: loggerService.forSubsystem('ruleExecutor').withLabels({ rule_id: 'rule-42' }),
+    });
+    const next = (input: ReturnType<typeof createPipelineStream>) =>
+      (async function* () {
+        for await (const _result of input) {
+          throw error;
+        }
+      })();
+    const context = createRuleExecutionMiddlewareContext({ name: 'execute_rule_query' });
+
+    await expect(
+      collectStreamResults(middleware.execute(context, next, createPipelineStream([state])))
+    ).rejects.toBe(error);
+
+    expect(logger.error).toHaveBeenCalledWith(
+      'Query rejected',
+      expect.objectContaining({
+        labels: expect.objectContaining({
+          rule_id: 'rule-42',
+          step: 'execute_rule_query',
+        }),
       })
     );
   });

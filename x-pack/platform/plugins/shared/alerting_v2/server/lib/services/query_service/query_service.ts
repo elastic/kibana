@@ -144,11 +144,6 @@ export class QueryService implements QueryServiceContract {
         throw toRuleExecutionCancellationError(error);
       }
 
-      this.logger.error({
-        error,
-        code: ALERTING_LOG_CODES.QUERY_ESQL_EXECUTION_FAILED,
-      });
-
       throw error;
     } finally {
       await this.closeSource(source);

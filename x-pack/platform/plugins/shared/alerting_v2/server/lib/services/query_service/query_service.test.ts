@@ -306,7 +306,7 @@ describe('QueryService', () => {
       expect(toArrowReader).toHaveBeenCalledTimes(1);
     });
 
-    it('throws and logs error when the helper rejects', async () => {
+    it('rethrows without logging when the helper rejects', async () => {
       mockHelpersEsqlToArrowReader(
         mockEsClient,
         jest.fn().mockRejectedValue(new Error('ES query failed'))
@@ -318,7 +318,7 @@ describe('QueryService', () => {
         }
       }).rejects.toThrow('ES query failed');
 
-      expect(mockLogger.error).toHaveBeenCalled();
+      expect(mockLogger.error).not.toHaveBeenCalled();
     });
 
     it('propagates ResponseError from the helper unchanged (e.g. unsupported ES|QL types)', async () => {
@@ -349,7 +349,7 @@ describe('QueryService', () => {
         }
       }).rejects.toBe(responseError);
 
-      expect(mockLogger.error).toHaveBeenCalled();
+      expect(mockLogger.error).not.toHaveBeenCalled();
     });
 
     it('wraps mid-stream Arrow parse failures with a descriptive error', async () => {
@@ -368,7 +368,7 @@ describe('QueryService', () => {
         }
       }).rejects.toThrow(/Failed to parse ES\|QL response/);
 
-      expect(mockLogger.error).toHaveBeenCalled();
+      expect(mockLogger.error).not.toHaveBeenCalled();
     });
 
     it('logs debug instead of error when cancelled', async () => {
@@ -562,16 +562,20 @@ describe('QueryService', () => {
       );
     });
 
-    it('throws and logs error when the query fails', async () => {
-      mockEsClient.esql.query.mockRejectedValue(new Error('ES query failed'));
+    it('rethrows a response error without logging when the query fails', async () => {
+      const responseError = new errors.ResponseError({
+        statusCode: 429,
+        body: { error: { type: 'circuit_breaking_exception', reason: 'Circuit breaker tripped' } },
+      } as ConstructorParameters<typeof errors.ResponseError>[0]);
+      mockEsClient.esql.query.mockRejectedValue(responseError);
 
       await expect(async () => {
         for await (const _batch of queryService.executeQueryStream({ query: mockQuery })) {
           // consume
         }
-      }).rejects.toThrow('ES query failed');
+      }).rejects.toBe(responseError);
 
-      expect(mockLogger.error).toHaveBeenCalled();
+      expect(mockLogger.error).not.toHaveBeenCalled();
     });
 
     it('wraps decode failures with a descriptive error (parity with the arrow path)', async () => {
@@ -586,7 +590,7 @@ describe('QueryService', () => {
         }
       }).rejects.toThrow(/Failed to parse ES\|QL response/);
 
-      expect(mockLogger.error).toHaveBeenCalled();
+      expect(mockLogger.error).not.toHaveBeenCalled();
     });
 
     it('logs debug instead of error when cancelled', async () => {

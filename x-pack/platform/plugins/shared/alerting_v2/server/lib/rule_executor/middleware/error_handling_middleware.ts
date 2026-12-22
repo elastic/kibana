@@ -47,12 +47,17 @@ export class ErrorHandlingMiddleware implements RuleExecutionMiddleware {
     next: (input: PipelineStateStream) => PipelineStateStream,
     input: PipelineStateStream
   ): PipelineStateStream {
-    const stream = next(input);
+    let latestState: RulePipelineState | undefined;
+    const observedInput = (async function* () {
+      for await (const result of input) {
+        latestState = result.state;
+        yield result;
+      }
+    })();
+    const stream = next(observedInput);
     const fallbackLogger = this.logger;
 
     return (async function* () {
-      let latestState: RulePipelineState | undefined;
-
       try {
         for await (const result of stream) {
           latestState = result.state;
