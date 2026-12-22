@@ -33,6 +33,9 @@ const createFakeEventsIndex = () => {
 
   client.fleet.globalCheckpoints.mockImplementation(
     ({ wait_for_advance: waitForAdvance, checkpoints = [] }, options) => {
+      if (options?.signal?.aborted) {
+        return Promise.reject(new esErrors.RequestAbortedError('aborted'));
+      }
       const failure = failures.shift();
       if (failure) {
         return Promise.reject(failure);
@@ -104,12 +107,12 @@ const responseError = (statusCode: number) =>
 describe('GlobalCheckpointService', () => {
   const stops: Array<() => void> = [];
 
-  const create = (fake: ReturnType<typeof createFakeEventsIndex>) => {
+  const create = (fake: ReturnType<typeof createFakeEventsIndex>, retryDelayMs = 0) => {
     const service = new GlobalCheckpointService({
       client: fake.client,
       logger: loggerMock.create(),
-      initialDelayMs: 0,
-      maxDelayMs: 0,
+      initialDelayMs: retryDelayMs,
+      maxDelayMs: retryDelayMs,
     });
     stops.push(() => service.stop());
     return service;
@@ -142,15 +145,62 @@ describe('GlobalCheckpointService', () => {
     expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(2);
   });
 
-  it('returns the stored checkpoint when the caller is behind or ahead', async () => {
+  it('returns the stored checkpoint without a request when the caller is behind', async () => {
     const fake = createFakeEventsIndex();
     fake.advance(4);
     const service = create(fake);
     await service.readCheckpoint();
 
     await expect(service.waitForCheckpoint(-1)).resolves.toBe(4);
-    await expect(service.waitForCheckpoint(9)).resolves.toBe(4);
+    await expect(service.waitForCheckpoint(3)).resolves.toBe(4);
+    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(1);
+  });
+
+  it('catches up in one request when the caller is ahead of a stale stored checkpoint', async () => {
+    const fake = createFakeEventsIndex();
+    fake.advance(4);
+    const service = create(fake);
+    await service.readCheckpoint();
+    fake.setCheckpoint(10);
+
+    await expect(service.waitForCheckpoint(10)).resolves.toBe(10);
+    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(2);
     expect(fake.openLongPolls()).toBe(0);
+  });
+
+  it('makes a caller ahead of the index wait for a poll instead of returning at once', async () => {
+    const fake = createFakeEventsIndex();
+    fake.advance(4);
+    const service = create(fake);
+    await service.readCheckpoint();
+    let resolved = false;
+    const pending = service.waitForCheckpoint(10).then((value) => {
+      resolved = true;
+      return value;
+    });
+
+    await waitFor(() => fake.openLongPolls() === 1);
+    expect(resolved).toBe(false);
+    fake.timeOutLongPolls();
+
+    await expect(pending).resolves.toBe(4);
+  });
+
+  it('recovers after a poll reports a lower checkpoint', async () => {
+    const fake = createFakeEventsIndex();
+    fake.advance(5);
+    const service = create(fake);
+    const pending = service.waitForCheckpoint(await service.readCheckpoint());
+    await waitFor(() => fake.openLongPolls() === 1);
+
+    fake.setCheckpoint(3);
+    fake.timeOutLongPolls();
+    await expect(pending).resolves.toBe(3);
+
+    const again = service.waitForCheckpoint(5);
+    await waitFor(() => fake.openLongPolls() === 1);
+    fake.advance(8);
+    await expect(again).resolves.toBe(8);
   });
 
   it('shares one long poll, and a caller that is behind does not join it', async () => {
@@ -201,7 +251,7 @@ describe('GlobalCheckpointService', () => {
     expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(calls);
   });
 
-  it('retries a transient error, and rejects a non-transient one', async () => {
+  it('retries any failed long poll, transient or not, without rejecting the caller', async () => {
     const fake = createFakeEventsIndex();
     const service = create(fake);
     const pending = service.waitForCheckpoint(await service.readCheckpoint());
@@ -209,14 +259,22 @@ describe('GlobalCheckpointService', () => {
 
     fake.failLongPolls(connectionError());
     await waitFor(() => fake.openLongPolls() === 1);
-    fake.advance(1);
-    await expect(pending).resolves.toBe(1);
-
-    const again = service.waitForCheckpoint(1);
-    await waitFor(() => fake.openLongPolls() === 1);
     fake.failLongPolls(responseError(400));
-    await expect(again).rejects.toThrow();
-    expect(fake.openLongPolls()).toBe(0);
+    await waitFor(() => fake.openLongPolls() === 1);
+    fake.advance(1);
+
+    await expect(pending).resolves.toBe(1);
+  });
+
+  it('retries a failed first read, transient or not', async () => {
+    const fake = createFakeEventsIndex();
+    fake.advance(2);
+    const service = create(fake);
+    fake.failNextRequest(responseError(404));
+    fake.emptyNextResponse();
+
+    await expect(service.readCheckpoint()).resolves.toBe(2);
+    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(3);
   });
 
   it('retries an empty checkpoint body instead of returning it', async () => {
@@ -245,5 +303,43 @@ describe('GlobalCheckpointService', () => {
     await expect(pending).rejects.toThrow('Checkpoint service stopped.');
     await expect(service.readCheckpoint()).rejects.toThrow('Checkpoint service stopped.');
     expect(fake.openLongPolls()).toBe(0);
+  });
+
+  it('rejects at once on stop during a retry delay, and sends no further request', async () => {
+    const fake = createFakeEventsIndex();
+    const service = create(fake, 60_000);
+    const pending = service.waitForCheckpoint(await service.readCheckpoint());
+    await waitFor(() => fake.openLongPolls() === 1);
+    fake.failLongPolls(connectionError());
+    const calls = fake.client.fleet.globalCheckpoints.mock.calls.length;
+
+    service.stop();
+
+    await expect(pending).rejects.toThrow('Checkpoint service stopped.');
+    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(calls);
+  });
+
+  it('rejects a first read that is still retrying when stop runs', async () => {
+    const fake = createFakeEventsIndex();
+    const service = create(fake, 60_000);
+    fake.failNextRequest(connectionError());
+    const reading = service.readCheckpoint();
+    const waiting = service.waitForCheckpoint(-1);
+    await waitFor(() => fake.client.fleet.globalCheckpoints.mock.calls.length === 1);
+
+    service.stop();
+
+    await expect(reading).rejects.toThrow('Checkpoint service stopped.');
+    await expect(waiting).rejects.toThrow('Checkpoint service stopped.');
+  });
+
+  it('stops cleanly with nothing in flight', async () => {
+    const fake = createFakeEventsIndex();
+    const service = create(fake);
+
+    service.stop();
+
+    await expect(service.waitForCheckpoint(-1)).rejects.toThrow('Checkpoint service stopped.');
+    expect(fake.client.fleet.globalCheckpoints).not.toHaveBeenCalled();
   });
 });

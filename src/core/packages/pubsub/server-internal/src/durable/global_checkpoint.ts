@@ -7,12 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { errors as EsErrors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import {
-  isRetryableEsClientError,
-  retryTransientEsErrors,
-} from '@kbn/core-elasticsearch-server-utils';
+import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 import type { Logger } from '@kbn/logging';
 import { EVENTS_INDEX } from './events_index';
 
@@ -24,7 +20,7 @@ const STOPPED_ERROR = 'Checkpoint service stopped.';
 export interface GlobalCheckpointServiceOptions {
   readonly client: ElasticsearchClient;
   readonly logger: Logger;
-  /** Delay before the first retry of a transient error, before jitter. */
+  /** Delay before the first retry, before jitter. */
   readonly initialDelayMs?: number;
   /** Upper bound of the delay before any retry. */
   readonly maxDelayMs?: number;
@@ -38,16 +34,23 @@ export class GlobalCheckpointService {
   /** `null` until the first read answers. */
   private current: number | null = null;
   private loading: Promise<number> | null = null;
-  /** The shared long poll. Present only while at least one caller is caught up. */
+  /** The shared long poll, always on {@link GlobalCheckpointService.current}. */
   private pending: Promise<number> | null = null;
   private request: AbortController | undefined;
   private stopped = false;
+  private rejectStopped: (error: Error) => void = () => undefined;
+  /** Rejects on stop, so callers do not wait for a retry delay to end. */
+  private readonly whenStopped = new Promise<never>((_, reject) => {
+    this.rejectStopped = reject;
+  });
 
-  constructor(private readonly options: GlobalCheckpointServiceOptions) {}
+  constructor(private readonly options: GlobalCheckpointServiceOptions) {
+    this.whenStopped.catch(() => undefined);
+  }
 
   /**
-   * The latest checkpoint known to this process. The first call reads it without waiting.
-   * Later calls return the stored number.
+   * The checkpoint known to this process. The first call reads it without waiting. Later calls
+   * return the stored number, which only {@link GlobalCheckpointService.waitForCheckpoint} moves.
    */
   async readCheckpoint(): Promise<number> {
     if (this.stopped) {
@@ -63,22 +66,22 @@ export class GlobalCheckpointService {
   }
 
   /**
-   * Resolves with the checkpoint once it differs from `seqNo`, or with `seqNo` itself when the
-   * long poll times out (about 20 seconds) on a quiet index. Callers read, then call again.
-   * A stored checkpoint that already differs, whether it is ahead or behind, is returned without
-   * a request. Otherwise the call joins the single long poll shared by every caught-up caller.
+   * Resolves at once with the stored checkpoint when it is past `seqNo`. Otherwise joins the
+   * single long poll on the stored checkpoint, and resolves with its answer: higher after an
+   * advance, the same or lower when it times out (about 20 seconds). Callers read, then call
+   * again. A caller ahead of a stale stored checkpoint catches up in one request; a caller ahead
+   * of the index itself, after a recreation, waits one poll instead of spinning.
    */
   async waitForCheckpoint(seqNo: number): Promise<number> {
     if (!Number.isSafeInteger(seqNo) || seqNo < -1) {
       throw new Error(`Checkpoint must be an integer of at least -1, got ${seqNo}.`);
     }
-    const current = await this.readCheckpoint();
-    if (this.stopped) {
+    await this.readCheckpoint();
+    const current = this.current;
+    if (this.stopped || current === null) {
       throw stoppedError();
     }
-    // A caller ahead of the stored checkpoint is told where the index actually is. Waiting until
-    // the global checkpoint passed that higher number would hang after the index was recreated.
-    if (seqNo !== current) {
+    if (seqNo < current) {
       return current;
     }
     this.pending ??= this.longPoll(current)
@@ -92,13 +95,14 @@ export class GlobalCheckpointService {
     return this.pending;
   }
 
-  /** Rejects pending calls and aborts the open request. */
+  /** Rejects pending calls at once and aborts the open request. */
   stop(): void {
     if (this.stopped) {
       return;
     }
     this.stopped = true;
     this.request?.abort();
+    this.rejectStopped(stoppedError());
   }
 
   private async load(): Promise<number> {
@@ -123,26 +127,27 @@ export class GlobalCheckpointService {
     return next;
   }
 
-  /** Transient Elasticsearch errors retry without a limit. The watch does not give up. */
+  /**
+   * Every error retries with backoff until stop, not only transient ones. Rejecting a 400 or a
+   * missing index would send every waiting drain straight back with a new request.
+   */
   private call(operation: string, run: (signal: AbortSignal) => Promise<number>): Promise<number> {
     const controller = new AbortController();
     this.request = controller;
-    return retryTransientEsErrors(() => run(controller.signal), {
+    const attempt = retryTransientEsErrors(() => run(controller.signal), {
       logger: this.options.logger,
       operation,
       maxRetries: Infinity,
       initialDelayMs: this.options.initialDelayMs,
       maxDelayMs: this.options.maxDelayMs,
-      isRetryable: (error) =>
-        !this.stopped &&
-        (isMissingCheckpoint(error) ||
-          (error instanceof EsErrors.ElasticsearchClientError && isRetryableEsClientError(error))),
+      isRetryable: () => !this.stopped,
     }).catch((error: unknown) => {
       if (this.stopped) {
         throw stoppedError();
       }
       throw error;
     });
+    return Promise.race([attempt, this.whenStopped]);
   }
 
   private async fetchOnce(signal: AbortSignal): Promise<number> {
@@ -158,6 +163,7 @@ export class GlobalCheckpointService {
       {
         index: EVENTS_INDEX,
         wait_for_advance: true,
+        wait_for_index: true,
         checkpoints: [seen],
         timeout: LONG_POLL_TIMEOUT,
       },
@@ -172,22 +178,12 @@ export class GlobalCheckpointService {
   }
 }
 
-const MISSING_CHECKPOINT = 'missing_checkpoint';
-
-const missingCheckpoint = (): Error => {
-  const error = new Error(`Global checkpoint of ${EVENTS_INDEX} is missing.`);
-  error.name = MISSING_CHECKPOINT;
-  return error;
-};
-
-const isMissingCheckpoint = (error: Error): boolean => error.name === MISSING_CHECKPOINT;
-
 const stoppedError = (): Error => new Error(STOPPED_ERROR);
 
 const checkpointFrom = (checkpoints: readonly number[] | undefined): number => {
   const checkpoint = checkpoints?.[0];
   if (checkpoint == null) {
-    throw missingCheckpoint();
+    throw new Error(`Global checkpoint of ${EVENTS_INDEX} is missing.`);
   }
   return checkpoint;
 };

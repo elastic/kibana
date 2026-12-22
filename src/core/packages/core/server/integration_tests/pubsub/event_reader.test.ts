@@ -48,8 +48,12 @@ describe('reading durable events from Elasticsearch', () => {
       headers: { 'x-elastic-product-origin': 'kibana' },
     });
 
-  const waitFor = async (condition: () => boolean): Promise<void> => {
+  const waitFor = async (condition: () => boolean, timeoutMs = 5_000): Promise<void> => {
+    const deadline = Date.now() + timeoutMs;
     while (!condition()) {
+      if (Date.now() > deadline) {
+        throw new Error('Timed out waiting for the condition.');
+      }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
@@ -185,10 +189,16 @@ describe('reading durable events from Elasticsearch', () => {
     });
     try {
       const after = await checkpoints.readCheckpoint();
-      const pending = checkpoints.waitForCheckpoint(after);
+      let settled = false;
+      const pending = checkpoints.waitForCheckpoint(after).finally(() => {
+        settled = true;
+      });
       await waitFor(() =>
         globalCheckpoints.mock.calls.some(([params]) => params?.wait_for_advance === true)
       );
+      // Elasticsearch is holding the poll, not answering one that started late.
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      expect(settled).toBe(false);
 
       await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
 
@@ -197,5 +207,5 @@ describe('reading durable events from Elasticsearch', () => {
       checkpoints.stop();
       globalCheckpoints.mockRestore();
     }
-  }, 15_000);
+  }, 30_000);
 });
