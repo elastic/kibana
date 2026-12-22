@@ -67,9 +67,9 @@ const rowIfPresent = (label: string, value: unknown): LensXYOverlayTooltipRow[] 
   isEmptyValue(value) ? [] : [toRow([label, value])];
 
 /**
- * The attributes of the resource the exemplar was recorded on, flattened to dotted keys. ES|QL returns them as
- * an object only under `_source`. The `attributes` wrapper is dropped from the labels, since the tooltip has
- * no room for a prefix every row shares.
+ * The attributes of the resource the exemplar was recorded on, flattened to dotted keys. ES|QL returns
+ * them as an object only under `exemplar_source`. The `attributes` wrapper is dropped from the labels,
+ * since the tooltip has no room for a prefix every row shares.
  */
 const getResourceFields = (datum: LensXYOverlayDatum): Array<[string, unknown]> =>
   Object.entries(flattenObject(datum[SOURCE_COLUMN]?.[RESOURCE_COLUMN]?.attributes ?? {})).filter(

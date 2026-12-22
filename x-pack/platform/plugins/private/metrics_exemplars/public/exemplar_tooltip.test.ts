@@ -22,7 +22,7 @@ const EXEMPLAR = { metric_name: 'http.server.request.duration', '@timestamp': TI
 
 const withResource = (attributes: Record<string, unknown>) => ({
   ...EXEMPLAR,
-  _source: { resource: { attributes } },
+  exemplar_source: { resource: { attributes } },
 });
 
 const manyAttributes = (count: number) =>
