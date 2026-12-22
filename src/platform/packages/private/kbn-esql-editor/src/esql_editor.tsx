@@ -77,6 +77,7 @@ import {
 } from './custom_editor_commands';
 import { useEsqlCallbacks } from './hooks/use_esql_callbacks';
 import { useMemoizedCaches } from './hooks/use_memoized_caches';
+import { useSharedSources } from './hooks/use_shared_sources';
 import { useReviewHost } from './comment_to_esql';
 import { useQueryActions } from './hooks/use_query_actions';
 import { useQueryValidation } from './hooks/use_query_validation';
@@ -384,6 +385,12 @@ const ESQLEditorInternal = function ESQLEditor({
   const stableOnQuerySubmit = useStableCallback(onQuerySubmit);
   const stableOnPrettifyQuery = useStableCallback(onPrettifyQuery);
 
+  const sharedSources = useSharedSources({
+    core,
+    esqlService,
+    projectRouting: effectiveProjectRouting,
+  });
+
   const esqlCallbacks = useEsqlCallbacks({
     core,
     data,
@@ -395,6 +402,7 @@ const ESQLEditorInternal = function ESQLEditor({
     minimalQueryRef,
     caches,
     favoritesClient,
+    sharedSources,
     getJoinIndicesCallback,
     enableResourceBrowser,
     projectRouting: effectiveProjectRouting,
@@ -404,6 +412,8 @@ const ESQLEditorInternal = function ESQLEditor({
     editorRef,
     editorModel,
     telemetryService,
+    getSources: sharedSources.getAllSources,
+    getTimeseriesIndices: esqlCallbacks.getTimeseriesIndices,
   });
   const { openIndicesBrowser } = dataSourceBrowser;
 

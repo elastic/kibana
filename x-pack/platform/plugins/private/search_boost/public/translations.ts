@@ -8,11 +8,7 @@
 import { i18n } from '@kbn/i18n';
 import type { BoostProfileType } from '../common/types';
 import type { LabeledProfileName } from '../common/profiles';
-import {
-  LABELED_PROFILE_NAME,
-  LEGACY_LABELED_PROFILE_NAME,
-  isLabeledProfileName,
-} from '../common/profiles';
+import { isLabeledProfileName } from '../common/profiles';
 
 export const SEARCH_BOOST_PAGE_DESCRIPTION = i18n.translate('xpack.searchBoost.page.description', {
   defaultMessage:
@@ -128,9 +124,7 @@ interface LabeledProfileMessage {
   description: string;
 }
 
-const CURRENT_LABELED_PROFILE_MESSAGES: Readonly<
-  Record<(typeof LABELED_PROFILE_NAME)[keyof typeof LABELED_PROFILE_NAME], LabeledProfileMessage>
-> = {
+const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
   _indices_boost_1: {
     label: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.label', {
       defaultMessage: 'Default',
@@ -173,20 +167,6 @@ const CURRENT_LABELED_PROFILE_MESSAGES: Readonly<
       }
     ),
   },
-};
-
-// TODO: remove together with LEGACY_LABELED_PROFILE_NAME.
-// https://github.com/elastic/kibana/issues/312022
-const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
-  ...CURRENT_LABELED_PROFILE_MESSAGES,
-  [LEGACY_LABELED_PROFILE_NAME.defaultIndices]:
-    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.defaultIndices],
-  [LEGACY_LABELED_PROFILE_NAME.dataStreams1d]:
-    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.dataStreams1d],
-  [LEGACY_LABELED_PROFILE_NAME.dataStreams3d]:
-    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.dataStreams3d],
-  [LEGACY_LABELED_PROFILE_NAME.defaultDataStreams7d]:
-    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.defaultDataStreams7d],
 };
 
 /** Label and description of a labeled Elastic-managed profile, or `undefined` for any other name. */

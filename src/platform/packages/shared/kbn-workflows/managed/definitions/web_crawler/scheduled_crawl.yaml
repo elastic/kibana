@@ -1,0 +1,34 @@
+version: '1'
+name: __NAME__
+description: __DESCRIPTION__
+enabled: false
+tags:
+  - web-crawl
+consts:
+  url: __URL__
+  index_name: __INDEX_NAME__
+  inference_id: __INFERENCE_ID__
+  include_paths: __INCLUDE_PATHS__
+  exclude_paths: __EXCLUDE_PATHS__
+  seed_urls: __SEED_URLS__
+  sitemap_urls: __SITEMAP_URLS__
+  file_extensions: __FILE_EXTENSIONS__
+triggers:
+  - type: scheduled
+    with:
+      every: __EVERY__
+  - type: manual
+steps:
+  - name: crawl
+    type: webCrawl.run
+    with:
+      url: '{{ consts.url }}'
+      max_depth: __MAX_DEPTH__
+      max_documents: __MAX_DOCUMENTS__
+      include_paths: '${{ consts.include_paths }}'
+      exclude_paths: '${{ consts.exclude_paths }}'
+      index_name: '{{ consts.index_name }}'
+      inference_id: '{{ consts.inference_id }}'
+      seed_urls: '${{ consts.seed_urls }}'
+      sitemap_urls: '${{ consts.sitemap_urls }}'
+      file_extensions: '${{ consts.file_extensions }}'

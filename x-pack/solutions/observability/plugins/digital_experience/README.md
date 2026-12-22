@@ -69,7 +69,7 @@ not necessarily the first occurrence ever. The Overview keeps its lighter curren
 - **Occurrences** loads one example at a time and remembers it when switching tabs. First,
   previous, next and latest stay within the selected group and range. Up to eight earlier clicks,
   navigations, HTTP client spans and errors provide context. Resource timings are excluded.
-  Trace links require a trace ID and APM access. When a recording covers the error, opening the
+  Trace actions require a trace ID and access to APM or Discover. When a recording covers the error, opening the
   replay starts up to five seconds before it. Neither grouping nor playback requires a session
   summary; following a session link to the full journey does.
 
@@ -419,8 +419,21 @@ on serverless and stateful.
   (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over. The
   header's Discover link reads the URL's range, every filter and the KQL query; it lists spans, so a
   span exported twice is listed twice, and leaves out those without a span id. A request whose trace
-  has no backend spans still links to its own span in Discover. Under cross-project search, trace
-  links carry the space's `project_routing`. Reading the spans is interim: once requests are
+  has no backend spans still links to its own span in Discover, and an endpoint's slowest and
+  slowest failed request open their trace in the same flyout as the browser's Network tab. Under
+  cross-project search, trace links carry the space's `project_routing`.
+  **Traces with backend spans, by request host** (`GET .../network/coverage`,
+  `mobileHostTracesQuery`) counts the traces of the same requests, with every page filter and the
+  KQL query, once per host, and how many have a backend span, as the browser's panel does
+  (`countHostCoverage`). The traces come in one ES|QL query, which has no cursor to page with: up to
+  `MOBILE_HOST_TRACES_ROWS` (9,999: one under ES|QL's cap of 10,000 rows, so that the row after
+  them says there are more) trace and host pairs in the order of the trace id, the same
+  traces on every read, and the panel says when there are more. Each cluster's traces are looked
+  for in its own backend indices, leaving the app's own spans out of the count. The share is per
+  trace: a trace with a backend span counts for every host it called. An app sends the trace context
+  only to the hosts its SDK is set up for, so a host you do not own without backend spans is
+  expected, and the hint names the app's trace context, not the browser's CORS. A failed count
+  leaves the tables available. Reading the spans is interim: once requests are
   pre-aggregated at ingestion time the queries in `network.ts` change and the response shape
   doesn't. A remote cluster's sample is enriched there; a miss counts as no backend spans only when
   every shard and cluster answered, and remote traces open in Discover on their cluster, never in
@@ -564,6 +577,9 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   cluster's progress or retention (a remote with one day of retention would make the combined
   summaries query count only what every cluster holds), so the events of every cluster are read
   instead. The Applications and Sessions lists read the summaries of every cluster.
+- **No Session Apdex while remote clusters are searched, web or mobile.** A score needs every
+  session of the range, and this cluster can't tell how far a remote's summaries reach, so the
+  score shows "—" rather than rate only part of them.
 - **Scheduled scorecard reports follow the space's selection.** The workflow step reads the
   settings of the space it runs in as the workflow's user, so an emailed report covers the same
   remote clusters as that space's Reports tab, and under CPS the projects the space routes to.
@@ -867,13 +883,44 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
 - **Fields:** the raw documents have no field per dimension, so browser, OS, device and country read
   the alternatives the session summaries read (`SESSION_ATTRIBUTE_FIELDS` in
   `common/session_attribute_fields.ts`, shared by both) and take the first non-empty one, with a
-  runtime field. The page is `attributes.url.full`.
+  runtime field. The page is its route (`attributes.url.template`) or, without one, the path of
+  `attributes.url.full`; **URL contains** reads `attributes.url.full`.
 - **Scope:** browser, OS, device, country, app version and the KQL query narrow every panel of the Overview: the
   KPIs, Core Web Vitals and trends (`/overview`), the pages, breakdowns and clicks (`/usage`) and the
   top errors (`/errors`). The Errors tab reads the same URL params, so **View all** lists the errors
   the Overview counted. The breakdowns aggregate the same fields the filters do, so each row is a
   value a filter takes. The page route also applies to errors. A requested URL on Network is a
-  different field from the page that initiated the request.
+  different field from the page that initiated the request. The two page filters don't reach every
+  signal; see **Page filter coverage** below.
+- **Page filter coverage:** the page route (`pageUrl`) is on every browser log of the page, as EDOT
+  Browser adds it to all of them. **URL contains** (`pageContains`) is on the URL of the page loads
+  and the frustration signals only. The HTTP request spans carry the URL they request, not the page
+  that sent them, so neither filter narrows them. A page filter always reads single events, as the
+  session summaries keep no URL. Where a panel can't narrow what it shows, it says so under its
+  title (`DataPanel`'s `scopeNote`, `public/utils/page_filter_notes.ts`) or in its tile:
+
+  | Panel | Page route | URL contains |
+  | --- | --- | --- |
+  | Page loads, load time, trends, Top pages rows, breakdowns, frustration | narrowed | narrowed |
+  | Core Web Vitals, vitals trend, audience map, segments' vitals | narrowed | not narrowed, says so |
+  | JS errors tile, Top errors, versions' JS errors | narrowed | not narrowed, says so |
+  | Top clicks | narrowed | not narrowed, says so |
+  | Top pages' vitals and JS errors | narrowed | those of the page's route, says so |
+  | Sessions tile, sessions trend, versions' sessions | the sessions that viewed the page | the sessions with a matching page load |
+  | Error-free sessions | the sessions that viewed the page with a JS error on it; failed requests belong to no page | not known (`null`), says so |
+  | Failed HTTP requests, request latency | not narrowed, says so | not narrowed, says so |
+  | Session Apdex | not computed (summaries only), says so | not computed, says so |
+  | Entries and bounce rate of Top pages (summaries) | each page's own sessions, whatever the page filters | the same |
+  | Errors tab | narrowed | the tab says it doesn't apply |
+  | Network tab | the tab says it doesn't apply | the tab says it doesn't apply |
+  | Sessions tab | not carried over (its **Viewed** and **Entry page** facets are its own) | not carried over |
+
+  A session viewed the page when it has a log left by the route's filter (the route is on every log
+  of its page), or with URL text when it has a page load of a matching URL
+  (`esqlPageViewCondition`), so a session with nothing but HTTP request spans, or with the logs of
+  other pages, doesn't count. The KPI counts, the sessions trend, the versions and the Discover
+  links of the tiles all use that rule, so the tile and the events behind it agree. The Errors and
+  Network tabs keep a filter they can't apply in the URL, for the way back to the Overview.
 - **Percentile:** the load time (its KPI and its trend) is the 50th, 75th (default), 90th, 95th or
   99th percentile, picked above the trends. The Core Web Vitals stay at the 75th percentile, which
   is how their good, needs improvement and poor ratings are defined.
@@ -979,9 +1026,8 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     those without a response: an error span with no status or the status 0. An error span with a
     status is in the class of its status.
 - **HTTP requests:** the calls made the most, by method and URL. The **Trace** column links the
-  slowest request of a row, and its slowest failed request when one failed, to its trace in APM
-  (`/link-to/trace/{traceId}` around the request's time, as in the session's request details). A
-  link shows only for a request with a `trace_id`, to a user who can open APM.
+  slowest request of a row, and its slowest failed request when one failed, to its trace.
+  Requests with an APM transaction open in a flyout, as in the session’s request details.
   - **Backend spans:** the route counts, for those traces, the spans a service other than a browser
     SDK wrote (`server/lib/otel/backend_spans.ts`): every span of the trace over the time of the
     sample requests themselves (not the tab's range, which can be 30 days), widened by 5 minutes on
@@ -1001,7 +1047,29 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     tooltip saying why. It reads the indices the spans were counted in, which the response names in
     `traceIndices` for such a trace (APM's settings, custom indices included), and
     `traces-*.otel-*` for the browser's own spans. No link shows to a user who can't open Discover.
-  - **States:** a trace with backend spans links, and its label says how many. A trace with none
+  - **Traces with backend spans, by request host** counts distinct traces across all matching
+    HTTP requests, including URLs outside the top rows. A trace counts once per request host,
+    the domain the Network tab filters by (lowercase, without the port), even when it contains
+    multiple requests to the host. The share divides the number of checked traces with at least
+    one backend span anywhere in the trace by all checked traces. Unchecked traces are listed
+    separately. The share is per trace, not per host: a trace with a backend span counts as
+    reached for every host it called, so a host that never propagated the trace context still
+    shows when another host of the same trace did. A backend span does not prove that a
+    particular request propagated its trace context.
+    An independent search pages through 20,000 distinct trace ID and host pairs at a time. Each
+    of the first 10 pages needs one backend lookup, over the time of the page's requests widened
+    by the trace margin. Later pages, and pages whose lookup failed (logged), count as
+    unchecked. A remote cluster that is skipped leaves its traces out, logged; a failed search
+    of this cluster fails the coverage and leaves the request table available.
+  - **Cross-origin requests:** allow propagation only to explicit trusted API origins in the
+    browser instrumentation. For example, match only `https://api.example.com/` with an anchored
+    pattern including the trailing slash. Never enable propagation to arbitrary third parties.
+    Configure the API's OPTIONS response to allow the frontend origin and request method, and
+    include `traceparent` and, when sent, `tracestate` in `Access-Control-Allow-Headers`.
+    Check the actual request for `traceparent` and confirm the server extracts the W3C context
+    and exports a transaction with the same trace ID.
+  - **States:** a checked transaction opens the shared APM waterfall in a flyout with an Open in
+    APM link. The action shows the backend span count. A trace with none
     shows a muted marker instead of a link, whose tooltip names the likely causes (not
     instrumented, no trace context, a cross-origin request the server's CORS settings do not allow
     the trace headers for, spans sampled out or expired), as APM would open on a trace of browser
@@ -1009,6 +1077,30 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     cannot be counted (no read access to the indices, or a failed search), `backendSpanCount` and
     `openableInApm` are `null`, a warning is logged, and the trace links to APM as before, with no
     claim about it.
+
+#### Search cost on a local Scout node
+
+Median Elasticsearch `took` in milliseconds on a single 9.7.0 snapshot node (1.5 GiB heap),
+five warm runs after one warm-up per query. The isolated OTel stream contained 10,000 synthetic
+browser HTTP requests per day, 5% HTTP 500, and one server span for every second request.
+The three Network queries used the selected date range as a filter and for the bucket bounds.
+The backend aggregation queried 20 distinct IDs spread over each range with ten matches and
+the request cache disabled.
+
+| Range | Client spans | Latency | Failure rate | Status codes | Backend spans |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 7 days | 70,000 | 23 | 15 | 15 | 4 |
+| 30 days | 300,000 | 46 | 16 | 15 | 3 |
+
+These are synthetic warm-cache measurements. They exclude UI rendering, transport, cold tiers,
+cross-cluster overhead and the larger session lookup.
+
+For full host coverage, a separate benchmark used five hosts, 1,000 paths and one trace per
+request. Median elapsed time in the server function, including local Elasticsearch transport
+and deduplication, was **341 ms for 70,000 traces** (7 days) and **1,582 ms for 300,000 traces**
+(30 days). Each host had 50% coverage, with 7,000 of 14,000 and 30,000 of 60,000 traces
+respectively. These were five runs after warm-up with the Elasticsearch request cache disabled
+on the same node configuration. Cost grows with trace and URL cardinality.
 
 ### Frustration (`/{serviceName}/frustration?source=otel`)
 
@@ -1235,7 +1327,8 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   OTel SDK's spans) links to its spans in Discover instead (**View spans in Discover**). A request
   whose spans were not counted (no read access to the indices, a failed search, or past the 2,000
   traces looked for at once) has no `backendSpanCount` and links as before, and a warning is
-  logged. The traces of errors and frustration signals are not counted: they link as before.
+  logged. The same batch checks errors and frustration signals after requests. The Errors tab
+  checks the selected occurrence separately. Both use the same waterfall and fallback states.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
 
 ### Experience scores (Session Apdex and Apdex) and session rating

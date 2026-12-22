@@ -51,8 +51,8 @@ import { matchTargets } from './target_matches';
 import {
   CREATE_PROFILE_LINK,
   CREATE_RULE_BUTTON_LABEL,
-  CREATE_TITLE,
   DESCRIPTION,
+  DUPLICATE_PROFILE_HELP_TEXTS,
   INDEX_PATTERN_LABEL,
   LOCKED_PROFILE_HELP_TEXTS,
   NAME_HELP_TEXT,
@@ -63,9 +63,9 @@ import {
   PROFILE_LABEL,
   PROFILE_REQUIRED_ERROR,
   SELECT_PROFILE_FIRST_TOOLTIP,
-  getEditTitle,
   getIndexPatternPlaceholder,
   getPriorityTieError,
+  getTitle,
 } from './translations';
 
 export type { BoostRuleInput } from '../../../common/types';
@@ -87,6 +87,10 @@ export interface RuleFlyoutProps {
   rule?: BoostRule;
   /** The profile a new rule starts with. */
   initialProfileName?: string;
+  /** A rule to copy into a new one: its settings fill the form, and its type is kept. */
+  duplicateOf?: BoostRule;
+  /** The name a new rule starts with. */
+  initialName?: string;
   profiles: readonly BoostProfile[];
   /** Every existing rule, to catch a duplicate name. */
   rules: readonly BoostRuleListItem[];
@@ -128,6 +132,13 @@ interface RuleFormValues {
   priority: string;
 }
 
+const getProfileHelpText = (lockedType: BoostProfileType | undefined, isEditing: boolean) => {
+  if (!lockedType) {
+    return PROFILE_HELP_TEXT;
+  }
+  return (isEditing ? LOCKED_PROFILE_HELP_TEXTS : DUPLICATE_PROFILE_HELP_TEXTS)[lockedType];
+};
+
 const getPriorityStyles = ({ base }: EuiThemeComputed) => css`
   width: ${base * 9}px;
 `;
@@ -139,6 +150,8 @@ const getPriorityStyles = ({ base }: EuiThemeComputed) => css`
 export const RuleFlyoutContent = ({
   rule,
   initialProfileName,
+  duplicateOf,
+  initialName,
   profiles,
   rules,
   targets,
@@ -155,19 +168,20 @@ export const RuleFlyoutContent = ({
   onClose,
 }: RuleFlyoutContentProps) => {
   const { euiTheme } = useEuiTheme();
+  const source = rule ?? duplicateOf;
   // The rule's type also comes from the rules list, in case its profile is gone.
-  const lockedType = rule
-    ? (profiles.find(({ name }) => name === rule.boost_profile)?.type ??
-      rules.find(({ name }) => name === rule.name)?.type)
+  const lockedType = source
+    ? (profiles.find(({ name }) => name === source.boost_profile)?.type ??
+      rules.find(({ name }) => name === source.name)?.type)
     : undefined;
 
   const { control, handleSubmit, setError, trigger } = useForm<RuleFormValues>({
     mode: 'onTouched',
     defaultValues: {
-      name: rule?.name ?? '',
-      profileName: rule?.boost_profile ?? initialProfileName ?? '',
-      indexPattern: rule?.index_pattern ?? '',
-      priority: String(rule?.priority ?? 0),
+      name: rule?.name ?? initialName ?? '',
+      profileName: source?.boost_profile ?? initialProfileName ?? '',
+      indexPattern: source?.index_pattern ?? '',
+      priority: String(source?.priority ?? 0),
     },
   });
 
@@ -297,7 +311,7 @@ export const RuleFlyoutContent = ({
     <>
       <EuiFlyoutHeader hasBorder>
         <EuiTitle size="s">
-          <h2 id={titleId}>{rule ? getEditTitle(rule.name) : CREATE_TITLE}</h2>
+          <h2 id={titleId}>{getTitle(rule, duplicateOf)}</h2>
         </EuiTitle>
         <EuiSpacer size="xs" />
         <EuiText size="xs" color="subdued">
@@ -340,7 +354,7 @@ export const RuleFlyoutContent = ({
               {CREATE_PROFILE_LINK}
             </EuiButtonEmpty>
           }
-          helpText={lockedType ? LOCKED_PROFILE_HELP_TEXTS[lockedType] : PROFILE_HELP_TEXT}
+          helpText={getProfileHelpText(lockedType, rule !== undefined)}
           isInvalid={Boolean(profileState.error)}
           error={profileState.error?.message}
         >

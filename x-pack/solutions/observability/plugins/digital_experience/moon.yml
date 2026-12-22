@@ -23,6 +23,7 @@ dependsOn:
   - '@kbn/alerting-v2-schemas'
   - '@kbn/alerting-v2-utils'
   - '@kbn/apm-data-access-plugin'
+  - '@kbn/apm-shared'
   - '@kbn/apm-types'
   - '@kbn/apm-ui-shared'
   - '@kbn/apm-types-shared'
@@ -105,6 +106,7 @@ dependsOn:
   - '@kbn/core-test-helpers-deprecations-getters'
   - '@kbn/core-saved-objects-server'
   - '@kbn/logging-mocks'
+  - '@kbn/shared-ux-router'
 tags:
   - plugin
   - prod
