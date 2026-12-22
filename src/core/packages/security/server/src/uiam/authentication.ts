@@ -26,11 +26,11 @@ export interface UiamInternalCredentialHeaders {
  */
 export interface CoreUiamAuthenticationService {
   /**
-   * Exchanges the UIAM bearer token on the request for an ephemeral token, and returns the headers
-   * for a call to another Elastic service on behalf of the same principal. The client
-   * authentication in the result is short-lived, so call this before each outbound request and do
-   * not store the result. The call fails when the request has no UIAM bearer token.
-   * @param request The request that carries the UIAM bearer token.
+   * Exchanges the UIAM credential on the request, a token or an API key, for an ephemeral token.
+   * Returns the headers for a call to another Elastic service on behalf of the same principal. The
+   * client authentication in the result is short-lived, so call this before each outbound request
+   * and do not store the result. The call fails when the request has no UIAM credential.
+   * @param request The request that carries the UIAM credential.
    */
   getEphemeralTokenHeaders(request: KibanaRequest): Promise<UiamInternalCredentialHeaders>;
 }

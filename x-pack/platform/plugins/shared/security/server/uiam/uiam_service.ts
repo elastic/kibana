@@ -19,7 +19,6 @@ import {
   deriveInternalCallerAttestation,
   HTTPAuthorizationHeader,
   isExternalUiamCredential,
-  isUiamBearerCredential,
   isUiamCredential,
   resolveUiamClientAuthentication,
   UIAM_ERROR_CODES,
@@ -404,10 +403,11 @@ export interface UiamServicePublic {
   exchangeOAuthToken(accessToken: string, spacePrefix: string): Promise<string>;
 
   /**
-   * Exchanges the UIAM bearer token on the request for an ephemeral token, and returns the headers
-   * for a call to another Elastic service on behalf of the same principal: the ephemeral token and
-   * an assertion that Kibana signed for it. Throws if the request has no UIAM bearer token.
-   * @param request The request that carries the UIAM bearer token.
+   * Exchanges the UIAM credential on the request, a token or an API key, for an ephemeral token.
+   * Returns the headers for a call to another Elastic service on behalf of the same principal: the
+   * ephemeral token and an assertion that Kibana signed for it. Throws if the request has no UIAM
+   * credential.
+   * @param request The request that carries the UIAM credential.
    */
   getEphemeralTokenHeaders(request: KibanaRequest): Promise<UiamInternalCredentialHeaders>;
 
@@ -941,12 +941,9 @@ export class UiamService implements UiamServicePublic {
    * See {@link UiamServicePublic.getEphemeralTokenHeaders}.
    */
   async getEphemeralTokenHeaders(request: KibanaRequest): Promise<UiamInternalCredentialHeaders> {
-    const credential = getUiamAuthorizationHeaderFromRequest(request);
-    if (!isUiamBearerCredential(credential)) {
-      throw Boom.badRequest('Only a UIAM bearer token can be exchanged for an ephemeral token');
-    }
+    const authenticationHeaders = this.#getRequestAuthenticationHeaders(request);
 
-    this.#logger.debug('Attempting to exchange a UIAM bearer token for an ephemeral token.');
+    this.#logger.debug('Attempting to exchange a UIAM credential for an ephemeral token.');
 
     const url = new URL(`${this.#config.url}/uiam/api/v1/authentication/_authenticate`);
     url.searchParams.set('include_token', 'true');
@@ -958,7 +955,7 @@ export class UiamService implements UiamServicePublic {
           headers: {
             'Content-Type': 'application/json',
             'User-Agent': this.#userAgentHeader,
-            ...this.#getRequestAuthenticationHeaders(request),
+            ...authenticationHeaders,
           },
           // @ts-expect-error Undici `fetch` supports `dispatcher` option, see https://github.com/nodejs/undici/pull/1411.
           dispatcher: this.#dispatcher,
@@ -973,7 +970,7 @@ export class UiamService implements UiamServicePublic {
     } catch (err) {
       this.#logger.error(
         () =>
-          `Failed to exchange a UIAM bearer token for an ephemeral token: ${getDetailedErrorMessage(
+          `Failed to exchange a UIAM credential for an ephemeral token: ${getDetailedErrorMessage(
             err
           )}`
       );

@@ -1289,9 +1289,70 @@ describe('UiamService', () => {
       expect(claims.exp - claims.iat).toBe(10);
     });
 
+    it('exchanges the internal API key of a fake request and signs the ephemeral token', async () => {
+      mockExchangeResponse({ token: 'essu_ephemeral-token' });
+
+      const headers = await createService().getEphemeralTokenHeaders(
+        httpServerMock.createFakeKibanaRequest({
+          headers: { authorization: 'ApiKey essu_internal-key' },
+        })
+      );
+
+      expect(headers).toEqual({
+        authorization: 'Bearer essu_ephemeral-token',
+        [ES_CLIENT_AUTHENTICATION_HEADER]: assertionFor('essu_ephemeral-token'),
+      });
+      // The assertion is bound to the new token, so it gets the lifetime of a token.
+      const claims = readAssertionClaims(headers[ES_CLIENT_AUTHENTICATION_HEADER]);
+      expect(claims.exp - claims.iat).toBe(30);
+      expect(fetchSpy.mock.calls[0][1].headers).toEqual({
+        'Content-Type': 'application/json',
+        'User-Agent': 'Kibana/9.0.0',
+        Authorization: 'ApiKey essu_internal-key',
+        [ES_CLIENT_AUTHENTICATION_HEADER]: 'secret',
+      });
+    });
+
     it.each([
-      ['an API key', 'ApiKey essu_api-key', 400, 'Only a UIAM bearer token can be exchanged'],
-      ['a credential that is not from UIAM', 'Bearer some-token', 400, 'not compatible with UIAM'],
+      [
+        'a request',
+        () =>
+          httpServerMock.createKibanaRequest({
+            headers: { authorization: 'ApiKey essu_external-key' },
+          }),
+      ],
+      [
+        'a fake request marked as external',
+        () => {
+          const request = httpServerMock.createFakeKibanaRequest({
+            headers: { authorization: 'ApiKey essu_external-key' },
+          });
+          markExternalUiamCredential(request);
+          return request;
+        },
+      ],
+    ])(
+      'exchanges the external API key of %s without client authentication',
+      async (_, createRequest) => {
+        mockExchangeResponse({ token: 'essu_ephemeral-token' });
+
+        const headers = await createService().getEphemeralTokenHeaders(createRequest());
+
+        expect(headers).toEqual({
+          authorization: 'Bearer essu_ephemeral-token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: assertionFor('essu_ephemeral-token'),
+        });
+        expect(fetchSpy.mock.calls[0][1].headers).toEqual({
+          'Content-Type': 'application/json',
+          'User-Agent': 'Kibana/9.0.0',
+          Authorization: 'ApiKey essu_external-key',
+        });
+      }
+    );
+
+    it.each([
+      ['an API key that is not from UIAM', 'ApiKey some-key', 400, 'not compatible with UIAM'],
+      ['a token that is not from UIAM', 'Bearer some-token', 400, 'not compatible with UIAM'],
       ['no credential', undefined, 401, 'does not contain an authorization header'],
     ])(
       'does not call UIAM for a request with %s',
