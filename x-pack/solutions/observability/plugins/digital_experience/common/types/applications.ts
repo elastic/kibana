@@ -54,6 +54,7 @@ export type WebApplicationTabId = (typeof WEB_APPLICATION_TAB_IDS)[number];
 /** The tabs of a mobile application's page, in display order. */
 export const MOBILE_APPLICATION_TAB_IDS = [
   'overview',
+  'sessions',
   'crashes',
   'network',
   'alerts',
