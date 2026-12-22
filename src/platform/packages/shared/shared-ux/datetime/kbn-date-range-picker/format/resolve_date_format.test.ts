@@ -84,6 +84,15 @@ describe('resolveDateFormat', () => {
     expect(resolveDateFormat(dateFormat)?.parseFormats).toEqual(parseFormats);
   });
 
+  it('resolves a format with many escaped brackets before the time quickly', () => {
+    const brackets = '[[a]'.repeat(26);
+    const startedAt = performance.now();
+    const resolved = resolveDateFormat(`DD.MM.YYYY ${brackets}D HH:mm`);
+
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+    expect(resolved?.parseFormats).toContain(`DD.MM.YYYY ${brackets}D`);
+  });
+
   it.each([
     ['DD.MM.YYYY', new Date(2026, 9, 19)],
     ['DD.MM.YY HH:mm', new Date(2026, 9, 19, 14, 30)],

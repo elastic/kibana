@@ -20,7 +20,7 @@ export interface ResolvedDateFormat {
 }
 
 const ESCAPED_TEXT_RE = /(\[[^\]]*\])/;
-const TRAILING_LITERALS_RE = /(?:\[[^\]]*\]|[^A-Za-z\]]|T)+$/;
+const TRAILING_LITERALS_RE = /(?:\[[^\]]*\]|[^A-Za-z[\]]|T)+$/;
 const LOCALE_TOKENS: readonly moment.LongDateFormatKey[] = [
   'LTS',
   'LT',
