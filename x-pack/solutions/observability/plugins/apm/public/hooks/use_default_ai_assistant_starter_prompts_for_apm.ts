@@ -17,18 +17,17 @@ export function useDefaultAiAssistantStarterPromptsForAPM({
   noDataConfig,
 }: {
   hasApmData: boolean;
-  hasApmIntegrations: boolean;
+  /** `undefined` when it hasn't been checked, so it's left out of the screen description */
+  hasApmIntegrations: boolean | undefined;
   noDataConfig?: NoDataConfig;
 }) {
   const { observabilityAIAssistant } = useKibana<ApmPluginStartDeps>().services;
 
-  let screenDescription = '';
+  let screenDescription = hasApmData
+    ? 'The user has APM data.'
+    : 'The user does not have APM data.';
 
-  if (!hasApmData && !hasApmIntegrations) {
-    screenDescription =
-      'The user does not have the APM integration installed and does not have APM data.';
-  } else {
-    screenDescription = hasApmData ? 'The user has APM data.' : 'The user does not have APM data.';
+  if (hasApmIntegrations !== undefined) {
     screenDescription = hasApmIntegrations
       ? `${screenDescription} The user has the APM integration installed.`
       : `${screenDescription} The user does not have the APM integration installed.`;

@@ -20373,7 +20373,6 @@
     "xpack.apm.helpMenu.upgradeAssistantLink": "Assistant de mise à niveau",
     "xpack.apm.helpPopover.ariaLabel": "Aide",
     "xpack.apm.helpPopover.popoverAriaLabel": "Aide",
-    "xpack.apm.home.actionsMenu.actions": "Actions",
     "xpack.apm.home.alertsMenu.alerts": "Alertes",
     "xpack.apm.home.alertsMenu.createAnomalyAlert": "Créer une règle d'anomalie",
     "xpack.apm.home.alertsMenu.createThresholdAlert": "Créer une règle de seuil",

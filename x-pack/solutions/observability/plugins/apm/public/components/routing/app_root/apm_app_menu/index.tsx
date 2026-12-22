@@ -37,9 +37,8 @@ import { getSloMenuItem } from './slo_menu_item';
 import { getStorageExplorerMenuItem } from './storage_explorer_menu_item';
 
 /**
- * Builds the global APM app menu (kibana-team#3549 / #282982) and hosts alert/SLO flyouts.
- * Inline AppHeader pages read the config via context; legacy ApmMainTemplate routes register
- * it with chrome.setAppMenu so ClassicHeader / Chrome Next fallback can render it once.
+ * Builds the global APM app menu and hosts alert/SLO flyouts.
+ * Pages with an inline AppHeader (e.g. ApmMainTemplate) read the config via context.
  */
 export function ApmAppMenu({ children }: { children?: React.ReactNode }) {
   const { core, plugins, config, share, inspector } = useApmPluginContext();
