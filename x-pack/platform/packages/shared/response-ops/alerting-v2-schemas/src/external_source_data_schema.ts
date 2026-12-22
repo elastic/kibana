@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LICENSE_TYPE, type LicenseType } from '@kbn/licensing-types';
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
 import { actorSchema, entityIdSchema, ENTITY_ID_NOTE, queryIntSchema, tagsSchema } from './common';
 import {
@@ -276,3 +277,88 @@ export const findExternalSourcesResponseSchema = lazySchema(() =>
 );
 
 export type FindExternalSourcesResponse = z.infer<typeof findExternalSourcesResponseSchema>;
+
+/** Availability */
+
+// LICENSE_TYPE is a numeric enum, so its values also hold the numeric ranks; keep the names only.
+const LICENSE_TYPE_NAMES: ReadonlySet<string> = new Set(
+  Object.values(LICENSE_TYPE).filter((value): value is string => typeof value === 'string')
+);
+
+const isLicenseType = (value: unknown): value is LicenseType =>
+  typeof value === 'string' && LICENSE_TYPE_NAMES.has(value);
+
+/**
+ * The per-type conditions behind `available`. Each one must hold, along with the cluster-wide
+ * `inbound_events_enabled`, for the type to be available.
+ */
+const externalSourceTypeChecksSchema = lazySchema(() =>
+  z
+    .object({
+      connector_type_registered: z
+        .boolean()
+        .describe('Whether the connector type is registered on this cluster.'),
+      enabled_in_config: z
+        .boolean()
+        .describe(
+          'Whether the connector type is enabled in `xpack.actions.enabledActionTypes`. False when the connector type is not registered.'
+        ),
+      enabled_in_license: z
+        .boolean()
+        .describe(
+          'Whether the current license allows the connector type. False when the connector type is not registered.'
+        ),
+    })
+    .describe('The conditions that decide `available`. Use them to explain an unavailable type.')
+);
+
+/**
+ * Whether an external source of a type can be created on this cluster. The checks pass through
+ * the actions plugin's view of the connector type, so the UI can explain them the same way the
+ * Connectors page does.
+ */
+export const externalSourceTypeAvailabilitySchema = lazySchema(() =>
+  z
+    .object({
+      type: externalSourceTypeSchema,
+      connector_type_id: z
+        .string()
+        .describe(
+          'The connector type that receives the events of this external source type. Use it to look up the connector type in the actions API.'
+        ),
+      available: z
+        .boolean()
+        .describe(
+          'Whether an external source of this type can be created. True when every check passes and `inbound_events_enabled` is true.'
+        ),
+      minimum_license_required: z
+        .custom<LicenseType>(isLicenseType, { message: 'Expected a Kibana license type.' })
+        .optional()
+        .describe(
+          'The minimum license the connector type needs, as reported by the actions plugin. Omitted when the connector type is not registered.'
+        ),
+      checks: externalSourceTypeChecksSchema,
+    })
+    .meta({ id: 'alerting_external_source_type_availability' })
+);
+
+export type ExternalSourceTypeAvailability = z.infer<typeof externalSourceTypeAvailabilitySchema>;
+
+/** Every external source type with its availability on this cluster. */
+export const listExternalSourceTypesResponseSchema = lazySchema(() =>
+  z
+    .object({
+      inbound_events_enabled: z
+        .boolean()
+        .describe(
+          'Whether connectors can receive events on this cluster (`xpack.actions.inboundEvents.enabled`). When false, no external source type is available.'
+        ),
+      types: z
+        .array(externalSourceTypeAvailabilitySchema)
+        .describe('Every external source type, in a stable order.'),
+    })
+    .describe('The external source types and whether each can be used on this cluster.')
+    .meta({ id: 'alerting_external_source_type_list_response' })
+);
+
+export type ListExternalSourceTypesResponse = z.infer<typeof listExternalSourceTypesResponseSchema>;
