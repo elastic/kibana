@@ -359,6 +359,21 @@ export const addCommentLineAction = (
     run: onCommentLine,
   });
 
+/** An action for the same reason as `addCommentLineAction`. */
+export const addPreviewStepAction = (
+  editor: monaco.editor.IStandaloneCodeEditor,
+  onPreviewStep: () => void
+): monaco.IDisposable =>
+  editor.addAction({
+    id: 'esql.previewStep',
+    label: i18n.translate('esqlEditor.query.previewStepLabel', {
+      defaultMessage: 'Preview the step under the cursor',
+    }),
+    // eslint-disable-next-line no-bitwise
+    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
+    run: onPreviewStep,
+  });
+
 export const addTabKeybindingRules = () => {
   // When both inline and suggestion widget are visible,
   // we want Tab to accept inline suggestions,

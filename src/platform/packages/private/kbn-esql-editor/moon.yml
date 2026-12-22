@@ -28,6 +28,7 @@ dependsOn:
   - '@kbn/code-editor'
   - '@kbn/fields-metadata-plugin'
   - '@kbn/esql-utils'
+  - '@kbn/esql-browser'
   - '@kbn/data-source'
   - '@kbn/content-management-favorites-public'
   - '@kbn/usage-collection-plugin'

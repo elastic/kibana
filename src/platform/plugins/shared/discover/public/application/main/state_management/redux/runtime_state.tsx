@@ -27,6 +27,7 @@ import type { TabState } from './types';
 import type { ScopedDiscoverEBTManager } from '../../../../ebt_manager';
 import type { CascadedDocumentsStateManager } from '../../data_fetching/cascaded_documents_fetcher';
 import { CascadedDocumentsFetcher } from '../../data_fetching/cascaded_documents_fetcher';
+import type { StepPreviewState } from '../../data_fetching/fetch_step_preview';
 import type { DiscoverServices } from '../../../../build_services';
 import { createSearchSource } from '../utils/create_search_source';
 
@@ -53,6 +54,8 @@ interface TabRuntimeState {
   currentDataSource: DataSource;
   /** Source of the cascade leaf rows; keeps the parent id, so never publish it as the current source. */
   cascadedLeafDataSource: DataSource;
+  /** The open preview of a step of the ES|QL query, shown in place of the results. */
+  stepPreview: StepPreviewState | undefined;
   unsubscribeFn: (() => void) | undefined;
 }
 
@@ -131,6 +134,7 @@ export const createTabRuntimeState = ({
     cascadedDocumentsFetcher$: new BehaviorSubject(cascadedDocumentsFetcher),
     currentDataSource$,
     cascadedLeafDataSource$,
+    stepPreview$: new BehaviorSubject<TabRuntimeState['stepPreview']>(undefined),
     unsubscribeFn$: new BehaviorSubject<TabRuntimeState['unsubscribeFn']>(undefined),
   };
 };

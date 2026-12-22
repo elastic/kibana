@@ -102,3 +102,18 @@ export function splitQueryCommands(query: string): QueryCommand[] {
     toQueryCommand(query, toIndex, command)
   );
 }
+
+/** One top-level command of a query, with the query that ends at it. */
+export interface QueryStep extends Pick<QueryCommand, 'name' | 'start' | 'end'> {
+  /** The query from its beginning up to and including this command, with any SET or LET before it. */
+  query: string;
+}
+
+/** The top-level commands of a query as steps that can each run on their own. */
+export const getQuerySteps = (query: string): QueryStep[] =>
+  splitQueryCommands(query).map(({ name, start, end }) => ({
+    name,
+    start,
+    end,
+    query: query.slice(0, end),
+  }));

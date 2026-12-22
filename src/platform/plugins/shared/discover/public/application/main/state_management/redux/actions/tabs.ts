@@ -50,6 +50,7 @@ import { DEFAULT_TAB_STATE } from '../constants';
 import type { DiscoverAppLocatorParams } from '../../../../../../common';
 import { parseAppLocatorParams } from '../../../../../../common/app_locator_get_location';
 import type { InitialTabState } from '../../../../../plugin_imports/initial_tab_state_service';
+import { closeStepPreview } from '../../../data_fetching/fetch_step_preview';
 import { fetchData } from './tab_state';
 import { fromSavedObjectTabToTabState } from '../tab_mapping_utils';
 import { initializeAndSync, stopSyncing } from './tab_sync';
@@ -719,6 +720,7 @@ export const disconnectTab: InternalStateThunkActionCreator<[TabActionPayload]> 
   function disconnectTabThunkFn(dispatch, __, { runtimeStateManager }) {
     const tabRuntimeState = selectTabRuntimeState(runtimeStateManager, tabId);
     tabRuntimeState.dataStateContainer$.getValue()?.cancel();
+    closeStepPreview(tabRuntimeState.stepPreview$);
     dispatch(stopSyncing({ tabId }));
     tabRuntimeState.customizationService$.getValue()?.cleanup();
     dispatch(internalStateSlice.actions.disconnectTab({ tabId }));
@@ -736,6 +738,7 @@ export const clearTabRuntimeState: InternalStateThunkActionCreator<
   ) {
     const tabRuntimeState = selectTabRuntimeState(runtimeStateManager, tabId);
     tabRuntimeState.dataStateContainer$.getValue()?.cancel();
+    closeStepPreview(tabRuntimeState.stepPreview$);
     dispatch(stopSyncing({ tabId }));
     tabRuntimeState.customizationService$.getValue()?.cleanup();
     tabRuntimeState.dataStateContainer$.next(undefined);

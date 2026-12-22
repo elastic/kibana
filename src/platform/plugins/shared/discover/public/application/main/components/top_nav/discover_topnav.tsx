@@ -47,6 +47,7 @@ import { DiscoverSessionSaveModalContainer } from './save_discover_session';
 import { useDiscoverTopNav } from './use_discover_topnav';
 import { getLiveQuery } from '../../utils/get_live_query';
 import { useClearQueryProfileHeatOnFetch } from '../../hooks/use_clear_query_profile_heat';
+import { useStepPreviewActions, useStepPreviewHost } from '../step_preview';
 import { useESQLVariables } from './use_esql_variables';
 import type { UpdateESQLQueryFn } from '../../../../context_awareness/types';
 import { FetchStatus } from '../../../types';
@@ -357,14 +358,17 @@ export const DiscoverTopNav = ({
           disabledReason: emptyEsqlQueryDisabledTooltip,
         }
       : showDatePicker;
+  const stepPreviewHost = useStepPreviewHost();
+  const { closePreview } = useStepPreviewActions();
   const onQuerySubmit = useCallback(
     (payload: { dateRange: TimeRange; query?: AggregateQuery | Query }, isUpdate?: boolean) => {
       if (isEmptyEsqlQuery(payload.query)) {
         return;
       }
+      closePreview();
       dispatch(onQuerySubmitAction({ payload, isUpdate }));
     },
-    [dispatch, onQuerySubmitAction]
+    [closePreview, dispatch, onQuerySubmitAction]
   );
 
   const textBasedLanguageModeErrors = useMemo(
@@ -470,6 +474,7 @@ export const DiscoverTopNav = ({
         }
         esqlQueryStats={esqlQueryStats}
         esqlCommandHeat={isEsqlMode ? queryProfileHeat : undefined}
+        esqlStepPreview={isEsqlMode ? stepPreviewHost : undefined}
         onOpenQueryInNewTab={onOpenQueryInNewTab}
         esqlApproximation={
           isEsqlMode

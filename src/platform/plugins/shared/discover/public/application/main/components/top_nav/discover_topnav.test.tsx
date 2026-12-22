@@ -42,6 +42,7 @@ const MockAggregateQueryTopNavMenu = (props: AggregateQueryTopNavMenuProps) => {
     disableSubmitAction,
     showDatePicker,
     esqlCommandHeat,
+    esqlStepPreview,
   } = props;
 
   return (
@@ -51,6 +52,7 @@ const MockAggregateQueryTopNavMenu = (props: AggregateQueryTopNavMenuProps) => {
       data-has-data-view-picker-override={String(Boolean(dataViewPickerOverride))}
       data-disable-submit-action={String(Boolean(disableSubmitAction))}
       data-has-command-heat={String(Boolean(esqlCommandHeat))}
+      data-has-step-preview={String(Boolean(esqlStepPreview))}
       data-date-picker-disabled={
         typeof showDatePicker === 'object' ? String(showDatePicker.disabled) : 'false'
       }
@@ -324,6 +326,61 @@ describe('Discover topnav component', () => {
       });
 
       expect(mockClearQueryProfileHeat).toHaveBeenCalledWith(tabId);
+    });
+  });
+
+  describe('the preview of a step of the query', () => {
+    const openPreview = (toolkit: InternalStateMockToolkit) => {
+      const { stepPreview$ } = toolkit.runtimeStateManager.tabs.byId[toolkit.getCurrentTab().id];
+      const abortController = new AbortController();
+      stepPreview$.next({
+        request: { query: 'FROM test | LIMIT 5', steps: [], activeIndex: 0 },
+        context: { esqlApproximation: false },
+        isLoading: true,
+        abortController,
+      });
+      return { stepPreview$, abortController };
+    };
+
+    test('is only offered to the editor of an ES|QL query', async () => {
+      const { toolkit, props } = await setup();
+      renderTestComponent({ toolkit, props });
+      const topNavMenu = screen.getByTestId('aggregate-query-top-nav-menu');
+      expect(topNavMenu).toHaveAttribute('data-has-step-preview', 'false');
+
+      act(() => {
+        toolkit.internalState.dispatch(
+          internalStateActions.updateAppState({
+            tabId: toolkit.getCurrentTab().id,
+            appState: { query: { esql: 'FROM test' } },
+          })
+        );
+      });
+
+      await waitFor(() => expect(topNavMenu).toHaveAttribute('data-has-step-preview', 'true'));
+    });
+
+    test('closes when the query runs, to show its results', async () => {
+      const { toolkit, props } = await setup();
+      renderTestComponent({ toolkit, props });
+      const { stepPreview$, abortController } = openPreview(toolkit);
+
+      await act(async () => screen.getByTestId('mock-query-submit').click());
+
+      expect(stepPreview$.getValue()).toBeUndefined();
+      expect(abortController.signal.aborted).toBe(true);
+    });
+
+    test('closes when its tab is disconnected', async () => {
+      const { toolkit } = await setup();
+      const { stepPreview$, abortController } = openPreview(toolkit);
+
+      toolkit.internalState.dispatch(
+        internalStateActions.disconnectTab({ tabId: toolkit.getCurrentTab().id })
+      );
+
+      expect(stepPreview$.getValue()).toBeUndefined();
+      expect(abortController.signal.aborted).toBe(true);
     });
   });
 

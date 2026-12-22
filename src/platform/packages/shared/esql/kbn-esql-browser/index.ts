@@ -9,3 +9,23 @@
 
 export { ESQLValuesPreview } from './src/esql_values_preview';
 export { ApproximationBadge } from './src/approximation_badge';
+export {
+  StepPreviewBanner,
+  type StepPreviewBannerProps,
+} from './src/step_preview/step_preview_banner';
+export { getStepColumnChanges, type StepColumnChanges } from './src/step_preview/column_changes';
+export {
+  canPreviewStep,
+  getStepPreviewQuery,
+  STEP_PREVIEW_ROWS,
+} from './src/step_preview/step_preview_query';
+export {
+  ESQL_STEP_PREVIEW_EVENT_TYPE,
+  reportStepPreviewEvent,
+  type StepPreviewEvent,
+} from './src/step_preview/report_step_preview_event';
+export type {
+  StepPreviewHost,
+  StepPreviewRequest,
+  StepPreviewTrigger,
+} from './src/step_preview/types';

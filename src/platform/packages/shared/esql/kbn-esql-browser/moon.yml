@@ -17,8 +17,10 @@ project:
   owner: '@elastic/kibana-discover'
   sourceRoot: src/platform/packages/shared/esql/kbn-esql-browser
 dependsOn:
+  - '@kbn/core-analytics-browser'
   - '@kbn/es-types'
   - '@kbn/esql-language'
+  - '@kbn/esql-utils'
   - '@kbn/field-formats-common'
   - '@kbn/i18n'
   - '@kbn/i18n-react'

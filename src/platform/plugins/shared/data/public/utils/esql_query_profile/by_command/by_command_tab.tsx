@@ -19,6 +19,7 @@ import {
   useEuiFontSize,
   useEuiTheme,
 } from '@elastic/eui';
+import { splitQueryCommands } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { QueryProfileView } from '../profile/types';
@@ -26,7 +27,6 @@ import { mapOperatorsToCommands } from './map_operators_to_commands';
 import type { CommandHeat, QueryHeat } from './map_operators_to_commands';
 import { buildQueryProfileHeat } from './query_profile_heat';
 import { setQueryProfileHeat, useQueryProfileHeat } from './query_profile_heat_store';
-import { splitQueryCommands } from './query_commands';
 import { formatShare } from '../shared/profile_format';
 import { heatLevel } from '../shared/profile_heat';
 

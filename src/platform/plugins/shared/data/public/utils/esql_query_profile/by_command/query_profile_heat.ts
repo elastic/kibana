@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { QueryCommand } from '@kbn/esql-utils';
 import type { HeatLevel } from '../shared/profile_heat';
 import { heatLevel } from '../shared/profile_heat';
 import { formatShare } from '../shared/profile_format';
 import type { CommandHeat, QueryHeat } from './map_operators_to_commands';
-import type { QueryCommand } from './query_commands';
 
 /** Where one command of a query spent its time, and where the command is in the query text. */
 export interface QueryProfileHeatCommand

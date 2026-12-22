@@ -174,7 +174,7 @@ export function ESQLMenu({
   return (
     <>
       {onPrettifyQuery && <QueryWrapComponent onPrettifyQuery={onPrettifyQuery} />}
-      <KeyboardShortcuts />
+      <KeyboardShortcuts hasStepPreview={editorActions?.hasStepPreview} />
       {canCreateView && (
         <EuiFlexItem grow={false}>
           <span css={{ position: 'relative', display: 'inline-flex' }}>

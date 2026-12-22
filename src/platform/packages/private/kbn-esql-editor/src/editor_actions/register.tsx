@@ -51,6 +51,9 @@ export const EsqlEditorActionsRegister = (props: EsqlEditorActionsRegisterProps)
       get editorIsInline() {
         return propsRef.current.editorIsInline ?? false;
       },
+      get hasStepPreview() {
+        return propsRef.current.hasStepPreview ?? false;
+      },
     }),
     []
   );

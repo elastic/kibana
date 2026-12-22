@@ -27,6 +27,7 @@ import type {
   EsqlView,
 } from '@kbn/esql-types';
 import type { ESQLDependencies } from '@kbn/code-editor';
+import type { StepPreviewHost } from '@kbn/esql-browser';
 import type { EditorCommandHeat } from './query_heat/query_heat';
 
 export interface DataErrorsControl {
@@ -83,6 +84,10 @@ export interface ESQLEditorProps {
   controlsContext?: ESQLControlsContext;
   /** Opens the given query in a new Discover tab **/
   onOpenQueryInNewTab?: (tabName: string, esqlQuery: string) => Promise<void>;
+  /**
+   * Runs and shows the previews of the steps of the query. Without it the editor does not offer them.
+   */
+  stepPreview?: StepPreviewHost;
   /** The available ESQL variables from the page context this editor was opened in */
   esqlVariables?: ESQLControlVariable[];
   /** Resize the editor to fit the initially passed query on mount */

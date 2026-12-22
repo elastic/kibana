@@ -14,6 +14,7 @@ import { coreMock } from '@kbn/core/public/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -95,6 +96,7 @@ describe('ESQLEditor', () => {
     core: corePluginMock,
     data: dataPluginMock.createStartContract(),
     kql: kqlMock,
+    storage: new Storage(localStorage),
   };
 
   function renderESQLEditorComponent(testProps: ESQLEditorProps) {

@@ -24,15 +24,28 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { isMac } from '@kbn/shared-ux-utility';
+import { PREVIEW_SHORTCUT_KEYS } from '../step_preview';
 
 const COMMAND_KEY = isMac ? '⌘' : 'CTRL';
 
-const esqlKeyboardShortcuts: Array<{ keys: readonly string[]; label: string }> = [
+const esqlKeyboardShortcuts: Array<{
+  keys: readonly string[];
+  label: string;
+  /** Only works in an application that shows previews of the steps. */
+  isStepPreview?: boolean;
+}> = [
   {
     keys: [COMMAND_KEY, 'Enter'],
     label: i18n.translate('esqlEditor.query.runKeyboardShortcutsLabel', {
       defaultMessage: 'Run query',
     }),
+  },
+  {
+    keys: PREVIEW_SHORTCUT_KEYS,
+    label: i18n.translate('esqlEditor.query.previewStepKeyboardShortcutsLabel', {
+      defaultMessage: 'Preview the step under the cursor',
+    }),
+    isStepPreview: true,
   },
   {
     keys: ['⇧', 'Enter'],
@@ -68,7 +81,7 @@ const renderShortcutKeys = (keys: readonly string[]) =>
     </Fragment>
   ));
 
-export function KeyboardShortcuts() {
+export function KeyboardShortcuts({ hasStepPreview = false }: { hasStepPreview?: boolean }) {
   const euiThemeContext = useEuiTheme();
   const { euiTheme } = euiThemeContext;
 
@@ -124,10 +137,12 @@ export function KeyboardShortcuts() {
             columnWidths={['auto', 'auto']}
             align="center"
             compressed
-            listItems={esqlKeyboardShortcuts.map(({ keys, label: shortcutLabel }) => ({
-              title: renderShortcutKeys(keys),
-              description: shortcutLabel,
-            }))}
+            listItems={esqlKeyboardShortcuts
+              .filter(({ isStepPreview }) => hasStepPreview || !isStepPreview)
+              .map(({ keys, label: shortcutLabel }) => ({
+                title: renderShortcutKeys(keys),
+                description: shortcutLabel,
+              }))}
           />
         </EuiText>
       </EuiPopover>

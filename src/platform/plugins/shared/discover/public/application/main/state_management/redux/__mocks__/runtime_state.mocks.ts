@@ -19,6 +19,7 @@ import {
   type RuntimeStateManager,
 } from '../runtime_state';
 import type { CascadedDocumentsFetcher } from '../../../data_fetching/cascaded_documents_fetcher';
+import type { StepPreviewState } from '../../../data_fetching/fetch_step_preview';
 
 export function getTabRuntimeStateMock(
   attrs: Partial<ReactiveTabRuntimeState> = {}
@@ -37,6 +38,7 @@ export function getTabRuntimeStateMock(
     ),
     currentDataSource$: new BehaviorSubject<DataSource | undefined>(undefined),
     cascadedLeafDataSource$: new BehaviorSubject<DataSource | undefined>(undefined),
+    stepPreview$: new BehaviorSubject<StepPreviewState | undefined>(undefined),
     unsubscribeFn$: new BehaviorSubject<(() => void) | undefined>(undefined),
     ...attrs,
   };

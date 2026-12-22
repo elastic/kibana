@@ -8,6 +8,7 @@
  */
 
 import { EuiFlexGroup, EuiFlexItem, EuiHorizontalRule } from '@elastic/eui';
+import { css } from '@emotion/react';
 import { type DropType, DropOverlayWrapper, Droppable } from '@kbn/dom-drag-drop';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { DataView } from '@kbn/data-views-plugin/common';
@@ -24,6 +25,7 @@ import { FieldStatisticsTab } from '../field_stats_table';
 import { DiscoverDocuments } from './discover_documents';
 import { DOCUMENTS_VIEW_CLICK, FIELD_STATISTICS_VIEW_CLICK } from '../field_stats_table/constants';
 import { useAppStateSelector } from '../../state_management/redux';
+import { StepPreview, useCurrentStepPreview } from '../step_preview';
 import { PanelsToggle } from '../../../../components/panels_toggle';
 import { PatternAnalysisTab } from '../pattern_analysis/pattern_analysis_tab';
 import { PATTERN_ANALYSIS_VIEW_CLICK } from '../pattern_analysis/constants';
@@ -36,6 +38,8 @@ import {
   useInternalStateGetState,
   selectTab,
 } from '../../state_management/redux';
+
+const stepPreviewCss = css({ minHeight: 0 });
 
 const DROP_PROPS = {
   value: {
@@ -115,7 +119,8 @@ export const DiscoverMainContent = ({
   );
 
   const isEsqlMode = useIsEsqlMode();
-  const isDropAllowed = Boolean(onDropFieldToTable);
+  const stepPreview = useCurrentStepPreview();
+  const isDropAllowed = Boolean(onDropFieldToTable) && !stepPreview;
   const showChart = useAppStateSelector((state) => !state.hideChart);
   const showPanelsToggle = !isChartAvailable || !showChart;
   const [fieldsCount, setFieldsCount] = useState<number>();
@@ -169,7 +174,12 @@ export const DiscoverMainContent = ({
           data-test-subj="dscMainContent"
         >
           {showChart && isChartAvailable && <EuiHorizontalRule margin="none" />}
-          {viewMode === VIEW_MODE.DOCUMENT_LEVEL ? (
+          {stepPreview ? (
+            <EuiFlexItem css={stepPreviewCss}>
+              <StepPreview preview={stepPreview} />
+            </EuiFlexItem>
+          ) : null}
+          {!stepPreview && viewMode === VIEW_MODE.DOCUMENT_LEVEL ? (
             <DiscoverDocuments
               renderViewModeToggle={renderViewModeToggle}
               panelsToggle={panelsToggle}
@@ -178,7 +188,7 @@ export const DiscoverMainContent = ({
               onFieldEdited={!isEsqlMode ? onFieldEdited : undefined}
             />
           ) : null}
-          {viewMode === VIEW_MODE.AGGREGATED_LEVEL ? (
+          {!stepPreview && viewMode === VIEW_MODE.AGGREGATED_LEVEL ? (
             <>
               <EuiFlexItem grow={false}>{renderViewModeToggle()}</EuiFlexItem>
               <FieldStatisticsTab
@@ -191,7 +201,7 @@ export const DiscoverMainContent = ({
               />
             </>
           ) : null}
-          {viewMode === VIEW_MODE.PATTERN_LEVEL ? (
+          {!stepPreview && viewMode === VIEW_MODE.PATTERN_LEVEL ? (
             <PatternAnalysisTab
               dataView={dataView}
               switchToDocumentView={() => setDiscoverViewMode(VIEW_MODE.DOCUMENT_LEVEL, true)}

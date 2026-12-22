@@ -44,6 +44,7 @@ import { QuerySource } from '@kbn/esql-types';
 import { DEFAULT_HISTOGRAM_BAR_TARGET } from '@kbn/data-service';
 import { useLookupIndexCommand } from './lookup_join';
 import { useQueryHeat, useQueryHeatStyle } from './query_heat/use_query_heat';
+import { useStepPreview, useStepPreviewStyle } from './step_preview';
 import { useFieldsBrowser } from './resource_browser/use_fields_browser';
 import { EditorFooter } from './editor_footer';
 import { QuickSearchVisor } from './editor_visor';
@@ -124,6 +125,7 @@ const ESQLEditorInternal = function ESQLEditor({
   controlsContext,
   esqlVariables,
   onOpenQueryInNewTab,
+  stepPreview,
   expandToFitQueryOnMount,
   dataErrorsControl,
   mergeExternalMessages,
@@ -369,6 +371,7 @@ const ESQLEditorInternal = function ESQLEditor({
     isLanguageComponentOpen,
     isCurrentQueryStarred,
     editorIsInline: Boolean(editorIsInline),
+    hasStepPreview: Boolean(stepPreview),
     onUpdateAndSubmitQuery,
     starredQueriesService,
     trimmedQuery,
@@ -490,6 +493,15 @@ const ESQLEditorInternal = function ESQLEditor({
 
   const showHeatOnEditor = useQueryHeat(commandHeat);
 
+  const stepPreviewStyle = useStepPreviewStyle();
+  const attachStepPreview = useStepPreview({
+    host: stepPreview,
+    isEnabled: !isDisabled,
+    isReviewPendingRef: reviewHost.previewPendingRef,
+    telemetryService,
+    storage,
+  });
+
   const focusEditor = useCallback(() => editorRef.current?.focus(), []);
 
   const { lookupIndexBadgeStyle, addLookupIndicesDecorator } = useLookupIndexCommand(
@@ -522,6 +534,7 @@ const ESQLEditorInternal = function ESQLEditor({
     telemetryCallbacks,
     isSuggestFixEnabled: isNlToEsqlEnabled,
     isDisabled,
+    hasStepPreview: Boolean(stepPreview),
     measuredEditorWidth,
     setMeasuredEditorWidth,
     resetPendingTracking,
@@ -544,6 +557,7 @@ const ESQLEditorInternal = function ESQLEditor({
           ${ghostLineHintStyle}
           ${editorAiStyle}
           ${queryHeatStyle}
+          ${stepPreviewStyle}
         `}
       />
       {showRunButton ? (
@@ -616,6 +630,7 @@ const ESQLEditorInternal = function ESQLEditor({
 
                     editorRef.current = editor;
                     showHeatOnEditor(editor);
+                    attachStepPreview(editor);
                     const model = editor.getModel();
                     if (model) {
                       editorModel.current = model;

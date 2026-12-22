@@ -328,6 +328,8 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
   esqlQueryStats?: ESQLQueryStats;
   /** Optional ES|QL prop - Where the query spent its time, shown next to its commands. */
   esqlCommandHeat?: ESQLEditorProps['commandHeat'];
+  /** Optional ES|QL prop - Runs and shows the previews of the steps of the query. Without it the editor does. */
+  esqlStepPreview?: ESQLEditorProps['stepPreview'];
   /**
    * Optional ES|QL prop - Callback function invoked to open the given ES|QL query in a new Discover tab
    */
@@ -1546,6 +1548,7 @@ export const QueryBarTopRow = React.memo(
             onOpenQueryInNewTab={props.onOpenQueryInNewTab}
             queryStats={props.esqlQueryStats}
             commandHeat={props.esqlCommandHeat}
+            stepPreview={props.esqlStepPreview}
             enableResourceBrowser={props.enableResourceBrowser}
             enableCreateView={props.enableCreateView}
             showNoTimeFieldWarning={

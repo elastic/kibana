@@ -19,8 +19,10 @@
     "target/**/*"
   ],
   "kbn_references": [
+    "@kbn/core-analytics-browser",
     "@kbn/es-types",
     "@kbn/esql-language",
+    "@kbn/esql-utils",
     "@kbn/field-formats-common",
     "@kbn/i18n",
     "@kbn/i18n-react",

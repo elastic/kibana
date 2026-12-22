@@ -23,6 +23,7 @@ import { hasActiveFilter } from '../../layout/utils';
 import { useDiscoverServices } from '../../../../../hooks/use_discover_services';
 import { useFetchOccurrencesRange, TimeRangeExtendingStatus } from './use_fetch_occurances_range';
 import { NoResultsIllustration } from './assets/no_results_illustration';
+import { FindRowsDropOutButton } from '../../step_preview';
 import { useIsEsqlMode } from '../../../hooks/use_is_esql_mode';
 
 interface NoResultsSuggestionProps {
@@ -141,7 +142,9 @@ export const NoResultsSuggestions: React.FC<NoResultsSuggestionProps> = ({
       }
       body={body}
       actions={
-        !isEsqlMode && isTimeBased ? (
+        isEsqlMode ? (
+          <FindRowsDropOutButton />
+        ) : isTimeBased ? (
           <div
             css={css`
               min-block-size: ${euiTheme.size.xxl};
