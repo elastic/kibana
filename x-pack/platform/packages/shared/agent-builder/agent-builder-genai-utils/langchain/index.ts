@@ -44,6 +44,7 @@ export {
   toolToLangchain,
   serializeToolResults,
   renderDynamicToolDefinition,
+  getToolLlmDescription,
   INTENT_PARAM,
   toolIdentifierFromToolCall,
   sanitizeToolId,
