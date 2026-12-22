@@ -107,11 +107,15 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
           setAdvancedContentState('open');
         }
       } else {
-        resetField('savedQueryId');
+        // The bind branch registered these as field defaults, so a bare resetField() would restore
+        // the cleared saved query's id, mapping and timeout and the server would run its stored SQL.
+        setValue('savedQueryId', undefined);
+        resetField('ecs_mapping', { defaultValue: {} });
+        resetField('timeout', { defaultValue: QUERY_TIMEOUT.DEFAULT });
         boundSqlRef.current = null;
       }
     },
-    [resetField]
+    [resetField, setValue]
   );
 
   const handleToggle = useCallback((isOpen: any) => {

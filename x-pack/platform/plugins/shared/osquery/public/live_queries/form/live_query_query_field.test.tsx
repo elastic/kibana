@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { EuiProvider } from '@elastic/eui';
+import type { UseFormReturn } from 'react-hook-form';
 import { useForm, FormProvider } from 'react-hook-form';
 
 import type { LiveQueryFormFields } from '.';
@@ -23,8 +24,17 @@ jest.mock('../../common/lib/kibana', () => ({
 }));
 
 jest.mock('../../editor', () => ({
-  OsqueryEditor: ({ defaultValue }: { defaultValue: string }) => (
-    <div data-test-subj="osqueryEditor">{defaultValue}</div>
+  OsqueryEditor: ({
+    defaultValue,
+    onChange,
+  }: {
+    defaultValue: string;
+    onChange: (value: string) => void;
+  }) => (
+    <div data-test-subj="osqueryEditor">
+      {defaultValue}
+      <button type="button" data-test-subj="pasteSql" onClick={() => onChange('SELECT 2')} />
+    </div>
   ),
 }));
 
@@ -33,12 +43,33 @@ jest.mock('../../packs/queries/lazy_ecs_mapping_editor_field', () => ({
 }));
 
 jest.mock('../../saved_queries/saved_queries_dropdown', () => ({
-  SavedQueriesDropdown: () => <div data-test-subj="savedQueriesDropdown">Saved Queries</div>,
+  SavedQueriesDropdown: ({ onChange }: { onChange: (savedQuery: unknown) => void }) => (
+    <div data-test-subj="savedQueriesDropdown">
+      Saved Queries
+      <button
+        type="button"
+        data-test-subj="selectSavedQuery"
+        onClick={() =>
+          onChange({
+            savedQueryId: 'saved-query-b',
+            query: 'SELECT 1',
+            ecs_mapping: { 'host.name': { field: 'name' } },
+            timeout: 120,
+          })
+        }
+      />
+      <button type="button" data-test-subj="clearSavedQuery" onClick={() => onChange(null)} />
+    </div>
+  ),
 }));
 
 jest.mock('../../form/timeout_field', () => ({
   TimeoutField: () => <div data-test-subj="timeoutField">Timeout</div>,
 }));
+
+let formMethods: UseFormReturn<LiveQueryFormFields>;
+
+const readFormValues = () => formMethods.getValues();
 
 const setupKibana = (capabilities: Partial<OsqueryCapabilities> = {}) => {
   const osqueryCapabilities = {
@@ -69,6 +100,12 @@ const FormWrapper: React.FC<{
       ...defaultValues,
     },
   });
+
+  formMethods = methods;
+
+  // The real form registers these fields without an input (live_queries/form/index.tsx)
+  methods.register('savedQueryId');
+  methods.register('timeout');
 
   return (
     <EuiProvider>
@@ -244,6 +281,40 @@ describe('LiveQueryQueryField', () => {
       );
 
       expect(screen.queryByTestId('savedQueriesDropdown')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('clearing a selected saved query', () => {
+    const renderWithProbe = () =>
+      render(
+        <FormWrapper>
+          <LiveQueryQueryField />
+        </FormWrapper>
+      );
+
+    it('should drop the saved query id, ECS mapping and timeout when the picker is cleared', () => {
+      renderWithProbe();
+
+      fireEvent.click(screen.getByTestId('selectSavedQuery'));
+
+      fireEvent.click(screen.getByTestId('clearSavedQuery'));
+
+      const values = readFormValues();
+      expect(values.savedQueryId).toBeUndefined();
+      expect(values.ecs_mapping).toEqual({});
+      expect(values.timeout).not.toBe(120);
+    });
+
+    it('should not re-bind the old saved query id when the SQL is edited after clearing', () => {
+      renderWithProbe();
+
+      fireEvent.click(screen.getByTestId('selectSavedQuery'));
+      fireEvent.click(screen.getByTestId('clearSavedQuery'));
+      fireEvent.click(screen.getByTestId('pasteSql'));
+
+      const values = readFormValues();
+      expect(values.savedQueryId).toBeUndefined();
+      expect(values.query).toBe('SELECT 2');
     });
   });
 });
