@@ -108,8 +108,6 @@ const EMPTY_AVAILABLE_CHANNELS: SlackAvailableChannel[] = [];
 export interface UseAvailableChannels {
   channels: SlackAvailableChannel[];
   canAutojoin: boolean;
-  /** True while `channels` is still the list from before `autojoin` changed. */
-  isPreviousList: boolean;
   isLoading: boolean;
   isFetching: boolean;
   isError: boolean;
@@ -119,16 +117,14 @@ export interface UseAvailableChannels {
 }
 
 /**
- * Public channels @Elastic is in that no deployment has connected yet. A failure is not toasted:
- * the picker falls back to entering a channel ID or link, which always works.
+ * Public channels no deployment has connected yet: the ones @Elastic is in, plus the ones it can
+ * join. A failure is not toasted: the picker falls back to entering a channel ID or link.
  */
-export function useAvailableChannels({
-  autojoin = false,
-}: { autojoin?: boolean } = {}): UseAvailableChannels {
+export function useAvailableChannels(): UseAvailableChannels {
   const {
     services: { http },
   } = useKibana();
-  return useAvailableChannelsWithHttp(http, true, autojoin);
+  return useAvailableChannelsWithHttp(http, true, true);
 }
 
 export function useAvailableChannelsWithHttp(
@@ -137,8 +133,6 @@ export function useAvailableChannelsWithHttp(
   autojoin = false
 ): UseAvailableChannels {
   // Not cached: the Relay lists from Slack on each call, and a channel was likely just invited.
-  // `autojoin` also lists joinable channels, so it is a separate list; the previous one stays
-  // while it loads so `canAutojoin` does not flicker.
   const query = useQuery<SlackAppAvailableChannelsResponse, Error>({
     queryKey: autojoin
       ? [...RELAY_APP_AVAILABLE_CHANNELS_QUERY_KEY, 'autojoin']
@@ -151,14 +145,12 @@ export function useAvailableChannelsWithHttp(
     retry: false,
     cacheTime: 0,
     refetchOnWindowFocus: false,
-    keepPreviousData: true,
     enabled,
   });
 
   return {
     channels: query.data?.channels ?? EMPTY_AVAILABLE_CHANNELS,
     canAutojoin: query.data?.canAutojoin === true,
-    isPreviousList: query.isPreviousData,
     isLoading: query.isLoading && enabled,
     isFetching: query.isFetching,
     isError: query.isError,

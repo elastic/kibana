@@ -68,14 +68,14 @@ describe('useAvailableChannels', () => {
     });
   });
 
-  it('asks for joinable channels only on request, and exposes the Relay grant', async () => {
+  it('asks for joinable channels, and exposes the Relay grant', async () => {
     httpGet.mockResolvedValue({
       channels: [{ channel: 'C2', displayName: 'open', requiresJoin: true }],
       truncated: false,
       canAutojoin: true,
     });
     const { wrapper } = createSetup();
-    const { result } = renderHook(() => useAvailableChannels({ autojoin: true }), { wrapper });
+    const { result } = renderHook(() => useAvailableChannels(), { wrapper });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(httpGet).toHaveBeenCalledWith(

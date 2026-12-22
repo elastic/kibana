@@ -189,7 +189,7 @@ export const createSlackRoutes = ({
       access: 'internal',
       summary: 'List Slack channels that can be connected',
       description:
-        'Returns the public channels the Elastic Slack App is in that no deployment has connected yet, as reported by the Relay. Private channels are never listed.',
+        'Returns the public channels the Elastic Slack App is in that no deployment has connected yet, as reported by the Relay. With autojoin=true, also returns the ones it can join. Private channels are never listed.',
     },
     security: {
       authz: {
@@ -215,7 +215,7 @@ export const createSlackRoutes = ({
       access: 'internal',
       summary: 'Bind a Slack channel to this deployment',
       description:
-        'Claims an unclaimed channel for this deployment (put-if-absent). Returns 409 if the channel is already claimed by another deployment.',
+        'Claims an unclaimed channel for this deployment (put-if-absent). With autojoin=true, the Elastic Slack App first joins a public channel it is not in. Returns 409 if the channel is already claimed by another deployment.',
     },
     security: {
       authz: {
