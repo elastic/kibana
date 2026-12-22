@@ -14,3 +14,4 @@ export {
 export { GenerateEsqlError, type GenerateEsqlStage } from './errors';
 export { generateEsqlCompletion, type GenerateEsqlCompletionResponse } from './esql_completion';
 export { getDefaultEsqlCacheKey, setDefaultEsqlCacheKey } from './cache_key';
+export { extractQueryTarget, type ExtractedQueryTarget } from './resolve_query_target';

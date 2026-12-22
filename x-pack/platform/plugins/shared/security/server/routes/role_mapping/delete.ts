@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { displayName, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { wrapError } from '../../errors';
@@ -22,8 +22,8 @@ export function defineRoleMappingDeleteRoutes({ router }: RouteDefinitionParams)
         },
       },
       validate: {
-        params: schema.object({
-          name: schema.string(),
+        params: z.strictObject({
+          name: displayName.warn({ label: 'security.role_mapping.name' }),
         }),
       },
     },

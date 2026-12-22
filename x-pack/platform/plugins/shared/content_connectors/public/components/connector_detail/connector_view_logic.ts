@@ -102,7 +102,7 @@ export interface ConnectorViewValues {
 }
 
 export interface ConnectorViewLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const ConnectorViewLogic = kea<
