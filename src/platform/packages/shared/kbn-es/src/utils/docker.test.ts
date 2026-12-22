@@ -97,7 +97,6 @@ jest.mock('./docker_uiam', () => {
     runUiamContainer: jest
       .fn()
       .mockImplementation((_, container) => Promise.resolve(container.name)),
-    waitForHealthy: jest.fn(),
     initializeUiamContainers: jest.fn(),
   };
 });
@@ -118,27 +117,6 @@ const waitUntilClusterReadyMock = jest.spyOn(waitClusterUtil, 'waitUntilClusterR
 const waitForSecurityIndexMock = jest.spyOn(waitForSecurityIndexUtil, 'waitForSecurityIndex');
 const ensureSAMLRoleMappingMock = jest.spyOn(mockIdpPluginUtil, 'ensureSAMLRoleMapping');
 const createMockIdpMetadataMock = jest.spyOn(mockIdpPluginUtil, 'createMockIdpMetadata');
-
-const namedOperatorPath = join(SERVERLESS_SECRETS_DIR, 'operator-wt2');
-const namedClusterOptions = { projectType, basePath: baseEsPath, name: 'wt2', port: 9201 };
-
-const releaseOwnedResources = () => {
-  const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
-  execa.commandSync.mockReturnValue({ stdout: '' });
-  teardownServerlessClusterSync(log);
-  execa.commandSync.mockReset();
-  rmSync.mockRestore();
-};
-
-const startNamedCluster = async () => {
-  mockFs({
-    [baseEsPath]: {},
-    [SERVERLESS_OPERATOR_PATH]: { 'settings.json': '{}' },
-  });
-  execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
-  waitUntilClusterReadyMock.mockResolvedValue();
-  await runServerlessCluster(log, namedClusterOptions);
-};
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -546,10 +524,10 @@ describe('detectRunningNodes()', () => {
     );
   });
 
-  test('should only detect and kill the containers of a named cluster', async () => {
-    execa.mockImplementation(() => Promise.resolve({ stdout: 'id1\nid2' }));
+  test('should only detect the nodes of a named cluster', async () => {
+    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
 
-    await detectRunningNodes(log, { kill: true, name: 'wt2' });
+    await detectRunningNodes(log, {}, 'wt2');
 
     expect(execa.mock.calls[0][1]).toEqual([
       'ps',
@@ -559,7 +537,6 @@ describe('detectRunningNodes()', () => {
       '--filter',
       'name=^/es02-wt2$',
     ]);
-    expect(execa.mock.calls[1][1]).toEqual(['kill', 'id1', 'id2']);
   });
 });
 
@@ -973,26 +950,6 @@ describe('setupServerlessVolumes()', () => {
     await expect(Fsp.access(`${baseEsPath}/${dataPath}`)).resolves.not.toThrow();
   });
 
-  test('should use a per-name object store and operator directory for a named cluster', async () => {
-    mockFs({
-      [baseEsPath]: {},
-    });
-
-    const volumeCmd = await setupServerlessVolumes(log, {
-      projectType,
-      basePath: baseEsPath,
-      name: 'wt2',
-    });
-
-    expect(volumeCmd).toEqual(
-      expect.arrayContaining([
-        'stateless.object_store.bucket=stateless-wt2',
-        `${namedOperatorPath}:${SERVERLESS_CONFIG_PATH}operator`,
-      ])
-    );
-    await expect(Fsp.access(`${baseEsPath}/stateless-wt2`)).resolves.not.toThrow();
-  });
-
   test('should embed readStringSecrets output in operator settings.json', async () => {
     mockFs(existingObjectStore);
     const stringSecretsFixture = {
@@ -1134,7 +1091,6 @@ describe('runServerlessCluster()', () => {
       typeof dockerUiam.initializeUiamContainers
     >;
   });
-  beforeEach(releaseOwnedResources);
 
   test('should start 2 serverless nodes', async () => {
     waitUntilClusterReadyMock.mockResolvedValue();
@@ -1176,9 +1132,8 @@ describe('runServerlessCluster()', () => {
     // docker pull (3 = 1 for ES nodes, 2 for UIAM containers)
     // docker inspect (2 = image info call for ES nodes is memoized in the previous test, 2 for UIAM containers)
     // docker run (2)
-    // docker ps (2 = running check per UIAM container)
     // docker logs (1)
-    expect(execa.mock.calls).toHaveLength(20);
+    expect(execa.mock.calls).toHaveLength(18);
 
     expect(runUiamContainerMock).toHaveBeenCalledTimes(2);
     expect(runUiamContainerMock).toHaveBeenCalledWith(
@@ -1293,40 +1248,30 @@ describe('runServerlessCluster()', () => {
     execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
     execa.commandSync.mockImplementation(() => ({ stdout: 'es01\nes02\n' }));
     runUiamContainerMock.mockRejectedValue(new Error('uiam-cosmosdb failed to start'));
-    const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
 
     await expect(
       runServerlessCluster(log, { projectType, basePath: baseEsPath, uiam: true })
     ).rejects.toThrow('uiam-cosmosdb failed to start');
 
     expect(execa.commandSync.mock.calls[1][0]).toEqual('docker kill es01 es02');
-    rmSync.mockRestore();
   });
 
-  test('should tear down a node that started after its sibling failed', async () => {
+  test('should run a named cluster on its own port and reuse running UIAM containers', async () => {
+    waitUntilClusterReadyMock.mockResolvedValue();
     mockFs({
       [baseEsPath]: {},
     });
     execa.mockImplementation((_: string, args: string[]) =>
-      args.includes('node.name=es01')
-        ? Promise.reject(new Error('port is already allocated'))
-        : new Promise((resolve) => setImmediate(() => resolve({ stdout: '' })))
-    );
-    execa.commandSync.mockImplementation(() => ({ stdout: '' }));
-    const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
-
-    await expect(runServerlessCluster(log, { projectType, basePath: baseEsPath })).rejects.toThrow(
-      'port is already allocated'
+      Promise.resolve({ stdout: args.includes('name=^/uiam-cosmosdb$') ? 'id' : '' })
     );
 
-    expect(execa.commandSync.mock.calls[0][0]).toEqual(
-      'docker ps --filter status=running --filter name=^/es02$ --quiet'
-    );
-    rmSync.mockRestore();
-  });
-
-  test('should publish only the HTTP port and tail its own node for a named cluster', async () => {
-    await startNamedCluster();
+    await runServerlessCluster(log, {
+      projectType,
+      basePath: baseEsPath,
+      name: 'wt2',
+      port: 9201,
+      uiam: true,
+    });
 
     const runArgs = (name: string) =>
       execa.mock.calls.find(([, args]: [string, string[]]) =>
@@ -1336,34 +1281,14 @@ describe('runServerlessCluster()', () => {
       '127.0.0.1:9201:9201',
     ]);
     expect(runArgs('es02-wt2')).not.toContain('-p');
-    expect(execa).toHaveBeenCalledWith('docker', ['logs', '-f', 'es01-wt2'], expect.anything());
-  });
-
-  test('should reuse running UIAM containers and start only the missing ones', async () => {
-    waitUntilClusterReadyMock.mockResolvedValue();
-    mockFs({ [baseEsPath]: {} });
-    execa.mockImplementation((_: string, args: string[]) =>
-      Promise.resolve({
-        stdout: args.includes('name=^/uiam-cosmosdb$') || args.includes('name=^/uiam$') ? 'id' : '',
-      })
-    );
-
-    await runServerlessCluster(log, { ...namedClusterOptions, uiam: true, uiamOAuth: true });
-
-    expect(runUiamContainerMock).toHaveBeenCalledTimes(1);
-    expect(runUiamContainerMock.mock.calls[0][1].name).toEqual('uiam-oauth');
-    expect(execa.mock.calls.map(([, args]: [string, string[]]) => args)).not.toContainEqual([
-      'container',
-      'rm',
+    expect(runUiamContainerMock.mock.calls.map(([, container]) => container.name)).toEqual([
       'uiam',
-      '--force',
     ]);
+    expect(execa).toHaveBeenCalledWith('docker', ['logs', '-f', 'es01-wt2'], expect.anything());
   });
 });
 
 describe('stopServerlessCluster()', () => {
-  beforeEach(releaseOwnedResources);
-
   test('should stop passed in nodes', async () => {
     const nodes = ['es01', 'es02', 'es03'];
     execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
@@ -1376,63 +1301,105 @@ describe('stopServerlessCluster()', () => {
     );
   });
 
-  test('should remove only the operator directory of its own cluster', async () => {
-    await startNamedCluster();
+  test('should remove the operator secrets directory', async () => {
+    mockFs({ [SERVERLESS_SECRETS_DIR]: { operator: { 'settings.json': '{}' } } });
+    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
 
-    await stopServerlessCluster(log, ['es01-wt2', 'es02-wt2']);
+    await stopServerlessCluster(log, ['es01']);
 
-    await expect(Fsp.access(namedOperatorPath)).rejects.toThrow();
-    await expect(Fsp.access(SERVERLESS_OPERATOR_PATH)).resolves.not.toThrow();
+    await expect(Fsp.access(SERVERLESS_SECRETS_DIR)).rejects.toThrow();
   });
 
-  test('should remove its operator directory even when stopping fails', async () => {
-    await startNamedCluster();
-    execa.mockImplementation(() => Promise.reject(new Error('No such container: es01-wt2')));
+  test('should remove the operator secrets directory even when stopping fails', async () => {
+    mockFs({ [SERVERLESS_SECRETS_DIR]: { operator: { 'settings.json': '{}' } } });
+    execa.mockImplementation(() => Promise.reject(new Error('No such container: es01')));
 
-    await expect(stopServerlessCluster(log, ['es01-wt2'])).rejects.toThrow('No such container');
+    await expect(stopServerlessCluster(log, ['es01'])).rejects.toThrow('No such container');
 
-    await expect(Fsp.access(namedOperatorPath)).rejects.toThrow();
+    await expect(Fsp.access(SERVERLESS_SECRETS_DIR)).rejects.toThrow();
   });
 });
 
 describe('teardownServerlessClusterSync()', () => {
-  beforeEach(releaseOwnedResources);
+  const defaultOptions = { projectType, basePath: 'foo/bar' };
 
-  let rmSync: jest.SpyInstance;
-  beforeEach(() => {
-    rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
-  });
-  afterEach(() => rmSync.mockRestore());
+  test('should keep the running cluster when this process started no container', async () => {
+    const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
 
-  test('should kill only the running containers and operator directory of its own cluster', async () => {
-    await startNamedCluster();
-    execa.commandSync.mockImplementation(() => ({ stdout: 'id1\nid2' }));
+    await jest.isolateModulesAsync(async () => {
+      const { default: isolatedExeca } = await import('execa');
+      const { teardownServerlessClusterSync: isolatedTeardown } = await import('./docker');
 
-    teardownServerlessClusterSync(log);
+      isolatedTeardown(log, defaultOptions);
 
-    expect(execa.commandSync.mock.calls.map(([command]: [string]) => command)).toEqual([
-      'docker ps --filter status=running --filter name=^/es01-wt2$ --filter name=^/es02-wt2$ --quiet',
-      'docker kill id1 id2',
-    ]);
-    expect(rmSync.mock.calls).toEqual([[namedOperatorPath, { recursive: true, force: true }]]);
-  });
-
-  test('should not touch Docker or operator settings when it started nothing', () => {
-    teardownServerlessClusterSync(log);
-
-    expect(execa.commandSync).not.toHaveBeenCalled();
+      expect(isolatedExeca.commandSync).not.toHaveBeenCalled();
+    });
     expect(rmSync).not.toHaveBeenCalled();
+    rmSync.mockRestore();
   });
 
-  test('should remove its operator directory even when Docker is unavailable', async () => {
-    await startNamedCluster();
+  test('should kill the running default nodes and UIAM containers by exact name', () => {
+    const containers = ['id1', 'id2', 'id3'];
+    execa.commandSync.mockImplementation(() => ({
+      stdout: containers.join('\n'),
+    }));
+
+    teardownServerlessClusterSync(log, defaultOptions);
+
+    expect(execa.commandSync.mock.calls).toHaveLength(2);
+    expect(execa.commandSync.mock.calls[0][0]).toContain(
+      '--filter name=^/es01$ --filter name=^/es02$'
+    );
+    expect(execa.commandSync.mock.calls[0][0]).toContain('--filter name=^/uiam$');
+    expect(execa.commandSync.mock.calls[1][0]).toEqual(`docker kill ${containers.join(' ')}`);
+  });
+
+  test('should kill only the nodes of a named cluster', () => {
+    execa.commandSync.mockImplementation(() => ({ stdout: '' }));
+
+    teardownServerlessClusterSync(log, { ...defaultOptions, name: 'wt2' });
+
+    expect(execa.commandSync.mock.calls[0][0]).toEqual(
+      'docker ps --filter status=running --filter name=^/es01-wt2$ --filter name=^/es02-wt2$ --quiet'
+    );
+  });
+
+  test('should not kill if no serverless nodes', () => {
+    execa.commandSync.mockImplementation(() => ({
+      stdout: '\n',
+    }));
+
+    teardownServerlessClusterSync(log, defaultOptions);
+
+    expect(execa.commandSync.mock.calls).toHaveLength(1);
+  });
+
+  test('should remove the operator secrets directory', () => {
+    const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
+    execa.commandSync.mockImplementation(() => ({ stdout: '' }));
+
+    teardownServerlessClusterSync(log, defaultOptions);
+
+    expect(rmSync).toHaveBeenCalledWith(SERVERLESS_SECRETS_DIR, {
+      recursive: true,
+      force: true,
+    });
+    rmSync.mockRestore();
+  });
+
+  test('should remove the operator secrets directory even when Docker is unavailable', () => {
+    const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
     execa.commandSync.mockImplementation(() => {
       throw new Error('Cannot connect to the Docker daemon');
     });
 
-    expect(() => teardownServerlessClusterSync(log)).toThrow('Docker daemon');
+    expect(() => teardownServerlessClusterSync(log, defaultOptions)).toThrow('Docker daemon');
 
-    expect(rmSync).toHaveBeenCalledWith(namedOperatorPath, { recursive: true, force: true });
+    expect(rmSync).toHaveBeenCalledWith(SERVERLESS_SECRETS_DIR, {
+      recursive: true,
+      force: true,
+    });
+    rmSync.mockRestore();
   });
 });
 
@@ -1469,16 +1436,6 @@ describe('runDockerContainer()', () => {
     // docker inspect (1)
     // docker run (1)
     expect(execa.mock.calls).toHaveLength(13);
-  });
-
-  test('should detect the default serverless containers regardless of its container name', async () => {
-    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
-
-    await runDockerContainer(log, { name: 'es-parallel' });
-
-    expect(execa.mock.calls[1][1]).toEqual(
-      expect.arrayContaining(['name=^/es01$', 'name=^/uiam$'])
-    );
   });
 });
 

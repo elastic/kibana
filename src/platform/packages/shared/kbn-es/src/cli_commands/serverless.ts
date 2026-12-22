@@ -50,26 +50,6 @@ const supportedProductTiersStr = Array.from(serverlessProductTiers).join(' | ').
  */
 type ServerlessCliOptions = ServerlessOptions & { eis?: boolean };
 
-const CLUSTER_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
-
-export const assertValidClusterName = ({ name, port }: { name?: string; port?: number }) => {
-  if (!name || !CLUSTER_NAME_PATTERN.test(name) || name === 'linked' || name.endsWith('-linked')) {
-    throw createCliError(
-      `Invalid --name '${name}': use letters, digits, '_' or '-', start with a letter or digit, and do not use 'linked' or end with '-linked'`
-    );
-  }
-
-  if (
-    port === undefined ||
-    !Number.isInteger(port) ||
-    port < 1 ||
-    port > 65535 ||
-    port === DEFAULT_PORT
-  ) {
-    throw createCliError(`--name requires --port with a value other than ${DEFAULT_PORT}`);
-  }
-};
-
 export const serverless: Command = {
   description: 'Run Serverless Elasticsearch through Docker',
   usage: 'es serverless [<args>]',
@@ -83,10 +63,8 @@ export const serverless: Command = {
       --image             Full path of ES serverless image to run, has precedence over tag. [default: ${ES_SERVERLESS_DEFAULT_IMAGE}]
       --background        Start ES serverless without attaching to the first node's logs
       --basePath          Full path where the ES cluster will store data [default: <REPO>/.es]
-      --dataPath          Directory in basePath where the ES cluster will store data [default: stateless, or stateless-<name> with --name].
-                          Clusters that share a --dataPath share one object store.
-      --name              Run a cluster next to the default one, with containers es01-<name> and es02-<name>.
-                          Requires --port. Reuses running UIAM containers.
+      --dataPath          Directory in basePath where the ES cluster will store data [default: stateless]
+      --name              Suffix for the container names (es01-<name>, es02-<name>), to run one cluster per worktree. Use with --port.
       --clean             Remove existing file system object store before running
       --kill              Kill running ES serverless nodes if detected on startup
       --host              Publish ES docker container on additional host IP
@@ -173,15 +151,12 @@ export const serverless: Command = {
 
       default: {
         ...defaults,
+        dataPath: 'stateless',
         ssl: true,
         uiam: true,
         uiamOAuth: false,
       },
     }) as unknown as ServerlessCliOptions;
-
-    if (argv.some((arg) => arg === '--name' || arg.startsWith('--name='))) {
-      assertValidClusterName(options);
-    }
 
     if (!options.esProjectType) {
       throw createCliError(

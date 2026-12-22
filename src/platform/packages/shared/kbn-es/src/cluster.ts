@@ -637,7 +637,7 @@ export class Cluster {
        * Ideally would be async and an event like beforeExit or SIGINT,
        * but those events are not being triggered in FTR child process.
        */
-      process.on('exit', () => teardownServerlessClusterSync(this.log));
+      process.on('exit', () => teardownServerlessClusterSync(this.log, options));
     }
 
     this.serverlessNodes = await runServerlessCluster(this.log, options);
