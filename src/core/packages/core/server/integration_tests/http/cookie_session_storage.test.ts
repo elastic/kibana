@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import crypto from 'crypto';
 import { setTimeout as timer } from 'timers/promises';
 import { parse as parseCookie } from 'tough-cookie';
 import supertest from 'supertest';
@@ -199,6 +200,50 @@ describe('Cookie based SessionStorage', () => {
         .get('/')
         .set('Cookie', `${sessionCookie.key}=${sessionCookie.value}`)
         .expect(200, { value: userData });
+    });
+
+    it('derives cookie keys with PBKDF2-SHA256', async () => {
+      await server.preboot(prebootDeps);
+      const { server: innerServer, createRouter } = await server.setup(setupDeps);
+      const router = createRouter('');
+
+      router.get(
+        { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
+        async (context, req, res) => {
+          const sessionStorage = factory.asScoped(req);
+          const sessionValue = await sessionStorage.get();
+          if (!sessionValue) {
+            sessionStorage.set(sessVal());
+            return res.ok();
+          }
+          return res.ok({ body: { value: sessionValue.value } });
+        }
+      );
+
+      const factory = await createCookieSessionStorageFactory(
+        logger.get(),
+        innerServer,
+        cookieOptions,
+        true
+      );
+      await server.start();
+
+      const pbkdf2Spy = jest.spyOn(crypto, 'pbkdf2');
+      try {
+        const response = await supertest(innerServer.listener).get('/').expect(200);
+        const sessionCookie = retrieveSessionCookie(response.get('set-cookie')![0]);
+
+        await supertest(innerServer.listener)
+          .get('/')
+          .set('Cookie', `${sessionCookie.key}=${sessionCookie.value}`)
+          .expect(200, { value: userData });
+
+        const digests = pbkdf2Spy.mock.calls.map((args) => args[4]);
+        expect(digests.length).toBeGreaterThan(0);
+        expect(new Set(digests)).toEqual(new Set(['sha256']));
+      } finally {
+        pbkdf2Spy.mockRestore();
+      }
     });
 
     it('returns null for empty session', async () => {

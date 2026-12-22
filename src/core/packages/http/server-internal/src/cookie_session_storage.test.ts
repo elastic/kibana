@@ -84,6 +84,23 @@ describe('createCookieSessionStorageFactory', () => {
       );
     });
 
+    it('should derive cookie keys with PBKDF2-SHA256', async () => {
+      await createCookieSessionStorageFactory(
+        mockLogger.get(),
+        mockServer as any,
+        defaultCookieOptions,
+        false
+      );
+
+      const { iron } = mockServer.auth.strategy.mock.calls[0][2].cookie;
+      expect(iron.encryption).toEqual(
+        expect.objectContaining({ iterations: 1000, digestAlgorithm: 'sha256' })
+      );
+      expect(iron.integrity).toEqual(
+        expect.objectContaining({ iterations: 1000, digestAlgorithm: 'sha256' })
+      );
+    });
+
     it('should configure auth strategy with custom basePath', async () => {
       await createCookieSessionStorageFactory(
         mockLogger.get(),
