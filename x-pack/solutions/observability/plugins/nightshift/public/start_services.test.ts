@@ -40,7 +40,9 @@ const getDeepLinkIds = async ({
       },
     } as never,
     chrome: {} as never,
-    application: { capabilities: {} } as never,
+    application: {
+      capabilities: { nightshift: { show: true, manage: true, configure: true } },
+    } as never,
     focusedSignificantEventService: new FocusedSignificantEventService(),
     hidesSectionLinks$: new BehaviorSubject(hidesSectionLinks),
     onAvailabilityChange: jest.fn(),
@@ -50,9 +52,11 @@ const getDeepLinkIds = async ({
 
   const app = {
     deepLinks: [
+      { id: 'overview', title: 'Overview', path: '/' },
       { id: 'automations', title: 'Automations', path: '/automations' },
       { id: 'detections', title: 'Detections', path: '/detections' },
       { id: 'knowledge', title: 'Knowledge', path: '/knowledge' },
+      { id: 'settings', title: 'Settings', path: '/settings' },
     ],
   };
   return appUpdater$
@@ -127,18 +131,18 @@ describe('startNightshiftServices', () => {
   });
 
   it('shows the Automations deep link only when Nightshift investigations is loaded', async () => {
-    expect(await getDeepLinkIds({})).toEqual(['detections', 'knowledge']);
+    expect(await getDeepLinkIds({})).toEqual(['overview', 'detections', 'knowledge', 'settings']);
     expect(
       await getDeepLinkIds({ nightshiftInvestigations: { investigationsClient: {} } })
-    ).toEqual(['automations', 'detections', 'knowledge']);
+    ).toEqual(['overview', 'automations', 'detections', 'knowledge', 'settings']);
   });
 
-  it('hides the Automations and Detections deep links while the Overview hides them', async () => {
+  it('shows only Overview and Settings while the space sets up or onboards', async () => {
     expect(
       await getDeepLinkIds({
         nightshiftInvestigations: { investigationsClient: {} },
         hidesSectionLinks: true,
       })
-    ).toEqual(['knowledge']);
+    ).toEqual(['overview', 'settings']);
   });
 });

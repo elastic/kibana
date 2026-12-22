@@ -101,7 +101,7 @@ export const startNightshiftServices = ({
           deepLinks: (app.deepLinks ?? [])
             .filter(({ id }) => id !== 'settings' || canManageAndConfigure)
             .filter(({ id }) => id !== 'automations' || nightshiftInvestigations)
-            .filter(({ id }) => !hidesSectionLinks || (id !== 'automations' && id !== 'detections'))
+            .filter(({ id }) => !hidesSectionLinks || id === 'overview' || id === 'settings')
             .map((link) => ({
               ...link,
               visibleIn: isAvailable ? ['globalSearch', 'projectSideNav'] : [],

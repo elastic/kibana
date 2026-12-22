@@ -560,7 +560,7 @@ describe('NightshiftPage', () => {
       );
     });
 
-    it('hides the Automations and Detections links while the space onboards', async () => {
+    it('hides the section links while the space onboards', async () => {
       withInvestigationsClient();
       mockUseOnboardingVisibility.mockReturnValue({
         isLoading: false,
@@ -573,7 +573,7 @@ describe('NightshiftPage', () => {
       expect(hidesSectionLinks$.getValue()).toBe(true);
     });
 
-    it('shows the Automations and Detections links once onboarding ends', async () => {
+    it('shows the section links once onboarding ends', async () => {
       withInvestigationsClient();
       renderPage();
 
