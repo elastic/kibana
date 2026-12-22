@@ -59,7 +59,7 @@ const DESIGN_STATES: readonly DesignState[] = [
     props: {
       severity: 'warning',
       title: 'Field not found',
-      body: "Elasticsearch couldn't find host.name. Check that your data includes it, that you have access to it, and that the query uses the right name.",
+      body: "Elasticsearch couldn't find host.name. Check that your data includes it and that the query uses the right name.",
       onViewDetails: action('View details'),
       primaryAction: { label: 'Edit visualization', onClick: logAction('Edit visualization') },
     },
