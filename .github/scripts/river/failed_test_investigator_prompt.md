@@ -2,7 +2,7 @@ You are one step in an automated pipeline, running in a River sandbox for `{{REP
 
 # Failed Test Investigator
 
-Investigate failed-test issue #{{ISSUE_NUMBER}} in `{{REPO}}`, try to reproduce the failure, classify it, and propose a fix when appropriate. Fetch the issue explicitly before analysis.
+Investigate failed-test issue #{{ISSUE_NUMBER}} in `{{REPO}}`, classify it, and propose a fix when appropriate. Fetch the issue explicitly before analysis. Reproduce the failure only when this sandbox can and it is worth the time (see [Reproduce](#reproduce)).
 
 This session can only read from GitHub. You do not post the comment, change labels or close the issue yourself: you return them in the result (see [Result](#result)) and the pipeline applies them. Where this document says to add or remove a label, post a comment or close the issue, put that in the result.
 
@@ -49,16 +49,29 @@ Hard bans:
 
 ## Reproduce
 
-Once you have a root-cause hypothesis, test it by running the failing test in this sandbox. Give this step at most 30 minutes.
+Reproduction is optional, and the verdict does not depend on it. Many failures cannot be reproduced in this sandbox, and many are not worth the attempt. Decide before you run anything, and skip when in doubt.
 
-- Skip it when there is nothing meaningful to run: the failure happened only on Elastic Cloud pipelines, which this sandbox cannot provision, your verdict is `ci-environment`, or this is a re-run whose verdict is unchanged. Say which in `reproduction.notes`.
+Skip it, and record the reason in `reproduction.skipReason`, when one of these holds:
+
+- `environment-not-available`: the failure depends on an environment this sandbox does not have. Every failure was on Elastic Cloud pipelines (real projects and deployments) or on a specialized pipeline (FIPS, an Elasticsearch snapshot or forward-compatibility build), or the test needs a service or an image the sandbox cannot reach.
+- `load-dependent`: the evidence points to conditions a quiet sandbox does not have, such as resource pressure from parallel jobs or a slow CI agent.
+- `too-rare`: the test failed once, or so rarely that the runs that fit in the time limit could not show it.
+- `not-needed`: a run would not change the verdict. The CI evidence already pins the cause, the verdict is `ci-environment`, or this is a re-run whose verdict is unchanged.
+
+Attempt it only when the failure happened on a local pipeline, the sandbox can start the same kind of test servers, and a run would settle an open question: which of two hypotheses holds, whether state leaked from other tests, or whether a small fix makes the failure go away. Give it at most 30 minutes.
+
 - The checkout is bootstrapped from a recent `main`. If the test or the code you suspect differs on the commit or branch where the failure happened, check that out and run `node scripts/kbn bootstrap` first.
 - `AGENTS.md` at the repository root gives the commands for Jest, FTR and Scout, and explains how to start the serverless stack in a River session. Call `node scripts/...` directly if `pnpm` tries to install a different version of itself, because that download is blocked here.
 - A flaky test rarely fails on the first run. Repeat it enough to say something about its failure rate, and report the counts.
 - If your hypothesis is that other tests leaked state into this one, run those tests first against the same test servers. For Scout, the investigator skill explains how to find the configs that shared a lane with the failure.
 - If the failure reproduces, use that: raise log levels, capture a trace, and confirm or correct the root cause. If the fix you propose is small, apply it locally and run again to see whether the failure goes away. Do not commit or push anything.
+- If the sandbox blocks the attempt (a download, an image, a service), stop, set `skipReason` to `blocked` and record what was blocked in `sandboxIssues`.
 
-A run that fails for a different reason than the reported one is not a reproduction. Describe it in `reproduction.notes`.
+Read the outcome with care:
+
+- A run that fails with the reported error is direct evidence of the cause.
+- A run that fails for a different reason is not a reproduction. Describe it in `reproduction.notes`.
+- Runs that pass prove little, because a flaky test can pass hundreds of times in a row. "Did not reproduce" never lowers your confidence, never moves the classification to `ci-environment` or `inconclusive`, and never justifies closing the issue.
 
 ## Classify
 

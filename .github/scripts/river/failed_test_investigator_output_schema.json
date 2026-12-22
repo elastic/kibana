@@ -62,11 +62,23 @@
     "reproduction": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["attempted", "reproduced", "command", "runs", "failures", "notes"],
+      "required": ["attempted", "skipReason", "reproduced", "command", "runs", "failures", "notes"],
       "properties": {
         "attempted": {
           "type": "boolean",
           "description": "Whether the failing test was run in the sandbox."
+        },
+        "skipReason": {
+          "type": "string",
+          "enum": [
+            "none",
+            "environment-not-available",
+            "load-dependent",
+            "too-rare",
+            "not-needed",
+            "blocked"
+          ],
+          "description": "Why the failing test was not run in the sandbox. `none` when it was run."
         },
         "reproduced": {
           "type": "boolean",
