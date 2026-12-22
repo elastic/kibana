@@ -33,7 +33,7 @@ const dataset = (name: string, vendor: string) => ({
 const reportContext: PreSearchGateParams['reportContext'] = {
   technologies: named,
   categories: ['vulnerability'],
-  has_technique_behaviors: false,
+  has_behaviors: false,
   hunted_before: false,
 };
 
@@ -105,7 +105,7 @@ describe('buildPreSearchGateInput', () => {
     expect(
       buildPreSearchGateInput({
         ...params,
-        reportContext: { ...reportContext, has_technique_behaviors: true },
+        reportContext: { ...reportContext, has_behaviors: true },
       }).report.hasTechniqueIds
     ).toBe(true);
   });

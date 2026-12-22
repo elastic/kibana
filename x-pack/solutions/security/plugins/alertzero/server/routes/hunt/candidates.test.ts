@@ -177,7 +177,7 @@ describe('registerCandidatesRoute', () => {
       async () => {
         throw new Error('settings down');
       },
-      false,
+      true,
     ],
   ])(
     'forwards the technology check setting when it is %s',

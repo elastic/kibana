@@ -124,6 +124,7 @@ const NETWORK_TELEMETRY_VENDORS: ReadonlySet<string> = new Set([
   'snort',
   'corelight',
   'networktraffic',
+  'netflow',
 ]);
 
 /** A dataset is its ICS protocol dataset, or a namespace that leaked into its name (`zeek.modbus-prod`). */
@@ -159,7 +160,7 @@ export const isGenericDataset = ({ dataset, vendor }: DiscoveredDataset): boolea
   // `generic` as a dataset or its last segment, with or without a namespace that leaked into the
   // name (`udp.generic-prod`).
   /(^|\.)generic(-|$)/.test(dataset) ||
-  ['generic', 'log', 'logs'].includes(normalizeVendorToken(vendor));
+  ['generic', 'log', 'logs', 'cef'].includes(normalizeVendorToken(vendor));
 
 /** How many datasets the report's technologies match by vendor or product. */
 export const countTechnologyDatasetMatches = (

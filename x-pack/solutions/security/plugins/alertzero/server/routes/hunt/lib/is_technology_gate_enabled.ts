@@ -8,10 +8,14 @@
 import type { IUiSettingsClient, Logger } from '@kbn/core/server';
 import { ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID } from '@kbn/alertzero-common';
 
-/** Reads the per-space technology check switch; a setting that cannot be read counts as off. */
+/**
+ * Reads the per-space technology check switch. A setting that cannot be read counts as
+ * `whenUnreadable`, off by default.
+ */
 export const isTechnologyGateEnabled = async (
   uiSettingsClient: IUiSettingsClient,
-  logger: Logger
+  logger: Logger,
+  whenUnreadable = false
 ): Promise<boolean> => {
   try {
     return (
@@ -19,6 +23,6 @@ export const isTechnologyGateEnabled = async (
     );
   } catch (err) {
     logger.warn(`could not read the technology check setting: ${(err as Error).message}`);
-    return false;
+    return whenUnreadable;
   }
 };

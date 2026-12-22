@@ -3970,7 +3970,8 @@ describe('huntCoordinator: a report about a technology this environment holds no
     pending_technique_ids: [],
     technologies: deviceTechnologies(),
     categories: ['vulnerability', 'ot-ics'],
-    has_technique_behaviors: false,
+    has_behaviors: false,
+    has_deferred_iocs: false,
     hunted_before: false,
     ...overrides,
   });
@@ -4321,7 +4322,7 @@ describe('huntCoordinator: a report about a technology this environment holds no
 
     it.each([
       ['carries technique ids', { techniques: ['T1190'] }],
-      ['has behaviors enrich mapped to a technique', { has_technique_behaviors: true }],
+      ['describes behaviors, mapped to a technique or not', { has_behaviors: true }],
       ['has the category apt', { categories: ['ot-ics', 'apt'] }],
       ['has the category zero-day', { categories: ['vulnerability', 'zero-day'] }],
       ['has no category', { categories: [] }],

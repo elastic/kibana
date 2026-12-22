@@ -160,6 +160,21 @@ describe('loadReportHuntContext', () => {
       expect(context?.excluded_iocs).toBeUndefined();
     });
 
+    it.each([
+      ['an IOC no model has reviewed yet', { deferred_unreviewed: true }, true],
+      ['an IOC a model rejected', { tier: 'reference' }, false],
+    ])('reports has_deferred_iocs for %s', async (_label, flags, expected) => {
+      esClient.search.mockResolvedValue(
+        withIocs([{ type: 'domain', value: 'pending.example', ...flags }])
+      );
+      const context = await loadReportHuntContext({
+        esClient,
+        spaceId: 'hunt-a',
+        reportId: 'rpt-1',
+      });
+      expect(context?.has_deferred_iocs).toBe(expected);
+    });
+
     it('deduplicates excluded IOCs and skips values also present as eligible', async () => {
       esClient.search.mockResolvedValue(
         withIocs([
@@ -912,7 +927,7 @@ describe('loadReportHuntContext', () => {
     });
   });
 
-  describe('the behaviors enrich mapped to a technique', () => {
+  describe('the behaviors the report describes', () => {
     const withBehaviors = (behaviors: unknown) =>
       respond([
         {
@@ -926,28 +941,31 @@ describe('loadReportHuntContext', () => {
     const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
 
     it('is false when the report has no behaviors', async () => {
-      expect((await load())?.has_technique_behaviors).toBe(false);
+      expect((await load())?.has_behaviors).toBe(false);
     });
 
     it('is true when a behavior carries a technique id', async () => {
       esClient.search.mockResolvedValue(
         withBehaviors([{ description: 'lateral movement', technique_id: 'T1021.001' }])
       );
-      expect((await load())?.has_technique_behaviors).toBe(true);
+      expect((await load())?.has_behaviors).toBe(true);
     });
 
     it.each([
       ['an empty technique id, which enrich stores for a behavior it could not map', ''],
       ['a technique id that is not ATT&CK', 'CVE-2026-1'],
       ['a technique id of the wrong type', 7],
-    ])('is false for %s', async (_label, techniqueId) => {
-      esClient.search.mockResolvedValue(withBehaviors([{ technique_id: techniqueId }, null, 'x']));
-      expect((await load())?.has_technique_behaviors).toBe(false);
-    });
+    ])(
+      'is true for %s, since the behavior is still adversary activity',
+      async (_label, techniqueId) => {
+        esClient.search.mockResolvedValue(withBehaviors([{ technique_id: techniqueId }]));
+        expect((await load())?.has_behaviors).toBe(true);
+      }
+    );
 
     it('is false when behaviors is not a list', async () => {
       esClient.search.mockResolvedValue(withBehaviors({ technique_id: 'T1190' }));
-      expect((await load())?.has_technique_behaviors).toBe(false);
+      expect((await load())?.has_behaviors).toBe(false);
     });
 
     it('asks the index for the technique id of the behaviors', async () => {

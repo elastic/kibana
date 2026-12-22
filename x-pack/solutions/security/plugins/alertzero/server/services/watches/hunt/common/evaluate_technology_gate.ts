@@ -40,7 +40,7 @@ import { unsearchedGaps } from './unsearched_patterns';
 export interface PreSearchGateParams {
   reportContext: Pick<
     ReportHuntContext,
-    'technologies' | 'categories' | 'has_technique_behaviors' | 'hunted_before'
+    'technologies' | 'categories' | 'has_behaviors' | 'hunted_before'
   > | null;
   /** The technique ids the run hunts: the report's own, or the caller's. */
   techniques: readonly string[];
@@ -68,7 +68,7 @@ export const buildPreSearchGateInput = ({
     report: {
       technologies,
       categories: reportContext?.categories ?? [],
-      hasTechniqueIds: techniques.length > 0 || (reportContext?.has_technique_behaviors ?? false),
+      hasTechniqueIds: techniques.length > 0 || (reportContext?.has_behaviors ?? false),
       // A report without a loaded context has no history to read, which is not "never hunted".
       huntedBefore: reportContext?.hunted_before ?? true,
     },
@@ -170,6 +170,9 @@ export const evaluateTechnologyGate = async (
     if (reportContext.extraction_pending) return unknown('the report has not been enriched yet');
     if (reportContext.technologies.status !== 'named') {
       return unknown('the report names no specific technology');
+    }
+    if (reportContext.has_deferred_iocs) {
+      return unknown('the report has indicators no model has reviewed yet');
     }
 
     const { iocs, techniques, truncated } = reportContext;

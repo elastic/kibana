@@ -90,7 +90,8 @@ const reportOf = (overrides: Record<string, unknown> = {}) => ({
   pending_technique_ids: [],
   technologies: technologies(),
   categories: ['vulnerability', 'ot-ics'],
-  has_technique_behaviors: false,
+  has_behaviors: false,
+  has_deferred_iocs: false,
   hunted_before: false,
   ...overrides,
 });
@@ -311,6 +312,7 @@ describe('evaluateTechnologyGate', () => {
     ['a manual trigger', { ...params, trigger: 'manual' as const }, {}, {}],
     ['a report that names no technology', params, { technologies: { status: 'none_named' } }, {}],
     ['a report not enriched yet', params, { extraction_pending: true }, {}],
+    ['a report with indicators no model reviewed yet', params, { has_deferred_iocs: true }, {}],
     ['a blocked scope', params, {}, { status: 'blocked' }],
     [
       'a data view pattern the identity could not read as a gap',

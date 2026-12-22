@@ -296,10 +296,11 @@ describe('curatedNetworkDatasets', () => {
         dataset('zeek.conn'),
         dataset('suricata.eve'),
         dataset('network_traffic.flow'),
+        dataset('netflow.log'),
         dataset('zeek.modbus'),
         dataset('aws.cloudtrail'),
       ])
-    ).toEqual(['zeek.conn', 'suricata.eve', 'network_traffic.flow']);
+    ).toEqual(['zeek.conn', 'suricata.eve', 'network_traffic.flow', 'netflow.log']);
   });
 });
 
@@ -312,6 +313,7 @@ describe('isGenericDataset', () => {
     ['log.log'],
     ['udp.generic-prod'],
     ['generic-prod-eu'],
+    ['cef.log'],
   ])('reads %s as generic logs', (name) => {
     expect(isGenericDataset(dataset(name))).toBe(true);
   });

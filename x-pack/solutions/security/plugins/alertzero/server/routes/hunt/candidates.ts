@@ -121,9 +121,11 @@ export const registerCandidatesRoute = ({
           const core = await context.core;
           const esClient = core.elasticsearch.client.asInternalUser;
           const { report_ids, limit, lookback_days } = request.body;
+          // A failed read keeps existing skips out of the sweep rather than reopening them.
           const technologyGateEnabled = await isTechnologyGateEnabled(
             core.uiSettings.client,
-            logger
+            logger,
+            true
           );
 
           const trigger =

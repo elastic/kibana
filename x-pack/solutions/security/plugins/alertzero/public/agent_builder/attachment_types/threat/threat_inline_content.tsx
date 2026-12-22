@@ -646,6 +646,8 @@ const renderEvidenceSection = (liveData: ThreatReportApiResponse): React.ReactNo
   const alertHitsTotal = asNumber(evidence?.alert_hits_total);
   const lastHuntStatus = asString(evidence?.last_hunt_status);
   const lastHuntedAt = asString(evidence?.last_hunted_at);
+  const skipped = lastHuntStatus === 'not_applicable';
+  const skipDetail = skipped ? asString(evidence?.hunt_skip_detail) : undefined;
   const stats: Array<{ title: React.ReactNode; description: string }> = [];
   if (rankScore != null) {
     stats.push({
@@ -688,8 +690,20 @@ const renderEvidenceSection = (liveData: ThreatReportApiResponse): React.ReactNo
   if (lastHuntedAt != null) {
     stats.push({
       title: <FormattedRelative value={lastHuntedAt} />,
-      description: i18n.translate('xpack.alertzero.agentBuilder.attachments.threat.lastHunted', {
-        defaultMessage: 'Last hunted',
+      description: skipped
+        ? i18n.translate('xpack.alertzero.agentBuilder.attachments.threat.skipped', {
+            defaultMessage: 'Skipped',
+          })
+        : i18n.translate('xpack.alertzero.agentBuilder.attachments.threat.lastHunted', {
+            defaultMessage: 'Last hunted',
+          }),
+    });
+  }
+  if (skipDetail != null) {
+    stats.push({
+      title: skipDetail,
+      description: i18n.translate('xpack.alertzero.agentBuilder.attachments.threat.skipDetail', {
+        defaultMessage: 'What was checked',
       }),
     });
   }
