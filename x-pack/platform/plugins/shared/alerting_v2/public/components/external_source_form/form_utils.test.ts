@@ -5,8 +5,17 @@
  * 2.0.
  */
 
-import { createExternalSourceDataSchema } from '@kbn/alerting-v2-schemas';
-import { DEFAULT_EXTERNAL_SOURCE_FORM_STATE, hasSourceType, toCreatePayload } from './form_utils';
+import {
+  createExternalSourceDataSchema,
+  updateExternalSourceDataSchema,
+} from '@kbn/alerting-v2-schemas';
+import {
+  DEFAULT_EXTERNAL_SOURCE_FORM_STATE,
+  hasSourceType,
+  toCreatePayload,
+  toFormState,
+  toUpdatePayload,
+} from './form_utils';
 import type { ExternalSourceFormValues } from './types';
 
 describe('external source form utils', () => {
@@ -119,6 +128,113 @@ describe('external source form utils', () => {
       ['a signal without a description', { ...values, kind: 'signal' as const, description: '' }],
     ])('builds a body the create schema accepts for %s', (_label, input) => {
       expect(createExternalSourceDataSchema.safeParse(toCreatePayload(input)).success).toBe(true);
+    });
+  });
+
+  describe('toFormState', () => {
+    it('maps an external source to the form state', () => {
+      expect(
+        toFormState({
+          id: 'source-1',
+          name: 'Datadog production',
+          type: 'datadog',
+          kind: 'alert',
+          description: 'Production monitors',
+          tags: ['prod'],
+          routingTags: ['sre'],
+          connectorId: 'connector-1',
+        })
+      ).toEqual({
+        type: 'datadog',
+        kind: 'alert',
+        name: 'Datadog production',
+        description: 'Production monitors',
+        tags: ['prod'],
+        routingTags: ['sre'],
+      });
+    });
+
+    it('uses an empty description when the source has none', () => {
+      expect(
+        toFormState({
+          id: 'source-1',
+          name: 'Datadog production',
+          type: 'datadog',
+          kind: 'signal',
+          tags: [],
+          routingTags: [],
+          connectorId: 'connector-1',
+        }).description
+      ).toBe('');
+    });
+  });
+
+  describe('toUpdatePayload', () => {
+    const initial: ExternalSourceFormValues = {
+      ...values,
+      tags: ['prod'],
+      routingTags: ['sre'],
+    };
+
+    it('returns undefined when nothing changed', () => {
+      expect(toUpdatePayload(initial, initial)).toBeUndefined();
+    });
+
+    it('returns undefined when the only change is whitespace that trimming removes', () => {
+      expect(
+        toUpdatePayload({ ...initial, name: '  Datadog production  ' }, initial)
+      ).toBeUndefined();
+    });
+
+    it('sends only the changed fields, so the server keeps the others', () => {
+      expect(toUpdatePayload({ ...initial, name: '  Datadog EU  ' }, initial)).toEqual({
+        metadata: { name: 'Datadog EU' },
+      });
+    });
+
+    it('sends the whole tag list when a tag is added or removed', () => {
+      expect(
+        toUpdatePayload({ ...initial, tags: ['prod', 'eu'], routingTags: [] }, initial)
+      ).toEqual({ metadata: { tags: ['prod', 'eu'], routing_tags: null } });
+    });
+
+    it('sends null for a description and tags that were cleared', () => {
+      expect(toUpdatePayload({ ...initial, description: '   ', tags: [] }, initial)).toEqual({
+        metadata: { description: null, tags: null },
+      });
+    });
+
+    it('sends a description that was added to a source without one', () => {
+      expect(
+        toUpdatePayload(
+          { ...initial, description: 'Owned by SRE' },
+          { ...initial, description: '' }
+        )
+      ).toEqual({ metadata: { description: 'Owned by SRE' } });
+    });
+
+    it('never sends routing tags for a signal source', () => {
+      const signal: ExternalSourceFormValues = { ...initial, kind: 'signal', routingTags: [] };
+
+      expect(
+        toUpdatePayload({ ...signal, name: 'Datadog EU', routingTags: ['sre'] }, signal)
+      ).toEqual({ metadata: { name: 'Datadog EU' } });
+    });
+
+    it.each([
+      ['a renamed alert', { ...initial, name: 'Datadog EU' }],
+      [
+        'an alert with every optional field cleared',
+        { ...initial, description: '', tags: [], routingTags: [] },
+      ],
+      [
+        'a signal with a new description',
+        { ...initial, kind: 'signal' as const, description: 'New' },
+      ],
+    ])('builds a body the update schema accepts for %s', (_label, input) => {
+      expect(
+        updateExternalSourceDataSchema.safeParse(toUpdatePayload(input, initial)).success
+      ).toBe(true);
     });
   });
 });
