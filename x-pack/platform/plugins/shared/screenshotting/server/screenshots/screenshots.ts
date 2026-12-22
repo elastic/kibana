@@ -57,6 +57,15 @@ const DEFAULT_SETUP_RESULT = {
   timeRange: null,
 };
 
+const getHosts = (urls: ScreenshotObservableOptions['urls']): string[] =>
+  urls.flatMap((url) => {
+    try {
+      return [new URL(typeof url === 'string' ? url : url[0]).host];
+    } catch {
+      return [];
+    }
+  });
+
 export class Screenshots {
   private semaphore: Semaphore;
 
@@ -85,6 +94,7 @@ export class Screenshots {
           browserTimezone,
           openUrlTimeout: durationToNumber(this.config.capture.timeouts.openUrl),
           defaultViewport: { width: layout.width, deviceScaleFactor: layout.getBrowserZoom() },
+          trustedHosts: getHosts(options.urls),
         },
         logger
       )

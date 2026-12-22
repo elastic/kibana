@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { request } from 'http';
+import { createServer as createHttpServer, globalAgent, request } from 'http';
+import type { Server } from 'http';
 import { connect, createServer as createTcpServer } from 'net';
 import type { AddressInfo, Socket } from 'net';
 import type { Logger } from '@kbn/logging';
@@ -194,5 +195,126 @@ describe('startConnectGuard', () => {
         attempt.once('error', reject);
       })
     ).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+  });
+});
+
+describe('startConnectGuard with address checks', () => {
+  let guard: ConnectGuard | undefined;
+  let target: Server;
+  let targetPort: number;
+  let targetRequests: string[];
+
+  beforeEach(async () => {
+    targetRequests = [];
+    target = createHttpServer((req, res) => {
+      targetRequests.push(`${req.method} ${req.url} host=${req.headers.host}`);
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('hello');
+    });
+    await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve));
+    targetPort = (target.address() as AddressInfo).port;
+  });
+
+  afterEach(async () => {
+    await guard?.close();
+    guard = undefined;
+    await new Promise<void>((resolve) => target.close(() => resolve()));
+  });
+
+  const onDenial = jest.fn();
+
+  const start = async (
+    getAddressDenialReason: (address: string, port: number) => string | undefined
+  ) => {
+    onDenial.mockClear();
+    guard = await startConnectGuard({
+      getDenialReason: () => undefined,
+      getAddressDenialReason,
+      onDenial,
+      forwardHttp: true,
+      connectTimeout: 1000,
+      logger: makeLogger().logger,
+    });
+    return guard;
+  };
+
+  const proxiedGet = (guardPort: number, url: string): Promise<{ status?: number; body: string }> =>
+    new Promise((resolve, reject) => {
+      const { host } = new URL(url);
+      const req = request(
+        { host: '127.0.0.1', port: guardPort, method: 'GET', path: url, headers: { host } },
+        (res) => {
+          let body = '';
+          res.on('data', (chunk) => (body += chunk));
+          res.on('end', () => resolve({ status: res.statusCode, body }));
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    });
+
+  it('refuses a name that resolves to a denied address', async () => {
+    const started = await start((address) => (address === '127.0.0.1' ? 'denied' : undefined));
+
+    const { statusCode, socket } = await sendConnect(started.port, `localhost:${targetPort}`);
+    socket.destroy();
+
+    expect(statusCode).toBe(403);
+    expect(started.getLastDenial()).toBe('denied');
+    expect(onDenial).toHaveBeenCalledWith('localhost', targetPort, 'denied');
+  });
+
+  it('checks the resolved address of an IP literal', async () => {
+    const checked = jest.fn().mockReturnValue('denied');
+    const started = await start(checked);
+
+    const { statusCode, socket } = await sendConnect(started.port, `127.0.0.1:${targetPort}`);
+    socket.destroy();
+
+    expect(statusCode).toBe(403);
+    expect(checked).toHaveBeenCalledWith('127.0.0.1', targetPort);
+  });
+
+  it('tunnels to a name whose addresses are all allowed', async () => {
+    const started = await start(() => undefined);
+
+    const { statusCode, socket } = await sendConnect(started.port, `localhost:${targetPort}`);
+    socket.destroy();
+
+    expect(statusCode).toBe(200);
+  });
+
+  it('forwards a plain http request to an allowed target', async () => {
+    const started = await start(() => undefined);
+
+    const response = await proxiedGet(started.port, `http://localhost:${targetPort}/some/path?a=1`);
+
+    expect(response).toEqual({ status: 200, body: 'hello' });
+    expect(targetRequests).toEqual([`GET /some/path?a=1 host=localhost:${targetPort}`]);
+  });
+
+  it('does not put forwarded connections in the process-wide agent', async () => {
+    const started = await start(() => undefined);
+
+    await proxiedGet(started.port, `http://localhost:${targetPort}/`);
+
+    const pooled = [...Object.keys(globalAgent.sockets), ...Object.keys(globalAgent.freeSockets)];
+    expect(pooled.filter((name) => name.startsWith(`localhost:${targetPort}:`))).toEqual([]);
+  });
+
+  it('refuses a plain http request to a name that resolves to a denied address', async () => {
+    const started = await start(() => 'denied');
+
+    const response = await proxiedGet(started.port, `http://localhost:${targetPort}/`);
+
+    expect(response.status).toBe(403);
+    expect(targetRequests).toEqual([]);
+  });
+
+  it('answers 502 when a name does not resolve', async () => {
+    const started = await start(() => undefined);
+
+    const response = await proxiedGet(started.port, 'http://does-not-exist.invalid/');
+
+    expect(response.status).toBe(502);
   });
 });
