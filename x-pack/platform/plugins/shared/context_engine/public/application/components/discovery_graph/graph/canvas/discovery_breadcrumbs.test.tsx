@@ -8,9 +8,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
-import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
-import { getNodeId } from '../helpers';
-import { packTypeLayout } from '../graph/layout/pack_layout';
+import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
+import { getNodeId } from '../../helpers';
+import { packTypeLayout } from '../layout/pack_layout';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
 
 const layout = packTypeLayout([

@@ -7,33 +7,42 @@
 
 import { i18n } from '@kbn/i18n';
 import React, { useCallback, useMemo, useState } from 'react';
-import { MAX_TYPES_PER_GROUP } from '../constants';
-import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
-import { DiscoveryHoverCardProvider } from '../graph/canvas/hover_card/discovery_hover_card_provider';
-import { getFocusPath } from '../graph/focus/focus';
-import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
-import type { DiscoveryEdge, DiscoveryLayout } from '../types';
-import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
-import { DiscoveryGraphNotices } from './discovery_graph_notices';
-import type { DiscoveryGraphNotice } from './discovery_graph_notices';
-import { useDiscoveryFocus } from './use_discovery_focus';
-import { useDiscoveryKiEdges } from './use_discovery_ki_edges';
-import { useDiscoveryKiNodes } from './use_discovery_ki_nodes';
-import { useSelectedKiNode } from './use_selected_ki_node';
+import { MAX_TYPES_PER_GROUP } from './constants';
+import { DiscoveryDetailsPanel } from './details/discovery_details_panel';
+import { DiscoveryBreadcrumbs } from './graph/canvas/discovery_breadcrumbs';
+import { DiscoveryGraphCanvas } from './graph/canvas/graph_canvas';
+import { DiscoveryGraphNotices } from './graph/canvas/discovery_graph_notices';
+import type { DiscoveryGraphNotice } from './graph/canvas/discovery_graph_notices';
+import { DiscoveryHoverCardProvider } from './graph/canvas/hover_card/discovery_hover_card_provider';
+import { getFocusPath } from './graph/focus/focus';
+import { getRenderedNodes } from './graph/focus/get_rendered_nodes';
+import { useDiscoveryFocus } from './hooks/use_discovery_focus';
+import { useDiscoveryKiEdges } from './hooks/use_discovery_ki_edges';
+import { useDiscoveryKiNodes } from './hooks/use_discovery_ki_nodes';
+import { useSelectedKiNode } from './hooks/use_selected_ki_node';
+import { SidePanelLayout } from './side_panel_layout';
+import type { DiscoveryEdge, DiscoveryLayout } from './types';
 
 const EMPTY_DISCOVERY_GRAPH_NOTICES: readonly DiscoveryGraphNotice[] = [];
 
-interface DiscoveryGraphBodyProps {
+const detailsAriaLabel = i18n.translate(
+  'xpack.contextEngine.discoveryGraph.details.panelAriaLabel',
+  { defaultMessage: 'Details' }
+);
+
+export interface DiscoveryGraphExplorerProps {
   aiIndexId: string;
   layout: DiscoveryLayout;
+  isLoading?: boolean;
   notices?: readonly DiscoveryGraphNotice[];
 }
 
-export const DiscoveryGraphBody = ({
+export const DiscoveryGraphExplorer = ({
   aiIndexId,
   layout,
+  isLoading = false,
   notices = EMPTY_DISCOVERY_GRAPH_NOTICES,
-}: DiscoveryGraphBodyProps): React.ReactElement => {
+}: DiscoveryGraphExplorerProps): React.ReactElement => {
   const { focus, goToFocus, focusUp, revealFromViewport } = useDiscoveryFocus(layout);
 
   const { kiNodes, isPending, notices: kiNotices } = useDiscoveryKiNodes(aiIndexId, layout, focus);
@@ -108,21 +117,36 @@ export const DiscoveryGraphBody = ({
       kiNodes={kiNodes}
       onNoticesChange={setHoverCardNotices}
     >
-      <DiscoveryGraphCanvas
-        renderedNodes={renderedNodes}
-        edges={edges}
-        isLoading={isPending || isLoadingEdges}
-        canFocusUp={focus !== undefined}
-        onFocusChange={goToFocus}
-        onFocusUp={focusUp}
-        onUserMove={revealFromViewport}
-        onKiSelect={selectKi}
-        onKiDeselect={deselectKi}
-        onEdgeNavigate={handleEdgeNavigate}
-        breadcrumbs={
-          <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
+      <SidePanelLayout
+        main={
+          <DiscoveryGraphCanvas
+            renderedNodes={renderedNodes}
+            edges={edges}
+            isLoading={isLoading || isPending || isLoadingEdges}
+            canFocusUp={focus !== undefined}
+            onFocusChange={goToFocus}
+            onFocusUp={focusUp}
+            onUserMove={revealFromViewport}
+            onKiSelect={selectKi}
+            onKiDeselect={deselectKi}
+            onEdgeNavigate={handleEdgeNavigate}
+            breadcrumbs={
+              <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
+            }
+            notices={<DiscoveryGraphNotices notices={mergedNotices} />}
+          />
         }
-        notices={<DiscoveryGraphNotices notices={mergedNotices} />}
+        side={
+          <DiscoveryDetailsPanel
+            aiIndexId={aiIndexId}
+            layout={layout}
+            focus={focus}
+            onFocusChange={goToFocus}
+            onKiSelect={selectKi}
+            isLoading={isLoading}
+          />
+        }
+        sideLabel={detailsAriaLabel}
       />
     </DiscoveryHoverCardProvider>
   );

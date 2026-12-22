@@ -413,11 +413,17 @@ export const keysScopeQuery = ({
   },
 });
 
-export type PreviewAggregations = CaseIdsAggregations<
+export type PreviewAggregations<Hit = SavedObjectsRawDoc> = CaseIdsAggregations<
   CaseIdsBucket & {
-    reverse: { doc_count: number; oldest?: { hits: { hits: SavedObjectsRawDoc[] } } };
+    reverse: { doc_count: number; oldest?: { hits: { hits: Hit[] } } };
   }
 >;
+
+/** Keeps the case field intact, including oversized imports, then fills any remaining preview slots. */
+export const mergeObservableValues = <T>(field: T[], oldest: T[]): T[] => [
+  ...field,
+  ...oldest.slice(0, Math.max(0, MAX_OBSERVABLES_PER_CASE - field.length)),
+];
 
 /**
  * How many of their oldest objects the cases need to fill their responses to 50 observables after
@@ -436,7 +442,8 @@ export const getPreviewSize = (cases: CaseWithFieldObservables[]): number =>
  */
 export const buildPreviewAggregations = (
   caseIds: string[],
-  previewSize: number
+  previewSize: number,
+  sourceFields?: string[]
 ): Record<string, estypes.AggregationsAggregationContainer> =>
   buildCaseIdsAggregations(
     { size: caseIds.length, include: caseIds },
@@ -444,7 +451,15 @@ export const buildPreviewAggregations = (
       reverse: {
         reverse_nested: {},
         ...(previewSize > 0 && {
-          aggs: { oldest: { top_hits: { size: previewSize, sort: OLDEST_FIRST } } },
+          aggs: {
+            oldest: {
+              top_hits: {
+                size: previewSize,
+                sort: OLDEST_FIRST,
+                ...(sourceFields && { _source: sourceFields }),
+              },
+            },
+          },
         }),
       },
     }

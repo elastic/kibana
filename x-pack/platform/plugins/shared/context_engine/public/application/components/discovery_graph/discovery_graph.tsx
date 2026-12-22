@@ -5,45 +5,28 @@
  * 2.0.
  */
 
-import {
-  EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiSkeletonRectangle,
-  EuiSpacer,
-} from '@elastic/eui';
+import { EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { ReactFlowProvider } from '@xyflow/react';
 import React, { useMemo } from 'react';
-import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
-import { useKiTypeCounts } from '../../../hooks/use_ki_type_counts';
-import { getErrorMessage } from '../../../utils/get_error_message';
-import type { KiViewMode } from '../../ki/ki_view_mode_toggle';
-import { KiViewModeToggle } from '../../ki/ki_view_mode_toggle';
-import { DISCOVERY_GRAPH_TYPE_PATTERNS } from '../constants';
-import { DiscoveryGraphFrame } from '../graph/canvas/discovery_graph_frame';
-import { packTypeLayout } from '../graph/layout/pack_layout';
-import { DiscoveryGraphBody } from './discovery_graph_body';
-import type { DiscoveryGraphNotice } from './discovery_graph_notices';
+import type { GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
+import { useKiTypeCounts } from '../../hooks/use_ki_type_counts';
+import { getErrorMessage } from '../../utils/get_error_message';
+import type { KiViewMode } from '../ki/ki_view_mode_toggle';
+import { KiViewModeToggle } from '../ki/ki_view_mode_toggle';
+import { DISCOVERY_GRAPH_TYPE_PATTERNS } from './constants';
+import { DiscoveryGraphExplorer } from './discovery_graph_explorer';
+import type { DiscoveryGraphNotice } from './graph/canvas/discovery_graph_notices';
+import { DiscoveryGraphFrame } from './graph/canvas/discovery_graph_frame';
+import { packTypeLayout } from './graph/layout/pack_layout';
 
-export interface DiscoveryGraphPanelProps {
+export interface DiscoveryGraphProps {
   aiIndex: GetAiIndexResponse;
   viewMode: KiViewMode;
   onViewModeChange: (viewMode: KiViewMode) => void;
 }
-
-const DiscoveryGraphLoading = (): React.ReactElement => (
-  <DiscoveryGraphFrame>
-    <EuiSkeletonRectangle
-      width="100%"
-      height="100%"
-      borderRadius="none"
-      data-test-subj="contextDiscoveryGraphLoading"
-    />
-  </DiscoveryGraphFrame>
-);
 
 interface DiscoveryGraphTypeCountsErrorProps {
   error: Error;
@@ -94,11 +77,11 @@ const DiscoveryGraphEmpty = (): React.ReactElement => (
   </DiscoveryGraphFrame>
 );
 
-export const DiscoveryGraphPanel = ({
+export const DiscoveryGraph = ({
   aiIndex,
   viewMode,
   onViewModeChange,
-}: DiscoveryGraphPanelProps): React.ReactElement => {
+}: DiscoveryGraphProps): React.ReactElement => {
   const {
     data: typeCountsData,
     isLoading: isTypeCountsLoading,
@@ -115,7 +98,7 @@ export const DiscoveryGraphPanel = ({
 
   const hasTypes = (typeCountsData?.types.length ?? 0) > 0;
 
-  const graphBodyNotices = useMemo((): readonly DiscoveryGraphNotice[] => {
+  const typesTruncatedNotices = useMemo((): readonly DiscoveryGraphNotice[] => {
     if (typeCountsData?.truncated !== true) {
       return [];
     }
@@ -134,21 +117,22 @@ export const DiscoveryGraphPanel = ({
   }, [typeCountsData?.truncated, typeCountsData?.types.length]);
 
   const renderContent = (): React.ReactElement => {
-    if (isTypeCountsLoading) {
-      return <DiscoveryGraphLoading />;
-    }
-
     if (typeCountsError) {
       return <DiscoveryGraphTypeCountsError error={typeCountsError} />;
     }
 
-    if (!hasTypes) {
+    if (!isTypeCountsLoading && !hasTypes) {
       return <DiscoveryGraphEmpty />;
     }
 
     return (
       <ReactFlowProvider>
-        <DiscoveryGraphBody aiIndexId={aiIndex.id} layout={layout} notices={graphBodyNotices} />
+        <DiscoveryGraphExplorer
+          aiIndexId={aiIndex.id}
+          layout={layout}
+          isLoading={isTypeCountsLoading}
+          notices={typesTruncatedNotices}
+        />
       </ReactFlowProvider>
     );
   };

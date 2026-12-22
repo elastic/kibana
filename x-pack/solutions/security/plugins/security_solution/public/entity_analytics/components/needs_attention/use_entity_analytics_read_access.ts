@@ -16,7 +16,7 @@ import type { ReadAccess } from '../home/entities_grid';
 
 const ML_GET_JOBS_PRIVILEGE = 'ui:ml/canGetJobs';
 
-export const useNeedsAttentionAccess = () => {
+export const useEntityAnalyticsReadAccess = () => {
   const riskEngineReadPrivileges = useMissingRiskEnginePrivileges({ readonly: true });
   const anomalyPrivilegesQuery = useAnomalyPrivileges();
   const {
