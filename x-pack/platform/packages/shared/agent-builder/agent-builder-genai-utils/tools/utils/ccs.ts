@@ -62,12 +62,19 @@ export const getFieldsFromFieldCaps = async ({
   resource,
   esClient,
   includeFrozen = false,
+  projectRouting,
 }: {
   resource: string;
   esClient: ElasticsearchClient;
   includeFrozen?: boolean;
+  projectRouting?: string;
 }): Promise<MappingField[]> => {
-  const fieldCapRes = await fetchFieldCaps({ index: resource, esClient, includeFrozen });
+  const fieldCapRes = await fetchFieldCaps({
+    index: resource,
+    esClient,
+    includeFrozen,
+    projectRouting,
+  });
   const { fields } = processFieldCapsResponse(fieldCapRes);
   return fields;
 };

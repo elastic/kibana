@@ -173,6 +173,24 @@ describe('overlay points', () => {
     );
   });
 
+  it('hits a point only when the cursor is on it', () => {
+    render(
+      <EuiThemeProvider>
+        <OverlayPoints
+          overlays={[overlay]}
+          yAxesConfiguration={yAxesConfiguration}
+          dataLayers={[createLayer()]}
+          defaultXScaleType={XScaleTypes.TIME}
+        />
+      </EuiThemeProvider>
+    );
+
+    expect(jest.mocked(BubbleSeries)).toHaveBeenCalledWith(
+      expect.objectContaining({ pointBuffer: 0 }),
+      expect.anything()
+    );
+  });
+
   it('follows the scale type of the Y axis', () => {
     const [{ yScaleType }] = getOverlaySeriesConfigs(
       [overlay],
