@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import type { WebRatingInputs } from './experience_rating';
-import { webExperienceRating } from './experience_rating';
+import type { MobileRatingInputs, WebRatingInputs } from './experience_rating';
+import { mobileExperienceRating, webExperienceRating } from './experience_rating';
 
 const T = 3000;
 
@@ -100,5 +100,47 @@ describe('webExperienceRating', () => {
     it('does not rate a failed request count of 0 or missing timings', () => {
       expect(rate({ failedRequestCount: 0, lcp: null, inp: null, cls: null })).toBe('good');
     });
+  });
+});
+
+describe('mobileExperienceRating', () => {
+  const calm: MobileRatingInputs = {
+    nativeCrashCount: 0,
+    perceivedAnrCount: 0,
+    hangCount: 0,
+    exceptionCount: 0,
+    failedRequestCount: 0,
+    coldStartAvgMs: null,
+  };
+
+  it('rates a session with nothing wrong in it good, with or without a cold start', () => {
+    expect(mobileExperienceRating(calm)).toBe('good');
+    expect(mobileExperienceRating({ ...calm, coldStartAvgMs: 900 })).toBe('good');
+  });
+
+  it.each([
+    ['a native crash', { nativeCrashCount: 1, exceptionCount: 1 }],
+    ['a perceived ANR', { perceivedAnrCount: 1 }],
+    ['a hang', { hangCount: 1 }],
+  ])('rates a session with %s frustrated, whatever else is in it', (_, signal) => {
+    expect(
+      mobileExperienceRating({ ...calm, failedRequestCount: 3, coldStartAvgMs: 9000, ...signal })
+    ).toBe('frustrated');
+  });
+
+  it.each([
+    ['an exception that is no crash', { exceptionCount: 1 }],
+    ['a failed request', { failedRequestCount: 1 }],
+    ['an average cold start above 5 s', { coldStartAvgMs: 5001 }],
+  ])('rates a session with %s tolerating', (_, signal) => {
+    expect(mobileExperienceRating({ ...calm, ...signal })).toBe('tolerating');
+  });
+
+  it('counts only the exceptions beyond the crashes, and a cold start above 5 s, not at it', () => {
+    // A JavaScript crash is an exception but no native crash, so it is one beyond the crashes.
+    expect(mobileExperienceRating({ ...calm, nativeCrashCount: 0, exceptionCount: 1 })).toBe(
+      'tolerating'
+    );
+    expect(mobileExperienceRating({ ...calm, coldStartAvgMs: 5000 })).toBe('good');
   });
 });

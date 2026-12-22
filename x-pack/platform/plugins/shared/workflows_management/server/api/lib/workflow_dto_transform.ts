@@ -9,6 +9,7 @@ import type { WorkflowDetailDto } from '@kbn/workflows';
 import {
   pickTemplateOriginFields,
   pickWorkflowDocumentVersion,
+  runAsOwnerSchema,
   storedWorkflowAccessControlSchema,
 } from '@kbn/workflows';
 import type { WorkflowPartialDetailDto } from '@kbn/workflows/types/v1';
@@ -30,6 +31,7 @@ export const transformStorageDocumentToWorkflowDto = (
   return {
     id,
     ...(source.owner_id ? { owner_id: source.owner_id } : {}),
+    ...(source.run_as_owner ? { run_as_owner: runAsOwnerSchema.parse(source.run_as_owner) } : {}),
     ...(accessControl ? { access_control: accessControl } : {}),
     name: source.name,
     description: source.description,
