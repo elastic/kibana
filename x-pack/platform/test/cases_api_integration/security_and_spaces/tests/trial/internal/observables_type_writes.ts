@@ -13,10 +13,27 @@ import {
 } from '@kbn/cases-plugin/common/constants';
 import type { Case } from '@kbn/cases-plugin/common/types/domain';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
-import { createUsersAndRoles, deleteUsersAndRoles } from '../../../../common/lib/authentication';
-import { superUser } from '../../../../common/lib/authentication/users';
+import {
+  createSpaces,
+  createUsersAndRoles,
+  deleteSpaces,
+  deleteUsersAndRoles,
+} from '../../../../common/lib/authentication';
+import {
+  observabilityOnlyAll,
+  securitySolutionOnlyAll,
+  securitySolutionOnlyRead,
+} from '../../../../common/lib/authentication/roles';
+import type { User } from '../../../../common/lib/authentication/types';
+import {
+  obsOnly,
+  secOnly,
+  secOnlyRead,
+  superUser,
+} from '../../../../common/lib/authentication/users';
 import { buildUnifiedAlertReq, getPostCaseRequest } from '../../../../common/lib/mock';
 import {
+  addObservableRequest,
   bulkCreateAttachments,
   bulkCreateObservables,
   createCase,
@@ -43,6 +60,7 @@ const TYPE_WRITE_LIMIT = 10_000;
 export default ({ getService }: FtrProviderContext): void => {
   const es = getService('es');
   const supertest = getService('supertest');
+  const supertestWithoutAuth = getService('supertestWithoutAuth');
   const { postIp, getStoredCase, seedStoredObservables, getAddCounts } =
     observableWriteFixtures(getService);
 
@@ -175,6 +193,60 @@ export default ({ getService }: FtrProviderContext): void => {
         expect(await getStoredCase(id)).to.eql({ field: [fieldIp], total: TYPE_WRITE_LIMIT });
         expect(await getAddCounts(id)).to.eql([1]);
       });
+    });
+
+    describe('permissions and spaces', () => {
+      const users = [secOnly, secOnlyRead, obsOnly];
+      const roles = [securitySolutionOnlyAll, securitySolutionOnlyRead, observabilityOnlyAll];
+      const superUserAuth = { user: superUser, space: 'space1' };
+
+      // This config loads the file without the trial suite's index, which creates the spaces and users.
+      before(async () => {
+        await createSpaces(getService);
+        await createUsersAndRoles(getService, users, roles);
+      });
+      after(async () => {
+        await deleteUsersAndRoles(getService, users, roles);
+        await deleteSpaces(getService);
+      });
+
+      const addIp = (caseId: string, user: User) =>
+        addObservableRequest({
+          supertest: supertestWithoutAuth,
+          caseId,
+          params: {
+            observable: { typeKey: OBSERVABLE_TYPE_IPV4.key, value: TYPE_IP, description: null },
+          },
+          auth: { user, space: 'space1' },
+        });
+
+      it('saves the object in the space of the case', async () => {
+        const { id } = await createCase(supertest, getPostCaseRequest(), 200, superUserAuth);
+
+        const { body: updated }: { body: Case } = await addIp(id, secOnly).expect(200);
+
+        const { body } = await getSOFromKibanaIndex({
+          es,
+          soType: CASE_OBSERVABLE_SAVED_OBJECT,
+          soId: updated.observables[0].id,
+        });
+        expect(body._source?.namespaces).to.eql(['space1']);
+      });
+
+      for (const { name, user } of [
+        { name: 'a read-only user', user: secOnlyRead },
+        { name: "a user of another owner's cases", user: obsOnly },
+      ]) {
+        it(`rejects ${name} without saving an object`, async () => {
+          const { id } = await createCase(supertest, getPostCaseRequest(), 200, superUserAuth);
+
+          const { body } = await addIp(id, user).expect(400);
+
+          expect(body.message).to.contain('Unauthorized to update case');
+          const listed = await findObservables({ supertest, caseId: id, auth: superUserAuth });
+          expect(listed.total).to.be(0);
+        });
+      }
     });
 
     describe('attachment extraction', () => {

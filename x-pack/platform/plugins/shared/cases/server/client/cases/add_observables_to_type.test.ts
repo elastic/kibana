@@ -22,7 +22,7 @@ import { mockCases } from '../../mocks';
 import { ObservableBulkCreateError } from '../../services/observables';
 import type { ObservableToCreate } from '../../services/observables';
 import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
-import { addObservable, applyObservablesToCase } from './observables';
+import { addObservable, applyObservablesToCase, bulkAddObservables } from './observables';
 
 const theCase = mockCases[0];
 const {
@@ -230,6 +230,48 @@ describe('adding observables to dedicated storage', () => {
 
     expect(result).toMatchObject({ status: 'added' });
     expect(result.skipped).toEqual({ duplicates: [inType, input[0], inType], overLimit: [] });
+  });
+
+  it('counts what earlier batches saved toward the limit', async () => {
+    const { apply, observableService, createdIds, childLog, expectOneAddAction } = setup();
+    const room = MAX_OBSERVABLES_PER_WRITE_CHUNK + 500;
+    observableService.getter.countForCase.mockImplementation(
+      async () => MAX_STORED_OBSERVABLES_PER_CASE - room + createdIds().length
+    );
+    const input = hosts(3 * MAX_OBSERVABLES_PER_WRITE_CHUNK);
+
+    const result = await apply(input);
+
+    // The first batch fits, the second fits in part, and the third finds the case full.
+    const batches = observableService.bulkCreate.mock.calls.map(([{ observables }]) => observables);
+    expect(batches.map((batch) => batch.length)).toEqual([MAX_OBSERVABLES_PER_WRITE_CHUNK, 500]);
+    expect(batches.flat().map(({ value }) => value)).toEqual(
+      input.slice(0, room).map(({ value }) => value)
+    );
+    expectOneAddAction(room);
+    expect(result).toMatchObject({
+      status: 'added',
+      caseWithPatch: { attributes: { total_observables: MAX_STORED_OBSERVABLES_PER_CASE } },
+    });
+    expect(childLog.debug).toHaveBeenCalledWith(
+      `Case ${caseId} reached the observable limit of ${MAX_STORED_OBSERVABLES_PER_CASE}; skipped ${
+        input.length - room
+      }.`
+    );
+  });
+
+  it('saves the observables of a bulk add as objects', async () => {
+    const { clientArgs, caseService, createdIds, announcedIds, expectOneAddAction } = setup();
+    const input = hosts(2);
+
+    await bulkAddObservables({ caseId, observables: input }, clientArgs, createCasesClientMock());
+
+    expect(createdIds()).toHaveLength(input.length);
+    expect(announcedIds()).toEqual(createdIds());
+    expect(caseService.patchCase.mock.calls[0][0].updatedAttributes).not.toHaveProperty(
+      'observables'
+    );
+    expectOneAddAction(input.length);
   });
 
   it('records and announces what a failed request saved, then rethrows', async () => {
