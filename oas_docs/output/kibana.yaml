@@ -156580,6 +156580,32 @@ paths:
               type: string
             maxItems: 2
             type: array
+        - description: Profile UID of the user whose permissions the execution used.
+          in: query
+          name: ranAsProfileUid
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+        - description: Service account ID used by the execution, including inherited accounts.
+          in: query
+          name: ranAsServiceAccountId
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+        - description: Filter by the recorded run identity mode.
+          in: query
+          name: runAsMode
+          required: false
+          schema:
+            enum:
+              - owner
+              - initiator
+              - service_account
+            type: string
         - description: Filter by the user who triggered the execution.
           in: query
           name: executedBy
@@ -156978,6 +157004,32 @@ paths:
               type: string
             maxItems: 2
             type: array
+        - description: Profile UID of the user whose permissions the execution used.
+          in: query
+          name: ranAsProfileUid
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+        - description: Service account ID used by the execution, including inherited accounts.
+          in: query
+          name: ranAsServiceAccountId
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+        - description: Filter by the recorded run identity mode.
+          in: query
+          name: runAsMode
+          required: false
+          schema:
+            enum:
+              - owner
+              - initiator
+              - service_account
+            type: string
         - description: Filter by the user who triggered the execution.
           in: query
           name: executedBy
