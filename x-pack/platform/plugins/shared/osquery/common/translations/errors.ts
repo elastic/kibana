@@ -57,3 +57,10 @@ export const QUERY_NOT_PROVIDED = i18n.translate(
     defaultMessage: "This query hasn't been called because no SQL query was provided.",
   }
 );
+
+export const AGENT_INTEGRATION_NOT_INSTALLED = i18n.translate(
+  'xpack.osquery.liveQueryActions.error.agentIntegrationNotInstalled',
+  {
+    defaultMessage: 'The host does not have the Osquery Manager integration installed',
+  }
+);

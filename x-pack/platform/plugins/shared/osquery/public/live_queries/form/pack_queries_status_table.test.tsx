@@ -283,3 +283,22 @@ describe('PackQueriesStatusTable — query details flyout session props', () => 
     );
   });
 });
+
+describe('PackQueriesStatusTable — error rows without resolved agents', () => {
+  const integrationError = 'The host does not have the Osquery Manager integration installed';
+
+  it('renders the error text for each query when the action has no agents', () => {
+    renderWithContext(
+      <PackQueriesStatusTable
+        actionId="parent-action-id"
+        agentIds={[]}
+        data={[
+          { id: 'query-1', action_id: 'aq-1', agents: [], error: integrationError },
+          { id: 'query-2', action_id: 'aq-2', agents: [], error: integrationError },
+        ]}
+      />
+    );
+
+    expect(screen.getAllByText(integrationError)).toHaveLength(2);
+  });
+});

@@ -7,7 +7,7 @@
 
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { EuiSkeletonText, EuiSpacer } from '@elastic/eui';
+import { EuiCallOut, EuiSkeletonText, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { AppHeader, AppHeaderLoading } from '@kbn/app-header';
 import type { AppHeaderMetadataItems } from '@kbn/app-header';
@@ -34,6 +34,10 @@ const tableWrapperCss = {
 
 const PACK_RESULTS_TITLE = i18n.translate('xpack.osquery.liveQueryActionResults.results', {
   defaultMessage: 'Query results',
+});
+
+const QUERY_NOT_RUN_TITLE = i18n.translate('xpack.osquery.liveQueryActionResults.queryNotRunTitle', {
+  defaultMessage: 'This query was not run',
 });
 
 const LiveQueryDetailsPageComponent = () => {
@@ -109,6 +113,20 @@ const LiveQueryDetailsPageComponent = () => {
           />
           <WithoutHeaderLayout restrictWidth={false}>
             <div css={resultsContentCss}>
+              {query.error ? (
+                <>
+                  <EuiCallOut
+                    announceOnMount
+                    color="danger"
+                    iconType="warning"
+                    title={QUERY_NOT_RUN_TITLE}
+                    data-test-subj="osquery-query-error-callout"
+                  >
+                    {query.error}
+                  </EuiCallOut>
+                  <EuiSpacer size="m" />
+                </>
+              ) : null}
               <ResultTabs
                 hasPanel={false}
                 actionId={query.action_id}

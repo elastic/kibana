@@ -84,7 +84,10 @@ describe('createActionHandler', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedGetInternalSOClient.mockReturnValue({} as ReturnType<typeof mockedGetInternalSOClient>);
-    mockedParseAgentSelection.mockResolvedValue([TEST_AGENT]);
+    mockedParseAgentSelection.mockResolvedValue({
+      agentIds: [TEST_AGENT],
+      ineligibleAgentIds: [],
+    });
     mockedBuildQueries.mockResolvedValue([
       {
         action_id: QUERY_ACTION_ID,
@@ -278,7 +281,10 @@ describe('createActionHandler', () => {
 
   it('rejects a live query whose selected agents exceed maxAgents before writing actions', async () => {
     const { context, bulkCreate } = buildOsqueryContext();
-    mockedParseAgentSelection.mockResolvedValue(['a1', 'a2']);
+    mockedParseAgentSelection.mockResolvedValue({
+      agentIds: ['a1', 'a2'],
+      ineligibleAgentIds: [],
+    });
 
     await expect(
       createActionHandler(
@@ -423,8 +429,131 @@ describe('createActionHandler', () => {
     });
   });
 
+  describe('agents without the Osquery Manager integration', () => {
+    const ruleRun = { entryPoint: 'rule_run' as const };
+
+    const mockIneligible = (agentIds: string[], ineligibleAgentIds: string[]) =>
+      mockedParseAgentSelection.mockResolvedValueOnce({ agentIds, ineligibleAgentIds });
+
+    it('rejects a live query whose agents are all ineligible without writing anything', async () => {
+      mockIneligible([], ['defend-only']);
+      const { context, bulkCreate, bulk } = buildOsqueryContext();
+
+      await expect(
+        createActionHandler(
+          context,
+          { query: 'SELECT 1;', agent_ids: ['defend-only'] },
+          { dispatch: { entryPoint: 'live_query', source: { kind: 'caller' } } }
+        )
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        code: 'AGENTS_NOT_ELIGIBLE',
+        message: expect.stringContaining('defend-only'),
+      });
+
+      expect(bulkCreate).not.toHaveBeenCalled();
+      expect(bulk).not.toHaveBeenCalled();
+    });
+
+    it('keeps NO_AGENTS_FOUND when the requested agents are unknown', async () => {
+      mockIneligible([], []);
+      const { context } = buildOsqueryContext();
+
+      await expect(
+        createActionHandler(
+          context,
+          { query: 'SELECT 1;', agent_ids: ['ghost'] },
+          { dispatch: { entryPoint: 'live_query', source: { kind: 'caller' } } }
+        )
+      ).rejects.toMatchObject({ code: 'NO_AGENTS_FOUND' });
+    });
+
+    it('creates the action for the eligible agents of a mixed live query', async () => {
+      mockIneligible([TEST_AGENT], ['defend-only']);
+      const { context, bulkCreate } = buildOsqueryContext();
+
+      const { response } = await createActionHandler(
+        context,
+        { query: 'SELECT 1;', agent_ids: [TEST_AGENT, 'defend-only'] },
+        { dispatch: { entryPoint: 'live_query', source: { kind: 'caller' } } }
+      );
+
+      expect(response.agents).toEqual([TEST_AGENT]);
+      expect(response.agent_ids).toEqual([TEST_AGENT, 'defend-only']);
+      expect(bulkCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('records an error row and sends no Fleet action for an all-ineligible rule run', async () => {
+      mockIneligible([], ['defend-only']);
+      const { context, bulkCreate, bulk } = buildOsqueryContext();
+
+      await createActionHandler(
+        context,
+        { query: 'SELECT 1;', agent_ids: ['defend-only'], alert_ids: ['alert-1'] },
+        { dispatch: ruleRun }
+      );
+
+      expect(mockedBuildQueries).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agents: [],
+          error: 'The host does not have the Osquery Manager integration installed',
+        })
+      );
+      expect(bulkCreate).not.toHaveBeenCalled();
+      const doc = bulk.mock.calls[0][0].operations[1];
+      expect(doc).toMatchObject({
+        alert_ids: ['alert-1'],
+        agent_ids: ['defend-only'],
+        agents: [],
+      });
+    });
+
+    it('lets a license error win over the integration error', async () => {
+      mockIneligible([], ['defend-only']);
+      const { context } = buildOsqueryContext();
+
+      await createActionHandler(
+        context,
+        { query: 'SELECT 1;', agent_ids: ['defend-only'], alert_ids: ['alert-1'] },
+        { dispatch: ruleRun, error: 'license error' }
+      );
+
+      expect(mockedBuildQueries).toHaveBeenCalledWith(
+        expect.objectContaining({ error: 'license error' })
+      );
+    });
+
+    it('dispatches to the eligible agents of a mixed rule run and warns about the rest', async () => {
+      mockIneligible([TEST_AGENT], ['defend-only']);
+      const { context, bulkCreate, warn } = buildOsqueryContext();
+
+      await createActionHandler(
+        context,
+        { query: 'SELECT 1;', agent_ids: [TEST_AGENT, 'defend-only'], alert_ids: ['alert-1'] },
+        { dispatch: ruleRun }
+      );
+
+      expect(bulkCreate).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('defend-only'));
+    });
+
+    it('still throws NO_AGENTS_FOUND for a rule run with only unknown agents', async () => {
+      mockIneligible([], []);
+      const { context } = buildOsqueryContext();
+
+      await expect(
+        createActionHandler(
+          context,
+          { query: 'SELECT 1;', agent_ids: ['ghost'], alert_ids: ['alert-1'] },
+          { dispatch: ruleRun }
+        )
+      ).rejects.toMatchObject({ code: 'NO_AGENTS_FOUND' });
+    });
+  });
+
   it('throws when no agents are selected', async () => {
-    mockedParseAgentSelection.mockResolvedValueOnce([]);
+    mockedParseAgentSelection.mockResolvedValueOnce({ agentIds: [], ineligibleAgentIds: [] });
     const { context, bulkCreate } = buildOsqueryContext();
 
     await expect(

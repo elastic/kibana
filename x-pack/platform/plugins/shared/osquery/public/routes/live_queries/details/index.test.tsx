@@ -222,6 +222,41 @@ describe('LiveQueryDetailsPage', () => {
       expect(screen.queryByTestId('pack-queries-status-table')).not.toBeInTheDocument();
     });
 
+    it('shows the stored error in a callout when the query was not run', () => {
+      const notRunData: LiveQueryDetailsItem = {
+        ...singleQueryData,
+        agents: [],
+        queries: [
+          {
+            action_id: 'query-action-456',
+            id: 'query-1',
+            query: 'SELECT * FROM processes',
+            agents: [],
+            error: 'The host does not have the Osquery Manager integration installed',
+          },
+        ],
+      };
+      mockUseLiveQueryDetails.mockReturnValue({
+        data: notRunData,
+        isLoading: false,
+      } as ReturnType<typeof useLiveQueryDetails>);
+
+      renderPage();
+
+      expect(screen.getByTestId('osquery-query-error-callout')).toHaveTextContent(
+        'This query was not run'
+      );
+      expect(screen.getByTestId('osquery-query-error-callout')).toHaveTextContent(
+        'The host does not have the Osquery Manager integration installed'
+      );
+    });
+
+    it('shows no error callout for a query that ran', () => {
+      renderPage();
+
+      expect(screen.queryByTestId('osquery-query-error-callout')).not.toBeInTheDocument();
+    });
+
     it('keeps the run time and shows "-" when the user profile cannot be resolved', () => {
       mockUseLiveQueryDetails.mockReturnValue({
         data: { ...singleQueryData, user_profile_uid: 'profile-1' },

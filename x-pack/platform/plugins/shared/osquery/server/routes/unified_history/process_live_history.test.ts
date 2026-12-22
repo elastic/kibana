@@ -249,4 +249,68 @@ describe('processLiveHistory', () => {
       false
     );
   });
+
+  describe('error row with no resolved agents (rule run without the Osquery Manager integration)', () => {
+    it('should map a single-query error row with an empty agent list', async () => {
+      const hit = createLiveHit({
+        _source: {
+          alert_ids: ['alert-1'],
+          agent_ids: ['defend-only'],
+          agents: [],
+          queries: [
+            {
+              action_id: 'query-1',
+              query: 'select 1;',
+              error: 'The host does not have the Osquery Manager integration installed',
+            },
+          ],
+        },
+      });
+
+      const result = await processLiveHistory({
+        liveHits: [hit],
+        osqueryContext: createMockOsqueryContext() as never,
+        request: mockRequest,
+        logger: {} as never,
+      });
+
+      expect(result.liveRows).toHaveLength(1);
+      expect(result.liveRows[0]).toMatchObject({
+        agentCount: 0,
+        agentIds: ['defend-only'],
+        totalRows: 0,
+        successCount: 0,
+        errorCount: 0,
+      });
+    });
+
+    it('should map a pack error row with an empty agent list', async () => {
+      const hit = createLiveHit({
+        _source: {
+          pack_id: 'pack-1',
+          pack_name: 'my pack',
+          agents: [],
+          queries: [
+            { action_id: 'q1', query: 'select 1;', error: 'integration missing' },
+            { action_id: 'q2', query: 'select 2;', error: 'integration missing' },
+          ],
+        },
+      });
+
+      const result = await processLiveHistory({
+        liveHits: [hit],
+        osqueryContext: createMockOsqueryContext() as never,
+        request: mockRequest,
+        logger: {} as never,
+      });
+
+      expect(result.liveRows[0]).toMatchObject({
+        agentCount: 0,
+        queriesTotal: 2,
+        totalRows: 0,
+        successCount: 0,
+        errorCount: 0,
+      });
+    });
+  });
 });
