@@ -15876,7 +15876,6 @@
     "xpack.agentBuilder.embeddableConversationTitle.readOnly": "読み取り専用",
     "xpack.agentBuilder.embeddableHeader.newConversation": "新しい会話",
     "xpack.agentBuilder.embeddableMenuButton.openMenu": "ナビゲーションメニューを開く",
-    "xpack.agentBuilder.errorPrompt.conversationNotFoundErrorDescription": "URLに含まれる会話IDは存在しません。過去の会話を閲覧するか、新しい会話を開始してください。",
     "xpack.agentBuilder.errorPrompt.conversationNotFoundErrorTitle": "会話が見つかりません",
     "xpack.agentBuilder.errorPrompt.genericErrorDescription": "このリクエストを実行中に問題が発生しました。もう一度試すか、新しい会話を始めてください。",
     "xpack.agentBuilder.errorPrompt.genericErrorTitle": "問題が発生しました",

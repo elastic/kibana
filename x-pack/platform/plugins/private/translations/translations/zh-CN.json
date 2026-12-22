@@ -15869,7 +15869,6 @@
     "xpack.agentBuilder.embeddableConversationTitle.readOnly": "只读",
     "xpack.agentBuilder.embeddableHeader.newConversation": "新对话",
     "xpack.agentBuilder.embeddableMenuButton.openMenu": "打开导航菜单",
-    "xpack.agentBuilder.errorPrompt.conversationNotFoundErrorDescription": "URL 中的对话 ID 不存在。浏览之前的对话或开始新的对话。",
     "xpack.agentBuilder.errorPrompt.conversationNotFoundErrorTitle": "未找到对话",
     "xpack.agentBuilder.errorPrompt.genericErrorDescription": "我们在运行该请求时遇到了一个问题。再试一次或开始新的对话。",
     "xpack.agentBuilder.errorPrompt.genericErrorTitle": "出现了一些问题",

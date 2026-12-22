@@ -15847,7 +15847,6 @@
     "xpack.agentBuilder.embeddableConversationTitle.readOnly": "Schreibgeschützt",
     "xpack.agentBuilder.embeddableHeader.newConversation": "Neue Konversation",
     "xpack.agentBuilder.embeddableMenuButton.openMenu": "Navigationsmenü öffnen",
-    "xpack.agentBuilder.errorPrompt.conversationNotFoundErrorDescription": "Die Konversations-ID in der URL existiert nicht. Durchsuchen Sie Ihre bisherigen Gespräche oder beginnen Sie eine neue.",
     "xpack.agentBuilder.errorPrompt.conversationNotFoundErrorTitle": "Konversation nicht gefunden",
     "xpack.agentBuilder.errorPrompt.genericErrorDescription": "Bei der Bearbeitung dieser Anfrage ist ein Problem aufgetreten. Versuchen Sie es erneut oder beginnen Sie eine neue Konversation.",
     "xpack.agentBuilder.errorPrompt.genericErrorTitle": "Es ist ein Fehler aufgetreten",
