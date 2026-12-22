@@ -26,9 +26,9 @@ export const mapUnknownColumn: PanelMessageMapper = (error, context) => {
     }),
     body: (
       <FormattedMessage
-        id="presentationPanelMessage.fieldNotFound.esqlBody"
-        defaultMessage="Elasticsearch couldn't find {fields}. Check that your data includes {count, plural, one {it} other {them}} and that the query uses the right {count, plural, one {name} other {names}}."
-        values={{ count: names.length, fields: <DataSourceNames names={names} /> }}
+        id="presentationPanelMessage.fieldNotFound.body"
+        defaultMessage="{count, plural, one {This panel expects the {names} field. Check that the data source includes it and that the panel uses the right field.} other {This panel expects the {names} fields. Check that the data source includes them and that the panel uses the right fields.}}"
+        values={{ count: names.length, names: <DataSourceNames names={names} /> }}
       />
     ),
     primaryAction: context?.editAction,

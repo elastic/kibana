@@ -47,7 +47,7 @@ describe('mapUnknownColumn', () => {
 
     expect(screen.getByRole('heading', { name: 'Field not found' })).toBeInTheDocument();
     expect(screen.getByTestId('fieldNotFoundMessage-body')).toHaveTextContent(
-      "Elasticsearch couldn't find host.name. Check that your data includes it and that the query uses the right name."
+      'This panel expects the host.name field. Check that the data source includes it and that the panel uses the right field.'
     );
   });
 
@@ -56,7 +56,7 @@ describe('mapUnknownColumn', () => {
 
     expect(screen.getByRole('heading', { name: 'Field not found' })).toBeInTheDocument();
     expect(screen.getByTestId('fieldNotFoundMessage-body')).toHaveTextContent(
-      "Elasticsearch couldn't find host.name, host.ip. Check that your data includes them and that the query uses the right names."
+      'This panel expects the host.name, host.ip fields. Check that the data source includes them and that the panel uses the right fields.'
     );
   });
 
