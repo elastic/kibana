@@ -16,6 +16,7 @@ import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { EmbeddableConversationCallbacks } from '../../../embeddable/types';
 import type { OpenSidebarInternalOptions } from '../../../sidebar/types';
 import type { AgentBuilderInternalService } from '../../../services/types';
+import { useAgentId } from '../../hooks/use_conversation';
 import { storageKeys } from '../../storage_keys';
 import { EmbeddableConversationTitle } from '../../components/conversations/embeddable_conversation_header/embeddable_conversation_title';
 import type { refreshListsOnAgentChanges } from '../../utils/refresh_lists_on_agent_changes';
@@ -435,6 +436,31 @@ describe('EmbeddableConversationsProvider initial message', () => {
     renderEmbeddableProvider({ options: securityConfig });
     expect(await screen.findByText('conversationId:B')).toBeInTheDocument();
     expect(localStorage.getItem(storageKeys.getLastConversationKey())).toBeNull();
+  });
+
+  it('restores the page agent on New chat after opening a conversation by ID', async () => {
+    localStorage.setItem(storageKeys.getAgentIdKey('default'), JSON.stringify('other-agent'));
+    const ResolvedAgent = () => <div>{`agent:${useAgentId()}`}</div>;
+    const { updateProps } = renderEmbeddableProvider({
+      getConversation: jest.fn().mockResolvedValue({ id: 'B', agent_id: 'team-agent' }),
+      children: (
+        <>
+          <ResolvedAgent />
+          <ContextSpy />
+        </>
+      ),
+    });
+
+    updateProps({
+      conversationId: 'B',
+      conversationStorageScope: { sessionTag: TAG_A, agentId: AGENT_ID },
+    });
+    expect(await screen.findByText('agent:team-agent')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'new-chat' }));
+    expect(screen.getByText('conversationId:none')).toBeInTheDocument();
+    expect(screen.getByText(`agent:${AGENT_ID}`)).toBeInTheDocument();
+    expect(screen.getByText('initialMessage:none')).toBeInTheDocument();
   });
 
   it('persists the latest requested conversation and lets New chat clear it', async () => {

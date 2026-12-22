@@ -149,12 +149,13 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
       if (id !== persistedConversationId) {
         updatePersistedConversationId(id);
       }
-      // Functional updater prevents stale closure capture of currentProps.
-      setCurrentProps((prevProps) => ({
-        ...prevProps,
-        // reset new conversation flag when a valid id is assigned
-        ...(prevProps.newConversation && id ? { newConversation: undefined } : {}),
-      }));
+      setCurrentProps((props) => {
+        const pageAgentId = props.conversationStorageScope?.agentId;
+        if (!id && pageAgentId) {
+          return { ...props, agentId: pageAgentId };
+        }
+        return id && props.newConversation ? { ...props, newConversation: undefined } : props;
+      });
     },
     [persistedConversationId, updatePersistedConversationId]
   );
