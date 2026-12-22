@@ -31,6 +31,10 @@ export const suspectedAt = (
   reason: MATCH_REASON_SENTINEL,
 });
 
+/**
+ * The hunt stores no reason with this outcome. The one here is what the tests look for to prove
+ * that nothing reading the finding would show it.
+ */
 export const READ_AS_ROUTINE: HuntUnlinkedMatchValidation = {
   outcome: 'needs_review',
   severity: 'low',

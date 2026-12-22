@@ -288,13 +288,23 @@ describe('validateMatchesWithinBudget', () => {
       },
     },
     {
-      name: 'a routine verdict stays Needs review at low',
-      given: answer({ verdict: 'not_important', severity: 'medium' }),
-      expected: needsReview('read_as_routine', { verdict: 'not_important', reason: REASON }),
+      name: 'an attack verdict with no reason stores none',
+      given: answer({ verdict: 'needs_more_work', severity: 'high', reason: '' }),
+      expected: {
+        outcome: 'suspected',
+        severity: 'high',
+        reason_code: 'attack',
+        verdict: 'needs_more_work',
+      },
     },
     {
-      name: 'an answer with no reason stores none',
-      given: answer({ verdict: 'inconclusive', severity: 'low', reason: '' }),
+      name: 'a routine verdict stays Needs review at low, without the reason the model gave',
+      given: answer({ verdict: 'not_important', severity: 'medium' }),
+      expected: needsReview('read_as_routine', { verdict: 'not_important' }),
+    },
+    {
+      name: 'an inconclusive verdict stays Needs review at low, without the reason the model gave',
+      given: answer({ verdict: 'inconclusive', severity: 'medium' }),
       expected: needsReview('inconclusive', { verdict: 'inconclusive' }),
     },
   ])('$name', async ({ given, expected }) => {

@@ -7,6 +7,7 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { omit } from 'lodash';
 import type { MitreEntity } from '@kbn/security-mitre-attack-common';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
@@ -333,7 +334,6 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
     severity: 'low',
     reason_code: 'inconclusive',
     verdict: 'inconclusive',
-    reason: MATCH_REASON_SENTINEL,
   };
 
   /** The run's models with the query model on a real connector and the given inference client. */
@@ -551,7 +551,7 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
       ),
     }).toEqual({
       suspected: suspectedAt('critical'),
-      routine: READ_AS_ROUTINE,
+      routine: omit(READ_AS_ROUTINE, 'reason'),
       rowsKept: [2, 2],
       suspectedDetail: 'Suspected hit, critical',
       routineDetail: 'Needs review, low',

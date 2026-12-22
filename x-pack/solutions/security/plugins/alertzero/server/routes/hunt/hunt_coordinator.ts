@@ -76,7 +76,7 @@ const buildUnconfirmedSse = ({
   }
 };
 
-// The model's reason stays on the "Needs review" finding only, out of the behaviors the hunt child hands on.
+// The model's reason stays on the Suspected hit finding only, out of the behaviors the hunt child hands on.
 const withoutMatchReasons = (result: HuntCoordinatorResult): HuntCoordinatorResult =>
   result.tier2
     ? {

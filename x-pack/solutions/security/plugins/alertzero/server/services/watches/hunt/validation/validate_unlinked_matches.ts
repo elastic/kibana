@@ -60,11 +60,11 @@ const settle = ({ input, rowsMatched }: MatchToValidate, call: CallResult): Chec
     return { validation: decideInputOutcome({ input, rowsMatched, callFailed }), citedRowIds: [] };
   }
   const { answer } = call;
+  const validation = decideInputOutcome({ input, rowsMatched, callFailed: false, answer });
+  // Only a Suspected hit shows the reason, so no other finding stores the model's text.
+  const showsReason = validation.outcome === 'suspected' && answer.reason;
   return {
-    validation: {
-      ...decideInputOutcome({ input, rowsMatched, callFailed: false, answer }),
-      ...(answer.reason ? { reason: answer.reason } : {}),
-    },
+    validation: { ...validation, ...(showsReason ? { reason: answer.reason } : {}) },
     citedRowIds: answer.row_ids,
   };
 };
