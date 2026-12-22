@@ -177,11 +177,11 @@ function DiscoverDocumentsComponent({
     },
     [dataStateContainer.data$.main$]
   );
-  const getMainSnapshot = useCallback(
-    () => dataStateContainer.data$.main$.getValue(),
+  const getMainWarningsSnapshot = useCallback(
+    () => dataStateContainer.data$.main$.getValue().interceptedWarnings,
     [dataStateContainer.data$.main$]
   );
-  const mainState = useSyncExternalStore(subscribeMain, getMainSnapshot);
+  const mainInterceptedWarnings = useSyncExternalStore(subscribeMain, getMainWarningsSnapshot);
   const documentState = useDataState(dataStateContainer.data$.documents$);
   const currentDataSource = useCurrentDataSource();
   const isWarningCalloutDismissed = useCurrentTabSelector(
@@ -482,9 +482,9 @@ function DiscoverDocumentsComponent({
 
   const callouts = useMemo(() => {
     const warnings =
-      mainState.interceptedWarnings &&
-      mainState.interceptedWarnings.length > (documentState.interceptedWarnings?.length ?? 0)
-        ? mainState.interceptedWarnings
+      mainInterceptedWarnings &&
+      mainInterceptedWarnings.length > (documentState.interceptedWarnings?.length ?? 0)
+        ? mainInterceptedWarnings
         : (documentState.interceptedWarnings ?? []);
     return (
       <SearchResponseWarningsCallout
@@ -497,7 +497,7 @@ function DiscoverDocumentsComponent({
     dismissWarningCallout,
     documentState.interceptedWarnings,
     isWarningCalloutDismissed,
-    mainState.interceptedWarnings,
+    mainInterceptedWarnings,
   ]);
 
   const loadingIndicator = useMemo(
