@@ -59,7 +59,7 @@ export interface PluginSetupDependencies {
 }
 
 export interface PluginStartDependencies {
-  features: FeaturesPluginStart;
+  features?: FeaturesPluginStart;
   cps?: CPSPluginStart;
   dataViews?: DataViewsPublicPluginStart;
   management?: ManagementStart;

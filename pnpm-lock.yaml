@@ -3203,6 +3203,9 @@ importers:
       '@kbn/reindex-service-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/private/reindex_service
+      '@kbn/remote-clusters-common':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-remote-clusters-common
       '@kbn/remote-clusters-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/private/remote_clusters
@@ -3881,6 +3884,12 @@ importers:
       '@kbn/spaces-test-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/test_plugins/spaces_api_integration/common/plugins/spaces_test_plugin
+      '@kbn/spaces-ui-utils':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-spaces-ui-utils
+      '@kbn/spaces-utils':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-spaces-utils
       '@kbn/sse-example-plugin':
         specifier: workspace:*
         version: link:examples/sse_example
@@ -9419,6 +9428,8 @@ importers:
 
   x-pack/platform/packages/shared/kbn-proposals-ui: {}
 
+  x-pack/platform/packages/shared/kbn-remote-clusters-common: {}
+
   x-pack/platform/packages/shared/kbn-sample-parser: {}
 
   x-pack/platform/packages/shared/kbn-search-index-documents: {}
@@ -9430,6 +9441,10 @@ importers:
   x-pack/platform/packages/shared/kbn-slo-constants: {}
 
   x-pack/platform/packages/shared/kbn-slo-schema: {}
+
+  x-pack/platform/packages/shared/kbn-spaces-ui-utils: {}
+
+  x-pack/platform/packages/shared/kbn-spaces-utils: {}
 
   x-pack/platform/packages/shared/kbn-streamlang: {}
 
