@@ -25,7 +25,7 @@ export const registeredDomainCommand = {
   methods: registeredDomainCommandMethods,
   metadata: {
     docPreserving: true,
-    supportsDocumentRecount: true,
+    keepsSourceRows: true,
     preview: true,
     description: i18n.translate('esqlLanguage.esql.definitions.registeredDomainDoc', {
       defaultMessage:

@@ -25,7 +25,7 @@ export const dropCommand = {
   methods: dropCommandMethods,
   metadata: {
     docPreserving: true,
-    supportsDocumentRecount: true,
+    keepsSourceRows: true,
     description: i18n.translate('esqlLanguage.esql.definitions.dropDoc', {
       defaultMessage: 'Drops columns',
     }),

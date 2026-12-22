@@ -26,7 +26,7 @@ export const inlineStatsCommand = {
   methods: inlineStatsCommandMethods,
   metadata: {
     docPreserving: true,
-    supportsDocumentRecount: true,
+    keepsSourceRows: true,
     hidden: false,
     preview: false,
     description: i18n.translate('esqlLanguage.esql.definitions.inlineStatsDoc', {

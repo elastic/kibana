@@ -35,7 +35,7 @@ const canReplayForDocumentRecount = (commands: ReadonlyArray<{ name: string }>):
     }
     // The cascade document query removes only a SAMPLE immediately before STATS.
     return (
-      metadata?.supportsDocumentRecount || (name === 'sample' && index === commands.length - 1)
+      metadata?.keepsSourceRows || (name === 'sample' && index === commands.length - 1)
     );
   });
 

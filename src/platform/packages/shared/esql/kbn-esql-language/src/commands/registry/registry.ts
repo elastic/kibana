@@ -111,7 +111,7 @@ export interface ICommandMetadata {
   hiddenWhenQueryContainsSubqueries?: boolean; // Optional property to hide the command when the query contains subqueries.
   docPreserving?: boolean; // Optional property to indicate each output row still maps to one input document, so a full-text WHERE before it can be reused by HIGHLIGHT.
   /** Can be replayed without duplicating documents, removing them except by filtering, or rerunning inference. */
-  supportsDocumentRecount?: boolean;
+  keepsSourceRows?: boolean;
 }
 
 /**

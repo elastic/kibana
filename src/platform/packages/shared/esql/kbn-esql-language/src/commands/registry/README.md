@@ -20,7 +20,7 @@ The ESQL Command Registry offers the following key features:
 
 ## Core Concepts
 
-`metadata.supportsDocumentRecount` opts a processing command into replay when counting source documents.
+`metadata.keepsSourceRows` opts a processing command into replay when counting source documents.
 Unlike `docPreserving`, it excludes commands that duplicate rows or remove rows other than by filtering.
 Leave inference and post-aggregation-only commands unmarked. Callers still need to check whether a
 command changes the fields used for filtering or bucketing.

@@ -12,7 +12,7 @@ import { esqlCommandRegistry } from '.';
 it('opts only reviewed commands into document recounts', () => {
   const commands = esqlCommandRegistry
     .getAllCommandNames()
-    .filter((name) => esqlCommandRegistry.getCommandByName(name)?.metadata.supportsDocumentRecount);
+    .filter((name) => esqlCommandRegistry.getCommandByName(name)?.metadata.keepsSourceRows);
 
   expect(commands.sort()).toEqual([
     'dissect',
