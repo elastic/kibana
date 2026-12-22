@@ -116,7 +116,7 @@ describe('JOIN Autocomplete', () => {
         expect.objectContaining({
           category: SuggestionCategory.CUSTOM_ACTION,
           command: {
-            arguments: [{ indexName: '' }],
+            arguments: [{ indexName: '', targetStart: '25' }],
             id: 'esql.lookup_index.create',
             title: 'Click to create',
           },
@@ -188,7 +188,7 @@ describe('JOIN Autocomplete', () => {
       expect(createIndexCommandSuggestion).toEqual({
         category: SuggestionCategory.CUSTOM_ACTION,
         command: {
-          arguments: [{ indexName: 'new_join_index' }],
+          arguments: [{ indexName: 'new_join_index', targetStart: '25' }],
           id: 'esql.lookup_index.create',
           title: 'Click to create',
         },
@@ -221,7 +221,7 @@ describe('JOIN Autocomplete', () => {
       ).toEqual(
         expect.objectContaining({
           command: expect.objectContaining({
-            arguments: [{ indexName: 'new_join_index' }],
+            arguments: [{ indexName: 'new_join_index', targetStart: '38' }],
           }),
           filterText: 'new_join_index',
           text: 'new_join_index',

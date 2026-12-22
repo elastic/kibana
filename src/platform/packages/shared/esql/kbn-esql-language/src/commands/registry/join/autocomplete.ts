@@ -115,7 +115,10 @@ export async function autocomplete(
         (source) => source.name === lookupIndexName || source.aliases.includes(lookupIndexName)
       );
       if (canCreate && !indexAlreadyExists) {
-        const createIndexCommandSuggestion = getLookupIndexCreateSuggestion(lookupIndexName);
+        const createIndexCommandSuggestion = getLookupIndexCreateSuggestion(
+          lookupIndexName,
+          cursorPosition - lookupIndexName.length
+        );
         suggestions.push(createIndexCommandSuggestion);
       }
 

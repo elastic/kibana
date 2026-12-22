@@ -84,6 +84,22 @@ describe('autocomplete', () => {
     });
   });
 
+  it.each(['', 'new_idx'])(
+    'anchors lookup creation at the selected target "%s"',
+    async (indexName) => {
+      const prefix = 'ROW id = 1 | LOOKUP JOIN new_idx ON id | LOOKUP JOIN ';
+      const query = prefix + indexName + ' ON id';
+      const items = await suggest(query, prefix.length + indexName.length, {
+        ...createCustomCallbackMocks(),
+        canCreateLookupIndex: async () => true,
+      });
+      const create = items.find(({ command }) => command?.id === 'esql.lookup_index.create');
+      expect(create?.command?.arguments).toEqual([
+        { indexName, targetStart: String(prefix.length) },
+      ]);
+    }
+  );
+
   describe.each(['INNER JOIN', 'LEFT OUTER JOIN'])('%s inside FORK', (mnemonic) => {
     it('suggests ON after the target closes and branch actions after the branch closes', async () => {
       const { assertSuggestions, suggest: atCaret } = await setup();

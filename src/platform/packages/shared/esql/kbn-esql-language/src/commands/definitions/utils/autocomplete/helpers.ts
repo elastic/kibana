@@ -259,7 +259,10 @@ function createMultiCommand(
   };
 }
 
-export function getLookupIndexCreateSuggestion(indexName?: string): ISuggestionItem {
+export function getLookupIndexCreateSuggestion(
+  indexName: string,
+  targetStart: number
+): ISuggestionItem {
   return {
     label: indexName
       ? i18n.translate(
@@ -302,7 +305,7 @@ export function getLookupIndexCreateSuggestion(indexName?: string): ISuggestionI
         }
       ),
 
-      arguments: [{ indexName }],
+      arguments: [{ indexName, targetStart: String(targetStart) }],
     },
 
     incomplete: true,
