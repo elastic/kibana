@@ -8,7 +8,7 @@
 import type { CoreStart, ScopedHistory } from '@kbn/core/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import React from 'react';
-import ReactDOM from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { I18nProvider } from '@kbn/i18n-react';
 import { Router } from '@kbn/shared-ux-router';
@@ -49,7 +49,8 @@ export const mountApp = async ({
     queryClient,
   });
 
-  ReactDOM.render(
+  const root = createRoot(element);
+  root.render(
     core.rendering.addContext(
       <KibanaContextProvider services={kibanaServices}>
         <ApplicationUsageTrackingProvider>
@@ -72,13 +73,12 @@ export const mountApp = async ({
           </I18nProvider>
         </ApplicationUsageTrackingProvider>
       </KibanaContextProvider>
-    ),
-    element
+    )
   );
 
   return () => {
     listRefresh.unsubscribe();
     conversationStreamService.dispose();
-    ReactDOM.unmountComponentAtNode(element);
+    root.unmount();
   };
 };

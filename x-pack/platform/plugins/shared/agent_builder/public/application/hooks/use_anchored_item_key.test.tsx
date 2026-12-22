@@ -7,7 +7,7 @@
 
 import { renderHook } from '@testing-library/react';
 import { useTimelineItems } from '../components/conversations/timeline/use_timeline_items';
-import type { TimelineItem } from '../components/conversations/timeline/types';
+import type { TimelineItem, UserMessageItem } from '../components/conversations/timeline/types';
 import { createUserMessageEvent } from '../components/conversations/timeline/items/user_message_event.factory';
 import { useConversationId } from '../context/conversation/use_conversation_id';
 import { useCurrentConversationStreamType } from './use_is_current_conversation_streaming';
@@ -21,7 +21,7 @@ jest.mock('./use_is_current_conversation_streaming', () => ({
   useCurrentConversationStreamType: jest.fn(),
 }));
 
-const message = (id: string): TimelineItem => ({
+const message = (id: string): UserMessageItem => ({
   kind: 'userMessage',
   key: id,
   event: createUserMessageEvent({ id }),
@@ -195,6 +195,40 @@ describe('useAnchoredItemKey', () => {
       items: [message('u1'), turn('active')],
     });
 
+    expect(result.current).toBe('u1');
+  });
+
+  it('anchors the pending message when streaming and the pending item commit in the same batch', () => {
+    const { result, update } = renderAnchor({ items: history });
+
+    update({
+      isStreaming: true,
+      items: [...history, { ...message('pending'), isPending: true }, turn('active')],
+    });
+    expect(result.current).toBe('pending');
+
+    update({
+      isStreaming: true,
+      items: [...history, message('u2'), turn('t2')],
+    });
+    expect(result.current).toBe('u2');
+  });
+
+  it('anchors the first message of a new conversation when streaming and the pending item commit together', () => {
+    const { result, update } = renderAnchor({ conversationId: undefined, items: [] });
+
+    update({
+      conversationId: 'created',
+      isStreaming: true,
+      items: [{ ...message('pending'), isPending: true }, turn('active')],
+    });
+    expect(result.current).toBe('pending');
+
+    update({
+      conversationId: 'created',
+      isStreaming: true,
+      items: [message('u1'), turn('t1')],
+    });
     expect(result.current).toBe('u1');
   });
 });
