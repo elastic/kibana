@@ -65,7 +65,8 @@ const failureCopy = ({ reason, message }: BindFailure, count = 1): string => {
     case 'join_permission_required':
       return i18n.translate('xpack.nightshift.settings.apps.bindJoinPermissionRequired', {
         defaultMessage:
-          '@Elastic isn’t allowed to join channels in this Slack workspace. Invite it to this channel in Slack, then try again.',
+          '@Elastic isn’t allowed to join channels in this Slack workspace. Invite it to {count, plural, one {this channel} other {these channels}} in Slack, then try again.',
+        values: { count },
       });
     default:
       return message;
