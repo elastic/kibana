@@ -284,6 +284,7 @@ export const SESSIONS_LIST_MAX_SEARCH_LENGTH = 256;
 export const SESSIONS_LIST_MAX_FACET_LENGTHS = {
   browser: 256,
   os: 256,
+  device: 256,
   country: 16,
   appVersion: 256,
   entryPage: 1024,
@@ -521,6 +522,7 @@ export interface FacetBucket {
 export interface SessionListFacets {
   browsers: FacetBucket[];
   os: FacetBucket[];
+  devices: FacetBucket[];
   countries: FacetBucket[];
   appVersions: FacetBucket[];
   entryPages: FacetBucket[];
