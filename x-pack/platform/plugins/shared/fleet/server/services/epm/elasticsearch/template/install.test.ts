@@ -315,7 +315,7 @@ describe('EPM index template install', () => {
           path: 'path',
           ingest_pipeline: 'default',
           elasticsearch,
-        } as RegistryDataStream);
+        }) as RegistryDataStream;
 
       const prepare = (dataStream: RegistryDataStream, indexMode?: string) => {
         mockedLoadFieldsFromYaml.mockReturnValue([

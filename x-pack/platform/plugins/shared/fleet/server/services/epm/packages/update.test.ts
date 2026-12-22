@@ -344,6 +344,61 @@ describe('updatePackage — logsdb_columnar', () => {
     );
   });
 
+  it.each([true, false])(
+    'preserves installed_es updates made during columnar namespace restore when changed is %s and replacing the whole document',
+    async (changed) => {
+      const soClient = savedObjectsClientMock.create();
+      getInstallationObject
+        .mockResolvedValueOnce({
+          id: 'test-pkg',
+          attributes: {
+            name: 'test-pkg',
+            version: '1.0.0',
+            logsdb_columnar_enabled: true,
+            namespace_customization_enabled_for: ['production'],
+            installed_es: [{ id: 'logs-test.ds', type: 'index_template' }],
+          },
+        })
+        .mockResolvedValueOnce({
+          id: 'test-pkg',
+          attributes: {
+            name: 'test-pkg',
+            version: '1.0.0',
+            logsdb_columnar_enabled: true,
+            namespace_customization_enabled_for: ['production'],
+            installed_es: [
+              { id: 'logs-test.ds', type: 'index_template' },
+              { id: 'logs-test.ds@namespace.production', type: 'index_template' },
+            ],
+          },
+        });
+      getPackageInfo.mockResolvedValueOnce({});
+      setLogsdbColumnarChoice.mockResolvedValueOnce({ changed });
+
+      await updatePackage({
+        savedObjectsClient: soClient,
+        esClient,
+        logger,
+        pkgName: 'test-pkg',
+        logsdb_columnar: true,
+        namespace_customization_settings: { production: { ilm_policy: 'hot-warm' } },
+      });
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        PACKAGES_SAVED_OBJECT_TYPE,
+        'test-pkg',
+        expect.objectContaining({
+          logsdb_columnar_enabled: true,
+          installed_es: [
+            { id: 'logs-test.ds', type: 'index_template' },
+            { id: 'logs-test.ds@namespace.production', type: 'index_template' },
+          ],
+        }),
+        expect.objectContaining({ mergeAttributes: false })
+      );
+    }
+  );
+
   it('writes nothing when the choice is rejected', async () => {
     const soClient = savedObjectsClientMock.create();
     mockInstallation();

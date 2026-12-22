@@ -40,6 +40,11 @@ const applyConfigDeprecations = (fleetSettings: Record<string, any> = {}) => {
 };
 
 describe('Config schema', () => {
+  it('defaults internal.registry.spec.max to 3.8 so package-spec 3.8.0 columnar packages are discoverable', () => {
+    const validated = config.schema.validate({});
+    expect(validated.internal.registry.spec).toEqual({ min: '2.3', max: '3.8' });
+  });
+
   it('takes a provisioning callback verifier URL per cloud provider, for tests', () => {
     const validated = config.schema.validate({
       developer: { provisioningCallbackVerifierUrls: { aws: 'http://localhost:8091/' } },

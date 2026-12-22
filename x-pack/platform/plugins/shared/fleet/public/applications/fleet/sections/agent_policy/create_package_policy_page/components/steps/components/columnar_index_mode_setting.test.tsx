@@ -33,7 +33,7 @@ describe('ColumnarIndexModeSetting', () => {
   };
 
   const logsDataStream = (dataset: string, title: string, elasticsearch = {}) =>
-    ({ type: 'logs', dataset, title, path: dataset.split('.')[1], elasticsearch } as any);
+    ({ type: 'logs', dataset, title, path: dataset.split('.')[1], elasticsearch }) as any;
 
   // Package-level readiness plus a second logs data stream, which can opt out of it.
   const declareReadiness = (
@@ -151,6 +151,31 @@ describe('ColumnarIndexModeSetting', () => {
 
     await waitFor(() => expect(renderResult.getByTestId(SWITCH)).not.toBeDisabled());
     expect(renderResult.getByTestId(SWITCH)).not.toBeChecked();
+  });
+
+  it('is not shown when the only logs data stream pins a fixed index_mode', () => {
+    packageInfo.data_streams = [
+      logsDataStream('nginx.ts_logs', 'Nginx TS logs', { index_mode: 'time_series' }),
+    ];
+    render();
+
+    expect(renderResult.queryByTestId(SWITCH)).not.toBeInTheDocument();
+  });
+
+  it('keeps opt-in disabled while the installed version readiness is still pending', () => {
+    declareReadiness();
+    let resolveInstalledVersion: ((value: unknown) => void) | undefined;
+    (packageInfo as any).installationInfo = { version: '2.1.0', logsdb_columnar_enabled: false };
+    testRenderer.startServices.http.get.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveInstalledVersion = resolve;
+        }) as any
+    );
+    render();
+
+    expect(renderResult.getByTestId(SWITCH)).toBeDisabled();
+    resolveInstalledVersion?.({ item: packageInfo });
   });
 
   it('is greyed out when the installed version is not ready, even if the policy version is', async () => {

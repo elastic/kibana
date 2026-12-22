@@ -325,6 +325,14 @@ describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
         ]),
       })
     );
+    expect(mockedUpdateCurrentWriteIndices).toHaveBeenCalledWith(
+      esClient,
+      expect.anything(),
+      expect.arrayContaining([
+        expect.objectContaining({ templateName: 'logs-nginx.access@namespace.production' }),
+      ]),
+      { rolloverOnIndexModeReset: true }
+    );
   });
 
   it('skips a namespace template Elasticsearch rejects, and throws the rejection when strict', async () => {
@@ -478,26 +486,21 @@ describe('syncNamespaceTemplates', () => {
     expect(summary.removed).toEqual([]);
   });
 
-  it('does not throw when no data stream exists yet for the new namespace', async () => {
+  it('propagates 404 errors from later writer operations', async () => {
     mockInstalledPackage();
     const esClient = makeEsClientWithTemplate();
-    // updateCurrentWriteIndices throws index_not_found when the namespace's
-    // data stream doesn't exist yet (no data ingested). The handler should
-    // swallow the 404 so the sync task can complete.
-    mockedUpdateCurrentWriteIndices.mockRejectedValueOnce({
-      meta: { statusCode: 404 },
-      message: 'index_not_found_exception',
-    });
+    const error = { meta: { statusCode: 404 }, message: 'template not found' };
+    mockedUpdateCurrentWriteIndices.mockRejectedValueOnce(error);
 
-    const summary = await syncNamespaceTemplates({
-      soClient,
-      esClient,
-      packageName: 'nginx',
-      addedNamespaces: ['production'],
-      removedNamespaces: [],
-    });
-
-    expect(summary.created).toEqual(['production']);
+    await expect(
+      syncNamespaceTemplates({
+        soClient,
+        esClient,
+        packageName: 'nginx',
+        addedNamespaces: ['production'],
+        removedNamespaces: [],
+      })
+    ).rejects.toBe(error);
   });
 
   it('deletes namespace templates for removed namespaces', async () => {

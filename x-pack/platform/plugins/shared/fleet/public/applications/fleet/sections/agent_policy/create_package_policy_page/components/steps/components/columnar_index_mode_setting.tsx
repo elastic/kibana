@@ -12,6 +12,7 @@ import { EuiFlexItem } from '@elastic/eui';
 import {
   getLogsdbColumnarNotReadyDataStreams,
   isLogsdbColumnarDefault,
+  isLogsdbDataStream,
 } from '../../../../../../../../../common/services';
 import type { PackageInfo } from '../../../../../../types';
 import { useGetPackageInfoByKeyQuery } from '../../../../../../hooks';
@@ -51,6 +52,7 @@ export const ColumnarIndexModeSetting: React.FunctionComponent<Props> = ({
     { full: true },
     { enabled: isPolicyBehindInstallation }
   );
+  const isInstalledReadinessUnknown = isPolicyBehindInstallation && !installedPackageData?.item;
   const columnarPackageInfo: PackageInfo =
     isPolicyBehindInstallation && installedPackageData?.item
       ? installedPackageData.item
@@ -59,14 +61,14 @@ export const ColumnarIndexModeSetting: React.FunctionComponent<Props> = ({
     () =>
       columnarPackageInfo.type === 'input'
         ? []
-        : (columnarPackageInfo.data_streams ?? []).filter(
-            (dataStream) => dataStream.type === 'logs'
-          ),
+        : (columnarPackageInfo.data_streams ?? []).filter(isLogsdbDataStream),
     [columnarPackageInfo]
   );
   const isNotReady = useMemo(
-    () => getLogsdbColumnarNotReadyDataStreams(columnarPackageInfo, logsDataStreams).length > 0,
-    [columnarPackageInfo, logsDataStreams]
+    () =>
+      isInstalledReadinessUnknown ||
+      getLogsdbColumnarNotReadyDataStreams(columnarPackageInfo, logsDataStreams).length > 0,
+    [isInstalledReadinessUnknown, columnarPackageInfo, logsDataStreams]
   );
   const isEnabled =
     logsdbColumnar ??

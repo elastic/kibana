@@ -53,7 +53,7 @@ const installation = (attributes: Record<string, unknown> = {}) =>
       ],
       ...attributes,
     },
-  } as any);
+  }) as any;
 
 const packageInfo = (errorReadiness?: string) => ({
   name: 'pkg',
@@ -139,13 +139,92 @@ describe('setLogsdbColumnarChoice', () => {
     expect(writtenModes()[0]).toEqual(['logs-pkg.ds', { lifecycle: { name: 'logs' } }]);
   });
 
-  it('is a no-op when the stored choice already matches', async () => {
+  it('rechecks the writer without rewriting matching templates or the choice', async () => {
+    jest.mocked(getInstallationObject).mockResolvedValue(
+      installation({
+        logsdb_columnar_enabled: true,
+        namespace_customization_enabled_for: ['production'],
+      })
+    );
     jest
-      .mocked(getInstallationObject)
-      .mockResolvedValue(installation({ logsdb_columnar_enabled: true }));
+      .mocked(fetchIndexTemplate)
+      .mockImplementation(
+        async () => indexTemplate({ lifecycle: { name: 'logs' }, mode: 'logsdb_columnar' }) as any
+      );
 
     await expect(setChoice(true)).resolves.toEqual({ changed: false });
     expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+    expect(savedObjectsClient.update).not.toHaveBeenCalled();
+    expect(handleNamespaceTemplateRestoreAfterPackageInstall).toHaveBeenCalledWith(
+      expect.objectContaining({ strict: true })
+    );
+    expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledWith(
+      esClient,
+      logger,
+      expect.arrayContaining([
+        expect.objectContaining({ templateName: 'logs-pkg.ds' }),
+        expect.objectContaining({ templateName: 'logs-pkg.error' }),
+        expect.objectContaining({ templateName: 'logs-custom.ds' }),
+      ]),
+      { reconcileColumnarOnly: true }
+    );
+  });
+
+  it('reconciles drifted index templates when the stored choice already matches', async () => {
+    jest
+      .mocked(getInstallationObject)
+      .mockResolvedValue(installation({ logsdb_columnar_enabled: true }));
+    jest
+      .mocked(fetchIndexTemplate)
+      .mockImplementation(async (_esClient, name) =>
+        name === 'logs-pkg.error'
+          ? (indexTemplate({ lifecycle: { name: 'logs' } }) as any)
+          : (indexTemplate({ lifecycle: { name: 'logs' }, mode: 'logsdb_columnar' }) as any)
+      );
+
+    await expect(setChoice(true)).resolves.toEqual({ changed: true });
+    expect(writtenModes()).toEqual([
+      ['logs-pkg.ds', { lifecycle: { name: 'logs' }, mode: 'logsdb_columnar' }],
+      ['logs-pkg.error', { lifecycle: { name: 'logs' }, mode: 'logsdb_columnar' }],
+      ['logs-custom.ds', { lifecycle: { name: 'logs' }, mode: 'logsdb_columnar' }],
+    ]);
+  });
+
+  it('skips logs data streams with a fixed index_mode when turning columnar on or off', async () => {
+    jest.mocked(getPackageInfo).mockResolvedValue({
+      ...packageInfo(),
+      data_streams: [
+        { type: 'logs', dataset: 'pkg.ds', path: 'ds' },
+        {
+          type: 'logs',
+          dataset: 'pkg.ts_logs',
+          path: 'ts_logs',
+          elasticsearch: { index_mode: 'time_series' },
+        },
+      ],
+    } as any);
+
+    await expect(setChoice(true)).resolves.toEqual({ changed: true });
+    expect(writtenModes()).toEqual([
+      ['logs-pkg.ds', { lifecycle: { name: 'logs' }, mode: 'logsdb_columnar' }],
+      ['logs-custom.ds', { lifecycle: { name: 'logs' }, mode: 'logsdb_columnar' }],
+    ]);
+
+    esClient.indices.putIndexTemplate.mockClear();
+    jest
+      .mocked(getInstallationObject)
+      .mockResolvedValue(installation({ logsdb_columnar_enabled: true }));
+    jest
+      .mocked(fetchIndexTemplate)
+      .mockImplementation(
+        async () => indexTemplate({ lifecycle: { name: 'logs' }, mode: 'logsdb_columnar' }) as any
+      );
+
+    await expect(setChoice(false)).resolves.toEqual({ changed: true });
+    expect(writtenModes()).toEqual([
+      ['logs-pkg.ds', { lifecycle: { name: 'logs' } }],
+      ['logs-custom.ds', { lifecycle: { name: 'logs' } }],
+    ]);
   });
 
   it('refuses to turn it on unless every logs data stream is ready', async () => {
@@ -158,19 +237,72 @@ describe('setLogsdbColumnarChoice', () => {
     expect(savedObjectsClient.update).not.toHaveBeenCalled();
   });
 
-  it('puts the index templates back and stores nothing when one is rejected', async () => {
+  it('puts all attempted index templates back and stores nothing when one fails', async () => {
     esClient.indices.putIndexTemplate
       .mockResolvedValueOnce({ acknowledged: true })
       .mockRejectedValueOnce(new Error('rejected'));
 
     await expect(setChoice(true)).rejects.toThrow('rejected');
 
-    expect(writtenModes().pop()).toEqual(['logs-pkg.ds', { lifecycle: { name: 'logs' } }]);
+    expect(writtenModes().slice(-2)).toEqual([
+      ['logs-pkg.ds', { lifecycle: { name: 'logs' } }],
+      ['logs-pkg.error', { lifecycle: { name: 'logs' } }],
+    ]);
     expect(savedObjectsClient.update).not.toHaveBeenCalled();
-    expect(templateModule.updateCurrentWriteIndices).not.toHaveBeenCalled();
+    expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledWith(
+      esClient,
+      logger,
+      expect.any(Array),
+      { reconcileColumnarOnly: true }
+    );
   });
 
-  it('puts the index templates back when the choice cannot be stored', async () => {
+  it('keeps the forward templates when the choice was committed before a timeout', async () => {
+    jest
+      .mocked(getInstallationObject)
+      .mockResolvedValueOnce(installation({ logsdb_columnar_enabled: false }))
+      .mockResolvedValueOnce(installation({ logsdb_columnar_enabled: true }));
+    savedObjectsClient.update.mockRejectedValueOnce(new Error('response lost'));
+
+    await expect(setChoice(true)).rejects.toThrow('response lost');
+    expect(writtenModes()).toHaveLength(3);
+    expect(handleNamespaceTemplateRestoreAfterPackageInstall).toHaveBeenCalledTimes(1);
+    expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers rollback and preserves the original failure when readback also fails', async () => {
+    jest
+      .mocked(getInstallationObject)
+      .mockResolvedValueOnce(installation())
+      .mockRejectedValueOnce(new Error('read failed'));
+    savedObjectsClient.update.mockRejectedValueOnce(new Error('write failed'));
+
+    await expect(setChoice(true)).rejects.toThrow('write failed');
+    expect(writtenModes()).toHaveLength(3);
+  });
+
+  it.each([
+    { install_status: 'installing' },
+    { install_started_at: 'later' },
+    { version: '2.0.0' },
+  ])('does not roll templates back across an installation change %p', async (transition) => {
+    const initial = {
+      install_status: 'installed',
+      install_started_at: 't1',
+      logsdb_columnar_enabled: false,
+    };
+    jest
+      .mocked(getInstallationObject)
+      .mockResolvedValueOnce(installation(initial))
+      .mockResolvedValueOnce(installation({ ...initial, ...transition }));
+    savedObjectsClient.update.mockRejectedValueOnce(new Error('lost response'));
+
+    await expect(setChoice(true)).rejects.toThrow('lost response');
+    expect(writtenModes()).toHaveLength(3);
+    expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the index templates back and reconciles write indices when the choice cannot be stored', async () => {
     savedObjectsClient.update.mockRejectedValueOnce(new Error('write blocked'));
 
     await expect(setChoice(true)).rejects.toThrow('write blocked');
@@ -182,6 +314,20 @@ describe('setLogsdbColumnarChoice', () => {
     ]);
     // Once to follow the change, once to follow the restored templates.
     expect(handleNamespaceTemplateRestoreAfterPackageInstall).toHaveBeenCalledTimes(2);
+    expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledTimes(2);
+    expect(templateModule.updateCurrentWriteIndices).toHaveBeenLastCalledWith(
+      esClient,
+      logger,
+      expect.arrayContaining([
+        expect.objectContaining({
+          templateName: 'logs-pkg.ds',
+          indexTemplate: expect.objectContaining({
+            template: { settings: { index: { lifecycle: { name: 'logs' } } } },
+          }),
+        }),
+      ]),
+      { reconcileColumnarOnly: true }
+    );
   });
 
   it('puts the index templates back and stores nothing when a namespace template is rejected', async () => {
@@ -202,11 +348,16 @@ describe('setLogsdbColumnarChoice', () => {
         .mocked(handleNamespaceTemplateRestoreAfterPackageInstall)
         .mock.calls.map(([args]) => args.strict)
     ).toEqual([true, false]);
-    expect(templateModule.updateCurrentWriteIndices).not.toHaveBeenCalled();
+    expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledWith(
+      esClient,
+      logger,
+      expect.any(Array),
+      { reconcileColumnarOnly: true }
+    );
     expect(savedObjectsClient.update).not.toHaveBeenCalled();
   });
 
-  it('puts the index templates back and stores nothing when the write indices cannot be updated', async () => {
+  it('puts the index templates back and reconciles write indices when the write indices cannot be updated', async () => {
     jest
       .mocked(templateModule.updateCurrentWriteIndices)
       .mockRejectedValueOnce(new Error('lifecycle update failed'));
@@ -219,6 +370,7 @@ describe('setLogsdbColumnarChoice', () => {
       ['logs-custom.ds', { lifecycle: { name: 'logs' } }],
     ]);
     expect(handleNamespaceTemplateRestoreAfterPackageInstall).toHaveBeenCalledTimes(2);
+    expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledTimes(2);
     expect(savedObjectsClient.update).not.toHaveBeenCalled();
   });
 
@@ -242,5 +394,19 @@ describe('setLogsdbColumnarChoice', () => {
     jest.mocked(getInstallationObject).mockResolvedValue(undefined);
 
     await expect(setChoice(true)).rejects.toThrow('pkg is not installed');
+  });
+
+  it('rejects a user toggle with 409 while an installation or upgrade is in progress', async () => {
+    jest.mocked(getInstallationObject).mockResolvedValue(
+      installation({
+        install_status: 'installing',
+        install_started_at: new Date(Date.now() - 1_000).toISOString(),
+      })
+    );
+
+    const error = await setChoice(true).catch((err) => err);
+    expect(error.statusCode).toBe(409);
+    expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+    expect(savedObjectsClient.update).not.toHaveBeenCalled();
   });
 });

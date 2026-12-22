@@ -91,8 +91,14 @@ export async function updatePackage(
       enabled: newLogsdbColumnar,
       installation: installedPackage,
     });
+    // Namespace restore inside `setLogsdbColumnarChoice` (including its no-op reconciliation
+    // branch) can update `installed_es`, and the full-document replacement below spreads
+    // `installedPackage.attributes`: refresh it whenever a columnar choice was processed.
+    const refreshed = await getInstallationObject({ savedObjectsClient, pkgName });
+    if (refreshed) {
+      installedPackage.attributes = refreshed.attributes;
+    }
     if (changed) {
-      // The full-document replacement below spreads these attributes: keep them current.
       installedPackage.attributes.logsdb_columnar_enabled = newLogsdbColumnar;
     }
   }

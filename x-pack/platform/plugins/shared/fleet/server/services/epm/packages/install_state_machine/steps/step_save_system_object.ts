@@ -159,6 +159,7 @@ export async function stepSaveSystemObject(context: InstallContext) {
         packageName: pkgName,
         packageInfo,
         dataStreams: packageInfo.data_streams ?? [],
+        skipDataStreamRollover: context.skipDataStreamRollover,
       });
     } catch (err: any) {
       logger.warn(

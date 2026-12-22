@@ -280,6 +280,10 @@ describe('parseTopLevelElasticsearchEntry', () => {
       });
     }
   );
+  it('Should ignore unsupported or unrecognized package-level columnar readiness values', () => {
+    expect(parseTopLevelElasticsearchEntry({ logsdb_columnar: 'unsupported' })).toEqual({});
+    expect(parseTopLevelElasticsearchEntry({ logsdb_columnar: 'invalid' })).toEqual({});
+  });
   it('Should add index_template mappings and expand dots', () => {
     expect(
       parseTopLevelElasticsearchEntry({

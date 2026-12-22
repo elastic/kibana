@@ -167,6 +167,7 @@ async function createNamespaceTemplatesForPackage({
   logContext,
   signal,
   strict = false,
+  skipDataStreamRollover,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
@@ -177,6 +178,7 @@ async function createNamespaceTemplatesForPackage({
   logContext: string;
   signal?: AbortSignal;
   strict?: boolean;
+  skipDataStreamRollover?: boolean;
 }): Promise<string[]> {
   if (dataStreams.length === 0 || namespaces.length === 0) {
     return [];
@@ -251,17 +253,12 @@ async function createNamespaceTemplatesForPackage({
   }
 
   if (signal) throwIfAborted(signal);
-  // A user can opt in a namespace before any data stream for that namespace exists
-  // (no data has been ingested yet). In that case `getDataStream` 404s on the
-  // namespace-scoped pattern; nothing to update, so just continue.
-  try {
-    await updateCurrentWriteIndices(esClient, logger, updatedIndexTemplates);
-  } catch (err: unknown) {
-    if ((err as { meta?: { statusCode?: number } })?.meta?.statusCode !== 404) {
-      throw err;
-    }
-    logger.debug(`[${logContext}] no existing data streams to update for new namespace templates`);
-  }
+  // The old namespace template can mask a mode reset during the base update.
+  // Reconcile after Elasticsearch has installed the new winning template.
+  await updateCurrentWriteIndices(esClient, logger, updatedIndexTemplates, {
+    rolloverOnIndexModeReset: true,
+    skipDataStreamRollover,
+  });
 
   const freshInstallation = await getInstallation({
     savedObjectsClient: soClient,
@@ -390,6 +387,7 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   packageInfo,
   dataStreams,
   strict = false,
+  skipDataStreamRollover,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
@@ -397,6 +395,7 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   packageInfo: Pick<PackageInfo, 'policy_templates'>;
   dataStreams: RegistryDataStream[];
   strict?: boolean;
+  skipDataStreamRollover?: boolean;
 }) {
   if (dataStreams.length === 0) {
     return;
@@ -420,6 +419,7 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
     namespaces,
     logContext: 'handleNamespaceTemplateRestoreAfterPackageInstall',
     strict,
+    skipDataStreamRollover,
   });
 
   await handleIlmSettingsRestoreAfterPackageInstall({

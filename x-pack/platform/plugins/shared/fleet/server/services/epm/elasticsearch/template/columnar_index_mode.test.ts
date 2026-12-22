@@ -18,7 +18,7 @@ const dataStream = (props: Partial<RegistryDataStream>): RegistryDataStream =>
     title: 'ds',
     release: 'ga',
     ...props,
-  } as RegistryDataStream);
+  }) as RegistryDataStream;
 
 const logs = dataStream({});
 const otherLogs = dataStream({ dataset: 'pkg.other', path: 'other' });
@@ -37,7 +37,7 @@ const installed = (logsdbColumnarEnabled?: boolean) =>
     name: 'pkg',
     version: '1.0.0',
     logsdb_columnar_enabled: logsdbColumnarEnabled,
-  } as Installation);
+  }) as Installation;
 
 describe('resolveColumnarIndexModes', () => {
   it('puts a new installation of a `default` package on columnar', () => {
@@ -82,15 +82,25 @@ describe('resolveColumnarIndexModes', () => {
     ).toBeUndefined();
   });
 
-  it('keeps a data stream that is not ready on LogsDB', () => {
-    const unsupported = dataStream({ elasticsearch: { logsdb_columnar: 'unsupported' } });
+  it('keeps all logs data streams on LogsDB when an upgraded package is no longer all-ready', () => {
+    const unsupported = dataStream({
+      dataset: 'pkg.audit',
+      path: 'audit',
+      elasticsearch: { logsdb_columnar: 'unsupported' },
+    });
+    const info = packageInfo('opt_in', [logs, unsupported, metrics]);
 
     expect(
-      resolveColumnarIndexModes({
-        packageInfo: packageInfo('opt_in', [unsupported]),
-        dataStreams: [unsupported],
-        installedPkg: installed(true),
-      }).get('logs-pkg.ds')
-    ).toBeUndefined();
+      Object.fromEntries(
+        resolveColumnarIndexModes({
+          packageInfo: info,
+          dataStreams: info.data_streams,
+          installedPkg: installed(true),
+        })
+      )
+    ).toEqual({
+      'logs-pkg.ds': undefined,
+      'logs-pkg.audit': undefined,
+    });
   });
 });

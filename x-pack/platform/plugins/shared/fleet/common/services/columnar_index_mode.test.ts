@@ -23,7 +23,7 @@ const dataStream = (props: Partial<RegistryDataStream> = {}): RegistryDataStream
     title: 'ds',
     release: 'ga',
     ...props,
-  } as RegistryDataStream);
+  }) as RegistryDataStream;
 
 describe('getLogsdbColumnarReadiness', () => {
   it('returns undefined when nothing is declared', () => {
@@ -105,11 +105,12 @@ describe('getLogsdbColumnarNotReadyDataStreams', () => {
     ).toEqual(['unsupported', 'undeclared']);
   });
 
-  it('ignores data streams that are not logs', () => {
+  it('ignores data streams that are not logs or that declare a fixed index_mode', () => {
     expect(
       getLogsdbColumnarNotReadyDataStreams({ elasticsearch: { logsdb_columnar: 'opt_in' } }, [
         logs('a'),
         dataStream({ type: 'metrics', dataset: 'm' }),
+        dataStream({ dataset: 'ts_logs', elasticsearch: { index_mode: 'time_series' } }),
       ])
     ).toEqual([]);
   });
@@ -126,6 +127,11 @@ describe('isLogsdbColumnarDefault', () => {
 
   it('is true when every logs data stream defaults to columnar', () => {
     expect(isLogsdbColumnarDefault(withStreams('default', {}, { dataset: 'b' }))).toBe(true);
+    expect(
+      isLogsdbColumnarDefault(
+        withStreams('default', {}, { dataset: 'ts', elasticsearch: { index_mode: 'time_series' } })
+      )
+    ).toBe(true);
   });
 
   it('is false when a logs data stream is only `opt_in` or not ready', () => {
@@ -145,8 +151,13 @@ describe('isLogsdbColumnarDefault', () => {
     ).toBe(false);
   });
 
-  it('is false without logs data streams', () => {
+  it('is false without toggleable logs data streams', () => {
     expect(isLogsdbColumnarDefault(withStreams('default', { type: 'metrics' }))).toBe(false);
+    expect(
+      isLogsdbColumnarDefault(
+        withStreams('default', { elasticsearch: { index_mode: 'time_series' } })
+      )
+    ).toBe(false);
     expect(isLogsdbColumnarDefault(undefined)).toBe(false);
   });
 });

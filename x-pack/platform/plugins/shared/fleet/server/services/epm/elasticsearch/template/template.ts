@@ -36,7 +36,10 @@ import type {
 } from '../../../../types';
 import { isOtelDataStream } from '../../packages/namespace_template_utils';
 import { appContextService } from '../../..';
-import { getRegistryDataStreamAssetBaseName } from '../../../../../common/services';
+import {
+  getRegistryDataStreamAssetBaseName,
+  LOGSDB_COLUMNAR_INDEX_MODE,
+} from '../../../../../common/services';
 import {
   STACK_COMPONENT_TEMPLATE_ECS_MAPPINGS,
   FLEET_GLOBALS_COMPONENT_TEMPLATE_NAME,
@@ -391,6 +394,7 @@ export const updateCurrentWriteIndices = async (
     ignoreMappingUpdateErrors?: boolean;
     skipDataStreamRollover?: boolean;
     rolloverOnIndexModeReset?: boolean;
+    reconcileColumnarOnly?: boolean;
   }
 ): Promise<void> => {
   if (!templates.length) return;
@@ -438,13 +442,26 @@ const getDataStreams = async (
 ): Promise<CurrentDataStream[] | undefined> => {
   const { indexTemplate } = template;
 
-  const body = await esClient.indices.getDataStream({
-    name: indexTemplate.index_patterns.join(','),
-    expand_wildcards: ['open', 'hidden'],
-  });
+  // A newly added sibling stream may not have received its first event yet. A 404
+  // on its exact namespace pattern must not suppress updates for other writers.
+  const body = await esClient.indices
+    .getDataStream({
+      name: indexTemplate.index_patterns.join(','),
+      expand_wildcards: ['open', 'hidden'],
+    })
+    .catch((err: unknown) => {
+      if (
+        isNamespaceTemplate(template.templateName) &&
+        ((isResponseError(err) && err.statusCode === 404) ||
+          (err as { meta?: { statusCode?: number } })?.meta?.statusCode === 404)
+      ) {
+        return undefined;
+      }
+      throw err;
+    });
 
-  const dataStreams = body.data_streams;
-  if (!dataStreams.length) return;
+  const dataStreams = body?.data_streams;
+  if (!dataStreams?.length) return;
   return dataStreams.map((dataStream: any) => ({
     dataStreamName: dataStream.name,
     replicated: dataStream.replicated,
@@ -457,7 +474,7 @@ const getDataStreams = async (
 // ever present on a write index because Fleet put it there (user choice or package default),
 // never because of a cluster default. That is what makes it safe to roll over when the template
 // no longer declares a mode: the write index is still on a mode that nothing asks for anymore.
-const TOGGLEABLE_INDEX_MODES: string[] = ['logsdb_columnar'];
+const TOGGLEABLE_INDEX_MODES: string[] = [LOGSDB_COLUMNAR_INDEX_MODE];
 
 const MAPPER_EXCEPTION_REASONS_REQUIRING_ROLLOVER = [
   'subobjects',
@@ -612,6 +629,7 @@ const updateAllDataStreams = async (
     ignoreMappingUpdateErrors?: boolean;
     skipDataStreamRollover?: boolean;
     rolloverOnIndexModeReset?: boolean;
+    reconcileColumnarOnly?: boolean;
   }
 ): Promise<void> => {
   const concurrency =
@@ -649,6 +667,7 @@ const updateExistingDataStream = async ({
     ignoreMappingUpdateErrors?: boolean;
     skipDataStreamRollover?: boolean;
     rolloverOnIndexModeReset?: boolean;
+    reconcileColumnarOnly?: boolean;
   };
 }) => {
   const existingDs = await esClient.indices.get({
@@ -659,6 +678,27 @@ const updateExistingDataStream = async ({
   const currentBackingIndexConfig = existingDsConfig.at(-1);
   const currentIndexMode = currentBackingIndexConfig?.settings?.index?.mode;
   const currentSourceType = currentBackingIndexConfig?.settings?.index?.mapping?.source?.mode;
+
+  // Retrying a choice or compensating a failed save only repairs mode drift.
+  // Do not reapply mappings, analysis or lifecycle settings on an otherwise idle writer.
+  if (options?.reconcileColumnarOnly) {
+    if (options.skipDataStreamRollover) {
+      return;
+    }
+    const result = await retryTransientEsErrors(async () =>
+      esClient.indices.simulateTemplate({
+        name: await getIndexTemplate(esClient, dataStreamName),
+      })
+    );
+    const target = result.template.settings?.index?.mode;
+    if (
+      (target === LOGSDB_COLUMNAR_INDEX_MODE) !==
+      (currentIndexMode === LOGSDB_COLUMNAR_INDEX_MODE)
+    ) {
+      await rolloverDataStream(dataStreamName, esClient, logger);
+    }
+    return;
+  }
 
   let settings: IndicesIndexSettings;
   let mappings: MappingTypeMapping = {};

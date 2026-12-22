@@ -118,6 +118,7 @@ export {
   getLogsdbColumnarReadiness,
   isLogsdbColumnarDefault,
   isLogsdbColumnarReady,
+  isLogsdbDataStream,
 } from './columnar_index_mode';
 
 export * from './file_storage';

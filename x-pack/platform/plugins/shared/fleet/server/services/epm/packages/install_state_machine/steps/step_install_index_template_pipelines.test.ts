@@ -707,10 +707,24 @@ describe('stepInstallIndexTemplatePipelines', () => {
         },
       ];
 
-      mockedInstallIndexTemplatesAndPipelines.mockResolvedValue({
-        installedTemplates: [],
-        esReferences: standardRefs,
-      });
+      const baseTemplate = {
+        templateName: 'logs-test-package.access',
+        indexTemplate: { index_patterns: ['logs-test-package.access-*'], composed_of: [] } as any,
+      };
+      const customTemplate = {
+        templateName: 'logs-my_custom_access',
+        indexTemplate: { index_patterns: ['logs-my_custom_access-*'], composed_of: [] } as any,
+      };
+
+      mockedInstallIndexTemplatesAndPipelines
+        .mockResolvedValueOnce({
+          installedTemplates: [baseTemplate],
+          esReferences: standardRefs,
+        })
+        .mockResolvedValueOnce({
+          installedTemplates: [customTemplate],
+          esReferences: updatedRefsWithCustom,
+        });
 
       jest
         .mocked(optimisticallyAddEsAssetReferences)
@@ -761,6 +775,7 @@ describe('stepInstallIndexTemplatePipelines', () => {
       );
 
       expect(result?.esReferences).toEqual(updatedRefsWithCustom);
+      expect(result?.indexTemplates).toEqual([baseTemplate, customTemplate]);
     });
 
     it('passes packageInfo when generating the index pattern for a custom dataset, so an OTel-derived custom dataset can be detected as OTel', async () => {

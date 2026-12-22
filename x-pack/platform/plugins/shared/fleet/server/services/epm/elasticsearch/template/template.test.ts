@@ -3152,7 +3152,7 @@ describe('EPM template', () => {
 
       const runUpdate = (
         esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>,
-        options?: { rolloverOnIndexModeReset?: boolean }
+        options?: { rolloverOnIndexModeReset?: boolean; reconcileColumnarOnly?: boolean }
       ) =>
         updateCurrentWriteIndices(
           esClient,
@@ -3171,6 +3171,52 @@ describe('EPM template', () => {
           ],
           options
         );
+
+      it.each([
+        { currentIndexMode: 'logsdb_columnar', templateIndexMode: undefined, rolls: true },
+        { currentIndexMode: 'logsdb', templateIndexMode: 'logsdb_columnar', rolls: true },
+        { currentIndexMode: 'logsdb_columnar', templateIndexMode: 'logsdb_columnar', rolls: false },
+        { currentIndexMode: 'logsdb', templateIndexMode: undefined, rolls: false },
+      ])(
+        'repairs $currentIndexMode to $templateIndexMode without modifying mappings',
+        async ({ currentIndexMode, templateIndexMode, rolls }) => {
+          const esClient = setupEsClient({ currentIndexMode, templateIndexMode });
+          await runUpdate(esClient, { reconcileColumnarOnly: true });
+          expect(esClient.indices.putMapping).not.toHaveBeenCalled();
+          if (rolls) {
+            expect(esClient.transport.request).toHaveBeenCalledWith(ROLLOVER_REQUEST);
+          } else {
+            expect(esClient.transport.request).not.toHaveBeenCalled();
+          }
+        }
+      );
+
+      it('reconciles a live namespace when a sibling has never received data', async () => {
+        const esClient = setupEsClient({ currentIndexMode: 'logsdb_columnar' });
+        esClient.indices.getDataStream.mockRejectedValueOnce(
+          new errors.ResponseError({
+            statusCode: 404,
+            body: { error: { type: 'resource_not_found_exception' } },
+          } as ConstructorParameters<typeof errors.ResponseError>[0])
+        );
+        await updateCurrentWriteIndices(
+          esClient,
+          loggerMock.create(),
+          ['missing', 'prefix1'].map((dataset) => ({
+            templateName: `logs-${dataset}@namespace.default`,
+            indexTemplate: {
+              index_patterns: [`logs-${dataset}-default`],
+              priority: 250,
+              data_stream: {},
+              _meta: {},
+              composed_of: [],
+              template: { settings: {}, mappings: {} },
+            },
+          })),
+          { rolloverOnIndexModeReset: true }
+        );
+        expect(esClient.transport.request).toHaveBeenCalledWith(ROLLOVER_REQUEST);
+      });
 
       it('should rollover when the template no longer defines an index mode and the write index is logsdb_columnar', async () => {
         const esClient = setupEsClient({ currentIndexMode: 'logsdb_columnar' });

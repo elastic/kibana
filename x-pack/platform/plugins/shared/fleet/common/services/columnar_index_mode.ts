@@ -23,6 +23,16 @@ export interface ColumnarPackageInfo {
 }
 
 /**
+ * True when a data stream uses LogsDB by default and can be toggled to `logsdb_columnar`:
+ * a `logs` data stream that does not pin a fixed `elasticsearch.index_mode` (such as `time_series`).
+ */
+export function isLogsdbDataStream(
+  dataStream: Pick<RegistryDataStream, 'type' | 'elasticsearch'>
+): boolean {
+  return dataStream.type === 'logs' && !dataStream.elasticsearch?.index_mode;
+}
+
+/**
  * Resolves the effective columnar readiness of a data stream: the data stream's own
  * `elasticsearch.logsdb_columnar` if set, otherwise the package-level one.
  *
@@ -35,10 +45,7 @@ export function getLogsdbColumnarReadiness(
   packageInfo: ColumnarPackageInfo | undefined,
   dataStream: Pick<RegistryDataStream, 'type' | 'elasticsearch'>
 ): LogsdbColumnarReadiness | undefined {
-  if (dataStream.type !== 'logs') {
-    return undefined;
-  }
-  if (dataStream.elasticsearch?.index_mode) {
+  if (!isLogsdbDataStream(dataStream)) {
     return undefined;
   }
   return dataStream.elasticsearch?.logsdb_columnar ?? packageInfo?.elasticsearch?.logsdb_columnar;
@@ -53,28 +60,29 @@ export function isLogsdbColumnarReady(readiness?: LogsdbColumnarReadiness): bool
 }
 
 /**
- * The logs data streams of a package that are not columnar-ready (`unsupported`, or no readiness
- * declared at either level). The integration can only be switched to the `logsdb_columnar` index
- * mode when this is empty: every logs data stream has to be ready.
+ * The toggleable logs data streams of a package that are not columnar-ready (`unsupported`, or no
+ * readiness declared at either level). The integration can only be switched to the
+ * `logsdb_columnar` index mode when this is empty: every toggleable logs data stream has to be
+ * ready.
  */
 export function getLogsdbColumnarNotReadyDataStreams<
-  T extends Pick<RegistryDataStream, 'type' | 'elasticsearch'>
+  T extends Pick<RegistryDataStream, 'type' | 'elasticsearch'>,
 >(packageInfo: ColumnarPackageInfo | undefined, dataStreams: T[] = []): T[] {
   return dataStreams.filter(
     (dataStream) =>
-      dataStream.type === 'logs' &&
+      isLogsdbDataStream(dataStream) &&
       !isLogsdbColumnarReady(getLogsdbColumnarReadiness(packageInfo, dataStream))
   );
 }
 
 /**
- * Whether a new installation of the package starts on `logsdb_columnar`: every logs data stream
- * is ready for it, and defaults to it.
+ * Whether a new installation of the package starts on `logsdb_columnar`: every toggleable logs
+ * data stream is ready for it, and defaults to it.
  */
 export function isLogsdbColumnarDefault(
   packageInfo: (ColumnarPackageInfo & { data_streams?: RegistryDataStream[] }) | undefined
 ): boolean {
-  const logsDataStreams = (packageInfo?.data_streams ?? []).filter(({ type }) => type === 'logs');
+  const logsDataStreams = (packageInfo?.data_streams ?? []).filter(isLogsdbDataStream);
   return (
     logsDataStreams.length > 0 &&
     getLogsdbColumnarNotReadyDataStreams(packageInfo, logsDataStreams).length === 0 &&
