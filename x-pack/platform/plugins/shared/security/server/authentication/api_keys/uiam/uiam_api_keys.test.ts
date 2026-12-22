@@ -73,6 +73,7 @@ describe('UiamAPIKeys', () => {
       revokeServiceAccount: jest.fn(),
       exchangeServiceAccountToken: jest.fn(),
       authenticateAsKibana: jest.fn(),
+      exchangeToken: jest.fn(),
       createOAuthClient: jest.fn(),
       listOAuthClients: jest.fn(),
       updateOAuthClient: jest.fn(),

@@ -44,6 +44,10 @@ export const uiamServiceMock = {
       organization_id: 'mock-organization-id',
       token: 'essu_mock-kibana-token',
     }),
+    exchangeToken: jest.fn().mockResolvedValue({
+      type: 'organization',
+      token: 'essu_mock-exchanged-token',
+    }),
     createServiceAccount: jest.fn().mockResolvedValue({
       id: 'mock-service-account-id',
       type: 'organization' as const,

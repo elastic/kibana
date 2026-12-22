@@ -554,6 +554,7 @@ export class ActionsPlugin implements Plugin<
       logger: this.logger,
       inMemoryConnectors: this.inMemoryConnectors,
       getConnectorEventEmitter: () => this.connectorEventEmitter,
+      getUiamTokenExchange: () => this.securityStart?.authc.uiamTokenExchange,
     });
     if (actionsConfigUtils.isInboundEventsEnabled()) {
       this.connectorEventTopicsByEventId = registerConnectorEventTopics((topic) => {

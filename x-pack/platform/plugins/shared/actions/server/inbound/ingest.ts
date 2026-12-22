@@ -11,6 +11,7 @@ import type {
   Logger,
   SavedObjectsClientContract,
 } from '@kbn/core/server';
+import type { UiamTokenExchange } from '@kbn/security-plugin-types-server';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import {
   connectorTypeIsDual,
@@ -75,6 +76,7 @@ export interface IngestInboundEventParams extends IngestInboundEventInput {
   getDecryptedConnectorAttributes: (connectorId: string, spaceId: string) => Promise<RawAction>;
   getElasticsearchClient: () => Promise<IClusterClient>;
   getKibanaRequestAccess: (request: KibanaRequest) => Promise<boolean>;
+  getUiamTokenExchange: () => UiamTokenExchange | undefined;
   inMemoryConnectors: InMemoryConnector[];
   rateLimiter: InboundEventRateLimiter;
 }
@@ -116,6 +118,7 @@ export async function ingestInboundEvent({
   getDecryptedConnectorAttributes,
   getElasticsearchClient,
   getKibanaRequestAccess,
+  getUiamTokenExchange,
   inMemoryConnectors,
   rateLimiter,
 }: IngestInboundEventParams): Promise<IngestInboundEventResult> {
@@ -218,7 +221,6 @@ export async function ingestInboundEvent({
   }
 
   let kibanaScheduleRequest: KibanaRequest | undefined;
-  let authenticatedUser: string | undefined;
   // In-memory events-on connectors have no ingest token. A saved identity stays on the token path.
   if (connectorEventsEnabled && connector.hasInboundEventIdentity !== true) {
     try {
@@ -227,9 +229,9 @@ export async function ingestInboundEvent({
         spaceId,
         elasticsearchClient: await getElasticsearchClient(),
         getKibanaRequestAccess,
+        getUiamTokenExchange,
       });
       kibanaScheduleRequest = resolvedInboundRequest?.request;
-      authenticatedUser = resolvedInboundRequest?.authenticatedUser;
     } catch (error) {
       logInboundIngressOutcome(logger, {
         ...baseLog,
@@ -446,7 +448,6 @@ export async function ingestInboundEvent({
           connectorTypeId,
           correlationKey: event.correlationKey,
           request: scheduleRequest,
-          ...(authenticatedUser ? { authenticatedUser } : {}),
         });
         // HTTP stays 202; ingest logs a single emit_partial outcome.
         if (!emitResult.ok) {

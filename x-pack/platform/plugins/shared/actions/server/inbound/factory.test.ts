@@ -33,6 +33,7 @@ describe('createInboundEventsClient (factory)', () => {
   it('resolves the unsecured SO client factory once and passes it to the client', async () => {
     const getStartServices = coreMock.createSetup().getStartServices;
     const emitConnectorEvents = jest.fn();
+    const getUiamTokenExchange = jest.fn();
     const logger = loggingSystemMock.createLogger();
     const rateLimiter = new InboundEventRateLimiter({
       enabled: true,
@@ -50,6 +51,7 @@ describe('createInboundEventsClient (factory)', () => {
       emitConnectorEvents,
       getStartServices,
       inMemoryConnectors: [],
+      getUiamTokenExchange,
       rateLimiter,
     });
 
@@ -63,6 +65,7 @@ describe('createInboundEventsClient (factory)', () => {
         emitConnectorEvents,
         inMemoryConnectors: [],
         rateLimiter,
+        getUiamTokenExchange,
         getUnsecuredSavedObjectsClient: expect.any(Function),
         getDecryptedConnectorAttributes: expect.any(Function),
       })

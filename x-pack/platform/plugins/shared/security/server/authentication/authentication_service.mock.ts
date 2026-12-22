@@ -28,6 +28,9 @@ export const authenticationServiceMock = {
     systemIdentity: {
       createEphemeralToken: jest.fn().mockResolvedValue('essu_mock-kibana-token'),
     },
+    uiamTokenExchange: {
+      exchangeInboundToken: jest.fn().mockResolvedValue('essu_mock-exchanged-token'),
+    },
     login: jest.fn(),
     logout: jest.fn(),
     getCurrentUser: jest.fn(),

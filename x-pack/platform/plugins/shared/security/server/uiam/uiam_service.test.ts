@@ -35,6 +35,7 @@ import { securityTelemetry } from '../otel/instrumentation';
 jest.mock('../otel/instrumentation', () => ({
   securityTelemetry: {
     recordOAuthTokenExchangeAttempt: jest.fn(),
+    recordTokenExchangeAttempt: jest.fn(),
   },
 }));
 
@@ -2826,6 +2827,147 @@ describe('UiamService', () => {
       for (const call of jest.mocked(authenticateLogger.error).mock.calls) {
         expect(String(call[0])).not.toContain('secret-credential');
       }
+    });
+  });
+
+  describe('#exchangeToken', () => {
+    const exchangeLogger = loggingSystemMock.createLogger();
+    const relayToken = new HTTPAuthorizationHeader('Bearer', 'essu_relay-token');
+    const relayClientAuthentication = { sharedSecret: 'relay-client-authentication' };
+
+    beforeEach(() => {
+      jest.mocked(exchangeLogger.debug).mockClear();
+      jest.mocked(exchangeLogger.error).mockClear();
+      (securityTelemetry.recordTokenExchangeAttempt as jest.Mock).mockClear();
+      uiamService = new UiamService(
+        exchangeLogger,
+        ConfigSchema.validate(
+          {
+            uiam: {
+              enabled: true,
+              url: 'https://uiam.service',
+              sharedSecret: 'secret',
+              ssl: { certificate: '/path/to/cert.pem', key: '/path/to/key.pem' },
+            },
+          },
+          { serverless: true }
+        ).uiam,
+        {
+          kibanaServerResourceURL: 'https://my-project.kb.us-east-1.cloud.es.io:9243',
+          kibanaVersion: '9.0.0',
+        }
+      );
+    });
+
+    it("requests a token with the presented token and the presenting service's client authentication", async () => {
+      const uiamResponse = { type: 'organization', token: 'essu_exchanged' };
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => uiamResponse });
+
+      await expect(
+        uiamService.exchangeToken(relayToken, relayClientAuthentication)
+      ).resolves.toEqual(uiamResponse);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://uiam.service/uiam/api/v1/authentication/_authenticate?include_token=true',
+        {
+          method: 'POST',
+          headers: {
+            'User-Agent': 'Kibana/9.0.0',
+            [ES_CLIENT_AUTHENTICATION_HEADER]: 'relay-client-authentication',
+            Authorization: 'Bearer essu_relay-token',
+          },
+          dispatcher: AGENT_MOCK,
+        }
+      );
+      expect(securityTelemetry.recordTokenExchangeAttempt).toHaveBeenCalledWith(
+        expect.any(Number),
+        { outcome: 'success' }
+      );
+    });
+
+    it("never sends Kibana's own shared secret", async () => {
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ token: 'essu_exchanged' }) });
+
+      await uiamService.exchangeToken(relayToken, relayClientAuthentication);
+
+      const [, { headers }] = fetchSpy.mock.calls[0];
+      expect(Object.values(headers)).not.toContain('secret');
+    });
+
+    it('passes the caller abort signal to the request', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ token: 'essu_exchanged' }) });
+      const controller = new AbortController();
+
+      await uiamService.exchangeToken(relayToken, relayClientAuthentication, controller.signal);
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ signal: controller.signal })
+      );
+    });
+
+    it.each([401, 503])(
+      'reproduces a UIAM %i, logs only the status, and records the failure',
+      async (status) => {
+        fetchSpy.mockResolvedValue({
+          ok: false,
+          status,
+          headers: new Headers(),
+          json: async () => ({
+            error: { code: 'SOME_CODE', type: 'authentication', message: 'essu_relay-token' },
+          }),
+        });
+
+        await expect(
+          uiamService.exchangeToken(relayToken, relayClientAuthentication)
+        ).rejects.toMatchObject({ output: { statusCode: status } });
+
+        expect(exchangeLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining(`HTTP status: ${status}`)
+        );
+        for (const call of jest.mocked(exchangeLogger.error).mock.calls) {
+          expect(String(call[0])).not.toContain('essu_relay-token');
+        }
+        expect(securityTelemetry.recordTokenExchangeAttempt).toHaveBeenCalledWith(
+          expect.any(Number),
+          { outcome: 'failure', errorStatusCode: status, errorCode: 'SOME_CODE' }
+        );
+      }
+    );
+
+    it('records a network failure without a status code', async () => {
+      const networkError = new Error('connect ECONNREFUSED');
+      fetchSpy.mockRejectedValue(networkError);
+
+      await expect(uiamService.exchangeToken(relayToken, relayClientAuthentication)).rejects.toBe(
+        networkError
+      );
+
+      expect(exchangeLogger.error).toHaveBeenCalledWith(
+        expect.stringContaining('HTTP status: unavailable')
+      );
+      expect(securityTelemetry.recordTokenExchangeAttempt).toHaveBeenCalledWith(
+        expect.any(Number),
+        { outcome: 'failure' }
+      );
+    });
+
+    it('logs an abort by the caller at debug level rather than as a failure', async () => {
+      const controller = new AbortController();
+      controller.abort();
+      const abortError = new Error('This operation was aborted');
+      abortError.name = 'AbortError';
+      fetchSpy.mockRejectedValue(abortError);
+
+      await expect(
+        uiamService.exchangeToken(relayToken, relayClientAuthentication, controller.signal)
+      ).rejects.toBe(abortError);
+
+      expect(exchangeLogger.error).not.toHaveBeenCalled();
+      expect(exchangeLogger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('aborted by the caller')
+      );
     });
   });
 

@@ -277,18 +277,9 @@ export interface ResumeExternalHitlParams {
 export interface WorkflowsClient {
   isWorkflowsAvailable: boolean;
   /**
-   * Emit a trigger event.
-   *
-   * `authenticatedUser` is a principal from a verified authentication, the same kind of value
-   * the inbound hub forwards after Elasticsearch authenticates a service-account bearer. It is
-   * written as `executedBy` and skips the missing-identity check, so an unverified name is
-   * recorded as the run's identity.
+   * Emit a trigger event. The run's identity is resolved from the client's request.
    */
-  emitEvent: (
-    triggerId: string,
-    payload: Record<string, unknown>,
-    options?: { authenticatedUser?: string }
-  ) => Promise<void>;
+  emitEvent: (triggerId: string, payload: Record<string, unknown>) => Promise<void>;
   /**
    * Resume a paused HITL wait step using the external resume token (e.g. Slack interactivity).
    */

@@ -180,8 +180,7 @@ export type InternalResumeWorkflowExecution = (
 export type ScheduleWorkflow = (
   workflow: WorkflowExecutionEngineModel,
   context: Record<string, unknown>,
-  request: KibanaRequest,
-  options?: { authenticatedUser?: string }
+  request: KibanaRequest
 ) => Promise<ExecuteWorkflowResponse>;
 
 export type BulkScheduleWorkflow = (

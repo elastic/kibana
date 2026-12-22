@@ -39,6 +39,7 @@ describe('buildInboundEventsClient', () => {
       getDecryptedConnectorAttributes: jest.fn(),
       getElasticsearchClient: jest.fn(),
       getKibanaRequestAccess: jest.fn(),
+      getUiamTokenExchange: jest.fn(),
       inMemoryConnectors: [],
       rateLimiter,
     });

@@ -41,6 +41,7 @@ import type { DeauthenticationResult } from './deauthentication_result';
 import { isTokenExpiredError } from './is_token_expired_error';
 import { UiamOAuth } from './oauth';
 import { UiamSystemIdentity } from './system_identity';
+import { UiamInboundTokenExchange } from './uiam_token_exchange';
 import type { AuthenticatedUser, SecurityLicense } from '../../common';
 import { NEXT_URL_QUERY_STRING_PARAMETER } from '../../common/constants';
 import { shouldProviderUseLoginForm } from '../../common/model';
@@ -537,6 +538,12 @@ export class AuthenticationService {
         ? new UiamSystemIdentity({ logger: this.logger.get('system-identity'), uiam })
         : undefined;
 
+    // The exchange is authenticated by the presenting service's token and client authentication,
+    // so unlike the system identity it does not depend on Kibana's client certificate.
+    const uiamTokenExchange = uiam
+      ? new UiamInboundTokenExchange({ logger: this.logger.get('uiam-token-exchange'), uiam })
+      : undefined;
+
     return {
       apiKeys: {
         areAPIKeysEnabled: apiKeys.areAPIKeysEnabled.bind(apiKeys),
@@ -578,6 +585,8 @@ export class AuthenticationService {
         : null,
 
       systemIdentity,
+
+      uiamTokenExchange,
 
       login: async (request: KibanaRequest, attempt: ProviderLoginAttempt) => {
         const providerIdentifier =
