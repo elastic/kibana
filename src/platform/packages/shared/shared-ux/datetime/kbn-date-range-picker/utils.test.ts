@@ -336,6 +336,12 @@ describe('custom dateFormat', () => {
     expect(getOptionDisplayLabel(option, { dateFormat })).toBe('19.10.2020 → 19.10.2020');
   });
 
+  it('labels a preset saved with input text in the format from its bounds', () => {
+    const preset = { ...option, label: '19.10.2020 00:00:00.000 to 19.10.2020 23:59:59.999' };
+
+    expect(getOptionDisplayLabel(preset, { dateFormat })).toBe('19.10.2020 → 19.10.2020');
+  });
+
   it('writes input text that parses back to the exact bounds', () => {
     const text = getOptionInputText(option, { dateFormat });
     const range = textToTimeRange(text, { dateFormat });

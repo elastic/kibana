@@ -274,7 +274,7 @@ export function resolveInitialFocus(
  */
 function resolveOptionLabel(
   option: TimeRangeBoundsOption,
-  options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale'>
+  options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale' | 'dateFormat'>
 ): string | null {
   const own = getPresetLabel(option, options);
   if (own) return own;

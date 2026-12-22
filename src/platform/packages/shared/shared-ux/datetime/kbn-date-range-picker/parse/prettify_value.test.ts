@@ -122,6 +122,16 @@ describe('prettifyValue', () => {
         '19.10.2020 14:30:15.123 to now'
       );
     });
+
+    it('formats the bounds of a preset saved with input text in the format', () => {
+      const start = new Date(2020, 9, 19, 14, 30).toISOString();
+      const end = new Date(2020, 9, 21, 9, 5).toISOString();
+      const presets = [{ start, end, label: '19.10.2020 14:30 to 21.10.2020 09:05' }];
+
+      expect(prettifyValue(`${start} to ${end}`, { presets, dateFormat: 'DD.MM.YYYY HH:mm' })).toBe(
+        '19.10.2020 14:30:00.000 to 21.10.2020 09:05:00.000'
+      );
+    });
   });
 
   describe('natural language — pass through', () => {

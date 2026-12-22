@@ -42,6 +42,7 @@ import {
 } from '../date_range_picker_panel_ui';
 import { useDateRangePickerContext } from '../date_range_picker_context';
 import { dateMathToRelativeParts, applyTimePrecision, resolveDateFormat } from '../format';
+import { textToTimeRange } from '../parse';
 import type { DateString, DateType, DateOffset, TimeUnit } from '../types';
 import {
   DATE_TYPE_ABSOLUTE,
@@ -456,11 +457,27 @@ export function CustomTimeRangePanel() {
       e.preventDefault();
       hasAppliedRef.current = true;
       if (saveAsPreset && onPresetSave) {
-        onPresetSave({ start: startDateString, end: endDateString, label: inputText });
+        // Absolute bounds are saved as ISO: typed text only reads back while the same date format is set.
+        const { start, end } = textToTimeRange(inputText, transformOptions);
+        onPresetSave({
+          start: startState.type === DATE_TYPE_ABSOLUTE ? start : startDateString,
+          end: endState.type === DATE_TYPE_ABSOLUTE ? end : endDateString,
+          label: inputText,
+        });
       }
       applyRange(undefined, inputText);
     },
-    [applyRange, saveAsPreset, onPresetSave, startDateString, endDateString, inputText]
+    [
+      applyRange,
+      saveAsPreset,
+      onPresetSave,
+      transformOptions,
+      startState.type,
+      endState.type,
+      startDateString,
+      endDateString,
+      inputText,
+    ]
   );
 
   return (

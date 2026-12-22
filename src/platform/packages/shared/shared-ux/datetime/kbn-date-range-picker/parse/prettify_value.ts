@@ -101,10 +101,10 @@ const matchPresetBounds = (
   start: string,
   end: string,
   presets: TimeRangeBoundsOption[],
-  locale: string | undefined
+  options: Pick<PrettifyValueOptions, 'locale' | 'dateFormat'>
 ): string | null => {
   const match = presets.find((p) => p.start === start && p.end === end);
-  return match ? getPresetLabel(match, { locale }) : null;
+  return match ? getPresetLabel(match, options) : null;
 };
 
 /**
@@ -131,7 +131,7 @@ export const prettifyValue = (value: string, options?: PrettifyValueOptions): st
 
       // Check if bounds match a preset label
       if (presets.length > 0) {
-        const presetLabel = matchPresetBounds(start, end, presets, locale);
+        const presetLabel = matchPresetBounds(start, end, presets, { locale, dateFormat });
         if (presetLabel) return presetLabel;
       }
 

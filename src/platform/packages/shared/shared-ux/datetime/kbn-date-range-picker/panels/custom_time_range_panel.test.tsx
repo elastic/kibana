@@ -491,6 +491,28 @@ describe('CustomTimeRangePanel', () => {
         label: '-15m to now',
       });
     });
+
+    it('saves absolute bounds as ISO, so they read back in any date format', () => {
+      const onPresetSave = jest.fn();
+      const start = new Date(2026, 11, 1, 9, 0);
+      const end = new Date(2026, 11, 2, 17, 30);
+      renderCustomTimeRangePanel({
+        defaultValue: `${start.toISOString()} to ${end.toISOString()}`,
+        dateFormat: 'DD.MM.YYYY HH:mm',
+        onPresetSave,
+      });
+      openCustomPanel();
+
+      const dialog = screen.getByRole('dialog');
+      fireEvent.click(within(dialog).getByLabelText('Save as preset'));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+      expect(onPresetSave).toHaveBeenCalledWith({
+        start: start.toISOString(),
+        end: end.toISOString(),
+        label: '01.12.2026 09:00 to 02.12.2026 17:30',
+      });
+    });
   });
 
   describe('go back', () => {
