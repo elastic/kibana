@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { euiSelectors } from '@kbn/scout';
 import type { KibanaUrl, Locator, ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
@@ -19,7 +20,10 @@ const spacePrefix = (spaceId?: string) => (spaceId && spaceId !== 'default' ? `/
 export class SavedObjectsManagementPage {
   public readonly table: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.table = this.page.testSubj.locator('savedObjectsTable');
   }
 
@@ -53,7 +57,7 @@ export class SavedObjectsManagementPage {
       .filter({ has: titleLocator });
     await row.waitFor({ state: 'visible' });
     await row.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click();
-    const menuPanel = this.page.locator('.euiContextMenuPanel');
+    const menuPanel = this.page.locator(euiSelectors.contextMenu.PANEL_SELECTOR);
     await menuPanel.waitFor({ state: 'visible' });
     return menuPanel;
   }

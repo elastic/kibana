@@ -21,7 +21,8 @@ import {
   useSetupTechnology,
 } from '../../create_package_policy_page/single_page_layout/hooks';
 import { agentPolicyFormValidation } from '../../components';
-import { createAgentPolicyIfNeeded } from '../../create_package_policy_page/single_page_layout/hooks/form';
+import { useIsOtlpDataOutput } from '../../../../hooks';
+import { createAgentPolicyIfNeeded } from '../../create_package_policy_page/services/create_package_policy';
 import { StepEditHosts } from '../components/step_edit_hosts';
 
 interface Params {
@@ -59,6 +60,7 @@ export function usePackagePolicySteps({
     })
   );
   const [withSysMonitoring, setWithSysMonitoring] = useState<boolean>(true);
+  const { isOtlpDataOutput } = useIsOtlpDataOutput(newAgentPolicy.data_output_id);
 
   const [selectedPolicyTab, setSelectedPolicyTab] = useState<SelectedPolicyTab>(
     SelectedPolicyTab.EXISTING
@@ -217,6 +219,7 @@ export function usePackagePolicySteps({
         withSysMonitoring,
         packageInfo,
         selectedPolicyTab,
+        isOtlpDataOutput,
       });
       return createdAgentPolicy?.id;
     },

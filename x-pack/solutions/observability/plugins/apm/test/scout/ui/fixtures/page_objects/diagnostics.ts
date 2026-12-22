@@ -10,7 +10,10 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { EXTENDED_TIMEOUT } from '../constants';
 
 export class DiagnosticsPage {
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {}
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {}
 
   async goto() {
     await this.page.goto(`${this.kbnUrl.app('apm')}/diagnostics`);
@@ -61,6 +64,6 @@ export class DiagnosticsPage {
     const root = containerTestSubj
       ? this.page.getByTestId(containerTestSubj)
       : this.page.getByTestId('apmDiagnosticsTemplate');
-    await expect(root.locator('.euiTable')).toBeVisible({ timeout: EXTENDED_TIMEOUT });
+    await expect(root.getByRole('table')).toBeVisible({ timeout: EXTENDED_TIMEOUT });
   }
 }

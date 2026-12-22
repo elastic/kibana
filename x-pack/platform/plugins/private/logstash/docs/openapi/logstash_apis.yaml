@@ -21,6 +21,7 @@ servers:
 paths:
   /api/logstash/pipeline/{id}:
     delete:
+      x-space-isolated: false
       summary: Delete a Logstash pipeline
       description: >
         Delete a centrally-managed Logstash pipeline.
@@ -44,6 +45,7 @@ paths:
         '204':
           description: Indicates a successful call
     get:
+      x-space-isolated: false
       summary: Get a Logstash pipeline
       description: >
         Get information for a centrally-managed Logstash pipeline.
@@ -83,6 +85,7 @@ paths:
                       }
                     }
     put:
+      x-space-isolated: false
       summary: Create or update a Logstash pipeline
       description: >
         Create a centrally-managed Logstash pipeline or update a pipeline.
@@ -146,6 +149,7 @@ paths:
           description: Indicates a successful call
   /api/logstash/pipelines:
     get:
+      x-space-isolated: false
       summary: Get all Logstash pipelines
       description: |
         Get a list of all centrally-managed Logstash pipelines.

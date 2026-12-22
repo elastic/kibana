@@ -7,8 +7,20 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+/*
+ * This contract is declarative on purpose: apps describe what to show (text, options, callbacks),
+ * and the header decides how it looks. Do not add `ReactNode`, `ReactElement`, JSX, or render-prop
+ * fields here. They let every app paint its own UI, and the header stops looking like one
+ * component. The renderer also coerces text to plain strings and drops undeclared keys, see
+ * "Strict props" in `docs-dev/chrome/app-header.md`.
+ *
+ * When the existing props cannot express something, add a new declarative field for it (for
+ * example a text badge variant) rather than a slot for arbitrary content. `renderCustomBadge` is a
+ * deprecated exception, not a pattern to copy.
+ */
+
 import type { ReactElement, MouseEventHandler } from 'react';
-import type { IconType } from '@elastic/eui';
+import type { IconColor, IconType } from '@elastic/eui';
 import type { AppMenuConfig } from '@kbn/ui-app-menu';
 import type { FavoriteButtonStatus } from '@kbn/ui-favorite-button';
 
@@ -49,6 +61,8 @@ export interface AppHeaderBadge {
   items?: AppHeaderBadgeItem[];
   /** Width of the popover menu panel in pixels. */
   popoverWidth?: number;
+  /** Shows a loading indicator on the badge and disables interaction while true. */
+  isLoading?: boolean;
 }
 
 export interface AppHeaderBadgeItem {
@@ -65,6 +79,8 @@ export interface AppHeaderBadgeItem {
 export interface AppHeaderTabIconBadge {
   /** EUI icon type rendered in the tab badge. */
   iconType: string;
+  /** Optional EUI icon color (e.g. `primary` for “new” dots). */
+  color?: IconColor;
   /** Optional tooltip shown when hovering the badge icon. */
   tooltip?: string;
 }
@@ -111,6 +127,9 @@ export interface AppHeaderTab {
   href?: string;
   badge?: AppHeaderTabBadge;
   'data-test-subj'?: string;
+  'data-ebt-action'?: string;
+  'data-ebt-element'?: string;
+  'data-ebt-detail'?: string;
   disabled?: boolean;
   toolTipContent?: string;
   /**
@@ -128,7 +147,7 @@ export type AppHeaderMetadataItem =
 export type AppHeaderMetadataItems = readonly [
   AppHeaderMetadataItem,
   AppHeaderMetadataItem?,
-  AppHeaderMetadataItem?
+  AppHeaderMetadataItem?,
 ];
 
 export interface AppHeaderMetadataTextItem {
@@ -165,6 +184,38 @@ export interface AppHeaderMetadataHealthItem {
   label: string;
   color: string;
   'data-test-subj'?: string;
+}
+
+/**
+ * Status dot color. Rendered as the matching `EuiHealth` named color; `unknown` renders as
+ * `subdued`.
+ */
+export type AppHeaderStatusColor =
+  | 'unknown'
+  | 'success'
+  | 'neutral'
+  | 'warning'
+  | 'risk'
+  | 'danger';
+
+export interface AppHeaderStatusSummaryItem {
+  label: string;
+  count: number;
+  color: AppHeaderStatusColor;
+  'data-test-subj'?: string;
+}
+
+/**
+ * Clickable total with a status breakdown. The first 3 statuses render inline; all render in a
+ * popover opened from the total.
+ */
+export interface AppHeaderStatusSummary {
+  /** Shown on the trigger and in the popover header. Supplied by the app, never summed. */
+  total: number;
+  /** Names what is counted, e.g. "Agent status". Titles the popover and names the trigger. */
+  popoverTitle: string;
+  /** All statuses, in display order. Zero counts still render. */
+  statuses: readonly AppHeaderStatusSummaryItem[];
 }
 
 export type AppHeaderTitleSaveResult = string | void;
@@ -211,6 +262,8 @@ export interface AppHeaderFavoriteAction {
   status: AppHeaderFavoriteStatus;
   onToggle: () => void;
   isDisabled?: boolean;
+  /** Icon and labels: `star` (Add to Starred) or `pin` (Pin). Defaults to `star`. */
+  variant?: 'star' | 'pin';
 }
 
 /**
@@ -218,6 +271,8 @@ export interface AppHeaderFavoriteAction {
  * Apps own behavior and menu placement; App Header owns title presentation.
  */
 export interface AppHeaderShareAction {
+  /** Accessible label and default tooltip; defaults to Share. */
+  label?: string;
   onClick: (context: { returnFocus: () => void }) => void | Promise<void>;
   isDisabled?: boolean;
   tooltip?: {
@@ -234,6 +289,7 @@ export interface AppHeaderExperimentalDashboardAiAction {
   onClick: (context: { returnFocus: () => void }) => void;
   isDisabled?: boolean;
   testId?: string;
+  tooltip: string;
 }
 
 /**
@@ -262,8 +318,8 @@ interface AppHeaderConfigBase {
   experimentalDashboardAiAction?: AppHeaderExperimentalDashboardAiAction;
   /**
    * Defaults to `standard`, except a sparse header (no title, badges, tabs, description, metadata,
-   * title append, favorite, share, or experimental dashboard AI action) defaults to `compact`.
-   * An explicit value always wins.
+   * status summary, title append, favorite, share, or experimental dashboard AI action) defaults to
+   * `compact`. An explicit value always wins.
    */
   spacing?: AppHeaderSpacing;
 }
@@ -272,10 +328,17 @@ type AppHeaderSecondaryContent =
   | {
       description?: AppHeaderDescription;
       metadata?: never;
+      statusSummary?: never;
     }
   | {
       description?: never;
       metadata?: AppHeaderMetadataItems;
+      statusSummary?: never;
+    }
+  | {
+      description?: never;
+      metadata?: never;
+      statusSummary?: AppHeaderStatusSummary;
     };
 
 export type AppHeaderConfig = AppHeaderConfigBase & AppHeaderSecondaryContent;

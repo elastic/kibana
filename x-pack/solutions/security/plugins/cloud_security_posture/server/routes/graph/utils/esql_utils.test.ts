@@ -11,6 +11,9 @@ import {
   concatJsonObjectPropertyEsqlExprSafe,
   concatJsonObjectPropertyEsqlExprAsString,
   escapeJsonStringValueEsql,
+  concatJsonObjectPropertyEsqlExprAsStringArray,
+  buildPinnedEsql,
+  buildPinnedSortEsql,
 } from './esql_utils';
 
 describe('ESQL utils', () => {
@@ -130,6 +133,115 @@ describe('ESQL utils', () => {
 
       expect(result).toContain('customProp');
       expect(result).toContain('customVar');
+    });
+  });
+
+  describe('concatJsonObjectPropertyEsqlExprAsStringArray', () => {
+    it('emits the leading separator inside the COALESCE, not at the call site', () => {
+      // The comma must live inside the null-guard. If the caller emitted it via an enclosing
+      // CASE(field IS NOT NULL, CONCAT(SEPARATOR, <this>), ""), a non-null multi-value field
+      // whose MV_CONCAT still resolves to null would emit the comma with an empty value,
+      // producing `…,,"next"` — invalid JSON that makes parseDocumentsData throw and drops
+      // the whole document in filterDocDataToIds.
+      const result = concatJsonObjectPropertyEsqlExprAsStringArray('sources', 'entity.source');
+
+      expect(result).toMatch(/^COALESCE\(CONCAT\(","/);
+      // Falls back to the empty string — never a bare separator.
+      expect(result).toMatch(/, ""\)$/);
+    });
+
+    it('escapes each value before joining', () => {
+      const result = concatJsonObjectPropertyEsqlExprAsStringArray('sources', 'entity.source');
+
+      expect(result).toContain('REPLACE');
+      expect(result).toContain('MV_CONCAT');
+      expect(result).toContain('TO_STRING(entity.source)');
+    });
+
+    it('includes the property name', () => {
+      const result = concatJsonObjectPropertyEsqlExprAsStringArray('sources', 'entity.source');
+
+      expect(result).toContain('sources');
+    });
+  });
+
+  describe('buildPinnedEsql', () => {
+    const eventsColumns = {
+      pinnedEvent: '_id',
+      pinnedActor: 'actorEntityId',
+      pinnedTarget: 'targetEntityId',
+    } as const;
+
+    it.each([undefined, []])('sets every column to TO_STRING(null) when pinnedIds is %p', (ids) => {
+      const result = buildPinnedEsql(eventsColumns, ids);
+
+      expect(result).toBe(
+        [
+          '| EVAL pinnedEvent = TO_STRING(null),',
+          '  pinnedActor = TO_STRING(null),',
+          '  pinnedTarget = TO_STRING(null)',
+        ].join('\n')
+      );
+      expect(result).not.toContain('?pinned_id');
+    });
+
+    it('emits a single EVAL defining every column', () => {
+      const result = buildPinnedEsql(eventsColumns, ['a', 'b']);
+
+      expect(result.match(/\| EVAL/g)).toHaveLength(1);
+      expect(result).toContain('pinnedEvent = CASE(');
+      expect(result).toContain('pinnedActor = CASE(');
+      expect(result).toContain('pinnedTarget = CASE(');
+    });
+
+    it('tests each column against only its own source and every pinned id param', () => {
+      const result = buildPinnedEsql(eventsColumns, ['a', 'b']);
+
+      expect(result).toContain(
+        'pinnedEvent = CASE(COALESCE(_id, "") IN (?pinned_id0, ?pinned_id1), _id, null)'
+      );
+      expect(result).toContain(
+        'pinnedActor = CASE(COALESCE(actorEntityId, "") IN (?pinned_id0, ?pinned_id1), actorEntityId, null)'
+      );
+      expect(result).toContain(
+        'pinnedTarget = CASE(COALESCE(targetEntityId, "") IN (?pinned_id0, ?pinned_id1), targetEntityId, null)'
+      );
+    });
+
+    it('does not let a pinned actor hide a pinned target (target column ignores the actor source)', () => {
+      const result = buildPinnedEsql(eventsColumns, ['a']);
+      const targetDefinition = result
+        .split(',\n')
+        .find((definition) => definition.includes('pinnedTarget ='));
+
+      expect(targetDefinition).toBeDefined();
+      expect(targetDefinition).not.toContain('actorEntityId');
+      expect(targetDefinition).not.toContain('COALESCE(_id');
+    });
+
+    it('supports a two-column (relationships) mapping in insertion order', () => {
+      const result = buildPinnedEsql({ pinnedActor: 'actorId', pinnedTarget: 'targetId' }, ['a']);
+
+      expect(result).toBe(
+        [
+          '| EVAL pinnedActor = CASE(COALESCE(actorId, "") IN (?pinned_id0), actorId, null),',
+          '  pinnedTarget = CASE(COALESCE(targetId, "") IN (?pinned_id0), targetId, null)',
+        ].join('\n')
+      );
+    });
+  });
+
+  describe('buildPinnedSortEsql', () => {
+    it('flags a row as unpinned (1) only when both columns are null', () => {
+      expect(buildPinnedSortEsql(['pinnedActor', 'pinnedTarget'])).toBe(
+        '| EVAL pinnedSort = CASE(pinnedActor IS NULL AND pinnedTarget IS NULL, 1, 0)'
+      );
+    });
+
+    it('flags a row as unpinned (1) only when all three columns are null', () => {
+      expect(buildPinnedSortEsql(['pinnedEvent', 'pinnedActor', 'pinnedTarget'])).toBe(
+        '| EVAL pinnedSort = CASE(pinnedEvent IS NULL AND pinnedActor IS NULL AND pinnedTarget IS NULL, 1, 0)'
+      );
     });
   });
 });

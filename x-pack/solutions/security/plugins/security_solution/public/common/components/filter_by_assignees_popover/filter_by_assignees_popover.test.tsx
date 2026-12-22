@@ -107,6 +107,22 @@ describe('<FilterByAssigneesPopover />', () => {
     expect(assigneesList).toHaveTextContent('user3@test.com');
   });
 
+  it('should render the selected assignee as checked', () => {
+    const { getByTestId, getByText } = renderFilterByAssigneesPopover();
+
+    fireEvent.click(getByTestId(FILTER_BY_ASSIGNEES_BUTTON));
+    fireEvent.click(getByText('User 1'));
+
+    expect(getByTestId('userProfileSelectableOption-user1')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    expect(getByTestId('userProfileSelectableOption-user2')).toHaveAttribute(
+      'aria-checked',
+      'false'
+    );
+  });
+
   it('should call onUsersChange on closing the popover', () => {
     const onUsersChangeMock = jest.fn();
     const { getByTestId, getByText } = renderFilterByAssigneesPopover([], onUsersChangeMock);
@@ -129,5 +145,22 @@ describe('<FilterByAssigneesPopover />', () => {
       [['user-id-1']],
       [[]],
     ]);
+  });
+
+  it('should drop a selected id whose profile cannot be loaded on the next change', () => {
+    (useBulkGetUserProfiles as jest.Mock).mockReturnValue({
+      isLoading: false,
+      data: [mockUserProfiles[0]],
+    });
+    const onUsersChangeMock = jest.fn();
+    const { getByTestId, getByText } = renderFilterByAssigneesPopover(
+      ['user-id-1', 'deleted-user-id'],
+      onUsersChangeMock
+    );
+
+    fireEvent.click(getByTestId(FILTER_BY_ASSIGNEES_BUTTON));
+    fireEvent.click(getByText('User 2'));
+
+    expect(onUsersChangeMock.mock.calls).toEqual([[['user-id-2', 'user-id-1']]]);
   });
 });

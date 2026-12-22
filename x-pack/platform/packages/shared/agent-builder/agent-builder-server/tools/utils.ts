@@ -6,8 +6,8 @@
  */
 
 import { randomInt } from 'crypto';
-import type { ErrorResult, OtherResult } from '@kbn/agent-builder-common';
-import { ToolResultType } from '@kbn/agent-builder-common';
+import type { ErrorResult, OtherResult, TextResult } from '@kbn/agent-builder-common';
+import { NON_INTERACTIVE_DECLINED_REASON, ToolResultType } from '@kbn/agent-builder-common';
 
 const charset = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const idRegex = /^[a-zA-Z0-9]{6}$/;
@@ -34,6 +34,21 @@ export const createErrorResult = (message: string | ErrorResult['data']): ErrorR
   };
 };
 
+/**
+ * Error result a non-interactive run returns in place of a HITL prompt, tagged with
+ * `NON_INTERACTIVE_DECLINED_REASON` so consumers can tell an auto-declined prompt apart from any
+ * other tool error without parsing the message.
+ */
+export const createNonInteractiveDeclinedResult = (
+  message: string,
+  metadata?: Record<string, unknown>
+): ErrorResult => {
+  return createErrorResult({
+    message,
+    metadata: { ...metadata, declined_reason: NON_INTERACTIVE_DECLINED_REASON },
+  });
+};
+
 export const createOtherResult = <T extends Object>(data: T): OtherResult<T> => {
   return {
     tool_result_id: getToolResultId(),
@@ -41,3 +56,9 @@ export const createOtherResult = <T extends Object>(data: T): OtherResult<T> => 
     data,
   };
 };
+
+export const createTextResult = (content: string): TextResult => ({
+  tool_result_id: getToolResultId(),
+  type: ToolResultType.text,
+  data: { content },
+});

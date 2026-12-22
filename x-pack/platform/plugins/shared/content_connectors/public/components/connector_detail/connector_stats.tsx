@@ -26,12 +26,12 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import type { Filter } from '@kbn/es-query';
 import { FILTERS, FilterStateStore } from '@kbn/es-query';
 import type { Connector, ElasticsearchIndex } from '@kbn/search-connectors';
 import { ConnectorStatus } from '@kbn/search-connectors';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 
 import type { GetConnectorAgentlessPolicyApiResponse } from '../../api/connector/get_connector_agentless_policy_api_logic';
 import {
@@ -133,7 +133,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
   } = useAppContext();
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   // TODO service_type === "" is considered unknown/custom connector multiple places replace all of them with a better solution
   const CUSTOM_CONNECTOR = useMemo(
     () => connectorTypes.filter(({ serviceType }) => serviceType === ''),
@@ -167,7 +167,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
       <EuiFlexItem>
         <StatCard
           title={i18n.translate('xpack.contentConnectors.connectorStats.h4.connectorLabel', {
-            defaultMessage: 'Connector',
+            defaultMessage: 'Content crawler',
           })}
           content={
             <EuiFlexGroup
@@ -215,7 +215,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
                           content={i18n.translate(
                             'xpack.contentConnectors.connectorStats.copyConnectorIdButton',
                             {
-                              defaultMessage: 'Copy Connector ID',
+                              defaultMessage: 'Copy content crawler ID',
                             }
                           )}
                           disableScreenReaderOutput
@@ -227,7 +227,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
                             aria-label={i18n.translate(
                               'xpack.contentConnectors.connectorStats.copyConnectorIdButton',
                               {
-                                defaultMessage: 'Copy Connector ID',
+                                defaultMessage: 'Copy content crawler ID',
                               }
                             )}
                             data-test-subj="copyConnectorIdButton"
@@ -372,7 +372,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
                   data-test-subj="contentConnectorsConnectorStatsLink"
                   target={'_blank'}
                   external={false}
-                  href={http?.basePath.prepend(
+                  href={http.basePath.prepend(
                     `/app/management/ingest/ingest_pipelines?pipeline=${connector.pipeline?.name}`
                   )}
                 >
@@ -397,13 +397,13 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
                     isDisabled={!connector.service_type}
                     iconType="plugs"
                     color="text"
-                    href={http?.basePath.prepend(
+                    href={http.basePath.prepend(
                       generateEncodedPath(CONNECTOR_INTEGRATION_DETAIL_PATH, {
                         serviceType: connector.service_type || '',
                       })
                     )}
                   >
-                    Elastic Connectors
+                    Elastic Content Crawlers
                   </EuiButtonEmpty>
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
@@ -441,7 +441,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
                       data-test-subj="contentConnectorsConnectorStatsHostOverviewButton"
                       isDisabled={!agentlessOverview || !agentlessOverview.agent.id}
                       size="s"
-                      href={http?.basePath.prepend(
+                      href={http.basePath.prepend(
                         generateEncodedPath(FLEET_AGENT_DETAIL_PATH, {
                           agentId: agentlessOverview.agent.id,
                         })
@@ -459,7 +459,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
                       data-test-subj="contentConnectorsConnectorStatsManagePolicyButton"
                       isDisabled={!agentlessOverview || !agentlessOverview.policy.id}
                       size="s"
-                      href={http?.basePath.prepend(
+                      href={http.basePath.prepend(
                         generateEncodedPath(FLEET_POLICY_DETAIL_PATH, {
                           policyId: agentlessOverview.policy.id,
                         })

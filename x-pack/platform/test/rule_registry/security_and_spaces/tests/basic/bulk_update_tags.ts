@@ -10,6 +10,13 @@ import { buildEsQuery } from '@kbn/es-query';
 import { bulkGetDocs } from '../../../common/lib/helpers/bulk_get_docs';
 import { bulkUpdateAlertTags } from '../../../common/lib/helpers/bulk_update_alert_tags';
 import {
+  FOO_BAR_ALERT_IDS,
+  RULE_NAME_ALERTS_INDEX,
+  createRuleNameAlerts,
+  deleteRuleNameAlerts,
+  findRuleNameAlertIds,
+} from '../../../common/lib/helpers/rule_name_alerts';
+import {
   superUser,
   globalRead,
   obsOnly,
@@ -113,9 +120,17 @@ export default ({ getService }: FtrProviderContext) => {
           expectedStatusCode: 207,
         });
 
+        const kqlQuery = buildEsQuery(undefined, { query, language: 'kuery' }, []);
+        const verifyQuery = spaceId
+          ? {
+              bool: {
+                filter: [kqlQuery, { terms: { 'kibana.space_ids': [spaceId, '*'] } }],
+              },
+            }
+          : kqlQuery;
         const res = await esClient.search<{ 'kibana.alert.workflow_tags': string[] }>({
           index,
-          query: buildEsQuery(undefined, { query, language: 'kuery' }, []),
+          query: verifyQuery,
         });
 
         for (const hit of res.hits.hits) {
@@ -137,9 +152,17 @@ export default ({ getService }: FtrProviderContext) => {
           expectedStatusCode: 207,
         });
 
+        const kqlQuery2 = buildEsQuery(undefined, { query, language: 'kuery' }, []);
+        const verifyQuery2 = spaceId
+          ? {
+              bool: {
+                filter: [kqlQuery2, { terms: { 'kibana.space_ids': [spaceId, '*'] } }],
+              },
+            }
+          : kqlQuery2;
         const res = await esClient.search<{ 'kibana.alert.workflow_tags': string[] }>({
           index,
-          query: buildEsQuery(undefined, { query, language: 'kuery' }, []),
+          query: verifyQuery2,
         });
 
         for (const hit of res.hits.hits) {
@@ -313,6 +336,31 @@ export default ({ getService }: FtrProviderContext) => {
           for (const doc of alertDocs.docs) {
             expect(getTagsFromDoc(doc)).to.eql(['tag-1', 'tag-3']);
           }
+        });
+
+        describe('with a wildcard value that contains spaces', () => {
+          before(async () => {
+            await createRuleNameAlerts(esClient);
+          });
+
+          after(async () => {
+            await deleteRuleNameAlerts(esClient);
+          });
+
+          it('should only update the alerts that the whole value matches', async () => {
+            await bulkUpdateAlertTags({
+              supertest,
+              query: 'kibana.alert.rule.name: foo bar*',
+              index: RULE_NAME_ALERTS_INDEX,
+              add: ['wildcard-tag'],
+              user: superUser,
+              expectedStatusCode: 207,
+            });
+
+            expect(
+              await findRuleNameAlertIds(esClient, 'kibana.alert.workflow_tags', 'wildcard-tag')
+            ).to.eql(FOO_BAR_ALERT_IDS);
+          });
         });
       });
     });

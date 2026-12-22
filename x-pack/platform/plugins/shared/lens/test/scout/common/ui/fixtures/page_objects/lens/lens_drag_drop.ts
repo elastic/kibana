@@ -22,7 +22,10 @@ interface LensDragDropDeps {
  * (geo, extra drop types, reorder, keyboard DnD, field-list / data-panel helpers).
  */
 export class LensDragDrop {
-  constructor(private readonly page: ScoutPage, private readonly deps: LensDragDropDeps) {}
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly deps: LensDragDropDeps
+  ) {}
 
   /**
    * Geo workspace drop target only mounts after dragstart on a geo field, so
@@ -531,7 +534,8 @@ export class LensDragDrop {
   async switchDataPanelIndexPattern(dataViewTitle: string) {
     const switchLink = this.page.testSubj.locator('lns-dataView-switch-link');
     await switchLink.waitFor({ state: 'visible' });
-    if ((await switchLink.innerText()).trim() === dataViewTitle) {
+    const fullText = switchLink.locator('[data-test-subj="fullText"]');
+    if ((await fullText.innerText()).trim() === dataViewTitle) {
       return;
     }
 

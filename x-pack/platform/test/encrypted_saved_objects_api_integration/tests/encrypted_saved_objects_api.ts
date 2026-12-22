@@ -511,6 +511,20 @@ export default function ({ getService }: FtrProviderContext) {
   }
 
   describe('encrypted saved objects API', () => {
+    it('rejects unknown keys in the hidden saved objects find query', async () => {
+      await supertest
+        .get(`/api/hidden_saved_objects/_find?type=${HIDDEN_SAVED_OBJECT_WITH_SECRET_TYPE}&extra=x`)
+        .expect(400);
+    });
+
+    it('rejects unsafe page numbers in the hidden saved objects find query', async () => {
+      await supertest
+        .get(
+          `/api/hidden_saved_objects/_find?type=${HIDDEN_SAVED_OBJECT_WITH_SECRET_TYPE}&page=9007199254740992`
+        )
+        .expect(400);
+    });
+
     function generateRawId(id: string, type: string, spaceId?: string) {
       return `${
         spaceId && type !== SAVED_OBJECT_WITH_SECRET_AND_MULTIPLE_SPACES_TYPE
@@ -747,7 +761,7 @@ export default function ({ getService }: FtrProviderContext) {
 
       // In these test cases, we simulate a scenario where some existing model version objects need to be migrated. This happens because
       // they have an outdated model version number. This also means that the encryptedSavedObjects.createModelVersion wrapper is used to
-      // facilitate the migration (see x-pack/platform/test/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin/server/index.ts)
+      // facilitate the migration (see x-pack/platform/test_plugins/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin/server/index.ts)
       describe('handles model version transforms correctly', () => {
         before(async () => {
           await es.indices.putMapping({ index: MAIN_SAVED_OBJECT_INDEX, dynamic: true });

@@ -7,29 +7,33 @@
 
 import { SavedObjectsUtils } from '@kbn/core/server';
 
-import type { AttachmentRequestV2 } from '../../../common/types/api';
-import { BulkCreateAttachmentsRequestRtV2 } from '../../../common/types/api/attachment/v2';
-import type { Case } from '../../../common/types/domain';
-import { decodeWithExcessOrThrow } from '../../common/runtime_types';
+import { BulkCreateUnifiedAttachmentsRequestSchema } from '../../../common/types/api/attachment/v2';
+import type { Case, UnifiedAttachment } from '../../../common/types/domain';
+import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
+import { decodeWithExcessOrThrowZod } from '../../common/runtime_types';
+import { flattenAttachmentSavedObject } from '../../common/utils';
+import { toUnifiedAttachment } from '../../services/attachments/operations/utils';
 
 import { CaseCommentModel } from '../../common/models';
 import { createCaseError } from '../../common/error';
 import type { CasesClientArgs } from '..';
+import type { AttachmentSavedObjectTransformedV2 } from '../../common/types/attachments_v2';
 
-import { decodeCommentRequestV2 } from '../utils';
 import type { OwnerEntity } from '../../authorization';
 import { Operations } from '../../authorization';
 import type { BulkCreateArgs } from './types';
-import { validateRegisteredAttachments } from './validators';
+import { validateUnifiedAttachments } from './validators';
 import { validateMaxUserActions } from '../../common/validators';
 import { emitAttachmentsAddedEvent } from './trigger_utils';
 import { extractAndAddObservables } from './extract_observables';
-import { toUnifiedAttachmentPayload } from '../../common/attachments';
 
-export const bulkCreate = async (
+const createAttachments = async (
   args: BulkCreateArgs,
   clientArgs: CasesClientArgs
-): Promise<Case> => {
+): Promise<{
+  model: CaseCommentModel;
+  createdAttachments: AttachmentSavedObjectTransformedV2[];
+}> => {
   const { attachments, caseId } = args;
 
   const {
@@ -40,64 +44,81 @@ export const bulkCreate = async (
   } = clientArgs;
 
   try {
-    decodeWithExcessOrThrow(BulkCreateAttachmentsRequestRtV2)(attachments);
-    attachments.forEach((attachment) => {
-      decodeCommentRequestV2(attachment, unifiedAttachmentTypeRegistry);
-    });
-    const unifiedAttachments = attachments.map(toUnifiedAttachmentPayload);
+    const decodedAttachments = decodeWithExcessOrThrowZod(
+      BulkCreateUnifiedAttachmentsRequestSchema
+    )(attachments);
+
     await validateMaxUserActions({
       caseId,
       userActionService,
-      userActionsToAdd: unifiedAttachments.length,
+      userActionsToAdd: decodedAttachments.length,
     });
 
-    unifiedAttachments.forEach((attachment) => {
-      validateRegisteredAttachments({
+    decodedAttachments.forEach((attachment) => {
+      validateUnifiedAttachments({
         query: attachment,
         unifiedAttachmentTypeRegistry,
       });
     });
 
-    const [attachmentsWithIds, entities]: [
-      Array<{ id: string } & AttachmentRequestV2>,
-      OwnerEntity[]
-    ] = unifiedAttachments.reduce<[Array<{ id: string } & AttachmentRequestV2>, OwnerEntity[]]>(
-      ([a, e], attachment) => {
-        const savedObjectID = SavedObjectsUtils.generateId();
-        return [
-          [...a, { id: savedObjectID, ...attachment }],
-          [...e, { owner: attachment.owner, id: savedObjectID }],
-        ];
-      },
-      [[], []]
-    );
+    const attachmentsWithIds: Array<{ id: string } & UnifiedAttachmentPayload> =
+      decodedAttachments.map((attachment) => ({
+        id: SavedObjectsUtils.generateId(),
+        ...attachment,
+      }));
+    const entities: OwnerEntity[] = attachmentsWithIds.map(({ id, owner }) => ({ owner, id }));
 
-    await authorization.ensureAuthorized({
-      operation: Operations.bulkCreateAttachments,
-      entities,
-    });
+    if (entities.length > 0) {
+      await authorization.ensureAuthorized({
+        operation: Operations.bulkCreateAttachments,
+        entities,
+      });
+    }
 
     const model = await CaseCommentModel.create(caseId, clientArgs);
-    const updatedModel = await model.bulkCreate({
+
+    // An empty request has no attachment owners, so check the case owner instead.
+    if (entities.length === 0) {
+      await authorization.ensureAuthorized({
+        operation: Operations.bulkCreateAttachments,
+        entities: [{ owner: model.savedObject.attributes.owner, id: caseId }],
+      });
+    }
+
+    const { model: updatedModel, attachments: createdAttachments } = await model.bulkCreate({
       attachments: attachmentsWithIds,
     });
 
-    const updatedCase = await updatedModel.encodeWithComments();
+    const {
+      attributes: { owner, settings },
+    } = model.savedObject;
+    const caseInfo = { id: caseId, owner };
 
+    const createdIds = new Set(createdAttachments.map(({ id }) => id));
     const idsByType = new Map<string, string[]>();
-    for (const attachment of attachmentsWithIds) {
+    for (const attachment of attachmentsWithIds.filter(({ id }) => createdIds.has(id))) {
       const ids = idsByType.get(attachment.type) ?? [];
       ids.push(attachment.id);
       idsByType.set(attachment.type, ids);
     }
     for (const [type, ids] of idsByType) {
-      emitAttachmentsAddedEvent(clientArgs, updatedCase, ids, type);
+      emitAttachmentsAddedEvent(clientArgs, caseInfo, ids, type);
     }
 
     // This call never throws — failures are logged and do not abort the attachment creation.
-    await extractAndAddObservables(caseId, unifiedAttachments, updatedCase, clientArgs);
+    const caseWithObservables = await extractAndAddObservables(
+      caseId,
+      decodedAttachments,
+      { settings, owner },
+      clientArgs
+    );
 
-    return updatedCase;
+    return {
+      model: caseWithObservables
+        ? updatedModel.newObjectWithInfo(caseWithObservables)
+        : updatedModel,
+      createdAttachments,
+    };
   } catch (error) {
     throw createCaseError({
       message: `Failed while bulk creating attachment to case id: ${caseId} error: ${error}`,
@@ -105,4 +126,30 @@ export const bulkCreate = async (
       logger,
     });
   }
+};
+
+/**
+ * Create attachments to a case. Returns the created attachments.
+ */
+export const bulkCreate = async (
+  args: BulkCreateArgs,
+  clientArgs: CasesClientArgs
+): Promise<UnifiedAttachment[]> => {
+  const { createdAttachments } = await createAttachments(args, clientArgs);
+
+  return createdAttachments.map((attachment) =>
+    toUnifiedAttachment(flattenAttachmentSavedObject(attachment))
+  );
+};
+
+/**
+ * Create attachments to a case. Returns the case with all its attachments.
+ */
+export const bulkCreateAndGetCase = async (
+  args: BulkCreateArgs,
+  clientArgs: CasesClientArgs
+): Promise<Case> => {
+  const { model } = await createAttachments(args, clientArgs);
+
+  return model.encodeWithComments();
 };

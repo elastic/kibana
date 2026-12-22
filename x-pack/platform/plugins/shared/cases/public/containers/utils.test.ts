@@ -13,9 +13,12 @@ import {
   constructReportersFilter,
   constructCustomFieldsFilter,
   getIncrementalIdSearchOverrides,
+  getObservableValueSearchOverrides,
 } from './utils';
 
+import { DEFAULT_FILTER_OPTIONS } from './constants';
 import type { CaseUI } from './types';
+import { CASE_OBSERVABLE_VALUE_SEARCH_FIELD } from '../../common/constants';
 import { CustomFieldTypes } from '../../common/types/domain';
 
 const caseBeforeUpdate = {
@@ -67,7 +70,7 @@ describe('utils', () => {
       );
 
       expect(toast).toEqual({
-        title: 'Alerts in "My case" have been synced',
+        title: 'Detections in "My case" have been synced',
         className: 'eui-textBreakWord',
       });
     });
@@ -85,6 +88,27 @@ describe('utils', () => {
 
       expect(toast).toEqual({
         title: 'Auto-extract observables setting in "My case" have been updated',
+        className: 'eui-textBreakWord',
+      });
+    });
+
+    it('creates the correct toast when sync alerts is turned on and case only has an attack attached', () => {
+      const toast = createUpdateSuccessToaster(
+        {
+          ...caseBeforeUpdate,
+          comments: [{ type: 'security.attack' }] as CaseUI['comments'],
+          settings: { syncAlerts: false, extractObservables: false },
+        },
+        caseAfterUpdate,
+        'settings',
+        {
+          syncAlerts: true,
+          extractObservables: false,
+        }
+      );
+
+      expect(toast).toEqual({
+        title: 'Detections in "My case" have been synced',
         className: 'eui-textBreakWord',
       });
     });
@@ -131,7 +155,7 @@ describe('utils', () => {
 
       expect(toast).toEqual({
         title: 'Updated "My case"',
-        text: 'Updated the statuses of attached alerts.',
+        text: 'Updated the statuses of attached detections.',
         className: 'eui-textBreakWord',
       });
     });
@@ -275,6 +299,38 @@ describe('utils', () => {
         searchFields: ['cases.incremental_id.text'],
         search: '123',
       });
+    });
+  });
+
+  describe('getObservableValueSearchOverrides', () => {
+    const { searchFields } = DEFAULT_FILTER_OPTIONS;
+    const withoutObservableValues = searchFields.filter(
+      (field) => field !== CASE_OBSERVABLE_VALUE_SEARCH_FIELD
+    );
+
+    it.each(['a', ' a ', '1', 'é', '😀'])(
+      'drops the observable values for the one-character search %j',
+      (search) => {
+        expect(getObservableValueSearchOverrides({ search, searchFields })).toEqual({
+          searchFields: withoutObservableValues,
+        });
+      }
+    );
+
+    it.each(['', '  ', 'ab', 'a b', '😀😀'])(
+      'keeps the search fields for the search %j',
+      (search) => {
+        expect(getObservableValueSearchOverrides({ search, searchFields })).toEqual({});
+      }
+    );
+
+    it('keeps search fields without the observable values', () => {
+      expect(
+        getObservableValueSearchOverrides({
+          search: '1',
+          searchFields: ['cases.incremental_id.text'],
+        })
+      ).toEqual({});
     });
   });
 

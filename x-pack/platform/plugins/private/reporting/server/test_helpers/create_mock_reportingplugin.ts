@@ -5,9 +5,6 @@
  * 2.0.
  */
 
-jest.mock('../routes');
-jest.mock('../usage');
-
 import { BehaviorSubject } from 'rxjs';
 
 import {
@@ -88,6 +85,7 @@ export const createMockPluginStart = async (
   return {
     analytics: coreSetupMock.analytics,
     esClient: elasticsearchServiceMock.createClusterClient(),
+    featureFlags: coreStartMock.featureFlags,
     savedObjects: {
       getScopedClient: jest.fn().mockReturnValue(savedObjectsClient),
       createInternalRepository: jest.fn().mockReturnValue(savedObjectsClient),

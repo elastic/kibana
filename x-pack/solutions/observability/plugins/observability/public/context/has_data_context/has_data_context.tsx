@@ -10,6 +10,10 @@ import React, { createContext, useEffect, useState } from 'react';
 import { asyncForEach } from '@kbn/std';
 import { FETCH_STATUS } from '@kbn/observability-shared-plugin/public';
 import { i18n } from '@kbn/i18n';
+import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
+import { hasAlertingV2Capability, isAlertingV2Enabled } from '@kbn/alerting-v2-utils';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { isPrivilegeFetchError } from '@kbn/alerting-v2-episodes-ui/utils/should_swallow_fetch_error';
 import { useKibana } from '../../utils/kibana_react';
 import {
   ALERT_APP,
@@ -23,6 +27,9 @@ import {
 import { getDataHandler } from './data_handler';
 import { useDatePickerContext } from '../../hooks/use_date_picker_context';
 import { getObservabilityAlerts } from './get_observability_alerts';
+import { hasUniversalAlertingRules } from './get_universal_alerting_rules';
+import { hasClassicObservabilityAlerts } from './has_classic_observability_alerts';
+import { hasUniversalAlertingAlerts } from './has_universal_alerting_alerts';
 import type { ObservabilityFetchDataPlugins } from '../../typings/fetch_overview_data';
 import type { ApmIndicesConfig } from '../../../common/typings';
 
@@ -82,10 +89,34 @@ export const appLabels: Record<DataContextApps, string> = {
   }),
 };
 
+/**
+ * Reads a settled presence check: a privilege error means the user can't see that data (`false`),
+ * any other error leaves the answer unknown (`undefined`).
+ */
+const toPresence = (result: PromiseSettledResult<boolean>): boolean | undefined => {
+  if (result.status === 'fulfilled') {
+    return result.value;
+  }
+  if (isPrivilegeFetchError(result.reason)) {
+    return false;
+  }
+  return undefined;
+};
+
+const getActiveSpaceId = async (spaces?: SpacesPluginStart): Promise<string> =>
+  spaces ? (await spaces.getActiveSpace()).id : DEFAULT_SPACE_ID;
+
 export function HasDataContextProvider({ children }: { children: React.ReactNode }) {
-  const { http } = useKibana().services;
+  const services = useKibana().services;
+  const { http, expressions, spaces } = services;
   const [forceUpdate, setForceUpdate] = useState('');
   const { absoluteStart, absoluteEnd } = useDatePickerContext();
+
+  const isUniversalAlertingEnabled = isAlertingV2Enabled(services);
+  const shouldCheckUniversalRules =
+    isUniversalAlertingEnabled && hasAlertingV2Capability(services, 'rules', 'read');
+  const shouldCheckUniversalAlerts =
+    isUniversalAlertingEnabled && hasAlertingV2Capability(services, 'alerts', 'read');
 
   const [hasDataMap, setHasDataMap] = useState<HasDataContextValue['hasDataMap']>({});
 
@@ -168,16 +199,22 @@ export function HasDataContextProvider({ children }: { children: React.ReactNode
 
   useEffect(() => {
     async function fetchAlerts() {
-      try {
-        const alerts = await getObservabilityAlerts({ http });
-        setHasDataMap((prevState) => ({
-          ...prevState,
-          [ALERT_APP]: {
-            hasData: alerts.length > 0,
-            status: FETCH_STATUS.SUCCESS,
-          },
-        }));
-      } catch (e) {
+      const settled = await Promise.allSettled([
+        getObservabilityAlerts({ http }).then((rules) => rules.length > 0),
+        hasClassicObservabilityAlerts({ http }),
+        shouldCheckUniversalRules ? hasUniversalAlertingRules({ http }) : Promise.resolve(false),
+        shouldCheckUniversalAlerts
+          ? getActiveSpaceId(spaces).then((spaceId) =>
+              hasUniversalAlertingAlerts({ expressions, spaceId })
+            )
+          : Promise.resolve(false),
+      ]);
+      const presence = settled.map(toPresence);
+
+      const hasData = presence.some((result) => result === true);
+      const isUnknown = !hasData && presence.some((result) => result === undefined);
+
+      if (isUnknown) {
         setHasDataMap((prevState) => ({
           ...prevState,
           [ALERT_APP]: {
@@ -185,11 +222,27 @@ export function HasDataContextProvider({ children }: { children: React.ReactNode
             status: FETCH_STATUS.FAILURE,
           },
         }));
+        return;
       }
+
+      setHasDataMap((prevState) => ({
+        ...prevState,
+        [ALERT_APP]: {
+          hasData,
+          status: FETCH_STATUS.SUCCESS,
+        },
+      }));
     }
 
     fetchAlerts();
-  }, [forceUpdate, http]);
+  }, [
+    forceUpdate,
+    http,
+    expressions,
+    spaces,
+    shouldCheckUniversalRules,
+    shouldCheckUniversalAlerts,
+  ]);
 
   const isAllRequestsComplete = apps.every((app) => {
     const appStatus = hasDataMap[app]?.status;

@@ -10,6 +10,7 @@ import type {
   SavedObjectsClientContract,
 } from '@kbn/core/server';
 import { parse, stringify } from 'yaml';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 import {
   PACKAGES_SAVED_OBJECT_TYPE,
@@ -31,11 +32,19 @@ interface IntegrationAttributes {
   install_source: string;
   [key: string]: any;
 }
-import { CustomIntegrationNotFoundError, NotACustomIntegrationError } from '../../../errors';
+import {
+  CustomIntegrationNotFoundError,
+  FleetUnauthorizedError,
+  NotACustomIntegrationError,
+} from '../../../errors';
+
+import { isTransform } from '../elasticsearch/transform/transform_utils';
 
 import { getInstalledPackageWithAssets } from './get';
 
 import { installPackageWithStateMachine } from './install';
+
+import { logFailedPackagePolicyUpgrades } from './utils';
 
 export async function updateCustomIntegration(
   esClient: ElasticsearchClient,
@@ -153,6 +162,24 @@ export async function incrementVersionAndUpdate(
 
   const paths = [...assetsMap.keys()];
 
+  // Refuse before the state machine starts, not during it.
+  //
+  // This replays the stored archive with force: true, so a package that was originally uploaded
+  // has its real transforms recreated. Those must not be bound to the editing user — that would
+  // make a metadata edit an alternate reauthorization path around the install-source gate in
+  // handleTransformReauthorizeAndStart — so no request is passed below and transform
+  // installation cannot succeed. Letting it fail in-flight would be worse than refusing: this
+  // call omits `installedPkg`, so the first step overwrites the installation saved object with a
+  // new-version record and drops its transform and archive references, `keepFailedInstallation`
+  // then preserves that state, and installPackageWithStateMachine resolves with `{ error }`
+  // rather than throwing — so the route would answer 200 over a damaged installation with an
+  // untracked transform. Throwing here leaves the installation untouched and surfaces a 403.
+  if (paths.some(isTransform)) {
+    throw new FleetUnauthorizedError(
+      `Cannot update integration ${pkgName}: its archive contains Elasticsearch transforms, which stay bound to the privileges of the user who installed them and cannot be rebound by an edit. Reinstall the package instead.`
+    );
+  }
+
   const packageInfo = {
     ...installedPkg!.packageInfo,
     version: data.version,
@@ -176,21 +203,40 @@ export async function incrementVersionAndUpdate(
     spaceId: 'default',
     force: true,
     paths: packageInstallContext.paths,
+    // Deliberately no request. This reinstall replays the stored archive with force: true, so a
+    // package that was originally uploaded has its real transforms recreated here. Passing the
+    // editing user's request would bind those caller-authored transforms to the editor's
+    // Elasticsearch privileges and start them — a README edit would become an alternate
+    // reauthorization path, bypassing the install-source gate in handleTransformReauthorizeAndStart.
+    // Consequence: editing an uploaded integration that ships transforms fails with a 403 until
+    // metadata-only edits stop reinstalling transforms. Failing closed is intended.
     request: undefined,
     keepFailedInstallation: true,
   });
 
-  const policyIdsToUpgrade = await packagePolicyService.listIds(
+  // Only the request's own space is upgraded. The route authorizes the caller in that space only,
+  // so policies in other spaces are left alone rather than upgraded through an internal client the
+  // caller may not be allowed to use. The request-scoped client can no longer write agent policies,
+  // which the upgrade does when it bumps their revision, so an internal client for the same space
+  // is used instead.
+  const spaceId = soClient.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
+  const policiesToUpgrade = await packagePolicyService.listIds(
     appContextService.getInternalUserSOClientWithoutSpaceExtension(),
     {
       page: 1,
       perPage: SO_SEARCH_LIMIT,
       kuery: `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name:${pkgName}`,
+      spaceIds: [spaceId],
     }
   );
 
-  if (policyIdsToUpgrade.items.length) {
-    await packagePolicyService.bulkUpgrade(soClient, esClient, policyIdsToUpgrade.items);
+  if (policiesToUpgrade.items.length) {
+    const upgradeResults = await packagePolicyService.bulkUpgrade(
+      appContextService.getInternalUserSOClientForSpaceId(spaceId),
+      esClient,
+      policiesToUpgrade.items
+    );
+    logFailedPackagePolicyUpgrades(appContextService.getLogger(), pkgName, upgradeResults);
   }
   return res;
 }

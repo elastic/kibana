@@ -9,7 +9,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import { catchError, tap } from 'rxjs';
-import { getKbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError } from '@kbn/kibana-utils-server';
 import type { IKibanaSearchResponse, IKibanaSearchRequest } from '@kbn/search-types';
 import type { SqlQueryRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { EsqlAsyncQueryResponse } from '@elastic/elasticsearch/lib/api/types';
@@ -80,9 +80,6 @@ export const esqlAsyncSearchStrategyProvider = (
     const params = {
       ...getCommonDefaultAsyncGetParams(searchConfig, options),
       ...(request.params?.keep_alive ? { keep_alive: request.params.keep_alive } : {}),
-      ...(request.params?.wait_for_completion_timeout
-        ? { wait_for_completion_timeout: request.params.wait_for_completion_timeout }
-        : {}),
     };
 
     return esClient.asCurrentUser.esql.asyncQueryGet(
@@ -145,24 +142,37 @@ export const esqlAsyncSearchStrategyProvider = (
     searchOptions: IAsyncSearchOptions,
     deps: SearchStrategyDependencies
   ) {
-    // This abortSignal comes from getRequestAbortedSignal and fires if the HTTP request is aborted;
-    // in the case of these async APIs, we  don't want to cancel the async request if the HTTP
-    // request is aborted
-    const { abortSignal, ...options } = searchOptions;
+    // The abortSignal of the search route comes from getRequestAbortedSignal and fires if the HTTP
+    // request is aborted. That must not cancel the async request: the browser polls it over several
+    // requests and may still stop it to get partial results. A caller that polls here until the
+    // request completes sets `cancelOnAbort`, and its signal does cancel it.
+    const { abortSignal, ...optionsWithoutSignal } = searchOptions;
+    const options: IAsyncSearchOptions = searchOptions.cancelOnAbort
+      ? searchOptions
+      : optionsWithoutSignal;
     const search = async () => {
       const response = await (!id
-        ? submitEsqlSearch({ id, ...request }, options, deps)
+        ? // the submit is never aborted, as its response has the id that cancels the request
+          submitEsqlSearch({ id, ...request }, optionsWithoutSignal, deps)
         : options.returnIntermediateResults
-        ? stopEsqlAsyncSearch(id, options, deps)
-        : getEsqlAsyncSearch({ id, ...request }, options, deps));
+          ? stopEsqlAsyncSearch(id, options, deps)
+          : getEsqlAsyncSearch({ id, ...request }, options, deps));
 
       const { body, headers, meta } = response;
 
-      return toAsyncKibanaSearchResponse(
+      const searchResponse = toAsyncKibanaSearchResponse(
         body as EsqlAsyncQueryResponse, // We can remove this cast after https://github.com/elastic/elasticsearch-js/issues/3215
         headers,
         meta?.request?.params
       );
+
+      // An abort during the submit had no id to cancel
+      if (!id && searchResponse.isRunning && options.abortSignal?.aborted) {
+        id = searchResponse.id;
+        await cancel();
+      }
+
+      return searchResponse;
     };
 
     const cancel = async () => {

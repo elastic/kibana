@@ -36,6 +36,7 @@ import { EMPTY_CONTEXT_AWARENESS_TOOLKIT } from '../../../../toolkit';
 type UnifiedGridProps = ChartSectionProps & {
   actions: ContextAwarenessToolkitActions;
   breakdownField?: string;
+  onBreakdownFieldChange?: (fieldName?: string) => void;
   externalServices?: {
     discoverShared?: unknown;
     dataViews?: unknown;
@@ -73,8 +74,15 @@ const createFakeMetricsStateAdapter = (initialState: MetricsState) => {
   };
 };
 
+const mockDispatch = jest.fn();
+
 jest.mock('../../../../../application/main/state_management/redux', () => ({
   useAppStateSelector: jest.fn(),
+  useInternalStateDispatch: () => mockDispatch,
+  useCurrentTabAction: (action: unknown) => action,
+  internalStateActions: {
+    updateAppState: (payload: unknown) => ({ type: 'updateAppState', payload }),
+  },
 }));
 
 const mockDiscoverShared = { __sentinel: 'discoverShared' };
@@ -84,6 +92,7 @@ const mockEsqlReferenceHref = 'https://www.elastic.co/docs/reference/esql';
 const mockScopedLogger = { __sentinel: 'scopedLogger' };
 const mockLogger = { __sentinel: 'logger', get: jest.fn(() => mockScopedLogger) };
 const mockFeatureFlags = { __sentinel: 'featureFlags' };
+const mockChrome = { __sentinel: 'chrome' };
 const mockStorage = {
   get: jest.fn((): unknown => null),
   set: jest.fn(),
@@ -110,6 +119,7 @@ jest.mock('../../../../../hooks/use_discover_services', () => ({
     logger: mockLogger,
     core: {
       featureFlags: mockFeatureFlags,
+      chrome: mockChrome,
       http: mockHttp,
     },
     storage: mockStorage,
@@ -148,7 +158,7 @@ const renderChartSection = (overrides: Partial<ChartSectionProps> = {}) => {
   }
 
   const configFactory = getChartSection(
-    () => ({ replaceDefaultChart: false } as ChartSectionConfiguration),
+    () => ({ replaceDefaultChart: false }) as ChartSectionConfiguration,
     {
       context: { category: DataSourceCategory.Metrics },
       toolkit: {
@@ -179,6 +189,7 @@ const renderChartSection = (overrides: Partial<ChartSectionProps> = {}) => {
 describe('MetricsExperienceGridWrapper', () => {
   beforeEach(() => {
     unifiedGridProps = undefined;
+    mockDispatch.mockClear();
     (useAppStateSelector as jest.Mock).mockImplementation((selector) =>
       selector({ breakdownField: 'host.name' })
     );
@@ -206,7 +217,18 @@ describe('MetricsExperienceGridWrapper', () => {
     expect(unifiedGridProps?.breakdownField).toBe('host.name');
   });
 
-  it('forwards externalServices (discoverShared, dataViews, notifications, docLinks, scoped logger, featureFlags) to the metrics grid', () => {
+  it('writes breakdownField changes from the grid back to app state', () => {
+    renderChartSection();
+
+    unifiedGridProps?.onBreakdownFieldChange?.(undefined);
+
+    expect(mockDispatch).toHaveBeenCalledWith({
+      type: 'updateAppState',
+      payload: { appState: { breakdownField: undefined } },
+    });
+  });
+
+  it('forwards externalServices (discoverShared, dataViews, notifications, docLinks, scoped logger, featureFlags, chrome) to the metrics grid', () => {
     renderChartSection();
 
     expect(mockLogger.get).toHaveBeenCalledWith(METRICS_DATA_SOURCE_PROFILE_ID);
@@ -221,6 +243,7 @@ describe('MetricsExperienceGridWrapper', () => {
       }),
       logger: mockScopedLogger,
       featureFlags: mockFeatureFlags,
+      chrome: mockChrome,
     });
   });
 

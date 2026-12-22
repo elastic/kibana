@@ -61,6 +61,11 @@ describe('config schema', () => {
           },
           "selector": Object {},
         },
+        "authz": Object {
+          "ols": Object {
+            "enabled": false,
+          },
+        },
         "cookieName": "sid",
         "encryptionKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "fipsMode": Object {
@@ -69,6 +74,15 @@ describe('config schema', () => {
         "loginAssistanceMessage": "",
         "public": Object {},
         "secureCookies": false,
+        "serviceAccounts": Object {
+          "bindingCleanup": Object {
+            "dryRun": false,
+            "gracePeriod": "PT24H",
+            "interval": "PT1H",
+          },
+          "enabled": true,
+          "requestLifetime": "PT10M",
+        },
         "session": Object {
           "cleanupInterval": "PT1H",
           "idleTimeout": "P3D",
@@ -119,6 +133,11 @@ describe('config schema', () => {
           },
           "selector": Object {},
         },
+        "authz": Object {
+          "ols": Object {
+            "enabled": false,
+          },
+        },
         "cookieName": "sid",
         "encryptionKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "fipsMode": Object {
@@ -127,6 +146,15 @@ describe('config schema', () => {
         "loginAssistanceMessage": "",
         "public": Object {},
         "secureCookies": false,
+        "serviceAccounts": Object {
+          "bindingCleanup": Object {
+            "dryRun": false,
+            "gracePeriod": "PT24H",
+            "interval": "PT1H",
+          },
+          "enabled": true,
+          "requestLifetime": "PT10M",
+        },
         "session": Object {
           "cleanupInterval": "PT1H",
           "idleTimeout": "P3D",
@@ -177,6 +205,11 @@ describe('config schema', () => {
           },
           "selector": Object {},
         },
+        "authz": Object {
+          "ols": Object {
+            "enabled": false,
+          },
+        },
         "cookieName": "sid",
         "fipsMode": Object {
           "enabled": false,
@@ -184,6 +217,15 @@ describe('config schema', () => {
         "loginAssistanceMessage": "",
         "public": Object {},
         "secureCookies": false,
+        "serviceAccounts": Object {
+          "bindingCleanup": Object {
+            "dryRun": false,
+            "gracePeriod": "PT24H",
+            "interval": "PT1H",
+          },
+          "enabled": true,
+          "requestLifetime": "PT10M",
+        },
         "session": Object {
           "cleanupInterval": "PT1H",
           "idleTimeout": "P3D",
@@ -237,6 +279,11 @@ describe('config schema', () => {
           },
           "selector": Object {},
         },
+        "authz": Object {
+          "ols": Object {
+            "enabled": false,
+          },
+        },
         "cookieName": "sid",
         "fipsMode": Object {
           "enabled": false,
@@ -246,7 +293,13 @@ describe('config schema', () => {
         "roleManagementEnabled": true,
         "secureCookies": false,
         "serviceAccounts": Object {
+          "bindingCleanup": Object {
+            "dryRun": false,
+            "gracePeriod": "PT24H",
+            "interval": "PT1H",
+          },
           "enabled": false,
+          "requestLifetime": "PT10M",
         },
         "session": Object {
           "cleanupInterval": "PT1H",
@@ -1723,17 +1776,21 @@ describe('config schema', () => {
   });
 
   describe('serviceAccounts', () => {
-    it('should not allow xpack.security.serviceAccounts to be configured outside of the serverless context', () => {
-      expect(() =>
+    it('should allow xpack.security.serviceAccounts.enabled to be configured outside of the serverless context', () => {
+      expect(
         ConfigSchema.validate(
           {
-            serviceAccounts: { enabled: true },
+            serviceAccounts: { enabled: false },
           },
           { serverless: false }
-        )
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[serviceAccounts]: a value wasn't expected to be present"`
-      );
+        ).serviceAccounts
+      ).toMatchObject({ enabled: false });
+    });
+
+    it('should be enabled by default outside of the serverless context', () => {
+      expect(ConfigSchema.validate({}, { serverless: false }).serviceAccounts).toMatchObject({
+        enabled: true,
+      });
     });
 
     it('should allow xpack.security.serviceAccounts.enabled to be configured inside of the serverless context', () => {
@@ -1744,14 +1801,76 @@ describe('config schema', () => {
           },
           { serverless: true }
         ).serviceAccounts
-      ).toEqual({ enabled: true });
+      ).toMatchObject({ enabled: true });
     });
 
     it('should be disabled by default inside of the serverless context', () => {
-      expect(ConfigSchema.validate({}, { serverless: true }).serviceAccounts).toEqual({
+      expect(ConfigSchema.validate({}, { serverless: true }).serviceAccounts).toMatchObject({
         enabled: false,
       });
     });
+    it('defaults to a ten-minute request refresh lifetime', () => {
+      expect(
+        ConfigSchema.validate(
+          {},
+          { serverless: true }
+        ).serviceAccounts?.requestLifetime.asMilliseconds()
+      ).toBe(600_000);
+    });
+
+    it('accepts a configured request refresh lifetime', () => {
+      expect(
+        ConfigSchema.validate(
+          { serviceAccounts: { requestLifetime: '20m' } },
+          { serverless: true }
+        ).serviceAccounts?.requestLifetime.asMilliseconds()
+      ).toBe(1_200_000);
+    });
+
+    it.each([0, -1, Infinity, -Infinity, NaN, '0m', '-1m', 'invalid'])(
+      'rejects invalid request lifetime %s',
+      (requestLifetime) => {
+        expect(() =>
+          ConfigSchema.validate({ serviceAccounts: { requestLifetime } }, { serverless: true })
+        ).toThrow('serviceAccounts.requestLifetime');
+      }
+    );
+
+    it.each(['60500ms', 60001])(
+      'rejects a cleanup interval of %s with fractional seconds',
+      (interval) => {
+        expect(() =>
+          ConfigSchema.validate({ serviceAccounts: { bindingCleanup: { interval } } })
+        ).toThrow(
+          '[serviceAccounts.bindingCleanup.interval]: the value must be a whole number of seconds.'
+        );
+      }
+    );
+
+    it('requires a cleanup interval of at least one minute', () => {
+      expect(() =>
+        ConfigSchema.validate({ serviceAccounts: { bindingCleanup: { interval: '59s' } } })
+      ).toThrow('[serviceAccounts.bindingCleanup.interval]: the value must be at least 1 minute.');
+    });
+
+    it.each([
+      ['1m', 60],
+      ['61000ms', 61],
+    ] as const)('accepts the whole-second interval %s', (interval, seconds) => {
+      const { bindingCleanup } = ConfigSchema.validate({
+        serviceAccounts: { bindingCleanup: { interval } },
+      }).serviceAccounts;
+      expect(bindingCleanup.interval.asSeconds()).toBe(seconds);
+    });
+
+    it.each(['retiredTypeGracePeriod', 'unregisteredTypeGracePeriod'])(
+      'does not accept %s',
+      (setting) => {
+        expect(() =>
+          ConfigSchema.validate({ serviceAccounts: { bindingCleanup: { [setting]: '14d' } } })
+        ).toThrow(setting);
+      }
+    );
   });
 
   describe('session', () => {
@@ -1909,6 +2028,47 @@ describe('config schema', () => {
         certificate: '/path/to/cert.pem',
         key: '/path/to/key.pem',
       });
+    });
+
+    it('accepts UIAM unsafe API key default expiration', () => {
+      expect(
+        ConfigSchema.validate(
+          {
+            uiam: {
+              enabled: true,
+              url: 'https://uiam.service',
+              sharedSecret: 'some-secret',
+              unsafe: { grantedApiKeyDefaultExpiration: '4h' },
+            },
+          },
+          { serverless: true }
+        ).uiam.unsafe?.grantedApiKeyDefaultExpiration?.asMilliseconds()
+      ).toBe(14_400_000);
+    });
+
+    it.each([0, -1, Infinity, -Infinity, NaN, '0h', '-1h', 'invalid'])(
+      'rejects invalid UIAM unsafe API key default expiration %s',
+      (grantedApiKeyDefaultExpiration) => {
+        expect(() =>
+          ConfigSchema.validate(
+            {
+              uiam: {
+                enabled: true,
+                url: 'https://uiam.service',
+                sharedSecret: 'some-secret',
+                unsafe: { grantedApiKeyDefaultExpiration },
+              },
+            },
+            { serverless: true }
+          )
+        ).toThrow('uiam.unsafe.grantedApiKeyDefaultExpiration');
+      }
+    );
+
+    it('does not allow UIAM unsafe API key default expiration outside of serverless', () => {
+      expect(() =>
+        ConfigSchema.validate({ uiam: { unsafe: { grantedApiKeyDefaultExpiration: '4h' } } })
+      ).toThrow("[uiam]: a value wasn't expected to be present");
     });
 
     it('should throw error if ssl.certificate is specified without ssl.key', () => {

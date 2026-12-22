@@ -26,7 +26,7 @@ import {
 
 import { i18n } from '@kbn/i18n';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../../utils/use_kibana';
 import { NewConnectorLogic } from '../../../new_index/method_connector/new_connector_logic';
 import type { SelfManagePreference } from '../create_connector';
 import { useAppContext } from '../../../../app_context';
@@ -47,7 +47,7 @@ export const ChooseConnector: React.FC<ChooseConnectorSelectableProps> = ({
 }) => {
   const {
     services: { http, application },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { euiTheme } = useEuiTheme();
   const [selectedOption, setSelectedOption] = useState<Array<EuiComboBoxOptionOption<OptionData>>>(
     []
@@ -156,7 +156,7 @@ export const ChooseConnector: React.FC<ChooseConnectorSelectableProps> = ({
       isDisabled={disabled}
       aria-label={i18n.translate(
         'xpack.contentConnectors.createConnector.chooseConnectorSelectable.euiComboBox.accessibleScreenReaderLabelLabel',
-        { defaultMessage: 'Select a data source for your connector to use.' }
+        { defaultMessage: 'Select a data source for your content crawler to use.' }
       )}
       prepend={<EuiFormPrepend iconLeft={selectedConnector?.iconPath ?? 'plugs'} />}
       singleSelection

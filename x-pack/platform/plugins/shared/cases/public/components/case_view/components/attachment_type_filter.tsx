@@ -10,8 +10,8 @@ import type { CaseUI } from '../../../../common';
 import { resolveUnifiedAttachmentType } from '../../../../common/utils/attachments/migration_utils';
 import { useCasesContext } from '../../cases_context/use_cases_context';
 import { useCasesFeatures } from '../../../common/use_cases_features';
-import type { MultiSelectFilterOption } from '../../all_cases/multi_select_filter';
-import { MultiSelectFilter } from '../../all_cases/multi_select_filter';
+import type { MultiSelectFilterOption } from '../../all_cases/components/multi_select_filter';
+import { MultiSelectFilter } from '../../all_cases/components/multi_select_filter';
 import { OBSERVABLES_FILTER_ID } from './case_view_observables';
 import * as i18n from './translations';
 
@@ -66,7 +66,7 @@ export const AttachmentTypeFilter = React.memo<AttachmentTypeFilterProps>(
       const observablesOption =
         observablesAuthorized &&
         isObservablesFeatureEnabled &&
-        caseData.observables.length > 0 &&
+        (caseData.totalObservables ?? caseData.observables.length) > 0 &&
         !excluded.has(OBSERVABLES_FILTER_ID)
           ? [{ key: OBSERVABLES_FILTER_ID, label: i18n.OBSERVABLES }]
           : [];
@@ -78,7 +78,8 @@ export const AttachmentTypeFilter = React.memo<AttachmentTypeFilterProps>(
       availableTypes,
       observablesAuthorized,
       isObservablesFeatureEnabled,
-      caseData.observables,
+      caseData.totalObservables,
+      caseData.observables.length,
       excluded,
     ]);
 

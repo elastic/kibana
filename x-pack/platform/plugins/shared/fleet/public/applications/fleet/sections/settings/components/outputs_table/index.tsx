@@ -22,7 +22,7 @@ import { i18n } from '@kbn/i18n';
 import { licenseService, useAuthz, useLink, useStartServices } from '../../../../hooks';
 import type { Output } from '../../../../types';
 import { SERVERLESS_PRIVATE_OUTPUT_ID } from '../../../../../../../common/constants';
-import { isBeatsOutput } from '../../../../../../../common/services/output_helpers';
+import { isBeatsOutput, isOtlpOutput } from '../../../../../../../common/services/output_helpers';
 
 function getPrivateLinkProvider(urls: string[]): string {
   const url = urls[0] ?? '';
@@ -32,8 +32,6 @@ function getPrivateLinkProvider(urls: string[]): string {
 }
 
 import { OutputHealth } from '../edit_output_flyout/output_health';
-
-import { ExperimentalFeaturesService } from '../../../../services';
 
 import { DefaultBadges } from './badges';
 import { IntegrationSyncStatus } from './integration_sync_status';
@@ -52,6 +50,13 @@ const FlexGroupWithMinWidth = styled(EuiFlexGroup)`
   min-width: 0px;
 `;
 
+function getOutputHosts(output: Output): string[] {
+  if (isOtlpOutput(output)) {
+    return output.otlp_exporter?.endpoint ? [output.otlp_exporter.endpoint] : [];
+  }
+  return isBeatsOutput(output) ? (output.hosts ?? []) : [];
+}
+
 function displayOutputType(type: string) {
   switch (type) {
     case 'elasticsearch':
@@ -61,6 +66,10 @@ function displayOutputType(type: string) {
     case 'remote_elasticsearch':
       return i18n.translate('xpack.fleet.settings.outputsTable.remoteElasticsearchTypeLabel', {
         defaultMessage: 'Remote Elasticsearch',
+      });
+    case 'otlp':
+      return i18n.translate('xpack.fleet.settings.outputsTable.otlpTypeLabel', {
+        defaultMessage: 'OTLP',
       });
     default:
       return type;
@@ -73,10 +82,8 @@ export const OutputsTable: React.FunctionComponent<OutputsTableProps> = ({
 }) => {
   const authz = useAuthz();
   const { getHref } = useLink();
-  const { enableSyncIntegrationsOnRemote } = ExperimentalFeaturesService.get();
   const { cloud } = useStartServices();
-  const enableSyncIntegrations =
-    enableSyncIntegrationsOnRemote && licenseService.isEnterprise() && !cloud?.isServerlessEnabled;
+  const enableSyncIntegrations = licenseService.isEnterprise() && !cloud?.isServerlessEnabled;
 
   const columns = useMemo((): Array<EuiBasicTableColumn<Output>> => {
     return [
@@ -110,14 +117,14 @@ export const OutputsTable: React.FunctionComponent<OutputsTableProps> = ({
                         'This output uses {provider} for private network connectivity.',
                       values: {
                         provider: getPrivateLinkProvider(
-                          isBeatsOutput(output) ? output.hosts ?? [] : []
+                          isBeatsOutput(output) ? (output.hosts ?? []) : []
                         ),
                       },
                     }
                   )}
                 >
                   <EuiBadge tabIndex={0}>
-                    {getPrivateLinkProvider(isBeatsOutput(output) ? output.hosts ?? [] : [])}
+                    {getPrivateLinkProvider(isBeatsOutput(output) ? (output.hosts ?? []) : [])}
                   </EuiBadge>
                 </EuiToolTip>
               </EuiFlexItem>
@@ -140,7 +147,7 @@ export const OutputsTable: React.FunctionComponent<OutputsTableProps> = ({
         truncateText: true,
         render: (output: Output) => (
           <FlexGroupWithMinWidth direction="column" gutterSize="xs">
-            {(isBeatsOutput(output) ? output.hosts ?? [] : []).map((host) => (
+            {getOutputHosts(output).map((host) => (
               <EuiFlexItem key={host}>
                 <p title={host} className={`eui-textTruncate`}>
                   {host}

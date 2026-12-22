@@ -12,6 +12,7 @@ import supertest from 'supertest';
 jest.mock('../../../../lib/content_stream', () => ({
   getContentStream: jest.fn(),
 }));
+jest.mock('../../../../usage');
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { SetupServerReturn } from '@kbn/core-test-helpers-test-utils';

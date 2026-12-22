@@ -7,18 +7,17 @@
 
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import {
   ExecutionStatus,
   TerminalExecutionStatuses,
   type WorkflowExecutionDto,
   type WorkflowStepExecutionDto,
 } from '@kbn/workflows';
-import { API_VERSIONS, buildRespondToActionUrl, buildWorkflowSourceId } from '@kbn/inbox-common';
 import {
   DRAFT_STEP_ID,
-  REVIEW_STEP_ID,
   RULE_CREATION_WORKFLOW_ID,
+  SCORING_INVESTIGATION_ID,
   WORKFLOWS_API_VERSION,
 } from './constants';
 import { draftRuleSchema, type DraftRule } from './types';
@@ -37,36 +36,33 @@ const shouldStopPolling = (status: ExecutionStatus) =>
 // `steps.draft_creation.output.structured_output.rule.query`). Parsing structured_output
 // as the rule itself strips the wrapper and yields an empty object — every evaluator
 // then sees a rule with no fields (the false-zero failure this fixed).
-const stepOutputSchema = z
-  .object({
-    structured_output: z
-      .object({
-        rule: draftRuleSchema,
-        // v3 quality gate: the agent refuses unwinnable gaps instead of drafting.
-        // A refusal is a CORRECT outcome, not a missing rule — evaluators must be
-        // able to tell the two apart (a crashed draft also yields no rule).
-        skipped: z.boolean(),
-        reason: z.string(),
-      })
-      .partial(),
-  })
-  .partial();
+const stepOutputSchema = lazySchema(() =>
+  z
+    .object({
+      structured_output: z
+        .object({
+          rule: draftRuleSchema,
+          reason: z.string(),
+        })
+        .partial(),
+    })
+    .partial()
+);
 
 // Each step produces two entries in stepExecutions: an "enter" record (output: null)
 // and a "result" record (output: data). Find the result record for draft_creation.
-const extractDraftFromSteps = (
+export const extractDraftFromSteps = (
   steps: WorkflowStepExecutionDto[]
 ): { rule: DraftRule | undefined; skipped: boolean; skipReason: string | undefined } => {
   const draftSteps = steps.filter((s) => s.stepId === DRAFT_STEP_ID);
   const resultRecord = draftSteps.find((s) => s.output != null);
   const parsed = stepOutputSchema.safeParse(resultRecord?.output);
   if (!parsed.success) return { rule: undefined, skipped: false, skipReason: undefined };
-  const out = parsed.data.structured_output;
-  return {
-    rule: out?.rule,
-    skipped: out?.skipped === true,
-    skipReason: out?.reason,
-  };
+  const { rule, reason } = parsed.data.structured_output ?? {};
+  if (rule && rule.name === '' && rule.query === '') {
+    return { rule: undefined, skipped: true, skipReason: reason || undefined };
+  }
+  return { rule, skipped: false, skipReason: undefined };
 };
 
 export interface RuleCreationResult {
@@ -84,7 +80,10 @@ export interface RuleCreationResult {
 export class RuleCreationClient {
   private readonly pendingExecutionIds: string[] = [];
 
-  constructor(private readonly fetch: HttpHandler, private readonly log: ToolingLog) {}
+  constructor(
+    private readonly fetch: HttpHandler,
+    private readonly log: ToolingLog
+  ) {}
 
   private async pollExecution({
     workflowExecutionId,
@@ -102,7 +101,7 @@ export class RuleCreationClient {
 
     while (Date.now() < deadline) {
       execution = await this.fetch<WorkflowExecutionDto>(
-        `/api/workflows/executions/${workflowExecutionId}`,
+        `/api/workflows/executions/${encodeURIComponent(workflowExecutionId)}`,
         {
           method: 'GET',
           version: WORKFLOWS_API_VERSION,
@@ -123,6 +122,7 @@ export class RuleCreationClient {
 
   async run({
     input,
+    investigationId = SCORING_INVESTIGATION_ID,
     maxWaitMs = 10 * 60_000,
     pollIntervalMs = 5_000,
   }: {
@@ -132,6 +132,7 @@ export class RuleCreationClient {
       evidence: string;
       confidence: number;
     };
+    investigationId?: string;
     maxWaitMs?: number;
     pollIntervalMs?: number;
   }): Promise<RuleCreationResult> {
@@ -141,7 +142,7 @@ export class RuleCreationClient {
         method: 'POST',
         version: WORKFLOWS_API_VERSION,
         headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
-        body: JSON.stringify({ inputs: input }),
+        body: JSON.stringify({ inputs: { ...input, investigation_id: investigationId } }),
       }
     );
 
@@ -185,60 +186,6 @@ export class RuleCreationClient {
       stepExecutions: execution.stepExecutions ?? [],
     };
     return result;
-  }
-
-  /**
-   * Responds to the review_creation approval gate for a paused workflow execution, then polls
-   * until the execution reaches a terminal state. Call this after run() returns pendingApproval:true.
-   */
-  async respond({
-    workflowExecutionId,
-    stepExecutions,
-    approved,
-    maxWaitMs = 5 * 60_000,
-    pollIntervalMs = 5_000,
-  }: {
-    workflowExecutionId: string;
-    stepExecutions: WorkflowStepExecutionDto[];
-    approved: boolean;
-    maxWaitMs?: number;
-    pollIntervalMs?: number;
-  }): Promise<WorkflowExecutionDto> {
-    const reviewStep = stepExecutions.find((s) => s.stepId === REVIEW_STEP_ID && s.output == null);
-    if (!reviewStep) {
-      throw new Error(
-        `${REVIEW_STEP_ID} step not found in waiting state for execution ${workflowExecutionId}`
-      );
-    }
-
-    const sourceId = buildWorkflowSourceId(
-      RULE_CREATION_WORKFLOW_ID,
-      workflowExecutionId,
-      reviewStep.id
-    );
-    await this.respondToApprovalGate({ sourceId, approved });
-
-    return this.pollExecution({
-      workflowExecutionId,
-      isDone: (status) => TerminalExecutionStatuses.includes(status),
-      maxWaitMs,
-      pollIntervalMs,
-    });
-  }
-
-  private async respondToApprovalGate({
-    sourceId,
-    approved,
-  }: {
-    sourceId: string;
-    approved: boolean;
-  }): Promise<void> {
-    this.log.info(`Sending approval=${approved} for inbox source ${sourceId}`);
-    await this.fetch(buildRespondToActionUrl('workflows', sourceId), {
-      method: 'POST',
-      headers: { 'elastic-api-version': API_VERSIONS.internal.v1, 'kbn-xsrf': 'true' },
-      body: JSON.stringify({ input: { approved } }),
-    });
   }
 
   async cancelPending(): Promise<void> {

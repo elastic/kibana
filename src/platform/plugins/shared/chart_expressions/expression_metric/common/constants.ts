@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { VisIconType } from '@kbn/chart-icons';
+
 export const EXPRESSION_METRIC_NAME = 'metricVis';
 export const EXPRESSION_METRIC_TRENDLINE_NAME = 'metricTrendline';
 
@@ -36,4 +38,15 @@ export const AvailableMetricIcons = {
   TAG: 'tag',
   GLOBE: 'globe',
   TEMPERATURE: 'temperature',
-} as const;
+  ARTICLE: 'article',
+  BRANCH: 'branch',
+  CALENDAR: 'calendar',
+  DOCUMENT: 'document',
+  DOCUMENTS: 'documents',
+  MONEY: 'money',
+  PAYMENT: 'payment',
+  PRODUCT_AGENT: 'productAgent',
+  SERVER: 'server',
+  USER: 'user',
+  USERS: 'users',
+} as const satisfies Record<string, VisIconType>;

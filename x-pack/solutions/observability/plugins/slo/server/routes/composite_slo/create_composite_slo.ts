@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createCompositeSLOParamsSchema } from '@kbn/slo-schema';
+import { createCompositeSLOParamsSchema, createCompositeSLOResponseSchema } from '@kbn/slo-schema';
 import { DefaultBurnRatesClient } from '../../services/burn_rates_client';
 import { createCompositeSlo } from '../../services/composites/create_composite_slo';
 import { DefaultSummaryClient } from '../../services/summary_client';
@@ -20,16 +20,17 @@ export const createCompositeSLORoute = createCompositeSloServerRoute({
     },
   },
   params: createCompositeSLOParamsSchema,
-  handler: async ({ context, params, logger, request, getScopedClients }) => {
-    const core = await context.core;
-
-    const { scopedClusterClient, repository, compositeRepository, spaceId } =
+  responses: {
+    200: { description: 'Successful request', body: () => createCompositeSLOResponseSchema },
+  },
+  handler: async ({ params, logger, request, getScopedClients }) => {
+    const { scopedClusterClient, repository, compositeRepository, spaceId, telemetry, username } =
       await getScopedClients({
         request,
         logger,
       });
 
-    const userId = core.security.authc.getCurrentUser()?.username ?? 'unknown';
+    const userId = username ?? 'unknown';
 
     const burnRatesClient = new DefaultBurnRatesClient(scopedClusterClient.asCurrentUser);
     const summaryClient = new DefaultSummaryClient(
@@ -45,6 +46,7 @@ export const createCompositeSLORoute = createCompositeSloServerRoute({
         repository,
         summaryClient,
         logger,
+        telemetry,
       }
     );
   },

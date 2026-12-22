@@ -29,10 +29,10 @@
     "optionalPlugins": [
       "usageCollection",
       "esql",
-      "licensing"
+      "licensing",
+      "searchSessionsManagement"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "data",
       "esql"

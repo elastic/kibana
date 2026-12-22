@@ -6,6 +6,7 @@
  */
 
 import { schema } from '@kbn/config-schema';
+import { resultTypeConfigSchema } from '../../lib/result_type_config_schema';
 
 const ecsMappingItemSchema = schema.object(
   {
@@ -41,6 +42,9 @@ const packQuerySchema = schema.object(
     saved_query_id: schema.maybe(schema.nullable(schema.string())),
     name: schema.maybe(schema.string()),
     schedule_id: schema.maybe(schema.string()),
+    // V5: per-query enabled flag and result type override
+    enabled: schema.maybe(schema.nullable(schema.boolean())),
+    result_type: schema.maybe(schema.nullable(resultTypeConfigSchema)),
   },
   { unknowns: 'allow' }
 );
@@ -69,6 +73,9 @@ const packDataSchema = schema.object(
     updated_at: schema.maybe(schema.string()),
     updated_by: schema.maybe(schema.nullable(schema.string())),
     updated_by_profile_uid: schema.maybe(schema.nullable(schema.string())),
+    effective_policy_ids: schema.maybe(
+      schema.arrayOf(schema.string({ maxLength: 1024 }), { maxSize: 10000 })
+    ),
     policy_ids: schema.maybe(
       schema.arrayOf(schema.string({ maxLength: 1024 }), { maxSize: 10000 })
     ),
@@ -81,11 +88,28 @@ const packDataSchema = schema.object(
       )
     ),
     read_only: schema.maybe(schema.boolean()),
+    // V5: pack-level execution defaults
+    min_osquery_version: schema.maybe(schema.nullable(schema.string())),
+    platform: schema.maybe(schema.nullable(schema.string())),
+    result_type: schema.maybe(schema.nullable(resultTypeConfigSchema)),
   },
   { unknowns: 'allow' }
 );
 
+const sharedIntegrationWarningsSchema = schema.maybe(
+  schema.arrayOf(
+    schema.object({
+      code: schema.literal('shared_integration_overdelivery'),
+      package_policy_id: schema.string(),
+      package_policy_name: schema.string(),
+      additional_policy_ids: schema.arrayOf(schema.string({ maxLength: 1024 }), { maxSize: 10000 }),
+    }),
+    { maxSize: 10000 }
+  )
+);
+
 export const createPackResponseSchema = schema.object({
+  warnings: sharedIntegrationWarningsSchema,
   data: packDataSchema,
 });
 
@@ -104,6 +128,9 @@ export const readPackResponseSchema = schema.object({
       updated_at: schema.maybe(schema.string()),
       updated_by: schema.maybe(schema.nullable(schema.string())),
       updated_by_profile_uid: schema.maybe(schema.nullable(schema.string())),
+      effective_policy_ids: schema.maybe(
+        schema.arrayOf(schema.string({ maxLength: 1024 }), { maxSize: 10000 })
+      ),
       policy_ids: schema.maybe(
         schema.arrayOf(schema.string({ maxLength: 1024 }), { maxSize: 10000 })
       ),
@@ -116,6 +143,11 @@ export const readPackResponseSchema = schema.object({
       migrationVersion: schema.maybe(schema.recordOf(schema.string(), schema.string())),
       managed: schema.maybe(schema.boolean()),
       coreMigrationVersion: schema.maybe(schema.string()),
+      // V5: pack-level execution defaults. Handlers omit null, matching OAS
+      // optional non-null (absent when unset).
+      min_osquery_version: schema.maybe(schema.string()),
+      platform: schema.maybe(schema.string()),
+      result_type: schema.maybe(resultTypeConfigSchema),
     },
     { unknowns: 'allow' }
   ),
@@ -136,6 +168,7 @@ export const findPackResponseSchema = schema.object({
  *    `attributes`, `references` etc.
  */
 export const updatePackResponseSchema = schema.object({
+  warnings: sharedIntegrationWarningsSchema,
   data: schema.oneOf([
     packDataSchema,
     // Raw SavedObject shape from the early return path

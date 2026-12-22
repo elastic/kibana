@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
-import { fireEvent, screen, within } from '@testing-library/react';
+import React, { useState } from 'react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
 import type { DateRangePickerProps } from '../date_range_picker';
@@ -25,6 +26,11 @@ interface RenderPanelProps {
   defaultValue?: string;
   onChange?: DateRangePickerProps['onChange'];
   onPresetSave?: DateRangePickerProps['onPresetSave'];
+  /** Renders a button that hands the provider a new `presets` array identity. */
+  withPresetsBump?: boolean;
+  /** Label of the preset the bump button hands the provider. */
+  presetsBumpLabel?: string;
+  presetsBumpStart?: string;
 }
 
 const OpenCustomPanelButton = () => {
@@ -63,18 +69,42 @@ const TestHarness = ({
   defaultValue = '-15m',
   onChange = () => {},
   onPresetSave,
+  withPresetsBump = false,
+  presetsBumpLabel = 'Today',
+  presetsBumpStart = 'now/d',
 }: RenderPanelProps) => {
+  // Same content as the provider's default presets, so only the identity differs.
+  const [presets, setPresets] = useState<DateRangePickerProps['presets']>(undefined);
+
   return (
     <DateRangePickerProvider
       defaultValue={defaultValue}
       onChange={onChange}
       onPresetSave={onPresetSave}
+      presets={presets}
       settings={{ roundRelativeTime: false }}
       onSettingsChange={() => {}}
     >
       <DateRangePickerPanelNavigationProvider defaultPanelId="main" panelDescriptors={[]}>
         <CurrentTextProbe />
         <TextSetterProbe />
+        {withPresetsBump && (
+          <button
+            type="button"
+            data-test-subj="bumpPresetsButton"
+            onClick={() =>
+              setPresets([
+                {
+                  start: presetsBumpStart,
+                  end: presetsBumpStart === 'now/d' ? 'now/d' : 'now',
+                  label: presetsBumpLabel,
+                },
+              ])
+            }
+          >
+            Bump presets
+          </button>
+        )}
         <DateRangePickerPanel id="main">
           <OpenCustomPanelButton />
         </DateRangePickerPanel>
@@ -158,6 +188,95 @@ describe('CustomTimeRangePanel', () => {
     });
   });
 
+  describe('relative count editing', () => {
+    const getStartCount = () => within(getStartFieldset()).getByLabelText('Count');
+    const getStartUnitDirection = () =>
+      within(getStartFieldset()).getByLabelText(customTimeRangePanelTexts.unitDirectionAriaLabel);
+    const getText = () => screen.getByTestId('currentDateRangeText').textContent;
+
+    it('lets the count be cleared without applying it', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m' });
+      openCustomPanel();
+      const textBefore = getText();
+
+      fireEvent.change(getStartCount(), { target: { value: '' } });
+
+      expect(getStartCount()).toHaveValue(null);
+      expect(getStartUnitDirection()).toHaveValue('m_past');
+      expect(getText()).toBe(textBefore);
+    });
+
+    it('applies a count typed after clearing the field, keeping the direction', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m' });
+      openCustomPanel();
+
+      fireEvent.change(getStartCount(), { target: { value: '' } });
+      fireEvent.change(getStartCount(), { target: { value: '30' } });
+
+      expect(getStartCount()).toHaveValue(30);
+      expect(getStartUnitDirection()).toHaveValue('m_past');
+      expect(screen.getByTestId('currentDateRangeText')).toHaveTextContent('-30m to now');
+    });
+
+    it('does not apply a zero count or flip the direction', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m' });
+      openCustomPanel();
+      const textBefore = getText();
+
+      fireEvent.change(getStartCount(), { target: { value: '0' } });
+
+      expect(getStartUnitDirection()).toHaveValue('m_past');
+      expect(getText()).toBe(textBefore);
+    });
+
+    it('goes back to the count it had on focus when cleared with Backspace and left', async () => {
+      const user = userEvent.setup();
+      renderCustomTimeRangePanel({ defaultValue: '-30m' });
+      openCustomPanel();
+
+      await user.click(getStartCount());
+      await user.keyboard('{Backspace}{Backspace}');
+
+      expect(getStartCount()).toHaveValue(null);
+      expect(getText()).toBe('-30m to now');
+
+      await user.tab();
+
+      expect(getStartCount()).toHaveValue(30);
+      expect(getText()).toBe('-30m to now');
+    });
+
+    it('does not apply a decimal count', async () => {
+      const user = userEvent.setup();
+      renderCustomTimeRangePanel({ defaultValue: '-30m' });
+      openCustomPanel();
+
+      await user.clear(getStartCount());
+      await user.type(getStartCount(), '1.5');
+
+      expect(getText()).toBe('-30m to now');
+
+      await user.tab();
+
+      expect(getStartCount()).toHaveValue(30);
+    });
+
+    it('applies the count it had on focus when submitted with an empty field', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderCustomTimeRangePanel({ defaultValue: '-30m', onChange });
+      openCustomPanel();
+
+      await user.click(getStartCount());
+      await user.keyboard('{Backspace}{Backspace}');
+      fireEvent.submit(screen.getByTestId('dateRangePickerCustomRangeForm'));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ start: 'now-30m', end: 'now' })
+      );
+    });
+  });
+
   describe('apply', () => {
     it('applies the typed absolute range as ISO bounds', () => {
       const onChange = jest.fn();
@@ -178,6 +297,18 @@ describe('CustomTimeRangePanel', () => {
           end: new Date(2025, 2, 1).toISOString(),
         })
       );
+    });
+
+    it('keeps Apply as the only submit button, so Enter in a field applies the range', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m' });
+      openCustomPanel();
+
+      const form = screen.getByTestId<HTMLFormElement>('dateRangePickerCustomRangeForm');
+      const submitButtons = Array.from(form.elements).filter(
+        (element) => element instanceof HTMLButtonElement && element.type === 'submit'
+      );
+
+      expect(submitButtons).toEqual([screen.getByTestId('dateRangePickerCustomRangeApplyButton')]);
     });
   });
 
@@ -270,6 +401,45 @@ describe('CustomTimeRangePanel', () => {
       expect(
         within(getEndFieldset()).getByText(customTimeRangePanelTexts.nowEndHelpText)
       ).toBeInTheDocument();
+    });
+
+    it('keeps a just-switched tab when the context recomputes without an external change', () => {
+      // '2025-01-01 to now' → start=ABSOLUTE, end=NOW.
+      renderCustomTimeRangePanel({ defaultValue: '2025-01-01 to now', withPresetsBump: true });
+      openCustomPanel();
+
+      // Both clicks land in one React batch, so the context recomputes `timeRange`
+      // in the very commit that switches the End tab — what an async presets source
+      // (`useDateRangePickerPresets`) does when it emits while the user is editing.
+      const absoluteTab = within(getEndFieldset()).getByText('Absolute');
+      const bumpPresets = screen.getByTestId('bumpPresetsButton');
+      act(() => {
+        absoluteTab.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        bumpPresets.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+
+      // That recompute still carries the pre-switch `end: 'now'`, so re-deriving
+      // from it would snap End back to Now and unmount the field mid-edit.
+      expect(within(getEndFieldset()).getByLabelText('End date absolute date')).toBeInTheDocument();
+    });
+
+    it('adopts the bounds when the same text starts resolving to a preset', () => {
+      // 'Incident' is unparseable until the async presets source delivers a preset with that label.
+      renderCustomTimeRangePanel({
+        defaultValue: 'Incident',
+        withPresetsBump: true,
+        presetsBumpLabel: 'Incident',
+        presetsBumpStart: 'now-1h',
+      });
+      openCustomPanel();
+
+      act(() => {
+        screen
+          .getByTestId('bumpPresetsButton')
+          .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+
+      expect(within(getStartFieldset()).getByLabelText('Count')).toHaveValue(1);
     });
   });
 

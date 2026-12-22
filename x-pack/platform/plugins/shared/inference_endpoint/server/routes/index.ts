@@ -7,30 +7,35 @@
 
 import type { IKibanaResponse, IRouter, RequestHandlerContext } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
-import { schema } from '@kbn/config-schema';
+import { schema, type Type } from '@kbn/config-schema';
+import { i18n } from '@kbn/i18n';
 import type {
   InferenceInferenceEndpointInfo,
   InferenceTaskType,
 } from '@elastic/elasticsearch/lib/api/types';
+import type { InferenceEndpointRequestBody, InferenceProvider } from '@kbn/inference-common';
 
 import type { InferenceServicesGetResponse } from '../types';
 import { INFERENCE_ENDPOINT_INTERNAL_API_VERSION } from '../../common';
+import { getUpdatableServiceSettings } from '../lib/get_updatable_service_settings';
 import { inferenceEndpointExists } from '../lib/inference_endpoint_exists';
 import { unflattenObject } from '../utils/unflatten_object';
 
 const inferenceEndpointSchema = schema.object({
   config: schema.object({
-    inferenceId: schema.string(),
-    provider: schema.string(),
-    taskType: schema.string(),
+    inferenceId: schema.string({ maxLength: 256 }),
+    provider: schema.string({ maxLength: 256 }),
+    taskType: schema.string({ maxLength: 256 }),
     providerConfig: schema.any(),
     taskTypeConfig: schema.maybe(schema.any()),
-    headers: schema.maybe(schema.recordOf(schema.string(), schema.string())),
+    headers: schema.maybe(
+      schema.recordOf(schema.string({ maxLength: 256 }), schema.string({ maxLength: 1024 }))
+    ),
   }),
   secrets: schema.object({
     providerSecrets: schema.any(),
   }),
-});
+}) as Type<InferenceEndpointRequestBody>;
 
 export const getInferenceServicesRoute = (
   router: IRouter<RequestHandlerContext>,
@@ -160,7 +165,7 @@ export const getInferenceServicesRoute = (
         validate: {
           request: {
             params: schema.object({
-              inferenceId: schema.string(),
+              inferenceId: schema.string({ maxLength: 256 }),
             }),
           },
         },
@@ -214,7 +219,8 @@ export const getInferenceServicesRoute = (
         response
       ): Promise<IKibanaResponse<InferenceInferenceEndpointInfo>> => {
         try {
-          const esClient = (await context.core).elasticsearch.client.asCurrentUser;
+          const { asCurrentUser: esClient, asInternalUser: internalEsClient } = (await context.core)
+            .elasticsearch.client;
 
           const { config, secrets } = request.body;
 
@@ -233,11 +239,35 @@ export const getInferenceServicesRoute = (
             allocationSettings = { num_allocations: numAllocations };
           }
 
+          const services = await internalEsClient.transport.request<InferenceProvider[]>({
+            method: 'GET',
+            path: '/_inference/_services',
+          });
+          const provider = Array.isArray(services)
+            ? services.find(({ service }) => service === config.provider)
+            : undefined;
+
+          if (!provider) {
+            return response.badRequest({
+              body: {
+                message: i18n.translate(
+                  'xpack.inferenceEndpoint.updateEndpoint.missingServiceConfigurationError',
+                  {
+                    defaultMessage: 'Unable to find the configuration for service {provider}',
+                    values: { provider: config.provider },
+                  }
+                ),
+              },
+            });
+          }
+
           const body = {
             service_settings: {
-              ...(secrets?.providerSecrets?.api_key && {
-                api_key: secrets.providerSecrets.api_key,
-              }),
+              ...getUpdatableServiceSettings(
+                provider.configurations,
+                config.providerConfig,
+                secrets.providerSecrets
+              ),
               ...allocationSettings,
             },
             ...(Object.keys(taskSettingsWithHeaders).length

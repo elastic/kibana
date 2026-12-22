@@ -8,20 +8,13 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import type { SlackSendMessageInput } from './types';
+import type { SlackChatPostMessageResponse, SlackSendMessageInput } from './types';
 import {
   formatSlackApiErrorMessage,
   SLACK_API_BASE,
   SLACK_MAX_RETRIES,
   slackRequestWithRateLimitRetry,
 } from './request';
-
-interface SlackSendMessageResponse {
-  ok: boolean;
-  error?: string;
-  channel?: string;
-  ts?: string;
-}
 
 export const getSendMessagePayload = ({
   text,
@@ -30,9 +23,9 @@ export const getSendMessagePayload = ({
   unfurlLinks,
   unfurlMedia,
 }: SlackSendMessageInput): Record<string, unknown> => ({
-  ...(text !== undefined ? { text } : {}),
-  ...(blocks !== undefined ? { blocks } : {}),
-  ...(threadTs !== undefined ? { thread_ts: threadTs } : {}),
+  text,
+  ...(blocks?.length ? { blocks } : {}),
+  ...(threadTs ? { thread_ts: threadTs } : {}),
   ...(unfurlLinks !== undefined ? { unfurl_links: unfurlLinks } : {}),
   ...(unfurlMedia !== undefined ? { unfurl_media: unfurlMedia } : {}),
 });
@@ -65,7 +58,7 @@ export const sendMessageViaWebhook = async (
 export const sendMessageViaWebApi = async (
   ctx: ActionContext,
   input: SlackSendMessageInput
-): Promise<SlackSendMessageResponse> => {
+): Promise<SlackChatPostMessageResponse & { timestamp?: string }> => {
   if (!input.channel) {
     throw new Error('channel is required for OAuth and bot token authentication');
   }
@@ -76,12 +69,12 @@ export const sendMessageViaWebApi = async (
   };
 
   ctx.log.debug(`Slack sendMessage request: channel=${input.channel}`);
-  const response = await slackRequestWithRateLimitRetry<SlackSendMessageResponse>({
+  const response = await slackRequestWithRateLimitRetry<SlackChatPostMessageResponse>({
     ctx,
     action: 'sendMessage',
     maxRetries: SLACK_MAX_RETRIES,
     request: () =>
-      ctx.client.post<SlackSendMessageResponse>(`${SLACK_API_BASE}/chat.postMessage`, payload, {
+      ctx.client.post<SlackChatPostMessageResponse>(`${SLACK_API_BASE}/chat.postMessage`, payload, {
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       }),
   });
@@ -95,5 +88,6 @@ export const sendMessageViaWebApi = async (
       })
     );
   }
-  return response.data;
+  // Keep the Slack envelope for existing callers and add `timestamp` as the value to use as threadTs.
+  return { ...response.data, timestamp: response.data.ts };
 };

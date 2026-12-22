@@ -6,41 +6,86 @@
  */
 
 import { uniq } from 'lodash/fp';
-import type { Indices } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  Indices,
+  MappingRuntimeFields,
+  QueryDslQueryContainer,
+} from '@elastic/elasticsearch/lib/api/types';
 
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
 import type { SetAlertAssigneesRequestBody } from '../../../../../../common/api/detection_engine/alert_assignees';
+import {
+  auditAlertUpdateFailure,
+  auditAlertUpdateIntent,
+  auditAlertUpdateResponseFailure,
+  type AuditAlertUpdateTarget,
+} from './audit_alert_updates';
+import type { UpdateByQueryRequestWithRuntimeMappings } from '../../signals/alert_query_runtime_mappings';
 
-interface UpdateAlertsAssigneesArgs {
+/** The alerts that a request changes: a list of ids, or a query with its options. */
+export type AlertsAssigneesSelector =
+  | { ids: string[] }
+  | {
+      query: QueryDslQueryContainer;
+      conflicts?: 'abort' | 'proceed';
+      runtimeMappings?: MappingRuntimeFields;
+    };
+
+type UpdateAlertsAssigneesArgs = {
   context: SecuritySolutionRequestHandlerContext;
   index: Indices;
-  ids: string[];
   assignees: SetAlertAssigneesRequestBody['assignees'];
+} & AlertsAssigneesSelector;
+
+interface SelectorRequestParts {
+  target: AuditAlertUpdateTarget;
+  filter: QueryDslQueryContainer;
+  queryOptions: Pick<UpdateByQueryRequestWithRuntimeMappings, 'conflicts' | 'runtime_mappings'>;
 }
 
 /**
- * Adds/removes assignees on the alerts matching the provided `ids` within `index`.
+ * Adds/removes assignees on the alerts matching the provided `ids` or `query` within `index`.
  * Returns the raw `updateByQuery` response; throws on Elasticsearch errors.
  */
-export const updateAlertsAssignees = async ({
-  context,
-  index,
-  ids,
-  assignees,
-}: UpdateAlertsAssigneesArgs) => {
+export const updateAlertsAssignees = async (args: UpdateAlertsAssigneesArgs) => {
+  const { context, index, assignees } = args;
   const esClient = (await context.core).elasticsearch.client.asCurrentUser;
+  const auditLogger = (await context.securitySolution).getAuditLogger();
+  const { target, filter, queryOptions }: SelectorRequestParts =
+    'ids' in args
+      ? { target: { ids: args.ids }, filter: { terms: { _id: args.ids } }, queryOptions: {} }
+      : {
+          target: { query: args.query, operation: 'assignees' },
+          filter: args.query,
+          queryOptions: {
+            conflicts: args.conflicts ?? 'proceed',
+            ...(args.runtimeMappings ? { runtime_mappings: args.runtimeMappings } : {}),
+          },
+        };
 
-  return esClient.updateByQuery({
+  auditAlertUpdateIntent(auditLogger, target);
+
+  const request: UpdateByQueryRequestWithRuntimeMappings = {
     index,
     refresh: true,
     script: getUpdateAlertAssigneesScript(assignees),
-    query: {
-      bool: {
-        filter: { terms: { _id: ids } },
-      },
-    },
+    query: { bool: { filter } },
     ignore_unavailable: true,
-  });
+    ...queryOptions,
+  };
+
+  try {
+    const response = await esClient.updateByQuery(request);
+    auditAlertUpdateResponseFailure(auditLogger, target, response);
+    return response;
+  } catch (error) {
+    auditAlertUpdateFailure(
+      auditLogger,
+      target,
+      error instanceof Error ? error : new Error(String(error))
+    );
+    throw error;
+  }
 };
 
 export const getUpdateAlertAssigneesScript = (

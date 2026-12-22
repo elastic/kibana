@@ -7,8 +7,7 @@
 
 import type { ComponentProps } from 'react';
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { Position } from '@elastic/charts';
 import { LegendSize } from '@kbn/chart-expressions-common';
 import type { OperationDescriptor } from '@kbn/lens-common';
@@ -25,6 +24,7 @@ const defaultProps: Props = {
     layerType: 'data',
     shape: CHART_SHAPES.HEATMAP,
     xAccessor: 'x',
+    yAccessor: 'y',
     legend: {
       isVisible: true,
       position: Position.Right,
@@ -48,9 +48,9 @@ const renderComponent = (props: Partial<Props> = {}) => {
   return render(<HeatmapStyleSettings {...defaultProps} {...props} />);
 };
 
-const clickButtonByName = async (name: string | RegExp, container?: HTMLElement) => {
+const clickButtonByName = (name: string | RegExp, container?: HTMLElement) => {
   const query = container ? within(container) : screen;
-  await userEvent.click(query.getByRole('button', { name }));
+  fireEvent.click(query.getByRole('button', { name }));
 };
 
 describe('heatmap style settings', () => {
@@ -100,11 +100,11 @@ describe('heatmap style settings', () => {
     expect(screen.getByTestId('lnsHeatmapXAxisSortOrder')).not.toBeDisabled();
   });
 
-  it('should have called setState with the proper value of xAxisLabelRotation', async () => {
+  it('should have called setState with the proper value of xAxisLabelRotation', () => {
     renderComponent();
 
     const orientationGroup = screen.getByRole('group', { name: 'Orientation' });
-    await clickButtonByName(/vertical/i, orientationGroup);
+    clickButtonByName(/vertical/i, orientationGroup);
     expect(defaultProps.setState).toHaveBeenCalledTimes(1);
     expect(defaultProps.setState).toHaveBeenCalledWith({
       ...defaultProps.state,
@@ -131,5 +131,27 @@ describe('heatmap style settings', () => {
 
     const updatedOrientationGroup = screen.queryByRole('group', { name: 'Orientation' });
     expect(updatedOrientationGroup).not.toBeInTheDocument();
+  });
+
+  describe('vertical axis section', () => {
+    it('should enable the vertical axis section when a vertical axis field is set', () => {
+      renderComponent();
+
+      const accordion = screen.getByTestId('lnsHeatmapVerticalAxisAccordion');
+      expect(within(accordion).getByRole('button', { name: /vertical axis/i })).toBeEnabled();
+      expect(screen.getByTestId('lnsHeatmapYAxisSortOrder')).toBeVisible();
+    });
+
+    it('should disable and collapse the vertical axis section without a vertical axis field', () => {
+      renderComponent({ state: { ...defaultProps.state, yAccessor: undefined } });
+
+      const accordion = screen.getByTestId('lnsHeatmapVerticalAxisAccordion');
+      const button = within(accordion).getByRole('button', { name: /vertical axis/i });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByTestId('lnsHeatmapYAxisSortOrder')).not.toBeVisible();
+      // the horizontal axis section stays usable
+      expect(screen.getByTestId('lnsHeatmapXAxisSortOrder')).toBeEnabled();
+    });
   });
 });

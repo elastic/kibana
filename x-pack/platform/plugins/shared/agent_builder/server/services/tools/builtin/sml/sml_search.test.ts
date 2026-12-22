@@ -18,7 +18,7 @@ const buildAvailabilityContext = (flags: Record<string, boolean>) =>
     uiSettings: {
       get: jest.fn(async (key: string) => flags[key]),
     },
-  } as unknown as ToolAvailabilityContext);
+  }) as unknown as ToolAvailabilityContext;
 
 const mockSearch = jest.fn();
 const getAgentBuilderSml = jest.fn(() => ({
@@ -215,7 +215,7 @@ describe('createSmlSearchTool', () => {
     );
   });
 
-  it('does not pass constraints when agentConfiguration has no connector_ids', async () => {
+  it('passes empty connector ids constraints when agentConfiguration has no connector_ids', async () => {
     mockSearch.mockResolvedValue({ results: [] });
     const contextWithoutConnectors = {
       ...mockContext,
@@ -230,7 +230,7 @@ describe('createSmlSearchTool', () => {
 
     expect(mockSearch).toHaveBeenCalledWith(
       expect.objectContaining({
-        constraints: undefined,
+        constraints: { connector: { ids: [] } },
       })
     );
   });

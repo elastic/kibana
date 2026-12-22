@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { Runner } from '@kbn/agent-builder-server';
 import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
 import type { AgentBuilderConfig } from '../config';
 import type {
@@ -18,10 +17,15 @@ import type { ConversationEventBus } from '../workflows/triggers/conversation_ev
 import { ToolsService } from './tools';
 import { AgentsService } from './agents';
 import { RunnerFactoryImpl } from './execution/runner';
+import type { InternalRunner } from './execution/runner/types';
 import { ConversationServiceImpl } from './conversation';
 import { createWorkspaceService } from './workspaces';
 import { type AttachmentService, createAttachmentService } from './attachments';
 import { type RendererService, createRendererService } from './renderers';
+import {
+  type ConversationEventsService,
+  createConversationEventsService,
+} from './conversation_events';
 import { HooksService } from './hooks';
 import { type SkillService, createSkillService } from './skills';
 import { AuditLogService } from '../audit';
@@ -35,13 +39,17 @@ import {
 import { type PluginsService, createPluginsService } from './plugins';
 import { CallbackDeliveryService } from './execution/callback';
 import { createSpaceSettingsService } from './space_settings';
+import { PinnedBaselineService } from './eval_baselines/pinned_baseline_service';
+import { SurfacesServiceImpl } from './surfaces';
 import { ConversationTemplatesService } from './conversation/templates';
+import { createPrincipalKeyResolver } from './common/principal_key';
 
 interface ServiceInstances {
   tools: ToolsService;
   agents: AgentsService;
   attachments: AttachmentService;
   renderers: RendererService;
+  conversationEvents: ConversationEventsService;
   hooks: HooksService;
   skills: SkillService;
   plugins: PluginsService;
@@ -73,6 +81,7 @@ export class ServiceManager {
       agents: new AgentsService(),
       attachments: createAttachmentService(),
       renderers: createRendererService(),
+      conversationEvents: createConversationEventsService(),
       hooks: new HooksService(),
       skills: createSkillService(),
       plugins: createPluginsService(),
@@ -82,7 +91,10 @@ export class ServiceManager {
         logger: logger.get('metering'),
       }),
       consumption: createConsumptionService(),
-      callbackDelivery: new CallbackDeliveryService({ actions }),
+      callbackDelivery: new CallbackDeliveryService({
+        actions,
+        logger: logger.get('callbacks'),
+      }),
       conversationTemplates: new ConversationTemplatesService(),
     };
 
@@ -97,11 +109,13 @@ export class ServiceManager {
       agents: this.services.agents.setup({ logger: logger.get('agents') }),
       attachments: this.services.attachments.setup(),
       renderers: this.services.renderers.setup(),
+      conversationEvents: this.services.conversationEvents.setup(),
       hooks: this.services.hooks.setup({ logger: logger.get('hooks') }),
       skills: skillsSetup,
       plugins: this.services.plugins.setup({ skillsSetup }),
       metering: this.services.metering,
       conversationTemplates: this.services.conversationTemplates.setup(),
+      callbacks: this.services.callbackDelivery.setup(),
     };
 
     return this.internalSetup;
@@ -110,6 +124,7 @@ export class ServiceManager {
   startServices({
     logger,
     security,
+    userProfile,
     spaces,
     elasticsearch,
     http,
@@ -117,13 +132,20 @@ export class ServiceManager {
     uiSettings,
     savedObjects,
     featureFlags,
+    dataStreams,
     actions,
     taskManager,
     securityPlugin,
     trackingService,
     analyticsService,
     searchInferenceEndpoints,
+    licensing,
+    deploymentInfo,
     deductiveRegister,
+    isomer,
+    contextEngine,
+    getSmlTypeDefinition,
+    cloud,
     conversationEventBus,
   }: ServicesStartDeps & { conversationEventBus?: ConversationEventBus }): InternalStartServices {
     if (!this.services) {
@@ -131,7 +153,7 @@ export class ServiceManager {
     }
 
     // eslint-disable-next-line prefer-const
-    let runner: Runner | undefined;
+    let runner: InternalRunner | undefined;
     const getRunner = () => {
       if (!runner) {
         throw new Error('Trying to access runner before initialization');
@@ -157,6 +179,11 @@ export class ServiceManager {
 
     const renderers = this.services.renderers.start();
 
+    const conversationEvents = this.services.conversationEvents.start();
+
+    // Shared by the tool, skill and agent availability caches.
+    const getPrincipalKey = createPrincipalKeyResolver({ security });
+
     const tools = this.services.tools.start({
       getRunner,
       spaces,
@@ -164,7 +191,9 @@ export class ServiceManager {
       uiSettings,
       savedObjects,
       actions,
+      security,
       securityPlugin,
+      getPrincipalKey,
     });
 
     const skillsServiceStart = this.services.skills.start({
@@ -174,18 +203,19 @@ export class ServiceManager {
       getToolRegistry: tools.getRegistry,
       uiSettings,
       savedObjects,
+      getPrincipalKey,
     });
 
     const agents = this.services.agents.start({
-      spaces,
       security,
       elasticsearch,
       uiSettings,
       savedObjects,
       toolsService: tools,
+      getPrincipalKey,
     });
 
-    const hooks = this.services.hooks.start();
+    const hooks = this.services.hooks.start({ security });
 
     const plugins = this.services.plugins.start({
       logger: logger.get('plugins'),
@@ -197,13 +227,20 @@ export class ServiceManager {
       trackingService,
     });
 
+    const auditLogService = new AuditLogService({
+      security,
+      logger: logger.get('audit'),
+    });
+
     const conversations = new ConversationServiceImpl({
       logger: logger.get('conversations'),
       security,
       elasticsearch,
-      spaces,
       agents,
       eventBus: conversationEventBus,
+      conversationEvents,
+      auditLogService,
+      analyticsService,
     });
 
     const runnerFactory = new RunnerFactoryImpl({
@@ -221,6 +258,7 @@ export class ServiceManager {
       conversationService: conversations,
       attachmentsService: attachments,
       renderersService: renderers,
+      conversationEventsService: conversationEvents,
       skillServiceStart: skillsServiceStart,
       pluginsServiceStart: plugins,
       trackingService,
@@ -229,7 +267,10 @@ export class ServiceManager {
       getExecutionService,
       searchInferenceEndpoints,
       conversationTemplates: conversationTemplatesStart,
+      licensing,
+      deploymentInfo,
       deductiveRegister,
+      contextEngine,
     });
     runner = runnerFactory.getRunner();
 
@@ -240,14 +281,19 @@ export class ServiceManager {
       conversations,
     });
 
-    const auditLogService = new AuditLogService({
-      security,
-      logger: logger.get('audit'),
+    const surfaces = new SurfacesServiceImpl({
+      attachmentsService: attachments,
+      isomer,
+      basePath: http.basePath,
+      cloud,
+      logger: logger.get('surfaces'),
     });
 
     const taskHandler = createTaskHandler({
       logger: logger.get('task-handler'),
       elasticsearch,
+      security,
+      userProfile,
       inference,
       conversationService: conversations,
       agentService: agents,
@@ -260,11 +306,16 @@ export class ServiceManager {
       meteringService: this.services.metering,
       searchInferenceEndpoints,
       callbackDeliveryService: this.services.callbackDelivery,
+      surfacesService: surfaces,
+      taskManager,
+      getExecutionService,
     });
 
     executionService = createAgentExecutionService({
       logger: logger.get('execution'),
       elasticsearch,
+      security,
+      userProfile,
       taskManager,
       spaces,
       inference,
@@ -272,23 +323,29 @@ export class ServiceManager {
       agentService: agents,
       runAgent: runner.runAgent,
       attachmentsService: attachments,
+      getSmlTypeDefinition,
       uiSettings,
       savedObjects,
       trackingService,
       analyticsService,
       meteringService: this.services.metering,
       searchInferenceEndpoints,
+      callbackDeliveryService: this.services.callbackDelivery,
+      securityPlugin,
     });
 
     const consumption = this.services.consumption.start({ elasticsearch, spaces });
 
     const spaceSettings = createSpaceSettingsService({ savedObjects });
 
+    const evalBaselines = new PinnedBaselineService(logger.get('evalBaselines'), dataStreams);
+
     this.internalStart = {
       tools,
       agents,
       attachments,
       renderers,
+      conversationEvents,
       skills: skillsServiceStart,
       conversations,
       workspaces,
@@ -304,9 +361,11 @@ export class ServiceManager {
       plugins,
       consumption,
       searchInferenceEndpoints,
+      inference,
       callbackDeliveryService: this.services.callbackDelivery,
       spaceSettings,
       conversationTemplates: conversationTemplatesStart,
+      evalBaselines,
     };
 
     return this.internalStart;

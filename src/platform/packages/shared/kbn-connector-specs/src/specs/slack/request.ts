@@ -9,6 +9,7 @@
 
 import type { AxiosError, AxiosResponse } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import type { SlackErrorFields } from './types';
 
 export const SLACK_API_BASE = 'https://slack.com/api';
@@ -20,9 +21,6 @@ const SLACK_RETRY_MAX_DELAY_MS = 60_000;
 const SLACK_RETRY_EXPONENT_CAP = 6;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const asString = (value: unknown): string | undefined =>
   typeof value === 'string' ? value : undefined;
@@ -57,8 +55,8 @@ export const formatSlackApiErrorMessage = ({
 }): string => {
   const { error: slackError, needed, provided } = getSlackErrorFields(responseData);
   const error = slackError ?? 'unknown_error';
+  // Slack's hints help to diagnose the failure. Do not add the full list of token scopes here.
   const extras: string[] = [];
-
   if (needed) extras.push(`needed=${needed}`);
   if (provided) extras.push(`provided=${provided}`);
 

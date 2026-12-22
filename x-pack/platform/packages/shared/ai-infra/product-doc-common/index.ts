@@ -18,7 +18,10 @@ export {
 export { LATEST_MANIFEST_FORMAT_VERSION, type ArtifactManifest } from './src/manifest';
 export { DocumentationProduct, type ProductName } from './src/product';
 export { ResourceTypes, type ResourceType } from './src/resource_type';
-export { isArtifactContentFilePath } from './src/artifact_content';
+export {
+  isArtifactContentFilePath,
+  isEncryptedArtifactContentFilePath,
+} from './src/artifact_content';
 export {
   productDocIndexPrefix,
   productDocIndexPattern,
@@ -30,9 +33,18 @@ export {
   openApiSpecIndexPattern,
   getOpenApiSpecIndexName,
 } from './src/indices';
-export type { ProductDocumentationAttributes } from './src/documents';
 export {
+  INFERENCE_ID_MAX_LENGTH,
+  isValidInferenceId,
+  validateInferenceId,
+} from './src/inference_id';
+export type { ProductDocumentationAttributes } from './src/documents';
+export { resolveContentTitle, stripSiteSuffix } from './src/content_title';
+export {
+  eisInferenceIdCandidates,
   getProductDocInferenceIdCandidates,
+  isEisAvailable,
+  isEisAvailableFromInferenceGet,
   productDocInferenceIdCandidates,
   resolveDefaultInferenceId,
   resolveDefaultInferenceIdFromInferenceGet,

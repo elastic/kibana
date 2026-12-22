@@ -17,11 +17,12 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { SchedulingConfiguraton } from '@kbn/search-connectors';
-import { ConnectorStatus, ConnectorSchedulingComponent } from '@kbn/search-connectors';
+import { ConnectorStatus } from '@kbn/search-connectors';
+import { ConnectorSchedulingComponent } from '@kbn/search-connectors/components';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useHistory } from 'react-router-dom';
 import type { ScopedHistory } from '@kbn/core/public';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 import { UpdateConnectorSchedulingApiLogic } from '../../../api/connector/update_connector_scheduling_api_logic';
 import { CONNECTOR_DETAIL_TAB_PATH } from '../../routes';
 import { ConnectorDetailTabId } from '../../connector_detail/connector_detail';
@@ -64,7 +65,7 @@ export const SchedulePanel: FC<PropsWithChildren<SchedulePanelProps>> = ({
 export const ConnectorScheduling: React.FC = () => {
   const {
     services: { application, http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const history = useHistory();
   const { connector, hasDocumentLevelSecurityFeature, hasIncrementalSyncFeature } = useValues(
     ConnectorViewLogic({ http })
@@ -99,7 +100,7 @@ export const ConnectorScheduling: React.FC = () => {
               <p>
                 <FormattedMessage
                   id="xpack.contentConnectors.content.indices.connectorScheduling.page.description"
-                  defaultMessage="Your connector is now deployed. Schedule recurring content and access control syncs here. If you want to run a quick test, launch a one-time sync using the {sync} button."
+                  defaultMessage="Your content crawler is now deployed. Schedule recurring content and access control syncs here. If you want to run a quick test, launch a one-time sync using the {sync} button."
                   values={{
                     sync: (
                       <b>

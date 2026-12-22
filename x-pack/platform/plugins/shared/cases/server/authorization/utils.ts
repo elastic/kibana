@@ -71,12 +71,13 @@ export const includeFieldsRequiredForAuthentication = (fields?: string[]): strin
 
 /**
  * Returns an authorization filter that covers both the legacy `cases-comments`
- * and the unified `cases-attachments` saved object types.
+ * and the unified `cases-attachments` saved object types, plus the `cases-attachments`
+ * half alone for queries that only search that type.
  */
 export const getAttachmentAuthorizationFilter = async (
   authorization: Pick<Authorization, 'getAuthorizationFilter'>,
   operation: OperationDetails
-): Promise<AuthFilterHelpers> => {
+): Promise<AuthFilterHelpers & { attachmentFilter?: KueryNode }> => {
   const { filter, authorizedOwners, ensureSavedObjectsAreAuthorized } =
     await authorization.getAuthorizationFilter(operation);
 
@@ -85,10 +86,11 @@ export const getAttachmentAuthorizationFilter = async (
     : undefined;
 
   const combinedFilter =
-    filter && unifiedFilter ? nodeBuilder.or([filter, unifiedFilter]) : filter ?? unifiedFilter;
+    filter && unifiedFilter ? nodeBuilder.or([filter, unifiedFilter]) : (filter ?? unifiedFilter);
 
   return {
     filter: combinedFilter,
+    attachmentFilter: unifiedFilter,
     authorizedOwners,
     ensureSavedObjectsAreAuthorized,
   };

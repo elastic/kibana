@@ -19,7 +19,7 @@ import type { IKibanaSearchRequest, IKibanaSearchResponse } from './kibana_searc
 
 export type ISearchGeneric = <
   SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-  SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse
+  SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse,
 >(
   request: SearchStrategyRequest,
   options?: ISearchOptions
@@ -60,6 +60,13 @@ export interface ISearchOptions {
    * An `AbortSignal` that allows the caller of `search` to abort a search request.
    */
   abortSignal?: AbortSignal;
+
+  /**
+   * Set by a server-side caller that polls an async search until it completes, so that aborting
+   * `abortSignal` cancels the search. Without it the ES|QL async strategy ignores the signal, as
+   * the one the search route passes only says that an HTTP request of the browser was aborted.
+   */
+  cancelOnAbort?: boolean;
 
   /**
    * Use this option to force using a specific server side search strategy. Leave empty to use the default strategy.
@@ -134,6 +141,12 @@ export interface ISearchOptions {
    * When true, ES|QL queries use approximate execution for faster, estimated results.
    */
   approximation?: boolean;
+
+  /**
+   * How long a poll for an async search waits for completion (as an Elasticsearch duration, e.g. `30s`).
+   * Set by the search interceptor when polling, so strategies that rebuild `params` still long-poll.
+   */
+  pollLength?: string;
 }
 
 /**
@@ -153,4 +166,5 @@ export type ISearchOptionsSerializable = Pick<
   | 'stream'
   | 'projectRouting'
   | 'approximation'
+  | 'pollLength'
 >;

@@ -31,7 +31,6 @@
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils"
     ]
   }
 }

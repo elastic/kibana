@@ -5,9 +5,10 @@
  * 2.0.
  */
 
+import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { AlertClosingReason } from '../../../../../common/types';
 import type { Status } from '../../../../../common/api/detection_engine';
-import type { RuntimeFieldType } from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+import type { RuntimeFieldType } from '../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
 import type { BulkCloseRuntimeMappings } from '../../../../common/components/toolbar/bulk_actions/runtime_mappings_for_bulk_close';
 
 export interface BasicSignals {
@@ -15,6 +16,11 @@ export interface BasicSignals {
 }
 export interface QueryAlerts extends BasicSignals {
   query: object;
+  /**
+   * Optional Kibana execution context forwarded to `http.fetch` so slow logs and APM traces can
+   * attribute the alert query to the calling page/panel.
+   */
+  context?: KibanaExecutionContext;
 }
 
 export interface AlertsResponse {
@@ -22,8 +28,10 @@ export interface AlertsResponse {
   timeout: boolean;
 }
 
-export interface AlertSearchResponse<Hit = {}, Aggregations = {} | undefined>
-  extends AlertsResponse {
+export interface AlertSearchResponse<
+  Hit = {},
+  Aggregations = {} | undefined,
+> extends AlertsResponse {
   _shards: {
     total: number;
     successful: number;

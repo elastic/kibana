@@ -8,7 +8,7 @@
  */
 
 import { expectPrettyError } from '@kbn/zod-helpers/v4';
-import { RUNTIME_FIELD_COMPOSITE_TYPE } from '@kbn/data-views-plugin/common';
+import { RUNTIME_FIELD_COMPOSITE_TYPE } from '../runtime_fields/common';
 import { savedDataViewSpecSchema } from './schema_saved_data_view';
 
 describe('savedDataViewSpecSchema', () => {
@@ -18,6 +18,24 @@ describe('savedDataViewSpecSchema', () => {
     };
 
     expect(savedDataViewSpecSchema.parse(input)).toEqual(input);
+  });
+
+  it('accepts a list of spaces', () => {
+    const input = {
+      index_pattern: 'logs-*',
+      spaces: ['default', 'marketing'],
+    };
+
+    expect(savedDataViewSpecSchema.parse(input)).toEqual(input);
+  });
+
+  it('rejects invalid spaces', () => {
+    expect(
+      savedDataViewSpecSchema.safeParse({ index_pattern: 'logs-*', spaces: [''] }).success
+    ).toBe(false);
+    expect(
+      savedDataViewSpecSchema.safeParse({ index_pattern: 'logs-*', spaces: 'default' }).success
+    ).toBe(false);
   });
 
   it('accepts indexed field overrides with popularity', () => {

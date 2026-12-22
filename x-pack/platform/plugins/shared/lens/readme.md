@@ -77,7 +77,7 @@ You can see a working example of this in the `x-pack/examples/embedded_lens_exam
 The `attributes` variable contains the configuration for the Lens visualization. The details are explained in the section below. It's difficult to set up this object manually, in order to quickly get to a functioning starting point, start your Kibana server with example plugins via
 
 ```
-yarn start --run-examples
+pnpm start --run-examples
 ```
 
 This will add an `Open in Playground` action to the menu bar in the Lens editor. With this option, try to configure the chart configuration directly in the editor, then open it in the playground to see the attributes object to copy. This works for any possible Lens visualization.
@@ -233,6 +233,20 @@ The Lens embeddable offers a way to extends the current set of visualization fea
 The each override is component-specific and it inherits the prop from its `elastic-charts` definition directly. Callback/handlers are not supported as functions, but the special value `"ignore"` can be provided in order to disable them in the embeddable rendering.
 **Note**: overrides are only applied to the local embeddable instance and will disappear when the visualization is open in the Lens editor.
 
+## XY overlay providers
+
+Plugins can draw overlays, such as points, on top of existing XY charts on every surface that renders Lens (dashboards, Discover, embedding apps) by registering an XY overlay provider with `lens.registerXYOverlayProvider` in their setup lifecycle. Nothing is stored in the chart. Apps embedding the component can switch providers off for a chart with the runtime-only `xyOverlayProviders` prop:
+
+```tsx
+<EmbeddableComponent
+  // ...
+  executionContext={{ type: 'myApp' }}
+  xyOverlayProviders={{ 'myPlugin.exemplars': false }}
+/>
+```
+
+See [`public/xy_overlay_providers/README.md`](./public/xy_overlay_providers/README.md) for the provider contract and `x-pack/examples/lens_exemplars_example` for a working example.
+
 # Lens Development
 
 The following sections are concerned with developing the Lens plugin itself.
@@ -241,10 +255,9 @@ The following sections are concerned with developing the Lens plugin itself.
 
 Run all tests from the `x-pack` root directory
 
-- Unit tests: `yarn test:jest x-pack/platform/plugins/shared/lens`
+- Unit tests: `pnpm test:jest x-pack/platform/plugins/shared/lens`
 - Functional tests:
   - Run `node scripts/functional_tests_server`
-  - Run `node ../scripts/functional_test_runner.js --config ./test/functional/apps/lens/group1/config.ts`
   - Run `node ../scripts/functional_test_runner.js --config ./test/functional/apps/lens/group2/config.ts`
   - ...
 - API Functional tests:

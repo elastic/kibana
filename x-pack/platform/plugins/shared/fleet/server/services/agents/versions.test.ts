@@ -165,6 +165,26 @@ describe('getLatestAvailableAgentVersion', () => {
 
     expect(res).toEqual('8.12.2+build20240501');
   });
+
+  it('should return the release of the same patch when kibana is a snapshot', async () => {
+    mockKibanaVersion = '9.4.2-SNAPSHOT';
+    mockedReadFile.mockResolvedValue(`["9.4.2", "9.4.1"]`);
+    mockedFetch.mockResolvedValueOnce({
+      status: 200,
+      text: jest.fn().mockResolvedValue(
+        JSON.stringify([
+          [
+            { title: 'Elastic Agent 9.4.2', version_number: '9.4.2' },
+            { title: 'Elastic Agent 9.4.1', version_number: '9.4.1' },
+          ],
+        ])
+      ),
+    } as any);
+
+    const res = await getLatestAvailableAgentVersion({ ignoreCache: true });
+
+    expect(res).toEqual('9.4.2');
+  });
 });
 
 describe('getLatestAgentAvailableDockerImageVersion', () => {
@@ -506,6 +526,51 @@ describe('getAvailableVersions', () => {
     expect(res).toEqual(['8.10.4', '8.10.3', '8.10.2', '8.10.1', '8.9.0', '7.17.0']);
   });
 
+  it('should include double-digit patch versions higher than kibana version', async () => {
+    mockKibanaVersion = '9.4.2';
+    mockConfig = {};
+
+    mockedReadFile.mockResolvedValue(`["9.4.2", "9.4.1", "9.3.0"]`);
+    mockedFetch.mockResolvedValueOnce({
+      status: 200,
+      text: jest.fn().mockResolvedValue(
+        JSON.stringify([
+          [
+            { title: 'Elastic Agent 9.4.10', version_number: '9.4.10' },
+            { title: 'Elastic Agent 9.4.9', version_number: '9.4.9' },
+          ],
+        ])
+      ),
+    } as any);
+
+    const res = await getAvailableVersions({ ignoreCache: true });
+
+    expect(res).toEqual(['9.4.10', '9.4.9', '9.4.2', '9.4.1', '9.3.0']);
+  });
+
+  it('should include the release of the same patch when kibana is a snapshot', async () => {
+    mockKibanaVersion = '9.4.2-SNAPSHOT';
+    mockConfig = {};
+
+    mockedReadFile.mockResolvedValue(`["9.4.1"]`);
+    mockedFetch.mockResolvedValueOnce({
+      status: 200,
+      text: jest.fn().mockResolvedValue(
+        JSON.stringify([
+          [
+            { title: 'Elastic Agent 9.5.0', version_number: '9.5.0' },
+            { title: 'Elastic Agent 9.4.3', version_number: '9.4.3' },
+            { title: 'Elastic Agent 9.4.2', version_number: '9.4.2' },
+          ],
+        ])
+      ),
+    } as any);
+
+    const res = await getAvailableVersions({ ignoreCache: true });
+
+    expect(res).toEqual(['9.4.3', '9.4.2', '9.4.1']);
+  });
+
   it('should filter out versions higher than kibana version in air-gapped environments', async () => {
     mockKibanaVersion = '8.10.2';
     mockConfig = { isAirGapped: true };
@@ -583,6 +648,36 @@ describe('getAvailableVersions', () => {
     );
   });
 
+  it('should fall back to disk versions when the response body stalls after the headers arrive', async () => {
+    mockKibanaVersion = '300.0.0';
+    mockConfig = { productVersionsApiTimeoutMs: 10 };
+    mockedReadFile.mockResolvedValue(`["8.1.0", "8.0.0"]`);
+
+    mockedFetch.mockImplementation((_url, init) => {
+      const { signal } = init as { signal: AbortSignal };
+
+      return Promise.resolve({
+        status: 200,
+        // A body that never arrives: it only settles once the abort signal fires.
+        text: () =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () =>
+              reject(
+                Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' })
+              )
+            );
+          }),
+      } as any);
+    });
+
+    const res = await getAvailableVersions({ ignoreCache: true });
+
+    expect(res).toEqual(['300.0.0', '8.1.0', '8.0.0']);
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Timed out fetching available agent versions')
+    );
+  });
+
   it('should honour productVersionsApiTimeoutMs config when set', async () => {
     mockKibanaVersion = '300.0.0';
     mockConfig = { productVersionsApiTimeoutMs: 5000 };
@@ -599,6 +694,33 @@ describe('getAvailableVersions', () => {
     expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('5000ms'));
     expect(mockLogger.warn).toHaveBeenCalledWith(
       expect.stringContaining('xpack.fleet.productVersionsApiTimeoutMs')
+    );
+  });
+
+  it('should fall back to disk versions when the response body read stalls', async () => {
+    mockKibanaVersion = '300.0.0';
+    mockConfig = { productVersionsApiTimeoutMs: 50 };
+    mockedReadFile.mockResolvedValue(`["8.1.0"]`);
+
+    // Headers arrive, then the body never streams. Only the fetch timeout can end this read.
+    mockedFetch.mockImplementation((_url, requestOptions) => {
+      const { signal } = requestOptions as { signal: AbortSignal };
+      return Promise.resolve({
+        status: 200,
+        text: () =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () =>
+              reject(Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }))
+            );
+          }),
+      } as any);
+    });
+
+    const res = await getAvailableVersions({ ignoreCache: true });
+
+    expect(res).toEqual(['300.0.0', '8.1.0']);
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Timed out fetching available agent versions')
     );
   });
 });

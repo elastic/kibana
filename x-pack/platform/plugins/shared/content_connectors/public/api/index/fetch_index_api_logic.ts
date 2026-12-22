@@ -12,7 +12,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface FetchIndexApiParams {
   indexName: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export type FetchIndexApiResponse = ElasticsearchIndexWithIngestion & {
@@ -23,9 +23,9 @@ export const fetchIndex = async ({
   indexName,
   http,
 }: FetchIndexApiParams): Promise<FetchIndexApiResponse | undefined> => {
-  const route = `/internal/content_connectors/indices/${indexName}`;
+  const route = `/internal/content_connectors/indices/${encodeURIComponent(indexName)}`;
 
-  return await http?.get<FetchIndexApiResponse>(route);
+  return await http.get<FetchIndexApiResponse>(route);
 };
 
 export const FetchIndexApiLogic = createApiLogic(['fetch_index_api_logic'], fetchIndex, {

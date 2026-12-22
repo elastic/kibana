@@ -17,6 +17,7 @@ export interface EpisodeEventRow {
   'rule.id': string;
   group_hash: string;
   severity?: string | null;
+  source?: string | null;
   data?: string | Record<string, unknown> | null;
 }
 
@@ -27,24 +28,70 @@ export const ALERT_EPISODE_EVENT_FIELDS = [
   'rule.id',
   'group_hash',
   'severity',
+  'source',
   'data',
 ] as const;
+
+export interface BuildEpisodeEventsQueryOptions {
+  /** Inclusive `@timestamp` window. Omitted by the details-page timeline. */
+  timeRange?: {
+    start: string;
+    end: string;
+  };
+  /** Restrict to a single episode lifecycle status. */
+  status?: AlertEpisodeStatus;
+  /** Explicit ES|QL LIMIT. Omitted by the details-page timeline. */
+  limit?: number;
+}
+
+export interface EpisodeEventWithTotalCountRow extends EpisodeEventRow {
+  total_event_count: number;
+}
 
 /**
  * ES|QL query returning all events for a single alert episode, oldest first.
  */
 export const buildEpisodeEventsQuery = (
   spaceId: string,
-  episodeId: string
+  episodeId: string,
+  { timeRange, status, limit }: BuildEpisodeEventsQueryOptions = {}
 ): TypedEsqlQuery<EpisodeEventRow> => {
   // prettier-ignore
-  return asTypedEsqlQuery<EpisodeEventRow>(
-    esql.from([ALERT_EVENTS_DATA_STREAM], ['_source'])
-      .where`space_id == ${spaceId}`
-      .where`type == "alert"`
-      .where`episode.id == ${episodeId}`
-      .pipe`EVAL data = JSON_EXTRACT(_source, "$.data")`
-      .sort([DEFAULT_TIME_FIELD, 'ASC'])
-      .keep(...ALERT_EPISODE_EVENT_FIELDS)
-  );
+  let query = esql.from([ALERT_EVENTS_DATA_STREAM], ['_source'])
+    .where`space_id == ${spaceId}`
+    .where`type == "alert"`
+    .where`episode.id == ${episodeId}`;
+
+  if (timeRange) {
+    query = query.where`@timestamp >= ${timeRange.start}`;
+    query = query.where`@timestamp <= ${timeRange.end}`;
+  }
+
+  if (status !== undefined) {
+    query = query.where`episode.status == ${status}`;
+  }
+
+  // prettier-ignore
+  let built = query
+    .pipe`EVAL data = JSON_EXTRACT(_source, "$.data")`
+    .sort([DEFAULT_TIME_FIELD, 'ASC']);
+
+  if (limit !== undefined) {
+    built = built.limit(limit);
+  }
+
+  return asTypedEsqlQuery<EpisodeEventRow>(built.keep(...ALERT_EPISODE_EVENT_FIELDS));
 };
+
+/**
+ * ES|QL query returning all events for a single alert episode, oldest first, each
+ * carrying the episode's total event count. The total is aggregated before the
+ * implicit result limit applies, so it exceeds the returned rows when they were cut off.
+ */
+export const buildEpisodeEventsWithTotalCountQuery = (
+  spaceId: string,
+  episodeId: string
+): TypedEsqlQuery<EpisodeEventWithTotalCountRow> =>
+  asTypedEsqlQuery<EpisodeEventWithTotalCountRow>(
+    buildEpisodeEventsQuery(spaceId, episodeId).pipe`INLINE STATS total_event_count = COUNT(*)`
+  );

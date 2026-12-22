@@ -7,6 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+/*
+ * This contract is declarative on purpose: apps describe what to show (text, options, callbacks),
+ * and the menu decides how it looks. Do not add `ReactNode`, `ReactElement`, JSX, or render-prop
+ * fields here. They let every app paint its own UI, and the menu stops looking like one component.
+ * The renderer also coerces text to plain strings and drops undeclared keys, see "Strict props" in
+ * this package's README.
+ *
+ * When the existing props cannot express something, add a new declarative field for it rather
+ * than a slot for arbitrary content.
+ */
+
 import type { EuiHideForProps, EuiSwitchProps, IconType } from '@elastic/eui';
 import type { SplitButtonWithNotificationProps } from './components/split_button_with_notification';
 
@@ -43,14 +54,20 @@ export type AppMenuRunAction = (params?: AppMenuRunActionParams) => void;
 type BaseSplitProps = Pick<
   SplitButtonWithNotificationProps,
   | 'isMainButtonLoading'
+  | 'isMainButtonDisabled'
   | 'isSecondaryButtonDisabled'
   | 'secondaryButtonAriaLabel'
+  | 'secondaryButtonTooltipContent'
   | 'iconType'
   | 'showNotificationIndicator'
   | 'notificationIndicatorTooltipContent'
 >;
 
 type AppMenuSecondarySplitButton = BaseSplitProps & {
+  /**
+   * Icon for the secondary button. Defaults to a chevron.
+   */
+  secondaryButtonIconType?: IconType;
   /**
    * Sub-items to show in a popover when the item is clicked. Only used if `run` is not provided.
    */
@@ -62,6 +79,10 @@ type AppMenuSecondarySplitButton = BaseSplitProps & {
 };
 
 type AppMenuSecondarySplitButtonWithPopover = BaseSplitProps & {
+  /**
+   * The secondary button always shows a chevron when it opens a popover.
+   */
+  secondaryButtonIconType?: never;
   /**
    * Sub-items to show in a popover when the item is clicked. Only used if `run` is not provided.
    */
@@ -376,8 +397,7 @@ export type AppMenuPrimaryActionItem =
 /**
  * Configuration object for the AppMenu component.
  * The maximum number of items that can be visible at once before overflowing into the "More"
- * popover is determined by the APP_MENU_ITEM_LIMIT constant - currently 5 but it will
- * be reduced to 3 in a future release.
+ * popover is determined by `APP_MENU_ITEM_LIMIT` (3).
  */
 export interface AppMenuConfig {
   /**

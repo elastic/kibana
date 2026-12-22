@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
-import { conditionSchema, isNeverCondition } from '@kbn/streamlang';
-import { routingStatus } from '@kbn/streams-schema';
+import { z, lazySchema } from '@kbn/zod/v4';
+import { isNeverCondition } from '@kbn/streamlang';
+import { MAX_STREAM_NAME_LENGTH, routingStatus } from '@kbn/streams-schema';
+import { boundedConditionSchema } from '../../utils/bounded_condition_schema';
 import { STREAMS_API_PRIVILEGES } from '../../../../common/constants';
 import type { ResyncStreamsResponse } from '../../../lib/streams/client';
 import { createServerRoute } from '../../create_server_route';
@@ -16,6 +17,7 @@ import { forkStreamRequest } from '../../../oas_examples';
 export const forkStreamsRoute = createServerRoute({
   endpoint: 'POST /api/streams/{name}/_fork 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     description: 'Forks a wired stream and creates a child stream',
     summary: 'Fork a stream',
@@ -45,17 +47,21 @@ export const forkStreamsRoute = createServerRoute({
       requiredPrivileges: [STREAMS_API_PRIVILEGES.manage],
     },
   },
-  params: z.object({
-    path: z.object({
-      name: z.string().describe('The name of the parent stream to fork from.'),
-    }),
-    body: z.object({
-      stream: z.object({ name: z.string() }),
-      where: conditionSchema,
-      status: routingStatus.optional(),
-      draft: z.boolean().optional(),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        name: z
+          .string()
+          .max(MAX_STREAM_NAME_LENGTH)
+          .describe('The name of the parent stream to fork from.'),
+      }),
+      body: z.object({
+        stream: z.object({ name: z.string().max(MAX_STREAM_NAME_LENGTH) }),
+        where: boundedConditionSchema,
+        status: routingStatus.optional(),
+      }),
+    })
+  ),
   handler: async ({ params, request, getScopedClients }): Promise<{ acknowledged: true }> => {
     const { streamsClient } = await getScopedClients({
       request,
@@ -64,15 +70,14 @@ export const forkStreamsRoute = createServerRoute({
     const conditionStatus = params.body.status
       ? params.body.status
       : isNeverCondition(params.body.where)
-      ? 'disabled'
-      : 'enabled';
+        ? 'disabled'
+        : 'enabled';
 
     return await streamsClient.forkStream({
       parent: params.path.name,
       where: params.body.where,
       name: params.body.stream.name,
       status: conditionStatus,
-      draft: params.body.draft,
     });
   },
 });
@@ -80,6 +85,7 @@ export const forkStreamsRoute = createServerRoute({
 export const resyncStreamsRoute = createServerRoute({
   endpoint: 'POST /api/streams/_resync 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     description: 'Resyncs all streams, making sure that Elasticsearch assets are up to date',
     summary: 'Resync streams',

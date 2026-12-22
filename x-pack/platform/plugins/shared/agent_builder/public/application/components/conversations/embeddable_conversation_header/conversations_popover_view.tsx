@@ -21,9 +21,7 @@ import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
-import { useStreamingContext } from '../../../context/streaming/streaming_context';
-import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
-import { useAgentId } from '../../../hooks/use_conversation';
+import { useResolvedAgent } from '../../../hooks/agents/use_resolved_agent';
 import { AgentAvatar } from '../../common/agent_avatar';
 import { EmbeddableConversationList } from './embeddable_conversation_list';
 
@@ -57,15 +55,10 @@ export const ConversationsPopoverView: React.FC<ConversationsPopoverViewProps> =
   const [searchValue, setSearchValue] = useState('');
 
   const { euiTheme } = useEuiTheme();
-  const { setConversationId, resetAttachments } = useConversationContext();
-  const { removeAllErrors } = useStreamingContext();
-  const { agents } = useAgentBuilderAgents();
-  const agentId = useAgentId();
-
-  const currentAgent = agents.find((a) => a.id === agentId);
+  const { agentId, setConversationId, resetAttachments } = useConversationContext();
+  const { agent: currentAgent } = useResolvedAgent(agentId ?? undefined);
 
   const handleNewChat = () => {
-    removeAllErrors();
     setConversationId?.(undefined);
     resetAttachments?.();
     onClose();

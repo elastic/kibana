@@ -3,13 +3,15 @@ navigation_title: "Zoom"
 type: reference
 description: "Use the Zoom connector to access meetings, cloud recordings, transcripts, chat logs, and participants using the Zoom REST API."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # Zoom connector [zoom-action-type]
 
 The Zoom connector enables access to Zoom meetings, cloud recordings, transcripts, chat logs, and meeting participants through the Zoom REST API v2.
+
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Create connectors in {{kib}} [define-zoom-ui]
 
@@ -19,8 +21,24 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 Zoom connectors have the following configuration properties:
 
+::::{applies-switch}
+:::{applies-item} serverless: preview
+
+For a new connector, you can select **OAuth 2.0 Authorization Code**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working. Its token field is **Token**. Tokens expire after 1 hour. Refer to [Server-to-Server OAuth](#zoom-server-to-server).
+
+:::
+:::{applies-item} stack: preview 9.5
+
+For a new connector, you can select **OAuth 2.0 Authorization Code**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working. Its token field is **Token**. Tokens expire after 1 hour. Refer to [Server-to-Server OAuth](#zoom-server-to-server).
+
+:::
+:::{applies-item} stack: preview =9.4
+
 Zoom access token
-:   A Zoom Server-to-Server OAuth access token. Generate one through the Zoom Marketplace or API (refer to [Get API credentials](#zoom-api-credentials)). Tokens expire after 1 hour.
+:   A Zoom Server-to-Server OAuth access token. Generate one through the Zoom Marketplace or API (refer to [Get API credentials](#zoom-api-credentials)). Tokens expire after 1 hour. Select **Bearer token** when you create the connector.
+
+:::
+::::
 
 ## Test connectors [zoom-action-configuration]
 
@@ -40,7 +58,7 @@ List meetings
 
 Get meeting details
 :   Get details of a scheduled or recurring meeting, including topic, agenda, start time, duration, timezone, host info, join URL, passcode, and settings. Use this to understand what a meeting is about before looking at recordings or participants.
-    - `meetingId` (required): Meeting ID or UUID.
+    - `meetingId` (required): Numeric meeting ID (not a UUID).
 
 Get past meeting details
 :   Get summary information for a meeting that has already ended. Returns total minutes, participant count, and actual start and end times. Only works for past meetings.
@@ -71,7 +89,7 @@ Get meeting participants
 
 Get meeting registrants
 :   List people who registered for a meeting. Works for both upcoming and past meetings that have registration turned on.
-    - `meetingId` (required): Meeting ID.
+    - `meetingId` (required): Numeric meeting ID (not a UUID).
     - `status` (optional): Filter by registration status. Valid values: `pending`, `approved`, `denied`. Defaults to `approved`.
     - `pageSize` (optional): Number of results per page (1 to 300).
     - `nextPageToken` (optional): Pagination token from a previous response.
@@ -86,9 +104,25 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ## Get API credentials [zoom-api-credentials]
 
-The Zoom connector supports two authentication methods: **OAuth Authorization Code** (recommended) and **Server-to-Server OAuth** (via Bearer token).
+::::{applies-switch}
+:::{applies-item} serverless: preview
 
-### OAuth Authorization Code (recommended)
+For a new connector, use **OAuth 2.0 Authorization Code**. **Bearer token** is not offered. A connector that already uses a Server-to-Server OAuth access token keeps working.
+
+:::
+:::{applies-item} stack: preview 9.5
+
+For a new connector, use **OAuth 2.0 Authorization Code**. **Bearer token** is not offered. A connector that already uses a Server-to-Server OAuth access token keeps working.
+
+:::
+:::{applies-item} stack: preview =9.4
+
+The Zoom connector supports two authentication methods: **OAuth 2.0 Authorization Code** and **Bearer token** (a Server-to-Server OAuth access token).
+
+:::
+::::
+
+### OAuth 2.0 Authorization Code
 
 Use this method to let users authorize the connector with their own Zoom account. The connector handles token exchange and refresh automatically.
 
@@ -112,13 +146,18 @@ You must create a **General** app in the Zoom Marketplace (not a User-managed ap
    - `cloud_recording:read:list_recording_files` — get meeting recordings
    - `cloud_recording:read:list_user_recordings` — list user recordings
 8. On the **Activation** tab, select **Activate your app**.
-9. In {{kib}}, create a Zoom connector and select **OAuth Authorization Code** as the authentication method. Enter the **Client ID** and **Client Secret**, then authorize with your Zoom account.
+9. In {{kib}}, create a Zoom connector and select **OAuth 2.0 Authorization Code** as the authentication method. Enter the **Client ID** and **Client secret**, then authorize with your Zoom account.
 
 ::::{note}
 Cloud recordings (including transcripts and chat logs) require a Zoom Pro plan or higher.
 ::::
 
-### Server-to-Server OAuth
+### Server-to-Server OAuth [zoom-server-to-server]
+
+:::{note}
+:applies_to: {"serverless": "preview", "stack": "preview 9.5+"}
+**Bearer token** is not offered when you create a new Zoom connector. Use this method only for a connector that already stores a Server-to-Server OAuth access token. That connector keeps working. Tokens expire after 1 hour.
+:::
 
 Use this method for automated or backend access without user interaction. Tokens are generated manually and expire after 1 hour.
 
@@ -147,7 +186,7 @@ Use this method for automated or backend access without user interaction. Tokens
      -u "YOUR_CLIENT_ID:YOUR_CLIENT_SECRET"
    ```
 
-9. Copy the `access_token` from the JSON response and enter it in the **Zoom access token** field when configuring the connector in {{kib}}.
+9. Copy the `access_token` from the JSON response. Enter it in the token field of a connector that uses **Bearer token**.
 
 ::::{note}
 Zoom Server-to-Server OAuth tokens expire after 1 hour. You need to regenerate the token when it expires. Cloud recordings (including transcripts and chat logs) require a Zoom Pro plan or higher.

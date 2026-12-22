@@ -19,13 +19,14 @@ import {
   ALERT_STATUS_ACTIVE,
   ALERT_STATUS_DELAYED,
 } from '@kbn/rule-data-utils';
-import { get, isEmpty } from 'lodash';
+import { get, isEmpty, uniq } from 'lodash';
 import type {
   MsearchRequestItem,
   MsearchResponseItem,
   SearchRequest,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { Alert } from '@kbn/alerts-as-data-utils';
+import { DataViewFieldCache } from '@kbn/alerts-as-data-utils';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 import type { DeepPartial } from '@kbn/utility-types';
 import type { BulkResponse } from '@elastic/elasticsearch/lib/api/types';
@@ -68,15 +69,18 @@ import {
   getContinualAlertsQuery,
   AlertBuilder,
 } from './lib';
-import { resolveAlertConflicts } from './lib/alert_conflict_resolver';
-import { getTrackedAlerts, createEmptyTrackedAlerts } from './lib/get_tracked_alerts';
+import { formatErrorTypeCounts, resolveAlertConflicts } from './lib/alert_conflict_resolver';
+import { createEmptyTrackedAlerts, getAlertUuidsFromState } from './lib/get_tracked_alerts';
+import { reconcileTrackedAlertsWithState } from './lib/reconcile_tracked_alerts';
+import { untrackOrphanedAlerts } from './lib/untrack_orphaned_alerts';
+import { getMaxAlertLimit } from '../../common';
 import {
   filterMaintenanceWindows,
   filterMaintenanceWindowsIds,
 } from '../task_runner/maintenance_windows';
 import { ErrorWithType } from '../lib/error_with_type';
-import { DEFAULT_MAX_ALERTS } from '../config';
 import { RUNTIME_MAINTENANCE_WINDOW_ID_FIELD } from './lib/get_summarized_alerts_query';
+import { getTypedAlertsFilterDsl } from './lib/get_typed_alerts_filter_dsl';
 import { retryTransientEsErrors } from '../lib/retry_transient_es_errors';
 
 export interface AlertsClientParams extends CreateAlertsClientParams {
@@ -84,6 +88,12 @@ export interface AlertsClientParams extends CreateAlertsClientParams {
   kibanaVersion: string;
   dataStreamAdapter: DataStreamAdapter;
   isServerless: boolean;
+  // Rules whose orphaned alert documents were already untracked. Shared across runs by the
+  // alerts service, so a rule is only searched once per Kibana process.
+  rulesWithoutOrphanedAlerts?: Set<string>;
+  // Field types of the alert indices. Shared across runs by the alerts service, so they are
+  // not looked up again for each run.
+  dataViewFieldCache?: DataViewFieldCache;
 }
 
 export class AlertsClient<
@@ -91,10 +101,14 @@ export class AlertsClient<
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
-> implements
-    IAlertsClient<AlertData, LegacyState, LegacyContext, ActionGroupIds, RecoveryActionGroupId>
-{
+  RecoveryActionGroupId extends string,
+> implements IAlertsClient<
+  AlertData,
+  LegacyState,
+  LegacyContext,
+  ActionGroupIds,
+  RecoveryActionGroupId
+> {
   private legacyAlertsClient: LegacyAlertsClient<
     LegacyState,
     LegacyContext,
@@ -120,6 +134,8 @@ export class AlertsClient<
   private _isUsingDataStreams: boolean;
   private ruleInfoMessage: string;
   private logTags: { tags: string[] };
+  private readonly rulesWithoutOrphanedAlerts: Set<string>;
+  private readonly dataViewFieldCache: DataViewFieldCache;
 
   constructor(private readonly options: AlertsClientParams) {
     this.legacyAlertsClient = new LegacyAlertsClient<
@@ -148,6 +164,8 @@ export class AlertsClient<
     this.ruleInfoMessage = `for ${this.ruleType.id}:${this.options.rule.id} '${this.options.rule.name}'`;
     this.logTags = { tags: [this.ruleType.id, this.options.rule.id, 'alerts-client'] };
     this.isServerless = options.isServerless;
+    this.rulesWithoutOrphanedAlerts = options.rulesWithoutOrphanedAlerts ?? new Set();
+    this.dataViewFieldCache = options.dataViewFieldCache ?? new DataViewFieldCache();
   }
 
   public async initializeExecution(opts: InitializeExecutionOpts) {
@@ -158,29 +176,83 @@ export class AlertsClient<
     if (runTimestamp) {
       this.runTimestampString = runTimestamp.toISOString();
     }
-    await this.legacyAlertsClient.initializeExecution(opts);
 
     // No need to fetch the tracked alerts for the non-lifecycle rules
-    if (this.ruleType.autoRecoverAlerts) {
-      try {
-        this.trackedAlerts = await getTrackedAlerts<AlertData>({
-          ruleId: this.options.rule.id,
-          lookBackWindow: opts.flappingSettings.lookBackWindow,
-          maxAlertLimit: this.legacyAlertsClient.getMaxAlertLimit() || DEFAULT_MAX_ALERTS,
-          activeAlertsFromState: opts.activeAlertsFromState,
-          recoveredAlertsFromState: opts.recoveredAlertsFromState,
-          search: (queryBody) => this.search(queryBody),
-          logger: this.options.logger,
-          ruleInfoMessage: this.ruleInfoMessage,
-          logTags: this.logTags,
-        });
-      } catch (err) {
-        this.options.logger.error(
-          `Error searching for tracked alerts by UUID ${this.ruleInfoMessage} - ${err.message}`,
-          this.logTags
-        );
-        throw err;
-      }
+    if (!this.ruleType.autoRecoverAlerts) {
+      await this.legacyAlertsClient.initializeExecution(opts);
+      return;
+    }
+
+    const { trackedAlerts, activeAlertsFromState, recoveredAlertsFromState } =
+      await this.reconcileTrackedAlerts(opts);
+    this.trackedAlerts = trackedAlerts;
+    if (opts.shouldUntrackOrphanedAlerts) {
+      await this.untrackOrphanedAlerts(opts);
+    }
+    await this.legacyAlertsClient.initializeExecution({
+      ...opts,
+      activeAlertsFromState,
+      recoveredAlertsFromState,
+    });
+  }
+
+  // Loads the tracked alert documents and makes them agree with the task state, so a run that
+  // persisted alerts and then failed before saving its state does not make this run create
+  // duplicate alert documents with new UUIDs.
+  private async reconcileTrackedAlerts(opts: InitializeExecutionOpts) {
+    try {
+      return await reconcileTrackedAlertsWithState<AlertData>({
+        ruleId: this.options.rule.id,
+        activeAlertsFromState: opts.activeAlertsFromState,
+        recoveredAlertsFromState: opts.recoveredAlertsFromState,
+        maxAlerts: getMaxAlertLimit(opts.maxAlerts),
+        search: (queryBody) => this.search(queryBody),
+        logger: this.options.logger,
+        ruleInfoMessage: this.ruleInfoMessage,
+        logTags: this.logTags,
+      });
+    } catch (err) {
+      this.options.logger.error(
+        `Error searching for tracked alerts by UUID ${this.ruleInfoMessage} - ${err.message}`,
+        this.logTags
+      );
+      throw err;
+    }
+  }
+
+  // Temporary cleanup of active alert documents that no run loads anymore: the ones written
+  // before `kibana.alert.tracked` existed and the ones an earlier version left active with
+  // tracked set to false. They are written here and kept out of the tracked alerts, so the rule
+  // executor never sees them and a failure cannot fail the run.
+  // Removal is tracked in https://github.com/elastic/response-ops-team/issues/896
+  private async untrackOrphanedAlerts({
+    activeAlertsFromState,
+    recoveredAlertsFromState,
+  }: InitializeExecutionOpts) {
+    const ruleKey = `${this.options.rule.spaceId}:${this.options.rule.id}`;
+    if (!this.ruleType.alerts?.shouldWrite || this.rulesWithoutOrphanedAlerts.has(ruleKey)) {
+      return;
+    }
+
+    const { isComplete } = await untrackOrphanedAlerts<AlertData>({
+      ruleId: this.options.rule.id,
+      knownAlertUuids: uniq([
+        ...Object.keys(this.trackedAlerts.all),
+        ...getAlertUuidsFromState(activeAlertsFromState, recoveredAlertsFromState),
+      ]),
+      timestamp: this.startedAtString ?? new Date().toISOString(),
+      search: (queryBody) => this.search(queryBody),
+      bulk: async (operations) => {
+        const esClient = await this.options.elasticsearchClientPromise;
+        return esClient.bulk({ operations });
+      },
+      logger: this.options.logger,
+      ruleInfoMessage: this.ruleInfoMessage,
+      logTags: this.logTags,
+    });
+
+    if (isComplete) {
+      this.rulesWithoutOrphanedAlerts.add(ruleKey);
     }
   }
 
@@ -194,13 +266,14 @@ export class AlertsClient<
     const {
       hits: { hits, total },
       aggregations,
+      _shards,
     } = await esClient.search<Alert & AlertData, Aggregation>({
       index,
       ...queryBody,
       ignore_unavailable: true,
     });
 
-    return { hits, total, aggregations };
+    return { hits, total, aggregations, _shards };
   }
 
   public async msearch<Aggregation = unknown>(
@@ -318,6 +391,10 @@ export class AlertsClient<
     return this.legacyAlertsClient.getRawAlertInstancesForState(shouldOptimizeTaskState);
   }
 
+  public getRawTrackedActiveAlert(id: string) {
+    return this.legacyAlertsClient.getRawTrackedActiveAlert(id);
+  }
+
   /**
    * Returns the alert document for a given alert instance ID as it was
    * constructed and indexed during `persistAlerts()` for this execution.
@@ -363,7 +440,7 @@ export class AlertsClient<
       end,
       ruleId,
       excludedAlertInstanceIds,
-      alertsFilter,
+      alertsFilter: await this.withTypedQueryDsl(alertsFilter),
       maxAlertLimit,
     };
 
@@ -389,6 +466,37 @@ export class AlertsClient<
       ongoing: { count: 0, data: [] },
       recovered: { count: 0, data: [] },
     };
+  }
+
+  /**
+   * Replaces the stored query of an alerts filter that was converted without field types, so a wildcard value on a keyword field matches what the user wrote.
+   */
+  private async withTypedQueryDsl(
+    alertsFilter: GetSummarizedAlertsParams['alertsFilter']
+  ): Promise<GetSummarizedAlertsParams['alertsFilter']> {
+    if (!alertsFilter?.query) {
+      return alertsFilter;
+    }
+
+    try {
+      const dsl = await getTypedAlertsFilterDsl({
+        query: alertsFilter.query,
+        index: this.isUsingDataStreams()
+          ? this.indexTemplateAndPattern.alias
+          : this.indexTemplateAndPattern.pattern,
+        esClient: await this.options.elasticsearchClientPromise,
+        cache: this.dataViewFieldCache,
+      });
+      return dsl ? { ...alertsFilter, query: { ...alertsFilter.query, dsl } } : alertsFilter;
+    } catch (error) {
+      this.options.logger.warn(
+        `Unable to convert the alerts filter with field types, using the stored query ${
+          this.ruleInfoMessage
+        }: ${error instanceof Error ? error.message : String(error)}`,
+        this.logTags
+      );
+      return alertsFilter;
+    }
   }
 
   public async persistAlerts() {
@@ -440,24 +548,28 @@ export class AlertsClient<
       const bulkBody = alertBuilder.getBulkBody(alertsToIndex);
 
       try {
-        const response = await esClient.bulk({
-          // On serverless we can force a refresh to we don't wait for the longer refresh interval
-          // When too many refresh calls are done in a short period of time, they are throttled by stateless Elasticsearch
-          refresh: this.isServerless ? true : 'wait_for',
-          index: this.indexTemplateAndPattern.alias,
-          require_alias: !this.isUsingDataStreams(),
-          body: bulkBody,
-        });
+        const response = await retryTransientEsErrors(
+          () =>
+            esClient.bulk({
+              // On serverless we can force a refresh to we don't wait for the longer refresh interval
+              // When too many refresh calls are done in a short period of time, they are throttled by stateless Elasticsearch
+              refresh: this.isServerless ? true : 'wait_for',
+              index: this.indexTemplateAndPattern.alias,
+              require_alias: !this.isUsingDataStreams(),
+              body: bulkBody,
+            }),
+          { logger: this.options.logger }
+        );
 
         // If there were individual indexing errors, they will be returned in the success response
         if (response && response.errors) {
           this.throwIfHasClusterBlockException(response);
 
-          await resolveAlertConflicts({
+          const { unresolvedCount, unresolvedErrorTypes } = await resolveAlertConflicts({
             logger: this.options.logger,
             esClient,
             bulkRequest: {
-              refresh: 'wait_for',
+              refresh: this.isServerless ? true : 'wait_for',
               index: this.indexTemplateAndPattern.alias,
               require_alias: !this.isUsingDataStreams(),
               operations: bulkBody,
@@ -467,6 +579,15 @@ export class AlertsClient<
             ruleName: this.options.rule.name,
             ruleType: this.ruleType.id,
           });
+
+          // task state, events and actions must not move ahead of alert docs that failed to write
+          if (unresolvedCount > 0) {
+            throw new Error(
+              `Failed to write ${unresolvedCount} of ${
+                alertsToIndex.length
+              } alerts: ${formatErrorTypeCounts(unresolvedErrorTypes)}`
+            );
+          }
         }
       } catch (err) {
         this.options.logger.error(
@@ -756,7 +877,7 @@ export class AlertsClient<
   }
 
   public getAlertsToUpdateWithLastScheduledActions(): AlertsToUpdateWithLastScheduledActions {
-    const { rawActiveAlerts } = this.getRawAlertInstancesForState(true);
+    const { rawActiveAlerts } = this.getRawAlertInstancesForState();
     const result: AlertsToUpdateWithLastScheduledActions = {};
     try {
       for (const key in rawActiveAlerts) {

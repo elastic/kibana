@@ -21,11 +21,10 @@ dependsOn:
   - '@kbn/embeddable-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/i18n'
   - '@kbn/es-query'
-  - '@kbn/monaco'
+  - '@kbn/code-editor'
   - '@kbn/std'
   - '@kbn/core-ui-settings-browser'
   - '@kbn/presentation-publishing'
@@ -33,6 +32,7 @@ dependsOn:
   - '@kbn/rison'
   - '@kbn/datemath'
   - '@kbn/zod'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
@@ -45,6 +45,4 @@ fileGroups:
     - public/**/*
     - server/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

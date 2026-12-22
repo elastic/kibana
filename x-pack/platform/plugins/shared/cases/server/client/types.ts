@@ -26,6 +26,7 @@ import type {
   AlertService,
   TemplatesService,
   FieldDefinitionsService,
+  ObservableService,
 } from '../services';
 import type { UnifiedAttachmentTypeRegistry } from '../attachment_framework/unified_attachment_registry';
 import type { LicensingService } from '../services/licensing';
@@ -33,6 +34,8 @@ import type { NotificationService } from '../services/notifications/types';
 import type { User } from '../common/types/user';
 import type { ConfigType } from '../config';
 import type { CasesEventBus } from '../events/event_bus';
+import type { ActionSource } from '../../common/types/domain';
+import type { CasesClient } from './client';
 
 export interface CasesServices {
   alertsService: AlertService;
@@ -45,6 +48,7 @@ export interface CasesServices {
   notificationService: NotificationService;
   templatesService: TemplatesService;
   fieldDefinitionsService: FieldDefinitionsService;
+  observableService: ObservableService;
 }
 
 /**
@@ -99,3 +103,12 @@ export type CasesClientSource =
   | 'workflow'
   | 'agent_builder'
   | 'plugin_contract';
+
+export interface GetCasesClientOptions {
+  actionSource?: ActionSource;
+}
+
+export type GetCasesClientFn = (
+  request: KibanaRequest,
+  options?: GetCasesClientOptions
+) => Promise<CasesClient>;

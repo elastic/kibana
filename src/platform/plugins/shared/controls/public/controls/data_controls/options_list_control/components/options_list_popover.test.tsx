@@ -56,7 +56,7 @@ describe('Options list popover', () => {
     overwriteState?: Partial<OptionsListDSLControlState>;
   }): Promise<{
     componentApi: DSLOptionsListComponentApi;
-    displaySettings: OptionsListDisplaySettings;
+    displaySettings: OptionsListDisplaySettings & { isInteractive?: boolean };
   }> => {
     contextSpy.mockClear(); // ensures that we get the up-to-date context
 
@@ -88,7 +88,7 @@ describe('Options list popover', () => {
     displaySettings,
   }: {
     componentApi: OptionsListComponentApi;
-    displaySettings: OptionsListDisplaySettings;
+    displaySettings: OptionsListDisplaySettings & { isInteractive?: boolean };
   }) => {
     return render(
       <OptionsListControlContext.Provider
@@ -205,6 +205,26 @@ describe('Options list popover', () => {
     expect(option).not.toBeChecked();
   });
 
+  describe('document count', () => {
+    const mountWithDocumentCount = () => {
+      const contextMock = getOptionsListContextMock();
+      contextMock.componentApi.setAvailableOptions([{ value: 'woof', docCount: 1234 }]);
+      const popover = mountComponent(contextMock);
+      const option = popover.getByTestId('optionsList-control-selection-woof');
+      const badge = within(option).getByTestId('optionsList-document-count-badge');
+      return { popover, option, badge };
+    };
+
+    test('keeps the hidden badge out of the tab order and announces the count to screen readers', () => {
+      const { option, badge } = mountWithDocumentCount();
+
+      expect(badge).toHaveTextContent('1,234');
+      expect(badge).toHaveAttribute('aria-hidden', 'true');
+      expect(badge.tabIndex).toBe(-1);
+      expect(option).toHaveTextContent('Appears in 1,234 documents');
+    });
+  });
+
   describe('show only selected', () => {
     test('show only selected options', async () => {
       const contextMock = getOptionsListContextMock();
@@ -222,7 +242,7 @@ describe('Options list popover', () => {
       const availableOptionsList = within(availableOptionsDiv).getByRole('listbox');
       const availableOptions = within(availableOptionsList).getAllByRole('option');
       availableOptions.forEach((child, i) => {
-        expect(child).toHaveTextContent(`${selections[i]}. Checked option.`);
+        expect(child).toHaveTextContent(`${selections[i]}`);
       });
     });
 
@@ -299,14 +319,14 @@ describe('Options list popover', () => {
       await waitForSubjectToPublish(contextMock.componentApi.selectedOptions$);
 
       const validSelection = popover.getByTestId('optionsList-control-selection-bark');
-      expect(validSelection).toHaveTextContent('bark. Checked option.');
+      expect(validSelection).toHaveTextContent('bark');
       expect(
         within(validSelection).getByTestId('optionsList-document-count-badge')
       ).toHaveTextContent('75');
       const title = popover.getByTestId('optionList__invalidSelectionLabel');
       expect(title).toHaveTextContent('Invalid selection');
       const invalidSelection = popover.getByTestId('optionsList-control-invalid-selection-woof');
-      expect(invalidSelection).toHaveTextContent('woof. Checked option.');
+      expect(invalidSelection).toHaveTextContent('woof');
       expect(invalidSelection).toHaveClass('optionsList__selectionInvalid');
     });
 
@@ -346,6 +366,16 @@ describe('Options list popover', () => {
       expect(includeButton).toHaveAttribute('aria-pressed', 'false');
       expect(excludeButton).toHaveAttribute('aria-pressed', 'true');
     });
+
+    test('should disable include/exclude toggle when isInteractive is false', () => {
+      const contextMock = getOptionsListContextMock();
+      const popover = mountComponent({
+        componentApi: contextMock.componentApi,
+        displaySettings: { ...contextMock.displaySettings, isInteractive: false },
+      });
+      const includeButton = popover.getByTestId('optionsList__includeResults');
+      expect(includeButton).toBeDisabled();
+    });
   });
 
   describe('"Exists" option', () => {
@@ -374,7 +404,7 @@ describe('Options list popover', () => {
       const availableOptionsDiv = popover.getByTestId('optionsList-control-available-options');
       const availableOptionsList = within(availableOptionsDiv).getByRole('listbox');
       const availableOptions = within(availableOptionsList).getAllByRole('option');
-      expect(availableOptions[0]).toHaveTextContent('Exists. Checked option.');
+      expect(availableOptions[0]).toHaveTextContent('Exists');
     });
 
     test('clicking another option unselects "Exists"', async () => {
@@ -508,7 +538,7 @@ describe('Options list popover', () => {
       testSubject: string;
     }) => {
       const contextMock = getOptionsListContextMock();
-      contextMock.displaySettings = displaySettings;
+      contextMock.displaySettings = { isInteractive: true, ...displaySettings };
       const popover = mountComponent(contextMock);
       const test = popover.queryByTestId(testSubject);
       expect(test).toBeNull();

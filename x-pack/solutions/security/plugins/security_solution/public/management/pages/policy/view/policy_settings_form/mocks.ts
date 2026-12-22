@@ -7,27 +7,26 @@
 
 import { set } from '@kbn/safer-lodash-set';
 import { createTestSubjGenerator } from '../../../../mocks/utils';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import {
+import type {
+  PolicyConfig,
   AntivirusRegistrationModes,
-  ProtectionModes,
 } from '../../../../../../common/endpoint/types';
+import { ProtectionModes } from '../../../../../../common/endpoint/types';
 
 export const getPolicySettingsFormTestSubjects = (
   formTopLevelTestSubj: string = 'endpointPolicyForm'
 ) => {
   const genTestSubj = createTestSubjGenerator(formTopLevelTestSubj);
   const malwareTestSubj = genTestSubj.withPrefix('malware');
+  const attackSurfaceTestSubj = genTestSubj.withPrefix('attackSurface');
   const ransomwareTestSubj = genTestSubj.withPrefix('ransomware');
   const memoryTestSubj = genTestSubj.withPrefix('memory');
   const behaviourTestSubj = genTestSubj.withPrefix('behaviour');
   const advancedSectionTestSubj = genTestSubj.withPrefix('advancedSection');
-  const windowsEventsTestSubj = genTestSubj.withPrefix('windowsEvents');
-  const macEventsTestSubj = genTestSubj.withPrefix('macEvents');
-  const linuxEventsTestSubj = genTestSubj.withPrefix('linuxEvents');
-  const antivirusTestSubj = genTestSubj.withPrefix('antivirusRegistration');
-  const attackSurfaceTestSubj = genTestSubj.withPrefix('attackSurface');
+  const eventCollectionTestSubj = genTestSubj.withPrefix('eventCollection');
+  const antivirusRegistrationTestSubj = genTestSubj.withPrefix('antivirusRegistration');
   const deviceControlTestSubj = genTestSubj.withPrefix('deviceControl');
+  const aiDataCollectionTestSubj = genTestSubj.withPrefix('aiDataCollection');
 
   return {
     form: genTestSubj(),
@@ -35,114 +34,218 @@ export const getPolicySettingsFormTestSubjects = (
     malware: {
       card: malwareTestSubj(),
       enableDisableSwitch: malwareTestSubj('enableDisableSwitch'),
-      protectionPreventRadio: malwareTestSubj('protectionLevel-preventRadio'),
-      protectionDetectRadio: malwareTestSubj('protectionLevel-detectRadio'),
-      notifyUserCheckbox: malwareTestSubj('notifyUser-checkbox'),
-      notifySupportedVersion: malwareTestSubj('notifyUser-supportedVersion'),
-      notifyCustomMessage: malwareTestSubj('notifyUser-customMessage'),
-      notifyCustomMessageTooltipIcon: malwareTestSubj('notifyUser-tooltipIcon'),
-      notifyCustomMessageTooltipInfo: malwareTestSubj('notifyUser-tooltipInfo'),
-      osValuesContainer: malwareTestSubj('osValues'),
-      rulesCallout: malwareTestSubj('rulesCallout'),
-      blocklistContainer: malwareTestSubj('blocklist'),
-      blocklistEnableDisableSwitch: malwareTestSubj('blocklist-enableDisableSwitch'),
-      onWriteScanEnableDisableSwitch: malwareTestSubj('onWriteScan-enableDisableSwitch'),
+      windows: {
+        row: malwareTestSubj('windows'),
+        modeSelect: malwareTestSubj('windows-mode'),
+        blocklistSwitch: malwareTestSubj('windows-blocklist-enableDisableSwitch'),
+        onWriteScanSwitch: malwareTestSubj('windows-onWriteScan-enableDisableSwitch'),
+        notifyUserCheckbox: malwareTestSubj('windows-notifyUser-checkbox'),
+        notifyCustomMessage: malwareTestSubj('windows-notifyUser-customMessage'),
+      },
+      mac: {
+        row: malwareTestSubj('mac'),
+        modeSelect: malwareTestSubj('mac-mode'),
+        blocklistSwitch: malwareTestSubj('mac-blocklist-enableDisableSwitch'),
+        onWriteScanSwitch: malwareTestSubj('mac-onWriteScan-enableDisableSwitch'),
+        notifyUserCheckbox: malwareTestSubj('mac-notifyUser-checkbox'),
+        notifyCustomMessage: malwareTestSubj('mac-notifyUser-customMessage'),
+      },
+      linux: {
+        row: malwareTestSubj('linux'),
+        modeSelect: malwareTestSubj('linux-mode'),
+        blocklistSwitch: malwareTestSubj('linux-blocklist-enableDisableSwitch'),
+        onWriteScanSwitch: malwareTestSubj('linux-onWriteScan-enableDisableSwitch'),
+        notifyUserCheckbox: malwareTestSubj('linux-notifyUser-checkbox'),
+        notifyCustomMessage: malwareTestSubj('linux-notifyUser-customMessage'),
+      },
+    },
+    attackSurface: {
+      card: attackSurfaceTestSubj(),
+      lockedCard: attackSurfaceTestSubj('locked'),
+      lockedCardTitle: attackSurfaceTestSubj('locked-title'),
+      windows: {
+        row: attackSurfaceTestSubj('windows'),
+        enableDisableSwitch: attackSurfaceTestSubj('windows-enableDisableSwitch'),
+        switchLabel: attackSurfaceTestSubj('windows-switchLabel'),
+        registryCredentialHardeningSwitch: attackSurfaceTestSubj(
+          'windows-registryCredentialHardeningSwitch'
+        ),
+        registryCredentialHardeningSwitchLabel: attackSurfaceTestSubj(
+          'windows-registryCredentialHardeningSwitchLabel'
+        ),
+        registryCredentialHardeningTooltipIcon: attackSurfaceTestSubj(
+          'windows-registryCredentialHardeningTooltipIcon'
+        ),
+      },
     },
     ransomware: {
       card: ransomwareTestSubj(),
       lockedCard: ransomwareTestSubj('locked'),
       lockedCardTitle: ransomwareTestSubj('locked-title'),
       enableDisableSwitch: ransomwareTestSubj('enableDisableSwitch'),
-      protectionPreventRadio: ransomwareTestSubj('protectionLevel-preventRadio'),
-      protectionDetectRadio: ransomwareTestSubj('protectionLevel-detectRadio'),
-      notifyUserCheckbox: ransomwareTestSubj('notifyUser-checkbox'),
-      notifySupportedVersion: ransomwareTestSubj('notifyUser-supportedVersion'),
-      notifyCustomMessage: ransomwareTestSubj('notifyUser-customMessage'),
-      notifyCustomMessageTooltipIcon: ransomwareTestSubj('notifyUser-tooltipIcon'),
-      notifyCustomMessageTooltipInfo: ransomwareTestSubj('notifyUser-tooltipInfo'),
-      osValuesContainer: ransomwareTestSubj('osValues'),
-      rulesCallout: ransomwareTestSubj('rulesCallout'),
+      windows: {
+        row: ransomwareTestSubj('windows'),
+        modeSelect: ransomwareTestSubj('windows-mode'),
+        notifyUserCheckbox: ransomwareTestSubj('windows-notifyUser-checkbox'),
+        notifyCustomMessage: ransomwareTestSubj('windows-notifyUser-customMessage'),
+        notifyTooltipIcon: ransomwareTestSubj('windows-notifyUser-tooltipIcon'),
+        notifySupportedVersion: ransomwareTestSubj('windows-notifyUser-supportedVersion'),
+      },
+      mac: {
+        row: ransomwareTestSubj('mac'),
+        modeSelect: ransomwareTestSubj('mac-mode'),
+        notifyUserCheckbox: ransomwareTestSubj('mac-notifyUser-checkbox'),
+        notifyCustomMessage: ransomwareTestSubj('mac-notifyUser-customMessage'),
+        notifyTooltipIcon: ransomwareTestSubj('mac-notifyUser-tooltipIcon'),
+        notifySupportedVersion: ransomwareTestSubj('mac-notifyUser-supportedVersion'),
+      },
+      linux: {
+        row: ransomwareTestSubj('linux'),
+        modeSelect: ransomwareTestSubj('linux-mode'),
+        notifyUserCheckbox: ransomwareTestSubj('linux-notifyUser-checkbox'),
+        notifyCustomMessage: ransomwareTestSubj('linux-notifyUser-customMessage'),
+        notifyTooltipIcon: ransomwareTestSubj('linux-notifyUser-tooltipIcon'),
+        notifySupportedVersion: ransomwareTestSubj('linux-notifyUser-supportedVersion'),
+      },
     },
     memory: {
       card: memoryTestSubj(),
       lockedCard: memoryTestSubj('locked'),
       lockedCardTitle: memoryTestSubj('locked-title'),
       enableDisableSwitch: memoryTestSubj('enableDisableSwitch'),
-      protectionPreventRadio: memoryTestSubj('protectionLevel-preventRadio'),
-      protectionDetectRadio: memoryTestSubj('protectionLevel-detectRadio'),
-      notifyUserCheckbox: memoryTestSubj('notifyUser-checkbox'),
-      osValuesContainer: memoryTestSubj('osValues'),
-      rulesCallout: memoryTestSubj('rulesCallout'),
+      windows: {
+        row: memoryTestSubj('windows'),
+        modeSelect: memoryTestSubj('windows-mode'),
+        notifyUserCheckbox: memoryTestSubj('windows-notifyUser-checkbox'),
+        customYaraSignatures: memoryTestSubj('windows-customYaraSignatures'),
+        customYaraSignaturesEnableDisableSwitch: memoryTestSubj(
+          'windows-customYaraSignatures-enableDisableSwitch'
+        ),
+        customYaraSignaturesTooltipIcon: memoryTestSubj('windows-customYaraSignatures-tooltipIcon'),
+      },
+      mac: {
+        row: memoryTestSubj('mac'),
+        modeSelect: memoryTestSubj('mac-mode'),
+        notifyUserCheckbox: memoryTestSubj('mac-notifyUser-checkbox'),
+        customYaraSignatures: memoryTestSubj('mac-customYaraSignatures'),
+        customYaraSignaturesEnableDisableSwitch: memoryTestSubj(
+          'mac-customYaraSignatures-enableDisableSwitch'
+        ),
+        customYaraSignaturesTooltipIcon: memoryTestSubj('mac-customYaraSignatures-tooltipIcon'),
+      },
+      linux: {
+        row: memoryTestSubj('linux'),
+        modeSelect: memoryTestSubj('linux-mode'),
+        notifyUserCheckbox: memoryTestSubj('linux-notifyUser-checkbox'),
+        customYaraSignatures: memoryTestSubj('linux-customYaraSignatures'),
+        customYaraSignaturesEnableDisableSwitch: memoryTestSubj(
+          'linux-customYaraSignatures-enableDisableSwitch'
+        ),
+        customYaraSignaturesTooltipIcon: memoryTestSubj('linux-customYaraSignatures-tooltipIcon'),
+      },
     },
     behaviour: {
       card: behaviourTestSubj(),
       lockedCard: behaviourTestSubj('locked'),
       lockedCardTitle: behaviourTestSubj('locked-title'),
       enableDisableSwitch: behaviourTestSubj('enableDisableSwitch'),
-      protectionPreventRadio: behaviourTestSubj('protectionLevel-preventRadio'),
-      protectionDetectRadio: behaviourTestSubj('protectionLevel-detectRadio'),
-      reputationServiceCheckbox: behaviourTestSubj('reputationService-checkbox'),
-      notifyUserCheckbox: behaviourTestSubj('notifyUser-checkbox'),
-      osValuesContainer: behaviourTestSubj('osValues'),
-      rulesCallout: behaviourTestSubj('rulesCallout'),
+      windows: {
+        row: behaviourTestSubj('windows'),
+        modeSelect: behaviourTestSubj('windows-mode'),
+        reputationServiceCheckbox: behaviourTestSubj('windows-reputationService-checkbox'),
+        notifyUserCheckbox: behaviourTestSubj('windows-notifyUser-checkbox'),
+        notifyCustomMessage: behaviourTestSubj('windows-notifyUser-customMessage'),
+      },
+      mac: {
+        row: behaviourTestSubj('mac'),
+        modeSelect: behaviourTestSubj('mac-mode'),
+        reputationServiceCheckbox: behaviourTestSubj('mac-reputationService-checkbox'),
+        notifyUserCheckbox: behaviourTestSubj('mac-notifyUser-checkbox'),
+        notifyCustomMessage: behaviourTestSubj('mac-notifyUser-customMessage'),
+      },
+      linux: {
+        row: behaviourTestSubj('linux'),
+        modeSelect: behaviourTestSubj('linux-mode'),
+        reputationServiceCheckbox: behaviourTestSubj('linux-reputationService-checkbox'),
+        notifyUserCheckbox: behaviourTestSubj('linux-notifyUser-checkbox'),
+        notifyCustomMessage: behaviourTestSubj('linux-notifyUser-customMessage'),
+      },
     },
-    attackSurface: {
-      card: attackSurfaceTestSubj(),
-      lockedCard: attackSurfaceTestSubj('locked'),
-      lockedCardTitle: attackSurfaceTestSubj('locked-title'),
-      enableDisableSwitch: attackSurfaceTestSubj('enableDisableSwitch'),
-      switchLabel: attackSurfaceTestSubj('switchLabel'),
-      osValues: attackSurfaceTestSubj('osValues'),
-    },
-
-    windowsEvents: {
-      card: windowsEventsTestSubj(),
-      osValueContainer: windowsEventsTestSubj('osValueContainer'),
-      optionsContainer: windowsEventsTestSubj('options'),
-      credentialsCheckbox: windowsEventsTestSubj('credential_access'),
-      dllCheckbox: windowsEventsTestSubj('dll_and_driver_load'),
-      dnsCheckbox: windowsEventsTestSubj('dns'),
-      fileCheckbox: windowsEventsTestSubj('file'),
-      networkCheckbox: windowsEventsTestSubj('network'),
-      processCheckbox: windowsEventsTestSubj('process'),
-      registryCheckbox: windowsEventsTestSubj('registry'),
-      securityCheckbox: windowsEventsTestSubj('security'),
-    },
-    macEvents: {
-      card: macEventsTestSubj(),
-      osValueContainer: macEventsTestSubj('osValueContainer'),
-      optionsContainer: macEventsTestSubj('options'),
-      fileCheckbox: macEventsTestSubj('file'),
-      networkCheckbox: macEventsTestSubj('network'),
-      processCheckbox: macEventsTestSubj('process'),
-    },
-    linuxEvents: {
-      card: linuxEventsTestSubj(),
-      osValueContainer: linuxEventsTestSubj('osValueContainer'),
-      optionsContainer: linuxEventsTestSubj('options'),
-      dnsCheckbox: linuxEventsTestSubj('dns'),
-      fileCheckbox: linuxEventsTestSubj('file'),
-      networkCheckbox: linuxEventsTestSubj('network'),
-      processCheckbox: linuxEventsTestSubj('process'),
-      sessionDataCheckbox: linuxEventsTestSubj('session_data'),
-      captureTerminalCheckbox: linuxEventsTestSubj('tty_io'),
+    eventCollection: {
+      card: eventCollectionTestSubj(),
+      windows: {
+        row: eventCollectionTestSubj('windows'),
+        optionsContainer: eventCollectionTestSubj('windows-options'),
+        credentialsCheckbox: eventCollectionTestSubj('windows-credential_access'),
+        dnsCheckbox: eventCollectionTestSubj('windows-dns'),
+        fileCheckbox: eventCollectionTestSubj('windows-file'),
+        processCheckbox: eventCollectionTestSubj('windows-process'),
+        securityCheckbox: eventCollectionTestSubj('windows-security'),
+      },
+      mac: {
+        row: eventCollectionTestSubj('mac'),
+        optionsContainer: eventCollectionTestSubj('mac-options'),
+        dnsCheckbox: eventCollectionTestSubj('mac-dns'),
+        fileCheckbox: eventCollectionTestSubj('mac-file'),
+        processCheckbox: eventCollectionTestSubj('mac-process'),
+        securityCheckbox: eventCollectionTestSubj('mac-security'),
+      },
+      linux: {
+        row: eventCollectionTestSubj('linux'),
+        optionsContainer: eventCollectionTestSubj('linux-options'),
+        dnsCheckbox: eventCollectionTestSubj('linux-dns'),
+        fileCheckbox: eventCollectionTestSubj('linux-file'),
+        processCheckbox: eventCollectionTestSubj('linux-process'),
+        sessionDataCheckbox: eventCollectionTestSubj('linux-session_data'),
+        captureTerminalCheckbox: eventCollectionTestSubj('linux-tty_io'),
+      },
     },
     antivirusRegistration: {
-      card: antivirusTestSubj(),
-      radioButtons: antivirusTestSubj('radioButtons'),
-      disabledRadioButton: antivirusTestSubj(AntivirusRegistrationModes.disabled),
-      enabledRadioButton: antivirusTestSubj(AntivirusRegistrationModes.enabled),
-      syncRadioButton: antivirusTestSubj(AntivirusRegistrationModes.sync),
-      osValueContainer: antivirusTestSubj('osValueContainer'),
+      card: antivirusRegistrationTestSubj(),
+      windows: {
+        row: antivirusRegistrationTestSubj('windows'),
+        modeSelect: antivirusRegistrationTestSubj('windows-mode'),
+      },
     },
     deviceControl: {
       card: deviceControlTestSubj(),
       lockedCard: deviceControlTestSubj('locked'),
       lockedCardTitle: deviceControlTestSubj('locked-title'),
       enableDisableSwitch: deviceControlTestSubj('enableDisableSwitch'),
-      protectionAuditRadio: deviceControlTestSubj('protectionLevel-auditRadio'),
-      notifyUserCheckbox: deviceControlTestSubj('notifyUser-checkbox'),
-      osValuesContainer: deviceControlTestSubj('osValues'),
+      windows: {
+        row: deviceControlTestSubj('windows'),
+        accessLevelSelect: deviceControlTestSubj('windows-accessLevel'),
+        notifyUser: deviceControlTestSubj('windows-notifyUser'),
+        notifyUserCheckbox: deviceControlTestSubj('windows-notifyUser-checkbox'),
+        notifyCustomMessage: deviceControlTestSubj('windows-notifyUser-customMessage'),
+      },
+      mac: {
+        row: deviceControlTestSubj('mac'),
+        accessLevelSelect: deviceControlTestSubj('mac-accessLevel'),
+        notifyUser: deviceControlTestSubj('mac-notifyUser'),
+        notifyUserCheckbox: deviceControlTestSubj('mac-notifyUser-checkbox'),
+        notifyCustomMessage: deviceControlTestSubj('mac-notifyUser-customMessage'),
+      },
+    },
+    aiDataCollection: {
+      card: aiDataCollectionTestSubj(),
+      technicalPreviewBadge: aiDataCollectionTestSubj('technicalPreviewBadge'),
+      supportedVersion: aiDataCollectionTestSubj('supportedVersion'),
+      windows: {
+        row: aiDataCollectionTestSubj('windows'),
+        enableDisableSwitch: aiDataCollectionTestSubj('windows-enableDisableSwitch'),
+        switchLabel: aiDataCollectionTestSubj('windows-switchLabel'),
+      },
+      mac: {
+        row: aiDataCollectionTestSubj('mac'),
+        enableDisableSwitch: aiDataCollectionTestSubj('mac-enableDisableSwitch'),
+        switchLabel: aiDataCollectionTestSubj('mac-switchLabel'),
+      },
+      linux: {
+        row: aiDataCollectionTestSubj('linux'),
+        enableDisableSwitch: aiDataCollectionTestSubj('linux-enableDisableSwitch'),
+        switchLabel: aiDataCollectionTestSubj('linux-switchLabel'),
+      },
     },
     advancedSection: {
       container: advancedSectionTestSubj(''),
@@ -168,7 +271,10 @@ export const getPolicySettingsFormTestSubjects = (
 export const expectIsViewOnly = (elem: HTMLElement): void => {
   elem
     .querySelectorAll(
-      'button:not(.euiLink, [data-test-subj*="advancedSection-showButton"], [data-test-subj="euiDismissCalloutButton"]),input,select,textarea'
+      // `input[type=hidden]` is excluded because EuiSuperSelect renders one per select to carry the
+      // value for form submission. It is never user-editable and never receives `disabled`, so
+      // asserting on it would say nothing about read-only rendering.
+      'button:not(.euiLink, [data-test-subj*="advancedSection-showButton"], [data-test-subj="euiDismissCalloutButton"]),input:not([type="hidden"]),select,textarea'
     )
     .forEach((inputElement) => {
       expect(inputElement).toHaveAttribute('disabled');
@@ -182,58 +288,6 @@ export const expectIsViewOnly = (elem: HTMLElement): void => {
 export const exactMatchText = (text: string): RegExp => {
   // RegExp below taken from: https://github.com/sindresorhus/escape-string-regexp/blob/main/index.js
   return new RegExp(`^${text.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&')}$`);
-};
-
-/**
- * Sets malware off or on (to prevent protection level) in the given policy settings
- *
- * NOTE: this utiliy MUTATES `policy` provided on input
- *
- * @param policy
- * @param turnOff
- * @param includePopup
- * @param includeSubfeatures
- * @param includeAntivirus
- */
-export const setMalwareMode = ({
-  policy,
-  turnOff = false,
-  includePopup = true,
-  includeSubfeatures = true,
-  includeAntivirus = false,
-}: {
-  policy: PolicyConfig;
-  turnOff?: boolean;
-  includePopup?: boolean;
-  includeSubfeatures?: boolean;
-  includeAntivirus?: boolean;
-}) => {
-  const mode = turnOff ? ProtectionModes.off : ProtectionModes.prevent;
-  const enableValue = mode !== ProtectionModes.off;
-
-  set(policy, 'windows.malware.mode', mode);
-  set(policy, 'mac.malware.mode', mode);
-  set(policy, 'linux.malware.mode', mode);
-
-  if (includeAntivirus) {
-    set(policy, 'windows.antivirus_registration.enabled', !turnOff);
-  }
-
-  if (includePopup) {
-    set(policy, 'windows.popup.malware.enabled', enableValue);
-    set(policy, 'mac.popup.malware.enabled', enableValue);
-    set(policy, 'linux.popup.malware.enabled', enableValue);
-  }
-
-  if (includeSubfeatures) {
-    set(policy, 'windows.malware.blocklist', enableValue);
-    set(policy, 'mac.malware.blocklist', enableValue);
-    set(policy, 'linux.malware.blocklist', enableValue);
-
-    set(policy, 'windows.malware.on_write_scan', enableValue);
-    set(policy, 'mac.malware.on_write_scan', enableValue);
-    set(policy, 'linux.malware.on_write_scan', enableValue);
-  }
 };
 
 export const setMalwareModeToDetect = (policy: PolicyConfig) => {

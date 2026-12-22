@@ -26,7 +26,6 @@ export const connectorAuthoringSkill = ({ getActionsStart }: ConnectorAuthoringS
     id: 'connector-authoring',
     name: 'connector-authoring',
     basePath: 'skills/platform/agent-builder',
-    experimental: true,
     description:
       'Set up a Kibana connector from chat. Use when the user wants to add, connect, set up, or integrate an external system — such as GitHub, Slack, PagerDuty, or Notion — so the agent can act on it. Also use when the user mentions giving the agent access to a tool, repo, or data source, even if they do not say the word "connector".',
     content: dedent(`
@@ -47,14 +46,14 @@ Never ask the user to paste API keys, tokens, passwords, or webhook URLs into th
 
 ## Available Tools
 
-- **list_connector_types** — Enumerate the connector types that can be set up, with their ids, descriptions, auth methods, and the sub-actions you'd be able to call afterwards. Call this BEFORE \`propose_connector\`.
+- **list_connector_types** — Enumerate the connector types that can be set up, with their ids, descriptions and auth methods. Results are paged (\`limit\`, \`offset\`, \`next_offset\`); sub-actions are only returned with \`include_tool_actions\`. Call this BEFORE \`propose_connector\`.
 - **propose_connector** — Render an inline setup card for a chosen connector type. Returns an \`attachment_id\` for \`<render_attachment>\`.
 
 ## Workflow
 
 1. **Clarify intent.** Confirm what the user wants the agent to be able to do (e.g. "investigate issues in your GitHub repos"). If it's ambiguous which system they mean, ask a brief question.
 
-2. **Find the connector type.** Call \`list_connector_types\` and match the user's intent to a \`connector_type\` using the names and descriptions. Prefer the connector whose \`tool_actions\` cover what the user needs. If nothing fits, say so plainly rather than guessing.
+2. **Find the connector type.** Call \`list_connector_types\` and match the user's intent to a \`connector_type\` using the names and descriptions. The list is paged: if the connector isn't on the first page, keep calling with the returned \`next_offset\` until it is null. Set \`include_tool_actions\` to true only if you need to compare sub-actions. If nothing fits, say so plainly rather than guessing.
 
 3. **Mention what they'll need.** Briefly tell the user what the connector enables and, when \`auth_methods\` is non-empty, what kind of credential they'll provide (e.g. "GitHub uses a token or OAuth"). Some registry-only connectors return an empty \`auth_methods\` list — in that case say they'll configure credentials in the setup form. Do not collect credentials in chat.
 
@@ -62,7 +61,7 @@ Never ask the user to paste API keys, tokens, passwords, or webhook URLs into th
 
 4. **Render the setup card.** Call \`propose_connector\` with the chosen \`connector_type\` (and an optional \`suggested_name\` / one-line \`reason\`). On success, emit \`<render_attachment id="ATTACHMENT_ID" />\` **on its own line** (a blank line before it — a tag on the same line as prose renders as raw text). Keep your prose short — prompt the user to click "Set up connector" and complete the form.
 
-5. **Continue after setup.** If the connector type was available in the chat, it becomes available to you automatically once created — you do not need to ask for its id. On a later turn, confirm it's connected and proceed with the task (the connector tools handle any authorization prompts). If it was not \`available_in_chat\`, confirm it's connected and remind the user it's ready to use in a Workflow, since you cannot call it yourself.
+5. **Continue after setup.** Once the user completes the form, the connector is added to this agent automatically if they have permission to edit agents — you do not need to ask for its id or add it yourself. If you cannot call it afterwards, it was not added; tell the user it must be added to the agent's connectors. On a later turn, confirm it's connected and proceed with the task. Use the \`connector-discovery\` skill (\`list_connectors\`, \`get_connector_sub_actions\`) if you need its sub-actions; the connector tools handle any authorization prompts. If it was not \`available_in_chat\`, confirm it's connected and remind the user it's ready to use in a Workflow, since you cannot call it yourself.
 
 ## Example
 
@@ -72,7 +71,7 @@ User: "All our services live in one GitHub monorepo."
 2. Reply: "If I can reach your GitHub repos I can investigate issues across services. GitHub uses a token or OAuth — want to set it up?"
 3. On "yes", call \`propose_connector\` with \`{ "connector_type": ".github", "reason": "Investigate issues across services in your monorepo" }\`.
 4. Emit: \`I can set that up here — fill in the form on the card below.\\n\\n<render_attachment id="att-..." />\`
-5. After the user completes it, continue: confirm GitHub is connected and offer to look at the repos.
+5. After the user completes it, confirm GitHub is connected and offer to look at the repos.
   `),
     getInlineTools: () => [
       createListConnectorTypesTool({ getActionsStart }),

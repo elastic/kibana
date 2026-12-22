@@ -5,10 +5,10 @@
  * 2.0.
  */
 
+import { matchers as emotionMatchers } from '@emotion/jest';
 import { render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-// Necessary until components being tested are migrated of styled-components https://github.com/elastic/kibana/issues/219037
-import 'jest-styled-components';
+expect.extend(emotionMatchers);
 import { useLocation } from 'react-router-dom';
 
 import { SecurityPageName } from '../../../../../common/constants';
@@ -55,6 +55,16 @@ jest.mock('../../../../common/lib/kibana', () => {
 jest.mock('../../../containers/detection_engine/alerts/use_query', () => ({
   useQueryAlerts: jest.fn(),
 }));
+
+const mockUsePageDataView = jest.fn();
+jest.mock('../common/hooks', () => ({
+  ...jest.requireActual('../common/hooks'),
+  usePageDataView: () => mockUsePageDataView(),
+}));
+
+beforeEach(() => {
+  mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'ready' });
+});
 
 const defaultProps: Props = {
   addFilter: jest.fn(),
@@ -289,5 +299,68 @@ describe('AlertsTreemapPanel', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('alerts-treemap')).toBeInTheDocument());
+  });
+  it('skips the query until the page data view has loaded', () => {
+    mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'loading' });
+
+    render(
+      <TestProviders>
+        <AlertsTreemapPanel {...defaultProps} />
+      </TestProviders>
+    );
+
+    expect(useQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+  });
+
+  it('still queries when the page data view failed to load', () => {
+    mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'error' });
+
+    render(
+      <TestProviders>
+        <AlertsTreemapPanel {...defaultProps} />
+      </TestProviders>
+    );
+
+    expect(useQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
+  });
+
+  it('wraps a filter on a nested field in a nested query', () => {
+    mockUsePageDataView.mockReturnValue({
+      dataView: {
+        title: '.alerts-security.alerts-default',
+        fields: [
+          {
+            name: 'threat.enrichments.matched.atomic',
+            type: 'string',
+            subType: { nested: { path: 'threat.enrichments' } },
+          },
+        ],
+      },
+      status: 'ready',
+    });
+
+    render(
+      <TestProviders>
+        <AlertsTreemapPanel
+          {...defaultProps}
+          filters={[
+            {
+              meta: { disabled: false, key: 'threat.enrichments.matched.atomic' },
+              query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+            },
+          ]}
+        />
+      </TestProviders>
+    );
+
+    const { query } = (useQueryAlerts as jest.Mock).mock.calls[0][0];
+    expect(query.query.bool.filter[0].bool.filter).toEqual([
+      {
+        nested: {
+          path: 'threat.enrichments',
+          query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+        },
+      },
+    ]);
   });
 });
