@@ -22,7 +22,12 @@ import type { DeleteTarget } from '../../delete/delete_confirmation';
 import { DeleteConfirmation } from '../../delete/delete_confirmation';
 import type { SaveTarget } from '../../save/save_flyout';
 import { SaveFlyout, getRuleEditTarget } from '../../save/save_flyout';
-import { DetailsLayout, getDeleteHeaderAction, getEditHeaderAction } from '../details_layout';
+import {
+  DetailsLayout,
+  getDeleteHeaderAction,
+  getDuplicateHeaderAction,
+  getEditHeaderAction,
+} from '../details_layout';
 import { useLeaveAfterAction } from '../use_leave_after_action';
 import { RuleDetailsPage } from './rule_details_page';
 
@@ -77,18 +82,23 @@ export const RuleDetailsRoute = ({
       },
     [listedRule, simulation]
   );
-  const deletableRule = canEdit && rule && !isDefaultRule(rule) ? rule : undefined;
+  const customRule = canEdit && rule && !isDefaultRule(rule) ? rule : undefined;
+  // Default rules can't be duplicated: a second one would match everything, as the first does.
   const headerActions = useMemo(
     () =>
-      deletableRule
+      customRule
         ? [
+            getDuplicateHeaderAction({
+              run: () => setSaveTarget({ kind: 'rule', duplicateOf: customRule }),
+              testId: 'searchBoostDetailsDuplicateRule',
+            }),
             getDeleteHeaderAction({
-              run: () => setDeleteTarget({ kind: 'rule', rule: deletableRule }),
+              run: () => setDeleteTarget({ kind: 'rule', rule: customRule }),
               testId: 'searchBoostDetailsDeleteRule',
             }),
           ]
         : undefined,
-    [deletableRule]
+    [customRule]
   );
   const editAction = useMemo(() => {
     if (!canEdit || !rule) {

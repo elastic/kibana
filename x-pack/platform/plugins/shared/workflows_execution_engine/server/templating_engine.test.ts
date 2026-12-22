@@ -71,6 +71,17 @@ describe('WorkflowTemplatingEngine', () => {
 
       expect(rendered).toEqual(obj);
     });
+
+    it('renders an expression that resolves to null as null, and one that is undefined as absent from the JSON body', () => {
+      const obj = { value: '${{ steps.a.output.value }}', gone: '${{ steps.a.output.gone }}' };
+      const context = { steps: { a: { output: { value: null } } } };
+
+      const rendered = templatingEngine.render(obj, context) as Record<string, unknown>;
+
+      expect(rendered.value).toBeNull();
+      expect(rendered.gone).toBeUndefined();
+      expect(JSON.stringify(rendered)).toBe('{"value":null}');
+    });
   });
 
   describe('renderAsync', () => {

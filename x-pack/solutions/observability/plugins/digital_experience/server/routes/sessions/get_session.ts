@@ -23,6 +23,7 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { dateRangeQuery, termQuery } from '@kbn/es-query';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../common/apdex';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
   clusterOfIndex,
@@ -72,6 +73,7 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import { totalHitsOf } from '../../lib/helpers/values';
+import { containsQuery } from '../../lib/helpers/wildcard';
 import { failedRequests, httpRequestDocuments } from '../../lib/otel/queries';
 import {
   attributeNumber,
@@ -559,7 +561,7 @@ interface LoadedSummary {
 
 const loadSummary = async (
   client: ElasticsearchClient,
-  { serviceName, sessionId, indices }: SessionParams
+  { serviceName, sessionId, indices, apdexThresholdMs = DEFAULT_APDEX_THRESHOLD_MS }: SessionParams
 ): Promise<LoadedSummary | null> => {
   const summaryResponse = await client.search<StoredSessionDocument>({
     index: indices.browserSessions,
@@ -588,7 +590,7 @@ const loadSummary = async (
     }
     return null;
   }
-  const session = toSessionSummary(doc, hit._index);
+  const session = toSessionSummary(doc, hit._index, apdexThresholdMs);
   const startMs = Date.parse(session.startTime);
   return {
     session,
@@ -613,6 +615,8 @@ interface SessionParams {
   sessionId: string;
   /** The index expressions the session's summary is looked up in: all the clusters searched. */
   indices: DigitalExperienceIndices;
+  /** The application's Apdex threshold the rating is computed with; only the detail reads the rating. */
+  apdexThresholdMs?: number;
 }
 
 interface Skeleton extends BuiltPageVisits {
@@ -1011,8 +1015,6 @@ const KIND_SEARCH_TEXT_FIELDS: Record<SessionActivityKind, string[]> = {
   web_vital: [],
 };
 
-const escapeWildcard = (text: string): string => text.replace(/[\\*?]/g, '\\$&');
-
 /** The activity of a kind that holds the search in what the journey shows of it. */
 const kindSearchQuery = (kind: SessionActivityKind, search: string): QueryDslQueryContainer => ({
   bool: {
@@ -1021,11 +1023,7 @@ const kindSearchQuery = (kind: SessionActivityKind, search: string): QueryDslQue
       {
         bool: {
           should: [
-            ...KIND_SEARCH_FIELDS[kind].map((field) => ({
-              wildcard: {
-                [field]: { value: `*${escapeWildcard(search)}*`, case_insensitive: true },
-              },
-            })),
+            ...KIND_SEARCH_FIELDS[kind].map((field) => containsQuery(field, search)),
             ...KIND_SEARCH_TEXT_FIELDS[kind].map((field) => ({
               match_phrase_prefix: { [field]: search },
             })),

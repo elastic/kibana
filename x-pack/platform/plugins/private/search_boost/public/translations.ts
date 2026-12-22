@@ -8,7 +8,11 @@
 import { i18n } from '@kbn/i18n';
 import type { BoostProfileType } from '../common/types';
 import type { LabeledProfileName } from '../common/profiles';
-import { isLabeledProfileName } from '../common/profiles';
+import {
+  LABELED_PROFILE_NAME,
+  LEGACY_LABELED_PROFILE_NAME,
+  isLabeledProfileName,
+} from '../common/profiles';
 
 export const SEARCH_BOOST_PAGE_DESCRIPTION = i18n.translate('xpack.searchBoost.page.description', {
   defaultMessage:
@@ -124,8 +128,10 @@ interface LabeledProfileMessage {
   description: string;
 }
 
-const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
-  default_indices: {
+const CURRENT_LABELED_PROFILE_MESSAGES: Readonly<
+  Record<(typeof LABELED_PROFILE_NAME)[keyof typeof LABELED_PROFILE_NAME], LabeledProfileMessage>
+> = {
+  _indices_boost_1: {
     label: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.label', {
       defaultMessage: 'Default',
     }),
@@ -134,7 +140,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
         'Consistently low average latency, scaling to high query throughput as load grows.',
     }),
   },
-  data_streams_1d: {
+  _data_streams_boost_1_1d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last1DayDataStreams.label', {
       defaultMessage: 'Last 1 day',
     }),
@@ -145,7 +151,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
-  data_streams_3d: {
+  _data_streams_boost_1_3d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last3DaysDataStreams.label', {
       defaultMessage: 'Last 3 days',
     }),
@@ -156,7 +162,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
-  default_data_streams_7d: {
+  _data_streams_boost_1_7d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last7DaysDataStreams.label', {
       defaultMessage: 'Last 7 days',
     }),
@@ -167,6 +173,20 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
+};
+
+// TODO: remove together with LEGACY_LABELED_PROFILE_NAME.
+// https://github.com/elastic/kibana/issues/312022
+const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
+  ...CURRENT_LABELED_PROFILE_MESSAGES,
+  [LEGACY_LABELED_PROFILE_NAME.defaultIndices]:
+    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.defaultIndices],
+  [LEGACY_LABELED_PROFILE_NAME.dataStreams1d]:
+    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.dataStreams1d],
+  [LEGACY_LABELED_PROFILE_NAME.dataStreams3d]:
+    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.dataStreams3d],
+  [LEGACY_LABELED_PROFILE_NAME.defaultDataStreams7d]:
+    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.defaultDataStreams7d],
 };
 
 /** Label and description of a labeled Elastic-managed profile, or `undefined` for any other name. */
@@ -350,10 +370,6 @@ export const CREATE_PROFILE_LABEL = i18n.translate('xpack.searchBoost.profiles.c
 
 export const MANAGED_PROFILE_BADGE = i18n.translate('xpack.searchBoost.profiles.managedBadge', {
   defaultMessage: 'Managed',
-});
-
-export const MANAGED_EDIT_REASON = i18n.translate('xpack.searchBoost.profiles.managedEditReason', {
-  defaultMessage: "Elastic manages this profile, so it can't be edited.",
 });
 
 export const USED_BY_DEFAULT_RULE_REASONS: Readonly<Record<BoostProfileType, string>> = {
