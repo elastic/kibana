@@ -14,7 +14,9 @@ import type { AbstractDataView } from '@kbn/data-views-plugin/common';
 import type { IEsError } from './types';
 import { EsError } from './es_error';
 import { UnknownIndexError } from './unknown_index_error';
+import { RemoteClusterNotFoundError } from './remote_cluster_not_found_error';
 import { getEsqlUnknownIndexNames } from './get_esql_unknown_index_names';
+import { getMissingRemoteClusterName } from './get_missing_remote_cluster_name';
 import { getNotFoundIndexNames } from './get_not_found_index_names';
 import { PainlessError } from './painless_error';
 import { TsdbError } from './tsdb_error';
@@ -64,6 +66,11 @@ export function createEsError(
   const message = causeReason
     ? causeReason
     : i18n.translate('searchErrors.esError.unknownRootCause', { defaultMessage: 'unknown' });
+
+  const missingRemoteClusterName = getMissingRemoteClusterName(err);
+  if (missingRemoteClusterName) {
+    return new RemoteClusterNotFoundError(err, message, openInInspector, missingRemoteClusterName);
+  }
 
   const unknownIndexNames = [...getEsqlUnknownIndexNames(err), ...getNotFoundIndexNames(err)];
   if (unknownIndexNames.length) {

@@ -13,6 +13,7 @@ import type { IEsError } from './types';
 import { createEsError } from './create_es_error';
 import { EsError } from './es_error';
 import { renderSearchError } from './render_search_error';
+import { RemoteClusterNotFoundError } from './remote_cluster_not_found_error';
 import { UnknownIndexError } from './unknown_index_error';
 
 const services = {
@@ -74,6 +75,41 @@ describe('createEsError', () => {
       expect(error).toBeInstanceOf(UnknownIndexError);
       expect(error).toHaveProperty('indexNames', ['pm-missing-logs']);
     });
+  });
+
+  it('returns a RemoteClusterNotFoundError when the search names a remote cluster that is not set up', () => {
+    // As returned for "FROM remote_cluster:logs | STATS c = COUNT(*)".
+    const noSuchRemoteClusterCause = {
+      type: 'no_such_remote_cluster_exception',
+      reason: 'no such remote cluster: [remote_cluster]',
+    };
+    const error = createEsError(
+      {
+        statusCode: 404,
+        message: 'no_such_remote_cluster_exception',
+        attributes: {
+          error: { ...noSuchRemoteClusterCause, root_cause: [noSuchRemoteClusterCause] },
+        },
+      },
+      jest.fn(),
+      services
+    );
+
+    expect(error).toBeInstanceOf(RemoteClusterNotFoundError);
+    expect(error).toBeInstanceOf(EsError);
+    expect(error).toHaveProperty('clusterName', 'remote_cluster');
+  });
+
+  it('returns an UnknownIndexError when the index is missing on a remote cluster that is set up', () => {
+    const error = createEsError(
+      verificationError('Unknown index [my_remote:logs-web]'),
+      jest.fn(),
+      services
+    );
+
+    expect(error).toBeInstanceOf(UnknownIndexError);
+    expect(error).not.toBeInstanceOf(RemoteClusterNotFoundError);
+    expect(error).toHaveProperty('indexNames', ['my_remote:logs-web']);
   });
 
   it('returns a plain EsError for other verification problems', () => {
