@@ -112,7 +112,9 @@ describe('startNightshiftServices', () => {
           { id: 'detections', title: 'Detections', path: '/detections' },
         ],
       };
-      return appUpdater$.getValue()(app as never)?.deepLinks?.map(({ id }) => id);
+      return appUpdater$
+        .getValue()(app as never)
+        ?.deepLinks?.map(({ id }) => id);
     };
 
     expect(await getDeepLinkIds()).toEqual(['detections']);
