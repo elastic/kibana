@@ -1,0 +1,295 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 20,
+          "request": {
+            "firstPage": 1,
+            "pageParam": "page",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "result_info.total_count"
+          },
+          "style": "page"
+        },
+        "path": "/zones",
+        "source": "cloudflare"
+      }
+    ],
+    "addIpListItem": [
+      {
+        "method": "post",
+        "path": "/accounts/{account_id}/rules/lists/{list_id}/items",
+        "source": "cloudflare"
+      }
+    ],
+    "blockIp": [
+      {
+        "method": "post",
+        "path": "/accounts/{account_id}/firewall/access_rules/rules",
+        "source": "cloudflare"
+      },
+      {
+        "method": "post",
+        "path": "/zones/{zone_id}/firewall/access_rules/rules",
+        "source": "cloudflare"
+      }
+    ],
+    "challengeIp": [
+      {
+        "method": "post",
+        "path": "/accounts/{account_id}/firewall/access_rules/rules",
+        "source": "cloudflare"
+      },
+      {
+        "method": "post",
+        "path": "/zones/{zone_id}/firewall/access_rules/rules",
+        "source": "cloudflare"
+      }
+    ],
+    "createDnsRecord": [
+      {
+        "method": "post",
+        "path": "/zones/{zone_id}/dns_records",
+        "source": "cloudflare"
+      }
+    ],
+    "createFirewallRule": [
+      {
+        "method": "post",
+        "path": "/zones/{zone_id}/rulesets",
+        "source": "cloudflare"
+      },
+      {
+        "method": "post",
+        "path": "/zones/{zone_id}/rulesets/{ruleset_id}/rules",
+        "source": "cloudflare"
+      }
+    ],
+    "createIpList": [
+      {
+        "method": "post",
+        "path": "/accounts/{account_id}/rules/lists",
+        "source": "cloudflare"
+      }
+    ],
+    "deleteDnsRecord": [
+      {
+        "method": "delete",
+        "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+        "source": "cloudflare"
+      }
+    ],
+    "deleteFirewallRule": [
+      {
+        "method": "delete",
+        "path": "/zones/{zone_id}/rulesets/{ruleset_id}/rules/{rule_id}",
+        "source": "cloudflare"
+      }
+    ],
+    "deleteIpAccessRule": [
+      {
+        "method": "delete",
+        "path": "/accounts/{account_id}/firewall/access_rules/rules/{rule_id}",
+        "source": "cloudflare"
+      },
+      {
+        "method": "delete",
+        "path": "/zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+        "source": "cloudflare"
+      }
+    ],
+    "deleteIpList": [
+      {
+        "method": "delete",
+        "path": "/accounts/{account_id}/rules/lists/{list_id}",
+        "source": "cloudflare"
+      }
+    ],
+    "getFirewallEvents": [],
+    "getIpListBulkOperation": [
+      {
+        "method": "get",
+        "path": "/accounts/{account_id}/rules/lists/bulk_operations/{operation_id}",
+        "source": "cloudflare"
+      }
+    ],
+    "getZoneSecurityLevel": [
+      {
+        "method": "get",
+        "path": "/zones/{zone_id}/settings/{setting_id}",
+        "source": "cloudflare"
+      }
+    ],
+    "listDnsRecords": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "firstPage": 1,
+            "pageParam": "page",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "result_info.total_count"
+          },
+          "style": "page"
+        },
+        "path": "/zones/{zone_id}/dns_records",
+        "source": "cloudflare"
+      }
+    ],
+    "listFirewallRules": [
+      {
+        "method": "get",
+        "path": "/zones/{zone_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+        "source": "cloudflare"
+      }
+    ],
+    "listIpAccessRules": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "firstPage": 1,
+            "pageParam": "page",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "result_info.total_count"
+          },
+          "style": "page"
+        },
+        "path": "/accounts/{account_id}/firewall/access_rules/rules",
+        "source": "cloudflare"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "firstPage": 1,
+            "pageParam": "page",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "result_info.total_count"
+          },
+          "style": "page"
+        },
+        "path": "/zones/{zone_id}/firewall/access_rules/rules",
+        "source": "cloudflare"
+      }
+    ],
+    "listIpListItems": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": "result",
+            "nextPath": "result_info.cursors.after"
+          },
+          "style": "cursor"
+        },
+        "path": "/accounts/{account_id}/rules/lists/{list_id}/items",
+        "source": "cloudflare"
+      }
+    ],
+    "listIpLists": [
+      {
+        "method": "get",
+        "path": "/accounts/{account_id}/rules/lists",
+        "source": "cloudflare"
+      }
+    ],
+    "listZones": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 20,
+          "request": {
+            "firstPage": 1,
+            "pageParam": "page",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "result_info.total_count"
+          },
+          "style": "page"
+        },
+        "path": "/zones",
+        "source": "cloudflare"
+      }
+    ],
+    "purgeCache": [
+      {
+        "method": "post",
+        "path": "/zones/{zone_id}/purge_cache",
+        "source": "cloudflare"
+      }
+    ],
+    "removeIpListItem": [
+      {
+        "method": "delete",
+        "path": "/accounts/{account_id}/rules/lists/{list_id}/items",
+        "source": "cloudflare"
+      }
+    ],
+    "setZoneSecurityLevel": [
+      {
+        "method": "patch",
+        "path": "/zones/{zone_id}/settings/{setting_id}",
+        "source": "cloudflare"
+      }
+    ],
+    "updateDnsRecord": [
+      {
+        "method": "patch",
+        "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+        "source": "cloudflare"
+      }
+    ],
+    "updateFirewallRule": [
+      {
+        "method": "get",
+        "path": "/zones/{zone_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+        "source": "cloudflare"
+      },
+      {
+        "method": "patch",
+        "path": "/zones/{zone_id}/rulesets/{ruleset_id}/rules/{rule_id}",
+        "source": "cloudflare"
+      }
+    ]
+  },
+  "sources": {
+    "cloudflare": {
+      "apiVersion": "4.0.0",
+      "fetchedAt": "2026-12-16T06:07:05.690Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json"
+    }
+  },
+  "unmatched": {
+    "getFirewallEvents": [
+      {
+        "method": "post",
+        "path": "/client/v4/graphql",
+        "reason": "Cloudflare's GraphQL Analytics API (POST https://api.cloudflare.com/client/v4/graphql, read-only queries such as firewallEventsAdaptive), which the REST OpenAPI document does not cover; its schema is published only through introspection, see https://developers.cloudflare.com/analytics/graphql-api/ and https://developers.cloudflare.com/analytics/graphql-api/tutorials/querying-firewall-events/"
+      }
+    ]
+  }
+}

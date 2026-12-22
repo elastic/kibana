@@ -948,6 +948,7 @@ paths:
       summary: Get actions state
       tags:
         - Security Endpoint Management API
+      x-space-isolated: false
   /api/endpoint/action/suspend_process:
     post:
       description: Suspend a running process on an endpoint.

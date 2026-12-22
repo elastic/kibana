@@ -7,9 +7,14 @@
 
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
-import { KI_MAX_RADIUS_RATIO, MAX_TYPES_PER_GROUP, WORLD_SIZE } from '../../constants';
+import {
+  KI_AREA_RATIO,
+  KI_DOT_RADIUS_RATIO,
+  MAX_TYPES_PER_GROUP,
+  WORLD_SIZE,
+} from '../../constants';
 import { getNodeId } from '../../helpers';
-import type { DiscoveryNode } from '../../types';
+import type { DiscoveryNode, KiNode, TypeNode } from '../../types';
 import { packKiLayout, packTypeLayout } from './pack_layout';
 
 const factType = (name: string, count: number) => ({
@@ -45,6 +50,31 @@ const siblingsOverlap = (nodes: readonly DiscoveryNode[]): boolean => {
   }
   return false;
 };
+
+const isTypeNode = (node: DiscoveryNode): node is TypeNode => node.level === 'type';
+
+const minDotSeparationGap = (nodes: readonly KiNode[]): number => {
+  let minGap = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i];
+      const b = nodes[j];
+      if (a === undefined || b === undefined || a.dotR === undefined || b.dotR === undefined) {
+        continue;
+      }
+      const gap = distance(a, b) - a.dotR - b.dotR;
+      minGap = Math.min(minGap, gap);
+    }
+  }
+  return minGap;
+};
+
+const kiList = (count: number): KiListItem[] =>
+  Array.from({ length: count }, (_, index) => ({
+    id: `ki-${index}`,
+    index: 'idx-a',
+    status: 'active',
+  }));
 
 const isInsideWorld = (node: DiscoveryNode): boolean =>
   node.cx - node.r >= -FLOAT_EPSILON &&
@@ -85,6 +115,25 @@ describe('packTypeLayout', () => {
     expect(queryType?.label).toBe('query');
     expect(policyType?.parentId).toBe(factGroupId);
     expect(policyType?.label).toBe('policy');
+    expect(factGroup?.groupId).toBe('fact');
+    expect(queryType?.groupId).toBe('fact');
+    expect(policyType?.groupId).toBe('fact');
+
+    const entityGroup = layout.byId.get(getNodeId('group', 'entity'));
+    const userType = layout.byId.get(getNodeId('type', `${ENTITY_TYPE_PREFIX}user`));
+    expect(entityGroup?.groupId).toBe('entity');
+    expect(userType?.groupId).toBe('entity');
+  });
+
+  it('formats type labels like the list view', () => {
+    const layout = packTypeLayout([factType('learning_goal', 1), entityType('person.name', 1)]);
+
+    expect(layout.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}learning_goal`))?.label).toBe(
+      'learning goal'
+    );
+    expect(layout.byId.get(getNodeId('type', `${ENTITY_TYPE_PREFIX}person.name`))?.label).toBe(
+      'person name'
+    );
   });
 
   it('omits groups that have no types', () => {
@@ -136,38 +185,48 @@ describe('packTypeLayout', () => {
 describe('packKiLayout', () => {
   const typeLayout = packTypeLayout([factType('query', 8)]);
   const typeNode = typeLayout.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}query`));
-  if (typeNode === undefined) {
+  if (typeNode === undefined || !isTypeNode(typeNode)) {
     throw new Error('expected fact query type node');
   }
 
-  const mockKis: KiListItem[] = Array.from({ length: 5 }, (_, index) => ({
-    id: `ki-${index}`,
-    index: 'idx-a',
-    status: 'active',
-  }));
+  const mockKis = kiList(5);
+  const expectedDotR = typeNode.r * KI_DOT_RADIUS_RATIO;
+  const kiPackRadius = typeNode.r * KI_AREA_RATIO;
 
   it('returns an empty list when there are no KIs', () => {
     expect(packKiLayout(typeNode, [])).toEqual([]);
   });
 
-  it('packs KIs inside the type circle with shared radius and parent links', () => {
+  it('packs KIs inside the type diamond with fixed dot radius and parent links', () => {
     const kis = packKiLayout(typeNode, mockKis);
     expect(kis).toHaveLength(5);
-
-    const radii = new Set(kis.map(({ r }) => r));
-    expect(radii.size).toBe(1);
-
-    const kiRadius = kis[0]?.r ?? 0;
-    expect(kiRadius).toBeLessThanOrEqual(typeNode.r * KI_MAX_RADIUS_RATIO + FLOAT_EPSILON);
 
     for (const ki of kis) {
       expect(ki.parentId).toBe(typeNode.id);
       expect(ki.level).toBe('ki');
+      expect(ki.groupId).toBe('fact');
+      expect(ki.dotR).toBe(expectedDotR);
+      expect(mockKis.map(({ id, index }) => ({ id, index }))).toContainEqual(ki.ki);
       const dist = Math.hypot(ki.cx - typeNode.cx, ki.cy - typeNode.cy);
-      expect(dist + ki.r).toBeLessThanOrEqual(typeNode.r + FLOAT_EPSILON);
+      expect(dist + (ki.dotR ?? 0)).toBeLessThanOrEqual(kiPackRadius + FLOAT_EPSILON);
     }
 
     expect(new Set(kis.map(({ cx, cy }) => `${cx},${cy}`)).size).toBe(5);
+  });
+
+  it('uses the same dot radius regardless of KI count', () => {
+    const two = packKiLayout(typeNode, kiList(2));
+    const hundred = packKiLayout(typeNode, kiList(100));
+
+    for (const ki of [...two, ...hundred]) {
+      expect(ki.dotR).toBe(expectedDotR);
+    }
+  });
+
+  it('keeps dot centres disjoint for one hundred KIs', () => {
+    const kis = packKiLayout(typeNode, kiList(100));
+    const minGap = minDotSeparationGap(kis);
+    expect(minGap).toBeGreaterThanOrEqual(-FLOAT_EPSILON);
   });
 
   it('uses title when present and falls back to id', () => {

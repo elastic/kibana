@@ -74,7 +74,7 @@ export function VisLabel({
           fullWidth
           compressed
           data-test-subj={`${dataTestSubj}-select`}
-          aria-label="Label"
+          aria-label={header}
           onChange={({ target }) => {
             handleChange({
               // reset title to undefined when switching mode

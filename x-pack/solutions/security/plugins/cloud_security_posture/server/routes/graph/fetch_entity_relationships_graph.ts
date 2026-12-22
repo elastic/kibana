@@ -25,6 +25,7 @@ import {
   concatJsonObjectPropertyEsqlExprAsString,
   concatJsonObjectPropertyEsqlExprAsStringArray,
   buildPinnedEsql,
+  buildPinnedSortEsql,
 } from './utils';
 import type { EntityId, EntityRecord, RelationshipEsqlRow } from './types';
 
@@ -36,6 +37,12 @@ interface BuildRelationshipsEsqlQueryParams {
 }
 
 const RESOLUTION_RELATIONSHIP_FIELD = 'resolution.resolved_to' as const;
+
+// Pinned output column -> source column, one per role.
+const RELATIONSHIPS_PINNED_COLUMNS = {
+  pinnedActor: 'actorId',
+  pinnedTarget: 'targetId',
+} as const;
 
 /**
  * ECS relationship leaves store canonical target EUIDs under `entity.relationships.<leaf>.ids`
@@ -140,14 +147,15 @@ ${forkBranches}
   \`entity.sub_type\` AS actorEntitySubType,
   \`entity.name\` AS actorEntityName,
   \`host.ip\` AS actorHostIps
-${buildPinnedEsql(['actorId', 'targetId'], pinnedIds)}
+${buildPinnedEsql(RELATIONSHIPS_PINNED_COLUMNS, pinnedIds)}
 // Pre-aggregate by the actor TYPE dimensions (NOT raw actorId — entity.id is unique per
 // actor, so keying on it would never merge same-type actors). targetId is NOT a group key
 // either: keying on it would emit one row per target and prevent same-type targets from
 // collapsing into a single grouped target node. Instead every target that a same-(type, rel,
-// pinned) actor group points at is collected via VALUES(targetId), and regroupRelationships
-// performs the final split/merge by target type/sub-type (only known after the follow-up
-// enrichment query) — mirroring how fetch_events_graph collects targetEntityId + targetDocMap.
+// pinnedActor, pinnedTarget) actor group points at is collected via VALUES(targetId), and
+// regroupRelationships performs the final split/merge by target type/sub-type (only known
+// after the follow-up enrichment query) — mirroring how fetch_events_graph collects
+// targetEntityId + targetDocMap.
 // actorIds is collected via VALUES so the merged node's actorNodeId/actorIds[] can be rebuilt.
 // actorEntityName uses MV_FIRST to preserve the prior single-name-per-node output.
 | STATS badge = COUNT(*),
@@ -161,8 +169,9 @@ ${buildPinnedEsql(['actorId', 'targetId'], pinnedIds)}
     BY actorEntityType,
       actorEntitySubType,
       relationship,
-      pinned
-| EVAL pinnedSort = CASE(pinned IS NULL, 1, 0)
+      pinnedActor,
+      pinnedTarget
+${buildPinnedSortEsql(Object.keys(RELATIONSHIPS_PINNED_COLUMNS))}
 | SORT relationship ASC, pinnedSort ASC
 | DROP pinnedSort`;
 };

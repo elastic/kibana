@@ -351,6 +351,7 @@ export class SecurityPlugin implements Plugin<
     this.elasticsearchService.setup({ license, status: core.status });
     this.featureUsageService.setup({ featureUsage: licensing.featureUsage });
     this.sessionManagementService.setup({ config, http: core.http, taskManager });
+    this.serviceAccountsService.setup({ taskManager });
     this.authenticationService.setup({
       http: core.http,
       elasticsearch: core.elasticsearch,
@@ -571,6 +572,7 @@ export class SecurityPlugin implements Plugin<
       clusterClient,
       session,
       getCurrentUser: core.security.authc.getCurrentUser,
+      getPrincipal: core.security.authc.getPrincipal,
       uiam,
     });
 
@@ -616,6 +618,8 @@ export class SecurityPlugin implements Plugin<
       getUserProfiles: (uids) => this.getUserProfileService().bulkGet({ uids }),
       getSpaceId: (request) => request.spaceId,
       workloadTypes: this.getWorkloadTypes(),
+      taskManager,
+      online$: watchOnlineStatus$(),
     });
 
     this.olsService = new OlsService({
@@ -676,8 +680,9 @@ export class SecurityPlugin implements Plugin<
     });
   }
 
-  public stop() {
+  public async stop() {
     this.logger.debug('Stopping plugin');
+    const cleanupStopped = this.serviceAccountsService.stop();
 
     if (this.configSubscription) {
       this.configSubscription.unsubscribe();
@@ -697,9 +702,10 @@ export class SecurityPlugin implements Plugin<
     }
 
     this.securityLicenseService.stop();
-    this.auditService.stop();
     this.authorizationService.stop();
     this.sessionManagementService.stop();
+    await cleanupStopped;
+    this.auditService.stop();
   }
 
   private registerDeprecations(core: CoreSetup, license: SecurityLicense) {

@@ -31,6 +31,8 @@ export interface EndpointApiNeededAuthz {
  * @param routeHandler
  * @param logger
  * @param additionalChecks
+ * @param onForbidden called with the authorization error before responding with a 403 due to
+ * missing endpoint privileges; errors it throws are logged, never returned
  */
 export const withEndpointAuthz = <T>(
   neededAuthz: EndpointApiNeededAuthz,
@@ -39,6 +41,11 @@ export const withEndpointAuthz = <T>(
   additionalChecks?: (
     context: SecuritySolutionRequestHandlerContext,
     request: KibanaRequest
+  ) => void | Promise<void>,
+  onForbidden?: (
+    context: SecuritySolutionRequestHandlerContext,
+    request: KibanaRequest,
+    error: EndpointAuthorizationError
   ) => void | Promise<void>
 ): T => {
   const needAll: EndpointAuthzKeyList = neededAuthz.all ?? [];
@@ -60,6 +67,22 @@ export const withEndpointAuthz = <T>(
           .map(([key]) => key)
       )}`
     );
+  };
+
+  const notifyForbidden = async (
+    context: SecuritySolutionRequestHandlerContext,
+    request: KibanaRequest,
+    authzError: EndpointAuthorizationError
+  ): Promise<void> => {
+    if (!onForbidden) {
+      return;
+    }
+
+    try {
+      await onForbidden(context, request, authzError);
+    } catch (error) {
+      logger.error(`Failed to process an authorization denial: ${error.message}`, { error });
+    }
   };
 
   if (!enforceAuthz) {
@@ -89,9 +112,11 @@ export const withEndpointAuthz = <T>(
           needAll
         );
 
-        return response.forbidden({
-          body: new EndpointAuthorizationError({ need_all: [...needAll] }),
-        });
+        const authzError = new EndpointAuthorizationError({ need_all: [...needAll] });
+
+        await notifyForbidden(context, request, authzError);
+
+        return response.forbidden({ body: authzError });
       }
 
       authzValidationResults = {};
@@ -104,9 +129,11 @@ export const withEndpointAuthz = <T>(
           needAny
         );
 
-        return response.forbidden({
-          body: new EndpointAuthorizationError({ need_any: [...needAny] }),
-        });
+        const authzError = new EndpointAuthorizationError({ need_any: [...needAny] });
+
+        await notifyForbidden(context, request, authzError);
+
+        return response.forbidden({ body: authzError });
       }
     }
 

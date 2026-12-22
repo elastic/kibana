@@ -8,12 +8,18 @@
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { DetectionSnapshotKnowledgeCounts } from '@kbn/nightshift-investigations-plugin/server';
+import type { SpaceId } from '@kbn/core-spaces-common';
+import {
+  OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED,
+  OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED,
+} from '@kbn/management-settings-ids';
 import type { ElasticAppsPluginStart } from '@kbn/elastic-apps-plugin/server';
 import { RELAY_APP_CONNECTION_STATUS } from '@kbn/elastic-apps-common';
 import { KI_TYPE_FEATURE, KI_TYPE_QUERY } from '../knowledge_indicators';
 import { IndicatorReader } from '../knowledge_indicators/knowledge_indicator_client/indicator_reader';
 import { RevisionReader } from '../knowledge_indicators/knowledge_indicator_client/revision_reader';
 import { ruleIdsFromQueryLinks } from '../knowledge_indicators/rule_ids_from_query_links';
+import { normalizeState, type LoadedMaintenanceState } from '../maintenance/state_store';
 import { RuleEventsClient } from '../significant_events/events/rule_events_client';
 
 const RULE_IDS_PER_QUERY = 500;
@@ -91,4 +97,31 @@ export const getSlackSnapshotCounts = async (
     cursor = nextCursor;
   }
   return { slack_connected: true, slack_channels_bound: bound };
+};
+
+/** A space's feature toggles and whether its detection engine is paused. */
+export const getSpaceSettingsSnapshot = async ({
+  uiSettingsClient,
+  readState,
+  spaceId,
+}: {
+  uiSettingsClient: { get: (key: string) => Promise<unknown> };
+  readState: (spaceId: SpaceId) => Promise<Pick<LoadedMaintenanceState, 'state'> | undefined>;
+  spaceId: SpaceId;
+}): Promise<
+  Pick<
+    DetectionSnapshotKnowledgeCounts,
+    'scheduled_discovery_enabled' | 'continuous_ki_extraction_enabled' | 'detection_engine_paused'
+  >
+> => {
+  const [scheduledDiscovery, continuousOnboarding, state] = await Promise.all([
+    uiSettingsClient.get(OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED),
+    uiSettingsClient.get(OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED),
+    readState(spaceId),
+  ]);
+  return {
+    scheduled_discovery_enabled: Boolean(scheduledDiscovery),
+    continuous_ki_extraction_enabled: Boolean(continuousOnboarding),
+    detection_engine_paused: normalizeState(state?.state) === 'paused',
+  };
 };

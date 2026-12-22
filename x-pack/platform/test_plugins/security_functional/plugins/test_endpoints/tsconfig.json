@@ -14,7 +14,6 @@
     "@kbn/core",
     "@kbn/security-plugin",
     "@kbn/task-manager-plugin",
-    "@kbn/config-schema",
     "@kbn/security-plugin-types-server",
     "@kbn/core-http-server",
     "@kbn/core-http-server-utils",
@@ -24,5 +23,6 @@
     "@kbn/alerting-plugin",
     "@kbn/features-plugin",
     "@kbn/zod",
+    "@kbn/config-schema",
   ]
 }

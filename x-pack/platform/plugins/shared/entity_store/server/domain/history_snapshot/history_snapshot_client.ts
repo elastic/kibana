@@ -21,7 +21,7 @@ import {
 } from '../../infra/elasticsearch';
 import { getLatestEntitiesIndexName } from '../../../common/domain/entity_index';
 import { getErrorMessage } from '../../../common';
-import { DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS } from '../saved_objects';
+import { DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS, truncateErrorMessage } from '../saved_objects';
 import {
   getHistorySnapshotIndexName,
   getLegacySecurityHistorySnapshotIndexName,
@@ -374,10 +374,14 @@ export class HistorySnapshotClient {
         this.logger.info(
           `Resuming history snapshot ${run.phase} into ${run.historySnapshotIndex} (task ${run.esTaskId})`
         );
-      } else {
-        run = await this.startCycle(abortSignal);
       }
-      result = await this.advance(run, (current) => (run = current), deadline, abortSignal);
+      const cycle = run ?? (await this.startCycle(abortSignal));
+      if ('ok' in cycle) {
+        result = cycle;
+      } else {
+        run = cycle;
+        result = await this.advance(run, (current) => (run = current), deadline, abortSignal);
+      }
     } catch (err) {
       const caughtError = err instanceof Error ? err : new Error(String(err));
       const unfinishedRun = run;
@@ -448,13 +452,25 @@ export class HistorySnapshotClient {
     }
   }
 
-  private async startCycle(abortSignal?: AbortSignal): Promise<HistorySnapshotRun> {
+  /**
+   * Starts the copy into a new history index, or completes the cycle without a copy when latest is
+   * empty, so no empty history index is created.
+   */
+  private async startCycle(
+    abortSignal?: AbortSignal
+  ): Promise<HistorySnapshotRun | RunHistorySnapshotResult> {
     const now = moment.utc();
     const latestIndex = await resolveLatestEntitiesIndexName(this.esClient, this.namespace);
     const historySnapshotIndex =
       latestIndex === getLatestEntitiesIndexName(this.namespace)
         ? getHistorySnapshotIndexName(this.namespace, now.toDate())
         : getLegacySecurityHistorySnapshotIndexName(this.namespace, now.toDate());
+
+    const { count } = await this.esClient.count({ index: latestIndex });
+    if (count === 0) {
+      this.logger.info(`Latest index ${latestIndex} is empty, skipping the history snapshot copy`);
+      return this.completeCycle(historySnapshotIndex, 0);
+    }
 
     await createIndex(this.esClient, historySnapshotIndex, { throwIfExists: false });
 
@@ -607,7 +623,7 @@ export class HistorySnapshotClient {
       await this.globalStateClient.update({
         historySnapshot: {
           lastError: {
-            message: error.message,
+            message: truncateErrorMessage(error.message),
             timestamp: moment.utc().toISOString(),
           },
         },

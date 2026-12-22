@@ -17,6 +17,11 @@ import {
 import type { EuiFilePickerRef } from '@elastic/eui';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { TinesStoryExport } from '../../../../../common/siem_migrations/model/vendor/workflows/tines.gen';
+import {
+  collectResourceNames,
+  collectStories,
+} from '../../../../../common/siem_migrations/parsers/tines/parser';
+import type { TinesCollectedResources } from '../../../../../common/siem_migrations/parsers/tines/parser';
 import type { CreateTinesWorkflowMigrationWorkflowsRequestBody } from '../../../../../common/siem_migrations/workflows/types';
 import { FILE_UPLOAD_ERROR } from '../../../common/translations/file_upload_error';
 import type { CreateMigration } from '../../service/hooks/use_create_migration';
@@ -76,7 +81,8 @@ const parseStoriesContent = (content: string): CreateTinesWorkflowMigrationWorkf
         : FILE_UPLOAD_ERROR.INVALID_TINES_STORY
     );
   }
-  return Array.isArray(result.data) ? result.data : [result.data];
+  const stories = Array.isArray(result.data) ? result.data : [result.data];
+  return stories.flatMap(collectStories);
 };
 
 export interface TinesStoriesFileUploadProps {
@@ -91,12 +97,15 @@ export const TinesStoriesFileUpload = React.memo<TinesStoriesFileUploadProps>(
   ({ createMigration, migrationName, isLoading, isCreated, apiError }) => {
     const [storiesToUpload, setStoriesToUpload] =
       useState<CreateTinesWorkflowMigrationWorkflowsRequestBody>();
+    // Resource names stay on the client until a resources API can accept them.
+    const collectedResourcesRef = useRef<TinesCollectedResources>({ resources: [] });
     const [isParsing, setIsParsing] = useState(false);
     const [fileError, setFileError] = useState<string>();
     const filePickerRef = useRef<EuiFilePickerRef>(null);
 
     const onFileChange = useCallback((files: FileList | null) => {
       setStoriesToUpload(undefined);
+      collectedResourcesRef.current = { resources: [] };
       setFileError(undefined);
 
       if (!files || files.length === 0) {
@@ -111,6 +120,7 @@ export const TinesStoriesFileUpload = React.memo<TinesStoriesFileUploadProps>(
           if (stories.length === 0) {
             throw new Error(FILE_UPLOAD_ERROR.EMPTY);
           }
+          collectedResourcesRef.current = collectResourceNames(stories);
           setStoriesToUpload(stories);
         } catch (err) {
           setFileError(err instanceof Error ? err.message : FILE_UPLOAD_ERROR.CAN_NOT_PARSE);

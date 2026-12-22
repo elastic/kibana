@@ -81,8 +81,9 @@ export const disableWorkflowsFeatureFlag = async ({
  *   `securitySolution-updateAttackDiscoverySchedule` (the `update_schedule`
  *   sub-feature privilege is `includeIn: 'all'`).
  * - `securitySolutionAlertsV1: ['read']` grants `alerts-read`.
- * - `workflowsManagement: ['all']` grants `workflowsManagement:read` +
- *   `workflowsManagement:execute`.
+ * - `workflowsManagement: ['all']` grants `workflowsManagement:execute` (the only
+ *   Workflows privilege the generate and schedule-write routes require) and also
+ *   `workflowsManagement:read`.
  */
 export const getScheduleAdminRoleDescriptor = (): KibanaRole => ({
   elasticsearch: {
