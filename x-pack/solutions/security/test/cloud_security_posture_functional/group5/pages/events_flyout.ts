@@ -984,6 +984,81 @@ const defineSuite = (
             );
           });
         });
+
+        describe('entity AI summary on the actor of the origin event', () => {
+          // The summaries live in the entity store metadata data stream of the (default) space.
+          const METADATA_DATA_STREAM = '.entities.v2.metadata.default';
+          const ACTOR_ENTITY_ID = 'user:rel-hierarchy-root-user@gcp';
+          const TARGET_ENTITY_IDS = [
+            'user:rel-hierarchy-identity-1@gcp',
+            'host:rel-hierarchy-host-1',
+          ];
+          const SUMMARY_TEXT =
+            'Frequent policy updates from this identity across several projects.';
+          const seededSummaryIds: string[] = [];
+
+          const seedActorAiSummary = async (): Promise<void> => {
+            const now = new Date();
+            const { _id: summaryId } = await es.index({
+              index: METADATA_DATA_STREAM,
+              // Data streams only accept `create` operations.
+              op_type: 'create',
+              document: {
+                '@timestamp': now.toISOString(),
+                'event.kind': 'event',
+                'event.action': 'ai_summary_generated',
+                'entity.id': ACTOR_ENTITY_ID,
+                'entity.type': 'user',
+                'Ai_summary.generated_by': 'manual',
+                'Ai_summary.generated_at': now.getTime(),
+                'Ai_summary.highlights': [{ title: 'Policy activity', text: SUMMARY_TEXT }],
+                'Ai_summary.staleness': { enabled_signals: [], snapshot: {} },
+              },
+              refresh: true,
+            });
+            seededSummaryIds.push(summaryId);
+          };
+
+          afterEach(async () => {
+            if (seededSummaryIds.length === 0) return;
+            await es.deleteByQuery({
+              index: METADATA_DATA_STREAM,
+              query: { ids: { values: seededSummaryIds } },
+              refresh: true,
+              conflicts: 'proceed',
+            });
+            seededSummaryIds.length = 0;
+          });
+
+          it('shows the summary on the actor of the origin event only and opens the entity details from it', async () => {
+            await seedActorAiSummary();
+
+            await networkEventsPage.navigateToNetworkEventsPage(
+              `${networkEventsPage.getAbsoluteTimerangeFilter(
+                '2024-09-01T00:00:00.000Z',
+                '2024-09-02T00:00:00.000Z'
+              )}&${networkEventsPage.getFlyoutFilter('rel-hierarchy-event-ftr-1')}`
+            );
+            await networkEventsPage.waitForListToHaveEvents();
+
+            await networkEventsPage.flyout.expandVisualizations();
+            await networkEventsPage.flyout.assertGraphPreviewVisible();
+            // The non-interactive graph preview in the flyout shows no summary.
+            await expandedFlyoutGraph.assertPreviewHasNoAiSummary();
+
+            await expandedFlyoutGraph.expandGraph();
+            await expandedFlyoutGraph.waitGraphIsLoaded();
+
+            // The actor of the origin event shows its summary, the targets have none.
+            await expandedFlyoutGraph.assertNodeAiSummary(ACTOR_ENTITY_ID, SUMMARY_TEXT);
+            for (const targetEntityId of TARGET_ENTITY_IDS) {
+              await expandedFlyoutGraph.assertNodeHasNoAiSummary(targetEntityId);
+            }
+
+            await expandedFlyoutGraph.clickNodeAiSummaryViewDetails(ACTOR_ENTITY_ID);
+            await entityFlyout.assertEntityPanelIsOpen('user');
+          });
+        });
       });
     });
   });

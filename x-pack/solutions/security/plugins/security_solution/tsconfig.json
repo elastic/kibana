@@ -52,6 +52,7 @@
     "@kbn/core-spaces-common",
     "@kbn/es-query",
     "@kbn/es-errors",
+    "@kbn/as-code-dashboard-schema",
     "@kbn/as-code-shared-transforms",
     "@kbn/utility-types",
     "@kbn/securitysolution-list-utils",

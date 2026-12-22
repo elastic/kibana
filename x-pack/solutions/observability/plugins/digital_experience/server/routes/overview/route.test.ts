@@ -155,7 +155,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
 
     await runHandler();
 
-    expect(getApdexThreshold).toHaveBeenCalledWith(SO_CLIENT, 'shop');
+    expect(getApdexThreshold).toHaveBeenCalledWith(SO_CLIENT, 'shop', expect.anything());
     expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ apdexThreshold: saved }));
   });
 

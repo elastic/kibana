@@ -8,7 +8,7 @@
 import { useGeneratedHtmlId } from '@elastic/eui';
 import { useOnViewportChange } from '@xyflow/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DiscoveryGraphNotice } from '../../../panel/discovery_graph_notices';
+import type { DiscoveryGraphNotice } from '../discovery_graph_notices';
 import type { DiscoveryLayout, KiNode } from '../../../types';
 import { HOVER_DELAY_MS } from './constants';
 import { DiscoveryHoverCard } from './discovery_hover_card';

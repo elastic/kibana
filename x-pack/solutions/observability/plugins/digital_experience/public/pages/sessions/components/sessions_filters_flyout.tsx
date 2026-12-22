@@ -60,10 +60,13 @@ export const DURATION_OPTIONS = [
   ...DURATION_BUCKETS.map(({ id, label }) => ({ value: id, label })),
 ];
 
+export const EXPERIENCE_FILTER_OPTIONS = [{ value: '', label: ANY_LABEL }, ...EXPERIENCE_OPTIONS];
+
 /** A change can move a selection between a scalar param and the multi-value one. */
 export const facetPatch = (filters: SessionFacetFilters) => ({
   browser: undefined,
   os: undefined,
+  device: undefined,
   country: undefined,
   appVersion: undefined,
   entryPage: undefined,
@@ -74,6 +77,7 @@ export const facetPatch = (filters: SessionFacetFilters) => ({
 export const sessionOptions = (facets: SessionListFacets) => ({
   browser: facets.browsers,
   os: facets.os,
+  device: facets.devices,
   country: facets.countries,
   appVersion: facets.appVersions,
   entryPage: facets.entryPages,
@@ -203,10 +207,10 @@ export function SessionsFiltersFlyout({
                     compressed
                     fullWidth
                     value={experience ?? ''}
-                    options={[
-                      { value: '', text: ANY_LABEL },
-                      ...EXPERIENCE_OPTIONS.map(({ value, label }) => ({ value, text: label })),
-                    ]}
+                    options={EXPERIENCE_FILTER_OPTIONS.map(({ value, label }) => ({
+                      value,
+                      text: label,
+                    }))}
                     onChange={(event) =>
                       setExperience(
                         EXPERIENCE_OPTIONS.find(({ value }) => value === event.target.value)?.value
