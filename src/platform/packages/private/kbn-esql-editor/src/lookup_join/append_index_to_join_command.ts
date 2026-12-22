@@ -7,56 +7,38 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isAsExpression, isSource, Parser, walk } from '@elastic/esql';
-import type { ESQLSource } from '@elastic/esql/types';
 import type { monaco } from '@kbn/code-editor';
-import { formatEsqlSources } from '@kbn/esql-utils';
+import { formatEsqlSources, getLookupJoinTargets } from '@kbn/esql-utils';
 
-function getLookupTargets(query: string) {
-  const targets: Array<{ name: string; location: ESQLSource['location'] }> = [];
-  walk(Parser.parse(query).root, {
-    visitCommand(command) {
-      if (command.name !== 'join' || command.commandType !== 'lookup') return;
-      const first = command.args[0];
-      const source = isAsExpression(first) ? first.args[0] : first;
-      if (isSource(source) && source.index) {
-        targets.push({ name: source.index.valueUnquoted, location: source.index.location });
-      }
-    },
-  });
-  return targets;
-}
-
-function replaceTarget(
-  query: string,
-  location: ESQLSource['location'],
-  createdIndexName: string
-): string {
-  // Parser locations count code points. Preserve the surrounding text even for unfinished pipelines.
-  const chars = Array.from(query);
-  chars.splice(location.min, location.max - location.min + 1, formatEsqlSources(createdIndexName));
-  return chars.join('');
+function replaceTarget(query: string, start: number, end: number, indexName: string): string {
+  return query.slice(0, start) + formatEsqlSources(indexName) + query.slice(end);
 }
 
 export function appendIndexToJoinCommandByName(
   query: string,
   targetName: string,
-  createdIndexName: string
+  createdIndexName: string,
+  targetStart?: number
 ): string {
   const name = targetName.trim();
   if (!createdIndexName || name === createdIndexName) return query;
 
-  const matches = getLookupTargets(query).filter((target) => target.name === name);
+  const matches = getLookupJoinTargets(query).filter(
+    (item) => item.name === name && (targetStart === undefined || item.location.min === targetStart)
+  );
   if (matches.length !== 1) return query;
-  return replaceTarget(query, matches[0].location, createdIndexName);
+  const [target] = matches;
+
+  return replaceTarget(query, target.location.min, target.location.max + 1, createdIndexName);
 }
 
 export function appendIndexToJoinCommandByPosition(
   query: string,
-  { lineNumber, column }: monaco.Position,
+  { lineNumber, column }: Pick<monaco.Position, 'lineNumber' | 'column'>,
   createdIndexName: string
 ): string {
   if (!createdIndexName) return query;
+
   const lines = query.split('\n');
   const line = lines[lineNumber - 1];
   if (line === undefined || column < 1 || column > line.length + 1) return query;
@@ -66,26 +48,23 @@ export function appendIndexToJoinCommandByPosition(
     offset += lines[i].length + 1;
   }
 
-  const prefix = query.slice(0, offset);
-  const cursor = Array.from(prefix).length;
-  const chars = Array.from(query);
-  const target = getLookupTargets(query).find(
+  const target = getLookupJoinTargets(query).find(
     ({ location }) =>
-      cursor <= location.max + 1 &&
-      (cursor >= location.min || chars.slice(cursor, location.min).join('').trim() === '')
+      offset <= location.max + 1 &&
+      (offset >= location.min || query.slice(offset, location.min).trim() === '')
   );
   if (target) {
     if (target.name === createdIndexName) return query;
-    return replaceTarget(query, target.location, createdIndexName);
+    return replaceTarget(query, target.location.min, target.location.max + 1, createdIndexName);
   }
 
-  // An empty nested LOOKUP JOIN can consume the outer ON during parser recovery.
-  // Only accept the insertion if the new index parses as a lookup target at the cursor.
+  // An empty nested target can change how the parser groups the outer pipeline.
+  // Verify the insertion against the edited text and preserve everything around it.
   const suffix = query.slice(offset);
   const separator = /^ON\b/i.test(suffix) ? ' ' : '';
-  const edited = prefix + formatEsqlSources(createdIndexName) + separator + suffix;
-  const inserted = getLookupTargets(edited).some(
-    ({ name, location }) => location.min === cursor && name === createdIndexName
+  const edited = query.slice(0, offset) + formatEsqlSources(createdIndexName) + separator + suffix;
+  const inserted = getLookupJoinTargets(edited).some(
+    ({ name, location }) => location.min === offset && name === createdIndexName
   );
   return inserted ? edited : query;
 }

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getLookupIndicesFromQuery } from './get_lookup_indices';
+import { getLookupIndicesFromQuery, getLookupJoinTargets } from './get_lookup_indices';
 
 describe('getLookupIndicesFromQuery', () => {
   it('should return an empty array for an empty query', () => {
@@ -27,9 +27,41 @@ describe('getLookupIndicesFromQuery', () => {
     expect(getLookupIndicesFromQuery(query)).toEqual([]);
   });
 
+  it('collects only lookup targets, including those in nested pipelines', () => {
+    const query =
+      'FROM logs | INNER JOIN users ON id | LEFT OUTER JOIN (FROM teams | LOOKUP JOIN roles ON id) ON id';
+    expect(getLookupIndicesFromQuery(query)).toEqual(['roles']);
+  });
+
   it('should extract a single lookup index from a simple join query', () => {
     const query = 'FROM my_index | LOOKUP JOIN lookup_index ON id';
     expect(getLookupIndicesFromQuery(query)).toEqual(['lookup_index']);
+  });
+
+  it('skips LET targets but keeps physical lookups inside bindings and qualified targets', () => {
+    const query =
+      'LET deps = (FROM logs | LOOKUP JOIN users ON id); FROM logs | LOOKUP JOIN deps AS d ON id | LOOKUP JOIN _coordinator:deps ON id';
+    const targets = getLookupJoinTargets(query);
+    expect(targets.map(({ name }) => name)).toEqual(['users', 'deps']);
+    expect(targets[1].location.min).toBe(query.lastIndexOf('deps'));
+  });
+
+  it('returns UTF-16 ranges for targets containing and following supplementary characters', () => {
+    const query =
+      'ROW tag = "😀" | LOOKUP JOIN "users🚀" ON id | LOOKUP JOIN _coordinator:teams ON id';
+    const targets = getLookupJoinTargets(query);
+    expect(targets.map(({ location }) => query.slice(location.min, location.max + 1))).toEqual([
+      '"users🚀"',
+      'teams',
+    ]);
+  });
+
+  it('locates the bare index inside an aliased coordinator target', () => {
+    const query = 'FROM logs | LOOKUP JOIN _coordinator:users AS u ON id';
+    const min = query.indexOf('users');
+    expect(getLookupJoinTargets(query)).toEqual([
+      { name: 'users', location: { min, max: min + 'users'.length - 1 } },
+    ]);
   });
 
   it('should remove the coordinator prefix from lookup indices', () => {

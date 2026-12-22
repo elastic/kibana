@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+export { createEditorLocationMapper } from './src/language/shared/editor_locations';
 export { INDEX_PATTERN_COMMANDS, TRANSFORMATIONAL_COMMANDS } from './src/constants';
 
 export {
@@ -29,6 +30,7 @@ export {
   esqlCommandRegistry,
   getIndexFromPromQLParams,
   getIndexSourcesFromQuery,
+  findNamedSubqueryForSource,
   getNamedSubqueries,
   getPromqlBracketsToClose,
   getRecommendedQueriesTemplates,

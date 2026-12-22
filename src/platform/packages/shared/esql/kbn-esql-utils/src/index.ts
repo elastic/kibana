@@ -111,7 +111,7 @@ export { sanitazeESQLInput } from './utils/sanitaze_input';
 export { escapeEsqlColumnName } from '@kbn/esql-language';
 export { replaceESQLQueryIndexPattern } from './utils/replace_index_pattern';
 export { extractCategorizeTokens } from './utils/extract_categorize_tokens';
-export { getLookupIndicesFromQuery } from './utils/get_lookup_indices';
+export { getLookupIndicesFromQuery, getLookupJoinTargets } from './utils/get_lookup_indices';
 export {
   type ESQLStatsQueryMeta,
   type ESQLStatsQueryMetaExclusionReason,

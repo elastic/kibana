@@ -8,35 +8,51 @@
  */
 
 import type { ESQLSource } from '@elastic/esql/types';
-import { Parser, isSource } from '@elastic/esql';
-import { COORDINATOR_LOOKUP_JOIN_PREFIX } from '@kbn/esql-language';
+import { isAsExpression, isSource, walk } from '@elastic/esql';
+import {
+  createEditorLocationMapper,
+  COORDINATOR_LOOKUP_JOIN_PREFIX,
+  findNamedSubqueryForSource,
+  getNamedSubqueries,
+} from '@kbn/esql-language';
+import { parseEsqlCached } from './parse_esql_cached';
 
-/**
- * Extracts and returns a list of unique lookup indices from the provided ESQL query by parsing the query and traversing its AST.
- *
- * @param {string} esqlQuery - The ESQL query string to parse and analyze for lookup indices.
- * @return {string[]} An array of unique lookup index names found in the query.
- */
-export function getLookupIndicesFromQuery(esqlQuery: string): string[] {
-  const indexNames: string[] = [];
+interface LookupJoinTarget {
+  name: string;
+  location: ESQLSource['location'];
+}
 
-  // parse esql query and find lookup indices in the query, traversing the AST
-  const { root } = Parser.parse(esqlQuery);
-  // find all join commands
-  root.commands.forEach((command) => {
-    if (command.name === 'join') {
-      const indexName = command.args.find<ESQLSource>(isSource);
-      if (indexName?.name) {
-        const isCoordinatorTarget =
-          indexName.prefix?.valueUnquoted === COORDINATOR_LOOKUP_JOIN_PREFIX;
-        const lookupIndexName =
-          isCoordinatorTarget && indexName.index?.valueUnquoted
-            ? indexName.index.valueUnquoted
-            : indexName.name;
-        indexNames.push(lookupIndexName);
+/** Returns each lookup index and its editor position, excluding LET references. */
+export function getLookupJoinTargets(esqlQuery: string): LookupJoinTarget[] {
+  const targets: LookupJoinTarget[] = [];
+  const { root } = parseEsqlCached(esqlQuery);
+  const namedSubqueries = getNamedSubqueries(root.header);
+  const toEditorLocation = createEditorLocationMapper(esqlQuery);
+  walk(root, {
+    visitCommand(command) {
+      if (command.name !== 'join' || command.commandType !== 'lookup') return;
+      const first = command.args[0];
+      const source = isAsExpression(first) ? first.args[0] : first;
+      if (
+        !isSource(source) ||
+        !source.name ||
+        findNamedSubqueryForSource(source, namedSubqueries)
+      ) {
+        return;
       }
-    }
-  });
 
-  return Array.from(new Set(indexNames));
+      const isCoordinator = source.prefix?.valueUnquoted === COORDINATOR_LOOKUP_JOIN_PREFIX;
+      const { name, location } =
+        isCoordinator && source.index?.valueUnquoted
+          ? { name: source.index.valueUnquoted, location: source.index.location }
+          : source;
+      targets.push({ name, location: toEditorLocation?.(location) ?? location });
+    },
+  });
+  return targets;
+}
+
+/** Returns unique lookup index names in query order. */
+export function getLookupIndicesFromQuery(esqlQuery: string): string[] {
+  return [...new Set(getLookupJoinTargets(esqlQuery).map(({ name }) => name))];
 }

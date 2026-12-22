@@ -71,6 +71,7 @@ export {
   getKqlSearchQueries,
   getRemoteClustersFromESQLQuery,
   getLookupIndicesFromQuery,
+  getLookupJoinTargets,
   convertTimeseriesCommandToFrom,
   getESQLStatsQueryMeta,
   constructCascadeQuery,

@@ -34,6 +34,13 @@ describe('appendIndexToJoinCommandByName', () => {
     expect(appendIndexToJoinCommandByName(query, 'users', 'created')).toBe(query);
   });
 
+  it('uses the selected badge to disambiguate repeated lookup targets', () => {
+    const query = 'ROW id = 1 | LOOKUP JOIN users ON id | LOOKUP JOIN users ON id';
+    expect(
+      appendIndexToJoinCommandByName(query, 'users', 'created', query.lastIndexOf('users'))
+    ).toBe('ROW id = 1 | LOOKUP JOIN users ON id | LOOKUP JOIN created ON id');
+  });
+
   it('preserves the coordinator prefix, alias and comments around the lookup target', () => {
     const query = 'ROW id = 1 | LOOKUP JOIN _coordinator:users AS u ON id /* keep */';
     expect(appendIndexToJoinCommandByName(query, 'users', 'created')).toBe(

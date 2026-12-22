@@ -20,7 +20,6 @@ import {
 import { useLookupIndexPrivileges } from './use_lookup_index_privileges';
 import { coreMock } from '@kbn/core/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
-import { getLookupIndicesFromQuery } from '@kbn/esql-utils';
 import {
   appendIndexToJoinCommandByName,
   appendIndexToJoinCommandByPosition,
@@ -28,10 +27,6 @@ import {
 import type { Trigger } from '@kbn/ui-actions-plugin/public';
 
 // Mock dependencies
-jest.mock('@kbn/esql-utils', () => ({
-  getLookupIndicesFromQuery: jest.fn(),
-}));
-
 jest.mock('./use_lookup_index_privileges', () => ({
   useLookupIndexPrivileges: jest.fn(),
 }));
@@ -240,9 +235,9 @@ describe('useLookupIndexCommand', () => {
 
   const mockModel = {
     getLineCount: jest.fn(() => 5),
-    findMatches: jest.fn(() => [
-      { range: { startLineNumber: 1, endLineNumber: 1, startColumn: 1, endColumn: 10 } },
-    ]),
+    getVersionId: () => 1,
+    getValue: jest.fn(() => mockQuery.esql),
+    getPositionAt: (offset: number) => ({ lineNumber: 1, column: offset + 1 }),
     deltaDecorations: jest.fn(() => ['decoration-1']),
   } as unknown as monaco.editor.ITextModel;
 
@@ -255,8 +250,6 @@ describe('useLookupIndexCommand', () => {
     (useLookupIndexPrivileges as jest.Mock).mockReturnValue({
       getPermissions: mockGetPermissions,
     });
-
-    (getLookupIndicesFromQuery as jest.Mock).mockReturnValue(['test-index']);
 
     mockEditorRef.current = mockEditor;
     mockEditorModel.current = mockModel;
@@ -301,14 +294,42 @@ describe('useLookupIndexCommand', () => {
     );
   });
 
-  it('should add decorations for lookup indices', async () => {
+  it.each([
+    'FROM logs | INNER JOIN users ON id | LEFT OUTER JOIN teams ON id',
+    'LET deps = (ROW id = 1); FROM logs | LOOKUP JOIN deps ON id',
+  ])('clears badges without requesting lookup indices or permissions for %s', async (esql) => {
+    const query = { esql };
+    (mockModel.getValue as jest.Mock).mockReturnValueOnce(query.esql);
     const { result } = renderHook(
       () =>
         useLookupIndexCommand(
           mockEditorRef,
           mockEditorModel,
           mockGetLookupIndices,
-          mockQuery,
+          query,
+          mockOnIndexCreated
+        ),
+      { wrapper: createWrapper }
+    );
+    await result.current.addLookupIndicesDecorator();
+    expect(mockGetLookupIndices).not.toHaveBeenCalled();
+    expect(mockGetPermissions).not.toHaveBeenCalled();
+    expect(mockModel.deltaDecorations).toHaveBeenCalledWith([], []);
+  });
+
+  it('decorates only the lookup target when other sources have the same name', async () => {
+    const query = {
+      esql: 'FROM test-index | EVAL tag = "😀" | INNER JOIN test-index ON id | LOOKUP JOIN test-index ON id',
+    };
+    (mockModel.getValue as jest.Mock).mockReturnValueOnce(query.esql);
+    const startColumn = query.esql.lastIndexOf('test-index') + 1;
+    const { result } = renderHook(
+      () =>
+        useLookupIndexCommand(
+          mockEditorRef,
+          mockEditorModel,
+          mockGetLookupIndices,
+          query,
           mockOnIndexCreated
         ),
       { wrapper: createWrapper }
@@ -320,22 +341,59 @@ describe('useLookupIndexCommand', () => {
 
     expect(mockModel.deltaDecorations).toHaveBeenCalledWith(
       [],
-      expect.arrayContaining([
+      [
         expect.objectContaining({
+          range: { startLineNumber: 1, startColumn, endLineNumber: 1, endColumn: startColumn + 10 },
           options: expect.objectContaining({
             hoverMessage: expect.objectContaining({
-              value:
-                '[Create lookup index](command:esql.lookup_index.create?%7B%22indexName%22%3A%22test-index%22%2C%22doesIndexExist%22%3Afalse%2C%22canEditIndex%22%3Afalse%2C%22triggerSource%22%3A%22esql_hover%22%2C%22highestPrivilege%22%3A%22create%22%7D)',
+              value: getMonacoCommandString(
+                'test-index',
+                false,
+                { canCreateIndex: true, canEditIndex: false, canReadIndex: false },
+                undefined,
+                true,
+                startColumn - 1
+              ),
             }),
           }),
         }),
-      ])
+      ]
     );
   });
 
-  it('should show closed warning decoration for a closed lookup index', async () => {
+  it('uses the alias for permissions and opens it as an existing lookup', async () => {
     mockGetLookupIndices.mockResolvedValue({
-      indices: [{ name: 'test-index', isClosed: true }],
+      indices: [{ name: 'people', aliases: ['test-index'] }],
+    });
+    mockGetPermissions.mockResolvedValue({
+      'test-index': { canReadIndex: true, canCreateIndex: true, canEditIndex: false },
+    });
+    const { result } = renderHook(
+      () =>
+        useLookupIndexCommand(
+          mockEditorRef,
+          mockEditorModel,
+          mockGetLookupIndices,
+          mockQuery,
+          mockOnIndexCreated
+        ),
+      { wrapper: createWrapper }
+    );
+    await result.current.addLookupIndicesDecorator();
+    expect(mockGetPermissions).toHaveBeenCalledWith(['test-index']);
+    const decoration = jest.mocked(mockModel.deltaDecorations).mock.calls[0][1][0];
+    expect(decoration.options.inlineClassName).toContain('lookupIndexEditBadge');
+    expect(decoration.options.hoverMessage).toMatchObject({
+      value: expect.stringContaining('View lookup index'),
+    });
+  });
+
+  it.each([
+    { name: 'test-index', aliases: [] },
+    { name: 'people', aliases: ['test-index'] },
+  ])('shows a closed warning for a closed lookup or its alias %j', async (index) => {
+    mockGetLookupIndices.mockResolvedValue({
+      indices: [{ ...index, isClosed: true }],
     });
 
     const { result } = renderHook(
@@ -368,9 +426,43 @@ describe('useLookupIndexCommand', () => {
       ])
     );
 
+    expect(mockGetPermissions).not.toHaveBeenCalled();
     const call = (mockModel.deltaDecorations as jest.Mock).mock.calls[0];
     const decoration = call[1][0];
     expect(decoration.options.hoverMessage.value).not.toContain('command:');
+  });
+
+  it('passes the selected badge offset through the creation flyout', async () => {
+    const query = { esql: mockQuery.esql + ' | LOOKUP JOIN test-index ON field' };
+    jest.mocked(mockModel.getValue).mockReturnValueOnce(query.esql).mockReturnValueOnce(query.esql);
+    const { result } = renderHook(
+      () =>
+        useLookupIndexCommand(
+          mockEditorRef,
+          mockEditorModel,
+          mockGetLookupIndices,
+          query,
+          mockOnIndexCreated
+        ),
+      { wrapper: createWrapper }
+    );
+    await result.current.addLookupIndicesDecorator();
+    const decoration = jest.mocked(mockModel.deltaDecorations).mock.calls[0][1][1];
+    const hover = decoration.options.hoverMessage;
+    if (!hover || Array.isArray(hover)) throw new Error('Expected a lookup command');
+    const args = JSON.parse(decodeURIComponent(hover.value.split('?')[1].slice(0, -1)));
+    (mockServices.uiActions.executeTriggerActions as jest.Mock).mockImplementation(
+      async (_, context) =>
+        context.onClose({ indexName: 'created', indexCreatedDuringFlyout: true })
+    );
+    const handler = jest.mocked(monaco.editor.registerCommand).mock.calls[0][1];
+    await handler(undefined, args);
+    expect(appendIndexToJoinCommandByName).toHaveBeenCalledWith(
+      query.esql,
+      'test-index',
+      'created',
+      query.esql.lastIndexOf('test-index')
+    );
   });
 
   it('should handle flyout close with index creation', async () => {
@@ -411,6 +503,35 @@ describe('useLookupIndexCommand', () => {
     });
 
     expect(mockOnIndexCreated).toHaveBeenCalledWith('FROM logs | JOIN new-index ON field');
+  });
+
+  it('uses the original completion offset if the cursor has moved', async () => {
+    const prefix = 'FROM logs | LOOKUP JOIN ';
+    const query = { esql: prefix + ' ON id' };
+    jest.mocked(mockModel.getValue).mockReturnValueOnce(query.esql);
+    jest.mocked(mockEditor.getPosition).mockReturnValue(null);
+    renderHook(
+      () =>
+        useLookupIndexCommand(
+          mockEditorRef,
+          mockEditorModel,
+          mockGetLookupIndices,
+          query,
+          mockOnIndexCreated
+        ),
+      { wrapper: createWrapper }
+    );
+    (mockServices.uiActions.executeTriggerActions as jest.Mock).mockImplementation(
+      async (_, context) =>
+        context.onClose({ indexName: 'created', indexCreatedDuringFlyout: true })
+    );
+    const handler = jest.mocked(monaco.editor.registerCommand).mock.calls[0][1];
+    await handler(undefined, { indexName: '', targetStart: String(prefix.length) });
+    expect(appendIndexToJoinCommandByPosition).toHaveBeenCalledWith(
+      query.esql,
+      { lineNumber: 1, column: prefix.length + 1 },
+      'created'
+    );
   });
 
   it('should handle cursor position when no initial index name', async () => {
@@ -595,7 +716,7 @@ describe('useLookupIndexCommand', () => {
       [],
       [
         {
-          range: { startLineNumber: 1, endLineNumber: 1, startColumn: 1, endColumn: 10 },
+          range: { startLineNumber: 1, endLineNumber: 1, startColumn: 25, endColumn: 35 },
           options: {
             isWholeLine: false,
             stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
