@@ -8,6 +8,7 @@
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { DataSetGraphNode } from '@kbn/workflows/graph';
 import { DataSetStepImpl } from './data_set_step_impl';
+import { createSecretScrubber } from '../../secrets/secret_scrubber';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
 import type { WorkflowContextManager } from '../../workflow_context_manager/workflow_context_manager';
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
@@ -22,7 +23,7 @@ describe('DataSetStepImpl', () => {
 
   let stepContextAbortController: AbortController;
   let mockContextManager: jest.Mocked<
-    Pick<WorkflowContextManager, 'renderObjectAccordingToContextAsync'>
+    Pick<WorkflowContextManager, 'renderObjectAccordingToContextAsync' | 'getDependencies'>
   > & {
     abortController: AbortController;
   };
@@ -349,6 +350,44 @@ describe('DataSetStepImpl', () => {
 
       expect(mockWorkflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
+    });
+
+    it('stores a secret as its mask', async () => {
+      const secret = 'sup3r-s3cret-api-key';
+      const scrubber = createSecretScrubber();
+      scrubber.add({ value: secret, name: 'api_key' });
+      mockContextManager.getDependencies.mockReturnValue({
+        config: { maxResponseSize: new ByteSizeValue(10 * 1024 * 1024) },
+        workflowSecrets: { values: new Map([['api_key', secret]]), scrubber },
+      } as any);
+      mockContextManager.renderObjectAccordingToContextAsync.mockResolvedValue({
+        token: `Bearer ${secret}`,
+        count: 2,
+      });
+
+      await dataSetStep.run();
+
+      expect(mockWorkflowRuntime.writeScopedVariables).toHaveBeenCalledWith(
+        { token: 'Bearer [secrets.api_key]', count: 2 },
+        []
+      );
+    });
+
+    it('writes nothing when a value cannot be checked for secrets', async () => {
+      const scrubber = createSecretScrubber();
+      mockContextManager.getDependencies.mockReturnValue({
+        config: { maxResponseSize: new ByteSizeValue(10 * 1024 * 1024) },
+        workflowSecrets: { values: new Map(), scrubber },
+      } as any);
+      const circular: Record<string, unknown> = {};
+      circular.self = circular;
+      mockContextManager.renderObjectAccordingToContextAsync.mockResolvedValue(circular);
+
+      await dataSetStep.run();
+
+      expect(mockWorkflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
+      expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
+      expect(mockStepExecutionRuntime.finishStep).not.toHaveBeenCalled();
     });
 
     describe('output size forwarding for eviction', () => {

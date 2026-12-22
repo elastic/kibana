@@ -32,8 +32,6 @@ import {
 import type { WorkflowYaml } from '@kbn/workflows/spec/schema';
 import { WorkflowExecutionTelemetryEventTypes } from '../../lib/telemetry/events/workflows_execution/types';
 import { WorkflowExecutionTelemetryClient } from '../../lib/telemetry/workflow_execution_telemetry_client';
-import { createSecretScrubber, SecretScrubbingError } from '../../secrets/secret_scrubber';
-import { safeOutputSize } from '../../step/errors';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger';
 import { buildWorkflowContext } from '../build_workflow_context';
 import {
@@ -1278,72 +1276,6 @@ describe('WorkflowExecutionRuntimeManager', () => {
       underTest.writeScopedVariables({ onlyInBranch: true }, branchFrames);
 
       expect(workflowExecution.state?.variables).toEqual({});
-    });
-
-    it('stores a secret as its mask and points the directory at that document', () => {
-      const secret = 'sup3r-s3cret-api-key';
-      const scrubber = createSecretScrubber();
-      scrubber.add({ value: secret, name: 'api_key' });
-      fakeContextDependencies.workflowSecrets = {
-        values: new Map([['api_key', secret]]),
-        scrubber,
-      };
-      installWorkflowState();
-
-      underTest.writeScopedVariables({ token: `Bearer ${secret}`, count: 2 }, []);
-
-      const tokenStorageId = buildVariableStorageId({
-        workflowExecutionId: 'testWorkflowExecutionid',
-        scope: MAIN_VARIABLE_SCOPE,
-        name: 'token',
-      });
-      const masked = 'Bearer [secrets.api_key]';
-      expect(stepIoService.write).toHaveBeenCalledWith(
-        expect.objectContaining({
-          executionId: tokenStorageId,
-          type: 'variable',
-          value: masked,
-          sizeBytes: safeOutputSize(masked),
-        })
-      );
-      expect(stepIoService.write).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'variable',
-          value: 2,
-        })
-      );
-      expect(workflowExecution.state?.variables).toEqual({
-        token: variableExecutionIoId({
-          workflowExecutionId: 'testWorkflowExecutionid',
-          scope: MAIN_VARIABLE_SCOPE,
-          name: 'token',
-        }),
-        count: variableExecutionIoId({
-          workflowExecutionId: 'testWorkflowExecutionid',
-          scope: MAIN_VARIABLE_SCOPE,
-          name: 'count',
-        }),
-      });
-    });
-
-    it('writes nothing when a value cannot be checked for secrets', () => {
-      const scrubber = createSecretScrubber();
-      fakeContextDependencies.workflowSecrets = { values: new Map(), scrubber };
-      installWorkflowState();
-      workflowExecution = {
-        ...workflowExecution,
-        state: { variables: { keep: 'existing-id' } },
-      };
-      (workflowExecutionState.getWorkflowExecution as jest.Mock).mockReturnValue(workflowExecution);
-      const circular: Record<string, unknown> = {};
-      circular.self = circular;
-
-      expect(() => underTest.writeScopedVariables({ token: circular }, [])).toThrow(
-        SecretScrubbingError
-      );
-      expect(stepIoService.write).not.toHaveBeenCalled();
-      expect(workflowExecutionState.updateWorkflowExecution).not.toHaveBeenCalled();
-      expect(workflowExecution.state?.variables).toEqual({ keep: 'existing-id' });
     });
   });
 

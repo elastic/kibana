@@ -56,11 +56,12 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
 
       this.workflowLogger.logDebug(`Set ${variableCount} variable(s)`);
 
-      // Per-key variable IO + directory (bindings). Step output dual write stays on finishStep.
-      // Pass this step's stack frames — not the shared workflow cursor — so parallel
-      // branch writes land on the correct synthetic directory under concurrent fan-out.
+      // Scrub before the write. A value that cannot be checked throws, so nothing is stored.
+      // Step output stays on finishStep, which scrubs again. Pass this step's stack frames —
+      // not the shared workflow cursor — so parallel branch writes land on the correct
+      // synthetic directory under concurrent fan-out.
       this.workflowExecutionRuntime.writeScopedVariables(
-        variables,
+        this.scrubSavedVariables(variables),
         this.stepExecutionRuntime.scopeStack.stackFrames
       );
       return { input, output: variables, error: undefined };
@@ -72,5 +73,12 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
       );
       return { input, output: undefined, error };
     }
+  }
+
+  /** Saved variable values, with this run's secrets removed. Throws when a value cannot be checked. */
+  private scrubSavedVariables(variables: Record<string, unknown>): Record<string, unknown> {
+    const scrubber =
+      this.stepExecutionRuntime.contextManager.getDependencies().workflowSecrets?.scrubber;
+    return scrubber ? scrubber.scrubRecord(variables) : variables;
   }
 }
