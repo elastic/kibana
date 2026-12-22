@@ -203,9 +203,10 @@ export const createDetectionRulesClient = ({
     async bulkDeleteRules({
       rules,
       changeTracking,
+      onDeletedBatch,
     }: BulkDeleteRulesArgs): Promise<BulkDeleteRulesReturn> {
       return withSecuritySpan('DetectionRulesClient.bulkDeleteRules', async () => {
-        return bulkDeleteRules({ rulesClient, rules, changeTracking });
+        return bulkDeleteRules({ rulesClient, rules, changeTracking, onDeletedBatch });
       });
     },
 

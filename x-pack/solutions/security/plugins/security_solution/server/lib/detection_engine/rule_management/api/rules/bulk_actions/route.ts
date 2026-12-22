@@ -21,7 +21,10 @@ import { RULES_API_ALL, RULES_API_READ } from '@kbn/security-solution-features/c
 import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import { validateRuleResponseActions } from '../../../../../../endpoint/services';
 import { transformAlertToRuleResponseAction } from '../../../../../../../common/detection_engine/transform_actions';
-import type { PerformRulesBulkActionResponse } from '../../../../../../../common/api/detection_engine/rule_management';
+import type {
+  BulkActionType,
+  PerformRulesBulkActionResponse,
+} from '../../../../../../../common/api/detection_engine/rule_management';
 import {
   BulkActionTypeEnum,
   PerformRulesBulkActionRequestBody,
@@ -51,6 +54,7 @@ import { getExportByObjectIds } from '../../../logic/export/get_export_by_object
 import { RULE_MANAGEMENT_BULK_ACTION_SOCKET_TIMEOUT_MS } from '../../constants';
 import type { BulkActionError } from './bulk_actions_response';
 import { buildBulkResponse } from './bulk_actions_response';
+import { CompressedRuleResults } from './compressed_rule_results';
 import { bulkEnableDisableRules } from './bulk_enable_disable_rules';
 import { fetchRulesByQueryOrIds, BulkActionRuleNotFoundError } from './fetch_rules_by_query_or_ids';
 import { bulkScheduleBackfill } from './bulk_schedule_rule_run';
@@ -114,6 +118,13 @@ const validateBulkAction = (
 
   return undefined;
 };
+
+/**
+ * Delete only uses the id and name of each rule, so a query match loads just those. Other
+ * actions need full rules.
+ */
+const getRuleFieldsToFetch = (action: BulkActionType): string[] | undefined =>
+  action === BulkActionTypeEnum.delete ? ['name'] : undefined;
 
 const prepareGapParams = ({
   gapFillStatuses,
@@ -285,6 +296,7 @@ export const performBulkActionRoute = (
             gapRange: gapParams.gapRange,
             gapFillStatuses: gapParams.gapFillStatuses,
             schedulerId: body.gap_auto_fill_scheduler_id,
+            fields: getRuleFieldsToFetch(body.action),
           });
 
           const rules = fetchRulesOutcome.results.map(({ result }) => result);
@@ -293,6 +305,7 @@ export const performBulkActionRoute = (
           let updated: RuleAlertType[] = [];
           let created: RuleAlertType[] = [];
           let deleted: RuleAlertType[] = [];
+          let deletedResults: CompressedRuleResults | undefined;
           let skipped: BulkActionSkipResult[] = [];
 
           // Delete handles fetch errors itself, rules that were not found are reported as skipped
@@ -346,10 +359,18 @@ export const performBulkActionRoute = (
                 break;
               }
 
-              const bulkDeleteResult = await detectionRulesClient.bulkDeleteRules({ rules });
+              // Each deleted chunk is converted and compressed as it arrives, so the deleted rules
+              // are never all held in memory as objects. They are streamed in the response.
+              const compressedDeletedRules = new CompressedRuleResults();
+              deletedResults = compressedDeletedRules;
+              const bulkDeleteResult = await detectionRulesClient.bulkDeleteRules({
+                rules,
+                onDeletedBatch: (deletedBatch) => compressedDeletedRules.add(deletedBatch),
+              });
+              // Rules returned inline, when the client did not hand them to the callback
+              await compressedDeletedRules.add(bulkDeleteResult.rules);
 
               errors.push(...bulkDeleteResult.errors);
-              deleted = bulkDeleteResult.rules;
               skipped = [...skipped, ...bulkDeleteResult.skipped];
               break;
             }
@@ -570,6 +591,7 @@ export const performBulkActionRoute = (
             bulkAction: body.action,
             updated,
             deleted,
+            deletedResults,
             created,
             skipped,
             errors,

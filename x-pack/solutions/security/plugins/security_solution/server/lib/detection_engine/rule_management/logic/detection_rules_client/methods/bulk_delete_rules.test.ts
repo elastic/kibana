@@ -171,6 +171,79 @@ describe('bulkDeleteRules', () => {
     expect(rulesClient.bulkDeleteRules).toHaveBeenCalledTimes(2);
   });
 
+  describe('with onDeletedBatch', () => {
+    it('hands the deleted rules of each chunk to the callback and does not retain them', async () => {
+      const chunkSize = 1000;
+      const allRules = Array.from({ length: chunkSize + 1 }, (_, i) =>
+        getRuleMock(getQueryRuleParams(), { id: `rule-${i}`, name: `Rule ${i}` })
+      );
+      rulesClient.bulkDeleteRules.mockResolvedValueOnce({
+        rules: allRules.slice(0, chunkSize),
+        errors: [],
+        total: chunkSize,
+        taskIdsFailedToBeDeleted: [],
+      });
+      rulesClient.bulkDeleteRules.mockResolvedValueOnce({
+        rules: allRules.slice(chunkSize),
+        errors: [],
+        total: 1,
+        taskIdsFailedToBeDeleted: [],
+      });
+      const onDeletedBatch = jest.fn().mockResolvedValue(undefined);
+
+      const result = await bulkDeleteRules({ rulesClient, rules: allRules, onDeletedBatch });
+
+      expect(onDeletedBatch).toHaveBeenCalledTimes(2);
+      expect(onDeletedBatch).toHaveBeenNthCalledWith(1, allRules.slice(0, chunkSize));
+      expect(onDeletedBatch).toHaveBeenNthCalledWith(2, allRules.slice(chunkSize));
+      expect(result.rules).toEqual([]);
+      expect(result.errors).toEqual([]);
+      expect(result.skipped).toEqual([]);
+    });
+
+    it('only needs the id and name of the rules to delete', async () => {
+      rulesClient.bulkDeleteRules.mockResolvedValue({
+        rules: [ruleA],
+        errors: [],
+        total: 2,
+        taskIdsFailedToBeDeleted: [],
+      });
+      const onDeletedBatch = jest.fn().mockResolvedValue(undefined);
+
+      const result = await bulkDeleteRules({
+        rulesClient,
+        rules: [
+          { id: 'rule-a', name: 'Rule A' },
+          { id: 'rule-b', name: 'Rule B' },
+        ],
+        onDeletedBatch,
+      });
+
+      expect(onDeletedBatch).toHaveBeenCalledWith([ruleA]);
+      expect(result.skipped).toEqual([
+        { id: 'rule-b', name: 'Rule B', skip_reason: 'RULE_NOT_FOUND' },
+      ]);
+    });
+
+    it('rethrows an error thrown by the callback', async () => {
+      rulesClient.bulkDeleteRules.mockResolvedValue({
+        rules: [ruleA],
+        errors: [],
+        total: 1,
+        taskIdsFailedToBeDeleted: [],
+      });
+      const callbackError = new Error('callback failure');
+
+      await expect(
+        bulkDeleteRules({
+          rulesClient,
+          rules: [ruleA],
+          onDeletedBatch: jest.fn().mockRejectedValue(callbackError),
+        })
+      ).rejects.toThrow(callbackError);
+    });
+  });
+
   it('rethrows non-Boom errors from rulesClient.bulkDeleteRules', async () => {
     rulesClient.bulkDeleteRules.mockRejectedValue(new Error('unexpected failure'));
 

@@ -80,8 +80,14 @@ export interface DeleteRuleArgs {
 }
 
 export interface BulkDeleteRulesArgs {
-  rules: RuleAlertType[];
+  /** Only the id and name of each rule are used */
+  rules: Array<Pick<RuleAlertType, 'id' | 'name'>>;
   changeTracking?: SecurityRuleChangeTracking<never>;
+  /**
+   * Receives the deleted rules of each chunk as soon as the chunk is deleted. When set, the
+   * deleted rules are not retained and `BulkDeleteRulesReturn.rules` stays empty.
+   */
+  onDeletedBatch?: (rules: RuleAlertType[]) => Promise<void>;
 }
 
 export interface BulkDeleteRulesReturn {

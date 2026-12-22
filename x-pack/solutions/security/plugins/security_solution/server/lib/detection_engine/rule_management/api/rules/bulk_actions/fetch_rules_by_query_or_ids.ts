@@ -34,6 +34,7 @@ export const fetchRulesByQueryOrIds = async ({
   gapRange,
   gapFillStatuses,
   schedulerId,
+  fields,
 }: {
   query: string | undefined;
   ids: string[] | undefined;
@@ -42,6 +43,11 @@ export const fetchRulesByQueryOrIds = async ({
   gapRange?: { start: string; end: string };
   gapFillStatuses?: GapFillStatus[];
   schedulerId?: string;
+  /**
+   * Rule attributes to load when matching by query. Rules are then partial: only the
+   * requested attributes (plus the id) are populated. Rules matched by ids are always full.
+   */
+  fields?: string[];
 }): Promise<PromisePoolOutcome<string, RuleAlertType>> =>
   withSecuritySpan(
     {
@@ -113,7 +119,7 @@ export const fetchRulesByQueryOrIds = async ({
         page: undefined,
         sortField: undefined,
         sortOrder: undefined,
-        fields: undefined,
+        fields,
         ruleIds: ruleIdsWithGaps,
       });
 

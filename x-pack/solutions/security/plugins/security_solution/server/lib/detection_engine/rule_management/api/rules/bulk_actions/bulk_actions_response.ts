@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Readable } from 'stream';
 import type { BulkActionSkipResult } from '@kbn/alerting-plugin/common';
 import type { BulkOperationError } from '@kbn/alerting-plugin/server';
 import type { IKibanaResponse, KibanaResponseFactory } from '@kbn/core/server';
@@ -26,8 +27,28 @@ import type { PromisePoolError } from '../../../../../../utils/promise_pool';
 import type { RuleAlertType } from '../../../../rule_schema';
 import type { DryRunError } from '../../../logic/bulk_actions/dry_run';
 import { internalRuleToAPIResponse } from '../../../logic/detection_rules_client/converters/internal_rule_to_api_response';
+import type { CompressedRuleResults } from './compressed_rule_results';
 
 const MAX_ERROR_MESSAGE_LENGTH = 1000;
+
+/**
+ * The serialized empty `deleted` list that marks where the streamed deleted rules are inserted.
+ * Quotes inside JSON strings are escaped, so this text can only be the `deleted` key itself.
+ */
+const EMPTY_DELETED_LIST = '"deleted":[]';
+
+/**
+ * Streams the serialized body, replacing its empty `deleted` list with the deleted rules.
+ */
+async function* streamBodyWithDeletedRules(
+  serializedBody: string,
+  deletedResults: CompressedRuleResults
+): AsyncGenerator<string | Buffer> {
+  const markerIndex = serializedBody.indexOf(EMPTY_DELETED_LIST);
+  yield serializedBody.slice(0, markerIndex + '"deleted":'.length);
+  yield* deletedResults.toJsonArray();
+  yield serializedBody.slice(markerIndex + EMPTY_DELETED_LIST.length);
+}
 
 export type BulkActionError =
   | PromisePoolError<string>
@@ -43,6 +64,7 @@ export const buildBulkResponse = (
     updated = [],
     created = [],
     deleted = [],
+    deletedResults,
     skipped = [],
   }: {
     bulkAction?: BulkActionType;
@@ -51,10 +73,17 @@ export const buildBulkResponse = (
     updated?: RuleAlertType[];
     created?: RuleAlertType[];
     deleted?: RuleAlertType[];
+    /**
+     * Deleted rules that are already converted and compressed. They are streamed into
+     * `results.deleted` instead of being held as objects. Use it instead of `deleted`.
+     */
+    deletedResults?: CompressedRuleResults;
     skipped?: BulkActionSkipResult[];
   }
 ): IKibanaResponse<BulkEditActionResponse> => {
-  const numSucceeded = updated.length + created.length + deleted.length;
+  const streamedDeletedResults = isDryRun ? undefined : deletedResults;
+  const numSucceeded =
+    updated.length + created.length + deleted.length + (deletedResults?.count ?? 0);
   const numSkipped = skipped.length;
   const numFailed = errors.length;
 
@@ -77,7 +106,10 @@ export const buildBulkResponse = (
     : {
         updated: updated.map((rule) => internalRuleToAPIResponse(rule)),
         created: created.map((rule) => internalRuleToAPIResponse(rule)),
-        deleted: deleted.map((rule) => internalRuleToAPIResponse(rule)),
+        // When the deleted rules are streamed, this stays empty and marks where they are inserted.
+        deleted: streamedDeletedResults
+          ? []
+          : deleted.map((rule) => internalRuleToAPIResponse(rule)),
         skipped,
       };
 
@@ -89,17 +121,32 @@ export const buildBulkResponse = (
           ? 'Bulk manual rule run partially failed'
           : 'Bulk manual rule run failed';
     }
-    return response.custom<BulkEditActionResponse>({
-      headers: { 'content-type': 'application/json' },
-      body: {
-        message,
-        status_code: 500,
-        attributes: {
-          errors: normalizeErrorResponse(errors),
-          results,
-          summary,
-        },
+    const errorBody: BulkEditActionResponse = {
+      message,
+      status_code: 500,
+      attributes: {
+        errors: normalizeErrorResponse(errors),
+        results,
+        summary,
       },
+    };
+    const headers = { 'content-type': 'application/json' };
+
+    if (streamedDeletedResults) {
+      const streamedResponse: IKibanaResponse = response.custom({
+        headers,
+        body: Readable.from(
+          streamBodyWithDeletedRules(JSON.stringify(errorBody), streamedDeletedResults),
+          { objectMode: false }
+        ),
+        statusCode: 500,
+      });
+      return streamedResponse;
+    }
+
+    return response.custom<BulkEditActionResponse>({
+      headers,
+      body: errorBody,
       statusCode: 500,
     });
   }
@@ -109,6 +156,17 @@ export const buildBulkResponse = (
     rules_count: summary.total,
     attributes: { results, summary },
   };
+
+  if (streamedDeletedResults) {
+    const streamedResponse: IKibanaResponse = response.ok({
+      headers: { 'content-type': 'application/json' },
+      body: Readable.from(
+        streamBodyWithDeletedRules(JSON.stringify(responseBody), streamedDeletedResults),
+        { objectMode: false }
+      ),
+    });
+    return streamedResponse;
+  }
 
   return response.ok({ body: responseBody });
 };

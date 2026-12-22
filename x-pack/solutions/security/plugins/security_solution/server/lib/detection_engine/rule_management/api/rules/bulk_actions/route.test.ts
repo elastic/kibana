@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Readable } from 'stream';
 import { gapFillStatus } from '@kbn/alerting-plugin/common';
 import { DETECTION_ENGINE_RULES_BULK_ACTION } from '../../../../../../../common/constants';
 import { mlServicesMock } from '../../../../../machine_learning/mocks';
@@ -169,6 +170,23 @@ describe('Perform bulk action route', () => {
   });
 
   describe('delete action', () => {
+    const readJsonBody = async (body: unknown) => {
+      if (!(body instanceof Readable)) {
+        return body;
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of body) {
+        chunks.push(Buffer.from(chunk));
+      }
+      return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    };
+
+    // The deleted rules are streamed, so the body is read and parsed before it is asserted on
+    const injectAndReadBody: typeof server.inject = async (...args) => {
+      const response = await server.inject(...args);
+      return { ...response, body: await readJsonBody(response.body) };
+    };
+
     const getBulkDeleteRequest = () =>
       requestMock.create({
         method: 'patch',
@@ -183,7 +201,7 @@ describe('Perform bulk action route', () => {
         skipped: [],
       });
 
-      const response = await server.inject(
+      const response = await injectAndReadBody(
         getBulkDeleteRequest(),
         requestContextMock.convertContext(context)
       );
@@ -213,7 +231,7 @@ describe('Perform bulk action route', () => {
         skipped: [{ id: mockRule.id, name: mockRule.name, skip_reason: 'RULE_NOT_FOUND' }],
       });
 
-      const response = await server.inject(
+      const response = await injectAndReadBody(
         getBulkDeleteRequest(),
         requestContextMock.convertContext(context)
       );
@@ -242,7 +260,7 @@ describe('Perform bulk action route', () => {
         skipped: [],
       });
 
-      const response = await server.inject(
+      const response = await injectAndReadBody(
         requestMock.create({
           method: 'patch',
           path: DETECTION_ENGINE_RULES_BULK_ACTION,
@@ -275,7 +293,7 @@ describe('Perform bulk action route', () => {
         skipped: [],
       });
 
-      const response = await server.inject(
+      const response = await injectAndReadBody(
         requestMock.create({
           method: 'patch',
           path: DETECTION_ENGINE_RULES_BULK_ACTION,
@@ -303,7 +321,7 @@ describe('Perform bulk action route', () => {
         errors: [{ id: missingId, error: { statusCode: 404 } }],
       });
 
-      const response = await server.inject(
+      const response = await injectAndReadBody(
         requestMock.create({
           method: 'patch',
           path: DETECTION_ENGINE_RULES_BULK_ACTION,
@@ -336,7 +354,7 @@ describe('Perform bulk action route', () => {
         skipped: [{ id: 'skipped-rule-id', name: 'Skipped Rule', skip_reason: 'RULE_NOT_FOUND' }],
       });
 
-      const response = await server.inject(
+      const response = await injectAndReadBody(
         getBulkDeleteRequest(),
         requestContextMock.convertContext(context)
       );
@@ -367,7 +385,7 @@ describe('Perform bulk action route', () => {
         skipped: [],
       });
 
-      const response = await server.inject(
+      const response = await injectAndReadBody(
         getBulkDeleteRequest(),
         requestContextMock.convertContext(context)
       );
@@ -392,6 +410,76 @@ describe('Perform bulk action route', () => {
             total: 1,
           },
         },
+      });
+    });
+
+    it('streams the rules that bulkDeleteRules hands over per chunk', async () => {
+      clients.detectionRulesClient.bulkDeleteRules.mockImplementation(
+        async ({ onDeletedBatch }) => {
+          await onDeletedBatch?.([mockRule]);
+          await onDeletedBatch?.([{ ...mockRule, id: 'second-rule-id' }]);
+          return { rules: [], errors: [], skipped: [] };
+        }
+      );
+
+      const response = await injectAndReadBody(
+        getBulkDeleteRequest(),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(200);
+      expect(response.body.rules_count).toEqual(2);
+      expect(response.body.attributes.summary).toEqual({
+        failed: 0,
+        skipped: 0,
+        succeeded: 2,
+        total: 2,
+      });
+      expect(response.body.attributes.results.deleted.map(({ id }: { id: string }) => id)).toEqual([
+        mockRule.id,
+        'second-rule-id',
+      ]);
+    });
+
+    it('streams the deleted rules in the 500 response when some rules fail', async () => {
+      clients.detectionRulesClient.bulkDeleteRules.mockImplementation(
+        async ({ onDeletedBatch }) => {
+          await onDeletedBatch?.([mockRule]);
+          return {
+            rules: [],
+            errors: [{ message: 'Test error', status: 500, rule: { id: 'failed-id', name: 'x' } }],
+            skipped: [],
+          };
+        }
+      );
+
+      const response = await injectAndReadBody(
+        getBulkDeleteRequest(),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(500);
+      expect(response.body.message).toEqual('Bulk edit partially failed');
+      expect(response.body.attributes.results.deleted).toHaveLength(1);
+      expect(response.body.attributes.summary).toEqual({
+        failed: 1,
+        skipped: 0,
+        succeeded: 1,
+        total: 2,
+      });
+    });
+
+    it('only loads the name of the rules matched by the query', async () => {
+      clients.detectionRulesClient.bulkDeleteRules.mockResolvedValue({
+        rules: [],
+        errors: [],
+        skipped: [],
+      });
+
+      await injectAndReadBody(getBulkDeleteRequest(), requestContextMock.convertContext(context));
+
+      expect(clients.rulesClient.find).toHaveBeenCalledWith({
+        options: expect.objectContaining({ fields: ['name'] }),
       });
     });
   });

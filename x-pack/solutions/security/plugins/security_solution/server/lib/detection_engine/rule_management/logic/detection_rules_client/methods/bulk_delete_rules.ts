@@ -19,8 +19,13 @@ const CHUNK_SIZE = 1000;
 
 interface BulkDeleteRulesParams {
   rulesClient: RulesClient;
-  rules: RuleAlertType[];
+  rules: Array<Pick<RuleAlertType, 'id' | 'name'>>;
   changeTracking?: SecurityRuleChangeTracking<never>;
+  /**
+   * Receives the deleted rules of each chunk as soon as the chunk is deleted. When set, the
+   * deleted rules are not retained, so the memory held at once is one chunk instead of all rules.
+   */
+  onDeletedBatch?: (rules: RuleAlertType[]) => Promise<void>;
 }
 
 interface BulkDeleteRulesResult {
@@ -33,6 +38,7 @@ export const bulkDeleteRules = async ({
   rulesClient,
   rules,
   changeTracking,
+  onDeletedBatch,
 }: BulkDeleteRulesParams): Promise<BulkDeleteRulesResult> => {
   const ruleIds = rules.map((rule) => rule.id);
   const rulesById = new Map(rules.map((rule) => [rule.id, rule]));
@@ -48,7 +54,11 @@ export const bulkDeleteRules = async ({
         changeTracking: { metadata: { bulkCount: ruleIds.length, ...changeTracking?.metadata } },
       });
 
-      allRules.push(...(result.rules as RuleAlertType[]));
+      if (onDeletedBatch) {
+        await onDeletedBatch(result.rules as RuleAlertType[]);
+      } else {
+        allRules.push(...(result.rules as RuleAlertType[]));
+      }
 
       for (const error of result.errors) {
         if (error.status === 404 && rulesById.has(error.rule.id)) {
