@@ -269,10 +269,9 @@ export function convertFormBasedToTextBasedLayer({
     ...attributes,
     state: {
       ...attributes.state,
-      // The panel query and pills are already inlined into the layer ES|QL (see
-      // useEsqlConversionCheck), so clear them to avoid applying them twice. An ES|QL chart has
-      // no way to show or edit panel pills. Disabled pills never applied, and DSL charts ignore
-      // ES|QL pills, so dropping them does not change the data either.
+      // The panel query and pills are inlined into the layer ES|QL (see useEsqlConversionCheck), so
+      // clear them to avoid applying them twice. An ES|QL chart cannot show or edit panel pills, and
+      // disabled or ES|QL pills never changed the data.
       query: EMPTY_KQL_QUERY,
       filters: [],
       datasourceStates: {
