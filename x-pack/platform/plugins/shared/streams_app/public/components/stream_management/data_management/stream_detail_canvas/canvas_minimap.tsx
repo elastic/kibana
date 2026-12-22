@@ -110,7 +110,7 @@ export function CanvasMinimap() {
         right: ${euiTheme.size.l};
         bottom: ${euiTheme.size.l};
         z-index: 5;
-        border-radius: ${euiTheme.border.radius.medium};
+        border-radius: ${euiTheme.border.radius.control};
       `}
     >
       <EuiFlexGroup justifyContent="flexEnd" gutterSize="none" responsive={false}>
