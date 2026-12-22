@@ -90,7 +90,7 @@ export const METRICS_GRID_SETTINGS_DEFAULTS: MetricsGridSettings = {
   gaugeAggregation: FunctionNames.AVG,
   histogramPercentile: 'p95',
   histogramVisualization: 'lnsHeatmap',
-  showExemplars: false,
+  showExemplars: true,
   dimensions: [],
   searchTerm: '',
 };

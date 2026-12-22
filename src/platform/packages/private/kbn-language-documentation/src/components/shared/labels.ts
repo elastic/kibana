@@ -7,5 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-// eslint-disable-next-line @kbn/compat/import-no-extraneous-dependencies
-import '@testing-library/jest-dom';
+import { i18n } from '@kbn/i18n';
+
+export const documentationLinkLabel = i18n.translate(
+  'languageDocumentation.documentationLinkLabel',
+  {
+    defaultMessage: 'View full documentation',
+  }
+);
