@@ -22,15 +22,20 @@ export const useFlyoutA11y = ({ isXlScreen }: { isXlScreen: boolean }) => {
     if (isXlScreen && flyoutEl && document.contains(flyoutEl)) {
       // Wait a tick before focusing or focus will be stolen by the trigger element when
       // switching from an overlay flyout to a push flyout (due to EUI focus lock)
-      setTimeout(() => flyoutEl.focus());
+      const timerId = setTimeout(() => flyoutEl.focus());
+      return () => clearTimeout(timerId);
     }
   }, [flyoutEl, isXlScreen]);
 
-  // Return focus to the trigger element when the flyout is closed
+  // Return focus to the trigger element when the flyout is closed.
+  // Deferred by a tick so Escape keyup does not land on the restored trigger
+  // when passive unmount effects flush synchronously after keydown under createRoot.
   useUnmount(() => {
-    if (triggerEl instanceof HTMLElement && document.contains(triggerEl)) {
-      triggerEl.focus();
-    }
+    setTimeout(() => {
+      if (triggerEl instanceof HTMLElement && document.contains(triggerEl)) {
+        triggerEl.focus();
+      }
+    });
   });
 
   return {

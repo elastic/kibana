@@ -34,11 +34,20 @@ export function sendNoResultsFoundMsg(main$: DataMain$) {
  * 1.) first fetch resolved, and there are no documents
  * 2.) all fetches resolved, and there are documents
  */
-export function sendCompleteMsg(main$: DataMain$, foundDocuments = true) {
+export function sendCompleteMsg(
+  main$: DataMain$,
+  foundDocuments = true,
+  interceptedWarnings?: SearchResponseWarning[]
+) {
   if (main$.getValue().fetchStatus === FetchStatus.COMPLETE) {
     return;
   }
-  main$.next({ fetchStatus: FetchStatus.COMPLETE, foundDocuments, error: undefined });
+  main$.next({
+    fetchStatus: FetchStatus.COMPLETE,
+    foundDocuments,
+    error: undefined,
+    ...(interceptedWarnings ? { interceptedWarnings } : {}),
+  });
 }
 
 /**

@@ -25,7 +25,7 @@ import { UnifiedHistogramFetchStatus } from '../../types';
 import { UnifiedHistogramLayout } from './layout';
 import { unifiedHistogramServicesMock } from '../../__mocks__/services';
 import { useUnifiedHistogram } from '../../hooks/use_unified_histogram';
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 
 let mockBreakpoint = 'l';
 
@@ -255,6 +255,28 @@ describe('Layout', () => {
 
       expect(screen.getByTestId('unifiedHistogramChartPanelHidden')).toBeVisible();
       expect(screen.queryByTestId('unifiedHistogramChartContainer')).not.toBeInTheDocument();
+    });
+
+    it('connects the main panel portal to the document before children run layout effects', () => {
+      let wasConnectedInLayoutEffect = false;
+      const ConnectionProbe = () => {
+        const elementRef = useRef<HTMLDivElement>(null);
+        useLayoutEffect(() => {
+          wasConnectedInLayoutEffect = Boolean(elementRef.current?.isConnected);
+        }, []);
+        return <div ref={elementRef} />;
+      };
+
+      renderWithI18n(
+        <UnifiedHistogramLayout
+          unifiedHistogramChart={<div />}
+          chart={{ timeInterval: 'auto', hidden: false }}
+        >
+          <ConnectionProbe />
+        </UnifiedHistogramLayout>
+      );
+
+      expect(wasConnectedInLayoutEffect).toBe(true);
     });
   });
 });

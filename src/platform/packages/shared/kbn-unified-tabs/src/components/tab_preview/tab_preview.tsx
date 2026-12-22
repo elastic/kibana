@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { css } from '@emotion/react';
 import useEvent from 'react-use/lib/useEvent';
 import {
@@ -72,7 +72,7 @@ export const TabPreview: React.FC<TabPreviewProps> = ({
   const [tabPosition, setTabPosition] = useState({ top: 0, left: 0 });
   const [tabPreviewData, setTabPreviewData] = useState<TabPreviewData | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (showPreview && tabRef.current) {
       const rect = tabRef.current.getBoundingClientRect();
 
@@ -252,6 +252,7 @@ const getPreviewContainerCss = (
     margin-top: ${euiTheme.size.xs};
     width: ${PREVIEW_WIDTH}px;
     opacity: ${showPreview ? 1 : 0};
+    pointer-events: none;
     transition: opacity ${euiTheme.animation.normal} ease;
   `;
 };

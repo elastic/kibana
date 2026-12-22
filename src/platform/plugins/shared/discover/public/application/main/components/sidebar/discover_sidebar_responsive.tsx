@@ -272,8 +272,9 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
     }
   }, [selectedDataView, dispatchSidebarStateAction, selectedDataViewRef]);
 
-  const refetchFieldsExistenceInfo =
-    unifiedFieldListSidebarContainerApi?.refetchFieldsExistenceInfo;
+  const unifiedFieldListSidebarContainerApiRef = useRef<UnifiedFieldListSidebarContainerApi | null>(
+    null
+  );
   const scheduleFieldsExistenceInfoFetchRef = useRef<boolean>(false);
 
   // Refetch fields existence info only after the fetch completes
@@ -284,20 +285,25 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
       return;
     }
 
-    // refetching info only if status changed to completed
+    // Read the latest imperative API from the ref rather than React state: when the child
+    // mounts or unsuspends in the same commit that status transitions to COMPLETED, the ref
+    // callback runs during layout commit before this passive effect while React state still
+    // holds the previous render value.
+    const refetchFieldsExistenceInfo =
+      unifiedFieldListSidebarContainerApiRef.current?.refetchFieldsExistenceInfo;
 
     if (refetchFieldsExistenceInfo) {
       refetchFieldsExistenceInfo();
     } else {
       scheduleFieldsExistenceInfoFetchRef.current = true;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sidebarState.status, scheduleFieldsExistenceInfoFetchRef]);
+  }, [sidebarState.status]);
 
   // As unifiedFieldListSidebarContainerRef ref can be empty in the beginning,
   // we need to fetch the data once API becomes available and after documents are fetched
   const initializeUnifiedFieldListSidebarContainerApi = useCallback(
-    (api: UnifiedFieldListSidebarContainerApi) => {
+    (api: UnifiedFieldListSidebarContainerApi | null) => {
+      unifiedFieldListSidebarContainerApiRef.current = api;
       if (!api) {
         return;
       }
@@ -309,7 +315,7 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
 
       setUnifiedFieldListSidebarContainerApi(api);
     },
-    [setUnifiedFieldListSidebarContainerApi, scheduleFieldsExistenceInfoFetchRef]
+    [setUnifiedFieldListSidebarContainerApi]
   );
 
   const { dataViewEditor } = services;
