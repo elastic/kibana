@@ -708,18 +708,16 @@ export class WorkflowTaskManager {
       // TODO: To use bulkRunSoon once available
       // Search results can be stale: a task returned as idle may have started running since, in
       // which case it needs no wake.
-      const woken = await Promise.all(
+      let woken = true;
+      await Promise.all(
         idleTasksToRun.map((idleTask) =>
-          this.taskManager
-            .runSoon(idleTask.id)
-            .then(() => true)
-            .catch((error) => {
-              if (!(error instanceof TaskAlreadyRunningError)) throw error;
-              return false;
-            })
+          this.taskManager.runSoon(idleTask.id).catch((error) => {
+            if (!(error instanceof TaskAlreadyRunningError)) throw error;
+            woken = false;
+          })
         )
       );
-      return woken.every(Boolean);
+      return woken;
     }
 
     if (await this.hasActiveExecutionTask(workflowExecutionId)) {

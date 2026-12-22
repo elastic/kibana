@@ -47,8 +47,11 @@ const skippedByConcurrency = (cancellationReason: string): Partial<EsWorkflowExe
 export class ConcurrencyManager {
   private readonly workflowTaskManager: WorkflowTaskManager;
   private readonly workflowExecutionRepository: WorkflowExecutionRepository;
-  /** When this Kibana node last woke each run it cancelled. */
-  private readonly cancelWokenAt = new Map<string, number>();
+  /**
+   * Cancelled runs this node woke in the last few seconds. They keep their slot until their loop
+   * ends, so without this every admission in a burst would cancel all of them again.
+   */
+  private readonly recentlyWoken = new Set<string>();
 
   constructor(
     workflowTaskManager: WorkflowTaskManager,
@@ -119,6 +122,21 @@ export class ConcurrencyManager {
       return undefined;
     }
 
+    let overflow = skippedByConcurrency(droppedReason(maxConcurrency));
+    if (strategy === 'queue') {
+      const queueSize = concurrencySettings['queue-size'] ?? DEFAULT_CONCURRENCY_QUEUE_SIZE;
+      const queuedCount =
+        await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
+          concurrencyGroupKey,
+          spaceId,
+          [ExecutionStatus.QUEUED]
+        );
+      overflow =
+        queuedCount < queueSize
+          ? { status: ExecutionStatus.QUEUED }
+          : skippedByConcurrency(queueFullReason(queueSize));
+    }
+
     // Search lists a finished run until the next refresh, so confirm the slots with a real-time read.
     const statuses = await this.workflowExecutionRepository.getWorkflowExecutionStatusesByIds(
       slotExecutionIds,
@@ -127,24 +145,7 @@ export class ConcurrencyManager {
     const occupiedSlots = [...statuses.values()].filter((status) =>
       ConcurrencySlotOccupyingExecutionStatuses.includes(status)
     ).length;
-    if (occupiedSlots < maxConcurrency) {
-      return undefined;
-    }
-
-    if (strategy === 'drop') {
-      return skippedByConcurrency(droppedReason(maxConcurrency));
-    }
-
-    const queueSize = concurrencySettings['queue-size'] ?? DEFAULT_CONCURRENCY_QUEUE_SIZE;
-    const queuedCount =
-      await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
-        concurrencyGroupKey,
-        spaceId,
-        [ExecutionStatus.QUEUED]
-      );
-    return queuedCount < queueSize
-      ? { status: ExecutionStatus.QUEUED }
-      : skippedByConcurrency(queueFullReason(queueSize));
+    return occupiedSlots < maxConcurrency ? undefined : overflow;
   }
 
   /**
@@ -269,9 +270,9 @@ export class ConcurrencyManager {
       // Leave the status alone. runWorkflow returns before the loop once the document
       // is already cancelled, so the loop would never publish. The slot stays taken
       // until that loop writes cancelled.
-      const executionIdsToCancel = this.withoutRecentlyWoken(
-        runningExecutionIds.slice(0, executionsToCancel)
-      );
+      const executionIdsToCancel = runningExecutionIds
+        .slice(0, executionsToCancel)
+        .filter((id) => !this.recentlyWoken.has(id));
 
       const cancellationTimestamp = new Date().toISOString();
       const cancellationReason = `Cancelled due to concurrency limit (max: ${maxConcurrency})`;
@@ -290,8 +291,10 @@ export class ConcurrencyManager {
       // Propagate cancellation to running tasks (can be done in parallel)
       await Promise.all(
         executionIdsToCancel.map(async (id) => {
+          // A run that was still active may be going to sleep, so the next admission tries it again.
           if (await this.workflowTaskManager.forceRunIdleTasks(id)) {
-            this.cancelWokenAt.set(id, Date.now());
+            this.recentlyWoken.add(id);
+            setTimeout(() => this.recentlyWoken.delete(id), CANCEL_RETRY_INTERVAL_MS);
           }
         })
       );
@@ -300,20 +303,5 @@ export class ConcurrencyManager {
     }
 
     return true;
-  }
-
-  /**
-   * A cancelled run keeps its slot until its loop ends, so every admission in a burst finds the
-   * earlier ones again. Only a confirmed wake is left alone for an interval: a run whose wake
-   * failed, or that was still active and may be going to sleep, is tried again on the next one.
-   */
-  private withoutRecentlyWoken(executionIds: string[]): string[] {
-    const retryBefore = Date.now() - CANCEL_RETRY_INTERVAL_MS;
-    for (const [id, wokenAt] of this.cancelWokenAt) {
-      if (wokenAt <= retryBefore) {
-        this.cancelWokenAt.delete(id);
-      }
-    }
-    return executionIds.filter((id) => !this.cancelWokenAt.has(id));
   }
 }

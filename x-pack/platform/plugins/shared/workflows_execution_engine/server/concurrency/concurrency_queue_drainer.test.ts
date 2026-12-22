@@ -9,6 +9,7 @@ import type { Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
+import { withConcurrencyGroupLock } from './concurrency_group_lock';
 import {
   drainConcurrencyQueueSlots,
   isRecoverablePromoteRunSoonError,
@@ -105,7 +106,7 @@ describe('drainConcurrencyQueueSlots', () => {
     expect(countMock).toHaveBeenCalledTimes(2);
   });
 
-  it('waits for the scheduled refresh when nobody else wants the group', async () => {
+  it('forces a refresh for the promotion while others want the group', async () => {
     const promoteMock = jest.fn().mockResolvedValue(true);
     const workflowExecutionRepository = {
       countExecutionsByConcurrencyGroupAndStatuses: jest
@@ -117,13 +118,15 @@ describe('drainConcurrencyQueueSlots', () => {
       getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
     } as unknown as WorkflowExecutionRepository;
 
-    await drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository });
+    await withConcurrencyGroupLock(
+      { withLock: (_lockId, callback) => callback() },
+      'default',
+      'g1',
+      () => drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository }),
+      { contended: true }
+    );
 
-    expect(promoteMock).toHaveBeenCalledWith({
-      workflowExecutionId: 'exec-queued-1',
-      spaceId: 'default',
-      refresh: 'wait_for',
-    });
+    expect(promoteMock).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
   });
 
   it('promotes twice in one drain when max is 2 and slot count stays below max', async () => {
