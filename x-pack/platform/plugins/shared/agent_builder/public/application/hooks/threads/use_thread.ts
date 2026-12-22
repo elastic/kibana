@@ -10,6 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { useQuery, type UseQueryResult } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { isThread } from '@kbn/agent-builder-common';
+import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { GetConversationResponse } from '../../../../common/http_api/conversations';
 import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
@@ -58,6 +59,32 @@ export const useThreadParentConversation = (
       return failureCount < 3;
     },
   });
+};
+
+export interface ThreadParentAttachments {
+  conversationId: string;
+  attachments: VersionedAttachment[];
+  /** True until the parent has been read once, so a missing id is not yet known to be missing. */
+  isLoading: boolean;
+}
+
+const NO_ATTACHMENTS: VersionedAttachment[] = [];
+
+/** The parent's attachments when the current conversation is a thread, which reads but never copies them. */
+export const useThreadParentAttachments = (): ThreadParentAttachments | undefined => {
+  const { conversation } = useConversation();
+  const parentId = isThread(conversation) ? conversation.parent_conversation?.id : undefined;
+  const { data: parentConversation, isFetching } = useThreadParentConversation(parentId);
+  const attachments = parentConversation?.attachments ?? NO_ATTACHMENTS;
+  // Not `isLoading`: v4 reports it for disabled queries too.
+  const isLoading = !parentConversation && isFetching;
+
+  return useMemo(() => {
+    if (!parentId) {
+      return undefined;
+    }
+    return { conversationId: parentId, attachments, isLoading };
+  }, [parentId, attachments, isLoading]);
 };
 
 export const useThreadParent = (): ThreadParent | undefined => {

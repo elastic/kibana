@@ -41,6 +41,8 @@ import {
 } from './markdown_plugins';
 import { useMarkdownContainerStyles } from './use_markdown_container_styles';
 import { useStepsFromSavedTurns } from '../../../../hooks/use_steps_from_saved_turns';
+import { useThreadParentAttachments } from '../../../../hooks/threads/use_thread';
+import { useConversationStatus } from '../../../../hooks/use_conversation';
 import { useConversationContext } from '../../../../context/conversation/conversation_context';
 import { useMarkdownLinkClick } from './use_markdown_link_click';
 import { ensureBlankLineBeforeTables } from './ensure_blank_line_before_tables';
@@ -88,6 +90,8 @@ export function ChatMessageText({
   const { attachmentsService, renderersService, conversationsService, startDependencies } =
     useAgentBuilderServices();
   const stepsFromPreviousTurns = useStepsFromSavedTurns();
+  const parentAttachments = useThreadParentAttachments();
+  const { isFetching: isLoadingAttachments } = useConversationStatus();
   const { isEmbeddedContext: isSidebar } = useConversationContext();
   const {
     services: { http, application },
@@ -113,6 +117,8 @@ export function ChatMessageText({
         conversationAttachments,
         attachmentRefs,
         conversationId,
+        parentAttachments,
+        isLoadingAttachments,
         isSidebar,
         attachmentsService,
         isStreaming,
@@ -122,6 +128,8 @@ export function ChatMessageText({
       conversationAttachments,
       attachmentRefs,
       conversationId,
+      parentAttachments,
+      isLoadingAttachments,
       isSidebar,
       attachmentsService,
       isStreaming,

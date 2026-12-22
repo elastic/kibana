@@ -16,7 +16,13 @@ import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useConversation } from '../use_conversation';
 import { useNavigation } from '../use_navigation';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
-import { useIsThread, useThreadParent, useThreadParentConversation } from './use_thread';
+import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
+import {
+  useIsThread,
+  useThreadParent,
+  useThreadParentAttachments,
+  useThreadParentConversation,
+} from './use_thread';
 
 jest.mock('../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
@@ -214,5 +220,86 @@ describe('useThreadParent', () => {
 
     expect(isDefaultAllowed).toBe(true);
     expect(setConversationId).not.toHaveBeenCalled();
+  });
+});
+
+describe('useThreadParentAttachments', () => {
+  let queryClient: QueryClient;
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  const parentAttachments = [{ id: 'parent-att-1' }] as VersionedAttachment[];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    queryClient = new QueryClient({
+      logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+    });
+  });
+
+  it("returns the parent's attachments with the parent's id for a thread", async () => {
+    setState();
+    getConversation.mockResolvedValue({ id: 'parent-1', attachments: parentAttachments });
+
+    const { result } = renderHook(() => useThreadParentAttachments(), { wrapper });
+
+    expect(result.current).toEqual({
+      conversationId: 'parent-1',
+      attachments: [],
+      isLoading: true,
+    });
+
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        conversationId: 'parent-1',
+        attachments: parentAttachments,
+        isLoading: false,
+      })
+    );
+    expect(getConversation).toHaveBeenCalledWith({ conversationId: 'parent-1' });
+  });
+
+  it('stops loading with no attachments when the parent cannot be read', async () => {
+    setState();
+    getConversation.mockRejectedValue({ response: { status: 404 } });
+
+    const { result } = renderHook(() => useThreadParentAttachments(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        conversationId: 'parent-1',
+        attachments: [],
+        isLoading: false,
+      })
+    );
+  });
+
+  it('is not loading when threads are off', () => {
+    setState({ isThreadsEnabled: false });
+
+    expect(renderHook(() => useThreadParentAttachments(), { wrapper }).result.current).toEqual({
+      conversationId: 'parent-1',
+      attachments: [],
+      isLoading: false,
+    });
+    expect(getConversation).not.toHaveBeenCalled();
+  });
+
+  it('returns nothing and loads nothing for a conversation that is not a thread', () => {
+    setState({ conversation: baseConversation });
+
+    expect(
+      renderHook(() => useThreadParentAttachments(), { wrapper }).result.current
+    ).toBeUndefined();
+    expect(getConversation).not.toHaveBeenCalled();
+  });
+
+  it('returns nothing and loads nothing for a sub-agent conversation', () => {
+    setState({ conversation: subagentConversation });
+
+    expect(
+      renderHook(() => useThreadParentAttachments(), { wrapper }).result.current
+    ).toBeUndefined();
+    expect(getConversation).not.toHaveBeenCalled();
   });
 });

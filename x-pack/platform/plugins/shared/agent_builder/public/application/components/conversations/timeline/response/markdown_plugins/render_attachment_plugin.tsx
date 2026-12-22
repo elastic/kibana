@@ -15,9 +15,11 @@ import {
   type RenderAttachmentElementAttributes,
 } from '@kbn/agent-builder-common/tools/custom_rendering';
 import type { AttachmentsService } from '../../../../../../services';
+import type { ThreadParentAttachments } from '../../../../../hooks/threads/use_thread';
 import { createTagParser } from './utils';
 import { InlineAttachmentWithActions } from '../attachments/inline_attachment_with_actions';
 import { AttachmentLoadingSkeleton } from '../attachments/attachment_loading_skeleton';
+import { AttachmentUnavailable } from '../attachments/attachment_unavailable';
 import { getScreenContext, toInlineAttachment } from '../attachments/to_inline_attachment_props';
 
 interface ResolveAttachmentVersionParams {
@@ -80,6 +82,9 @@ interface RenderAttachmentRendererProps {
   conversationAttachments?: VersionedAttachment[];
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
+  parentAttachments?: ThreadParentAttachments;
+  /** True while the conversation's attachments may still arrive, so a missing id shows as loading. */
+  isLoadingAttachments?: boolean;
   isSidebar: boolean;
   isStreaming: boolean;
   readOnly?: boolean;
@@ -92,6 +97,8 @@ export const createRenderAttachmentRenderer = ({
   conversationAttachments,
   attachmentRefs,
   conversationId,
+  parentAttachments,
+  isLoadingAttachments = false,
   isSidebar,
   isStreaming,
   readOnly,
@@ -105,10 +112,22 @@ export const createRenderAttachmentRenderer = ({
       return null;
     }
 
-    const attachment = conversationAttachments?.find((att) => att.id === attachmentId);
+    const ownAttachment = conversationAttachments?.find((att) => att.id === attachmentId);
 
-    if (isStreaming || !attachment) {
+    const parentAttachment = ownAttachment
+      ? undefined
+      : parentAttachments?.attachments.find((att) => att.id === attachmentId);
+    const attachment = ownAttachment ?? parentAttachment;
+    const owningConversationId =
+      parentAttachment && parentAttachments ? parentAttachments.conversationId : conversationId;
+
+    if (isStreaming) {
       return <AttachmentLoadingSkeleton />;
+    }
+
+    if (!attachment) {
+      const isStillLoading = isLoadingAttachments || Boolean(parentAttachments?.isLoading);
+      return isStillLoading ? <AttachmentLoadingSkeleton /> : <AttachmentUnavailable />;
     }
 
     const versionToUse = resolveAttachmentVersion({
@@ -131,11 +150,11 @@ export const createRenderAttachmentRenderer = ({
     return (
       <InlineAttachmentWithActions
         attachment={inlineAttachment}
-        conversationId={conversationId}
+        conversationId={owningConversationId}
         attachmentsService={attachmentsService}
         isSidebar={isSidebar}
         screenContext={screenContext}
-        readOnly={readOnly}
+        readOnly={readOnly || Boolean(parentAttachment)}
       />
     );
   };
