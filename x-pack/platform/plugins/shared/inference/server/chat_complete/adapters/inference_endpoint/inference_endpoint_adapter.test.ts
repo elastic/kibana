@@ -124,7 +124,8 @@ describe('inferenceEndpointAdapter', () => {
       await lastValueFrom(response$.pipe(toArray()));
 
       const body = executorMock.invoke.mock.calls[0][0].body as Record<string, unknown>;
-      expect(body.max_tokens).toBe(16000);
+      expect(body.max_completion_tokens).toBe(16000);
+      expect(body).not.toHaveProperty('max_tokens');
       expect(body).not.toHaveProperty('messages');
     });
 
@@ -463,7 +464,10 @@ describe('inferenceEndpointAdapter', () => {
       );
     });
 
-    it('forwards maxTokens as max_tokens', () => {
+    it('forwards maxTokens as max_completion_tokens regardless of model name', () => {
+      // The ES unified `_inference/chat_completion` API only declares `max_completion_tokens` and
+      // rejects an unknown `max_tokens` field with a 400, so this adapter always sends
+      // `max_completion_tokens`.
       executorMock.invoke.mockResolvedValue(
         observableIntoEventSourceStream(of(createOpenAIChunk({ delta: { content: '' } })), logger)
       );
@@ -474,29 +478,6 @@ describe('inferenceEndpointAdapter', () => {
           messages: [{ role: MessageRole.User, content: 'question' }],
           maxTokens: 16000,
           modelName: 'gpt-4o',
-        })
-        .subscribe(noop);
-
-      expect(executorMock.invoke).toHaveBeenCalledWith(
-        expect.objectContaining({
-          body: expect.objectContaining({
-            max_tokens: 16000,
-          }),
-        })
-      );
-    });
-
-    it('sends max_completion_tokens when the endpoint model is gpt-5', () => {
-      executorMock.invoke.mockResolvedValue(
-        observableIntoEventSourceStream(of(createOpenAIChunk({ delta: { content: '' } })), logger)
-      );
-
-      inferenceEndpointAdapter
-        .chatComplete({
-          ...defaultArgs,
-          messages: [{ role: MessageRole.User, content: 'question' }],
-          maxTokens: 16000,
-          modelName: 'gpt-5',
         })
         .subscribe(noop);
 

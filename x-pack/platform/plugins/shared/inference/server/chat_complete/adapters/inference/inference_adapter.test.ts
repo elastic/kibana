@@ -255,33 +255,15 @@ describe('inferenceAdapter', () => {
       });
     });
 
-    it('forwards maxTokens as max_tokens', () => {
+    it('forwards maxTokens as max_completion_tokens regardless of model name', () => {
+      // The ES unified `_inference/chat_completion` API only declares `max_completion_tokens` and
+      // rejects an unknown `max_tokens` field with a 400, so this adapter always sends
+      // `max_completion_tokens`.
       inferenceAdapter
         .chatComplete({
           logger,
           executor: executorMock,
           messages: [{ role: MessageRole.User, content: 'question' }],
-          maxTokens: 16000,
-        })
-        .subscribe(noop);
-
-      expect(executorMock.invoke).toHaveBeenCalledWith({
-        subAction: 'unified_completion_stream',
-        subActionParams: expect.objectContaining({
-          body: expect.objectContaining({
-            max_tokens: 16000,
-          }),
-        }),
-      });
-    });
-
-    it('sends max_completion_tokens for a gpt-5 model', () => {
-      inferenceAdapter
-        .chatComplete({
-          logger,
-          executor: executorMock,
-          messages: [{ role: MessageRole.User, content: 'question' }],
-          modelName: 'gpt-5',
           maxTokens: 16000,
         })
         .subscribe(noop);

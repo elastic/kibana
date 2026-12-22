@@ -101,6 +101,7 @@ export const inferenceEndpointAdapter = {
     const outputTokenLimit = getOutputTokenLimit(maxTokens, {
       modelName,
       modelId: endpointModelId,
+      alwaysMaxCompletionTokens: true,
     });
 
     if (template) {
@@ -200,6 +201,7 @@ const createEndpointRequest = ({
   const outputTokenLimit = getOutputTokenLimit(maxTokens, {
     modelName,
     modelId: endpointModelId,
+    alwaysMaxCompletionTokens: true,
   });
 
   const eisFields: Pick<InferenceEndpointRequest, 'cache_control' | 'session_id'> = {};

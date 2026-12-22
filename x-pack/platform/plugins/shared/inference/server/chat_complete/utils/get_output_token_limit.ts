@@ -18,6 +18,15 @@ interface OutputTokenLimitOptions {
   connector?: InferenceConnector;
   modelName?: string;
   modelId?: string;
+  /**
+   * The `inference` and `inference_endpoint` adapters call Elasticsearch's unified
+   * `_inference/chat_completion` API, which only declares `max_completion_tokens` and rejects an
+   * unknown `max_tokens` field with a 400. Elasticsearch then maps it to whatever the underlying
+   * provider expects, so these adapters must always send `max_completion_tokens` regardless of
+   * model name. Only the OpenAI connector adapter, which calls the provider directly, needs the
+   * model-name check below.
+   */
+  alwaysMaxCompletionTokens?: boolean;
 }
 
 export type OutputTokenLimit =
@@ -56,7 +65,7 @@ const getAzureDeploymentName = (apiUrl: unknown): string | undefined => {
  */
 export const getOutputTokenLimit = (
   maxTokens: unknown,
-  { connector, modelName, modelId }: OutputTokenLimitOptions = {}
+  { connector, modelName, modelId, alwaysMaxCompletionTokens }: OutputTokenLimitOptions = {}
 ): OutputTokenLimit => {
   // `config.maxTokens` is a hard ceiling set on the connector: it applies when the caller sends no
   // cap and lowers any larger caller cap, but never raises a smaller one.
@@ -68,6 +77,10 @@ export const getOutputTokenLimit = (
       : (callerCap ?? connectorCap);
   if (normalized === undefined) {
     return {};
+  }
+
+  if (alwaysMaxCompletionTokens) {
+    return { max_completion_tokens: normalized };
   }
 
   const model =

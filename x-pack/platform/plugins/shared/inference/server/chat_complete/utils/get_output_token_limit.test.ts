@@ -81,6 +81,14 @@ describe('getOutputTokenLimit', () => {
     });
   });
 
+  it('sends max_completion_tokens regardless of model name when alwaysMaxCompletionTokens is set', () => {
+    for (const modelName of ['gpt-4o', 'gpt-4.1', undefined]) {
+      expect(
+        getOutputTokenLimit(16000, { connector, modelName, alwaysMaxCompletionTokens: true })
+      ).toEqual({ max_completion_tokens: 16000 });
+    }
+  });
+
   describe('connector maxTokens ceiling', () => {
     const capped = (maxTokens: unknown) =>
       ({

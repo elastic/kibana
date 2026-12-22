@@ -36,6 +36,7 @@ export const createRequest = (options: CreateOpenAIRequestOptions): OpenAIReques
     connector: options.connector,
     modelName,
     modelId: model,
+    alwaysMaxCompletionTokens: true,
   });
 
   let request: OpenAIRequest;
