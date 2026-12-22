@@ -213,6 +213,19 @@ describe('getPanelQueryCondition', () => {
       });
     });
 
+    it('matches the whole phrase of a pill on a text field', () => {
+      const textIndexPattern = createIndexPattern({
+        fields: [{ name: 'machine.os', type: 'string', esTypes: ['text'] } as IndexPatternField],
+      });
+      expect(
+        getPanelQueryCondition({
+          panelQuery: undefined,
+          panelFilters: [phrase('machine.os', 'win xp')],
+          indexPattern: textIndexPattern,
+        })
+      ).toEqual({ success: true, condition: 'MATCH_PHRASE(`machine.os`, "win xp")' });
+    });
+
     it('joins several pills with AND', () => {
       expect(
         getPanelQueryCondition({

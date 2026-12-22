@@ -40,12 +40,23 @@ export interface FilterTranslationResult {
   untranslatableFilters: Filter[];
 }
 
+export interface FilterTranslationOptions {
+  /**
+   * Whether a field is a `text` field. A phrase filter on one matches the whole phrase, as in DSL,
+   * instead of any of its words. Without it, phrase filters use the match operator.
+   */
+  isTextField?: (fieldName: string) => boolean;
+}
+
 /**
  * Converts an array of Elasticsearch Query DSL filters to an ES|QL WHERE clause expression.
  * Disabled filters are skipped. Negated filters are wrapped with NOT.
  * Untranslatable filter types (custom, spatial, scripted) are returned separately.
  */
-export const convertFiltersToESQLExpression = (filters: Filter[]): FilterTranslationResult => {
+export const convertFiltersToESQLExpression = (
+  filters: Filter[],
+  options: FilterTranslationOptions = {}
+): FilterTranslationResult => {
   const translatedExpressions: string[] = [];
   const untranslatableFilters: Filter[] = [];
 
@@ -62,7 +73,7 @@ export const convertFiltersToESQLExpression = (filters: Filter[]): FilterTransla
     }
 
     const negate = filter.meta?.negate ?? false;
-    const expression = translateSingleFilter(filter, negate);
+    const expression = translateSingleFilter(filter, negate, options);
 
     if (expression === null) {
       untranslatableFilters.push(filter);
@@ -135,7 +146,11 @@ const translateEsqlFilter = (filter: Filter, negate: boolean): string | null => 
   return `(${escapedField} IS NULL OR NOT (${expression}))`;
 };
 
-const translateSingleFilter = (filter: Filter, negate: boolean): string | null => {
+const translateSingleFilter = (
+  filter: Filter,
+  negate: boolean,
+  options: FilterTranslationOptions
+): string | null => {
   // Scripted filters are not translatable — check before phrase/range
   if (isScriptedPhraseFilter(filter) || isScriptedRangeFilter(filter)) {
     return null;
@@ -147,19 +162,25 @@ const translateSingleFilter = (filter: Filter, negate: boolean): string | null =
   }
 
   if (isPhraseFilter(filter)) {
-    return wrapWithNot(translatePhraseFilter(filter), negate);
+    return wrapWithNot(translatePhraseFilter(filter, options), negate);
   }
 
   if (isPhrasesFilter(filter)) {
-    return wrapWithNot(translatePhrasesFilter(filter), negate);
+    return wrapWithNot(translatePhrasesFilter(filter, options), negate);
   }
 
   if (isRangeFilter(filter)) {
-    return wrapWithNot(translateRangeFilter(filter), negate);
+    const expression = translateRangeFilter(filter);
+    if (!expression || !negate) {
+      return expression;
+    }
+    // The NOT of a comparison drops the rows without a value, but a negated DSL range filter keeps
+    // the documents without the field, so the rows without a value are kept
+    return `(${escapeFieldName(getRangeField(filter) ?? '')} IS NULL OR NOT (${expression}))`;
   }
 
   if (isCombinedFilter(filter)) {
-    return wrapWithNot(translateCombinedFilter(filter), negate);
+    return wrapWithNot(translateCombinedFilter(filter, options), negate);
   }
 
   if (isQueryStringFilter(filter)) {
@@ -211,7 +232,26 @@ const getMultiValueCheck = (
   return checks.length === 1 ? checks[0] : `(${checks.join(' OR ')})`;
 };
 
-const translatePhraseFilter = (filter: PhraseFilter): string | null => {
+/**
+ * The match operator on a text field matches any word of the value, but a DSL phrase filter
+ * matches the whole phrase, so MATCH_PHRASE is used there. It only accepts text and keyword fields.
+ */
+const getPhraseCheck = (
+  field: string,
+  value: string | number | boolean,
+  { isTextField }: FilterTranslationOptions
+): string => {
+  const escapedField = escapeFieldName(field);
+  if (typeof value === 'string' && isTextField?.(field)) {
+    return `MATCH_PHRASE(${escapedField}, ${formatESQLValue(value)})`;
+  }
+  return `${escapedField} : ${formatESQLValue(value)}`;
+};
+
+const translatePhraseFilter = (
+  filter: PhraseFilter,
+  options: FilterTranslationOptions
+): string | null => {
   const field = getPhraseFilterField(filter);
   if (!field) {
     return null;
@@ -222,10 +262,13 @@ const translatePhraseFilter = (filter: PhraseFilter): string | null => {
     return null;
   }
 
-  return `${escapeFieldName(field)} : ${formatESQLValue(value)}`;
+  return getPhraseCheck(field, value, options);
 };
 
-const translatePhrasesFilter = (filter: PhrasesFilter): string | null => {
+const translatePhrasesFilter = (
+  filter: PhrasesFilter,
+  options: FilterTranslationOptions
+): string | null => {
   const field = filter.meta?.key;
   if (!field) {
     return null;
@@ -236,24 +279,48 @@ const translatePhrasesFilter = (filter: PhrasesFilter): string | null => {
     return null;
   }
 
-  const escapedField = escapeFieldName(field);
-
   if (values.length === 1) {
-    return `${escapedField} : ${formatESQLValue(values[0])}`;
+    return getPhraseCheck(field, values[0], options);
   }
 
-  const matchClauses = values.map((v) => `${escapedField} : ${formatESQLValue(v)}`);
+  const matchClauses = values.map((value) => getPhraseCheck(field, value, options));
   return `(${matchClauses.join(' OR ')})`;
 };
 
+const getRangeField = (filter: RangeFilter): string | undefined =>
+  getFilterField(filter) ?? filter.meta?.key;
+
+// The date formats whose values ES|QL compares as dates, as it parses them as ISO 8601
+const ISO_DATE_FORMATS = [
+  'strict_date_optional_time',
+  'date_optional_time',
+  'strict_date_optional_time_nanos',
+  'strict_date_time',
+  'date_time',
+];
+
+/** Date math, like `now-7d` or `2024-01-01||+1M`, is resolved by DSL, but ES|QL fails to parse it. */
+const isDateMath = (value: unknown): boolean =>
+  typeof value === 'string' && (value.trim().startsWith('now') || value.includes('||'));
+
 const translateRangeFilter = (filter: RangeFilter): string | null => {
-  const field = getFilterField(filter) ?? filter.meta?.key;
+  const field = getRangeField(filter);
   if (!field) {
     return null;
   }
 
   const rangeParams = filter.query?.range?.[field];
   if (!rangeParams) {
+    return null;
+  }
+
+  // A DSL range parses its values with the format, which ES|QL ignores. Epoch numbers on a date
+  // field fail to compare, for example
+  if (rangeParams.format && !ISO_DATE_FORMATS.includes(rangeParams.format)) {
+    return null;
+  }
+  const bounds = [rangeParams.gte, rangeParams.gt, rangeParams.lte, rangeParams.lt];
+  if (bounds.some(isDateMath)) {
     return null;
   }
 
@@ -289,7 +356,10 @@ const translateExistsFilter = (filter: ExistsFilter, negate: boolean): string | 
   return negate ? `${escapedField} IS NULL` : `${escapedField} IS NOT NULL`;
 };
 
-const translateCombinedFilter = (filter: CombinedFilter): string | null => {
+const translateCombinedFilter = (
+  filter: CombinedFilter,
+  options: FilterTranslationOptions
+): string | null => {
   const { relation, params: subFilters } = filter.meta;
 
   if (!Array.isArray(subFilters) || subFilters.length === 0) {
@@ -301,7 +371,7 @@ const translateCombinedFilter = (filter: CombinedFilter): string | null => {
 
   for (const subFilter of subFilters) {
     const subNegate = subFilter.meta?.negate ?? false;
-    const expression = translateSingleFilter(subFilter, subNegate);
+    const expression = translateSingleFilter(subFilter, subNegate, options);
     if (expression === null) {
       // If any sub-filter is untranslatable, the whole combined filter is untranslatable
       return null;

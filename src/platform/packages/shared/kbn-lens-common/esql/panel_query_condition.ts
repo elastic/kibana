@@ -73,7 +73,10 @@ const getFiltersCondition = (
     return { success: false, reason: 'panel_filter_field_not_found' };
   }
 
-  const { esqlExpression, untranslatableFilters } = convertFiltersToESQLExpression(activeFilters);
+  const { esqlExpression, untranslatableFilters } = convertFiltersToESQLExpression(activeFilters, {
+    isTextField: (fieldName) =>
+      Boolean(indexPattern.getFieldByName(fieldName)?.esTypes?.includes('text')),
+  });
   if (untranslatableFilters.length > 0) {
     return { success: false, reason: 'panel_filter_not_convertible' };
   }

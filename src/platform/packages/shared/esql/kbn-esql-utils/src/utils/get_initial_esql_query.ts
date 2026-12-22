@@ -64,7 +64,10 @@ export function getInitialESQLQuery(dataView: DataView, query?: Query, filters?:
   const filterBySearchText = convertQueryToESQLExpression(query);
 
   const { esqlExpression: filtersExpression } = filters?.length
-    ? convertFiltersToESQLExpression(filters)
+    ? convertFiltersToESQLExpression(filters, {
+        isTextField: (fieldName) =>
+          Boolean(dataView?.fields?.getByName?.(fieldName)?.esTypes?.includes('text')),
+      })
     : { esqlExpression: '' };
 
   const whereClause = getFinalWhereClause(
