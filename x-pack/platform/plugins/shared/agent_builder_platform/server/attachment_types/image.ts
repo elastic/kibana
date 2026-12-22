@@ -12,6 +12,7 @@ import {
   imageAttachmentDataSchema,
 } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
+import { isFileUploader } from '@kbn/agent-builder-server/attachments';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { AuthenticatedUser } from '@kbn/core/server';
 import {
@@ -20,7 +21,6 @@ import {
   type FilesStart,
 } from '@kbn/files-plugin/server';
 import { streamToBuffer } from './utils/stream_to_buffer';
-import { isFileUploader } from './utils/is_file_uploader';
 
 /**
  * Get the image and make sure it is of the correct file kind.
