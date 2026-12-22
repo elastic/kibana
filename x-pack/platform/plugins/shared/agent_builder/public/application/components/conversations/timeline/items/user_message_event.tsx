@@ -49,14 +49,7 @@ const UserMessageEventComponent: React.FC<UserMessageEventProps> = ({
     attachmentRefs={attachmentRefs}
     fallbackAttachments={event.data.attachments}
     conversationAttachments={conversationAttachments}
-    steerStatus={
-      steerState
-        ? {
-            label: steerLabels[steerState],
-            testSubj: `agentBuilderSteerState-${steerState}`,
-          }
-        : undefined
-    }
+    steerStatus={steerState ? steerLabels[steerState] : undefined}
   />
 );
 

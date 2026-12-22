@@ -56,7 +56,8 @@ interface UserMessageProps {
   conversationAttachments?: VersionedAttachment[];
   fallbackAttachments?: Attachment[];
   isSteer?: boolean;
-  steerStatus?: { label: string; testSubj: string };
+  /** A steer the agent has not read yet: what happens to it, shown in place of the time. */
+  steerStatus?: string;
 }
 /** A person's bubble is as wide as its text, up to this share of the conversation column. */
 const BUBBLE_MAX_WIDTH = '80%';
@@ -139,7 +140,12 @@ export const UserMessage = ({
     align-items: flex-${side};
     row-gap: ${euiTheme.size.xxs};
     inline-size: 100%;
-    ${steerInsetStart ? `margin-inline-start: ${steerInsetStart};` : ''}
+    ${
+      // The width follows the shift, so the right edge stays on the column's.
+      steerInsetStart
+        ? `margin-inline-start: ${steerInsetStart}; inline-size: calc(100% - ${steerInsetStart});`
+        : ''
+    }
   `;
 
   const headerStyles = css`
@@ -223,8 +229,8 @@ export const UserMessage = ({
           </span>
         )}
         {steerStatus ? (
-          <EuiText size="xs" color="subdued" data-test-subj={steerStatus.testSubj}>
-            {steerStatus.label}
+          <EuiText size="xs" color="subdued" data-test-subj="agentBuilderUserMessageSteerStatus">
+            {steerStatus}
           </EuiText>
         ) : (
           <span css={hoverStyles}>

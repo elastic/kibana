@@ -30,10 +30,7 @@ describe('UserMessageEvent', () => {
 
     expect(mockUserMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        steerStatus: {
-          label: 'Waiting for the agent',
-          testSubj: 'agentBuilderSteerState-waiting',
-        },
+        steerStatus: 'Waiting for the agent',
       }),
       expect.anything()
     );
@@ -47,9 +44,7 @@ describe('UserMessageEvent', () => {
 
     expect(mockUserMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        steerStatus: expect.objectContaining({
-          label: 'Will be read after you answer the prompt',
-        }),
+        steerStatus: 'Will be read after you answer the prompt',
       }),
       expect.anything()
     );

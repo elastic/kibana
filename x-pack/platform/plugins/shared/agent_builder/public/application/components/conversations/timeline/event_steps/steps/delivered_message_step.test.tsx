@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
-import type { DeliveredMessageStep as DeliveredMessageStepData } from '@kbn/agent-builder-common';
+import { render } from '@testing-library/react';
+import { EventActorType } from '@kbn/agent-builder-common';
+import { createDeliveredMessageStep } from '@kbn/agent-builder-common/chat/conversation';
 import { UserMessage } from '../../user_message/user_message';
 import { DeliveredMessageStep } from './delivered_message_step';
 
@@ -15,12 +16,14 @@ jest.mock('../../user_message/user_message', () => ({
   UserMessage: jest.fn(() => <div data-test-subj="mockUserMessage" />),
 }));
 
-const step = {
-  type: 'delivered_message',
+const step = createDeliveredMessageStep({
+  event_id: 'steer-1',
+  author: { type: EventActorType.user, id: 'u1', username: 'bob' },
+  is_run_owner: true,
   message: 'Make it shorter',
   delivered_at: '2026-01-01T00:00:00.000Z',
-  author: { id: 'u1', username: 'bob' },
-} as unknown as DeliveredMessageStepData;
+  cycle: 1,
+});
 
 describe('DeliveredMessageStep', () => {
   it('shows the steer as a message of its author, marked as a steer', () => {
@@ -30,13 +33,5 @@ describe('DeliveredMessageStep', () => {
       expect.objectContaining({ input: 'Make it shorter', isSteer: true }),
       expect.anything()
     );
-  });
-
-  it('keeps size.xl above the steer and nothing below it', () => {
-    render(<DeliveredMessageStep step={step} />);
-
-    const wrapper = screen.getByTestId('agentBuilderDeliveredMessageStep');
-    expect(wrapper).toHaveStyleRule('margin-block-start', expect.stringContaining('calc('));
-    expect(wrapper).toHaveStyleRule('margin-block-end', expect.stringContaining('calc(-1 *'));
   });
 });

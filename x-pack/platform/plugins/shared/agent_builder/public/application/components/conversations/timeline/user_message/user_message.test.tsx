@@ -211,10 +211,9 @@ describe('UserMessage', () => {
       />
     );
 
-    expect(screen.getByTestId('agentBuilderUserMessageLayout')).toHaveStyleRule(
-      'margin-inline-start',
-      expect.stringContaining('calc(-1 *')
-    );
+    const layout = screen.getByTestId('agentBuilderUserMessageLayout');
+    expect(layout).toHaveStyleRule('margin-inline-start', 'calc(-1 * calc(24px + 12px))');
+    expect(layout).toHaveStyleRule('inline-size', 'calc(100% - calc(-1 * calc(24px + 12px)))');
   });
 
   it("does not move another person's message that is not a steer", () => {
@@ -234,7 +233,7 @@ describe('UserMessage', () => {
   });
 
   describe('a steer the agent has not read', () => {
-    const steerStatus = { label: 'Waiting for the agent', testSubj: 'steerStatusLabel' };
+    const steerStatus = 'Waiting for the agent';
 
     it('shows the status in the footer row in place of the time', () => {
       render(
@@ -247,7 +246,7 @@ describe('UserMessage', () => {
       );
 
       const footer = screen.getByTestId('agentBuilderUserMessageFooter');
-      expect(footer).toContainElement(screen.getByTestId('steerStatusLabel'));
+      expect(footer).toContainElement(screen.getByTestId('agentBuilderUserMessageSteerStatus'));
       expect(footer).toHaveTextContent('Waiting for the agent');
       expect(footer.querySelector('time')).not.toBeInTheDocument();
     });
@@ -262,7 +261,10 @@ describe('UserMessage', () => {
         />
       );
 
-      expect(screen.getByTestId('steerStatusLabel')).not.toHaveStyleRule('opacity', '0');
+      expect(screen.getByTestId('agentBuilderUserMessageSteerStatus')).not.toHaveStyleRule(
+        'opacity',
+        '0'
+      );
       expect(screen.getByTestId('agentBuilderUserMessageActions').parentElement).toHaveStyleRule(
         'opacity',
         '0'
