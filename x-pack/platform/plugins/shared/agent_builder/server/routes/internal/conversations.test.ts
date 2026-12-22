@@ -558,10 +558,7 @@ describe('registerInternalConversationRoutes - threads', () => {
   const thread = { id: THREAD_ID, agent_id: 'agent-1', events: [] };
   const threads = { results: [{ id: THREAD_ID, title: 'Side question', message_count: 2 }] };
 
-  const createMockContext = ({ featureFlagEnabled = true } = {}) => ({
-    core: Promise.resolve({
-      uiSettings: { client: { get: jest.fn().mockResolvedValue(featureFlagEnabled) } },
-    }),
+  const createMockContext = () => ({
     licensing: Promise.resolve({
       license: { status: 'active', hasAtLeast: jest.fn().mockReturnValue(true) },
     }),
@@ -627,17 +624,6 @@ describe('registerInternalConversationRoutes - threads', () => {
       params: { parent_conversation_id: 'parent-1' },
     });
 
-  it('answers not found while the threads setting is off', async () => {
-    const response = await routeHandler(
-      createMockContext({ featureFlagEnabled: false }) as any,
-      createRequest(),
-      kibanaResponseFactory
-    );
-
-    expect(response.status).toBe(404);
-    expect(createThread).not.toHaveBeenCalled();
-  });
-
   it('creates the thread without starting a run', async () => {
     const response = await routeHandler(
       createMockContext() as any,
@@ -700,16 +686,5 @@ describe('registerInternalConversationRoutes - threads', () => {
     expect(listThreads).toHaveBeenCalledWith('parent-1');
     expect(response.status).toBe(200);
     expect(response.payload).toEqual(threads);
-  });
-
-  it('answers not found to a list while the threads setting is off', async () => {
-    const response = await listHandler(
-      createMockContext({ featureFlagEnabled: false }) as any,
-      createListRequest(),
-      kibanaResponseFactory
-    );
-
-    expect(response.status).toBe(404);
-    expect(listThreads).not.toHaveBeenCalled();
   });
 });

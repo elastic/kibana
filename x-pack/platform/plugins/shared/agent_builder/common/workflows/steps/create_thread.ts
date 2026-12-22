@@ -52,7 +52,6 @@ export const createThreadStepCommonDefinition: CommonStepDefinition<
 > = {
   id: CreateThreadStepTypeId,
   category: StepCategory.Ai,
-  exposure: 'internal',
   label: i18n.translate('xpack.agentBuilder.workflowSteps.createThread.label', {
     defaultMessage: 'Create thread',
   }),

@@ -15,7 +15,6 @@ import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useConversation } from '../use_conversation';
 import { type ConversationLink, useConversationLink } from '../use_conversation_link';
-import { useIsThreadsEnabled } from './use_is_threads_enabled';
 
 export const fallbackParentTitle = i18n.translate('xpack.agentBuilder.threadParent.fallbackTitle', {
   defaultMessage: 'Parent conversation',
@@ -35,11 +34,10 @@ export const useThreadParentConversation = (
   parentId: string | undefined
 ): UseQueryResult<GetConversationResponse, IHttpFetchError> => {
   const { conversationsService } = useAgentBuilderServices();
-  const isThreadsEnabled = useIsThreadsEnabled();
 
   return useQuery<GetConversationResponse, IHttpFetchError>({
     queryKey: queryKeys.conversations.byId(parentId ?? ''),
-    enabled: isThreadsEnabled && Boolean(parentId),
+    enabled: Boolean(parentId),
     queryFn: () => {
       if (!parentId) {
         return Promise.reject(new Error('Invalid parent conversation id'));
@@ -61,7 +59,6 @@ export const useThreadParentConversation = (
 };
 
 export const useThreadParent = (): ThreadParent | undefined => {
-  const isThreadsEnabled = useIsThreadsEnabled();
   const isCurrentConversationThread = useIsThread();
   const { conversation } = useConversation();
 
@@ -72,7 +69,7 @@ export const useThreadParent = (): ThreadParent | undefined => {
   const parentTitle = parentConversation?.title;
 
   return useMemo(() => {
-    if (!isThreadsEnabled || !parentId || !link) {
+    if (!parentId || !link) {
       return undefined;
     }
     return {
@@ -80,5 +77,5 @@ export const useThreadParent = (): ThreadParent | undefined => {
       id: parentId,
       title: parentTitle || fallbackParentTitle,
     };
-  }, [isThreadsEnabled, parentId, link, parentTitle]);
+  }, [parentId, link, parentTitle]);
 };

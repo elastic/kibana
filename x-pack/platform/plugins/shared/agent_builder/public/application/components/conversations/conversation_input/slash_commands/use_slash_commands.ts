@@ -8,7 +8,6 @@
 import { useMemo, useState } from 'react';
 import useMountedState from 'react-use/lib/useMountedState';
 import { formatAgentBuilderErrorMessage } from '@kbn/agent-builder-browser';
-import { useIsThreadsEnabled } from '../../../../hooks/threads/use_is_threads_enabled';
 import { useToasts } from '../../../../hooks/use_toasts';
 import { parseSlashCommand } from './parse_slash_command';
 import type { SlashCommandDescriptor } from './types';
@@ -25,23 +24,18 @@ export interface UseSlashCommandsResult {
 }
 
 export const useSlashCommandDescriptors = (): readonly SlashCommandDescriptor[] => {
-  const isThreadsEnabled = useIsThreadsEnabled();
   const threadCommand = useThreadCommandDescriptor();
 
-  return useMemo(
-    () => (isThreadsEnabled ? [threadCommand] : []),
-    [isThreadsEnabled, threadCommand]
-  );
+  return useMemo(() => [threadCommand], [threadCommand]);
 };
 
 export const useSlashCommands = (): UseSlashCommandsResult => {
-  const isThreadsEnabled = useIsThreadsEnabled();
   const threadCommand = useThreadCommand();
   const { addErrorToast } = useToasts();
   const [isRunningSlashCommand, setIsRunningSlashCommand] = useState(false);
   const isMounted = useMountedState();
 
-  const commands = isThreadsEnabled ? [threadCommand] : [];
+  const commands = [threadCommand];
 
   const runSlashCommand = (
     content: string,

@@ -13,7 +13,6 @@ import {
   ConversationAccessControlRole,
   TimelineEventType,
 } from '@kbn/agent-builder-common';
-import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { createLlmProxy, type LlmProxy } from '@kbn/ftr-llm-proxy';
@@ -127,12 +126,6 @@ apiTest.describe(
         headers: publicHeaders,
         body: { id: spaceId, name: spaceId, disabledFeatures: [] },
       });
-      await kbnClient.uiSettings.update(
-        { [AGENT_BUILDER_THREADS_SETTING_ID]: true },
-        { space: spaceId }
-      );
-      await kbnClient.uiSettings.waitForEventualCacheRefresh();
-
       const connector = (await kbnClient.request({
         method: 'POST',
         path: `${spaceUrl('', spaceId)}/api/actions/connector`,
