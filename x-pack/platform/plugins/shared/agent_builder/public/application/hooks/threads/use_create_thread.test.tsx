@@ -80,6 +80,7 @@ describe('useCreateThread', () => {
       clearUnsentInput: jest.fn(),
       canCancel: false,
       isCancelling: false,
+      inFlightAttachments: [],
       isStreaming: false,
     });
     jest.mocked(useNavigation).mockReturnValue({
@@ -235,6 +236,7 @@ describe('useCreateThread', () => {
       clearUnsentInput: jest.fn(),
       canCancel: false,
       isCancelling: false,
+      inFlightAttachments: [],
       isStreaming: false,
     });
     rerender();

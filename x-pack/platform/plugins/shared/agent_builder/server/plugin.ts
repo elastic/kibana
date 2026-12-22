@@ -130,14 +130,7 @@ export class AgentBuilderPlugin implements Plugin<
       this.usageCounter = createAgentBuilderUsageCounter(setupDeps.usageCollection);
       if (this.usageCounter) {
         this.trackingService = new TrackingService(this.usageCounter, this.logger.get('telemetry'));
-        registerTelemetryCollector(
-          setupDeps.usageCollection,
-          this.logger.get('telemetry'),
-          async (soClient) => {
-            const [coreStart] = await coreSetup.getStartServices();
-            return coreStart.uiSettings.asScopedToClient(soClient);
-          }
-        );
+        registerTelemetryCollector(setupDeps.usageCollection, this.logger.get('telemetry'));
       }
 
       this.logger.info('AgentBuilder telemetry initialized');

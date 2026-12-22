@@ -10,8 +10,6 @@ import type {
   UsageCollectionSetup,
 } from '@kbn/usage-collection-plugin/server';
 import type { Logger } from '@kbn/logging';
-import type { IUiSettingsClient, SavedObjectsClientContract } from '@kbn/core/server';
-import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import { QueryUtils, emptyThreadMetrics, type ThreadMetrics } from './query_utils';
 import { AGENTBUILDER_USAGE_DOMAIN } from './usage_counters';
 
@@ -82,8 +80,6 @@ export interface AgentBuilderTelemetry {
   conversations: ConversationMetrics;
   daily: ConversationMetrics;
   threads: {
-    /** The `agentBuilder:threads` setting of the default space. */
-    enabled: boolean;
     all_time: ThreadMetrics;
     daily: ThreadMetrics;
   };
@@ -162,12 +158,10 @@ export interface AgentBuilderTelemetry {
  * Register telemetry collector for Agent Builder
  * @param usageCollection - Usage collection setup contract
  * @param logger - Logger instance
- * @param getUiSettingsClient - Resolves the advanced settings client of the collector's saved objects client
  */
 export function registerTelemetryCollector(
   usageCollection: UsageCollectionSetup | undefined,
-  logger: Logger,
-  getUiSettingsClient: (soClient: SavedObjectsClientContract) => Promise<IUiSettingsClient>
+  logger: Logger
 ): void {
   if (!usageCollection) {
     logger.debug('Usage collection not available, skipping telemetry collector registration');
@@ -377,13 +371,6 @@ export function registerTelemetryCollector(
           },
         },
         threads: {
-          enabled: {
-            type: 'boolean',
-            _meta: {
-              description:
-                'Whether the agentBuilder:threads setting is on in the default space. Thread ratios only mean something on clusters where it is.',
-            },
-          },
           all_time: {
             total: {
               type: 'long',
@@ -770,9 +757,7 @@ export function registerTelemetryCollector(
           };
           const daily = await queryUtils.getConversationMetrics(dailyDateFilter);
 
-          const uiSettingsClient = await getUiSettingsClient(soClient);
           const threads = {
-            enabled: await uiSettingsClient.get<boolean>(AGENT_BUILDER_THREADS_SETTING_ID),
             all_time: await queryUtils.getThreadMetrics(),
             daily: await queryUtils.getThreadMetrics(dailyDateFilter),
           };
@@ -1001,7 +986,6 @@ export function registerTelemetryCollector(
             conversations: emptyConversationMetrics,
             daily: emptyConversationMetrics,
             threads: {
-              enabled: false,
               all_time: emptyThreadMetrics(),
               daily: emptyThreadMetrics(),
             },

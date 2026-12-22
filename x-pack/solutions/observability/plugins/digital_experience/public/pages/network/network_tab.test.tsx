@@ -130,7 +130,9 @@ beforeEach(() => {
     .mocked(useIndices)
     .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   jest.clearAllMocks();
-  fetch.mockResolvedValue(RESPONSE);
+  fetch.mockImplementation(async (endpoint: string) =>
+    endpoint.endsWith('/coverage') ? [] : RESPONSE
+  );
   jest
     .mocked(createRepositoryClient)
     .mockReturnValue({ fetch } as unknown as ReturnType<typeof createRepositoryClient>);
@@ -179,9 +181,9 @@ describe('NetworkTab', () => {
       fireEvent.click(await screen.findByTestId(`${flyout}-browserOption-Chrome`));
       expect(screen.getByTestId('digitalExperienceNetworkFiltersAutoApply')).not.toBeChecked();
       fireEvent.click(screen.getByTestId(`${flyout}-statusCodeOption-500`));
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
       fireEvent.click(screen.getByTestId('digitalExperienceNetworkFiltersApply'));
-      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
       expect(screen.getByTestId(flyout)).toBeInTheDocument();
       expect(screen.getByTestId('digitalExperienceNetworkFiltersApply')).toBeDisabled();
       expect(screen.getByTestId(`${flyout}-statusCodeOption-500`)).toBeChecked();
@@ -226,7 +228,7 @@ describe('NetworkTab', () => {
     fetch.mockReturnValueOnce(new Promise(() => {}));
     fireEvent.click(screen.getByTestId('digitalExperienceNetworkFilter-method'));
     fireEvent.click(await screen.findByTestId('digitalExperienceNetworkFilter-methodOption-POST'));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
     expect(
       screen.getByTestId('digitalExperienceNetworkFilter-methodOption-GET')
     ).toHaveAccessibleName('GET');

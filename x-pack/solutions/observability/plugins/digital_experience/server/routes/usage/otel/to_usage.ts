@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { apdexSamples, apdexScore } from '../../../../common/apdex';
 import { toPagePath } from '../../../../common/sessions';
+import { toInferredApdexCounts } from '../../../lib/helpers/apdex';
 import {
   EVENT_DEAD_CLICK,
   EVENT_ERROR_CLICK,
@@ -174,11 +176,14 @@ const toTopPages = (metrics?: UsageMetrics): TopPage[] => {
   return (metrics?.pageViews?.pages.buckets ?? []).map(
     ({ key, pageLoads, routeChanges, routed }) => {
       const url = String(key);
+      const apdexCounts = toInferredApdexCounts(pageLoads.apdex);
       return {
         url,
         pageLoads: pageLoads.doc_count,
         routeChanges: routeChanges.doc_count,
         loadTimeP75Ms: getP75(pageLoads.loadTime),
+        apdex: apdexScore(apdexCounts),
+        apdexSamples: apdexSamples(apdexCounts),
         ...(pageSignals.get(url) ?? missingSignalsOf(routed.doc_count > 0)),
       };
     }

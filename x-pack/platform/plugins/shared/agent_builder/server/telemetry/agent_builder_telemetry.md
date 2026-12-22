@@ -111,10 +111,6 @@ only over conversations created in the last day.
 Thread usage, read from the conversations index. A thread is a conversation whose
 `parent_conversation.relation` is `thread`.
 
-- `threads.enabled`
-  - What it is: Whether the `agentBuilder:threads` advanced setting is on.
-  - How we count: The setting's value in the default space. The setting is off by default, so read
-    every thread ratio over the clusters where this is `true`.
 - `threads.all_time.total`
   - What it is: Number of threads.
   - How we count: Document count of the thread filter.

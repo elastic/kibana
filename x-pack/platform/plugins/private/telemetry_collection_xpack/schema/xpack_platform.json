@@ -579,12 +579,6 @@
         },
         "threads": {
           "properties": {
-            "enabled": {
-              "type": "boolean",
-              "_meta": {
-                "description": "Whether the agentBuilder:threads setting is on in the default space. Thread ratios only mean something on clusters where it is."
-              }
-            },
             "all_time": {
               "properties": {
                 "total": {

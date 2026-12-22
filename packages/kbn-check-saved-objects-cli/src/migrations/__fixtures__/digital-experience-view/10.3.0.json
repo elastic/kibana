@@ -1,0 +1,44 @@
+{
+  "10.2.0": [
+    {
+      "name": "Safari page loads",
+      "filters": "!((meta:(key:browser,negate:!f,params:(query:Safari),type:phrase)))",
+      "percentile": "75",
+      "rangeFrom": "now-24h",
+      "rangeTo": "now"
+    },
+    {
+      "name": "Safari sessions with errors",
+      "sessions": "(browser:Safari,version:1,withJsErrors:!t)",
+      "rangeFrom": "now-24h",
+      "rangeTo": "now"
+    },
+    {
+      "name": "Frustrated Safari sessions",
+      "sessions": "(browser:Safari,experience:frustrated,version:1)",
+      "rangeFrom": "now-7d",
+      "rangeTo": "now"
+    }
+  ],
+  "10.3.0": [
+    {
+      "name": "Safari page loads",
+      "filters": "!((meta:(key:browser,negate:!f,params:(query:Safari),type:phrase)))",
+      "percentile": "75",
+      "rangeFrom": "now-24h",
+      "rangeTo": "now"
+    },
+    {
+      "name": "Safari sessions with errors",
+      "sessions": "(browser:Safari,version:1,withJsErrors:!t)",
+      "rangeFrom": "now-24h",
+      "rangeTo": "now"
+    },
+    {
+      "name": "Frustrated Safari sessions",
+      "sessions": "(browser:Safari,experience:frustrated,version:1)",
+      "rangeFrom": "now-7d",
+      "rangeTo": "now"
+    }
+  ]
+}

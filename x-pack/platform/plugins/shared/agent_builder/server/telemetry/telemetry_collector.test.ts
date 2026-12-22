@@ -58,13 +58,9 @@ describe('telemetry_collector', () => {
   let mockUsageCollection: jest.Mocked<UsageCollectionSetup>;
   let logger: MockedLogger;
   let registeredCollector: any;
-  const getThreadsSetting = jest.fn();
-  const getUiSettingsClient = jest.fn();
 
   beforeEach(() => {
     registeredCollector = null;
-    getThreadsSetting.mockResolvedValue(true);
-    getUiSettingsClient.mockResolvedValue({ get: getThreadsSetting });
 
     mockUsageCollection = {
       makeUsageCollector: jest.fn().mockImplementation((config) => {
@@ -83,7 +79,7 @@ describe('telemetry_collector', () => {
 
   describe('registerTelemetryCollector', () => {
     it('does not register collector when usageCollection is undefined', () => {
-      registerTelemetryCollector(undefined, logger, getUiSettingsClient);
+      registerTelemetryCollector(undefined, logger);
 
       expect(logger.debug).toHaveBeenCalledWith(
         'Usage collection not available, skipping telemetry collector registration'
@@ -91,7 +87,7 @@ describe('telemetry_collector', () => {
     });
 
     it('registers collector with correct type', () => {
-      registerTelemetryCollector(mockUsageCollection, logger, getUiSettingsClient);
+      registerTelemetryCollector(mockUsageCollection, logger);
 
       expect(mockUsageCollection.makeUsageCollector).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -101,19 +97,19 @@ describe('telemetry_collector', () => {
     });
 
     it('collector isReady returns true', () => {
-      registerTelemetryCollector(mockUsageCollection, logger, getUiSettingsClient);
+      registerTelemetryCollector(mockUsageCollection, logger);
 
       expect(registeredCollector.isReady()).toBe(true);
     });
 
     it('logs info message on successful registration', () => {
-      registerTelemetryCollector(mockUsageCollection, logger, getUiSettingsClient);
+      registerTelemetryCollector(mockUsageCollection, logger);
 
       expect(logger.info).toHaveBeenCalledWith('Registered telemetry collector for agent_builder');
     });
 
     it('registers collector with usageCollection', () => {
-      registerTelemetryCollector(mockUsageCollection, logger, getUiSettingsClient);
+      registerTelemetryCollector(mockUsageCollection, logger);
 
       expect(mockUsageCollection.registerCollector).toHaveBeenCalledWith(registeredCollector);
     });
@@ -121,7 +117,7 @@ describe('telemetry_collector', () => {
 
   describe('schema definition', () => {
     beforeEach(() => {
-      registerTelemetryCollector(mockUsageCollection, logger, getUiSettingsClient);
+      registerTelemetryCollector(mockUsageCollection, logger);
     });
 
     it('defines custom_tools schema', () => {
@@ -189,7 +185,6 @@ describe('telemetry_collector', () => {
     it('defines threads schema with the same block all time and daily', () => {
       const { threads } = registeredCollector.schema;
 
-      expect(threads.enabled.type).toBe('boolean');
       for (const block of [threads.all_time, threads.daily]) {
         expect(block.total.type).toBe('long');
         expect(block.parents_with_threads.type).toBe('long');
@@ -392,7 +387,7 @@ describe('telemetry_collector', () => {
         soClient: {},
       };
 
-      registerTelemetryCollector(mockUsageCollection, logger, getUiSettingsClient);
+      registerTelemetryCollector(mockUsageCollection, logger);
     });
 
     it('fetches and returns telemetry data', async () => {
@@ -548,7 +543,7 @@ describe('telemetry_collector', () => {
       );
     });
 
-    it('reports threads all time and for the last 24h, with the setting of the default space', async () => {
+    it('reports threads all time and for the last 24h', async () => {
       const daily = { ...threadMetrics, total: 3 };
       mockQueryUtils.getThreadMetrics.mockImplementation(async (dateFilter?: { gte: string }) =>
         dateFilter ? daily : threadMetrics
@@ -556,21 +551,11 @@ describe('telemetry_collector', () => {
 
       const result: AgentBuilderTelemetry = await registeredCollector.fetch(mockContext);
 
-      expect(result.threads).toEqual({ enabled: true, all_time: threadMetrics, daily });
-      expect(getUiSettingsClient).toHaveBeenCalledWith(mockContext.soClient);
-      expect(getThreadsSetting).toHaveBeenCalledWith('agentBuilder:threads');
+      expect(result.threads).toEqual({ all_time: threadMetrics, daily });
       expect(mockQueryUtils.getThreadMetrics).toHaveBeenCalledWith();
       expect(mockQueryUtils.getThreadMetrics).toHaveBeenCalledWith({
         gte: expect.any(String),
       });
-    });
-
-    it('reports threads as off when the setting is off', async () => {
-      getThreadsSetting.mockResolvedValue(false);
-
-      const result: AgentBuilderTelemetry = await registeredCollector.fetch(mockContext);
-
-      expect(result.threads.enabled).toBe(false);
     });
 
     it('maps skill_invocation and plugin_import usage counters into telemetry', async () => {
@@ -658,7 +643,7 @@ describe('telemetry_collector', () => {
         },
         conversations: emptyConversationMetrics,
         daily: emptyConversationMetrics,
-        threads: { enabled: false, all_time: emptyThreadMetrics, daily: emptyThreadMetrics },
+        threads: { all_time: emptyThreadMetrics, daily: emptyThreadMetrics },
         query_to_result_time: {
           p50: 0,
           p75: 0,

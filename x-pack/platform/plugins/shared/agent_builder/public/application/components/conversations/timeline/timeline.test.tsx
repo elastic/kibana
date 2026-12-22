@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
 import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
 import type { TimelineItem } from './types';
@@ -19,6 +20,21 @@ import { createAttachmentItem, createCustomEventItem } from './items/timeline_it
 import { Timeline } from './timeline';
 
 jest.mock('./items/user_message_event', () => ({ UserMessageEvent: () => null }));
+jest.mock('./thread_parent_message', () => ({
+  ThreadParentMessage: ({
+    parentConversationId,
+    cutEventId,
+  }: {
+    parentConversationId: string;
+    cutEventId: string;
+  }) => (
+    <div
+      data-test-subj="threadParentMessage"
+      data-parent-id={parentConversationId}
+      data-cut-event-id={cutEventId}
+    />
+  ),
+}));
 jest.mock('./thread_started_divider', () => ({
   ThreadStartedDivider: () => <div data-test-subj="threadStartedDivider" />,
 }));
@@ -149,16 +165,18 @@ describe('Timeline', () => {
 
     it('replaces the date divider, so the marker is the first thing on the page', () => {
       const { container } = render(
-        <Timeline
-          items={[
-            threadStarted,
-            {
-              kind: 'userMessage',
-              key: 'u1',
-              event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-01T10:00:00.000Z' }),
-            },
-          ]}
-        />
+        <EuiProvider>
+          <Timeline
+            items={[
+              threadStarted,
+              {
+                kind: 'userMessage',
+                key: 'u1',
+                event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-01T10:00:00.000Z' }),
+              },
+            ]}
+          />
+        </EuiProvider>
       );
 
       expect(screen.queryByRole('separator')).not.toBeInTheDocument();
@@ -172,19 +190,58 @@ describe('Timeline', () => {
 
     it('still draws a divider for a later day', () => {
       render(
-        <Timeline
-          items={[
-            threadStarted,
-            {
-              kind: 'userMessage',
-              key: 'u1',
-              event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-03T10:00:00.000Z' }),
-            },
-          ]}
-        />
+        <EuiProvider>
+          <Timeline
+            items={[
+              threadStarted,
+              {
+                kind: 'userMessage',
+                key: 'u1',
+                event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-03T10:00:00.000Z' }),
+              },
+            ]}
+          />
+        </EuiProvider>
       );
 
       expect(screen.getAllByRole('separator')).toHaveLength(1);
+    });
+
+    it('renders ThreadParentMessage above the divider when parent id and cut_event_id are present', () => {
+      const threadStartedWithCut: TimelineItem = {
+        ...threadStarted,
+        event: {
+          ...threadStarted.event,
+          data: { cut_event_id: 'terminated-1' },
+        },
+      };
+      const { container } = render(
+        <EuiProvider>
+          <Timeline items={[threadStartedWithCut]} parentConversationId="parent-1" />
+        </EuiProvider>
+      );
+
+      const parentMessage = screen.getByTestId('threadParentMessage');
+      const divider = screen.getByTestId('threadStartedDivider');
+      expect(parentMessage).toHaveAttribute('data-parent-id', 'parent-1');
+      expect(parentMessage).toHaveAttribute('data-cut-event-id', 'terminated-1');
+      const ordered = Array.from(
+        container.querySelectorAll(
+          '[data-test-subj="threadParentMessage"], [data-test-subj="threadStartedDivider"]'
+        )
+      );
+      expect(ordered).toEqual([parentMessage, divider]);
+    });
+
+    it('omits ThreadParentMessage when thread_started has no cut_event_id', () => {
+      render(
+        <EuiProvider>
+          <Timeline items={[threadStarted]} parentConversationId="parent-1" />
+        </EuiProvider>
+      );
+
+      expect(screen.queryByTestId('threadParentMessage')).not.toBeInTheDocument();
+      expect(screen.getByTestId('threadStartedDivider')).toBeInTheDocument();
     });
   });
 
