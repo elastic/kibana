@@ -74304,6 +74304,7 @@ paths:
       summary: Get the global SLO settings
       tags:
         - slo
+      x-space-isolated: false
       x-state: Technical Preview; added in 9.7.0
       x-metaTags:
         - content: Kibana
@@ -74536,6 +74537,7 @@ paths:
       summary: Update the global SLO settings
       tags:
         - slo
+      x-space-isolated: false
       x-state: Technical Preview; added in 9.7.0
       x-metaTags:
         - content: Kibana
@@ -75974,6 +75976,7 @@ paths:
       summary: Retrieve the status of the bulk deletion
       tags:
         - slo
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -76911,6 +76914,7 @@ paths:
       summary: Batch delete SLO instances
       tags:
         - slo
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -96890,6 +96894,7 @@ paths:
       summary: Get stream list
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -96930,6 +96935,7 @@ paths:
       summary: Disable streams
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -96970,6 +96976,7 @@ paths:
       summary: Enable streams
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -97010,6 +97017,7 @@ paths:
       summary: Resync streams
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -97057,6 +97065,7 @@ paths:
       summary: Delete a stream
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -146815,6 +146824,7 @@ paths:
       summary: Fork a stream
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -146892,6 +146902,7 @@ paths:
       summary: Get ingest stream settings
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental; added in 9.1.0
       x-metaTags:
         - content: Kibana

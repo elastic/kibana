@@ -72076,6 +72076,7 @@ paths:
       summary: Get the global SLO settings
       tags:
         - slo
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -72308,6 +72309,7 @@ paths:
       summary: Update the global SLO settings
       tags:
         - slo
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -73746,6 +73748,7 @@ paths:
       summary: Retrieve the status of the bulk deletion
       tags:
         - slo
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -74683,6 +74686,7 @@ paths:
       summary: Batch delete SLO instances
       tags:
         - slo
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -92313,6 +92317,7 @@ paths:
       summary: Get stream list
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -92353,6 +92358,7 @@ paths:
       summary: Disable streams
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -92393,6 +92399,7 @@ paths:
       summary: Enable streams
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -92433,6 +92440,7 @@ paths:
       summary: Resync streams
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -92480,6 +92488,7 @@ paths:
       summary: Delete a stream
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -142238,6 +142247,7 @@ paths:
       summary: Fork a stream
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -142315,6 +142325,7 @@ paths:
       summary: Get ingest stream settings
       tags:
         - streams
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
