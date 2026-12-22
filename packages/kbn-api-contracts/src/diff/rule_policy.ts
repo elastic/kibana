@@ -28,6 +28,14 @@ export const OASDIFF_RULE_POLICY: Readonly<Record<string, RulePolicyEntry>> = {
     disposition: 'blocking',
     reason: 'Removing an optional response property breaks any client that reads it.',
   },
+  'response-property-any-of-added': {
+    disposition: 'report_only',
+    reason: 'Adding a response property anyOf variant is additive, like adding a oneOf variant.',
+  },
+  'response-body-any-of-added': {
+    disposition: 'report_only',
+    reason: 'Adding a response body anyOf variant is additive, like adding a oneOf variant.',
+  },
   'response-property-one-of-added': {
     disposition: 'report_only',
     reason:

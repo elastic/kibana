@@ -13,6 +13,7 @@ import { resolve } from 'path';
 import { run } from '@kbn/dev-cli-runner';
 import { createFailError } from '@kbn/dev-cli-errors';
 import {
+  normalizeObjectUnions,
   runOasdiff,
   runOasdiffStructural,
   parseOasdiff,
@@ -186,6 +187,14 @@ run(
 
     try {
       const currentPath = resolve(process.cwd(), opts.specPath);
+      const currentOas = await loadOas(currentPath);
+      const baseOas = await loadOas(basePath);
+      const normalized = normalizeObjectUnions(baseOas, currentOas);
+      if (normalized > 0) {
+        log.info(`Normalized ${normalized} object union widening(s) for comparison`);
+        writeFileSync(basePath, JSON.stringify(baseOas));
+      }
+
       let diffEntries;
       let structuralDiff: unknown;
       try {
@@ -207,7 +216,6 @@ run(
         throw error;
       }
 
-      const currentOas = await loadOas(currentPath);
       const requestBodyIndex = buildRequestBodyIndex(currentOas);
       const { entries: syntheticEntries, warnings: detectorWarnings } =
         detectAdditionalPropertiesTightening(structuralDiff, requestBodyIndex);
@@ -245,8 +253,6 @@ run(
       }
 
       // Tier from the base spec (the API as it existed before the break).
-      const baseOas = await loadOas(basePath);
-
       const toEntry = (change: BreakingChange): ImpactReportEntry => {
         const { tier, since } = resolveTier(baseOas, change);
         const entry: ImpactReportEntry = {

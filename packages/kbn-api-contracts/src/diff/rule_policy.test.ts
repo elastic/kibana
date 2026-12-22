@@ -34,6 +34,8 @@ describe('OASDIFF_RULE_POLICY', () => {
     ['request-property-removed', 'blocking'],
     ['request-parameter-removed', 'blocking'],
     ['response-optional-property-removed', 'blocking'],
+    ['response-property-any-of-added', 'report_only'],
+    ['response-body-any-of-added', 'report_only'],
     ['response-property-one-of-added', 'report_only'],
     ['response-body-one-of-added', 'report_only'],
     ['response-property-enum-value-added', 'report_only'],

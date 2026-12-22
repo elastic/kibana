@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+export { normalizeObjectUnions } from './normalize_object_unions';
 export { runOasdiff } from './run_oasdiff';
 export { runOasdiffStructural } from './run_oasdiff_structural';
 export { parseOasdiff } from './parse_oasdiff';

@@ -245,6 +245,30 @@ describe('check_contracts', () => {
     expect(mockRunOasdiffStructural).toHaveBeenCalledWith(expect.any(String), expect.any(String));
   });
 
+  it('compares both diffs against the normalized temporary base only', async () => {
+    const original = { type: 'object', properties: { interval: { type: 'string' } } };
+    const spec = (schedule: object) => ({
+      openapi: '3.0.0',
+      info: {},
+      components: { schemas: { Schedule: schedule } },
+    });
+    mockLoadOas
+      .mockResolvedValueOnce(spec({ anyOf: [original, { type: 'object' }] }))
+      .mockResolvedValueOnce(spec(original));
+    mockRunOasdiff.mockReturnValue([]);
+    mockParseOasdiff.mockReturnValue([]);
+
+    await runCallback({ flags: defaultFlags, log: mockLog });
+
+    const [basePath, currentPath] = mockRunOasdiff.mock.calls[0];
+    expect(mockWriteFileSync).toHaveBeenCalledWith(
+      basePath,
+      JSON.stringify(spec({ anyOf: [original] }))
+    );
+    expect(mockRunOasdiffStructural).toHaveBeenCalledWith(basePath, currentPath);
+    expect(mockWriteFileSync).not.toHaveBeenCalledWith(currentPath, expect.anything());
+  });
+
   it('uses default specPath based on distribution', async () => {
     mockRunOasdiff.mockReturnValue([]);
     mockParseOasdiff.mockReturnValue([]);

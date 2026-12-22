@@ -81,9 +81,13 @@ Rules that are not in the table keep oasdiff's own level: error gates, warning i
 | `request-property-removed`           | `blocking`    | Removing a request property breaks any client that sends it                                                                       |
 | `request-parameter-removed`          | `blocking`    | Removing a request parameter breaks any client that sends it                                                                      |
 | `response-optional-property-removed` | `blocking`    | Removing an optional response property breaks any client that reads it                                                            |
+| `response-property-any-of-added`     | `report_only` | Adding a response property `anyOf` variant is additive                                                                            |
+| `response-body-any-of-added`         | `report_only` | Same, for the response body `anyOf`                                                                                               |
 | `response-property-one-of-added`     | `report_only` | Adding a variant to a response `oneOf` is additive; clients keep receiving what they handle                                       |
 | `response-body-one-of-added`         | `report_only` | Same, for the response body `oneOf`                                                                                               |
 | `response-property-enum-value-added` | `report_only` | Adding a response enum value is additive. oasdiff 1.15.1 warns; later versions error. Either way it is reported and does not gate |
+
+Before both diffs, the checker represents an object as a single-variant union in the temporary base spec when the new `anyOf` or `oneOf` preserves the object unchanged. This lets oasdiff see added alternatives instead of removed fields. The match ignores descriptions, titles, examples and planned length annotations on the object and its immediate properties. For `oneOf`, each new alternative must be disjoint from the original (a required key forbidden by the other object). References, additional wrapper constraints and unproven matches fall back to the regular checks.
 
 The request side stays strict. A new variant a client may have to send is not the same as a new variant it may receive, so request-side rules are not demoted.
 
