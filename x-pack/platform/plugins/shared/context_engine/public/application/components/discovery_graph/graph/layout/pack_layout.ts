@@ -18,7 +18,7 @@ import {
   WORLD_SIZE,
 } from '../../constants';
 import { formatKiTypeLabel } from '../../../../utils/ki_display';
-import { getKiKey, getNodeId, hashToUnit } from '../../helpers';
+import { getNodeId, hashToUnit } from '../../helpers';
 import type { DiscoveryLayout, DiscoveryNode, GroupNode, KiNode, TypeNode } from '../../types';
 import { getGroupForType, GROUPS, type GroupId } from '../levels';
 
@@ -78,19 +78,19 @@ const kiToPackDatum = (
   groupId: GroupId,
   parentId: string
 ): PackDatum<NodeInfo<KiNode>> => {
-  const key = getKiKey(ki);
+  const { id, title } = ki;
   return {
     info: {
-      id: getNodeId('ki', key),
+      id: getNodeId('ki', id),
       level: 'ki',
       groupId,
-      key,
-      label: ki.title ?? ki.id,
+      key: id,
+      label: title ?? id,
       parentId,
-      ki: { id: ki.id, index: ki.index },
+      ki: { id },
     },
     // Random but stable weight: equal weights pack into a rigid grid, varied ones look organic.
-    value: KI_PACK_WEIGHT_MIN + KI_PACK_WEIGHT_SPREAD * hashToUnit(key),
+    value: KI_PACK_WEIGHT_MIN + KI_PACK_WEIGHT_SPREAD * hashToUnit(id),
   };
 };
 
