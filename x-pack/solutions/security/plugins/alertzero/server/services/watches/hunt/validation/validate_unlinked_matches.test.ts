@@ -262,6 +262,19 @@ describe('validateMatchesWithinBudget', () => {
     });
   });
 
+  it('makes no call for a match with more rows than were shown, even when the query did not reach its limit', async () => {
+    const validate = jest.fn<ReturnType<ValidateMatch>, Parameters<ValidateMatch>>(async () =>
+      answer()
+    );
+
+    const settled = await run([match('T1059', { rows: 25, rowsMatched: 30 })], validate);
+
+    expect({ calls: validate.mock.calls.length, outcome: settled.get('T1059') }).toEqual({
+      calls: 0,
+      outcome: { validation: needsReview('row_limit'), citedRowIds: [] },
+    });
+  });
+
   it.each([
     {
       name: 'an attack verdict becomes a Suspected hit at the model severity',
@@ -278,13 +291,6 @@ describe('validateMatchesWithinBudget', () => {
       name: 'a routine verdict stays Needs review at low',
       given: answer({ verdict: 'not_important', severity: 'medium' }),
       expected: needsReview('read_as_routine', { verdict: 'not_important', reason: REASON }),
-    },
-    {
-      name: 'an attack verdict on fewer rows than matched stays Needs review at low',
-      given: answer({ verdict: 'needs_more_work', severity: 'critical' }),
-      rows: 25,
-      rowsMatched: 30,
-      expected: needsReview('row_limit', { verdict: 'needs_more_work', reason: REASON }),
     },
     {
       name: 'an answer with no reason stores none',
@@ -315,7 +321,7 @@ describe('validateMatchesWithinBudget', () => {
 
     expect(
       Object.fromEntries([...settled].map(([id, { citedRowIds }]) => [id, citedRowIds]))
-    ).toEqual({ T1059: ['2', '1'], T1105: [], T1003: [], T1021: ['2', '1'] });
+    ).toEqual({ T1059: ['2', '1'], T1105: [], T1003: [], T1021: [] });
   });
 
   it('keeps no cited row from an answer that came after the call deadline', async () => {

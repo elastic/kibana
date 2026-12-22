@@ -15,7 +15,7 @@ import { isUnlinkedMatch } from '../common/completeness';
 import { isCorroborated } from '../common/sse_mapper';
 import type { HuntBehaviorResult, UnlinkedMatchRows } from '../tier2/types';
 import { decideInputOutcome } from './decide_match_outcome';
-import { HUNT_MATCH_CALL_BUDGET_MS } from './validate_hunt_match';
+import { HUNT_MATCH_CALL_BUDGET_MS, HUNT_MATCH_MAX_ROWS } from './validate_hunt_match';
 import type { HuntMatchInput, HuntMatchRow, HuntMatchValidation } from './validate_hunt_match';
 import { unlinkedMatchGapDetail } from './unlinked_match_text';
 
@@ -84,9 +84,13 @@ export const validateMatchesWithinBudget = async ({
 
   const startedAt = Date.now();
   const deadline = startedAt + HUNT_BUDGET_MS;
-  const [atLimit, queue] = partition(matches, ({ input }) => input.row_limit_reached);
+  const [atLimit, queue] = partition(
+    matches,
+    ({ input, rowsMatched }) => input.row_limit_reached || rowsMatched > HUNT_MATCH_MAX_ROWS
+  );
   for (const match of atLimit) {
-    settled.set(match.techniqueId, settle(match, { kind: 'not_called' }));
+    const input = { ...match.input, row_limit_reached: true };
+    settled.set(match.techniqueId, settle({ ...match, input }, { kind: 'not_called' }));
   }
 
   let calls = 0;
