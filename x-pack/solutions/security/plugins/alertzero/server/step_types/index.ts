@@ -13,6 +13,7 @@ import {
   type WorkerServerDefinition,
 } from '../workers';
 import type { DefaultIndexRead } from './read_default_index';
+import { getProposalDecisionMemoryStepDefinitions } from './proposal_decision_memory';
 import { getRemoteIndexTargetsStepDefinition } from './remote_index_targets';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
 import { getResolveWorkerRunVerdictStepDefinition } from './resolve_worker_run_verdict';
@@ -67,6 +68,9 @@ export const registerStepDefinitions = ({
     getRemoteIndexTargetsStepDefinition({ readDefaultIndex, logger })
   );
   workflowsExtensions.registerStepDefinition(getResolveWorkerRunVerdictStepDefinition());
+  for (const definition of getProposalDecisionMemoryStepDefinitions(context)) {
+    workflowsExtensions.registerStepDefinition(definition);
+  }
   for (const worker of workers) {
     for (const definition of worker.getStepDefinitions?.(context) ?? []) {
       workflowsExtensions.registerStepDefinition(definition);

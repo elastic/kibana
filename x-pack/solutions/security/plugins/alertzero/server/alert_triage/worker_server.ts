@@ -6,7 +6,8 @@
  */
 
 import { SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID } from '@kbn/alertzero-common';
-import type { WorkerFeatureFlag, WorkerServerDefinition } from '../workers/types';
+import type { AlertZeroFeatureFlag } from '../feature_flags';
+import type { WorkerServerDefinition } from '../workers/types';
 import {
   getTriageHeadroomStepDefinition,
   getTriageLoadAlertsStepDefinition,
@@ -25,7 +26,7 @@ import { getTriageStoreFpDecisionsStepDefinition } from '../step_types/alert_tri
 import type { DecisionAutoCloseMode } from './constants';
 
 /** Turns Alert Triage grouping off: every batch then mints its own proposal. */
-export const TRIAGE_GROUPING_KILL_SWITCH: WorkerFeatureFlag<boolean> = {
+export const TRIAGE_GROUPING_KILL_SWITCH: AlertZeroFeatureFlag<boolean> = {
   key: 'alertzero.triageGrouping',
   fallback: true,
 };

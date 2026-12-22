@@ -26,6 +26,10 @@ import { summarizeInvestigationPublicStepDefinition } from './summarize_investig
 import { packageReportPublicStepDefinition } from './package_report_step';
 import { remoteIndexTargetsPublicStepDefinition } from './remote_index_targets_step';
 import { resolveWorkerRunVerdictPublicStepDefinition } from './resolve_worker_run_verdict_step';
+import {
+  recallProposalDecisionsPublicStepDefinition,
+  rememberProposalDecisionPublicStepDefinition,
+} from './proposal_decision_memory_steps';
 
 /** Every AlertZero workflow step, as the server registers them. */
 export const alertZeroStepDefinitions: readonly PublicStepDefinition[] = [
@@ -45,4 +49,6 @@ export const alertZeroStepDefinitions: readonly PublicStepDefinition[] = [
   packageReportPublicStepDefinition,
   remoteIndexTargetsPublicStepDefinition,
   resolveWorkerRunVerdictPublicStepDefinition,
+  rememberProposalDecisionPublicStepDefinition,
+  recallProposalDecisionsPublicStepDefinition,
 ];

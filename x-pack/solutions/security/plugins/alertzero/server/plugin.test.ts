@@ -25,7 +25,7 @@ import { ensureAgentSafe, registerAgentType } from './agent';
 import { registerAlertZeroInferenceFeatures } from './inference_features';
 import { ALERTZERO_TELEMETRY_EVENT_TYPES } from './telemetry';
 import { ReportWorkerOutcomeStepId } from '../common/step_types';
-import { WORKER_SERVER_DEFINITIONS } from './workers';
+import { ALERTZERO_FEATURE_FLAGS, WORKER_SERVER_DEFINITIONS } from './workers';
 import { createWorkerServerContextMock } from './workers/worker_server_context.mock';
 import {
   TRIAGE_GROUPING_KILL_SWITCH,
@@ -559,6 +559,8 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       ).toEqual(
         [
           'alertzero.investigation.summarize',
+          'alertzero.recallProposalDecisions',
+          'alertzero.rememberProposalDecision',
           'alertzero.reportWorkerOutcome',
           'alertzero.resolveProposals',
           'alertzero.resolveRemoteIndexTargets',
@@ -568,18 +570,21 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       );
     });
 
-    it('subscribes to each Worker feature flag in start and drops it in stop', () => {
+    it('subscribes to each AlertZero feature flag in start and drops it in stop', () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
       const coreStart = coreMock.createStart();
       const booleanFlag$ = new BehaviorSubject(true);
       const stringFlag$ = new BehaviorSubject('');
       jest.mocked(coreStart.featureFlags.getBooleanValue$).mockReturnValue(booleanFlag$);
       jest.mocked(coreStart.featureFlags.getStringValue$).mockReturnValue(stringFlag$);
-      const flags = WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags);
+      expect(ALERTZERO_FEATURE_FLAGS).toContainEqual({
+        key: 'alertzero.proposalDecisionMemory',
+        fallback: false,
+      });
 
       plugin.start(coreStart, {} as never);
 
-      for (const { key, fallback } of flags) {
+      for (const { key, fallback } of ALERTZERO_FEATURE_FLAGS) {
         expect(
           typeof fallback === 'boolean'
             ? coreStart.featureFlags.getBooleanValue$

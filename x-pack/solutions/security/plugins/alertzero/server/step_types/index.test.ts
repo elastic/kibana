@@ -54,6 +54,8 @@ describe('registerStepDefinitions', () => {
       'alertzero.investigation.summarize',
       'alertzero.resolveRemoteIndexTargets',
       'alertzero.resolveWorkerRunVerdict',
+      'alertzero.rememberProposalDecision',
+      'alertzero.recallProposalDecisions',
       'example.step',
     ]);
   });

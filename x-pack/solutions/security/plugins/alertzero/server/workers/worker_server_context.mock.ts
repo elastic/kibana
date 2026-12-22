@@ -6,8 +6,8 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { WORKER_SERVER_DEFINITIONS } from '.';
-import { createWorkerFeatureFlagValues } from './feature_flags';
+import { ALERTZERO_FEATURE_FLAGS } from '.';
+import { createAlertZeroFeatureFlagValues } from '../feature_flags';
 import type { WorkerServerContext } from './types';
 
 const notStarted = (): never => {
@@ -16,7 +16,7 @@ const notStarted = (): never => {
 
 /**
  * A context as it is before `start`, unless overridden: required services throw, optional ones
- * return `undefined`, and a flag no Worker declares throws, as in production.
+ * return `undefined`, and an undeclared flag throws, as in production.
  */
 export const createWorkerServerContextMock = (
   overrides: Partial<WorkerServerContext> = {}
@@ -25,6 +25,8 @@ export const createWorkerServerContextMock = (
   getActionsService: jest.fn(notStarted),
   getConversations: jest.fn(notStarted),
   getProposalsPlugin: jest.fn(notStarted),
+  getContextEngine: jest.fn(() => undefined),
+  getPrincipal: jest.fn(() => null),
   getInference: jest.fn(() => undefined),
   getSearchInferenceEndpoints: jest.fn(() => undefined),
   getMitreDataClient: jest.fn(() => undefined),
@@ -34,10 +36,6 @@ export const createWorkerServerContextMock = (
   getInternalEsClient: jest.fn(notStarted),
   isContextEngineEnabled: jest.fn(async () => false),
   assertStarted: jest.fn(notStarted),
-  getFeatureFlag: jest.fn(
-    createWorkerFeatureFlagValues(
-      WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags)
-    ).get
-  ),
+  getFeatureFlag: jest.fn(createAlertZeroFeatureFlagValues(ALERTZERO_FEATURE_FLAGS).get),
   ...overrides,
 });

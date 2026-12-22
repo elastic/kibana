@@ -89,6 +89,8 @@ dependsOn:
   - '@kbn/core-chrome-browser-context-mocks'
   - '@kbn/core-chrome-browser-mocks'
   - '@kbn/context-engine-plugin'
+  - '@kbn/context-engine-common'
+  - '@kbn/es-errors'
   - '@kbn/task-manager-plugin'
   - '@kbn/unsaved-changes-prompt'
   - '@kbn/telemetry-plugin'

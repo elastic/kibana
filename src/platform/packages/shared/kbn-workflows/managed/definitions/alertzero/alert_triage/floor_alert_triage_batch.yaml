@@ -156,6 +156,17 @@ steps:
     with:
       failure_conversation_count: 0
 
+  # No session id: the earlier refusal may be in another Investigation.
+  - name: recall_closure_refusals
+    type: alertzero.recallProposalDecisions
+    if: "${{ steps.load_alerts.output.closure_refusal_recall_query != blank }}"
+    on-failure:
+      continue: true
+    with:
+      subject: "${{ steps.load_alerts.output.closure_refusal_recall_query }}"
+      decision: dismissed
+      actionWorkflowId: system-alertzero-action-close-alerts-fp
+
   # ---------------------------------------------------------------------------
   # 4. Run the Alert Triage classification sub-workflow.
   #
@@ -197,6 +208,7 @@ steps:
         # explicitly or the sub-workflow analyses nothing and returns empty verdicts.
         alerts: "${{ steps.load_alerts.output.alerts }}"
         esqlOmitted: "${{ steps.load_alerts.output.esql_omitted }}"
+        priorClosureRefusals: "${{ steps.recall_closure_refusals.output.text }}"
         autoCloseEnabled: false
         autoCloseConfidenceScoreMinThreshold: "${{ inputs.confidence_floor }}"
         connectorIdByFeature: alertzero_efficient
