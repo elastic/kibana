@@ -132,11 +132,7 @@ describe('helpers', () => {
       jest.useRealTimers();
     });
 
-    const pendingIds = (
-      createdAt: string,
-      cron?: typeof daily,
-      startedAtByLocation?: Record<string, string>
-    ) => {
+    const pendingIds = (createdAt: string, cron?: typeof daily, updatedAt: string = createdAt) => {
       const monitor = {
         id: 'mon-1',
         type: 'synthetics-monitor',
@@ -150,6 +146,7 @@ describe('helpers', () => {
           labels: {},
         },
         created_at: createdAt,
+        updated_at: updatedAt,
         references: [],
       };
       return Object.keys(
@@ -164,7 +161,6 @@ describe('helpers', () => {
               locations: ['loc-1'],
               type: 'http',
               cron,
-              startedAtByLocation,
             },
           },
           monitors: [monitor] as any,
@@ -182,15 +178,19 @@ describe('helpers', () => {
       expect(pendingIds('2026-12-15T14:30:00.000Z', daily)).toEqual(['mon-1-loc-1']);
     });
 
-    it('waits for the first run at a newly activated location on an older monitor', () => {
+    it('waits for the first planned run after the last edit of an older monitor', () => {
       const created = '2026-11-01T00:00:00.000Z';
-      const activation = { 'loc-1': '2026-12-17T14:30:00.000Z' };
-      expect(pendingIds(created, daily, activation)).toEqual([]);
-      expect(pendingIds(created, daily, { 'loc-2': activation['loc-1'] })).toEqual(['mon-1-loc-1']);
-      jest.setSystemTime(new Date('2026-12-18T09:30:59Z'));
-      expect(pendingIds(created, daily, activation)).toEqual([]);
-      jest.setSystemTime(new Date('2026-12-18T09:31:01Z'));
-      expect(pendingIds(created, daily, activation)).toEqual(['mon-1-loc-1']);
+      const edited = '2026-12-17T14:30:00.000Z';
+      expect(pendingIds(created, daily, edited)).toEqual([]);
+      jest.setSystemTime(new Date('2026-12-18T09:59:59Z'));
+      expect(pendingIds(created, daily, edited)).toEqual([]);
+      jest.setSystemTime(new Date('2026-12-18T10:00:01Z'));
+      expect(pendingIds(created, daily, edited)).toEqual(['mon-1-loc-1']);
+    });
+
+    it('does not wait again when an interval monitor is edited', () => {
+      const edited = '2026-12-17T14:59:59.000Z';
+      expect(pendingIds('2026-11-01T00:00:00.000Z', undefined, edited)).toEqual(['mon-1-loc-1']);
     });
 
     it('still marks an interval monitor pending a minute after it was created', () => {
@@ -211,9 +211,9 @@ describe('helpers', () => {
     });
 
     it('expires a missed five-minute check during business hours with grace for ingestion', () => {
-      jest.useFakeTimers().setSystemTime(new Date('2026-12-17T09:05:59Z'));
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-17T09:07:29Z'));
       expect(calculateIsValidPing(businessHours)).toBe(true);
-      jest.setSystemTime(new Date('2026-12-17T09:06:01Z'));
+      jest.setSystemTime(new Date('2026-12-17T09:07:31Z'));
       expect(calculateIsValidPing(businessHours)).toBe(false);
       expect(calculateIsValidPing({ ...businessHours, type: 'browser' })).toBe(true);
       jest.setSystemTime(new Date('2026-12-17T09:10:01Z'));
@@ -222,17 +222,23 @@ describe('helpers', () => {
 
     it('keeps the last ping current overnight until the first morning check is due', () => {
       const last = { ...businessHours, previousRunEndTimeISO: '2026-12-17T17:55:02Z' };
-      jest.useFakeTimers().setSystemTime(new Date('2026-12-18T08:59:59Z'));
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-18T09:02:29Z'));
       expect(calculateIsValidPing(last)).toBe(true);
-      jest.setSystemTime(new Date('2026-12-18T09:01:01Z'));
+      jest.setSystemTime(new Date('2026-12-18T09:02:31Z'));
       expect(calculateIsValidPing(last)).toBe(false);
     });
 
-    it('ignores a ping from before a schedule change or reactivation', () => {
-      jest.useFakeTimers().setSystemTime(new Date('2026-12-17T09:04:00Z'));
-      expect(calculateIsValidPing({ ...businessHours, startedAt: '2026-12-17T09:02:00Z' })).toBe(
-        false
-      );
+    it('gives monitors that queue on the same cron time half the gap to report', () => {
+      const hourly = {
+        cron: { cron: '0 * * * *', timezone: 'UTC' },
+        scheduleInMs: 60 * 60_000,
+        previousRunEndTimeISO: '2026-12-17T09:00:40Z',
+        type: 'browser',
+      };
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-17T10:29:59Z'));
+      expect(calculateIsValidPing(hourly)).toBe(true);
+      jest.setSystemTime(new Date('2026-12-17T10:30:01Z'));
+      expect(calculateIsValidPing(hourly)).toBe(false);
     });
 
     it('skips the nonexistent 02:30 run on the spring transition day', () => {
@@ -241,9 +247,9 @@ describe('helpers', () => {
         scheduleInMs: 1440 * 60_000,
         previousRunEndTimeISO: '2026-03-07T07:30:00Z',
       };
-      jest.useFakeTimers().setSystemTime(new Date('2026-03-09T06:30:59Z'));
+      jest.useFakeTimers().setSystemTime(new Date('2026-03-09T06:59:59Z'));
       expect(calculateIsValidPing(daily)).toBe(true);
-      jest.setSystemTime(new Date('2026-03-09T06:31:01Z'));
+      jest.setSystemTime(new Date('2026-03-09T07:00:01Z'));
       expect(calculateIsValidPing(daily)).toBe(false);
     });
   });

@@ -15,7 +15,7 @@ import type {
 } from '../../../../common/runtime_types/alert_rules/common';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../../common/runtime_types';
 import { ConfigKey } from '../../../../common/runtime_types';
-import { getNextCronRuns } from '../../../../common/lib/cron_schedule';
+import { getCronRunDeadline, gracePeriodMs } from '../../../../common/lib/stale_run';
 
 export interface ConfigStats {
   up: number;
@@ -31,7 +31,7 @@ export const getMissingPingMonitorInfo = ({
   monitors: Array<SavedObjectsFindResult<EncryptedSyntheticsMonitorAttributes>>;
   configId: string;
   locationId: string;
-}): (MissingPingMonitorInfo & { createdAt?: string }) | undefined => {
+}): (MissingPingMonitorInfo & { createdAt?: string; updatedAt?: string }) | undefined => {
   const monitor = monitors.find(
     // for project monitors, we can match by id or by monitor query id
     (m) => m.id === configId || m.attributes[ConfigKey.MONITOR_QUERY_ID] === configId
@@ -62,23 +62,24 @@ export const getMissingPingMonitorInfo = ({
     tags: monitor.attributes.tags,
     url: { full: fullUrl },
     createdAt: monitor.created_at,
+    updatedAt: monitor.updated_at,
   };
 };
 
-export const gracePeriodMs = (type?: string) => (type === 'browser' ? 5 : 1) * 60_000;
-
 const isMonitorReadyForData = (
-  { type, cron, startedAtByLocation }: MonitorData,
-  locationId: string,
-  createdAt?: string
+  { type, cron }: MonitorData,
+  { createdAt, updatedAt = createdAt }: { createdAt?: string; updatedAt?: string }
 ) => {
-  const startedAt = startedAtByLocation?.[locationId] ?? createdAt;
-  if (!startedAt) {
-    return true;
+  const grace = gracePeriodMs(type);
+  // A cron monitor does not run when it is saved. Any edit can change when or where it runs, so it
+  // gets until the first planned run after its last edit.
+  if (cron && updatedAt) {
+    const deadline = getCronRunDeadline(cron, Date.parse(updatedAt), grace);
+    if (deadline !== undefined) {
+      return Date.now() > deadline;
+    }
   }
-  const start = Date.parse(startedAt);
-  const [firstRun] = cron ? getNextCronRuns(cron, start) : [];
-  return Date.now() > (firstRun ?? start) + gracePeriodMs(type);
+  return !createdAt || Date.now() > Date.parse(createdAt) + grace;
 };
 
 export const getPendingConfigs = ({
@@ -125,8 +126,8 @@ export const getPendingConfigs = ({
           monitors,
         });
         if (res) {
-          const { createdAt, ...monitorInfo } = res;
-          if (isMonitorReadyForData(monitorsData[monitorQueryId], locationId, createdAt)) {
+          const { createdAt, updatedAt, ...monitorInfo } = res;
+          if (isMonitorReadyForData(monitorsData[monitorQueryId], { createdAt, updatedAt })) {
             pendingConfigs[configWithLocationId] = {
               status: 'pending',
               configId,
@@ -235,13 +236,11 @@ const getDefaultStalenessBufferMs = (scheduleInMs: number) =>
     Math.round(scheduleInMs * SCHEDULE_PROPORTIONAL_BUFFER_RATIO)
   );
 
-/** A ping stays current through the grace period after the next planned execution. */
 export const calculateIsValidPing = ({
   previousRunEndTimeISO,
   scheduleInMs,
   cron,
   type,
-  startedAt,
   previousRunDurationUs = 0,
   stalenessBufferMs,
 }: {
@@ -249,18 +248,18 @@ export const calculateIsValidPing = ({
   scheduleInMs: number;
   cron?: MonitorData['cron'];
   type?: string;
-  startedAt?: string;
   previousRunDurationUs?: number;
   stalenessBufferMs?: number;
 }) => {
   const previousRun = Date.parse(previousRunEndTimeISO);
   if (cron) {
-    if (startedAt && previousRun < Date.parse(startedAt)) {
-      return false;
-    }
-    const [nextRun] = getNextCronRuns(cron, previousRun);
-    if (nextRun !== undefined) {
-      return Date.now() <= nextRun + Math.max(gracePeriodMs(type), previousRunDurationUs / 1000);
+    const deadline = getCronRunDeadline(
+      cron,
+      previousRun,
+      Math.max(gracePeriodMs(type), previousRunDurationUs / 1000)
+    );
+    if (deadline !== undefined) {
+      return Date.now() <= deadline;
     }
   }
 

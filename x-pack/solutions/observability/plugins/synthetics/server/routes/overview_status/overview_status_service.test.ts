@@ -2665,21 +2665,23 @@ describe('current status route', () => {
 
           it('treats a run older than ~2 schedule intervals (15m floor) as stale', () => {
             // 1m schedule → 15m floor applies.
-            expect(service.isStaleRun(moment().subtract(10, 'minutes').toISOString(), 1)).toBe(
-              false
-            );
-            expect(service.isStaleRun(moment().subtract(20, 'minutes').toISOString(), 1)).toBe(
-              true
-            );
+            expect(
+              service.isStaleRun(moment().subtract(10, 'minutes').toISOString(), { schedule: 1 })
+            ).toBe(false);
+            expect(
+              service.isStaleRun(moment().subtract(20, 'minutes').toISOString(), { schedule: 1 })
+            ).toBe(true);
             // 30m schedule → threshold scales to ~60m.
-            expect(service.isStaleRun(moment().subtract(45, 'minutes').toISOString(), 30)).toBe(
-              false
-            );
-            expect(service.isStaleRun(moment().subtract(2, 'hours').toISOString(), 30)).toBe(true);
+            expect(
+              service.isStaleRun(moment().subtract(45, 'minutes').toISOString(), { schedule: 30 })
+            ).toBe(false);
+            expect(
+              service.isStaleRun(moment().subtract(2, 'hours').toISOString(), { schedule: 30 })
+            ).toBe(true);
           });
 
           it('is never stale when there is no timestamp', () => {
-            expect(service.isStaleRun(undefined, 1)).toBe(false);
+            expect(service.isStaleRun(undefined, { schedule: 1 })).toBe(false);
           });
         });
 
@@ -2722,6 +2724,16 @@ describe('current status route', () => {
         });
 
         describe('cron monitors that last ran before the window', () => {
+          let now: jest.SpyInstance;
+
+          beforeEach(() => {
+            now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-16T05:00:00Z'));
+          });
+
+          afterEach(() => {
+            now.mockRestore();
+          });
+
           const DAY_MINUTES = 24 * 60;
           const cronMonitors = testMonitors.map((monitor: any) => ({
             ...monitor,
@@ -2766,6 +2778,21 @@ describe('current status route', () => {
           it('shows a monitor that missed its runs as stale', async () => {
             const lastRun = moment().subtract(3, 'days').toISOString();
             const { result } = await getStatus(cronMonitors, [[], id1BucketAt(lastRun)]);
+
+            expect(result.staleConfigs.id1.locations[0].status).toBe('stale');
+          });
+
+          it('shows a weekday monitor as stale once it misses a run, not after two longest gaps', async () => {
+            // Wednesday, and the last run was on Friday.
+            now.mockReturnValue(Date.parse('2026-12-16T10:00:00Z'));
+            const weekday = cronMonitors.map((monitor: any) => ({
+              ...monitor,
+              attributes: {
+                ...monitor.attributes,
+                schedule: { number: '4320', unit: 'm', cron: '0 9 * * 1-5', timezone: 'UTC' },
+              },
+            }));
+            const { result } = await getStatus(weekday, [[], id1BucketAt('2026-12-11T09:00:05Z')]);
 
             expect(result.staleConfigs.id1.locations[0].status).toBe('stale');
           });

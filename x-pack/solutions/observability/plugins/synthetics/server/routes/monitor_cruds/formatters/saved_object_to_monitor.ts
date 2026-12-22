@@ -13,7 +13,6 @@ import type {
   MonitorFieldsResult,
 } from '../../../../common/runtime_types';
 import { ConfigKey } from '../../../../common/runtime_types';
-import type { StoredSchedule } from '../../../saved_objects/synthetics_monitor/cron_activation';
 import { SCHEDULE_INTERVAL_FIELD } from '../../../../common/lib/schedule_to_time';
 
 const keysToOmit = [
@@ -78,10 +77,6 @@ export function mapSavedObjectToMonitor({
     created_at: monitor.created_at,
     updated_at: monitor.updated_at,
   } as Result;
-  if (result.schedule?.cron) {
-    const { startedAtByLocation, ...schedule }: StoredSchedule = result.schedule;
-    result.schedule = schedule;
-  }
   if (internal) {
     return result;
   }

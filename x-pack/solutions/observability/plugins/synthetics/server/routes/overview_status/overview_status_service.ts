@@ -34,6 +34,7 @@ import {
   HEARTBEAT_UNMAPPED_LOCATION_ID,
   HEARTBEAT_UNMAPPED_LOCATION_LABEL,
 } from '../../../common/runtime_types';
+import type { RunSchedule } from '../../../common/lib';
 import {
   getOverviewConfigKey,
   isRunStale,
@@ -525,13 +526,12 @@ export class OverviewStatusService {
         continue;
       }
 
-      const scheduleMinutes = Number(meta.schedule) || 0;
       let hasStale = false;
       let latestTimestamp: string | undefined;
 
       const locations = meta.locations.map((location) => {
         const run = byLocation.get(location.id);
-        if (run && isRunStale(run.timestamp, scheduleMinutes)) {
+        if (run && isRunStale(run.timestamp, meta)) {
           hasStale = true;
           if (!latestTimestamp || Date.parse(run.timestamp) > Date.parse(latestTimestamp)) {
             latestTimestamp = run.timestamp;
@@ -950,11 +950,12 @@ export class OverviewStatusService {
 
   /**
    * A run is "stale" when its latest summary in a live window is older than
-   * ~2 schedule intervals (15-minute floor) — the monitor has effectively
+   * ~2 schedule intervals (15-minute floor), or when a cron monitor missed its
+   * next planned run — the monitor has effectively
    * stopped reporting and its last status can no longer be trusted as current.
    */
-  isStaleRun(timestamp: string | undefined, scheduleMinutes: number): boolean {
-    return isRunStale(timestamp, scheduleMinutes);
+  isStaleRun(timestamp: string | undefined, schedule: RunSchedule): boolean {
+    return isRunStale(timestamp, schedule);
   }
 
   async getQueryResult(options?: {
@@ -1294,9 +1295,8 @@ export class OverviewStatusService {
         const remote = locData?.index
           ? getRemoteMonitorInfo(locData.index, locData.kibanaUrl)
           : undefined;
-        const scheduleMinutes = Number(monitor.attributes[ConfigKey.SCHEDULE]?.number) || 0;
         const status =
-          applyFreshnessGuard && this.isStaleRun(locData?.timestamp, scheduleMinutes)
+          applyFreshnessGuard && this.isStaleRun(locData?.timestamp, metaInfo)
             ? MONITOR_STATUS_ENUM.STALE
             : locData?.status || MONITOR_STATUS_ENUM.PENDING;
         // Only attach `error` / `downSince` when this location is currently
@@ -1466,7 +1466,7 @@ export class OverviewStatusService {
           ? locData.monitorIntervalSeconds / 60
           : 0;
         const status =
-          applyFreshnessGuard && this.isStaleRun(locData.timestamp, scheduleMinutes)
+          applyFreshnessGuard && this.isStaleRun(locData.timestamp, { schedule: scheduleMinutes })
             ? MONITOR_STATUS_ENUM.STALE
             : locData.status;
         // Mirror local-monitor handling: only attach `error` / `downSince`

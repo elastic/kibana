@@ -243,8 +243,7 @@ export function validateMonitor(
         payload: monitorFields,
       };
     }
-    // Activation times are derived from the previous saved object, never from the request.
-    monitorFields[ConfigKey.SCHEDULE] = { ...result.value.schedule };
+    monitorFields[ConfigKey.SCHEDULE] = result.value.schedule;
   } else if (timezone !== undefined) {
     return {
       valid: false,

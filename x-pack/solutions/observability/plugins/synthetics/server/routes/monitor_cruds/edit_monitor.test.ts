@@ -140,7 +140,6 @@ describe('syncEditedMonitor', () => {
         locations: [
           { id: 'loc-1', label: 'Private', agentPolicyId: 'agent-1', isServiceManaged: false },
         ],
-        schedule: { ...editedMonitor.schedule, cron: '*/3 * * * *', timezone: 'UTC' },
         password: 'test-secret',
       };
       const attributes = formatSecrets(original);
@@ -156,7 +155,7 @@ describe('syncEditedMonitor', () => {
         syncEditedMonitor({
           normalizedMonitor: {
             ...original,
-            schedule: { ...original.schedule, cron: '*/5 * * * *', number: '5' },
+            schedule: { ...original.schedule, cron: '*/5 * * * *', timezone: 'UTC', number: '5' },
           },
           decryptedPreviousMonitor: { ...descriptor, attributes, references: [] },
           routeContext: context,
@@ -165,7 +164,7 @@ describe('syncEditedMonitor', () => {
       ).rejects.toThrow('Fleet failed');
 
       const [[, , edited], [type, id, restored, options]] = update.mock.calls;
-      expect(edited.schedule.startedAtByLocation).toHaveProperty('loc-1');
+      expect(edited.schedule.cron).toBe('*/5 * * * *');
       // Core encrypts the submitted attributes before applying its default deep merge.
       const encrypted = await encryption.encryptAttributes({ type, id }, restored);
       expect(encrypted.secrets).not.toEqual(attributes.secrets);

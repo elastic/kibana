@@ -6,8 +6,7 @@
  */
 
 import pMap from 'p-map';
-import { chunk, intersection, sortedIndex } from 'lodash';
-import moment from 'moment-timezone';
+import { chunk, groupBy, intersection } from 'lodash';
 import type { SavedObjectsFindResult } from '@kbn/core/server';
 import type { Logger } from '@kbn/core/server';
 import type { MonitorData } from '../../../saved_objects/synthetics_monitor/process_monitors';
@@ -22,50 +21,23 @@ import type {
 } from '../../../../common/runtime_types';
 import type { SyntheticsEsClient } from '../../../lib';
 import { ALLOWED_SCHEDULES_IN_MINUTES } from '../../../../common/constants/monitor_defaults';
-import { DEFAULT_CRON_TIMEZONE, getNextCronRuns } from '../../../../common/lib/cron_schedule';
-import type { ActivationExclusion } from './get_search_ping_params';
 import { getSearchPingsParams } from './get_search_ping_params';
 import type { ConfigStats } from './helpers';
-import { calculateIsValidPing, getConfigStats, getPendingConfigs, gracePeriodMs } from './helpers';
+import { calculateIsValidPing, getConfigStats, getPendingConfigs } from './helpers';
 
 const DEFAULT_MAX_ES_BUCKET_SIZE = 10000;
 const MAX_INTERVAL_MS = Math.max(...ALLOWED_SCHEDULES_IN_MINUTES.map(Number)) * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface Range {
   from: string;
   to: string;
 }
 
-// When the clocks go back, a cron monitor in that time zone can go an hour longer than usual between runs.
-const DST_SLACK_MS = 60 * 60 * 1000;
-
-const getLookbackPeriod = (
-  { scheduleInMs, cron, type }: MonitorData,
-  numberOfChecks: number
-): number => {
-  if (!cron || cron.timezone === DEFAULT_CRON_TIMEZONE) {
-    return scheduleInMs;
-  }
-
-  const period = scheduleInMs + DST_SLACK_MS;
-  const cutoff = Date.now() - gracePeriodMs(type);
-  const from = cutoff - period * numberOfChecks;
-  const transitions = moment.tz.zone(cron.timezone)?.untils;
-  if (!transitions || sortedIndex(transitions, from) === sortedIndex(transitions, cutoff)) {
-    return period;
-  }
-
-  // A skipped wall time can still affect the oldest check after the first post-DST ping.
-  const runs = getNextCronRuns(cron, from, numberOfChecks);
-  const missing = numberOfChecks - runs.filter((run) => run <= cutoff).length;
-  // The executor multiplies this period by the check count. Add one gap per missing run in total.
-  return period + Math.ceil((missing * scheduleInMs) / numberOfChecks);
-};
-
 /**
- * Splits the monitors into the ranges their pings are searched in. Monitors that run at most every
- * `MAX_INTERVAL_MS` share the range of the longest of them. A cron monitor can go days between runs,
- * so each longer period gets a range of its own instead of widening the search for every monitor.
+ * Splits the monitors into the ranges their pings are searched in. Interval monitors share one range.
+ * A cron monitor can go days between runs, so cron monitors are grouped by the days in their longest
+ * gap instead of widening the search for every monitor, which is at most 8 groups.
  * When the range does not depend on the period (a time window), every monitor shares one range.
  */
 export const getRangeGroups = ({
@@ -87,85 +59,20 @@ export const getRangeGroups = ({
   if (!isRangeByPeriod) {
     return [{ range: getRange(0), monitorQueryIds }];
   }
-  let sharedPeriod = 0;
-  const idsByPeriod = Map.groupBy(monitorQueryIds, (id) => {
-    const period = getLookbackPeriod(monitorsData[id], numberOfChecks);
-    if (period > MAX_INTERVAL_MS) {
-      return period;
+  const groups = groupBy(monitorQueryIds, (id) => {
+    const { cron, scheduleInMs } = monitorsData[id];
+    if (!cron) {
+      return 'interval';
     }
-    sharedPeriod = Math.max(sharedPeriod, period);
-    return undefined;
+    return `cron-${scheduleInMs > MAX_INTERVAL_MS ? Math.ceil(scheduleInMs / DAY_MS) : 0}`;
   });
-  return [...idsByPeriod].map(([period, ids]) => ({
-    range: getRange(period ?? sharedPeriod),
-    monitorQueryIds: ids,
-  }));
-};
-
-// Each exclusion costs three clauses. Bound these independently of the aggregation bucket limit.
-const MAX_ACTIVATION_FILTERS = 200;
-
-interface SearchPage {
-  range: Range;
-  idsToQuery: string[];
-  locationIds: string[];
-  exclusions: ActivationExclusion[];
-}
-
-const getSearchPages = (
-  { range, monitorQueryIds }: { range: Range; monitorQueryIds: string[] },
-  monitorsData: Record<string, MonitorData>,
-  locationIds: string[],
-  idSize: number
-): SearchPage[] => {
-  const pages: SearchPage[] = [];
-  const from = Date.parse(range.from);
-  const requestedLocations = new Set(locationIds);
-  let page: SearchPage = { range, idsToQuery: [], locationIds, exclusions: [] };
-
-  for (const id of monitorQueryIds) {
-    const { startedAtByLocation } = monitorsData[id];
-    const starts = Object.entries(startedAtByLocation ?? {}).filter(
-      ([location, start]) => requestedLocations.has(location) && Date.parse(start) > from
-    );
-    const exclusions = Array.from(
-      Map.groupBy(starts, ([, start]) => start),
-      ([start, entries]) => ({ id, start, locations: entries.map(([location]) => location) })
-    );
-
-    if (exclusions.length > MAX_ACTIVATION_FILTERS) {
-      // A single monitor can also have many locations added at different times.
-      for (const subset of chunk(
-        intersection(monitorsData[id].locations, locationIds),
-        MAX_ACTIVATION_FILTERS
-      )) {
-        const selected = new Set(subset);
-        pages.push({
-          range,
-          idsToQuery: [id],
-          locationIds: subset,
-          exclusions: exclusions.filter(({ locations }) =>
-            locations.some((location) => selected.has(location))
-          ),
-        });
-      }
-      continue;
-    }
-    if (
-      page.idsToQuery.length === idSize ||
-      page.exclusions.length + exclusions.length > MAX_ACTIVATION_FILTERS
-    ) {
-      pages.push(page);
-      page = { range, idsToQuery: [], locationIds, exclusions: [] };
-    }
-    page.idsToQuery.push(id);
-    page.exclusions.push(...exclusions);
-  }
-
-  if (page.idsToQuery.length) {
-    pages.push(page);
-  }
-  return pages;
+  return Object.entries(groups).map(([group, ids]) => {
+    const period = Math.max(...ids.map((id) => monitorsData[id].scheduleInMs));
+    // `getRange` covers `numberOfChecks` periods. A cron monitor needs one more for the grace period
+    // after a planned run, and for a run that a clock change skips or delays.
+    const checks = group === 'interval' ? numberOfChecks : numberOfChecks + 1;
+    return { range: getRange((period * checks) / numberOfChecks), monitorQueryIds: ids };
+  });
 };
 
 export interface AlertStatusResponse {
@@ -224,16 +131,17 @@ export async function queryMonitorStatusAlert({
     monitorsData,
     getRange,
     isRangeByPeriod,
-  }).flatMap((group) => getSearchPages(group, monitorsData, monitorLocationIds, idSize));
+  }).flatMap(({ range, monitorQueryIds: ids }) =>
+    chunk(ids, idSize).map((idsToQuery) => ({ range, idsToQuery }))
+  );
 
   await pMap(
     pages,
-    async ({ range, idsToQuery, locationIds, exclusions }) => {
+    async ({ range, idsToQuery }) => {
       const params = getSearchPingsParams({
         idSize,
         idsToQuery,
-        monitorLocationIds: locationIds,
-        exclusions,
+        monitorLocationIds,
         range,
         numberOfChecks,
         includeRetests,
@@ -254,7 +162,7 @@ export async function queryMonitorStatusAlert({
         // discard any locations that are not in the monitorLocationsMap for the given monitor as well as those which are
         // in monitorLocationsMap but not in listOfLocations
         const monLocations = monitorsData[queryId].locations;
-        const monQueriedLocations = intersection(monLocations, locationIds);
+        const monQueriedLocations = intersection(monLocations, monitorLocationIds);
         monQueriedLocations?.forEach((monLocationId) => {
           const locationSummary = locationSummaries.find(
             (summary) => summary.locationId === monLocationId
@@ -268,12 +176,11 @@ export async function queryMonitorStatusAlert({
             const configId = latestPing.config_id;
             const monitorQueryId = latestPing.monitor.id;
 
-            const { scheduleInMs, cron, type, startedAtByLocation } = monitorsData[monitorQueryId];
+            const { scheduleInMs, cron, type } = monitorsData[monitorQueryId];
             const isValidPing = calculateIsValidPing({
               scheduleInMs,
               cron,
               type,
-              startedAt: startedAtByLocation?.[monLocationId],
               previousRunEndTimeISO: latestPing['@timestamp'],
               previousRunDurationUs: latestPing.monitor.duration?.us,
             });
