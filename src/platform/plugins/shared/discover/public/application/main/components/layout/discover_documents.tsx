@@ -7,7 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { memo, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+} from 'react';
 import {
   EuiFlexItem,
   EuiLoadingSpinner,
@@ -162,6 +170,18 @@ function DiscoverDocumentsComponent({
   const expandedDocOwner = useCurrentTabSelector((state) => state.expandedDocOwner);
   const isEsqlMode = useIsEsqlMode();
   const dataStateContainer = useCurrentTabDataStateContainer();
+  const subscribeMain = useCallback(
+    (onStoreChange: () => void) => {
+      const subscription = dataStateContainer.data$.main$.subscribe(onStoreChange);
+      return () => subscription.unsubscribe();
+    },
+    [dataStateContainer.data$.main$]
+  );
+  const getMainSnapshot = useCallback(
+    () => dataStateContainer.data$.main$.getValue(),
+    [dataStateContainer.data$.main$]
+  );
+  const mainState = useSyncExternalStore(subscribeMain, getMainSnapshot);
   const documentState = useDataState(dataStateContainer.data$.documents$);
   const currentDataSource = useCurrentDataSource();
   const isWarningCalloutDismissed = useCurrentTabSelector(
@@ -460,16 +480,25 @@ function DiscoverDocumentsComponent({
     return getCellRenderersAccessor(() => ({}))(cellRendererParams);
   }, [cellRendererParams, getCellRenderersAccessor]);
 
-  const callouts = useMemo(
-    () => (
+  const callouts = useMemo(() => {
+    const warnings =
+      mainState.interceptedWarnings &&
+      mainState.interceptedWarnings.length > (documentState.interceptedWarnings?.length ?? 0)
+        ? mainState.interceptedWarnings
+        : (documentState.interceptedWarnings ?? []);
+    return (
       <SearchResponseWarningsCallout
-        warnings={documentState.interceptedWarnings ?? []}
+        warnings={warnings}
         isDismissed={isWarningCalloutDismissed}
         onDismiss={dismissWarningCallout}
       />
-    ),
-    [dismissWarningCallout, documentState.interceptedWarnings, isWarningCalloutDismissed]
-  );
+    );
+  }, [
+    dismissWarningCallout,
+    documentState.interceptedWarnings,
+    isWarningCalloutDismissed,
+    mainState.interceptedWarnings,
+  ]);
 
   const loadingIndicator = useMemo(
     () =>

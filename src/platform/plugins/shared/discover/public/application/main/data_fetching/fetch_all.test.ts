@@ -31,6 +31,7 @@ import { getDiscoverInternalStateMock } from '../../../__mocks__/discover_state.
 import { internalStateActions, selectTabRuntimeState } from '../state_management/redux';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { createDiscoverServicesMock } from '../../../__mocks__/services';
+import type { SearchResponseWarning } from '@kbn/search-response-warnings';
 
 jest.mock('./fetch_documents', () => ({
   fetchDocuments: jest.fn().mockResolvedValue([]),
@@ -171,6 +172,45 @@ describe('test fetchAll', () => {
       { fetchStatus: FetchStatus.PARTIAL, result: 2 },
       { fetchStatus: FetchStatus.COMPLETE, result: 42 },
     ]);
+  });
+
+  test('collects warnings from all requests on main$ once totalHits$ completes after documents$', async () => {
+    const documents = [{ _id: '1', _index: 'logs' }].map((hit) =>
+      buildDataTableRecord(hit, dataViewMock)
+    );
+    const docWarning = { type: 'incomplete', requestName: 'Documents' } as SearchResponseWarning;
+    const totalHitsWarning = {
+      type: 'incomplete',
+      requestName: 'Total hits',
+    } as SearchResponseWarning;
+    mockFetchDocuments.mockResolvedValue({
+      records: documents,
+      interceptedWarnings: [docWarning],
+    });
+    (deps.services.data.search.showWarnings as jest.Mock).mockImplementation((_adapter, cb) => {
+      cb(docWarning);
+      cb(totalHitsWarning);
+    });
+
+    subjects.totalHits$.next({ fetchStatus: FetchStatus.LOADING });
+    const allDone = fetchAll(deps);
+    await waitForNextTick();
+
+    // Documents resolved first while totalHits$ is still loading
+    expect(subjects.documents$.getValue().interceptedWarnings).toEqual([docWarning]);
+    expect(subjects.main$.getValue().fetchStatus).toBe(FetchStatus.PARTIAL);
+
+    // Total hits finishes next; main$ completes with warnings from both requests
+    subjects.totalHits$.next({ fetchStatus: FetchStatus.COMPLETE, result: 42 });
+    await allDone;
+
+    expect(subjects.main$.getValue()).toEqual(
+      expect.objectContaining({
+        fetchStatus: FetchStatus.COMPLETE,
+        foundDocuments: true,
+        interceptedWarnings: [docWarning, totalHitsWarning],
+      })
+    );
   });
 
   test('should use charts query to fetch total hit count when chart is visible', async () => {
