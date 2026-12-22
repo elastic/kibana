@@ -140,6 +140,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
   facets: {
     browsers: [{ key: 'Chrome', count: 8 }],
     os: [{ key: 'macOS', count: 5 }],
+    devices: [{ key: 'Desktop', count: 6 }],
     countries: [{ key: 'NL', count: 3 }],
     appVersions: [{ key: '2.1.0', count: 4 }],
     entryPages: [{ key: '/', count: 9 }],
