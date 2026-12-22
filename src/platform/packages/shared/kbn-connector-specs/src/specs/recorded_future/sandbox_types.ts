@@ -33,10 +33,6 @@ const analysisOptionFields = () => ({
     .max(1024)
     .optional()
     .describe('File name to use inside the analysis, for example invoice.pdf.'),
-  interactive: z
-    .boolean()
-    .optional()
-    .describe('Run the analysis in interactive mode. Recorded Future defaults to false.'),
   userTags: z
     .array(z.string().trim().min(1).max(SANDBOX_USER_TAGS_MAX_BYTES))
     .max(50)

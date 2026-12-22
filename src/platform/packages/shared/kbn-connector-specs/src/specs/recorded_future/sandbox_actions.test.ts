@@ -185,15 +185,12 @@ describe('sandboxSubmitUrl', () => {
 
     const result = await runAs(sandboxCtx, 'sandboxSubmitUrl', {
       url: 'https://example.com',
-      interactive: true,
     });
 
     expect(result).toEqual(sample);
     expect(mockClient.post).toHaveBeenCalledWith(`${SANDBOX_US}/samples`, expect.any(FormData));
     expect([...sentForm().keys()]).toEqual(['_json']);
-    expect(sentForm().get('_json')).toBe(
-      '{"kind":"url","url":"https://example.com","interactive":true}'
-    );
+    expect(sentForm().get('_json')).toBe('{"kind":"url","url":"https://example.com"}');
   });
 
   it('sends kind fetch with the target file name', async () => {
@@ -229,6 +226,15 @@ describe('Sandbox submissions', () => {
       status: 'pending',
     });
     expect(mockClient.post).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['sandboxSubmitFile', { file: b64('x'), interactive: true }],
+    ['sandboxSubmitUrl', { url: 'https://example.com', interactive: true }],
+  ])('%s refuses interactive, which would hold the analysis before the reports', (name, input) => {
+    expect(parse(name, input).error?.issues).toEqual([
+      expect.objectContaining({ code: 'unrecognized_keys', keys: ['interactive'] }),
+    ]);
   });
 });
 

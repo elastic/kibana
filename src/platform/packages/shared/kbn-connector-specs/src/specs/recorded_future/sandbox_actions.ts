@@ -36,13 +36,12 @@ const samplePath = (sampleId: string, path = ''): string =>
 
 type AnalysisOptions = Pick<
   SandboxSubmitUrlInput,
-  'target' | 'interactive' | 'userTags' | 'analysisTimeout' | 'network' | 'geolocation'
+  'target' | 'userTags' | 'analysisTimeout' | 'network' | 'geolocation'
 >;
 
 /** The analysis options in the vendor's _json form; only the given fields are sent. */
 const analysisJson = ({
   target,
-  interactive,
   userTags,
   analysisTimeout,
   network,
@@ -50,7 +49,7 @@ const analysisJson = ({
 }: AnalysisOptions) => {
   const defaults = { timeout: analysisTimeout, network, geolocation };
   const hasDefaults = Object.values(defaults).some((value) => value !== undefined);
-  return { target, interactive, user_tags: userTags, ...(hasDefaults ? { defaults } : {}) };
+  return { target, user_tags: userTags, ...(hasDefaults ? { defaults } : {}) };
 };
 
 const SAMPLE_READ_NOTE =
