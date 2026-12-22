@@ -14,10 +14,10 @@ The Juniper SRX Firewall connector connects {{kib}} to the REST service of a Jun
 You can use this connector in **Agent Builder** and **Workflows**.
 
 ::::{note}
-Four actions aren't available to agents: `commitConfig` and `rollbackConfig`, because each one changes the whole device and can publish or discard edits staged by other sessions; `clearSession`, because cutting live connections can't be undone; and `executeRpc`, because it runs a device request chosen by name rather than a single fixed operation. You can still run all four in workflows or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
+Agents can't call `commitConfig`, `rollbackConfig`, `clearSession`, or `executeRpc`. You can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 ::::
 
-Every change this connector makes is staged in the device's candidate configuration. A change takes effect only when `commitConfig` runs.
+Every change this connector makes is staged in the device's candidate configuration. A change takes effect only when `commitConfig` runs. To put what an agent stages into effect, run `commitConfig` in a workflow or with the API.
 
 ## Prerequisites [juniper-srx-prerequisites]
 
@@ -50,13 +50,13 @@ Juniper SRX Firewall connectors have the following configuration properties:
 | --- | --- |
 | Name | The name of the connector. |
 | SRX device address | The address of the device REST service with `https` and its port, for example `https://srx.example.com:3443`. Enter only the protocol, the host and the port, without a path. |
-| Address book | The security address book that holds the containment address set. The shared book is named `global`. |
+| Address book | The security address book that holds the containment address set. Defaults to the shared book, `global`. If your zones have their own book, enter its name. |
 | Containment address set, source side | The address set an existing deny security policy references on its source side. Required. |
 | Containment address set, destination side | The address set a deny security policy references on its destination side. Needed only for blocking or unblocking in the destination direction. |
-| Deny security policy | The existing deny security policy that application blocking edits. |
+| Deny security policy | The existing deny security policy that application blocking edits. Each application action can also name its own policy and zones. |
 | Source zone of the deny policy | The source zone of that policy. |
 | Destination zone of the deny policy | The destination zone of that policy. |
-| Clearing sessions for a broad prefix | Whether Clear sessions may cover a prefix broader than a `/24`, or a `/120` for IPv6. Defaults to refusing. |
+| Clearing sessions for a broad prefix | Whether `clearSession` can cover a prefix broader than a `/24`, or a `/120` for IPv6. Defaults to refusing. |
 | Username | A Junos login user on the device. |
 | Password | The password of that user. |
 | CA certificate (PEM) | The PEM certificate of the authority that issued the certificate the device presents. Paste it with its line breaks intact. |
@@ -172,4 +172,4 @@ A refused call is reported with the status and the message the device gave, and 
 
 A successful commit on a shared device can carry warnings about configuration somebody else made. The connector returns them in `warnings` and does not treat them as a failure.
 
-The three list actions cut their answer at `limit` and set `truncated` when they did. Juniper documents no paging for these reads, so narrow the filter rather than raising the limit.
+The list actions return at most 50 items by default, or up to 1,000 if you set `limit`. They set `truncated` when they cut the answer. Juniper documents no paging for these reads, so narrow the filter before you raise the limit.
