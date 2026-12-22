@@ -10,7 +10,7 @@
 import { errors as esErrors } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { getRetryDelayMs, retryTransientEsErrors } from './retry_transient_es_errors';
+import { retryTransientEsErrors } from './retry_transient_es_errors';
 
 const responseError = (statusCode: number) =>
   new esErrors.ResponseError(elasticsearchClientMock.createApiResponse({ statusCode, body: {} }));
@@ -109,31 +109,5 @@ describe('retryTransientEsErrors', () => {
     await expect(retryTransientEsErrors(call, { ...options, isRetryable })).rejects.toThrow('c');
     expect(call).toHaveBeenCalledTimes(3);
     expect(isRetryable.mock.calls.map(([, retry]) => retry)).toEqual([1, 2, 3]);
-  });
-});
-
-describe('getRetryDelayMs', () => {
-  const withRandom = (value: number, run: () => number): number => {
-    const random = jest.spyOn(Math, 'random').mockReturnValue(value);
-    try {
-      return run();
-    } finally {
-      random.mockRestore();
-    }
-  };
-
-  it('doubles from the initial delay, between one and two times the base', () => {
-    expect(withRandom(0, () => getRetryDelayMs(1, 1_000, 30_000))).toBe(1_000);
-    expect(withRandom(0.999, () => getRetryDelayMs(1, 1_000, 30_000))).toBeCloseTo(1_999);
-    expect(withRandom(0, () => getRetryDelayMs(3, 1_000, 30_000))).toBe(4_000);
-  });
-
-  it('keeps spreading delays at the cap, and never exceeds it', () => {
-    const lowest = withRandom(0, () => getRetryDelayMs(40, 1_000, 30_000));
-    const highest = withRandom(0.999, () => getRetryDelayMs(40, 1_000, 30_000));
-
-    expect(lowest).toBe(15_000);
-    expect(highest).toBeGreaterThan(29_000);
-    expect(highest).toBeLessThan(30_000);
   });
 });

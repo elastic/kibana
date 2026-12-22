@@ -9,6 +9,7 @@
 
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import type { Logger } from '@kbn/logging';
+import pRetry from 'p-retry';
 import { isRetryableEsClientError } from './is_retryable_es_client_error';
 
 export interface RetryTransientEsErrorsOptions {
@@ -29,28 +30,15 @@ export interface RetryTransientEsErrorsOptions {
   readonly isRetryable?: (error: Error, retry: number) => boolean;
 }
 
-/** The global timer, so callers' tests can drive the delay with fake timers. */
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 const isTransient = (error: Error): boolean =>
   error instanceof EsErrors.ElasticsearchClientError && isRetryableEsClientError(error);
-
-/**
- * Doubles from `initialDelayMs`, times a random factor between 1 and 2. The cap applies before
- * the factor, so delays at the cap still spread between half of `maxDelayMs` and `maxDelayMs`.
- */
-export const getRetryDelayMs = (
-  retry: number,
-  initialDelayMs: number,
-  maxDelayMs: number
-): number => Math.min(initialDelayMs * 2 ** (retry - 1), maxDelayMs / 2) * (1 + Math.random());
 
 /**
  * Runs an Elasticsearch call and retries it, with exponential backoff and jitter, while it fails
  * with an error {@link isRetryableEsClientError} considers transient. Any other error, and the
  * last transient one, is rethrown. The call must be safe to repeat.
  */
-export const retryTransientEsErrors = async <T>(
+export const retryTransientEsErrors = <T>(
   esCall: () => Promise<T>,
   {
     logger,
@@ -60,21 +48,21 @@ export const retryTransientEsErrors = async <T>(
     maxDelayMs = 30_000,
     isRetryable = isTransient,
   }: RetryTransientEsErrorsOptions = {}
-): Promise<T> => {
-  const limit = Number.isFinite(maxRetries) ? ` of ${maxRetries}` : '';
-  // A loop rather than recursion: with `maxRetries: Infinity`, each recursive call would keep its
-  // caller's promise pending, and memory would grow with every retry.
-  for (let retry = 1; ; retry++) {
-    try {
-      return await esCall();
-    } catch (error) {
-      if (!(error instanceof Error) || retry > maxRetries || !isRetryable(error, retry)) {
+): Promise<T> =>
+  pRetry(() => esCall(), {
+    ...(Number.isFinite(maxRetries) ? { retries: maxRetries } : { forever: true }),
+    factor: 2,
+    minTimeout: initialDelayMs,
+    maxTimeout: maxDelayMs,
+    randomize: true,
+    onFailedAttempt: (error) => {
+      // Throwing here rejects with this error; otherwise p-retry rejects with the most frequent one.
+      if (error.attemptNumber > maxRetries || !isRetryable(error, error.attemptNumber)) {
         throw error;
       }
+      const limit = Number.isFinite(maxRetries) ? ` of ${maxRetries}` : '';
       logger?.warn(
-        `${operation} failed with a transient Elasticsearch error, retry ${retry}${limit}: ${error.message}`
+        `${operation} failed with a transient Elasticsearch error, retry ${error.attemptNumber}${limit}: ${error.message}`
       );
-      await sleep(getRetryDelayMs(retry, initialDelayMs, maxDelayMs));
-    }
-  }
-};
+    },
+  });
