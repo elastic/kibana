@@ -7,12 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { Readable } from 'stream';
 import { brotliCompressSync, deflateSync, gzipSync } from 'zlib';
 import {
   decompressBody,
   defaultContentTypeFor,
   foldHeaderNames,
-  isJsonShapedBody,
   normalizeHeaders,
   normalizePathSlashes,
   parseJsonBody,
@@ -24,21 +24,6 @@ describe('normalizePathSlashes', () => {
     expect(normalizePathSlashes('/api/status')).toBe('api/status');
     expect(normalizePathSlashes('///api/status')).toBe('api/status');
     expect(normalizePathSlashes('api/status')).toBe('api/status');
-  });
-});
-
-describe('isJsonShapedBody', () => {
-  it('is true for the values that should be serialized', () => {
-    expect(isJsonShapedBody({ a: 1 })).toBe(true);
-    expect(isJsonShapedBody([1, 2])).toBe(true);
-  });
-
-  it('is false for binary and primitive bodies', () => {
-    expect(isJsonShapedBody('raw')).toBe(false);
-    expect(isJsonShapedBody(Buffer.from('raw'))).toBe(false);
-    expect(isJsonShapedBody(new Uint8Array([1]))).toBe(false);
-    expect(isJsonShapedBody(new ArrayBuffer(1))).toBe(false);
-    expect(isJsonShapedBody(null)).toBe(false);
   });
 });
 
@@ -195,6 +180,18 @@ describe('prepareBody', () => {
 
   it('turns an ArrayBuffer into a Buffer, which undici accepts', () => {
     expect(prepareBody(new Uint8Array([1, 2]).buffer)).toEqual(Buffer.from([1, 2]));
+  });
+
+  it('hands a stream and the other transport types to undici, not to JSON.stringify', () => {
+    // These come from @kbn/kbn-client's `isJsonShapedBody`. The local copy this replaced
+    // only knew about Buffer, ArrayBuffer and Uint8Array, so each of these went out as JSON.
+    const stream = Readable.from(['a']);
+    const params = new URLSearchParams({ a: '1' });
+    const view = new DataView(new ArrayBuffer(1));
+
+    expect(prepareBody(stream)).toBe(stream);
+    expect(prepareBody(params)).toBe(params);
+    expect(prepareBody(view)).toBe(view);
   });
 
   it('sends no body for a value undici rejects, as superagent did', () => {

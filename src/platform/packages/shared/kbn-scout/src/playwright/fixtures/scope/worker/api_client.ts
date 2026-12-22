@@ -10,6 +10,7 @@
 import { Agent } from 'undici';
 import type { Dispatcher } from 'undici';
 import { format as formatUrl } from 'url';
+import { isJsonShapedBody } from '@kbn/kbn-client';
 import { brotliDecompressSync, constants as zlibConstants, unzipSync } from 'zlib';
 import { samlAuthFixture as coreWorkerFixtures } from './saml_auth';
 
@@ -64,14 +65,6 @@ const HTTP_METHODS = {
 
 type HttpMethod = keyof typeof HTTP_METHODS;
 
-/** Whether the body should be JSON-serialized rather than handed to undici as it is. */
-export const isJsonShapedBody = (body: unknown): boolean =>
-  typeof body === 'object' &&
-  body !== null &&
-  !Buffer.isBuffer(body) &&
-  !(body instanceof ArrayBuffer) &&
-  !(body instanceof Uint8Array);
-
 /**
  * The content type superagent applied when the caller set none, which Kibana routes rely on:
  * an object went as JSON, and a string as a form. The SAML callback posts `SAMLResponse=...`
@@ -104,11 +97,13 @@ export const prepareBody = (body: unknown): Dispatcher.DispatchOptions['body'] =
   if (isJsonShapedBody(body)) {
     return JSON.stringify(body);
   }
-  if (typeof body === 'string' || Buffer.isBuffer(body) || body instanceof Uint8Array) {
-    return body;
-  }
   if (body instanceof ArrayBuffer) {
     return Buffer.from(body);
+  }
+  // What is left of an object is a type undici serializes itself: a Buffer or other
+  // ArrayBuffer view, a stream, FormData, Blob or URLSearchParams.
+  if (typeof body === 'string' || typeof body === 'object') {
+    return body as Dispatcher.DispatchOptions['body'];
   }
 
   return undefined;
