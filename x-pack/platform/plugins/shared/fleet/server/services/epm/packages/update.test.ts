@@ -316,15 +316,58 @@ describe('updatePackage — logsdb_columnar', () => {
       pkgName: 'test-pkg',
       enabled: true,
       installation: expect.objectContaining({ id: 'test-pkg' }),
+      beforeMutation: expect.any(Function),
     });
     expect(setLogsdbColumnarChoice.mock.invocationCallOrder[0]).toBeLessThan(
       soClient.update.mock.invocationCallOrder[0]
     );
   });
 
-  it('keeps the stored choice when the request also replaces the whole document', async () => {
+  it('rejects an installation that changes while the recovery task is being scheduled', async () => {
+    const soClient = savedObjectsClientMock.create();
+    const installation = {
+      id: 'test-pkg',
+      version: 'first',
+      attributes: { name: 'test-pkg', version: '1.0.0' },
+    };
+    getInstallationObject.mockResolvedValueOnce(installation);
+    const schedule = jest.fn(async () => {
+      getInstallationObject.mockResolvedValueOnce({ ...installation, version: 'newer' });
+    });
+    setLogsdbColumnarChoice.mockImplementationOnce(
+      async ({
+        beforeMutation,
+      }: {
+        beforeMutation: (attrs: typeof installation.attributes) => Promise<void>;
+      }) => beforeMutation(installation.attributes)
+    );
+    await expect(
+      updatePackage({
+        savedObjectsClient: soClient,
+        esClient,
+        logger,
+        pkgName: 'test-pkg',
+        logsdb_columnar: true,
+        beforeColumnarMutation: schedule,
+      })
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(schedule).toHaveBeenCalledWith(installation.attributes);
+    expect(soClient.update).not.toHaveBeenCalled();
+  });
+
+  it('preserves a newer choice and guards the full document replacement with its version', async () => {
     const soClient = savedObjectsClientMock.create();
     mockInstallation({ namespace_customization_enabled_for: ['production'] });
+    getInstallationObject.mockResolvedValueOnce({
+      id: 'test-pkg',
+      version: 'latest',
+      attributes: {
+        name: 'test-pkg',
+        version: '1.0.0',
+        logsdb_columnar_enabled: false,
+        namespace_customization_enabled_for: ['production'],
+      },
+    });
     setLogsdbColumnarChoice.mockResolvedValueOnce({ changed: true });
 
     await updatePackage({
@@ -339,8 +382,8 @@ describe('updatePackage — logsdb_columnar', () => {
     expect(soClient.update).toHaveBeenCalledWith(
       PACKAGES_SAVED_OBJECT_TYPE,
       'test-pkg',
-      expect.objectContaining({ logsdb_columnar_enabled: true }),
-      expect.objectContaining({ mergeAttributes: false })
+      expect.objectContaining({ logsdb_columnar_enabled: false }),
+      expect.objectContaining({ mergeAttributes: false, version: 'latest' })
     );
   });
 

@@ -19,7 +19,7 @@ export interface PackageUsage {
   version: string;
   enabled: boolean;
   agent_based?: boolean;
-  /** The user's `logsdb_columnar` choice for the installation; absent when the user made none. */
+  /** Saved preference, including package defaults. The active mode also depends on readiness. */
   logsdb_columnar?: boolean;
 }
 

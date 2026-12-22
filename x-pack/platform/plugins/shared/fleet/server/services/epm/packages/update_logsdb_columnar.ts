@@ -29,7 +29,7 @@ import { updateCurrentWriteIndices } from '../elasticsearch/template/template';
 import { getInstallationObject, getPackageInfo } from './get';
 import { isInstallationInProgress } from './install_state_machine/steps/step_create_restart_installation';
 import { handleNamespaceTemplateRestoreAfterPackageInstall } from './namespace_datastream_templates';
-import { fetchIndexTemplate } from './namespace_template_utils';
+import { fetchIndexTemplate, isOtelDataStream } from './namespace_template_utils';
 
 const withIndexMode = (
   { templateName, indexTemplate }: IndexTemplateEntry,
@@ -51,10 +51,11 @@ const withIndexMode = (
 const putIndexTemplate = (
   esClient: ElasticsearchClient,
   logger: Logger,
-  { templateName, indexTemplate }: IndexTemplateEntry
+  { templateName, indexTemplate }: IndexTemplateEntry,
+  signal?: AbortSignal
 ) =>
   retryTransientEsErrors(
-    () => esClient.indices.putIndexTemplate({ name: templateName, ...indexTemplate }),
+    () => esClient.indices.putIndexTemplate({ name: templateName, ...indexTemplate }, { signal }),
     { logger }
   );
 
@@ -75,6 +76,9 @@ export async function setLogsdbColumnarChoice({
   pkgName,
   enabled,
   installation,
+  beforeMutation,
+  reconcileOnly = false,
+  signal,
 }: {
   savedObjectsClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
@@ -83,6 +87,11 @@ export async function setLogsdbColumnarChoice({
   enabled: boolean;
   /** The installation saved object when the caller already holds it; fetched otherwise. */
   installation?: SavedObject<Installation>;
+  /** Queue recovery or recheck the worker's snapshot before modifying assets. */
+  beforeMutation?: (installation: Installation) => Promise<void>;
+  /** Repair the effective mode without saving a preference. */
+  reconcileOnly?: boolean;
+  signal?: AbortSignal;
 }): Promise<{ changed: boolean }> {
   const installedPackage =
     installation ?? (await getInstallationObject({ savedObjectsClient, pkgName }));
@@ -104,7 +113,8 @@ export async function setLogsdbColumnarChoice({
   });
   const logsDataStreams = (packageInfo.data_streams ?? []).filter(isLogsdbDataStream);
   const notReady = getLogsdbColumnarNotReadyDataStreams(packageInfo, logsDataStreams);
-  if (enabled && (logsDataStreams.length === 0 || notReady.length > 0)) {
+  const ready = logsDataStreams.length > 0 && notReady.length === 0;
+  if (enabled && !ready && !reconcileOnly) {
     throw new FleetErrorWithStatusCode(
       `${pkgName} can only use the ${LOGSDB_COLUMNAR_INDEX_MODE} index mode when all its logs data streams are ready for it${
         notReady.length > 0
@@ -117,7 +127,9 @@ export async function setLogsdbColumnarChoice({
 
   const datasets = new Set(logsDataStreams.map(({ dataset }) => dataset));
   const templateNames = [
-    ...logsDataStreams.map((dataStream) => getRegistryDataStreamAssetBaseName(dataStream)),
+    ...logsDataStreams.map((dataStream) =>
+      getRegistryDataStreamAssetBaseName(dataStream, isOtelDataStream(dataStream, packageInfo))
+    ),
     ...(installedPackage.attributes.installed_es ?? [])
       .filter(
         (ref) =>
@@ -130,7 +142,13 @@ export async function setLogsdbColumnarChoice({
   const templates: IndexTemplateEntry[] = [];
   const missing: string[] = [];
   for (const templateName of templateNames) {
-    const indexTemplate = await fetchIndexTemplate(esClient, templateName, 'logsdb_columnar');
+    signal?.throwIfAborted();
+    const indexTemplate = await fetchIndexTemplate(
+      esClient,
+      templateName,
+      'logsdb_columnar',
+      signal
+    );
     if (indexTemplate) {
       templates.push({ templateName, indexTemplate });
     } else {
@@ -147,7 +165,8 @@ export async function setLogsdbColumnarChoice({
     );
   }
 
-  const targetMode = enabled ? LOGSDB_COLUMNAR_INDEX_MODE : undefined;
+  // An upgrade can retain an opt-in while an unsupported sibling requires fallback.
+  const targetMode = enabled && ready ? LOGSDB_COLUMNAR_INDEX_MODE : undefined;
   const templatesAlreadyMatch = templates.every(
     ({ indexTemplate }) => indexTemplate.template?.settings?.index?.mode === targetMode
   );
@@ -160,14 +179,20 @@ export async function setLogsdbColumnarChoice({
       esClient,
       packageName: pkgName,
       packageInfo,
-      dataStreams: packageInfo.data_streams ?? [],
+      dataStreams: logsDataStreams,
+      signal,
+      columnarChange: true,
       strict,
     });
 
   const reconcileWriters = () =>
-    updateCurrentWriteIndices(esClient, logger, templates, { reconcileColumnarOnly: true });
+    updateCurrentWriteIndices(esClient, logger, templates, { reconcileColumnarOnly: true, signal });
 
-  if (installedPackage.attributes.logsdb_columnar_enabled === enabled && templatesAlreadyMatch) {
+  await beforeMutation?.(installedPackage.attributes);
+  if (
+    (reconcileOnly || installedPackage.attributes.logsdb_columnar_enabled === enabled) &&
+    templatesAlreadyMatch
+  ) {
     // A lazy rollover may have completed while a previous save was failing.
     if (installedPackage.attributes.namespace_customization_enabled_for?.length) {
       await restoreNamespaceTemplates(true);
@@ -180,11 +205,16 @@ export async function setLogsdbColumnarChoice({
   let saveAttempted = false;
   try {
     for (const template of switched) {
+      signal?.throwIfAborted();
       attempted++;
-      await putIndexTemplate(esClient, logger, template);
+      await putIndexTemplate(esClient, logger, template, signal);
     }
     await restoreNamespaceTemplates(true);
-    await updateCurrentWriteIndices(esClient, logger, switched, { rolloverOnIndexModeReset: true });
+    await updateCurrentWriteIndices(esClient, logger, switched, {
+      reconcileColumnarOnly: true,
+      signal,
+    });
+    if (reconcileOnly) return { changed: false };
     auditLoggingService.writeCustomSoAuditLog({
       action: 'update',
       id: installedPackage.id,
@@ -197,6 +227,8 @@ export async function setLogsdbColumnarChoice({
     });
   } catch (err) {
     logger.error(`Could not change ${LOGSDB_COLUMNAR_INDEX_MODE} for ${pkgName}: ${err}`);
+    // Retry a partial repair from current state instead of restoring stale templates.
+    if (reconcileOnly) throw err;
     if (saveAttempted) {
       // A timeout can mean the response was lost after the write committed.
       // Reversing the templates then would contradict the persisted choice.

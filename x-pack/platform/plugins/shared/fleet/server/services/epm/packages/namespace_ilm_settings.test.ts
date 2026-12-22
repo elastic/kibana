@@ -9,6 +9,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 
+import { createPackageInfoMock } from '../../../../common/mocks';
 import { ElasticsearchAssetType } from '../../../../common/types';
 import { appContextService } from '../../app_context';
 import { updateCurrentWriteIndices } from '../elasticsearch/template/template';
@@ -549,6 +550,40 @@ describe('handleIlmSettingsRestoreAfterPackageInstall', () => {
       'logs-nginx.access@namespace.production',
       'logs-nginx.access@namespace.staging',
     ]);
+  });
+
+  it('reattaches ILM only for eligible streams before the columnar caller checks writers', async () => {
+    const fixture = createPackageInfoMock();
+    if (fixture.status !== 'installed' || !fixture.savedObject)
+      throw new Error('Missing installation fixture');
+    mockedGetInstallation.mockResolvedValue({
+      ...fixture.savedObject.attributes,
+      namespace_customization_settings: { production: { ilm_policy: 'hot-warm' } },
+      installed_es: [],
+    });
+    mockInstalledPackage([
+      { dataset: 'nginx.access', type: 'logs' },
+      { dataset: 'nginx.fixed', type: 'logs' },
+    ]);
+    const esClient = makeEsClientWithNamespaceTemplate();
+    await handleIlmSettingsRestoreAfterPackageInstall({
+      soClient,
+      esClient,
+      packageName: 'nginx',
+      columnarStreams: [
+        {
+          dataset: 'nginx.access',
+          type: 'logs',
+          path: 'access',
+          package: 'nginx',
+          title: 'Access',
+          release: 'ga',
+        },
+      ],
+    });
+    expect(esClient.cluster.putComponentTemplate).toHaveBeenCalledTimes(1);
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledTimes(1);
+    expect(mockedUpdateCurrentWriteIndices).not.toHaveBeenCalled();
   });
 
   it('tracks every restored namespace in a single installed_es update (no per-namespace race)', async () => {

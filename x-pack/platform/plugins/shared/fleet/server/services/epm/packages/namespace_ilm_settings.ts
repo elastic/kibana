@@ -8,6 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 
+import type { RegistryDataStream } from '../../../types';
 import { appContextService } from '../../app_context';
 
 import { getInstalledPackageWithAssets, getInstallation } from './get';
@@ -121,10 +122,14 @@ export async function handleIlmSettingsRestoreAfterPackageInstall({
   soClient,
   esClient,
   packageName,
+  signal,
+  columnarStreams,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
   packageName: string;
+  signal?: AbortSignal;
+  columnarStreams?: RegistryDataStream[];
 }) {
   const installation = await getInstallation({
     savedObjectsClient: soClient,
@@ -150,7 +155,7 @@ export async function handleIlmSettingsRestoreAfterPackageInstall({
   }
 
   const { packageInfo } = installedPkg;
-  const dataStreams = packageInfo.data_streams ?? [];
+  const dataStreams = columnarStreams ?? packageInfo.data_streams ?? [];
   if (dataStreams.length === 0) {
     return;
   }
@@ -162,5 +167,7 @@ export async function handleIlmSettingsRestoreAfterPackageInstall({
     packageInfo,
     dataStreams,
     namespaceIlmPolicies,
+    signal,
+    skipWriterUpdate: !!columnarStreams,
   });
 }

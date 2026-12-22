@@ -12,7 +12,7 @@ import type { ExperimentalIndexingFeature } from '../../../../common/types';
 
 import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../constants';
 import type { Installation, UpdatePackageRequestSchema } from '../../../types';
-import { FleetError, PackageNotFoundError } from '../../../errors';
+import { FleetError, FleetErrorWithStatusCode, PackageNotFoundError } from '../../../errors';
 
 import { auditLoggingService } from '../../audit_logging';
 
@@ -37,6 +37,7 @@ export async function updatePackage(
     /** Required when `logsdb_columnar` is set: the change is applied to the index templates. */
     esClient?: ElasticsearchClient;
     logger?: Logger;
+    beforeColumnarMutation?: (installation: Installation) => Promise<void>;
   } & TypeOf<typeof UpdatePackageRequestSchema.body>
 ): Promise<{
   packageInfo: Awaited<ReturnType<typeof getPackageInfo>>;
@@ -83,23 +84,44 @@ export async function updatePackage(
         `An Elasticsearch client and a logger are required to change logsdb_columnar for ${pkgName}`
       );
     }
-    const { changed } = await setLogsdbColumnarChoice({
+    await setLogsdbColumnarChoice({
       savedObjectsClient,
       esClient,
       logger,
       pkgName,
       enabled: newLogsdbColumnar,
       installation: installedPackage,
+      beforeMutation: async (attributes) => {
+        await options.beforeColumnarMutation?.(attributes);
+        // Installation and removal do not take the toggle lock. Check for a changed
+        // saved object after template reads and scheduling, before writing any assets.
+        const current = await getInstallationObject({
+          savedObjectsClient,
+          pkgName,
+          failOnUnexpectedError: true,
+        });
+        if (!current || current.version !== installedPackage.version) {
+          throw new FleetErrorWithStatusCode(
+            `Installation changed while updating ${pkgName}. Retry the change.`,
+            409
+          );
+        }
+      },
     });
     // Namespace restore inside `setLogsdbColumnarChoice` (including its no-op reconciliation
     // branch) can update `installed_es`, and the full-document replacement below spreads
-    // `installedPackage.attributes`: refresh it whenever a columnar choice was processed.
-    const refreshed = await getInstallationObject({ savedObjectsClient, pkgName });
-    if (refreshed) {
+    // `installedPackage.attributes`: refresh before merging namespace changes.
+    if (newNamespaceCustomization || newNamespaceCustomizationSettings) {
+      const refreshed = await getInstallationObject({
+        savedObjectsClient,
+        pkgName,
+        failOnUnexpectedError: true,
+      });
+      if (!refreshed) {
+        throw new PackageNotFoundError(`Error while updating package: ${pkgName} is not installed`);
+      }
       installedPackage.attributes = refreshed.attributes;
-    }
-    if (changed) {
-      installedPackage.attributes.logsdb_columnar_enabled = newLogsdbColumnar;
+      installedPackage.version = refreshed.version;
     }
   }
 
@@ -182,7 +204,7 @@ export async function updatePackage(
       PACKAGES_SAVED_OBJECT_TYPE,
       installedPackage.id,
       { ...installedPackage.attributes, ...updateAttrs },
-      { mergeAttributes: false }
+      { mergeAttributes: false, version: installedPackage.version }
     );
   } else {
     await savedObjectsClient.update<Installation>(

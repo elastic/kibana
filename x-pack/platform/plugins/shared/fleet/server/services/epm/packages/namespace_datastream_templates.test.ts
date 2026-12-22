@@ -10,6 +10,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 
+import { createPackageInfoMock } from '../../../../common/mocks';
 import { ElasticsearchAssetType } from '../../../../common/types';
 import { appContextService } from '../../app_context';
 import { updateCurrentWriteIndices } from '../elasticsearch/template/template';
@@ -295,6 +296,33 @@ describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
       'logs-nginx.access@namespace.production',
       'logs-nginx.access@namespace.staging',
     ]);
+  });
+
+  it('leaves writer reconciliation to the columnar change after namespace templates are restored', async () => {
+    const fixture = createPackageInfoMock();
+    if (fixture.status !== 'installed' || !fixture.savedObject)
+      throw new Error('Missing installation fixture');
+    mockedGetInstallation.mockResolvedValue({
+      ...fixture.savedObject.attributes,
+      namespace_customization_enabled_for: ['production'],
+      installed_es: [],
+    });
+    const esClient = makeEsClientWithTemplate();
+    const { signal } = new AbortController();
+    await handleNamespaceTemplateRestoreAfterPackageInstall({
+      soClient,
+      esClient,
+      packageName: 'nginx',
+      packageInfo,
+      dataStreams,
+      columnarChange: true,
+      signal,
+    });
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'logs-nginx.access@namespace.production' }),
+      { signal }
+    );
+    expect(mockedUpdateCurrentWriteIndices).not.toHaveBeenCalled();
   });
 
   it('tracks restored namespace templates in installed_es', async () => {

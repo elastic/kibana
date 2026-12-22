@@ -196,12 +196,16 @@ export function generateTemplateName(dataStream: RegistryDataStream): string {
  */
 async function getIndexTemplate(
   esClient: ElasticsearchClient,
-  dataStreamName: string
+  dataStreamName: string,
+  signal?: AbortSignal
 ): Promise<string> {
-  const dataStream = await esClient.indices.getDataStream({
-    name: dataStreamName,
-    expand_wildcards: ['open', 'hidden'],
-  });
+  const dataStream = await esClient.indices.getDataStream(
+    {
+      name: dataStreamName,
+      expand_wildcards: ['open', 'hidden'],
+    },
+    ...requestOptions(signal)
+  );
   return dataStream.data_streams[0].template;
 }
 
@@ -386,20 +390,28 @@ function getBaseTemplate({
   };
 }
 
+function requestOptions(signal?: AbortSignal): [] | [{ signal: AbortSignal }] {
+  signal?.throwIfAborted();
+  return signal ? [{ signal }] : [];
+}
+
+interface WriteIndexOptions {
+  ignoreMappingUpdateErrors?: boolean;
+  skipDataStreamRollover?: boolean;
+  rolloverOnIndexModeReset?: boolean;
+  reconcileColumnarOnly?: boolean;
+  signal?: AbortSignal;
+}
+
 export const updateCurrentWriteIndices = async (
   esClient: ElasticsearchClient,
   logger: Logger,
   templates: IndexTemplateEntry[],
-  options?: {
-    ignoreMappingUpdateErrors?: boolean;
-    skipDataStreamRollover?: boolean;
-    rolloverOnIndexModeReset?: boolean;
-    reconcileColumnarOnly?: boolean;
-  }
+  options?: WriteIndexOptions
 ): Promise<void> => {
   if (!templates.length) return;
 
-  const allIndices = await queryDataStreamsFromTemplates(esClient, templates);
+  const allIndices = await queryDataStreamsFromTemplates(esClient, templates, options?.signal);
   const allUpdatablesIndices = allIndices.filter((indice) => {
     if (indice.replicated) {
       logger.warn(
@@ -419,7 +431,8 @@ function isCurrentDataStream(item: CurrentDataStream[] | undefined): item is Cur
 
 const queryDataStreamsFromTemplates = async (
   esClient: ElasticsearchClient,
-  templates: IndexTemplateEntry[]
+  templates: IndexTemplateEntry[],
+  signal?: AbortSignal
 ): Promise<CurrentDataStream[]> => {
   const concurrency =
     appContextService.getConfig()?.packageInstallation?.maxConcurrentDatastreamOperations ??
@@ -427,7 +440,7 @@ const queryDataStreamsFromTemplates = async (
   const dataStreamObjects = await pMap(
     templates,
     (template) => {
-      return getDataStreams(esClient, template);
+      return getDataStreams(esClient, template, signal);
     },
     {
       concurrency,
@@ -438,17 +451,21 @@ const queryDataStreamsFromTemplates = async (
 
 const getDataStreams = async (
   esClient: ElasticsearchClient,
-  template: IndexTemplateEntry
+  template: IndexTemplateEntry,
+  signal?: AbortSignal
 ): Promise<CurrentDataStream[] | undefined> => {
   const { indexTemplate } = template;
 
   // A newly added sibling stream may not have received its first event yet. A 404
   // on its exact namespace pattern must not suppress updates for other writers.
   const body = await esClient.indices
-    .getDataStream({
-      name: indexTemplate.index_patterns.join(','),
-      expand_wildcards: ['open', 'hidden'],
-    })
+    .getDataStream(
+      {
+        name: indexTemplate.index_patterns.join(','),
+        expand_wildcards: ['open', 'hidden'],
+      },
+      ...requestOptions(signal)
+    )
     .catch((err: unknown) => {
       if (
         isNamespaceTemplate(template.templateName) &&
@@ -606,17 +623,21 @@ export function isTotalFieldsLimitError(err: any): boolean {
 const rolloverDataStream = (
   dataStreamName: string,
   esClient: ElasticsearchClient,
-  logger: Logger
+  logger: Logger,
+  signal?: AbortSignal
 ) => {
   return retryDataStreamUpdateOnClusterEventTimeout(
     () =>
-      esClient.transport.request({
-        method: 'POST',
-        path: `/${encodeURIComponent(dataStreamName)}/_rollover`,
-        querystring: {
-          lazy: true,
+      esClient.transport.request(
+        {
+          method: 'POST',
+          path: `/${encodeURIComponent(dataStreamName)}/_rollover`,
+          querystring: {
+            lazy: true,
+          },
         },
-      }),
+        ...requestOptions(signal)
+      ),
     { logger, dataStreamName }
   );
 };
@@ -625,12 +646,7 @@ const updateAllDataStreams = async (
   indexNameWithTemplates: CurrentDataStream[],
   esClient: ElasticsearchClient,
   logger: Logger,
-  options?: {
-    ignoreMappingUpdateErrors?: boolean;
-    skipDataStreamRollover?: boolean;
-    rolloverOnIndexModeReset?: boolean;
-    reconcileColumnarOnly?: boolean;
-  }
+  options?: WriteIndexOptions
 ): Promise<void> => {
   const concurrency =
     appContextService.getConfig()?.packageInstallation?.maxConcurrentDatastreamOperations ??
@@ -663,16 +679,15 @@ const updateExistingDataStream = async ({
   currentWriteIndex: string;
   esClient: ElasticsearchClient;
   logger: Logger;
-  options?: {
-    ignoreMappingUpdateErrors?: boolean;
-    skipDataStreamRollover?: boolean;
-    rolloverOnIndexModeReset?: boolean;
-    reconcileColumnarOnly?: boolean;
-  };
+  options?: WriteIndexOptions;
 }) => {
-  const existingDs = await esClient.indices.get({
-    index: currentWriteIndex,
-  });
+  const signal = options?.signal;
+  const existingDs = await esClient.indices.get(
+    {
+      index: currentWriteIndex,
+    },
+    ...requestOptions(signal)
+  );
 
   const existingDsConfig = Object.values(existingDs);
   const currentBackingIndexConfig = existingDsConfig.at(-1);
@@ -686,16 +701,19 @@ const updateExistingDataStream = async ({
       return;
     }
     const result = await retryTransientEsErrors(async () =>
-      esClient.indices.simulateTemplate({
-        name: await getIndexTemplate(esClient, dataStreamName),
-      })
+      esClient.indices.simulateTemplate(
+        {
+          name: await getIndexTemplate(esClient, dataStreamName, signal),
+        },
+        ...requestOptions(signal)
+      )
     );
     const target = result.template.settings?.index?.mode;
     if (
       (target === LOGSDB_COLUMNAR_INDEX_MODE) !==
       (currentIndexMode === LOGSDB_COLUMNAR_INDEX_MODE)
     ) {
-      await rolloverDataStream(dataStreamName, esClient, logger);
+      await rolloverDataStream(dataStreamName, esClient, logger, signal);
     }
     return;
   }
@@ -710,9 +728,12 @@ const updateExistingDataStream = async ({
   let simulatedAnalysis: IndicesIndexSettingsAnalysis | undefined;
   try {
     simulateResult = await retryTransientEsErrors(async () =>
-      esClient.indices.simulateTemplate({
-        name: await getIndexTemplate(esClient, dataStreamName),
-      })
+      esClient.indices.simulateTemplate(
+        {
+          name: await getIndexTemplate(esClient, dataStreamName, signal),
+        },
+        ...requestOptions(signal)
+      )
     );
 
     settings = simulateResult.template.settings;
@@ -744,11 +765,14 @@ const updateExistingDataStream = async ({
     logger.debug(`Attempt to update the mappings for the ${dataStreamName} (write_index_only)`);
     await retryTransientEsErrors(
       () =>
-        esClient.indices.putMapping({
-          index: dataStreamName,
-          ...mappings,
-          write_index_only: true,
-        }),
+        esClient.indices.putMapping(
+          {
+            index: dataStreamName,
+            ...mappings,
+            write_index_only: true,
+          },
+          ...requestOptions(signal)
+        ),
       { logger }
     );
 
@@ -764,7 +788,7 @@ const updateExistingDataStream = async ({
         return;
       } else {
         logger.info(`Triggering a rollover for ${dataStreamName}`);
-        await rolloverDataStream(dataStreamName, esClient, logger);
+        await rolloverDataStream(dataStreamName, esClient, logger, signal);
         return;
       }
     }
@@ -846,7 +870,7 @@ const updateExistingDataStream = async ({
           ? `Dynamic dimension mappings changed for ${dataStreamName}, triggering a rollover`
           : `Index mode or source type has changed for ${dataStreamName}, triggering a rollover`
       );
-      await rolloverDataStream(dataStreamName, esClient, logger);
+      await rolloverDataStream(dataStreamName, esClient, logger, signal);
     }
   }
 
@@ -856,11 +880,14 @@ const updateExistingDataStream = async ({
 
       await retryTransientEsErrors(
         () =>
-          esClient.transport.request({
-            method: 'PUT',
-            path: `_data_stream/${encodeURIComponent(dataStreamName)}/_lifecycle`,
-            body: { data_retention: lifecycle.data_retention },
-          }),
+          esClient.transport.request(
+            {
+              method: 'PUT',
+              path: `_data_stream/${encodeURIComponent(dataStreamName)}/_lifecycle`,
+              body: { data_retention: lifecycle.data_retention },
+            },
+            ...requestOptions(signal)
+          ),
         { logger }
       );
     } catch (err) {
@@ -884,10 +911,13 @@ const updateExistingDataStream = async ({
 
     await retryTransientEsErrors(
       () =>
-        esClient.indices.putSettings({
-          index: dataStreamName,
-          settings: { default_pipeline: settings!.index!.default_pipeline },
-        }),
+        esClient.indices.putSettings(
+          {
+            index: dataStreamName,
+            settings: { default_pipeline: settings!.index!.default_pipeline },
+          },
+          ...requestOptions(signal)
+        ),
       { logger }
     );
   } catch (err) {

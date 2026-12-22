@@ -9,12 +9,14 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 
+import { createPackageInfoMock } from '../../../../common/mocks';
+import type { PackageInfo } from '../../../types';
 import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../constants';
 import * as templateModule from '../elasticsearch/template/template';
 
 import { getInstallationObject, getPackageInfo } from './get';
 import { handleNamespaceTemplateRestoreAfterPackageInstall } from './namespace_datastream_templates';
-import { fetchIndexTemplate } from './namespace_template_utils';
+import { fetchIndexTemplate, isOtelDataStream } from './namespace_template_utils';
 import { setLogsdbColumnarChoice } from './update_logsdb_columnar';
 
 jest.mock('../../audit_logging', () => ({
@@ -24,7 +26,10 @@ jest.mock('./get');
 jest.mock('./namespace_datastream_templates', () => ({
   handleNamespaceTemplateRestoreAfterPackageInstall: jest.fn(),
 }));
-jest.mock('./namespace_template_utils', () => ({ fetchIndexTemplate: jest.fn() }));
+jest.mock('./namespace_template_utils', () => ({
+  fetchIndexTemplate: jest.fn(),
+  isOtelDataStream: jest.fn(),
+}));
 
 const savedObjectsClient = savedObjectsClientMock.create();
 const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -55,20 +60,31 @@ const installation = (attributes: Record<string, unknown> = {}) =>
     },
   }) as any;
 
-const packageInfo = (errorReadiness?: string) => ({
+const packageInfo = (errorReadiness?: 'unsupported'): PackageInfo => ({
+  ...createPackageInfoMock(),
   name: 'pkg',
   version: '1.0.0',
   elasticsearch: { logsdb_columnar: 'opt_in' },
   policy_templates: [],
   data_streams: [
-    { type: 'logs', dataset: 'pkg.ds', path: 'ds' },
+    { type: 'logs', dataset: 'pkg.ds', path: 'ds', title: 'Logs', package: 'pkg', release: 'ga' },
     {
       type: 'logs',
       dataset: 'pkg.error',
       path: 'error',
+      package: 'pkg',
+      release: 'ga',
+      title: 'Errors',
       elasticsearch: errorReadiness ? { logsdb_columnar: errorReadiness } : {},
     },
-    { type: 'metrics', dataset: 'pkg.metrics', path: 'metrics' },
+    {
+      type: 'metrics',
+      dataset: 'pkg.metrics',
+      path: 'metrics',
+      title: 'Metrics',
+      package: 'pkg',
+      release: 'ga',
+    },
   ],
 });
 
@@ -92,7 +108,7 @@ beforeEach(() => {
   esClient.indices.putIndexTemplate.mockReset();
   savedObjectsClient.update.mockReset();
   jest.mocked(getInstallationObject).mockResolvedValue(installation());
-  jest.mocked(getPackageInfo).mockResolvedValue(packageInfo() as any);
+  jest.mocked(getPackageInfo).mockResolvedValue(packageInfo());
   jest
     .mocked(fetchIndexTemplate)
     .mockImplementation(async () => indexTemplate({ lifecycle: { name: 'logs' } }) as any);
@@ -120,7 +136,22 @@ describe('setLogsdbColumnarChoice', () => {
       esClient,
       logger,
       expect.any(Array),
-      { rolloverOnIndexModeReset: true }
+      { reconcileColumnarOnly: true }
+    );
+  });
+
+  it('uses the installed OTel template name and skips fixed streams', async () => {
+    const info = packageInfo();
+    const [logs, fixed] = info.data_streams ?? [];
+    jest.mocked(getPackageInfo).mockResolvedValue({
+      ...info,
+      data_streams: [logs, { ...fixed, elasticsearch: { index_mode: 'time_series' } }],
+    });
+    jest.mocked(isOtelDataStream).mockReturnValueOnce(true);
+    await setChoice(true);
+    expect(writtenModes().map(([name]) => name)).toEqual(['logs-pkg.ds.otel', 'logs-custom.ds']);
+    expect(handleNamespaceTemplateRestoreAfterPackageInstall).toHaveBeenCalledWith(
+      expect.objectContaining({ dataStreams: [logs], columnarChange: true })
     );
   });
 
@@ -228,7 +259,7 @@ describe('setLogsdbColumnarChoice', () => {
   });
 
   it('refuses to turn it on unless every logs data stream is ready', async () => {
-    jest.mocked(getPackageInfo).mockResolvedValue(packageInfo('unsupported') as any);
+    jest.mocked(getPackageInfo).mockResolvedValue(packageInfo('unsupported'));
 
     await expect(setChoice(true)).rejects.toThrow(
       'pkg can only use the logsdb_columnar index mode when all its logs data streams are ready for it; not ready: pkg.error'
@@ -300,6 +331,64 @@ describe('setLogsdbColumnarChoice', () => {
     await expect(setChoice(true)).rejects.toThrow('lost response');
     expect(writtenModes()).toHaveLength(3);
     expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails before the first mutation if durable scheduling fails', async () => {
+    await expect(
+      setLogsdbColumnarChoice({
+        savedObjectsClient,
+        esClient,
+        logger,
+        pkgName: 'pkg',
+        enabled: true,
+        beforeMutation: async () => {
+          throw new Error('queue unavailable');
+        },
+      })
+    ).rejects.toThrow('queue unavailable');
+    expect(writtenModes()).toHaveLength(0);
+    expect(savedObjectsClient.update).not.toHaveBeenCalled();
+  });
+
+  it('repairs drift without persisting the worker snapshot', async () => {
+    await setLogsdbColumnarChoice({
+      savedObjectsClient,
+      esClient,
+      logger,
+      pkgName: 'pkg',
+      enabled: true,
+      installation: installation({ logsdb_columnar_enabled: true }),
+      reconcileOnly: true,
+    });
+    expect(writtenModes()).toHaveLength(3);
+    expect(savedObjectsClient.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps a saved opt-in but restores fallback when a sibling is unsupported', async () => {
+    jest.mocked(getPackageInfo).mockResolvedValue(packageInfo('unsupported'));
+    jest.mocked(fetchIndexTemplate).mockResolvedValue({
+      index_patterns: ['logs-pkg.*-*'],
+      priority: 200,
+      data_stream: {},
+      _meta: {},
+      composed_of: [],
+      template: { settings: { index: { mode: 'logsdb_columnar' } }, mappings: {} },
+    });
+    await setLogsdbColumnarChoice({
+      savedObjectsClient,
+      esClient,
+      logger,
+      pkgName: 'pkg',
+      enabled: true,
+      installation: installation({ logsdb_columnar_enabled: true }),
+      reconcileOnly: true,
+    });
+    expect(writtenModes()).toEqual([
+      ['logs-pkg.ds', {}],
+      ['logs-pkg.error', {}],
+      ['logs-custom.ds', {}],
+    ]);
+    expect(savedObjectsClient.update).not.toHaveBeenCalled();
   });
 
   it('puts the index templates back and reconciles write indices when the choice cannot be stored', async () => {

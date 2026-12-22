@@ -3152,7 +3152,11 @@ describe('EPM template', () => {
 
       const runUpdate = (
         esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>,
-        options?: { rolloverOnIndexModeReset?: boolean; reconcileColumnarOnly?: boolean }
+        options?: {
+          rolloverOnIndexModeReset?: boolean;
+          reconcileColumnarOnly?: boolean;
+          signal?: AbortSignal;
+        }
       ) =>
         updateCurrentWriteIndices(
           esClient,
@@ -3171,6 +3175,26 @@ describe('EPM template', () => {
           ],
           options
         );
+
+      it('carries cancellation through discovery, template simulation and lazy rollover', async () => {
+        const esClient = setupEsClient({ currentIndexMode: 'logsdb_columnar' });
+        const { signal } = new AbortController();
+        await runUpdate(esClient, { reconcileColumnarOnly: true, signal });
+        expect(esClient.indices.getDataStream).toHaveBeenCalledWith(expect.anything(), { signal });
+        expect(esClient.indices.get).toHaveBeenCalledWith(expect.anything(), { signal });
+        expect(esClient.indices.simulateTemplate).toHaveBeenCalledWith(expect.anything(), {
+          signal,
+        });
+        expect(esClient.transport.request).toHaveBeenCalledWith(ROLLOVER_REQUEST, { signal });
+      });
+
+      it('stops before touching Elasticsearch when recovery has been cancelled', async () => {
+        const esClient = setupEsClient({ currentIndexMode: 'logsdb_columnar' });
+        await expect(
+          runUpdate(esClient, { reconcileColumnarOnly: true, signal: AbortSignal.abort() })
+        ).rejects.toMatchObject({ name: 'AbortError' });
+        expect(esClient.indices.getDataStream).not.toHaveBeenCalled();
+      });
 
       it.each([
         { currentIndexMode: 'logsdb_columnar', templateIndexMode: undefined, rolls: true },

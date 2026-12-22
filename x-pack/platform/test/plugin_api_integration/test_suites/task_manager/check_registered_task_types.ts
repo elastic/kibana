@@ -236,6 +236,7 @@ export default function ({ getService }: FtrProviderContext) {
         'fleet:privilege_level_change:retry',
         'fleet:reassign_action:retry',
         'fleet:reassign_agents_to_version_specific_policies',
+        'fleet:reconcile_columnar_writers',
         'fleet:reindex_integration_knowledge',
         'fleet:request_diagnostics:retry',
         'fleet:restart_action:retry',

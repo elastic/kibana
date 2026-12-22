@@ -167,6 +167,7 @@ async function createNamespaceTemplatesForPackage({
   logContext,
   signal,
   strict = false,
+  columnarChange = false,
   skipDataStreamRollover,
 }: {
   soClient: SavedObjectsClientContract;
@@ -178,6 +179,7 @@ async function createNamespaceTemplatesForPackage({
   logContext: string;
   signal?: AbortSignal;
   strict?: boolean;
+  columnarChange?: boolean;
   skipDataStreamRollover?: boolean;
 }): Promise<string[]> {
   if (dataStreams.length === 0 || namespaces.length === 0) {
@@ -255,10 +257,14 @@ async function createNamespaceTemplatesForPackage({
   if (signal) throwIfAborted(signal);
   // The old namespace template can mask a mode reset during the base update.
   // Reconcile after Elasticsearch has installed the new winning template.
-  await updateCurrentWriteIndices(esClient, logger, updatedIndexTemplates, {
-    rolloverOnIndexModeReset: true,
-    skipDataStreamRollover,
-  });
+  // A columnar change reconciles the winning templates after restoring their ILM components.
+  if (!columnarChange) {
+    await updateCurrentWriteIndices(esClient, logger, updatedIndexTemplates, {
+      signal,
+      rolloverOnIndexModeReset: true,
+      skipDataStreamRollover,
+    });
+  }
 
   const freshInstallation = await getInstallation({
     savedObjectsClient: soClient,
@@ -386,7 +392,9 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   packageName,
   packageInfo,
   dataStreams,
+  signal,
   strict = false,
+  columnarChange = false,
   skipDataStreamRollover,
 }: {
   soClient: SavedObjectsClientContract;
@@ -394,7 +402,9 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   packageName: string;
   packageInfo: Pick<PackageInfo, 'policy_templates'>;
   dataStreams: RegistryDataStream[];
+  signal?: AbortSignal;
   strict?: boolean;
+  columnarChange?: boolean;
   skipDataStreamRollover?: boolean;
 }) {
   if (dataStreams.length === 0) {
@@ -419,6 +429,8 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
     namespaces,
     logContext: 'handleNamespaceTemplateRestoreAfterPackageInstall',
     strict,
+    signal,
+    columnarChange,
     skipDataStreamRollover,
   });
 
@@ -426,6 +438,8 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
     soClient,
     esClient,
     packageName,
+    signal,
+    columnarStreams: columnarChange ? dataStreams : undefined,
   });
 }
 

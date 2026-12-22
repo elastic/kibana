@@ -200,6 +200,7 @@ async function trackAndRolloverIlmComponentTemplates({
   createdComponentTemplates,
   updatedIndexTemplates,
   signal,
+  skipWriterUpdate = false,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
@@ -207,6 +208,7 @@ async function trackAndRolloverIlmComponentTemplates({
   createdComponentTemplates: string[];
   updatedIndexTemplates: IndexTemplateEntry[];
   signal?: AbortSignal;
+  skipWriterUpdate?: boolean;
 }): Promise<string[]> {
   if (createdComponentTemplates.length === 0) {
     return [];
@@ -232,9 +234,9 @@ async function trackAndRolloverIlmComponentTemplates({
   });
 
   // Rollover existing data streams so new backing indices pick up the ILM policy
-  if (updatedIndexTemplates.length > 0) {
+  if (!skipWriterUpdate && updatedIndexTemplates.length > 0) {
     try {
-      await updateCurrentWriteIndices(esClient, logger, updatedIndexTemplates);
+      await updateCurrentWriteIndices(esClient, logger, updatedIndexTemplates, { signal });
     } catch (err: unknown) {
       if ((err as { meta?: { statusCode?: number } })?.meta?.statusCode !== 404) {
         throw err;
@@ -328,6 +330,7 @@ export async function syncSetIlmPolicyForNamespaces({
   dataStreams,
   namespaceIlmPolicies,
   signal,
+  skipWriterUpdate,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
@@ -336,6 +339,7 @@ export async function syncSetIlmPolicyForNamespaces({
   dataStreams: RegistryDataStream[];
   namespaceIlmPolicies: Array<{ namespace: string; ilmPolicy: string }>;
   signal?: AbortSignal;
+  skipWriterUpdate?: boolean;
 }): Promise<void> {
   if (namespaceIlmPolicies.length === 0) {
     return;
@@ -344,32 +348,40 @@ export async function syncSetIlmPolicyForNamespaces({
   const updatedIndexTemplates: IndexTemplateEntry[] = [];
   const createdComponentTemplates: string[] = [];
 
+  let failure: { error: unknown } | undefined;
   await pMap(
     dataStreams,
     async (dataStream) => {
-      if (signal) throwIfAborted(signal);
+      try {
+        if (signal) throwIfAborted(signal);
 
-      // Sequential per data stream so overall ES concurrency stays bounded by
-      // MAX_CONCURRENT_COMPONENT_TEMPLATES regardless of namespace count.
-      for (const { namespace, ilmPolicy } of namespaceIlmPolicies) {
-        const { nsTemplateName, indexTemplateEntry } =
-          await applySetIlmPolicyForDataStreamNamespace({
-            esClient,
-            packageName,
-            packageInfo,
-            dataStream,
-            namespace,
-            ilmPolicy,
-            signal,
-          });
-        createdComponentTemplates.push(nsTemplateName);
-        if (indexTemplateEntry) {
-          updatedIndexTemplates.push(indexTemplateEntry);
+        // Sequential per data stream so overall ES concurrency stays bounded by
+        // MAX_CONCURRENT_COMPONENT_TEMPLATES regardless of namespace count.
+        for (const { namespace, ilmPolicy } of namespaceIlmPolicies) {
+          if (failure) return;
+          const { nsTemplateName, indexTemplateEntry } =
+            await applySetIlmPolicyForDataStreamNamespace({
+              esClient,
+              packageName,
+              packageInfo,
+              dataStream,
+              namespace,
+              ilmPolicy,
+              signal,
+            });
+          createdComponentTemplates.push(nsTemplateName);
+          if (indexTemplateEntry) {
+            updatedIndexTemplates.push(indexTemplateEntry);
+          }
         }
+      } catch (error) {
+        // Drain the other writes before a caller starts rolling templates back.
+        failure ??= { error };
       }
     },
     { concurrency: MAX_CONCURRENT_COMPONENT_TEMPLATES }
   );
+  if (failure) throw failure.error;
 
   await trackAndRolloverIlmComponentTemplates({
     soClient,
@@ -378,6 +390,7 @@ export async function syncSetIlmPolicyForNamespaces({
     createdComponentTemplates,
     updatedIndexTemplates,
     signal,
+    skipWriterUpdate,
   });
 }
 
@@ -490,7 +503,7 @@ export async function syncClearIlmPolicy({
   // Rollover so the ILM policy no longer applies to new backing indices
   if (patchedIndexTemplates.length > 0) {
     try {
-      await updateCurrentWriteIndices(esClient, logger, patchedIndexTemplates);
+      await updateCurrentWriteIndices(esClient, logger, patchedIndexTemplates, { signal });
     } catch (err: unknown) {
       if ((err as { meta?: { statusCode?: number } })?.meta?.statusCode !== 404) {
         throw err;

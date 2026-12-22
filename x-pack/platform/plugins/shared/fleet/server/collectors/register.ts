@@ -266,7 +266,7 @@ export function registerFleetUsageCollector(
             type: 'boolean',
             _meta: {
               description:
-                "The user's logsdb_columnar choice for the installation; absent when the user made none",
+                'Saved logsdb_columnar preference, including package defaults. The active mode also depends on readiness.',
             },
           },
         },
