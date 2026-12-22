@@ -36,9 +36,13 @@ entry, not something to fix in a chart query.
 
 ## 2. Find the sample window
 
-If the user gave `SAMPLE_START` and `SAMPLE_END`, use them. Otherwise probe for
-the latest partition that has data. Pick a window matching the finest partition
-unit. Probe with `LIMIT 1`:
+Determine the **finest partition unit** from `partition_spec` (e.g. `hour` when the spec includes `hour(@timestamp)`, `day` when it stops at `day(@timestamp)`). When `partition_spec` is absent, default to `day`.
+
+- If the user gave a precise `SAMPLE_START` and `SAMPLE_END` that already span one partition unit or less, use them.
+- If the user named a broad range (e.g. "Nov 20") wider than one partition unit, pick a window of one partition unit at the **end** of that range (e.g. the last hour of "Nov 20"). Do not use the full range.
+- Otherwise, probe for the latest partition that has data.
+
+Probe with `LIMIT 1`:
 
 ```esql
 FROM <dataset>
@@ -92,7 +96,6 @@ After excluding agreed "no data" tokens, re-evaluate distinct counts.
 - Do not `EVAL` or rename `@timestamp`.
 - `EVAL` an alias before `STATS BY`, and group by the alias.
 - Quote a metric alias with backticks: `` STATS `Total` = COUNT(*) ``.
-- On NDJSON, CSV, or TSV, cast a keyword numeric before aggregating: `EVAL b = TO_DOUBLE(bytes)`. Parquet numeric columns do not need that cast.
 - A nested field is a dotted name. Quote with backticks: `` `user.id` ``.
 - Top-N charts use `SORT` and `LIMIT 10`. Tables use `LIMIT 100`.
 

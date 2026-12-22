@@ -27,8 +27,6 @@ FROM <dataset>
 | LIMIT 1
 ```
 
-If 0 rows, step backward by one partition unit. Try at most 3 windows.
-
 ### sample
 
 ```esql
