@@ -109,7 +109,7 @@ steps:
     # failed) means there is nothing useful this hunt can produce: skip the
     # real coordinator call (and its Tier 2 spend) rather than hunt for a
     # report that can never get a usable conclusion.
-    if: '${{ inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}'
+    if: '${{ inputs.skip != true and inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}'
     with:
       method: POST
       path: '/s/{{ workflow.spaceId }}/internal/alertzero/hunt/hunt_coordinator'

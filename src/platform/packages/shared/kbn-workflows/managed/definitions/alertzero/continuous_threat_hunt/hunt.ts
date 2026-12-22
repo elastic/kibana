@@ -30,7 +30,7 @@ export const ALERTZERO_HUNT_WORKFLOW = {
   id: ALERTZERO_HUNT_WORKFLOW_ID,
   management: ALERTZERO_INTERNAL_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 10,
+  version: 9,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'hunt.yaml');
   },

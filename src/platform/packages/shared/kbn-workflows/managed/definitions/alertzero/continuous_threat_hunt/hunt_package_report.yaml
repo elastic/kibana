@@ -152,7 +152,7 @@ steps:
   # run_hunt_coordinator.
   - name: decide_and_package
     type: hunt.packageReport
-    if: "${{ inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}"
+    if: "${{ inputs.skip != true and inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}"
     with:
       spaceId: "{{ workflow.spaceId }}"
       reportId: "{{ inputs.reportId }}"

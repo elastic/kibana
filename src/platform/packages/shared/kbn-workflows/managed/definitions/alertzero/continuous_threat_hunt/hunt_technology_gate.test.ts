@@ -215,6 +215,25 @@ describe('Hunt Watch children asked to skip', () => {
     expect(resolved.result_headline).toContain('no data');
   });
 
+  it.each([
+    ['hunt', ALERTZERO_HUNT_WORKFLOW, 'run_hunt_coordinator'],
+    ['hunt_package_report', ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW, 'decide_and_package'],
+  ] as const)(
+    '%s stays skipped when an Investigation id is passed along with skip',
+    (_name, definition, stepName) => {
+      const steps = topLevelSteps(definition.yaml);
+      const context = { inputs: { skip: true, investigationConversationId: 'conv-1' }, steps: {} };
+
+      expect(evalGuard(stepNamed(steps, stepName), context)).toBe(false);
+      expect(
+        evalGuard(stepNamed(steps, stepName), {
+          inputs: { investigationConversationId: 'conv-1' },
+          steps: {},
+        })
+      ).toBe(true);
+    }
+  );
+
   it('package_report answers not_applicable and sends no hunt_report_completed event', () => {
     const steps = topLevelSteps(ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW.yaml);
     const context = {

@@ -128,14 +128,17 @@ describe('initializeManagedWorkflows', () => {
     expect(client.ready).not.toHaveBeenCalled();
   });
 
-  it('does not reconcile when the hunt child check itself fails', async () => {
+  it('still reconciles when the hunt child check cannot read the state', async () => {
     const { client, workflowsExtensions, logger } = createDependencies();
-    client.getInstalledWorkflowState.mockRejectedValue(new Error('search failed'));
+    client.getInstalledWorkflowState.mockRejectedValue(
+      new Error('Workflows is not available in this environment')
+    );
 
     await expect(initializeManagedWorkflows({ workflowsExtensions, logger })).resolves.toBe(client);
 
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('search failed'));
-    expect(client.ready).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('not available'));
+    expect(client.ready).toHaveBeenCalledTimes(1);
   });
 
   it('does not reconcile when the batch install fails as a whole', async () => {

@@ -266,7 +266,10 @@ steps:
               {% assign all_unlinked = false -%}
               {% if unlinked > 0 and unlinked == gap_count %}{% assign all_unlinked = true %}{% endif -%}
               {% if steps.package_report.output.status == 'success' and steps.hunt.output.hit == true and flagged == 0 %}{% assign unlinked = 0 %}{% endif -%}
-              {% if steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' and nothing_searched > 0 -%}
+              {% if steps.resolve_run_outcome.output.outcome == 'not_applicable' -%}
+              ### Hunt Watch skipped this report: the space has no data for its technology
+              - **Report:** `{{ foreach.item }}`
+              {% elsif steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' and nothing_searched > 0 -%}
               ### Hunt Watch run completed: nothing was searched
               - **Report:** `{{ foreach.item }}`
               - **Packaging:** {{ steps.package_report.output.summary | strip }}
