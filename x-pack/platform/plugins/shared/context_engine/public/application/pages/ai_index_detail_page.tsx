@@ -18,7 +18,8 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { Route, Routes } from '@kbn/shared-ux-router';
 import { css } from '@emotion/react';
 import React, { useEffect, useMemo, useState } from 'react';
-import { useHistory, useLocation, useParams, useRouteMatch } from 'react-router-dom';
+import { Redirect, useHistory, useLocation, useParams, useRouteMatch } from 'react-router-dom';
+import { isDreamingOn } from '../../../common/dreaming';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../common/telemetry';
 import {
   AiIndexCreatedCallout,
@@ -34,6 +35,7 @@ import {
 } from '../components/ai_index_detail';
 import type { ConnectAgentPrompts } from '../components/ai_index_detail/connect_agent_panel';
 import { buildConnectAgentPrompts } from '../components/ai_index_detail/connect_agent_prompts';
+import { ReviewItemsPanel } from '../components/ai_index_detail/review_items/review_items_panel';
 import { SettingsTab } from '../components/ai_index_detail/settings';
 import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/setup_wizard';
 import { KnowledgeDocumentsPanel } from '../components/ki';
@@ -42,6 +44,7 @@ import { useAgentConnection } from '../hooks/use_agent_connection';
 import { useChatAgents } from '../hooks/use_chat_agents';
 import { useSetupPoll } from '../hooks/use_setup_poll';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
+import { useAiIndexDreaming } from '../hooks/use_ai_index_dreaming';
 import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
@@ -49,6 +52,8 @@ import { useKibanaUrl } from '../hooks/use_kibana_url';
 import { useKnowledgeDocumentsCount } from '../hooks/use_knowledge_documents_count';
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
 import { useNavigation } from '../hooks/use_navigation';
+import { useReviewItems } from '../hooks/use_review_items';
+import { useReviewItemsAccess } from '../hooks/use_review_items_access';
 import { useSetupWizard } from '../hooks/use_setup_wizard';
 import { useSetupWizardProgress } from '../hooks/use_setup_wizard_progress';
 import { getVisibleAutomations, getVisibleWorkflowIds } from '../utils/visible_automations';
@@ -65,6 +70,7 @@ import {
   getAiIndexDetailPath,
   getAiIndexSourcesPath,
   getAiIndexKnowledgeDocumentsPath,
+  getAiIndexReviewItemsPath,
   getAiIndexSettingsPath,
 } from '../paths';
 import type { AiIndexCreatedLocationState } from '../ai_index_created_location_state';
@@ -95,6 +101,10 @@ const knowledgeIndicatorsTabLabel = i18n.translate(
   }
 );
 
+const reviewItemsTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.reviewItems', {
+  defaultMessage: 'Review items',
+});
+
 const settingsTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.settings', {
   defaultMessage: 'Settings',
 });
@@ -121,12 +131,21 @@ export const AiIndexDetailPage = () => {
       ],
       exact: true,
     }) !== null;
+  const isReviewItemsTab =
+    useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailReviewItems, exact: true }) !== null;
   const isSettingsTab =
     useRouteMatch({
       path: CONTEXT_ENGINE_PATHS.detailSettings,
       exact: true,
     }) !== null;
-  const isOverviewTab = !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
+  const isOverviewTab =
+    !isSourcesTab && !isKnowledgeIndicatorsTab && !isReviewItemsTab && !isSettingsTab;
+  const { canShow: canShowReviewItems } = useReviewItemsAccess();
+  const { dreaming, isLoading: isDreamingLoading } = useAiIndexDreaming(aiIndex?.id ?? '', {
+    enabled: canShowReviewItems && aiIndex !== undefined,
+  });
+  const showReviewItemsTab = canShowReviewItems && isDreamingOn(dreaming);
+  const { total: reviewItemsTotal } = useReviewItems(aiIndex?.id, { enabled: showReviewItemsTab });
   const resolvedAiIndexId = aiIndex?.id ?? id ?? '';
 
   const [showCreatedCallout, setShowCreatedCallout] = useState(
@@ -332,6 +351,17 @@ export const AiIndexDetailPage = () => {
       });
     }
 
+    if (showReviewItemsTab) {
+      tabs.push({
+        id: 'review_items',
+        label: reviewItemsTabLabel,
+        isSelected: isReviewItemsTab,
+        onClick: () => navigateToContextEngine(getAiIndexReviewItemsPath(resolvedAiIndexId)),
+        badge: reviewItemsTotal > 0 ? reviewItemsTotal : undefined,
+        'data-test-subj': 'contextAiIndexDetailTab-review_items',
+      });
+    }
+
     tabs.push({
       id: 'settings',
       label: settingsTabLabel,
@@ -346,12 +376,15 @@ export const AiIndexDetailPage = () => {
     hasKnowledgeIndicators,
     isKnowledgeIndicatorsTab,
     isOverviewTab,
+    isReviewItemsTab,
     isSettingsTab,
     isSourcesTab,
     knowledgeDocumentsTotal,
     navigateToContextEngine,
     resolvedAiIndexId,
+    reviewItemsTotal,
     showKnowledgeIndicatorsTabInHeader,
+    showReviewItemsTab,
     sourcesTabBadge,
   ]);
 
@@ -506,6 +539,15 @@ export const AiIndexDetailPage = () => {
         exact
       >
         {aiIndex ? <KnowledgeDocumentsPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
+      </Route>
+      <Route path={CONTEXT_ENGINE_PATHS.detailReviewItems} exact>
+        {aiIndex &&
+          !isDreamingLoading &&
+          (showReviewItemsTab ? (
+            <ReviewItemsPanel aiIndexId={aiIndex.id} />
+          ) : (
+            <Redirect to={getAiIndexDetailPath(aiIndex.id)} />
+          ))}
       </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detailSettings} exact>
         <SettingsTab

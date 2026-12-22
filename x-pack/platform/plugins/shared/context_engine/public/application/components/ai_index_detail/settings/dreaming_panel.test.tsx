@@ -509,6 +509,93 @@ describe('DreamingPanel', () => {
         'Dreaming is off'
       );
     });
+
+    it('shows the conflict resolution slider, on auto unless one is saved', () => {
+      renderPanel(factsOnly);
+
+      const slider = screen.getByTestId('contextAiIndexMaintenanceConflictResolution');
+      expect(slider).toHaveValue('3');
+      expect(slider).toHaveAttribute('aria-valuetext', 'Auto');
+    });
+
+    it('has no conflict resolution slider while tidy up is off', () => {
+      renderPanel({ ...factsOnly, maintenance: { enabled: false } });
+
+      expect(
+        screen.queryByTestId('contextAiIndexMaintenanceConflictResolution')
+      ).not.toBeInTheDocument();
+    });
+
+    it('saves the chosen conflict resolution, keeping the other saved maintenance settings', async () => {
+      renderPanel({
+        ...factsOnly,
+        maintenance: {
+          enabled: true,
+          mode: 'report',
+          schedule: { interval: '12h' },
+          neighbors: 8,
+          max_model_removals_percent: 10,
+          conflict_resolution: 'conservative',
+        },
+      });
+
+      const slider = screen.getByTestId('contextAiIndexMaintenanceConflictResolution');
+      expect(slider).toHaveValue('1');
+      fireEvent.change(slider, { target: { value: '0' } });
+      expect(
+        screen.getByText('Every changed value and conflict is left for a person to review.')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('contextAiIndexSettingsSaveBarCount')).toHaveTextContent(
+        '1 unsaved change'
+      );
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() =>
+        expect(saveConfig).toHaveBeenCalledWith({
+          aiIndexId: 'tickets',
+          config: expect.objectContaining({
+            maintenance: {
+              enabled: true,
+              mode: 'report',
+              schedule: { interval: '12h' },
+              neighbors: 8,
+              max_model_removals_percent: 10,
+              conflict_resolution: 'review_all',
+            },
+          }),
+        })
+      );
+    });
+
+    it('saves the chosen conflict resolution with tidy up on while no maintenance config is saved', async () => {
+      const { maintenance: _maintenance, ...noMaintenance } = factsOnly;
+      renderPanel(noMaintenance);
+
+      fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceConflictResolution'), {
+        target: { value: '2' },
+      });
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() =>
+        expect(saveConfig).toHaveBeenCalledWith({
+          aiIndexId: 'tickets',
+          config: expect.objectContaining({
+            maintenance: { enabled: true, conflict_resolution: 'balanced' },
+          }),
+        })
+      );
+    });
+
+    it('saves no maintenance config while none is saved and the slider is untouched', async () => {
+      const { maintenance: _maintenance, ...noMaintenance } = factsOnly;
+      renderPanel(noMaintenance);
+
+      await userEvent.type(screen.getByTestId('contextAiIndexDreamingInstructions'), '!');
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() => expect(saveConfig).toHaveBeenCalled());
+      expect(saveConfig.mock.calls[0][0].config).not.toHaveProperty('maintenance');
+    });
   });
 
   describe('when dreaming is not set up', () => {

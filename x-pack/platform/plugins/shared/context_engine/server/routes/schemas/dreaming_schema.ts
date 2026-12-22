@@ -94,7 +94,7 @@ const maintenanceSchema = schema.object(
       schema.oneOf([schema.literal(MAINTENANCE_MODES[0]), schema.literal(MAINTENANCE_MODES[1])], {
         meta: {
           description:
-            '`report` lists the changes maintenance would make without making them; `apply` makes them. Defaults to `report`.',
+            '`report` lists the changes maintenance would make without making them; `apply` makes them. Defaults to `apply`.',
         },
       })
     ),
@@ -168,7 +168,7 @@ const maintenanceSchema = schema.object(
   {
     meta: {
       description:
-        'How the AI Index memory is kept tidy: duplicates merged, contradictions and stale items fixed. Omitted: maintenance does not run.',
+        'How the AI Index memory is kept tidy: duplicates merged, contradictions and stale items fixed. Omitted: maintenance runs with its defaults.',
     },
   }
 );

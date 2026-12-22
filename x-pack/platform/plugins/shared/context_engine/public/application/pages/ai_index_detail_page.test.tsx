@@ -31,6 +31,7 @@ import {
 import { ExecutionStatus } from '@kbn/workflows';
 import { createMemoryHistory } from 'history';
 import React from 'react';
+import type { AiIndexDreamingConfig } from '../../../common/dreaming';
 import type { GetAiIndexResponse } from '../../../common/http_api/ai_indices';
 import { CONTEXT_ENGINE_APP_ID, uiPrivileges } from '../../../common/features';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../common/telemetry';
@@ -56,6 +57,7 @@ const AI_INDEX_DETAIL_ROUTE_PATHS = [
   CONTEXT_ENGINE_PATHS.detail,
   CONTEXT_ENGINE_PATHS.detailSources,
   CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments,
+  CONTEXT_ENGINE_PATHS.detailReviewItems,
   CONTEXT_ENGINE_PATHS.detailSettings,
 ] as const;
 
@@ -167,6 +169,11 @@ jest.mock('../hooks/use_memory_enabled', () => ({
 const mockUseSetupPoll = jest.fn();
 jest.mock('../hooks/use_setup_poll', () => ({
   useSetupPoll: (...args: unknown[]) => mockUseSetupPoll(...args),
+}));
+
+const mockUseReviewItems = jest.fn();
+jest.mock('../hooks/use_review_items', () => ({
+  useReviewItems: (...args: unknown[]) => mockUseReviewItems(...args),
 }));
 
 jest.mock('../hooks/use_ai_index_dreaming', () => ({
@@ -398,6 +405,7 @@ describe('AiIndexDetailPage', () => {
     mockUseListKi.mockImplementation(() => defaultListKiMock);
     mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult());
     mockUseMemoryEnabled.mockReturnValue(true);
+    mockUseReviewItems.mockReturnValue({ items: [], total: 0, isLoading: false });
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: undefined,
       workflowIds: [],
@@ -837,6 +845,104 @@ describe('AiIndexDetailPage', () => {
       'true'
     );
     expect(screen.queryByTestId('contextAiIndexDreamingPanel')).not.toBeInTheDocument();
+  });
+
+  describe('Review items tab', () => {
+    const servicesWithProposals = () => {
+      const services = createServices();
+      services.application.capabilities = {
+        ...services.application.capabilities,
+        proposals: { showProposals: true },
+      };
+      services.http.get.mockResolvedValue(aiIndex);
+      return services;
+    };
+
+    const dreamingOf = (dreaming: AiIndexDreamingConfig | undefined, isLoading = false) =>
+      mockUseAiIndexDreaming.mockReturnValue({
+        dreaming,
+        workflowIds: [],
+        isLoading,
+        isError: false,
+      });
+
+    const dreamingOn: AiIndexDreamingConfig = { enabled: true, facts: [{ type: 'preference' }] };
+    const reviewItemsPath = `${getAiIndexDetailPath(aiIndex.id)}/review_items`;
+
+    it('shows the tab, with how many review items there are, for an AI index that dreams', async () => {
+      dreamingOf(dreamingOn);
+      mockUseReviewItems.mockReturnValue({ items: [], total: 3, isLoading: false });
+
+      renderWithProviders(servicesWithProposals());
+      await waitForAiIndexDetailLoaded();
+
+      const tab = screen.getByTestId('contextAiIndexDetailTab-review_items');
+      expect(tab).toHaveTextContent('3');
+      fireEvent.click(tab);
+
+      expect(await screen.findByTestId('contextReviewItemsPanel')).toBeInTheDocument();
+      expect(mockUseReviewItems).toHaveBeenCalledWith('my-ai-index', { enabled: true });
+    });
+
+    it('hides the tab and reads no review items for an AI index that does not dream', async () => {
+      dreamingOf({ ...dreamingOn, enabled: false });
+
+      renderWithProviders(servicesWithProposals());
+      await waitForAiIndexDetailLoaded();
+
+      expect(screen.queryByTestId('contextAiIndexDetailTab-review_items')).not.toBeInTheDocument();
+      expect(mockUseReviewItems).toHaveBeenLastCalledWith('my-ai-index', { enabled: false });
+    });
+
+    it('hides the tab from a user who may not see proposed actions', async () => {
+      dreamingOf(dreamingOn);
+      const services = createServices();
+      services.http.get.mockResolvedValue(aiIndex);
+
+      renderWithProviders(services);
+      await waitForAiIndexDetailLoaded();
+
+      expect(screen.queryByTestId('contextAiIndexDetailTab-review_items')).not.toBeInTheDocument();
+      expect(mockUseReviewItems).toHaveBeenLastCalledWith('my-ai-index', { enabled: false });
+    });
+
+    it('opens the tab from a deep link', async () => {
+      dreamingOf(dreamingOn);
+
+      renderWithProviders(servicesWithProposals(), undefined, reviewItemsPath);
+      await waitForAiIndexDetailLoaded();
+
+      expect(await screen.findByTestId('contextReviewItemsPanel')).toBeInTheDocument();
+    });
+
+    it('sends a deep link to the Overview when the tab is not available', async () => {
+      const services = createServices();
+      services.http.get.mockResolvedValue(aiIndex);
+
+      renderWithProviders(services, undefined, reviewItemsPath);
+      await waitForAiIndexDetailLoaded();
+
+      await waitFor(() =>
+        expect(screen.getByTestId('contextAiIndexDetailTab-overview')).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
+      expect(screen.queryByTestId('contextReviewItemsPanel')).not.toBeInTheDocument();
+    });
+
+    it('waits for the dreaming config before it decides on a deep link', async () => {
+      dreamingOf(undefined, true);
+
+      renderWithProviders(servicesWithProposals(), undefined, reviewItemsPath);
+      await waitForAiIndexDetailLoaded();
+
+      expect(screen.queryByTestId('contextReviewItemsPanel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('contextAiIndexDetailTab-overview')).toHaveAttribute(
+        'aria-selected',
+        'false'
+      );
+    });
   });
 
   it('shows the Settings tab when memory is globally disabled', async () => {

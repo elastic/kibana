@@ -121,14 +121,14 @@ describe('getDreamingStatusStepDefinition', () => {
     });
   });
 
-  it('maintains only an AI index that dreams with maintenance on', async () => {
+  it('maintains an AI index that dreams, unless maintenance is off', async () => {
     const get = (config: Record<string, unknown>) =>
       jest.fn().mockResolvedValue({ id: 'support', dreaming: config, traces: [] });
 
+    await expect(run({ source: 'maintenance' })).resolves.toEqual({ output: { dream: true } });
     await expect(
-      run({ source: 'maintenance', get: get({ ...dreaming, maintenance: { enabled: true } }) })
-    ).resolves.toEqual({ output: { dream: true } });
-    await expect(run({ source: 'maintenance' })).resolves.toEqual({
+      run({ source: 'maintenance', get: get({ ...dreaming, maintenance: { enabled: false } }) })
+    ).resolves.toEqual({
       output: {
         dream: false,
         reason: "Memory maintenance is not turned on for AI index 'support'.",
