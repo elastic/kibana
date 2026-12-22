@@ -15,26 +15,31 @@ import {
   deleteCoveringRule,
   editCoveringRule,
   getPlaywrightTagsFor,
+  installPrebuiltRule,
+  PREBUILT_RULE_VERSION,
   readGapStatus,
   readReviewOutcome,
   readReviewProposals,
   runScriptedCoverageCase,
+  seedPrebuiltRuleAsset,
   startReviewHarness,
-  type CoveringRule,
-  type SpaceArgs,
+  type ScriptedCoverageCaseInput,
 } from '../fixtures';
 
 const CONFIRM_TITLE = 'Confirm rule coverage';
 const FOLLOW_UP_TITLE = 'Coverage check needs follow-up';
 const ENABLE_ACTION = 'system-alertzero-action-enable-rule';
+const INSTALL_ACTION = 'system-alertzero-action-install-prebuilt-rule';
 
 interface CoveredCase {
   title: string;
   name: string;
   verdict: string;
   installedRule?: { enabled: boolean };
+  prebuiltRule?: boolean;
+  prebuiltVersion?: number;
   action: 'approve' | 'dismiss';
-  beforeDecision?: (space: SpaceArgs, rule: CoveringRule) => Promise<void>;
+  beforeDecision?: ScriptedCoverageCaseInput['beforeCoverageDecision'];
   expected: {
     proposal: Partial<Proposal>;
     outcome: Partial<ReturnType<typeof readReviewOutcome>>;
@@ -145,11 +150,96 @@ const CASES: readonly CoveredCase[] = [
       gap: 'pending',
     },
   },
+  {
+    title: 'approving installs and enables the prebuilt rule that covers the gap',
+    name: 'prebuilt-install-approve',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'approve',
+    expected: {
+      proposal: { actionWorkflowId: INSTALL_ACTION, status: 'succeeded' },
+      outcome: { ruleInstalled: true },
+      ruleEnabled: true,
+      gap: 'processed',
+    },
+  },
+  {
+    title: 'dismissing leaves the prebuilt rule uninstalled',
+    name: 'prebuilt-install-dismiss',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'dismiss',
+    expected: {
+      proposal: { actionWorkflowId: INSTALL_ACTION, decision: 'dismissed' },
+      outcome: { ruleInstalled: false },
+      gap: 'processed',
+    },
+  },
+  {
+    title: 'a prebuilt rule without a version is reported for follow-up',
+    name: 'prebuilt-no-version-report',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    action: 'approve',
+    expected: {
+      proposal: { title: FOLLOW_UP_TITLE },
+      outcome: { ruleInstalled: false },
+      gap: 'processed',
+    },
+  },
+  {
+    title: 'a prebuilt rule installed and enabled while the proposal waits still handles the gap',
+    name: 'prebuilt-stale-installed-on',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'approve',
+    beforeDecision: (space, rule) => installPrebuiltRule(space, rule, { enabled: true }),
+    expected: {
+      proposal: { actionWorkflowId: INSTALL_ACTION, status: 'failed' },
+      outcome: { ruleInstalled: false },
+      ruleEnabled: true,
+      gap: 'processed',
+    },
+  },
+  {
+    title:
+      'a prebuilt rule installed but off while the proposal waits leaves the gap for the next sweep',
+    name: 'prebuilt-stale-installed-off',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'approve',
+    beforeDecision: (space, rule) => installPrebuiltRule(space, rule, { enabled: false }),
+    expected: {
+      proposal: { actionWorkflowId: INSTALL_ACTION, status: 'failed' },
+      outcome: { ruleInstalled: false },
+      ruleEnabled: false,
+      gap: 'pending',
+    },
+  },
+  {
+    title: 'a prebuilt rule updated while the proposal waits is not installed',
+    name: 'prebuilt-stale-new-version',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'approve',
+    beforeDecision: ({ esClient }, rule) =>
+      seedPrebuiltRuleAsset(esClient, rule, PREBUILT_RULE_VERSION + 1),
+    expected: {
+      proposal: { actionWorkflowId: INSTALL_ACTION, status: 'failed' },
+      outcome: { ruleInstalled: false },
+      gap: 'pending',
+    },
+  },
 ];
 
 // Each test has its own space: the worker reviews every pending gap of its space.
 apiTest.describe(
-  'Rule Coverage review - end to end - installed rule',
+  'Rule Coverage review - end to end - existing rule',
   // Local only: the scripted model listens on the loopback of the test runner, which a Kibana on
   // Elastic Cloud cannot reach.
   { tag: [...getPlaywrightTagsFor('stateful', 'classic', 'local')] },
@@ -169,7 +259,17 @@ apiTest.describe(
       stopHarness?.();
     });
 
-    for (const { title, name, verdict, installedRule, action, beforeDecision, expected } of CASES) {
+    for (const {
+      title,
+      name,
+      verdict,
+      installedRule,
+      prebuiltRule,
+      prebuiltVersion,
+      action,
+      beforeDecision,
+      expected,
+    } of CASES) {
       apiTest(title, async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
         if (!llmProxy) {
@@ -183,7 +283,8 @@ apiTest.describe(
             proxy: llmProxy,
             scenario: { autonomy: 'assisted', decisions: [{ gate: 'coverage_proposal', action }] },
             installedRule,
-            answerVerdict: (rule) => coveredVerdict({ verdict, ...rule }),
+            prebuiltRule,
+            answerVerdict: (rule) => coveredVerdict({ verdict, ...rule, prebuiltVersion }),
             beforeCoverageDecision: beforeDecision,
           },
           async ({ review, rules, indicatorId, space }) => {
