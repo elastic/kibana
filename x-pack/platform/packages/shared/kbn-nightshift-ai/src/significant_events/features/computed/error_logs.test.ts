@@ -358,13 +358,14 @@ describe('errorLogsGenerator', () => {
     expect(getSampleDocumentsEsqlMock.mock.calls[0][0].kql).toBe(`(${levelKql}) AND NOT message:*`);
   });
 
-  it('preserves union-typed levels even if backfill fails', async () => {
+  it('preserves union-typed columns on views even if backfill fails', async () => {
     const ts = '1970-01-01T00:00:00.150Z';
     query
       .mockResolvedValueOnce({
         columns: [
           { name: 'message', type: 'text' },
           { name: 'log.level', type: 'unsupported', suggested_cast: 'keyword' },
+          { name: 'exception.message', type: 'unsupported', suggested_cast: 'keyword' },
           { name: 'resource.attributes.service.name', type: 'keyword' },
         ],
         values: [],
@@ -373,8 +374,14 @@ describe('errorLogsGenerator', () => {
       .mockResolvedValueOnce(patterns([[1, 'failure', 'failure', ts]]))
       .mockResolvedValueOnce(
         response(
-          ['@timestamp', 'message', 'log.level', 'resource.attributes.service.name'],
-          [[ts, 'failure', 'error', 'checkout']]
+          [
+            '@timestamp',
+            'message',
+            'log.level',
+            'exception.message',
+            'resource.attributes.service.name',
+          ],
+          [[ts, 'failure', 'error', 'db timeout', 'checkout']]
         )
       );
     getSampleDocumentsEsqlMock.mockRejectedValueOnce(new Error('unavailable'));
@@ -383,7 +390,7 @@ describe('errorLogsGenerator', () => {
       target: { ...target, samplingSource: '$.logs' },
     });
     expect(query.mock.calls[3][0].query).toContain(
-      'SORT _ns_rank ASC | EVAL log.level = log.level::KEYWORD | KEEP @timestamp, message, log.level, resource.attributes.service.name | LIMIT 1'
+      'SORT _ns_rank ASC | EVAL log.level = log.level::KEYWORD, exception.message = exception.message::KEYWORD | KEEP @timestamp, message, log.level, exception.message, resource.attributes.service.name | LIMIT 1'
     );
     expect(result).toEqual({
       samples: [
@@ -391,6 +398,7 @@ describe('errorLogsGenerator', () => {
           '@timestamp': ts,
           message: 'failure',
           'log.level': 'error',
+          'exception.message': 'db timeout',
           'resource.attributes.service.name': 'checkout',
         },
       ],

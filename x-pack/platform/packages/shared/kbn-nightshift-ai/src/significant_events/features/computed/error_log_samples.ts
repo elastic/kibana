@@ -177,10 +177,15 @@ function buildRepresentativeQuery({
     .where`KQL(${esql.str(kql)})`.where`@timestamp IN (${timestamps})`
     .pipe`EVAL _ns_rank = [${ranks}]`.pipe`MV_EXPAND _ns_rank`.where`CASE(${cases})`
     .pipe`LIMIT 1 BY _ns_rank`.pipe`SORT _ns_rank ASC`;
-  if (
-    columns.some(({ name, suggestedCast }) => name === 'log.level' && suggestedCast === 'keyword')
-  ) {
-    query = query.pipe`EVAL log.level = log.level::keyword`;
+  if (!metadata.length) {
+    const casts = columns.flatMap(({ name, suggestedCast }) => {
+      if (suggestedCast !== 'keyword') return [];
+      const column = esql.col(columnPath(name));
+      return [esql.exp`${column} = ${column}::keyword`];
+    });
+    if (casts.length) {
+      query = query.pipe`EVAL ${casts}`;
+    }
   }
   const projection = metadata.length ? metadata : columns.map(({ name }) => name);
   return query
