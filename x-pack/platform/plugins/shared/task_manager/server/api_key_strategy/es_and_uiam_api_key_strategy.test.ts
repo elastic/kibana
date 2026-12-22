@@ -257,6 +257,22 @@ describe('EsAndUiamApiKeyStrategy', () => {
       expect(strategy.getApiKeyForFakeRequest(task)).toBeUndefined();
       expect(recordTaskRunSpy).toHaveBeenCalledWith('none', 'not_set');
     });
+
+    test('skips task-run and fallback telemetry when recordTelemetry is false', () => {
+      const { strategy } = createStrategy(ApiKeyType.UIAM);
+      const task = mockTaskInstance({
+        apiKey: 'es-key',
+        userScope: {
+          apiKeyId: 'es-key-id',
+          apiKeyCreatedByUser: false,
+          spaceId: asSpaceId('default'),
+        },
+      });
+
+      expect(strategy.getApiKeyForFakeRequest(task, { recordTelemetry: false })).toBe('es-key');
+      expect(recordTaskRunSpy).not.toHaveBeenCalled();
+      expect(recordUiamApiKeyFallbackSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('getApiKeyIdsForInvalidation', () => {

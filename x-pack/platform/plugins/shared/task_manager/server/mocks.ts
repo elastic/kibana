@@ -16,6 +16,7 @@ const createSetupMock = () => {
     index: '.kibana_task_manager',
     addMiddleware: jest.fn(),
     registerTaskDefinitions: jest.fn(),
+    registerCredentialOwner: jest.fn(),
     registerCanEncryptedSavedObjects: jest.fn(),
     registerTaskEventLogger: jest.fn(),
   });
@@ -35,6 +36,12 @@ const createStartMock = () => {
     runSoon: jest.fn(),
     ensureScheduled: jest.fn().mockResolvedValue(Promise.resolve()), // it's a promise and there are some places where it's followed by `.catch()`
     removeIfExists: jest.fn().mockResolvedValue(Promise.resolve()), // it's a promise and there are some places where it's followed by `.catch()`
+    credentials: {
+      create: jest.fn().mockResolvedValue(undefined),
+      replace: jest.fn().mockResolvedValue(undefined),
+      removeIfExists: jest.fn().mockResolvedValue(undefined),
+      getFakeRequest: jest.fn(),
+    },
     bulkUpdateSchedules: jest.fn(),
     bulkSchedule: jest.fn(),
     bulkDisable: jest.fn(),

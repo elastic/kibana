@@ -1,0 +1,16 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+export { ExecutionCredentialError } from './errors';
+export { ExecutionCredentialStore } from './execution_credential_store';
+export type {
+  ApiKeys,
+  ExecutionCredential,
+  ExecutionCredentialExpectation,
+  ExecutionCredentialStoreContract,
+  ExecutionCredentialWriteOpts,
+} from './types';
