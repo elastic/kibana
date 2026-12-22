@@ -9,11 +9,10 @@ import type {
   BulkResponseItem,
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
-import type { SessionEventRole } from '@kbn/context-engine-common';
+import { MAX_RECALL_SESSION_IDS, type SessionEventRole } from '@kbn/context-engine-common';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import {
-  MAX_RECALL_SESSION_IDS,
   MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
   MAX_SESSION_EVENTS_SEARCH_SIZE,
 } from '../../common/constants';

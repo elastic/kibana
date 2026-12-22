@@ -8,6 +8,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type {
+  AffectedAsset,
   HuntBehaviorArticleContext,
   HuntCompleteness,
   HuntCoordinatorStatus,
@@ -20,6 +21,7 @@ import {
   completedSuccessfully,
   FINAL_WHEN_NOTHING_SEARCHABLE,
   huntCompletenessOf,
+  isUnlinkedMatch,
   retryableReasonsOf,
 } from './common/completeness';
 import { tier2AllowedIndices, unqualifiedExclusions } from './common/cps_scope';
@@ -39,6 +41,7 @@ import type { ResolvedHuntScope } from './common/resolve_index_scope';
 import type { HuntScopeReportContext } from './common/match_hunt_datasets';
 import { SUMMARIZE_HIT_SOURCE_FIELDS, summarizeHit } from './common/summarize_hit';
 import { huntForThreat, emptyHuntForThreatResult } from './tier1/hunt_for_threat';
+import { isCorroborated } from './common/sse_mapper';
 import { tier1SearchedEnvironment } from './common/searched_environment';
 import type { HuntBehaviorModels, HuntModels, HuntModelTier } from './types';
 import {
@@ -257,6 +260,8 @@ export interface HuntCoordinatorResult extends HuntCoordinatorCoreResult {
 const DEFAULT_TIER2_SAMPLE_EVENTS = 5;
 /** Matches the OpenAPI `HuntBehaviorArticleContext.matched_indices` maxItems; `per_index` can carry far more buckets. */
 const MAX_MATCHED_INDICES = 50;
+/** Matches the OpenAPI `HuntBehaviorArticleContext` maxItems; the indicator lists that decide the link are never cut. */
+const MAX_CONTEXT_ASSETS = 50;
 
 /**
  * Elasticsearch clients the coordinator needs. Telemetry, alerts, and ES|QL run
@@ -349,10 +354,29 @@ const buildArticleContext = (
 ): HuntBehaviorArticleContext | undefined => {
   if (tier1.status === 'environment_hits_found') {
     const context: HuntBehaviorArticleContext = {};
-    const hosts = tier1.affected_assets.hosts.map((h) => h.name).filter((n) => n.length > 0);
-    const users = tier1.affected_assets.users.map((u) => u.name).filter((n) => n.length > 0);
+    const hosts = tier1.affected_assets.hosts
+      .map((h) => h.name)
+      .filter((n) => n.length > 0)
+      .slice(0, MAX_CONTEXT_ASSETS);
+    const users = tier1.affected_assets.users
+      .map((u) => u.name)
+      .filter((n) => n.length > 0)
+      .slice(0, MAX_CONTEXT_ASSETS);
     if (hosts.length > 0) context.affected_hosts = hosts;
     if (users.length > 0) context.affected_users = users;
+    // An asset seen only on technique-id alerts matched no indicator, so it ties nothing.
+    const onIndicator = ({ name, indicator_hit_count: count = 0 }: AffectedAsset): boolean =>
+      name.length > 0 && count > 0;
+    // Matched by name alone, a host seen only on a remote cluster would tie a same-named local machine.
+    const indicatorHosts = tier1.affected_assets.hosts
+      .filter((host) => onIndicator(host) && host.local !== false)
+      .map((h) => h.name);
+    // Behavior Hunt reads a role or service account as `user.name`, so it ties a match like a person.
+    const indicatorUsers = [...tier1.affected_assets.users, ...tier1.affected_assets.services]
+      .filter(onIndicator)
+      .map((u) => u.name);
+    if (indicatorHosts.length > 0) context.indicator_hosts = indicatorHosts;
+    if (indicatorUsers.length > 0) context.indicator_users = indicatorUsers;
     // Every searched index confirms, so the indices Tier 1 hit steer Tier 2 generation.
     const matchedIndices = tier1.per_index
       .map((entry) => entry.index)
@@ -441,6 +465,16 @@ const TIER2_REQUESTED_BUT_UNAVAILABLE: ReadonlySet<HuntCoordinatorTier2SkipReaso
   'no_report_text',
   'tier2_failed',
 ]);
+
+/** How many gaps are parts of the hunt that did not run, and how many are unlinked matches. */
+const describeGapCounts = (gaps: readonly HuntIncompleteness[]): string => {
+  const unlinked = gaps.filter(({ reason }) => isUnlinkedMatch(reason)).length;
+  const notRun = gaps.length - unlinked;
+  return [
+    ...(notRun > 0 ? [`${notRun} part(s) of this hunt did not run`] : []),
+    ...(unlinked > 0 ? [`${unlinked} match(es) could not be tied to the report`] : []),
+  ].join(' and ');
+};
 
 /**
  * Coverage the coordinator can see and neither tier can, keyed on what actually
@@ -1100,6 +1134,18 @@ const huntCoordinatorCore = async (
     });
   }
 
+  // An untied match is a gap only for a technique the run did not corroborate.
+  const withoutCorroboratedMatchGaps = (tier2Raw.incomplete ?? []).filter(
+    ({ reason, technique_id: techniqueId }) =>
+      !(
+        isUnlinkedMatch(reason) &&
+        techniqueId &&
+        isCorroborated({ tier1, tier2: { ...tier2Raw, tier: 2 } }, techniqueId)
+      )
+  );
+  if (withoutCorroboratedMatchGaps.length !== (tier2Raw.incomplete ?? []).length) {
+    tier2Raw = { ...tier2Raw, incomplete: withoutCorroboratedMatchGaps };
+  }
   const tier2: HuntCoordinatorTier2 = { ...tier2Raw, tier: 2 };
   const hasConfirmedHit = tier1Raw.has_confirmed_hit || tier2Raw.has_hit;
   const tier2Gaps = tier2Raw.incomplete ?? [];
@@ -1186,7 +1232,7 @@ const huntCoordinatorCore = async (
     next_step:
       tier2Raw.status === 'behaviors_proposed'
         ? gaps.length > 0
-          ? `Behaviors proposed, but ${gaps.length} part(s) of this hunt did not run: ` +
+          ? `Behaviors proposed, but ${describeGapCounts(gaps)}: ` +
             `${gaps.map(({ detail }) => detail).join(' ')}`
           : hasConfirmedHit
             ? 'Behaviors proposed; at least one tier confirmed an environment hit.'

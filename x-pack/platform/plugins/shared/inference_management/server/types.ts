@@ -70,7 +70,7 @@ export interface InferenceFeatureRegistryStartContract extends InferenceFeatureR
   updateRecommendedEndpoints: (featureId: string, endpoints: RecommendedEndpointInput[]) => void;
 }
 
-export interface SearchInferenceEndpointsPluginSetup {
+export interface InferenceManagementPluginSetup {
   features: InferenceFeatureRegistryContract;
 }
 
@@ -109,16 +109,16 @@ export interface InferenceEndpointsContract {
   ) => Promise<ResolvedInferenceApiEndpoints>;
 }
 
-export interface SearchInferenceEndpointsPluginStart {
+export interface InferenceManagementPluginStart {
   features: InferenceFeatureRegistryStartContract;
   endpoints: InferenceEndpointsContract;
 }
 
-export interface SearchInferenceEndpointsPluginStartDependencies {
+export interface InferenceManagementPluginStartDependencies {
   inference: InferenceServerStart;
 }
 
-export interface SearchInferenceEndpointsPluginSetupDependencies {
+export interface InferenceManagementPluginSetupDependencies {
   features: FeaturesPluginSetup;
   inference: InferenceServerSetup;
 }

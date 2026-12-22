@@ -55,6 +55,12 @@ describe('Slack app disconnect route body', () => {
   it.each([null, undefined, {}, { tenantKey: 'T0123ABC' }])('accepts %p', (value) => {
     expect(body.safeParse(value).success).toBe(true);
   });
+
+  it('preserves cancellation intent and the workspace being rejected', () => {
+    const rejection = { cancelPendingInstall: true, tenantKey: 'T0123ABC' };
+    expect(body.parse(rejection)).toEqual(rejection);
+    expect(body.safeParse({ cancelPendingInstall: 'true' }).success).toBe(false);
+  });
 });
 
 describe('Slack app available channels route', () => {
