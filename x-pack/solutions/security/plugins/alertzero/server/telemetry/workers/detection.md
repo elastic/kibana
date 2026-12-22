@@ -47,6 +47,13 @@ Both reviews send `applied` only when the change landed, and `approved_not_appli
 - **Rule Tuning** re-reads the rule after an action reported success (`refetch_rule`). A query, risk score, threshold or schedule change bumps the rule's revision; an added exception item does not, so that arm counts on the action's success. An approved change identical to the rule (no new revision) counts as not applied. A `manual` change has no action, so neither flag is set.
 - **Rule Coverage** re-reads the rule after an approved enable or install, and requires it enabled.
 
+## Proposal id
+
+- **Rule Tuning** sends the id of the proposal to update the rule.
+- **Rule Coverage** sends the id of its coverage proposal, which is whichever of the enable, install, confirm, report or create-rule proposals ran.
+
+[Matching a review to its decision](../README.md#matching-a-review-to-its-decision) explains how to match it to the analyst's decision.
+
 ## Closes
 
 | Worker | Close | `close_reason` |

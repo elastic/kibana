@@ -134,6 +134,10 @@ const investigationId = (description: string) =>
 const optionalInvestigationId = (description: string) =>
   z.preprocess(toAbsent, z.uuid().optional()).describe(description);
 
+/** The id the proposal gate returned to a review, absent when the review made no proposal. */
+const optionalProposalId = (description: string) =>
+  z.preprocess(toAbsent, z.uuid().optional()).describe(description);
+
 const adWorkerRunCompletedInputSchema = lazySchema(() =>
   z.strictObject({
     event: z.literal('ad_worker_run_completed'),
@@ -268,6 +272,9 @@ const ruleTuningReviewCompletedInputSchema = lazySchema(() =>
     investigation_id: optionalInvestigationId(
       'Investigation the review opened; absent only when rule_unavailable'
     ),
+    proposal_id: optionalProposalId(
+      'Proposal to update the rule that the gate returned; absent when none was made'
+    ),
     rule_source: optionalOneOf(DETECTION_RULE_SOURCES, 'Whether the reviewed rule is prebuilt'),
     rule_type: detectionRuleType("The reviewed rule's type"),
     rule_unavailable: flag('Whether the rule could not be read or was disabled'),
@@ -288,6 +295,9 @@ const ruleCoverageReviewCompletedInputSchema = lazySchema(() =>
       'Investigation the review opened; absent only when check_failed'
     ),
     ki_processed: flag('Whether the indicator was marked processed'),
+    proposal_id: optionalProposalId(
+      'Coverage proposal that the gate returned; absent when none was made'
+    ),
     proposal_kind: oneOf(RULE_COVERAGE_PROPOSAL_KINDS, 'What the review proposed'),
     rule_created: flag('Whether a new rule was created'),
     rule_source: optionalOneOf(
