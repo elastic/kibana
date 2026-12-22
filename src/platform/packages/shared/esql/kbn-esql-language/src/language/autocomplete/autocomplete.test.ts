@@ -84,6 +84,67 @@ describe('autocomplete', () => {
     });
   });
 
+  describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('%s target completion', (mnemonic) => {
+    const prefix = `FROM events | ${mnemonic} `;
+    const callbacks = {
+      ...createCustomCallbackMocks(undefined, [{ name: 'departments', hidden: false }]),
+      canCreateLookupIndex: jest.fn(async () => true),
+    };
+    it('suggests regular sources and subquery snippets', async () => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(prefix + '/', { callbacks });
+      expect(items.map(({ label }) => label)).toEqual(
+        expect.arrayContaining(['departments', 'view_1', 'dataset_1', '(FROM ...)'])
+      );
+      expect(callbacks.getJoinIndices).not.toHaveBeenCalled();
+      expect(callbacks.canCreateLookupIndex).not.toHaveBeenCalled();
+    });
+
+    it.each(['dep^old', '"dep^old"', '^old', '^(FROM users | KEEP id)'])(
+      'preserves ON when replacing %s',
+      async (input) => {
+        const query = prefix + input.replace('^', '') + ' ON id';
+        const items = await suggest(query, prefix.length + input.indexOf('^'), callbacks);
+        const item = items.find(({ label }) => label === 'departments');
+        expect(item?.rangeToReplace).toEqual({
+          start: prefix.length,
+          end: query.indexOf(' ON id'),
+        });
+      }
+    );
+
+    it.each(['/* keep */ users', '(ROW id=1\n | KEEP id)'])(
+      'avoids unsafe replacement of %s',
+      async (target) => {
+        expect(await suggest(prefix + target + ' ON id', prefix.length, callbacks)).toEqual([]);
+      }
+    );
+
+    it('replaces the full partially typed index name', async () => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(prefix + 'logs-dep/', { callbacks });
+      expect(items.find(({ label }) => label === 'departments')?.rangeToReplace).toEqual({
+        start: prefix.length,
+        end: prefix.length + 'logs-dep'.length,
+      });
+    });
+
+    it.each([
+      ['dep/', 'departments'],
+      ['departments O/', 'ON'],
+      ['(ROW id = 1) /', 'ON'],
+      ['departments /', 'ON'],
+      ['(/)', 'FROM'],
+      ['(FROM /)', 'departments'],
+      ['(FROM departments | /)', 'KEEP'],
+      ['(FROM departments | KEEP id) /', 'ON'],
+    ])('suggests %s at the target cursor', async (target, label) => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(prefix + target, { callbacks });
+      expect(items.map((item) => item.label)).toContain(label);
+    });
+  });
+
   type TestArgs = [
     string,
     Array<string | PartialSuggestionWithText>,

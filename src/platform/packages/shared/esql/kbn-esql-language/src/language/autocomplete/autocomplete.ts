@@ -311,6 +311,9 @@ async function getSuggestionsWithinCommandExpression(
     astContext.command,
     {
       getByType: getByTypeWithContext,
+      getSources: callbacks?.getSources,
+      getViews: callbacks?.getViews,
+      getDatasets: callbacks?.getDatasets,
       getSuggestedUserDefinedColumnName,
       getColumnsForQuery: callbacks?.getColumnsFor
         ? async (query: string) => {

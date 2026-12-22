@@ -8,7 +8,7 @@
  */
 import { i18n } from '@kbn/i18n';
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
-import { within, isOptionNode } from '@elastic/esql';
+import { within, isOptionNode, isSource, isSubQuery } from '@elastic/esql';
 import type {
   ESQLAstAllCommands,
   ESQLAstJoinCommand,
@@ -103,6 +103,11 @@ export const getStaticPosition = (text: string): JoinStaticPosition => {
   return pos;
 };
 
+export const supportsRegularJoinTarget = (command: ESQLAstAllCommands): boolean =>
+  command.type === 'command' &&
+  command.name === 'join' &&
+  (command.commandType === 'inner' || command.commandType === 'left outer');
+
 export const getOnOption = (command: ESQLAstJoinCommand): ESQLCommandOption | undefined => {
   return command.args?.find((arg) => isOptionNode(arg) && arg.name === 'on') as
     | ESQLCommandOption
@@ -117,6 +122,18 @@ export const getPosition = (
   const pos = getStaticPosition(text);
   const joinCommand = command as ESQLAstJoinCommand;
   const onOption = getOnOption(joinCommand);
+
+  // The target may be a whole pipeline, so use its AST boundary to locate ON.
+  if (supportsRegularJoinTarget(command) && /\bjoin\s/i.test(text)) {
+    const target = command.args[0];
+    if (isSource(target) || isSubQuery(target)) {
+      const afterTarget = text.slice(target.location.max + 1 - command.location.min);
+      if (/^\s+(?:on?)?$/i.test(afterTarget)) return { pos: 'after_index' };
+      if (isSource(target) && cursorPosition <= target.location.max + 1) return { pos: 'index' };
+    } else if (!onOption) {
+      return { pos: 'after_mnemonic' };
+    }
+  }
 
   if (onOption) {
     const expressions = onOption.args as ESQLSingleAstItem[];

@@ -211,6 +211,9 @@ export interface ESQLPolicy {
 }
 
 export interface ICommandCallbacks {
+  getSources?: ESQLCallbacks['getSources'];
+  getViews?: ESQLCallbacks['getViews'];
+  getDatasets?: ESQLCallbacks['getDatasets'];
   getByType?: GetColumnsByTypeFn;
   getSuggestedUserDefinedColumnName?: (extraFieldNames?: string[] | undefined) => string;
   getColumnsForQuery?: (query: string) => Promise<ESQLColumnData[]>;

@@ -6,6 +6,7 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
+import { isSource, isSubQuery, Parser, Walker } from '@elastic/esql';
 import { i18n } from '@kbn/i18n';
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
 import type { ESQLAstAllCommands, ESQLAstJoinCommand } from '@elastic/esql/types';
@@ -13,15 +14,26 @@ import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
 import { getLookupIndexCreateSuggestion } from '../../definitions/utils/autocomplete/helpers';
 import type { ICommandCallbacks } from '../types';
 import { type ISuggestionItem, type ICommandContext, Location } from '../types';
-import { newLineAndPipeCompleteItems, commaCompleteItem } from '../complete_items';
+import {
+  buildSubqueryCompleteItems,
+  newLineAndPipeCompleteItems,
+  commaCompleteItem,
+} from '../complete_items';
 import {
   createEnrichedContext,
   createEnrichedGetByType,
   getFullCommandMnemonics,
   getPosition,
   isCommonField,
+  supportsRegularJoinTarget,
 } from './utils';
-import { specialIndicesToSuggestions } from '../../definitions/utils/sources';
+import {
+  buildDatasetsDefinitions,
+  buildNamedSubqueriesDefinitions,
+  buildViewsDefinitions,
+  getSourceSuggestions,
+  specialIndicesToSuggestions,
+} from '../../definitions/utils/sources';
 import { esqlCommandRegistry } from '..';
 import { suggestForExpression } from '../../definitions/utils';
 import { COORDINATOR_LOOKUP_JOIN_PREFIX } from '../../definitions/constants';
@@ -62,7 +74,12 @@ export async function autocomplete(
       });
   }
 
-  if (
+  if (supportsRegularJoinTarget(command)) {
+    if (position.pos === 'after_mnemonic' || position.pos === 'index') {
+      return suggestTargets(query, command, cursorPosition, callbacks, context);
+    }
+    if (position.pos !== 'after_index') return [];
+  } else if (
     command.type !== 'command' ||
     command.commandType !== 'lookup' ||
     !callbacks?.getByType ||
@@ -186,4 +203,58 @@ export async function autocomplete(
   const suggestions: ISuggestionItem[] = [];
 
   return suggestions;
+}
+
+async function suggestTargets(
+  query: string,
+  command: ESQLAstAllCommands,
+  cursor: number,
+  callbacks?: ICommandCallbacks,
+  context?: ICommandContext
+): Promise<ISuggestionItem[]> {
+  const target = command.args[0];
+  const start = isSource(target) ? target.location.min : cursor;
+  let end = cursor;
+
+  // The cursor AST only contains the prefix of a target being edited.
+  if (cursor < query.length && (start < cursor || !/^\s*[)|;]/.test(query.slice(cursor)))) {
+    const join = Walker.find(
+      Parser.parse(query).root,
+      (node) =>
+        node.type === 'command' &&
+        node.name === 'join' &&
+        node.location.min === command.location.min
+    );
+    const fullTarget = join?.type === 'command' ? join.args[0] : undefined;
+    if (isSource(fullTarget) || isSubQuery(fullTarget)) {
+      if (isSubQuery(fullTarget) && fullTarget.incomplete) return [];
+      end = Math.max(cursor, fullTarget.location.max + 1);
+      if (
+        query.slice(cursor, fullTarget.location.min).trim() ||
+        /[\r\n]/.test(query.slice(start, end))
+      )
+        return [];
+    }
+  }
+
+  const [sources, views, datasets] = await Promise.all([
+    callbacks?.getSources?.(),
+    callbacks?.getViews?.(),
+    callbacks?.getDatasets?.(),
+  ]);
+  const names = context?.namedSubqueries?.map(({ name }) => name) ?? [];
+  const items = [
+    ...buildNamedSubqueriesDefinitions(names),
+    ...getSourceSuggestions(sources ?? [], names),
+    ...buildViewsDefinitions(views?.views ?? [], names),
+    ...buildDatasetsDefinitions(datasets?.datasets ?? [], names),
+  ];
+  if (!isSource(target)) items.push(...buildSubqueryCompleteItems());
+  const separator = /^on\b/i.test(query.slice(end)) ? ' ' : '';
+  return items.map((item) => ({
+    ...item,
+    text: item.text + separator,
+    rangeToReplace: { start, end },
+    ...(query[start] === '"' && { filterText: '"' + item.label + '"' }),
+  }));
 }
