@@ -9,7 +9,15 @@ import { getEntityIds, getEntityId, getNumber, getString, RISK_SCORE_NORM_FIELD 
 import type { QueryArgs, Row } from '../common';
 import { IN_VIEW_AGGREGATION, IN_VIEW_FIELD, buildEntitiesInViewBranch } from './entities_in_view';
 import { buildLookback } from '../../queries/time_range';
-import { buildEntityAggregations, buildJoinedPageSteps, buildRowFieldsSteps, buildSortSuffix, buildStatsByEntityClause, getRiskScoreIndex, OWN_RISK_SCORE_CONDITION } from './esql';
+import {
+  buildEntityAggregations,
+  buildJoinedPageSteps,
+  buildRowFieldsSteps,
+  buildSortSuffix,
+  buildStatsByEntityClause,
+  getRiskScoreIndex,
+  OWN_RISK_SCORE_CONDITION,
+} from './esql';
 import { buildLookupJoinClause, SET_UNMAPPED_NULLIFY, toList } from './esql_fragments';
 import type { EnrichedFields, SortPageContext } from './types';
 import { getComputedColumnQuerySpec } from './computed_column';

@@ -202,5 +202,5 @@ const buildWatchlistRows = (
     );
 
 const countSevereAmount = (byLevel: Record<string, number>) => {
-  return (byLevel[RiskSeverity.Critical] ?? 0) + (byLevel[RiskSeverity.High] ?? 0)
-}
+  return (byLevel[RiskSeverity.Critical] ?? 0) + (byLevel[RiskSeverity.High] ?? 0);
+};

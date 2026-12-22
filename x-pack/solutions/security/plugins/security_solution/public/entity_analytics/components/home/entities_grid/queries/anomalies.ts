@@ -10,7 +10,17 @@ import { ANOMALY_COUNT_FIELD, getEntityId, getEntityIds, getNumber } from '../co
 import type { QueryArgs, Row } from '../common';
 import { IN_VIEW_AGGREGATION, IN_VIEW_FIELD, buildEntitiesInViewBranch } from './entities_in_view';
 import { buildLookback } from '../../queries/time_range';
-import { ANOMALY_RECORD_FILTER, ID_LIST_CHUNK_SIZE, buildAnomalyJobFilter, buildEntityAggregations, buildFilterClause, buildIdentityPrefilter, buildJoinedPageSteps, buildStatsByEntityClause, fetchInChunks } from './esql';
+import {
+  ANOMALY_RECORD_FILTER,
+  ID_LIST_CHUNK_SIZE,
+  buildAnomalyJobFilter,
+  buildEntityAggregations,
+  buildFilterClause,
+  buildIdentityPrefilter,
+  buildJoinedPageSteps,
+  buildStatsByEntityClause,
+  fetchInChunks,
+} from './esql';
 import { SET_UNMAPPED_NULLIFY, toList } from './esql_fragments';
 import type { EntityAggregation } from './esql';
 import { buildEuidStages } from '../../queries/euid_evals';
