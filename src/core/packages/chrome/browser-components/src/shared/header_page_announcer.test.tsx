@@ -13,79 +13,59 @@ import { render, fireEvent, act } from '@testing-library/react';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import type { ChromeBreadcrumb, ChromeProjectNavigationNode } from '@kbn/core-chrome-browser';
 import { createMockChromeComponentsDeps, TestChromeProviders } from '../test_helpers';
-import {
-  ChromeHeaderPageAnnouncer,
-  HeaderPageAnnouncer,
-  resetAnnouncedPage,
-} from './header_page_announcer';
+import { ChromeHeaderPageAnnouncer, HeaderPageAnnouncer } from './header_page_announcer';
 import {
   getDeepestActiveNavigationTitle,
   normalizeAppHeaderTitle,
   resolveChromeHeaderAnnouncement,
 } from './resolve_chrome_header_announcement';
 
-// The announced page outlives a single announcer, so that chrome coming back doesn't repeat it
-beforeEach(() => {
-  resetAnnouncedPage();
-});
-
 describe('HeaderPageAnnouncer', () => {
-  const createDepsInApp = (appId: string) => {
+  const renderDashboard = () => {
     const deps = createMockChromeComponentsDeps();
-    const currentAppId$ = new BehaviorSubject<string | undefined>(appId);
+    const currentAppId$ = new BehaviorSubject<string | undefined>('dashboards');
     deps.application.currentAppId$ = currentAppId$;
-    return { deps, currentAppId$ };
+    const announcer = <HeaderPageAnnouncer breadcrumbs={[{ text: 'Dashboard' }]} />;
+    const { rerender, getByTestId } = render(announcer, {
+      wrapper: ({ children }) => <TestChromeProviders deps={deps}>{children}</TestChromeProviders>,
+    });
+    return {
+      deps,
+      currentAppId$,
+      getByTestId,
+      hide: () => rerender(<></>),
+      show: () => rerender(announcer),
+    };
   };
 
   it('does not announce the title again when chrome is hidden and shown, e.g. in full screen mode', () => {
-    const { deps } = createDepsInApp('dashboards');
-    const announcer = (
-      <TestChromeProviders deps={deps}>
-        <HeaderPageAnnouncer breadcrumbs={[{ text: 'Dashboard' }]} />
-      </TestChromeProviders>
-    );
-
-    const { unmount } = render(announcer);
+    const { deps, hide, show } = renderDashboard();
     expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(1);
 
     // Chrome removes the header while it's hidden, and mounts a new one once it's shown again
-    unmount();
-    render(announcer);
+    hide();
+    show();
 
     expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(1);
   });
 
   it('announces the same title again after leaving the app while chrome was hidden', () => {
-    const { deps, currentAppId$ } = createDepsInApp('dashboards');
-    const announcer = (
-      <TestChromeProviders deps={deps}>
-        <HeaderPageAnnouncer breadcrumbs={[{ text: 'Dashboard' }]} />
-      </TestChromeProviders>
-    );
-
-    const { unmount } = render(announcer);
-    unmount();
+    const { deps, currentAppId$, hide, show } = renderDashboard();
+    hide();
     // e.g. a chromeless redirect app, which navigates back to the same page
     currentAppId$.next('r');
     currentAppId$.next('dashboards');
-    render(announcer);
+    show();
 
     expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(2);
   });
 
   it('does not arm the skip link when chrome is hidden and shown on the same page', () => {
-    const { deps } = createDepsInApp('dashboards');
-    const announcer = (
-      <TestChromeProviders deps={deps}>
-        <HeaderPageAnnouncer breadcrumbs={[{ text: 'Dashboard' }]} />
-      </TestChromeProviders>
-    );
-
-    const { unmount } = render(announcer);
+    const { getByTestId, hide, show } = renderDashboard();
     fireEvent.mouseDown(window);
-    unmount();
+    hide();
 
-    const { getByTestId } = render(announcer);
+    show();
     const skipLink = getByTestId('skipToMainButton');
     skipLink.focus = jest.fn();
     fireEvent.keyDown(window, { key: 'Tab' });
@@ -340,11 +320,13 @@ describe('ChromeHeaderPageAnnouncer', () => {
     docTitleParts$.next(['Elastic']);
 
     const renderAnnouncer = () =>
-      render(
-        <TestChromeProviders chrome={chrome} deps={deps}>
-          <ChromeHeaderPageAnnouncer />
-        </TestChromeProviders>
-      );
+      render(<ChromeHeaderPageAnnouncer />, {
+        wrapper: ({ children }) => (
+          <TestChromeProviders chrome={chrome} deps={deps}>
+            {children}
+          </TestChromeProviders>
+        ),
+      });
 
     const getAnnouncements = () =>
       deps.notifications.screenReader.notify.mock.calls.map(([message]) => message);
@@ -374,13 +356,13 @@ describe('ChromeHeaderPageAnnouncer', () => {
     chrome.appHeader.set({ title: 'My Dashboard' });
     docTitleParts$.next(['My Dashboard', 'Elastic']);
 
-    const { unmount } = renderAnnouncer();
+    const { rerender } = renderAnnouncer();
     flushAnnouncement();
     expect(getAnnouncements()).toEqual(['My Dashboard - Elastic']);
 
     // Chrome removes the header while it's hidden, and mounts a new one once it's shown again
-    unmount();
-    renderAnnouncer();
+    rerender(<></>);
+    rerender(<ChromeHeaderPageAnnouncer />);
     flushAnnouncement();
 
     expect(getAnnouncements()).toEqual(['My Dashboard - Elastic']);
@@ -389,12 +371,11 @@ describe('ChromeHeaderPageAnnouncer', () => {
   it('does not arm the skip link when chrome is hidden and shown on the same page', () => {
     const { renderAnnouncer } = createHarness();
 
-    const { unmount } = renderAnnouncer();
+    const { rerender, getByTestId } = renderAnnouncer();
     flushAnnouncement();
     fireEvent.mouseDown(window);
-    unmount();
-
-    const { getByTestId } = renderAnnouncer();
+    rerender(<></>);
+    rerender(<ChromeHeaderPageAnnouncer />);
     flushAnnouncement();
     const skipLink = getByTestId('skipToMainButton');
     skipLink.focus = jest.fn();

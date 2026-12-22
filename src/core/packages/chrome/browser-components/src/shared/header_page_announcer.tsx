@@ -9,7 +9,6 @@
 
 import type { FC } from 'react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { filter, take, type Subscription } from 'rxjs';
 import { EuiSkipLink, keys } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FLYOUT_SELECTOR, MAIN_CONTENT_SELECTORS } from '@kbn/ui-chrome-layout';
@@ -26,72 +25,26 @@ const TITLE_SEPARATOR = ' - ';
 // Only the latest page title is announced when several are waiting, e.g. after quick navigations
 const PAGE_TITLE_ANNOUNCEMENT_KEY = 'pageTitle';
 
-/*
- * The page the user was last told they are on. It outlives the announcer, which chrome unmounts
- * while it is hidden, e.g. in full screen mode: showing the chrome again mounts a new announcer on a
- * page the user never left, which is neither announced again nor taken for a navigation that arms
- * the skip link. A page load has a single chrome, so module scope matches how long it stays current.
- */
-let lastAnnouncedTitle = '';
-let lastLocation: string | undefined;
-// While chrome is hidden there is no announcer to notice a navigation, so this watches for one
-let appChangeWhileHidden: Subscription | undefined;
-
-const forgetAnnouncedPage = () => {
-  lastAnnouncedTitle = '';
-  lastLocation = undefined;
-};
-
-/**
- * Forgets the page the announcer last announced.
- * @internal Exported for tests, which mount announcers for unrelated pages in one document.
- */
-export const resetAnnouncedPage = (): void => {
-  appChangeWhileHidden?.unsubscribe();
-  appChangeWhileHidden = undefined;
-  forgetAnnouncedPage();
-};
-
 const PageAnnouncerView: FC<{
   routeTitle: string;
   shouldHandleTab: boolean;
   onInteraction: () => void;
 }> = ({ routeTitle, shouldHandleTab, onInteraction }) => {
-  const { notifications, application } = useChromeComponentsDeps();
+  const { notifications, announcedPage } = useChromeComponentsDeps();
   const skipLinkRef = useRef<HTMLAnchorElement | null>(null);
   const onInteractionRef = useRef(onInteraction);
   onInteractionRef.current = onInteraction;
-
-  // Leaving the app while chrome is hidden, e.g. through a chromeless app, is a real navigation:
-  // the page is forgotten, so coming back to the same title is announced again
-  useEffect(() => {
-    appChangeWhileHidden?.unsubscribe();
-    let currentAppId: string | undefined;
-    const subscription = application.currentAppId$.subscribe((appId) => {
-      currentAppId = appId;
-    });
-
-    return () => {
-      subscription.unsubscribe();
-      appChangeWhileHidden = application.currentAppId$
-        .pipe(
-          filter((appId) => appId !== currentAppId),
-          take(1)
-        )
-        .subscribe(forgetAnnouncedPage);
-    };
-  }, [application]);
 
   // Announced through the shared screen reader queue, so a page change and a toast caused by the
   // same action are announced together instead of interrupting each other. Only a different title
   // is announced: apps that keep state in the URL hash change the location without a new page, and
   // chrome that was hidden and shown again, e.g. by full screen mode, comes back on the same page.
   useEffect(() => {
-    if (routeTitle && routeTitle !== lastAnnouncedTitle) {
-      lastAnnouncedTitle = routeTitle;
+    if (routeTitle && routeTitle !== announcedPage.current.title) {
+      announcedPage.current.title = routeTitle;
       notifications.screenReader.notify(routeTitle, { key: PAGE_TITLE_ANNOUNCEMENT_KEY });
     }
-  }, [routeTitle, notifications]);
+  }, [routeTitle, notifications, announcedPage]);
 
   useEffect(() => {
     const events: Array<keyof WindowEventMap> = ['keydown', 'mousedown'];
@@ -144,6 +97,7 @@ export const HeaderPageAnnouncer: FC<{
   breadcrumbs: ChromeBreadcrumb[];
 }> = ({ breadcrumbs }) => {
   const [routeTitle, setRouteTitle] = useState('');
+  const { announcedPage } = useChromeComponentsDeps();
   const branding = useCustomBranding()?.pageTitle || DEFAULT_BRAND;
   const [shouldHandleTab, setShouldHandleTab] = useState(false);
 
@@ -175,11 +129,11 @@ export const HeaderPageAnnouncer: FC<{
     if (routeTitle !== joinedBreadcrumbs) {
       setRouteTitle(joinedBreadcrumbs);
       // Chrome shown again on the page the user was already told about isn't a page change
-      if (joinedBreadcrumbs !== lastAnnouncedTitle) {
+      if (joinedBreadcrumbs !== announcedPage.current.title) {
         setShouldHandleTab(true);
       }
     }
-  }, [breadcrumbs, branding, routeTitle]);
+  }, [breadcrumbs, branding, routeTitle, announcedPage]);
 
   return (
     <PageAnnouncerView
@@ -192,7 +146,7 @@ export const HeaderPageAnnouncer: FC<{
 
 export const ChromeHeaderPageAnnouncer: FC = () => {
   const chrome = useChromeService();
-  const { application } = useChromeComponentsDeps();
+  const { application, announcedPage } = useChromeComponentsDeps();
 
   const inline$ = useMemo(() => chrome.inlineAppHeader.get$(), [chrome]);
   const registered$ = useMemo(() => chrome.appHeader.get$(), [chrome]);
@@ -218,9 +172,9 @@ export const ChromeHeaderPageAnnouncer: FC = () => {
 
   useEffect(() => {
     // The location is empty until it's first read, which isn't a page change
-    const locationChanged = Boolean(location) && location !== lastLocation;
+    const locationChanged = Boolean(location) && location !== announcedPage.current.location;
     if (location) {
-      lastLocation = location;
+      announcedPage.current.location = location;
     }
 
     if (locationChanged) {
@@ -239,7 +193,7 @@ export const ChromeHeaderPageAnnouncer: FC = () => {
         clearTimeout(timeout);
       }
     };
-  }, [announcement, location]);
+  }, [announcement, location, announcedPage]);
 
   return (
     <PageAnnouncerView
