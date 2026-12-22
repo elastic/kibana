@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useEffect, useReducer, useCallback, useState, useRef } from 'react';
+import React, { useEffect, useCallback, useState, useRef } from 'react';
 import type { DragDropContextProps } from '@elastic/eui';
 import { EuiDragDropContext, useEuiPaddingSize } from '@elastic/eui';
 import { type Filter, BooleanRelation, compareFilters } from '@kbn/es-query';
@@ -49,7 +49,7 @@ export function FiltersBuilder({
   filtersCount,
 }: FiltersBuilderProps) {
   const filtersRef = useRef(filters);
-  const [state, rawDispatch] = useReducer(FiltersBuilderReducer, { filters });
+  const [state, setState] = useState({ filters });
   const stateRef = useRef(state);
   stateRef.current = state;
   const onChangeRef = useRef(onChange);
@@ -63,7 +63,7 @@ export function FiltersBuilder({
   const dispatch = useCallback((action: FiltersBuilderActions) => {
     const nextState = FiltersBuilderReducer(stateRef.current, action);
     stateRef.current = nextState;
-    rawDispatch(action);
+    setState(nextState);
     if (nextState.filters !== filtersRef.current) {
       filtersRef.current = nextState.filters;
       onChangeRef.current(nextState.filters);
@@ -80,9 +80,10 @@ export function FiltersBuilder({
         alias: true,
       })
     ) {
+      const nextState = { filters };
       filtersRef.current = filters;
-      stateRef.current = { filters };
-      rawDispatch({ type: 'updateFilters', payload: { filters } });
+      stateRef.current = nextState;
+      setState(nextState);
     }
   }, [filters]);
 
