@@ -17,6 +17,7 @@
  */
 export const createWorkflowsUiModuleMock = () => ({
   workflowsEditorChromeOverrides: {},
+  getWorkflowsEditorSelectionColor: () => '#0b64dd1a',
   ensureWorkflowGraphEuiIcons: jest.fn(),
   loadTypeIconMasks: () => Promise.resolve({}),
   resolveNodeChipStyle: () => ({

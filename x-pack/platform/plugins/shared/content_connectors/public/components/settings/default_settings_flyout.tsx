@@ -28,7 +28,7 @@ import { KbnInfoCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { SettingsLogic } from './settings_logic';
 import { SettingsPanel } from './settings_panel';
 
@@ -52,7 +52,7 @@ export const DefaultSettingsFlyout: React.FC<DefaultSettingsFlyoutProps> = ({ cl
 
   const {
     services: { http, docLinks },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { makeRequest, setPipeline } = useActions(SettingsLogic({ http }));
   const { defaultPipeline, hasNoChanges, isLoading, pipelineState } = useValues(
     SettingsLogic({ http })

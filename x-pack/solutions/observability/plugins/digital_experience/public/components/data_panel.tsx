@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiLink,
   EuiPanel,
   EuiSkeletonText,
@@ -31,10 +32,24 @@ const INSTRUMENTATION_DOCS_LABEL = i18n.translate(
   { defaultMessage: 'Learn what EDOT Browser records' }
 );
 
+/** A line under a panel's title that says what its filters leave out. */
+export const ScopeNote = ({
+  children,
+  'data-test-subj': dataTestSubj,
+}: {
+  children: ReactNode;
+  'data-test-subj'?: string;
+}) => (
+  <EuiText size="xs" color="subdued" data-test-subj={dataTestSubj}>
+    <EuiIcon type="info" size="s" aria-hidden="true" /> {children}
+  </EuiText>
+);
+
 /** A titled panel of an application's page that shows a skeleton while loading and an empty state. */
 export function DataPanel({
   title,
   subtitle,
+  scopeNote,
   actions,
   isLoading,
   isEmpty,
@@ -45,6 +60,8 @@ export function DataPanel({
 }: {
   title: string;
   subtitle?: string;
+  /** What a filter set on the page doesn't narrow in this panel, so its numbers aren't taken for narrowed ones. */
+  scopeNote?: string;
   actions?: ReactNode;
   isLoading: boolean;
   isEmpty: boolean;
@@ -89,6 +106,9 @@ export function DataPanel({
             <EuiText size="xs" color="subdued">
               {subtitle}
             </EuiText>
+          )}
+          {scopeNote && (
+            <ScopeNote data-test-subj={`${dataTestSubj}ScopeNote`}>{scopeNote}</ScopeNote>
           )}
         </EuiFlexItem>
         {actions && <EuiFlexItem grow={false}>{actions}</EuiFlexItem>}

@@ -18,6 +18,7 @@ import { queryKeys } from '../query_keys';
 import { useConversationStream } from './use_conversation_stream';
 
 const mockMutateSendMessage = jest.fn();
+let mockActiveStreams = new Map<string, unknown>();
 const mockConversationAttachments: VersionedAttachment[] = [
   {
     id: 'screen-context',
@@ -42,7 +43,7 @@ jest.mock('./chat/use_connector_selection', () => ({
 jest.mock('./agents/use_agent_model', () => ({ useAgentModel: () => ({ isLocked: false }) }));
 jest.mock('../context/streaming/streaming_context', () => ({
   useStreamingContext: () => ({
-    activeStreams: new Map(),
+    activeStreams: mockActiveStreams,
     mutateSendMessage: mockMutateSendMessage,
     mutateResumeRound: jest.fn(),
     cancelStream: jest.fn(),
@@ -69,6 +70,7 @@ describe('useConversationStream', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockActiveStreams = new Map();
     queryClient = new QueryClient();
     queryClient.setQueryData(queryKeys.conversations.byId('conv-1'), {
       id: 'conv-1',
@@ -122,5 +124,30 @@ describe('useConversationStream', () => {
     expect(mockMutateSendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ conversationId: 'conv-2', conversationAttachments: [] })
     );
+  });
+  describe('the attachments of the message being answered', () => {
+    it('are the ones the active send carried', () => {
+      mockActiveStreams = new Map([
+        ['conv-1', { type: 'send', streamId: 's1', attachments: [stagedAttachment] }],
+      ]);
+
+      const { result } = renderHook(() => useConversationStream(), { wrapper });
+
+      expect(result.current.inFlightAttachments).toEqual([stagedAttachment]);
+    });
+
+    it('are none when nothing is streaming', () => {
+      const { result } = renderHook(() => useConversationStream(), { wrapper });
+
+      expect(result.current.inFlightAttachments).toEqual([]);
+    });
+
+    it('are none for a stream that carried no send, such as a resumed round', () => {
+      mockActiveStreams = new Map([['conv-1', { type: 'resume', streamId: 's1' }]]);
+
+      const { result } = renderHook(() => useConversationStream(), { wrapper });
+
+      expect(result.current.inFlightAttachments).toEqual([]);
+    });
   });
 });

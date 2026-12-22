@@ -123,7 +123,7 @@ describe('reconcileSourceRoute', () => {
         licensing: {},
         sourcesClient: {
           list: jest.fn().mockResolvedValue({ sources }),
-          get: jest.fn().mockResolvedValue({ source: SOURCE }),
+          get: jest.fn().mockResolvedValue({ source: sources[0] ?? SOURCE }),
         },
         sourceKnowledgeState,
         scheduleSourceOnboarding,
@@ -233,5 +233,48 @@ describe('reconcileSourceRoute', () => {
     await reconcileSource.handler(handlerParams);
 
     expect(markSourceDetectionsProcessed).not.toHaveBeenCalled();
+  });
+
+  // With the multi-space flag off, a source removed or disabled in another space must still be
+  // retired: the source change listener enqueues this route for it there.
+  describe('outside a Nightshift space', () => {
+    const inMarketing = (params: ReconcileParams): ReconcileParams =>
+      ({ ...params, request: { spaceId: 'marketing' } }) as unknown as ReconcileParams;
+
+    it('retires a deleted source', async () => {
+      const markSourceDetectionsProcessed = jest.fn();
+      const { handlerParams, sourceKnowledgeState } = makeReconcileParams({
+        sources: [],
+        getDetectionClient: jest.fn().mockResolvedValue({ markSourceDetectionsProcessed }),
+      });
+
+      await expect(reconcileSource.handler(inMarketing(handlerParams))).resolves.toEqual({
+        reconciled: true,
+      });
+      expect(markSourceDetectionsProcessed).toHaveBeenCalled();
+      expect(sourceKnowledgeState.retire).toHaveBeenCalled();
+    });
+
+    it('turns off the rules of a disabled source without scheduling onboarding', async () => {
+      const { handlerParams, scheduleSourceOnboarding, order } = makeReconcileParams({
+        sources: [{ ...SOURCE, enabled: false }],
+      });
+
+      await expect(reconcileSource.handler(inMarketing(handlerParams))).resolves.toEqual({
+        reconciled: true,
+      });
+      expect(order).toContain('rules');
+      expect(scheduleSourceOnboarding).not.toHaveBeenCalled();
+    });
+
+    it('refuses an enabled source', async () => {
+      const { handlerParams, scheduleSourceOnboarding, order } = makeReconcileParams();
+
+      await expect(reconcileSource.handler(inMarketing(handlerParams))).rejects.toThrow(
+        /only available in the "default" space/
+      );
+      expect(order).toEqual([]);
+      expect(scheduleSourceOnboarding).not.toHaveBeenCalled();
+    });
   });
 });

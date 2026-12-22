@@ -65,7 +65,7 @@ The connector calls the single global Cloudflare API host, `api.cloudflare.com`,
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `api.cloudflare.com`. {{serverless-short}} projects have no `xpack.actions.*` settings, so there is nothing to add there.
+{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `api.cloudflare.com`. {{serverless-full}} projects have no `xpack.actions.*` settings, so there is nothing to add there.
 
 ### Test connectors [cloudflare-connector-test]
 
