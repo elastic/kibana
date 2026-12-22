@@ -77,7 +77,10 @@ export const getCommandContext = async (
       context = { sources: await getSources() };
       break;
     case 'join':
-      const joinSources = await callbacks?.getJoinIndices?.();
+      const joinSources =
+        command.type === 'command' && command.commandType === 'lookup'
+          ? await callbacks?.getJoinIndices?.()
+          : undefined;
       context = {
         joinSources: joinSources?.indices || [],
         supportsControls: callbacks?.canSuggestVariables?.() ?? false,

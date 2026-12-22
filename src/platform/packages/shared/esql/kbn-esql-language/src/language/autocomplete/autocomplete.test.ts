@@ -49,6 +49,41 @@ const getRecommendedQueriesSuggestionsFromTemplates = (
   });
 
 describe('autocomplete', () => {
+  it.each([
+    ['', 'LEFT OUTER JOIN'],
+    ['', 'INNER JOIN'],
+    ['', 'LOOKUP JOIN'],
+    ['LEFT OU', 'LEFT OUTER JOIN'],
+    ['LEFT   OUTER J', 'LEFT OUTER JOIN'],
+    ['LEFT ', 'LEFT OUTER JOIN'],
+    ['left outer ', 'LEFT OUTER JOIN'],
+    ['LEFT OUTER J', 'LEFT OUTER JOIN'],
+    ['INNER J', 'INNER JOIN'],
+  ])('completes JOIN prefix "%s" as %s', async (prefix, mnemonic) => {
+    const pipeline = 'FROM index | ';
+    const query = pipeline + prefix;
+    const { suggest: suggestAtCaret } = await setup();
+    const suggestions = await suggestAtCaret(query + '/');
+    const item = suggestions.find(({ label }) => label === mnemonic);
+    expect(item?.text.trimEnd().replace(/ \$0$/, '')).toBe(mnemonic);
+    if (prefix) {
+      expect(item?.rangeToReplace).toEqual({ start: pipeline.length, end: query.length });
+    }
+  });
+
+  it.each([
+    ['LEFT OU/TER JOIN', 'LEFT OUTER JOIN'],
+    ['INNER JO/IN', 'INNER JOIN'],
+  ])('replaces the full command in %s', async (input, mnemonic) => {
+    const { suggest: atCaret } = await setup();
+    const prefix = 'FROM index | ';
+    const items = await atCaret(prefix + input + ' users ON id');
+    expect(items.find(({ label }) => label === mnemonic)?.rangeToReplace).toEqual({
+      start: prefix.length,
+      end: prefix.length + mnemonic.length,
+    });
+  });
+
   type TestArgs = [
     string,
     Array<string | PartialSuggestionWithText>,

@@ -35,43 +35,43 @@ export async function autocomplete(
   context?: ICommandContext,
   cursorPosition: number = query.length
 ): Promise<ISuggestionItem[]> {
-  if (!callbacks?.getByType || !callbacks?.getColumnsForQuery) {
-    return [];
-  }
-  const innerText = query.substring(0, cursorPosition);
-  let commandText: string = innerText;
-
-  if (command.location) {
-    commandText = innerText.slice(command.location.min);
-  }
-
+  const start = command.location.min;
+  const commandText = query.slice(start, cursorPosition);
   const position = getPosition(commandText, command, cursorPosition);
 
-  switch (position.pos) {
-    case 'type':
-    case 'after_type':
-    case 'mnemonic': {
-      const joinCommandDefinition = esqlCommandRegistry.getCommandByName('join');
-      const allMnemonics = getFullCommandMnemonics(joinCommandDefinition!);
-      const filteredMnemonics = allMnemonics.filter(([mnemonic]) =>
-        mnemonic.startsWith(commandText.toUpperCase())
-      );
+  if (position.pos === 'type' || position.pos === 'after_type' || position.pos === 'mnemonic') {
+    const definition = esqlCommandRegistry.getCommandByName('join');
+    if (!definition || /[\r\n]/.test(commandText)) return [];
 
-      if (!filteredMnemonics.length) {
-        return [];
-      }
-
-      return filteredMnemonics.map(([mnemonic, description], i) =>
-        withAutoSuggest({
+    const prefix = commandText.toUpperCase().replace(/\s+/g, ' ');
+    const suffix = query.slice(cursorPosition).match(/^\w*(?:[ \t]+join\b)?/i)?.[0] ?? '';
+    return getFullCommandMnemonics(definition)
+      .filter(([mnemonic]) => mnemonic.startsWith(prefix))
+      .map(([mnemonic, description]) => {
+        const end = mnemonic.startsWith(prefix + suffix.toUpperCase().replace(/\s+/g, ' '))
+          ? cursorPosition + suffix.length
+          : cursorPosition;
+        return withAutoSuggest({
           label: mnemonic,
+          rangeToReplace: { start, end },
           text: mnemonic + ' $0',
           asSnippet: true,
           detail: description,
           kind: 'Keyword',
-        })
-      );
-    }
+        });
+      });
+  }
 
+  if (
+    command.type !== 'command' ||
+    command.commandType !== 'lookup' ||
+    !callbacks?.getByType ||
+    !callbacks.getColumnsForQuery
+  ) {
+    return [];
+  }
+
+  switch (position.pos) {
     case 'after_mnemonic':
     case 'index': {
       const words = commandText.split(' ');
