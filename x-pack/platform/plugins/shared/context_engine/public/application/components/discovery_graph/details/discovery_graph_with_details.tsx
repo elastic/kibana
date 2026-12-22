@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiPanel, useEuiMaxBreakpoint, useEuiTheme } from '@elastic/eui';
+import { EuiPanel, useEuiMaxBreakpoint, useEuiOverflowScroll, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
@@ -31,6 +31,7 @@ export const DiscoveryGraphWithDetails = ({
 }: DiscoveryGraphWithDetailsProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const narrowScreen = useEuiMaxBreakpoint('l');
+  const overflowScrollCss = useEuiOverflowScroll('y');
 
   const layoutCss = css`
     display: grid;
@@ -43,14 +44,23 @@ export const DiscoveryGraphWithDetails = ({
     }
   `;
 
-  const panelCss = css`
+  const panelFrameCss = css`
+    display: flex;
+    flex-direction: column;
     height: ${CANVAS_HEIGHT};
-    overflow-y: auto;
 
     ${narrowScreen} {
       height: auto;
       max-height: ${STACKED_DETAILS_MAX_HEIGHT_PX}px;
     }
+  `;
+
+  const scrollCss = css`
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: ${euiTheme.size.base};
+    border-radius: inherit;
+    ${overflowScrollCss};
   `;
 
   return (
@@ -60,11 +70,11 @@ export const DiscoveryGraphWithDetails = ({
         <EuiPanel
           hasBorder
           hasShadow={false}
-          paddingSize="m"
-          css={panelCss}
+          paddingSize="none"
+          css={panelFrameCss}
           data-test-subj="contextDiscoveryGraphDetailsPanel"
         >
-          {details}
+          <div css={scrollCss}>{details}</div>
         </EuiPanel>
       </aside>
     </div>

@@ -40,7 +40,9 @@ export const DiscoveryDetailsPanel = ({
   }
 
   if (focusedNode?.level === 'type') {
-    return <TypeDetails aiIndexId={aiIndexId} node={focusedNode} layout={layout} />;
+    return (
+      <TypeDetails key={focusedNode.id} aiIndexId={aiIndexId} node={focusedNode} layout={layout} />
+    );
   }
 
   return <RootDetails layout={layout} onFocusChange={onFocusChange} />;
