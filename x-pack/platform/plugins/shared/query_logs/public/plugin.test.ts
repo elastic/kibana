@@ -7,12 +7,12 @@
 
 import type { CoreSetup } from '@kbn/core/public';
 import { QueryLogsPlugin } from './plugin';
-import type { QueryLogsSetupDependencies } from './types';
+import type { QueryLogsSetupDependencies, QueryLogsStartDependencies } from './types';
 
 const setupPlugin = (cloud?: QueryLogsSetupDependencies['cloud']) => {
   const registerApp = jest.fn();
   new QueryLogsPlugin().setup(
-    {} as CoreSetup,
+    {} as CoreSetup<QueryLogsStartDependencies>,
     {
       management: { sections: { section: { clusterPerformance: { registerApp } } } },
       cloud,

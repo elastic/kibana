@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Subject } from 'rxjs';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -58,22 +59,43 @@ describe(`GET ${API_BASE_PATH}/status`, () => {
     const response = await handler(context, createRequest(), kibanaResponseFactory);
 
     expect(mockedGetQueryLogsStatus).toHaveBeenCalledWith(
-      coreContext.elasticsearch.client.asCurrentUser
+      coreContext.elasticsearch.client.asCurrentUser,
+      expect.any(AbortSignal)
     );
     expect(response.status).toBe(200);
     expect(response.payload).toEqual({ state: 'notEnabled' });
   });
 
-  it('logs a failure and returns a generic error', async () => {
+  it('forwards cancellation without logging a failure', async () => {
     const { handler, context, logger } = setup();
-    mockedGetQueryLogsStatus.mockRejectedValue(new Error('cluster unavailable'));
+    const aborted$ = new Subject<void>();
+    const request = createRequest();
+    const requestWithEvents: typeof request = {
+      ...request,
+      events: { ...request.events, aborted$ },
+    };
+    mockedGetQueryLogsStatus.mockImplementationOnce(async (_client, signal) => {
+      aborted$.next();
+      signal.throwIfAborted();
+      throw new Error('Expected cancellation');
+    });
+
+    expect(await handler(context, requestWithEvents, kibanaResponseFactory)).toMatchObject({
+      status: 499,
+    });
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(aborted$.observed).toBe(false);
+  });
+
+  it('keeps error details out of the logs and response', async () => {
+    const { handler, context, logger } = setup();
+    mockedGetQueryLogsStatus.mockRejectedValueOnce(new Error('sensitive query'));
 
     const response = await handler(context, createRequest(), kibanaResponseFactory);
 
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to load query logs status')
-    );
+    const message = 'Failed to load query logs status';
+    expect(logger.error.mock.calls).toEqual([[message]]);
     expect(response.status).toBe(500);
-    expect(response.payload).toEqual({ message: 'Failed to load query logs status' });
+    expect(response.payload).toEqual({ message });
   });
 });

@@ -6,7 +6,13 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { QUERY_LOGS_INDEX, QUERY_LOGS_SETTING, QUERY_LOGS_SETTING_FILTER_PATH } from '../constants';
+import {
+  QUERY_LOGS_INDEX,
+  QUERY_LOGS_OPAQUE_ID,
+  QUERY_LOGS_SELF_SEARCH,
+  QUERY_LOGS_SETTING,
+  QUERY_LOGS_SETTING_FILTER_PATH,
+} from '../constants';
 import { getQueryLogsStatus } from './get_query_logs_status';
 
 const createClient = () => {
@@ -35,6 +41,8 @@ const createClient = () => {
 };
 
 describe('getQueryLogsStatus', () => {
+  const { signal } = new AbortController();
+
   it('returns no access and skips the search when read is missing', async () => {
     const esClient = createClient();
     esClient.security.hasPrivileges.mockResolvedValue({
@@ -45,14 +53,17 @@ describe('getQueryLogsStatus', () => {
       application: {},
     });
 
-    await expect(getQueryLogsStatus(esClient)).resolves.toEqual({
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({
       state: 'noAccess',
       missingPrivilege: 'read',
     });
-    expect(esClient.security.hasPrivileges).toHaveBeenCalledWith({
-      cluster: ['monitor'],
-      index: [{ names: [QUERY_LOGS_INDEX], privileges: ['read'] }],
-    });
+    expect(esClient.security.hasPrivileges).toHaveBeenCalledWith(
+      {
+        cluster: ['monitor'],
+        index: [{ names: [QUERY_LOGS_INDEX], privileges: ['read'] }],
+      },
+      { signal }
+    );
     expect(esClient.search).not.toHaveBeenCalled();
     expect(esClient.cluster.getSettings).not.toHaveBeenCalled();
   });
@@ -73,14 +84,18 @@ describe('getQueryLogsStatus', () => {
       hits: { hits: [], total: { value: 1, relation: 'eq' } },
     });
 
-    await expect(getQueryLogsStatus(esClient)).resolves.toEqual({ state: 'enabled' });
-    expect(esClient.search).toHaveBeenCalledWith({
-      index: QUERY_LOGS_INDEX,
-      size: 0,
-      track_total_hits: 1,
-      allow_no_indices: true,
-      ignore_unavailable: true,
-    });
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({ state: 'enabled' });
+    expect(esClient.search).toHaveBeenCalledWith(
+      {
+        index: QUERY_LOGS_INDEX,
+        size: 0,
+        track_total_hits: 1,
+        query: { bool: { must_not: [QUERY_LOGS_SELF_SEARCH] } },
+        allow_no_indices: true,
+        ignore_unavailable: true,
+      },
+      { signal, opaqueId: QUERY_LOGS_OPAQUE_ID }
+    );
     expect(esClient.cluster.getSettings).not.toHaveBeenCalled();
   });
 
@@ -93,9 +108,26 @@ describe('getQueryLogsStatus', () => {
       hits: { hits: [], total: 1 },
     });
 
-    await expect(getQueryLogsStatus(esClient)).resolves.toEqual({ state: 'enabled' });
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({ state: 'enabled' });
     expect(esClient.cluster.getSettings).not.toHaveBeenCalled();
   });
+
+  it.each([{ timed_out: true }, { _shards: { total: 2, successful: 1, skipped: 0, failed: 1 } }])(
+    'does not report missing logs after an incomplete search %j',
+    async (incomplete) => {
+      const esClient = createClient();
+      esClient.search.mockResolvedValue({
+        took: 0,
+        timed_out: false,
+        _shards: { total: 2, successful: 2, skipped: 0, failed: 0 },
+        hits: { hits: [], total: { value: 0, relation: 'eq' } },
+        ...incomplete,
+      });
+
+      await expect(getQueryLogsStatus(esClient, signal)).rejects.toThrow('Incomplete');
+      expect(esClient.cluster.getSettings).not.toHaveBeenCalled();
+    }
+  );
 
   it('returns no access when no logs exist and monitor is missing', async () => {
     const esClient = createClient();
@@ -107,7 +139,7 @@ describe('getQueryLogsStatus', () => {
       application: {},
     });
 
-    await expect(getQueryLogsStatus(esClient)).resolves.toEqual({
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({
       state: 'noAccess',
       missingPrivilege: 'monitor',
     });
@@ -122,18 +154,21 @@ describe('getQueryLogsStatus', () => {
       defaults: { [QUERY_LOGS_SETTING]: 'true' },
     });
 
-    await expect(getQueryLogsStatus(esClient)).resolves.toEqual({ state: 'waiting' });
-    expect(esClient.cluster.getSettings).toHaveBeenCalledWith({
-      flat_settings: true,
-      include_defaults: true,
-      filter_path: QUERY_LOGS_SETTING_FILTER_PATH,
-    });
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({ state: 'waiting' });
+    expect(esClient.cluster.getSettings).toHaveBeenCalledWith(
+      {
+        flat_settings: true,
+        include_defaults: true,
+        filter_path: QUERY_LOGS_SETTING_FILTER_PATH,
+      },
+      { signal }
+    );
   });
 
   it('returns not enabled when no logs exist and the setting is false', async () => {
     const esClient = createClient();
 
-    await expect(getQueryLogsStatus(esClient)).resolves.toEqual({ state: 'notEnabled' });
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({ state: 'notEnabled' });
   });
 
   it('uses the transient setting before the persistent setting', async () => {
@@ -144,7 +179,7 @@ describe('getQueryLogsStatus', () => {
       defaults: { [QUERY_LOGS_SETTING]: 'true' },
     });
 
-    await expect(getQueryLogsStatus(esClient)).resolves.toEqual({ state: 'notEnabled' });
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({ state: 'notEnabled' });
   });
 
   it('uses the persistent setting before the default', async () => {
@@ -155,7 +190,7 @@ describe('getQueryLogsStatus', () => {
       defaults: { [QUERY_LOGS_SETTING]: 'false' },
     });
 
-    await expect(getQueryLogsStatus(esClient)).resolves.toEqual({ state: 'waiting' });
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({ state: 'waiting' });
   });
 
   it('throws when the setting is missing', async () => {
@@ -166,7 +201,7 @@ describe('getQueryLogsStatus', () => {
       defaults: {},
     });
 
-    await expect(getQueryLogsStatus(esClient)).rejects.toThrow(
+    await expect(getQueryLogsStatus(esClient, signal)).rejects.toThrow(
       'Query log setting is missing or invalid'
     );
   });
@@ -179,7 +214,7 @@ describe('getQueryLogsStatus', () => {
       defaults: { [QUERY_LOGS_SETTING]: 'false' },
     });
 
-    await expect(getQueryLogsStatus(esClient)).rejects.toThrow(
+    await expect(getQueryLogsStatus(esClient, signal)).rejects.toThrow(
       'Query log setting is missing or invalid'
     );
   });

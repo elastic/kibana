@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-export const QUERY_LOGS_INDEX = 'logs-elasticsearch.querylog-*';
+export {
+  QUERY_LOGS_INDEX,
+  QUERY_LOGS_SELF_SEARCH,
+  QUERY_LOGS_OPAQUE_ID,
+} from '../common/constants';
 
 export const QUERY_LOGS_SETTING = 'elasticsearch.querylog.enabled';
 

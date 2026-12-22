@@ -13,14 +13,19 @@ import type {
   QueryLogsPluginSetup,
   QueryLogsPluginStart,
   QueryLogsSetupDependencies,
+  QueryLogsStartDependencies,
 } from './types';
 
 export class QueryLogsPlugin implements Plugin<
   QueryLogsPluginSetup,
   QueryLogsPluginStart,
-  QueryLogsSetupDependencies
+  QueryLogsSetupDependencies,
+  QueryLogsStartDependencies
 > {
-  public setup(core: CoreSetup, plugins: QueryLogsSetupDependencies): QueryLogsPluginSetup {
+  public setup(
+    core: CoreSetup<QueryLogsStartDependencies>,
+    plugins: QueryLogsSetupDependencies
+  ): QueryLogsPluginSetup {
     const deployment = getInScopeDeployment(plugins.cloud);
     if (!deployment) {
       return {};
@@ -34,8 +39,8 @@ export class QueryLogsPlugin implements Plugin<
       order: 100,
       async mount(params: ManagementAppMountParams) {
         const { renderApp } = await import('./application/mount_plugin');
-        const [coreStart] = await core.getStartServices();
-        return renderApp(coreStart, params, deployment, cloudDeploymentUrl);
+        const [coreStart, pluginsStart] = await core.getStartServices();
+        return renderApp(coreStart, pluginsStart, params, deployment, cloudDeploymentUrl);
       },
     });
 

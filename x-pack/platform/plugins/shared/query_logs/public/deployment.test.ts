@@ -42,6 +42,17 @@ describe('getInScopeDeployment', () => {
     ).toBeUndefined();
   });
 
+  it('hides the page when cloud is enabled but this is not an ECH deployment', () => {
+    expect(
+      getInScopeDeployment({
+        isCloudEnabled: true,
+        isServerlessEnabled: false,
+        isEce: false,
+        isElasticCloudHosted: false,
+      })
+    ).toBeUndefined();
+  });
+
   it('hides the page on ece', () => {
     expect(
       getInScopeDeployment({

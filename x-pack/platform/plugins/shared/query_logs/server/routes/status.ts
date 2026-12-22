@@ -8,6 +8,7 @@
 import type { RouteOptions } from '.';
 import { API_BASE_PATH, QUERY_LOGS_READ_PRIVILEGE } from '../../common/constants';
 import { getQueryLogsStatus } from '../lib/get_query_logs_status';
+import { handleRequest } from './handle_request';
 
 export const registerStatusRoute = ({ router, logger }: RouteOptions) => {
   router.get(
@@ -23,18 +24,14 @@ export const registerStatusRoute = ({ router, logger }: RouteOptions) => {
         access: 'internal',
       },
     },
-    async (context, _request, response) => {
-      try {
-        const { elasticsearch } = await context.core;
-        const status = await getQueryLogsStatus(elasticsearch.client.asCurrentUser);
-        return response.ok({ body: status });
-      } catch (error) {
-        logger.error(`Failed to load query logs status: ${error}`);
-        return response.customError({
-          statusCode: 500,
-          body: { message: 'Failed to load query logs status' },
-        });
-      }
-    }
+    (context, request, response) =>
+      handleRequest({
+        context,
+        request,
+        response,
+        logger,
+        errorMessage: 'Failed to load query logs status',
+        load: getQueryLogsStatus,
+      })
   );
 };

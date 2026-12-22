@@ -9,7 +9,7 @@
     "id": "queryLogs",
     "server": true,
     "browser": true,
-    "requiredPlugins": ["features", "management"],
+    "requiredPlugins": ["features", "management", "share"],
     "requiredBundles": ["esUiShared"],
     "optionalPlugins": ["cloud"]
   }

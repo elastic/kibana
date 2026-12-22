@@ -6,12 +6,21 @@
  */
 
 import type { IRouter, Logger } from '@kbn/core/server';
+import { registerQueriesRoute } from './queries';
+import { registerQueryDetailsRoute } from './query_details';
+import { registerSourcesRoute } from './sources';
 import { registerStatusRoute } from './status';
+import { registerSummaryRoute } from './summary';
+
 export interface RouteOptions {
   router: IRouter;
   logger: Logger;
 }
 
-export const registerRoutes = ({ router, logger }: RouteOptions) => {
-  registerStatusRoute({ router, logger });
+export const registerRoutes = (options: RouteOptions) => {
+  registerStatusRoute(options);
+  registerSummaryRoute(options);
+  registerQueriesRoute(options);
+  registerSourcesRoute(options);
+  registerQueryDetailsRoute(options);
 };

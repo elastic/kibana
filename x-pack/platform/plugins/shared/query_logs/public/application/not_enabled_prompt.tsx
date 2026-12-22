@@ -30,6 +30,46 @@ interface NotEnabledPromptProps {
 
 const settingName = <code>elasticsearch.querylog.enabled</code>;
 
+const enableSettingStep = (
+  <FormattedMessage
+    id="xpack.queryLogs.notEnabled.enableSettingStep"
+    defaultMessage="Set the {settingName} cluster setting to true."
+    values={{ settingName }}
+  />
+);
+
+const setupStepsByDeployment: Record<QueryLogsDeployment, React.ReactNode[]> = {
+  ech: [
+    <FormattedMessage
+      id="xpack.queryLogs.notEnabled.echShipperStep"
+      defaultMessage="Turn on Logs and metrics for this deployment to ship query logs to your log destination cluster."
+    />,
+    enableSettingStep,
+  ],
+  selfManaged: [
+    enableSettingStep,
+    <FormattedMessage
+      id="xpack.queryLogs.notEnabled.selfManagedShipperStep"
+      defaultMessage="Elasticsearch writes query logs to a file but does not index them. Use Elastic Agent or Filebeat to ship the file to this cluster."
+    />,
+  ],
+};
+
+const descriptionByDeployment: Record<QueryLogsDeployment, React.ReactNode> = {
+  ech: (
+    <FormattedMessage
+      id="xpack.queryLogs.notEnabled.description"
+      defaultMessage="To see query logs here, turn on log shipping for this deployment and enable query logging in Elasticsearch."
+    />
+  ),
+  selfManaged: (
+    <FormattedMessage
+      id="xpack.queryLogs.notEnabled.selfManagedDescription"
+      defaultMessage="Query logging is configured in Elasticsearch. Follow these steps to enable it and send query logs to this cluster."
+    />
+  ),
+};
+
 const features: Array<{
   id: string;
   iconType: IconType;
@@ -91,24 +131,7 @@ export const NotEnabledPrompt = ({
   docLinks,
   cloudDeploymentUrl,
 }: NotEnabledPromptProps) => {
-  const setupSteps = [
-    <FormattedMessage
-      id="xpack.queryLogs.notEnabled.enableSettingStep"
-      defaultMessage="Set the {settingName} cluster setting to true."
-      values={{ settingName }}
-    />,
-    deployment === 'ech' ? (
-      <FormattedMessage
-        id="xpack.queryLogs.notEnabled.echShipperStep"
-        defaultMessage="Turn on Logs and metrics for this deployment to ship query logs to your log destination cluster."
-      />
-    ) : (
-      <FormattedMessage
-        id="xpack.queryLogs.notEnabled.selfManagedShipperStep"
-        defaultMessage="Elasticsearch writes query logs to a file but does not index them. Use Elastic Agent or Filebeat to ship the file to Elasticsearch."
-      />
-    ),
-  ];
+  const setupSteps = setupStepsByDeployment[deployment];
 
   return (
     <div data-test-subj="queryLogsNotEnabledPrompt">
@@ -129,12 +152,7 @@ export const NotEnabledPrompt = ({
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiText textAlign="center" color="subdued">
-              <p>
-                <FormattedMessage
-                  id="xpack.queryLogs.notEnabled.description"
-                  defaultMessage="To see query logs, an administrator needs to complete these steps:"
-                />
-              </p>
+              <p>{descriptionByDeployment[deployment]}</p>
             </EuiText>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>

@@ -7,24 +7,27 @@
 
 import React from 'react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import { EuiLoadingSpinner, EuiPageSection, EuiSpacer, EuiText } from '@elastic/eui';
-import { AppHeader } from '@kbn/app-header';
+import { EuiLoadingSpinner, EuiPageSection } from '@elastic/eui';
 import type { DocLinksStart, HttpStart } from '@kbn/core/public';
 import { useRequest } from '@kbn/es-ui-shared-plugin/public';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { API_BASE_PATH, PLUGIN_NAME } from '../../common/constants';
+import type { QueryLogsDiscoverLocator } from './discover';
+import { API_BASE_PATH } from '../../common/constants';
 import type { QueryLogsStatusResponse } from '../../common/types';
 import type { QueryLogsDeployment } from '../deployment';
+import { PerformanceOverview } from './performance_overview';
 import { NoAccessPrompt } from './no_access_prompt';
 import { NotEnabledPrompt } from './not_enabled_prompt';
 import { WaitingPrompt } from './waiting_prompt';
 
-// Narrow setup width, same cap Fleet uses for its setup pages and the query logs wireframe.
+// Setup screens stay narrow for readability; the performance page uses the full width.
 const PAGE_CONTENT_MAX_WIDTH = 800;
 
 interface QueryLogsAppProps {
   http: HttpStart;
+  discoverLocator?: QueryLogsDiscoverLocator;
+  timeZone: string;
   docLinks: DocLinksStart;
   deployment: QueryLogsDeployment;
   cloudDeploymentUrl?: string;
@@ -32,6 +35,8 @@ interface QueryLogsAppProps {
 
 export const QueryLogsApp = ({
   http,
+  discoverLocator,
+  timeZone,
   docLinks,
   deployment,
   cloudDeploymentUrl,
@@ -42,65 +47,73 @@ export const QueryLogsApp = ({
       method: 'get',
     });
 
-  let content: React.ReactNode;
-  if (isInitialRequest && isLoading) {
-    content = (
-      <EuiLoadingSpinner
-        size="l"
-        aria-label={i18n.translate('xpack.queryLogs.loadingAriaLabel', {
-          defaultMessage: 'Loading query logs status',
-        })}
-      />
-    );
-  } else if (!data) {
-    content = (
-      <KbnDangerCallout
-        announceOnMount
-        title={
-          <FormattedMessage
-            id="xpack.queryLogs.loadStatusErrorMessage"
-            defaultMessage="Unable to load query logs."
-          />
-        }
-      />
-    );
-  } else if (data.state === 'notEnabled') {
-    content = (
-      <NotEnabledPrompt
-        deployment={deployment}
-        docLinks={docLinks}
-        cloudDeploymentUrl={cloudDeploymentUrl}
-      />
-    );
-  } else if (data.state === 'noAccess') {
-    content = <NoAccessPrompt missingPrivilege={data.missingPrivilege} />;
-  } else if (data.state === 'enabled') {
-    content = (
-      <>
-        <AppHeader title={PLUGIN_NAME} spacing="bleed" />
-        <EuiSpacer size="l" />
-        <EuiText>
-          <p>
+  const renderContent = (): React.ReactElement => {
+    if (isInitialRequest && isLoading) {
+      return (
+        <EuiLoadingSpinner
+          size="l"
+          aria-label={i18n.translate('xpack.queryLogs.loadingAriaLabel', {
+            defaultMessage: 'Loading query logs status',
+          })}
+        />
+      );
+    }
+    if (!data) {
+      return (
+        <KbnDangerCallout
+          announceOnMount
+          title={
             <FormattedMessage
-              id="xpack.queryLogs.enabledDescription"
-              defaultMessage="Query logs were found."
+              id="xpack.queryLogs.loadStatusErrorMessage"
+              defaultMessage="Unable to load query logs."
             />
-          </p>
-        </EuiText>
-      </>
-    );
-  } else {
-    content = (
-      <WaitingPrompt
-        deployment={deployment}
-        docLinks={docLinks}
-        cloudDeploymentUrl={cloudDeploymentUrl}
-        isChecking={isLoading}
-        onCheckAgain={resendRequest}
-        checkFailed={Boolean(error)}
-      />
-    );
-  }
+          }
+          actionProps={{
+            primary: {
+              children: i18n.translate('xpack.queryLogs.loadStatusRetryButton', {
+                defaultMessage: 'Try again',
+              }),
+              onClick: resendRequest,
+              isLoading,
+            },
+          }}
+        />
+      );
+    }
+    switch (data.state) {
+      case 'notEnabled':
+        return (
+          <NotEnabledPrompt
+            deployment={deployment}
+            docLinks={docLinks}
+            cloudDeploymentUrl={cloudDeploymentUrl}
+          />
+        );
+      case 'noAccess':
+        return <NoAccessPrompt missingPrivilege={data.missingPrivilege} />;
+      case 'waiting':
+        return (
+          <WaitingPrompt
+            deployment={deployment}
+            docLinks={docLinks}
+            cloudDeploymentUrl={cloudDeploymentUrl}
+            isChecking={isLoading}
+            onCheckAgain={resendRequest}
+            checkFailed={Boolean(error)}
+          />
+        );
+      case 'enabled':
+        return (
+          <PerformanceOverview
+            discoverLocator={discoverLocator}
+            http={http}
+            timeZone={timeZone}
+            deployment={deployment}
+            cloudDeploymentUrl={cloudDeploymentUrl}
+          />
+        );
+    }
+  };
 
   return (
     <div data-test-subj="queryLogsPage">
@@ -108,7 +121,7 @@ export const QueryLogsApp = ({
         restrictWidth={data?.state === 'enabled' ? false : PAGE_CONTENT_MAX_WIDTH}
         paddingSize="none"
       >
-        {content}
+        {renderContent()}
       </EuiPageSection>
     </div>
   );

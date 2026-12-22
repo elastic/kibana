@@ -7,6 +7,11 @@
 
 import type { CloudSetup } from '@kbn/cloud-plugin/public';
 import type { ManagementSetup } from '@kbn/management-plugin/public';
+import type { SharePluginStart } from '@kbn/share-plugin/public';
+
+export interface QueryLogsStartDependencies {
+  share: SharePluginStart;
+}
 
 export interface QueryLogsSetupDependencies {
   management: ManagementSetup;
