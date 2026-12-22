@@ -11,12 +11,15 @@ import type { JSONSchema7 } from 'json-schema';
 import { z } from '@kbn/zod/v4';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
 import {
+  dropInactiveBranchFields,
   getAllConditionalFields,
   getConditionalRules,
   hasConditionalRules,
+  resolveConditionalDefaults,
   resolveConditionalSchema,
   validateAgainstSpec,
 } from './conditional_inputs';
+import type { RenderInputValue } from './field_conversion';
 import { applyInputDefaults, resolveRef } from './field_conversion';
 
 const schemaTypeList = (jsonSchema: JSONSchema7): string[] => {
@@ -151,17 +154,22 @@ export function convertJsonSchemaToZod(jsonSchema: JSONSchema7 | null | undefine
  * Recursively converts a JSON Schema to a Zod schema, resolving $ref against the root schema.
  * Use when you have a root schema (e.g. workflow inputs/outputs) and property schemas that may reference it.
  */
+// The schema a `$ref` points to, with the keywords next to the `$ref`: a branch merged into a
+// `$ref` field, for example a `format`, still applies.
+const withRefResolved = (jsonSchema: JSONSchema7, rootSchema: RootSchemaType): JSONSchema7 => {
+  if (!jsonSchema.$ref) {
+    return jsonSchema;
+  }
+  const { $ref, ...siblings } = jsonSchema;
+  const resolved = resolveRef($ref, rootSchema);
+  return resolved ? { ...resolved, ...siblings } : jsonSchema;
+};
+
 export function convertJsonSchemaToZodWithRefs(
   jsonSchema: JSONSchema7,
   rootSchema: RootSchemaType
 ): z.ZodType {
-  let schemaToConvert = jsonSchema;
-  if (jsonSchema.$ref) {
-    const resolved = resolveRef(jsonSchema.$ref, rootSchema);
-    if (resolved) {
-      schemaToConvert = resolved;
-    }
-  }
+  const schemaToConvert = withRefResolved(jsonSchema, rootSchema);
 
   const convertValue = (schema: JSONSchema7): z.ZodType =>
     convertJsonSchemaToZodWithRefs(schema, rootSchema);
@@ -212,9 +220,7 @@ function buildFlatFieldsZodValidator(
   for (const [propertyName, propertySchema] of Object.entries(jsonRoot?.properties ?? {})) {
     if (propertySchema && typeof propertySchema === 'object') {
       const jsonSchema = propertySchema as JSONSchema7;
-      const resolvedSchema = jsonSchema.$ref
-        ? resolveRef(jsonSchema.$ref, schema) || jsonSchema
-        : jsonSchema;
+      const resolvedSchema = withRefResolved(jsonSchema, schema);
       let zodSchema: z.ZodType = convertJsonSchemaToZodWithRefs(jsonSchema, schema);
       if (resolvedSchema.default !== undefined) {
         zodSchema = zodSchema.default(resolvedSchema.default);
@@ -305,3 +311,37 @@ export function buildFieldsZodShape(
 ): z.ZodType<Record<string, unknown>> {
   return buildFlatFieldsZodValidator(getAllConditionalFields(schema));
 }
+
+export type InputValuesResult =
+  | { success: true; values: Record<string, unknown> | undefined }
+  | { success: false; error: z.ZodError };
+
+/**
+ * The values that a run gets: the submitted values with the defaults of the active branches,
+ * without the values that only an inactive branch declares. Runs and resumed inputs use it.
+ * `renderInputValue` renders the values and the defaults, and its errors are not caught.
+ */
+export const resolveInputValues = (
+  schema: RootSchemaType,
+  inputs: Record<string, unknown> | undefined,
+  renderInputValue?: RenderInputValue
+): InputValuesResult => {
+  const applyDefaults = (resolved: RootSchemaType) =>
+    applyInputDefaults(inputs, resolved, renderInputValue);
+  // The defaults apply to the submitted values, so a branch default replaces a root default.
+  const branches = resolveConditionalDefaults(schema, applyDefaults);
+  let { values } = branches;
+  const result = buildFieldsZodValidator(schema).safeParse(values ?? {});
+  if (!result.success) {
+    return { success: false, error: result.error };
+  }
+  if (!hasConditionalRules(schema)) {
+    return { success: true, values };
+  }
+  // The validator can pick other branches after it fills nested defaults.
+  const resolved = resolveConditionalSchema(schema, result.data);
+  if (JSON.stringify(resolved) !== JSON.stringify(branches.resolved)) {
+    values = applyDefaults(resolved);
+  }
+  return { success: true, values: values && dropInactiveBranchFields(schema, resolved, values) };
+};

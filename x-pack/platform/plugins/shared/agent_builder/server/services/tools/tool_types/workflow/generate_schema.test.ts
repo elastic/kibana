@@ -238,6 +238,36 @@ describe('generateSchema', () => {
     expect(parsed).toEqual({ kind: 'idea', config: { value: 42 }, headers: { accept: 'json' } });
   });
 
+  it('leaves a root default to the run when a branch sets its own default', () => {
+    const workflow = buildWorkflow({
+      definition: {
+        name: 'Test',
+        version: '1',
+        enabled: true,
+        steps: [],
+        triggers: [
+          {
+            type: 'manual',
+            inputs: {
+              properties: {
+                kind: { type: 'string' },
+                severity: { type: 'string', default: 'medium' },
+                team: { type: 'string', default: 'core' },
+              },
+              if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+              then: { properties: { severity: { default: 'low' } } },
+            },
+          },
+        ],
+      } as WorkflowDetailDto['definition'],
+    });
+
+    expect(generateSchema({ workflow }).parse({ kind: 'bug' })).toEqual({
+      kind: 'bug',
+      team: 'core',
+    });
+  });
+
   it('keeps the nested fields that a branch adds to a root object', () => {
     const workflow = buildWorkflow({
       definition: {

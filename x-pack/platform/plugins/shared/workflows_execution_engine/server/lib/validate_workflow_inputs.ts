@@ -12,17 +12,10 @@ import {
   ExecutionStatus,
   FORM_TRIGGER_SOURCE,
 } from '@kbn/workflows';
-import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
-import {
-  dropInactiveBranchFields,
-  hasConditionalRules,
-  resolveConditionalDefaults,
-  resolveConditionalSchema,
-} from '@kbn/workflows/spec/lib/conditional_inputs';
-import {
-  applyInputDefaults,
-  getInputsFromDefinition,
-} from '@kbn/workflows/spec/lib/field_conversion';
+import type { InputValuesResult } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import { resolveInputValues } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import { hasConditionalRules } from '@kbn/workflows/spec/lib/conditional_inputs';
+import { getInputsFromDefinition } from '@kbn/workflows/spec/lib/field_conversion';
 import { WorkflowTemplatingEngine } from '../templating_engine';
 import {
   buildInputDefaultRenderContext,
@@ -58,7 +51,6 @@ export const validateWorkflowInputs = (
     return true;
   }
   const normalizedSchema = getInputsFromDefinition(workflowExecution.workflowDefinition);
-  const validator = buildFieldsZodValidator(normalizedSchema);
   const additionalProperties = normalizedSchema?.additionalProperties;
   // A typed `additionalProperties` alone still checks undeclared inputs and the keys it requires.
   const hasTypedAdditionalProperties =
@@ -111,51 +103,24 @@ export const validateWorkflowInputs = (
     return false;
   };
 
-  // Applies the defaults of `schema` to the submitted values, and renders both.
-  const applyRenderedDefaults = (
-    schema: typeof normalizedSchema
-  ): Record<string, unknown> | undefined =>
-    applyInputDefaults(renderContext.inputs, schema, (value, source) =>
+  let result: InputValuesResult;
+  try {
+    result = resolveInputValues(normalizedSchema, renderContext.inputs, (value, source) =>
       source === 'default'
         ? templateEngine.render(value, renderContext)
         : renderProvidedValue(value)
     );
-  const hasRules = hasConditionalRules(normalizedSchema);
-
-  let inputsWithDefaults: Record<string, unknown> | undefined;
-  let resolvedSchema = normalizedSchema;
-  try {
-    // The branches are picked from the rendered values with the defaults. The defaults are
-    // applied to the submitted values, so a branch default replaces a root default.
-    ({ resolved: resolvedSchema, values: inputsWithDefaults } = resolveConditionalDefaults(
-      normalizedSchema,
-      applyRenderedDefaults
-    ));
   } catch (error) {
     return failValidation(toErrorMessage(error));
   }
-  const result = validator.safeParse(inputsWithDefaults ?? {});
   if (!result.success) {
     return failValidation(
-      result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
+      result.error.issues
+        .map(({ path, message }) => (path.length > 0 ? `${path.join('.')}: ${message}` : message))
+        .join('; ')
     );
   }
-  if (hasRules) {
-    // The validator can pick other branches after it fills nested defaults. The steps get the
-    // defaults of the final branches.
-    const finalSchema = resolveConditionalSchema(normalizedSchema, result.data);
-    if (!isDeepStrictEqual(finalSchema, resolvedSchema)) {
-      try {
-        inputsWithDefaults = applyRenderedDefaults(finalSchema);
-      } catch (error) {
-        return failValidation(toErrorMessage(error));
-      }
-    }
-    // The validator drops the values of the inactive branches, so the steps do not get them.
-    inputsWithDefaults =
-      inputsWithDefaults &&
-      dropInactiveBranchFields(normalizedSchema, finalSchema, inputsWithDefaults);
-  }
+  const inputsWithDefaults = result.values;
 
   if (
     inputsWithDefaults !== undefined &&

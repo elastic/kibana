@@ -7,7 +7,10 @@
 
 import { z } from '@kbn/zod/v4';
 import type { WorkflowDetailDto } from '@kbn/workflows/types/v1';
-import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
+import {
+  getAllConditionalFields,
+  getConditionalRules,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
 import { extractNormalizedInputsFromYaml } from '@kbn/workflows/spec/lib/field_conversion';
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 
@@ -99,6 +102,14 @@ export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z
   if (Object.keys(properties).length === 0) {
     return z.object({});
   }
+  // A branch can give a root field its own default. The run applies the right one.
+  const branchDefaults = new Set(
+    getConditionalRules(normalizedInputs)
+      .flatMap((rule) => [rule.then, rule.else])
+      .flatMap((branch) => Object.entries(branch?.properties ?? {}))
+      .filter(([, field]) => typeof field === 'object' && field.default !== undefined)
+      .map(([name]) => name)
+  );
 
   const schemaFields: Record<string, z.ZodTypeAny> = {};
 
@@ -120,7 +131,11 @@ export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z
     }
 
     // Apply default value if present
-    if (jsonSchema.default !== undefined && Object.hasOwn(rootProperties, propertyName)) {
+    if (
+      jsonSchema.default !== undefined &&
+      Object.hasOwn(rootProperties, propertyName) &&
+      !branchDefaults.has(propertyName)
+    ) {
       field = field.default(jsonSchema.default);
     }
 

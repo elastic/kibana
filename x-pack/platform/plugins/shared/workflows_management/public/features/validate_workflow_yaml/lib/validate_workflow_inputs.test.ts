@@ -386,6 +386,51 @@ describe('validateWorkflowInputs', () => {
       expect(validate({ kind: 'idea' })).toEqual([]);
     });
 
+    const validateWith = (inputsSchema: Record<string, unknown>, inputs: Record<string, unknown>) =>
+      validateWorkflowInputs(
+        { steps: { 'my-step': createWorkflowExecuteStep('my-step', 'child-wf', inputs) } },
+        {
+          totalWorkflows: 1,
+          workflows: {
+            'child-wf': {
+              id: 'child-wf',
+              name: 'Child Workflow',
+              inputsSchema: inputsSchema as WorkflowsResponse['workflows'][string]['inputsSchema'],
+            },
+          },
+        },
+        mockLineCounter
+      );
+
+    it('picks the branch from a nested default, as a run does', () => {
+      const results = validateWith(
+        {
+          properties: {
+            config: { type: 'object', properties: { kind: { type: 'string', default: 'bug' } } },
+          },
+          if: {
+            properties: { config: { properties: { kind: { const: 'bug' } }, required: ['kind'] } },
+          },
+          then: { properties: { steps: { type: 'string' } } },
+          else: { properties: { use_case: { type: 'string' } }, required: ['use_case'] },
+        },
+        { config: {} }
+      );
+      expect(results).toEqual([]);
+    });
+
+    it('does not require a branch field that has a default', () => {
+      const results = validateWith(
+        {
+          properties: { kind: { type: 'string' } },
+          if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+          then: { properties: { steps: { type: 'string', default: 'none' } }, required: ['steps'] },
+        },
+        { kind: 'bug' }
+      );
+      expect(results).toEqual([]);
+    });
+
     it('picks no branch when a value has a template inside its text', () => {
       const withElse: WorkflowsResponse = {
         totalWorkflows: 1,

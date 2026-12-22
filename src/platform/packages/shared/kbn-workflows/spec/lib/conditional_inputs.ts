@@ -78,10 +78,27 @@ const withoutRules = (schema: SchemaRecord): SchemaRecord => {
   return rest;
 };
 
+// The spec applies both schemas, so of two limits the stricter one holds.
+const UPPER_LIMITS = new Set([
+  'maximum',
+  'exclusiveMaximum',
+  'maxLength',
+  'maxItems',
+  'maxProperties',
+]);
+const LOWER_LIMITS = new Set([
+  'minimum',
+  'exclusiveMinimum',
+  'minLength',
+  'minItems',
+  'minProperties',
+]);
+
 /**
  * Merges a branch into a base schema. `properties` merge field by field and deep into nested
- * objects, `required` lists join, and any other keyword of the branch replaces the base one.
- * The final spec check applies both schemas in full, so a replaced keyword is still checked.
+ * objects, `required` lists join, a numeric limit keeps the stricter value, and any other keyword
+ * of the branch replaces the base one. The final spec check applies both schemas in full, so a
+ * replaced keyword is still checked.
  */
 export const mergeSchemas = (
   base: SchemaRecord,
@@ -103,6 +120,15 @@ export const mergeSchemas = (
     } else if (key === 'required' && Array.isArray(value)) {
       const required = Array.isArray(base.required) ? (base.required as unknown[]) : [];
       merged.required = [...new Set([...required, ...value])];
+    } else if (typeof value === 'number' && typeof base[key] === 'number') {
+      const limit = base[key] as number;
+      if (UPPER_LIMITS.has(key)) {
+        merged[key] = Math.min(limit, value);
+      } else if (LOWER_LIMITS.has(key)) {
+        merged[key] = Math.max(limit, value);
+      } else {
+        merged[key] = value;
+      }
     } else {
       merged[key] = value;
     }
@@ -225,39 +251,72 @@ export const resolveConditionalDefaults = <T, V>(
   return { resolved, values };
 };
 
+const getProperties = (schema: unknown): SchemaRecord =>
+  isRecord(schema) && isRecord(schema.properties) ? schema.properties : {};
+
+// Keeps a value when `all` does not declare it, or `active` does; nested objects too.
+const keepActiveFields = (
+  all: unknown,
+  active: unknown,
+  values: Record<string, unknown>
+): Record<string, unknown> => {
+  const allFields = getProperties(all);
+  const activeFields = getProperties(active);
+  return Object.fromEntries(
+    Object.entries(values)
+      .filter(([name]) => !Object.hasOwn(allFields, name) || Object.hasOwn(activeFields, name))
+      .map(([name, value]) => [
+        name,
+        isRecord(value) && Object.hasOwn(allFields, name)
+          ? keepActiveFields(allFields[name], activeFields[name], value)
+          : value,
+      ])
+  );
+};
+
 /**
- * Drops the values of the fields that only an inactive branch declares. `resolved` is the schema
- * with the active branches, from `resolveConditionalSchema`.
+ * Drops the values of the fields that only an inactive branch declares, at every level.
+ * `resolved` is the schema with the active branches, from `resolveConditionalSchema`.
  */
 export const dropInactiveBranchFields = (
   schema: unknown,
   resolved: unknown,
   values: Record<string, unknown>
-): Record<string, unknown> => {
-  const all = getAllConditionalFields(schema);
-  const allFields = isRecord(all) && isRecord(all.properties) ? all.properties : {};
-  const activeFields =
-    isRecord(resolved) && isRecord(resolved.properties) ? resolved.properties : {};
-  return Object.fromEntries(
-    Object.entries(values).filter(
-      ([name]) => !Object.hasOwn(allFields, name) || Object.hasOwn(activeFields, name)
-    )
-  );
+): Record<string, unknown> => keepActiveFields(getAllConditionalFields(schema), resolved, values);
+
+// One field that branches declare with different schemas: any of them.
+const anyOfSchemas = (fields: SchemaRecord[]): SchemaRecord => {
+  const distinct = [...new Map(fields.map((field) => [JSON.stringify(field), field])).values()];
+  return distinct.length === 1 ? distinct[0] : { anyOf: distinct };
 };
 
-// Adds the nested fields that a branch declares inside a root object field, and nothing else.
-const withNestedBranchFields = (field: SchemaRecord, branch: SchemaRecord): SchemaRecord => {
-  if (!isRecord(branch.properties)) {
+// The fields that the branches declare, by name, each with the schema of every branch.
+const collectFields = (branches: SchemaRecord[]): Map<string, SchemaRecord[]> => {
+  const fields = new Map<string, SchemaRecord[]>();
+  for (const branch of branches) {
+    if (isRecord(branch.properties)) {
+      for (const [name, field] of Object.entries(branch.properties)) {
+        if (isRecord(field)) {
+          fields.set(name, [...(fields.get(name) ?? []), field]);
+        }
+      }
+    }
+  }
+  return fields;
+};
+
+// A field keeps its own keywords: a branch constraint, such as `minLength`, applies only while its
+// branch does. The nested fields that the branches add are known, as optional.
+const withBranchFields = (field: SchemaRecord, branches: SchemaRecord[]): SchemaRecord => {
+  const nested = collectFields(branches);
+  if (nested.size === 0) {
     return field;
   }
-  const properties: SchemaRecord = isRecord(field.properties) ? { ...field.properties } : {};
-  for (const [name, nested] of Object.entries(branch.properties)) {
-    const current = properties[name];
-    if (isRecord(current) && isRecord(nested)) {
-      properties[name] = withNestedBranchFields(current, nested);
-    } else if (current === undefined) {
-      properties[name] = nested;
-    }
+  const own = getProperties(field);
+  const properties: SchemaRecord = { ...own };
+  for (const [name, fields] of nested) {
+    const current = own[name];
+    properties[name] = isRecord(current) ? withBranchFields(current, fields) : anyOfSchemas(fields);
   }
   return { ...field, properties };
 };
@@ -271,35 +330,10 @@ export const getAllConditionalFields = <T>(schema: T): T => {
   if (!isRecord(schema) || !hasConditionalRules(schema)) {
     return schema;
   }
-  const root = withoutRules(schema);
-  const rootFields: SchemaRecord = isRecord(root.properties) ? root.properties : {};
-  // The schemas that the branches give a field: a branch refines a root field, and a field that
-  // only branches declare can have a different schema in each.
-  const branchFields = new Map<string, SchemaRecord[]>();
-  for (const rule of getConditionalRules(schema)) {
-    for (const branch of [rule.then, rule.else]) {
-      if (isRecord(branch) && isRecord(branch.properties)) {
-        for (const [name, field] of Object.entries(branch.properties)) {
-          if (isRecord(field)) {
-            branchFields.set(name, [...(branchFields.get(name) ?? []), field]);
-          }
-        }
-      }
-    }
-  }
-  const properties: SchemaRecord = { ...rootFields };
-  for (const [name, fields] of branchFields) {
-    const current = rootFields[name];
-    if (isRecord(current)) {
-      // The root field keeps its own keywords: a branch constraint, such as `minLength`, applies
-      // only while its branch does. The nested fields that a branch adds are known, as optional.
-      properties[name] = fields.reduce<SchemaRecord>(withNestedBranchFields, current);
-    } else {
-      const distinct = [...new Map(fields.map((field) => [JSON.stringify(field), field])).values()];
-      properties[name] = distinct.length === 1 ? distinct[0] : { anyOf: distinct };
-    }
-  }
-  return { ...root, properties } as T;
+  const branches = getConditionalRules(schema)
+    .flatMap((rule) => [rule.then, rule.else])
+    .filter(isRecord);
+  return withBranchFields(withoutRules(schema), branches) as T;
 };
 
 // Keywords whose error only says that a subschema failed. The subschema error says why.
@@ -369,22 +403,30 @@ const withoutFormats = (schema: unknown): unknown => {
 
 const specValidators = new WeakMap<object, Validator>();
 
-/**
- * The spec applies a root `additionalProperties` only to the root `properties`, so a field that
- * only a branch declares would count as an extra one. The root lists every branch field with an
- * empty schema: it declares the field and adds no constraint. The Zod check of the resolved schema
- * already applies `additionalProperties` to the fields of the inactive branches.
- */
-const withBranchFieldsDeclared = (schema: SchemaRecord): SchemaRecord => {
-  const rootFields = isRecord(schema.properties) ? schema.properties : {};
-  const allFields = getAllConditionalFields(schema).properties;
-  const declared = Object.fromEntries(
-    Object.keys(isRecord(allFields) ? allFields : {})
-      .filter((name) => !Object.hasOwn(rootFields, name))
-      .map((name) => [name, {}])
-  );
-  return { ...schema, properties: { ...rootFields, ...declared } };
+// Declares in `schema`, at every level, each field of `all` that it lacks, with an empty schema.
+const withFieldsDeclared = (schema: SchemaRecord, all: SchemaRecord): SchemaRecord => {
+  if (!isRecord(all.properties)) {
+    return schema;
+  }
+  const own = getProperties(schema);
+  const properties: SchemaRecord = { ...own };
+  for (const [name, field] of Object.entries(all.properties)) {
+    const current = own[name];
+    properties[name] =
+      isRecord(current) && isRecord(field) ? withFieldsDeclared(current, field) : (current ?? {});
+  }
+  return { ...schema, properties };
 };
+
+/**
+ * The spec applies an `additionalProperties` only to the `properties` next to it, so a field that
+ * only a branch declares would count as an extra one. Kibana departs from draft-07 here on
+ * purpose: each object lists every branch field with an empty schema, which declares the field
+ * and adds no constraint. The Zod check of the resolved schema already applies
+ * `additionalProperties` to the fields of the inactive branches.
+ */
+const withBranchFieldsDeclared = (schema: SchemaRecord): SchemaRecord =>
+  withFieldsDeclared(schema, getAllConditionalFields(schema));
 
 /**
  * Checks values against the whole fields schema, rules included, as the JSON Schema spec says.
@@ -402,7 +444,15 @@ export const validateAgainstSpec = (schema: SchemaRecord, values: unknown): Cond
     );
     specValidators.set(schema, validator);
   }
-  const { valid, errors } = validator.validate(values);
+  let output: ReturnType<Validator['validate']>;
+  try {
+    output = validator.validate(values);
+  } catch (error) {
+    // For example a `$ref` that does not resolve. The first line names it; the rest lists schemas.
+    const message = error instanceof Error ? error.message : String(error);
+    return [{ path: [], message: message.split('\n')[0].trim() }];
+  }
+  const { valid, errors } = output;
   if (valid) {
     return [];
   }

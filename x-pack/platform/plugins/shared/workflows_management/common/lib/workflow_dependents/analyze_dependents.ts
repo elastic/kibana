@@ -427,8 +427,8 @@ interface ActiveBranch {
 
 /**
  * The fields that the `if`/`then`/`else` rules of the called workflow apply to this call.
- * Undefined when the workflow has no rules, or when a value is a template: the branch is known
- * only at run time.
+ * Undefined when the workflow has no rules, or when a value or a default is a template: the
+ * branch is known only at run time.
  */
 const getActiveBranch = (
   contract: WorkflowContract,
@@ -449,6 +449,10 @@ const getActiveBranch = (
     inputsSchema,
     (schema) => applyInputDefaults(submitted, schema) ?? submitted
   );
+  // A default template renders only at run time, so the branch is not known yet.
+  if (Object.values(values).some(containsTemplate)) {
+    return undefined;
+  }
   const required = new Set(resolved.required ?? []);
   const properties = isRecord(resolved.properties) ? resolved.properties : {};
   const rootProperties = isRecord(inputsSchema.properties) ? inputsSchema.properties : {};

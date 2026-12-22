@@ -12,8 +12,10 @@ import {
   buildFieldsZodShape,
   buildFieldsZodValidator,
   convertJsonSchemaToZod,
+  resolveInputValues,
 } from './build_fields_zod_validator';
 import {
+  dropInactiveBranchFields,
   getAllConditionalFields,
   getConditionalRules,
   matchesCondition,
@@ -527,6 +529,111 @@ describe('second review findings', () => {
     expect(fields.config).toEqual({
       type: 'object',
       properties: { a: { type: 'string' }, b: { type: 'string' } },
+    });
+  });
+});
+
+describe('third review findings', () => {
+  // `config.value` is a string for a bug and a number otherwise.
+  const twoTypesSchema = {
+    properties: { kind: { type: 'string' }, config: { type: 'object' } },
+    if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+    then: { properties: { config: { properties: { value: { type: 'string' } } } } },
+    else: { properties: { config: { properties: { value: { type: 'number' } } } } },
+  };
+
+  it('types a nested field that branches declare differently as any of them', () => {
+    expect(getAllConditionalFields(twoTypesSchema).properties.config).toEqual({
+      type: 'object',
+      properties: { value: { anyOf: [{ type: 'string' }, { type: 'number' }] } },
+    });
+    expect(
+      buildFieldsZodShape(twoTypesSchema as never).safeParse({ config: { value: 1 } }).success
+    ).toBe(true);
+  });
+
+  it('accepts a branch field inside a root object that sets `additionalProperties: false`', () => {
+    const schema = {
+      properties: {
+        kind: { type: 'string' },
+        contact: { type: 'object', properties: {}, additionalProperties: false },
+      },
+      if: { properties: { kind: { const: 'email' } }, required: ['kind'] },
+      then: { properties: { contact: { properties: { email: { type: 'string' } } } } },
+    };
+    expect(validateAgainstSpec(schema, { kind: 'email', contact: { email: 'a@b.co' } })).toEqual(
+      []
+    );
+    expect(validate(schema, { kind: 'phone', contact: { email: 'a@b.co' } }).success).toBe(false);
+  });
+
+  it('reports a `$ref` that does not resolve as an issue', () => {
+    const schema = {
+      properties: { kind: { type: 'string' }, contact: { $ref: '#/definitions/Missing' } },
+      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+      then: { properties: { steps: { type: 'string' } } },
+    };
+    expect(validateAgainstSpec(schema, { kind: 'bug', contact: {} })).toEqual([
+      { path: [], message: expect.stringContaining('Missing') },
+    ]);
+  });
+
+  it('keeps the stricter limit when two schemas set one', () => {
+    expect(mergeSchemas({ maxLength: 3, minimum: 1 }, { maxLength: 10, minimum: 5 })).toEqual({
+      maxLength: 3,
+      minimum: 5,
+    });
+  });
+
+  it('checks a branch format on a `$ref` field', () => {
+    const schema = {
+      definitions: { Text: { type: 'string' } },
+      properties: { kind: { type: 'string' }, contact: { $ref: '#/definitions/Text' } },
+      if: { properties: { kind: { const: 'email' } }, required: ['kind'] },
+      then: { properties: { contact: { format: 'email' } } },
+    };
+    expect(validate(schema, { kind: 'email', contact: 'not an email' }).success).toBe(false);
+    expect(validate(schema, { kind: 'email', contact: 'a@b.co' }).success).toBe(true);
+  });
+
+  it('drops the nested values that only an inactive branch declares', () => {
+    const schema = {
+      properties: {
+        kind: { type: 'string' },
+        details: { type: 'object', properties: { summary: { type: 'string' } } },
+      },
+      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+      then: { properties: { details: { properties: { stack_trace: { type: 'string' } } } } },
+    };
+    const values = { kind: 'idea', details: { summary: 's', stack_trace: 't' }, extra: 1 };
+    expect(
+      dropInactiveBranchFields(schema, resolveConditionalSchema(schema, values), values)
+    ).toEqual({
+      kind: 'idea',
+      details: { summary: 's' },
+      extra: 1,
+    });
+  });
+
+  it('gives the values a run gets, with the defaults inside list items', () => {
+    const schema = {
+      properties: { kind: { type: 'string' } },
+      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+      then: {
+        properties: {
+          attempts: {
+            type: 'array',
+            items: { type: 'object', properties: { retries: { type: 'number', default: 3 } } },
+          },
+        },
+      },
+      else: { properties: { use_case: { type: 'string' } } },
+    };
+    expect(
+      resolveInputValues(schema as never, { kind: 'bug', attempts: [{}], use_case: 'u' })
+    ).toEqual({
+      success: true,
+      values: { kind: 'bug', attempts: [{ retries: 3 }] },
     });
   });
 });

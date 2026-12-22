@@ -460,7 +460,7 @@ describe('WaitForInputStepImpl', () => {
       );
     });
 
-    it('does not fill an omitted array without a default before it picks the branch', async () => {
+    it('picks the branch as a run does, after an omitted array gets `[]`', async () => {
       const schema = {
         properties: { tags: { type: 'array', items: { type: 'string' } } },
         if: { required: ['tags'] },
@@ -476,9 +476,9 @@ describe('WaitForInputStepImpl', () => {
 
       await underTest.run();
 
-      // The `else` branch applies. The array gets `[]` only after the branch is picked, as on a run.
+      // A run fills an omitted array with `[]`, so `tags` is set and the `then` branch applies.
       expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
-        expect.objectContaining({ response: { comment: 'c', tags: [] } })
+        expect.objectContaining({ response: { tags: [] } })
       );
     });
 

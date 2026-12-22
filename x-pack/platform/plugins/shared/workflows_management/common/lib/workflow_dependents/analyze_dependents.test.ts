@@ -1845,6 +1845,51 @@ describe('analyzeDependents with if/then/else inputs', () => {
     expect(statusById(analysis)).toEqual({ 'bug-only': 'safe' });
   });
 
+  const childWithInputs = (inputs: Record<string, unknown>) => ({
+    ...childWithRule({}),
+    triggers: [{ type: 'manual', inputs }],
+  });
+
+  it('does not pick a branch from a default template', () => {
+    const omitsKind = workflow('omits-kind', [callStep('ctx', { inputs: { steps: 'x' } })]);
+    const withTemplateDefault = (elseBlock: Record<string, unknown>) =>
+      childWithInputs({
+        properties: {
+          kind: { type: 'string', default: '{{ consts.kind }}' },
+          steps: { type: 'string' },
+        },
+        if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+        then: {},
+        else: elseBlock,
+      });
+    const analysis = analyzeWith(
+      [omitsKind],
+      withTemplateDefault({
+        properties: { use_case: { type: 'string' } },
+        required: ['use_case'],
+      }),
+      withTemplateDefault({})
+    );
+    expect(statusById(analysis)).toEqual({ 'omits-kind': 'safe' });
+  });
+
+  it('checks the strictest limit of the rules that apply', () => {
+    const longNote = workflow('long-note', [
+      callStep('ctx', { inputs: { kind: 'bug', steps: 'abcdef' } }),
+    ]);
+    const twoRules = (maxLength: number) =>
+      childWithInputs({
+        properties: { kind: { type: 'string' }, steps: { type: 'string' } },
+        allOf: [
+          { if: { required: ['kind'] }, then: { properties: { steps: { maxLength } } } },
+          { if: { required: ['kind'] }, then: { properties: { steps: { maxLength: 10 } } } },
+        ],
+      });
+    expect(statusById(analyzeWith([longNote], twoRules(3), twoRules(20)))).toEqual({
+      'long-note': 'breaking',
+    });
+  });
+
   it('checks a branch constraint on a root input only while its branch applies', () => {
     const idea = workflow('idea', [
       callStep('ctx', { inputs: { kind: 'idea', steps: 'a long text' } }),

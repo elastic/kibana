@@ -12,9 +12,13 @@ import { convertJsonSchemaToZodWithRefs } from '@kbn/workflows/spec/lib/build_fi
 import {
   getAllConditionalFields,
   hasConditionalRules,
-  resolveConditionalSchema,
+  resolveConditionalDefaults,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
-import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
+import {
+  applyInputDefaults,
+  omitRequiredWithDefaults,
+  resolveRef,
+} from '@kbn/workflows/spec/lib/field_conversion';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import { isDynamicValue, isRecord, isReferenceValue } from '@kbn/workflows-yaml';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
@@ -301,13 +305,22 @@ function validateStepInputs(
   const staticValues = hasConditionalRules(conditionalSchema)
     ? getStaticInputValues(inputEntries)
     : undefined;
-  const resolved = staticValues
-    ? resolveConditionalSchema(conditionalSchema, staticValues)
-    : conditionalSchema;
-  const requiredNames = new Set(resolved.required ?? []);
-  const typedSchema: JsonModelSchemaType = staticValues
-    ? { ...schema, properties: { ...schema.properties, ...resolved.properties } }
-    : schema;
+  // The branches are picked as a run picks them: from the values with the defaults. A default
+  // template is known only at run time, as a template value is.
+  const branches =
+    staticValues &&
+    resolveConditionalDefaults(
+      conditionalSchema,
+      (branchSchema) => applyInputDefaults(staticValues, branchSchema) ?? staticValues
+    );
+  const resolved =
+    branches && !hasReferenceValue(branches.values) ? branches.resolved : conditionalSchema;
+  // A run fills a field with a default, so the call can leave it out.
+  const requiredNames = new Set(omitRequiredWithDefaults(resolved).required ?? []);
+  const typedSchema: JsonModelSchemaType =
+    resolved !== conditionalSchema
+      ? { ...schema, properties: { ...schema.properties, ...resolved.properties } }
+      : schema;
 
   for (const [propKey, propInfo] of inputEntries) {
     const inputPath = propKey.slice(WITH_INPUTS_PREFIX.length);

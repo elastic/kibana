@@ -277,8 +277,29 @@ function applyDefaultToObjectProperty(
   ) {
     return applyDefaultFromSchema(prop, currentValue, inputsSchema, renderInputValue);
   }
+  if (Array.isArray(currentValue)) {
+    return applyDefaultsToItems(prop, currentValue, inputsSchema, renderInputValue);
+  }
 
   return renderValue(currentValue, renderInputValue, 'provided');
+}
+
+// The object items of a provided array get the defaults of the `items` schema.
+function applyDefaultsToItems(
+  schema: JSONSchema7,
+  value: unknown[],
+  inputsSchema?: ReturnType<typeof normalizeFieldsToJsonSchema>,
+  renderInputValue?: RenderInputValue
+): unknown {
+  const { items } = schema;
+  if (!isSchemaObject(items) || Array.isArray(items)) {
+    return renderValue(value, renderInputValue, 'provided');
+  }
+  return value.map((item) =>
+    typeof item === 'object' && item !== null && !Array.isArray(item)
+      ? applyDefaultFromSchema(items, item, inputsSchema, renderInputValue)
+      : renderValue(item, renderInputValue, 'provided')
+  );
 }
 
 /**
@@ -460,6 +481,9 @@ function applyDefaultFromSchema(
         inputsSchema,
         renderInputValue
       );
+    }
+    if (Array.isArray(value)) {
+      return applyDefaultsToItems(schema, value, inputsSchema, renderInputValue);
     }
     return renderValue(value, renderInputValue, 'provided');
   }
