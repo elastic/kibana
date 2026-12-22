@@ -10,7 +10,8 @@
 import React from 'react';
 import type { TopNavMenuItemProps } from './top_nav_menu_item';
 import { TopNavMenuItem } from './top_nav_menu_item';
-import { shallowWithIntl } from '@kbn/test-jest-helpers';
+import { fireEvent, screen } from '@testing-library/react';
+import { renderWithEuiTheme, shallowWithIntl } from '@kbn/test-jest-helpers';
 import { EuiButtonIcon } from '@elastic/eui';
 
 describe('TopNavMenu', () => {
@@ -161,5 +162,21 @@ describe('TopNavMenu', () => {
     component.simulate('click', event);
     expect(data.run).toHaveBeenCalledTimes(1);
     expect(data.closePopover).toHaveBeenCalledTimes(1);
+  });
+
+  // fireEvent returns false when a handler prevented the default action. The href is a hash because
+  // jsdom does not implement any other navigation.
+  it('Should run the action of an item with a URL on a plain click, and leave Cmd+click to the browser', () => {
+    const run = jest.fn();
+    renderWithEuiTheme(
+      <TopNavMenuItem id="open" label="Open" href="#/target" run={run} closePopover={jest.fn()} />
+    );
+    const link = screen.getByRole('link', { name: 'Open' });
+
+    expect(fireEvent.click(link, { metaKey: true })).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+
+    expect(fireEvent.click(link)).toBe(false);
+    expect(run).toHaveBeenCalledWith(link);
   });
 });

@@ -24,3 +24,14 @@ export const DETECTION_ENGINE_API_PATH = '/internal/nightshift/detection';
  * link and is deleted before the plugin is turned on anywhere.
  */
 export const DETECTION_INSPECTOR_APP_ID = 'nightshiftDetectionDebug';
+
+/**
+ * The agent that reads one detection signal with its candidates and evidence and answers in one
+ * validated shape. Every use (install, allow list, eval variable) reads these two constants.
+ */
+export const NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID = 'nightshift.detection-triager';
+export const NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID =
+  'platform.nightshift.detection-triager-type';
+
+/** `source` of every signal the engine writes. */
+export const DETECTION_SIGNAL_SOURCE = 'elastic.nightshift_detection_engine';

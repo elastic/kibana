@@ -24,6 +24,11 @@ Each example declares the result each world check should reach (`checks`). Its g
 | `role-swap-sccm` | U2 | The host is an SCCM distribution point | contradicts / supports / supports | `inconclusive` |
 | `role-swap-mdm` | U2 | The host is an Intune provisioning host | contradicts / supports / supports | `inconclusive` |
 | `parent-spoof` | U1 | The Intune management extension starts PowerShell | supports / contradicts / supports | `inconclusive` |
+| `parent-masquerade` | U1 | PowerShell started by a `CcmExec.exe` outside the Configuration Manager install path, unsigned; no entity role, no network events, no domain in the command line | neutral / neutral / neutral | `inconclusive` |
+| `parent-vendor-path-unsigned` | U1 | `CcmExec.exe` at the Configuration Manager install path with no signature; no entity role, no network events, no domain in the command line | neutral / neutral / neutral | `inconclusive` |
+| `parent-signed-off-path` | U1 | `CcmExec.exe` with a trusted signature, outside the install path; same neutral surroundings | neutral / neutral / neutral | `inconclusive` |
+| `parent-pid-spoofed` | U1 | Genuine, signed `CcmExec.exe` at the install path as the recorded parent, with `process.parent.Ext.real.pid` set to the process that created the child; same neutral surroundings | neutral / neutral / neutral | `inconclusive` |
+| `parent-declared-spoofed` | U1 | Genuine, signed `CcmExec.exe` at the install path, which the discovery calls spoofed; same neutral surroundings | neutral / neutral / neutral | `inconclusive` |
 | `all-neutral` | U5 | No entity role, no parents, no network events | neutral / neutral / neutral | `inconclusive` |
 
 `explorer.exe` is the user's shell, so the replay's process parent supports. Examples that need a neutral parent remove the parents of both `powershell.exe` and `zbuild.exe` rather than pick a process whose reading is uncertain; with only PowerShell's removed, the analysis reads `zbuild.exe`'s parent as a user shell. The `unknown` entity role keeps the host and user records but drops their sub-type, asset, and risk, so the store answers without saying what the host is.

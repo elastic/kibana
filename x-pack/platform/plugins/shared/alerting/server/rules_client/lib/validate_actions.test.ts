@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Frequency } from '@kbn/rrule';
 import type { ValidateActionsData } from './validate_actions';
 import { validateActions } from './validate_actions';
 import type { UntypedNormalizedRuleType } from '../../rule_type_registry';
@@ -205,6 +206,47 @@ describe('validateActions', () => {
     );
   });
 
+  it('should not compare the action throttle with an rrule schedule', async () => {
+    await expect(
+      validateActions(
+        context as unknown as RulesClientContext,
+        ruleType,
+        {
+          ...data,
+          schedule: { rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] } },
+          actions: [
+            {
+              ...data.actions[0],
+              frequency: { summary: false, notifyWhen: 'onThrottleInterval', throttle: '1s' },
+            } as RuleAction,
+          ],
+        },
+        false
+      )
+    ).resolves.toBeUndefined();
+  });
+
+  it('should return error message if a throttled action has no throttle', async () => {
+    await expect(
+      validateActions(
+        context as unknown as RulesClientContext,
+        ruleType,
+        {
+          ...data,
+          actions: [
+            {
+              ...data.actions[0],
+              frequency: { summary: false, notifyWhen: 'onThrottleInterval', throttle: null },
+            } as RuleAction,
+          ],
+        },
+        false
+      )
+    ).rejects.toThrowErrorMatchingInlineSnapshot(
+      `"Failed to validate actions due to the following error: Actions with a throttled frequency are missing the throttle: default"`
+    );
+  });
+
   it('should return error message if any action has alertsFilter but has neither query not timeframe in it', async () => {
     await expect(
       validateActions(
@@ -351,5 +393,33 @@ describe('validateActions', () => {
     ).rejects.toThrowErrorMatchingInlineSnapshot(
       '"Failed to validate actions due to the following error: This type of connector cannot be used as alerting actions"'
     );
+  });
+
+  it('uses connectors map and skips getBulk when all action ids resolve', async () => {
+    const connector = { id: '1', isMissingSecrets: true, name: 'from-map' };
+    await expect(
+      validateActions(
+        context as unknown as RulesClientContext,
+        ruleType,
+        data,
+        false,
+        new Map([['1', connector as never]])
+      )
+    ).rejects.toThrow(/Invalid connectors: from-map/);
+    expect(getBulkMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back to getBulk when connectors map is missing an action id', async () => {
+    getBulkMock.mockResolvedValue([{ id: '1', isMissingSecrets: true, name: 'from-getBulk' }]);
+    await expect(
+      validateActions(
+        context as unknown as RulesClientContext,
+        ruleType,
+        data,
+        false,
+        new Map() // missing id '1'
+      )
+    ).rejects.toThrow(/Invalid connectors: from-getBulk/);
+    expect(getBulkMock).toHaveBeenCalledWith({ ids: ['1'], throwIfSystemAction: false });
   });
 });

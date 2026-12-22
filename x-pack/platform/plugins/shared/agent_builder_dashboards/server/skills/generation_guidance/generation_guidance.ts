@@ -23,7 +23,7 @@ const inlinePanelKindGuidance = getInlinePanelKindGuidance();
 
 const guidance = `## Dashboard Changes
 
-The ${dashboardTools.generateDashboard} tool applies the changes you describe to the current dashboard (if any). Describe the desired result, keyed by id, rather than steps: \`title\`, \`description\`, and \`time_range\` for dashboard fields, \`sections\`, \`panels\` and \`controls\` to create or update, and \`remove\` for ids to delete. Everything you leave out stays unchanged. See the environment workflow below for how the current dashboard is referenced and how the result is surfaced.
+The ${dashboardTools.generateDashboard} tool applies the changes you describe to the current dashboard (if any). Describe the desired result, keyed by id, rather than steps: \`title\`, \`description\`, \`time_range\`, \`options\`, and \`esql_approximation\` for dashboard fields, \`sections\`, \`panels\` and \`controls\` to create or update, and \`remove\` for ids to delete. Everything you leave out stays unchanged. See the environment workflow below for how the current dashboard is referenced and how the result is surfaced.
 
 ## Improving an Existing Dashboard (Enhance)
 
@@ -44,10 +44,10 @@ For an existing dashboard:
 
 ## Panel Inputs
 
-Each visualization request is authored in a separate context. New-panel authors do not see the dashboard attachment or other panels, so for Lens and Vega panels pass the exact known \`index\` and describe the measure, fields, and filters in \`query\`; for custom content panels, set it on each \`dataQueries\` entry. Omit \`index\` only when the source is unknown and discovery is needed. Do not write the \`esql\` of a \`dataQueries\` entry yourself; set it only to a query the user supplied (see Custom Content Panels). Edits of existing panels receive the original configuration and queries automatically through the panel id.
+Each visualization request is authored in a separate context. New-panel authors do not see the dashboard attachment or other panels, so for Lens and Vega panels pass the exact known \`index\` and describe the measure, fields, and filters in \`query\`; for custom content panels, set it on each \`dataQueries\` entry. Omit \`index\` only when the source is unknown and discovery is needed. Do not write the \`esql\` of a \`dataQueries\` entry yourself; set it only to a query the user supplied (see Custom Content Panels). Edits of existing panels receive the original configuration and queries automatically through the panel id. For Lens and Vega panels, keep presentation in the user's words: pass on any limit, threshold or color request as the user gave it, and add no colors, palettes or styling they did not ask for. The chart author owns the rest of the presentation.
 
 - Lens, Vega, and custom content panels (\`type: "vis"\`, \`"vega"\` or \`"custom_content"\`) are generated server-side from a natural-language \`query\` — this is the only way to make a **new** generated panel.
-- Use \`type: "attachment"\` to place a visualization that \`${platformCoreTools.createVisualization}\` already returned in this conversation. A generated panel would be a **new**, different panel instead.
+- Use \`type: "attachment"\` to place a visualization that \`${platformCoreTools.createVisualization}\` already returned, or a panel copy the user added to this conversation. The tool copies the panel verbatim. A generated panel would be a **new**, different panel instead.
 - Markdown and ML anomaly panels are authored by value, with their \`type\` and \`config\`. ${panelConfigReferenceGuidance}
 
 ## Panel Type Selection

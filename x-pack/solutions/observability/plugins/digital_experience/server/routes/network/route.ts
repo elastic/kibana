@@ -5,13 +5,15 @@
  * 2.0.
  */
 
-import type { ApplicationNetworkResponse } from '../../../common/types/network';
+import { getHostCoverage } from './otel/get_host_coverage';
+import type { HostTraceCoverage, ApplicationNetworkResponse } from '../../../common/types/network';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
-  applicationTabRouteParams,
+  networkApplicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
+import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { getOtelNetwork } from './otel/get_otel_network';
 
@@ -23,8 +25,35 @@ export const networkRouteRepository = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_NETWORK_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: applicationTabRouteParams,
+  params: networkApplicationTabRouteParams,
   handler: async (resources): Promise<ApplicationNetworkResponse> => {
-    return getOtelNetwork(await toApplicationSearch(resources));
+    const { context, logger, plugins } = resources;
+    return getOtelNetwork({
+      ...(await toApplicationSearch(resources)),
+      facets: resources.params.query.networkFacets,
+      logger,
+      getBackendIndices: async () => {
+        const { savedObjects } = await context.core;
+        return getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client);
+      },
+    });
+  },
+});
+
+export const networkCoverageRouteRepository = createDigitalExperienceServerRoute({
+  endpoint: 'GET /internal/digital_experience/applications/{serviceName}/network/coverage',
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: networkApplicationTabRouteParams,
+  handler: async (resources): Promise<HostTraceCoverage[]> => {
+    const { savedObjects } = await resources.context.core;
+    return getHostCoverage(
+      {
+        ...(await toApplicationSearch(resources)),
+        facets: resources.params.query.networkFacets,
+      },
+      await getBackendTraceIndices(resources.plugins.apmDataAccess, savedObjects.client),
+      resources.logger
+    );
   },
 });

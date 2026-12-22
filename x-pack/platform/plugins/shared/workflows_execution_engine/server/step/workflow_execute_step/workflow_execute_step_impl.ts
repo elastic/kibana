@@ -14,10 +14,12 @@ import type {
   WorkflowRunAsMode,
 } from '@kbn/workflows';
 import type { WorkflowExecuteAsyncGraphNode, WorkflowExecuteGraphNode } from '@kbn/workflows/graph';
+import { getManagedWorkflowDefinition } from '@kbn/workflows/managed';
 import { WorkflowExecuteAsyncStrategy } from './strategies/workflow_execute_async_strategy';
 import { WorkflowExecuteSyncStrategy } from './strategies/workflow_execute_sync_strategy';
 import type { StrategyResult } from './types';
 import type { WorkflowsExecutionEngineConfig } from '../../config';
+import type { ExecutionsIoClient } from '../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../../repositories/workflow_execution_repository';
 import type { WorkflowsExecutionEnginePluginStart } from '../../types';
@@ -36,9 +38,14 @@ export interface WorkflowExecuteStepImplInit {
   workflowsExecutionEngine: WorkflowsExecutionEnginePluginStart;
   workflowExecutionRepository: WorkflowExecutionRepository;
   stepExecutionRepository: StepExecutionRepository;
+  executionsIoDataClient: ExecutionsIoClient;
   workflowLogger: IWorkflowEventLogger;
   config: WorkflowsExecutionEngineConfig;
 }
+
+const isCallableFromUnmanaged = ({ originManagedWorkflowId }: EsWorkflow): boolean =>
+  !!originManagedWorkflowId &&
+  getManagedWorkflowDefinition(originManagedWorkflowId)?.callableFromUnmanaged === true;
 
 export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableNode {
   private syncExecutor: WorkflowExecuteSyncStrategy;
@@ -51,12 +58,14 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
       workflowsExecutionEngine,
       workflowExecutionRepository,
       stepExecutionRepository,
+      executionsIoDataClient,
       workflowLogger,
     } = init;
     this.syncExecutor = new WorkflowExecuteSyncStrategy(
       workflowsExecutionEngine,
       workflowExecutionRepository,
       stepExecutionRepository,
+      executionsIoDataClient,
       stepExecutionRuntime,
       workflowLogger
     );
@@ -212,11 +221,20 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
   }
 
   private async getWorkflow(workflowId: string): Promise<EsWorkflow | null> {
+    const { workflowRepository, spaceId } = this.init;
     const isManagedParentRun = this.isManagedParentExecution();
-    return this.init.workflowRepository.getWorkflow(workflowId, this.init.spaceId, {
+    const workflow = await workflowRepository.getWorkflow(workflowId, spaceId, {
       includeGlobal: isManagedParentRun,
       managedFilter: isManagedParentRun ? 'all' : 'unmanaged',
     });
+    if (workflow || isManagedParentRun) {
+      return workflow;
+    }
+    const managedWorkflow = await workflowRepository.getWorkflow(workflowId, spaceId, {
+      includeGlobal: true,
+      managedFilter: 'managed',
+    });
+    return managedWorkflow && isCallableFromUnmanaged(managedWorkflow) ? managedWorkflow : null;
   }
 
   private isManagedParentExecution(): boolean {
@@ -234,7 +252,8 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
       );
     }
     // Note: workflow visibility is validated by the repository fetch.
-    // Global definitions are included only for managed parent workflow runs.
+    // Managed and global definitions are included only for managed parent workflow runs,
+    // or when the managed definition opts in to unmanaged callers.
     if (!workflow.enabled) {
       throw new Error(
         `Workflow "${workflow.id}" is disabled (referenced by step "${node.stepId}" in workflow "${currentWorkflowId}")`

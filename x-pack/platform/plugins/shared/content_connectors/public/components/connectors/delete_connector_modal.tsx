@@ -28,7 +28,7 @@ import { i18n } from '@kbn/i18n';
 
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { ConnectorsLogic } from './connectors_logic';
 
 export interface DeleteConnectorModalProps {
@@ -41,7 +41,7 @@ export const DeleteConnectorModal: React.FC<DeleteConnectorModalProps> = ({ isCr
   >('search:connector-ui-options', {});
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { closeDeleteModal, deleteConnector } = useActions(ConnectorsLogic({ http }));
 
   const {
@@ -69,7 +69,7 @@ export const DeleteConnectorModal: React.FC<DeleteConnectorModalProps> = ({ isCr
       title={
         !isCrawler
           ? i18n.translate('xpack.contentConnectors.content.connectors.deleteModal.title', {
-              defaultMessage: 'Delete {connectorCount} connector?',
+              defaultMessage: 'Delete {connectorCount} content crawler?',
               values: { connectorCount: 1 },
             })
           : i18n.translate('xpack.contentConnectors.content.crawlers.deleteModal.title', {
@@ -120,7 +120,7 @@ export const DeleteConnectorModal: React.FC<DeleteConnectorModalProps> = ({ isCr
           ? i18n.translate(
               'xpack.contentConnectors.content.connectors.deleteModal.delete.connector.description',
               {
-                defaultMessage: 'You are about to delete this connector:',
+                defaultMessage: 'You are about to delete this content crawler:',
               }
             )
           : i18n.translate(
@@ -197,7 +197,7 @@ export const DeleteConnectorModal: React.FC<DeleteConnectorModalProps> = ({ isCr
               ? i18n.translate(
                   'xpack.contentConnectors.content.connectors.deleteModal.connector.indexNameInput.label',
                   {
-                    defaultMessage: 'Connector name',
+                    defaultMessage: 'Content crawler name',
                   }
                 )
               : i18n.translate(

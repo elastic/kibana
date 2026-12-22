@@ -15,7 +15,7 @@ export interface DeleteConnectorApiLogicArgs {
   connectorId: string;
   connectorName: string;
   shouldDeleteIndex: boolean;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface DeleteConnectorApiLogicResponse {
@@ -28,7 +28,7 @@ export const deleteConnector = async ({
   shouldDeleteIndex = false,
   http,
 }: DeleteConnectorApiLogicArgs): Promise<DeleteConnectorApiLogicResponse> => {
-  await http?.delete(`/internal/content_connectors/connectors/${encodeURIComponent(connectorId)}`, {
+  await http.delete(`/internal/content_connectors/connectors/${encodeURIComponent(connectorId)}`, {
     query: {
       shouldDeleteIndex,
     },
@@ -44,7 +44,7 @@ export const DeleteConnectorApiLogic = createApiLogic(
       i18n.translate(
         'xpack.contentConnectors.content.connectors.deleteConnector.successToast.title',
         {
-          defaultMessage: 'The connector {connectorName} was successfully deleted',
+          defaultMessage: 'The content crawler {connectorName} was successfully deleted',
           values: {
             connectorName,
           },

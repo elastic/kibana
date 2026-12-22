@@ -12,6 +12,7 @@ import type { AiIndexService } from '../ai_indices/service';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { toMaintenanceItem } from '../maintenance/gather';
 import { createMaintenanceReader, type MaintenanceReader } from '../maintenance/reader';
+import type { SessionMemoryService } from '../session_memory/types';
 import { getApplyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 import { createMockStepContext, mockKiStepTelemetry } from './test_utils';
 
@@ -45,6 +46,10 @@ const stored = new Map<string, DreamedKi>([
   ['f-old', fact('f-old', '2026-02-01T00:00:00.000Z')],
   ['f-new', fact('f-new', '2026-05-01T00:00:00.000Z')],
   ['f-gone', fact('f-gone', '2026-01-01T00:00:00.000Z')],
+  ...['f-1', 'f-2', 'f-3', 'f-4', 'f-5', 'f-6'].map((id, index): [string, DreamedKi] => [
+    id,
+    fact(id, `2026-03-0${index + 1}T00:00:00.000Z`),
+  ]),
 ]);
 
 const batch = {
@@ -58,9 +63,22 @@ const batch = {
   relationships: [],
 };
 
+const noChanges = {
+  merges: [],
+  contradictions: [],
+  rewrites: [],
+  summaries: [],
+  relationships: [],
+};
+
 const changes = {
   contradictions: [
-    { ids: ['f-old', 'f-new'], label: 'conflict', reason: 'Both claim the current plan' },
+    {
+      ids: ['f-old', 'f-new'],
+      label: 'conflict',
+      confidence: 'high',
+      reason: 'Both claim the current plan',
+    },
   ],
 };
 
@@ -70,10 +88,11 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       getAiIndexService: () =>
         ({
           get: jest.fn().mockResolvedValue({ id: 'support', dest, managed: false, dreaming }),
-        } as unknown as AiIndexService),
+        }) as unknown as AiIndexService,
       isContextEngineEnabled: async () => true,
       isDreamingAvailable: async () => dreamingAvailable,
       checkWritePrivilege: async () => true,
+      getSessionMemoryService: async () => ({}) as SessionMemoryService,
       ...mockKiStepTelemetry(),
     });
 
@@ -125,8 +144,203 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
         },
       ],
       needs_review: [],
+      review_items: [],
       rejected: [],
-      plans: [{ batch, changes }],
+      held_back: [],
+      removals: 1,
+      plans: [{ batch, changes: { ...noChanges, ...changes }, rejected: [] }],
+    });
+  });
+
+  it('leaves out of the plan a change an earlier batch already plans', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        plan_only: true,
+        planned_ids: ['f-new', 'f-old'],
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    expect(output).toEqual({
+      written: 0,
+      changes: [],
+      needs_review: [],
+      review_items: [],
+      rejected: [],
+      held_back: [],
+      removals: 0,
+      plans: [{ batch, changes: noChanges, rejected: [] }],
+    });
+  });
+
+  it('rejects a change that names an item an earlier batch plans, keeping the rejection for apply', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        plan_only: true,
+        planned_ids: ['f-old'],
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    const rejected = [
+      {
+        item: 'contradiction between f-old and f-new',
+        reason: 'f-old is already changed by another change',
+      },
+    ];
+    expect(output).toEqual({
+      written: 0,
+      changes: [],
+      needs_review: [],
+      review_items: [],
+      rejected,
+      held_back: [],
+      removals: 0,
+      plans: [{ batch, changes: noChanges, rejected }],
+    });
+  });
+
+  it('routes contradictions to review_items with proposed resolutions when conflict_resolution is review_all', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        conflict_resolution: 'review_all',
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    expect(putKiRevision).not.toHaveBeenCalled();
+    expect(softDeleteKi).not.toHaveBeenCalled();
+    expect(output).toEqual({
+      written: 0,
+      changes: [],
+      needs_review: [
+        {
+          id: 'f-old',
+          change: 'needs_review',
+          reason:
+            'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+        },
+        {
+          id: 'f-new',
+          change: 'needs_review',
+          reason:
+            'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+        },
+      ],
+      review_items: [
+        {
+          kind: 'conflict',
+          ids: ['f-old', 'f-new'],
+          trigger: 'policy',
+          confidence: 'high',
+          reason:
+            'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+          proposed: {
+            winner_id: 'f-new',
+            loser_ids: ['f-old'],
+          },
+        },
+      ],
+      rejected: [],
+      held_back: [],
+      removals: 0,
+    });
+  });
+
+  describe('when the model would remove more than half of a batch', () => {
+    const largeBatch = {
+      ...batch,
+      items: ['f-1', 'f-2', 'f-3', 'f-4', 'f-5', 'f-6'].map((id) => ({
+        ...toMaintenanceItem(stored.get(id)!),
+        reasons: ['changed' as const],
+      })),
+    };
+    const manyRemovals = {
+      merges: [
+        { survivor: 'f-1', absorbed: ['f-2', 'f-3', 'f-4'], title: 'Plan', reason: 'Same plan' },
+      ],
+      contradictions: [
+        {
+          ids: ['f-5', 'f-6'],
+          label: 'conflict',
+          confidence: 'high' as const,
+          reason: 'Both claim the plan',
+        },
+      ],
+      rewrites: [{ id: 'f-1', content: '', reason: 'r' }],
+    };
+
+    it.each([
+      ['plans', true],
+      ['applies', false],
+    ])('%s none of its changes, holding them back', async (_, planOnly) => {
+      const context = createMockStepContext({
+        input: {
+          ai_index_id: 'support',
+          batch: largeBatch,
+          changes: manyRemovals,
+          plan_only: planOnly,
+        },
+        esClient: {},
+      });
+
+      const { output } = await definition().handler(context);
+
+      expect(putKiRevision).not.toHaveBeenCalled();
+      expect(softDeleteKi).not.toHaveBeenCalled();
+      expect(output).toEqual(
+        expect.objectContaining({
+          written: 0,
+          changes: [],
+          needs_review: [],
+          review_items: [],
+          removals: 0,
+          held_back: [
+            {
+              reason:
+                'The model would remove 4 items for a batch of 6, more than the 3 one batch may.',
+              count: 5,
+              changes: expect.arrayContaining([
+                expect.objectContaining({ id: 'f-1', change: 'merged' }),
+                expect.objectContaining({ id: 'f-5', change: 'superseded' }),
+              ]),
+            },
+          ],
+        })
+      );
+      expect(output?.held_back[0].changes).toHaveLength(5);
+      expect(output?.plans).toEqual(
+        planOnly
+          ? [
+              {
+                batch: largeBatch,
+                changes: {
+                  merges: [],
+                  contradictions: [],
+                  rewrites: [],
+                  summaries: [],
+                  relationships: [],
+                },
+                rejected: [expect.objectContaining({ item: 'rewrite 1' })],
+              },
+            ]
+          : undefined
+      );
     });
   });
 

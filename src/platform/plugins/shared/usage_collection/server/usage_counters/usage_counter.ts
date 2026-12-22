@@ -39,6 +39,25 @@ export interface IUsageCounter {
   incrementCounter: (params: UsageCounters.v1.IncrementCounterParams) => void;
 }
 
+/** Builds the metric of an increment under the domainId, applying the default values. */
+export const toCounterMetric = (
+  domainId: string,
+  {
+    counterName,
+    counterType = 'count',
+    source = 'server', // default behavior before introducing the property
+    incrementBy = 1,
+    namespace,
+  }: UsageCounters.v1.IncrementCounterParams
+): UsageCounters.v1.CounterMetric => ({
+  domainId,
+  counterName,
+  counterType,
+  source,
+  incrementBy,
+  ...(namespace && { namespace }),
+});
+
 export class UsageCounter implements IUsageCounter {
   public readonly domainId: string;
   private counter$: Rx.Subject<UsageCounters.v1.CounterMetric>;
@@ -51,20 +70,6 @@ export class UsageCounter implements IUsageCounter {
   }
 
   public incrementCounter = (params: UsageCounters.v1.IncrementCounterParams) => {
-    const {
-      counterName,
-      counterType = 'count',
-      source = 'server', // default behavior before introducing the property
-      incrementBy = 1,
-      namespace,
-    } = params;
-    this.counter$.next({
-      domainId: this.domainId,
-      counterName,
-      counterType,
-      source,
-      incrementBy,
-      ...(namespace && { namespace }),
-    });
+    this.counter$.next(toCounterMetric(this.domainId, params));
   };
 }

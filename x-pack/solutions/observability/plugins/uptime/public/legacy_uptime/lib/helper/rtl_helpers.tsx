@@ -22,7 +22,7 @@ import { createMemoryHistory } from 'history';
 import type { CoreStart } from '@kbn/core/public';
 import { I18nProvider } from '@kbn/i18n-react';
 import { coreMock } from '@kbn/core/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { KibanaServices } from '@kbn/kibana-react-plugin/public';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 
@@ -137,6 +137,7 @@ export const mockCore: () => Partial<CoreStart> = () => {
         get$: setSetting$,
       },
       globalClient: defaultCore.settings.globalClient,
+      metadata: { getAll: jest.fn().mockResolvedValue({}) },
     },
     usageCollection: {
       reportUiCounter: () => {},

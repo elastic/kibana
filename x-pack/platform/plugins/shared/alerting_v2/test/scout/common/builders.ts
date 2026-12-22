@@ -10,12 +10,14 @@ import { parse, stringify } from 'yaml';
 import { DEFAULT_EMAIL_PARAMS_TEMPLATE } from '@kbn/alerting-v2-constants';
 import type {
   CreateActionPolicyDataInput,
+  CreateExternalSourceData,
   CreateRuleData,
   RuleTemplateData,
 } from '@kbn/alerting-v2-schemas';
 import { noDataStrategy, recoveryStrategy } from '@kbn/alerting-v2-schemas';
 import { encodeSeriesId } from '@kbn/alerting-v2-utils';
 import type { AlertEvent } from '../../../server/resources/datastreams/alert_events';
+import type { ExternalSourceSavedObjectAttributes } from '../../../server/saved_objects';
 import { LOOKBACK_WINDOW, SCHEDULE_INTERVAL } from './constants';
 
 /**
@@ -103,6 +105,16 @@ export const buildCreateActionPolicyData = (
   input: BuildCreateActionPolicyDataInput = {}
 ): CreateActionPolicyDataInput => ({
   ...ACTION_POLICY_DEFAULTS,
+  ...input,
+});
+
+/** Builds a valid create external source body; any field can be overridden. */
+export const buildCreateExternalSourceData = (
+  input: Partial<CreateExternalSourceData> = {}
+): CreateExternalSourceData => ({
+  kind: 'alert',
+  type: 'datadog',
+  metadata: { name: 'Scout Datadog external source', routing_tags: ['scout'] },
   ...input,
 });
 
@@ -274,3 +286,24 @@ export const buildSeriesId = (event: AlertEvent): string => {
 
   return seriesId;
 };
+
+const EXTERNAL_SOURCE_TIMESTAMP = '2026-01-01T00:00:00.000Z';
+
+/**
+ * Stored attributes for an external source saved object, for specs that seed it directly. Only
+ * pass what makes each source unique; `metadata` replaces the default as a whole.
+ */
+export const buildExternalSourceAttributes = (
+  overrides: Partial<ExternalSourceSavedObjectAttributes> = {}
+): ExternalSourceSavedObjectAttributes => ({
+  type: 'datadog',
+  kind: 'alert',
+  metadata: { name: 'Scout external source' },
+  connector_id: 'scout-connector',
+  version: 1,
+  createdBy: null,
+  updatedBy: null,
+  createdAt: EXTERNAL_SOURCE_TIMESTAMP,
+  updatedAt: EXTERNAL_SOURCE_TIMESTAMP,
+  ...overrides,
+});

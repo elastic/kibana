@@ -85,9 +85,8 @@ describe('SamlSessionManager', () => {
 
     test(`'getSessionCookieForRole' should return the actual cookie value`, async () => {
       const samlSessionManager = new SamlSessionManager(samlSessionManagerOptions);
-      const cookie = await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(
-        roleViewer
-      );
+      const cookie =
+        await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(roleViewer);
       expect(cookie).toBe(cookieInstance.value);
     });
 
@@ -114,9 +113,8 @@ describe('SamlSessionManager', () => {
           testEmail
         )
       );
-      const cookieStr1 = await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(
-        roleViewer
-      );
+      const cookieStr1 =
+        await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(roleViewer);
       createLocalSAMLSessionMock.mockResolvedValueOnce(
         new Session(
           Cookie.parse(`sid=${getTestToken()}; Path=/; Expires=Wed, 01 Oct 2023 08:00:00 GMT`)!,
@@ -458,9 +456,8 @@ describe('SamlSessionManager', () => {
     test(`'getSessionCookieForRole' should return the actual cookie value`, async () => {
       const samlSessionManager = new SamlSessionManager(samlSMOptionsWithCloudHostName);
       createCloudSAMLSessionMock.mockResolvedValue(new Session(cloudCookieInstance, cloudEmail));
-      const cookie = await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(
-        roleViewer
-      );
+      const cookie =
+        await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(roleViewer);
       expect(cookie).toBe(cloudCookieInstance.value);
     });
 
@@ -487,9 +484,8 @@ describe('SamlSessionManager', () => {
           cloudEmail
         )
       );
-      const cookieStr1 = await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(
-        roleViewer
-      );
+      const cookieStr1 =
+        await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(roleViewer);
       createCloudSAMLSessionMock.mockResolvedValueOnce(
         new Session(
           Cookie.parse(`sid=${getTestToken()}; Path=/; Expires=Wed, 01 Oct 2023 08:00:00 GMT`)!,
@@ -504,6 +500,10 @@ describe('SamlSessionManager', () => {
       );
       expect(createLocalSAMLSessionMock.mock.calls).toHaveLength(0);
       expect(createCloudSAMLSessionMock.mock.calls).toHaveLength(2);
+      // 'forceNewSession' renews the Kibana session only, the Cloud session is reused
+      expect(createCloudSAMLSessionMock).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ forceNewSession: true })
+      );
       expect(cookieStr1).not.toEqual(cookieStr2);
     });
 
@@ -620,9 +620,8 @@ describe('SamlSessionManager', () => {
 
       test(`uses the custom SAML provider for listed roles without reading cloud users`, async () => {
         const samlSessionManager = new SamlSessionManager(samlSMOptionsWithCustomRealm);
-        const cookie = await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(
-          customRole
-        );
+        const cookie =
+          await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(customRole);
 
         expect(cookie).toBe(customRealmCookieInstance.value);
         expect(createCustomRealmSAMLSessionMock).toHaveBeenCalledWith({
@@ -641,9 +640,8 @@ describe('SamlSessionManager', () => {
 
       test(`uses cloud users for roles that aren't listed`, async () => {
         const samlSessionManager = new SamlSessionManager(samlSMOptionsWithCustomRealm);
-        const cookie = await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(
-          roleViewer
-        );
+        const cookie =
+          await samlSessionManager.getInteractiveUserSessionCookieWithRoleScope(roleViewer);
 
         expect(cookie).toBe(cloudCookieInstance.value);
         expect(createCloudSAMLSessionMock).toHaveBeenCalledTimes(1);

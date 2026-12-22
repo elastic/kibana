@@ -162,6 +162,9 @@
           },
           "statefulHaConfig": {
             "$ref": "#/components/schemas/StatefulHAConfig"
+          },
+          "wizSensorConfig": {
+            "$ref": "#/components/schemas/WizSensorConfig"
           }
         },
         "type": "object"
@@ -208,6 +211,14 @@
         "type": "object"
       },
       "AgentSandboxConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AmbientNetworkingConfig": {
         "properties": {
           "enabled": {
             "type": "boolean"
@@ -337,6 +348,25 @@
           },
           "upgradeSettings": {
             "$ref": "#/components/schemas/UpgradeSettings"
+          }
+        },
+        "type": "object"
+      },
+      "AutoprovisioningRestrictionConfig": {
+        "properties": {
+          "authorizedServiceAccounts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "serviceAccountPermissionCheck": {
+            "enum": [
+              "PERMISSION_CHECK_MODE_UNSPECIFIED",
+              "DISABLED",
+              "ENABLED"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -901,6 +931,9 @@
           "autoprovisioningNodePoolDefaults": {
             "$ref": "#/components/schemas/AutoprovisioningNodePoolDefaults"
           },
+          "autoprovisioningRestrictionConfig": {
+            "$ref": "#/components/schemas/AutoprovisioningRestrictionConfig"
+          },
           "autoscalingProfile": {
             "enum": [
               "PROFILE_UNSPECIFIED",
@@ -920,6 +953,9 @@
               "$ref": "#/components/schemas/ResourceLimit"
             },
             "type": "array"
+          },
+          "scaleToZeroConfig": {
+            "$ref": "#/components/schemas/ScaleToZeroConfig"
           }
         },
         "type": "object"
@@ -964,6 +1000,9 @@
           "desiredAddonsConfig": {
             "$ref": "#/components/schemas/AddonsConfig"
           },
+          "desiredAmbientNetworkingConfig": {
+            "$ref": "#/components/schemas/AmbientNetworkingConfig"
+          },
           "desiredAnonymousAuthenticationConfig": {
             "$ref": "#/components/schemas/AnonymousAuthenticationConfig"
           },
@@ -1007,7 +1046,9 @@
             "enum": [
               "DATAPATH_PROVIDER_UNSPECIFIED",
               "LEGACY_DATAPATH",
-              "ADVANCED_DATAPATH"
+              "ADVANCED_DATAPATH",
+              "MIGRATE_TO_ADVANCED_DATAPATH",
+              "MIGRATE_TO_LEGACY_DATAPATH"
             ],
             "type": "string"
           },
@@ -1050,6 +1091,9 @@
           },
           "desiredGcfsConfig": {
             "$ref": "#/components/schemas/GcfsConfig"
+          },
+          "desiredGranularNatConfig": {
+            "$ref": "#/components/schemas/GranularNATConfig"
           },
           "desiredIdentityServiceConfig": {
             "$ref": "#/components/schemas/IdentityServiceConfig"
@@ -1115,6 +1159,15 @@
           },
           "desiredNetworkPerformanceConfig": {
             "$ref": "#/components/schemas/ClusterNetworkPerformanceConfig"
+          },
+          "desiredNetworkSuite": {
+            "enum": [
+              "NETWORK_SUITE_UNSPECIFIED",
+              "NETWORK_SUITE_ESSENTIALS",
+              "NETWORK_SUITE_STANDARD",
+              "NETWORK_SUITE_ENTERPRISE"
+            ],
+            "type": "string"
           },
           "desiredNetworkTierConfig": {
             "$ref": "#/components/schemas/NetworkTierConfig"
@@ -1560,6 +1613,9 @@
       },
       "DefaultComputeClassConfig": {
         "properties": {
+          "computeClass": {
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           }
@@ -1695,9 +1751,24 @@
             "format": "int32",
             "type": "integer"
           },
+          "ephemeralCapacityGb": {
+            "format": "int64",
+            "type": "string"
+          },
           "localSsdCount": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "EtcHostsEntry": {
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -1865,8 +1936,12 @@
               "GPU_DRIVER_VERSION_UNSPECIFIED",
               "INSTALLATION_DISABLED",
               "DEFAULT",
-              "LATEST"
+              "LATEST",
+              "SPECIFIC"
             ],
+            "type": "string"
+          },
+          "specificVersion": {
             "type": "string"
           }
         },
@@ -1948,6 +2023,14 @@
         "type": "object"
       },
       "GkeBackupAgentConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "GranularNATConfig": {
         "properties": {
           "enabled": {
             "type": "boolean"
@@ -2217,6 +2300,36 @@
         },
         "type": "object"
       },
+      "KernelCommandlineOverrides": {
+        "properties": {
+          "initOnAlloc": {
+            "enum": [
+              "INIT_ON_ALLOC_UNSPECIFIED",
+              "INIT_ON_ALLOC_OFF"
+            ],
+            "type": "string"
+          },
+          "specRstackOverflow": {
+            "enum": [
+              "SPEC_RSTACK_OVERFLOW_UNSPECIFIED",
+              "SPEC_RSTACK_OVERFLOW_OFF"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "KernelOverrides": {
+        "properties": {
+          "kernelCommandlineOverrides": {
+            "$ref": "#/components/schemas/KernelCommandlineOverrides"
+          },
+          "lruGen": {
+            "$ref": "#/components/schemas/LRUGen"
+          }
+        },
+        "type": "object"
+      },
       "KubeletCertInfo": {
         "properties": {
           "nonTpmBootstrapCertExpireTime": {
@@ -2240,6 +2353,18 @@
         },
         "type": "object"
       },
+      "LRUGen": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "minTtlMs": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "LegacyAbac": {
         "properties": {
           "enabled": {
@@ -2252,6 +2377,24 @@
         "properties": {
           "accurateTimeConfig": {
             "$ref": "#/components/schemas/AccurateTimeConfig"
+          },
+          "additionalEtcHosts": {
+            "items": {
+              "$ref": "#/components/schemas/EtcHostsEntry"
+            },
+            "type": "array"
+          },
+          "additionalEtcResolvConf": {
+            "items": {
+              "$ref": "#/components/schemas/ResolvedConfEntry"
+            },
+            "type": "array"
+          },
+          "additionalEtcSystemdResolvedConf": {
+            "items": {
+              "$ref": "#/components/schemas/ResolvedConfEntry"
+            },
+            "type": "array"
           },
           "cgroupMode": {
             "enum": [
@@ -2270,6 +2413,9 @@
           "hugepages": {
             "$ref": "#/components/schemas/HugepagesConfig"
           },
+          "kernelOverrides": {
+            "$ref": "#/components/schemas/KernelOverrides"
+          },
           "nodeKernelModuleLoading": {
             "$ref": "#/components/schemas/NodeKernelModuleLoading"
           },
@@ -2284,6 +2430,9 @@
               "type": "string"
             },
             "type": "object"
+          },
+          "timeZone": {
+            "type": "string"
           },
           "transparentHugepageDefrag": {
             "enum": [
@@ -2643,11 +2792,16 @@
       },
       "NetworkConfig": {
         "properties": {
+          "ambientNetworkingConfig": {
+            "$ref": "#/components/schemas/AmbientNetworkingConfig"
+          },
           "datapathProvider": {
             "enum": [
               "DATAPATH_PROVIDER_UNSPECIFIED",
               "LEGACY_DATAPATH",
-              "ADVANCED_DATAPATH"
+              "ADVANCED_DATAPATH",
+              "MIGRATE_TO_ADVANCED_DATAPATH",
+              "MIGRATE_TO_LEGACY_DATAPATH"
             ],
             "type": "string"
           },
@@ -2684,6 +2838,9 @@
           "gatewayApiConfig": {
             "$ref": "#/components/schemas/GatewayAPIConfig"
           },
+          "granularNatConfig": {
+            "$ref": "#/components/schemas/GranularNATConfig"
+          },
           "inTransitEncryptionConfig": {
             "enum": [
               "IN_TRANSIT_ENCRYPTION_CONFIG_UNSPECIFIED",
@@ -2698,6 +2855,15 @@
           },
           "networkPerformanceConfig": {
             "$ref": "#/components/schemas/ClusterNetworkPerformanceConfig"
+          },
+          "networkSuite": {
+            "enum": [
+              "NETWORK_SUITE_UNSPECIFIED",
+              "NETWORK_SUITE_ESSENTIALS",
+              "NETWORK_SUITE_STANDARD",
+              "NETWORK_SUITE_ENTERPRISE"
+            ],
+            "type": "string"
           },
           "privateIpv6GoogleAccess": {
             "enum": [
@@ -3068,6 +3234,14 @@
           "containerLogMaxSize": {
             "type": "string"
           },
+          "containerLogMaxWorkers": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "containerLogMonitorInterval": {
+            "format": "google-duration",
+            "type": "string"
+          },
           "cpuCfsQuota": {
             "type": "boolean"
           },
@@ -3124,6 +3298,9 @@
           "reservedResourcesConfig": {
             "$ref": "#/components/schemas/ReservedResourcesConfig"
           },
+          "reservedSystemCpus": {
+            "type": "string"
+          },
           "shutdownGracePeriodCriticalPodsSeconds": {
             "format": "int32",
             "type": "integer"
@@ -3174,6 +3351,16 @@
           },
           "createPodRange": {
             "type": "boolean"
+          },
+          "datapathProvider": {
+            "enum": [
+              "DATAPATH_PROVIDER_UNSPECIFIED",
+              "LEGACY_DATAPATH",
+              "ADVANCED_DATAPATH",
+              "MIGRATE_TO_ADVANCED_DATAPATH",
+              "MIGRATE_TO_LEGACY_DATAPATH"
+            ],
+            "type": "string"
           },
           "enablePrivateNodes": {
             "type": "boolean"
@@ -3957,6 +4144,20 @@
         },
         "type": "object"
       },
+      "ResolvedConfEntry": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "ResourceLimit": {
         "properties": {
           "maximum": {
@@ -4059,6 +4260,18 @@
         },
         "type": "object"
       },
+      "ScaleToZeroConfig": {
+        "properties": {
+          "delay": {
+            "format": "google-duration",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ScheduleUpgradeConfig": {
         "properties": {
           "enabled": {
@@ -4120,6 +4333,7 @@
             "type": "string"
           },
           "vulnerabilityMode": {
+            "deprecated": true,
             "enum": [
               "VULNERABILITY_MODE_UNSPECIFIED",
               "VULNERABILITY_DISABLED",
@@ -4608,9 +4822,37 @@
             "enum": [
               "OS_VERSION_UNSPECIFIED",
               "OS_VERSION_LTSC2019",
-              "OS_VERSION_LTSC2022"
+              "OS_VERSION_LTSC2022",
+              "OS_VERSION_LTSC2025"
             ],
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WizSensorConfig": {
+        "properties": {
+          "apiKeySecretUri": {
+            "type": "string"
+          },
+          "effectiveImageTag": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "imageTag": {
+            "type": "string"
+          },
+          "proxySecretUri": {
+            "type": "string"
+          },
+          "registrySecretUri": {
+            "type": "string"
+          },
+          "systemCriticalPriorityEnabled": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -4700,24 +4942,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -4729,14 +4963,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -4749,6 +4976,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -4767,6 +5008,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -4774,22 +5022,16 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
             "deprecated": true,
             "in": "query",
-            "name": "zone",
+            "name": "projectId",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -4798,7 +5040,7 @@
           {
             "deprecated": true,
             "in": "query",
-            "name": "projectId",
+            "name": "zone",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -4819,8 +5061,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
-              "https://www.googleapis.com/auth/container",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/container"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container.read-only"
             ]
           }
@@ -4847,24 +5097,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -4876,14 +5118,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -4896,6 +5131,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -4914,6 +5163,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -4921,16 +5177,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           }
         ],
@@ -4957,7 +5207,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -4994,24 +5248,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -5023,14 +5269,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -5043,6 +5282,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -5061,6 +5314,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -5068,22 +5328,16 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
             "deprecated": true,
             "in": "query",
-            "name": "projectId",
+            "name": "zone",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -5101,7 +5355,7 @@
           {
             "deprecated": true,
             "in": "query",
-            "name": "zone",
+            "name": "projectId",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -5122,7 +5376,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -5157,24 +5415,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -5186,14 +5436,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -5206,6 +5449,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -5224,6 +5481,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -5231,25 +5495,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "deprecated": true,
-            "in": "query",
-            "name": "projectId",
-            "schema": {
-              "deprecated": true,
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -5265,6 +5514,15 @@
             "deprecated": true,
             "in": "query",
             "name": "clusterId",
+            "schema": {
+              "deprecated": true,
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "in": "query",
+            "name": "projectId",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -5285,8 +5543,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
-              "https://www.googleapis.com/auth/container",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/container"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container.read-only"
             ]
           }
@@ -5321,24 +5587,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -5350,14 +5608,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -5370,6 +5621,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -5388,6 +5653,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -5395,16 +5667,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           }
         ],
@@ -5431,7 +5697,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -5468,24 +5738,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -5497,14 +5759,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -5517,6 +5772,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -5535,6 +5804,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -5542,22 +5818,16 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
             "deprecated": true,
             "in": "query",
-            "name": "projectId",
+            "name": "zone",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -5575,7 +5845,7 @@
           {
             "deprecated": true,
             "in": "query",
-            "name": "zone",
+            "name": "projectId",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -5596,8 +5866,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
-              "https://www.googleapis.com/auth/container",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/container"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container.read-only"
             ]
           }
@@ -5632,24 +5910,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -5661,14 +5931,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -5681,6 +5944,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -5699,6 +5976,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -5706,16 +5990,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           }
         ],
@@ -5742,7 +6020,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -5787,24 +6069,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -5816,14 +6090,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -5836,6 +6103,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -5854,6 +6135,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -5861,25 +6149,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "deprecated": true,
-            "in": "query",
-            "name": "zone",
-            "schema": {
-              "deprecated": true,
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -5895,6 +6168,15 @@
             "deprecated": true,
             "in": "query",
             "name": "projectId",
+            "schema": {
+              "deprecated": true,
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "in": "query",
+            "name": "zone",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -5924,7 +6206,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -5967,24 +6253,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -5996,14 +6274,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -6016,6 +6287,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -6034,6 +6319,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -6041,16 +6333,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -6074,7 +6360,7 @@
           {
             "deprecated": true,
             "in": "query",
-            "name": "zone",
+            "name": "nodePoolId",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -6083,7 +6369,7 @@
           {
             "deprecated": true,
             "in": "query",
-            "name": "nodePoolId",
+            "name": "zone",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -6104,8 +6390,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
-              "https://www.googleapis.com/auth/container",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/container"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container.read-only"
             ]
           }
@@ -6150,24 +6444,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -6179,14 +6465,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -6199,6 +6478,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -6217,6 +6510,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -6224,16 +6524,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           }
         ],
@@ -6260,7 +6554,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -6305,24 +6603,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -6334,14 +6624,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -6354,6 +6637,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -6372,6 +6669,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -6379,16 +6683,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           }
         ],
@@ -6415,7 +6713,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -6460,24 +6762,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -6489,14 +6783,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -6509,6 +6796,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -6527,6 +6828,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -6534,16 +6842,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           }
         ],
@@ -6570,7 +6872,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -6615,24 +6921,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -6644,14 +6942,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -6664,6 +6955,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -6682,6 +6987,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -6689,16 +7001,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           }
         ],
@@ -6725,7 +7031,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -6754,24 +7064,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -6783,14 +7085,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -6803,6 +7098,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -6821,6 +7130,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -6828,22 +7144,16 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
             "deprecated": true,
             "in": "query",
-            "name": "zone",
+            "name": "projectId",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -6852,7 +7162,7 @@
           {
             "deprecated": true,
             "in": "query",
-            "name": "projectId",
+            "name": "zone",
             "schema": {
               "deprecated": true,
               "type": "string"
@@ -6873,8 +7183,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
-              "https://www.googleapis.com/auth/container",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/container"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container.read-only"
             ]
           }
@@ -6911,24 +7229,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -6940,14 +7250,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -6960,6 +7263,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -6978,6 +7295,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -6985,16 +7309,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -7039,8 +7357,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
-              "https://www.googleapis.com/auth/container",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/container"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container.read-only"
             ]
           }
@@ -7077,24 +7403,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -7106,14 +7424,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -7126,6 +7437,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -7144,6 +7469,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -7151,16 +7483,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           }
         ],
@@ -7187,7 +7513,11 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container"
             ]
           }
@@ -7216,24 +7546,16 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -7245,14 +7567,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -7265,6 +7580,20 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
               "type": "string"
             }
           },
@@ -7283,6 +7612,13 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
             "schema": {
               "type": "string"
@@ -7290,16 +7626,10 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -7335,8 +7665,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/cloud-platform",
-              "https://www.googleapis.com/auth/container",
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/container"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/container.read-only"
             ]
           }

@@ -20,27 +20,36 @@ export interface StaleEntity {
 
 /**
  * Painless script that removes a source from an entity document.
+ * - Does nothing (`ctx.op = 'noop'`) when `labels.sources` is set but does not contain
+ *   `params.source_type`. The caller runs one pass per source type over the same documents, so a
+ *   pass for a type the document does not carry must not strip `params.source_id`: that would leave
+ *   the document without any source id that cleanup could later find.
  * - Removes `params.source_id` from `labels.source_ids`
  * - If `source_ids` is now empty, removes `params.source_type` from `labels.sources`
  * - If `sources` is now empty, hard-deletes the document via `ctx.op = 'delete'`
  */
 export const REMOVE_SOURCE_SCRIPT = `
-if (ctx._source.labels?.source_ids != null) {
-  ctx._source.labels.source_ids.removeIf(sid -> sid == params.source_id);
-}
-
-if (ctx._source.labels?.source_ids == null || ctx._source.labels.source_ids.isEmpty()) {
-  if (ctx._source.labels?.sources != null) {
-    ctx._source.labels.sources.removeIf(src -> src == params.source_type);
-  }
-}
-
-if (ctx._source.labels?.sources == null || ctx._source.labels.sources.isEmpty()) {
-  ctx.op = 'delete';
+def sources = ctx._source.labels?.sources;
+if (sources != null && !sources.isEmpty() && !sources.contains(params.source_type)) {
+  ctx.op = 'noop';
 } else {
-  ctx._source['@timestamp'] = params.now;
-  if (ctx._source.event == null) { ctx._source.event = new HashMap(); }
-  ctx._source.event.ingested = params.now;
+  if (ctx._source.labels?.source_ids != null) {
+    ctx._source.labels.source_ids.removeIf(sid -> sid == params.source_id);
+  }
+
+  if (ctx._source.labels?.source_ids == null || ctx._source.labels.source_ids.isEmpty()) {
+    if (ctx._source.labels?.sources != null) {
+      ctx._source.labels.sources.removeIf(src -> src == params.source_type);
+    }
+  }
+
+  if (ctx._source.labels?.sources == null || ctx._source.labels.sources.isEmpty()) {
+    ctx.op = 'delete';
+  } else {
+    ctx._source['@timestamp'] = params.now;
+    if (ctx._source.event == null) { ctx._source.event = new HashMap(); }
+    ctx._source.event.ingested = params.now;
+  }
 }
 `;
 
@@ -62,7 +71,7 @@ export const bulkRemoveSourceOperationsFactory =
     );
     for (const entity of staleEntities) {
       ops.push(
-        { update: { _index: targetIndex, _id: entity.docId } },
+        { update: { _index: targetIndex, _id: entity.docId, retry_on_conflict: 3 } },
         {
           script: {
             source: REMOVE_SOURCE_SCRIPT,

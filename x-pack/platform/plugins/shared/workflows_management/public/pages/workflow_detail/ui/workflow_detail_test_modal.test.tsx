@@ -15,9 +15,11 @@ import {
   selectIsTestModalOpen,
   selectReplayExecutionId,
   selectReplayIsTestRun,
+  selectTestModalStayInEditor,
   selectWorkflow,
   selectWorkflowDefinition,
   selectWorkflowId,
+  selectYamlString,
 } from '../../../entities/workflows/store';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
 import { testWorkflowThunk } from '../../../entities/workflows/store/workflow_detail/thunks/test_workflow_thunk';
@@ -52,13 +54,16 @@ jest.mock('../../../hooks/use_async_thunk', () => ({
 }));
 
 jest.mock('../../../entities/workflows/store/workflow_detail/selectors', () => ({
+  selectBreakpoints: jest.fn(() => []),
   selectIsTestModalOpen: jest.fn(),
   selectReplayExecutionId: jest.fn(),
   selectReplayIsTestRun: jest.fn(),
+  selectTestModalStayInEditor: jest.fn(),
   selectWorkflowDefinition: jest.fn(),
   selectWorkflowId: jest.fn(),
   selectWorkflow: jest.fn(),
   selectEditorYaml: jest.fn(),
+  selectYamlString: jest.fn(),
 }));
 
 // Mock WorkflowExecuteModal
@@ -68,11 +73,13 @@ jest.mock('../../../features/run_workflow/ui/workflow_execute_modal', () => ({
     isTestRun,
     onClose,
     onSubmit,
+    onDebugSubmit,
   }: {
     definition: any;
     isTestRun: boolean;
     onClose: () => void;
     onSubmit: (inputs: any, triggerTab: string) => void;
+    onDebugSubmit?: (inputs: any, triggerTab: string) => void;
   }) => (
     <div data-test-subj="workflow-execute-modal" data-is-test-run={String(isTestRun)}>
       <div data-test-subj="modal-definition">{JSON.stringify(definition)}</div>
@@ -88,6 +95,17 @@ jest.mock('../../../features/run_workflow/ui/workflow_execute_modal', () => ({
       >
         {'Run'}
       </button>
+      {onDebugSubmit && (
+        <button
+          type="button"
+          data-test-subj="debug-modal"
+          onClick={() => {
+            void Promise.resolve(onDebugSubmit({ test: 'input' }, 'manual')).catch(() => undefined);
+          }}
+        >
+          {'Debug'}
+        </button>
+      )}
     </div>
   ),
 }));
@@ -112,7 +130,7 @@ describe('WorkflowDetailTestModal', () => {
       return <TestWrapper store={store}>{children}</TestWrapper>;
     };
 
-    return render(<WorkflowDetailTestModal />, { wrapper });
+    return { store, ...render(<WorkflowDetailTestModal />, { wrapper }) };
   };
 
   beforeEach(() => {
@@ -134,6 +152,7 @@ describe('WorkflowDetailTestModal', () => {
     (selectIsTestModalOpen as unknown as jest.Mock).mockReturnValue(true);
     (selectReplayExecutionId as unknown as jest.Mock).mockReturnValue(null);
     (selectReplayIsTestRun as unknown as jest.Mock).mockReturnValue(false);
+    (selectTestModalStayInEditor as unknown as jest.Mock).mockReturnValue(false);
     (selectWorkflowDefinition as unknown as jest.Mock).mockReturnValue(mockDefinition);
     (selectWorkflowId as unknown as jest.Mock).mockReturnValue(null);
     (selectEditorYaml as unknown as jest.Mock).mockReturnValue('');
@@ -248,6 +267,33 @@ describe('WorkflowDetailTestModal', () => {
     expect(mockSetSelectedExecution).not.toHaveBeenCalled();
   });
 
+  it('selects the new execution after a regular test run', async () => {
+    mockTestWorkflow.mockResolvedValue({ workflowExecutionId: 'exec-123' });
+    const mockSelectEditorRun = jest.fn();
+    mockUseWorkflowUrlState.mockReturnValue({ selectEditorRun: mockSelectEditorRun });
+
+    const { getByTestId, store } = renderModal();
+    fireEvent.click(getByTestId('submit-modal'));
+
+    await waitFor(() => expect(mockSelectEditorRun).toHaveBeenCalledWith('exec-123'));
+    expect(store.getState().detail.treeRuns).toEqual([]);
+  });
+
+  it('records the run instead of selecting it when started from the reference tree', async () => {
+    (selectTestModalStayInEditor as unknown as jest.Mock).mockReturnValue(true);
+    mockTestWorkflow.mockResolvedValue({ workflowExecutionId: 'exec-123' });
+    const mockSelectEditorRun = jest.fn();
+    mockUseWorkflowUrlState.mockReturnValue({ selectEditorRun: mockSelectEditorRun });
+
+    const { getByTestId, store } = renderModal();
+    fireEvent.click(getByTestId('submit-modal'));
+
+    await waitFor(() =>
+      expect(store.getState().detail.treeRuns).toEqual([{ executionId: 'exec-123' }])
+    );
+    expect(mockSelectEditorRun).not.toHaveBeenCalled();
+  });
+
   it('submits a production run through useRunWorkflow when replaying an execution', async () => {
     mockRunWorkflow.mockResolvedValue({ workflowExecutionId: 'new-exec' });
     (selectReplayExecutionId as unknown as jest.Mock).mockReturnValue('exec-1');
@@ -301,6 +347,26 @@ describe('WorkflowDetailTestModal', () => {
     expect(mockRunWorkflow).not.toHaveBeenCalled();
     expect(mockTestWorkflow).not.toHaveBeenCalled();
     expect(mockSetSelectedExecution).toHaveBeenCalledWith('new-test-exec');
+  });
+
+  it('debugs a replay with the editor draft', async () => {
+    mockTestSavedWorkflow.mockResolvedValue({ workflowExecutionId: 'debug-exec' });
+    (selectReplayExecutionId as unknown as jest.Mock).mockReturnValue('exec-1');
+    (selectReplayIsTestRun as unknown as jest.Mock).mockReturnValue(true);
+    (selectWorkflowId as unknown as jest.Mock).mockReturnValue('wf-1');
+    (selectYamlString as unknown as jest.Mock).mockReturnValue('name: draft');
+
+    const { getByTestId } = renderModal();
+    fireEvent.click(getByTestId('debug-modal'));
+
+    await waitFor(() => {
+      expect(mockTestSavedWorkflow).toHaveBeenCalledWith({
+        workflowId: 'wf-1',
+        workflowYaml: 'name: draft',
+        inputs: { test: 'input' },
+        debug: { enabled: true, breakpoints: [] },
+      });
+    });
   });
 
   it('toasts and does not select an execution when production replay fails', async () => {

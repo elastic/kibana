@@ -107,7 +107,7 @@ describe('useAlertingEpisodesDataView', () => {
         },
       },
     });
-    expect(mockDataView.addRuntimeField).toHaveBeenCalledTimes(6);
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledTimes(7);
   });
 
   it('should add a runtime field for the rule tags column, which has no backing query field', async () => {
@@ -174,6 +174,22 @@ describe('useAlertingEpisodesDataView', () => {
     });
   });
 
+  it('should add a runtime field for the grouping column, which has no backing query field', async () => {
+    const services = { dataViews, http, spaces: mockSpaces };
+
+    renderHook(() => useAlertingEpisodesDataView({ services }));
+
+    await waitFor(() => {
+      expect(mockDataView.addRuntimeField).toHaveBeenCalled();
+    });
+
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledWith('grouping', {
+      type: 'keyword',
+      script: { source: "emit('')" },
+      customLabel: 'Grouping',
+    });
+  });
+
   it('should return undefined when data view is not loaded yet', () => {
     mockGetEsqlDataView.mockReturnValueOnce(new Promise(() => {}));
     const services = { dataViews, http, spaces: mockSpaces };
@@ -211,7 +227,16 @@ describe('useAlertingEpisodesDataView', () => {
 
     beforeEach(() => {
       fields.length = 0;
+      Object.assign(fallbackDataView, { timeFieldName: undefined });
       mockGetESQLAdHocDataview.mockResolvedValue(fallbackDataView);
+    });
+
+    it('declares @timestamp as the time field so the grid and histogram treat it as one', async () => {
+      const { result } = renderHook(() => useAlertingEpisodesDataView({ services }), { wrapper });
+
+      await waitFor(() => expect(result.current).toBe(fallbackDataView));
+
+      expect(fallbackDataView.timeFieldName).toBe('@timestamp');
     });
 
     it('skips field and time field fetching', async () => {

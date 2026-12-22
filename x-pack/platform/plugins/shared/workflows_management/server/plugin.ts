@@ -29,9 +29,8 @@ import {
 } from './connectors/workflows';
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
-import { createWorkflowsInboxProvider } from './inbox/workflows_inbox_provider';
+import { WorkflowFormsService } from './forms/workflow_forms_service';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
-import { WorkflowPagesService } from './pages/workflow_pages_service';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
 import type {
   WorkflowsRequestHandlerContext,
@@ -43,15 +42,12 @@ import type {
 import { registerUISettings } from './ui_settings';
 import { stepSchemas } from '../common/step_schemas';
 
-export class WorkflowsPlugin
-  implements
-    Plugin<
-      WorkflowsServerPluginSetup,
-      WorkflowsServerPluginStart,
-      WorkflowsServerPluginSetupDeps,
-      WorkflowsServerPluginStartDeps
-    >
-{
+export class WorkflowsPlugin implements Plugin<
+  WorkflowsServerPluginSetup,
+  WorkflowsServerPluginStart,
+  WorkflowsServerPluginSetupDeps,
+  WorkflowsServerPluginStartDeps
+> {
   private readonly logger: Logger;
   private config: WorkflowsManagementConfig;
   private readonly kibanaVersion: string;
@@ -61,7 +57,7 @@ export class WorkflowsPlugin
   private executionDataViewsBootstrap: ExecutionDataViewsBootstrap | null = null;
   private audit: WorkflowManagementAuditLog | null = null;
   private unregisterHitlLifecycleAuditor: (() => void) | null = null;
-  private pagesService?: WorkflowPagesService;
+  private formsService?: WorkflowFormsService;
 
   constructor(initializerContext: PluginInitializerContext<WorkflowsManagementConfig>) {
     this.logger = initializerContext.logger.get();
@@ -75,7 +71,7 @@ export class WorkflowsPlugin
   ) {
     this.logger.debug('Workflows Management: Setup');
 
-    registerUISettings(core, plugins);
+    registerUISettings(core, plugins, { formsEnabled: this.config.forms.enabled });
     registerLibraryEventTypes(core.analytics);
     if (plugins.usageCollection) {
       registerLibraryUsageCollector({
@@ -86,16 +82,19 @@ export class WorkflowsPlugin
     }
 
     plugins.features?.registerKibanaFeature(
-      getWorkflowsManagementFeatureConfig({ pagesEnabled: this.config.pages.enabled })
+      getWorkflowsManagementFeatureConfig({
+        forms: this.config.forms.enabled,
+        secrets: plugins.secrets !== undefined,
+      })
     );
 
-    // `workflow-page` is a work-in-progress saved object type: it is registered only with
-    // `workflowsManagement.pages.enabled`, so its shape can change until pages graduate.
+    // `workflow-form` is a work-in-progress saved object type: it is registered only with
+    // `workflowsManagement.forms.enabled`, so its shape can change until forms graduate.
     // See docs/extend/key-concepts/saved-objects/validate.md#saved-objects-wip-types-scenario-b.
-    // TODO: register unconditionally when pages graduate.
-    if (this.config.pages.enabled) {
-      this.pagesService = new WorkflowPagesService();
-      this.pagesService.setup({
+    // TODO: register unconditionally when forms graduate.
+    if (this.config.forms.enabled) {
+      this.formsService = new WorkflowFormsService();
+      this.formsService.setup({
         savedObjects: core.savedObjects,
         encryptedSavedObjects: plugins.encryptedSavedObjects,
       });
@@ -108,7 +107,7 @@ export class WorkflowsPlugin
       plugins,
       this.logger,
       this.kibanaVersion,
-      this.pagesService
+      this.formsService
     );
     this.workflowsService = workflowsService;
 
@@ -138,8 +137,6 @@ export class WorkflowsPlugin
       createManagedWorkflowsSystemApiProvider(workflowsService, this.config, this.logger)
     );
 
-    const spaces = plugins.spaces.spacesService;
-
     const router = core.http.createRouter<WorkflowsRequestHandlerContext>();
     const audit = new WorkflowManagementAuditLog({ service: workflowsService });
     this.audit = audit;
@@ -147,13 +144,25 @@ export class WorkflowsPlugin
 
     defineRoutes({
       router,
+      httpResources: core.http.resources,
       config: this.config,
       logger: this.logger,
       api,
-      spaces,
       workflowsService,
       audit,
       analytics: core.analytics,
+      getSecretsClient: plugins.secrets
+        ? async (request) => {
+            const [, { secrets, spaces: spacesStart }] = await core.getStartServices();
+            if (!secrets) {
+              throw new Error('The secrets plugin is set up but did not start');
+            }
+            // Route authorization checks the privileges of the space in the URL, not that it
+            // exists. Throws a not found error for a space that does not exist.
+            await spacesStart.spacesService.getActiveSpace(request);
+            return secrets.getClient({ request });
+          }
+        : undefined,
     });
 
     core.http.registerRouteHandlerContext<WorkflowsRequestHandlerContext, 'workflowsManagement'>(
@@ -167,7 +176,7 @@ export class WorkflowsPlugin
           );
         }
 
-        const spaceId = spaces.getSpaceId(request);
+        const spaceId = request.spaceId;
         const savedObjectsClient = coreStart.savedObjects
           .getUnsafeInternalClient()
           .asScopedToNamespace(spaceId);
@@ -179,13 +188,6 @@ export class WorkflowsPlugin
         );
       }
     );
-
-    if (plugins.inbox) {
-      this.logger.debug('Workflows Management: registering inbox provider');
-      plugins.inbox.registerActionProvider(
-        createWorkflowsInboxProvider({ api, logger: this.logger })
-      );
-    }
 
     return {
       management: api,

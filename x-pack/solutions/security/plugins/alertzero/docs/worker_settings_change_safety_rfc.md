@@ -48,8 +48,9 @@ A setting travels from storage to the running workflow in four steps:
 1. The stored document is read and validated against the Worker's settings schema
    (`server/managed_workflows/workers/worker_settings.ts`).
 2. The validated values become template values.
-3. A render helper replaces placeholders in the Worker's YAML with those values
-   (`kbn-workflows/managed/definitions/alertzero/worker_template_values.ts`).
+3. A render helper replaces placeholders in the Worker's YAML with those values (the Worker's
+   renderer in `kbn-workflows/managed/definitions/alertzero/<worker>/`, built on the shared helpers
+   in `alertzero/worker_template_values.ts`).
 4. The workflow steps read the result:
 
    ```yaml
@@ -66,11 +67,12 @@ Where each piece lives:
 
 | What | Where | Owner |
 |---|---|---|
-| Per-Worker settings schema: fields, bounds, allowed autonomy levels | `kbn-alertzero-common/impl/schemas/components/*_watch_settings.schema.yaml`, generated into `*.gen.ts` | Watch team |
-| Declaration: allowed levels, schedule default, extras defaults | `kbn-alertzero-common/impl/worker_settings/<watch>.ts` | Watch team |
+| Per-Worker settings schema: fields, bounds, allowed autonomy levels | `kbn-alertzero-common/impl/workers/<worker>/settings.schema.yaml`, generated into `*.gen.ts` | Worker's team |
+| Declaration: allowed levels, schedule default, extras defaults | `kbn-alertzero-common/impl/workers/<worker>/settings.ts` | Worker's team |
 | Reading stored settings | `plugins/alertzero/server/managed_workflows/workers/worker_settings.ts` | CWL |
-| Per-Worker allowed levels and defaults, and the upgrade applied on read and render | `kbn-workflows/managed/definitions/alertzero/worker_settings_defaults.ts` | Watch team (values), CWL (upgrade) |
-| Workflow YAML and render helpers | `kbn-workflows/managed/definitions/alertzero/` | Watch team (YAML), CWL (helpers) |
+| Per-Worker allowed levels and defaults, and the upgrade applied on read and render | `kbn-workflows/managed/definitions/alertzero/worker_settings_defaults.ts` | Worker's team (values), CWL (upgrade) |
+| Workflow YAML and the Worker's renderer | `kbn-workflows/managed/definitions/alertzero/<worker>/` | Worker's team |
+| Shared render helpers | `kbn-workflows/managed/definitions/alertzero/worker_template_values.ts` | CWL |
 | The guard added by this PR | `plugins/alertzero/server/managed_workflows/workers/fixtures/`, `test_helpers/`, `worker_settings_compat.test.ts` | CWL |
 
 ## The problem
@@ -145,7 +147,7 @@ keep the old shape: a missing setting renders as nothing (Alert Triage renders t
 `undefined`), and a removed level renders as is, which the child workflows reject on every run:
 
 ```yaml
-# rule_tuning_worker.yaml, the sweep Rule Tuning dispatches
+# tuning_sweep.yaml, the sweep Rule Tuning dispatches
 autonomy_level:
   type: string
   enum: [manual, assisted]

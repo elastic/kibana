@@ -18,8 +18,6 @@ import { getFromCommandHelper } from '../shared/resources_helpers';
 import type { InlineSuggestionItem } from './types';
 import { fromCache, setToCache } from './inline_suggestions_cache';
 
-const FALLBACK_FROM_COMMAND = 'FROM *';
-
 function getSourceFromQuery(esql?: string) {
   const queryExpression = EsqlQuery.fromSrc(esql || '').ast;
   const sourceCommand = queryExpression.commands.find(({ name }) => ['from', 'ts'].includes(name));
@@ -95,7 +93,7 @@ function trimSuggestionPrefix(
 async function getFromCommand(
   textBeforeCursor: string,
   callbacks?: ESQLCallbacks
-): Promise<string> {
+): Promise<string | undefined> {
   // First, try to extract data source from the existing query
   const dataSource = getSourceFromQuery(textBeforeCursor);
   if (dataSource) {
@@ -103,7 +101,7 @@ async function getFromCommand(
   }
 
   const suggestedFromCommand = await getFromCommandHelper(callbacks);
-  return suggestedFromCommand || FALLBACK_FROM_COMMAND;
+  return suggestedFromCommand || undefined;
 }
 
 /**
@@ -177,24 +175,21 @@ function getCachedRecommendedTemplateSuggestions(
  * Fetches all suggestion sources
  */
 async function fetchAllSuggestions(
-  fromCommand: string,
+  fromCommand: string | undefined,
   timeField: string,
   categorizationField: string | undefined,
   range: InlineSuggestionItem['range'],
-  callbacks?: ESQLCallbacks,
-  queryText: string = fromCommand
+  callbacks: ESQLCallbacks | undefined,
+  queryText: string
 ): Promise<InlineSuggestionItem[]> {
   const [extensionSuggestions, historySuggestions] = await Promise.all([
     getExtensionSuggestions(queryText, range, callbacks),
     getHistorySuggestions(range, callbacks),
   ]);
 
-  const templateSuggestions = getCachedRecommendedTemplateSuggestions(
-    fromCommand,
-    timeField,
-    categorizationField,
-    range
-  );
+  const templateSuggestions = fromCommand
+    ? getCachedRecommendedTemplateSuggestions(fromCommand, timeField, categorizationField, range)
+    : [];
 
   return [...extensionSuggestions, ...templateSuggestions, ...historySuggestions];
 }
@@ -259,10 +254,9 @@ export async function inlineSuggest(
 
     // Important for recommended queries
     const fromCommand = await getFromCommand(trimmedText, callbacks);
-    const { timeField, categorizationField } = await getCachedTimeAndCategorizationFields(
-      fromCommand,
-      callbacks
-    );
+    const { timeField, categorizationField } = fromCommand
+      ? await getCachedTimeAndCategorizationFields(fromCommand, callbacks)
+      : { timeField: '', categorizationField: undefined };
 
     // Fetch all suggestions
     const allSuggestions = await fetchAllSuggestions(

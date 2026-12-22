@@ -21,7 +21,6 @@ import {
   PanelBodySectionInfo,
   SubPanelHeading,
 } from '../date_range_picker_panel_ui';
-import { AutoRefresh } from '../settings/auto_refresh';
 import { useDateRangePickerContext } from '../date_range_picker_context';
 import { settingsPanelTexts } from '../translations';
 import { useTimeZoneDisplay } from '../hooks/use_time_zone_display';
@@ -51,14 +50,8 @@ const getTimeZoneDescription = (timeZone: string | undefined, offset: string | n
  * Settings panel for the date range picker, accessible from the main panel gear button.
  */
 export function SettingsPanel() {
-  const {
-    settings,
-    onSettingsChange,
-    hasAutoRefresh,
-    timeZone,
-    prependBasePath,
-    canAccessAdvancedSettings,
-  } = useDateRangePickerContext();
+  const { settings, onSettingsChange, timeZone, prependBasePath, canAccessAdvancedSettings } =
+    useDateRangePickerContext();
 
   const handleRoundRelativeTimeChange = useCallback(() => {
     onSettingsChange({ ...settings, roundRelativeTime: !settings.roundRelativeTime });
@@ -73,10 +66,10 @@ export function SettingsPanel() {
   );
 
   const timePrecisionOptions = [
-    { id: 'none', label: settingsPanelTexts.timePrecisionNone },
+    { id: 'm', label: settingsPanelTexts.timePrecisionMinutes },
     { id: 's', label: settingsPanelTexts.timePrecisionSeconds },
     { id: 'ms', label: settingsPanelTexts.timePrecisionMilliseconds },
-  ];
+  ] satisfies Array<{ id: TimePrecision; label: string }>;
 
   const timeZoneDisplayAbbr = useTimeZoneDisplay(timeZone ?? 'Browser', null, true);
   const timeZoneDescription = getTimeZoneDescription(timeZone, timeZoneDisplayAbbr);
@@ -89,9 +82,6 @@ export function SettingsPanel() {
       <PanelBody spacingSide="both">
         <PanelBodySection>
           <EuiFlexGroup gutterSize="l" direction="column">
-            {hasAutoRefresh && settings.autoRefresh ? (
-              <AutoRefresh autoRefresh={settings.autoRefresh} />
-            ) : null}
             <PanelBodySectionInfo
               heading={settingsPanelTexts.timeFormatHeading}
               markdown={timeZoneDescription}

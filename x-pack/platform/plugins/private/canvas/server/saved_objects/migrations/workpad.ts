@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import { removeAttributesId } from './remove_attributes_id';
 import type { CanvasSavedObjectTypeMigrationsDeps } from './types';
 
 export const workpadMigrationsFactory = (deps: CanvasSavedObjectTypeMigrationsDeps) =>
   ({
     '7.0.0': removeAttributesId,
-  } as unknown as MigrateFunctionsObject);
+  }) as unknown as MigrateFunctionsObject;

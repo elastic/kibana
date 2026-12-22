@@ -1,5 +1,5 @@
 {
-  "sha1": "9506f1fcb3a9d08351721efa585b73acd23a97f2",
+  "sha1": "291b592c9660f02be20a43dd30659ff813063dfe",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -401,7 +401,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 577,
+        "line": 579,
         "column": 32
       }
     },
@@ -414,7 +414,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 577,
+        "line": 579,
         "column": 32
       }
     },
@@ -427,8 +427,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 620,
-        "column": 19
+        "line": 624,
+        "column": 13
       }
     },
     {
@@ -440,7 +440,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 643,
+        "line": 647,
         "column": 23
       }
     },
@@ -453,7 +453,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 657,
+        "line": 661,
         "column": 26
       }
     },
@@ -466,7 +466,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 687,
+        "line": 691,
         "column": 16
       }
     },
@@ -479,7 +479,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 695,
+        "line": 699,
         "column": 67
       }
     },
@@ -492,7 +492,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 710,
+        "line": 714,
         "column": 78
       }
     },
@@ -505,7 +505,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 721,
+        "line": 725,
         "column": 9
       }
     },
@@ -518,7 +518,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
-        "line": 752,
+        "line": 756,
         "column": 34
       }
     },
@@ -865,6 +865,162 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_workload_names.spec.ts",
         "line": 33,
         "column": 80
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-3822aa9787c9d93",
+      "title": "[NON-MKI] Workflow forms: public routes a valid secret does not open another workflow, form, or space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 178,
+        "column": 9
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-026938b5ca9a128",
+      "title": "[NON-MKI] Workflow forms: public routes a submitted expression stays literal and the identity holds through a resume and a child run",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 243,
+        "column": 13
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-6401681f8a10990",
+      "title": "[NON-MKI] Workflow forms: public routes a queued form run keeps the service account",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 291,
+        "column": 3
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-f3ad5306e9635fe",
+      "title": "[NON-MKI] Workflow forms: public routes the form serves the app and its form, and a valid submission runs as the service account",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 315,
+        "column": 16
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-3653336300dfa0c",
+      "title": "[NON-MKI] Workflow forms: public routes invalid input returns the field issues and starts no run",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 366,
+        "column": 26
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-eeee553cc1516d7",
+      "title": "[NON-MKI] Workflow forms: public routes every offline state returns the same 404, never a 401",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 378,
+        "column": 9
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-51ed4b22e4c0f7c",
+      "title": "[NON-MKI] Workflow forms: public routes rotating the secret takes the old URL offline at once",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 431,
+        "column": 7
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-fbec09f07f94a4d",
+      "title": "[NON-MKI] Workflow forms: public routes the kill switch takes every form offline without a restart",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 443,
+        "column": 16
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-645586e2a16899f",
+      "title": "[NON-MKI] Workflow forms: public routes a form with no inputs accepts an empty form",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 472,
+        "column": 13
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-baa4d933d1716b9",
+      "title": "[NON-MKI] Workflow forms: public routes an author who can execute but not manage forms reads the form and cannot change it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 492,
+        "column": 55
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-55a7a7ca8113e0f",
+      "title": "[NON-MKI] Workflow forms: public routes the status names a service account that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 529,
+        "column": 1
+      }
+    },
+    {
+      "id": "425b31c67d9d98e-eb640c1fae0a7c6",
+      "title": "[NON-MKI] Workflow forms: public routes a form over its submit budget answers 429 with Retry-After and still serves the form",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_forms.spec.ts",
+        "line": 543,
+        "column": 24
       }
     }
   ]

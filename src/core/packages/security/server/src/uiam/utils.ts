@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { ScopeableRequest } from '@kbn/core-elasticsearch-server';
+
 import { HTTPAuthorizationHeader } from '../authentication';
 
 const UIAM_CREDENTIALS_PREFIX = 'essu_';
@@ -32,4 +34,15 @@ export function isUiamCredential(credential: HTTPAuthorizationHeader | string) {
  */
 export function isUiamBearerCredential(credential: HTTPAuthorizationHeader) {
   return credential.scheme.toLowerCase() === 'bearer' && isUiamCredential(credential);
+}
+
+/**
+ * Checks if the given request carries UIAM credentials in its `Authorization` header.
+ *
+ * @param request The request to check.
+ * @returns True if the request's `Authorization` header carries UIAM credentials, false otherwise.
+ */
+export function hasUiamCredential(request: ScopeableRequest): boolean {
+  const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
+  return authorization !== null && isUiamCredential(authorization);
 }

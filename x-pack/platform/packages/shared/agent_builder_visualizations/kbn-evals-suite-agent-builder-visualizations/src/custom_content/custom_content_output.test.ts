@@ -6,9 +6,11 @@
  */
 
 import type { Conversation } from '@kbn/agent-builder-common';
+import { CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE } from '@kbn/custom-content-common';
 import { DASHBOARD_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common';
 import {
   getLastCustomContentAttachmentId,
+  getLastUpdatedPanelContextId,
   getLastWrittenDashboardId,
   findStoredPanel,
   getCustomContentToolArgs,
@@ -41,12 +43,13 @@ const conversationWith = (
         ...overrides,
       },
     ],
-  } as unknown as Conversation);
+  }) as unknown as Conversation;
 
 describe('toStoredCustomContent', () => {
   it('reads the query, template and height of a custom content panel', () => {
     expect(toStoredCustomContent(customContentData())).toEqual({
       esql: 'FROM logs | STATS count = COUNT(*) BY host',
+      esqls: ['FROM logs | STATS count = COUNT(*) BY host'],
       template: '<div>{{ rows.size }}</div>',
       height: 320,
     });
@@ -64,6 +67,18 @@ describe('toStoredCustomContent', () => {
     expect(
       toStoredCustomContent(customContentData({ esql: ['FROM logs | LIMIT 1', 'FROM other'] }))
     ).toMatchObject({ esql: 'FROM logs | LIMIT 1' });
+  });
+
+  it('keeps the position of every query, blank ones included', () => {
+    expect(
+      toStoredCustomContent(customContentData({ esql: ['FROM logs', '  ', 'FROM other'] }))
+    ).toMatchObject({ esqls: ['FROM logs', '  ', 'FROM other'] });
+  });
+
+  it('keeps every query of the panel, in order', () => {
+    expect(
+      toStoredCustomContent(customContentData({ esql: ['FROM logs | LIMIT 1', 'FROM other'] }))
+    ).toMatchObject({ esqls: ['FROM logs | LIMIT 1', 'FROM other'] });
   });
 
   it('ignores panels of other renderers', () => {
@@ -139,7 +154,7 @@ const dashboardConversation = (versions: Array<Record<string, unknown>>): Conver
         versions: versions.map((data, index) => ({ version: index + 1, data })),
       },
     ],
-  } as unknown as Conversation);
+  }) as unknown as Conversation;
 
 describe('getLastWrittenDashboardId', () => {
   const step = (toolId: string, attachmentId?: string) => ({
@@ -188,9 +203,34 @@ describe('readStoredCustomContentFromDashboard', () => {
       'dash-1'
     );
 
-    expect(after).toEqual({ esql: 'FROM logs | STATS c = COUNT(*)', template: '<p>hi</p>' });
+    expect(after).toEqual({
+      esql: 'FROM logs | STATS c = COUNT(*)',
+      esqls: ['FROM logs | STATS c = COUNT(*)'],
+      template: '<p>hi</p>',
+    });
     expect(before).toEqual(after);
     expect(versionCount).toBe(1);
+  });
+
+  it('reads every query of a dashboard panel', () => {
+    const conversation = dashboardConversation([
+      {
+        panels: [
+          {
+            ...customContentPanel('p1'),
+            config: {
+              esql_query: ['FROM logs | STATS c = COUNT(*)', 'FROM logs | LIMIT 5'],
+              template: 'x',
+            },
+          },
+        ],
+      },
+    ]);
+
+    expect(readStoredCustomContentFromDashboard(conversation, 'dash-1').after).toMatchObject({
+      esql: 'FROM logs | STATS c = COUNT(*)',
+      esqls: ['FROM logs | STATS c = COUNT(*)', 'FROM logs | LIMIT 5'],
+    });
   });
 
   it('returns the id of the panel it read', () => {
@@ -220,7 +260,11 @@ describe('readStoredCustomContentFromDashboard', () => {
       'dash-1'
     );
 
-    expect(before).toEqual({ esql: 'FROM logs | STATS c = COUNT(*)', template: '<p>old</p>' });
+    expect(before).toEqual({
+      esql: 'FROM logs | STATS c = COUNT(*)',
+      esqls: ['FROM logs | STATS c = COUNT(*)'],
+      template: '<p>old</p>',
+    });
     expect(after?.esql).toBe('FROM logs | STATS c = COUNT(*) BY machine.os');
     expect(versionCount).toBe(2);
   });
@@ -320,6 +364,122 @@ describe('findStoredPanel', () => {
       storedIn: 'visualization',
       versionCount: 2,
       content: { esql: 'FROM logs', template: '<p>new</p>' },
+    });
+  });
+
+  describe('a conversation that stored panels with several tools', () => {
+    const dashboardStep = {
+      type: 'tool_call',
+      tool_id: 'platform.dashboard.generate_dashboard',
+      results: [{ type: 'other', data: { attachment_id: 'dash-1' } }],
+    };
+    const conversation = {
+      attachments: [
+        {
+          id: 'att-1',
+          type: 'visualization',
+          current_version: 1,
+          versions: [
+            { version: 1, data: customContentData({ visualization: { template: '<p>viz</p>' } }) },
+          ],
+        },
+        {
+          id: 'dash-1',
+          type: DASHBOARD_ATTACHMENT_TYPE,
+          current_version: 1,
+          versions: [
+            {
+              version: 1,
+              data: { title: 'd', panels: [customContentPanel('p1', 'FROM logs', '<p>dash</p>')] },
+            },
+          ],
+        },
+      ],
+    } as unknown as Conversation;
+
+    it('reads the panel of the tool that stored one last', () => {
+      expect(findStoredPanel([vizStep('att-1'), dashboardStep], conversation)).toMatchObject({
+        storedIn: 'dashboard',
+        content: { template: '<p>dash</p>' },
+      });
+      expect(findStoredPanel([dashboardStep, vizStep('att-1')], conversation)).toMatchObject({
+        storedIn: 'visualization',
+        content: { template: '<p>viz</p>' },
+      });
+    });
+  });
+
+  describe('a panel refined with chat', () => {
+    const updateStep = (attachmentId?: string) => ({
+      type: 'tool_call',
+      tool_id: 'custom_content_update_panel',
+      results: [
+        attachmentId
+          ? {
+              type: 'other',
+              data: { message: 'Panel updated successfully.', attachment_id: attachmentId },
+            }
+          : { type: 'error', data: { message: 'No custom content panel is attached.' } },
+      ],
+    });
+    const panelContext = (versions: Array<Record<string, unknown>>): Conversation =>
+      ({
+        attachments: [
+          {
+            id: 'ctx-1',
+            type: CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
+            current_version: versions.length,
+            versions: versions.map((data, index) => ({ version: index + 1, data })),
+          },
+        ],
+      }) as unknown as Conversation;
+
+    it('reads the panel context the update tool wrote back, every query included', () => {
+      const conversation = panelContext([
+        { embeddable_id: 'p', panel_template: '<p>old</p>', esql_query: 'FROM logs' },
+        {
+          embeddable_id: 'p',
+          panel_template: '<p>new</p>',
+          esql_query: 'FROM logs | STATS c = COUNT(*) BY host.keyword',
+          additional_esql_queries: ['FROM logs | STATS c = COUNT(*)'],
+        },
+      ]);
+
+      expect(findStoredPanel([updateStep('ctx-1')], conversation)).toEqual({
+        attachmentId: 'ctx-1',
+        storedIn: 'panel_context',
+        versionCount: 2,
+        content: {
+          esql: 'FROM logs | STATS c = COUNT(*) BY host.keyword',
+          esqls: [
+            'FROM logs | STATS c = COUNT(*) BY host.keyword',
+            'FROM logs | STATS c = COUNT(*)',
+          ],
+          template: '<p>new</p>',
+        },
+      });
+    });
+
+    it('reports nothing when the agent never updated the panel it was given', () => {
+      const conversation = panelContext([
+        { embeddable_id: 'p', panel_template: '<p>old</p>', esql_query: 'FROM logs' },
+      ]);
+
+      expect(findStoredPanel([updateStep()], conversation)).toEqual({
+        versionCount: 0,
+        storedIn: 'none',
+      });
+    });
+
+    it('takes the last successful update, and no other tool', () => {
+      expect(
+        getLastUpdatedPanelContextId([
+          updateStep('first'),
+          updateStep('second'),
+          updateStep(),
+          { type: 'tool_call', tool_id: 'platform.core.create_visualization', results: [] },
+        ])
+      ).toBe('second');
     });
   });
 

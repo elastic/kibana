@@ -6,6 +6,7 @@
  */
 
 import type { Actor } from '@kbn/alerting-v2-schemas';
+import { getUserDisplayName } from '@kbn/user-profile-components';
 import type { UserProfileMap } from '../hooks/use_bulk_get_user_profiles';
 
 export const NO_USER_PLACEHOLDER = '-';
@@ -22,7 +23,7 @@ export const resolveDisplayName = (
   const uid = actor?.profile_uid;
   if (!uid) return placeholder;
   const profile = profiles?.get(uid);
-  return profile?.user.full_name ?? profile?.user.username ?? uid;
+  return profile ? getUserDisplayName(profile.user) : uid;
 };
 
 /** Collects the profile IDs to fetch from a set of actors, skipping unattributed ones. */

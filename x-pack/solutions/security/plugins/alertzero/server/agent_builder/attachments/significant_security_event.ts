@@ -6,6 +6,7 @@
  */
 
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
+import { findingMatchStatus, isUnlinkedExecution } from '@kbn/alertzero-common';
 import { ALERTZERO_ATTACHMENT_TYPES } from '../../../common/constants';
 import {
   significantSecurityEventAttachmentDataSchema,
@@ -62,11 +63,12 @@ const pushBoundedSection = <T>(
 const truncationNote = (truncated: boolean | undefined): string =>
   truncated ? ' (truncated by the producer: not the complete set)' : '';
 
-const formatBehaviorExecution = (
-  execution: NonNullable<
-    NonNullable<SignificantSecurityEventAttachmentData['hunt_result']>['tier2']
-  >['behaviors'][number]['execution']
-): string => {
+type HuntResult = NonNullable<SignificantSecurityEventAttachmentData['hunt_result']>;
+type HuntBehavior = NonNullable<HuntResult['tier2']>['behaviors'][number];
+
+const isMatchRow = ({ execution }: HuntBehavior): boolean => isUnlinkedExecution(execution);
+
+const formatBehaviorExecution = (execution: HuntBehavior['execution']): string => {
   // Absence is not a verdict: the producer reported no result for this behavior, which must
   // not read as "did not run".
   if (!execution) {
@@ -76,7 +78,14 @@ const formatBehaviorExecution = (
     return ' — not executed';
   }
   if (execution.hit) {
-    return ` — executed, hit (${execution.row_count} row(s) in required indices)`;
+    return ` — executed, hit (${execution.row_limit_reached ? 'at least ' : ''}${
+      execution.row_count
+    } row(s) in required indices)`;
+  }
+  if (isUnlinkedExecution(execution)) {
+    return `, needs review: executed and matched ${execution.row_limit_reached ? 'at least ' : ''}${
+      execution.row_count
+    } row(s) in required indices, none tied to this report (unlinked_to_report). This is not evidence the environment is clean.`;
   }
   // `hit: false` with a reason means nothing was learned, not that nothing is there. Said
   // plainly, because only the reasonless case is evidence of a clean environment.
@@ -85,12 +94,53 @@ const formatBehaviorExecution = (
     : ` — executed, no rows in required indices (clean)`;
 };
 
+/** A match line names only the technique and tactics, not the extraction confidence. */
+const formatBehavior = (behavior: HuntBehavior): string => {
+  const tactics = behavior.tactic_ids.join(', ');
+  const meta = isMatchRow(behavior)
+    ? tactics
+      ? ` (${tactics})`
+      : ''
+    : ` (${tactics}, confidence ${behavior.confidence})`;
+  return `  ${behavior.technique_id}${meta}: ${behavior.title}${formatBehaviorExecution(
+    behavior.execution
+  )}`;
+};
+
+const formatIocHuntLine = (tier1: HuntResult['tier1'], needsReview: boolean): string => {
+  const { counts } = tier1;
+  const returned =
+    counts.returned_hits < counts.total_hits ? ` (${counts.returned_hits} returned)` : '';
+  const figures = `${counts.total_hits} total hits${returned}, ${counts.affected_hosts} affected hosts, ${counts.affected_users} affected users`;
+  if (needsReview) {
+    return `IOC Hunt, for the whole report: ${tier1.status}, ${figures}.${
+      counts.total_hits > 0 ? ' None of them is tied to this match.' : ''
+    }`;
+  }
+  return `IOC Hunt: ${tier1.status} — ${figures}`;
+};
+
 const formatSignificantSecurityEventForAgent = (
   data: SignificantSecurityEventAttachmentData
 ): string => {
+  const needsReview =
+    data.hunt_result !== undefined && findingMatchStatus(data.hunt_result) === 'needs_review';
+  const matchTechniques = new Set(
+    (data.hunt_result?.tier2?.behaviors ?? [])
+      .filter(isMatchRow)
+      .map(({ technique_id: techniqueId }) => techniqueId)
+  );
   const lines: string[] = [
     `Significant security event: ${data.title}`,
-    `Severity: ${data.severity} (confidence ${data.confidence})`,
+    ...(needsReview
+      ? [
+          'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.',
+        ]
+      : []),
+    // A review finding's confidence is a placeholder.
+    needsReview
+      ? `Severity: ${data.severity}`
+      : `Severity: ${data.severity} (confidence ${data.confidence})`,
     `Status: ${data.status}`,
     `Source watch: ${data.source_watch} / Capability: ${data.capability} / Run: ${data.run_id}`,
     `Threat report: ${data.report_id}`,
@@ -134,26 +184,25 @@ const formatSignificantSecurityEventForAgent = (
 
   if (data.hunt_result) {
     const { tier1, tier2, hit_sources: hitSources } = data.hunt_result;
+    const outcome = data.hunt_result.has_confirmed_hit
+      ? 'confirmed hit'
+      : needsReview
+        ? 'needs review'
+        : 'no confirmed hit';
     lines.push(
       '',
-      `Hunt result: ${data.hunt_result.has_confirmed_hit ? 'confirmed hit' : 'no confirmed hit'} (${
-        data.hunt_result.time_range.from
-      } to ${data.hunt_result.time_range.to})`,
+      `Hunt result: ${outcome} (${data.hunt_result.time_range.from} to ${data.hunt_result.time_range.to})`,
       // Which tier confirmed *this* finding. The tier statuses below are report-scoped, so a
       // Tier 1 status of `environment_hits_found` can accompany a finding Tier 1 never
       // corroborated; without this line the model attributes the hit to the wrong tier.
       `Confirmed by: ${
         hitSources.length > 0
           ? hitSources.map((source) => HIT_SOURCE_LABELS[source]).join(', ')
-          : 'nothing (no confirmed hit)'
+          : needsReview
+            ? 'nothing yet (needs review)'
+            : 'nothing (no confirmed hit)'
       }`,
-      `IOC Hunt: ${tier1.status} — ${tier1.counts.total_hits} total hits${
-        tier1.counts.returned_hits < tier1.counts.total_hits
-          ? ` (${tier1.counts.returned_hits} returned)`
-          : ''
-      }, ${tier1.counts.affected_hosts} affected hosts, ${
-        tier1.counts.affected_users
-      } affected users`
+      formatIocHuntLine(tier1, needsReview)
     );
     if (tier1.per_index.length > 0) {
       lines.push(`  Per index${truncationNote(tier1.per_index_truncated)}:`);
@@ -171,14 +220,7 @@ const formatSignificantSecurityEventForAgent = (
     }
     if (tier2) {
       lines.push(`Behavior Hunt: ${tier2.status}${truncationNote(tier2.behaviors_truncated)}`);
-      pushBoundedSection(
-        lines,
-        tier2.behaviors,
-        (behavior) =>
-          `  ${behavior.technique_id} (${behavior.tactic_ids.join(', ')}, confidence ${
-            behavior.confidence
-          }): ${behavior.title}${formatBehaviorExecution(behavior.execution)}`
-      );
+      pushBoundedSection(lines, tier2.behaviors, formatBehavior);
     }
   }
 
@@ -187,14 +229,18 @@ const formatSignificantSecurityEventForAgent = (
     lines.push('  no indicators recorded');
   } else {
     pushBoundedSection(lines, data.security_knowledge_indicators, (indicator) => {
+      const isMatchTechnique =
+        indicator.technique_id !== undefined && matchTechniques.has(indicator.technique_id);
       const confidence =
-        indicator.confidence != null ? ` (confidence ${indicator.confidence})` : '';
+        indicator.confidence != null && !isMatchTechnique
+          ? ` (confidence ${indicator.confidence})`
+          : '';
       const detail =
         indicator.type === 'technique' && indicator.technique_id
           ? ` [${indicator.technique_id}]`
           : indicator.type === 'ioc' && indicator.ioc
-          ? ` [${indicator.ioc.type}: ${indicator.ioc.value}]`
-          : '';
+            ? ` [${indicator.ioc.type}: ${indicator.ioc.value}]`
+            : '';
       return `  ${indicator.type}: ${indicator.value}${detail}${confidence}`;
     });
   }
@@ -222,8 +268,8 @@ const formatSignificantSecurityEventForAgent = (
             event.matched.ioc
               ? `ioc ${event.matched.ioc.value}`
               : event.matched.technique_id
-              ? `technique ${event.matched.technique_id}`
-              : 'unspecified'
+                ? `technique ${event.matched.technique_id}`
+                : 'unspecified'
           } on ${event.matched.field}]`
         : '';
       return `  ${event.event_id} (${event.source_index})${matched}`;
@@ -265,6 +311,7 @@ const describePayload = `This attachment carries a Hunt-owned Significant Securi
 The payload contains:
 - title, severity, confidence, status: the headline classification of the event
 - source_watch, capability, run_id, report_id: provenance of the hunt run that produced this event; report_id names the triggering threat report
+- unconfirmed_technique_id: set only on a "Needs review" finding, whose technique's query matched rows that nothing ties to the report. Nothing on it is confirmed, and its rows still need review
 - security_knowledge_indicators: typed taxonomy labels (technology/threat/risk/technique/ioc); technique entries carry technique_id, ioc entries carry a typed ioc value.
   These are NOT Discover IOCs by default (technology/threat/risk labels). Do not invent logs-* field mappings from \`type\`.
 - entities: ECS \`{ field, value }\` refs (allowlisted entity fields only)

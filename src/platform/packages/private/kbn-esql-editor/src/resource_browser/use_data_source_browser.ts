@@ -8,27 +8,22 @@
  */
 
 import { useCallback, useRef, useState, type MutableRefObject } from 'react';
-import type {
-  ESQLSourceResult,
-  IndicesAutocompleteResult,
-  IndexAutocompleteItem,
-} from '@kbn/esql-types';
+import type { ESQLSourceResult, IndicesAutocompleteResult } from '@kbn/esql-types';
 import type { monaco } from '@kbn/code-editor';
 import {
-  BROWSER_POPOVER_WIDTH,
   DataSourceSelectionChange,
   type DataSourceSelectionDetails,
 } from '@kbn/esql-resource-browser';
 import {
   computeInsertionText,
   computeRemovalRange,
+  getBrowserPopoverPosition,
   getLocatedSourceItemsFromQuery,
   getSourceCommandContextFromQuery,
   getRangeFromOffsets,
 } from './utils';
 import type { BrowserPopoverPosition } from './types';
 import { IndicesBrowserOpenMode } from './types';
-import { BROWSER_POPOVER_VERTICAL_OFFSET } from './constants';
 import {
   ResourceBrowserType,
   ResourceBrowserOpenedFrom,
@@ -40,23 +35,18 @@ interface UseDataSourceBrowserParams {
   editorRef: MutableRefObject<monaco.editor.IStandaloneCodeEditor | undefined>;
   editorModel: MutableRefObject<monaco.editor.ITextModel | undefined>;
   telemetryService: ESQLEditorTelemetryService;
+  /** Every `FROM` source, from the cache that the editors share. */
+  getSources: () => Promise<ESQLSourceResult[]>;
+  /** The `TS` indices, from the editor's cache. */
+  getTimeseriesIndices?: () => Promise<IndicesAutocompleteResult>;
 }
-
-const normalizeTimeseriesIndices = (result: IndicesAutocompleteResult): ESQLSourceResult[] => {
-  return (
-    result.indices?.map((index) => ({
-      name: index.name,
-      type: 'timeseries',
-      title: index.name,
-      hidden: false,
-    })) ?? []
-  );
-};
 
 export function useDataSourceBrowser({
   editorRef,
   editorModel,
   telemetryService,
+  getSources,
+  getTimeseriesIndices,
 }: UseDataSourceBrowserParams) {
   const [isDataSourceBrowserOpen, setIsDataSourceBrowserOpen] = useState(false);
   const [browserPopoverPosition, setBrowserPopoverPosition] = useState<BrowserPopoverPosition>({});
@@ -67,36 +57,17 @@ export function useDataSourceBrowser({
   const openCursorOffsetRef = useRef<number | undefined>(undefined);
   const insertionOffsetRef = useRef<number | undefined>(undefined);
   const selectedSourcesRef = useRef<string[]>([]);
-  const preloadedSourcesRef = useRef<ESQLSourceResult[] | undefined>(undefined);
 
   const updatePopoverPosition = useCallback(() => {
     const editor = editorRef.current;
     if (!editor) return;
 
-    const cursorPosition = editor.getPosition();
-    if (!cursorPosition) return;
-
-    const editorCoords = editor.getDomNode()?.getBoundingClientRect();
-    const editorPosition = editor.getScrolledVisiblePosition(cursorPosition);
-    if (!editorCoords || !editorPosition) return;
-
-    const absoluteTop =
-      editorCoords.top + (editorPosition.top ?? 0) + BROWSER_POPOVER_VERTICAL_OFFSET;
-    let absoluteLeft = editorCoords.left + (editorPosition.left ?? 0);
-
-    if (absoluteLeft > editorCoords.width) {
-      absoluteLeft = absoluteLeft - BROWSER_POPOVER_WIDTH;
-    }
-
-    setBrowserPopoverPosition({ top: absoluteTop, left: absoluteLeft });
+    const position = getBrowserPopoverPosition(editor);
+    if (position) setBrowserPopoverPosition(position);
   }, [editorRef]);
 
   const openIndicesBrowser = useCallback(
-    async (options?: {
-      openedFrom?: IndicesBrowserOpenMode;
-      preloadedSources?: ESQLSourceResult[];
-      preloadedTimeSeriesSources?: IndexAutocompleteItem[];
-    }) => {
+    async (options?: { openedFrom?: IndicesBrowserOpenMode }) => {
       const model = editorModel.current;
       const editor = editorRef.current;
       if (!model || !editor) return;
@@ -153,11 +124,6 @@ export function useDataSourceBrowser({
       // at the caret.
       insertionOffsetRef.current = sourceCtx.insertionOffset;
 
-      // If callers already have sources (e.g. from autocomplete context) we can reuse them to avoid
-      // an extra async fetch, improving responsiveness.
-      const preloadedFromSources = options?.preloadedSources;
-      const preloadedTimeSeriesSources = options?.preloadedTimeSeriesSources;
-
       telemetryService.trackResourceBrowserOpened({
         browserType: ResourceBrowserType.DATA_SOURCES,
         openedFrom:
@@ -165,21 +131,6 @@ export function useDataSourceBrowser({
             ? ResourceBrowserOpenedFrom.BADGE
             : ResourceBrowserOpenedFrom.AUTOCOMPLETE,
       });
-
-      // Store any preloaded items for the browser to render immediately. If nothing is preloaded,
-      // the browser component will fetch sources on its own.
-      const shouldUsePreloaded = Boolean(
-        (isTSCommandRef.current && preloadedTimeSeriesSources) ||
-          (!isTSCommandRef.current && preloadedFromSources)
-      );
-      if (shouldUsePreloaded) {
-        const normalized = isTSCommandRef.current
-          ? normalizeTimeseriesIndices({ indices: preloadedTimeSeriesSources ?? [] })
-          : preloadedFromSources ?? [];
-        preloadedSourcesRef.current = normalized;
-      } else {
-        preloadedSourcesRef.current = undefined;
-      }
 
       // Position the popover near the cursor before opening it.
       updatePopoverPosition();
@@ -295,7 +246,7 @@ export function useDataSourceBrowser({
           items: currentItems,
           at:
             openModeRef.current === IndicesBrowserOpenMode.Badge
-              ? openCursorOffsetRef.current ?? at
+              ? (openCursorOffsetRef.current ?? at)
               : at,
           sourceName,
           mode: openModeRef.current,
@@ -310,7 +261,8 @@ export function useDataSourceBrowser({
     isDataSourceBrowserOpen,
     setIsDataSourceBrowserOpen,
     browserPopoverPosition,
-    preloadedSources: preloadedSourcesRef.current,
+    getSources,
+    getTimeseriesIndices,
     isTimeseries: isTSCommandRef.current,
     selectedSources: selectedSourcesRef.current,
     openIndicesBrowser,

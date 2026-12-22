@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
+import type {
+  AttachmentPanel,
+  DashboardAttachmentData,
+} from '@kbn/agent-builder-dashboards-common';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 
 /**
@@ -64,4 +67,6 @@ export interface PanelResolutionRequestBase {
   existingPanel?: AttachmentPanel;
   /** Gives the values of the dashboard's ES|QL controls that a query refers to (`?name`). */
   resolveEsqlVariables?: ResolveEsqlVariables;
+  /** The dashboard's time range once the call is applied, when it has one. */
+  timeRange?: DashboardAttachmentData['time_range'];
 }

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { getCompositeSloSuggestions } from '../../services/composites/get_composite_slo_suggestions';
 import { createCompositeSloServerRoute } from './create_composite_slo_server_route';
 
 export const getCompositeSLOSuggestionsRoute = createCompositeSloServerRoute({
@@ -17,8 +16,9 @@ export const getCompositeSLOSuggestionsRoute = createCompositeSloServerRoute({
     },
   },
   handler: async ({ request, logger, getScopedClients }) => {
-    const { soClient } = await getScopedClients({ request, logger });
+    const { compositeRepository } = await getScopedClients({ request, logger });
 
-    return await getCompositeSloSuggestions(soClient);
+    const tagCounts = await compositeRepository.tagCounts();
+    return { tags: tagCounts.map(({ tag, count }) => ({ label: tag, value: tag, count })) };
   },
 });

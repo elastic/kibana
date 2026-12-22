@@ -12,7 +12,10 @@ import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { Router } from '@kbn/shared-ux-router';
 import { css } from '@emotion/react';
-import { isNightshiftSupportedSpace } from '@kbn/nightshift-shared';
+import {
+  isNightshiftSupportedSpace,
+  NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
+} from '@kbn/nightshift-shared';
 import useObservable from 'react-use/lib/useObservable';
 import { EMPTY } from 'rxjs';
 import React, { useMemo } from 'react';
@@ -38,16 +41,20 @@ export function AppRoot({
 }) {
   const { history } = appMountParameters;
 
-  // Nightshift is in the side nav of every space, but only runs in the default one; elsewhere the
-  // app explains that instead of rendering a Nightshift nobody can set up. A deployment without
-  // the spaces plugin only has the default space.
+  // Nightshift is in the side nav of every space, but without the multi-space flag only runs in the
+  // default one; elsewhere the app explains that instead of rendering a Nightshift nobody can set
+  // up. A deployment without the spaces plugin only has the default space.
   const activeSpace = useObservable(
     useMemo(() => pluginsStart.spaces?.getActiveSpace$() ?? EMPTY, [pluginsStart.spaces])
   );
   // `undefined` while the active space resolves, and in a deployment without the spaces plugin,
   // which only has the default space.
+  const multiSpaceEnabled = coreStart.featureFlags.useBooleanValue(
+    NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
+    false
+  );
   const isUnsupportedSpace =
-    activeSpace !== undefined && !isNightshiftSupportedSpace(activeSpace.id);
+    activeSpace !== undefined && !isNightshiftSupportedSpace(activeSpace.id, { multiSpaceEnabled });
 
   // Flat shape so `useKibana().services` destructures the same way it did while
   // this app lived inside the observability plugin.

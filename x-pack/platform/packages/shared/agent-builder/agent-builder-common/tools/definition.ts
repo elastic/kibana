@@ -70,7 +70,7 @@ export interface ToolConfirmationPolicy {
  */
 export interface ToolDefinition<
   TType extends ToolType = ToolType,
-  TConfig extends object = Record<string, unknown>
+  TConfig extends object = Record<string, unknown>,
 > {
   /**
    * A unique id for this tool.
@@ -108,10 +108,20 @@ export interface ToolDefinition<
 
 export interface ToolDefinitionWithSchema<
   TType extends ToolType = ToolType,
-  TConfig extends object = Record<string, unknown>
+  TConfig extends object = Record<string, unknown>,
 > extends ToolDefinition<TType, TConfig> {
   /**
    * the JSON schema associated with this tool's input parameters.
    */
   schema: JSONSchema;
+}
+
+/**
+ * A tool reachable through the `execute_dynamic_tool` meta-tool, as written into the transcript.
+ * `parameters` is the same JSON schema the provider receives for a natively bound tool.
+ */
+export interface DynamicToolDefinition {
+  tool_id: string;
+  description: string;
+  parameters: ToolDefinitionWithSchema['schema'];
 }

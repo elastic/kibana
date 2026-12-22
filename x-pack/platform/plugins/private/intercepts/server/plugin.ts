@@ -24,9 +24,12 @@ interface InterceptsServerSetupDeps {
   usageCollection?: UsageCollectionSetup;
 }
 
-export class InterceptsServerPlugin
-  implements Plugin<object, object, InterceptsServerSetupDeps, never>
-{
+export class InterceptsServerPlugin implements Plugin<
+  object,
+  object,
+  InterceptsServerSetupDeps,
+  never
+> {
   private readonly logger: Logger;
   private readonly config: ServerConfigSchema;
   private readonly interceptsOrchestrator?: InterceptsTriggerOrchestrator;
@@ -35,7 +38,7 @@ export class InterceptsServerPlugin
     this.logger = initContext.logger.get();
     this.config = initContext.config.get<ServerConfigSchema>();
 
-    if (this.config.enabled && initContext.node.roles.ui) {
+    if (this.config.enabled) {
       this.interceptsOrchestrator = new InterceptsTriggerOrchestrator();
     }
   }
