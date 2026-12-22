@@ -14,15 +14,19 @@ import {
   SecretProviderUndecryptableError,
   SecretValidationError,
 } from '@kbn/secrets';
+import type { AxiosAdapter } from 'axios';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { createSecretProvidersClient } from './client';
-import { SecretProviderRequestError } from './provider_definition';
 import type { SecretProvidersStorage, StoredSecretProvider } from './storage';
 import {
   AWS_ACCESS_KEY_ID as ACCESS_KEY_ID,
+  AWS_CALLER_IDENTITY_RESPONSE,
   AWS_SECRET_ACCESS_KEY as SECRET_ACCESS_KEY,
   AWS_SSM_CONFIG,
   AWS_SSM_CREDENTIALS,
   createAwsSsmProviderRequest as request,
+  createCannedHttp,
+  respondWith,
 } from './test_fixtures';
 
 const NEW_CREDENTIALS = {
@@ -79,15 +83,25 @@ const createStorage = () => {
 
 const setup = ({ profileId = AUTHOR }: { profileId?: string | null } = {}) => {
   const { storage, stored, state } = createStorage();
-  const testProvider = jest.fn<Promise<void>, [StoredSecretProvider]>(async () => {});
+  // Answers as AWS does for an access key it accepts, unless a test says otherwise.
+  const respond = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>(
+    respondWith({ data: AWS_CALLER_IDENTITY_RESPONSE })
+  );
+  const { createHttp, requests } = createCannedHttp(respond);
   const clientOf = (author: string | null) =>
-    createSecretProvidersClient({ storage, testProvider, profileId: author });
+    createSecretProvidersClient({
+      storage,
+      createHttp,
+      logger: loggingSystemMock.createLogger(),
+      profileId: author,
+    });
   return {
     client: clientOf(profileId),
     clientOf,
     storage,
     state,
-    testProvider,
+    respond,
+    requests,
     storedCredentials: (id: string) => stored.get(id)?.provider.credentials,
     remove: (id: string) => stored.delete(id),
   };
@@ -373,48 +387,51 @@ describe('createSecretProvidersClient', () => {
 
   describe('test', () => {
     it('tests the provider with its stored credentials', async () => {
-      const { client, testProvider } = setup();
+      const { client, requests } = setup();
       const { id } = await client.create(request());
 
       await expect(client.test({ id })).resolves.toEqual({ ok: true });
-      expect(testProvider).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: AWS_SSM_PROVIDER_TYPE,
-          config: AWS_SSM_CONFIG,
-          credentials: AWS_SSM_CREDENTIALS,
-        })
-      );
+      expect(requests).toHaveLength(1);
+      const [{ url, headers }] = requests;
+      expect(url).toContain(`sts.${AWS_SSM_CONFIG.region}.amazonaws.com`);
+      expect(String(headers.Authorization)).toContain(`Credential=${ACCESS_KEY_ID}/`);
     });
 
     it('returns what the secret manager said when it refuses the credentials', async () => {
-      const { client, testProvider } = setup();
+      const { client, respond } = setup();
       const { id } = await client.create(request());
-      testProvider.mockRejectedValueOnce(new SecretProviderRequestError('AWS refused the key'));
+      respond.mockImplementationOnce(
+        respondWith({
+          status: 403,
+          data: { Error: { Code: 'InvalidClientTokenId', Message: 'The token is invalid.' } },
+        })
+      );
 
       await expect(client.test({ id })).resolves.toEqual({
         ok: false,
-        message: 'AWS refused the key',
+        message:
+          'AWS refused to check the access key with status 403 (InvalidClientTokenId: The token is invalid.)',
       });
     });
 
     it('throws any other failure of the test as it is', async () => {
-      const { client, testProvider } = setup();
+      const { client, respond } = setup();
       const { id } = await client.create(request());
       const failure = new TypeError('a bug');
-      testProvider.mockRejectedValueOnce(failure);
+      respond.mockRejectedValueOnce(failure);
 
       await expect(client.test({ id })).rejects.toBe(failure);
     });
 
     it('fails for an invalid id, a missing provider and credentials that no longer decrypt', async () => {
-      const { client, state, testProvider } = setup();
+      const { client, state, requests } = setup();
       const { id } = await client.create(request());
 
       await expect(client.test({ id: 'Not An Id' })).rejects.toThrow(SecretValidationError);
       await expect(client.test({ id: 'missing' })).rejects.toThrow(SecretProviderNotFoundError);
       state.undecryptable = true;
       await expect(client.test({ id })).rejects.toThrow(SecretProviderUndecryptableError);
-      expect(testProvider).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(0);
     });
   });
 });

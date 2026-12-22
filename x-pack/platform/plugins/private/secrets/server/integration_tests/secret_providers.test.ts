@@ -26,12 +26,14 @@ import {
 import { SecretsPlugin } from '../plugin';
 import { createSecretProvidersClient } from '../providers/client';
 import type { SecretProvidersClient } from '../providers/client_types';
-import type { StoredSecretProvider } from '../providers/storage';
 import {
+  AWS_CALLER_IDENTITY_RESPONSE,
   AWS_SECRET_ACCESS_KEY,
   AWS_SSM_CONFIG,
   AWS_SSM_CREDENTIALS,
   createAwsSsmProviderRequest,
+  createCannedHttp,
+  respondWith,
 } from '../providers/test_fixtures';
 import {
   getSecretProviderSavedObjectId,
@@ -55,6 +57,12 @@ describe('secret providers on Elasticsearch', () => {
   let secrets: SecretsPluginStart;
   let pluginCore: CoreStart;
   let pluginDependencies: SecretsPluginStartDependencies;
+
+  const clientLogger = loggingSystemMock.createLogger();
+  // For the clients of tests that test no provider: a request would fail the test.
+  const { createHttp: unusedHttp } = createCannedHttp(async () => {
+    throw new Error('No request is expected');
+  });
 
   const getClient = (spaceId = DEFAULT_SPACE_ID): SecretProvidersClient =>
     secrets.getProvidersClient({ request: httpServerMock.createKibanaRequest({ spaceId }) });
@@ -101,7 +109,12 @@ describe('secret providers on Elasticsearch', () => {
       await action();
       return replace(params);
     });
-    return createSecretProvidersClient({ storage, testProvider: async () => {}, profileId: null });
+    return createSecretProvidersClient({
+      storage,
+      createHttp: unusedHttp,
+      logger: clientLogger,
+      profileId: null,
+    });
   };
 
   beforeAll(async () => {
@@ -243,23 +256,32 @@ describe('secret providers on Elasticsearch', () => {
     await expect(
       createSecretProvidersClient({
         storage,
-        testProvider: async () => {},
+        createHttp: unusedHttp,
+        logger: clientLogger,
         profileId: null,
       }).create(createAwsSsmProviderRequest({ id: 'one-too-many' }))
     ).rejects.toThrow(SecretValidationError);
     expect(await getStored('one-too-many', spaceId)).toBeUndefined();
   });
 
-  it('hands the decrypted credentials to the test of the provider', async () => {
+  it('signs the test of the provider with the decrypted credentials', async () => {
     const { storage } = createStorage();
-    const testProvider = jest.fn<Promise<void>, [StoredSecretProvider]>(async () => {});
-    const client = createSecretProvidersClient({ storage, testProvider, profileId: null });
+    const { createHttp, requests } = createCannedHttp(
+      respondWith({ data: AWS_CALLER_IDENTITY_RESPONSE })
+    );
+    const client = createSecretProvidersClient({
+      storage,
+      createHttp,
+      logger: clientLogger,
+      profileId: null,
+    });
     const { id } = await client.create(createAwsSsmProviderRequest({ id: 'tested' }));
 
     await expect(client.test({ id })).resolves.toEqual({ ok: true });
 
-    expect(testProvider).toHaveBeenCalledWith(
-      expect.objectContaining({ config: AWS_SSM_CONFIG, credentials: AWS_SSM_CREDENTIALS })
+    expect(requests).toHaveLength(1);
+    expect(String(requests[0].headers.Authorization)).toContain(
+      `Credential=${AWS_SSM_CREDENTIALS.accessKeyId}/`
     );
   });
 

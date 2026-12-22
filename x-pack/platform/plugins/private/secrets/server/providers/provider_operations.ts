@@ -5,12 +5,11 @@
  * 2.0.
  */
 
+import type { AxiosInstance } from 'axios';
 import type { Logger } from '@kbn/logging';
 import { SecretValidationError } from '@kbn/secrets';
 import type { SecretProviderType } from '@kbn/secrets';
 import { secretProviderDefinitions } from './definitions';
-import { createSecretProviderHttpClient } from './http_client';
-import type { SecretProviderNetworkSettings } from './network_settings';
 import type {
   SecretProviderConfigAndCredentialsOfType,
   SecretProviderConfigOfType,
@@ -74,15 +73,13 @@ export const parseSecretProviderConfigAndCredentials = ({
  */
 export const testSecretProvider = async <T extends SecretProviderType>({
   provider: { type, config, credentials },
-  networkSettings,
+  http,
   logger,
 }: {
   provider: SecretProviderConfigAndCredentialsOfType<T>;
-  networkSettings: SecretProviderNetworkSettings;
+  /** Used for this test only: the provider adds to it what signs its requests. */
+  http: AxiosInstance;
   logger: Logger;
 }): Promise<void> => {
-  // A client of its own, since the provider adds to it what signs the requests with its credentials.
-  const http = createSecretProviderHttpClient({ networkSettings, logger });
-
   await secretProviderDefinitions[type].test({ config, credentials, http, logger });
 };

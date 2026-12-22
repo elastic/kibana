@@ -14,9 +14,11 @@ import {
   SecretValidationError,
 } from '@kbn/secrets';
 import type { SecretProvider } from '@kbn/secrets';
+import type { Logger } from '@kbn/logging';
 import type { SecretProvidersClient } from './client_types';
+import type { CreateSecretProviderHttpClient } from './http_client';
 import { SecretProviderRequestError } from './provider_definition';
-import { parseSecretProviderConfigAndCredentials } from './provider_operations';
+import { parseSecretProviderConfigAndCredentials, testSecretProvider } from './provider_operations';
 import type {
   SecretProvidersStorage,
   StoredSecretProvider,
@@ -27,11 +29,9 @@ import { validateSecretProviderId, validateSecretProviderLabels } from './valida
 export interface CreateSecretProvidersClientParams {
   /** The secret providers of one space. */
   readonly storage: SecretProvidersStorage;
-  /**
-   * Asks the secret manager of a provider whether it accepts the credentials of the provider.
-   * Throws `SecretProviderRequestError` when it refuses them or cannot be reached.
-   */
-  readonly testProvider: (provider: StoredSecretProvider) => Promise<void>;
+  /** Returns the client a test of a provider sends its requests with, a new one each time. */
+  readonly createHttp: CreateSecretProviderHttpClient;
+  readonly logger: Logger;
   /** User profile id recorded as the author of created and updated providers. `null` without one. */
   readonly profileId: string | null;
 }
@@ -49,7 +49,8 @@ const toStoredDescription = (description: string | undefined): string | undefine
 /** Creates the secret providers client of one space. */
 export const createSecretProvidersClient = ({
   storage,
-  testProvider,
+  createHttp,
+  logger,
   profileId,
 }: CreateSecretProvidersClientParams): SecretProvidersClient => {
   const getOrThrow = async (id: string): Promise<VersionedSecretProvider> => {
@@ -208,7 +209,7 @@ export const createSecretProvidersClient = ({
       validateSecretProviderId(id);
       const { provider } = await getWithCredentialsOrThrow(id);
       try {
-        await testProvider(provider);
+        await testSecretProvider({ provider, http: createHttp(), logger });
         return { ok: true };
       } catch (error) {
         if (error instanceof SecretProviderRequestError) {

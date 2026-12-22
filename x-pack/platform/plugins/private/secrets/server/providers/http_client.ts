@@ -45,3 +45,6 @@ export const createSecretProviderHttpClient = ({
 
   return http;
 };
+
+/** Returns a new client for one operation of one provider, which may add to it what signs its requests. */
+export type CreateSecretProviderHttpClient = () => AxiosInstance;

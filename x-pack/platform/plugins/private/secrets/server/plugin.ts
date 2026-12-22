@@ -23,7 +23,7 @@ import { createUnavailableSecretsClient } from './client/unavailable_secrets_cli
 import type { SecretsConfig } from './config';
 import { createSecretProvidersClient } from './providers/client';
 import type { SecretProvidersClient } from './providers/client_types';
-import { testSecretProvider } from './providers/provider_operations';
+import { createSecretProviderHttpClient } from './providers/http_client';
 import { getSecretProviderNetworkSettings } from './providers/network_settings';
 import { createUnavailableSecretProvidersClient } from './providers/unavailable_client';
 import { createSecretsResolver } from './resolver/secrets_resolver';
@@ -136,6 +136,7 @@ export class SecretsPlugin implements Plugin<
       logger,
     });
     const networkSettings = getSecretProviderNetworkSettings(this.config.providers);
+    const createHttp = () => createSecretProviderHttpClient({ networkSettings, logger });
 
     return {
       getClient: ({ request }) =>
@@ -151,7 +152,8 @@ export class SecretsPlugin implements Plugin<
           request,
           createSecretProvidersClient({
             storage: getProvidersStorage({ spaceId: request.spaceId }),
-            testProvider: (provider) => testSecretProvider({ provider, networkSettings, logger }),
+            createHttp,
+            logger,
             profileId: security.authc.getCurrentUser(request)?.profile_uid ?? null,
           })
         ),
