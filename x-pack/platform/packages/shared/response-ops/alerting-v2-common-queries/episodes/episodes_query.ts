@@ -131,7 +131,11 @@ const resolveSortField = (sortField: string): string => {
  * Reduces the episode events to one row per episode: its latest event, with the
  * episode-level stats. Expects the `event_reason` column added by `addEventReason`.
  */
-const addEpisodeAggregation = (query: ComposerQuery) => {
+const addEpisodeAggregation = (query: ComposerQuery, rangeEnd?: string) => {
+  // Events after the picker range are invisible, including later recoveries.
+  const ongoingEnd = rangeEnd
+    ? `LEAST(NOW(), TO_DATETIME(${escapeStringValue(rangeEnd)}))`
+    : 'NOW()';
   /* This will be simplified when the `$.alerting-episodes` ES|QL view works.
    * Matches `buildEpisodeDataRequest`.
    */
@@ -143,7 +147,7 @@ const addEpisodeAggregation = (query: ComposerQuery) => {
   query
     .pipe`EVAL extracted_data = JSON_EXTRACT(_source, "data")`
     .pipe`INLINE STATS first_timestamp = MIN(@timestamp), last_timestamp = MAX(@timestamp), triggered_at = MIN(@timestamp) WHERE \`episode.status\` == "active", start_event_timestamp = MIN(@timestamp) WHERE \`episode.status\` == "pending" AND \`episode.status_count\` == 1, episode_data = LAST(extracted_data, @timestamp) WHERE extracted_data != "{}", severity = LAST(severity, @timestamp) WHERE status == "breached" AND severity IS NOT NULL, reason = LAST(event_reason, @timestamp) WHERE event_reason IS NOT NULL BY episode.id`
-    .pipe`EVAL duration = DATE_DIFF("ms", first_timestamp, CASE(\`episode.status\` == "inactive", last_timestamp, NOW()))`
+    .pipe(`EVAL duration = DATE_DIFF("ms", first_timestamp, CASE(\`episode.status\` == "inactive", last_timestamp, ${ongoingEnd}))`)
     .pipe`WHERE @timestamp == last_timestamp`
     .pipe`LIMIT 1 BY episode.id`;
 };
@@ -306,7 +310,8 @@ export type EpisodesBaseFilterState = Pick<
  */
 export const buildEpisodesBaseQuery = (
   spaceId: string,
-  filterState?: EpisodesBaseFilterState
+  filterState?: EpisodesBaseFilterState,
+  rangeEnd?: string
 ): ComposerQuery => {
   const query = esql.from([ALERT_EVENTS_DATA_STREAM, ALERT_ACTIONS_DATA_STREAM], ['_source'])
     .where`space_id == ${spaceId}`;
@@ -339,7 +344,7 @@ export const buildEpisodesBaseQuery = (
   addSeriesActionStats(query);
   addEpisodeIdActionStats(query);
   query.where`type == "alert"`;
-  addEpisodeAggregation(query);
+  addEpisodeAggregation(query, rangeEnd);
 
   return query;
 };
@@ -372,12 +377,13 @@ const addDurationLowerBoundFlag = (query: ComposerQuery) => {
 export const buildEpisodesQuery = (
   spaceId: string,
   sortState: EpisodesSortState = { sortField: '@timestamp', sortDirection: 'desc' },
-  filterState?: EpisodesFilterState
+  filterState?: EpisodesFilterState,
+  rangeEnd?: string
 ): TypedEsqlQuery<AlertEpisodeEsqlRow> => {
   const sortDir = sortState.sortDirection.toUpperCase() as 'ASC' | 'DESC';
   const pageSizeParam = esql.par(undefined, PAGE_SIZE_ESQL_VARIABLE);
 
-  const query = buildEpisodesBaseQuery(spaceId, filterState);
+  const query = buildEpisodesBaseQuery(spaceId, filterState, rangeEnd);
 
   if (filterState) {
     applyFilterState(query, filterState);
