@@ -196,6 +196,9 @@ export const sessionsListQueryRt = t.partial({
   frustrationPage: frustrationFilterRt,
   // A page the sessions viewed, as Top pages names it
   visitedPage: entryPageFilterRt,
+  // A page with a failed request in the sessions, and one they ended on, as Top pages names them
+  failedRequestPage: entryPageFilterRt,
+  exitPage: entryPageFilterRt,
   duration: durationBucketRt,
   experience: experienceRt,
   sortField: sortFieldRt,

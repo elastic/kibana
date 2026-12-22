@@ -115,13 +115,17 @@ describe('the segments of a page', () => {
 });
 
 describe('pageSessionsSearch', () => {
-  it('counts the sessions that viewed and started on the page, by the route the summaries name it by', () => {
+  it('counts the sessions that viewed, started on, failed a request on and ended on the page, by the route the summaries name it by', () => {
     const search = pageSessionsSearch({ ...PARAMS, page: 'https://shop.example/cart' });
 
     expect(search.index).toBe(LOCAL_INDICES.browserSessions);
     expect(search.aggs.viewed).toEqual({ filter: { term: { journey_routes: '/cart' } } });
     expect(search.aggs.started.filter).toEqual({ term: { entry_route: '/cart' } });
     expect(search.aggs.started.aggs.bounced).toEqual({ filter: { term: { bounced: true } } });
+    expect(search.aggs.failedRequests).toEqual({
+      filter: { term: { failed_request_routes: '/cart' } },
+    });
+    expect(search.aggs.exits).toEqual({ filter: { term: { exit_route: '/cart' } } });
     expect(search.aggs.withRoutes).toEqual({ filter: { exists: { field: 'journey_routes' } } });
   });
 });
@@ -131,11 +135,13 @@ describe('toPageSessions', () => {
     withRoutes: { doc_count: 100 },
     viewed: { doc_count: 40 },
     started: { doc_count: 20, bounced: { doc_count: 5 } },
+    failedRequests: { doc_count: 8 },
+    exits: { doc_count: 15 },
   };
 
   it('counts the sessions of the page', () => {
     expect(toPageSessions(aggregations, 100)).toEqual({
-      sessions: { viewed: 40, started: 20, bounced: 5 },
+      sessions: { viewed: 40, started: 20, bounced: 5, failedRequests: 8, exits: 15 },
       sessionsGap: null,
     });
   });
@@ -154,10 +160,12 @@ describe('toPageSessions', () => {
           withRoutes: { doc_count: 0 },
           viewed: { doc_count: 0 },
           started: { doc_count: 0, bounced: { doc_count: 0 } },
+          failedRequests: { doc_count: 0 },
+          exits: { doc_count: 0 },
         },
         0
       ).sessions
-    ).toEqual({ viewed: 0, started: 0, bounced: 0 });
+    ).toEqual({ viewed: 0, started: 0, bounced: 0, failedRequests: 0, exits: 0 });
   });
 });
 
@@ -182,6 +190,8 @@ describe('getPageDetails', () => {
                 withRoutes: { doc_count: 100 },
                 viewed: { doc_count: 40 },
                 started: { doc_count: 20, bounced: { doc_count: 5 } },
+                failedRequests: { doc_count: 8 },
+                exits: { doc_count: 15 },
               },
             }
       )
@@ -203,7 +213,13 @@ describe('getPageDetails', () => {
       ratings: { good: 0.5, needsImprovement: 0.5, poor: 0 },
     });
     expect(details.webVitals.cls).toEqual({ p75: null, sampleCount: 0, ratings: null });
-    expect(details.sessions).toEqual({ viewed: 40, started: 20, bounced: 5 });
+    expect(details.sessions).toEqual({
+      viewed: 40,
+      started: 20,
+      bounced: 5,
+      failedRequests: 8,
+      exits: 15,
+    });
   });
 
   it('reads no sessions, and says why, with a KQL query or without summaries for the range', async () => {

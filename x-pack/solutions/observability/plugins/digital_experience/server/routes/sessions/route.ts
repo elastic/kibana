@@ -497,6 +497,8 @@ const sessionFilterFields = () => ({
   frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   visitedPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  failedRequestPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  exitPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
   minDurationMs: durationMs(),
   maxDurationMs: durationMs(),
 });
@@ -545,6 +547,8 @@ const filterParamsOf = ({
   frustrationTarget,
   frustrationPage,
   visitedPage,
+  failedRequestPage,
+  exitPage,
   minDurationMs,
   maxDurationMs,
   ...rest
@@ -569,6 +573,8 @@ const filterParamsOf = ({
       frustrationTarget,
       frustrationPage,
       visitedPage,
+      failedRequestPage,
+      exitPage,
       minDurationMs,
       maxDurationMs,
     },

@@ -86,6 +86,8 @@ const FILTER_BADGES: ReadonlyArray<{
     | 'frustrationTarget'
     | 'frustrationPage'
     | 'visitedPage'
+    | 'failedRequestPage'
+    | 'exitPage'
     | 'duration'
     | 'experience'
     | 'withReplay'
@@ -157,6 +159,26 @@ const FILTER_BADGES: ReadonlyArray<{
     label: (page) =>
       i18n.translate('xpack.digitalExperience.sessions.filters.visitedPageBadge', {
         defaultMessage: 'Viewed: {page}',
+        values: { page },
+      }),
+  },
+  {
+    param: 'failedRequestPage',
+    dataTestSubj: 'digitalExperienceSessionsFailedRequestPage',
+    ebtElement: SESSIONS_EBT_ELEMENTS.FAILED_REQUEST_PAGE_FILTER,
+    label: (page) =>
+      i18n.translate('xpack.digitalExperience.sessions.filters.failedRequestPageBadge', {
+        defaultMessage: 'Failed request on: {page}',
+        values: { page },
+      }),
+  },
+  {
+    param: 'exitPage',
+    dataTestSubj: 'digitalExperienceSessionsExitPage',
+    ebtElement: SESSIONS_EBT_ELEMENTS.EXIT_PAGE_FILTER,
+    label: (page) =>
+      i18n.translate('xpack.digitalExperience.sessions.filters.exitPageBadge', {
+        defaultMessage: 'Exit page: {page}',
         values: { page },
       }),
   },

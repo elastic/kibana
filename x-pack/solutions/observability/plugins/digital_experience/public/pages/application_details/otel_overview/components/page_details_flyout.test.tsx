@@ -72,7 +72,7 @@ const PAGE: TopPage = {
 
 const RESPONSE: ApplicationPageDetailsResponse = {
   webVitals: { ...NO_WEB_VITALS, lcp: { p75Ms: 3000, sampleCount: 400, ratings: null } },
-  sessions: { viewed: 540, started: 260, bounced: 52 },
+  sessions: { viewed: 540, started: 260, bounced: 52, failedRequests: 81, exits: 135 },
   sessionsGap: null,
   segments: {
     appVersion: [],
@@ -178,7 +178,12 @@ describe('PageDetailsFlyout', () => {
   });
 
   it('does not show a bounce rate of too few sessions that started on the page', () => {
-    mockDetails({ response: { ...RESPONSE, sessions: { viewed: 20, started: 4, bounced: 4 } } });
+    mockDetails({
+      response: {
+        ...RESPONSE,
+        sessions: { viewed: 20, started: 4, bounced: 4, failedRequests: 0, exits: 0 },
+      },
+    });
     renderFlyout();
 
     expect(screen.getByTestId('digitalExperienceOverviewPageDetailsBounceRate')).toHaveTextContent(
@@ -226,8 +231,76 @@ describe('PageDetailsFlyout', () => {
     );
   });
 
+  it('shows the share of the sessions that viewed the page with a failed request, and those that ended on it', () => {
+    renderFlyout();
+
+    expect(
+      screen.getByTestId('digitalExperienceOverviewPageDetailsFailedRequests')
+    ).toHaveTextContent('15%');
+    expect(
+      screen.getByTestId('digitalExperienceOverviewPageDetailsFailedRequestSessions')
+    ).toHaveTextContent('81 sessions with a failed request');
+    expect(screen.getByTestId('digitalExperienceOverviewPageDetailsExits')).toHaveTextContent(
+      '135'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewPageDetailsExitRate')).toHaveTextContent(
+      '25% of the sessions that viewed it'
+    );
+  });
+
+  it('opens the sessions with a failed request on the page and those that ended on it', () => {
+    renderFlyout();
+
+    expect(
+      screen.getByTestId('digitalExperienceOverviewPageDetailsFailedRequestsLink')
+    ).toHaveAttribute('href', '/sessions?failedRequestPage=%2Fproducts%2F%7Bslug%7D');
+    expect(screen.getByTestId('digitalExperienceOverviewPageDetailsExitsLink')).toHaveAttribute(
+      'href',
+      '/sessions?exitPage=%2Fproducts%2F%7Bslug%7D'
+    );
+  });
+
+  it('shows no share or rate of too few sessions that viewed the page, and says why', () => {
+    mockDetails({
+      response: {
+        ...RESPONSE,
+        sessions: { viewed: 4, started: 4, bounced: 0, failedRequests: 4, exits: 2 },
+      },
+    });
+    renderFlyout();
+
+    expect(
+      screen.getByTestId('digitalExperienceOverviewPageDetailsFailedRequests')
+    ).toHaveTextContent('Not available');
+    expect(
+      screen.getByTestId('digitalExperienceOverviewPageDetailsFailedRequestSessions')
+    ).toHaveTextContent('Fewer than 10 sessions viewed this page');
+    // The count of exits is still known
+    expect(screen.getByTestId('digitalExperienceOverviewPageDetailsExits')).toHaveTextContent('2');
+    expect(screen.getByTestId('digitalExperienceOverviewPageDetailsExitRate')).toHaveTextContent(
+      'Fewer than 10 sessions viewed this page'
+    );
+  });
+
+  it('shows neither as known when the sessions are not', () => {
+    mockDetails({ response: { ...RESPONSE, sessions: null, sessionsGap: 'noSummaries' } });
+    renderFlyout();
+
+    expect(
+      screen.getByTestId('digitalExperienceOverviewPageDetailsFailedRequests')
+    ).toHaveTextContent('Not available');
+    expect(screen.getByTestId('digitalExperienceOverviewPageDetailsExits')).toHaveTextContent(
+      'Not available'
+    );
+  });
+
   it('links no count with nothing to open', () => {
-    mockDetails({ response: { ...RESPONSE, sessions: { viewed: 0, started: 0, bounced: 0 } } });
+    mockDetails({
+      response: {
+        ...RESPONSE,
+        sessions: { viewed: 0, started: 0, bounced: 0, failedRequests: 0, exits: 0 },
+      },
+    });
     renderFlyout({ ...PAGE, jsErrors: 0 });
 
     expect(
@@ -238,6 +311,12 @@ describe('PageDetailsFlyout', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('digitalExperienceOverviewPageDetailsErrors')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewPageDetailsFailedRequestsLink')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewPageDetailsExitsLink')
     ).not.toBeInTheDocument();
   });
 

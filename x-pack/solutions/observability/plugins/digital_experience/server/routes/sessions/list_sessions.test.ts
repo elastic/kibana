@@ -447,6 +447,26 @@ describe('buildListSessionsRequest', () => {
     });
   });
 
+  it('filters to the sessions with a failed request on a page, by the route Top pages names it by', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      filters: { failedRequestPage: '/cart' },
+    });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ term: { failed_request_routes: '/cart' } }] },
+    });
+  });
+
+  it('filters to the sessions that ended on a page, by the route Top pages names it by', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      filters: { exitPage: '/cart' },
+    });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ term: { exit_route: '/cart' } }] },
+    });
+  });
+
   it('counts a selected entry page by its path or by its route, as the list matches it', () => {
     const request = buildListSessionsRequest({
       ...baseParams,

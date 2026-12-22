@@ -190,6 +190,11 @@ const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
   ],
   hasSummaries: true,
   isComplete: true,
+  pageSessions: [
+    { page: '/', viewed: 100, failedRequests: 25, exits: 20 },
+    { page: '/cart', viewed: 40, failedRequests: 8, exits: 30 },
+  ],
+  pageSessionsComplete: { viewed: true, failedRequests: true, exits: true },
   summariesWithoutRoutes: false,
 };
 

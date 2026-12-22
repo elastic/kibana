@@ -1635,7 +1635,13 @@ from the first of its fields that has a value (`SESSION_ATTRIBUTE_FIELDS`). A se
 it never left the page it landed on, counted from the distinct pages it saw rather than its page
 views, as a browser can report more than one of those for the same page. Sessions without a captured
 page (only clicks or errors) aren't bounces, and the bounce rate is over sessions with at least one
-page view. `page_view_count` counts
+page view. Top pages reads the summaries' route fields (`journey_routes`, `entry_route`,
+`exit_route`, `failed_request_routes`) for its Entries, Bounce rate, Failed requests, Exits and Exit
+rate columns, in one search: Failed requests is the share of the sessions that viewed the page
+(`journey_routes`) with a failed request on it, and the exit rate is the sessions whose
+`exit_route` is the page over the sessions that viewed it. A rate needs 10 sessions that viewed the
+page, and a page outside the most-viewed list is unknown, never 0. The counts open the Sessions tab
+with `failedRequestPage` and `exitPage`. `page_view_count` counts
 page loads and in-app navigations, which EDOT Browser both logs as `browser.navigation`. Its
 `documentLoad` span is left out: since 1.0 it is sent for every page load, so counting it too
 would count each load twice. Summaries built before this change keep the double count until their

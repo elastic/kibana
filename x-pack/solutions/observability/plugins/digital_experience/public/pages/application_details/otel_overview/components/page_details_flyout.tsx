@@ -55,6 +55,7 @@ import { formatDurationMs } from '../../../../utils/format_duration';
 import { entryPageFilterRt } from '../../../../utils/sessions_list_query';
 import { pageDetailsRequestOf } from '../utils/page_details_request';
 import { CompactWebVitals } from './compact_web_vitals';
+import { outcomeRateOf, rateReasonOf, roundedShare } from './page_outcomes';
 import { PageSegments, type PageSegmentSelection } from './page_segments';
 
 const FETCH_ERROR_TITLE = i18n.translate(
@@ -76,6 +77,34 @@ const BOUNCE_RATE_LABEL = i18n.translate(
   'xpack.digitalExperience.overview.pageDetails.bounceRate',
   { defaultMessage: 'Bounce rate' }
 );
+
+const FAILED_REQUESTS_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.pageDetails.failedRequests',
+  { defaultMessage: 'Failed requests' }
+);
+
+const EXITS_LABEL = i18n.translate('xpack.digitalExperience.overview.pageDetails.exits', {
+  defaultMessage: 'Exits',
+});
+
+const failedRequestSessionsLabel = (failedRequests: number) =>
+  i18n.translate('xpack.digitalExperience.overview.pageDetails.failedRequestSessions', {
+    defaultMessage:
+      '{failedRequests, plural, one {# session} other {# sessions}} with a failed request',
+    values: { failedRequests },
+  });
+
+const exitRateLabel = (rate: string) =>
+  i18n.translate('xpack.digitalExperience.overview.pageDetails.exitRate', {
+    defaultMessage: '{rate} of the sessions that viewed it',
+    values: { rate },
+  });
+
+const exitSessionsLinkLabel = (exits: number) =>
+  i18n.translate('xpack.digitalExperience.overview.pageDetails.exitSessions', {
+    defaultMessage: 'Open the {exits, plural, one {# session} other {# sessions}} that ended here',
+    values: { exits },
+  });
 
 const NOT_AVAILABLE = i18n.translate('xpack.digitalExperience.overview.pageDetails.notAvailable', {
   defaultMessage: 'Not available',
@@ -170,6 +199,11 @@ export function PageDetailsFlyout({
     sessions && sessions.started >= PAGE_MIN_ENTRY_SESSIONS
       ? sessions.bounced / sessions.started
       : null;
+  // The sessions that viewed the page are what the share of failed requests and exits are of
+  const failedRequestRate = sessions
+    ? outcomeRateOf(sessions.failedRequests, sessions.viewed)
+    : null;
+  const exitRate = sessions ? outcomeRateOf(sessions.exits, sessions.viewed) : null;
 
   return (
     <EuiFlyout
@@ -329,6 +363,84 @@ export function PageDetailsFlyout({
                         ),
                     }}
                   />
+                </EuiText>
+              )}
+            </EuiStat>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiStat
+              titleSize="xs"
+              description={FAILED_REQUESTS_LABEL}
+              isLoading={isLoading}
+              title={
+                failedRequestRate === null
+                  ? NOT_AVAILABLE
+                  : formatPercent(roundedShare(failedRequestRate))
+              }
+              data-test-subj="digitalExperienceOverviewPageDetailsFailedRequests"
+            >
+              {sessions && (
+                <EuiText
+                  size="xs"
+                  color="subdued"
+                  data-test-subj="digitalExperienceOverviewPageDetailsFailedRequestSessions"
+                >
+                  {failedRequestRate === null ? (
+                    rateReasonOf(sessions.viewed)
+                  ) : sessionsFilter && sessions.failedRequests > 0 ? (
+                    <EuiLink
+                      href={sessionsHref({ failedRequestPage: sessionsFilter })}
+                      data-test-subj="digitalExperienceOverviewPageDetailsFailedRequestsLink"
+                      {...getEbtProps({
+                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS,
+                        element:
+                          APPLICATION_OVERVIEW_EBT_ELEMENTS.PAGE_DETAILS_FAILED_REQUEST_SESSIONS,
+                      })}
+                    >
+                      {failedRequestSessionsLabel(sessions.failedRequests)}
+                    </EuiLink>
+                  ) : (
+                    failedRequestSessionsLabel(sessions.failedRequests)
+                  )}
+                </EuiText>
+              )}
+            </EuiStat>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiStat
+              titleSize="xs"
+              description={EXITS_LABEL}
+              isLoading={isLoading}
+              title={
+                !sessions ? (
+                  NOT_AVAILABLE
+                ) : sessionsFilter && sessions.exits > 0 ? (
+                  <EuiLink
+                    href={sessionsHref({ exitPage: sessionsFilter })}
+                    aria-label={exitSessionsLinkLabel(sessions.exits)}
+                    data-test-subj="digitalExperienceOverviewPageDetailsExitsLink"
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS,
+                      element: APPLICATION_OVERVIEW_EBT_ELEMENTS.PAGE_DETAILS_EXIT_SESSIONS,
+                    })}
+                  >
+                    {formatNumber(sessions.exits)}
+                  </EuiLink>
+                ) : (
+                  formatNumber(sessions.exits)
+                )
+              }
+              data-test-subj="digitalExperienceOverviewPageDetailsExits"
+            >
+              {sessions && (
+                <EuiText
+                  size="xs"
+                  color="subdued"
+                  data-test-subj="digitalExperienceOverviewPageDetailsExitRate"
+                >
+                  {exitRate === null
+                    ? rateReasonOf(sessions.viewed)
+                    : exitRateLabel(formatPercent(roundedShare(exitRate)))}
                 </EuiText>
               )}
             </EuiStat>

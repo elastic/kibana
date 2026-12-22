@@ -11,6 +11,8 @@ import { EuiProvider, useResizeObserver } from '@elastic/eui';
 import type { TopPage } from '../../../../../common/types/usage';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
+import type { ApplicationEntryPagesResponse } from '../../../../../common/types/overview';
+import type { PageEntries } from './page_entries';
 import { TopPagesPanel } from './top_pages_panel';
 
 // Its own test covers the details; here the table only has to open it for the row's page.
@@ -418,6 +420,136 @@ describe('TopPagesPanel', () => {
     // Every vital stays, in the one Core Web Vitals column
     expect(screen.getByTestId('digitalExperienceTopPageVital-lcp')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceTopPageVital-cls')).toBeInTheDocument();
+  });
+
+  describe('the failed requests and exits of each page', () => {
+    const RESPONSE: ApplicationEntryPagesResponse = {
+      hasSummaries: true,
+      // So that the page's entries and bounce rate are known, and only its new columns are not
+      entryPages: [{ page: '/rare', sessions: 20, bounceRate: 0.1 }],
+      isComplete: true,
+      pageSessions: [
+        { page: '/busy', viewed: 200, failedRequests: 30, exits: 50 },
+        { page: '/calm', viewed: 40, failedRequests: 0, exits: 4 },
+        { page: '/rare', viewed: 6, failedRequests: 3, exits: 3 },
+      ],
+      pageSessionsComplete: { viewed: true, failedRequests: true, exits: true },
+      summariesWithoutRoutes: false,
+    };
+    const sessionsHref = jest.fn<string, Parameters<PageEntries['sessionsHref']>>(
+      (query) =>
+        `/sessions?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, `${v}`]))}`
+    );
+    const renderWithEntries = (overrides: Partial<PageEntries> = {}) =>
+      render(
+        <TopPagesPanel
+          pages={[
+            routePage({ url: '/busy', pageLoads: 300 }),
+            routePage({ url: '/calm', pageLoads: 100 }),
+            routePage({ url: '/rare', pageLoads: 10 }),
+            routePage({ url: '/new', pageLoads: 5 }),
+          ]}
+          isLoading={false}
+          selectedUrls={[]}
+          onSelectPage={onSelectPage}
+          entries={{
+            response: RESPONSE,
+            isLoading: false,
+            error: undefined,
+            hasQuery: false,
+            isDrilldownBroader: false,
+            sessionsHref,
+            ...overrides,
+          }}
+        />,
+        { wrapper: EuiProvider }
+      );
+    const rowOf = (page: string) => screen.getByRole('row', { name: new RegExp(`^.*${page}`) });
+
+    it('shows the share of the sessions that viewed a page with a failed request, and its exits with their rate', () => {
+      renderWithEntries();
+
+      const busy = rowOf('/busy');
+      expect(within(busy).getByTestId('digitalExperienceTopPageFailedRequests')).toHaveTextContent(
+        '15%'
+      );
+      expect(within(busy).getByTestId('digitalExperienceTopPageExits')).toHaveTextContent('50');
+      expect(within(busy).getByTestId('digitalExperienceTopPageExitRate')).toHaveTextContent('25%');
+    });
+
+    it('opens the sessions with a failed request on the page, and those that ended on it', () => {
+      renderWithEntries();
+
+      const busy = rowOf('/busy');
+      expect(within(busy).getByTestId('digitalExperienceTopPageFailedRequests')).toHaveAttribute(
+        'href',
+        '/sessions?failedRequestPage=%2Fbusy'
+      );
+      expect(within(busy).getByTestId('digitalExperienceTopPageExits')).toHaveAttribute(
+        'href',
+        '/sessions?exitPage=%2Fbusy'
+      );
+    });
+
+    it('links no count of none', () => {
+      renderWithEntries();
+
+      const calm = rowOf('/calm');
+      expect(within(calm).getByTestId('digitalExperienceTopPageFailedRequests')).toHaveTextContent(
+        '0%'
+      );
+      expect(
+        within(calm).getByTestId('digitalExperienceTopPageFailedRequests')
+      ).not.toHaveAttribute('href');
+    });
+
+    it('shows no rate of too few sessions that viewed the page, but its exits', () => {
+      renderWithEntries();
+
+      const rare = rowOf('/rare');
+      expect(within(rare).getByTestId('digitalExperienceTopPageExits')).toHaveTextContent('3');
+      expect(within(rare).queryByTestId('digitalExperienceTopPageFailedRequests')).toBeNull();
+      expect(within(rare).queryByTestId('digitalExperienceTopPageExitRate')).toBeNull();
+      expect(within(rare).getAllByTestId('digitalExperienceTopPageUnknown')).toHaveLength(2);
+    });
+
+    it('shows no rate for a page no session viewed, instead of 0%', () => {
+      renderWithEntries();
+
+      const none = rowOf('/new');
+      expect(within(none).queryByTestId('digitalExperienceTopPageFailedRequests')).toBeNull();
+      expect(within(none).queryByTestId('digitalExperienceTopPageExitRate')).toBeNull();
+    });
+
+    it('shows none of them, instead of zeros, without session summaries or with a query', () => {
+      renderWithEntries({ response: { ...RESPONSE, hasSummaries: false } });
+      expect(screen.queryByTestId('digitalExperienceTopPageFailedRequests')).toBeNull();
+      expect(screen.queryByTestId('digitalExperienceTopPageExits')).toBeNull();
+    });
+
+    it('pairs the exits and their rate in one column where the panel is too narrow', () => {
+      jest.mocked(useResizeObserver).mockReturnValue({ width: 900, height: 0 });
+      renderWithEntries();
+
+      expect(screen.queryByRole('button', { name: /^Exit rate$/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Exits.*Exit rate/ })).toBeInTheDocument();
+      const busy = rowOf('/busy');
+      expect(within(busy).getByTestId('digitalExperienceTopPageExits')).toHaveTextContent('50');
+      expect(within(busy).getByTestId('digitalExperienceTopPageExitRate')).toHaveTextContent('25%');
+    });
+
+    it('sorts by the exits, the pages with the most first', () => {
+      renderWithEntries();
+
+      fireEvent.click(screen.getByRole('button', { name: /^Exits$/ }));
+      const pages = () =>
+        screen
+          .getAllByTestId('digitalExperienceOverviewTopPageFilter')
+          .map((link) => link.textContent);
+      // Ascending first, then descending
+      fireEvent.click(screen.getByRole('button', { name: /^Exits$/ }));
+      expect(pages()[0]).toContain('/busy');
+    });
   });
 
   describe('the details of a page', () => {

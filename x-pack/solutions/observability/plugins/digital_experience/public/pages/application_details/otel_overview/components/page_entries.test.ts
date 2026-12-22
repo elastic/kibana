@@ -15,6 +15,8 @@ const RESPONSE: ApplicationEntryPagesResponse = {
     { page: '/cart', sessions: 4, bounceRate: 0.5 },
   ],
   isComplete: true,
+  pageSessions: [],
+  pageSessionsComplete: { viewed: true, failedRequests: true, exits: true },
   summariesWithoutRoutes: false,
 };
 

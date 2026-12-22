@@ -43,6 +43,7 @@ import { TruncatedCode } from '../../../../components/truncated_code';
 import { CoreWebVitalsCell } from './core_web_vitals_cell';
 import { PageDetailsFlyout } from './page_details_flyout';
 import { pageEntryColumns, type PageEntries } from './page_entries';
+import { pageOutcomeColumns } from './page_outcomes';
 import type { PageSegmentSelection } from './page_segments';
 import { NOT_REPORTED, StackedValue, UnknownValue } from './top_page_cells';
 import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
@@ -57,7 +58,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', 
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.topPages.subtitle', {
   defaultMessage:
-    'Pages with the most views in the available events: full page loads and in-app route changes, apart, with load time, Core Web Vitals (p75), the sessions that started on them and JS errors. Pages are grouped by route or, if unavailable, by URL without the query string. Select a page to filter the Overview, or expand it for its details.',
+    'Pages with the most views in the available events: full page loads and in-app route changes, apart, with load time, Core Web Vitals (p75), the sessions that started and ended on them, failed requests and JS errors. Pages are grouped by route or, if unavailable, by URL without the query string. Select a page to filter the Overview, or expand it for its details.',
 });
 
 const NO_ROUTE_NOTE = i18n.translate('xpack.digitalExperience.overview.topPages.noRouteNote', {
@@ -81,9 +82,10 @@ const NO_SLOS: readonly DigitalExperienceSlo[] = [];
 
 /**
  * Below this width the table pairs values in one column, so it fits without scrolling: about what
- * the table needs with a column each, as measured with typical routes.
+ * the table needs with a column each (1,824 px, as measured with typical routes), where it is about
+ * 1,370 px with the pairs.
  */
-const COMPACT_TABLE_MAX_WIDTH = 1300;
+const COMPACT_TABLE_MAX_WIDTH = 1850;
 
 const PAGE_LOADS_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.overview.topPages.pageLoadsTooltip',
@@ -165,7 +167,10 @@ export function TopPagesPanel({
     /** Filters the Overview by the page alone, as its details are read, and a segment of it. */
     onFilterToPage: (page: string, segment?: PageSegmentSelection) => void;
   };
-  /** The sessions that started on each page, from the session summaries, as two more columns. */
+  /**
+   * The sessions that started on each page, had a failed request on it and ended on it, from the
+   * session summaries, as more columns.
+   */
   entries?: PageEntries;
 }) {
   // The page whose details are open, by URL: it stays open while the rows refresh, if still listed
@@ -323,6 +328,7 @@ export function TopPagesPanel({
       ),
     },
     ...(entries ? pageEntryColumns(entries, formatters, { isCompact }) : []),
+    ...(entries ? pageOutcomeColumns(entries, formatters, { isCompact }) : []),
     {
       field: 'jsErrors',
       name: JS_ERRORS_LABEL,
