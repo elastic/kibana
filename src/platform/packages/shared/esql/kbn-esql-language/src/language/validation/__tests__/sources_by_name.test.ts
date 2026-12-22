@@ -37,6 +37,14 @@ describe('validation with getSourcesByName', () => {
     expect(getSources).not.toHaveBeenCalled();
   });
 
+  it('checks regular JOIN sources by name and skips lookup indices and LET bindings', async () => {
+    const { getSourcesByName, validate } = setup(['logs', 'users']);
+    await validate(
+      'LET deps = (ROW id = 1); FROM logs | INNER JOIN users ON id | LEFT OUTER JOIN deps ON id | LOOKUP JOIN teams ON id'
+    );
+    expect(getSourcesByName).toHaveBeenCalledWith(['logs', 'users']);
+  });
+
   it('reports a source that does not exist', async () => {
     const { validate } = setup(['logs']);
 

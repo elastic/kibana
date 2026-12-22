@@ -10,6 +10,11 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { ESQLAstAllCommands, ESQLCommand, ESQLSource } from '@elastic/esql/types';
 import { isSource, Walker } from '@elastic/esql';
 import { getSourceNamesToCheck } from '../../commands/definitions/utils/validation';
+import {
+  findNamedSubqueryForSource,
+  type NamedSubquery,
+} from '../../commands/definitions/utils/named_subqueries';
+import { supportsRegularJoinTarget } from '../../commands/registry/join/utils';
 import { INDEX_PATTERN_COMMANDS } from '../../constants';
 import type { ESQLPolicy } from '../../commands/registry/types';
 import { getPolicyHelper, getSourcesHelper } from '../shared/resources_helpers';
@@ -43,14 +48,19 @@ const getCommandSources = ({ args }: ESQLCommand): ESQLSource[] =>
 
 export async function retrieveSources(
   commands: ESQLAstAllCommands[],
-  callbacks?: ESQLCallbacks
+  callbacks?: ESQLCallbacks,
+  namedSubqueries: readonly NamedSubquery[] = []
 ): Promise<Set<string>> {
-  // Only FROM, TS and EQL validate their sources, also inside subqueries.
-  const sourceCommands = Walker.matchAll(commands, {
-    type: 'command',
-    name: INDEX_PATTERN_COMMANDS,
-  }) as ESQLCommand[];
-  if (!callbacks || !sourceCommands.length) {
+  const sourceCommands = Walker.findAll(
+    commands,
+    (node) =>
+      node.type === 'command' &&
+      (INDEX_PATTERN_COMMANDS.includes(node.name) || supportsRegularJoinTarget(node))
+  ) as ESQLCommand[];
+  const targets = sourceCommands
+    .flatMap(getCommandSources)
+    .filter((source) => !findNamedSubqueryForSource(source, namedSubqueries));
+  if (!callbacks || !targets.length) {
     return new Set();
   }
 
@@ -60,7 +70,7 @@ export async function retrieveSources(
     return new Set(sources.map(({ name }) => name));
   }
 
-  const names = [...new Set(getSourceNamesToCheck(sourceCommands.flatMap(getCommandSources)))];
+  const names = [...new Set(getSourceNamesToCheck(targets))];
   const sources = names.length ? await getSourcesByName(names) : [];
   return new Set(sources.map(({ name }) => name));
 }

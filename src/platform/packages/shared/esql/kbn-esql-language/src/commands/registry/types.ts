@@ -228,6 +228,7 @@ export interface ICommandCallbacks {
 
 export interface ICommandContext {
   columns: Map<string, ESQLColumnData>;
+  joinRightColumns?: Map<string, ESQLColumnData>;
   sources?: ESQLSourceResult[];
   joinSources?: IndexAutocompleteItem[];
   timeSeriesSources?: IndexAutocompleteItem[];

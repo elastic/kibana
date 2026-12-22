@@ -9,13 +9,15 @@
 import type { LicenseType } from '@kbn/licensing-types';
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { ESQLCommand } from '@elastic/esql/types';
-import { EsqlQuery, isList, within } from '@elastic/esql';
+import { EsqlQuery, isList, isSubQuery, Walker, within } from '@elastic/esql';
 import type { ESQLAstAllCommands } from '@elastic/esql/types';
 import { esqlCommandRegistry } from '../../commands/registry';
 import type { ICommandCallbacks } from '../../commands/registry/types';
 import { UnmappedFieldsStrategy } from '../../commands/registry/types';
 import { errors, getExpressionType, getMessageFromId } from '../../commands/definitions/utils';
+import { UNRESOLVED_TYPES } from '../../commands/definitions/utils/expressions';
 import { areCompatibleStringTypes } from '../../commands/definitions/utils/signatures';
+import { getJoinTargetQuery, supportsRegularJoinTarget } from '../../commands/registry/join/utils';
 import { QueryColumns, type ColumnsAfterCommandMemo } from '../../query_columns_service';
 import { retrievePolicies, retrieveSources } from './resources';
 import type { ReferenceMaps, ValidationOptions, ValidationResult } from './types';
@@ -25,8 +27,6 @@ import { getUnmappedFieldsStrategy } from '../../commands/definitions/utils/sett
 import { isTimeseriesSourceCommand } from '../../commands/definitions/utils/timeseries_check';
 import { areNewUnmappedFieldsAllowed } from '../../query_columns_service/helpers';
 import type { ESQLMessage } from '../../commands';
-
-const UNRESOLVED_TYPES = new Set(['unknown', 'unsupported', 'param']);
 
 /**
  * ES|QL validation public API
@@ -104,23 +104,33 @@ async function validateAst(
     })),
   ];
 
+  // JOIN targets inherit the header but have an independent input pipeline.
+  const joinPipelines: typeof pipelines = [];
+  let needsLookupIndices = false;
+  for (const { commands, header } of pipelines) {
+    const joins = Walker.matchAll(commands, { type: 'command', name: 'join' }) as ESQLCommand[];
+    for (const join of joins) {
+      if (!supportsRegularJoinTarget(join)) {
+        needsLookupIndices = true;
+        continue;
+      }
+      const target = join.args[0];
+      if (isSubQuery(target)) joinPipelines.push({ commands: target.child.commands, header });
+    }
+  }
+
   // Look up indices and policies in every pipeline: in `LET a = (FROM logs); ROW x = 1 | WHERE x IN
   // (FROM a)` only the body of `a` reads an index.
+  const allCommands = pipelines.flatMap(({ commands }) => commands);
   const [sources, availablePolicies, joinIndices, timeSeriesSources, views, datasets, license] =
     await Promise.all([
       canValidateSources(callbacks)
-        ? retrieveSources(
-            pipelines.flatMap(({ commands }) => commands),
-            callbacks
-          )
+        ? retrieveSources(allCommands, callbacks, namedSubqueries)
         : new Set<string>(),
       shouldValidateCallback(callbacks, 'getPolicies')
-        ? retrievePolicies(
-            pipelines.flatMap(({ commands }) => commands),
-            callbacks
-          )
+        ? retrievePolicies(allCommands, callbacks)
         : new Map(),
-      shouldValidateCallback(callbacks, 'getJoinIndices')
+      needsLookupIndices && shouldValidateCallback(callbacks, 'getJoinIndices')
         ? callbacks?.getJoinIndices?.()
         : undefined,
       shouldValidateCallback(callbacks, 'getTimeseriesIndices')
@@ -167,7 +177,7 @@ async function validateAst(
    * the full command subsequence that precedes that command.
    */
   // Each subquery keeps the commands of its pipeline, which its command is validated against.
-  const subqueries = pipelines.flatMap(({ commands, header }) =>
+  const subqueries = [...joinPipelines, ...pipelines].flatMap(({ commands, header }) =>
     getSubqueriesToValidate(commands, header).map((subquery) => ({
       subquery,
       pipelineCommands: commands,
@@ -190,8 +200,9 @@ async function validateAst(
   for (const { subquery, pipelineCommands, pipelineHeader } of subqueries) {
     const currentCommand = subquery.commands[subquery.commands.length - 1];
 
+    const regularJoin = supportsRegularJoinTarget(currentCommand);
     const subqueryForColumns =
-      currentCommand.name === 'join' || currentCommand.name === 'promql'
+      (currentCommand.name === 'join' && !regularJoin) || currentCommand.name === 'promql'
         ? subquery
         : { ...subquery, commands: subquery.commands.slice(0, -1) };
 
@@ -200,7 +211,8 @@ async function validateAst(
         ? queryString.slice(0, currentCommand.location.max + 1)
         : queryString;
 
-    const columns = shouldValidateCallback(callbacks, 'getColumnsFor')
+    const canGetColumns = shouldValidateCallback(callbacks, 'getColumnsFor');
+    const columns = canGetColumns
       ? await new QueryColumns(
           subqueryForColumns,
           queryForColumns,
@@ -209,10 +221,24 @@ async function validateAst(
         ).asMap()
       : new Map();
 
+    const target =
+      regularJoin && !currentCommand.incomplete && canGetColumns
+        ? getJoinTargetQuery(currentCommand, namedSubqueries)
+        : undefined;
+    const joinRightColumns = target
+      ? await new QueryColumns(
+          { ...target, header: pipelineHeader },
+          queryString,
+          callbacks,
+          options
+        ).asMap()
+      : undefined;
+
     const references: ReferenceMaps = {
       sources: sourceItems,
       namedSubqueries,
       columns,
+      joinRightColumns,
       policies: availablePolicies,
       query: queryString,
       joinIndices: joinIndices?.indices || [],
@@ -370,8 +396,9 @@ function validateCommand(
 
   const context = {
     columns: references.columns,
+    joinRightColumns: references.joinRightColumns,
     policies: references.policies,
-    sources: references.sources,
+    sources: canValidateSources(callbacks) ? references.sources : undefined,
     namedSubqueries: references.namedSubqueries,
     joinSources: references.joinIndices,
     timeSeriesSources: references.timeSeriesSources,
