@@ -398,7 +398,6 @@ steps:
         const tool = executeWorkflowTool({
           workflowsManagement: { management: { getWorkflow } } as any,
           getSecurity: readSecurity,
-          getActions,
         });
 
         const result = (await tool.handler(
