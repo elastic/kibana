@@ -161,8 +161,7 @@ session_link="[River session]($session_url) (Elastic employees only)"
 if [ "$state" != "succeeded" ] || [ "$(jq -r '.run.result.output | type' <<<"$run")" != "object" ]; then
   case "$state" in
     succeeded) problem="The run succeeded but returned no verdict." ;;
-    # the error code only: the message is free text, which stays in the River session
-    failed | cancelled) problem="The run ended in state \`$state\`$(jq -r '.run.result.error.code // empty | " (`\(.)`)"' <<<"$run")." ;;
+    failed | cancelled) problem="The run ended in state \`$state\`." ;;
     waitingForUser) problem="The agent stopped to ask a question, which nobody can answer here." ;;
     *) problem="The run was still \`$state\` after $RUN_TIMEOUT_MINUTES minutes." ;;
   esac
@@ -177,12 +176,11 @@ fi
 
 # Only the fields that the output schema limits to fixed values or numbers are public. The
 # agent writes the others as free text, which stays in the River session.
-jq -r --arg issue "$ISSUE_NUMBER" --arg issue_url "$issue_url" --arg session_link "$session_link" \
-  --arg model "$RIVER_MODEL" --arg effort "$RIVER_REASONING_EFFORT" '
+jq -r --arg issue "$ISSUE_NUMBER" --arg issue_url "$issue_url" --arg session_link "$session_link" '
   .run.result.output
   | "### River investigation of [#\($issue)](\($issue_url)) (shadow run)",
     "",
-    "Nothing was posted to the issue. The comment and the labels it would have posted are in the \($session_link). Ran on \($model) at \($effort) effort.",
+    "Nothing was posted to the issue. The comment and the labels it would have posted are in the \($session_link).",
     "",
     "- **Verdict:** `\(.classification)`, \(.confidence) confidence",
     "- **Reproduction:** \(
