@@ -40,7 +40,7 @@ Choose from the questions a user is likely to ask an agent about $0, not from th
 - for every search or list, a way to open a result; for every write, a way to read the state back;
 - one action with a `type` enum where the vendor has the same operation for several entity types;
 - `write` and `destroy` operations only where a use case needs them. Leave the others out and give the
-  reason; do not build one and hide it from agents with `isTool: false`;
+  reason. `isTool: false` is only for the two cases in "`isTool`, `scope`, and action descriptions";
 - no deprecated operations (the listing marks them).
 
 These are the "Tool Design" checks in `review-connector`, applied before the code exists. A given list
@@ -196,7 +196,12 @@ AI agents rely on descriptions to choose the right action and construct valid in
 
 ### `isTool`, `scope`, and action descriptions
 
-Set `isTool: true` on every action, destructive and admin operations included. `isTool` does not express risk; `scope` does. The admin decides what an agent can do: a new connector starts with only its `read` actions enabled, and each `write` or `destroy` action is an opt-in.
+Set `isTool: true` on an action, `destroy` actions included, unless one of these is true:
+
+- **It exposes a secret:** the response can contain a live credential (a secret value, token, key, kubeconfig, MFA bypass code) that you cannot remove from it.
+- **It is catastrophic:** one call can destroy or take over a whole system, not one item in it (delete a cluster, wipe a device, run a command on thousands of hosts, run any SQL statement).
+
+Only then set `isTool: false`, which keeps the action for workflows, and put the reason in a comment above it. "It changes data" and "it is an admin operation" are not reasons. For those, `scope` states the risk and the admin decides: a new connector starts with only its `read` actions enabled, and each `write` or `destroy` action is an opt-in. See the `isTool` section in [reference/connector-patterns.md](reference/connector-patterns.md) for examples.
 
 Every action **must** also have an explicit `scope` field — never omit it. A wrong `scope` can enable a dangerous action by default. Classify each action:
 
@@ -424,7 +429,9 @@ Then, before treating the connector as done, re-read the whole diff once, end to
 
 - A spec file over 500 lines — move request plumbing, response shaping and credential exchanges into
   sibling helper files with their own tests, and fold duplicated handler code into one shared function
-- Any action without `isTool: true` or without a `scope` field — every action must have both
+- Any action without a `scope` field, and any `isTool: false` without a comment that names the secret it
+  exposes or the system it can destroy
+- An `isTool: true` action whose response can contain a live credential, `read` actions included
 - A `scope` that differs from the "Same operation, same scope" table in `reference/connector-patterns.md`
 - A `scope` that looks wrong: a "get"/"list"/"search" action marked `write` or `destroy`, or an update/delete/patch action marked `read`
 - A `scope: 'read'` on an action whose request is a `POST`/`PATCH` — read the vendor's documentation for
@@ -526,7 +533,7 @@ This step requires documentation skills from https://github.com/elastic/elastic-
 1. Read 1-2 existing connector docs from `docs/reference/connectors-kibana/` as templates (for example, `zendesk-action-type.md`, `jira-cloud-action-type.md`). Follow the same structure.
 2. Write the new doc page. Use `docs-syntax-help` if unsure about MyST Markdown syntax.
 
-   Four things a template page will not teach you:
+   Three things a template page will not teach you:
 
    - **State what the connector can be used with**, right after the intro paragraph, matching
      `supportedFeatureIds`. A connector that supports both says `You can use this connector in
@@ -534,10 +541,10 @@ This step requires documentation skills from https://github.com/elastic/elastic-
      `gitlab-action-type.md`, and a Workflows-only one says it is available in **Workflows** only.
 
      On an Agent Builder-only page, nothing else may suggest workflow use: not the opening sentence
-     ("a workflow or agent can..."), and not the actions.
-   - **On a connector that supports Agent Builder, do not describe an action as "workflow only" or "not
-     exposed to agents".** Every action is available to agents when an admin enables it. For a `destroy`
-     action, say what it changes and whether it can be undone, so the admin can decide.
+     ("a workflow or agent can..."), and not the actions. An `isTool: false` action on such a connector
+     is reachable only through the `_execute` API — mark it `_(not yet available)_` and explain the
+     marker in the note, linking the Run a connector API (copy the note from
+     `databricks-action-type.md`), instead of calling it "workflow only".
    - **Do not use internal vocabulary.** "custom connector", "MCP-native", "connector spec" and
      "stack connector" are our words for our implementation; a reader has no way to tell what a
      *non*-custom connector would be. Describe what the connector does instead.

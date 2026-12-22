@@ -789,11 +789,28 @@ Connectors surface three levels of natural-language guidance to AI agents: the c
 
 ### `isTool` — exposing actions to Agent Builder
 
-Set `isTool: true` on every action. The default is `false`, so omitting it silently hides the action from agents.
+Set `isTool: true` on an action unless it meets one of the two conditions below. The default is `false`, so omitting it silently hides the action from agents.
 
-Do not use `isTool: false` to protect users from a destructive or admin operation. Agent Builder rejects
-such an action even when an admin selects it, so the admin cannot opt in, and the same operation is then
-available from one vendor and blocked for another. Risk is expressed with `scope`, and the admin decides:
+`isTool: false` makes an action workflow-only. Agent Builder rejects it even when an admin selects it, so
+keep it for actions that no agent may ever call:
+
+| Reason | Workflow-only | Agent tool |
+|---|---|---|
+| **Exposes a secret.** The response can contain a live credential. | Read a secret value, mint a cluster token, create MFA bypass codes | The same action when the handler removes the credential, as `kubernetes.ts` does for `Secret` objects |
+| **Catastrophic.** One call can destroy or take over a whole system. | Delete a cluster, delete a secret with all its versions, wipe a device, run a command on thousands of hosts, run any SQL statement | Isolate one host, disable one user, delete one ticket, kill one process, scale a workload |
+
+- Try to remove the secret from the response first. Use `isTool: false` only when the action has no use
+  without it. A `read` action needs this check too: `read` actions are enabled on a new connector.
+- An action is not catastrophic only because it changes data, needs an admin role, or cannot be undone.
+  Ask what the worst single call can do.
+- For an unrestricted action such as `executeSql`, add a separate read-only action for agents.
+- Put the reason in a comment above `isTool: false`, and in the PR description.
+- When you are not sure, use `isTool: false` and ask in the PR. It is easy to expose an action later, but
+  hiding one breaks the agents that use it.
+- Do not change an existing action from `isTool: false` to `true` in bulk. Check each one against the two
+  reasons, and get the approval of the connector's owner.
+
+For every other action, `scope` states the risk and the admin decides:
 
 | `scope` | On a new connector |
 |---|---|
@@ -801,8 +818,10 @@ available from one vendor and blocked for another. Risk is expressed with `scope
 | `'write'` | Off until an admin enables the action |
 | `'destroy'` | Off until an admin enables the action |
 
-If an operation is too dangerous even for an admin who opts in, do not build it. List it under "Left
-out" in the PR description with the reason.
+On a connector with `supportedFeatureIds: ['agentBuilder']` only, an `isTool: false` action is not
+reachable from any UI: agents cannot see it and workflows are not enabled. It can only be called
+through the `_execute` API. Say so on the docs page rather than listing it alongside the agent actions,
+as the GKE docs did for `createCluster` and `deleteCluster`.
 
 An action's `description` is what the admin reads when they choose. For a `destroy` action, say what it
 changes, how many targets one call can reach, and whether it can be undone.

@@ -408,11 +408,17 @@ actual documented behavior — flag them even without live access to the API, ba
   assumption was corrected — the action `description`, the `scope`, the test mock, the auth `helpText`,
   the `skill` text, and the docs page. A description rewritten alone, with the scope and mock left behind,
   has shipped before. Grep the connector directory and its docs page for the disproven claim.
-- **`isTool`**: Every action must set `isTool: true` (the default is `false`, which hides the action from Agent
-  Builder, even from an admin who wants to enable it). Flag every action without it. A destructive or admin-only
-  operation is not an exception: its `scope` keeps it off until an admin opts in.
+- **`isTool`**: `isTool: false` (the default) hides an action from Agent Builder, even from an admin who wants to
+  enable it. It is only for the two reasons in the `isTool` section of
+  `create-connector/reference/connector-patterns.md`: the action exposes a secret, or it is catastrophic. Check both
+  directions:
+  - Flag an `isTool: false` without a comment that gives one of these reasons. "Destructive" or "admin-only" is not
+    enough: `scope` keeps such an action off until an admin opts in.
+  - Flag an `isTool: true` action that meets one of them. Read what the handler returns, `read` actions included: a
+    response with a key, token or kubeconfig is a blocker.
+  - Flag a change from `isTool: false` to `true` that does not explain why neither reason applies.
 - **`destroy` descriptions**: The admin reads the `description` to decide whether to enable the action. Flag a
-  `destroy` action that does not say what it changes and whether it can be undone, and one that says "workflow only".
+  `destroy` action that does not say what it changes and whether it can be undone.
 - Every action has a `description` field that clearly explains its purpose, when to use it, and what it returns.
   Flag actions with missing, vague, or generic descriptions that would not help an LLM choose the right action.
 - **Action descriptions must be plain strings** — they are for LLM consumption only and should NOT use `i18n.translate()`.
@@ -451,9 +457,9 @@ actual documented behavior — flag them even without live access to the API, ba
   can be used with, because it is common for one to work with only Agent Builder or only Workflows. Flag a
   page that promises workflow support the spec does not declare, including in the opening sentence ("a
   workflow or agent can..."). `gitlab-action-type.md` carries the expected note.
-  Flag a page that marks an action "workflow only", `_(Not exposed to agents)_` or
-  `_(not yet available)_`: every action is available to agents when an admin enables it, so the action
-  needs `isTool: true` and the page must not carry the marker. The contract test checks the availability
+  An `isTool: false` action on such a connector is reachable only through the `_execute` API; flag a
+  page that presents it as a workflow step or agent capability — it should be marked
+  `_(not yet available)_`, as in `databricks-action-type.md`. The contract test checks the availability
   statement and the common workflow phrases; read the rest of the page for claims it cannot match.
 - **Shared files carrying another connector's entries**: Diff `toc.yml`, the connector-list snippet,
   `all_specs.ts`, `connector_icons_map.ts`, and `CODEOWNERS`. Flag any added line that does not refer to
