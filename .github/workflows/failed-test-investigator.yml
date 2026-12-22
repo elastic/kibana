@@ -1,0 +1,114 @@
+name: Failed Test Investigator
+
+# Investigates a failed-test issue in a River sandbox, where the agent can run the failing test
+# against live Elasticsearch and Kibana, then posts the verdict on the issue.
+#
+# The River session can only read from GitHub. It returns the comment and the label changes as
+# JSON, and .github/scripts/river/failed_test_investigator_apply.sh checks them against fixed
+# lists before it writes to the issue. The agent's instructions are in
+# .github/scripts/river/failed_test_investigator_prompt.md.
+#
+# The job signs in to River with its own OIDC token as the `kibana-ci` service account; no
+# secret for River is stored in this repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number in this repository to investigate
+        required: true
+        type: string
+  issues:
+    types: [opened, labeled, reopened]
+
+permissions: {}
+
+concurrency:
+  # Keep one investigation lane per issue. Events that can't start an investigation still create
+  # a run that claims the concurrency group before the job `if` is evaluated, so with
+  # `cancel-in-progress` they would kill an in-flight investigation and then skip themselves.
+  # Give unrelated `labeled` events (e.g. `Team:*`, `needs-team`) their own group suffix, the
+  # label name.
+  group: >-
+    failed-test-investigator-${{ github.event.issue.number || inputs.issue_number }}-${{
+      (
+        github.event.action == 'labeled' &&
+        github.event.label.name != 'failed-test' &&
+        github.event.label.name
+      ) ||
+      'investigate'
+    }}
+  cancel-in-progress: true
+
+env:
+  ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+
+jobs:
+  authorize:
+    name: Check who started the run
+    # run for one of two triggers:
+    # - manual dispatch with an issue number
+    # - a failed-test issue opened, reopened, or first labeled failed-test
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.issue_number != '') ||
+      (github.event_name == 'issues' && !github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, 'failed-test') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'failed-test'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      allowed: ${{ steps.role.outputs.allowed }}
+    steps:
+      - name: Check the actor's repository role
+        id: role
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          # the daily flaky test report files and reopens issues with the pipeline's short-lived
+          # GitHub App token, whose bot has no repository role
+          if [ "$ACTOR" = 'elastic-vault-github-plugin-prod[bot]' ]; then
+            role=trusted-bot
+          else
+            role="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .permission || true)"
+          fi
+          case "$role" in
+            trusted-bot | admin | write) allowed=true ;;
+            *) allowed=false ;;
+          esac
+          echo "$ACTOR has the role '${role:-unknown}', allowed: $allowed"
+          echo "allowed=$allowed" >>"$GITHUB_OUTPUT"
+
+  investigate:
+    name: Investigate in River
+    needs: authorize
+    if: needs.authorize.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    # the script waits for the run for at most 75 minutes
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      # sign in to River
+      id-token: write
+      # post the comment, remove labels and close the issue
+      issues: write
+    steps:
+      - name: Checkout the River scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts/river
+          persist-credentials: false
+
+      - name: Investigate the issue in River
+        env:
+          RESULT_FILE: ${{ runner.temp }}/verdict.json
+        run: .github/scripts/river/failed_test_investigator.sh
+
+      - name: Apply the verdict to the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Label as `kibanamachine` so the `ai:fix-flaky` labeled event triggers the Flaky Test
+          # Fixer (events from the default GITHUB_TOKEN don't trigger workflows).
+          LABEL_TOKEN: ${{ secrets.KIBANAMACHINE_TOKEN }}
+          RESULT_FILE: ${{ runner.temp }}/verdict.json
+        run: .github/scripts/river/failed_test_investigator_apply.sh

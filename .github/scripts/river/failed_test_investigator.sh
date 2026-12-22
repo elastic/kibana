@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Starts a River session that investigates one failed-test issue and tries to reproduce the
-# failure, waits for it, and writes the outcome to the job summary.
+# failure, waits for it, and writes the verdict to RESULT_FILE.
 #
-# Shadow mode: the session can only read from GitHub and nothing is posted to the issue.
+# The session can only read from GitHub. failed_test_investigator_apply.sh checks the verdict
+# and applies it to the issue.
 #
 # The job summary and the log of a run in this repository are public, so they get only the
-# classification, the confidence and the reproduction counts. The rest of the verdict (the
-# comment, the labels, the notes and what the sandbox blocked) stays in the River session.
+# classification, the confidence and the reproduction counts. The reproduction notes and what
+# the sandbox blocked stay in the River session.
 #
 # In GitHub Actions the job signs in to River with its own OIDC token as the `kibana-ci` service
 # account (the job needs `id-token: write`); River holds no secret for it. Outside Actions the
@@ -14,9 +15,8 @@
 #
 #   RIVER_URL=https://river.ts.kibana.dev ISSUE_NUMBER=123456 .github/scripts/river/failed_test_investigator.sh
 #
-# Environment: ISSUE_NUMBER (required), RIVER_URL, RIVER_MODEL, RIVER_REASONING_EFFORT,
-# RUN_TIMEOUT_MINUTES, POLL_SECONDS, and RESULT_FILE, a path to also write the full verdict to
-# when you run this on your own machine.
+# Environment: ISSUE_NUMBER (required), RESULT_FILE (the path to write the verdict to), RIVER_URL,
+# RIVER_MODEL, RIVER_REASONING_EFFORT, RUN_TIMEOUT_MINUTES and POLL_SECONDS.
 
 set -euo pipefail
 
@@ -29,10 +29,13 @@ fi
 RIVER_URL="${RIVER_URL:-https://river.kibana.dev}"
 SERVICE_ACCOUNT="kibana-ci"
 REPO="elastic/kibana"
-# The model and effort the Failed Test Investigator workflow runs on, so that the verdicts compare.
 RIVER_MODEL="${RIVER_MODEL:-anthropic/claude-opus-5.5}"
 RIVER_REASONING_EFFORT="${RIVER_REASONING_EFFORT:-high}"
 RUN_TIMEOUT_MINUTES="${RUN_TIMEOUT_MINUTES:-75}"
+if [[ ! "$RUN_TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+  echo "RUN_TIMEOUT_MINUTES must be a number, got '$RUN_TIMEOUT_MINUTES'." >&2
+  exit 1
+fi
 POLL_SECONDS="${POLL_SECONDS:-30}"
 RESULT_FILE="${RESULT_FILE:-}"
 MAX_POLL_FAILURES=10
@@ -83,8 +86,9 @@ echo "--- Start the River session"
 prompt="$(<"$here/failed_test_investigator_prompt.md")"
 prompt="${prompt//\{\{ISSUE_NUMBER\}\}/$ISSUE_NUMBER}"
 prompt="${prompt//\{\{REPO\}\}/$REPO}"
+prompt="${prompt//\{\{RUN_TIMEOUT_MINUTES\}\}/$RUN_TIMEOUT_MINUTES}"
 
-# Read-only GitHub access: the session reports what it would do instead of doing it.
+# Read-only GitHub access: the session returns the comment and the label changes as its result.
 request="$(jq -n --arg repo "$REPO" --arg prompt "$prompt" --arg model "$RIVER_MODEL" \
   --arg effort "$RIVER_REASONING_EFFORT" \
   --slurpfile schema "$here/failed_test_investigator_output_schema.json" '{
@@ -166,9 +170,9 @@ if [ "$state" != "succeeded" ] || [ "$(jq -r '.run.result.output | type' <<<"$ru
     *) problem="The run was still \`$state\` after $RUN_TIMEOUT_MINUTES minutes." ;;
   esac
   {
-    echo "### River investigation of [#$ISSUE_NUMBER]($issue_url) (shadow run)"
+    echo "### Investigation of [#$ISSUE_NUMBER]($issue_url)"
     echo
-    echo "No verdict. $problem $session_link"
+    echo "No verdict, so nothing was posted. $problem $session_link"
   } >>"$summary"
   echo "No verdict. $problem" >&2
   exit 1
@@ -178,9 +182,9 @@ fi
 # agent writes the others as free text, which stays in the River session.
 jq -r --arg issue "$ISSUE_NUMBER" --arg issue_url "$issue_url" --arg session_link "$session_link" '
   .run.result.output
-  | "### River investigation of [#\($issue)](\($issue_url)) (shadow run)",
+  | "### Investigation of [#\($issue)](\($issue_url))",
     "",
-    "Nothing was posted to the issue. The comment and the labels it would have posted are in the \($session_link).",
+    "\($session_link)",
     "",
     "- **Verdict:** `\(.classification)`, \(.confidence) confidence",
     "- **Reproduction:** \(

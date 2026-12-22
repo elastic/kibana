@@ -146,7 +146,7 @@ safe-outputs:
       - .github/workflows/shared/flaky-fix-guidelines.md
       - .github/workflows/flaky-test-fixer.md
       - .github/workflows/flaky-fix-verifier.md
-      - .github/workflows/failed-test-investigator.md
+      - .github/scripts/river/failed_test_investigator_prompt.md
       - .agents/skills/flaky-test-investigator/**
       - docs/extend/testing/**
 
@@ -171,11 +171,12 @@ A deterministic pre-step collected the last `${{ env.FINDINGS_DAYS }}` days of f
 The files you may change, and only these:
 
 - `.github/workflows/shared/flaky-fix-guidelines.md`: the fix guidelines shared by the investigator, fixer and verifier (`lesson_target: guidelines`).
-- `.github/workflows/flaky-test-fixer.md`, `.github/workflows/flaky-fix-verifier.md`, `.github/workflows/failed-test-investigator.md`: the workflow prompts (`lesson_target: fixer | verifier | investigator`). Edit the markdown body only. Never touch the YAML frontmatter between the `---` markers: frontmatter changes need a recompile and a different review.
+- `.github/workflows/flaky-test-fixer.md`, `.github/workflows/flaky-fix-verifier.md`: the fixer and verifier workflow prompts (`lesson_target: fixer | verifier`). Edit the markdown body only. Never touch the YAML frontmatter between the `---` markers: frontmatter changes need a recompile and a different review.
+- `.github/scripts/river/failed_test_investigator_prompt.md`: the investigator's prompt (`lesson_target: investigator`). It has no frontmatter and no lock file.
 - `.agents/skills/flaky-test-investigator/`: the investigation skill the investigator and fixer read.
 - `docs/extend/testing/`: the Scout testing docs the guidelines link to and the fixer reads. Change one when the lesson is about how to write the test, not about how the workflow runs.
 
-Prompt bodies and the guidelines are loaded at run time, so a merged change takes effect on the next run. Each workflow's lock file still records a hash of its prompt body, and CI fails while that hash is stale. You cannot recompile, so when you edit a workflow prompt, say so in the review notes. The shared guidelines, the skill and the docs have no lock file.
+Prompt bodies and the guidelines are loaded at run time, so a merged change takes effect on the next run. Each workflow's lock file still records a hash of its prompt body, and CI fails while that hash is stale. You cannot recompile, so when you edit a workflow prompt, say so in the review notes. The shared guidelines, the investigator prompt, the skill and the docs have no lock file.
 
 ## Steps
 

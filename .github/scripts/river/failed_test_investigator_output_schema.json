@@ -4,9 +4,10 @@
   "required": [
     "classification",
     "confidence",
-    "labels",
-    "closeIssue",
     "comment",
+    "addLabels",
+    "removeLabels",
+    "closeIssue",
     "reproduction",
     "sandboxIssues"
   ],
@@ -26,18 +27,37 @@
       "type": "string",
       "enum": ["high", "medium", "low"]
     },
-    "labels": {
+    "comment": {
+      "type": "string",
+      "description": "The Markdown comment to post on the issue, in the format the instructions require, without a footer. Empty when no comment should be posted."
+    },
+    "addLabels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "failure:test-needs-update",
+          "failure:test-needs-migration",
+          "failure:test-environment",
+          "failure:application",
+          "failure:ci-environment",
+          "failure:inconclusive",
+          "failure:ai-fixable",
+          "failure:fix-did-not-hold",
+          "failure:insufficient-data",
+          "ai:fix-flaky"
+        ]
+      },
+      "description": "The labels to add to the issue: at most one classification label, plus the optional ones. Empty when none."
+    },
+    "removeLabels": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "The labels the investigator would add to the issue, such as failure:test-needs-update, failure:ai-fixable or ai:fix-flaky. Empty when it would add none."
+      "description": "The stale labels to remove from the issue. Only `failure:*` labels and `ai:fix-flaky` can be removed. Empty when none."
     },
     "closeIssue": {
       "type": "boolean",
-      "description": "Whether the investigator would close the issue because there is nothing to fix."
-    },
-    "comment": {
-      "type": "string",
-      "description": "The Markdown comment the investigator would post on the issue, in the format its specification requires."
+      "description": "Whether to close the issue because there is nothing to fix."
     },
     "reproduction": {
       "type": "object",
