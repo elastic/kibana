@@ -29,7 +29,6 @@ import {
   ESQL_VIEW_CREATED,
   ESQL_VISOR_NL_SUBMITTED,
   ESQL_VISOR_NL_REVIEWED,
-  ESQL_VISOR_NL_COMPLETED,
   ESQL_COMMENT_TO_ESQL_SUBMITTED,
   ESQL_COMMENT_TO_ESQL_REVIEWED,
   ESQL_FIX_WITH_AI_SUBMITTED,
@@ -180,102 +179,77 @@ describe('ESQLEditorTelemetryService', () => {
   });
 
   describe('trackVisorNlSubmitted', () => {
-    it('tracks a successful NL submission with all fields, omitting error_code', () => {
+    // Strict, so a field that should be left out fails the test when it is sent as undefined.
+    const expectReported = (payload: Record<string, unknown>) =>
+      expect((mockAnalytics.reportEvent as jest.Mock).mock.calls).toStrictEqual([
+        [ESQL_VISOR_NL_SUBMITTED, payload],
+      ]);
+
+    it('tracks a returned query with its server status and attempts', () => {
       telemetryService.trackVisorNlSubmitted({
         nlLength: 42,
         contextQueryLength: 100,
-        success: true,
+        outcome: VisorNlOutcome.APPLIED,
         durationMs: 1500,
         generatedQueryLength: 80,
+        status: 'invalid',
+        attempts: 3,
       });
 
-      expect(mockAnalytics.reportEvent).toHaveBeenCalledWith(ESQL_VISOR_NL_SUBMITTED, {
+      expectReported({
         nl_length: 42,
         context_query_length: 100,
         success: true,
         duration_ms: 1500,
+        outcome: 'applied',
         generated_query_length: 80,
+        status: 'invalid',
+        attempts: 3,
       });
-      const payload = (mockAnalytics.reportEvent as jest.Mock).mock.calls[0][1] as Record<
-        string,
-        unknown
-      >;
-      expect(payload).not.toHaveProperty('error_code');
     });
 
-    it('tracks a failed NL submission with error code, omitting generated_query_length', () => {
+    it('tracks a failure with its HTTP status and server code', () => {
       telemetryService.trackVisorNlSubmitted({
         nlLength: 42,
         contextQueryLength: 100,
-        success: false,
+        outcome: VisorNlOutcome.FAILED,
         durationMs: 300,
         errorCode: '500',
+        serverCode: 'source_not_determined',
       });
 
-      expect(mockAnalytics.reportEvent).toHaveBeenCalledWith(ESQL_VISOR_NL_SUBMITTED, {
+      expectReported({
         nl_length: 42,
         context_query_length: 100,
         success: false,
         duration_ms: 300,
+        outcome: 'failed',
         error_code: '500',
+        server_code: 'source_not_determined',
       });
-      const payload = (mockAnalytics.reportEvent as jest.Mock).mock.calls[0][1] as Record<
-        string,
-        unknown
-      >;
-      expect(payload).not.toHaveProperty('generated_query_length');
     });
 
-    it('omits error_code when not provided', () => {
+    it.each([
+      [VisorNlOutcome.APPLIED, true],
+      [VisorNlOutcome.UNCHANGED, true],
+      [VisorNlOutcome.EMPTY, false],
+      [VisorNlOutcome.FAILED, false],
+      [VisorNlOutcome.NETWORK_ERROR, false],
+      [VisorNlOutcome.ABORTED, false],
+    ])('sends success for %s as %s, and leaves out unset fields', (outcome, success) => {
       telemetryService.trackVisorNlSubmitted({
         nlLength: 10,
-        contextQueryLength: 50,
-        success: false,
+        contextQueryLength: 0,
+        outcome,
         durationMs: 200,
       });
 
-      const payload = (mockAnalytics.reportEvent as jest.Mock).mock.calls[0][1] as Record<
-        string,
-        unknown
-      >;
-      expect(payload).not.toHaveProperty('error_code');
-    });
-  });
-
-  describe('trackVisorNlCompleted', () => {
-    it('tracks a result with its server status and attempts', () => {
-      telemetryService.trackVisorNlCompleted({
-        outcome: VisorNlOutcome.APPLIED,
-        durationMs: 1500,
-        contextQueryLength: 100,
-        status: 'invalid',
-        attempts: 3,
-      });
-
-      expect(mockAnalytics.reportEvent).toHaveBeenCalledWith(ESQL_VISOR_NL_COMPLETED, {
-        outcome: 'applied',
-        duration_ms: 1500,
-        context_query_length: 100,
-        status: 'invalid',
-        attempts: 3,
-      });
-    });
-
-    it('tracks a failure with its HTTP status and server code, omitting unset fields', () => {
-      telemetryService.trackVisorNlCompleted({
-        outcome: VisorNlOutcome.FAILED,
-        durationMs: 300,
-        contextQueryLength: 0,
-        errorCode: 'source_not_determined',
-        httpStatus: 500,
-      });
-
-      expect(mockAnalytics.reportEvent).toHaveBeenCalledWith(ESQL_VISOR_NL_COMPLETED, {
-        outcome: 'failed',
-        duration_ms: 300,
+      expectReported({
+        nl_length: 10,
         context_query_length: 0,
-        error_code: 'source_not_determined',
-        http_status: 500,
+        success,
+        duration_ms: 200,
+        outcome,
       });
     });
   });

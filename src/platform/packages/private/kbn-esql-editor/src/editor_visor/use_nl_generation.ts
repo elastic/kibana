@@ -37,17 +37,28 @@ const loadHasInferenceConnector = (http: ESQLEditorDeps['core']['http']): Promis
   return inferenceConnectorRequest;
 };
 
-/** Reads the HTTP status (absent for network errors) and the server's error code from a failed request. */
-const getRequestErrorDetails = (error: unknown): { httpStatus?: number; errorCode?: string } => {
+/** What a submission reports besides the fields every submission has. */
+type SubmissionDetails = Omit<
+  Parameters<ESQLEditorTelemetryService['trackVisorNlSubmitted']>[0],
+  'nlLength' | 'contextQueryLength' | 'outcome' | 'durationMs'
+>;
+
+/**
+ * Reads the HTTP status (absent for network errors) and the server's error code from a failed
+ * request. The status comes from the response first, so a proxy error without a JSON body has one.
+ */
+const getRequestErrorDetails = (
+  error: unknown
+): Pick<SubmissionDetails, 'errorCode' | 'serverCode'> => {
   const { response, body } = (error ?? {}) as {
     response?: { status?: unknown };
-    body?: { attributes?: { code?: unknown } };
+    body?: { statusCode?: unknown; attributes?: { code?: unknown } };
   };
-  const status = response?.status;
+  const status = response?.status ?? body?.statusCode;
   const code = body?.attributes?.code;
   return {
-    httpStatus: typeof status === 'number' ? status : undefined,
-    errorCode: typeof code === 'string' ? code : undefined,
+    errorCode: typeof status === 'number' ? String(status) : undefined,
+    serverCode: typeof code === 'string' ? code : undefined,
   };
 };
 
@@ -93,26 +104,6 @@ export const useNlGeneration = ({
     };
   }, [isNlToEsqlEnabled, core.http]);
 
-  const trackNlResult = useCallback(
-    (
-      nlLength: number,
-      contextQueryLength: number,
-      startTime: number,
-      success: boolean,
-      errorCode?: string,
-      generatedQueryLength?: number
-    ) =>
-      telemetryService?.trackVisorNlSubmitted({
-        nlLength,
-        contextQueryLength,
-        success,
-        durationMs: Date.now() - startTime,
-        ...(errorCode ? { errorCode } : {}),
-        ...(generatedQueryLength !== undefined ? { generatedQueryLength } : {}),
-      }),
-    [telemetryService]
-  );
-
   const onStopGeneration = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
@@ -128,18 +119,16 @@ export const useNlGeneration = ({
     setIsNlLoading(true);
     const startTime = Date.now();
     let appliedContent = false;
-    let isOutcomeTracked = false;
+    let isTracked = false;
     // Reports what the user got, exactly once per submission.
-    const trackOutcome = (
-      outcome: VisorNlOutcome,
-      details: { status?: string; errorCode?: string; httpStatus?: number; attempts?: number } = {}
-    ) => {
-      if (isOutcomeTracked) return;
-      isOutcomeTracked = true;
-      telemetryService?.trackVisorNlCompleted({
+    const trackSubmission = (outcome: VisorNlOutcome, details: SubmissionDetails = {}) => {
+      if (isTracked) return;
+      isTracked = true;
+      telemetryService?.trackVisorNlSubmitted({
+        nlLength: trimmed.length,
+        contextQueryLength: query.length,
         outcome,
         durationMs: Date.now() - startTime,
-        contextQueryLength: query.length,
         ...details,
       });
     };
@@ -149,19 +138,18 @@ export const useNlGeneration = ({
         signal: abortController.signal,
       });
       if (abortController.signal.aborted) {
-        trackOutcome(VisorNlOutcome.ABORTED);
+        trackSubmission(VisorNlOutcome.ABORTED);
         return;
       }
       const { content, status, pipeline } = result;
       const resultDetails = { status, attempts: pipeline?.attempts };
       if (!content) {
-        trackOutcome(VisorNlOutcome.EMPTY, resultDetails);
+        trackSubmission(VisorNlOutcome.EMPTY, resultDetails);
         return;
       }
-      trackNlResult(trimmed.length, query.length, startTime, true, undefined, content.length);
-      trackOutcome(
+      trackSubmission(
         content.trim() === query.trim() ? VisorNlOutcome.UNCHANGED : VisorNlOutcome.APPLIED,
-        resultDetails
+        { ...resultDetails, generatedQueryLength: content.length }
       );
       if (onNlResult) {
         // The prompt stays until the generated query is kept
@@ -172,20 +160,14 @@ export const useNlGeneration = ({
       }
     } catch (error) {
       if (abortController.signal.aborted) {
-        trackOutcome(VisorNlOutcome.ABORTED);
+        trackSubmission(VisorNlOutcome.ABORTED);
         return;
       }
       reportEsqlError(error, { errorType: 'NlToEsql' });
-      const errorCode = String(
-        (error as { body?: { statusCode?: number } })?.body?.statusCode ?? ''
-      );
-      trackNlResult(trimmed.length, query.length, startTime, false, errorCode || undefined);
-      const requestErrorDetails = getRequestErrorDetails(error);
-      trackOutcome(
-        requestErrorDetails.httpStatus === undefined
-          ? VisorNlOutcome.NETWORK_ERROR
-          : VisorNlOutcome.FAILED,
-        requestErrorDetails
+      const errorDetails = getRequestErrorDetails(error);
+      trackSubmission(
+        errorDetails.errorCode === undefined ? VisorNlOutcome.NETWORK_ERROR : VisorNlOutcome.FAILED,
+        errorDetails
       );
       const message = (error as { body?: { message?: string } })?.body?.message ?? nlErrorMessage;
       core.notifications.toasts.addDanger({ title: message });
@@ -207,7 +189,6 @@ export const useNlGeneration = ({
     onNlResult,
     onNlReject,
     onUpdateAndSubmitQuery,
-    trackNlResult,
     telemetryService,
   ]);
 

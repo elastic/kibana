@@ -233,14 +233,11 @@ describe('useNlGeneration', () => {
     expect(coreStart.http.post).toHaveBeenCalledTimes(1);
   });
 
-  describe('esql.visor_nl_completed', () => {
-    const createTelemetryService = () => ({
-      trackVisorNlSubmitted: jest.fn(),
-      trackVisorNlCompleted: jest.fn(),
-    });
+  describe('esql.visor_nl_submitted', () => {
+    const nlInstruction = 'show me logs';
 
     const renderWithTelemetry = (params: Partial<Parameters<typeof useNlGeneration>[0]> = {}) => {
-      const telemetry = createTelemetryService();
+      const telemetry = { trackVisorNlSubmitted: jest.fn() };
       const hook = renderHook(
         () =>
           useNlGeneration({
@@ -250,7 +247,7 @@ describe('useNlGeneration', () => {
           }),
         { wrapper: createWrapper() }
       );
-      act(() => hook.result.current.setNlValue('show me logs'));
+      act(() => hook.result.current.setNlValue(nlInstruction));
       return { ...hook, telemetry };
     };
 
@@ -260,109 +257,81 @@ describe('useNlGeneration', () => {
       });
     };
 
-    it('reports applied with the server status and attempts', async () => {
-      (coreStart.http.post as jest.Mock).mockResolvedValue({
-        content: 'FROM logs | LIMIT 10',
-        status: 'invalid',
-        pipeline: { attempts: 3 },
-      });
-      const { result, telemetry } = renderWithTelemetry();
-
-      await submit(result);
-
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith({
-        outcome: 'applied',
-        status: 'invalid',
-        attempts: 3,
-        durationMs: expect.any(Number),
-        contextQueryLength: defaultParams.query.length,
-      });
+    const expectOneEvent = (
+      telemetry: { trackVisorNlSubmitted: jest.Mock },
+      details: Record<string, unknown>
+    ) => {
       expect(telemetry.trackVisorNlSubmitted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlSubmitted).toHaveBeenCalledWith(
-        expect.objectContaining({ success: true, generatedQueryLength: 20 })
-      );
-    });
-
-    it('reports unchanged when the query is the current one, and still hands it on', async () => {
-      const onNlResult = jest.fn();
-      (coreStart.http.post as jest.Mock).mockResolvedValue({
-        content: `  ${defaultParams.query}\n`,
-        status: 'valid',
+      expect(telemetry.trackVisorNlSubmitted).toHaveBeenCalledWith({
+        nlLength: nlInstruction.length,
+        contextQueryLength: defaultParams.query.length,
+        durationMs: expect.any(Number),
+        ...details,
       });
-      const { result, telemetry } = renderWithTelemetry({ onNlResult });
+    };
 
-      await submit(result);
-
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
-        expect.objectContaining({ outcome: 'unchanged', status: 'valid' })
-      );
-      expect(onNlResult).toHaveBeenCalledWith(`  ${defaultParams.query}\n`, expect.anything());
-    });
-
-    it('reports empty when the response has no query, without the submitted event', async () => {
-      (coreStart.http.post as jest.Mock).mockResolvedValue({ status: 'no_query' });
-      const { result, telemetry } = renderWithTelemetry();
-
-      await submit(result);
-
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
-        expect.objectContaining({ outcome: 'empty', status: 'no_query' })
-      );
-      expect(telemetry.trackVisorNlSubmitted).not.toHaveBeenCalled();
-      expect(defaultParams.onUpdateAndSubmitQuery).not.toHaveBeenCalled();
-    });
-
-    it('reports failed with the HTTP status and the server code', async () => {
-      (coreStart.http.post as jest.Mock).mockRejectedValue({
-        response: { status: 500 },
-        body: {
-          statusCode: 500,
-          message: 'Could not discover a suitable index',
-          attributes: { code: 'source_not_determined', stage: 'selection' },
+    it.each([
+      {
+        name: 'applied, with the server status and attempts',
+        request: () =>
+          Promise.resolve({
+            content: 'FROM logs | LIMIT 10',
+            status: 'invalid',
+            pipeline: { attempts: 3 },
+          }),
+        expected: { outcome: 'applied', status: 'invalid', attempts: 3, generatedQueryLength: 20 },
+        handsOn: true,
+      },
+      {
+        name: 'unchanged when the query is the current one',
+        request: () => Promise.resolve({ content: `  ${defaultParams.query}\n`, status: 'valid' }),
+        expected: {
+          outcome: 'unchanged',
+          status: 'valid',
+          generatedQueryLength: defaultParams.query.length + 3,
         },
-      });
+        handsOn: true,
+      },
+      {
+        name: 'empty when the response has no query',
+        request: () => Promise.resolve({ status: 'no_query', pipeline: { attempts: 2 } }),
+        expected: { outcome: 'empty', status: 'no_query', attempts: 2 },
+        handsOn: false,
+      },
+      {
+        name: 'failed, with the HTTP status and the server code',
+        request: () =>
+          Promise.reject({
+            response: { status: 500 },
+            body: {
+              statusCode: 500,
+              message: 'Could not discover a suitable index',
+              attributes: { code: 'source_not_determined', stage: 'selection' },
+            },
+          }),
+        expected: { outcome: 'failed', errorCode: '500', serverCode: 'source_not_determined' },
+        handsOn: false,
+      },
+      {
+        name: 'failed, with the HTTP status of a proxy error without a JSON body',
+        request: () => Promise.reject({ response: { status: 504 } }),
+        expected: { outcome: 'failed', errorCode: '504' },
+        handsOn: false,
+      },
+      {
+        name: 'network_error when the request got no response',
+        request: () => Promise.reject(new Error('network error')),
+        expected: { outcome: 'network_error' },
+        handsOn: false,
+      },
+    ])('reports $name', async ({ request, expected, handsOn }) => {
+      (coreStart.http.post as jest.Mock).mockImplementation(request);
       const { result, telemetry } = renderWithTelemetry();
 
       await submit(result);
 
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
-        expect.objectContaining({
-          outcome: 'failed',
-          httpStatus: 500,
-          errorCode: 'source_not_determined',
-        })
-      );
-      expect(telemetry.trackVisorNlSubmitted).toHaveBeenCalledWith(
-        expect.objectContaining({ success: false, errorCode: '500' })
-      );
-    });
-
-    it('reports failed with the HTTP status of a proxy error without a JSON body', async () => {
-      (coreStart.http.post as jest.Mock).mockRejectedValue({ response: { status: 504 } });
-      const { result, telemetry } = renderWithTelemetry();
-
-      await submit(result);
-
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
-        expect.objectContaining({ outcome: 'failed', httpStatus: 504, errorCode: undefined })
-      );
-    });
-
-    it('reports network_error when the request got no response', async () => {
-      (coreStart.http.post as jest.Mock).mockRejectedValue(new Error('network error'));
-      const { result, telemetry } = renderWithTelemetry();
-
-      await submit(result);
-
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
-        expect.objectContaining({ outcome: 'network_error', httpStatus: undefined })
-      );
+      expectOneEvent(telemetry, expected);
+      expect(defaultParams.onUpdateAndSubmitQuery).toHaveBeenCalledTimes(handsOn ? 1 : 0);
     });
 
     it('reports aborted when Stop is clicked before the response arrives', async () => {
@@ -383,11 +352,7 @@ describe('useNlGeneration', () => {
         await pending;
       });
 
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
-        expect.objectContaining({ outcome: 'aborted' })
-      );
-      expect(telemetry.trackVisorNlSubmitted).not.toHaveBeenCalled();
+      expectOneEvent(telemetry, { outcome: 'aborted' });
     });
 
     it('reports aborted when the response arrives after Stop', async () => {
@@ -408,11 +373,7 @@ describe('useNlGeneration', () => {
         resolveRequest({ content: 'FROM logs' });
       });
 
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
-        expect.objectContaining({ outcome: 'aborted' })
-      );
-      expect(telemetry.trackVisorNlSubmitted).not.toHaveBeenCalled();
+      expectOneEvent(telemetry, { outcome: 'aborted' });
     });
 
     it('reports once when handing on the result throws', async () => {
@@ -424,10 +385,8 @@ describe('useNlGeneration', () => {
 
       await submit(result);
 
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
-      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
-        expect.objectContaining({ outcome: 'applied' })
-      );
+      expectOneEvent(telemetry, { outcome: 'applied', generatedQueryLength: 9 });
+      expect(coreStart.notifications.toasts.addDanger).toHaveBeenCalledTimes(1);
     });
   });
 
