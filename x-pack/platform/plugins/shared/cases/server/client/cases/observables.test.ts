@@ -3007,6 +3007,23 @@ describe('bulkCreateObservables', () => {
     expect(emitObservablesAdded).not.toHaveBeenCalled();
   });
 
+  it('fails with a 409 when an import gives the case another owner before the total is counted', async () => {
+    // The request is authorized against the first read; every later read sees the imported case.
+    mockCaseService.getCase.mockResolvedValueOnce(caseSOWithObservables).mockResolvedValue({
+      ...caseSOWithObservables,
+      attributes: {
+        ...caseSOWithObservables.attributes,
+        owner: OBSERVABILITY_OWNER,
+        observables: [mockObservable, { ...mockObservable, id: 'other', value: '10.9.9.9' }],
+      },
+    });
+
+    await expect(bulkCreate([mockObservablePost])).rejects.toMatchObject({
+      output: { statusCode: 409 },
+      message: expect.stringContaining(`The owner of case ${caseSO.id} changed`),
+    });
+  });
+
   it('rejects a license below Platinum before reading the case', async () => {
     mockLicensingService.isAtLeastPlatinum.mockResolvedValue(false);
 

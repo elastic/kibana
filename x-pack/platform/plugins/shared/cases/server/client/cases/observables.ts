@@ -75,6 +75,21 @@ const ensureUpdateAuthorized = async (
   });
 };
 
+/**
+ * Fails with a conflict when a case read again has another owner than the one the request was
+ * authorized against, which a saved object import can cause.
+ */
+const ensureSameOwner = (
+  { id, attributes: { owner } }: CaseSavedObjectTransformed,
+  authorizedOwner: string
+): void => {
+  if (owner !== authorizedOwner) {
+    throw Boom.conflict(
+      `The owner of case ${id} changed while its observables were being saved. Retry the request.`
+    );
+  }
+};
+
 const MAX_OBSERVABLES_WRITE_ATTEMPTS = 3;
 
 const DUPLICATED_OBSERVABLES_MESSAGE = 'Invalid duplicated observables in request.';
@@ -148,11 +163,7 @@ async function writeObservablesWithRetry<TResult>({
     const typeCount = await observableService.getter.countForCase(caseId);
 
     ownerAtFirstRead ??= retrievedCase.attributes.owner;
-    if (retrievedCase.attributes.owner !== ownerAtFirstRead) {
-      throw Boom.conflict(
-        `The owner of case ${caseId} changed while its observables were being saved. Retry the request.`
-      );
-    }
+    ensureSameOwner(retrievedCase, ownerAtFirstRead);
 
     const write = await compute(retrievedCase, typeCount);
     if (!write) {
@@ -851,15 +862,19 @@ export const bulkAddObservables = async (
 
 /**
  * Counts both stores from a new read of the case. A skipped add can decide from a read newer than
- * its first one, when a conflict made it read the case again.
+ * its first one, when a conflict made it read the case again. Fails when the new read has another
+ * owner than `authorizedCase`, so the response tells nothing about that owner's case.
  */
 const countObservables = async (
-  caseId: string,
+  authorizedCase: CaseSavedObjectTransformed,
   { services: { caseService, observableService } }: CasesClientArgs
 ): Promise<number> => {
-  const { attributes } = await caseService.getCase({ id: caseId });
+  const currentCase = await caseService.getCase({ id: authorizedCase.id });
+  ensureSameOwner(currentCase, authorizedCase.attributes.owner);
+
   return (
-    (attributes.observables ?? []).length + (await observableService.getter.countForCase(caseId))
+    (currentCase.attributes.observables ?? []).length +
+    (await observableService.getter.countForCase(currentCase.id))
   );
 };
 
@@ -903,7 +918,7 @@ export const bulkCreateObservables = async (
     const result = await applyObservablesToCase(caseId, observables, clientArgs, retrievedCase);
     const totalObservables =
       (result.status === 'added' ? result.caseWithPatch.attributes.total_observables : undefined) ??
-      (await countObservables(caseId, clientArgs));
+      (await countObservables(retrievedCase, clientArgs));
 
     return {
       applied: result,
