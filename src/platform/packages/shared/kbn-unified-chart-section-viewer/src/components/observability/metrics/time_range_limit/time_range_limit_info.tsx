@@ -36,7 +36,7 @@ export const TimeRangeLimitInfo = ({
           iconType="info"
           size="s"
           color="text"
-          flush='both'
+          flush="both"
           aria-label={label}
           data-test-subj="metricsExperienceTimeRangeLimitInfo"
           onClick={() => setIsOpen((open) => !open)}
