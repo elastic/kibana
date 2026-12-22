@@ -225,7 +225,10 @@ describe('buildSlo', () => {
         'frustration_free_sessions',
         'crash_free_sessions',
       ] as const) {
-        expect(kindOf(templateId).slo.settings).toEqual({ syncField: 'end_time', syncDelay: '5m' });
+        expect(kindOf(templateId).slo.settings).toEqual({
+          syncField: 'updated_at',
+          syncDelay: '5m',
+        });
       }
       expect(kindOf('lcp').slo.settings).toBeUndefined();
     });

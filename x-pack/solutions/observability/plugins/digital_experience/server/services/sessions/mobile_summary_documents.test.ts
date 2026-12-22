@@ -144,8 +144,8 @@ describe('toMobileSessionDocuments', () => {
     const [document] = toMobileSessionDocuments([row]);
     const { properties } = mobileSessionsIndexMappings;
 
-    // `kibana_url` is set when the summary is written, not built from a row.
-    expect([...documentPaths(document), 'kibana_url'].sort()).toEqual(
+    // `kibana_url` and `updated_at` are set when the summary is written, not built from a row.
+    expect([...documentPaths(document), 'kibana_url', 'updated_at'].sort()).toEqual(
       mappedPaths(properties).sort()
     );
     expect(properties.http_request_duration.properties).toEqual({

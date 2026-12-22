@@ -406,8 +406,14 @@ apiTest.describe(
           const noSamples = { count: 0, good: 0, needs_improvement: 0, poor: 0 };
           // The Kibana the summary was built by, which another cluster links back to, depends on
           // where the test Kibana runs.
-          const { kibana_url: kibanaUrl, ...summary } = (await getSummary(esClient, SESSION)) ?? {};
+          const {
+            kibana_url: kibanaUrl,
+            updated_at: updatedAt,
+            ...summary
+          } = (await getSummary(esClient, SESSION)) ?? {};
           expect(kibanaUrl).toMatch(/^https?:\/\//);
+          // When the summary was written, not when the session was last active.
+          expect(Date.parse(String(updatedAt))).toBeGreaterThan(Date.parse(at(30 * SECOND_MS)));
           expect(summary).toStrictEqual({
             // The test events report no sampling rate: the session counts as recorded in full.
             session: { id: SESSION, sampling_rate: 1 },

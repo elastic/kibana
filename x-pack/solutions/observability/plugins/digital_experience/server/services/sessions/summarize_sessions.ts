@@ -271,12 +271,19 @@ const toWeeklyBulkLines = <T extends object>(
     })
     .join('');
 
-const toBulkLines = (indexBase: string, documents: SummaryDocument[]): string =>
-  toWeeklyBulkLines(indexBase, documents, (document) => ({
-    _id: sessionDocumentId(document.service.name, document.session.id),
-    start: document.start_time,
-    end: document.end_time,
-  }));
+const toBulkLines = (indexBase: string, documents: SummaryDocument[]): string => {
+  const updatedAt = new Date().toISOString();
+  return toWeeklyBulkLines(
+    indexBase,
+    documents,
+    (document) => ({
+      _id: sessionDocumentId(document.service.name, document.session.id),
+      start: document.start_time,
+      end: document.end_time,
+    }),
+    (document) => ({ ...document, updated_at: updatedAt })
+  );
+};
 
 /** The bulk lines writing a companion's summaries, each where its companion places it. */
 const toCompanionBulkLines = (indexBase: string, placed: PlacedDocument[]): string =>

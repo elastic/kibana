@@ -367,9 +367,14 @@ apiTest.describe(
 
         // The Kibana the summary was built by, which another cluster links back to, depends on
         // where the test Kibana runs.
-        const { kibana_url: kibanaUrl, ...summary } =
-          (await getSummary(esClient, IOS_SESSION)) ?? {};
+        const {
+          kibana_url: kibanaUrl,
+          updated_at: updatedAt,
+          ...summary
+        } = (await getSummary(esClient, IOS_SESSION)) ?? {};
         expect(kibanaUrl).toMatch(/^https?:\/\//);
+        // When the summary was written, not when the session was last active.
+        expect(Date.parse(String(updatedAt))).toBeGreaterThan(newestEventMs);
         expect(summary).toStrictEqual({
           session: { id: IOS_SESSION.toLowerCase() },
           service: { name: IOS_APP },

@@ -61,6 +61,13 @@ export interface SessionDocument {
   service: { name: string; version?: string | null };
   start_time: string;
   end_time: string;
+  /**
+   * When the summary was last written, set on every write; `end_time` is the last session
+   * activity, which a late event need not move. SLOs sync on it. Mapped without a
+   * `SESSIONS_VERSION` bump: an index created before it doesn't map it (only pre-release setups
+   * have one), and a session SLO reads nothing from it until it is rebuilt.
+   */
+  updated_at?: string;
   duration_ms: number;
   event_count: number;
   /** Page loads and in-app navigations, the `browser.navigation` events. */
@@ -186,6 +193,7 @@ export const sessionsIndexMappings = {
     service: { properties: { name: keyword, version: keyword } },
     start_time: { type: 'date' },
     end_time: { type: 'date' },
+    updated_at: { type: 'date' },
     duration_ms: count,
     event_count: count,
     page_view_count: count,
