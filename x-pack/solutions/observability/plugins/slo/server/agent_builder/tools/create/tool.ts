@@ -40,7 +40,8 @@ If the creation fails, the error message says which field is invalid: fix that f
       }),
       message: i18n.translate('xpack.slo.agentBuilder.tools.create.confirmation.message', {
         defaultMessage: 'Create the SLO "{name}" with a {indicatorType} indicator?',
-        values: { name, indicatorType: indicator.type },
+        // Agent Builder builds the confirmation before it validates the tool params.
+        values: { name, indicatorType: indicator?.type },
       }),
       confirm_text: i18n.translate('xpack.slo.agentBuilder.tools.create.confirmation.confirm', {
         defaultMessage: 'Create',

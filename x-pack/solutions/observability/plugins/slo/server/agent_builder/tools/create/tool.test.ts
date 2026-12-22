@@ -109,4 +109,18 @@ describe('SLO create tool', () => {
       message: 'Create the SLO "checkout availability" with a sli.kql.custom indicator?',
     });
   });
+
+  it('builds the confirmation from params that are not validated yet', async () => {
+    const tool = createSloCreateTool(createSloToolDeps(createSloClientMock()));
+    const toolParams = { name: 'checkout availability' } as ReturnType<typeof tool.schema.parse>;
+
+    const confirmation = await tool.confirmation?.getConfirmation?.({
+      toolParams,
+      context: createToolHandlerContext(),
+    });
+
+    expect(confirmation).toMatchObject({
+      message: 'Create the SLO "checkout availability" with a  indicator?',
+    });
+  });
 });

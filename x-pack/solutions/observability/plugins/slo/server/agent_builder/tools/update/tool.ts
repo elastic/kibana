@@ -52,7 +52,8 @@ The user is asked to confirm before the SLO is updated. Changing the indicator, 
       }),
       message: i18n.translate('xpack.slo.agentBuilder.tools.update.confirmation.message', {
         defaultMessage: 'Update the {fields} of the SLO "{id}"?',
-        values: { id, fields: Object.keys(changes).join(', ') },
+        // Agent Builder builds the confirmation before it validates the tool params.
+        values: { id, fields: Object.keys(changes ?? {}).join(', ') },
       }),
       confirm_text: i18n.translate('xpack.slo.agentBuilder.tools.update.confirmation.confirm', {
         defaultMessage: 'Update',

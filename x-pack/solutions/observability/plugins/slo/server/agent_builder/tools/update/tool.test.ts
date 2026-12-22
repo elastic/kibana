@@ -60,4 +60,18 @@ describe('SLO update tool', () => {
       message: 'Update the name, tags of the SLO "my-slo-id"?',
     });
   });
+
+  it('builds the confirmation from params that are not validated yet', async () => {
+    const tool = createSloUpdateTool(createSloToolDeps(createSloClientMock()));
+    const toolParams = { id: 'my-slo-id' } as ReturnType<typeof tool.schema.parse>;
+
+    const confirmation = await tool.confirmation?.getConfirmation?.({
+      toolParams,
+      context: createToolHandlerContext(),
+    });
+
+    expect(confirmation).toMatchObject({
+      message: 'Update the  of the SLO "my-slo-id"?',
+    });
+  });
 });
