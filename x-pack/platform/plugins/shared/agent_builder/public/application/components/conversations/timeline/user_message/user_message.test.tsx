@@ -233,6 +233,77 @@ describe('UserMessage', () => {
     );
   });
 
+  describe('a steer the agent has not read', () => {
+    const steerStatus = { label: 'Waiting for the agent', testSubj: 'steerStatusLabel' };
+
+    it('shows the status in the footer row in place of the time', () => {
+      render(
+        <UserMessage
+          input="Make it shorter"
+          isPendingCurrentRound={false}
+          startedAt="2020-03-04T10:30:00.000Z"
+          steerStatus={steerStatus}
+        />
+      );
+
+      const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+      expect(footer).toContainElement(screen.getByTestId('steerStatusLabel'));
+      expect(footer).toHaveTextContent('Waiting for the agent');
+      expect(footer.querySelector('time')).not.toBeInTheDocument();
+    });
+
+    it('keeps the status in view when the message is not hovered', () => {
+      render(
+        <UserMessage
+          input="Make it shorter"
+          isPendingCurrentRound={false}
+          startedAt="2020-03-04T10:30:00.000Z"
+          steerStatus={steerStatus}
+        />
+      );
+
+      expect(screen.getByTestId('steerStatusLabel')).not.toHaveStyleRule('opacity', '0');
+      expect(screen.getByTestId('agentBuilderUserMessageActions').parentElement).toHaveStyleRule(
+        'opacity',
+        '0'
+      );
+    });
+
+    it("sets another person's steer in by the agent's text inset", () => {
+      render(
+        <UserMessage
+          input="Make it shorter"
+          author={{ id: 'other-user', username: 'bob', full_name: 'Bob Stone' }}
+          isPendingCurrentRound={false}
+          startedAt="2020-03-04T10:30:00.000Z"
+          steerStatus={steerStatus}
+        />
+      );
+
+      expect(screen.getByTestId('agentBuilderUserMessageLayout')).toHaveStyleRule(
+        'margin-inline-start',
+        'calc(24px + 12px)'
+      );
+    });
+
+    it("does not set in the current user's steer", () => {
+      render(
+        <UserMessage
+          input="Make it shorter"
+          author={{ id: 'current-user', username: 'alice', full_name: 'Alice Maria' }}
+          isPendingCurrentRound={false}
+          startedAt="2020-03-04T10:30:00.000Z"
+          steerStatus={steerStatus}
+        />
+      );
+
+      expect(screen.getByTestId('agentBuilderUserMessageLayout')).not.toHaveStyleRule(
+        'margin-inline-start',
+        expect.anything()
+      );
+    });
+  });
+
   it('shows the time in the footer row, not in the header', () => {
     render(
       <UserMessage
