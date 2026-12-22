@@ -240,9 +240,6 @@ enabled:
   - x-pack/platform/test/rule_registry/security_and_spaces/config_basic.ts
   - x-pack/platform/test/rule_registry/security_and_spaces/config_trial.ts
   - x-pack/platform/test/rule_registry/spaces_only/config_trial.ts
-  - x-pack/platform/test/saved_objects_field_count/config.ts
-  - x-pack/platform/test/security_api_integration/anonymous_es_anonymous.config.ts
-  - x-pack/platform/test/security_api_integration/anonymous.config.ts
   - x-pack/platform/test/security_api_integration/api_keys.config.ts
   - x-pack/platform/test/security_api_integration/audit.config.ts
   - x-pack/platform/test/security_api_integration/http_bearer.config.ts
@@ -311,14 +308,12 @@ enabled:
   - x-pack/performance/journeys_e2e/infra_hosts_view_semconv.ts
   # configs migrated to the new Kibana architecture
   - x-pack/platform/test/api_integration/apis/aiops/config.ts
-  - x-pack/platform/test/api_integration/apis/cases/config.ts
   - x-pack/platform/test/api_integration/apis/cloud/config.ts
   - x-pack/platform/test/api_integration/apis/cloud/saml.config.ts
   - x-pack/platform/test/api_integration/apis/anonymization/config.ts
   - x-pack/platform/test/api_integration/apis/file_upload/config.ts
   - x-pack/platform/test/api_integration/apis/ml/config.ts
   - x-pack/platform/test/api_integration/apis/monitoring/config.ts
-  - x-pack/platform/test/api_integration/apis/monitoring_collection/config.ts
   - x-pack/platform/test/api_integration/apis/osquery/config.ts
   - x-pack/platform/test/api_integration/apis/security/config_security_trial.ts
   - x-pack/platform/test/api_integration/apis/spaces/config.ts

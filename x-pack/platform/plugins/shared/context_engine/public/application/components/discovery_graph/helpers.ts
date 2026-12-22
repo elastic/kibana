@@ -19,6 +19,9 @@ const UINT32_RANGE = 2 ** 32;
 /** Deterministic pseudo-random number in [0, 1) derived from a string. */
 export const hashToUnit = (text: string): number => murmurhash.v3(text) / UINT32_RANGE;
 
+/** Cancels the viewport zoom so an element keeps its on-screen size. Needs `transformOrigin: '0 0'`. */
+export const ZOOM_COMPENSATION_SCALE = `scale(calc(1 / var(${ZOOM_CSS_VARIABLE})))`;
+
 /** Keeps an EUI length, such as `1px` or `0.875rem`, the same size on screen at every zoom. */
 export const toScreenLength = (length: CSSProperties['width']): string =>
   `calc(${mathWithUnits(length, (value) => value)} / var(${ZOOM_CSS_VARIABLE}))`;

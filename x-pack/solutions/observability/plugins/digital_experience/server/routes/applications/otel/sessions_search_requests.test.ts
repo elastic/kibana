@@ -10,7 +10,13 @@ import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { getHistogramInterval } from '../../../lib/helpers/time_series';
 import { MAX_APPLICATIONS_PER_SOURCE, MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
 import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
-import { sessionsSearch, sessionsVitalsSearch } from './sessions_search_requests';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
+import {
+  savedExperienceAggregationKey,
+  savedExperienceSearch,
+  sessionsSearch,
+  sessionsVitalsSearch,
+} from './sessions_search_requests';
 
 const START = Date.parse('2021-01-18T12:00:00.000Z');
 const END = Date.parse('2021-01-18T13:00:00.000Z');
@@ -103,11 +109,24 @@ describe('sessionsSearch', () => {
     });
   });
 
+  it('buckets each application at the default T only', () => {
+    const { aggs } = inEnvironment();
+
+    expect(aggs.applications.aggs.experience).toEqual(webExperienceAggregation(3000));
+    expect(Object.keys(aggs).filter((name) => name.toLowerCase().includes('experience'))).toEqual(
+      []
+    );
+  });
+
   it('counts the sessions of each application that started in the time range', () => {
     const { startedSessions } = inEnvironment().aggs.applications.aggs;
 
     expect(startedSessions.filter).toEqual({
       range: { start_time: { gte: new Date(START).toISOString() } },
+    });
+    // Extrapolated for sampling: each summary counts for `1 / session.sampling_rate` sessions
+    expect(startedSessions.aggs.weight).toMatchObject({
+      sum: { script: { params: { rate: 'session.sampling_rate' } } },
     });
   });
 
@@ -148,7 +167,14 @@ describe('sessionsSearch', () => {
         min_doc_count: 0,
         extended_bounds: { min: START, max: END },
       });
-      expect(pageLoadsOverTime.aggs).toEqual({ pageLoads: { sum: { field: 'page_load_count' } } });
+      expect(pageLoadsOverTime.aggs).toMatchObject({
+        pageLoads: {
+          sum: {
+            field: 'page_load_count',
+            script: { params: { rate: 'session.sampling_rate' } },
+          },
+        },
+      });
     });
   });
 
@@ -226,13 +252,58 @@ describe('sessionsVitalsSearch', () => {
     }).aggs as unknown as Record<string, Aggregation>;
 
     expect(applications.terms).toEqual(inEnvironment().aggs.applications.terms);
-    expect(applications.aggs).toEqual({
-      pageLoads: { sum: { field: 'page_load_count' } },
+    expect(applications.aggs).toMatchObject({
+      pageLoads: {
+        sum: {
+          field: 'page_load_count',
+          script: { params: { rate: 'session.sampling_rate' } },
+        },
+      },
       lcp: { percentiles: { field: 'web_vitals.lcp', percents: [75], keyed: false } },
       inp: { percentiles: { field: 'web_vitals.inp', percents: [75], keyed: false } },
       cls: { percentiles: { field: 'web_vitals.cls', percents: [75], keyed: false } },
       fcp: { percentiles: { field: 'web_vitals.fcp', percents: [75], keyed: false } },
       ttfb: { percentiles: { field: 'web_vitals.ttfb', percents: [75], keyed: false } },
+    });
+  });
+});
+
+describe('savedExperienceSearch', () => {
+  const search = savedExperienceSearch(
+    { start: START, end: END, environment: 'production', indices: LOCAL_INDICES },
+    new Map([
+      ['shop-web', 2000],
+      ['docs', 2000],
+      ['blog', 5000],
+    ])
+  );
+
+  it('reads only the applications with a saved threshold, in the environment', () => {
+    expect(search).toMatchObject({
+      index: LOCAL_INDICES.browserSessions,
+      size: 0,
+      allow_partial_search_results: false,
+      query: {
+        bool: {
+          filter: expect.arrayContaining([
+            { terms: { 'service.name': ['shop-web', 'docs', 'blog'] } },
+          ]),
+        },
+      },
+    });
+    expect(JSON.stringify(search.query)).toContain('production');
+  });
+
+  it('buckets each application at its own T, grouped by threshold', () => {
+    expect(search.aggs).toEqual({
+      [savedExperienceAggregationKey(2000)]: {
+        terms: { field: 'service.name', include: ['shop-web', 'docs'], size: 2 },
+        aggs: { experience: webExperienceAggregation(2000) },
+      },
+      [savedExperienceAggregationKey(5000)]: {
+        terms: { field: 'service.name', include: ['blog'], size: 1 },
+        aggs: { experience: webExperienceAggregation(5000) },
+      },
     });
   });
 });

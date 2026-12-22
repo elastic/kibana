@@ -295,8 +295,14 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
 }) => {
   const [hoveredAttachmentName, setHoveredAttachmentName] = useState<string | null>(null);
 
-  const { isResponseLoading, canCancel, unsentInput, setUnsentInput, clearUnsentInput } =
-    useConversationStream();
+  const {
+    isResponseLoading,
+    canCancel,
+    inFlightAttachments,
+    unsentInput,
+    setUnsentInput,
+    clearUnsentInput,
+  } = useConversationStream();
   const { isFetched } = useAgentBuilderAgents();
   const agentId = useAgentId();
   const conversationId = useConversationId();
@@ -400,7 +406,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const modelSupportsImages = useModelSupportsImages() || triggerMode === ChatTriggerMode.Never;
 
   const {
-    uploadingNames,
+    uploadingPreviews,
     loadingFiles,
     uploadingChipNames,
     isUploading,
@@ -410,12 +416,14 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     handleAfterInput,
     handleRemoveAttachment,
     handleRemoveLoadingFile,
+    handleRemoveUploadingImage,
     adoptAttachments,
     removeAllImages,
   } = useAttachmentUploads({
     addErrorToast,
     messageEditorController,
     modelSupportsImages,
+    inFlightAttachments,
   });
 
   // Images added before the user switched to a model that cannot read them. During a run they are
@@ -484,18 +492,17 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     flex-direction: column;
     height: 100%;
   `;
-  // Hide attachments while the message that carries them is being sent
-  const shouldHideAttachments = isResponseLoading;
-
   const shouldCollapseInput = isResponseLoading || hasActiveConversation;
 
+  // The attachments of the message being answered stay in the list until the answer ends. They are
+  // hidden meanwhile, so a file added during the answer shows its tile.
   const visibleAttachments = useMemo(() => {
-    if (!attachments || shouldHideAttachments) return [];
-    return attachments.filter((attachment) => {
+    if (!attachments) return [];
+    return removeMatchingAttachments(attachments, inFlightAttachments).filter((attachment) => {
       if ('items' in attachment) return true; // AttachmentGroup — always visible
       return !attachment.hidden;
     });
-  }, [attachments, shouldHideAttachments]);
+  }, [attachments, inFlightAttachments]);
 
   const isNewConversation = !conversationId;
   const isThread = useIsThread();
@@ -793,7 +800,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
         <EuiFlexItem grow={false}>
           <AttachmentPillsRow
             attachments={visibleAttachments}
-            uploadingNames={uploadingNames}
+            uploadingPreviews={uploadingPreviews}
+            onRemoveUploadingName={handleRemoveUploadingImage}
             loadingFiles={loadingFiles}
             onRemoveLoadingFile={handleRemoveLoadingFile}
             removable

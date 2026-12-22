@@ -18,6 +18,8 @@ import type { CloudSecurityIntegration, K8sMode } from '../types';
 
 export const InstallStandaloneAgentStep = ({
   installCommand,
+  fipsInstallCommand,
+  defaultFipsEnabled,
   isK8s,
   cloudSecurityIntegration,
   isComplete,
@@ -27,6 +29,8 @@ export const InstallStandaloneAgentStep = ({
   nonFipsIntegrations,
 }: {
   installCommand: CommandsByPlatform;
+  fipsInstallCommand?: CommandsByPlatform;
+  defaultFipsEnabled?: boolean;
   isK8s?: K8sMode;
   cloudSecurityIntegration?: CloudSecurityIntegration | undefined;
   isComplete?: boolean;
@@ -42,6 +46,8 @@ export const InstallStandaloneAgentStep = ({
     children: (
       <InstallSection
         installCommand={installCommand}
+        fipsInstallCommand={fipsInstallCommand}
+        defaultFipsEnabled={defaultFipsEnabled}
         isK8s={isK8s}
         cloudSecurityIntegration={cloudSecurityIntegration}
         onCopy={onCopy}
