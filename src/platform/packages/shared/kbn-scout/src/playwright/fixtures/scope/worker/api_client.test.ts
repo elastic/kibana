@@ -33,6 +33,12 @@ describe('defaultContentTypeFor', () => {
     expect(defaultContentTypeFor([1, 2])).toBe('application/json');
   });
 
+  it('sends URLSearchParams as a form', () => {
+    expect(defaultContentTypeFor(new URLSearchParams({ a: '1' }))).toBe(
+      'application/x-www-form-urlencoded'
+    );
+  });
+
   it('sends a string as a form, which the SAML callback relies on', () => {
     // `apiClient.post('api/security/saml/callback', { body: 'SAMLResponse=...' })` passes no
     // content type, and Kibana does not parse the body without this one.
@@ -186,12 +192,20 @@ describe('prepareBody', () => {
     // These come from @kbn/kbn-client's `isJsonShapedBody`. The local copy this replaced
     // only knew about Buffer, ArrayBuffer and Uint8Array, so each of these went out as JSON.
     const stream = Readable.from(['a']);
-    const params = new URLSearchParams({ a: '1' });
     const view = new DataView(new ArrayBuffer(1));
+    const blob = new Blob(['a']);
 
     expect(prepareBody(stream)).toBe(stream);
-    expect(prepareBody(params)).toBe(params);
     expect(prepareBody(view)).toBe(view);
+    expect(prepareBody(blob)).toBe(blob);
+  });
+
+  it('encodes URLSearchParams, which undici would walk as pairs and reject', () => {
+    expect(prepareBody(new URLSearchParams({ a: '1', b: '2' }))).toBe('a=1&b=2');
+  });
+
+  it('explains itself when handed a FormData, which only fetch can encode', () => {
+    expect(() => prepareBody(new FormData())).toThrow(/form-data.*getBuffer/s);
   });
 
   it('sends no body for a value undici rejects, as superagent did', () => {

@@ -79,16 +79,25 @@ export const defaultContentTypeFor = (body: unknown): string | undefined => {
   if (isJsonShapedBody(body)) {
     return 'application/json';
   }
-  return typeof body === 'string' ? 'application/x-www-form-urlencoded' : undefined;
+  if (typeof body === 'string' || body instanceof URLSearchParams) {
+    return 'application/x-www-form-urlencoded';
+  }
+
+  return undefined;
 };
 
 /**
- * Shapes the body into something undici will dispatch: a string, a Buffer or a Uint8Array.
+ * Shapes the body into something undici will dispatch.
  *
- * An object or an array goes as JSON. A value undici rejects outright, such as `false` or a
- * number, is dropped and the request carries no body, which is what superagent did: it only
- * wrote a truthy body it could serialize. The synthetics specs rely on it, posting `false`,
- * `null` and `[]` in turn to check how a route validates its input.
+ * `dispatcher.request` takes less than `fetch` does: a string, a Buffer or other ArrayBuffer
+ * view, a Blob, or a stream. An object or an array goes as JSON, and `URLSearchParams` is
+ * encoded here because undici would otherwise walk it as an iterable of `[key, value]` pairs
+ * and reject those as body chunks.
+ *
+ * A value undici rejects outright, such as `false` or a number, is dropped and the request
+ * carries no body, which is what superagent did: it only wrote a truthy body it could
+ * serialize. The synthetics specs rely on it, posting `false`, `null` and `[]` in turn to
+ * check how a route validates its input.
  */
 export const prepareBody = (body: unknown): Dispatcher.DispatchOptions['body'] => {
   if (body === undefined || body === null) {
@@ -97,11 +106,21 @@ export const prepareBody = (body: unknown): Dispatcher.DispatchOptions['body'] =
   if (isJsonShapedBody(body)) {
     return JSON.stringify(body);
   }
+  if (body instanceof URLSearchParams) {
+    return body.toString();
+  }
   if (body instanceof ArrayBuffer) {
     return Buffer.from(body);
   }
+  if (body instanceof FormData) {
+    // Only `fetch` encodes multipart, and it would fail here as `action is not a function`.
+    throw new Error(
+      'apiClient cannot send a FormData body. Build the payload with the `form-data` package ' +
+        'and pass `form.getBuffer()` as the body with `form.getHeaders()` as the headers.'
+    );
+  }
   // What is left of an object is a type undici serializes itself: a Buffer or other
-  // ArrayBuffer view, a stream, FormData, Blob or URLSearchParams.
+  // ArrayBuffer view, a Blob or a stream.
   if (typeof body === 'string' || typeof body === 'object') {
     return body as Dispatcher.DispatchOptions['body'];
   }
