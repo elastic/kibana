@@ -6,7 +6,9 @@
  */
 
 import type { AnalyticsServiceSetup, AnalyticsServiceStart, Logger } from '@kbn/core/server';
+import { dismissReasonSchema } from '@kbn/proposals-common';
 import type {
+  DismissReason,
   Proposal,
   ProposalConfidence,
   ProposalDecision,
@@ -19,6 +21,7 @@ import type {
 
 export const PROPOSAL_DECIDED_EVENT_TYPE = 'proposals_proposal_decided';
 export const PROPOSAL_REOPENED_EVENT_TYPE = 'proposals_proposal_reopened';
+export const PROPOSAL_ABORTED_EVENT_TYPE = 'proposals_proposal_aborted';
 
 interface ProposalDecidedEventProps {
   proposal_id: string;
@@ -30,6 +33,8 @@ interface ProposalDecidedEventProps {
   conversation_id: string;
   confidence?: ProposalConfidence;
   impact?: ProposalImpact;
+  dismiss_reason?: DismissReason;
+  revision?: number;
 }
 
 interface ProposalReopenedEventProps {
@@ -41,8 +46,59 @@ interface ProposalReopenedEventProps {
   impact?: ProposalImpact;
 }
 
+interface ProposalAbortedEventProps {
+  proposal_id: string;
+  gate?: ProposalGate;
+  origin?: ProposalOrigin;
+  conversation_id: string;
+  confidence?: ProposalConfidence;
+  impact?: ProposalImpact;
+  revision?: number;
+}
+
 /** Registers the proposals EBT event types. Call once, from the plugin's `setup`. */
 export const registerProposalsEbtEvents = (analytics: AnalyticsServiceSetup): void => {
+  analytics.registerEventType<ProposalAbortedEventProps>({
+    eventType: PROPOSAL_ABORTED_EVENT_TYPE,
+    schema: {
+      proposal_id: {
+        type: 'keyword',
+        _meta: { description: 'Id of the proposal that was aborted before anyone decided it.' },
+      },
+      gate: {
+        type: 'keyword',
+        _meta: {
+          description: 'Whether a gate workflow (workflow) or nothing (none) held the proposal.',
+          optional: true,
+        },
+      },
+      origin: {
+        type: 'keyword',
+        _meta: { description: 'Product that created the proposal.', optional: true },
+      },
+      conversation_id: {
+        type: 'keyword',
+        _meta: { description: 'Conversation the proposal was created in.' },
+      },
+      confidence: {
+        type: 'keyword',
+        _meta: { description: 'Confidence the proposer gave the proposal.', optional: true },
+      },
+      impact: {
+        type: 'keyword',
+        _meta: { description: 'Impact the proposer gave the proposal.', optional: true },
+      },
+      revision: {
+        type: 'long',
+        _meta: {
+          description:
+            'Position of the aborted proposal in its revision chain. The first proposal is 1.',
+          optional: true,
+        },
+      },
+    },
+  });
+
   analytics.registerEventType<ProposalReopenedEventProps>({
     eventType: PROPOSAL_REOPENED_EVENT_TYPE,
     schema: {
@@ -118,14 +174,31 @@ export const registerProposalsEbtEvents = (analytics: AnalyticsServiceSetup): vo
         type: 'keyword',
         _meta: { description: 'Impact the proposer gave the proposal.', optional: true },
       },
+      dismiss_reason: {
+        type: 'keyword',
+        _meta: {
+          description: `Reason that the analyst picked from a fixed list to dismiss the proposal: ${dismissReasonSchema.options.join(
+            ', '
+          )}. Absent on an approval, and on a dismissal with no stored reason.`,
+          optional: true,
+        },
+      },
+      revision: {
+        type: 'long',
+        _meta: {
+          description:
+            'Position of the decided proposal in its revision chain. The first proposal is 1. A value above 1 can come from an edit in chat or from an automatic revision. Absent on proposals written before this field existed.',
+          optional: true,
+        },
+      },
     },
   });
 };
 
 /**
- * Reports a decision the service has just written. The dismiss reason, the decision rationale and
- * the free-form category can carry text users have not agreed to share, and are never reported. Telemetry must not fail a decision
- * that already landed, so a throwing reporter is logged and swallowed.
+ * Reports a decision the service has just written. The decision rationale and the free-form
+ * category can carry text users have not agreed to share, and are never reported. Telemetry must
+ * not fail a decision that already landed, so a throwing reporter is logged and swallowed.
  */
 export const reportProposalDecided = (
   analytics: AnalyticsServiceStart,
@@ -141,6 +214,8 @@ export const reportProposalDecided = (
     | 'conversationId'
     | 'confidence'
     | 'impact'
+    | 'dismissReason'
+    | 'revision'
   >
 ): void => {
   if (proposal.decision === undefined) return;
@@ -155,10 +230,43 @@ export const reportProposalDecided = (
       conversation_id: proposal.conversationId,
       confidence: proposal.confidence,
       impact: proposal.impact,
+      dismiss_reason: proposal.decision === 'dismissed' ? proposal.dismissReason : undefined,
+      revision: proposal.revision,
     });
   } catch (error) {
     logger.debug(
       `Failed to report the proposal decision: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+};
+
+/**
+ * Reports a proposal the service has just aborted. The rationale can name rules and users, and
+ * is never reported. Never throws, for the same reason as the decision.
+ */
+export const reportProposalAborted = (
+  analytics: AnalyticsServiceStart,
+  logger: Logger,
+  proposal: Pick<
+    Proposal,
+    'id' | 'gate' | 'origin' | 'conversationId' | 'confidence' | 'impact' | 'revision'
+  >
+): void => {
+  try {
+    analytics.reportEvent<ProposalAbortedEventProps>(PROPOSAL_ABORTED_EVENT_TYPE, {
+      proposal_id: proposal.id,
+      gate: proposal.gate,
+      origin: proposal.origin,
+      conversation_id: proposal.conversationId,
+      confidence: proposal.confidence,
+      impact: proposal.impact,
+      revision: proposal.revision,
+    });
+  } catch (error) {
+    logger.debug(
+      `Failed to report the proposal abort: ${
         error instanceof Error ? error.message : String(error)
       }`
     );

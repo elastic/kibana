@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { MemoryRouter } from '@kbn/shared-ux-router';
@@ -34,35 +35,50 @@ const renderRow = (
     openMenu = true,
     showActionsMenu,
     title = 'My conversation',
+    canPin,
+    untitledLabel,
+    isThreadsExpanded = false,
+    onToggleThreads,
   }: {
     status?: ConversationDisplayStatus;
     read?: boolean;
     openMenu?: boolean;
     showActionsMenu?: boolean;
     title?: string;
+    canPin?: boolean;
+    untitledLabel?: string;
+    isThreadsExpanded?: boolean;
+    onToggleThreads?: () => void;
   } = {}
 ) => {
   render(
-    <IntlProvider locale="en">
-      <MemoryRouter>
-        <ConversationListItemRow
-          agentId="agent-1"
-          conversationId={conversationId}
-          title={title}
-          isActive={false}
-          routeConversationId={conversationId}
-          status={status}
-          read={read}
-          showActionsMenu={showActionsMenu}
-          permissions={{
-            rename: false,
-            delete: false,
-            update_access_control: false,
-            ...permissions,
-          }}
-        />
-      </MemoryRouter>
-    </IntlProvider>
+    <EuiProvider>
+      <IntlProvider locale="en">
+        <MemoryRouter>
+          <ConversationListItemRow
+            agentId="agent-1"
+            conversationId={conversationId}
+            title={title}
+            isActive={false}
+            routeConversationId={conversationId}
+            status={status}
+            read={read}
+            showActionsMenu={showActionsMenu}
+            canPin={canPin}
+            untitledLabel={untitledLabel}
+            isThreadsExpanded={isThreadsExpanded}
+            onToggleThreads={onToggleThreads}
+            permissions={{
+              rename: false,
+              delete: false,
+              update_access_control: false,
+              feedback: false,
+              ...permissions,
+            }}
+          />
+        </MemoryRouter>
+      </IntlProvider>
+    </EuiProvider>
   );
 
   if (openMenu) {
@@ -197,5 +213,46 @@ describe('ConversationListItemRow', () => {
 
       expect(iconOf('Mark as unread')).toBe('eyeSlash');
     });
+
+    it('omits Pin when canPin is false while keeping permitted actions', () => {
+      renderRow({ rename: true, delete: false }, { canPin: false, read: false });
+
+      expect(screen.queryByText('Pin')).not.toBeInTheDocument();
+      expect(screen.queryByText('Unpin')).not.toBeInTheDocument();
+      expect(screen.queryByText('Delete')).not.toBeInTheDocument();
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId(`agentBuilderSidebarConversationRename-${conversationId}`)
+      ).toBeInTheDocument();
+      expect(screen.getByText('Mark as read')).toBeInTheDocument();
+    });
+  });
+
+  it('uses a custom untitledLabel when the title is empty', () => {
+    renderRow({}, { untitledLabel: 'Custom untitled', title: '', openMenu: false });
+
+    expect(screen.getByText('Custom untitled')).toBeInTheDocument();
+  });
+
+  it('renders a threads toggle button for a parent with threads and calls onToggleThreads', () => {
+    const onToggleThreads = jest.fn();
+    renderRow(
+      {},
+      {
+        isThreadsExpanded: false,
+        onToggleThreads,
+        openMenu: false,
+      }
+    );
+
+    const toggleButton = screen.getByTestId(
+      `agentBuilderSidebarConversationToggleThreads-${conversationId}`
+    );
+    const menuButton = screen.getByTestId(`agentBuilderSidebarConversationMenu-${conversationId}`);
+    expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleButton.compareDocumentPosition(menuButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    fireEvent.click(toggleButton);
+    expect(onToggleThreads).toHaveBeenCalledTimes(1);
   });
 });

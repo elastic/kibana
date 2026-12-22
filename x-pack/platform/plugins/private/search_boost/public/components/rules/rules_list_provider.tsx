@@ -83,6 +83,7 @@ export interface RulesListProviderProps {
   initialProfileName?: string;
   searchesProfileNames?: boolean;
   canEdit?: boolean;
+  /** Custom rules only. */
   onEdit?: (rule: BoostRuleListItem) => void;
   /** Custom rules only. */
   onDuplicate?: (rule: BoostRuleListItem) => void;

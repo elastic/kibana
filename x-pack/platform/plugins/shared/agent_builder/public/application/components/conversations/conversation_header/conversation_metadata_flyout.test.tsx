@@ -77,6 +77,7 @@ const renderFlyout = ({
     rename: canRename,
     delete: false,
     update_access_control: false,
+    feedback: false,
   });
 
   return render(renderFlyoutTree(conversation));

@@ -15,12 +15,14 @@ import {
   selectIsTestModalOpen,
   selectReplayExecutionId,
   selectReplayIsTestRun,
+  selectTestModalStayInEditor,
   selectWorkflow,
   selectWorkflowDefinition,
   selectWorkflowId,
   selectYamlString,
 } from '../../../entities/workflows/store/workflow_detail/selectors';
 import {
+  addTreeRun,
   clearReplay,
   setIsTestModalOpen,
 } from '../../../entities/workflows/store/workflow_detail/slice';
@@ -46,6 +48,7 @@ export const WorkflowDetailTestModal = () => {
   const { setSelectedExecution, selectEditorRun } = useWorkflowUrlState();
 
   const isTestModalOpen = useSelector(selectIsTestModalOpen);
+  const stayInEditor = useSelector(selectTestModalStayInEditor);
   const replayExecutionId = useSelector(selectReplayExecutionId);
   const replayIsTestRun = useSelector(selectReplayIsTestRun);
   const definition = useSelector(selectWorkflowDefinition);
@@ -113,12 +116,18 @@ export const WorkflowDetailTestModal = () => {
       const executionId = await testWorkflow({ inputs, triggerTab, debug });
 
       if (executionId) {
-        selectEditorRun(executionId.workflowExecutionId);
+        if (stayInEditor) {
+          dispatch(addTreeRun({ executionId: executionId.workflowExecutionId }));
+        } else {
+          selectEditorRun(executionId.workflowExecutionId);
+        }
       }
     },
     [
       draftYaml,
       isReplay,
+      stayInEditor,
+      dispatch,
       notifications.toasts,
       replayIsTestRun,
       runWorkflow,

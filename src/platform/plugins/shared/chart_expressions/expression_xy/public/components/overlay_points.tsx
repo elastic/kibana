@@ -124,7 +124,7 @@ export const OverlayPoints = ({
   defaultXScaleType,
 }: OverlayPointsProps) => {
   const { euiTheme } = useEuiTheme();
-  const color = euiTheme.colors.vis.euiColorVis6;
+  const color = euiTheme.colors.textSubdued;
 
   return (
     <>
@@ -146,11 +146,11 @@ export const OverlayPoints = ({
               bubbleSeriesStyle={{
                 point: {
                   shape: PointShape.Diamond,
-                  radius: 6,
+                  radius: 3.5,
                   strokeWidth: 1,
                   fill: color,
-                  stroke: euiTheme.colors.emptyShade,
-                  opacity: 1,
+                  stroke: euiTheme.colors.backgroundBasePlain,
+                  opacity: 0.65,
                 },
               }}
             />

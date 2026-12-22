@@ -1,0 +1,14 @@
+{
+  "request": {
+    "input": {
+      "apiVersion": "v1.0",
+      "method": "GET",
+      "path": "/users/$count",
+      "headers": { "ConsistencyLevel": "eventual" },
+      "query": { "$filter": "accountEnabled eq true" }
+    }
+  },
+  "resetUserPassword": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }
+  }
+}

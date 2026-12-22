@@ -28,6 +28,7 @@ export const duplicateExceptionsRoute = (router: ListsPluginRouter): void => {
           requiredPrivileges: [EXCEPTIONS_API_ALL],
         },
       },
+      spaceIsolated: false,
     })
     .addVersion(
       {

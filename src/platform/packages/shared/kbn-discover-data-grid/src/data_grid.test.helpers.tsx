@@ -13,8 +13,13 @@ import { useTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
 import type { DataGridApi, DataGridCommandResult } from './data_grid_api';
-import { DataGrid, type DataGridViewport } from './data_grid';
-import type { DataGridColumn } from './data_grid_column';
+import {
+  DataGrid,
+  type DataGridAppearance,
+  type DataGridCellDensity,
+  type DataGridViewport,
+} from './data_grid';
+import type { DataGridColumn, DataGridControlColumn } from './data_grid_column';
 import { createDataGridColumnHelper } from './data_grid_column';
 
 const ROW_HEIGHT = 40;
@@ -95,6 +100,9 @@ jest.mock('@tanstack/react-virtual', () => {
       }));
 
       return {
+        scrollOffset: start * ROW_HEIGHT,
+        scrollRect: { width: 0, height: VISIBLE_ROW_COUNT * ROW_HEIGHT },
+        options: { scrollPaddingStart: 0 },
         getTotalSize: () => options.count * ROW_HEIGHT,
         getVirtualItems: () => virtualItems,
         measureElement: mockMeasureElement,
@@ -228,28 +236,37 @@ export const getRowId = (row: TestRow): string => row.id;
 export interface TestDataGridProps {
   readonly gridRows?: readonly TestRow[];
   readonly gridColumns?: ReadonlyArray<DataGridColumn<TestRow>>;
+  readonly leadingControlColumns?: ReadonlyArray<DataGridControlColumn<TestRow>>;
   readonly apiRef?: React.RefObject<DataGridApi | null>;
   readonly ariaLabel?: string;
   readonly viewport?: DataGridViewport | null;
   readonly dataTestSubj?: string;
+  readonly density?: DataGridCellDensity;
+  readonly appearance?: DataGridAppearance;
 }
 
 export const TestDataGrid = ({
   gridRows = rows,
   gridColumns = columns,
+  leadingControlColumns,
   apiRef,
   ariaLabel = 'Example data',
   viewport = { mode: 'fixed', height: 160 },
   dataTestSubj,
+  density,
+  appearance,
 }: TestDataGridProps): React.ReactElement => (
   <DataGrid
     ariaLabel={ariaLabel}
     columns={gridColumns}
+    leadingControlColumns={leadingControlColumns}
     rows={gridRows}
     getRowId={getRowId}
     viewport={viewport ?? undefined}
     data-test-subj={dataTestSubj}
     apiRef={apiRef}
+    density={density}
+    appearance={appearance}
     virtualization={{
       rows: {
         estimatedHeight: ROW_HEIGHT,

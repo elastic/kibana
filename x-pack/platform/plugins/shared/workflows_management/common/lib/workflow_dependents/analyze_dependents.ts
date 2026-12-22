@@ -97,11 +97,13 @@ const stepIssue = (kind: ImpactIssueKind, stepName: string, field = ''): DraftIs
   field,
 });
 
-// The engine only finds a managed workflow, including every global one, for a managed caller.
+// The engine only finds a managed workflow, including every global one, for a managed caller,
+// unless its definition opts in to unmanaged callers.
 const canRun = (
   caller: Pick<WorkflowLookupItem, 'managed'>,
-  called: Pick<WorkflowLookupItem, 'managed'>
-): boolean => caller.managed === true || called.managed !== true;
+  called: Pick<WorkflowLookupItem, 'managed' | 'callableFromUnmanaged'>
+): boolean =>
+  caller.managed === true || called.managed !== true || called.callableFromUnmanaged === true;
 
 const appendTo = <Key, Item>(groups: Map<Key, Item[]>, key: Key, items: readonly Item[]): void => {
   groups.set(key, [...(groups.get(key) ?? []), ...items]);
@@ -627,7 +629,7 @@ const analyzeDependent = (
   savedContract: WorkflowContract,
   draftContract: WorkflowContract,
   contractChanges: ContractChange[],
-  isChildManaged: boolean
+  child: Pick<WorkflowLookupItem, 'managed' | 'callableFromUnmanaged'>
 ): Omit<DependentImpact, 'upstream'> => {
   const savedSeverities = new Map<string, ImpactIssue['severity']>();
   const savedIssues = callSites.flatMap(
@@ -650,7 +652,7 @@ const analyzeDependent = (
     enabled: parent.enabled,
     callSites: impacts,
   };
-  if (!canRun(parent, { managed: isChildManaged })) {
+  if (!canRun(parent, child)) {
     // The engine never finds the workflow for this caller, whichever version is saved.
     const issues = callSites.map(({ stepName }) => ({
       ...stepIssue('childManaged', stepName),
@@ -884,6 +886,8 @@ export interface AnalyzeDependentsParams {
   isDraftValid?: boolean;
   /** Whether the workflow is managed, so that only managed workflows can run it. */
   managed?: boolean;
+  /** Whether the managed workflow's definition lets unmanaged workflows run it too. */
+  callableFromUnmanaged?: boolean;
 }
 
 /** Grades how the draft definition of a workflow affects each workflow that calls it. */
@@ -893,6 +897,7 @@ export const analyzeDependents = ({
   draftDefinition,
   isDraftValid = true,
   managed = false,
+  callableFromUnmanaged = false,
 }: AnalyzeDependentsParams): DependentsAnalysis => {
   const savedContract = extractWorkflowContract(savedDefinition);
   // A draft saved invalid is stored without a definition, so nothing in it reaches callers.
@@ -910,7 +915,7 @@ export const analyzeDependents = ({
         savedContract,
         draftContract,
         contractChanges,
-        managed
+        { managed, callableFromUnmanaged }
       );
       const upstream = isBreakingRun(dependent)
         ? propagateUpstream(

@@ -1,5 +1,5 @@
 {
-  "sha1": "901ea14309fb63caeb99bd5ad28b749d8d80a196",
+  "sha1": "d3ebac1eb26550f69a404bb7a2e56303a50d0687",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -843,8 +843,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/custom_resolution_rules.spec.ts",
-        "line": 110,
-        "column": 46
+        "line": 118,
+        "column": 23
       }
     },
     {
@@ -859,8 +859,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/custom_resolution_rules.spec.ts",
-        "line": 215,
-        "column": 82
+        "line": 221,
+        "column": 9
       }
     },
     {
@@ -875,8 +875,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/custom_resolution_rules.spec.ts",
-        "line": 282,
-        "column": 11
+        "line": 291,
+        "column": 58
       }
     },
     {
@@ -923,8 +923,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/related_user_alias_resolution.spec.ts",
-        "line": 71,
-        "column": 42
+        "line": 83,
+        "column": 22
       }
     },
     {
@@ -939,8 +939,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/related_user_alias_resolution.spec.ts",
-        "line": 170,
-        "column": 22
+        "line": 177,
+        "column": 13
       }
     },
     {
@@ -955,8 +955,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/related_user_alias_resolution.spec.ts",
-        "line": 199,
-        "column": 11
+        "line": 209,
+        "column": 22
       }
     },
     {

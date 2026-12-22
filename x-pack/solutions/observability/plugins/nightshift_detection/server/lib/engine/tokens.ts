@@ -8,7 +8,10 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { createToken } from '@kbn/core-di';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
-import type { KnowledgeIndicatorReader } from '@kbn/significant-events-plugin/server';
+import type {
+  KnowledgeIndicatorReader,
+  TopologySnapshotReader,
+} from '@kbn/significant-events-plugin/server';
 
 /** What identifies one tick. */
 export interface RunContext {
@@ -55,6 +58,11 @@ export const Sources = createToken<Sources>('nightshiftDetection.Sources');
  */
 export const KnowledgeIndicators = createToken<KnowledgeIndicatorReader>(
   'nightshiftDetection.KnowledgeIndicators'
+);
+
+/** The space's service topology, read like {@link KnowledgeIndicators}. Bound per scope. */
+export const TopologySnapshots = createToken<TopologySnapshotReader>(
+  'nightshiftDetection.TopologySnapshots'
 );
 
 /**

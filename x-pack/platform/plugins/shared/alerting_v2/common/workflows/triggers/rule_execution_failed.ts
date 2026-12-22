@@ -40,6 +40,17 @@ export const ruleExecutionFailedEventSchema = lazySchema(() =>
               defaultMessage: 'Kibana space ID where the rule lives.',
             })
           ),
+        version: z
+          .number()
+          .int()
+          .min(1)
+          .nullable()
+          .describe(
+            i18n.translate('xpack.alertingV2.triggers.ruleExecutionFailed.schema.version', {
+              defaultMessage:
+                'Rule version this run executed, or null when the run failed before the rule was loaded.',
+            })
+          ),
       })
       .describe(
         i18n.translate('xpack.alertingV2.triggers.ruleExecutionFailed.schema.rule', {
@@ -76,7 +87,7 @@ export const ruleExecutionFailedTriggerCommonDefinition: CommonTriggerDefinition
       'xpack.alertingV2.workflowTriggers.ruleExecutionFailed.documentation.details',
       {
         defaultMessage:
-          'Emitted after a rule execution fails with an error. The payload includes event.rule (id, spaceId) and event.error.',
+          'Emitted after a rule execution fails with an error. The payload includes event.rule (id, spaceId, version) and event.error. event.rule.version is null when the run failed before the rule was loaded.',
       }
     ),
     examples: [

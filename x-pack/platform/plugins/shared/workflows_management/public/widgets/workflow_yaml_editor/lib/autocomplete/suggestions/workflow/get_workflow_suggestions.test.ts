@@ -158,34 +158,29 @@ describe('getWorkflowSuggestions', () => {
     expect(result).toHaveLength(2);
   });
 
-  it('excludes managed workflows unless the current workflow is managed', async () => {
-    const managedWorkflows: WorkflowsResponse = {
+  // The store is loaded with only the workflows the current one can call, which includes the
+  // managed workflows that opt in to unmanaged callers.
+  it('suggests the managed workflows the store holds when the current workflow is unmanaged', async () => {
+    const callableWorkflows: WorkflowsResponse = {
       workflows: {
         'wf-user': {
           id: 'wf-user',
           name: 'User Workflow',
         },
-        'wf-managed': {
-          id: 'wf-managed',
-          name: 'Managed Workflow',
+        'system-callable': {
+          id: 'system-callable',
+          name: 'Callable Managed Workflow',
           managed: true,
         },
       },
       totalWorkflows: 2,
     };
 
-    const userWorkflowResult = await getWorkflowSuggestions(
-      makeContext({ workflows: managedWorkflows })
-    );
-    expect(userWorkflowResult).toHaveLength(1);
-    expect(userWorkflowResult[0].label).toBe('User Workflow (id: wf-user)');
+    const result = await getWorkflowSuggestions(makeContext({ workflows: callableWorkflows }));
 
-    const managedWorkflowResult = await getWorkflowSuggestions(
-      makeContext({
-        workflows: managedWorkflows,
-        isCurrentWorkflowManaged: true,
-      })
-    );
-    expect(managedWorkflowResult).toHaveLength(2);
+    expect(result.map(({ label }) => label)).toEqual([
+      'User Workflow (id: wf-user)',
+      'Callable Managed Workflow (id: system-callable)',
+    ]);
   });
 });

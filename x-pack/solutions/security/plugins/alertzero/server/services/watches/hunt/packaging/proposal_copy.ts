@@ -7,12 +7,14 @@
 
 import type { ActionCatalogEntry } from '@kbn/alertzero-common';
 import { MAX_COMMENT_LENGTH, MAX_TITLE_LENGTH } from '@kbn/proposals-common';
+import { techniqueLabel } from './coverage_text';
 import type {
   CurrentRunHost,
   CurrentRunState,
   HuntEvidenceTechnique,
   ProcessSelector,
   Subject,
+  UnconfirmedMatch,
 } from './types';
 
 const sentenceCase = (value: string): string =>
@@ -284,4 +286,53 @@ export const buildRecommendationComment = ({
     sections.push('', contextLine);
   }
   return sections.join('\n').slice(0, MAX_COMMENT_LENGTH);
+};
+
+/** Hosts a match line names before it counts the rest. */
+const MAX_MATCH_HOSTS = 5;
+
+const UNCONFIRMED_MATCH_WHY =
+  "Each query below matched rows that nothing ties to this report: it filters on no indicator the report names, and no row is on a host or user where IOC Hunt matched one. The hunt cannot tell from the rows alone whether they are this report's activity.";
+
+const describeMatchRows = ({ rowCount, rowLimitReached }: UnconfirmedMatch): string =>
+  `${rowLimitReached ? 'at least ' : ''}${pluralize(rowCount, 'row')}`;
+
+const describeMatchHosts = ({ hosts = [] }: UnconfirmedMatch): string => {
+  if (hosts.length === 0) {
+    return '';
+  }
+  const named = hosts.slice(0, MAX_MATCH_HOSTS).join(', ');
+  const rest = hosts.length - MAX_MATCH_HOSTS;
+  return ` on ${named}${rest > 0 ? ` and ${pluralize(rest, 'more host')}` : ''}`;
+};
+
+const describeMatch = (match: UnconfirmedMatch): string =>
+  `- ${techniqueLabel(match.techniqueId, match.techniqueName)}: Needs review, ${describeMatchRows(
+    match
+  )}${describeMatchHosts(match)}.`;
+
+/** The review recommendation's body: one Why line, then one line per match, cut to whole lines with a count. */
+export const buildMatchReviewComment = (matches: UnconfirmedMatch[]): string => {
+  const header = [
+    '**Action:** Analyst follow-up. No automated action is proposed.',
+    '',
+    '**Why**',
+    `- ${UNCONFIRMED_MATCH_WHY}`,
+    '',
+    '**Matches**',
+  ];
+  const lines = matches.map(describeMatch);
+  const render = (kept: number): string =>
+    [
+      ...header,
+      ...lines.slice(0, kept),
+      ...(kept < lines.length
+        ? [`- and ${lines.length - kept} more ${lines.length - kept === 1 ? 'match' : 'matches'}.`]
+        : []),
+    ].join('\n');
+  for (let kept = lines.length; kept > 0; kept -= 1) {
+    const comment = render(kept);
+    if (comment.length <= MAX_COMMENT_LENGTH) return comment;
+  }
+  return render(0).slice(0, MAX_COMMENT_LENGTH);
 };

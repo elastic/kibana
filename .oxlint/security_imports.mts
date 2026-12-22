@@ -23,6 +23,9 @@ const AXIOS_LEGACY_CONSUMERS = [
   'src/dev/prs/**/*.{js,mjs,ts,tsx}',
   'src/platform/packages/private/kbn-ci-stats-reporter/**/*.{js,mjs,ts,tsx}',
   'src/platform/packages/shared/kbn-connector-specs/**/*.{js,mjs,ts,tsx}',
+  'src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/record_connectors/contract/create_contract_context.ts',
+  'src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/shared/common/connector_oauth_endpoints.test.ts',
+  'src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/shared/common/signing_auth_emulation.test.ts',
   'src/platform/packages/shared/kbn-cypress-test-helper/**/*.{js,mjs,ts,tsx}',
   'src/platform/packages/shared/kbn-dev-utils/src/axios/**/*.{js,mjs,ts,tsx}',
   'x-pack/examples/alerting_example/server/rule_types/**/*.{js,mjs,ts,tsx}',
@@ -65,6 +68,44 @@ const AXIOS_LEGACY_CONSUMERS = [
   'x-pack/solutions/security/plugins/security_solution/server/lib/telemetry/**/*.{js,mjs,ts,tsx}',
   'x-pack/solutions/security/test_suites/test-suites-security-solution-apis/config/services/**/*.{js,mjs,ts,tsx}',
   'x-pack/solutions/security/test/security_solution_cypress/cypress/support/**/*.{js,mjs,ts,tsx}',
+];
+
+/**
+ * Files that already use the Workflows access model from `@kbn/entity-access-control`. New code
+ * that needs per-object owners, sharing, or permissions uses object-level security (OLS) instead,
+ * so this list holds only the current consumers, until they move to OLS. A new entry needs a
+ * Kibana Security review.
+ */
+const ENTITY_ACCESS_CONTROL_CONSUMERS = [
+  'src/platform/packages/shared/kbn-entity-access-control-ui/**/*.{js,mjs,ts,tsx}',
+  'src/platform/packages/shared/kbn-workflows/**/*.{js,mjs,ts,tsx}',
+  'x-pack/platform/plugins/shared/workflows_execution_engine/**/*.{js,mjs,ts,tsx}',
+  'x-pack/platform/plugins/shared/workflows_management/**/*.{js,mjs,ts,tsx}',
+];
+
+const ENTITY_ACCESS_CONTROL_MESSAGE =
+  'Do not build another per-object access model. For owners, sharing, or per-object permissions, register an `accessPolicy` on the Saved Object type to use object-level security (OLS). This package keeps the current Workflows access model working until Workflows moves to OLS; ENTITY_ACCESS_CONTROL_CONSUMERS lists its consumers, and a new entry needs a Kibana Security review.';
+
+const LIQUID_ENGINE_MESSAGE =
+  'Create liquidjs engines with createSafeLiquidEngine from @kbn/liquid-engine, the shared factory with no file loading and an explicit tag allowlist.';
+
+/**
+ * Restricted import patterns, for subpaths of a package. Passed with the paths above in the
+ * `{ paths, patterns }` form of the options.
+ */
+const SECURITY_RESTRICTED_IMPORT_PATTERNS = [
+  {
+    group: ['liquidjs/*'],
+    message: LIQUID_ENGINE_MESSAGE,
+  },
+  {
+    group: ['@kbn/entity-access-control/*'],
+    message: ENTITY_ACCESS_CONTROL_MESSAGE,
+  },
+  {
+    group: ['@kbn/entity-access-control-ui/*'],
+    message: ENTITY_ACCESS_CONTROL_MESSAGE,
+  },
 ];
 
 /**
@@ -132,27 +173,69 @@ const SECURITY_RESTRICTED_IMPORTS = [
     message: 'lodash.template is unsafe, and not compatible with our content security policy.',
   },
   {
+    name: 'liquidjs',
+    importNames: ['Liquid'],
+    allowTypeImports: true,
+    message: `${LIQUID_ENGINE_MESSAGE} Type imports are fine.`,
+  },
+  {
     name: 'axios',
     message:
       'Do not introduce new axios usage. Use the native `fetch` API instead (available in Node.js 22 and modern browsers). Existing consumers are being migrated incrementally; the allowlist in AXIOS_LEGACY_CONSUMERS will shrink over time.',
   },
+  {
+    name: '@kbn/entity-access-control',
+    message: ENTITY_ACCESS_CONTROL_MESSAGE,
+  },
+  {
+    name: '@kbn/entity-access-control-ui',
+    message: ENTITY_ACCESS_CONTROL_MESSAGE,
+  },
 ];
 
-/** Order matters: the axios allowlist replaces the general options for its files. */
+/** The rule options without the restrictions of the packages in `allowed`. */
+const securityImportsRestriction = (
+  allowed: readonly string[] = []
+): NonNullable<OxlintOverride['rules']>[string] => [
+  'error',
+  {
+    paths: SECURITY_RESTRICTED_IMPORTS.filter(({ name }) => !allowed.includes(name)),
+    patterns: SECURITY_RESTRICTED_IMPORT_PATTERNS.filter(
+      ({ group }) => !group.some((pattern) => allowed.some((name) => pattern.startsWith(`${name}/`)))
+    ),
+  },
+];
+
+/** Order matters: each allowlist replaces the general options for its files. */
 export const securityImportsOverrides: OxlintOverride[] = [
   {
     files: ['**/*.{js,mjs,ts,tsx}'],
     rules: {
-      '@kbn/eslint/security_imports_restriction': ['error', ...SECURITY_RESTRICTED_IMPORTS],
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction(),
+      // A rule of its own, so an override that configures another rule cannot drop it.
+      '@kbn/eslint/no_dynamic_liquidjs_imports': 'error',
     },
   },
   {
     files: AXIOS_LEGACY_CONSUMERS,
     rules: {
-      '@kbn/eslint/security_imports_restriction': [
-        'error',
-        ...SECURITY_RESTRICTED_IMPORTS.filter(({ name }) => name !== 'axios'),
-      ],
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction(['axios']),
+    },
+  },
+  {
+    files: ENTITY_ACCESS_CONTROL_CONSUMERS,
+    rules: {
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction([
+        '@kbn/entity-access-control',
+        '@kbn/entity-access-control-ui',
+      ]),
+    },
+  },
+  {
+    files: ['src/platform/packages/shared/kbn-liquid-engine/**/*.{js,mjs,ts,tsx}'],
+    rules: {
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction(['liquidjs']),
+      '@kbn/eslint/no_dynamic_liquidjs_imports': 'off',
     },
   },
 ];
