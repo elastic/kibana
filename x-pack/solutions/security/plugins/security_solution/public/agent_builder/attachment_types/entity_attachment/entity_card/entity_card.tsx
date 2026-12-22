@@ -35,7 +35,6 @@ interface EntityCardProps {
    */
   resolutionRiskStats?: EntityAttachmentRiskStats;
   watchlistsEnabled: boolean;
-  privmonModifierEnabled: boolean;
 }
 
 /**
@@ -75,7 +74,7 @@ const identifierTypeToEntityType = (
  * in the entity store, we mirror the user/host details flyout layout
  * (identity header → summary grid → risk summary → resolution group),
  * rebuilt with lightweight hooks so the card stays decoupled from the
- * Security Solution Redux/expandable-flyout providers. Follow-up actions
+ * Security Solution Redux/flyout providers. Follow-up actions
  * other than "Open in Entity Analytics" are driven from the agent side.
  */
 export const EntityCard: React.FC<EntityCardProps> = ({
@@ -83,7 +82,6 @@ export const EntityCard: React.FC<EntityCardProps> = ({
   riskStats: attachmentRiskStats,
   resolutionRiskStats: attachmentResolutionRiskStats,
   watchlistsEnabled,
-  privmonModifierEnabled,
 }) => {
   const { isLoading, error, data } = useEntityForAttachment(identifier);
   const { canNavigate } = useEntityAnalyticsAgentNavigation();
@@ -218,7 +216,6 @@ export const EntityCard: React.FC<EntityCardProps> = ({
                 resolutionRiskScore={resolutionRiskScore}
                 resolutionRiskLevel={resolutionRiskLevel}
                 resolutionRiskStats={effectiveResolutionRiskStats}
-                privmonModifierEnabled={privmonModifierEnabled}
                 watchlistEnabled={watchlistsEnabled}
               />
             </>

@@ -7,15 +7,15 @@
 
 import { isEqual, uniqWith } from 'lodash';
 
-import { schema } from '@kbn/config-schema';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import {
   OAUTH_MAX_BULK_CONNECTIONS,
   OAUTH_MAX_STRING_FIELD_LENGTH,
 } from '../../../common/oauth/constants';
-import { UiamOAuth } from '../../authentication/oauth';
 import { wrapError, wrapIntoCustomErrorResponse } from '../../errors';
+import { getUiamAuthorizationHeaderFromRequest } from '../../uiam';
 import { createLicensedRouteHandler } from '../licensed_route_handler';
 
 interface BulkDeleteOAuthConnectionResultItem {
@@ -45,20 +45,16 @@ export function defineBulkDeleteOAuthConnectionsRoute({
         },
       },
       validate: {
-        body: schema.object({
-          connections: schema.arrayOf(
-            schema.object({
-              client_id: schema.string({
-                minLength: 1,
-                maxLength: OAUTH_MAX_STRING_FIELD_LENGTH,
-              }),
-              connection_id: schema.string({
-                minLength: 1,
-                maxLength: OAUTH_MAX_STRING_FIELD_LENGTH,
-              }),
-            }),
-            { minSize: 1, maxSize: OAUTH_MAX_BULK_CONNECTIONS }
-          ),
+        body: z.strictObject({
+          connections: z
+            .array(
+              z.strictObject({
+                client_id: z.string().min(1).max(OAUTH_MAX_STRING_FIELD_LENGTH),
+                connection_id: z.string().min(1).max(OAUTH_MAX_STRING_FIELD_LENGTH),
+              })
+            )
+            .min(1)
+            .max(OAUTH_MAX_BULK_CONNECTIONS),
         }),
       },
       options: {
@@ -75,7 +71,7 @@ export function defineBulkDeleteOAuthConnectionsRoute({
         }
 
         // Fail the request up front rather than reporting a bad credential against every target.
-        UiamOAuth.getAccessToken(request);
+        getUiamAuthorizationHeaderFromRequest(request);
 
         const targets = uniqWith(request.body.connections, isEqual);
 

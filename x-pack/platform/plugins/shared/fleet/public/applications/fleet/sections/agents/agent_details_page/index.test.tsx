@@ -6,11 +6,13 @@
  */
 
 import React from 'react';
-import { act } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../../../../mock';
 import type { Agent } from '../../../types';
 import { ExperimentalFeaturesService } from '../../../services';
+
+const mockCloseActionsMenu = jest.fn();
 
 jest.mock('../../../../../services/experimental_features');
 jest.mock('../../../hooks', () => ({
@@ -37,12 +39,31 @@ jest.mock('../../../hooks', () => ({
   sendGetAgentTagsForRq: jest.fn().mockResolvedValue({ items: [] }),
   useAgentlessResources: jest.fn().mockReturnValue({ showAgentless: true }),
   useGetInfoOutputsForPolicy: jest.fn().mockReturnValue({ data: undefined }),
+  useRestartAgentAction: jest.fn().mockReturnValue({ isRestartAgentActionEnabled: true }),
 }));
 jest.mock('./components', () => ({
   AgentLogs: () => <div>{'AgentLogs'}</div>,
-  AgentDetailsActionMenu: () => <div>{'AgentDetailsActionMenu'}</div>,
+  AgentDetailsActionMenu: ({
+    onAddRemoveTagsClick,
+  }: {
+    onAddRemoveTagsClick: (button: HTMLElement, closeMenu: () => void) => void;
+  }) => (
+    <button
+      data-test-subj="mockAddRemoveTagsButton"
+      onClick={(e) => onAddRemoveTagsClick(e.currentTarget, mockCloseActionsMenu)}
+    >
+      {'AgentDetailsActionMenu'}
+    </button>
+  ),
   AgentDetailsContent: () => <div>{'AgentDetailsContent'}</div>,
   AgentDiagnosticsTab: () => <div>{'AgentDiagnosticsTab'}</div>,
+}));
+jest.mock('../agent_list_page/components/tags_add_remove', () => ({
+  TagsAddRemove: ({ onClosePopover }: { onClosePopover: () => void }) => (
+    <button data-test-subj="mockCloseTagsPopover" onClick={onClosePopover}>
+      {'Close tags'}
+    </button>
+  ),
 }));
 jest.mock('./components/agent_settings', () => ({
   AgentSettings: () => <div>{'AgentSettings'}</div>,
@@ -71,7 +92,7 @@ const mockAgent = (overrides: Partial<Agent> = {}): Agent =>
     policy_id: 'policy-1',
     tags: [],
     ...overrides,
-  } as unknown as Agent);
+  }) as unknown as Agent;
 
 describe('AgentDetailsPage', () => {
   const setupMocks = ({
@@ -151,5 +172,17 @@ describe('AgentDetailsPage', () => {
     const result = await render();
     expect(result.queryByText('AgentDetailsContent')).not.toBeNull();
     expect(result.queryByText('CollectorDetailsContent')).toBeNull();
+  });
+
+  it('should close the actions menu when the tags popover closes', async () => {
+    setupMocks({ agent: mockAgent() });
+    const result = await render();
+
+    fireEvent.click(result.getByTestId('mockAddRemoveTagsButton'));
+    expect(mockCloseActionsMenu).not.toHaveBeenCalled();
+
+    fireEvent.click(result.getByTestId('mockCloseTagsPopover'));
+    expect(mockCloseActionsMenu).toHaveBeenCalledTimes(1);
+    expect(result.queryByTestId('mockCloseTagsPopover')).not.toBeInTheDocument();
   });
 });

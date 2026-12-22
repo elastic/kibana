@@ -9,7 +9,11 @@
 
 import type { Logger } from '@kbn/logging';
 import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
-import type { CoreSecurityDelegateContract, FakeRequestEnricher } from '@kbn/core-security-server';
+import type {
+  CoreSecurityDelegateContract,
+  CoreSecurityDelegateHandle,
+  FakeRequestEnricher,
+} from '@kbn/core-security-server';
 import type { Observable, Subscription } from 'rxjs';
 import type { Config } from '@kbn/config';
 import { isFipsEnabled, checkFipsConfig } from './fips/fips';
@@ -17,16 +21,33 @@ import type {
   InternalSecurityServiceSetup,
   InternalSecurityServiceStart,
 } from './internal_contracts';
-import type { SecurityServiceConfigType, PKCS12ConfigType } from './utils';
-import { getDefaultSecurityImplementation, convertSecurityApi } from './utils';
+import type { AccessPolicyRegistry, SecurityServiceConfigType, PKCS12ConfigType } from './utils';
+import { getDefaultSecurityImplementation, convertSecurityApi, createFailClosedOls } from './utils';
 import { createCoreUiamService } from './uiam';
+import { WorkloadTypeRegistry } from './workload_type_registry';
+import { createBoundWorkloadResolver } from './resolve_bound_workloads';
 
-export class SecurityService
-  implements CoreService<InternalSecurityServiceSetup, InternalSecurityServiceStart>
-{
+/**
+ * What the Core security service needs to start.
+ *
+ * @internal
+ */
+export interface SecurityServiceStartDeps {
+  /**
+   * The Saved Objects type registry from which Core's fail-closed object-level security (OLS)
+   * reads access policies.
+   */
+  typeRegistry: AccessPolicyRegistry;
+}
+
+export class SecurityService implements CoreService<
+  InternalSecurityServiceSetup,
+  InternalSecurityServiceStart
+> {
   private readonly log: Logger;
   private securityApi?: CoreSecurityDelegateContract;
   private fakeRequestEnricherAcquired = false;
+  private readonly workloadTypes = new WorkloadTypeRegistry();
   private config$: Observable<Config>;
   private configSubscription?: Subscription;
   private config: Config | undefined;
@@ -50,16 +71,32 @@ export class SecurityService
     const config = this.getConfig();
     const securityConfig: SecurityServiceConfigType | undefined = config.get(['xpack', 'security']);
     const elasticsearchConfig: PKCS12ConfigType = config.get(['elasticsearch']);
-    const serverConfig: PKCS12ConfigType = config.get(['server']);
+    const serverConfig: PKCS12ConfigType & { basePath?: string } = config.get(['server']);
 
     checkFipsConfig(securityConfig, elasticsearchConfig, serverConfig, this.log);
 
+    // The HTTP service sets up after this one, so the base path comes from the same raw setting the
+    // HTTP service reads, which its config schema has already validated.
+    const serverBasePath = serverConfig?.basePath ?? '';
+
     return {
-      registerSecurityDelegate: (api) => {
+      registerSecurityDelegate: (api): CoreSecurityDelegateHandle => {
         if (this.securityApi) {
           throw new Error('security API can only be registered once');
         }
         this.securityApi = api;
+
+        return {
+          serviceAccounts: {
+            getWorkloadTypeName: (pluginId, workloadType) =>
+              this.workloadTypes.get(pluginId, workloadType)?.name,
+            resolveBoundWorkloads: createBoundWorkloadResolver({
+              registry: this.workloadTypes,
+              serverBasePath,
+              logger: this.log.get('service-accounts'),
+            }),
+          },
+        };
       },
       acquireFakeRequestEnricher: (): FakeRequestEnricher => {
         if (this.fakeRequestEnricherAcquired) {
@@ -83,18 +120,22 @@ export class SecurityService
       fips: {
         isEnabled: () => isFipsEnabled(securityConfig),
       },
+      serviceAccounts: {
+        registerWorkloadType: (pluginId, registration) =>
+          this.workloadTypes.register(pluginId, registration),
+      },
       uiam: securityConfig?.uiam?.enabled
         ? createCoreUiamService(securityConfig.uiam.sharedSecret)
         : null,
     };
   }
 
-  public start(): InternalSecurityServiceStart {
+  public start({ typeRegistry }: SecurityServiceStartDeps): InternalSecurityServiceStart {
     if (!this.securityApi) {
       this.log.warn('Security API was not registered, using default implementation');
     }
-    const apiContract = this.securityApi ?? getDefaultSecurityImplementation();
-    return convertSecurityApi(apiContract);
+    const apiContract = this.securityApi ?? getDefaultSecurityImplementation(typeRegistry);
+    return convertSecurityApi(apiContract, this.workloadTypes, createFailClosedOls(typeRegistry));
   }
 
   public stop() {

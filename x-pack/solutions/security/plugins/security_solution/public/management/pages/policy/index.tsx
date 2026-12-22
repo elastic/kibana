@@ -15,12 +15,14 @@ import { PolicyDetails, PolicyList } from './view';
 import {
   MANAGEMENT_ROUTING_POLICIES_PATH,
   MANAGEMENT_ROUTING_POLICY_DETAILS_BLOCKLISTS_PATH,
+  MANAGEMENT_ROUTING_POLICY_DETAILS_CUSTOM_YARA_SIGNATURES_PATH,
   MANAGEMENT_ROUTING_POLICY_DETAILS_ENDPOINT_EXCEPTIONS_PATH,
   MANAGEMENT_ROUTING_POLICY_DETAILS_EVENT_FILTERS_PATH,
   MANAGEMENT_ROUTING_POLICY_DETAILS_FORM_PATH,
   MANAGEMENT_ROUTING_POLICY_DETAILS_HOST_ISOLATION_EXCEPTIONS_PATH,
   MANAGEMENT_ROUTING_POLICY_DETAILS_PATH_OLD,
   MANAGEMENT_ROUTING_POLICY_DETAILS_PROTECTION_UPDATES_PATH,
+  MANAGEMENT_ROUTING_POLICY_DETAILS_STORAGE_PROVIDERS_PATH,
   MANAGEMENT_ROUTING_POLICY_DETAILS_TRUSTED_APPS_PATH,
   MANAGEMENT_ROUTING_POLICY_DETAILS_TRUSTED_DEVICES_PATH,
 } from '../../common/constants';
@@ -31,6 +33,12 @@ export const PolicyContainer = memo(() => {
   const isTrustedDevicesFeatureEnabled = useIsExperimentalFeatureEnabled('trustedDevices');
   const isEndpointExceptionsMovedUnderManagementFeatureEnabled = useIsExperimentalFeatureEnabled(
     'endpointExceptionsMovedUnderManagement'
+  );
+  const isCustomYaraSignaturesEnabled = useIsExperimentalFeatureEnabled(
+    'customYaraSignaturesEnabled'
+  );
+  const isEndpointFileExportEnabled = useIsExperimentalFeatureEnabled(
+    'responseActionsEndpointFileExport'
   );
   const isEnterprise = useLicense().isEnterprise();
 
@@ -49,7 +57,13 @@ export const PolicyContainer = memo(() => {
           ...(isEndpointExceptionsMovedUnderManagementFeatureEnabled
             ? [MANAGEMENT_ROUTING_POLICY_DETAILS_ENDPOINT_EXCEPTIONS_PATH]
             : []),
+          ...(isCustomYaraSignaturesEnabled
+            ? [MANAGEMENT_ROUTING_POLICY_DETAILS_CUSTOM_YARA_SIGNATURES_PATH]
+            : []),
           ...(isEnterprise ? [MANAGEMENT_ROUTING_POLICY_DETAILS_PROTECTION_UPDATES_PATH] : []),
+          ...(isEndpointFileExportEnabled && isEnterprise
+            ? [MANAGEMENT_ROUTING_POLICY_DETAILS_STORAGE_PROVIDERS_PATH]
+            : []),
         ]}
         exact
         component={PolicyDetails}

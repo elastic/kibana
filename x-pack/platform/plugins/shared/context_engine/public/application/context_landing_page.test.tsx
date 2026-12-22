@@ -6,7 +6,7 @@
  */
 
 import { EuiProvider } from '@elastic/eui';
-import type { CoreStart } from '@kbn/core/public';
+import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { coreMock, scopedHistoryMock } from '@kbn/core/public/mocks';
 import { contentListQueryClient } from '@kbn/content-list-provider';
 import { createAppChromeMock } from './test_utils/app_chrome_mock';
@@ -26,6 +26,7 @@ const buildAiIndex = (overrides: Partial<AiIndexHttpItem> = {}): AiIndexHttpItem
   dest: { type: 'data_stream', value: 'ai-index-ds-my-ai-index' },
   automations: [],
   sources: [],
+  traces: [],
   date_created: '2026-07-17T00:00:00.000Z',
   date_modified: '2026-07-17T00:00:00.000Z',
   ...overrides,
@@ -34,7 +35,8 @@ const buildAiIndex = (overrides: Partial<AiIndexHttpItem> = {}): AiIndexHttpItem
 const createTestQueryClient = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-const AI_INDEX_LISTING_PAGE_SIZE_KEY = 'contentList:pageSize:context-engine-ai-indices-listing';
+const AI_INDEX_LISTING_PAGE_SIZE_KEY =
+  'contentList:pageSize:context-engine-ai-indices-user-listing';
 
 const createCore = () => {
   const core = coreMock.createStart();
@@ -49,6 +51,39 @@ const createCore = () => {
   });
   return core;
 };
+
+const isAiIndexListGet = (call: unknown[]) => {
+  const pathOrOptions = call[0];
+  const path =
+    typeof pathOrOptions === 'string' ? pathOrOptions : (pathOrOptions as { path: string }).path;
+  return path.includes('/api/context_engine/ai_index') && !path.includes('/kis');
+};
+
+const renderWithProviders = (
+  core: ReturnType<typeof createCore>,
+  queryClient: QueryClient = createTestQueryClient()
+) =>
+  render(
+    <MockAppHeaderProvider>
+      <I18nProvider>
+        <EuiProvider>
+          <KibanaContextProvider
+            services={{
+              ...core,
+              history: scopedHistoryMock.create(),
+              appChrome: createAppChromeMock(),
+            }}
+          >
+            <QueryClientProvider client={queryClient}>
+              <MemoryRouter>
+                <ContextLandingPage />
+              </MemoryRouter>
+            </QueryClientProvider>
+          </KibanaContextProvider>
+        </EuiProvider>
+      </I18nProvider>
+    </MockAppHeaderProvider>
+  );
 
 const mockContextEngineHttpGet = (
   core: ReturnType<typeof coreMock.createStart>,
@@ -69,27 +104,6 @@ const mockContextEngineHttpGet = (
     return Promise.resolve({ ai_indices: aiIndices });
   });
 };
-
-const renderWithProviders = (core: CoreStart) =>
-  render(
-    <I18nProvider>
-      <EuiProvider>
-        <KibanaContextProvider
-          services={{
-            ...core,
-            history: scopedHistoryMock.create(),
-            appChrome: createAppChromeMock(),
-          }}
-        >
-          <QueryClientProvider client={createTestQueryClient()}>
-            <MemoryRouter>
-              <ContextLandingPage />
-            </MemoryRouter>
-          </QueryClientProvider>
-        </KibanaContextProvider>
-      </EuiProvider>
-    </I18nProvider>
-  );
 
 describe('ContextLandingPage', () => {
   beforeEach(async () => {
@@ -112,6 +126,71 @@ describe('ContextLandingPage', () => {
     const createButtons = screen.getAllByTestId('contextCreateAiIndexButton');
     expect(createButtons).toHaveLength(1);
     expect(createButtons[0]).toHaveTextContent('Create AI Index');
+  });
+
+  it('opens and closes the create modal from the onboarding create button', async () => {
+    const core = createCore();
+    core.http.get.mockResolvedValue({ ai_indices: [] });
+
+    renderWithProviders(core);
+
+    await waitFor(() => expect(screen.getByTestId('contextAiIndexOnboarding')).toBeInTheDocument());
+
+    expect(screen.queryByTestId('contextAiIndexNameInput')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('contextCreateAiIndexButton'));
+
+    expect(screen.getByTestId('contextAiIndexNameInput')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('contextCreateAiIndexModalCancelButton'));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('contextAiIndexNameInput')).not.toBeInTheDocument()
+    );
+  });
+
+  it('opens the create modal from the header create button when indexes exist', async () => {
+    const core = createCore();
+    core.http.get.mockResolvedValue({
+      ai_indices: [buildAiIndex({ id: 'first' })],
+    });
+
+    renderWithProviders(core);
+
+    await screen.findAllByTestId('contextAiIndexCard');
+
+    expect(screen.queryByTestId('contextAiIndexNameInput')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('contextCreateAiIndexButton'));
+
+    expect(screen.getByTestId('contextAiIndexNameInput')).toBeInTheDocument();
+  });
+
+  it('refetches the app list query after creating a custom index from the modal', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    const core = createCore();
+    core.http.post.mockResolvedValue({});
+    mockContextEngineHttpGet(core, [buildAiIndex({ id: 'elastic', managed: true })]);
+
+    renderWithProviders(core, queryClient);
+
+    await screen.findByTestId('contextAiIndexOnboarding');
+
+    const listGetsBeforeCreate = core.http.get.mock.calls.filter(isAiIndexListGet).length;
+
+    fireEvent.click(screen.getByTestId('contextCreateAiIndexButton'));
+    fireEvent.change(screen.getByTestId('contextAiIndexNameInput'), {
+      target: { value: 'support-ticket-triage' },
+    });
+    fireEvent.click(screen.getByTestId('contextCreateAiIndexModalConfirmButton'));
+
+    await waitFor(() => {
+      expect(core.http.get.mock.calls.filter(isAiIndexListGet).length).toBeGreaterThan(
+        listGetsBeforeCreate
+      );
+    });
   });
 
   it('renders exactly one create button in the page header when indexes exist', async () => {
@@ -197,7 +276,7 @@ describe('ContextLandingPage', () => {
     renderWithProviders(core);
 
     expect(await screen.findByTestId('contextAiIndexOnboarding')).toBeInTheDocument();
-    expect(screen.getByTestId('contextAiIndexManagedRow')).toBeInTheDocument();
+    expect(await screen.findByTestId('contextAiIndexManagedRow')).toBeInTheDocument();
     expect(screen.queryByTestId('contextAiIndexCard')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextAiIndexList-searchBox')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('contextCreateAiIndexButton')).toHaveLength(1);
@@ -223,9 +302,7 @@ describe('ContextLandingPage', () => {
     expect(await screen.findByTestId('contextAiIndexManagedRowManaged')).toHaveTextContent(
       'Managed'
     );
-    expect(screen.getByTestId('contextAiIndexManagedRowIntegratedVia')).toHaveTextContent(
-      'Elastic (built-in)'
-    );
+    expect(screen.queryByTestId('contextAiIndexManagedRowIntegratedVia')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextAiIndexCardUpdated')).not.toBeInTheDocument();
   });
 
@@ -273,39 +350,30 @@ describe('ContextLandingPage', () => {
       expect(screen.getByTestId('contextAiIndexListCount')).toHaveTextContent('1 AI Index');
     });
 
-    it('narrows the cards to the selected owner', async () => {
+    it('adds the managed AI indexes to the cards when the show managed switch is on', async () => {
       await renderWithAiIndexes();
 
-      fireEvent.click(screen.getByTestId('contextAiIndexListOwnerFilter'));
-      fireEvent.click(await screen.findByTestId('aiIndexOwner-searchbar-option-managed'));
+      expect(cardTitles()).toHaveLength(2);
+      expect(cardTitles().join()).not.toContain('elastic');
+
+      fireEvent.click(screen.getByTestId('contextAiIndexListShowManagedSwitch'));
+
+      await waitFor(() => expect(cardTitles()).toHaveLength(3));
+      expect(cardTitles().join()).toContain('elastic');
+    });
+
+    it('narrows to the intersection when search and the show managed switch are combined', async () => {
+      await renderWithAiIndexes();
+
+      fireEvent.click(screen.getByTestId('contextAiIndexListShowManagedSwitch'));
+      await waitFor(() => expect(cardTitles()).toHaveLength(3));
+
+      fireEvent.change(screen.getByTestId('contextAiIndexList-searchBox'), {
+        target: { value: 'elastic' },
+      });
 
       await waitFor(() => expect(cardTitles()).toHaveLength(1));
       expect(cardTitles()[0]).toContain('elastic');
-    });
-
-    it('narrows the cards to the selected type', async () => {
-      await renderWithAiIndexes();
-
-      fireEvent.click(screen.getByTestId('contextAiIndexListTypeFilter'));
-      fireEvent.click(await screen.findByTestId('aiIndexType-searchbar-option-data_stream'));
-
-      await waitFor(() => expect(cardTitles()).toHaveLength(2));
-      expect(cardTitles().some((title) => title?.includes('support-tickets'))).toBe(true);
-      expect(cardTitles().some((title) => title?.includes('elastic'))).toBe(true);
-      expect(cardTitles().every((title) => !title?.includes('logs-index'))).toBe(true);
-    });
-
-    it('narrows to the intersection when search and filters are combined', async () => {
-      await renderWithAiIndexes();
-
-      fireEvent.change(screen.getByTestId('contextAiIndexList-searchBox'), {
-        target: { value: 'escalation' },
-      });
-      fireEvent.click(screen.getByTestId('contextAiIndexListOwnerFilter'));
-      fireEvent.click(await screen.findByTestId('aiIndexOwner-searchbar-option-user'));
-
-      await waitFor(() => expect(cardTitles()).toHaveLength(1));
-      expect(cardTitles()[0]).toContain('support-tickets');
     });
 
     it('matches the search term against the destination value', async () => {
@@ -331,7 +399,7 @@ describe('ContextLandingPage', () => {
 
       fireEvent.click(screen.getByTestId('contextAiIndexListClearFilters'));
 
-      await waitFor(() => expect(screen.getAllByTestId('contextAiIndexCard')).toHaveLength(3));
+      await waitFor(() => expect(screen.getAllByTestId('contextAiIndexCard')).toHaveLength(2));
     });
   });
 
@@ -366,6 +434,37 @@ describe('ContextLandingPage', () => {
 
       expect(screen.getByTestId('contextAiIndexListFooter')).toBeInTheDocument();
       expect(screen.getByTestId('contentListFooter-pagination')).toBeInTheDocument();
+    });
+
+    it('returns to the first page when the show managed switch drops the current one', async () => {
+      const core = createCore();
+      core.http.get.mockResolvedValue({
+        ai_indices: [
+          ...Array.from({ length: AI_INDICES_PER_PAGE }, (_, index) =>
+            buildAiIndex({ id: `ai-index-${index}` })
+          ),
+          buildAiIndex({ id: 'elastic', managed: true }),
+        ],
+      });
+
+      renderWithProviders(core);
+      await screen.findAllByTestId('contextAiIndexCard');
+
+      fireEvent.click(screen.getByTestId('contextAiIndexListShowManagedSwitch'));
+      await waitFor(() =>
+        expect(screen.getByTestId('contextAiIndexListCount')).toHaveTextContent(
+          `${AI_INDICES_PER_PAGE + 1} AI Indexes`
+        )
+      );
+
+      fireEvent.click(screen.getByLabelText('Page 2 of 2'));
+      await waitFor(() => expect(screen.getAllByTestId('contextAiIndexCard')).toHaveLength(1));
+
+      fireEvent.click(screen.getByTestId('contextAiIndexListShowManagedSwitch'));
+
+      await waitFor(() =>
+        expect(screen.getAllByTestId('contextAiIndexCard')).toHaveLength(AI_INDICES_PER_PAGE)
+      );
     });
   });
 });

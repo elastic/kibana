@@ -4,7 +4,6 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import useMountedState from 'react-use/lib/useMountedState';
 
@@ -17,7 +16,6 @@ import { SEARCH_GETTING_STARTED } from '@kbn/deeplinks-search';
 import { SECURITY_APP_ID } from '@kbn/deeplinks-security';
 import { HOME_APP_ID } from '@kbn/deeplinks-shared';
 import { VECTORDB_APP_ID } from '@kbn/deeplinks-vectordb';
-import type { WorkplaceAIApp } from '@kbn/deeplinks-workplace-ai';
 import { i18n } from '@kbn/i18n';
 
 import type { Space } from '../../../common';
@@ -27,43 +25,40 @@ type GetStartedAppId =
   | typeof OBSERVABILITY_ONBOARDING_APP_ID
   | typeof SEARCH_GETTING_STARTED
   | typeof SECURITY_APP_ID
-  | typeof VECTORDB_APP_ID
-  | WorkplaceAIApp;
+  | typeof VECTORDB_APP_ID;
 
 interface GetStartedTarget {
   appId: GetStartedAppId;
   path?: string;
 }
 
-const WORKPLACE_AI_APP_ID: WorkplaceAIApp = 'workplace_ai';
-
 const SERVERLESS_TARGETS: Record<string, GetStartedTarget> = {
   observability: { appId: OBSERVABILITY_ONBOARDING_APP_ID },
   search: { appId: SEARCH_GETTING_STARTED },
   security: { appId: SECURITY_APP_ID, path: '/get_started' },
   vectordb: { appId: VECTORDB_APP_ID, path: '/getting_started' },
-  workplaceai: { appId: WORKPLACE_AI_APP_ID },
 };
 
 const SPACE_SOLUTION_TARGETS: Record<string, GetStartedTarget> = {
   oblt: { appId: OBSERVABILITY_ONBOARDING_APP_ID },
   es: { appId: SEARCH_GETTING_STARTED },
   security: { appId: SECURITY_APP_ID, path: '/get_started' },
-  workplaceai: { appId: WORKPLACE_AI_APP_ID },
   classic: { appId: HOME_APP_ID },
 };
+
+interface UseFooterLinksProps {
+  activeSpaceSolution?: Space['solution'];
+  application: CoreStart['application'];
+  cloud?: CloudStart;
+  isServerless?: boolean;
+}
 
 export const useFooterLinks = ({
   application,
   cloud,
   isServerless,
   activeSpaceSolution,
-}: {
-  application: CoreStart['application'];
-  cloud?: CloudStart;
-  isServerless?: boolean;
-  activeSpaceSolution?: Space['solution'];
-}): LinksListItem[] => {
+}: UseFooterLinksProps): LinksListItem[] => {
   const [usersAndRolesUrl, setUsersAndRolesUrl] = useState<string | undefined>(undefined);
 
   const canAccessApp = useCallback(
@@ -145,8 +140,8 @@ export const useFooterLinks = ({
     const inviteUsersHref = canInviteUsersViaCloud
       ? usersAndRolesUrl
       : canInviteUsersViaKibana
-      ? application.getUrlForApp('management', { path: 'security/users' })
-      : undefined;
+        ? application.getUrlForApp('management', { path: 'security/users' })
+        : undefined;
 
     // "Invite users" link
     if (inviteUsersHref) {

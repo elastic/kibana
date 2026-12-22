@@ -5,97 +5,142 @@
  * 2.0.
  */
 
-import { EuiHorizontalRule, useEuiTheme } from '@elastic/eui';
-import { css } from '@emotion/react';
-import { ContentList, ContentListFooter, ContentListToolbar } from '@kbn/content-list';
-import { ContentListClientProvider, createFilterControl } from '@kbn/content-list-provider-client';
+import { EuiFlexGroup, EuiFlexItem, EuiSwitch } from '@elastic/eui';
+import type { AppHeaderMenu } from '@kbn/app-header';
+import {
+  ContentList,
+  ContentListFooter,
+  ContentListToolbar,
+  useContentListPagination,
+} from '@kbn/content-list';
+import { ContentListClientProvider } from '@kbn/content-list-provider-client';
 import { i18n } from '@kbn/i18n';
-import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
-import React from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { CONTEXT_ENGINE_UI_EBT } from '../../common/telemetry';
 import {
   AiIndexCardGrid,
   AiIndexListError,
   AiIndexManagedRowList,
   AiIndexOnboardingPanel,
+  CreateAiIndexModal,
 } from './components/ai_index_list';
-import { CreateAiIndexButton } from './components/create_ai_index_button';
 import { useAiIndexListMode } from './hooks/use_ai_index_list_mode';
+import { useContextEngineBreadcrumbs } from './hooks/use_context_engine_breadcrumbs';
 import { useListAiIndices } from './hooks/use_list_ai_indices';
 import { useKibana } from './hooks/use_kibana';
+import { ContextEngineLandingHeader } from './layout/context_engine_page_header';
 import {
   ContextEnginePageSection,
   ContextEnginePageTemplate,
 } from './layout/context_engine_page_template';
-import {
-  AI_INDICES_PER_PAGE,
-  AI_INDEX_LIST_LABELS,
-  aiIndexOwnerFilter,
-  aiIndexTypeFilter,
-} from './utils/ai_index_content_list_utils';
+import { AI_INDICES_PER_PAGE, AI_INDEX_LIST_LABELS } from './utils/ai_index_content_list_utils';
 
-const AiIndexTypeFilter = createFilterControl(aiIndexTypeFilter, {
-  'data-test-subj': 'contextAiIndexListTypeFilter',
+const showManagedLabel = i18n.translate('xpack.contextEngine.landing.showManagedSwitchLabel', {
+  defaultMessage: 'Show managed indices',
 });
 
-const AiIndexOwnerFilter = createFilterControl(aiIndexOwnerFilter, {
-  'data-test-subj': 'contextAiIndexListOwnerFilter',
+const landingTitle = i18n.translate('xpack.contextEngine.landing.title', {
+  defaultMessage: 'Context',
+});
+
+const landingDescriptionText = i18n.translate('xpack.contextEngine.landing.descriptionText', {
+  defaultMessage:
+    'Turn raw source data into distilled context agents can use to solve problems faster.',
+});
+
+const createAiIndexButtonLabel = i18n.translate('xpack.contextEngine.createAiIndexButton', {
+  defaultMessage: 'Create AI Index',
 });
 
 const ContextLandingPageContent = ({
-  hasCustomAiIndices,
   isLoading,
+  onOpenCreateModal,
+  showManagedAiIndices,
+  onShowManagedAiIndicesChange,
 }: {
-  hasCustomAiIndices: boolean;
   isLoading: boolean;
+  onOpenCreateModal: () => void;
+  showManagedAiIndices: boolean;
+  onShowManagedAiIndicesChange: (showManagedAiIndices: boolean) => void;
 }) => {
-  const { euiTheme } = useEuiTheme();
-  const { mode, error } = useAiIndexListMode(hasCustomAiIndices, isLoading);
+  const { services } = useKibana();
+  const contextEngineLinks = services.docLinks.links.contextEngine;
+  const { mode, error } = useAiIndexListMode(isLoading);
+  const { setPageIndex } = useContentListPagination();
+
+  useContextEngineBreadcrumbs();
+
+  // Narrowing the list can drop the page the user is on, which would leave the grid blank.
+  const onShowManagedChange = useCallback(
+    (showManaged: boolean) => {
+      setPageIndex(0);
+      onShowManagedAiIndicesChange(showManaged);
+    },
+    [onShowManagedAiIndicesChange, setPageIndex]
+  );
+
+  const showCreateInHeader = mode !== 'empty';
+
+  const headerMenu = useMemo<AppHeaderMenu | undefined>(() => {
+    if (!showCreateInHeader) {
+      return undefined;
+    }
+
+    return {
+      primaryActionItem: {
+        id: 'createAiIndex',
+        label: createAiIndexButtonLabel,
+        iconType: 'plusCircle',
+        run: onOpenCreateModal,
+        testId: 'contextCreateAiIndexButton',
+        ebt: {
+          action: CONTEXT_ENGINE_UI_EBT.action.aiIndexList.CREATE,
+          detail: CONTEXT_ENGINE_UI_EBT.element.aiIndexListPage,
+        },
+      },
+    };
+  }, [onOpenCreateModal, showCreateInHeader]);
+
+  const headerDescription = useMemo(
+    () => ({
+      text: landingDescriptionText,
+      learnMoreUrl: contextEngineLinks.overview,
+    }),
+    [contextEngineLinks.overview]
+  );
 
   return (
     <ContextEnginePageTemplate data-test-subj="contextLandingPage">
-      <KibanaPageTemplate.Header
-        pageTitle={i18n.translate('xpack.contextEngine.landing.title', {
-          defaultMessage: 'Context',
-        })}
-        description={i18n.translate('xpack.contextEngine.landing.description', {
-          defaultMessage:
-            'Manage AI Indexes to organize and retrieve contextual knowledge for your agents.',
-        })}
-        restrictWidth
-        bottomBorder={false}
-        css={css`
-          background-color: ${euiTheme.colors.backgroundBasePlain};
-        `}
-        rightSideItems={
-          mode !== 'empty' && mode !== 'onboarding'
-            ? [<CreateAiIndexButton key="create-ai-index-button" />]
-            : []
-        }
+      <ContextEngineLandingHeader
+        pageTitle={landingTitle}
+        description={headerDescription}
+        menu={headerMenu}
+        docLink={contextEngineLinks.overview}
       />
-      <EuiHorizontalRule margin="none" data-test-subj="contextLandingPageHeaderDivider" />
       <ContextEnginePageSection>
         {error ? (
           <AiIndexListError error={error} />
         ) : (
-          <ContentList emptyState={<AiIndexOnboardingPanel />}>
-            {mode === 'onboarding' ? (
-              <>
-                <AiIndexOnboardingPanel />
-                <AiIndexManagedRowList />
-              </>
-            ) : (
-              <>
-                <ContentListToolbar data-test-subj="contextAiIndexList">
-                  <ContentListToolbar.Filters>
-                    <AiIndexTypeFilter />
-                    <AiIndexOwnerFilter />
-                  </ContentListToolbar.Filters>
-                </ContentListToolbar>
-                <AiIndexCardGrid />
-                <ContentListFooter data-test-subj="contextAiIndexListFooter" />
-              </>
-            )}
-          </ContentList>
+          <>
+            <ContentList emptyState={<AiIndexOnboardingPanel onCreateClick={onOpenCreateModal} />}>
+              <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
+                <EuiFlexItem>
+                  <ContentListToolbar data-test-subj="contextAiIndexList" />
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiSwitch
+                    label={showManagedLabel}
+                    checked={showManagedAiIndices}
+                    onChange={(event) => onShowManagedChange(event.target.checked)}
+                    data-test-subj="contextAiIndexListShowManagedSwitch"
+                  />
+                </EuiFlexItem>
+              </EuiFlexGroup>
+              <AiIndexCardGrid />
+              <ContentListFooter data-test-subj="contextAiIndexListFooter" />
+            </ContentList>
+            {mode === 'empty' && <AiIndexManagedRowList />}
+          </>
         )}
       </ContextEnginePageSection>
     </ContextEnginePageTemplate>
@@ -104,28 +149,37 @@ const ContextLandingPageContent = ({
 
 export const ContextLandingPage = () => {
   const { services } = useKibana();
-  const { findItems, hasCustomAiIndices, isLoading } = useListAiIndices();
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [showManagedAiIndices, setShowManagedAiIndices] = useState(false);
+  const { findItems, isLoading } = useListAiIndices({
+    includeManaged: showManagedAiIndices,
+  });
 
   return (
-    <ContentListClientProvider
-      id="context-engine-ai-indices"
-      core={services}
-      labels={AI_INDEX_LIST_LABELS}
-      findItems={findItems}
-      features={{
-        sorting: false,
-        selection: false,
-        pagination: {
-          initialPageSize: AI_INDICES_PER_PAGE,
-          pageSizeOptions: [AI_INDICES_PER_PAGE],
-        },
-        filters: {
-          aiIndexType: aiIndexTypeFilter,
-          aiIndexOwner: aiIndexOwnerFilter,
-        },
-      }}
-    >
-      <ContextLandingPageContent hasCustomAiIndices={hasCustomAiIndices} isLoading={isLoading} />
-    </ContentListClientProvider>
+    <>
+      <ContentListClientProvider
+        id="context-engine-ai-indices"
+        queryKeyScope={`context-engine-ai-indices-${showManagedAiIndices ? 'all' : 'user'}-listing`}
+        core={services}
+        labels={AI_INDEX_LIST_LABELS}
+        findItems={findItems}
+        features={{
+          sorting: false,
+          selection: false,
+          pagination: {
+            initialPageSize: AI_INDICES_PER_PAGE,
+            pageSizeOptions: [AI_INDICES_PER_PAGE],
+          },
+        }}
+      >
+        <ContextLandingPageContent
+          isLoading={isLoading}
+          onOpenCreateModal={() => setIsCreateModalOpen(true)}
+          showManagedAiIndices={showManagedAiIndices}
+          onShowManagedAiIndicesChange={setShowManagedAiIndices}
+        />
+      </ContentListClientProvider>
+      {isCreateModalOpen && <CreateAiIndexModal onClose={() => setIsCreateModalOpen(false)} />}
+    </>
   );
 };

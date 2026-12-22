@@ -17,12 +17,23 @@ import type { MemoryDumpActionRequestBody } from '../../../../../../common/api/e
 import type { CancelActionRequestBody } from '../../../../../../common/api/endpoint/actions/response_actions/cancel';
 import { CustomHttpRequestError } from '../../../../../utils/custom_http_request_error';
 import { getActionRequestExpiration } from '../../utils';
-import { ResponseActionsClientError } from '../errors';
+import { ResponseActionsClientError, ResponseActionsUnsupportedCapabilityError } from '../errors';
 import { stringify } from '../../../../utils/stringify';
+import { getExportPath } from '../../../../../../common/endpoint/service/response_actions/export_providers';
+import { getExportProviders } from '../../../../../../common/endpoint/models/export_providers';
+import { validateExportProviderSettings } from '../../../../../fleet_integration/handlers/validate_export_providers';
+import { EndpointIntegrationFleetError } from '../../../../../fleet_integration/handlers/errors';
+import { createExportCredentials } from '../../export_providers/create_export_credentials';
+import {
+  getExportInputConfig,
+  getInvalidExportProvidersMessage,
+} from '../../export_providers/get_export_providers_for_agent';
+import { catchAndWrapError } from '../../../../utils';
 import type { HapiReadableStream } from '../../../../../types';
 import type {
   ResponseActionsApiCommandNames,
   ResponseActionAgentType,
+  EndpointCapabilities,
 } from '../../../../../../common/endpoint/service/response_actions/constants';
 import type {
   ExecuteActionRequestBody,
@@ -69,6 +80,8 @@ import type {
   EndpointScript,
   EndpointActionDataParameterTypes,
   ResponseActionScriptsApiResponse,
+  ExportProvider,
+  PolicyData,
 } from '../../../../../../common/endpoint/types';
 import type {
   CommonResponseActionMethodOptions,
@@ -76,6 +89,18 @@ import type {
   OmitUnsupportedAttributes,
 } from '../lib/types';
 import { DEFAULT_EXECUTE_ACTION_TIMEOUT } from '../../../../../../common/endpoint/service/response_actions/constants';
+
+/**
+ * What `export` adds to a get-file / memory-dump action: nothing when it isn't set, `error` when the
+ * export can't be dispatched, else all the other fields
+ */
+interface PreparedExport {
+  error?: string;
+  exportPath?: string;
+  /** The `expiration` of the Fleet action and the action request document, which the SAS lifetime is derived from */
+  expiration?: string;
+  credentials?: { sas: string };
+}
 
 const getInvalidAgentsWarning = (invalidAgents: string[]) =>
   invalidAgents.length
@@ -134,6 +159,35 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
   protected async validateRequest(
     actionRequest: ResponseActionsClientWriteActionRequestToEndpointIndexOptions<any, any, any>
   ): Promise<ResponseActionsClientValidateRequestResponse> {
+    // Get-file/Memory Dump: `export` is gated by a feature flag. (The Endpoint capability that it
+    // requires is checked up front in `validateCommandCapabilities()`.)
+    if (
+      (actionRequest.command === 'get-file' || actionRequest.command === 'memory-dump') &&
+      actionRequest.parameters?.export !== undefined
+    ) {
+      if (!this.options.endpointService.experimentalFeatures.responseActionsEndpointFileExport) {
+        return {
+          isValid: false,
+          error: new ResponseActionsClientError(
+            `${actionRequest.command} \`export\` parameter is not enabled`,
+            400
+          ),
+        };
+      }
+
+      // An exported file goes to a single blob, so it cannot be shared by several hosts in one
+      // action (also checked by the route schemas, which don't cover the other callers of this client)
+      if (actionRequest.endpoint_ids.length > 1) {
+        return {
+          isValid: false,
+          error: new ResponseActionsClientError(
+            `${actionRequest.command} \`export\` supports one host per request`,
+            400
+          ),
+        };
+      }
+    }
+
     // Memory Dump: ensure that agents/Endpoint support this command
     if (actionRequest.command === 'memory-dump') {
       const memDumpType = actionRequest.parameters.type;
@@ -179,49 +233,21 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
       }
     }
 
-    // Kill Process: `kill_descendants` is gated by a feature flag and requires that the
-    // Endpoint supports it (via the `kill_process_descendants` capability).
+    // Kill Process: `kill_descendants` is gated by a feature flag. (The Endpoint capability that it
+    // requires is checked up front in `validateCommandCapabilities()`.)
     if (
       actionRequest.command === 'kill-process' &&
-      actionRequest.parameters?.kill_descendants === true
+      actionRequest.parameters?.kill_descendants === true &&
+      !this.options.endpointService.experimentalFeatures
+        .responseActionsEndpointKillProcessDescendants
     ) {
-      if (
-        !this.options.endpointService.experimentalFeatures
-          .responseActionsEndpointKillProcessDescendants
-      ) {
-        return {
-          isValid: false,
-          error: new ResponseActionsClientError(
-            'kill-process `kill_descendants` parameter is not enabled',
-            400
-          ),
-        };
-      }
-
-      const endpointMetadata = await this.options.endpointService
-        .getEndpointMetadataService(this.options.spaceId)
-        .findHostMetadataForFleetAgents(actionRequest.endpoint_ids);
-
-      const unsupportedAgents = endpointMetadata
-        .filter(
-          (endpointMeta) =>
-            !endpointMeta.Endpoint.capabilities?.includes('kill_process_descendants')
-        )
-        .map(
-          (endpointMeta) =>
-            `${endpointMeta.agent.id} / ${endpointMeta.host.hostname} (Agent v.${endpointMeta.agent.version})`
-        );
-
-      if (unsupportedAgents.length > 0) {
-        return {
-          isValid: false,
-          error: new ResponseActionsClientError(
-            `The following agent IDs do not support killing process descendents: ${unsupportedAgents.join(
-              ', '
-            )}`
-          ),
-        };
-      }
+      return {
+        isValid: false,
+        error: new ResponseActionsClientError(
+          'kill-process `kill_descendants` parameter is not enabled',
+          400
+        ),
+      };
     }
 
     if (actionRequest.command === 'runscript') {
@@ -305,10 +331,202 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     return super.validateRequest(actionRequest);
   }
 
+  /**
+   * Returns an error if the request uses command parameters that require Endpoint capabilities
+   * which one or more of the target hosts do not report. Every required capability is checked (ex.
+   * get-file with both `force` and `export`) and the error lists each one that is not supported.
+   *
+   * This intentionally uses the host metadata that was already retrieved when the agent IDs were
+   * checked (instead of querying for it again) and is only called once per request. Re-running it
+   * from `validateRequest()` (which also runs when the action request document is written, after the
+   * action was already dispatched via Fleet) could yield a different answer if the metadata
+   * changes in between (ex. while an Endpoint is being upgraded) and leave a dispatched action
+   * without its Endpoint action request document.
+   */
+  private validateCommandCapabilities(
+    command: ResponseActionsApiCommandNames,
+    actionReq: ResponseActionsRequestBody,
+    hosts: HostMetadata[]
+  ): ResponseActionsClientError | undefined {
+    // `parameters` is a union of every command's parameters
+    const parameters = (actionReq.parameters ?? {}) as Record<string, unknown>;
+    const requirements: Array<{ capability: EndpointCapabilities; unsupportedMessage: string }> =
+      [];
+
+    if (command === 'kill-process' && parameters.kill_descendants === true) {
+      requirements.push({
+        capability: 'kill_process_descendants',
+        unsupportedMessage: 'killing process descendents',
+      });
+    }
+
+    if (command === 'get-file') {
+      if (parameters.force === true) {
+        // `force` (read a locked file from a volume snapshot) is supported on Windows only
+        requirements.push({
+          capability: 'get_file_force',
+          unsupportedMessage: 'the get-file `force` parameter (Windows only)',
+        });
+      }
+
+      // `paths` (retrieve multiple files in one action)
+      if (parameters.paths !== undefined) {
+        requirements.push({
+          capability: 'get_file_multi_path',
+          unsupportedMessage: 'the get-file `paths` parameter',
+        });
+      }
+    }
+
+    if ((command === 'get-file' || command === 'memory-dump') && parameters.export !== undefined) {
+      requirements.push({
+        capability: 'file_export',
+        unsupportedMessage: 'exporting files to external storage',
+      });
+    }
+
+    const errorMessages = requirements.flatMap(({ capability, unsupportedMessage }) => {
+      const unsupportedAgents = hosts
+        .filter((endpointMeta) => !endpointMeta.Endpoint.capabilities?.includes(capability))
+        .map(
+          (endpointMeta) =>
+            `${endpointMeta.agent.id} / ${endpointMeta.host.hostname} (Agent v.${endpointMeta.agent.version})`
+        );
+
+      return unsupportedAgents.length > 0
+        ? [
+            `The following agent IDs do not support ${unsupportedMessage}: ${unsupportedAgents.join(
+              ', '
+            )}`,
+          ]
+        : [];
+    });
+
+    if (errorMessages.length > 0) {
+      return new ResponseActionsUnsupportedCapabilityError(errorMessages.join('. '));
+    }
+  }
+
+  /**
+   * Checks the export providers of the host's Elastic Defend policy (with the Fleet callback
+   * validators) and the `export` provider of a get-file / memory-dump request against them, and
+   * returns the blob path, the Fleet action expiration and the SAS for that blob.
+   * Failures the user can fix are returned as `{ error }` (reported like the capability errors);
+   * anything else is thrown as is.
+   *
+   * Runs once per request, from `handleResponseAction()`: `validateRequest()` also runs when the
+   * action request document is written, after the action was dispatched.
+   */
+  private async prepareExport({
+    command,
+    actionReq,
+    actionId,
+    agentId,
+  }: {
+    command: ResponseActionsApiCommandNames;
+    actionReq: Pick<ResponseActionsRequestBody, 'parameters'>;
+    actionId: string;
+    agentId: string;
+  }): Promise<PreparedExport> {
+    const { parameters } = actionReq;
+    const exportProviderId = parameters && 'export' in parameters ? parameters.export : undefined;
+
+    if (
+      (command !== 'get-file' && command !== 'memory-dump') ||
+      typeof exportProviderId !== 'string'
+    ) {
+      return {};
+    }
+
+    const exportPath = getExportPath(actionId);
+
+    // The same (cached) agent policy info `validateRequest()` loaded and the request document records
+    const [agentPolicyInfo] = await this.fetchAgentPolicyInfo([agentId]);
+
+    if (!agentPolicyInfo) {
+      return { error: `Agent [${agentId}] is not assigned to an agent policy` };
+    }
+
+    const { spaceId } = this.options;
+    const fleetServices = this.options.endpointService.getInternalFleetServices(spaceId);
+    // `getByIDs()`, not `get()`: `get()` reports every error other than not found as a bad request.
+    // Core's `bulkGet` reports a failed `_mget` item as not found too, so a failed read here looks
+    // like a missing policy (no SAS is signed either way).
+    const [packagePolicy] = await fleetServices.packagePolicy
+      .getByIDs(
+        fleetServices.savedObjects.createInternalScopedSoClient({ spaceId }),
+        [agentPolicyInfo.integrationPolicyId],
+        { ignoreMissing: true }
+      )
+      .catch(catchAndWrapError);
+
+    if (!packagePolicy) {
+      return {
+        error: `No Elastic Defend integration policy found for agent policy [${agentPolicyInfo.agentPolicyId}]`,
+      };
+    }
+
+    const policy = packagePolicy as PolicyData;
+    let inputConfig: PolicyData['inputs'][0]['config'];
+
+    // A policy can be written without the Elastic Defend Fleet callback checks (e.g. through the
+    // API or the saved objects API), so the input shape, any `compiled_input`, the `overrides` and
+    // the whole input config are checked again: never sign a SAS for a provider Endpoint could
+    // read differently.
+    try {
+      inputConfig = getExportInputConfig(policy);
+      validateExportProviderSettings(inputConfig);
+    } catch (error) {
+      if (!(error instanceof EndpointIntegrationFleetError)) {
+        throw error;
+      }
+
+      return { error: getInvalidExportProvidersMessage(agentId, error.message) };
+    }
+
+    const provider: ExportProvider | undefined = getExportProviders(inputConfig.policy.value).find(
+      (candidate) => candidate.id === exportProviderId
+    );
+
+    if (!provider) {
+      return {
+        error: `Export provider [${exportProviderId}] was not found in the Elastic Defend policy of agent [${agentId}]`,
+      };
+    }
+
+    if (!this.options.endpointService.getExportProviderKeyClient().isEncryptionAvailable()) {
+      return {
+        error: `Kibana can't read the storage account key: set xpack.encryptedSavedObjects.encryptionKey`,
+      };
+    }
+
+    const expiration = getActionRequestExpiration();
+    const credentials = await createExportCredentials({
+      endpointService: this.options.endpointService,
+      packagePolicyId: policy.id,
+      provider,
+      exportPath,
+      actionExpiration: expiration,
+    });
+
+    if (!credentials) {
+      // The key route refuses managed policies, so the Storage providers tab can't help there
+      const keyAdvice = policy.is_managed
+        ? "The Elastic Defend policy is managed by an external orchestration solution, so its storage account keys can't be set in Kibana"
+        : 'Set the key on the Storage providers tab of the Elastic Defend policy';
+
+      return {
+        error: `Export provider [${exportProviderId}] has no usable storage account key. ${keyAdvice}`,
+      };
+    }
+
+    return { exportPath, expiration, credentials: { sas: credentials.sas } };
+  }
+
   private async handleResponseAction<
     TOptions extends ResponseActionsRequestBody = ResponseActionsRequestBody,
     TResponse extends ActionDetails = ActionDetails,
-    TMethodOptions extends CommonResponseActionMethodOptions = CommonResponseActionMethodOptions
+    TMethodOptions extends CommonResponseActionMethodOptions = CommonResponseActionMethodOptions,
   >(
     command: ResponseActionsApiCommandNames,
     actionReq: TOptions,
@@ -316,22 +534,44 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
   ): Promise<TResponse> {
     const validatedAgents = await this.checkAgentIds(actionReq.endpoint_ids);
     const actionId = uuidv4();
-    const { error: validationError } = await this.validateRequest({
+    const { error: requestValidationError } = await this.validateRequest({
       ...actionReq,
       command,
       endpoint_ids: validatedAgents.valid || [],
     });
+    const validationError =
+      requestValidationError ??
+      this.validateCommandCapabilities(command, actionReq, validatedAgents.hosts);
     const { hosts, ruleName, ruleId, error } = this.getMethodOptions<TMethodOptions>(options);
     let actionError: string | undefined = validationError?.message || error;
     let actionRequestMeta: Record<string, unknown> | undefined;
+    let preparedExport: PreparedExport = {};
+
+    if (!actionError) {
+      preparedExport = await this.prepareExport({
+        command,
+        actionReq,
+        actionId,
+        agentId: validatedAgents.valid[0],
+      });
+      actionError = preparedExport.error;
+    }
 
     if (actionError && !this.options.isAutomated) {
+      if (validationError instanceof ResponseActionsUnsupportedCapabilityError) {
+        throw validationError;
+      }
+
       throw new ResponseActionsClientError(actionError, 400);
     }
 
+    const parameters = preparedExport.exportPath
+      ? { ...actionReq.parameters, export_path: preparedExport.exportPath }
+      : actionReq.parameters;
+
     // Dispatch action to Endpoint using Fleet
     if (!actionError) {
-      let actionParams = actionReq.parameters;
+      let actionParams = parameters;
 
       // For runscript, we pass allow some additional data to the Endpoint which does
       // not come from the action request
@@ -377,6 +617,8 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
             comment: actionReq.comment,
             parameters: actionParams as EndpointActionDataParameterTypes,
           },
+          expiration: preparedExport.expiration,
+          credentials: preparedExport.credentials,
         });
       } catch (e) {
         // If not in Automated mode, then just throw, else save the error and write
@@ -410,6 +652,9 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
       command,
       comment,
       meta: actionRequestMeta,
+      parameters,
+      // Exports only: the Fleet action's, which the SAS lifetime is derived from
+      expiration: preparedExport.expiration,
     } as ResponseActionsClientWriteActionRequestToEndpointIndexOptions);
 
     // Update cases
@@ -440,9 +685,14 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     actionId = uuidv4(),
     agents,
     data,
+    expiration = getActionRequestExpiration(),
+    credentials,
   }: Pick<FleetActionRequest, 'agents'> & {
     actionId?: string;
     data: LogsEndpointAction['EndpointActions']['data'];
+    expiration?: string;
+    /** Fleet action only (signed), never the action request document */
+    credentials?: PreparedExport['credentials'];
   }): Promise<FleetActionRequest> {
     const [messageSigningService, fleetActionsService] = await Promise.all([
       this.options.endpointService.getMessageSigningService(),
@@ -453,12 +703,14 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
       input_type: 'endpoint',
       type: 'INPUT_ACTION',
       timeout: 300, // 5 minutes
-      expiration: getActionRequestExpiration(),
+      expiration,
       user_id: this.options.username,
       action_id: actionId || uuidv4(),
       agents,
       // Casting needed because Fleet type definition, which accepts any object, but was not defined using `any`
-      data: data as unknown as FleetActionRequest['data'],
+      data: (credentials
+        ? { ...data, credentials }
+        : data) as unknown as FleetActionRequest['data'],
     };
     const signedAction = await messageSigningService.sign(fleetActionDoc);
 
@@ -467,7 +719,18 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
       signature: signedAction.signature,
     };
 
-    this.log.debug(`Signed Fleet endpoint action request:\n${stringify(fleetActionDoc)}`);
+    // `signed.data` is the base64 of the whole document, SAS included
+    if (credentials) {
+      this.log.debug(
+        `Signed Fleet endpoint action request:\n${stringify({
+          ...fleetActionDoc,
+          data: { ...fleetActionDoc.data, credentials: '[redacted]' },
+          signed: fleetActionDoc.signed && { ...fleetActionDoc.signed, data: '[redacted]' },
+        })}`
+      );
+    } else {
+      this.log.debug(`Signed Fleet endpoint action request:\n${stringify(fleetActionDoc)}`);
+    }
 
     return fleetActionsService.create(fleetActionDoc).catch((err) => {
       const error = new ResponseActionsClientError(
@@ -475,7 +738,8 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
           data.command
         }] response action request for agents [${agents.join(', ')}] failed with: ${err.message}`,
         500,
-        err
+        // The Elasticsearch error keeps the serialized request, SAS included, and gets logged
+        credentials ? undefined : err
       );
       this.log.error(error);
       throw error;
@@ -565,10 +829,20 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     actionRequest: ResponseActionGetFileRequestBody,
     options: CommonResponseActionMethodOptions = {}
   ): Promise<ActionDetails<ResponseActionGetFileOutputContent, ResponseActionGetFileParameters>> {
+    let actionRequestToSend = actionRequest;
+
+    // `force` is only sent to the Endpoint when it is `true`. Omitting `force: false` avoids sending
+    // a parameter that older Endpoints (without the `get_file_force` capability) don't know about.
+    if ('force' in actionRequest.parameters && actionRequest.parameters.force !== true) {
+      const { force: _force, ...parametersWithoutForce } = actionRequest.parameters;
+
+      actionRequestToSend = { ...actionRequest, parameters: parametersWithoutForce };
+    }
+
     return this.handleResponseAction<
       ResponseActionGetFileRequestBody,
       ActionDetails<ResponseActionGetFileOutputContent, ResponseActionGetFileParameters>
-    >('get-file', actionRequest, options);
+    >('get-file', actionRequestToSend, options);
   }
 
   async execute(

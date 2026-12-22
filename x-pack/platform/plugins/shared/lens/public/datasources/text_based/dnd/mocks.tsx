@@ -5,23 +5,27 @@
  * 2.0.
  */
 
-import type { DatasourceDimensionDropHandlerProps, TextBasedPrivateState } from '@kbn/lens-common';
+import type {
+  DatasourceDimensionDropHandlerProps,
+  TextBasedLayerColumn,
+  TextBasedPrivateState,
+} from '@kbn/lens-common';
 
-export const column1 = {
+export const column1: TextBasedLayerColumn = {
   columnId: 'columnId1',
   fieldName: 'category',
   meta: {
     type: 'string',
   },
 };
-export const column2 = {
+export const column2: TextBasedLayerColumn = {
   columnId: 'columnId2',
   fieldName: 'day_of_week_i',
   meta: {
     type: 'number',
   },
 };
-export const column3 = {
+export const column3: TextBasedLayerColumn = {
   columnId: 'columnId3',
   fieldName: 'products.base_price',
   meta: {
@@ -81,37 +85,6 @@ export const numericDraggedField = {
     label: 'products.base_price',
   },
 };
-
-export const fieldListNonNumericOnly = [
-  {
-    columnId: 'category',
-    fieldName: 'category',
-    meta: {
-      type: 'string',
-    },
-  },
-  {
-    columnId: 'currency',
-    fieldName: 'currency',
-    meta: {
-      type: 'string',
-    },
-  },
-  {
-    columnId: 'products.sold_date',
-    fieldName: 'products.sold_date',
-    meta: {
-      type: 'date',
-    },
-  },
-  {
-    columnId: 'products.buyer',
-    fieldName: 'products.buyer',
-    meta: {
-      type: 'string',
-    },
-  },
-];
 
 export const fieldList = [
   {

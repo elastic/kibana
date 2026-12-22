@@ -17,6 +17,7 @@ import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/ui-chrome-layout';
 import type {
   AppHeaderBack,
   AppHeaderBadge,
+  AppHeaderFavoriteStatus,
   AppHeaderMetadataItems,
   AppHeaderSpacing,
   AppHeaderTab,
@@ -134,13 +135,14 @@ const ComposedHeader = ({
     secondaryContent === 'description'
       ? { description }
       : secondaryContent === 'metadata'
-      ? { metadata }
-      : {};
+        ? { metadata }
+        : {};
 
   return (
     <div
       css={css`
-        width: ${width}px;
+        width: 100%;
+        max-width: ${width}px;
       `}
     >
       <AppHeaderView
@@ -169,6 +171,7 @@ const ComposedHeader = ({
           showEnhance
             ? {
                 onClick: action('enhance'),
+                tooltip: 'Improve the content and style of your dashboard using AI',
               }
             : undefined
         }
@@ -184,7 +187,7 @@ const meta: Meta<ComposedHeaderStoryProps> = {
   component: ComposedHeader,
   decorators: [
     (Story) => (
-      <EuiPageTemplate>
+      <EuiPageTemplate minHeight={0}>
         <Story />
       </EuiPageTemplate>
     ),
@@ -231,7 +234,10 @@ export default meta;
 
 type Story = StoryObj<ComposedHeaderStoryProps>;
 
-export const FullHeader: Story = {};
+export const FullHeader: Story = {
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 140 } },
+};
 
 export const FullHeaderWithDescription: Story = {
   args: {
@@ -329,7 +335,8 @@ const LoadingHeader = ({
   return (
     <div
       css={css`
-        width: 900px;
+        width: 100%;
+        max-width: 900px;
       `}
     >
       <AppHeaderLoadingView menu={menuSkeleton} back={back} sticky={false} />
@@ -338,8 +345,10 @@ const LoadingHeader = ({
 };
 
 export const Loading: Story = {
+  tags: ['embeddable'],
   render: () => <LoadingHeader />,
   parameters: {
+    embeddable: { height: 64 },
     docs: {
       description: {
         story:
@@ -532,6 +541,51 @@ export const LoadingToLoaded: Story = {
           'Side-by-side loading vs loaded for typical single-row combinations. Height and the ' +
           'trailing menu width should match closely; title width is a fixed skeleton. Multi-row ' +
           'headers (tabs, description, metadata) are not fully supported and will shift height.',
+      },
+    },
+  },
+};
+
+const favoriteVariantCases = [
+  { title: 'Star, not starred', variant: 'star', status: 'unfavorited' },
+  { title: 'Star, starred', variant: 'star', status: 'favorited' },
+  { title: 'Pin, not pinned', variant: 'pin', status: 'unfavorited' },
+  { title: 'Pin, pinned', variant: 'pin', status: 'favorited' },
+] as const;
+
+// Toggling passes through `adding` / `removing` like a real save, so the add animation plays.
+const FavoriteVariantRow = ({
+  title,
+  variant,
+  status: initialStatus,
+}: (typeof favoriteVariantCases)[number]) => {
+  const [status, setStatus] = useState<AppHeaderFavoriteStatus>(initialStatus);
+
+  const onToggle = () => {
+    action('favorite')();
+    const isFavorite = status === 'favorited' || status === 'adding';
+    setStatus(isFavorite ? 'removing' : 'adding');
+    setTimeout(() => setStatus(isFavorite ? 'unfavorited' : 'favorited'), 500);
+  };
+
+  return <AppHeaderView title={title} favorite={{ variant, status, onToggle }} sticky={false} />;
+};
+
+export const FavoriteVariants: Story = {
+  render: () => (
+    <div css={comparisonGrid}>
+      {favoriteVariantCases.map((favoriteCase) => (
+        <FavoriteVariantRow key={favoriteCase.title} {...favoriteCase} />
+      ))}
+    </div>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'The favorite title action as `star` (default) and `pin`. Pick the variant whose ' +
+          'wording matches the app; an item shows one or the other, never both. Click a button ' +
+          'to toggle it and see the add animation.',
       },
     },
   },

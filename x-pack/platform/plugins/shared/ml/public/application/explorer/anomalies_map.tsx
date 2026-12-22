@@ -73,7 +73,7 @@ export const getChoroplethAnomaliesLayer = (
     joins: [
       {
         // Left join is the id from the type of field (e.g. world_countries)
-        leftField: field,
+        left_field: field,
         right: {
           id: 'anomaly_count',
           type: SOURCE_TYPES.TABLE_SOURCE,
@@ -103,30 +103,29 @@ export const getChoroplethAnomaliesLayer = (
     } as EMSFileSourceDescriptor,
     style: {
       type: LAYER_STYLE_TYPE.VECTOR,
-      // @ts-ignore missing style properties. Remove once 'VectorLayerDescriptor' type is updated
       properties: {
         icon: { type: STYLE_TYPE.STATIC, options: { value: 'marker' } },
-        fillColor: {
+        fill_color: {
           type: STYLE_TYPE.DYNAMIC,
           options: {
             color: 'Blue to Red',
-            colorCategory: 'palette_0',
-            fieldMetaOptions: { isEnabled: true, sigma: 3 },
+            color_category: 'palette_0',
+            field_meta_options: { is_enabled: true, sigma: 3 },
             type: COLOR_MAP_TYPE.ORDINAL,
             field: {
               name: 'count',
               origin: FIELD_ORIGIN.JOIN,
             },
-            useCustomColorRamp: false,
+            use_custom_color_ramp: false,
           },
         },
-        lineColor: {
+        line_color: {
           type: STYLE_TYPE.DYNAMIC,
-          options: { fieldMetaOptions: { isEnabled: true } },
+          options: { field_meta_options: { is_enabled: true } },
         },
-        lineWidth: { type: STYLE_TYPE.STATIC, options: { size: 1 } },
+        line_width: { type: STYLE_TYPE.STATIC, options: { size: 1 } },
       },
-      isTimeAware: true,
+      is_time_aware: true,
     },
     visible: false,
     type: LAYER_TYPE.GEOJSON_VECTOR,
@@ -260,8 +259,8 @@ export const AnomaliesMap: FC<Props> = ({ anomalies, jobIds }) => {
                 layerList={layerList}
                 hideFilterActions={true}
                 mapSettings={{
-                  initialLocation: INITIAL_LOCATION.AUTO_FIT_TO_BOUNDS,
-                  autoFitToDataBounds: true,
+                  initial_location: INITIAL_LOCATION.AUTO_FIT_TO_BOUNDS,
+                  auto_fit_to_data_bounds: true,
                 }}
               />
             )}

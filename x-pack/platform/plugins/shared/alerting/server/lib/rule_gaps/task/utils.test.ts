@@ -92,6 +92,32 @@ describe('gap auto fill task utils', () => {
   });
 
   describe('filterGapsWithOverlappingBackfills', () => {
+    it.each([
+      ['a non-default space', 'space-a'],
+      ['the default space', undefined],
+    ])('looks up the backfills in the namespace of %s', async (_name, namespace) => {
+      const backfills = backfillClientMock.create();
+      backfills.findOverlappingBackfills.mockResolvedValue([]);
+      const sor = savedObjectsRepositoryMock.create();
+      const ctx = {
+        internalSavedObjectsRepository: sor,
+        getActionsClient: jest.fn().mockResolvedValue(actionsClientMock.create()),
+        backfillClient: backfills,
+        namespace,
+      } as unknown as RulesClientContext;
+      const gaps = [
+        new Gap({
+          ruleId: 'a',
+          range: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T01:00:00.000Z' },
+        }),
+      ];
+
+      await filterGapsWithOverlappingBackfills(gaps, ctx, jest.fn());
+
+      expect(backfills.findOverlappingBackfills).toHaveBeenCalledTimes(1);
+      expect(backfills.findOverlappingBackfills.mock.calls[0][0].namespace).toBe(namespace);
+    });
+
     it('filters out gaps that overlap with existing/running backfills', async () => {
       const sor = savedObjectsRepositoryMock.create();
       const actions = actionsClientMock.create();

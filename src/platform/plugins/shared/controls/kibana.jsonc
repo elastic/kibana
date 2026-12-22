@@ -13,6 +13,7 @@
       "embeddable",
       "dataViews",
       "data",
+      "fieldFormats",
       "kql",
       "uiActions",
       "kibanaReact",

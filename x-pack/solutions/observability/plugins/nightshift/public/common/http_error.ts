@@ -16,3 +16,5 @@ export const isHttpClientError = (error: unknown): boolean => {
 };
 
 export const isHttpNotFoundError = (error: unknown): boolean => getHttpErrorStatus(error) === 404;
+
+export const isHttpConflictError = (error: unknown): boolean => getHttpErrorStatus(error) === 409;

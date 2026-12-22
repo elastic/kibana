@@ -9,7 +9,7 @@
 
 import type { CoreSetup, IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { registerNLtoESQLRoute } from './nl_to_esql_route';
-import { NL_TO_ESQL_ROUTE } from '@kbn/esql-types';
+import { NL_TO_ESQL_ROUTE, NO_AI_CONNECTOR_ERROR_CODE } from '@kbn/esql-types';
 import type { EsqlServerPluginStart } from '../types';
 
 jest.mock('@kbn/agent-builder-genai-utils', () => ({
@@ -24,12 +24,10 @@ jest.mock('@kbn/data-plugin/server', () => ({
 jest.mock('./helpers', () => ({
   resolveConnectorId: jest.fn(),
   createScopedModel: jest.fn(),
-  resolveIncludeDatasets: jest.fn(),
 }));
 
 const { generateEsql, generateEsqlCompletion } = jest.requireMock('@kbn/agent-builder-genai-utils');
-const { resolveConnectorId, createScopedModel, resolveIncludeDatasets } =
-  jest.requireMock('./helpers');
+const { resolveConnectorId, createScopedModel } = jest.requireMock('./helpers');
 
 function buildMocks() {
   const handler = jest.fn();
@@ -94,7 +92,30 @@ describe('registerNLtoESQLRoute', () => {
     request.body = { nlInstruction: 'count flights per carrier' };
     await handler(requestHandlerContext, request, response);
 
-    expect(response.badRequest).toHaveBeenCalled();
+    // The client recognizes a missing connector by this code
+    expect(response.badRequest).toHaveBeenCalledWith({
+      body: expect.objectContaining({ attributes: { code: NO_AI_CONNECTOR_ERROR_CODE } }),
+    });
+    expect(generateEsql).not.toHaveBeenCalled();
+  });
+
+  it('returns 503 when the inference plugin is unavailable', async () => {
+    const { router, handler, requestHandlerContext, request, response, context } = buildMocks();
+    const getStartServices = jest.fn().mockResolvedValue([{}, {}]);
+    registerNLtoESQLRoute(
+      router,
+      getStartServices as unknown as CoreSetup<EsqlServerPluginStart>['getStartServices'],
+      context
+    );
+
+    request.body = { nlInstruction: 'count flights per carrier' };
+    await handler(requestHandlerContext, request, response);
+
+    expect(response.customError).toHaveBeenCalledWith({
+      statusCode: 503,
+      body: { message: 'Inference plugin is unavailable.' },
+    });
+    expect(resolveConnectorId).not.toHaveBeenCalled();
     expect(generateEsql).not.toHaveBeenCalled();
   });
 
@@ -105,7 +126,6 @@ describe('registerNLtoESQLRoute', () => {
 
     resolveConnectorId.mockResolvedValue('connector-1');
     createScopedModel.mockResolvedValue({});
-    resolveIncludeDatasets.mockResolvedValue(false);
 
     const licenseError = Object.assign(new Error('license_expired'), { reason: 'license_expired' });
     generateEsql.mockRejectedValue(licenseError);
@@ -123,32 +143,37 @@ describe('registerNLtoESQLRoute', () => {
 
     resolveConnectorId.mockResolvedValue('connector-1');
     createScopedModel.mockResolvedValue({});
-    resolveIncludeDatasets.mockResolvedValue(false);
     generateEsql.mockResolvedValue({ query: 'FROM kibana_sample_data_flights' });
 
     request.body = { nlInstruction: 'show me all flights' };
     await handler(requestHandlerContext, request, response);
 
-    expect(generateEsql).toHaveBeenCalledWith(expect.objectContaining({ executeQuery: false }));
+    expect(generateEsql).toHaveBeenCalledWith(
+      expect.objectContaining({ execute: 'none', includeDatasets: true, includeViews: true })
+    );
     expect(response.ok).toHaveBeenCalledWith({
       body: { content: 'FROM kibana_sample_data_flights' },
     });
   });
 
-  it('passes includeDatasets through from resolveIncludeDatasets', async () => {
+  it('passes the trimmed current query and resolves the source from it first', async () => {
     const { router, handler, requestHandlerContext, request, response, getStartServices, context } =
       buildMocks();
     registerNLtoESQLRoute(router, getStartServices, context);
 
     resolveConnectorId.mockResolvedValue('connector-1');
     createScopedModel.mockResolvedValue({});
-    resolveIncludeDatasets.mockResolvedValue(true);
-    generateEsql.mockResolvedValue({ query: 'FROM speedtest_fixed' });
+    generateEsql.mockResolvedValue({ query: 'FROM web-logs | WHERE log.level == "error"' });
 
-    request.body = { nlInstruction: 'show me all speedtests' };
+    request.body = { nlInstruction: 'only errors', currentQuery: '  FROM web-logs | LIMIT 10\n' };
     await handler(requestHandlerContext, request, response);
 
-    expect(generateEsql).toHaveBeenCalledWith(expect.objectContaining({ includeDatasets: true }));
+    expect(generateEsql).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentQuery: 'FROM web-logs | LIMIT 10',
+        sourceResolution: 'cascade',
+      })
+    );
   });
 
   it('does not call generateEsql for a completion request (uses generateEsqlCompletion instead)', async () => {
@@ -169,7 +194,6 @@ describe('registerNLtoESQLRoute', () => {
 
     expect(generateEsqlCompletion).toHaveBeenCalled();
     expect(generateEsql).not.toHaveBeenCalled();
-    expect(resolveIncludeDatasets).not.toHaveBeenCalled();
     expect(response.ok).toHaveBeenCalledWith({
       body: { content: ' | LIMIT 10', replacesNext: false },
     });

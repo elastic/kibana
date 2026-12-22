@@ -4,25 +4,25 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { schema } from '@kbn/config-schema';
-import { syntheticsMonitorSavedObjectType } from '../../../../common/types/saved_objects';
+import { z } from '@kbn/zod';
+import { queryNumber, routeId } from '../../zod_query';
 import type { SyntheticsRestApiRouteFactory } from '../../types';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../../common/runtime_types';
 import { ConfigKey } from '../../../../common/runtime_types';
 import { SYNTHETICS_API_URLS } from '../../../../common/constants';
-import { MONITOR_SEARCH_FIELDS } from '../../common';
+import { getProjectIdKqlFilter, MONITOR_SEARCH_FIELDS } from '../../common';
 
-const querySchema = schema.object({
-  search_after: schema.maybe(schema.string()),
-  per_page: schema.maybe(schema.number()),
+const querySchema = z.strictObject({
+  search_after: z.string().max(4096).optional(),
+  per_page: queryNumber.optional(),
 });
 
 export const getSyntheticsProjectMonitorsRoute: SyntheticsRestApiRouteFactory = () => ({
   method: 'GET',
   path: SYNTHETICS_API_URLS.SYNTHETICS_MONITORS_PROJECT,
   validate: {
-    params: schema.object({
-      projectName: schema.string(),
+    params: z.strictObject({
+      projectName: routeId,
     }),
     query: querySchema,
   },
@@ -44,7 +44,7 @@ export const getSyntheticsProjectMonitorsRoute: SyntheticsRestApiRouteFactory = 
           perPage,
           searchFields: MONITOR_SEARCH_FIELDS,
           fields: [ConfigKey.JOURNEY_ID, ConfigKey.CONFIG_HASH],
-          filter: `${syntheticsMonitorSavedObjectType}.attributes.${ConfigKey.PROJECT_ID}: "${decodedProjectName}"`,
+          filter: getProjectIdKqlFilter(decodedProjectName),
           sortField: ConfigKey.JOURNEY_ID,
           sortOrder: 'asc',
           searchAfter: decodedSearchAfter ? decodedSearchAfter.split(',') : undefined,

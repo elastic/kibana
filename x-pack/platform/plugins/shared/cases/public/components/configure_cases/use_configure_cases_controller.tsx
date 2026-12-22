@@ -9,7 +9,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { ActionConnectorTableItem } from '@kbn/triggers-actions-ui-plugin/public/types';
 import { CasesConnectorFeatureId } from '@kbn/actions-plugin/common';
-import type { ActionConnector, ObservableTypeConfiguration } from '../../../common/types/domain';
+import type {
+  ActionConnector,
+  ObservableTypeSettingConfiguration,
+} from '../../../common/types/domain';
 import { getNoneConnector } from '../../../common/utils/connectors';
 import { useKibana } from '../../common/lib/kibana';
 import { useGetActionTypes } from '../../containers/configure/use_action_types';
@@ -24,12 +27,24 @@ import { useLicense } from '../../common/use_license';
 import { useCasesFeatures } from '../../common/use_cases_features';
 import { CommonFlyout } from './flyout';
 import { ObservableTypesForm } from '../observable_types/form';
+import {
+  toObservableTypeRows,
+  toObservableTypes,
+  toObservableTypeSettings,
+  withObservableTypeFormValue,
+} from '../observable_types/observable_type_rows';
+import type {
+  ObservableTypeFormValue,
+  ObservableTypeRow,
+} from '../observable_types/observable_type_rows';
 import * as i18n from './translations';
 
 export interface ConfigureCasesFlyout<ExtraFlyoutType extends string = never> {
   type: 'addConnector' | 'editConnector' | 'observableTypes' | ExtraFlyoutType;
   visible: boolean;
 }
+
+const NO_OBSERVABLE_TYPE_SETTINGS: readonly ObservableTypeSettingConfiguration[] = [];
 
 /**
  * Shared state and handlers for the connector, closure-type, and observable-types
@@ -44,7 +59,7 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
   const license = useLicense();
   const hasMinimumLicensePermissions = license.isAtLeastGold();
   const hasMinimumLicensePermissionsForObservables = license.isAtLeastPlatinum();
-  const { isObservablesFeatureEnabled } = useCasesFeatures();
+  const { isObservablesFeatureEnabled, isExtractObservablesEnabled } = useCasesFeatures();
 
   const [connectorIsValid, setConnectorIsValid] = useState(true);
   const [flyOutVisibility, setFlyOutVisibility] =
@@ -52,12 +67,16 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
   const [editedConnectorItem, setEditedConnectorItem] = useState<ActionConnectorTableItem | null>(
     null
   );
-  const [observableTypeToEdit, setObservableTypeToEdit] =
-    useState<ObservableTypeConfiguration | null>(null);
+  const [observableTypeToEdit, setObservableTypeToEdit] = useState<ObservableTypeFormValue | null>(
+    null
+  );
 
   const {
     data: currentConfiguration,
     isLoading: loadingCaseConfigure,
+    isFetching: isFetchingCaseConfigure,
+    isFetched: isFetchedCaseConfigure,
+    isError: isErrorCaseConfigure,
     refetch: refetchCaseConfigure,
   } = useGetCaseConfiguration();
 
@@ -70,6 +89,9 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
     customFields,
     templates,
     observableTypes,
+    observableTypeSettings = NO_OBSERVABLE_TYPE_SETTINGS,
+    extractObservables,
+    workflowTags,
   } = currentConfiguration;
 
   const {
@@ -111,6 +133,8 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
         closureType,
         customFields,
         templates,
+        observableTypes,
+        workflowTags,
         id: configurationId,
         version: configurationVersion,
       });
@@ -122,6 +146,8 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
       closureType,
       customFields,
       templates,
+      observableTypes,
+      workflowTags,
       configurationId,
       configurationVersion,
       onConnectorUpdated,
@@ -167,6 +193,8 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
         closureType,
         customFields,
         templates,
+        observableTypes,
+        workflowTags,
         id: configurationId,
         version: configurationVersion,
       });
@@ -177,6 +205,8 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
       closureType,
       customFields,
       templates,
+      observableTypes,
+      workflowTags,
       configurationId,
       configurationVersion,
     ]
@@ -188,6 +218,8 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
         connector,
         customFields,
         templates,
+        observableTypes,
+        workflowTags,
         id: configurationId,
         version: configurationVersion,
         closureType: type,
@@ -199,6 +231,35 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
       connector,
       customFields,
       templates,
+      observableTypes,
+      workflowTags,
+      persistCaseConfigure,
+    ]
+  );
+
+  const onChangeExtractObservables = useCallback(
+    (value: boolean) => {
+      persistCaseConfigure({
+        connector,
+        customFields,
+        templates,
+        observableTypes,
+        workflowTags,
+        id: configurationId,
+        version: configurationVersion,
+        closureType,
+        extractObservables: value,
+      });
+    },
+    [
+      configurationId,
+      configurationVersion,
+      closureType,
+      connector,
+      customFields,
+      templates,
+      observableTypes,
+      workflowTags,
       persistCaseConfigure,
     ]
   );
@@ -257,11 +318,19 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
       const selectedObservableType = observableTypes.find((item) => item.key === key);
 
       if (selectedObservableType) {
-        setObservableTypeToEdit(selectedObservableType);
+        const valuePattern = observableTypeSettings.find((item) => item.key === key)?.valuePattern;
+        const paths = toObservableTypeRows({ observableTypes, observableTypeSettings }).find(
+          (row) => row.key === key
+        )?.paths;
+        setObservableTypeToEdit({
+          ...selectedObservableType,
+          ...(valuePattern !== undefined && { valuePattern }),
+          ...(paths !== undefined && { paths }),
+        });
       }
       setFlyOutVisibility({ type: 'observableTypes', visible: true });
     },
-    [observableTypes]
+    [observableTypes, observableTypeSettings]
   );
 
   const onDeleteObservableType = useCallback(
@@ -271,6 +340,7 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
       persistCaseConfigure({
         connector,
         observableTypes: remainingObservableTypes,
+        workflowTags,
         id: configurationId,
         version: configurationVersion,
         closureType,
@@ -284,6 +354,7 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
       configurationVersion,
       connector,
       observableTypes,
+      workflowTags,
       persistCaseConfigure,
       customFields,
       templates,
@@ -296,24 +367,22 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
   }, []);
 
   const onObservableTypeSave = useCallback(
-    (data: ObservableTypeConfiguration) => {
-      const existingObservableIndex = observableTypes.findIndex((item) => item.key === data.key);
-
-      let updatedObservableTypes = [];
-
-      if (existingObservableIndex === -1) {
-        updatedObservableTypes = [...structuredClone(observableTypes), data];
-      } else {
-        updatedObservableTypes = structuredClone(observableTypes);
-        updatedObservableTypes[existingObservableIndex] = data;
-      }
+    (data: ObservableTypeFormValue) => {
+      const rows = withObservableTypeFormValue(
+        toObservableTypeRows({ observableTypes, observableTypeSettings }),
+        data
+      );
 
       persistCaseConfigure({
         connector,
         id: configurationId,
         version: configurationVersion,
         closureType,
-        observableTypes: updatedObservableTypes,
+        observableTypes: toObservableTypes(rows),
+        ...(isExtractObservablesEnabled && {
+          observableTypeSettings: toObservableTypeSettings(rows),
+        }),
+        workflowTags,
         customFields,
         templates,
       });
@@ -321,7 +390,9 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
       onCloseObservableTypesFlyout();
     },
     [
+      isExtractObservablesEnabled,
       observableTypes,
+      observableTypeSettings,
       persistCaseConfigure,
       connector,
       configurationId,
@@ -329,13 +400,68 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
       closureType,
       customFields,
       templates,
+      workflowTags,
       onCloseObservableTypesFlyout,
+    ]
+  );
+
+  const onSaveObservableTypeRows = useCallback(
+    (rows: readonly ObservableTypeRow[]) => {
+      persistCaseConfigure({
+        connector,
+        closureType,
+        customFields,
+        templates,
+        observableTypes: toObservableTypes(rows),
+        ...(isExtractObservablesEnabled && {
+          observableTypeSettings: toObservableTypeSettings(rows),
+        }),
+        workflowTags,
+        id: configurationId,
+        version: configurationVersion,
+      });
+    },
+    [
+      isExtractObservablesEnabled,
+      connector,
+      closureType,
+      customFields,
+      templates,
+      workflowTags,
+      configurationId,
+      configurationVersion,
+      persistCaseConfigure,
+    ]
+  );
+
+  const onChangeWorkflowTags = useCallback(
+    (updatedWorkflowTags: string[]) => {
+      persistCaseConfigure({
+        connector,
+        closureType,
+        customFields,
+        templates,
+        observableTypes,
+        workflowTags: updatedWorkflowTags,
+        id: configurationId,
+        version: configurationVersion,
+      });
+    },
+    [
+      connector,
+      closureType,
+      customFields,
+      templates,
+      observableTypes,
+      persistCaseConfigure,
+      configurationId,
+      configurationVersion,
     ]
   );
 
   const AddOrEditObservableTypeFlyout =
     flyOutVisibility?.type === 'observableTypes' && flyOutVisibility?.visible ? (
-      <CommonFlyout<ObservableTypeConfiguration>
+      <CommonFlyout<ObservableTypeFormValue>
         isLoading={isLoadingCaseConfiguration}
         disabled={!permissions.settings || isLoadingCaseConfiguration}
         onCloseFlyout={onCloseObservableTypesFlyout}
@@ -345,7 +471,11 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
         )}
       >
         {({ onChange }) => (
-          <ObservableTypesForm onChange={onChange} initialValue={observableTypeToEdit} />
+          <ObservableTypesForm
+            onChange={onChange}
+            initialValue={observableTypeToEdit}
+            showValuePattern={isExtractObservablesEnabled}
+          />
         )}
       </CommonFlyout>
     ) : null;
@@ -354,6 +484,7 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
     hasMinimumLicensePermissions,
     hasMinimumLicensePermissionsForObservables,
     isObservablesFeatureEnabled,
+    isExtractObservablesEnabled,
     configurationId,
     configurationVersion,
     closureType,
@@ -362,8 +493,14 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
     customFields,
     templates,
     observableTypes,
+    observableTypeSettings,
+    extractObservables,
+    workflowTags,
     isPersistingConfiguration,
     isLoadingCaseConfiguration,
+    isFetchingCaseConfiguration: isFetchingCaseConfigure,
+    isCaseConfigurationFetched: isFetchedCaseConfigure,
+    isConfigurationFetchError: isErrorCaseConfigure,
     isLoadingConnectors,
     connectors,
     actionTypes,
@@ -377,10 +514,13 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
     onAddNewConnector,
     onChangeConnector,
     onChangeClosureType,
+    onChangeExtractObservables,
     ConnectorAddFlyout,
     ConnectorEditFlyout,
     onEditObservableType,
     onDeleteObservableType,
+    onSaveObservableTypeRows,
+    onChangeWorkflowTags,
     AddOrEditObservableTypeFlyout,
   };
 };

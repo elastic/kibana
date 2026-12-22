@@ -13,6 +13,7 @@ export {
   FLEET_APM_PACKAGE,
   FLEET_SERVER_PACKAGE,
   FLEET_SYSTEM_PACKAGE,
+  FLEET_HOSTMETRICS_OTEL_PACKAGE,
   FLEET_SYNTHETICS_PACKAGE,
   FLEET_ELASTIC_AGENT_PACKAGE,
   FLEET_KUBERNETES_PACKAGE,
@@ -32,6 +33,8 @@ export {
   PACKAGES_SAVED_OBJECT_TYPE,
   LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
   PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+  CLOUD_ONBOARDING_INTEGRATION_NAME_MAX_LENGTH,
+  PACKAGE_POLICY_CONDITION_MAX_LENGTH,
   OUTPUT_SAVED_OBJECT_TYPE,
   PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
   ASSETS_SAVED_OBJECT_TYPE,
@@ -56,7 +59,6 @@ export {
   AGENTS_SETUP_API_ROUTES,
   PACKAGE_POLICY_API_ROUTES,
   DATA_STREAM_API_ROUTES,
-  DATA_STREAM_INDEX_PATTERN_REGEX,
   EPM_API_ROUTES,
   SETUP_API_ROUTE,
   // Should probably be removed
@@ -70,6 +72,7 @@ export {
   API_VERSIONS,
   APP_API_ROUTES,
   // Cloud Connector constants
+  AWS_IDENTITY_FEDERATION_ENABLED_FLAG,
   SINGLE_ACCOUNT,
   ORGANIZATION_ACCOUNT,
   AWS_ACCOUNT_TYPE_VAR_NAME,
@@ -80,6 +83,11 @@ export {
   displayedAssetTypes,
   displayedAssetTypesLookup,
   CLOUD_ONBOARDING_DEPLOYMENT_API_ROOT,
+  // Download source constants
+  DEFAULT_DOWNLOAD_SOURCE_REFERENCE,
+  GENERIC_DATASET_NAME,
+  // Package policy constants
+  VALIDATE_DATASTREAMS_PERMISSION_REGEX,
 } from './constants';
 export {
   // Route services
@@ -91,9 +99,11 @@ export {
   packagePolicyRouteService,
   fleetSetupRouteService,
   // Package policy helpers
+  getMaxPackageName,
   isValidNamespace,
   isValidDataset,
   isValidDataStreamType,
+  isValidDataStreamIndexPattern,
   INVALID_NAMESPACE_CHARACTERS,
   VALID_DATA_STREAM_TYPES,
   getFileMetadataIndexName,
@@ -114,9 +124,19 @@ export {
   findFirstVarEntry,
   // Version-specific policies helpers
   hasVersionSuffix,
+  hasAgentVersionSuffix,
+  hasSentinelVersionSuffix,
+  getSentinelVersionPolicyId,
   removeVersionSuffixFromPolicyId,
   buildPolicyIdOrVariantsKuery,
   buildPolicyIdsOrVariantsKuery,
+  buildPolicyBaseIdWithFallbackKuery,
+  buildPolicyBaseIdsWithFallbackKuery,
+  extractAgentIdsWithData,
+  agentSatisfiesPackageVersionCondition,
+  getAgentVersionBlockers,
+  getIncompatibleIntegrations,
+  formatAgentConditionErrors,
 } from './services';
 
 export type {
@@ -166,6 +186,7 @@ export type {
   UpgradePackagePolicyResponseItem,
   UpgradePackagePolicyBaseResponse,
   UpgradePackagePolicyDryRunResponseItem,
+  AgentVersionBlock,
   BulkGetPackagePoliciesResponse,
   BulkGetAgentPoliciesResponse,
   GetBulkAssetsResponse,
@@ -302,3 +323,10 @@ export {
   AZURE_INPUT_FIELDS_TEST_SUBJECTS,
 } from './services/cloud_connectors/test_subjects';
 export { DATA_STREAM_DATASET_VAR, DATA_STREAM_TYPE_VAR } from './services/policy_template';
+
+// Ingest Hub constants used by the observability_onboarding plugin
+export { INGEST_HUB_ONBOARDING_ENABLED_FLAG } from './ingest_hub/core/constants';
+export {
+  AWS_ONBOARDING_TITLE,
+  AWS_ONBOARDING_DESCRIPTION,
+} from './ingest_hub/providers/aws/constants';

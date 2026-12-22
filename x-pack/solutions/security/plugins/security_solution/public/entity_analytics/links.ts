@@ -9,120 +9,68 @@ import { i18n } from '@kbn/i18n';
 import {
   SecurityPageName,
   SECURITY_FEATURE_ID,
-  ENTITY_ANALYTICS_LANDING_PATH,
-  ENTITY_ANALYTICS_PRIVILEGED_USER_MONITORING_PATH,
-  ENTITY_ANALYTICS_OVERVIEW_PATH,
   ENTITY_ANALYTICS_HOME_PAGE_PATH,
+  ENTITY_ANALYTICS_LANDING_PATH,
+  ENTITY_ANALYTICS_OVERVIEW_PATH,
+  ENTITY_ANALYTICS_ALL_ENTITIES_PATH,
 } from '../../common/constants';
 import type { LinkItem } from '../common/links/types';
-import { ENTITY_ANALYTICS, ENTITY_ANALYTICS_PRIVILEGED_USER_MONITORING } from '../app/translations';
-import privilegedUserMonitoringPageImg from '../common/images/privileged_user_monitoring_page.png';
-import eaOverviewPageImg from '../common/images/ea_overview_page.png';
+import { ENTITY_ANALYTICS } from '../app/translations';
+import { ALL_ENTITIES_PAGE_TITLE, OVERVIEW_PAGE_TITLE } from './pages/translations';
 
-const privMonLinks: LinkItem = {
-  id: SecurityPageName.entityAnalyticsPrivilegedUserMonitoring,
-  title: ENTITY_ANALYTICS_PRIVILEGED_USER_MONITORING,
-  description: i18n.translate(
-    'xpack.securitySolution.navigation.privilegedUserMonitoring.description',
-    {
-      defaultMessage:
-        'Provides visibility into privileged user activity, helping security teams analyze account usage, track access events, and spot potential risks.',
-    }
-  ),
-  landingImage: privilegedUserMonitoringPageImg,
-  path: ENTITY_ANALYTICS_PRIVILEGED_USER_MONITORING_PATH,
-  globalSearchKeywords: [
-    i18n.translate('xpack.securitySolution.appLinks.privilegedUserMonitoring', {
-      defaultMessage: 'Privileged user monitoring',
-    }),
-  ],
+const commonLinkProps: Pick<
+  LinkItem,
+  'hideTimeline' | 'skipUrlState' | 'capabilities' | 'licenseType'
+> = {
   hideTimeline: false,
   skipUrlState: false,
   capabilities: [`${SECURITY_FEATURE_ID}.entity-analytics`],
   licenseType: 'platinum',
-  hideWhenExperimentalKey: 'entityAnalyticsEntityStoreV2',
 };
 
-const eaOverviewLinks: LinkItem = {
-  id: SecurityPageName.entityAnalyticsOverview,
-  title: i18n.translate('xpack.securitySolution.appLinks.entityAnalytics.overview', {
-    defaultMessage: 'Overview',
-  }),
-  description: i18n.translate(
-    'xpack.securitySolution.navigation.entityAnalytics.overview.description',
-    {
-      defaultMessage:
-        'Entity analytics, anomalies, and threats to narrow down the monitoring surface area.',
-    }
-  ),
-  landingImage: eaOverviewPageImg,
-  path: ENTITY_ANALYTICS_OVERVIEW_PATH,
+const topLevelLinkProps: Pick<LinkItem, 'title' | 'globalNavPosition' | 'globalSearchKeywords'> = {
+  title: ENTITY_ANALYTICS,
+  globalNavPosition: 7,
   globalSearchKeywords: [
-    i18n.translate('xpack.securitySolution.appLinks.entityAnalytics.overview', {
-      defaultMessage: 'Overview',
+    i18n.translate('xpack.securitySolution.appLinks.entityAnalytics.landing', {
+      defaultMessage: 'Entity analytics',
     }),
   ],
-  hideTimeline: false,
-  skipUrlState: false,
-  capabilities: [`${SECURITY_FEATURE_ID}.entity-analytics`],
-  licenseType: 'platinum',
-  hideWhenExperimentalKey: 'entityAnalyticsNewHomePageEnabled',
-};
-
-const homePageLinks: LinkItem = {
-  id: SecurityPageName.entityAnalyticsHomePage,
-  title: i18n.translate('xpack.securitySolution.appLinks.entityAnalytics.homePage', {
-    defaultMessage: 'Entity Analytics',
-  }),
-  description: i18n.translate(
-    'xpack.securitySolution.navigation.entityAnalytics.homePage.description',
-    {
-      defaultMessage:
-        'Entity analytics interface for analyzing entity risk scores, anomalies, and investigating potential security threats across users, hosts, and services.',
-    }
-  ),
-  path: ENTITY_ANALYTICS_HOME_PAGE_PATH,
-  globalSearchKeywords: [
-    i18n.translate('xpack.securitySolution.appLinks.entityAnalytics.homePage.keywords', {
-      defaultMessage: 'entity analytics',
-    }),
-  ],
-  hideTimeline: false,
-  skipUrlState: false,
-  capabilities: [`${SECURITY_FEATURE_ID}.entity-analytics`],
-  licenseType: 'platinum',
-  experimentalKey: 'entityAnalyticsNewHomePageEnabled',
 };
 
 export const entityAnalyticsLinks: LinkItem = {
-  id: SecurityPageName.entityAnalyticsLanding,
-  title: ENTITY_ANALYTICS,
-  path: ENTITY_ANALYTICS_LANDING_PATH,
-  globalNavPosition: 7,
-  globalSearchKeywords: [
-    i18n.translate('xpack.securitySolution.appLinks.entityAnalytics.landing', {
-      defaultMessage: 'Entity analytics',
-    }),
-  ],
-  links: [eaOverviewLinks, privMonLinks, homePageLinks],
-  hideTimeline: true,
-  skipUrlState: true,
-  capabilities: [`${SECURITY_FEATURE_ID}.entity-analytics`],
-  licenseType: 'platinum',
+  ...commonLinkProps,
+  ...topLevelLinkProps,
+  id: SecurityPageName.entityAnalyticsHomePage,
+  path: ENTITY_ANALYTICS_HOME_PAGE_PATH,
 };
 
-export const entityAnalyticsV2Links: LinkItem = {
-  id: SecurityPageName.entityAnalyticsHomePage,
-  title: ENTITY_ANALYTICS,
-  path: ENTITY_ANALYTICS_HOME_PAGE_PATH,
-  globalNavPosition: 7,
-  globalSearchKeywords: [
-    i18n.translate('xpack.securitySolution.appLinks.entityAnalytics.landing', {
-      defaultMessage: 'Entity analytics',
-    }),
+export const newEntityAnalyticsLinks: LinkItem = {
+  ...commonLinkProps,
+  ...topLevelLinkProps,
+  id: SecurityPageName.entityAnalyticsLanding,
+  path: ENTITY_ANALYTICS_LANDING_PATH,
+  links: [
+    {
+      ...commonLinkProps,
+      id: SecurityPageName.entityAnalyticsOverview,
+      title: OVERVIEW_PAGE_TITLE,
+      path: ENTITY_ANALYTICS_OVERVIEW_PATH,
+    },
+    {
+      ...commonLinkProps,
+      id: SecurityPageName.entityAnalyticsAllEntities,
+      title: ALL_ENTITIES_PAGE_TITLE,
+      path: ENTITY_ANALYTICS_ALL_ENTITIES_PATH,
+    },
+    // Stays registered, hidden from navigation, so existing links to the home page keep working.
+    {
+      ...commonLinkProps,
+      id: SecurityPageName.entityAnalyticsHomePage,
+      title: ALL_ENTITIES_PAGE_TITLE,
+      path: ENTITY_ANALYTICS_HOME_PAGE_PATH,
+      sideNavDisabled: true,
+      globalSearchDisabled: true,
+    },
   ],
-  hideTimeline: false,
-  skipUrlState: false,
-  capabilities: [`${SECURITY_FEATURE_ID}.entity-analytics`],
-  licenseType: 'platinum',
 };

@@ -29,6 +29,7 @@ import {
 import type { AccountType } from '../../../types';
 import type { CloudConnectorCredentials, CloudProviders } from '../types';
 import { useGetCloudConnectors } from '../hooks/use_get_cloud_connectors';
+import { useGetCloudConnector } from '../hooks/use_get_cloud_connector';
 import {
   isAwsCloudConnectorVars,
   isAzureCloudConnectorVars,
@@ -53,11 +54,27 @@ export const CloudConnectorSelector = ({
   accountType,
   packageName,
 }: CloudConnectorSelectorProps) => {
-  const { data: cloudConnectors = [] } = useGetCloudConnectors({
+  const { data: listedConnectors = [], isLoading: isLoadingConnectors } = useGetCloudConnectors({
     cloudProvider: provider,
     accountType,
     packageName,
   });
+  // The list is paged and filtered by policy group: a selected identity it leaves out (a saved
+  // policy's, for example) is read by id so it still shows as selected.
+  const isSelectedUnlisted =
+    !!cloudConnectorId &&
+    !isLoadingConnectors &&
+    !listedConnectors.some(({ id }) => id === cloudConnectorId);
+  const { data: selectedConnector } = useGetCloudConnector(cloudConnectorId, {
+    enabled: isSelectedUnlisted,
+  });
+  const cloudConnectors = useMemo(
+    () =>
+      isSelectedUnlisted && selectedConnector
+        ? [selectedConnector, ...listedConnectors]
+        : listedConnectors,
+    [isSelectedUnlisted, selectedConnector, listedConnectors]
+  );
   const [flyoutConnectorId, setFlyoutConnectorId] = useState<string | null>(null);
   const [selectKey, setSelectKey] = useState(0);
 
@@ -237,6 +254,10 @@ export const CloudConnectorSelector = ({
           accountType={flyoutConnector.accountType}
           provider={provider}
           onClose={handleCloseFlyout}
+          iacKey={flyoutConnector.iac_key ?? undefined}
+          iacDeploymentId={flyoutConnector.iac_deployment_id}
+          iacUpgradeStatus={flyoutConnector.iac_upgrade_status}
+          iacUpgradeCheckedAt={flyoutConnector.iac_upgrade_checked_at}
         />
       )}
     </>

@@ -45,5 +45,12 @@
     "@kbn/test-eui-helpers",
     "@kbn/core-feature-flags-browser-mocks",
     "@kbn/ebt-click",
+    "@kbn/data-source",
+    "@kbn/trace-latency-map",
+    "@kbn/search-errors",
+    "@kbn/datemath",
+    "@kbn/metrics-exemplars-common",
+    "@kbn/core-chrome-browser",
+    "@kbn/core-chrome-browser-mocks",
   ]
 }

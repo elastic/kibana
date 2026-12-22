@@ -22,6 +22,7 @@ export type {
   UpdateRestAPIKeyParams,
   UpdateRestAPIKeyWithKibanaPrivilegesParams,
   GrantUiamAPIKeyParams,
+  GrantOrCloneUiamAPIKeyParams,
   InvalidateUiamAPIKeyParams,
   ConvertUiamAPIKeyResult,
   ConvertUiamAPIKeyResultSuccess,
@@ -29,6 +30,7 @@ export type {
   ConvertUiamAPIKeysResponse,
   UiamAPIKeysType,
   ClientAuthentication,
+  SystemIdentity,
 } from './src/authentication';
 export type {
   PrivilegeDeprecationsService,

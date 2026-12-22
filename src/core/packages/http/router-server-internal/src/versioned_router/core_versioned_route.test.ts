@@ -18,8 +18,12 @@ import { createFooValidation } from '../router.test.util';
 import { createRouter } from './mocks';
 import { CoreVersionedRouter, unwrapVersionedResponseBodyValidation } from '.';
 import { createRequest } from './core_versioned_route.test.util';
+import type { CoreVersionedRoute } from './core_versioned_route';
 import { isConfigSchema, schema } from '@kbn/config-schema';
-import { ELASTIC_HTTP_VERSION_HEADER } from '@kbn/core-http-common';
+import {
+  ELASTIC_HTTP_VERSION_HEADER,
+  ELASTIC_HTTP_VERSION_QUERY_PARAM,
+} from '@kbn/core-http-common';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { getEnvOptions, createTestEnv } from '@kbn/config-mocks';
 
@@ -1103,6 +1107,37 @@ describe('Versioned route', () => {
     expect(router.registerRoute).toHaveBeenCalledTimes(1);
   });
 
+  it('resolves security for the query version after removing it from the request', async () => {
+    let handler: InternalRouteHandler;
+    (router.registerRoute as jest.Mock).mockImplementation((opts) => (handler = opts.handler));
+    const securityConfig1: RouteSecurity = {
+      authz: { requiredPrivileges: ['v1'] },
+    };
+    const securityConfig2: RouteSecurity = {
+      authz: { requiredPrivileges: ['v2'] },
+    };
+    const versionedRoute = versionedRouter
+      .get({
+        path: '/test/{id}',
+        access: 'internal',
+        enableQueryVersion: true,
+        security: securityConfig1,
+      })
+      .addVersion({ version: '1', validate: false, security: securityConfig1 }, handlerFn)
+      .addVersion({ version: '2', validate: false, security: securityConfig2 }, handlerFn);
+    const request = createRequest({
+      version: undefined,
+      query: { [ELASTIC_HTTP_VERSION_QUERY_PARAM]: '2' },
+    });
+
+    await handler!(request);
+
+    expect(request.query).not.toHaveProperty(ELASTIC_HTTP_VERSION_QUERY_PARAM);
+    expect((versionedRoute as CoreVersionedRoute).getSecurity(request)?.authz).toEqual(
+      securityConfig2.authz
+    );
+  });
+
   it('validates security configuration', () => {
     const validSecurityConfig: RouteSecurity = {
       authz: {
@@ -1304,6 +1339,66 @@ describe('Versioned route', () => {
           isPublicAccess: false,
         }
       );
+    });
+  });
+
+  describe('#getSecurity memoization', () => {
+    it('returns a stable security reference per version, invalidates default on addVersion, and shares one entry for unknown versions', () => {
+      let registeredSecurity: ((req?: any) => RouteSecurity | undefined) | undefined;
+      (router.registerRoute as jest.Mock).mockImplementation((opts) => {
+        registeredSecurity = opts.security;
+      });
+
+      const publicRouter = CoreVersionedRouter.from({
+        router,
+        log: loggingSystemMock.createLogger(),
+        env: notDevEnv,
+        defaultHandlerResolutionStrategy: 'newest',
+      });
+
+      const route = publicRouter
+        .get({
+          path: '/test/security-memo',
+          access: 'public',
+          security: { authz: { requiredPrivileges: ['default-priv'] } },
+        })
+        .addVersion(
+          {
+            version: '2023-10-31',
+            validate: false,
+            security: { authz: { requiredPrivileges: ['v1-priv'] } },
+          },
+          handlerFn
+        );
+
+      const reqV1 = createRequest({ version: '2023-10-31' });
+      const firstV1 = registeredSecurity!(reqV1);
+      expect(firstV1).toBe(registeredSecurity!(reqV1));
+      expect(firstV1?.authz).toEqual({ requiredPrivileges: ['v1-priv'] });
+
+      // Warm default version resolution before adding a newer version.
+      const reqDefault = createRequest({});
+      const defaultBefore = registeredSecurity!(reqDefault);
+      expect(defaultBefore).toBe(registeredSecurity!(reqDefault));
+      expect(defaultBefore?.authz).toEqual({ requiredPrivileges: ['v1-priv'] });
+
+      // Unknown versions all resolve to the route-level security through a single shared entry.
+      const unknownSecurity = registeredSecurity!(createRequest({ version: '2099-01-01' }));
+      expect(unknownSecurity?.authz).toEqual({ requiredPrivileges: ['default-priv'] });
+      expect(registeredSecurity!(createRequest({ version: '2099-01-01' }))).toBe(unknownSecurity);
+      expect(registeredSecurity!(createRequest({ version: '2100-12-31' }))).toBe(unknownSecurity);
+
+      route.addVersion(
+        {
+          version: '2024-01-01',
+          validate: false,
+          security: { authz: { requiredPrivileges: ['v2-priv'] } },
+        },
+        handlerFn
+      );
+      const defaultAfter = registeredSecurity!(reqDefault);
+      expect(defaultAfter?.authz).toEqual({ requiredPrivileges: ['v2-priv'] });
+      expect(defaultAfter).toBe(registeredSecurity!(reqDefault));
     });
   });
 });

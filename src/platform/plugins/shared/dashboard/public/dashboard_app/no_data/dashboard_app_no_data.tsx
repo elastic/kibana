@@ -20,7 +20,7 @@ import { DATASETS_ROUTE, type EsqlDatasetsResult } from '@kbn/esql-types';
 import { withSuspense } from '@kbn/shared-ux-utility';
 import type { LensSerializedState } from '@kbn/lens-plugin/public';
 import { getLensAttributesFromSuggestion } from '@kbn/visualization-utils';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import {
   coreServices,
@@ -70,15 +70,16 @@ export const DashboardAppNoDataPage = ({
     abortController?.abort(AbortReason.REPLACED);
     if (lensHelpersAsync.value) {
       const abc = new AbortController();
-      const indexName = (await getIndexForESQLQuery({ http: coreServices.http })) ?? '*';
-      const dataView = await getESQLAdHocDataview({
-        dataViewsService: dataService.dataViews,
-        query: `FROM ${indexName}`,
-        http: coreServices.http,
-      });
-      const esqlQuery = getInitialESQLQuery(dataView);
 
       try {
+        const indexName = (await getIndexForESQLQuery({ http: coreServices.http })) ?? '*';
+        const dataView = await getESQLAdHocDataview({
+          dataViewsService: dataService.dataViews,
+          query: `FROM ${indexName}`,
+          http: coreServices.http,
+        });
+        const esqlQuery = getInitialESQLQuery(dataView);
+
         const columns = await getESQLQueryColumns({
           esqlQuery,
           search: dataService.search.search,
@@ -150,14 +151,19 @@ export const DashboardAppNoDataPage = ({
         }
         hidden
       />
-      <AnalyticsNoDataPage onDataViewCreated={onDataViewCreated} onTryESQL={onTryESQL} />
+      <AnalyticsNoDataPage
+        onDataViewCreated={onDataViewCreated}
+        onTryESQL={onTryESQL}
+        // the handler needs the Lens state helpers, so keep the button disabled until they resolve
+        isTryESQLDisabled={!lensHelpersAsync.value}
+      />
     </AnalyticsNoDataPageKibanaProvider>
   );
 };
 
 export const isDashboardAppInNoDataState = async () => {
-  const hasUserDataView = await dataService.dataViews.hasData.hasUserDataView().catch(() => false);
-  if (hasUserDataView) return false;
+  const hasDataView = await dataService.dataViews.hasData.hasDataView().catch(() => false);
+  if (hasDataView) return false;
 
   // consider has data if there is at least one dataset
   const hasDatasets = await coreServices.http

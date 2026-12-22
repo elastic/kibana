@@ -23,11 +23,12 @@ import {
   getCodeOwnersEntries,
   getOwningTeamsForPath,
 } from '@kbn/code-owners';
-import { SCOUT_REPORT_OUTPUT_ROOT, ScoutTestTarget } from '@kbn/scout-info';
+import { SCOUT_REPORT_OUTPUT_ROOT, SCOUT_TEST_RUN_SCOPE } from '@kbn/scout-info';
 import path from 'node:path';
 import { REPO_ROOT } from '@kbn/repo-info';
 import stripAnsi from 'strip-ansi';
 import type { ScoutJestReporterOptions } from './options';
+import { sanitizeTestTitle, stripStackFrames } from './formatting';
 import type { ScoutFileInfo } from '../../..';
 import {
   datasources,
@@ -35,6 +36,7 @@ import {
   computeTestID,
   ScoutEventsReport,
   ScoutReportEventAction,
+  buildScoutTargetInfo,
   type ScoutTestRunInfo,
 } from '../../..';
 
@@ -64,14 +66,10 @@ export class ScoutJestReporter extends BaseReporter {
     this.scoutLog.info(`Scout test run ID: ${this.runId}`);
 
     this.report = new ScoutEventsReport(this.scoutLog);
-    const testTarget = ScoutTestTarget.tryFromEnv();
-
     this.baseTestRunInfo = {
       id: this.runId,
-      target: {
-        type: testTarget?.location || 'local',
-        mode: testTarget?.tagWithoutLocation || 'unknown',
-      },
+      target: buildScoutTargetInfo(),
+      scope: SCOUT_TEST_RUN_SCOPE,
       config: {
         category: reporterOptions.configCategory,
       },
@@ -81,7 +79,7 @@ export class ScoutJestReporter extends BaseReporter {
   }
 
   private getFileOwners(filePath: string): string[] {
-    return getOwningTeamsForPath(filePath, this.codeOwnersEntries);
+    return getOwningTeamsForPath(path.resolve(REPO_ROOT, filePath), this.codeOwnersEntries);
   }
 
   private getOwnerAreas(owners: string[]): CodeOwnerArea[] {
@@ -132,7 +130,8 @@ export class ScoutJestReporter extends BaseReporter {
    *
    */
   logTestResult(test: { result: TestResult.AssertionResult; filePath: string }): void {
-    const suiteTitle = test.result.ancestorTitles.join(' ');
+    const ancestorTitles = test.result.ancestorTitles.map(stripStackFrames);
+    const testFullName = [...ancestorTitles, stripStackFrames(test.result.title)].join(' ');
     const parsedErrorMessages: string[] = [];
     const parsedStackTraces: string[] = [];
 
@@ -155,12 +154,12 @@ export class ScoutJestReporter extends BaseReporter {
       },
       test_run: this.baseTestRunInfo,
       suite: {
-        title: suiteTitle || 'unknown',
+        title: sanitizeTestTitle(ancestorTitles.join(' ')) || 'unknown',
         type: test.result.ancestorTitles.length <= 1 ? 'root' : 'suite',
       },
       test: {
-        id: computeTestID(path.relative(REPO_ROOT, test.filePath), test.result.fullName),
-        title: test.result.title,
+        id: computeTestID(path.relative(REPO_ROOT, test.filePath), testFullName),
+        title: sanitizeTestTitle(test.result.title),
         tags: [],
         file: this.getScoutFileInfoForPath(path.relative(REPO_ROOT, test.filePath)),
         status: test.result.status === 'pending' ? 'skipped' : test.result.status,

@@ -89,6 +89,9 @@ export const processRouter = async ({
         ...(description ? { description } : {}),
         ...(hasDeprecations ? { deprecated: true } : {}),
         ...(route.options.discontinued ? { 'x-discontinued': route.options.discontinued } : {}),
+        ...(route.options.spaceIsolated !== undefined
+          ? { 'x-space-isolated': route.options.spaceIsolated }
+          : {}),
         requestBody: !!validationSchemas?.body
           ? {
               content: {
@@ -104,7 +107,11 @@ export const processRouter = async ({
           : undefined,
         responses: extractResponses(route, converter),
         parameters,
-        operationId: getOpId({ path: route.path, method: route.method }),
+        operationId: getOpId({
+          path: route.path,
+          method: route.method,
+          operationId: route.options.operationId,
+        }),
       };
 
       setXState(route.options.availability, operation, env);

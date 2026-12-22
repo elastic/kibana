@@ -8,7 +8,7 @@
  */
 
 import type { CoreSetup } from '@kbn/core/public';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 
 export const [getUiSettingsService, setUiSettingsService] =
   createGetterSetter<CoreSetup['uiSettings']>('uiSettings');

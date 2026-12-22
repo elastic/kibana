@@ -7,10 +7,22 @@
 
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
+import { of } from 'rxjs';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMockLocators, MockLocatorProvider } from '../../../../test_utils/test_providers';
 import { AlertTimelineSection } from './alert_timeline_section';
-import { AlertingV2EpisodesLocatorDefinition } from '../../../../locators';
+import {
+  AlertingV2EpisodesLocatorDefinition,
+  createAlertingV2HostApp,
+} from '../../../../../common/locators';
+
+const TEST_HOST = createAlertingV2HostApp('test-app', {
+  rules: '/alerting/rules',
+  ruleLibrary: '/alerting/library',
+  alerts: '/alerting/inbox',
+  actionPolicies: '/alerting/action-policies',
+  executionHistory: '/alerting/execution-history',
+});
 
 const mockLocators = createMockLocators();
 
@@ -25,7 +37,7 @@ jest.mock('./use_alert_timeline_url_state', () => ({
   useAlertTimelineUrlState: () => [{ from: 'now-24h', to: 'now' }, jest.fn()],
 }));
 
-jest.mock('../../../../utils/discover_href_for_episode', () => ({
+jest.mock('@kbn/alerting-v2-episodes-ui/utils/discover_href_for_alert', () => ({
   getDiscoverHrefForRuleQuery: () => '/discover',
 }));
 
@@ -33,7 +45,7 @@ jest.mock('../../rule_context', () => ({
   useRule: () => ({
     id: 'rule-1',
     grouping: { fields: [] },
-    query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '' } },
+    query: { base: 'FROM logs-*' },
   }),
 }));
 
@@ -53,6 +65,7 @@ jest.mock('@kbn/alerting-v2-browser-shared', () => ({
 const mockServices: Record<string, unknown> = {
   data: {},
   share: {},
+  spaces: { getActiveSpace$: () => of({ id: 'space-1' }) },
   application: { capabilities: {}, navigateToUrl: jest.fn() },
   uiSettings: { get: jest.fn(() => 'Browser') },
   http: { basePath: { prepend: (path: string) => path } },
@@ -62,6 +75,11 @@ const mockServices: Record<string, unknown> = {
 jest.mock('@kbn/core-di-browser', () => ({
   CoreStart: (key: string) => key,
   useService: (token: string) => mockServices[token],
+}));
+
+jest.mock('@kbn/core-di', () => ({
+  ...jest.requireActual('@kbn/core-di'),
+  PluginStart: (key: string) => key,
 }));
 
 const successResult = {
@@ -95,6 +113,13 @@ describe('AlertTimelineSection', () => {
     expect(screen.getByTestId('ruleAlertTimelineSection')).toBeInTheDocument();
     expect(screen.getByTestId('alertTimelineDatePicker')).toBeInTheDocument();
     expect(screen.getByTestId('alertTimelineSectionEmpty')).toBeInTheDocument();
+  });
+
+  it('scopes the rule events to the active space', () => {
+    renderSection();
+    expect(mockUseFetchRuleEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ spaceId: 'space-1' })
+    );
   });
 
   it('shows the loading state while fetching', () => {
@@ -148,16 +173,20 @@ describe('AlertTimelineSection', () => {
     jest.useRealTimers();
   });
 
-  it('episodes link params resolve to management episodes URL with filters', async () => {
+  it('episodes link params resolve to episodes URL with filters for the bound host', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-08-14T12:00:00.000Z'));
     renderSection();
 
     const { episodesLocators } = mockLocators;
     const [params] = jest.mocked(episodesLocators.useUrl).mock.calls[0];
-    const location = await AlertingV2EpisodesLocatorDefinition.getLocation(params);
-    expect(location.app).toBe('management');
-    expect(location.path).toMatch(/^\/alertingV2\/episodes\?_a=/);
+    const location = await AlertingV2EpisodesLocatorDefinition.getLocation({
+      ...params,
+      host: TEST_HOST.alerts,
+    });
+    expect(location.app).toBe('test-app');
+    expect(location.path).toMatch(/^\/alerting\/inbox\?_a=/);
+
     jest.useRealTimers();
   });
 

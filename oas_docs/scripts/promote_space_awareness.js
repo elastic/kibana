@@ -28,19 +28,14 @@ const NON_SPACE_PATH_PREFIXES = [
     '/api/security/role',
     '/api/spaces',
     '/api/security/session/_invalidate',
-    // These paths are replaced by placeholder operations in
-    // kibana.overlays.bump_slim.yaml and should not get the spaces section injected.
-    // Remove these entries when the primary API docs can render the full schemas.
-    // See https://github.com/elastic/kibana/issues/266195
-    '/api/dashboards',
-    '/api/visualizations',
   ]),
 ];
 
 const SPACE_PREFIX = '/s/';
 
 /**
- * Takes a method and path, and returns a formatted HTML string for being displayed on our bump.sh site.
+ * Takes a method and path, and returns a formatted HTML string for being displayed in the API Explorer on elastic.co/docs/api.
+ * docs-builder styles the `operation-verb` and `operation-path` classes, and reads the path text from them.
  * @param {string} method
  * @param {string} path
  * @returns string
@@ -85,6 +80,16 @@ run(
     const doc = new Document(oasDoc, { aliasDuplicateObjects: false, schema: 'yaml-1.1' });
     visit(doc, {
       Pair(_key, node) {
+        // Router specs join several accepted media types into one content key, such as
+        // "application/json; text/plain; */*". YAML allows that unquoted, but strict
+        // parsers (YamlDotNet in docs-builder) reject it, so always quote those keys.
+        if (
+          isScalar(node.key) &&
+          typeof node.key.value === 'string' &&
+          node.key.value.includes('; ')
+        ) {
+          node.key.type = 'QUOTE_SINGLE';
+        }
         // Preserve exact formatting of multi-line code samples (x-codeSamples `source`).
         if (
           isScalar(node.key) &&

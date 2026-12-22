@@ -14,7 +14,10 @@ export class UptimeAppPage {
   public readonly monitorPage: Locator;
   public readonly certificatesPage: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.overviewPage = page.testSubj.locator('uptimeOverviewPage');
     this.settingsPage = page.testSubj.locator('uptimeSettingsPage');
     this.monitorPage = page.testSubj.locator('uptimeMonitorPage');
@@ -121,7 +124,7 @@ export class UptimeAppPage {
     );
     await filterPopoverButton.click();
     for (const title of items) {
-      await this.page.locator(`li[title="${title}"]`).click();
+      await this.page.locator(`li:has(span[title="${title}"])`).click();
     }
     await this.page.locator(`[aria-label="Apply the selected filters for ${filterType}"]`).click();
   }

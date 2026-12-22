@@ -7,13 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { omit } from 'lodash';
+import { isEqual, omit } from 'lodash';
+import type { Observable } from 'rxjs';
 import {
   BehaviorSubject,
+  Subject,
   combineLatest,
   distinctUntilChanged,
   filter,
+  firstValueFrom,
+  from,
+  map,
   merge,
+  startWith,
   switchMap,
   tap,
 } from 'rxjs';
@@ -25,8 +31,9 @@ import {
 } from '@kbn/controls-constants';
 import type { DataControlState } from '@kbn/controls-schemas';
 
-import { type DataView, type DataViewField } from '@kbn/data-views-plugin/common';
+import type { FilterableField, FilterableSource } from '@kbn/data-source';
 import type { Filter } from '@kbn/es-query';
+import type { ES_FIELD_TYPES, KBN_FIELD_TYPES } from '@kbn/field-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { apiPublishesESQLVariables } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
@@ -34,13 +41,18 @@ import { type StateComparators } from '@kbn/presentation-publishing';
 import { initializeStateManager } from '@kbn/presentation-publishing/state_manager';
 import type { StateManager, WithAllKeys } from '@kbn/presentation-publishing/state_manager/types';
 
-import { dataService, dataViewsService } from '../../services/kibana_services';
+import { coreServices, fieldFormatsService } from '../../services/kibana_services';
 import { openDataControlEditor } from './open_data_control_editor';
-import type { DataControlApi, DataControlFieldFormatter } from './types';
+import type { DataControlApi, DataControlFieldFormatter, ValuesSourceFetchPlan } from './types';
+import { getEsqlColumnName, haveSameVariableKeys } from './utils/esql_column_name';
+import { getValuesSourceFetchPlan } from './utils/values_source_fetch_plan';
 import { initializeLabelManager, defaultControlLabelComparators } from '../control_labels';
-import { getESQLSingleColumnValues } from '../../../common/options_list';
-import { getControlsTimezone } from '../utils';
-import { getDataViewIdFromESQLQuery } from '../utils/get_data_view_id_from_esql_query';
+import type { DataControlSourceState } from '../utils/control_source';
+import {
+  isSameControlSource,
+  isSameValuesSource,
+  resolveControlSource,
+} from '../utils/control_source';
 
 export const defaultDataControlComparators: StateComparators<DataControlState> = {
   ...defaultControlLabelComparators,
@@ -54,6 +66,8 @@ export const defaultDataControlComparators: StateComparators<DataControlState> =
   ignore_validations: (a: boolean | undefined, b: boolean | undefined) =>
     (a ?? DEFAULT_DATA_CONTROL_STATE.ignore_validations) ===
     (b ?? DEFAULT_DATA_CONTROL_STATE.ignore_validations),
+  required: (a: boolean | undefined, b: boolean | undefined) =>
+    (a ?? DEFAULT_DATA_CONTROL_STATE.required) === (b ?? DEFAULT_DATA_CONTROL_STATE.required),
 };
 
 export const defaultDataControlState: WithAllKeys<Omit<DataControlState, 'title'>> = {
@@ -68,6 +82,11 @@ export type DataControlStateManager = Omit<StateManager<DataControlState>, 'api'
   api: DataControlApi;
   cleanup: () => void;
   internalApi: {
+    /**
+     * Emits when the user picks another source or field in the editor, before the new state is
+     * applied. Restoring a saved state does not emit.
+     */
+    valuesSourceChange$: Observable<void>;
     onSelectionChange: () => void;
     setOutputFilter: (filter: Filter | undefined) => void;
   };
@@ -90,14 +109,13 @@ export const initializeDataControlManager = async <EditorState extends object = 
   parentApi: unknown;
   editorStateManager: ReturnType<typeof initializeStateManager<EditorState>>;
   willHaveInitialFilter?: boolean;
-  getInitialFilter?: (dataView: DataView) => Filter | undefined;
+  getInitialFilter?: (dataSource: FilterableSource, fieldName: string) => Filter | undefined;
 }): Promise<DataControlStateManager> => {
   const dataControlStateManager = initializeStateManager<Omit<DataControlState, 'title'>>(
     omit(state, 'title'), // this is handled via the label manager
     defaultDataControlState,
     defaultDataControlComparators
   );
-
   const blockingError$ = new BehaviorSubject<Error | undefined>(undefined);
   function setBlockingError(error: Error | undefined) {
     blockingError$.next(error);
@@ -110,78 +128,115 @@ export const initializeDataControlManager = async <EditorState extends object = 
     dataLoading$.next(loading);
   }
 
-  let resolveInitialDataViewReady: (dataView: DataView) => void;
-  let rejectInitialDataViewReady: (error: Error) => void;
-  const initialDataViewPromise = new Promise<DataView>((resolve, reject) => {
-    resolveInitialDataViewReady = resolve;
-    rejectInitialDataViewReady = reject;
+  let resolveInitialDataSourceReady: (dataSource: FilterableSource) => void;
+  let rejectInitialDataSourceReady: (error: Error) => void;
+  const initialDataSourcePromise = new Promise<FilterableSource>((resolve, reject) => {
+    resolveInitialDataSourceReady = resolve;
+    rejectInitialDataSourceReady = reject;
   });
+  const onSourceError = (error: Error) => {
+    setBlockingError(error);
+    if (willHaveInitialFilter && getInitialFilter) rejectInitialDataSourceReady(error);
+  };
 
-  const dataViews$ = new BehaviorSubject<DataView[] | undefined>(undefined);
-  const field$ = new BehaviorSubject<DataViewField | undefined>(undefined);
-  const fieldFormatter = new BehaviorSubject<DataControlFieldFormatter>((toFormat: any) =>
-    String(toFormat)
-  );
-  const dataViewIdSubscription = combineLatest([
-    dataControlStateManager.api.dataViewId$,
+  // the source state that the published data source was loaded for
+  let loadedSourceState: DataControlSourceState | undefined;
+  const dataSources$ = new BehaviorSubject<FilterableSource[] | undefined>(undefined);
+  const sourceSubscription = combineLatest([
     dataControlStateManager.api.valuesSource$,
+    dataControlStateManager.api.dataViewId$,
+    dataControlStateManager.api.esqlQuery$,
   ])
     .pipe(
-      // Skip empty IDs only for ESQL controls so we don't fire a blocking "data view not found" error before the ID has been loaded
-      filter(([id, valuesSource]) => valuesSource !== ControlValuesSource.ESQL || Boolean(id)),
+      map(([valuesSource, dataViewId, esqlQuery]): DataControlSourceState => ({
+        values_source: valuesSource,
+        data_view_id: dataViewId,
+        esql_query: esqlQuery,
+      })),
+      distinctUntilChanged(isSameControlSource),
       tap(() => {
         filtersLoading$.next(true);
         if (blockingError$.value) {
           setBlockingError(undefined);
         }
       }),
-      switchMap(async ([currentDataViewId]) => {
-        let dataView: DataView | undefined;
+      switchMap(async (sourceState) => {
         try {
-          dataView = await dataViewsService.get(currentDataViewId ?? '');
-          return { dataView };
+          const source = await resolveControlSource(sourceState, { parentApi });
+          return { sourceState, dataSource: await source.toFilterableSource(coreServices.http) };
         } catch (error) {
           return { error };
         }
       })
     )
-    .subscribe(({ dataView, error }) => {
-      if (error || !dataView) {
-        setBlockingError(error);
-        if (willHaveInitialFilter && getInitialFilter) rejectInitialDataViewReady(error);
+    .subscribe(({ sourceState, dataSource, error }) => {
+      if (!dataSource) {
+        onSourceError(error);
         return;
       }
-      if (dataView) {
-        resolveInitialDataViewReady(dataView);
-      }
-      dataViews$.next(dataView ? [dataView] : undefined);
+      resolveInitialDataSourceReady(dataSource);
+      loadedSourceState = sourceState;
+      dataSources$.next([dataSource]);
     });
 
-  const defaultFieldLabel$ = new BehaviorSubject<string>(state.field_name ?? '');
-  const fieldNameSubscription = combineLatest([
-    dataViews$,
-    dataControlStateManager.api.fieldName$,
-    dataControlStateManager.api.valuesSource$,
-  ])
+  // Pull variables from the parent (typically the dashboard) so queries that
+  // reference ESQL controls in the same context resolve correctly
+  const parentEsqlVariables$ = apiPublishesESQLVariables(parentApi)
+    ? parentApi.esqlVariables$
+    : new BehaviorSubject<ESQLControlVariable[]>([]);
+
+  // The field of an ES|QL control is the column of its query, so it is derived and never stored
+  const fieldName$ = new BehaviorSubject<string | undefined>(
+    state.values_source === ControlValuesSource.ESQL ? undefined : (state.field_name ?? '')
+  );
+  const fieldNameSubscription = dataControlStateManager.api.valuesSource$
     .pipe(
-      // Skip empty field names only for ESQL controls so we don't fire a blocking "could not locate field" error before field name has been loaded
-      filter(
-        ([_, fieldName, valuesSource]) =>
-          valuesSource !== ControlValuesSource.ESQL || Boolean(fieldName)
-      ),
+      switchMap((valuesSource) =>
+        valuesSource === ControlValuesSource.ESQL
+          ? dataControlStateManager.api.esqlQuery$.pipe(
+              switchMap((query) =>
+                parentEsqlVariables$.pipe(
+                  // Re-derive the column when the set of available variables changes
+                  distinctUntilChanged(haveSameVariableKeys),
+                  switchMap((esqlVariables) => from(getEsqlColumnName(query, esqlVariables))),
+                  // only a new query clears the column, so variable changes keep the filter
+                  startWith({ fieldName: undefined, error: undefined })
+                )
+              )
+            )
+          : dataControlStateManager.api.fieldName$.pipe(
+              map((fieldName) => ({ fieldName: fieldName ?? '', error: undefined }))
+            )
+      )
+    )
+    .subscribe(({ fieldName, error }) => {
+      fieldName$.next(error ? undefined : fieldName);
+      if (error) onSourceError(error);
+    });
+
+  const field$ = new BehaviorSubject<FilterableField | undefined>(undefined);
+  const defaultFieldFormatter = (toFormat: unknown) => String(toFormat);
+  const fieldFormatter = new BehaviorSubject<DataControlFieldFormatter>(defaultFieldFormatter);
+  const defaultFieldLabel$ = new BehaviorSubject<string>(state.field_name ?? '');
+  const fieldSubscription = combineLatest([dataSources$, fieldName$])
+    .pipe(
+      filter(([dataSources, fieldName]) => Boolean(dataSources) && fieldName !== undefined),
       tap(() => {
         filtersLoading$.next(true);
       })
     )
-    .subscribe(([nextDataViews, nextFieldName]) => {
-      const dataView = nextDataViews
-        ? nextDataViews.find(({ id }) => dataControlStateManager.api.dataViewId$.value === id)
-        : undefined;
-      if (!dataView) {
+    .subscribe(([nextDataSources, nextFieldName]) => {
+      const dataSource = nextDataSources?.[0];
+      // the source of the previous state may still be there while the next one loads
+      if (
+        !dataSource ||
+        !loadedSourceState ||
+        !isSameControlSource(loadedSourceState, dataControlStateManager.getLatestState())
+      ) {
         return;
       }
 
-      const field = dataView.getFieldByName(nextFieldName ?? '');
+      const field = dataSource.getFieldByName(nextFieldName ?? '');
       if (!field) {
         setBlockingError(
           new Error(
@@ -196,11 +251,16 @@ export const initializeDataControlManager = async <EditorState extends object = 
       }
 
       field$.next(field);
-      if (field) defaultFieldLabel$.next(field.displayName);
-      const spec = field?.toSpec();
-      if (spec) {
-        const formatter = dataView.getFormatterForField(spec);
-        fieldFormatter.next((v: unknown) => formatter.convertToText(v));
+      if (field) {
+        defaultFieldLabel$.next(field.displayName ?? field.name);
+        // a source without formatters, like an ES|QL one, formats by field type as a data view does
+        const formatter =
+          dataSource.getFormatterForField?.(field) ??
+          fieldFormatsService.getDefaultInstance(
+            field.type as KBN_FIELD_TYPES,
+            field.esTypes as ES_FIELD_TYPES[]
+          );
+        fieldFormatter.next((value: unknown) => formatter.convertToText(value));
       }
     });
 
@@ -213,12 +273,14 @@ export const initializeDataControlManager = async <EditorState extends object = 
     'defaultFieldLabel'
   );
 
+  const valuesSourceChange$ = new Subject<void>();
   const onEdit = async () => {
     // open the editor to get the new state
     openDataControlEditor<DataControlState & EditorState>({
       initialState: {
         ...labelManager.getLatestState(),
         ...dataControlStateManager.getLatestState(),
+        field_name: fieldName$.getValue(),
         ...editorStateManager.getLatestState(),
       },
       controlType,
@@ -226,6 +288,11 @@ export const initializeDataControlManager = async <EditorState extends object = 
       initialDefaultPanelTitle: labelManager.api.defaultTitle$.getValue(),
       parentApi,
       onUpdate: (newState) => {
+        const currentState = {
+          ...dataControlStateManager.getLatestState(),
+          field_name: fieldName$.getValue(),
+        };
+        if (!isSameValuesSource(currentState, newState)) valuesSourceChange$.next();
         labelManager.reinitializeState(newState);
         dataControlStateManager.reinitializeState(newState);
         editorStateManager.reinitializeState(newState);
@@ -233,74 +300,51 @@ export const initializeDataControlManager = async <EditorState extends object = 
     });
   };
 
-  // Pull variables from the parent (typically the dashboard) so queries that
-  // reference ESQL controls in the same context resolve correctly
-  const parentEsqlVariables$ = apiPublishesESQLVariables(parentApi)
-    ? parentApi.esqlVariables$
-    : new BehaviorSubject<ESQLControlVariable[]>([]);
-
-  const esqlQueryDataSourceSubscription = combineLatest([
-    dataControlStateManager.api.esqlQuery$,
-    dataControlStateManager.api.valuesSource$,
-    // Re-derive the column when the set of available variables changes
-    parentEsqlVariables$.pipe(
-      distinctUntilChanged((prev, next) => {
-        if (prev.length !== next.length) return false;
-        const prevKeys = new Set(prev.map((v) => v.key));
-        return next.every((v) => prevKeys.has(v.key));
-      })
-    ),
-  ]).subscribe(async ([query, valuesSource, esqlVariables]) => {
-    if (valuesSource !== ControlValuesSource.ESQL) return;
-    try {
-      if (!query) {
-        throw new Error(
-          i18n.translate('controls.dataControl.esqlMissingQuery', {
-            defaultMessage: 'Variable control is missing a query',
-          })
-        );
-      }
-      const dataViewId = await getDataViewIdFromESQLQuery(query, { parentApi });
-      if (!dataViewId) {
-        throw new Error(
-          i18n.translate('controls.dataControl.esqlDataViewDeriveFailed', {
-            defaultMessage: 'Could not derive a data view from the ES|QL query',
-          })
-        );
-      }
-
-      dataControlStateManager.api.setDataViewId(dataViewId);
-      const result = await getESQLSingleColumnValues({
-        query,
-        search: dataService.search.search,
-        esqlVariables,
-        timeRange: dataService.query.timefilter.timefilter.getTime(),
-        timezone: getControlsTimezone(),
-      });
-      if (!getESQLSingleColumnValues.isSuccess(result)) {
-        throw result.errors[0];
-      }
-
-      dataControlStateManager.api.setFieldName(result.column.name);
-      if (blockingError$.value) {
-        setBlockingError(undefined);
-      }
-    } catch (e) {
-      setBlockingError(e);
-      if (willHaveInitialFilter && getInitialFilter) rejectInitialDataViewReady(e);
-    }
-  });
-
   // build initial filter
   let initialFilter: Filter | undefined;
   if (willHaveInitialFilter && getInitialFilter) {
     try {
-      const initialDataView = await initialDataViewPromise;
-      initialFilter = getInitialFilter(initialDataView);
+      // the field of an ES|QL control is only known once its query has run, or has failed
+      const initialFieldNamePromise = firstValueFrom(
+        merge(
+          fieldName$.pipe(filter((fieldName): fieldName is string => fieldName !== undefined)),
+          blockingError$.pipe(
+            filter((error): error is Error => error !== undefined),
+            map((error) => {
+              throw error;
+            })
+          )
+        )
+      );
+      const [initialDataSource, initialFieldName] = await Promise.all([
+        initialDataSourcePromise,
+        initialFieldNamePromise,
+      ]);
+      initialFilter = getInitialFilter(initialDataSource, initialFieldName);
     } catch (e) {
       setBlockingError(e);
     }
   }
+  const valuesSourceFetchPlan$ = new BehaviorSubject<ValuesSourceFetchPlan | undefined>(undefined);
+  const valuesSourceFetchPlanSubscription = combineLatest([
+    dataControlStateManager.api.valuesSource$,
+    dataControlStateManager.api.esqlQuery$,
+    dataSources$,
+    field$,
+  ])
+    .pipe(
+      map(([valuesSource, esqlQuery, nextDataSources, field]) =>
+        getValuesSourceFetchPlan({
+          valuesSource,
+          esqlQuery,
+          dataSource: nextDataSources?.[0],
+          field,
+        })
+      ),
+      distinctUntilChanged(isEqual)
+    )
+    .subscribe((plan) => valuesSourceFetchPlan$.next(plan));
+
   const appliedFilters$ = new BehaviorSubject<Filter[] | undefined>(
     initialFilter ? [initialFilter] : undefined
   );
@@ -313,8 +357,10 @@ export const initializeDataControlManager = async <EditorState extends object = 
       blockingError$,
       setBlockingError,
       setDataLoading,
-      dataViews$,
+      dataSources$,
+      fieldName$,
       field$,
+      valuesSourceFetchPlan$,
       fieldFormatter,
       onEdit,
       appliedFilters$,
@@ -327,12 +373,14 @@ export const initializeDataControlManager = async <EditorState extends object = 
       isPinnable: true,
     },
     cleanup: () => {
-      dataViewIdSubscription.unsubscribe();
+      sourceSubscription.unsubscribe();
       fieldNameSubscription.unsubscribe();
-      esqlQueryDataSourceSubscription.unsubscribe();
+      fieldSubscription.unsubscribe();
+      valuesSourceFetchPlanSubscription.unsubscribe();
       labelManager.cleanup();
     },
     internalApi: {
+      valuesSourceChange$,
       onSelectionChange: () => {
         filtersLoading$.next(true);
       },

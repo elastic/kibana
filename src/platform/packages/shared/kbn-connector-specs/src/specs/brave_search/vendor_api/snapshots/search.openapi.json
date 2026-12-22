@@ -1,0 +1,1546 @@
+{
+  "components": {
+    "securitySchemes": {
+      "x-subscription-token": {
+        "in": "header",
+        "name": "x-subscription-token",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Brave Search API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/v1/web/search": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "default": "US",
+              "enum": [
+                "AR",
+                "AU",
+                "AT",
+                "BE",
+                "BR",
+                "CA",
+                "CL",
+                "DK",
+                "FI",
+                "FR",
+                "DE",
+                "GR",
+                "HK",
+                "IN",
+                "ID",
+                "IT",
+                "JP",
+                "KR",
+                "MY",
+                "MX",
+                "NL",
+                "NZ",
+                "NO",
+                "CN",
+                "PL",
+                "PT",
+                "PH",
+                "RU",
+                "SA",
+                "ZA",
+                "ES",
+                "SE",
+                "CH",
+                "TW",
+                "TR",
+                "GB",
+                "US",
+                "ALL"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search_lang",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "ar",
+                "eu",
+                "bn",
+                "bg",
+                "ca",
+                "zh-hans",
+                "zh-hant",
+                "hr",
+                "cs",
+                "da",
+                "nl",
+                "en",
+                "en-gb",
+                "et",
+                "fi",
+                "fr",
+                "gl",
+                "de",
+                "el",
+                "gu",
+                "he",
+                "hi",
+                "hu",
+                "is",
+                "it",
+                "ja",
+                "jp",
+                "kn",
+                "ko",
+                "lv",
+                "lt",
+                "ms",
+                "ml",
+                "mr",
+                "nb",
+                "pl",
+                "pt-br",
+                "pt-pt",
+                "pa",
+                "ro",
+                "ru",
+                "sr",
+                "sk",
+                "sl",
+                "es",
+                "sv",
+                "ta",
+                "te",
+                "th",
+                "tr",
+                "uk",
+                "vi"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ui_lang",
+            "required": false,
+            "schema": {
+              "default": "en-US",
+              "enum": [
+                "es-AR",
+                "en-AU",
+                "de-AT",
+                "nl-BE",
+                "fr-BE",
+                "pt-BR",
+                "en-CA",
+                "fr-CA",
+                "es-CL",
+                "da-DK",
+                "fi-FI",
+                "fr-FR",
+                "de-DE",
+                "el-GR",
+                "zh-HK",
+                "en-IN",
+                "en-ID",
+                "it-IT",
+                "ja-JP",
+                "ko-KR",
+                "en-MY",
+                "es-MX",
+                "nl-NL",
+                "en-NZ",
+                "no-NO",
+                "zh-CN",
+                "pl-PL",
+                "en-PH",
+                "ru-RU",
+                "en-ZA",
+                "es-ES",
+                "sv-SE",
+                "fr-CH",
+                "de-CH",
+                "zh-TW",
+                "tr-TR",
+                "en-GB",
+                "en-US",
+                "es-US"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 9,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "safesearch",
+            "required": false,
+            "schema": {
+              "default": "moderate",
+              "enum": [
+                "off",
+                "moderate",
+                "strict"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "spellcheck",
+            "required": false,
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "freshness",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "text_decorations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "result_filter",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "units",
+            "required": false,
+            "schema": {
+              "enum": [
+                "imperial",
+                "metric"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "goggles_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "goggles",
+            "required": false,
+            "schema": {
+              "items": {},
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "extra_snippets",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "enable_rich_callback",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_fetch_metadata",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operators",
+            "required": false,
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operators_fallback",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-loc-lat",
+            "required": false,
+            "schema": {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-loc-long",
+            "required": false,
+            "schema": {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-loc-timezone",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-loc-city",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-loc-state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-loc-state-name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-loc-country",
+            "required": false,
+            "schema": {
+              "enum": [
+                "AD",
+                "AE",
+                "AF",
+                "AG",
+                "AI",
+                "AL",
+                "AM",
+                "AO",
+                "AQ",
+                "AR",
+                "AS",
+                "AT",
+                "AU",
+                "AW",
+                "AX",
+                "AZ",
+                "BA",
+                "BB",
+                "BD",
+                "BE",
+                "BF",
+                "BG",
+                "BH",
+                "BI",
+                "BJ",
+                "BL",
+                "BM",
+                "BN",
+                "BO",
+                "BQ",
+                "BR",
+                "BS",
+                "BT",
+                "BV",
+                "BW",
+                "BY",
+                "BZ",
+                "CA",
+                "CC",
+                "CD",
+                "CF",
+                "CG",
+                "CH",
+                "CI",
+                "CK",
+                "CL",
+                "CM",
+                "CN",
+                "CO",
+                "CR",
+                "CU",
+                "CV",
+                "CW",
+                "CX",
+                "CY",
+                "CZ",
+                "DE",
+                "DJ",
+                "DK",
+                "DM",
+                "DO",
+                "DZ",
+                "EC",
+                "EE",
+                "EG",
+                "EH",
+                "ER",
+                "ES",
+                "ET",
+                "FI",
+                "FJ",
+                "FK",
+                "FM",
+                "FO",
+                "FR",
+                "GA",
+                "GB",
+                "GD",
+                "GE",
+                "GF",
+                "GG",
+                "GH",
+                "GI",
+                "GL",
+                "GM",
+                "GN",
+                "GP",
+                "GQ",
+                "GR",
+                "GS",
+                "GT",
+                "GU",
+                "GW",
+                "GY",
+                "HK",
+                "HM",
+                "HN",
+                "HR",
+                "HT",
+                "HU",
+                "ID",
+                "IE",
+                "IL",
+                "IM",
+                "IN",
+                "IO",
+                "IQ",
+                "IR",
+                "IS",
+                "IT",
+                "JE",
+                "JM",
+                "JO",
+                "JP",
+                "KE",
+                "KG",
+                "KH",
+                "KI",
+                "KM",
+                "KN",
+                "KP",
+                "KR",
+                "KW",
+                "KY",
+                "KZ",
+                "LA",
+                "LB",
+                "LC",
+                "LI",
+                "LK",
+                "LR",
+                "LS",
+                "LT",
+                "LU",
+                "LV",
+                "LY",
+                "MA",
+                "MC",
+                "MD",
+                "ME",
+                "MF",
+                "MG",
+                "MH",
+                "MK",
+                "ML",
+                "MM",
+                "MN",
+                "MO",
+                "MP",
+                "MQ",
+                "MR",
+                "MS",
+                "MT",
+                "MU",
+                "MV",
+                "MW",
+                "MX",
+                "MY",
+                "MZ",
+                "NA",
+                "NC",
+                "NE",
+                "NF",
+                "NG",
+                "NI",
+                "NL",
+                "NO",
+                "NP",
+                "NR",
+                "NU",
+                "NZ",
+                "OM",
+                "PA",
+                "PE",
+                "PF",
+                "PG",
+                "PH",
+                "PK",
+                "PL",
+                "PM",
+                "PN",
+                "PR",
+                "PS",
+                "PT",
+                "PW",
+                "PY",
+                "QA",
+                "RE",
+                "RO",
+                "RS",
+                "RU",
+                "RW",
+                "SA",
+                "SB",
+                "SC",
+                "SD",
+                "SE",
+                "SG",
+                "SH",
+                "SI",
+                "SJ",
+                "SK",
+                "SL",
+                "SM",
+                "SN",
+                "SO",
+                "SR",
+                "SS",
+                "ST",
+                "SV",
+                "SX",
+                "SY",
+                "SZ",
+                "TC",
+                "TD",
+                "TF",
+                "TG",
+                "TH",
+                "TJ",
+                "TK",
+                "TL",
+                "TM",
+                "TN",
+                "TO",
+                "TR",
+                "TT",
+                "TV",
+                "TW",
+                "TZ",
+                "UA",
+                "UG",
+                "UM",
+                "US",
+                "UY",
+                "UZ",
+                "VA",
+                "VC",
+                "VE",
+                "VG",
+                "VI",
+                "VN",
+                "VU",
+                "WF",
+                "WS",
+                "YE",
+                "YT",
+                "ZA",
+                "ZM",
+                "ZW"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-loc-postal-code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "api-version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cache-control",
+            "required": false,
+            "schema": {
+              "enum": [
+                "no-cache"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "user-agent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "discussions": {
+                      "nullable": true,
+                      "properties": {
+                        "mutated_by_goggles": {
+                          "default": false,
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "results": {
+                          "items": {
+                            "properties": {
+                              "age": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "article": {},
+                              "book": {},
+                              "cluster": {
+                                "items": {},
+                                "nullable": true,
+                                "type": "array"
+                              },
+                              "cluster_type": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "content_type": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "creative_work": {},
+                              "data": {
+                                "nullable": true,
+                                "properties": {
+                                  "forum_name": {
+                                    "type": "string"
+                                  },
+                                  "num_answers": {
+                                    "nullable": true,
+                                    "type": "integer"
+                                  },
+                                  "question": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "score": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "top_comment": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "forum_name"
+                                ],
+                                "type": "object"
+                              },
+                              "deep_results": {},
+                              "description": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "extra_snippets": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "nullable": true,
+                                "type": "array"
+                              },
+                              "family_friendly": {
+                                "default": true,
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "faq": {},
+                              "fetched_content_timestamp": {
+                                "nullable": true,
+                                "type": "integer"
+                              },
+                              "icons": {
+                                "items": {},
+                                "nullable": true,
+                                "type": "array"
+                              },
+                              "is_live": {
+                                "default": false,
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "is_source_both": {
+                                "default": false,
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "is_source_local": {
+                                "default": false,
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "language": {
+                                "default": "en",
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "location": {},
+                              "meta_url": {
+                                "nullable": true,
+                                "type": "object"
+                              },
+                              "movie": {},
+                              "music_recording": {},
+                              "organization": {},
+                              "page_age": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "page_fetched": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "product": {},
+                              "product_cluster": {},
+                              "profile": {},
+                              "qa": {},
+                              "rating": {},
+                              "recipe": {},
+                              "restaurant": {},
+                              "review": {},
+                              "schemas": {
+                                "items": {},
+                                "nullable": true,
+                                "type": "array"
+                              },
+                              "search_operators_fallback": {
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "software": {},
+                              "subtype": {
+                                "default": "generic",
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "thumbnail": {},
+                              "title": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "default": "discussion",
+                                "enum": [
+                                  "discussion"
+                                ],
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "video": {}
+                            },
+                            "required": [
+                              "title",
+                              "url"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "type": {
+                          "default": "search",
+                          "enum": [
+                            "search"
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "results"
+                      ],
+                      "type": "object"
+                    },
+                    "faq": {
+                      "nullable": true,
+                      "properties": {
+                        "results": {
+                          "items": {},
+                          "type": "array"
+                        },
+                        "type": {
+                          "default": "faq",
+                          "enum": [
+                            "faq"
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "results"
+                      ],
+                      "type": "object"
+                    },
+                    "infobox": {
+                      "nullable": true,
+                      "properties": {
+                        "results": {
+                          "items": {},
+                          "type": "array"
+                        },
+                        "type": {
+                          "default": "graph",
+                          "enum": [
+                            "graph"
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "results"
+                      ],
+                      "type": "object"
+                    },
+                    "locations": {
+                      "nullable": true,
+                      "properties": {
+                        "provider": {
+                          "nullable": true,
+                          "type": "object"
+                        },
+                        "results": {
+                          "items": {},
+                          "type": "array"
+                        },
+                        "type": {
+                          "default": "locations",
+                          "enum": [
+                            "locations"
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "results"
+                      ],
+                      "type": "object"
+                    },
+                    "mixed": {
+                      "nullable": true,
+                      "properties": {
+                        "main": {
+                          "items": {},
+                          "nullable": true,
+                          "type": "array"
+                        },
+                        "side": {
+                          "items": {},
+                          "nullable": true,
+                          "type": "array"
+                        },
+                        "top": {
+                          "items": {},
+                          "nullable": true,
+                          "type": "array"
+                        },
+                        "type": {
+                          "default": "mixed",
+                          "enum": [
+                            "mixed"
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "news": {
+                      "nullable": true,
+                      "properties": {
+                        "mutated_by_goggles": {
+                          "default": false,
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "results": {
+                          "items": {},
+                          "type": "array"
+                        },
+                        "type": {
+                          "default": "news",
+                          "enum": [
+                            "news"
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "results"
+                      ],
+                      "type": "object"
+                    },
+                    "query": {
+                      "nullable": true,
+                      "properties": {
+                        "altered": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "ask_for_location": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "bad_results": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "city": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cleaned": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "country": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "custom_location_label": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "header_country": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "is_geolocal": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "is_navigational": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "is_news_breaking": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "is_trending": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "language": {
+                          "nullable": true,
+                          "properties": {
+                            "main": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "main"
+                          ],
+                          "type": "object"
+                        },
+                        "lat": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "local_decision": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "local_locations_idx": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "long": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "more_results_available": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "original": {
+                          "type": "string"
+                        },
+                        "postal_code": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "reddit_cluster": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "related_queries": {
+                          "default": [],
+                          "items": {
+                            "type": "string"
+                          },
+                          "nullable": true,
+                          "type": "array"
+                        },
+                        "safesearch": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "search_operators": {
+                          "nullable": true,
+                          "properties": {
+                            "applied": {
+                              "default": false,
+                              "nullable": true,
+                              "type": "boolean"
+                            },
+                            "cleaned_query": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "sites": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "nullable": true,
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "should_fallback": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "show_strict_warning": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "spellcheck_off": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "state": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "original"
+                      ],
+                      "type": "object"
+                    },
+                    "rich": {
+                      "nullable": true,
+                      "properties": {
+                        "hint": {
+                          "nullable": true,
+                          "properties": {
+                            "callback_key": {
+                              "type": "string"
+                            },
+                            "vertical": {
+                              "enum": [
+                                "calculator",
+                                "cryptocurrency",
+                                "currency",
+                                "definitions",
+                                "formula1",
+                                "packagetracker",
+                                "sports",
+                                "stocks",
+                                "unitconversion",
+                                "unixtimestamp",
+                                "weather"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "vertical",
+                            "callback_key"
+                          ],
+                          "type": "object"
+                        },
+                        "type": {
+                          "default": "rich",
+                          "enum": [
+                            "rich"
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": {
+                      "default": "search",
+                      "enum": [
+                        "search"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "videos": {
+                      "nullable": true,
+                      "properties": {
+                        "mutated_by_goggles": {
+                          "default": false,
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "results": {
+                          "items": {
+                            "properties": {
+                              "age": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "description": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "fetched_content_timestamp": {
+                                "nullable": true,
+                                "type": "integer"
+                              },
+                              "meta_url": {
+                                "nullable": true,
+                                "properties": {
+                                  "favicon": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "hostname": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "netloc": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "scheme": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "page_age": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "page_fetched": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "search_operators_fallback": {
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "thumbnail": {
+                                "nullable": true,
+                                "properties": {
+                                  "original": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "src": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "src"
+                                ],
+                                "type": "object"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "default": "video_result",
+                                "enum": [
+                                  "video_result"
+                                ],
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "video": {
+                                "nullable": true,
+                                "properties": {
+                                  "author": {
+                                    "nullable": true,
+                                    "properties": {
+                                      "img": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "long_name": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "url"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "creator": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "duration": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "publisher": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "requires_subscription": {
+                                    "nullable": true,
+                                    "type": "boolean"
+                                  },
+                                  "tags": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "nullable": true,
+                                    "type": "array"
+                                  },
+                                  "views": {
+                                    "nullable": true,
+                                    "type": "integer"
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "title"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "type": {
+                          "default": "videos",
+                          "enum": [
+                            "videos"
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "results"
+                      ],
+                      "type": "object"
+                    },
+                    "web": {
+                      "nullable": true,
+                      "properties": {
+                        "family_friendly": {
+                          "default": true,
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "results": {
+                          "items": {
+                            "properties": {
+                              "age": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "article": {},
+                              "book": {},
+                              "cluster": {
+                                "items": {},
+                                "nullable": true,
+                                "type": "array"
+                              },
+                              "cluster_type": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "content_type": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "creative_work": {},
+                              "deep_results": {},
+                              "description": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "extra_snippets": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "nullable": true,
+                                "type": "array"
+                              },
+                              "family_friendly": {
+                                "default": true,
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "faq": {},
+                              "fetched_content_timestamp": {
+                                "nullable": true,
+                                "type": "integer"
+                              },
+                              "icons": {
+                                "items": {},
+                                "nullable": true,
+                                "type": "array"
+                              },
+                              "is_live": {
+                                "default": false,
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "is_source_both": {
+                                "default": false,
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "is_source_local": {
+                                "default": false,
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "language": {
+                                "default": "en",
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "location": {},
+                              "meta_url": {
+                                "nullable": true,
+                                "type": "object"
+                              },
+                              "movie": {},
+                              "music_recording": {},
+                              "organization": {},
+                              "page_age": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "page_fetched": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "product": {},
+                              "product_cluster": {},
+                              "profile": {},
+                              "qa": {},
+                              "rating": {},
+                              "recipe": {},
+                              "restaurant": {},
+                              "review": {},
+                              "schemas": {
+                                "items": {},
+                                "nullable": true,
+                                "type": "array"
+                              },
+                              "search_operators_fallback": {
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "software": {},
+                              "subtype": {
+                                "default": "generic",
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "thumbnail": {},
+                              "title": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "default": "search_result",
+                                "enum": [
+                                  "search_result"
+                                ],
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "video": {}
+                            },
+                            "required": [
+                              "title",
+                              "url"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "type": {
+                          "default": "search",
+                          "enum": [
+                            "search"
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "results"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "x-subscription-token": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.search.brave.com/res"
+    }
+  ]
+}

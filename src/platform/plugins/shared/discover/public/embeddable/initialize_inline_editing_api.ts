@@ -10,28 +10,17 @@
 import { BehaviorSubject, skip, filter, map } from 'rxjs';
 import type { Observable } from 'rxjs';
 import type { AnalyticsServiceStart } from '@kbn/core/public';
-import type { DiscoverSessionTab, SavedSearch } from '@kbn/saved-search-plugin/common/types';
-import {
-  apiCanFocusPanel,
-  apiPublishesSavedObjectId,
-  type PublishingSubject,
-} from '@kbn/presentation-publishing';
-import type { SearchEmbeddableSerializedAttributes, SearchEmbeddableStateManager } from './types';
+import { apiCanFocusPanel, apiPublishesSavedObjectId } from '@kbn/presentation-publishing';
+import type { SearchEmbeddablePanelTab, SearchEmbeddableSessionTab } from './types';
 import {
   DISCOVER_IN_DASHBOARD_EVENT_TYPE,
   DiscoverInDashboardEventDataKeys,
   DiscoverInDashboardEventName,
 } from '../ebt_manager/discover_in_dashboard_event_definition';
 
-// This type forces our snapshot to include all keys so we don't overlook new ones
-type InlineEditSnapshot = {
-  [K in keyof Required<SearchEmbeddableSerializedAttributes>]: SearchEmbeddableSerializedAttributes[K];
-};
-
 interface SearchEmbeddableDeps {
-  api: { savedSearch$: PublishingSubject<SavedSearch> };
-  reinitializeState: (state: SearchEmbeddableSerializedAttributes) => Promise<void>;
-  stateManager: SearchEmbeddableStateManager;
+  getTab: () => SearchEmbeddablePanelTab;
+  reinitializeState: (panelTab: SearchEmbeddablePanelTab) => Promise<void>;
 }
 
 export interface InlineEditingApi {
@@ -56,17 +45,17 @@ export const initializeInlineEditingApi = ({
   selectedTabId$,
   savedObjectId$,
   searchEmbeddable,
-  blockingError$,
+  setSearchError,
   dataLoading$,
 }: {
   uuid: string;
   parentApi: unknown;
-  tabs: DiscoverSessionTab[];
+  tabs: SearchEmbeddableSessionTab[];
   analytics: AnalyticsServiceStart;
   selectedTabId$: BehaviorSubject<string | undefined>;
   savedObjectId$: BehaviorSubject<string | undefined>;
   searchEmbeddable: SearchEmbeddableDeps;
-  blockingError$: BehaviorSubject<Error | undefined>;
+  setSearchError: (error: Error | undefined) => void;
   dataLoading$: BehaviorSubject<boolean | undefined>;
 }): InlineEditingApi => {
   const draftSelectedTabId$ = new BehaviorSubject<string | undefined>(selectedTabId$.getValue());
@@ -74,7 +63,21 @@ export const initializeInlineEditingApi = ({
   const inlineEditDirty$ = new BehaviorSubject<boolean>(false);
   const overrideHoverActions$ = isInlineEditing$;
 
-  let inlineEditStateSnapshot: InlineEditSnapshot | undefined;
+  // Tab shown before editing, captured on the first tab switch; if set, discard restores it
+  let inlineEditStateSnapshot: SearchEmbeddablePanelTab | undefined;
+
+  const applyEmbeddableState = async (panelTab: SearchEmbeddablePanelTab): Promise<boolean> => {
+    setSearchError(undefined);
+
+    try {
+      await searchEmbeddable.reinitializeState(panelTab);
+      return true;
+    } catch (error) {
+      setSearchError(error as Error);
+      dataLoading$.next(false);
+      return false;
+    }
+  };
 
   const setFocusedPanelId = (panelId?: string) => {
     if (apiCanFocusPanel(parentApi)) {
@@ -85,17 +88,16 @@ export const initializeInlineEditingApi = ({
   const switchTab = async (tabId: string): Promise<boolean> => {
     const tab = tabs.find((t) => t.id === tabId);
 
-    if (!tab) return false;
+    if (!tab || !isInlineEditing$.getValue()) return false;
 
-    try {
-      await searchEmbeddable.reinitializeState(tab);
+    inlineEditStateSnapshot ??= searchEmbeddable.getTab();
 
-      return true;
-    } catch (error) {
-      blockingError$.next(error as Error);
-      dataLoading$.next(false);
+    return applyEmbeddableState(tab);
+  };
 
-      return false;
+  const restoreInlineEditSnapshot = async () => {
+    if (inlineEditStateSnapshot) {
+      await applyEmbeddableState(inlineEditStateSnapshot);
     }
   };
 
@@ -111,26 +113,6 @@ export const initializeInlineEditingApi = ({
 
   const startInlineEditing = async () => {
     if (isInlineEditing$.getValue()) return;
-
-    const {
-      stateManager,
-      api: { savedSearch$ },
-    } = searchEmbeddable;
-
-    inlineEditStateSnapshot = {
-      serializedSearchSource: savedSearch$.getValue().searchSource.getSerializedFields(),
-      sort: stateManager.sort.getValue(),
-      columns: stateManager.columns.getValue(),
-      grid: stateManager.grid.getValue(),
-      sampleSize: stateManager.sampleSize.getValue(),
-      rowsPerPage: stateManager.rowsPerPage.getValue(),
-      rowHeight: stateManager.rowHeight.getValue(),
-      headerRowHeight: stateManager.headerRowHeight.getValue(),
-      viewMode: stateManager.viewMode.getValue(),
-      density: stateManager.density.getValue(),
-      documentsDisplayMode: stateManager.documentsDisplayMode.getValue(),
-      jsonModeSettings: stateManager.jsonModeSettings.getValue(),
-    };
 
     draftSelectedTabId$.next(selectedTabId$.getValue());
     isInlineEditing$.next(true);
@@ -162,6 +144,8 @@ export const initializeInlineEditingApi = ({
     const committedTabId = selectedTabId$.getValue();
 
     if (!draftTabId || draftTabId === committedTabId) {
+      // Nothing to commit, so this is a discard
+      await restoreInlineEditSnapshot();
       stopInlineEditing();
       return;
     }
@@ -174,7 +158,7 @@ export const initializeInlineEditingApi = ({
     analytics.reportEvent(DISCOVER_IN_DASHBOARD_EVENT_TYPE, {
       [DiscoverInDashboardEventDataKeys.EVENT_NAME]: DiscoverInDashboardEventName.tabSwitched,
       [DiscoverInDashboardEventDataKeys.DASHBOARD_ID]: apiPublishesSavedObjectId(parentApi)
-        ? parentApi.savedObjectId$.getValue() ?? 'new'
+        ? (parentApi.savedObjectId$.getValue() ?? 'new')
         : undefined,
       [DiscoverInDashboardEventDataKeys.EMBEDDABLE_PANEL_ID]: uuid,
       [DiscoverInDashboardEventDataKeys.SAVED_SESSION_ID]: savedObjectId$.getValue(),
@@ -184,17 +168,9 @@ export const initializeInlineEditingApi = ({
   };
 
   const cancelInlineTabSelection = async () => {
-    if (!isInlineEditing$.getValue() || !inlineEditStateSnapshot) return;
+    if (!isInlineEditing$.getValue()) return;
 
-    if (inlineEditDirty$.getValue()) {
-      try {
-        await searchEmbeddable.reinitializeState(inlineEditStateSnapshot);
-      } catch (error) {
-        blockingError$.next(error as Error);
-        dataLoading$.next(false);
-      }
-    }
-
+    await restoreInlineEditSnapshot();
     stopInlineEditing();
   };
 

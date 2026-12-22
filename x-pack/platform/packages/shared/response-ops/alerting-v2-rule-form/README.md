@@ -62,6 +62,36 @@ function CreateRulePage({ services, onSuccess, onCancel }) {
 }
 ```
 
+## Rule Builders
+
+A rule builder lets users describe a rule through guided steps instead of writing ES|QL by hand. Register one from your plugin's `setup`:
+
+```ts
+plugins.alertingVTwo.registerRuleBuilder<MyState>({
+  type: 'my-builder',
+  stepTitle: 'My conditions',
+  createOption: {
+    title: 'My rule',
+    description: 'Shown on the create rule card',
+    iconType: 'bell',
+    order: 10,
+    flyoutTitle: 'Create my rule',
+    dataTestSubj: 'createMyRuleCard',
+  },
+  createDefaultState: () => ({ threshold: 1 }),
+  renderStep: ({ builderState, setBuilderState }) => <MyStep ... />,
+  renderRecoveryStep: ({ builderState, setBuilderState }) => <MyRecoveryStep ... />,
+  parseState: ({ query, recoveryQuery, timeField }) => parseMyQuery(query),
+});
+```
+
+Registering a definition only renders the card and its steps. A builder cannot save a rule until all four of these hold:
+
+1. **The step writes the query.** The rule is always saved as ES|QL, so `renderStep` must translate its state into the form's `query` field via `setValue('query', { base, breach: { segment } })`. Until it does, the Create rule action stays disabled.
+2. **`parseState` round-trips.** Editing an existing rule re-parses the stored ES|QL back into builder state. Return `null` when the query is not recognised and the flyout falls back to ES|QL mode — which is why a builder with `parseState: () => null` can be created but never reopened in builder mode.
+3. **The server knows the type.** Call `alertingVTwo.registerBuilderType({ type })` from your server plugin's `setup`, using the same string. The rules API rejects an unregistered `metadata.builder.type` with `BUILDER_TYPE_UNKNOWN`.
+4. **State stays your own shape.** `BuilderState` is `unknown`, so state may be an object, an array, or a primitive, and nothing outside the builder rewrites it. Implement the optional `seedFromQuery` to turn the Discover query the flyout was opened from into starting state, returning `null` to ignore it, and the optional `clearRecovery` to drop the builder's own recovery data when the user picks a non-condition recovery strategy.
+
 ## Architecture
 
 The package uses a composable architecture with multiple layers:
@@ -143,7 +173,6 @@ interface FormValues {
     name: string;
     enabled: boolean;
     description?: string;
-    owner?: string;
     tags?: string[];
   };
   timeField: string;
@@ -152,8 +181,17 @@ interface FormValues {
     lookback: string; // Duration string
   };
   query: {
-    breach: string;           // The breach ES|QL query
-    recover?: string;         // Optional custom recovery ES|QL query
+    base: string;             // Root ES|QL query
+    breach: { segment: string }; // Condition appended to `base`; '' means no breach condition
+  };
+  recovery?: {
+    strategy: RecoveryStrategy;  // 'no_breach' | 'condition' | 'query' | 'manual'
+    segment?: string;            // strategy 'condition'
+    query?: string;              // strategy 'query'
+  };
+  noData?: {
+    strategy: NoDataStrategy;    // 'ignore' | 'keep_last' | 'resolve' | 'alert'
+    query?: string;
   };
   grouping?: {
     fields: string[];         // Columns to group alerts by
@@ -161,7 +199,7 @@ interface FormValues {
 }
 ```
 
-> The form keeps a simple `{ breach, recover? }` shape internally. It is translated to the canonical API shape (`{ format: 'standalone', breach: { query }, recovery?: { query } }`) by `mapFormValuesToRuleRequest`, with a top-level `recovery_strategy: 'query'` emitted alongside when a recovery query is present. The form does not currently surface `no_data`, `no_data_strategy`, or `recovery_strategy: 'no_breach'`; they are dropped on round-trip and need to be set through the canonical API or the Compose Discover flyout if required.
+> `recovery` and `noData` widen the API's discriminated unions so React Hook Form can hold a partially-filled member; `mapFormValuesToRuleRequest` projects the field the selected strategy needs and omits both blocks for `kind: 'signal'`, which the API forbids them on. `query.breach` is dropped from the request when the segment is blank.
 
 ## Required Services
 
@@ -181,7 +219,7 @@ All flyout components require:
 This package includes Storybook stories for visual development and testing.
 
 ```bash
-yarn storybook alerting_v2_rule_form
+pnpm storybook alerting_v2_rule_form
 ```
 
 Stories are located in `flyout/__stories__/`.

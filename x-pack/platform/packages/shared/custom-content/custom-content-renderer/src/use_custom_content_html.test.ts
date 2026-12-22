@@ -5,44 +5,34 @@
  * 2.0.
  */
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { EuiThemeComputed } from '@elastic/eui';
 
 // DOMPurify requires a real DOM — pass-through in Jest
 jest.mock('dompurify', () => ({
   __esModule: true,
-  default: { sanitize: (html: string) => html },
+  default: { sanitize: jest.fn((html: string) => html), addHook: jest.fn(), removeHook: jest.fn() },
 }));
 
 jest.mock('./fetch_esql_data');
 jest.mock('./fill_template');
-jest.mock('@kbn/data-service', () => ({
-  getEsQueryConfig: jest.fn(),
-}));
 
 import type { EuiThemeColorModeStandard } from '@elastic/eui';
 import type { HttpStart } from '@kbn/core-http-browser';
-import type { EsQueryConfig, Filter, Query, TimeRange } from '@kbn/es-query';
-import { getEsQueryConfig } from '@kbn/data-service';
+import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { ESQLVariableType } from '@kbn/esql-types';
+import { RequestAdapter } from '@kbn/inspector-plugin/common';
+import DOMPurify from 'dompurify';
 import { fetchEsqlData } from './fetch_esql_data';
-import { fillTemplate } from './fill_template';
+import { fillTemplateDatasets } from './fill_template';
 import { useCustomContentHtml } from './use_custom_content_html';
 import type { CustomContentRendererServices } from './types';
 
-const mockGetEsQueryConfig = getEsQueryConfig as jest.MockedFunction<typeof getEsQueryConfig>;
 const mockFetchEsqlData = fetchEsqlData as jest.MockedFunction<typeof fetchEsqlData>;
-const mockFillTemplate = fillTemplate as jest.MockedFunction<typeof fillTemplate>;
+const mockFillTemplate = fillTemplateDatasets as jest.MockedFunction<typeof fillTemplateDatasets>;
 
-const mockHttp = {} as unknown as HttpStart;
+const mockHttp = { basePath: { get: () => '', serverBasePath: '' } } as unknown as HttpStart;
 const mockSearch = jest.fn();
-
-const defaultEsQueryConfig: EsQueryConfig = {
-  allowLeadingWildcards: false,
-  queryStringOptions: {},
-  ignoreFilterIfFieldNotInIndex: false,
-  dateFormatTZ: 'Browser',
-};
 
 const mockEuiTheme = {
   colors: {
@@ -71,21 +61,19 @@ const mockEuiTheme = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGetEsQueryConfig.mockReturnValue(defaultEsQueryConfig);
   mockFetchEsqlData.mockResolvedValue({ columns: [], values: [], all_columns: [] });
   mockFillTemplate.mockResolvedValue('<div>rendered</div>');
 });
 
 const mockServices = {
   http: mockHttp,
-  uiSettings: {} as CustomContentRendererServices['uiSettings'],
   search: mockSearch as unknown as CustomContentRendererServices['search'],
 };
 
 const baseParams: Parameters<typeof useCustomContentHtml>[0] = {
   services: mockServices,
   embeddableId: 'panel-1',
-  esqlQuery: undefined,
+  esqlQueries: [],
   timeRange: undefined,
   generationVersion: 0,
   savedTemplate: undefined,
@@ -96,6 +84,7 @@ const baseParams: Parameters<typeof useCustomContentHtml>[0] = {
   query: undefined,
   filters: undefined,
   esqlVariables: undefined,
+  isInteractive: true,
 };
 
 const VALID_HTML = `<html><body><p>hello</p></body></html>`;
@@ -122,7 +111,7 @@ describe('useCustomContentHtml', () => {
         useCustomContentHtml({
           ...baseParams,
           savedTemplate: '   ',
-          esqlQuery: 'FROM logs | LIMIT 10',
+          esqlQueries: ['FROM logs | LIMIT 10'],
         })
       );
       expect(mockFetchEsqlData).not.toHaveBeenCalled();
@@ -135,7 +124,7 @@ describe('useCustomContentHtml', () => {
         ({ savedTemplate }: { savedTemplate: string | undefined }) =>
           useCustomContentHtml({
             ...baseParams,
-            esqlQuery: 'FROM logs | LIMIT 10',
+            esqlQueries: ['FROM logs | LIMIT 10'],
             savedTemplate,
           }),
         { initialProps: { savedTemplate: 'hello' as string | undefined } }
@@ -166,7 +155,7 @@ describe('useCustomContentHtml', () => {
   describe('fast path — ES|QL panel with stored template', () => {
     const esqlParams = {
       ...baseParams,
-      esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+      esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
       savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
     };
 
@@ -179,7 +168,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({
@@ -189,9 +178,241 @@ describe('useCustomContentHtml', () => {
           filters: undefined,
         })
       );
-      expect(mockFillTemplate).toHaveBeenCalledWith(esqlParams.savedTemplate, [], []);
+      expect(mockFillTemplate).toHaveBeenCalledWith(esqlParams.savedTemplate, [
+        { columns: [], rows: [] },
+      ]);
       expect(result.current.html).toContain('rendered');
       expect(result.current.noContent).toBe(false);
+    });
+
+    it('fetches every additional query and fills the template with one dataset per query', async () => {
+      const columns = [{ name: 'n', type: 'long' }];
+      mockFetchEsqlData
+        .mockResolvedValueOnce({ columns, values: [[1]], all_columns: columns })
+        .mockResolvedValueOnce({ columns, values: [[2]], all_columns: columns });
+
+      const { result } = renderHook(() =>
+        useCustomContentHtml({
+          ...esqlParams,
+          esqlQueries: [...esqlParams.esqlQueries, 'FROM metrics | STATS n = COUNT()'],
+        })
+      );
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(mockFetchEsqlData).toHaveBeenCalledTimes(2);
+      expect(mockFetchEsqlData).toHaveBeenNthCalledWith(
+        2,
+        mockSearch,
+        mockHttp,
+        'FROM metrics | STATS n = COUNT()',
+        undefined,
+        expect.any(AbortSignal),
+        expect.objectContaining({ keepRequests: true })
+      );
+      expect(mockFillTemplate).toHaveBeenCalledWith(esqlParams.savedTemplate, [
+        { columns, rows: [[1]] },
+        { columns, rows: [[2]] },
+      ]);
+    });
+
+    it('reports the columns of every query with their query and type, for the host to act on clicks', async () => {
+      const [first] = esqlParams.esqlQueries;
+      const second = 'FROM metrics | STATS n = AVG(load)';
+      mockFetchEsqlData
+        .mockResolvedValueOnce({
+          columns: [
+            { name: 'host', type: 'keyword' },
+            { name: 'n', type: 'long' },
+          ],
+          values: [],
+          all_columns: [],
+        })
+        .mockResolvedValueOnce({
+          columns: [{ name: 'n', type: 'double' }],
+          values: [],
+          all_columns: [],
+        });
+
+      const { result } = renderHook(() =>
+        useCustomContentHtml({ ...esqlParams, esqlQueries: [first, second] })
+      );
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.columns).toEqual(
+        new Map([
+          ['host', [{ query: first, type: 'keyword' }]],
+          [
+            'n',
+            [
+              { query: first, type: 'long' },
+              { query: second, type: 'double' },
+            ],
+          ],
+        ])
+      );
+    });
+
+    it.each<[string, { esqlQueries: string[]; savedTemplate: string | undefined }]>([
+      ['becomes static', { esqlQueries: [], savedTemplate: '<p>static</p>' }],
+      ['loses its template', { esqlQueries: ['FROM logs | LIMIT 10'], savedTemplate: undefined }],
+    ])('forgets the columns when a panel with data %s', async (_, next) => {
+      mockFetchEsqlData.mockResolvedValueOnce({
+        columns: [{ name: 'host', type: 'keyword' }],
+        values: [],
+        all_columns: [],
+      });
+
+      const { result, rerender } = renderHook(
+        (props: { esqlQueries: string[]; savedTemplate: string | undefined }) =>
+          useCustomContentHtml({ ...baseParams, ...props }),
+        {
+          initialProps: {
+            esqlQueries: ['FROM logs | LIMIT 10'],
+            savedTemplate: '<p>{{ rows.size }}</p>' as string | undefined,
+          },
+        }
+      );
+      await waitFor(() => expect([...result.current.columns.keys()]).toEqual(['host']));
+
+      // Clicks must stop being checked against columns the panel no longer has.
+      rerender(next);
+
+      await waitFor(() => expect(result.current.columns.size).toBe(0));
+    });
+
+    it('ignores the columns of a fetch that was superseded before it finished', async () => {
+      let finishFirst!: (response: Awaited<ReturnType<typeof fetchEsqlData>>) => void;
+      mockFetchEsqlData
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishFirst = resolve;
+            })
+        )
+        .mockResolvedValueOnce({
+          columns: [{ name: 'fresh', type: 'long' }],
+          values: [],
+          all_columns: [],
+        });
+
+      const { result, rerender } = renderHook(
+        ({ query }: { query: string }) =>
+          useCustomContentHtml({ ...esqlParams, esqlQueries: [query] }),
+        { initialProps: { query: 'FROM a | LIMIT 1' } }
+      );
+      // A new query aborts the first fetch, which is still waiting.
+      rerender({ query: 'FROM b | LIMIT 1' });
+      await waitFor(() => expect([...result.current.columns.keys()]).toEqual(['fresh']));
+
+      finishFirst({ columns: [{ name: 'stale', type: 'keyword' }], values: [], all_columns: [] });
+      await act(async () => {});
+
+      expect([...result.current.columns.keys()]).toEqual(['fresh']);
+    });
+
+    it('scopes the interaction attributes of the template with a token that stays for the panel', async () => {
+      const template = '<button data-cc-action="filter" data-cc-field="host">x</button>';
+      const { result, rerender } = renderHook(
+        ({ generationVersion }: { generationVersion: number }) =>
+          useCustomContentHtml({ ...esqlParams, savedTemplate: template, generationVersion }),
+        { initialProps: { generationVersion: 0 } }
+      );
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      const { interactionNonce } = result.current;
+      expect(interactionNonce).toMatch(/^[0-9a-f]{16}$/);
+      // The data is filled into a template whose attributes already carry the token, so what the
+      // data writes cannot.
+      const [filledTemplate] = mockFillTemplate.mock.calls[0];
+      expect(filledTemplate).toContain(`data-cc-${interactionNonce}-action="filter"`);
+      expect(filledTemplate).not.toContain('data-cc-action');
+
+      // A refetch must not change it, or the frame would reload on every refresh.
+      rerender({ generationVersion: 1 });
+      await waitFor(() => expect(mockFetchEsqlData).toHaveBeenCalledTimes(2));
+      expect(result.current.interactionNonce).toBe(interactionNonce);
+    });
+
+    it('uses another token for every panel that is shown', () => {
+      const first = renderHook(() => useCustomContentHtml(baseParams)).result.current;
+      const second = renderHook(() => useCustomContentHtml(baseParams)).result.current;
+      expect(first.interactionNonce).not.toBe(second.interactionNonce);
+    });
+
+    describe('form controls', () => {
+      const BUTTON =
+        '<button data-cc-action="filter" data-cc-field="a" data-cc-value="b">x</button>';
+      const LABEL = '<label for="t">tab</label>';
+      const removedTags = (): string[] => {
+        const [, options] = (DOMPurify.sanitize as jest.Mock).mock.calls.at(-1);
+        return options.FORBID_TAGS;
+      };
+
+      it.each([
+        [
+          'removes them from a panel with an element to click, in a host that listens',
+          BUTTON + LABEL,
+          true,
+          true,
+        ],
+        ['keeps them in a panel with nothing to click', LABEL, true, false],
+        ['keeps them when the host does not listen', BUTTON + LABEL, false, false],
+      ])('%s', async (_, savedTemplate, hostListens, removed) => {
+        const { result } = renderHook(() =>
+          useCustomContentHtml({ ...baseParams, savedTemplate, hostListens })
+        );
+        await waitFor(() => expect(result.current.html).toContain('<label'));
+
+        expect(removedTags().includes('label')).toBe(removed);
+        expect(result.current.listensToClicks).toBe(removed);
+      });
+    });
+
+    it('scopes the attributes of a static panel too', async () => {
+      const { result } = renderHook(() =>
+        useCustomContentHtml({
+          ...baseParams,
+          savedTemplate: '<button data-cc-action="filter">x</button>',
+        })
+      );
+      await waitFor(() => expect(result.current.html).toContain('<button'));
+      expect(result.current.html).toContain(`data-cc-${result.current.interactionNonce}-action`);
+    });
+
+    it('refetches only when the additional queries change, not when the list is rebuilt', async () => {
+      const { result, rerender } = renderHook(
+        ({ queries }) =>
+          useCustomContentHtml({
+            ...esqlParams,
+            esqlQueries: [...esqlParams.esqlQueries, ...queries],
+          }),
+        { initialProps: { queries: ['FROM metrics'] } }
+      );
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      const fetches = mockFetchEsqlData.mock.calls.length;
+
+      rerender({ queries: ['FROM metrics'] });
+      expect(mockFetchEsqlData).toHaveBeenCalledTimes(fetches);
+
+      rerender({ queries: ['FROM other'] });
+      await waitFor(() => expect(mockFetchEsqlData.mock.calls.length).toBeGreaterThan(fetches));
+    });
+
+    it('fails the whole panel when one of the queries fails', async () => {
+      mockFetchEsqlData
+        .mockResolvedValueOnce({ columns: [], values: [], all_columns: [] })
+        .mockRejectedValueOnce(new Error('second query failed'));
+
+      const { result } = renderHook(() =>
+        useCustomContentHtml({
+          ...esqlParams,
+          esqlQueries: [...esqlParams.esqlQueries, 'FROM bad'],
+        })
+      );
+
+      await waitFor(() => expect(result.current.error).toBe('Query 2 failed: second query failed'));
     });
 
     it('surfaces a fetch error', async () => {
@@ -201,6 +422,48 @@ describe('useCustomContentHtml', () => {
 
       await waitFor(() => expect(result.current.error).toBe('index not found'));
       expect(result.current.isLoading).toBe(false);
+    });
+
+    it("fetches in the host's search session, against the session's now", async () => {
+      const sessionStart = new Date('2024-03-10T12:00:00.000Z');
+      const services = { ...mockServices, getNow: () => sessionStart };
+      const { result } = renderHook(() =>
+        useCustomContentHtml({ ...esqlParams, services, searchSessionId: 'session-1' })
+      );
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(mockFetchEsqlData).toHaveBeenCalledWith(
+        mockSearch,
+        mockHttp,
+        esqlParams.esqlQueries[0],
+        undefined,
+        expect.any(AbortSignal),
+        expect.objectContaining({ searchSessionId: 'session-1', now: sessionStart })
+      );
+    });
+
+    it('refetches in a new search session, and not again for the same one', async () => {
+      const { result, rerender } = renderHook(
+        ({ searchSessionId }) => useCustomContentHtml({ ...esqlParams, searchSessionId }),
+        { initialProps: { searchSessionId: 'session-1' } }
+      );
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(mockFetchEsqlData).toHaveBeenCalledTimes(1);
+
+      rerender({ searchSessionId: 'session-1' });
+      expect(mockFetchEsqlData).toHaveBeenCalledTimes(1);
+
+      rerender({ searchSessionId: 'session-2' });
+      await waitFor(() => expect(mockFetchEsqlData).toHaveBeenCalledTimes(2));
+      expect(mockFetchEsqlData).toHaveBeenLastCalledWith(
+        mockSearch,
+        mockHttp,
+        esqlParams.esqlQueries[0],
+        undefined,
+        expect.any(AbortSignal),
+        expect.objectContaining({ searchSessionId: 'session-2' })
+      );
     });
   });
 
@@ -214,7 +477,7 @@ describe('useCustomContentHtml', () => {
 
       const esqlParams = {
         ...baseParams,
-        esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+        esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
         savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
       };
 
@@ -229,7 +492,7 @@ describe('useCustomContentHtml', () => {
     it('re-calls fetchEsqlData when timeRange changes on a panel with a stored template', async () => {
       const esqlParams = {
         ...baseParams,
-        esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+        esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
         savedTemplate:
           '<html><body>{% for row in rows %}<p>{{ row["revenue"].value }}</p>{% endfor %}</body></html>',
       };
@@ -248,7 +511,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenLastCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         { from: 'now-7d', to: 'now' },
         expect.any(AbortSignal),
         expect.objectContaining({
@@ -265,7 +528,7 @@ describe('useCustomContentHtml', () => {
     it('re-calls fetchEsqlData when generationVersion increments on a panel with a stored template', async () => {
       const esqlParams = {
         ...baseParams,
-        esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+        esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
         savedTemplate:
           '<html><body>{% for row in rows %}<p>{{ row["revenue"].value }}</p>{% endfor %}</body></html>',
       };
@@ -288,7 +551,7 @@ describe('useCustomContentHtml', () => {
     it('does not call fetchEsqlData again when only colorMode changes', async () => {
       const esqlParams = {
         ...baseParams,
-        esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+        esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
         savedTemplate:
           '<html><head></head><body>{% for row in rows %}<p>{{ row["revenue"].value }}</p>{% endfor %}</body></html>',
       };
@@ -347,41 +610,10 @@ describe('useCustomContentHtml', () => {
     });
   });
 
-  describe('esQueryConfig — uiSettings passthrough via getEsQueryConfig', () => {
-    const esqlParams = {
-      ...baseParams,
-      esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
-      savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
-    };
-
-    it('forwards the full esQueryConfig from getEsQueryConfig to fetchEsqlData', async () => {
-      const customConfig: EsQueryConfig = {
-        allowLeadingWildcards: true,
-        queryStringOptions: { analyze_wildcard: true },
-        ignoreFilterIfFieldNotInIndex: true,
-        dateFormatTZ: 'Europe/Athens',
-      };
-      mockGetEsQueryConfig.mockReturnValue(customConfig);
-
-      const { result } = renderHook(() => useCustomContentHtml(esqlParams));
-
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-      expect(mockFetchEsqlData).toHaveBeenCalledWith(
-        mockSearch,
-        mockHttp,
-        esqlParams.esqlQuery,
-        undefined,
-        expect.any(AbortSignal),
-        expect.objectContaining({ esQueryConfig: customConfig })
-      );
-    });
-  });
-
   describe('filters — unified search bar filters', () => {
     const esqlParams = {
       ...baseParams,
-      esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+      esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
       savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
     };
     const activeFilters = [
@@ -401,7 +633,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ filters: activeFilters })
@@ -423,7 +655,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenLastCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ filters: activeFilters })
@@ -431,10 +663,74 @@ describe('useCustomContentHtml', () => {
     });
   });
 
+  describe('waiting for the fetch context', () => {
+    const esqlParams = {
+      ...baseParams,
+      esqlQueries: ['FROM logs | WHERE region == ?region | STATS c = COUNT(*)'],
+      savedTemplate: '{% for row in rows %}{{ row["c"].value }}{% endfor %}',
+    };
+    const variables = [{ key: 'region', value: 'All', type: ESQLVariableType.VALUES }];
+
+    it('stays loading without fetching until the fetch context is ready, then fetches once with it', async () => {
+      interface Props {
+        isFetchContextReady: boolean;
+        esqlVariables: typeof variables | undefined;
+      }
+      const { result, rerender } = renderHook(
+        ({ isFetchContextReady, esqlVariables }: Props) =>
+          useCustomContentHtml({ ...esqlParams, isFetchContextReady, esqlVariables }),
+        { initialProps: { isFetchContextReady: false, esqlVariables: undefined } as Props }
+      );
+
+      await waitFor(() => expect(result.current.isLoading).toBe(true));
+      expect(mockFetchEsqlData).not.toHaveBeenCalled();
+      expect(result.current.error).toBeUndefined();
+
+      rerender({ isFetchContextReady: true, esqlVariables: variables });
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(mockFetchEsqlData).toHaveBeenCalledTimes(1);
+      expect(mockFetchEsqlData).toHaveBeenCalledWith(
+        mockSearch,
+        mockHttp,
+        esqlParams.esqlQueries[0],
+        undefined,
+        expect.any(AbortSignal),
+        expect.objectContaining({ esqlVariables: variables })
+      );
+    });
+
+    it('is loading from its first render, so a host never sees it as done before it fetches', () => {
+      const firstValues: boolean[] = [];
+      renderHook(() => {
+        const result = useCustomContentHtml({ ...esqlParams, isFetchContextReady: false });
+        firstValues.push(result.isLoading);
+        return result;
+      });
+
+      expect(firstValues[0]).toBe(true);
+      expect(firstValues).not.toContain(false);
+    });
+
+    it('renders a static panel right away, since it fetches nothing', async () => {
+      const { result } = renderHook(() =>
+        useCustomContentHtml({
+          ...baseParams,
+          savedTemplate: VALID_HTML,
+          isFetchContextReady: false,
+        })
+      );
+
+      await waitFor(() => expect(result.current.html).not.toBe(''));
+      expect(result.current.isLoading).toBe(false);
+      expect(mockFetchEsqlData).not.toHaveBeenCalled();
+    });
+  });
+
   describe('esqlVariables — dashboard ES|QL control variables', () => {
     const esqlParams = {
       ...baseParams,
-      esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+      esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
       savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
     };
     const variables = [
@@ -452,7 +748,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ esqlVariables: variables })
@@ -475,7 +771,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenLastCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ esqlVariables: variables })
@@ -483,10 +779,67 @@ describe('useCustomContentHtml', () => {
     });
   });
 
+  describe('isInteractive — read-only views', () => {
+    it('does not re-fetch when the dashboard switches to a non-interactive view', async () => {
+      const { rerender } = renderHook(
+        ({ isInteractive }: { isInteractive: boolean }) =>
+          useCustomContentHtml({
+            ...baseParams,
+            esqlQueries: ['FROM logs | LIMIT 10'],
+            savedTemplate: '<p>hello</p>',
+            isInteractive,
+          }),
+        { initialProps: { isInteractive: true } }
+      );
+
+      await waitFor(() => expect(mockFetchEsqlData).toHaveBeenCalledTimes(1));
+
+      rerender({ isInteractive: false });
+
+      expect(mockFetchEsqlData).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('requestAdapter — Inspect', () => {
+    const esqlParams = {
+      ...baseParams,
+      esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
+      savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
+    };
+
+    it('passes the adapter to fetchEsqlData so the request can be inspected', async () => {
+      const requestAdapter = new RequestAdapter();
+      const { result } = renderHook(() => useCustomContentHtml({ ...esqlParams, requestAdapter }));
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(mockFetchEsqlData).toHaveBeenCalledWith(
+        mockSearch,
+        mockHttp,
+        esqlParams.esqlQueries[0],
+        undefined,
+        expect.any(AbortSignal),
+        expect.objectContaining({ requestAdapter })
+      );
+    });
+
+    it('does not refetch when the component rerenders with the same adapter', async () => {
+      const requestAdapter = new RequestAdapter();
+      const { result, rerender } = renderHook(() =>
+        useCustomContentHtml({ ...esqlParams, requestAdapter })
+      );
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender();
+
+      expect(mockFetchEsqlData).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('projectRouting — project routing context', () => {
     const esqlParams = {
       ...baseParams,
-      esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+      esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
       savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
     };
     const routing = 'my-project';
@@ -501,7 +854,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ projectRouting: routing })
@@ -523,7 +876,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenLastCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ projectRouting: routing })
@@ -534,7 +887,7 @@ describe('useCustomContentHtml', () => {
   describe('isApproximate — approximation switch', () => {
     const esqlParams = {
       ...baseParams,
-      esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+      esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
       savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
     };
 
@@ -548,7 +901,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ isApproximate: true })
@@ -570,7 +923,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenLastCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ isApproximate: true })
@@ -581,7 +934,7 @@ describe('useCustomContentHtml', () => {
   describe('query — KQL search bar', () => {
     const esqlParams = {
       ...baseParams,
-      esqlQuery: 'FROM logs | STATS revenue = SUM(amount)',
+      esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
       savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
     };
     const kqlQuery: Query = { language: 'kuery', query: 'host.name: prod' };
@@ -594,7 +947,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ query: kqlQuery })
@@ -615,7 +968,7 @@ describe('useCustomContentHtml', () => {
       expect(mockFetchEsqlData).toHaveBeenLastCalledWith(
         mockSearch,
         mockHttp,
-        esqlParams.esqlQuery,
+        esqlParams.esqlQueries[0],
         undefined,
         expect.any(AbortSignal),
         expect.objectContaining({ query: kqlQuery })

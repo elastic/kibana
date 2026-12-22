@@ -75,16 +75,31 @@ export const queryTaskManagerEsApiKeysByType = async (
 };
 
 /**
- * Reads the key ids of every `api_key_to_invalidate` marker saved object. One granted ES + UIAM
- * key set produces two markers: one carrying the ES key id and one carrying the UIAM key id.
- * The result is cluster-wide, so assert membership of ids owned by the test, never counts.
+ * Reads which of the given key ids have an `api_key_to_invalidate` marker saved object. One
+ * granted ES + UIAM key set produces two markers: one carrying the ES key id and one carrying the
+ * UIAM key id. The search is limited to the given ids and returns one hit for each of them, so
+ * the markers that other tests left on the server cannot push a marker out of the result.
  */
-export const readInvalidationMarkerKeyIds = async (esClient: Client): Promise<string[]> => {
+export const readInvalidationMarkerKeyIds = async (
+  esClient: Client,
+  apiKeyIds: string[]
+): Promise<string[]> => {
+  if (apiKeyIds.length === 0) {
+    return [];
+  }
   await esClient.indices.refresh({ index: TASK_MANAGER_INDEX }).catch(() => {});
   const { hits } = await esClient.search({
     index: TASK_MANAGER_INDEX,
-    size: 100,
-    query: { term: { type: 'api_key_to_invalidate' } },
+    size: apiKeyIds.length,
+    query: {
+      bool: {
+        filter: [
+          { term: { type: 'api_key_to_invalidate' } },
+          { terms: { 'api_key_to_invalidate.apiKeyId': apiKeyIds } },
+        ],
+      },
+    },
+    collapse: { field: 'api_key_to_invalidate.apiKeyId' },
   });
   return hits.hits
     .map((hit) => {

@@ -62,6 +62,9 @@ import type { EMSTMSSource } from '../classes/sources/ems_tms_source';
 import type { IRasterSource } from '../classes/sources/raster_source';
 import type { ILayer } from '../classes/layers/layer';
 import { getIsReadOnly } from './ui_selectors';
+import { getLayerListRaw } from './get_layer_list_raw';
+
+export { getLayerListRaw } from './get_layer_list_raw';
 
 function createJoinInstances(vectorLayerDescriptor: VectorLayerDescriptor, source: IVectorSource) {
   return vectorLayerDescriptor.joins
@@ -161,9 +164,6 @@ export const getSelectedLayerId = ({ map }: MapStoreState): string | null => {
   return !map.selectedLayerId || !map.layerList ? null : map.selectedLayerId;
 };
 
-export const getLayerListRaw = ({ map }: MapStoreState): LayerDescriptor[] =>
-  map.layerList ? map.layerList : [];
-
 export const getWaitingForMapReadyLayerListRaw = ({ map }: MapStoreState): LayerDescriptor[] =>
   map.waitingForMapReadyLayerList ? map.waitingForMapReadyLayerList : [];
 
@@ -184,7 +184,7 @@ export const getTimeFilters = ({ map }: MapStoreState): TimeRange =>
 export const getTimeslice = ({ map }: MapStoreState) => map.mapState.timeslice;
 
 export const getCustomIcons = ({ map }: MapStoreState): CustomIcon[] => {
-  return map.settings.customIcons;
+  return map.settings.custom_icons;
 };
 
 export const getQuery = ({ map }: MapStoreState): Query | undefined => map.mapState.query;
@@ -299,8 +299,8 @@ export const getSpatialFiltersLayer = createSelector(
     return new GeoJsonVectorLayer({
       layerDescriptor: GeoJsonVectorLayer.createDescriptor({
         id: SPATIAL_FILTERS_LAYER_ID,
-        visible: settings.showSpatialFilters,
-        alpha: settings.spatialFiltersAlpa,
+        visible: settings.show_spatial_filters,
+        alpha: settings.spatial_filters_alpha,
         __dataRequests: [
           {
             dataId: SOURCE_DATA_REQUEST_ID,
@@ -311,13 +311,13 @@ export const getSpatialFiltersLayer = createSelector(
           [VECTOR_STYLES.FILL_COLOR]: {
             type: STYLE_TYPE.STATIC,
             options: {
-              color: settings.spatialFiltersFillColor,
+              color: settings.spatial_filters_fill_color,
             },
           },
           [VECTOR_STYLES.LINE_COLOR]: {
             type: STYLE_TYPE.STATIC,
             options: {
-              color: settings.spatialFiltersLineColor,
+              color: settings.spatial_filters_line_color,
             },
           },
         }),
@@ -394,7 +394,7 @@ export const getMapColors = createSelector(getLayerListRaw, (layerList) =>
     .reduce((accu: string[], layerDescriptor: LayerDescriptor) => {
       const color: string | undefined = _.get(
         layerDescriptor,
-        'style.properties.fillColor.options.color'
+        'style.properties.fill_color.options.color'
       );
       if (color) accu.push(color);
       return accu;

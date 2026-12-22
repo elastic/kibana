@@ -16,7 +16,6 @@ import type {
   PartitionElementEvent,
   SettingsProps,
   TooltipValue,
-  PointerValue,
 } from '@elastic/charts';
 import { Chart, Partition, Position, Settings, TooltipType, Tooltip } from '@elastic/charts';
 import { ESQL_TABLE_TYPE } from '@kbn/data-plugin/common';
@@ -28,9 +27,7 @@ import type { ChartsPluginSetup } from '@kbn/charts-plugin/public';
 import { LegendToggle } from '@kbn/charts-plugin/public';
 import type { PersistedState } from '@kbn/visualizations-common';
 import {
-  ChartTooltipFooterMessage,
   getColumnByAccessor,
-  getFilterDrilldownWarningMessage,
   getOverridesFor,
   DEFAULT_LEGEND_SIZE,
   LegendSizeToPixels,
@@ -40,7 +37,7 @@ import type {
   DatatableColumn,
   IInterpreterRenderHandlers,
 } from '@kbn/expressions-plugin/public';
-import { useKbnPalettes } from '@kbn/palettes';
+import { useKbnPalettes } from '@kbn/palettes-components';
 import { useAppFixedViewport } from '@kbn/core-rendering-browser';
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
 import { consolidateMetricColumns } from '../../common/utils';
@@ -288,14 +285,14 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
         defaultFormatter
       )
     : splitRow
-    ? getFormatter(
-        typeof splitRow[0] === 'string'
-          ? getColumnByAccessor(splitRow[0], visData.columns)!
-          : splitRow[0],
-        formatters,
-        defaultFormatter
-      )
-    : undefined;
+      ? getFormatter(
+          typeof splitRow[0] === 'string'
+            ? getColumnByAccessor(splitRow[0], visData.columns)!
+            : splitRow[0],
+          formatters,
+          defaultFormatter
+        )
+      : undefined;
 
   const percentFormatter = services.fieldFormats.deserialize({
     id: 'percent',
@@ -405,34 +402,12 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
   const splitChartDimension = splitColumn
     ? getColumnByAccessor(splitColumn[0], visData.columns)
     : splitRow
-    ? getColumnByAccessor(splitRow[0], visData.columns)
-    : undefined;
+      ? getColumnByAccessor(splitRow[0], visData.columns)
+      : undefined;
 
   const isEsqlMode = originalVisData?.meta?.type === ESQL_TABLE_TYPE;
   const hasTooltipActions =
     interactive && !isEsqlMode && bucketAccessors.filter((a) => a !== 'metric-name').length > 0;
-
-  // Compute warning message for ES|QL computed columns that cannot be filtered.
-  const warningMessage = useMemo(
-    () =>
-      isEsqlMode
-        ? getFilterDrilldownWarningMessage(
-            bucketColumns.map((col) => visData.columns.find((c) => c.id === col.id))
-          )
-        : undefined,
-    [isEsqlMode, bucketColumns, visData.columns]
-  );
-
-  const TooltipFooter = useMemo<
-    | React.ComponentType<{
-        items: Array<TooltipValue<Record<'key', string | number>, SeriesIdentifier>>;
-        header: PointerValue<Record<'key', string | number>> | null;
-      }>
-    | 'default'
-  >(() => {
-    if (!warningMessage) return 'default';
-    return () => <ChartTooltipFooterMessage message={warningMessage} />;
-  }, [warningMessage]);
 
   const tooltip: TooltipProps = {
     ...(fixedViewPort ? { boundary: fixedViewPort } : {}),
@@ -558,7 +533,7 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
               distinctColors: visParams.distinctColors ?? false,
             }}
           >
-            {showToggleLegendElement && (
+            {interactive && showToggleLegendElement && (
               <LegendToggle
                 onClick={toggleLegend}
                 showLegend={showLegend}
@@ -570,7 +545,7 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
                 splitColumnAccessor={splitChartColumnAccessor}
                 splitRowAccessor={splitChartRowAccessor}
               />
-              <Tooltip {...tooltip} footer={TooltipFooter} />
+              <Tooltip {...tooltip} />
               <Settings
                 noResults={
                   <VisualizationNoResults chartType={visType} renderComplete={onRenderChange} />
@@ -582,7 +557,9 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
                 legendPosition={legendPosition}
                 legendSize={LegendSizeToPixels[visParams.legendSize ?? DEFAULT_LEGEND_SIZE]}
                 legendMaxDepth={visParams.nestedLegend ? undefined : 1}
-                legendColorPicker={props.uiState ? LegendColorPickerWrapper : undefined}
+                legendColorPicker={
+                  props.uiState && props.interactive ? LegendColorPickerWrapper : undefined
+                }
                 flatLegend={flatLegend}
                 legendSort={customLegendSort}
                 legendValues={visParams.legendStats}
@@ -606,7 +583,7 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
                   {
                     legend: {
                       labelOptions: {
-                        maxLines: visParams.truncateLegend ? visParams.maxLegendLines ?? 1 : 0,
+                        maxLines: visParams.truncateLegend ? (visParams.maxLegendLines ?? 1) : 0,
                       },
                     },
                   },

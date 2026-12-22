@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolResultType, ToolType } from '@kbn/agent-builder-common';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { getToolResultId } from '@kbn/agent-builder-server';
 import type { SkillBoundedTool } from '@kbn/agent-builder-server/skills';
-import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
+import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { ML_INTERNAL_USER_REQUEST } from '@kbn/ml-plugin/server';
 import type { ModuleJob } from '@kbn/ml-common-types/modules';
 import { isJobStarted } from '../../../../../../common/machine_learning/helpers';
 import type { LEGACY_ML_GROUP_ID, ML_GROUP_ID } from '../../../../../../common/constants';
@@ -22,10 +23,14 @@ import { findMatchingMlJobs } from './find_matching_ml_jobs';
 
 export const FIND_SECURITY_ML_JOBS_INLINE_TOOL = `find.security.ml.jobs`;
 
-export const mlJobsToolSchema = z.object({
-  entityType: IdentifierType.describe('The type of entity: host, user, service, or generic'),
-  prompt: z.string().describe('The original question or prompt that the agent is trying to answer'),
-});
+export const mlJobsToolSchema = lazySchema(() =>
+  z.object({
+    entityType: IdentifierType.describe('The type of entity: host, user, service, or generic'),
+    prompt: z
+      .string()
+      .describe('The original question or prompt that the agent is trying to answer'),
+  })
+);
 
 export type MlJobsToolType = Omit<z.infer<typeof mlJobsToolSchema>, 'entityType'> & {
   entityType: EntityType;
@@ -56,11 +61,10 @@ const getActiveMlModules = async (
   soClient: SavedObjectsClientContract,
   ml?: FindSecurityMlJobsSkillsContext['ml']
 ): Promise<ActiveMlModules[]> => {
-  const fakeRequest = Object.create(null) as KibanaRequest;
-  const mlModulesProvider = ml?.modulesProvider(fakeRequest, soClient);
+  const mlModulesProvider = ml?.modulesProvider(ML_INTERNAL_USER_REQUEST, soClient);
   const modules = await mlModulesProvider?.listModules?.();
 
-  const jobServiceProvider = ml?.jobServiceProvider(fakeRequest, soClient);
+  const jobServiceProvider = ml?.jobServiceProvider(ML_INTERNAL_USER_REQUEST, soClient);
   const allJobsWithStatus = await jobServiceProvider?.jobsSummary();
 
   const formattedModules = modules?.map((module) => ({

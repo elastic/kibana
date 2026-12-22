@@ -38,6 +38,14 @@ export const getAlertFieldsRequestSchema = schema.object({
       }
     )
   ),
+  include_empty_fields: schema.maybe(
+    schema.boolean({
+      meta: {
+        description:
+          'When true, also return fields that are mapped in the alerts indices but have no values in recent alerts.',
+      },
+    })
+  ),
 });
 
 export const getAlertFieldsResponseSchema = schema.object({

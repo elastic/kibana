@@ -40,6 +40,10 @@ jest.mock('../../../hooks/use_conversation_list', () => ({
   useConversationList: () => ({ conversations: [], isLoading: false, refresh: jest.fn() }),
 }));
 
+jest.mock('../../../hooks/threads/use_is_threads_enabled', () => ({
+  useIsThreadsEnabled: () => false,
+}));
+
 jest.mock('../../../hooks/use_route_access_config', () => ({
   useRouteAccessConfig: () => ({
     featureFlags: { experimental: false },
@@ -58,8 +62,6 @@ jest.mock('react-use/lib/useLocalStorage', () => ({
 
 jest.mock('../../../context/streaming/streaming_context', () => ({
   useStreamingContext: () => ({
-    removeAllErrors: jest.fn(),
-    removeError: jest.fn(),
     activeStreams: new Set(),
     byConversationId: {},
   }),

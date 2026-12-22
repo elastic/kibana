@@ -25,6 +25,7 @@ import { ALLOWED_MIME_TYPES } from '../common/constants/mime_types';
 import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_FIELD_DEFINITION_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   INTERNAL_CASE_WORKFLOW_RUN_URL,
 } from '../common/constants';
@@ -185,6 +186,16 @@ describe('Cases Plugin', () => {
         (call) => call[0]?.name === CASE_ATTACHMENT_SAVED_OBJECT
       );
       expect(attachmentSOCall).toBeDefined();
+    });
+
+    it('should always register cases-observables SO', async () => {
+      plugin.setup(coreSetup, pluginsSetup);
+
+      const registerTypeCalls = coreSetup.savedObjects.registerType.mock.calls;
+      const observableSOCall = registerTypeCalls.find(
+        (call) => call[0]?.name === CASE_OBSERVABLE_SAVED_OBJECT
+      );
+      expect(observableSOCall).toBeDefined();
     });
 
     // Registration must be unconditional so a serverless release has the
@@ -354,6 +365,79 @@ describe('Cases Plugin', () => {
           "getUnifiedAttachmentTypeRegistry": [Function],
         }
       `);
+    });
+  });
+
+  describe('agent builder tool registration gating', () => {
+    const createServerlessContext = () => {
+      const ctx = coreMock.createPluginInitializerContext<ConfigType>(getConfig());
+      Object.defineProperty(ctx.env, 'packageInfo', {
+        value: { ...ctx.env.packageInfo, buildFlavor: 'serverless' as const },
+      });
+      return ctx;
+    };
+
+    const setupServerlessPlugin = (projectType: string) => {
+      context = createServerlessContext();
+      plugin = new CasePlugin(context);
+      pluginsSetup.cloud = {
+        isServerlessEnabled: true,
+        serverless: { projectType },
+      } as CasesServerSetupDependencies['cloud'];
+    };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      pluginsSetup.agentBuilder = {} as NonNullable<CasesServerSetupDependencies['agentBuilder']>;
+      delete pluginsSetup.cloud;
+    });
+
+    it('registers tools when not in serverless', () => {
+      plugin.setup(coreSetup, pluginsSetup);
+
+      expect(registerCasesAgentBuilderTools).toHaveBeenCalled();
+    });
+
+    it('registers tools for serverless security projects', () => {
+      setupServerlessPlugin('security');
+      plugin.setup(coreSetup, pluginsSetup);
+
+      expect(registerCasesAgentBuilderTools).toHaveBeenCalled();
+    });
+
+    it('registers tools for serverless observability projects', () => {
+      setupServerlessPlugin('observability');
+      plugin.setup(coreSetup, pluginsSetup);
+
+      expect(registerCasesAgentBuilderTools).toHaveBeenCalled();
+    });
+
+    it('does not register tools for serverless search projects', () => {
+      setupServerlessPlugin('search');
+      plugin.setup(coreSetup, pluginsSetup);
+
+      expect(registerCasesAgentBuilderTools).not.toHaveBeenCalled();
+    });
+
+    it('does not register tools for serverless vectordb projects', () => {
+      setupServerlessPlugin('vectordb');
+      plugin.setup(coreSetup, pluginsSetup);
+
+      expect(registerCasesAgentBuilderTools).not.toHaveBeenCalled();
+    });
+
+    it('does not register tools when serverless project type is undefined', () => {
+      setupServerlessPlugin(undefined as unknown as string);
+      plugin.setup(coreSetup, pluginsSetup);
+
+      expect(registerCasesAgentBuilderTools).not.toHaveBeenCalled();
+    });
+
+    it('does not register tools when agentBuilder plugin is not available', () => {
+      delete pluginsSetup.agentBuilder;
+      plugin.setup(coreSetup, pluginsSetup);
+
+      expect(registerCasesAgentBuilderTools).not.toHaveBeenCalled();
     });
   });
 

@@ -14,7 +14,9 @@ import { set } from '@kbn/safer-lodash-set';
 import type { Logger, LogMeta } from '@kbn/core/server';
 import type { estypes } from '@elastic/elasticsearch';
 import { copyAllowlistedFields, filterList } from './filterlists';
+import type { AllowlistFields } from './filterlists/types';
 import type { PolicyConfig, PolicyData, SafeEndpointEvent } from '../../../common/endpoint/types';
+import { removeExportProviders } from '../../../common/endpoint/models/export_providers';
 import type { ITelemetryReceiver } from './receiver';
 import type {
   AnyObject,
@@ -28,6 +30,7 @@ import type {
   PrebuiltRuleCustomizations,
   ResponseActionRules,
   ResponseActionsRuleTelemetryTemplate,
+  SearchTypes,
   TelemetryEvent,
   TimeFrame,
   TimelineResult,
@@ -278,14 +281,29 @@ export const responseActionsCustomRuleTelemetryData = (
  */
 export const createUsageCounterLabel = (labelList: string[]): string => labelList.join('-');
 
+const hasResponseActions = (policy: PolicyConfig): boolean =>
+  [policy.windows, policy.mac, policy.linux].some(
+    (os) => isPlainObject(os) && 'response_actions' in os
+  );
+
 /**
  * Resiliantly handles an edge case where the endpoint config details are not present
  *
- * @returns the endpoint policy configuration
+ * @returns the endpoint policy configuration, copied without export providers when it has `response_actions`
  */
 export const extractEndpointPolicyConfig = (policyData: PolicyData | null) => {
   const epPolicyConfig = policyData?.inputs[0]?.config?.policy;
-  return epPolicyConfig ? epPolicyConfig : null;
+
+  if (!epPolicyConfig) {
+    return null;
+  }
+
+  // Export providers name the customer's storage accounts and containers, so they are never sent.
+  // Any other policy is returned as is, not copied: the endpoint task writes `value` back through
+  // the result, and a copy changes what it sends when a cluster has several policies.
+  return epPolicyConfig.value && hasResponseActions(epPolicyConfig.value)
+    ? { ...epPolicyConfig, value: removeExportProviders(epPolicyConfig.value) }
+    : epPolicyConfig;
 };
 
 export const addDefaultAdvancedPolicyConfigSettings = (policyConfig: PolicyConfig) => {
@@ -390,6 +408,36 @@ export const processK8sUsernames = (clusterId: string, event: TelemetryEvent): T
   }
 
   return event;
+};
+
+interface InfluencerEntry {
+  influencer_field_name: string;
+  influencer_field_values: SearchTypes[];
+}
+
+const isInfluencerEntry = (value: unknown): value is InfluencerEntry =>
+  isPlainObject(value) && typeof (value as InfluencerEntry).influencer_field_name === 'string';
+
+/**
+ * Builds a copy of an ML alert's `influencers` array, keeping only the entries whose
+ * `influencer_field_name` is in the allowlist. The remaining entries are dropped entirely; retained entries keep
+ * their `influencer_field_values` as-is. Returns undefined when there are no influencers to process.
+ */
+export const buildSanitizedInfluencers = (
+  influencers: SearchTypes,
+  allowlist: AllowlistFields
+): InfluencerEntry[] | undefined => {
+  if (!Array.isArray(influencers) || influencers.length === 0) {
+    return undefined;
+  }
+
+  return influencers
+    .filter(isInfluencerEntry)
+    .filter((entry) => allowlist[entry.influencer_field_name] === true)
+    .map((entry) => ({
+      influencer_field_name: entry.influencer_field_name,
+      influencer_field_values: entry.influencer_field_values,
+    }));
 };
 
 export const processDetectionRuleCustomizations = (

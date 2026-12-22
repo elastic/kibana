@@ -204,7 +204,7 @@ async function sendEmailWithNodemailer(
 
   if (service === JSON_TRANSPORT_SERVICE) {
     try {
-      result.message = JSON.parse(result.message);
+      result.message = JSON.parse(result.message as string);
     } catch (err) {
       // try parsing the message for ease of debugging, on error, ignore
     }
@@ -219,6 +219,7 @@ function htmlFromMarkdown(logger: Logger, markdown: string) {
     const md = MarkdownIt({
       linkify: true,
     });
+    md.linkify.set({ fuzzyLink: true, urlAuth: true });
 
     md.renderer.rules.table_open = () => '<table style="border-collapse: collapse;">';
     md.renderer.rules.th_open = () => '<th style="border: 1px solid; padding: 0 4px;">';

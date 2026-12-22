@@ -18,8 +18,8 @@ project:
   sourceRoot: src/platform/packages/shared/as-code/data-views-schema
 dependsOn:
   - '@kbn/zod'
-  - '@kbn/data-views-plugin'
   - '@kbn/zod-helpers'
+  - '@kbn/as-code-shared-schemas'
 tags:
   - shared-common
   - package
@@ -31,6 +31,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

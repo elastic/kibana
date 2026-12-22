@@ -18,10 +18,11 @@ import { Settings, TooltipType, Heatmap, Tooltip } from '@elastic/charts';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import { EmptyPlaceholder } from '@kbn/charts-plugin/public';
 import { createDatatableUtilitiesMock } from '@kbn/data-plugin/common/mocks';
+import { ESQL_TABLE_TYPE } from '@kbn/data-plugin/common';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 import type { Datatable } from '@kbn/expressions-plugin/public';
 import { mountWithIntl, shallowWithIntl } from '@kbn/test-jest-helpers';
-import { findTestSubject } from '@elastic/eui/lib/test';
+import { findTestSubject } from '@elastic/eui/es/test';
 import { act } from 'react-dom/test-utils';
 import type { HeatmapRenderProps, HeatmapArguments } from '../../common';
 import HeatmapComponent, {
@@ -447,6 +448,19 @@ describe('HeatmapComponent', function () {
     expect(component.find(Heatmap).prop('yAxisTitle')).toEqual('test2');
   });
 
+  it('does not render the custom y axis title when there is no y axis column', () => {
+    const newProps = {
+      ...wrapperProps,
+      args: {
+        ...wrapperProps.args,
+        yAccessor: undefined,
+        gridConfig: { ...wrapperProps.args.gridConfig, yTitle: 'test2', isYAxisTitleVisible: true },
+      },
+    } as unknown as HeatmapRenderProps;
+    const component = shallowWithIntl(<HeatmapComponent {...newProps} />);
+    expect(component.find(Heatmap).prop('yAxisTitle')).toBeUndefined();
+  });
+
   it('hides the legend if the legend isVisible args is false', async () => {
     const newProps = {
       ...wrapperProps,
@@ -468,6 +482,103 @@ describe('HeatmapComponent', function () {
     } as unknown as HeatmapRenderProps;
     const component = mountWithIntl(<HeatmapComponent {...newProps} />);
     expect(component.find(Tooltip).prop('type')).toBe(TooltipType.None);
+  });
+
+  it('does not add a footer to the tooltip when a column of an ES|QL query is computed, as it can be filtered', () => {
+    const computedYData: Datatable = {
+      ...data,
+      meta: { type: ESQL_TABLE_TYPE },
+      columns: [
+        data.columns[0],
+        data.columns[1],
+        {
+          id: 'col-2-3',
+          name: 'Distance Range',
+          meta: {
+            type: 'string',
+            sourceParams: { sourceField: 'Distance Range', isSourceFieldFilterable: false },
+          },
+          isComputedColumn: true,
+        },
+      ],
+    };
+
+    const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} data={computedYData} />);
+
+    expect(component.find(Tooltip).prop('footer')).toBeUndefined();
+  });
+
+  describe('missing numeric Y buckets', () => {
+    const row = (y: number | string, value: number) => ({
+      'col-0-1': value,
+      'col-1-2': 'a',
+      'col-2-3': y,
+    });
+    const table = (
+      rows: Datatable['rows'],
+      yMeta: Datatable['columns'][number]['meta'],
+      esql = false
+    ): Datatable => ({
+      type: 'datatable',
+      ...(esql ? { meta: { type: ESQL_TABLE_TYPE } } : {}),
+      rows,
+      columns: [
+        { id: 'col-0-1', name: 'Count', meta: { type: 'number' } },
+        { id: 'col-1-2', name: 'Dest', meta: { type: 'string' } },
+        { id: 'col-2-3', name: 'Bytes', meta: yMeta },
+      ],
+    });
+    const heatmap = (datatable: Datatable, ySortPredicate?: 'asc' | 'desc') =>
+      shallowWithIntl(
+        <HeatmapComponent
+          {...wrapperProps}
+          data={datatable}
+          args={{
+            ...wrapperProps.args,
+            gridConfig: { ...wrapperProps.args.gridConfig, ySortPredicate },
+          }}
+        />
+      ).find(Heatmap);
+
+    it('fills a missing ES|QL histogram step from the column interval', () => {
+      const chart = heatmap(
+        table([row(0, 1), row(2, 2)], { type: 'number', esMeta: { bucket: { interval: 1 } } }, true)
+      );
+      const chartData = chart.prop('data') as Datatable['rows'];
+
+      expect(chartData.map((entry) => entry['col-2-3'])).toEqual([0, 1, 2]);
+      expect(chartData[1]['col-0-1']).toBeNull();
+    });
+
+    it('leaves a DSL histogram gap for the agg empty-row toggle', () => {
+      const rows = [row(0, 1), row(2, 2)];
+      const chart = heatmap(
+        table(rows, {
+          type: 'number',
+          source: 'esaggs',
+          sourceParams: { type: 'histogram', params: { used_interval: 1 } },
+        })
+      );
+
+      expect(chart.prop('data')).toEqual(rows);
+    });
+
+    it('fills a 9-to-11 range gap and tells the chart to keep that row order', () => {
+      // Alphabetical descending would put "9..10" first and "10..11" last.
+      const chart = heatmap(
+        table(
+          [row('9..10', 1), row('11..12', 2)],
+          { type: 'number_range', esMeta: { bucket: { interval: 1 } } },
+          true
+        ),
+        'desc'
+      );
+      const chartData = chart.prop('data') as Datatable['rows'];
+
+      expect(chartData.map((entry) => entry['col-2-3'])).toEqual(['11..12', '10..11', '9..10']);
+      expect(chartData[1]['col-0-1']).toBeNull();
+      expect(chart.prop('ySortPredicate')).toBe('dataIndex');
+    });
   });
 
   it('not renders the component if no value accessor is given', () => {
@@ -695,7 +806,7 @@ describe('HeatmapComponent', function () {
       timestampMeta: Datatable['columns'][number]['meta'] = { type: 'date' }
     ): Datatable => ({
       type: 'datatable',
-      meta: { type: 'esql' },
+      meta: { type: ESQL_TABLE_TYPE },
       columns: [
         { id: 'timestamp', name: 'timestamp', meta: timestampMeta },
         { id: 'category', name: 'category', meta: { type: 'string' } },
@@ -704,14 +815,19 @@ describe('HeatmapComponent', function () {
       rows,
     });
 
-    const renderXScale = async (timeData: Datatable) => {
+    const renderHeatmap = async (timeData: Datatable, heatmapArgs: HeatmapArguments = timeArgs) => {
       const component = mountWithIntl(
-        <HeatmapComponent {...wrapperProps} data={timeData} args={timeArgs} />
+        <HeatmapComponent {...wrapperProps} data={timeData} args={heatmapArgs} />
       );
       await act(async () => {
         await component.update();
       });
-      return component.find(Heatmap).prop('xScale');
+      return component.find(Heatmap);
+    };
+
+    const renderXScale = async (timeData: Datatable) => {
+      const heatmap = await renderHeatmap(timeData);
+      return heatmap.prop('xScale');
     };
 
     it('renders time-based heatmap with ES|QL data using the bucket interval', async () => {
@@ -793,6 +909,36 @@ describe('HeatmapComponent', function () {
       );
 
       expect(xScale).toEqual({ type: 'ordinal' });
+    });
+
+    it('forces a Time scale for an ES|QL date x-axis even when xScaleType is not "time"', async () => {
+      // Regression coverage for the reload case: after reload gridConfig.xScaleType is no longer
+      // 'time' (here 'ordinal'), but an ES|QL date x-column is inherently chronological, so the
+      // component must still force a Time scale and drop the configured xSortPredicate.
+      const ordinalArgs: HeatmapArguments = {
+        ...timeArgs,
+        gridConfig: {
+          ...timeArgs.gridConfig,
+          xScaleType: 'ordinal',
+          xSortPredicate: 'asc',
+        },
+      };
+
+      const fiveMinutesMs = 5 * 60 * 1000;
+      const heatmap = await renderHeatmap(
+        buildTimeData([
+          { timestamp: '2024-01-01T00:00:00.000Z', category: 'A', value: 10 },
+          { timestamp: '2024-01-01T00:05:00.000Z', category: 'A', value: 20 },
+          { timestamp: '2024-01-01T00:10:00.000Z', category: 'B', value: 15 },
+        ]),
+        ordinalArgs
+      );
+
+      expect(heatmap.prop('xScale')).toEqual({
+        type: 'time',
+        interval: { type: 'fixed', unit: 'ms', value: fiveMinutesMs },
+      });
+      expect(heatmap.prop('xSortPredicate')).toBeUndefined();
     });
 
     it('brushes a time range filter even when no bucket metadata is available', async () => {
