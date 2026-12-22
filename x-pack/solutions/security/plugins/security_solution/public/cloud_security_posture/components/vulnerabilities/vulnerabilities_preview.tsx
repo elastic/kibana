@@ -128,7 +128,7 @@ export const VulnerabilitiesPreview = ({
       tooltip: (
         <FormattedMessage
           id="xpack.securitySolution.flyout.right.insights.vulnerabilities.vulnerabilitiesTooltip"
-          defaultMessage="Show all vulnerabilities findings"
+          defaultMessage="Show vulnerabilities findings"
         />
       ),
     }),

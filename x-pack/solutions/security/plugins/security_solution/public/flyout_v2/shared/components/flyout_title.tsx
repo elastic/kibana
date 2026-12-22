@@ -38,6 +38,11 @@ export interface FlyoutTitleProps {
    */
   isLink?: boolean;
   /**
+   * Whether a link title shows the popout icon. Only used when `isLink` is true.
+   * True by default.
+   */
+  showLinkIcon?: boolean;
+  /**
    * Optional data test subject string
    */
   'data-test-subj'?: string;
@@ -52,6 +57,7 @@ export const FlyoutTitle: FC<FlyoutTitleProps> = memo(
     iconType,
     iconColor,
     isLink = false,
+    showLinkIcon = true,
     'data-test-subj': dataTestSubj = 'flyoutTitle',
   }) => {
     const { euiTheme } = useEuiTheme();
@@ -114,7 +120,7 @@ export const FlyoutTitle: FC<FlyoutTitleProps> = memo(
               {titleComponent}
             </div>
           </EuiFlexItem>
-          {isLink && <EuiFlexItem grow={false}>{linkIcon}</EuiFlexItem>}
+          {isLink && showLinkIcon && <EuiFlexItem grow={false}>{linkIcon}</EuiFlexItem>}
         </EuiFlexGroup>
       </EuiToolTip>
     );

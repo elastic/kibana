@@ -6,12 +6,13 @@
  */
 
 import React, { memo } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
+import { EuiFlyoutBody } from '@elastic/eui';
 import { EntityType } from '../../../../../../common/entity_analytics/types';
 import { EntityIconByType } from '../../../../../entity_analytics/components/entity_store/entity_icon_by_type';
 import { FieldsTableTab } from '../../../../../cloud_security_posture/components/csp_details/fields_table_tab';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';
 import { FIELDS_TABLE_TITLE } from '../../../../shared/constants/flyout_titles';
+import { ToolsFlyoutHeaderContainer } from '../../../../shared/components/tools_flyout_header_container';
 
 const TITLE = FIELDS_TABLE_TITLE;
 
@@ -33,14 +34,14 @@ export interface FieldsTableToolProps {
 export const FieldsTableTool = memo(
   ({ document, tableStorageKey, entityName, onShowEntity }: FieldsTableToolProps) => (
     <>
-      <EuiFlyoutHeader hasBorder>
+      <ToolsFlyoutHeaderContainer hasBorder>
         <ToolsFlyoutHeader
           title={TITLE}
           onTitleClick={onShowEntity}
           label={entityName}
           iconType={EntityIconByType[EntityType.generic]}
         />
-      </EuiFlyoutHeader>
+      </ToolsFlyoutHeaderContainer>
       <EuiFlyoutBody>
         <FieldsTableTab document={document} tableStorageKey={tableStorageKey} />
       </EuiFlyoutBody>

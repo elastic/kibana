@@ -12,13 +12,14 @@ import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { EVENT_KIND } from '@kbn/rule-data-utils';
-import { flyoutHeaderBlockStyles } from '../../shared/components/flyout_header_block';
+import { FlyoutHeaderInfoBlocks } from '../../shared/components/flyout_header_info_blocks';
 import { EventKind } from './constants/event_kinds';
 import { Assignees } from './components/assignees';
 import { Title } from './components/title';
 import { Status } from './components/status';
 import { Notes } from '../../shared/components/notes';
 import { DocumentSeverity } from './components/severity';
+import { DocumentTypeBadge } from './components/document_type_badge';
 import { Timestamp } from '../../shared/components/timestamp';
 import { RiskScore } from './components/risk_score';
 import {
@@ -33,7 +34,7 @@ import { ShareUrlIconButton } from '../../shared/components/share_url_icon_butto
 import { FlyoutHeaderActions } from '../../shared/components/flyout_header_actions';
 import { useGetFlyoutLink } from './hooks/use_get_flyout_link';
 import { isRulePreviewDocument } from '../../shared/utils/is_rule_preview_document';
-import { DocumentPagination, useShowDocumentPagination } from './components/document_pagination';
+import { DocumentPagination } from './components/document_pagination';
 
 const SHARE_ALERT_LABEL = i18n.translate(
   'xpack.securitySolution.flyoutV2.document.header.shareAlertLabel',
@@ -84,8 +85,6 @@ export const Header: FC<HeaderProps> = memo(
       timestamp: String(hit.flattened?.['@timestamp'] ?? ''),
     });
 
-    const showPagination = useShowDocumentPagination();
-
     return (
       <>
         <FlyoutHeaderActions>
@@ -96,69 +95,64 @@ export const Header: FC<HeaderProps> = memo(
             dataTestSubj={DOCUMENT_FLYOUT_HEADER_SHARE_BUTTON_TEST_ID}
           />
         </FlyoutHeaderActions>
-        <EuiFlexGroup
-          gutterSize="s"
-          justifyContent="spaceBetween"
-          alignItems="center"
-          responsive={false}
-        >
-          <EuiFlexItem grow={false}>
-            <DocumentSeverity hit={hit} />
-          </EuiFlexItem>
-          {showPagination && (
-            <EuiFlexItem grow={false}>
-              <DocumentPagination />
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-        <EuiSpacer size="s" />
-        <Timestamp hit={hit}>
-          <EuiSpacer size="xs" />
-        </Timestamp>
         <Title hit={hit} hideLink={!canReadRules || isRulePreview} />
+        <EuiSpacer size="xs" />
+        <Timestamp hit={hit} />
+        <EuiSpacer size="s" />
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+          <EuiFlexItem grow={false}>
+            <DocumentTypeBadge hit={hit} />
+          </EuiFlexItem>
+          <DocumentSeverity hit={hit} />
+        </EuiFlexGroup>
+        <DocumentPagination />
         {isAlert && (
           <>
             <EuiSpacer size="m" />
-            <EuiFlexGroup
-              direction="row"
-              gutterSize="s"
-              responsive={false}
-              wrap
+            <FlyoutHeaderInfoBlocks
+              maxColumns={4}
               data-test-subj={ALERT_SUMMARY_PANEL_TEST_ID}
-            >
-              <EuiFlexItem css={flyoutHeaderBlockStyles}>
-                <EuiFlexGroup direction="row" gutterSize="s" responsive={false}>
-                  <EuiFlexItem>
+              items={[
+                {
+                  id: 'status',
+                  title: STATUS_TITLE,
+                  value: (
                     <Status
                       hit={hit}
                       renderCellActions={renderCellActions}
                       onAlertUpdated={onAlertUpdated}
                     />
-                  </EuiFlexItem>
-                  <EuiFlexItem>
-                    <RiskScore hit={hit} />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiFlexItem>
-              <EuiFlexItem css={flyoutHeaderBlockStyles}>
-                <EuiFlexGroup direction="row" gutterSize="s" responsive={false} alignItems="center">
-                  <EuiFlexItem>
+                  ),
+                },
+                {
+                  id: 'riskScore',
+                  title: RISK_SCORE_TITLE,
+                  value: <RiskScore hit={hit} />,
+                },
+                {
+                  id: 'assignees',
+                  title: ASSIGNEES_TITLE,
+                  value: (
                     <Assignees
                       hit={hit}
                       onAlertUpdated={onAlertUpdated}
                       showAssignees={!isRulePreview}
                     />
-                  </EuiFlexItem>
-                  <EuiFlexItem>
+                  ),
+                },
+                {
+                  id: 'notes',
+                  title: NOTES_TITLE,
+                  value: (
                     <Notes
                       documentId={hit.raw._id ?? ''}
                       onShowNotes={onShowNotes}
                       disabled={isRulePreview}
                     />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiFlexItem>
-            </EuiFlexGroup>
+                  ),
+                },
+              ]}
+            />
           </>
         )}
       </>
@@ -167,3 +161,23 @@ export const Header: FC<HeaderProps> = memo(
 );
 
 Header.displayName = 'Header';
+const STATUS_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.document.header.infoBlocks.status',
+  {
+    defaultMessage: 'Status',
+  }
+);
+const RISK_SCORE_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.document.header.infoBlocks.riskScore',
+  { defaultMessage: 'Risk score' }
+);
+const ASSIGNEES_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.document.header.infoBlocks.assignees',
+  { defaultMessage: 'Assignees' }
+);
+const NOTES_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.document.header.infoBlocks.notes',
+  {
+    defaultMessage: 'Notes',
+  }
+);

@@ -30,7 +30,13 @@ const HEADER_TITLE = (
 const HEADER_TOOLTIP = (
   <FormattedMessage
     id="xpack.securitySolution.flyout.document.insights.threatIntelligence.threatIntelligenceTooltip"
-    defaultMessage="Show all threat intelligence"
+    defaultMessage="Show threat intelligence"
+  />
+);
+const HEADER_LINK_TEXT = (
+  <FormattedMessage
+    id="xpack.securitySolution.flyout.document.insights.threatIntelligence.showThreatsLink"
+    defaultMessage="Show threats"
   />
 );
 const DEFAULT_TIME_RANGE_LABEL = (
@@ -48,13 +54,13 @@ const CUSTOM_TIME_RANGE_LABEL = (
 const DEFAULT_TIME_RANGE_TOOLTIP = (
   <FormattedMessage
     id="xpack.securitySolution.flyout.document.insights.threatIntelligence.defaultTimeRangeAppliedTooltipLabel"
-    defaultMessage="Threat intelligence helps you to find current and emerging threats in your environment over the last 30 days. To choose a custom time range, click the section title, then use the date time picker in the left panel."
+    defaultMessage="Threat intelligence helps you to find current and emerging threats in your environment over the last 30 days. To choose a custom time range, click Show threats, then use the date time picker in the left panel."
   />
 );
 const CUSTOM_TIME_RANGE_TOOLTIP = (
   <FormattedMessage
     id="xpack.securitySolution.flyout.document.insights.threatIntelligence.customTimeRangeAppliedTooltipLabel"
-    defaultMessage="Threat intelligence helps you to find current and emerging threats in your environment during the time range that you chose. To choose a different custom time range, click the section title, then use the date time picker in the left panel."
+    defaultMessage="Threat intelligence helps you to find current and emerging threats in your environment during the time range that you chose. To choose a different custom time range, click Show threats, then use the date time picker in the left panel."
   />
 );
 
@@ -96,6 +102,7 @@ export const ThreatIntelligenceOverview: FC<ThreatIntelligenceOverviewProps> = (
         ? {
             callback: onShowThreatIntelligence,
             tooltip: HEADER_TOOLTIP,
+            text: HEADER_LINK_TEXT,
           }
         : undefined,
     [onShowThreatIntelligence]

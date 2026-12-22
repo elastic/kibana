@@ -5,13 +5,11 @@
  * 2.0.
  */
 
-import { EuiContextMenu, EuiPopover, EuiPopoverTitle, useGeneratedHtmlId } from '@elastic/eui';
+import { EuiContextMenu, EuiPopover } from '@elastic/eui';
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import type { SerializedFieldFormat } from '@kbn/field-formats-plugin/common';
 import { getFieldFormat } from '../../../shared/utils/get_field_format';
 import { useAlertsActions } from '../../../../detections/components/alerts_table/timeline_actions/use_alerts_actions';
-import { withStatusDotIcons } from '../../../../common/utils/action_menu_items';
-import { ALERT_STATUS_ICON_COLORS } from '../../../../common/utils/action_icons';
 import type { Status } from '../../../../../common/api/detection_engine';
 import {
   CHANGE_ALERT_STATUS,
@@ -26,12 +24,41 @@ import {
   ALERT_STATUS_ACTION_IDS,
 } from '../../../../common/constants/action_ids';
 import { wrapActionTelemetry } from '../utils/wrap_action_telemetry';
+import type { StatusDropdownOption } from '../../../shared/hooks/use_status_dropdown_items';
+import {
+  ACKNOWLEDGED_STATUS_LABEL,
+  CLOSED_STATUS_LABEL,
+  OPEN_STATUS_LABEL,
+  useStatusDropdownItems,
+} from '../../../shared/hooks/use_status_dropdown_items';
 
 const STATUS_ACTIONS_BY_ID: Partial<Record<string, FlyoutActionType>> = {
   [ALERT_STATUS_ACTION_IDS.markAsOpen]: FLYOUT_ACTION.STATUS_OPEN,
   [ALERT_STATUS_ACTION_IDS.markAsAcknowledged]: FLYOUT_ACTION.STATUS_ACKNOWLEDGED,
   [ALERT_CLOSE_WITH_REASON_ACTION_ID]: FLYOUT_ACTION.STATUS_CLOSED,
 };
+
+/** The statuses an alert can have, in the order the dropdown lists them. */
+const STATUS_OPTIONS: readonly StatusDropdownOption[] = [
+  {
+    status: 'open',
+    actionIds: [ALERT_STATUS_ACTION_IDS.markAsOpen],
+    label: OPEN_STATUS_LABEL,
+    color: 'primary',
+  },
+  {
+    status: 'acknowledged',
+    actionIds: [ALERT_STATUS_ACTION_IDS.markAsAcknowledged],
+    label: ACKNOWLEDGED_STATUS_LABEL,
+    color: 'warning',
+  },
+  {
+    status: 'closed',
+    actionIds: [ALERT_CLOSE_WITH_REASON_ACTION_ID],
+    label: CLOSED_STATUS_LABEL,
+    color: 'default',
+  },
+];
 
 export interface StatusPopoverButtonFieldInfo {
   data: {
@@ -84,7 +111,6 @@ export const StatusPopoverButton = memo(
     onStatusUpdated,
     disabled,
   }: StatusPopoverButtonProps) => {
-    const popoverTitleId = useGeneratedHtmlId();
     const { reportActionClicked, reportHeaderItemClicked } = useFlyoutTelemetry();
 
     const [isPopoverOpen, setIsPopoverOpen] = useState(false);
@@ -107,15 +133,18 @@ export const StatusPopoverButton = memo(
       refetch: onStatusUpdated,
     });
 
-    const actionItems = useMemo(
-      () =>
-        wrapActionTelemetry(
-          withStatusDotIcons(rawActionItems, ALERT_STATUS_ICON_COLORS),
-          STATUS_ACTIONS_BY_ID,
-          reportActionClicked
-        ),
+    const wrappedActionItems = useMemo(
+      () => wrapActionTelemetry(rawActionItems, STATUS_ACTIONS_BY_ID, reportActionClicked),
       [rawActionItems, reportActionClicked]
     );
+
+    const actionItems = useStatusDropdownItems({
+      options: STATUS_OPTIONS,
+      currentStatus: enrichedFieldInfo.values[0],
+      items: wrappedActionItems,
+      closePopover,
+      testIdPrefix: 'alertStatus',
+    });
 
     const panels = useMemo(
       () => [{ id: 0, items: actionItems }, ...actionItemsPanels],
@@ -156,16 +185,13 @@ export const StatusPopoverButton = memo(
 
     return (
       <EuiPopover
-        aria-labelledby={popoverTitleId}
+        aria-label={CHANGE_ALERT_STATUS}
         button={button}
         isOpen={isPopoverOpen}
         closePopover={closePopover}
         panelPaddingSize="none"
         data-test-subj="alertStatus"
       >
-        <EuiPopoverTitle id={popoverTitleId} paddingSize="m">
-          {CHANGE_ALERT_STATUS}
-        </EuiPopoverTitle>
         <EuiContextMenu
           panels={panels}
           initialPanelId={0}

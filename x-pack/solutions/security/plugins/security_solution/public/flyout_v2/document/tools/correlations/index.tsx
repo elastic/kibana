@@ -7,11 +7,13 @@
 
 import React, { memo } from 'react';
 import { css } from '@emotion/react';
-import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { DocumentToolsFlyoutHeader } from '../../../shared/components/document_tools_flyout_header';
 import { CorrelationsDetailsView } from './components/correlations_details_view';
 import { CORRELATIONS_TITLE } from '../../../shared/constants/flyout_titles';
+import { CORRELATIONS_TOOL_TEST_ID } from './test_ids';
+import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export interface CorrelationsDetailsProps {
   /**
@@ -43,15 +45,18 @@ export const CorrelationsDetails = memo(
 
     return (
       <>
-        <EuiFlyoutHeader
+        <ToolsFlyoutHeaderContainer
           hasBorder
           css={css`
             padding-block: ${euiTheme.size.s} !important;
           `}
         >
           <DocumentToolsFlyoutHeader title={CORRELATIONS_TITLE} hit={hit} />
-        </EuiFlyoutHeader>
-        <EuiFlyoutBody>
+        </ToolsFlyoutHeaderContainer>
+        <EuiFlyoutBody
+          css={{ backgroundColor: euiTheme.colors.backgroundBaseHighlighted }}
+          data-test-subj={CORRELATIONS_TOOL_TEST_ID}
+        >
           <CorrelationsDetailsView
             hit={hit}
             scopeId={scopeId}

@@ -7,11 +7,12 @@
 
 import { css } from '@emotion/react';
 import React, { memo } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { DocumentToolsFlyoutHeader } from '../../../shared/components/document_tools_flyout_header';
 import { ResponseDetailsContent } from './components/response_details';
 import { RESPONSE_TITLE } from '../../../shared/constants/flyout_titles';
+import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export interface ResponseDetailsProps {
   /**
@@ -28,15 +29,15 @@ export const ResponseDetails = memo(({ hit }: ResponseDetailsProps) => {
 
   return (
     <>
-      <EuiFlyoutHeader
+      <ToolsFlyoutHeaderContainer
         hasBorder
         css={css`
           padding-block: ${euiTheme.size.s} !important;
         `}
       >
         <DocumentToolsFlyoutHeader title={RESPONSE_TITLE} hit={hit} />
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
+      </ToolsFlyoutHeaderContainer>
+      <EuiFlyoutBody css={{ backgroundColor: euiTheme.colors.backgroundBaseHighlighted }}>
         <ResponseDetailsContent hit={hit} />
       </EuiFlyoutBody>
     </>

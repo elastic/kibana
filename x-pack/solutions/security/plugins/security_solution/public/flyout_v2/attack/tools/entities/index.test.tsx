@@ -153,6 +153,15 @@ describe('EntitiesDetails', () => {
     expect(screen.getByTestId(ATTACK_ENTITIES_TOOL_TEST_ID)).toBeInTheDocument();
   });
 
+  it('gives the flyout body the highlighted background', () => {
+    renderTool();
+
+    expect(screen.getByTestId(ATTACK_ENTITIES_TOOL_TEST_ID)).toHaveStyleRule(
+      'background-color',
+      expect.any(String)
+    );
+  });
+
   describe('loading state', () => {
     it('shows the loading skeleton when loading is true', () => {
       mockUseAttackEntitiesLists.mockReturnValue({

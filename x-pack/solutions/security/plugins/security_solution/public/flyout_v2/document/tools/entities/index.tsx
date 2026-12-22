@@ -7,7 +7,7 @@
 
 import { css } from '@emotion/react';
 import React, { memo, useMemo } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { TableId } from '@kbn/securitysolution-data-table';
@@ -21,6 +21,7 @@ import { EntitiesDetails } from '../../../shared/components/entities/entities_de
 import type { SearchHit } from '../../../../../common/search_strategy';
 import { ENTITIES_TOOL_TEST_ID } from './test_ids';
 import { isRulePreviewDocument } from '../../../shared/utils/is_rule_preview_document';
+import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export interface EntityDetailsProps {
   /**
@@ -78,7 +79,7 @@ export const EntityDetails = memo(
 
     return (
       <>
-        <EuiFlyoutHeader
+        <ToolsFlyoutHeaderContainer
           hasBorder
           css={css`
             padding-block: ${euiTheme.size.s} !important;
@@ -92,8 +93,11 @@ export const EntityDetails = memo(
             badge={badge}
             timestamp={timestamp}
           />
-        </EuiFlyoutHeader>
-        <EuiFlyoutBody data-test-subj={ENTITIES_TOOL_TEST_ID}>
+        </ToolsFlyoutHeaderContainer>
+        <EuiFlyoutBody
+          css={{ backgroundColor: euiTheme.colors.backgroundBaseHighlighted }}
+          data-test-subj={ENTITIES_TOOL_TEST_ID}
+        >
           <DocumentDetailsContext.Provider value={contextValue}>
             <EntitiesDetails {...overrideBuilders} />
           </DocumentDetailsContext.Provider>

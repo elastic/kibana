@@ -89,7 +89,7 @@ describe('StatusPopoverButton (attack flyout v2)', () => {
     );
   });
 
-  test('decorates status items with coloured dot icons', async () => {
+  test('lists the statuses as badges, with a check on the current one, and no title or dots', async () => {
     const user = userEvent.setup();
     render(
       <TestProviders>
@@ -100,11 +100,36 @@ describe('StatusPopoverButton (attack flyout v2)', () => {
     await user.click(screen.getByText('open'));
     await waitForEuiPopoverOpen();
 
+    expect(screen.getByTestId('attackStatusOption-open')).toHaveTextContent('Open');
+    expect(screen.getByTestId('attackStatusOption-acknowledged')).toHaveTextContent('Acknowledged');
+    expect(screen.getByTestId('attackStatusOption-closed')).toHaveTextContent('Closed');
     expect(
-      screen.getByTestId('acknowledged-attack-status').querySelector('[data-euiicon-type="dot"]')
+      screen.getByTestId('attackStatusCurrent-open').querySelector('[data-euiicon-type="check"]')
     ).toBeInTheDocument();
     expect(
-      screen.getByTestId('alert-close-context-menu-item').querySelector('[data-euiicon-type="dot"]')
+      screen.getByTestId('acknowledged-attack-status').querySelector('[data-euiicon-type="check"]')
+    ).not.toBeInTheDocument();
+    expect(document.querySelector('[data-euiicon-type="dot"]')).toBeNull();
+    expect(screen.queryByText('Change attack status')).not.toBeInTheDocument();
+  });
+
+  test('puts the check on the current status', async () => {
+    const user = userEvent.setup();
+    render(
+      <TestProviders>
+        <StatusPopoverButton
+          hit={buildHit({ 'kibana.alert.workflow_status': 'closed' })}
+          disabled={false}
+          onAttackUpdated={onAttackUpdated}
+        />
+      </TestProviders>
+    );
+
+    await user.click(screen.getByText('closed'));
+    await waitForEuiPopoverOpen();
+
+    expect(
+      screen.getByTestId('attackStatusCurrent-closed').querySelector('[data-euiicon-type="check"]')
     ).toBeInTheDocument();
   });
 
@@ -161,9 +186,9 @@ describe('StatusPopoverButton (attack flyout v2)', () => {
     await user.click(screen.getByText('open'));
     await waitForEuiPopoverOpen();
 
-    expect(screen.getByText('Change attack status')).toBeInTheDocument();
-    expect(screen.getByText('Mark as acknowledged')).toBeInTheDocument();
-    expect(screen.getByText('Mark as closed')).toBeInTheDocument();
+    expect(screen.getByText('Open')).toBeInTheDocument();
+    expect(screen.getByText('Acknowledged')).toBeInTheDocument();
+    expect(screen.getByText('Closed')).toBeInTheDocument();
   });
 
   test('calls onAttackUpdated after a status change', async () => {
@@ -177,7 +202,7 @@ describe('StatusPopoverButton (attack flyout v2)', () => {
 
     await user.click(screen.getByText('open'));
     await waitForEuiPopoverOpen();
-    await user.click(screen.getByText('Mark as acknowledged'));
+    await user.click(screen.getByText('Acknowledged'));
 
     expect(onAttackUpdated).toHaveBeenCalledTimes(1);
   });

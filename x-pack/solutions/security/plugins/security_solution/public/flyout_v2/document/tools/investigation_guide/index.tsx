@@ -7,13 +7,7 @@
 
 import { css } from '@emotion/react';
 import React, { memo, useMemo } from 'react';
-import {
-  EuiCallOut,
-  EuiFlyoutBody,
-  EuiFlyoutHeader,
-  EuiSkeletonText,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiCallOut, EuiFlyoutBody, EuiSkeletonText, useEuiTheme } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
@@ -22,6 +16,8 @@ import { useRuleWithFallback } from '../../../../detection_engine/rule_managemen
 import { DocumentToolsFlyoutHeader } from '../../../shared/components/document_tools_flyout_header';
 import { InvestigationGuideView } from './components/investigation_guide_view';
 import { INVESTIGATION_GUIDE_TITLE } from '../../../shared/constants/flyout_titles';
+import { INVESTIGATION_GUIDE_TOOL_TEST_ID } from './test_ids';
+import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export interface InvestigationGuideProps {
   /**
@@ -54,15 +50,18 @@ export const InvestigationGuide = memo(({ hit }: InvestigationGuideProps) => {
 
   return (
     <>
-      <EuiFlyoutHeader
+      <ToolsFlyoutHeaderContainer
         hasBorder
         css={css`
           padding-block: ${euiTheme.size.s} !important;
         `}
       >
         <DocumentToolsFlyoutHeader title={INVESTIGATION_GUIDE_TITLE} hit={hit} />
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
+      </ToolsFlyoutHeaderContainer>
+      <EuiFlyoutBody
+        css={{ backgroundColor: euiTheme.colors.backgroundBaseHighlighted }}
+        data-test-subj={INVESTIGATION_GUIDE_TOOL_TEST_ID}
+      >
         {loading ? (
           <EuiSkeletonText
             contentAriaLabel={i18n.translate(

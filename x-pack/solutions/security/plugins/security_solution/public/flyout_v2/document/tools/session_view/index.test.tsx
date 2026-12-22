@@ -27,7 +27,7 @@ import {
   FLYOUT_TOOL,
   FLYOUT_TYPE,
 } from '../../../../common/lib/telemetry';
-import { SESSION_VIEW_TEST_ID, SessionView } from '.';
+import { SESSION_VIEW_BODY_TEST_ID, SESSION_VIEW_TEST_ID, SessionView } from '.';
 
 interface CapturedSessionViewProps extends SessionViewConfig {
   height: number;
@@ -102,6 +102,15 @@ describe('<SessionView />', () => {
       endpointPrivileges: { canReadPolicyManagement: true },
     } as unknown as ReturnType<typeof useUserPrivileges>);
     jest.mocked(useSessionViewConfig).mockReturnValue(sessionViewConfig);
+  });
+
+  it('gives the flyout body the highlighted background', () => {
+    renderSessionView();
+
+    expect(screen.getByTestId(SESSION_VIEW_BODY_TEST_ID)).toHaveStyleRule(
+      'background-color',
+      expect.any(String)
+    );
   });
 
   it('renders the header and the session view from the session view plugin', () => {

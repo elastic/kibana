@@ -137,7 +137,7 @@ export const MisconfigurationsPreview = ({
       tooltip: (
         <FormattedMessage
           id="xpack.securitySolution.flyout.right.insights.misconfiguration.misconfigurationTooltip"
-          defaultMessage="Show all misconfiguration findings"
+          defaultMessage="Show misconfiguration findings"
         />
       ),
     }),

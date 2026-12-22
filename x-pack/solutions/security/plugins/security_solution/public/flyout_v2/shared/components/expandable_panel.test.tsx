@@ -81,7 +81,7 @@ describe('<ExpandablePanel />', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('should render a title button and invoke its callback when a link is provided', async () => {
+    it('should render a link on the right and invoke its callback when a link is provided', async () => {
       const callback = jest.fn();
       const props = {
         ...defaultProps,
@@ -93,7 +93,7 @@ describe('<ExpandablePanel />', () => {
         </ThemeProvider>
       );
 
-      await userEvent.click(getByRole('button', { name: 'test title' }));
+      await userEvent.click(getByRole('button', { name: 'test tooltip' }));
 
       expect(callback).toHaveBeenCalledTimes(1);
     });

@@ -6,7 +6,7 @@
  */
 
 import React, { memo } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
+import { EuiFlyoutBody } from '@elastic/eui';
 import type { ManagedUserHit } from '../../../../../../common/search_strategy/security_solution/users/managed_details';
 import { UserAssetTableType } from '../../../../../explore/users/store/model';
 import { DocumentDetailsProvider } from '../../../../shared/context/document_details_context';
@@ -14,6 +14,7 @@ import { AssetDocumentTab } from '../shared/asset_document';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';
 import { ENTRA_INSIGHTS_TITLE } from '../../../../shared/constants/flyout_titles';
 import { ENTRA_INSIGHTS_TOOL_TEST_ID } from './test_ids';
+import { ToolsFlyoutHeaderContainer } from '../../../../shared/components/tools_flyout_header_container';
 
 const TITLE = ENTRA_INSIGHTS_TITLE;
 
@@ -29,9 +30,9 @@ export interface EntraInsightsProps {
 export const EntraInsights = memo(({ managedUser, value, onOpenUser }: EntraInsightsProps) => {
   return (
     <>
-      <EuiFlyoutHeader hasBorder>
+      <ToolsFlyoutHeaderContainer hasBorder>
         <ToolsFlyoutHeader title={TITLE} onTitleClick={onOpenUser} label={value} iconType="user" />
-      </EuiFlyoutHeader>
+      </ToolsFlyoutHeaderContainer>
       <EuiFlyoutBody data-test-subj={ENTRA_INSIGHTS_TOOL_TEST_ID}>
         <DocumentDetailsProvider
           id={managedUser._id}

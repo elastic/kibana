@@ -81,9 +81,9 @@ describe('<EntitiesOverview />', () => {
 
     expect(queryByTestId(TOGGLE_ICON_TEST_ID)).toBeNull();
     expect(getByTestId(TITLE_LINK_TEST_ID)).not.toBeNull();
-    expect(getByTestId(TITLE_LINK_TEST_ID).textContent).toContain('Entities');
-    expect(getByTestId(TITLE_ICON_TEST_ID)).not.toBeNull();
-    expect(queryByTestId(TITLE_TEXT_TEST_ID)).toBeNull();
+    expect(getByTestId(TITLE_LINK_TEST_ID).textContent).toContain('Show entities');
+    expect(queryByTestId(TITLE_ICON_TEST_ID)).toBeNull();
+    expect(getByTestId(TITLE_TEXT_TEST_ID).textContent).toContain('Entities');
   });
 
   it('should hide the link when onShowEntitiesDetails is not provided', () => {

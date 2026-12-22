@@ -8,12 +8,13 @@
 import { css } from '@emotion/react';
 import React from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { DocumentToolsFlyoutHeader } from '../../../shared/components/document_tools_flyout_header';
 import type { PrevalenceDetailsRow } from './utils/get_columns';
 import { PrevalenceDetailsView } from './components/prevalence_details_view';
 import { PREVALENCE_TITLE } from '../../../shared/constants/flyout_titles';
+import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export interface PrevalenceDetailsProps {
   /**
@@ -47,14 +48,14 @@ export const PrevalenceDetails: React.FC<PrevalenceDetailsProps> = ({
 
   return (
     <>
-      <EuiFlyoutHeader
+      <ToolsFlyoutHeaderContainer
         hasBorder
         css={css`
           padding-block: ${euiTheme.size.s} !important;
         `}
       >
         <DocumentToolsFlyoutHeader title={PREVALENCE_TITLE} hit={hit} />
-      </EuiFlyoutHeader>
+      </ToolsFlyoutHeaderContainer>
       <EuiFlyoutBody>
         <PrevalenceDetailsView
           hit={hit}

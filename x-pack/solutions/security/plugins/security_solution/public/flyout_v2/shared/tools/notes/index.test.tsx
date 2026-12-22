@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { NOTES_DETAILS_TEST_ID } from './test_ids';
 import { render } from '@testing-library/react';
 import React from 'react';
 import { buildDataTableRecord, type EsHitRecord } from '@kbn/discover-utils';
@@ -88,6 +89,14 @@ describe('NotesDetails', () => {
     });
     (useTimelineConfig as jest.Mock).mockReturnValue(mockTimelineConfig);
     useIsInSecurityAppMock.mockReturnValue(false);
+  });
+
+  it('should give the flyout body the highlighted background', () => {
+    const { getByTestId } = renderNotesDetails();
+    expect(getByTestId(NOTES_DETAILS_TEST_ID)).toHaveStyleRule(
+      'background-color',
+      expect.any(String)
+    );
   });
 
   it('should fetch notes for the document id', () => {

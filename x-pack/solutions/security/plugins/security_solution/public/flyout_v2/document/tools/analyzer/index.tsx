@@ -7,7 +7,7 @@
 
 import React, { memo, useMemo } from 'react';
 import { css } from '@emotion/react';
-import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import type { CellActionRenderer } from '../../../shared/components/cell_actions';
 import { DocumentToolsFlyoutHeader } from '../../../shared/components/document_tools_flyout_header';
@@ -19,6 +19,7 @@ import { useTimelineDataFilters } from '../../../../timelines/containers/use_tim
 import { Resolver } from '../../../../resolver/view';
 import { withDocumentIndex } from '../../../shared/utils/non_local_index';
 import { ANALYZER_TITLE } from '../../../shared/constants/flyout_titles';
+import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export const ANALYZER_GRAPH_TEST_ID = `${PREFIX}AnalyzerGraph` as const;
 
@@ -64,7 +65,7 @@ export const AnalyzerGraph = memo(
 
     return (
       <>
-        <EuiFlyoutHeader
+        <ToolsFlyoutHeaderContainer
           hasBorder
           css={css`
             padding-block: ${euiTheme.size.s} !important;
@@ -76,7 +77,7 @@ export const AnalyzerGraph = memo(
             renderCellActions={renderCellActions}
             onAlertUpdated={onAlertUpdated}
           />
-        </EuiFlyoutHeader>
+        </ToolsFlyoutHeaderContainer>
         <EuiFlyoutBody>
           <div data-test-subj={ANALYZER_GRAPH_TEST_ID}>
             <Resolver

@@ -7,10 +7,10 @@
 
 import type { FC } from 'react';
 import React, { memo, useMemo } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
+import { EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
-import { flyoutHeaderBlockStyles } from '../../shared/components/flyout_header_block';
+import { FlyoutHeaderInfoBlocks } from '../../shared/components/flyout_header_info_blocks';
 import { Notes } from '../../shared/components/notes';
 import { HeaderTitle } from './components/header_title';
 import { Status } from './components/status';
@@ -27,6 +27,23 @@ const SHARE_ATTACK_LABEL = i18n.translate(
   {
     defaultMessage: 'Copy link to attack',
   }
+);
+
+const STATUS_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.attack.header.infoBlocks.status',
+  { defaultMessage: 'Status' }
+);
+const ALERTS_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.attack.header.infoBlocks.alerts',
+  { defaultMessage: 'Alerts' }
+);
+const ASSIGNEES_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.attack.header.infoBlocks.assignees',
+  { defaultMessage: 'Assignees' }
+);
+const NOTES_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.attack.header.infoBlocks.notes',
+  { defaultMessage: 'Notes' }
 );
 
 export interface HeaderProps {
@@ -46,10 +63,8 @@ export interface HeaderProps {
 
 /**
  * Assembled header for the attack flyout. Renders the title, status,
- * alerts count, assignees, and notes. All four summary blocks share a single
- * 2-column flex layout so they wrap together on narrow widths. Padding is
- * provided by the parent `EuiFlyoutHeader`; the header itself adds no extra
- * panel padding.
+ * alerts count, assignees, and notes. The four summary blocks share one bordered card, like the
+ * document flyout header. Padding is provided by the parent `EuiFlyoutHeader`.
  * The share button is only shown inside the Security Solution app: its link opens the attacks page,
  * which would navigate users away from where they are (e.g. Discover, that has its own share button).
  */
@@ -75,34 +90,28 @@ export const Header: FC<HeaderProps> = memo(({ hit, onAttackUpdated, onShowNotes
       </FlyoutHeaderActions>
       <HeaderTitle hit={hit} />
       <EuiSpacer size="m" />
-      <EuiFlexGroup
-        direction="row"
-        gutterSize="s"
-        responsive={false}
-        wrap
+      <FlyoutHeaderInfoBlocks
+        maxColumns={4}
         data-test-subj={HEADER_SUMMARY_PANEL_TEST_ID}
-      >
-        <EuiFlexItem css={flyoutHeaderBlockStyles}>
-          <EuiFlexGroup direction="row" gutterSize="s" responsive={false}>
-            <EuiFlexItem>
-              <Status hit={hit} onAttackUpdated={onAttackUpdated} />
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <AlertsCount hit={hit} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlexItem>
-        <EuiFlexItem css={flyoutHeaderBlockStyles}>
-          <EuiFlexGroup direction="row" gutterSize="s" responsive={false} alignItems="center">
-            <EuiFlexItem>
-              <Assignees hit={hit} onAttackUpdated={onAttackUpdated} />
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <Notes documentId={documentId} onShowNotes={onShowNotes} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+        items={[
+          {
+            id: 'status',
+            title: STATUS_TITLE,
+            value: <Status hit={hit} onAttackUpdated={onAttackUpdated} />,
+          },
+          { id: 'alerts', title: ALERTS_TITLE, value: <AlertsCount hit={hit} /> },
+          {
+            id: 'assignees',
+            title: ASSIGNEES_TITLE,
+            value: <Assignees hit={hit} onAttackUpdated={onAttackUpdated} />,
+          },
+          {
+            id: 'notes',
+            title: NOTES_TITLE,
+            value: <Notes documentId={documentId} onShowNotes={onShowNotes} />,
+          },
+        ]}
+      />
     </>
   );
 });

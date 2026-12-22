@@ -8,7 +8,7 @@
 import { css } from '@emotion/react';
 import React, { memo } from 'react';
 import type { DataTableRecord } from '@kbn/discover-utils';
-import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import { useSelector } from 'react-redux-v7';
 import { DocumentToolsFlyoutHeader } from '../../components/document_tools_flyout_header';
 import { useTimelineConfig } from './hooks/use_timeline_config';
@@ -24,6 +24,7 @@ import {
 import { NotesRemoteCallout } from './components/notes_remote_callout';
 import { NOTES_DETAILS_TEST_ID } from './test_ids';
 import { NOTES_TITLE } from '../../constants/flyout_titles';
+import { ToolsFlyoutHeaderContainer } from '../../components/tools_flyout_header_container';
 
 export { FETCH_NOTES_ERROR, NO_NOTES };
 export {
@@ -58,15 +59,18 @@ export const NotesDetails = memo(({ hit }: NotesDetailsProps) => {
   return (
     <>
       <NotesRemoteCallout hit={hit} />
-      <EuiFlyoutHeader
+      <ToolsFlyoutHeaderContainer
         hasBorder
         css={css`
           padding-block: ${euiTheme.size.s} !important;
         `}
       >
         <DocumentToolsFlyoutHeader title={NOTES_TITLE} hit={hit} />
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody data-test-subj={NOTES_DETAILS_TEST_ID}>
+      </ToolsFlyoutHeaderContainer>
+      <EuiFlyoutBody
+        css={{ backgroundColor: euiTheme.colors.backgroundBaseHighlighted }}
+        data-test-subj={NOTES_DETAILS_TEST_ID}
+      >
         <NotesDetailsContent
           hit={hit}
           timelineConfig={timelineConfig}

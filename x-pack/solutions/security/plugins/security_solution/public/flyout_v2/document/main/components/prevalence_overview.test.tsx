@@ -88,9 +88,9 @@ describe('<PrevalenceOverview />', () => {
     const { getByTestId, queryByTestId } = renderPrevalenceOverview();
     expect(queryByTestId(TOGGLE_ICON_TEST_ID)).not.toBeInTheDocument();
     expect(getByTestId(TITLE_LINK_TEST_ID)).toBeInTheDocument();
-    expect(getByTestId(TITLE_LINK_TEST_ID)).toHaveTextContent('Prevalence');
-    expect(getByTestId(TITLE_ICON_TEST_ID)).toBeInTheDocument();
-    expect(queryByTestId(TITLE_TEXT_TEST_ID)).not.toBeInTheDocument();
+    expect(getByTestId(TITLE_LINK_TEST_ID)).toHaveTextContent('Show prevalence');
+    expect(queryByTestId(TITLE_ICON_TEST_ID)).not.toBeInTheDocument();
+    expect(getByTestId(TITLE_TEXT_TEST_ID)).toHaveTextContent('Prevalence');
   });
 
   it('should show default time range badge', () => {
@@ -210,7 +210,7 @@ describe('<PrevalenceOverview />', () => {
 
     const { queryByTestId, getByTestId, queryByText } = renderPrevalenceOverview();
 
-    expect(getByTestId(TITLE_LINK_TEST_ID)).toHaveTextContent('Prevalence');
+    expect(getByTestId(TITLE_TEXT_TEST_ID)).toHaveTextContent('Prevalence');
 
     const textDataTestSubj1 = SUMMARY_ROW_TEXT_TEST_ID(`${PREVALENCE_TEST_ID}${field1}`);
     const valueDataTestSubj1 = SUMMARY_ROW_VALUE_TEST_ID(`${PREVALENCE_TEST_ID}${field1}`);

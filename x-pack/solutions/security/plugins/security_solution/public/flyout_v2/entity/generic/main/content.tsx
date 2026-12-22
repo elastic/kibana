@@ -162,7 +162,13 @@ export const GenericEntityFlyoutContent = ({
               tooltip: (
                 <FormattedMessage
                   id="xpack.securitySolution.genericEntityFlyout.flyoutContent.expandablePanel.highlightedFieldsTooltip"
-                  defaultMessage="Show all fields"
+                  defaultMessage="Show fields"
+                />
+              ),
+              text: (
+                <FormattedMessage
+                  id="xpack.securitySolution.genericEntityFlyout.flyoutContent.expandablePanel.showFieldsLink"
+                  defaultMessage="Show fields"
                 />
               ),
             },

@@ -89,7 +89,13 @@ export const CorrelationsOverview = memo(
         tooltip: (
           <FormattedMessage
             id="xpack.securitySolution.flyout.document.insights.correlations.overviewTooltip"
-            defaultMessage="Show all correlations"
+            defaultMessage="Show correlations"
+          />
+        ),
+        text: (
+          <FormattedMessage
+            id="xpack.securitySolution.flyout.document.insights.correlations.showCorrelationsLink"
+            defaultMessage="Show correlations"
           />
         ),
       }),

@@ -172,9 +172,9 @@ export const AttackUserInsightsRow: React.FC<AttackInsightsRowBaseProps> = memo(
     return (
       <UserDetails
         userName={userDisplayName}
+        entityId={userEntityStoreId}
         timestamp={timestamp}
         scopeId={scopeId}
-        userEntityFromStoreResult={userEntityFromStore}
         isAttackDetails={true}
         renderIpLink={renderIpLink}
         onPreviewEntity={resolvedOverrides.onPreviewEntity}

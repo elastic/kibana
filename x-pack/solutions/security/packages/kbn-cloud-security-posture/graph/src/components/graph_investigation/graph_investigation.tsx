@@ -453,6 +453,9 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
       TOGGLE_SEARCH_BAR_STORAGE_KEY,
       !showToggleSearch
     );
+    // The divider under the search bar only makes sense while the search bar is shown
+    const isSearchHidden = showToggleSearch && !searchToggled;
+    const searchBarBorder = useBorder();
     const lastValidEsQuery = useRef<EsQuery | undefined>();
     const [kquery, setKQuery] = useState<Query>(EMPTY_QUERY);
     const wasLoadedAndEmptyRef = useRef(false);
@@ -1029,7 +1032,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
           )}
           <EuiFlexItem
             css={css`
-              border-top: ${useBorder()};
+              ${isSearchHidden ? '' : `border-top: ${searchBarBorder};`}
               position: relative;
             `}
           >

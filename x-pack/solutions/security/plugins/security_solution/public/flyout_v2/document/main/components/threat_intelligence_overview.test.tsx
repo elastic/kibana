@@ -108,9 +108,9 @@ describe('<ThreatIntelligenceOverview />', () => {
     const { getByTestId, queryByTestId } = renderThreatIntelligenceOverview();
 
     expect(queryByTestId(TOGGLE_ICON_TEST_ID)).not.toBeInTheDocument();
-    expect(getByTestId(TITLE_ICON_TEST_ID)).toBeInTheDocument();
-    expect(getByTestId(TITLE_LINK_TEST_ID)).toBeInTheDocument();
-    expect(queryByTestId(TITLE_TEXT_TEST_ID)).not.toBeInTheDocument();
+    expect(queryByTestId(TITLE_ICON_TEST_ID)).not.toBeInTheDocument();
+    expect(getByTestId(TITLE_LINK_TEST_ID)).toHaveTextContent('Show threats');
+    expect(getByTestId(TITLE_TEXT_TEST_ID)).toHaveTextContent('Threat intelligence');
   });
 
   it('should show default time range badge', () => {
@@ -148,7 +148,7 @@ describe('<ThreatIntelligenceOverview />', () => {
 
     const { getByTestId } = renderThreatIntelligenceOverview();
 
-    expect(getByTestId(TITLE_LINK_TEST_ID)).toHaveTextContent('Threat intelligence');
+    expect(getByTestId(TITLE_TEXT_TEST_ID)).toHaveTextContent('Threat intelligence');
     expect(getByTestId(THREAT_MATCHES_TEXT_TEST_ID)).toHaveTextContent('Threat match detected');
     expect(getByTestId(THREAT_MATCHES_BUTTON_TEST_ID)).toHaveTextContent('1');
     expect(getByTestId(ENRICHED_WITH_THREAT_INTELLIGENCE_TEXT_TEST_ID)).toHaveTextContent(
@@ -166,7 +166,7 @@ describe('<ThreatIntelligenceOverview />', () => {
 
     const { getByTestId } = renderThreatIntelligenceOverview();
 
-    expect(getByTestId(TITLE_LINK_TEST_ID)).toHaveTextContent('Threat intelligence');
+    expect(getByTestId(TITLE_TEXT_TEST_ID)).toHaveTextContent('Threat intelligence');
     expect(getByTestId(THREAT_MATCHES_TEXT_TEST_ID)).toHaveTextContent('Threat matches detected');
     expect(getByTestId(THREAT_MATCHES_BUTTON_TEST_ID)).toHaveTextContent('2');
     expect(getByTestId(ENRICHED_WITH_THREAT_INTELLIGENCE_TEXT_TEST_ID)).toHaveTextContent(

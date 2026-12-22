@@ -7,7 +7,7 @@
 
 import React, { memo, useCallback } from 'react';
 import { css } from '@emotion/react';
-import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import { type DataTableRecord, getFieldValue } from '@kbn/discover-utils';
 import {
   GRAPH_SCOPE_ID,
@@ -36,6 +36,7 @@ import {
   FLYOUT_TOOL,
   FLYOUT_TYPE,
 } from '../../../../common/lib/telemetry';
+import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export const GRAPH_TOOLS_TEST_ID = `${PREFIX}GraphTools` as const;
 
@@ -130,7 +131,7 @@ export const GraphDetails = memo(
 
     return (
       <>
-        <EuiFlyoutHeader
+        <ToolsFlyoutHeaderContainer
           hasBorder
           css={css`
             padding-block: ${euiTheme.size.s} !important;
@@ -142,7 +143,7 @@ export const GraphDetails = memo(
             renderCellActions={renderCellActions}
             onAlertUpdated={onAlertUpdated}
           />
-        </EuiFlyoutHeader>
+        </ToolsFlyoutHeaderContainer>
         <EuiFlyoutBody>
           <div data-test-subj={GRAPH_TOOLS_TEST_ID}>
             <GraphVisualization

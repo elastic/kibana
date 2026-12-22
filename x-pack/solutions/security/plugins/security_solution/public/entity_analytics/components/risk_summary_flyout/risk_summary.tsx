@@ -221,7 +221,7 @@ const FlyoutRiskSummaryComponent = <T extends EntityType>({
       tooltip: (
         <FormattedMessage
           id="xpack.securitySolution.flyout.entityDetails.showAllEntityRiskInputs"
-          defaultMessage="Show all entity risk inputs"
+          defaultMessage="Show entity risk inputs"
         />
       ),
     }),
@@ -234,7 +234,7 @@ const FlyoutRiskSummaryComponent = <T extends EntityType>({
       tooltip: (
         <FormattedMessage
           id="xpack.securitySolution.flyout.entityDetails.showAllResolutionRiskInputs"
-          defaultMessage="Show all resolution group risk inputs"
+          defaultMessage="Show resolution group risk inputs"
         />
       ),
     }),

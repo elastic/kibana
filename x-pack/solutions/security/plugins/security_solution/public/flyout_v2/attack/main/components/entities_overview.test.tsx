@@ -8,46 +8,21 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
+import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { EntitiesOverview } from './entities_overview';
 import { INSIGHTS_ENTITIES_TEST_ID } from '../constants/test_ids';
 import { useAttackEntitiesCounts } from '../hooks/use_attack_entities_counts';
-
-jest.mock('@kbn/i18n-react', () => ({
-  FormattedMessage: ({ defaultMessage, id }: { defaultMessage: string; id: string }) => (
-    <span data-testid={id}>{defaultMessage}</span>
-  ),
-}));
-
-jest.mock('./section_panel', () => ({
-  SectionPanel: ({
-    children,
-    title,
-    'data-test-subj': dataTestSubj,
-    link,
-  }: {
-    children: React.ReactNode;
-    title: React.ReactNode;
-    'data-test-subj'?: string;
-    link?: { callback: () => void; tooltip: React.ReactNode } | undefined;
-  }) => (
-    <div data-test-subj={dataTestSubj}>
-      {link ? (
-        <button data-test-subj={`${dataTestSubj}TitleLink`} onClick={link.callback} type="button">
-          {title}
-        </button>
-      ) : (
-        <div data-test-subj={`${dataTestSubj}TitleText`}>{title}</div>
-      )}
-      {children}
-    </div>
-  ),
-}));
 
 jest.mock('../hooks/use_attack_entities_counts', () => ({
   useAttackEntitiesCounts: jest.fn(),
 }));
 
-const renderWithEui = (ui: React.ReactElement) => render(<EuiProvider>{ui}</EuiProvider>);
+const renderWithEui = (ui: React.ReactElement) =>
+  render(
+    <EuiProvider>
+      <IntlProvider locale="en">{ui}</IntlProvider>
+    </EuiProvider>
+  );
 
 describe('EntitiesOverview (v2)', () => {
   const mockUseAttackEntitiesCounts = jest.mocked(useAttackEntitiesCounts);
@@ -65,7 +40,7 @@ describe('EntitiesOverview (v2)', () => {
   it('renders the section with the entities test id', () => {
     renderWithEui(<EntitiesOverview alertIds={['alert-1']} onShowEntities={jest.fn()} />);
 
-    expect(screen.getByTestId(INSIGHTS_ENTITIES_TEST_ID)).toBeInTheDocument();
+    expect(screen.getByTestId(`${INSIGHTS_ENTITIES_TEST_ID}Panel`)).toBeInTheDocument();
   });
 
   it('passes alertIds to useAttackEntitiesCounts', () => {
@@ -109,13 +84,31 @@ describe('EntitiesOverview (v2)', () => {
     expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
 
-  it('renders the title as a link that invokes onShowEntities', () => {
+  it('renders a plain title and a Show entities link on the right that invokes onShowEntities', () => {
     const onShowEntities = jest.fn();
     renderWithEui(<EntitiesOverview alertIds={['alert-1']} onShowEntities={onShowEntities} />);
 
+    expect(screen.getByTestId(`${INSIGHTS_ENTITIES_TEST_ID}TitleText`)).toHaveTextContent(
+      'Entities'
+    );
     const link = screen.getByTestId(`${INSIGHTS_ENTITIES_TEST_ID}TitleLink`);
-    expect(link).toBeInTheDocument();
+    expect(link).toHaveTextContent('Show entities');
     link.click();
+    expect(onShowEntities).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the entities when a count is clicked', () => {
+    const onShowEntities = jest.fn();
+    mockUseAttackEntitiesCounts.mockReturnValue({
+      relatedUsers: 9,
+      relatedHosts: 2,
+      loading: false,
+      error: false,
+    });
+    renderWithEui(<EntitiesOverview alertIds={['alert-1']} onShowEntities={onShowEntities} />);
+
+    screen.getByTestId(`${INSIGHTS_ENTITIES_TEST_ID}RelatedUsersButton`).click();
+
     expect(onShowEntities).toHaveBeenCalledTimes(1);
   });
 });
