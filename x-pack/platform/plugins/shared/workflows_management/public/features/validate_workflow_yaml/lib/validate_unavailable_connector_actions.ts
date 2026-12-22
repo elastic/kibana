@@ -14,15 +14,11 @@ import {
   type StepInfo,
   type WorkflowLookup,
 } from '../../../entities/workflows/store/workflow_detail/utils/build_workflow_lookup';
-import {
-  buildConnectorActionCapabilitiesIndex,
-  classifyConnectorAction,
-  type ConnectorActionCapabilitiesIndex,
-} from '../../../shared/lib/action_type_utils';
+import { getUnavailableConnectorAction } from '../../../shared/lib/action_type_utils';
 
 const validateStep = (
   step: StepInfo,
-  capabilityIndex: ConnectorActionCapabilitiesIndex,
+  connectorTypes: Record<string, ConnectorTypeInfo>,
   lineCounter: LineCounter
 ): YamlValidationResult | undefined => {
   const connectorId = getValueFromValueNode(step.propInfos['connector-id']?.valueNode);
@@ -30,11 +26,10 @@ const validateStep = (
     return undefined;
   }
 
-  const classification = classifyConnectorAction(connectorId, step.stepType, capabilityIndex);
-  const subAction = step.stepType.replace(/^\./, '').split('.').slice(1).join('.');
+  const unavailable = getUnavailableConnectorAction(connectorTypes, connectorId, step.stepType);
   const typeRange = step.propInfos.type?.valueNode.range;
 
-  if (classification?.status !== 'unavailable' || !subAction || !typeRange) {
+  if (!unavailable || !typeRange) {
     return undefined;
   }
 
@@ -51,7 +46,7 @@ const validateStep = (
       {
         defaultMessage:
           'Action "{action}" is not available for connector "{connectorName}" because of its authentication method.',
-        values: { action: subAction, connectorName: classification.connectorName },
+        values: { action: unavailable.subAction, connectorName: unavailable.connectorName },
       }
     ),
     hoverMessage: null,
@@ -67,9 +62,8 @@ export function validateUnavailableConnectorActions(
   connectorTypes: Record<string, ConnectorTypeInfo>,
   lineCounter: LineCounter
 ): YamlValidationResult[] {
-  const capabilityIndex = buildConnectorActionCapabilitiesIndex(connectorTypes);
   return Object.values(workflowLookup.steps).flatMap((step) => {
-    const result = validateStep(step, capabilityIndex, lineCounter);
+    const result = validateStep(step, connectorTypes, lineCounter);
     return result ? [result] : [];
   });
 }

@@ -27,10 +27,7 @@ import type { WorkflowKqlCompletionServices } from './suggestions/workflow_kql_c
 import { getStepExposure, isDeprecatedStepType } from '../../../../../common/schema';
 import type { WorkflowDetailState } from '../../../../entities/workflows/store';
 import { resolveFocusForLine } from '../../../../entities/workflows/store/workflow_detail/utils/trigger_finder';
-import {
-  buildConnectorActionCapabilitiesIndex,
-  classifyConnectorAction,
-} from '../../../../shared/lib/action_type_utils';
+import { getUnavailableConnectorAction } from '../../../../shared/lib/action_type_utils';
 import {
   isStepFragmentModel,
   resolveStepFragmentTarget,
@@ -368,19 +365,15 @@ export function getCompletionItemProvider(
       if (matchType === 'type' && path && yamlDocument && dynamicConnectorTypes) {
         const connectorId = yamlDocument.getIn([...path.slice(0, -1), 'connector-id']);
         if (typeof connectorId === 'string') {
-          const capabilityIndex = buildConnectorActionCapabilitiesIndex(dynamicConnectorTypes);
-          suggestions = suggestions.flatMap((suggestion) => {
-            const classification = classifyConnectorAction(
+          suggestions = suggestions.map((suggestion) => {
+            const unavailable = getUnavailableConnectorAction(
+              dynamicConnectorTypes,
               connectorId,
-              getDeduplicationKey(suggestion),
-              capabilityIndex
+              getDeduplicationKey(suggestion)
             );
-            if (classification?.status === 'differentConnectorAction') {
-              return [];
-            }
-            return classification?.status === 'unavailable'
-              ? [markConnectorActionUnavailable(suggestion, classification.connectorName)]
-              : [suggestion];
+            return unavailable
+              ? markConnectorActionUnavailable(suggestion, unavailable.connectorName)
+              : suggestion;
           });
         }
       }

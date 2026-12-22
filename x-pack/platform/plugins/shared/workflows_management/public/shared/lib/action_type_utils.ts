@@ -7,23 +7,6 @@
 
 import type { ConnectorTypeInfo } from '@kbn/workflows';
 
-interface ConnectorActionCapabilities {
-  connectorName: string;
-  stepTypes: Set<string>;
-  supportedStepTypes: Set<string>;
-}
-
-export interface ConnectorActionCapabilitiesIndex {
-  connectorStepTypes: Set<string>;
-  byConnectorId: Map<string, ConnectorActionCapabilities>;
-}
-
-export type ConnectorActionClassification =
-  | { status: 'notConnectorAction' }
-  | { status: 'differentConnectorAction' }
-  | { status: 'available' }
-  | { status: 'unavailable'; connectorName: string };
-
 export function getActionTypeIdFromStepType(stepType: string): string {
   const cleanStepType = stepType.startsWith('.') ? stepType.slice(1) : stepType;
   const [actionType] = cleanStepType.split('.');
@@ -35,48 +18,22 @@ export function getActionTypeDisplayNameFromStepType(stepType: string): string {
   return actionType.charAt(0).toUpperCase() + actionType.slice(1);
 }
 
-export function buildConnectorActionCapabilitiesIndex(
-  connectorTypes: Record<string, ConnectorTypeInfo>
-): ConnectorActionCapabilitiesIndex {
-  const connectorStepTypes = new Set<string>();
-  const byConnectorId = new Map<string, ConnectorActionCapabilities>();
-
-  for (const { actionTypeId, instances, subActions } of Object.values(connectorTypes)) {
-    const toStepType = (subAction: string) => `${actionTypeId.replace(/^\./, '')}.${subAction}`;
-    const stepTypes = new Set(subActions.map(({ name }) => toStepType(name)));
-    stepTypes.forEach((stepType) => connectorStepTypes.add(stepType));
-
-    for (const { id, name, supportedSubActions } of instances) {
-      if (supportedSubActions !== undefined) {
-        byConnectorId.set(id, {
-          connectorName: name,
-          stepTypes,
-          supportedStepTypes: new Set(supportedSubActions.map(toStepType)),
-        });
-      }
-    }
-  }
-
-  return { connectorStepTypes, byConnectorId };
-}
-
-export function classifyConnectorAction(
+/** Returns the step's action when the auth type of the selected connector does not support it. */
+export function getUnavailableConnectorAction(
+  connectorTypes: Record<string, ConnectorTypeInfo>,
   connectorId: string,
-  stepType: string,
-  { connectorStepTypes, byConnectorId }: ConnectorActionCapabilitiesIndex
-): ConnectorActionClassification | undefined {
-  const connector = byConnectorId.get(connectorId);
-  if (!connector) {
+  stepType: string
+): { connectorName: string; subAction: string } | undefined {
+  const connectorType = connectorTypes[getActionTypeIdFromStepType(stepType)];
+  const connector = connectorType?.instances.find(({ id }) => id === connectorId);
+  const subAction = stepType.replace(/^\./, '').split('.').slice(1).join('.');
+
+  if (
+    !connector?.supportedSubActions ||
+    connector.supportedSubActions.includes(subAction) ||
+    !connectorType.subActions.some(({ name }) => name === subAction)
+  ) {
     return undefined;
   }
-  if (!connectorStepTypes.has(stepType)) {
-    return { status: 'notConnectorAction' };
-  }
-  if (!connector.stepTypes.has(stepType)) {
-    return { status: 'differentConnectorAction' };
-  }
-  if (connector.supportedStepTypes.has(stepType)) {
-    return { status: 'available' };
-  }
-  return { status: 'unavailable', connectorName: connector.connectorName };
+  return { connectorName: connector.name, subAction };
 }

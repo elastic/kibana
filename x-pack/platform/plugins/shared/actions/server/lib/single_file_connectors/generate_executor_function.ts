@@ -224,7 +224,9 @@ export const generateExecutorFunction = ({
       const availableSubActions = Object.entries(actions)
         .filter(
           ([name, candidate]) =>
-            name !== TEST_CONNECTOR_SUB_ACTION && isActionSupportedForAuthType(candidate, authType)
+            name !== TEST_CONNECTOR_SUB_ACTION &&
+            isSelectedActionEnabled(name, selectedActions) &&
+            isActionSupportedForAuthType(candidate, authType)
         )
         .map(([name]) => `"${name}"`);
       const availableSubActionsMessage =
@@ -237,7 +239,14 @@ export const generateExecutorFunction = ({
           authType ?? 'unknown'
         }".${availableSubActionsMessage}`;
       logger.error(`error on ${connectorId} event: ${errorMessage}`);
-      return { status: 'error', message: errorMessage, actionId: connectorId };
+      return {
+        status: 'error',
+        message: errorMessage,
+        actionId: connectorId,
+        retry: false,
+        errorSource: TaskErrorSource.USER,
+        failure: { class: 'user' },
+      };
     }
 
     // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
