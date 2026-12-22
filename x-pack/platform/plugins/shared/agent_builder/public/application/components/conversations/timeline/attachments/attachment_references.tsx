@@ -29,6 +29,8 @@ export interface AttachmentReferencesProps {
   justifyContent?: EuiFlexGroupProps['justifyContent'];
   /** Refs to leave out of the list. Hidden when all refs are excluded. */
   isExcluded?: (ref: ResolvedReference) => boolean;
+  /** Shows the "Added" heading above the list. */
+  showLabel?: boolean;
 }
 
 const labels = {
@@ -47,6 +49,7 @@ export const AttachmentReferences: React.FC<AttachmentReferencesProps> = ({
   actorFilter,
   justifyContent = 'flexStart',
   isExcluded,
+  showLabel = true,
 }) => {
   const allResolved = useResolvedAttachmentReferences({
     attachmentRefs,
@@ -71,21 +74,23 @@ export const AttachmentReferences: React.FC<AttachmentReferencesProps> = ({
         responsive={false}
         data-test-subj="agentBuilderAttachmentReferences"
       >
-        <EuiFlexItem grow={false}>
-          <EuiText
-            size="xs"
-            color="subdued"
-            css={
-              justifyContent === 'flexEnd'
-                ? css`
-                    text-align: right;
-                  `
-                : undefined
-            }
-          >
-            {labels.added}
-          </EuiText>
-        </EuiFlexItem>
+        {showLabel && (
+          <EuiFlexItem grow={false}>
+            <EuiText
+              size="xs"
+              color="subdued"
+              css={
+                justifyContent === 'flexEnd'
+                  ? css`
+                      text-align: right;
+                    `
+                  : undefined
+              }
+            >
+              {labels.added}
+            </EuiText>
+          </EuiFlexItem>
+        )}
         <EuiFlexItem grow={false}>
           <EuiFlexGroup
             direction="row"
