@@ -307,18 +307,27 @@ function suggestJoinKeys(
       .slice(start, end)
       .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
       .trim();
+  // Column locations exclude wrapping parentheses, as in `ON (key)`.
+  const unwrap = (min: number, max: number): [number, number] => {
+    const open = query.slice(0, min).match(/\(\s*$/);
+    const close = query.slice(max + 1, cursor).match(/^\s*\)/);
+    return open && close ? unwrap(min - open[0].length, max + close[0].length) : [min, max];
+  };
   let previousEnd = on.location.min + 2;
   let start = cursor;
   let end = cursor;
+  let lastIsWrapped = false;
   const last = on.args.at(-1);
   for (const key of on.args) {
     if (Array.isArray(key)) return [];
     if (key === last && key.type === 'unknown') break;
     if (!isColumn(key)) return [];
-    const separator = gap(previousEnd, key.location.min);
+    const [min, max] = unwrap(key.location.min, key.location.max);
+    const separator = gap(previousEnd, min);
     if (separator !== (key === on.args[0] ? '' : ',')) return [];
-    previousEnd = key.location.max + 1;
-    if (key === last && previousEnd === cursor) {
+    previousEnd = max + 1;
+    lastIsWrapped = max > key.location.max;
+    if (key === last && previousEnd === cursor && !lastIsWrapped) {
       start = key.location.min;
     } else if (!remaining.delete(key.name)) {
       return [];
@@ -326,7 +335,7 @@ function suggestJoinKeys(
   }
 
   const trailing = gap(previousEnd, cursor);
-  if (isColumn(last) && previousEnd < cursor && !trailing) {
+  if (isColumn(last) && (previousEnd < cursor || lastIsWrapped) && !trailing) {
     const next = query.slice(cursor).trimStart();
     if (next.startsWith(',')) return [];
     const suggestions = next.startsWith('|') ? [] : [...newLineAndPipeCompleteItems];
@@ -337,7 +346,8 @@ function suggestJoinKeys(
   const partial =
     trailing.startsWith(',') && isColumn(on.args[0]) ? trailing.slice(1).trimStart() : trailing;
   if (partial.startsWith(',')) return [];
-  if (partial) start = cursor - partial.length;
+  const typed = partial.replace(/^[(\s]+/, '');
+  if (typed) start = cursor - typed.length;
 
   // A prefix parse omits the rest of the active key and keys after the cursor.
   const fullJoin = cursor < query.length ? getFullJoin(query, command) : undefined;
