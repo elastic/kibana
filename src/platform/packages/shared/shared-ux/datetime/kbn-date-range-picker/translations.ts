@@ -258,9 +258,9 @@ export const settingsPanelTexts = {
     'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionNone',
     { defaultMessage: 'Minutes' }
   ),
-  timeFormatHeading: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.timeFormatHeading',
-    { defaultMessage: 'Time format and zone' }
+  timeZoneHeading: i18n.translate(
+    'sharedUXPackages.dateRangePicker.settingsPanel.timeZoneHeading',
+    { defaultMessage: 'Time zone' }
   ),
   timeFormatDescription: (timeZoneLabel: string) =>
     i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.timeFormatDescription', {
@@ -297,11 +297,30 @@ export const settingsPanelTexts = {
     'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionPrompt',
     { defaultMessage: 'Show timestamps with precision of:' }
   ),
+  defaultDateFormatDescription: (example: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.defaultDateFormatDescription', {
+      defaultMessage: 'Dates are shown as `{example}`, the default format.',
+      values: { example },
+    }),
+  customDateFormatDescription: (example: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.customDateFormatDescription', {
+      defaultMessage: 'Dates are shown as `{example}`, a custom format set by your administrator.',
+      values: { example },
+    }),
+  incompatibleDateFormatDescription: (example: string, customExample: string) =>
+    i18n.translate(
+      'sharedUXPackages.dateRangePicker.settingsPanel.incompatibleDateFormatDescription',
+      {
+        defaultMessage:
+          "Dates are shown as `{example}`, the default format. The custom format set by your administrator (`{customExample}`) is not compatible with this time picker because it's missing important parts.",
+        values: { example, customExample },
+      }
+    ),
   timePrecisionCustomDateFormat: i18n.translate(
     'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionCustomDateFormat',
     {
       defaultMessage:
-        'Timestamps follow the custom date format set by your administrator, so the precision cannot be changed here.',
+        "Time precision cannot be changed because it's determined by the custom format.",
     }
   ),
   advancedSettingsLink: i18n.translate(

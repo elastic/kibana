@@ -57,6 +57,7 @@ describe('SettingsPanel', () => {
     it('names the configured time zone', () => {
       renderSettingsPanel({ timeZone: 'Europe/Amsterdam' });
 
+      expect(screen.getByRole('heading', { name: 'Time zone' })).toBeInTheDocument();
       expect(
         screen.getByText(/Time zone is set to Europe\/Amsterdam \(GMT[+-]\d{2}:\d{2}\)/)
       ).toBeInTheDocument();
@@ -105,24 +106,103 @@ describe('SettingsPanel', () => {
       });
     });
 
-    it('cannot be changed while a custom date format is used', () => {
+    it('cannot be changed while a custom date format is used, but stays focusable', async () => {
+      const user = userEvent.setup();
+      const onSettingsChange = jest.fn();
       renderSettingsPanel({
         settings: { roundRelativeTime: false, timePrecision: 'm' },
+        onSettingsChange,
         dateFormat: 'YYYY-MM-DD HH:mm:ss.SSS',
       });
+      const secondsButton = screen.getByRole('button', { name: 'Seconds' });
 
-      expect(screen.getByRole('button', { name: 'Seconds' })).toBeDisabled();
-      expect(screen.getByText(/custom date format/)).toBeInTheDocument();
+      expect(secondsButton).toHaveAttribute('aria-disabled', 'true');
+
+      secondsButton.focus();
+      expect(secondsButton).toHaveFocus();
+
+      await user.keyboard('{Enter}[Space]');
+      expect(onSettingsChange).not.toHaveBeenCalled();
     });
 
-    it('stays editable when the custom date format is not used', () => {
+    it('stays editable when the custom date format cannot be used', async () => {
+      const user = userEvent.setup();
+      const onSettingsChange = jest.fn();
+      renderSettingsPanel({
+        settings: { roundRelativeTime: false, timePrecision: 'm' },
+        onSettingsChange,
+        dateFormat: 'MMM D HH:mm',
+      });
+      const secondsButton = screen.getByRole('button', { name: 'Seconds' });
+
+      expect(secondsButton).not.toHaveAttribute('aria-disabled');
+
+      await user.click(secondsButton);
+      expect(onSettingsChange).toHaveBeenCalledWith({
+        roundRelativeTime: false,
+        timePrecision: 's',
+      });
+    });
+  });
+
+  describe('date format', () => {
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date(2026, 11, 22, 14, 30, 5, 123) });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /** Reads `textContent`: jsdom pads the inline `<code>` with spaces in accessible descriptions. */
+    const getTimePrecisionDescription = (): string | null | undefined => {
+      const group = screen.getByRole('group', { name: 'Time precision' });
+      const descriptionId = group.getAttribute('aria-describedby') ?? '';
+      return document.getElementById(descriptionId)?.textContent;
+    };
+
+    it.each([
+      ['m', 'Dec 22, 2026, 14:30'],
+      ['s', 'Dec 22, 2026, 14:30:05'],
+      ['ms', 'Dec 22, 2026, 14:30:05.123'],
+    ] as const)('shows the default format at %s precision', (timePrecision, example) => {
+      renderSettingsPanel({ settings: { roundRelativeTime: false, timePrecision } });
+
+      expect(getTimePrecisionDescription()).toBe(
+        `Dates are shown as ${example}, the default format.`
+      );
+    });
+
+    it('explains why the precision is fixed by a custom date format', () => {
+      renderSettingsPanel({
+        settings: { roundRelativeTime: false, timePrecision: 'm' },
+        dateFormat: 'DD.MM.YYYY HH:mm',
+      });
+
+      expect(getTimePrecisionDescription()).toBe(
+        "Dates are shown as 22.12.2026 14:30, a custom format set by your administrator. Time precision cannot be changed because it's determined by the custom format."
+      );
+    });
+
+    it('names a custom date format that cannot be used', () => {
       renderSettingsPanel({
         settings: { roundRelativeTime: false, timePrecision: 'm' },
         dateFormat: 'MMM D HH:mm',
       });
 
-      expect(screen.getByRole('button', { name: 'Seconds' })).toBeEnabled();
-      expect(screen.queryByText(/custom date format/)).not.toBeInTheDocument();
+      expect(getTimePrecisionDescription()).toBe(
+        "Dates are shown as Dec 22, 2026, 14:30, the default format. The custom format set by your administrator (Dec 22 14:30) is not compatible with this time picker because it's missing important parts."
+      );
+    });
+
+    it('leaves out the precision sentence when there is no precision control', () => {
+      renderSettingsPanel({ dateFormat: 'DD.MM.YYYY HH:mm' });
+
+      expect(screen.queryByRole('group', { name: 'Time precision' })).not.toBeInTheDocument();
+      expect(
+        screen.getByText(/, a custom format set by your administrator\.$/)
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Time precision cannot be changed/)).not.toBeInTheDocument();
     });
   });
 });

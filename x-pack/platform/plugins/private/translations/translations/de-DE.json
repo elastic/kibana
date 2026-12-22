@@ -11644,7 +11644,6 @@
     "sharedUXPackages.dateRangePicker.settingsPanel.relativeTimeRangeHeading": "Relativer Zeitbereich",
     "sharedUXPackages.dateRangePicker.settingsPanel.roundRelativeTimeLabel": "Runde relative Zeitbereiche",
     "sharedUXPackages.dateRangePicker.settingsPanel.timeFormatDescription": "Die Zeitzone wurde von Ihrem Administrator auf {timeZoneLabel} eingestellt. Das gilt für alle Nutzer in diesem Bereich.",
-    "sharedUXPackages.dateRangePicker.settingsPanel.timeFormatHeading": "Zeitformat und Zeitzone",
     "sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionLabel": "Zeitgenauigkeit",
     "sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionMilliseconds": "Millisekunden",
     "sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionNone": "Minuten",
