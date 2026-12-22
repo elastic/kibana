@@ -446,6 +446,24 @@ describe('SchemaPropertyList', () => {
       expect(remove).not.toHaveTextContent('Remove help text');
     });
 
+    it('puts the remove button next to the help text input, not in the label row', () => {
+      renderForm(jest.fn(), [{ ...host, description: 'Be brief' }]);
+
+      const remove = screen.getByTestId('schemaProperty-removeDescription-host');
+      const input = screen.getByTestId('schemaProperty-description-host');
+      const label = screen.getByText('Help text');
+
+      expect(label).not.toContainElement(remove);
+      expect(label.parentElement).not.toContainElement(remove);
+      // They share a row (the flex group), one item each.
+      const rowOf = (element: HTMLElement) =>
+        element.closest('[class*="euiFlexItem"]')?.parentElement;
+      expect(rowOf(remove)).toBeTruthy();
+      expect(rowOf(remove)).toBe(rowOf(input));
+      // The label still names the input, not the row around it.
+      expect(screen.getByLabelText('Help text')).toBe(input);
+    });
+
     it('goes back to the button when the help text of a question that had none is removed', async () => {
       renderForm();
       await userEvent.click(screen.getByTestId('schemaProperty-addDescription-host'));

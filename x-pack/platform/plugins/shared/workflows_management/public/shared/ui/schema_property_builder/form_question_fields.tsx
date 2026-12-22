@@ -278,6 +278,9 @@ export const FormQuestionFields = ({
   const showHelp = isAddingHelp || field.description.trim() !== '';
   const part = { field, dataTestSubjPrefix, onUpdate };
 
+  const helpLabel = i18n.translate('workflows.formBuilder.help', {
+    defaultMessage: 'Help text',
+  });
   const removeHelpLabel = i18n.translate('workflows.formBuilder.removeHelp', {
     defaultMessage: 'Remove help text',
   });
@@ -378,32 +381,33 @@ export const FormQuestionFields = ({
       {showHelp ? (
         <>
           <EuiSpacer size="s" />
-          <EuiFormRow
-            label={i18n.translate('workflows.formBuilder.help', { defaultMessage: 'Help text' })}
-            labelAppend={
-              <EuiToolTip content={removeHelpLabel} disableScreenReaderOutput>
-                <EuiButtonIcon
-                  size="xs"
-                  iconType="trash"
-                  color="danger"
-                  aria-label={removeHelpLabel}
-                  onClick={() => {
-                    setIsAddingHelp(false);
-                    onUpdate({ ...field, description: '' });
-                  }}
-                  data-test-subj={`${dataTestSubjPrefix}-removeDescription-${field.id}`}
+          <EuiFormRow label={helpLabel} hasChildLabel={false} fullWidth>
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              <EuiFlexItem>
+                <EuiFieldText
+                  aria-label={helpLabel}
+                  compressed
+                  fullWidth
+                  value={field.description}
+                  onChange={(e) => onUpdate({ ...field, description: e.target.value })}
+                  data-test-subj={`${dataTestSubjPrefix}-description-${field.id}`}
                 />
-              </EuiToolTip>
-            }
-            fullWidth
-          >
-            <EuiFieldText
-              compressed
-              fullWidth
-              value={field.description}
-              onChange={(e) => onUpdate({ ...field, description: e.target.value })}
-              data-test-subj={`${dataTestSubjPrefix}-description-${field.id}`}
-            />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiToolTip content={removeHelpLabel} disableScreenReaderOutput>
+                  <EuiButtonIcon
+                    iconType="trash"
+                    color="danger"
+                    aria-label={removeHelpLabel}
+                    onClick={() => {
+                      setIsAddingHelp(false);
+                      onUpdate({ ...field, description: '' });
+                    }}
+                    data-test-subj={`${dataTestSubjPrefix}-removeDescription-${field.id}`}
+                  />
+                </EuiToolTip>
+              </EuiFlexItem>
+            </EuiFlexGroup>
           </EuiFormRow>
         </>
       ) : null}
