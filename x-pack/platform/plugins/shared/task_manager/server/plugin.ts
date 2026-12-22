@@ -95,6 +95,8 @@ import {
   scheduleInvalidateApiKeyTask,
 } from './invalidate_api_keys/invalidate_api_keys_task';
 import { createApiKeyStrategy } from './api_key_strategy';
+import type { ExecutionCredentialStoreContract } from './execution_credentials';
+import { ExecutionCredentialStore } from './execution_credentials';
 
 export interface TaskManagerSetupContract {
   /**
@@ -107,6 +109,13 @@ export interface TaskManagerSetupContract {
    * @param taskDefinitions - The Kibana task definitions dictionary
    */
   registerTaskDefinitions: (taskDefinitions: TaskDefinitionRegistry) => void;
+  /**
+   * Registers an `ownerType` allowed to create, replace, remove, and retrieve
+   * `execution-credential` saved objects via `taskManager.credentials`.
+   *
+   * @internal
+   */
+  registerCredentialOwner: (ownerType: string) => void;
   registerCanEncryptedSavedObjects: (canEncrypt: boolean) => void;
   registerTaskEventLogger: (logger: TaskEventLogger) => void;
 }
@@ -125,6 +134,12 @@ export type TaskManagerStartContract = Pick<
   Pick<TaskStore, 'fetch' | 'aggregate' | 'get' | 'bulkGet' | 'remove' | 'bulkRemove'> & {
     removeIfExists: TaskStore['remove'];
   } & {
+    /**
+     * Internal store for long-lived `execution-credential` saved objects.
+     *
+     * @internal
+     */
+    credentials: ExecutionCredentialStoreContract;
     getRegisteredTypes: () => string[];
     registerEncryptedSavedObjectsClient: (
       client: EncryptedSavedObjectsClient,
@@ -178,6 +193,7 @@ export class TaskManagerPlugin implements Plugin<
   private taskEventLogger?: TaskEventLogger;
   private invalidateUiamApiKeyFn?: UiamApiKeyInvalidationFn;
   private taskStore?: TaskStore;
+  private registeredCredentialOwners = new Set<string>();
   private startContract?: TaskManagerStartContract;
   private enrichFakeRequest?: FakeRequestEnricher;
   private claimNudgeService?: TaskManagerClaimNudgeService;
@@ -379,6 +395,16 @@ export class TaskManagerPlugin implements Plugin<
       registerTaskDefinitions: (taskDefinition: TaskDefinitionRegistry) => {
         this.definitions.registerTaskDefinitions(taskDefinition);
       },
+      registerCredentialOwner: (ownerType: string) => {
+        const normalized = ownerType.trim();
+        if (!normalized) {
+          throw new Error('Credential owner type must be a non-empty string.');
+        }
+        if (this.registeredCredentialOwners.has(normalized)) {
+          throw new Error(`Credential owner type "${normalized}" is already registered.`);
+        }
+        this.registeredCredentialOwners.add(normalized);
+      },
       registerCanEncryptedSavedObjects: (canEncrypt: boolean) => {
         this.canEncryptSavedObjects = canEncrypt;
       },
@@ -460,6 +486,16 @@ export class TaskManagerPlugin implements Plugin<
       apiKeyStrategy,
     });
     this.taskStore = taskStore;
+
+    const credentialStore = new ExecutionCredentialStore({
+      savedObjectsService: savedObjects,
+      security,
+      apiKeyStrategy,
+      logger: this.logger,
+      registeredOwners: this.registeredCredentialOwners,
+      canEncryptSavedObjects: () => this.canEncryptSavedObjects,
+      enrichFakeRequest,
+    });
 
     const defaultCapacity = getDefaultCapacity({
       autoCalculateDefaultEchCapacity: this.config.auto_calculate_default_ech_capacity,
@@ -571,6 +607,12 @@ export class TaskManagerPlugin implements Plugin<
       remove: (id: string) => taskStore.remove(id),
       bulkRemove: (ids: string[]) => taskStore.bulkRemove(ids),
       removeIfExists: (id: string) => removeIfExists(taskStore, id),
+      credentials: {
+        create: (...args) => credentialStore.create(...args),
+        replace: (...args) => credentialStore.replace(...args),
+        removeIfExists: (...args) => credentialStore.removeIfExists(...args),
+        getFakeRequest: (...args) => credentialStore.getFakeRequest(...args),
+      },
       schedule: (...args) => taskScheduling.schedule(...args),
       bulkSchedule: (...args) => taskScheduling.bulkSchedule(...args),
       ensureScheduled: (...args) => taskScheduling.ensureScheduled(...args),
@@ -585,6 +627,7 @@ export class TaskManagerPlugin implements Plugin<
         isEncryptionError?: (error: Error) => boolean
       ) => {
         taskStore.registerEncryptedSavedObjectsClient(client, isEncryptionError);
+        credentialStore.registerEncryptedSavedObjectsClient(client, isEncryptionError);
       },
       registerApiKeyInvalidateFn: (fn?: ApiKeyInvalidationFn) => {
         this.invalidateApiKeyFn = fn;

@@ -62,6 +62,15 @@ export type ApiKeyInvalidationSource = Pick<
   'apiKey' | 'uiamApiKey' | 'userScope'
 >;
 
+/** Optional flags passed to {@link ApiKeyStrategy.getApiKeyForFakeRequest}. */
+export interface GetApiKeyForFakeRequestOpts {
+  /**
+   * When false, skips emitting `kibana.task_manager.task_run` telemetry.
+   * Defaults to true.
+   */
+  recordTelemetry?: boolean;
+}
+
 export interface ApiKeyStrategy {
   readonly shouldGrantUiam: boolean;
   readonly typeToUse: ApiKeyType;
@@ -73,7 +82,10 @@ export interface ApiKeyStrategy {
     opts?: GrantApiKeysOpts
   ): Promise<Map<string, ApiKeySOFields>>;
 
-  getApiKeyForFakeRequest(taskInstance: ConcreteTaskInstance): string | undefined;
+  getApiKeyForFakeRequest(
+    taskInstance: ConcreteTaskInstance,
+    opts?: GetApiKeyForFakeRequestOpts
+  ): string | undefined;
 
   getApiKeyIdsForInvalidation(source: ApiKeyInvalidationSource): InvalidationTarget[];
 

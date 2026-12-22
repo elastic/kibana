@@ -18,6 +18,7 @@ import type {
   ApiKeyInvalidationSource,
   ApiKeySOFields,
   ApiKeyStrategy,
+  GetApiKeyForFakeRequestOpts,
   GrantApiKeysOpts,
   InvalidationTarget,
 } from './api_key_strategy';
@@ -36,8 +37,12 @@ export class EsApiKeyStrategy implements ApiKeyStrategy {
     return getApiKeyAndUserScope(taskInstances, request, security, opts);
   }
 
-  getApiKeyForFakeRequest(taskInstance: ConcreteTaskInstance): string | undefined {
-    const record = recordTaskRunCredentialUsage(taskInstance);
+  getApiKeyForFakeRequest(
+    taskInstance: ConcreteTaskInstance,
+    opts?: GetApiKeyForFakeRequestOpts
+  ): string | undefined {
+    const record =
+      opts?.recordTelemetry === false ? () => {} : recordTaskRunCredentialUsage(taskInstance);
     if (taskInstance.apiKey) {
       record('es_api_key', 'config');
     } else {

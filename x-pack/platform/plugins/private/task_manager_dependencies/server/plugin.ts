@@ -45,6 +45,13 @@ export class TaskManagerDependenciesPlugin {
       attributesToIncludeInAAD: new Set(['apiKeyId', 'createdAt']),
     });
 
+    plugin.encryptedSavedObjects.registerType({
+      type: 'execution-credential',
+      attributesToEncrypt: new Set(['secrets']),
+      attributesToIncludeInAAD: new Set(['credentialType', 'ownerType', 'spaceId']),
+      enforceRandomId: false,
+    });
+
     plugin.taskManager.registerCanEncryptedSavedObjects(plugin.encryptedSavedObjects.canEncrypt);
 
     plugin.eventLog.registerProviderActions(EVENT_LOG_PROVIDER, Object.values(EVENT_LOG_ACTIONS));
@@ -56,7 +63,7 @@ export class TaskManagerDependenciesPlugin {
   public start(core: CoreStart, plugin: TaskManagerDependenciesPluginStart) {
     plugin.taskManager.registerEncryptedSavedObjectsClient(
       plugin.encryptedSavedObjects.getClient({
-        includedHiddenTypes: ['task', 'api_key_to_invalidate'],
+        includedHiddenTypes: ['task', 'api_key_to_invalidate', 'execution-credential'],
       }),
       plugin.encryptedSavedObjects.isEncryptionError
     );

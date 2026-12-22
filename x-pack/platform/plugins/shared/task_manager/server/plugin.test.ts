@@ -421,4 +421,20 @@ describe('TaskManagerPlugin', () => {
       expect(deleteCurrentNodeSpy).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('registerCredentialOwner', () => {
+    test('rejects empty and duplicate credential owner registrations', () => {
+      const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>(
+        pluginInitializerContextParams
+      );
+      const taskManagerPlugin = new TaskManagerPlugin(pluginInitializerContext);
+      const setup = taskManagerPlugin.setup(coreMock.createSetup(), { usageCollection: undefined });
+
+      expect(() => setup.registerCredentialOwner('   ')).toThrow(/non-empty/);
+      setup.registerCredentialOwner('workflow:owner-identity');
+      expect(() => setup.registerCredentialOwner('workflow:owner-identity')).toThrow(
+        /already registered/
+      );
+    });
+  });
 });
