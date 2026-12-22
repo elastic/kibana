@@ -390,11 +390,11 @@ export function StepConfigPanel({
     [indent]
   );
 
-  // The answers of a form step are read as `steps.<name>.output.<answer>`.
+  // The answers of a form step are read as `steps.<name>.output.response.<answer>`.
   const findAnswerReferences = useCallback(
     (answer: string) =>
       currentStepName
-        ? findStepsReferencingPath(workflowYaml, `steps.${currentStepName}.output`, answer)
+        ? findStepsReferencingPath(workflowYaml, `steps.${currentStepName}.output.response`, answer)
         : [],
     [currentStepName, workflowYaml]
   );

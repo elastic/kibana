@@ -105,6 +105,27 @@ describe('ResumeExecutionModal as a form', () => {
     expect(onSubmit).toHaveBeenCalledWith({ stepInputs: { note: 'Restarted it' } });
   });
 
+  it('sends false for a required yes/no left as it is, without a required error', async () => {
+    const { onSubmit } = renderModal({
+      initialcontextOverride: {
+        stepContext: {},
+        schema: z.object({ urgent: z.boolean() }),
+        rawJsonSchema: {
+          type: 'object',
+          properties: { urgent: { type: 'boolean', title: 'Urgent' } },
+          required: ['urgent'],
+        } as JsonModelSchemaType,
+      },
+      form: { ui: { urgent: { 'ui:widget': 'toggle' } } },
+    });
+    await screen.findByLabelText('Urgent');
+
+    fireEvent.click(screen.getByTestId('workflowSubmitResume'));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ stepInputs: { urgent: false } }));
+    expect(screen.queryByText('This field is required')).not.toBeInTheDocument();
+  });
+
   it('does not send an answer that leaves a required question empty, and says so', async () => {
     const { onSubmit } = renderModal();
     await screen.findByLabelText('Note');

@@ -25,6 +25,34 @@ const renderPanel = (onClose = jest.fn()) =>
   }) as const;
 
 describe('FormPreviewPanel', () => {
+  describe('the questions it draws', () => {
+    const preview = (inputs: unknown) =>
+      render(<FormPreviewPanel schema={inputs} ui={undefined} onClose={jest.fn()} />, {
+        wrapper: TestProvider,
+      });
+
+    it('draws a valid schema', () => {
+      preview(schema);
+
+      expect(screen.getByTestId('workflowFormPreviewStub')).toBeInTheDocument();
+      expect(screen.queryByTestId('workflowFormPreviewInvalid')).not.toBeInTheDocument();
+    });
+
+    it('draws the message and a button when there are no questions yet', () => {
+      preview(undefined);
+
+      expect(screen.getByTestId('workflowFormPreviewStub')).toBeInTheDocument();
+      expect(screen.queryByTestId('workflowFormPreviewInvalid')).not.toBeInTheDocument();
+    });
+
+    it('says so, and draws nothing, when a question is not a schema yet', () => {
+      preview({ type: 'object', properties: { broken: null } });
+
+      expect(screen.getByTestId('workflowFormPreviewInvalid')).toBeInTheDocument();
+      expect(screen.queryByTestId('workflowFormPreviewStub')).not.toBeInTheDocument();
+    });
+  });
+
   describe('outside the canvas shell', () => {
     it('draws in place, with nothing docked to', () => {
       const { panel } = renderPanel();

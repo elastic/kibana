@@ -127,9 +127,13 @@ export const applyAnswerType = (
   if (previous === answer) return field;
 
   const baseType = BASE_TYPE[answer];
-  let next: SchemaPropertyField =
-    baseType === field.type ? { ...field } : applyTypeChange(field, baseType);
-  if (isChoice(previous) || isChoice(answer)) {
+  const wasChoice = isChoice(previous);
+  // Whether an answer is required does not depend on its type, though `applyTypeChange` clears it.
+  let next: SchemaPropertyField = {
+    ...(baseType === field.type ? field : applyTypeChange(field, baseType)),
+    required: field.required,
+  };
+  if (wasChoice || isChoice(answer)) {
     next = {
       ...next,
       hasDefault: false,
@@ -138,7 +142,9 @@ export const applyAnswerType = (
       allowOtherValues: false,
     };
   }
-  if (isChoice(answer)) next = { ...next, allowedValues: [...SEED_CHOICES] };
+  if (isChoice(answer)) {
+    next = { ...next, allowedValues: wasChoice ? field.allowedValues : [...SEED_CHOICES] };
+  }
   if (baseType === 'array') {
     next = {
       ...next,

@@ -23,7 +23,10 @@ import { createPortal } from 'react-dom';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { normalizeFieldsToJsonSchema } from '@kbn/workflows/spec/lib/field_conversion';
-import { FormUiSchema } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
+import {
+  FormInputsSchema,
+  FormUiSchema,
+} from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { WorkflowForm } from '@kbn/workflows-ui';
 import { useCanvasAsideHost } from './canvas_config_panel_shell';
 import { MessageWithReferences } from './message_with_references';
@@ -80,7 +83,14 @@ export const FormPreviewPanel = ({
   // The questions are typed into while the preview follows: it redraws when the typing pauses.
   const deferredSchema = useDeferredValue(schema);
   const deferredUi = useDeferredValue(ui);
-  const formSchema = useMemo(() => normalizeFieldsToJsonSchema(deferredSchema), [deferredSchema]);
+  // Typing in the YAML passes through schemas the renderer cannot draw (`properties: { a: }`).
+  const { formSchema, isInvalid } = useMemo(() => {
+    const normalized = normalizeFieldsToJsonSchema(deferredSchema);
+    if (normalized === undefined || FormInputsSchema.safeParse(normalized).success) {
+      return { formSchema: normalized, isInvalid: false };
+    }
+    return { formSchema: undefined, isInvalid: true };
+  }, [deferredSchema]);
   const formUi = useMemo(() => {
     const parsed = FormUiSchema.safeParse(deferredUi);
     return parsed.success ? parsed.data : undefined;
@@ -160,13 +170,21 @@ export const FormPreviewPanel = ({
         >
           <EuiPanel paddingSize="l" hasBorder hasShadow={false}>
             {intro}
-            <WorkflowForm
-              schema={formSchema}
-              ui={formUi}
-              formData={previewData}
-              onChange={setPreviewData}
-              isPreview
-            />
+            {isInvalid ? (
+              <EuiText size="s" color="subdued" data-test-subj="workflowFormPreviewInvalid">
+                {i18n.translate('workflows.formPreview.invalid', {
+                  defaultMessage: "The preview can't be drawn: a question isn't valid yet.",
+                })}
+              </EuiText>
+            ) : (
+              <WorkflowForm
+                schema={formSchema}
+                ui={formUi}
+                formData={previewData}
+                onChange={setPreviewData}
+                isPreview
+              />
+            )}
           </EuiPanel>
           {footer ? (
             <>

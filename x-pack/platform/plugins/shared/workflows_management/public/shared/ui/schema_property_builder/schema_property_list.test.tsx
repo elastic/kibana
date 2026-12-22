@@ -455,6 +455,48 @@ describe('SchemaPropertyList', () => {
       expect(screen.getByTestId('schemaProperty-addDescription-host')).toBeInTheDocument();
     });
 
+    describe('when steps read an answer', () => {
+      const renderReferenced = () => {
+        const onChange = jest.fn();
+        render(
+          <TestProvider>
+            <SchemaPropertyList
+              mode="form"
+              properties={[{ ...host, name: 'which_host', title: 'Which host?' }]}
+              onChange={onChange}
+              findReferencingSteps={() => ['echo']}
+            />
+          </TestProvider>
+        );
+        return onChange;
+      };
+
+      it('asks about deleting the question by its label', () => {
+        const onChange = renderReferenced();
+
+        fireEvent.click(screen.getByTestId('schemaProperty-remove-host'));
+
+        expect(screen.getByText('Delete question “Which host?”?')).toBeInTheDocument();
+        expect(screen.getByRole('alertdialog')).toHaveTextContent(
+          'Its answer is used by: echo. Deleting it may break those steps.'
+        );
+        expect(onChange).not.toHaveBeenCalled();
+      });
+
+      it('asks about renaming the answer, and names it', () => {
+        renderReferenced();
+        const name = screen.getByTestId('schemaProperty-name-host');
+
+        fireEvent.change(name, { target: { value: 'target' } });
+        fireEvent.blur(name);
+
+        expect(screen.getByText('Rename question?')).toBeInTheDocument();
+        expect(screen.getByRole('alertdialog')).toHaveTextContent(
+          'Its answer “which_host” is used by: echo. Update those steps after renaming.'
+        );
+      });
+    });
+
     describe('steps that read the columns of a group', () => {
       const city = createEmptyQuestion({ id: 'city', name: 'city', title: 'City' });
       const contact = {

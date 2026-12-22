@@ -57,7 +57,12 @@ const FRAGMENT = [
   '',
 ].join('\n');
 
-const renderPanel = (initialFragment = FRAGMENT, readOnly = false, stepType = 'waitForInput') => {
+const renderPanel = (
+  initialFragment = FRAGMENT,
+  readOnly = false,
+  stepType = 'waitForInput',
+  workflowYaml?: string
+) => {
   const onFragmentChange = jest.fn();
   render(
     <Provider store={createMockStore()}>
@@ -72,6 +77,7 @@ const renderPanel = (initialFragment = FRAGMENT, readOnly = false, stepType = 'w
           onRevert={jest.fn()}
           onFragmentChange={onFragmentChange}
           readOnly={readOnly}
+          workflowYaml={workflowYaml}
         />
       </I18nProvider>
     </Provider>
@@ -87,6 +93,19 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const UNSUPPORTED_SCHEMA =
   'name: ask\ntype: waitForInput\nwith:\n  schema:\n    type: object\n    properties:\n      a:\n        type: string\n        minLength: 2\n';
+
+// A response is read downstream as `steps.<name>.output.response.<answer>`.
+const WORKFLOW_YAML = [
+  'name: wf',
+  'steps:',
+  '  - name: ask',
+  '    type: waitForInput',
+  '  - name: echo',
+  '    type: console',
+  '    with:',
+  '      message: "{{ steps.ask.output.response.note }}"',
+  '',
+].join('\n');
 
 const openPreview = () => fireEvent.click(screen.getByTestId('workflowFormPreviewButton'));
 
@@ -138,6 +157,28 @@ describe('StepConfigPanel questions and preview (waitForInput)', () => {
       expect(step.ui).toEqual({
         note: { 'ui:widget': 'textarea', 'ui:help': 'Be brief' },
         'ui:submitButtonOptions': { submitText: 'Send' },
+      });
+    });
+
+    describe('when a later step reads an answer as steps.<name>.output.response.<answer>', () => {
+      it('asks before deleting the question, and names the step', () => {
+        renderPanel(FRAGMENT, false, 'waitForInput', WORKFLOW_YAML);
+
+        fireEvent.click(screen.getAllByTestId(/^workflowFormQuestion-remove-/)[0]);
+
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('echo');
+      });
+
+      it('deletes a question no step reads without asking', () => {
+        const { written } = renderPanel(FRAGMENT, false, 'waitForInput', WORKFLOW_YAML);
+
+        fireEvent.click(screen.getAllByTestId(/^workflowFormQuestion-remove-/)[1]);
+
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        const schema = (written().with as Record<string, unknown>).schema as {
+          properties: Record<string, unknown>;
+        };
+        expect(Object.keys(schema.properties)).toEqual(['note']);
       });
     });
 

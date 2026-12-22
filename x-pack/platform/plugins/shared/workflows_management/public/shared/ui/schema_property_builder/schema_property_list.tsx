@@ -557,6 +557,50 @@ const PropertyEditor = ({
   );
 };
 
+type ListMode = NonNullable<SchemaPropertyListProps['mode']>;
+
+// What the confirmations say: a form talks of questions and their answers, the schema builder of inputs.
+const deleteTitle = (mode: ListMode, field: SchemaPropertyField): string =>
+  mode === 'form'
+    ? i18n.translate('workflows.formBuilder.deleteTitle', {
+        defaultMessage: 'Delete question “{label}”?',
+        values: { label: field.title?.trim() || field.name },
+      })
+    : i18n.translate('workflows.schemaPropertyBuilder.deleteTitle', {
+        defaultMessage: 'Delete input “{name}”?',
+        values: { name: field.name },
+      });
+
+const deleteBody = (mode: ListMode, steps: readonly string[]): string =>
+  mode === 'form'
+    ? i18n.translate('workflows.formBuilder.deleteReferencedBody', {
+        defaultMessage: 'Its answer is used by: {steps}. Deleting it may break those steps.',
+        values: { steps: steps.join(', ') },
+      })
+    : i18n.translate('workflows.schemaPropertyBuilder.deleteReferencedBody', {
+        defaultMessage: 'This input is referenced by: {steps}. Deleting it may break those steps.',
+        values: { steps: steps.join(', ') },
+      });
+
+const renameTitle = (mode: ListMode): string =>
+  mode === 'form'
+    ? i18n.translate('workflows.formBuilder.renameTitle', { defaultMessage: 'Rename question?' })
+    : i18n.translate('workflows.schemaPropertyBuilder.renameTitle', {
+        defaultMessage: 'Rename input?',
+      });
+
+const renameBody = (mode: ListMode, name: string, steps: readonly string[]): string =>
+  mode === 'form'
+    ? i18n.translate('workflows.formBuilder.renameReferencedBody', {
+        defaultMessage:
+          'Its answer “{name}” is used by: {steps}. Update those steps after renaming.',
+        values: { name, steps: steps.join(', ') },
+      })
+    : i18n.translate('workflows.schemaPropertyBuilder.renameReferencedBody', {
+        defaultMessage: '“{name}” is referenced by: {steps}. Update those steps after renaming.',
+        values: { name, steps: steps.join(', ') },
+      });
+
 /**
  * Reusable JSON-Schema property list editor (workflow inputs today; outputs later).
  * Must stay outside the trigger flyout so other surfaces can import it.
@@ -792,10 +836,7 @@ export function SchemaPropertyList({
         <EuiConfirmModal
           aria-labelledby={deleteModalTitleId}
           titleProps={{ id: deleteModalTitleId }}
-          title={i18n.translate('workflows.schemaPropertyBuilder.deleteTitle', {
-            defaultMessage: 'Delete input “{name}”?',
-            values: { name: pendingDelete.field.name },
-          })}
+          title={deleteTitle(mode, pendingDelete.field)}
           onCancel={() => setPendingDelete(null)}
           onConfirm={() => commitDelete(pendingDelete.field)}
           cancelButtonText={i18n.translate('workflows.schemaPropertyBuilder.cancel', {
@@ -807,13 +848,7 @@ export function SchemaPropertyList({
           buttonColor="danger"
           defaultFocusedButton="cancel"
         >
-          <EuiText size="s">
-            {i18n.translate('workflows.schemaPropertyBuilder.deleteReferencedBody', {
-              defaultMessage:
-                'This input is referenced by: {steps}. Deleting it may break those steps.',
-              values: { steps: pendingDelete.steps.join(', ') },
-            })}
-          </EuiText>
+          <EuiText size="s">{deleteBody(mode, pendingDelete.steps)}</EuiText>
         </EuiConfirmModal>
       ) : null}
 
@@ -821,9 +856,7 @@ export function SchemaPropertyList({
         <EuiConfirmModal
           aria-labelledby={renameModalTitleId}
           titleProps={{ id: renameModalTitleId }}
-          title={i18n.translate('workflows.schemaPropertyBuilder.renameTitle', {
-            defaultMessage: 'Rename input?',
-          })}
+          title={renameTitle(mode)}
           onCancel={() => setPendingRename(null)}
           onConfirm={() => {
             onChange(
@@ -844,14 +877,11 @@ export function SchemaPropertyList({
           defaultFocusedButton="cancel"
         >
           <EuiText size="s">
-            {i18n.translate('workflows.schemaPropertyBuilder.renameReferencedBody', {
-              defaultMessage:
-                '“{name}” is referenced by: {steps}. Update those steps after renaming.',
-              values: {
-                name: properties.find((p) => p.id === pendingRename.field.id)?.name ?? '',
-                steps: pendingRename.steps.join(', '),
-              },
-            })}
+            {renameBody(
+              mode,
+              properties.find((p) => p.id === pendingRename.field.id)?.name ?? '',
+              pendingRename.steps
+            )}
           </EuiText>
         </EuiConfirmModal>
       ) : null}

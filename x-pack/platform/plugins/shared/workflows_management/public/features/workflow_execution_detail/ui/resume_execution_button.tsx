@@ -163,8 +163,12 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
   }, [isBreakpointPause, pausedStepInput, resumeSchema, isApprovalMode]);
 
   // A waiting step's questions are answered in a form; a paused breakpoint edits its input as JSON.
+  // A schema that lists no `properties` (a map of free keys) has no field to draw, so it stays JSON.
   const form = useMemo(
-    () => (resumeSchema && !isBreakpointPause && !isApprovalMode ? { ui: resumeUi } : undefined),
+    () =>
+      resumeSchema?.properties && !isBreakpointPause && !isApprovalMode
+        ? { ui: resumeUi }
+        : undefined,
     [isApprovalMode, isBreakpointPause, resumeSchema, resumeUi]
   );
 

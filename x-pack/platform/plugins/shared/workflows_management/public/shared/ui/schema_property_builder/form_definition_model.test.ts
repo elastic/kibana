@@ -227,6 +227,55 @@ describe('form definition model', () => {
     });
   });
 
+  describe('switching between the choice answers', () => {
+    const severity = (): SchemaPropertyField => ({
+      ...applyAnswerType(question({ name: 'severity', title: 'Severity' }), 'single_choice'),
+      allowedValues: ['low', 'medium', 'high'],
+      required: true,
+    });
+
+    it.each<[FormAnswerType, FormAnswerType]>([
+      ['single_choice', 'multiple_choice'],
+      ['multiple_choice', 'single_choice'],
+    ])('keeps the choices and required going from %s to %s', (from, to) => {
+      const start = from === 'single_choice' ? severity() : applyAnswerType(severity(), from);
+
+      expect(applyAnswerType(start, to)).toMatchObject({
+        required: true,
+        allowedValues: ['low', 'medium', 'high'],
+      });
+    });
+
+    it('still drops a default, which a single and a multiple choice write differently', () => {
+      const withDefault = { ...severity(), hasDefault: true, defaultValue: 'low' };
+
+      expect(applyAnswerType(withDefault, 'multiple_choice')).toMatchObject({
+        hasDefault: false,
+        defaultValue: '',
+      });
+    });
+
+    it('seeds placeholder choices when the previous answer was not a choice', () => {
+      expect(applyAnswerType(question({ required: true }), 'single_choice')).toMatchObject({
+        required: true,
+        allowedValues: ['Option 1', 'Option 2'],
+      });
+    });
+  });
+
+  describe('required across the answer types', () => {
+    it.each<FormAnswerType>(['number', 'yes_no', 'date', 'long_text', 'group', 'list'])(
+      'is kept when a required question becomes %s',
+      (answer) => {
+        expect(applyAnswerType(question({ required: true }), answer).required).toBe(true);
+      }
+    );
+
+    it('stays off when the question was optional', () => {
+      expect(applyAnswerType(question({ required: false }), 'number').required).toBe(false);
+    });
+  });
+
   describe('changing the answer type', () => {
     it('writes a text area for long text and drops it for short text, keeping other hints', () => {
       const long = applyAnswerType(question({ ui: { 'ui:help': 'Be brief' } }), 'long_text');
