@@ -1,5 +1,5 @@
 {
-  "sha1": "68d35e0b71df45665622df18b8b22236ade70a02",
+  "sha1": "4836bf5eee9a91977aed63fcd26c50824d2827ae",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -274,6 +274,482 @@
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/annotations.spec.ts",
         "line": 172,
         "column": 23
+      }
+    },
+    {
+      "id": "0286d812cad149e-fe2b13a171abb95",
+      "title": "Observability Cases bulk get user profiles obsCasesAll can bulk get valid user profiles",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/bulk_get_user_profiles.spec.ts",
+        "line": 19,
+        "column": 17
+      }
+    },
+    {
+      "id": "2b52408603453a9-fa622dae14754f1",
+      "title": "Observability Cases feature privileges - assignees obsCasesV2NoCreateCommentWithReopen cannot change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_assignees.spec.ts",
+        "line": 48,
+        "column": 56
+      }
+    },
+    {
+      "id": "2b52408603453a9-3a27a8f2f7617ac",
+      "title": "Observability Cases feature privileges - assignees obsCasesOnlyDelete cannot change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_assignees.spec.ts",
+        "line": 48,
+        "column": 56
+      }
+    },
+    {
+      "id": "2b52408603453a9-9f719f8cf73cac1",
+      "title": "Observability Cases feature privileges - assignees obsCasesV2All can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_assignees.spec.ts",
+        "line": 62,
+        "column": 32
+      }
+    },
+    {
+      "id": "2b52408603453a9-77ffa42cbd4d00c",
+      "title": "Observability Cases feature privileges - assignees obsCasesAll can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_assignees.spec.ts",
+        "line": 62,
+        "column": 32
+      }
+    },
+    {
+      "id": "2b52408603453a9-5f110c8a08d7724",
+      "title": "Observability Cases feature privileges - assignees obsCasesV3All can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_assignees.spec.ts",
+        "line": 62,
+        "column": 32
+      }
+    },
+    {
+      "id": "bb35acf2f9b084e-096adc226a3ecef",
+      "title": "Observability Cases feature privileges - comments obsCasesAll can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 50
+      }
+    },
+    {
+      "id": "bb35acf2f9b084e-d20b30799dc9eb3",
+      "title": "Observability Cases feature privileges - comments obsCasesV2All can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 50
+      }
+    },
+    {
+      "id": "bb35acf2f9b084e-df2b041c6aac4d5",
+      "title": "Observability Cases feature privileges - comments obsCasesV2NoReopenWithCreateComment can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 50
+      }
+    },
+    {
+      "id": "bb35acf2f9b084e-af19724c016f462",
+      "title": "Observability Cases feature privileges - comments obsCasesV3All can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 50
+      }
+    },
+    {
+      "id": "bb35acf2f9b084e-6c73e3a9a434958",
+      "title": "Observability Cases feature privileges - comments obsCasesV2NoCreateCommentWithReopen cannot add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_comments.spec.ts",
+        "line": 46,
+        "column": 57
+      }
+    },
+    {
+      "id": "9ce8e5807b244eb-ed300d625bbbbaa",
+      "title": "Observability Cases feature privileges - create obsCasesAll can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_create.spec.ts",
+        "line": 46,
+        "column": 45
+      }
+    },
+    {
+      "id": "9ce8e5807b244eb-288b3f2f5796964",
+      "title": "Observability Cases feature privileges - create obsCasesV2All can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_create.spec.ts",
+        "line": 46,
+        "column": 45
+      }
+    },
+    {
+      "id": "9ce8e5807b244eb-dc03007317c3176",
+      "title": "Observability Cases feature privileges - create obsCasesNoDelete can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_create.spec.ts",
+        "line": 46,
+        "column": 45
+      }
+    },
+    {
+      "id": "9ce8e5807b244eb-c5810d105463569",
+      "title": "Observability Cases feature privileges - create obsCasesV3All can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_create.spec.ts",
+        "line": 46,
+        "column": 45
+      }
+    },
+    {
+      "id": "9ce8e5807b244eb-081b69d50db31cc",
+      "title": "Observability Cases feature privileges - create obsCasesOnlyDelete cannot create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_create.spec.ts",
+        "line": 52,
+        "column": 25
+      }
+    },
+    {
+      "id": "83f359511f25bd0-8027e4edb968ec2",
+      "title": "Observability Cases feature privileges - delete obsCasesAll can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_delete.spec.ts",
+        "line": 46,
+        "column": 45
+      }
+    },
+    {
+      "id": "83f359511f25bd0-20c8378fc8cf34d",
+      "title": "Observability Cases feature privileges - delete obsCasesV2All can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_delete.spec.ts",
+        "line": 46,
+        "column": 45
+      }
+    },
+    {
+      "id": "83f359511f25bd0-fc903cafa8cbfc0",
+      "title": "Observability Cases feature privileges - delete obsCasesOnlyDelete can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_delete.spec.ts",
+        "line": 46,
+        "column": 45
+      }
+    },
+    {
+      "id": "83f359511f25bd0-c5dcf4cb8b76db4",
+      "title": "Observability Cases feature privileges - delete obsCasesV3All can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_delete.spec.ts",
+        "line": 46,
+        "column": 45
+      }
+    },
+    {
+      "id": "83f359511f25bd0-17aeec0b5f29d3b",
+      "title": "Observability Cases feature privileges - delete obsCasesNoDelete cannot delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_delete.spec.ts",
+        "line": 53,
+        "column": 48
+      }
+    },
+    {
+      "id": "2a6535a77fb8d19-83095f0f4d4413f",
+      "title": "Observability Cases feature privileges - get obsCasesAll can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_get.spec.ts",
+        "line": 46,
+        "column": 42
+      }
+    },
+    {
+      "id": "2a6535a77fb8d19-f8d6da6a8bda5c8",
+      "title": "Observability Cases feature privileges - get obsCasesV2All can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_get.spec.ts",
+        "line": 46,
+        "column": 42
+      }
+    },
+    {
+      "id": "2a6535a77fb8d19-7534ebe54158fa8",
+      "title": "Observability Cases feature privileges - get obsCasesNoDelete can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_get.spec.ts",
+        "line": 46,
+        "column": 42
+      }
+    },
+    {
+      "id": "2a6535a77fb8d19-52aed218980a54f",
+      "title": "Observability Cases feature privileges - get obsCasesV3All can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_get.spec.ts",
+        "line": 46,
+        "column": 42
+      }
+    },
+    {
+      "id": "2a6535a77fb8d19-8ba3b3370e481c0",
+      "title": "Observability Cases feature privileges - get obsCasesOnlyDelete cannot get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_get.spec.ts",
+        "line": 53,
+        "column": 48
+      }
+    },
+    {
+      "id": "ed39ee49a8599cd-14418d7f4a36a69",
+      "title": "Observability Cases feature privileges - reopen obsCasesAll can reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_reopen.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "ed39ee49a8599cd-3a17320ea5f9bb8",
+      "title": "Observability Cases feature privileges - reopen obsCasesV2All can reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_reopen.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "ed39ee49a8599cd-b207d02dde55c5d",
+      "title": "Observability Cases feature privileges - reopen obsCasesV3All can reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_reopen.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "ed39ee49a8599cd-f4a5804f01351d9",
+      "title": "Observability Cases feature privileges - reopen obsCasesV2NoCreateCommentWithReopen can reopen a case, if it's closed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_reopen.spec.ts",
+        "line": 65,
+        "column": 29
+      }
+    },
+    {
+      "id": "ed39ee49a8599cd-24a36b9da757b60",
+      "title": "Observability Cases feature privileges - reopen obsCasesV2NoReopenWithCreateComment cannot reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/case_privileges_reopen.spec.ts",
+        "line": 81,
+        "column": 56
+      }
+    },
+    {
+      "id": "785ae31e3225230-4ae723db130a609",
+      "title": "Observability Cases suggest user profiles obsCasesAll can retrieve user profile suggestions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/suggest_user_profiles.spec.ts",
+        "line": 33,
+        "column": 22
+      }
+    },
+    {
+      "id": "785ae31e3225230-e0d8dc398ffb1ad",
+      "title": "Observability Cases suggest user profiles obsCasesRead can retrieve user profile suggestions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/suggest_user_profiles.spec.ts",
+        "line": 33,
+        "column": 22
+      }
+    },
+    {
+      "id": "785ae31e3225230-ec19f8fafcbaadd",
+      "title": "Observability Cases suggest user profiles obsCasesOnlyDelete cannot retrieve user profile suggestions because they lack privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/suggest_user_profiles.spec.ts",
+        "line": 43,
+        "column": 25
       }
     },
     {

@@ -50,11 +50,18 @@ export interface CachedFetchConnectorByIdApiLogicValues {
   isLoading: boolean;
   pollTimeoutId: NodeJS.Timeout | null;
   status: Status;
-  http?: HttpSetup;
+}
+
+export interface CachedFetchConnectorByIdApiLogicProps {
+  http: HttpSetup;
 }
 
 export const CachedFetchConnectorByIdApiLogic = kea<
-  MakeLogicType<CachedFetchConnectorByIdApiLogicValues, CachedFetchConnectorByIdApiLogicActions>
+  MakeLogicType<
+    CachedFetchConnectorByIdApiLogicValues,
+    CachedFetchConnectorByIdApiLogicActions,
+    CachedFetchConnectorByIdApiLogicProps
+  >
 >({
   key: (props) => props.http,
   actions: {

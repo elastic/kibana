@@ -11,6 +11,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { EsWorkflow, WorkflowDetailDto } from '../..';
 import { storedWorkflowAccessControlSchema } from '../../common/access_control';
+import { runAsOwnerSchema } from '../../common/run_as_permissions';
 import { parseTemplateOriginFields, pickWorkflowDocumentVersion } from '../../common/utils';
 import { GLOBAL_WORKFLOW_SPACE_ID, WORKFLOW_INDEX_NAME } from '../constants';
 import { buildWorkflowFilters } from '../lib/workflow_filters';
@@ -115,6 +116,12 @@ export class WorkflowRepository {
       return {
         id: workflowId,
         ...(source.owner_id ? { owner_id: source.owner_id as string } : {}),
+        ...(source.run_as_owner
+          ? { run_as_owner: runAsOwnerSchema.parse(source.run_as_owner) }
+          : {}),
+        ...(typeof source.run_as_activation_id === 'string'
+          ? { run_as_activation_id: source.run_as_activation_id }
+          : {}),
         ...(accessControl ? { access_control: accessControl } : {}),
         name: source.name as string,
         description: source.description as string | undefined,
@@ -508,6 +515,7 @@ export class WorkflowRepository {
       'templateVersion',
       'templateOrigin',
       'workflowUid',
+      'run_as_owner',
       'version',
     ];
 
@@ -566,6 +574,9 @@ export class WorkflowRepository {
 
       return allHits.map(({ _id, _source: source }) => ({
         id: _id,
+        ...(source.run_as_owner
+          ? { run_as_owner: runAsOwnerSchema.parse(source.run_as_owner) }
+          : {}),
         name: source.name as string,
         description: source.description as string | undefined,
         enabled: source.enabled as boolean,
