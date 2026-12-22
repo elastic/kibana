@@ -27,6 +27,7 @@ import {
   getDreamingCursorStepDefinition,
   setDreamingCursorStepDefinition,
 } from './dreaming_cursor';
+import { resolveReviewItemStepDefinition } from './resolve_review_item';
 
 /** Every Context Engine workflow step, as the server registers them. */
 export const contextEngineStepDefinitions: readonly PublicStepDefinition[] = [
@@ -49,4 +50,5 @@ export const contextEngineStepDefinitions: readonly PublicStepDefinition[] = [
   applyDreamRelationshipsStepDefinition,
   getDreamingCursorStepDefinition,
   setDreamingCursorStepDefinition,
+  resolveReviewItemStepDefinition,
 ];
