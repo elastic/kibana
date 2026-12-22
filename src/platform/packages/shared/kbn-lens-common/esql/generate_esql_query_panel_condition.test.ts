@@ -82,9 +82,18 @@ describe('generateEsqlQuery with a panel query condition', () => {
     },
   };
 
+  const negatedBytesRangePill: Filter = {
+    meta: { key: 'bytes', type: 'range', negate: true },
+    query: { range: { bytes: { gte: 1000, lt: 5000 } } },
+  };
+
   // The query is printed from its AST, which drops only the parentheses that the precedence makes redundant
   it.each<[string, Filter, string]>([
-    ['a pill', bytesExistsPill, 'KQL("extension : css") AND bytes IS NOT NULL'],
+    [
+      'a negated range pill',
+      negatedBytesRangePill,
+      'KQL("extension : css") AND (bytes IS NULL OR NOT (bytes >= 1000 AND bytes < 5000))',
+    ],
     ['an OR pill', bytesOrPill, 'KQL("extension : css") AND (bytes IS NOT NULL OR (bytes : 0))'],
   ])(
     'applies the panel query and %s to every source, including the Top values subqueries',
