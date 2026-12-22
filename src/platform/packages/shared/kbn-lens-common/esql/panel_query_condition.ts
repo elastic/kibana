@@ -49,10 +49,23 @@ const queryStringUsesDataViewOnlyField = (filter: Filter, indexPattern: IndexPat
     indexPattern
   );
 
+/**
+ * The fields of the full data view. Lens's own data view only lists the fields that it can aggregate,
+ * so it misses `text` fields such as `machine.os`, which the pill editor and DSL still use.
+ */
+export interface PanelFilterDataViewFields {
+  getByName: (fieldName: string) => { esTypes?: string[] } | undefined;
+}
+
 const getFiltersCondition = (
   panelFilters: Filter[] | undefined,
-  indexPattern: IndexPattern
+  indexPattern: IndexPattern,
+  dataViewFields: PanelFilterDataViewFields | undefined
 ): PanelQueryConditionResult => {
+  // Without the full data view, only the fields that Lens lists are known
+  const getField = (fieldName: string) =>
+    dataViewFields ? dataViewFields.getByName(fieldName) : indexPattern.getFieldByName(fieldName);
+
   // Disabled pills never applied, and DSL charts ignore ES|QL pills, so neither changes the data
   const activeFilters = (panelFilters ?? []).filter(
     (filter) => !filter.meta?.disabled && !isEsqlFilter(filter)
@@ -69,13 +82,12 @@ const getFiltersCondition = (
     return { success: false, reason: 'panel_filter_data_view_only_field_not_supported' };
   }
   // ES|QL fails on an unknown column, where DSL only matched nothing
-  if (fieldNames.some((fieldName) => !indexPattern.getFieldByName(fieldName))) {
+  if (fieldNames.some((fieldName) => !getField(fieldName))) {
     return { success: false, reason: 'panel_filter_field_not_found' };
   }
 
   const { esqlExpression, untranslatableFilters } = convertFiltersToESQLExpression(activeFilters, {
-    isTextField: (fieldName) =>
-      Boolean(indexPattern.getFieldByName(fieldName)?.esTypes?.includes('text')),
+    isTextField: (fieldName) => Boolean(getField(fieldName)?.esTypes?.includes('text')),
   });
   if (untranslatableFilters.length > 0) {
     return { success: false, reason: 'panel_filter_not_convertible' };
@@ -93,11 +105,14 @@ export const getPanelQueryCondition = ({
   panelQuery,
   panelFilters,
   indexPattern,
+  dataViewFields,
   ignoreGlobalFilters,
 }: {
   panelQuery: Query | undefined;
   panelFilters?: Filter[];
   indexPattern: IndexPattern;
+  /** The full data view's fields, which the pills need to tell text fields apart and to find fields. */
+  dataViewFields?: PanelFilterDataViewFields;
   /** A layer that ignores global filters never applied the panel query or pills. */
   ignoreGlobalFilters?: boolean;
 }): PanelQueryConditionResult => {
@@ -109,7 +124,7 @@ export const getPanelQueryCondition = ({
   if (!queryResult.success) {
     return queryResult;
   }
-  const filtersResult = getFiltersCondition(panelFilters, indexPattern);
+  const filtersResult = getFiltersCondition(panelFilters, indexPattern, dataViewFields);
   if (!filtersResult.success) {
     return filtersResult;
   }

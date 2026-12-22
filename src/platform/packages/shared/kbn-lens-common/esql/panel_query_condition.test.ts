@@ -213,7 +213,7 @@ describe('getPanelQueryCondition', () => {
       });
     });
 
-    it('matches the whole phrase of a pill on a text field', () => {
+    it('matches the whole phrase of a pill on a text field the data view lists as text', () => {
       const textIndexPattern = createIndexPattern({
         fields: [{ name: 'machine.os', type: 'string', esTypes: ['text'] } as IndexPatternField],
       });
@@ -224,6 +224,82 @@ describe('getPanelQueryCondition', () => {
           indexPattern: textIndexPattern,
         })
       ).toEqual({ success: true, condition: 'MATCH_PHRASE(`machine.os`, "win xp")' });
+    });
+
+    // The data view of Lens only lists the aggregatable fields, so a text field is missing and only its
+    // keyword sub-field is there
+    describe('with the full data view, which lists fields that Lens leaves out', () => {
+      // Lens only lists the fields that it can aggregate, so the `text` fields are missing from it
+      const lensIndexPattern = createIndexPattern({
+        fields: [
+          { name: 'machine.os.keyword', type: 'string', esTypes: ['keyword'] } as IndexPatternField,
+          { name: 'bytes', type: 'number', esTypes: ['long'] } as IndexPatternField,
+        ],
+      });
+      const fullFields: Record<string, { esTypes: string[] }> = {
+        'machine.os': { esTypes: ['text'] },
+        'machine.os.keyword': { esTypes: ['keyword'] },
+        message: { esTypes: ['text'] },
+        bytes: { esTypes: ['long'] },
+      };
+      const dataViewFields = { getByName: (name: string) => fullFields[name] };
+      const convert = (panelFilters: Filter[]) =>
+        getPanelQueryCondition({
+          panelQuery: undefined,
+          panelFilters,
+          indexPattern: lensIndexPattern,
+          dataViewFields,
+        });
+
+      it('matches the whole phrase on a text field that Lens does not list', () => {
+        expect(convert([phrase('machine.os', 'win xp')])).toEqual({
+          success: true,
+          condition: 'MATCH_PHRASE(`machine.os`, "win xp")',
+        });
+      });
+
+      it('does not need a keyword sub-field to know that the field is text', () => {
+        expect(convert([phrase('message', 'connection reset')])).toEqual({
+          success: true,
+          condition: 'MATCH_PHRASE(`message`, "connection reset")',
+        });
+      });
+
+      it('matches the whole phrase of each value of a negated phrases pill', () => {
+        const negatedPhrases: Filter = {
+          ...phrasesPill,
+          meta: { ...phrasesPill.meta, key: 'machine.os', negate: true, params: ['win xp', 'osx'] },
+        };
+        expect(convert([negatedPhrases])).toEqual({
+          success: true,
+          condition:
+            'NOT ((MATCH_PHRASE(`machine.os`, "win xp") OR MATCH_PHRASE(`machine.os`, "osx")))',
+        });
+      });
+
+      it('keeps the match operator on a keyword field', () => {
+        expect(convert([phrase('machine.os.keyword', 'win xp')])).toEqual({
+          success: true,
+          condition: '`machine.os.keyword` : "win xp"',
+        });
+      });
+
+      it('rejects a pill on a field that the full data view does not have either', () => {
+        expect(convert([phrase('does_not_exist', 'x')])).toEqual({
+          success: false,
+          reason: 'panel_filter_field_not_found',
+        });
+      });
+
+      it('falls back to the fields that Lens lists without the full data view', () => {
+        expect(
+          getPanelQueryCondition({
+            panelQuery: undefined,
+            panelFilters: [phrase('machine.os', 'win xp')],
+            indexPattern: lensIndexPattern,
+          })
+        ).toEqual({ success: false, reason: 'panel_filter_field_not_found' });
+      });
     });
 
     it('joins several pills with AND', () => {
