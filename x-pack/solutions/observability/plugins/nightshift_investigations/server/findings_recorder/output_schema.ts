@@ -27,6 +27,7 @@ import {
   MAX_HYPOTHESIS_UNKNOWNS,
   MAX_IMPACT_TOOL_ENTITIES,
   type Hypothesis,
+  type HypothesisStatus,
   type InvestigationEvidence,
 } from '@kbn/agentic-investigations-plugin/common';
 import {
@@ -255,6 +256,21 @@ export type FindingsRecord = Omit<
   >;
 };
 
+/** Lowest confidence of a confirmed hypothesis and highest of a dismissed one, as the prompt asks. */
+const MIN_CONFIRMED_CONFIDENCE = 0.8;
+const MAX_DISMISSED_CONFIDENCE = 0.2;
+
+/**
+ * Keeps a confidence within 0 to 1 and within what its status means, since every card reads it as
+ * "N% likely the cause": a confirmed cause is at least likely, a dismissed one at most unlikely.
+ */
+const confidenceForStatus = (status: HypothesisStatus, confidence: number): number => {
+  const bounded = Math.min(1, Math.max(0, confidence));
+  if (status === 'confirmed') return Math.max(MIN_CONFIRMED_CONFIDENCE, bounded);
+  if (status === 'dismissed') return Math.min(MAX_DISMISSED_CONFIDENCE, bounded);
+  return bounded;
+};
+
 /** Trims a parsed record to the sizes the metadata, hypotheses and impact stores accept. */
 export const limitFindings = (output: FindingsOutput): FindingsRecord => {
   // The fields that carry evidence are rebuilt below, so the raw ones are not spread back in.
@@ -348,7 +364,7 @@ export const limitFindings = (output: FindingsOutput): FindingsRecord => {
         return {
           ...hypothesis,
           candidate: truncate(hypothesis.candidate, MAX_EVIDENCE_TEXT_LENGTH),
-          confidence: Math.min(1, Math.max(0, hypothesis.confidence)),
+          confidence: confidenceForStatus(hypothesis.status, hypothesis.confidence),
           ...(hypothesis.reason !== undefined
             ? { reason: truncate(hypothesis.reason, MAX_EVIDENCE_TEXT_LENGTH) }
             : {}),

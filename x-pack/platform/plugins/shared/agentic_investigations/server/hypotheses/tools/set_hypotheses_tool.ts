@@ -15,11 +15,13 @@ import { createInvestigationTool } from '../../investigation_attachments';
 import type { ResolveUser } from '../../services/resolve_user';
 import type { HypothesesService } from '../services/hypotheses_service';
 
-export const setHypothesesToolSchema = lazySchema(() => z.object({
-  hypotheses: hypothesesListSchema.describe(
-    'Every hypothesis considered so far, each with its own confidence and status, not only those that changed.'
-  ),
-}));
+export const setHypothesesToolSchema = lazySchema(() =>
+  z.object({
+    hypotheses: hypothesesListSchema.describe(
+      'Every hypothesis considered so far, each with its own confidence and status, not only those that changed.'
+    ),
+  })
+);
 
 export type SetHypothesesToolParams = z.infer<typeof setHypothesesToolSchema>;
 

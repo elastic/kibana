@@ -686,7 +686,7 @@ const SCENARIOS: Scenario[] = [
       {
         ...hypothesis(
           'checkout-frontend pods running out of memory',
-          0.35,
+          0.1,
           'dismissed',
           'Two pods ran out of memory, but they explain under 3% of the 502s, so this is a side issue, not the cause.'
         ),

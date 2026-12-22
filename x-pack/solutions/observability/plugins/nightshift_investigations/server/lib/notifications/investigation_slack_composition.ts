@@ -189,7 +189,7 @@ const hypothesesNodes = (
     const heading = md.paragraph(
       md.strong(clampSlackText(oneLine(candidate), MAX_CANDIDATE_LENGTH)),
       ' ',
-      md.emphasis(`(${capitalize(status)} · ${Math.round(confidence * 100)}%)`)
+      md.emphasis(`(${capitalize(status)} · ${Math.round(confidence * 100)}% likely the cause)`)
     );
     const detail = hypothesisDetail(reason ?? '');
     return detail ? [heading, md.authored(detail)] : [heading];

@@ -51,6 +51,23 @@ describe('findings output', () => {
     expect(limited.hypotheses[0].candidate.length).toBeLessThan(long.length);
   });
 
+  it('keeps each confidence within what its status means', () => {
+    const parsed = findingsOutputSchema.safeParse({
+      summary: 's',
+      hypotheses: [
+        { candidate: 'a', confidence: 0.6, status: 'confirmed' },
+        { candidate: 'b', confidence: 0.35, status: 'dismissed' },
+        { candidate: 'c', confidence: 0.95, status: 'investigating' },
+        { candidate: 'd', confidence: 0.9, status: 'confirmed' },
+      ],
+    });
+    if (!parsed.success) throw new Error('expected a valid record');
+
+    expect(limitFindings(parsed.data).hypotheses.map(({ confidence }) => confidence)).toEqual([
+      0.8, 0.2, 0.95, 0.9,
+    ]);
+  });
+
   it('still rejects a record without a summary or with an unknown status', () => {
     expect(findingsOutputSchema.safeParse({ hypotheses: [] }).success).toBe(false);
     expect(
