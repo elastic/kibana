@@ -361,7 +361,7 @@ describe('createSessionEventsService', () => {
     describe('listEvents', () => {
       it('lists the events saved in the window, oldest first, with their positions', async () => {
         esClient.search.mockResolvedValueOnce(
-          searchResponseOf([stored('e-2', { seq: 7 }), stored('no-seq')])
+          searchResponseOf([stored('no-seq'), stored('e-2', { seq: 7 })])
         );
 
         const positions = await service.listEvents(input);
@@ -392,15 +392,15 @@ describe('createSessionEventsService', () => {
           {
             savedAt: '2026-11-16T09:00:00.000Z',
             sessionId: 'session-1',
-            seq: 7,
-            eventId: 'e-2',
+            seq: -1,
+            eventId: 'no-seq',
             turnId: 'turn-1',
           },
           {
             savedAt: '2026-11-16T09:00:00.000Z',
             sessionId: 'session-1',
-            seq: -1,
-            eventId: 'no-seq',
+            seq: 7,
+            eventId: 'e-2',
             turnId: 'turn-1',
           },
         ]);

@@ -60,10 +60,15 @@ const answered = (turnId: string, text: string, endedAt?: string): SessionTurn =
   };
 };
 
-const position = (turnId: string, eventId: string, savedAt = '2026-11-16T09:00:00.000Z') => ({
+const position = (
+  turnId: string,
+  eventId: string,
+  savedAt = '2026-11-16T09:00:00.000Z',
+  seq = 0
+) => ({
   savedAt,
   sessionId: 'session-1',
-  seq: 0,
+  seq,
   eventId,
   turnId,
 });
@@ -329,6 +334,24 @@ describe('readSessionTranscripts', () => {
       eventId: 'turn-1-a',
     });
   });
+
+  it.each([12, -1])(
+    'keeps the seq of the event it stopped after in the cursor: %d',
+    async (seq) => {
+      given(
+        [position('turn-1', 'turn-1-u', '2026-11-16T09:00:00.000Z', seq)],
+        [turnOf('turn-1', 'hello')]
+      );
+
+      const result = await readSessionTranscripts({ ...params, size: 1 });
+
+      expect(decodeAfter(result.resume_after ?? '')).toEqual({
+        sessionId: 'session-1',
+        seq,
+        eventId: 'turn-1-u',
+      });
+    }
+  );
 
   it('stops before the first event of a turn the token budget left out, and always reads one turn', async () => {
     given(

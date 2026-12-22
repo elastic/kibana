@@ -8,11 +8,12 @@
 import { ExecutionError } from '@kbn/workflows/server';
 import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
 import { toIsoDate } from '../../common/validation';
-import { MISSING_SEQ } from '../session_events/service';
-import type {
-  SessionEventPosition,
-  SessionEventsService,
-  StoredSessionEvent,
+import {
+  MISSING_SEQ,
+  type SessionEventPosition,
+  type SessionEventsAfter,
+  type SessionEventsService,
+  type StoredSessionEvent,
 } from '../session_events/types';
 import { SESSION_TURN_ID_PREFIX } from './ids';
 import { estimateTokens } from './transcript_batches';
@@ -110,14 +111,12 @@ export const toMemory = (
   };
 };
 
-type AfterPosition = Pick<SessionEventPosition, 'sessionId' | 'seq' | 'eventId'>;
-
 /** The cursor of a read that stopped after an event: where the next read continues. */
-export const encodeAfter = ({ sessionId, seq, eventId }: AfterPosition): string =>
+export const encodeAfter = ({ sessionId, seq, eventId }: SessionEventsAfter): string =>
   JSON.stringify([sessionId, seq, eventId]);
 
 /** Reads a cursor back. One saved without a `seq` restarts its session, so no event is skipped. */
-export const decodeAfter = (after: string): AfterPosition | undefined => {
+export const decodeAfter = (after: string): SessionEventsAfter | undefined => {
   try {
     const parsed: unknown = JSON.parse(after);
     if (!Array.isArray(parsed) || typeof parsed[0] !== 'string') {

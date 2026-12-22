@@ -119,7 +119,7 @@ const compareKeywords = (a: string, b: string): number =>
 /**
  * Whether a tie-breaker is behind another within one time. A read with no tie-breaker skips
  * everything saved at that time, so none is ahead of any. Memory ids are ordered as text,
- * transcript events by session id then event id, as the readers order them. One that cannot be
+ * transcript events by session id, seq, then event id, as the readers order them. One that cannot be
  * decoded is not taken to be behind.
  */
 const isAfterBehind = (

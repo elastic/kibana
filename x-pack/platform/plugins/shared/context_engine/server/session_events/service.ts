@@ -17,18 +17,17 @@ import {
   MAX_SESSION_EVENTS_SEARCH_SIZE,
 } from '../../common/constants';
 import { SESSION_EVENTS_DATA_STREAM } from './data_streams';
-import type {
-  SaveEventResult,
-  SearchSessionEventsInput,
-  SessionEventInput,
-  SessionEventSearchResult,
-  SessionEventsScope,
-  SessionEventsService,
-  StoredSessionEvent,
-  StoredSessionEventTypeFields,
+import {
+  MISSING_SEQ,
+  type SaveEventResult,
+  type SearchSessionEventsInput,
+  type SessionEventInput,
+  type SessionEventSearchResult,
+  type SessionEventsScope,
+  type SessionEventsService,
+  type StoredSessionEvent,
+  type StoredSessionEventTypeFields,
 } from './types';
-
-export const MISSING_SEQ = -1;
 
 const SEARCHABLE_EVENT_ROLES: readonly SessionEventRole[] = ['user', 'assistant'];
 const SEARCH_SOURCE_FIELDS = [
