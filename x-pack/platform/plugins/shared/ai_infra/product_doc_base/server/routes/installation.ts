@@ -39,6 +39,17 @@ import { INSTALL_TASK_WAIT_TIMEOUT_MS } from '../tasks/utils';
 // expires together with the waiter drops the response and the caller only sees a timeout.
 const INSTALL_ROUTE_IDLE_SOCKET_MS = INSTALL_TASK_WAIT_TIMEOUT_MS + 60_000;
 
+// The installer runs as the internal user, so its errors describe the install, never the caller's
+// session. Core forwards an ES 401 as HTTP 401, which the browser treats as an expired session.
+const runInlineInstall = async (install: () => Promise<void>): Promise<string | undefined> => {
+  try {
+    await install();
+    return undefined;
+  } catch (e) {
+    return e.message;
+  }
+};
+
 /**
  * Schema for resourceType parameter validation.
  */
@@ -208,44 +219,46 @@ export const registerInstallationRoutes = ({
 
       // Handle Security Labs installation
       if (resourceType === ResourceTypes.securityLabs) {
-        await documentationManager.installSecurityLabs({
-          request: req,
-          wait: true,
-          inferenceId,
-        });
+        const installError = await runInlineInstall(() =>
+          documentationManager.installSecurityLabs({
+            request: req,
+            wait: true,
+            inferenceId,
+          })
+        );
 
         const securityLabsStatus = await documentationManager.getSecurityLabsStatus({
           inferenceId,
         });
+        const failureReason = securityLabsStatus.failureReason ?? installError;
 
         return res.ok<PerformInstallResponse>({
           body: {
             installed: securityLabsStatus.status === 'installed',
-            ...(securityLabsStatus.failureReason
-              ? { failureReason: securityLabsStatus.failureReason }
-              : {}),
+            ...(failureReason ? { failureReason } : {}),
           },
         });
       }
 
       // Handle OpenAPI Spec installation
       if (resourceType === ResourceTypes.openapiSpec) {
-        await documentationManager.installOpenApiSpec({
-          request: req,
-          wait: true,
-          inferenceId,
-        });
+        const installError = await runInlineInstall(() =>
+          documentationManager.installOpenApiSpec({
+            request: req,
+            wait: true,
+            inferenceId,
+          })
+        );
 
         const openApiSpecStatus = await documentationManager.getOpenApiSpecStatus({
           inferenceId,
         });
+        const failureReason = openApiSpecStatus.failureReason ?? installError;
 
         return res.ok<PerformInstallResponse>({
           body: {
             installed: openApiSpecStatus.status === 'installed',
-            ...(openApiSpecStatus.failureReason
-              ? { failureReason: openApiSpecStatus.failureReason }
-              : {}),
+            ...(failureReason ? { failureReason } : {}),
           },
         });
       }
