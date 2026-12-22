@@ -34,7 +34,7 @@ export const createSloUpdateTool = (
   type: ToolType.builtin,
   description: `Update an SLO of the current space. Only call this tool when the user explicitly asks to change an SLO.
 Read the current definition with the get tool first, and send only the fields to change.
-The user is asked to confirm before the SLO is updated. Changing the indicator, time window, budgeting method, objective or group by resets the SLO data.`,
+The user is asked to confirm before the SLO is updated. Changing the indicator, time window, budgeting method, objective, group by or settings resets the SLO data.`,
   annotations: {
     title: 'Update SLO',
     readOnlyHint: false,

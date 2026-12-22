@@ -22,6 +22,7 @@ const sloDefinitionListSchema = lazySchema(() =>
       .array(
         z
           .string()
+          .min(1)
           .max(256)
           .regex(/^[^,]*$/, 'A tag cannot contain a comma.')
       )
@@ -64,7 +65,7 @@ Use the get tool with an id to read the full definition, including the indicator
       run: async (sloClient) => {
         const response = await sloClient.findDefinitions({
           search,
-          tags: tags?.join(','),
+          tags: tags?.length ? tags.join(',') : undefined,
           page: page?.toString(),
           perPage: (perPage ?? DEFAULT_PER_PAGE).toString(),
         });

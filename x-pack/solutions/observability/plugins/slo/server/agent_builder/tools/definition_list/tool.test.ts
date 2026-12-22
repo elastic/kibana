@@ -57,6 +57,17 @@ describe('SLO definition list tool', () => {
     });
   });
 
+  it('does not filter by tag when the tag list is empty', async () => {
+    const sloClient = createSloClientMock();
+    sloClient.findDefinitions.mockResolvedValue({ page: 1, perPage: 25, total: 0, results: [] });
+    const tool = createSloDefinitionListTool(createSloToolDeps(sloClient));
+
+    await tool.handler({ tags: [] }, createToolHandlerContext());
+
+    expect(sloClient.findDefinitions).toHaveBeenCalledWith({ perPage: '25' });
+    expect(tool.schema.safeParse({ tags: [''] }).success).toBe(false);
+  });
+
   it('returns an error result and logs a warning when the client fails unexpectedly', async () => {
     const sloClient = createSloClientMock();
     sloClient.findDefinitions.mockRejectedValue(new Error('boom'));
