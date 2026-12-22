@@ -12,7 +12,7 @@ import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { EVENTS_INDEX, type EventDocument } from './events_index';
 
 export const DEFAULT_READ_PAGE_SIZE = 100;
-export const MAX_READ_PAGE_SIZE = 1_000;
+export const MAX_READ_PAGE_SIZE = 100;
 
 /**
  * How long a read waits for `upTo` to be visible to search, instead of 30 seconds. An `upTo` past

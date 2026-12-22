@@ -39,17 +39,11 @@ export class GlobalCheckpointService {
   private loading: Promise<number> | null = null;
   /** The shared long poll, always on {@link GlobalCheckpointService.current}. */
   private pending: Promise<number> | null = null;
-  private request: AbortController | undefined;
+  /** One controller per call in flight; `stop` aborts them. */
+  private readonly requests = new Set<AbortController>();
   private stopped = false;
-  private rejectStopped: (error: Error) => void = () => undefined;
-  /** Rejects on stop, so callers do not wait for a retry delay to end. */
-  private readonly whenStopped = new Promise<never>((_, reject) => {
-    this.rejectStopped = reject;
-  });
 
-  constructor(private readonly options: GlobalCheckpointServiceOptions) {
-    this.whenStopped.catch(() => undefined);
-  }
+  constructor(private readonly options: GlobalCheckpointServiceOptions) {}
 
   /**
    * The checkpoint known to this process. The first call reads it without waiting. Later calls
@@ -104,8 +98,7 @@ export class GlobalCheckpointService {
       return;
     }
     this.stopped = true;
-    this.request?.abort();
-    this.rejectStopped(stoppedError());
+    this.requests.forEach((controller) => controller.abort());
   }
 
   private async load(): Promise<number> {
@@ -136,7 +129,12 @@ export class GlobalCheckpointService {
    */
   private call(operation: string, run: (signal: AbortSignal) => Promise<number>): Promise<number> {
     const controller = new AbortController();
-    this.request = controller;
+    this.requests.add(controller);
+    // Rejects on stop, even during a retry delay. One per call: racing a promise that outlives the
+    // call would keep a handler alive for every completed call.
+    const aborted = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener('abort', () => reject(stoppedError()), { once: true });
+    });
     const attempt = retryTransientEsErrors(() => run(controller.signal), {
       logger: this.options.logger,
       operation,
@@ -152,11 +150,9 @@ export class GlobalCheckpointService {
         throw error;
       })
       .finally(() => {
-        if (this.request === controller) {
-          this.request = undefined;
-        }
+        this.requests.delete(controller);
       });
-    return Promise.race([attempt, this.whenStopped]);
+    return Promise.race([attempt, aborted]);
   }
 
   private async fetchOnce(signal: AbortSignal): Promise<number> {
