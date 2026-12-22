@@ -62,11 +62,11 @@ const paramAnyValue = {
   name: EsqlSettingNames.PARAM_ANY_VALUE,
   type: ['keyword'],
   description:
-    'The value of a query parameter that stands for "Any", meaning that the parameter matches everything. Defaults to `__ANY__`.',
+    'Sets the parameter value that makes supported `WHERE` conditions match all documents. This value can also be used to omit an optional grouping key. Must be a non-empty string. Defaults to `__ANY__`.\n\nParameters used as setting values are always treated as ordinary values.\n\nFor supported uses and examples, see [Parameters that match everything](https://www.elastic.co/docs/reference/query-languages/esql/esql-rest#esql-rest-any-params).',
   serverlessOnly: false,
   preview: false,
-  snapshotOnly: true,
-  ignoreAsSuggestion: true,
+  snapshotOnly: false,
+  ignoreAsSuggestion: false,
 };
 
 const projectRouting = {
