@@ -28,6 +28,16 @@ export const OASDIFF_RULE_POLICY: Readonly<Record<string, RulePolicyEntry>> = {
     disposition: 'blocking',
     reason: 'Removing an optional response property breaks any client that reads it.',
   },
+  // oasdiff 1.46 reports additions to closed response objects as errors. Kibana
+  // treats new response fields as additive, regardless of whether they are required.
+  'response-optional-property-added': {
+    disposition: 'report_only',
+    reason: 'Adding an optional response field is additive. Existing fields remain available.',
+  },
+  'response-required-property-added': {
+    disposition: 'report_only',
+    reason: 'Adding a required response field is additive. Existing fields remain available.',
+  },
   'response-property-any-of-added': {
     disposition: 'report_only',
     reason: 'Adding a response property anyOf variant is additive, like adding a oneOf variant.',

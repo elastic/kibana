@@ -270,6 +270,10 @@ describe('parseOasdiff', () => {
     });
 
     it.each([
+      ['response-optional-property-added', 3],
+      ['response-required-property-added', 3],
+      ['response-property-any-of-added', 3],
+      ['response-body-any-of-added', 3],
       ['response-property-one-of-added', 2],
       ['response-property-one-of-added', 3],
       ['response-body-one-of-added', 3],

@@ -189,9 +189,14 @@ run(
       const currentPath = resolve(process.cwd(), opts.specPath);
       const currentOas = await loadOas(currentPath);
       const baseOas = await loadOas(basePath);
-      const normalized = normalizeObjectUnions(baseOas, currentOas);
+      const requestBodyIndex = buildRequestBodyIndex(currentOas);
+      const { count: normalized, entries: unionEntries } = normalizeObjectUnions(
+        baseOas,
+        currentOas,
+        requestBodyIndex
+      );
       if (normalized > 0) {
-        log.info(`Normalized ${normalized} object union widening(s) for comparison`);
+        log.info(`Normalized ${normalized} object-to-union transition(s) for comparison`);
         writeFileSync(basePath, JSON.stringify(baseOas));
       }
 
@@ -216,7 +221,6 @@ run(
         throw error;
       }
 
-      const requestBodyIndex = buildRequestBodyIndex(currentOas);
       const { entries: syntheticEntries, warnings: detectorWarnings } =
         detectAdditionalPropertiesTightening(structuralDiff, requestBodyIndex);
 
@@ -224,7 +228,11 @@ run(
         log.warning(warning);
       }
 
-      const allBreakingChanges = parseOasdiff([...diffEntries, ...syntheticEntries]);
+      const allBreakingChanges = parseOasdiff([
+        ...diffEntries,
+        ...syntheticEntries,
+        ...unionEntries,
+      ]);
 
       // Every completed run writes a report, even an empty one, so the notifier can
       // tell a clean run apart from a skipped or failed one and clear a stale comment.
