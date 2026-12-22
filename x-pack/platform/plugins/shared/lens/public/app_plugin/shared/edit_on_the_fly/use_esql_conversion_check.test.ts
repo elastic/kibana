@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 
 import type { EventAnnotationConfig } from '@kbn/event-annotation-common';
 import type { Filter } from '@kbn/es-query';
@@ -309,8 +309,20 @@ describe('useEsqlConversionCheck', () => {
   describe('panel filter pills', () => {
     const hostField = { name: 'host', type: 'string', esTypes: ['keyword'] };
     const runtimeField = { name: 'runtime_host', type: 'string', runtime: true };
+    // The full data view lists the `text` field that Lens leaves out, here without a keyword sub-field
+    const fullFields = [
+      hostField,
+      runtimeField,
+      { name: 'message', type: 'string', esTypes: ['text'] },
+    ];
+    const getFullDataView = jest.fn(async () => ({
+      fields: { getByName: (name: string) => fullFields.find((field) => field.name === name) },
+    }));
     const servicesWithPillFields = {
       ...hookServices,
+      startDependencies: {
+        data: { ...hookServices.startDependencies.data, dataViews: { get: getFullDataView } },
+      } as unknown as LensPluginStartDependencies,
       framePublicAPI: {
         ...framePublicAPI,
         dataViews: {
@@ -332,7 +344,11 @@ describe('useEsqlConversionCheck', () => {
       query: { match_phrase: { [key]: value } },
     });
 
-    it('passes the panel query and pills condition to the ES|QL generation of each layer', () => {
+    beforeEach(() => {
+      getFullDataView.mockClear();
+    });
+
+    it('passes the panel query and pills condition to the ES|QL generation of each layer', async () => {
       generateEsqlQueryMock.mockReturnValue(esqlSuccess);
       const attributes = attributesWithState({
         query: { query: 'extension : "css"', language: 'kuery' },
@@ -343,11 +359,41 @@ describe('useEsqlConversionCheck', () => {
         useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
       );
 
-      expect(generateEsqlQueryMock).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(convertFormBasedToTextBasedLayer).toHaveBeenCalled());
       generateEsqlQueryMock.mock.calls.forEach((args) => {
         expect(args[args.length - 1]).toBe('(KQL("""extension : "css"""")) AND (`host` : "web-1")');
       });
-      expect(convertFormBasedToTextBasedLayer).toHaveBeenCalled();
+      expect(getFullDataView).toHaveBeenCalledWith('dv1');
+    });
+
+    it('stays disabled without converting until the full data view is loaded', async () => {
+      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      const attributes = attributesWithState({
+        query: { query: '', language: 'kuery' },
+        filters: [phrasePill('host', 'web-1')],
+      });
+
+      const { result } = renderHook(() =>
+        useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
+      );
+
+      expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
+      expect(generateEsqlQueryMock).not.toHaveBeenCalled();
+      await waitFor(() => expect(result.current.isConvertToEsqlButtonDisabled).toBe(false));
+    });
+
+    it('does not load the full data view when there are no active pills', () => {
+      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      const attributes = attributesWithState({
+        query: { query: '', language: 'kuery' },
+        filters: [{ ...phrasePill('host', 'web-1'), meta: { key: 'host', disabled: true } }],
+      });
+
+      renderHook(() =>
+        useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
+      );
+
+      expect(getFullDataView).not.toHaveBeenCalled();
     });
 
     it.each<[string, Filter, EsqlConversionFailureReason]>([
@@ -366,7 +412,7 @@ describe('useEsqlConversionCheck', () => {
         phrasePill('missing', 'x'),
         'panel_filter_field_not_found',
       ],
-    ])('disables conversion for a pill on %s', (_, pill, reason) => {
+    ])('disables conversion for a pill on %s', async (_, pill, reason) => {
       generateEsqlQueryMock.mockReturnValue(esqlSuccess);
       const attributes = attributesWithState({
         query: { query: '', language: 'kuery' },
@@ -377,9 +423,47 @@ describe('useEsqlConversionCheck', () => {
         useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
       );
 
+      await waitFor(() =>
+        expect(result.current.convertToEsqlButtonTooltip).toBe(getFailureTooltipText(reason))
+      );
       expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
-      expect(result.current.convertToEsqlButtonTooltip).toBe(getFailureTooltipText(reason));
       expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
+    });
+
+    it('converts a pill on a text field that the Lens data view does not list', async () => {
+      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      const attributes = attributesWithState({
+        query: { query: '', language: 'kuery' },
+        filters: [phrasePill('message', 'win xp')],
+      });
+
+      const { result } = renderHook(() =>
+        useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
+      );
+
+      await waitFor(() => expect(result.current.isConvertToEsqlButtonDisabled).toBe(false));
+      generateEsqlQueryMock.mock.calls.forEach((args) => {
+        expect(args[args.length - 1]).toBe('MATCH_PHRASE(`message`, "win xp")');
+      });
+    });
+
+    it('falls back to the fields that Lens lists when the full data view cannot be loaded', async () => {
+      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      getFullDataView.mockRejectedValueOnce(new Error('not found'));
+      const attributes = attributesWithState({
+        query: { query: '', language: 'kuery' },
+        filters: [phrasePill('message', 'win xp')],
+      });
+
+      const { result } = renderHook(() =>
+        useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
+      );
+
+      await waitFor(() =>
+        expect(result.current.convertToEsqlButtonTooltip).toBe(
+          getFailureTooltipText('panel_filter_field_not_found')
+        )
+      );
     });
 
     it('converts when the only pills are disabled', () => {

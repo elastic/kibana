@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { partition } from 'lodash';
 
 import type {
@@ -22,7 +22,8 @@ import type {
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 
-import type { Filter, Query } from '@kbn/es-query';
+import { isEsqlFilter, type Filter, type Query } from '@kbn/es-query';
+import type { DataView } from '@kbn/data-views-plugin/public';
 import {
   annotationConversionFailureToReason,
   convertQueryAnnotationsToEsql,
@@ -118,6 +119,54 @@ const makeNonConvertibleLayer = (
   failureReason,
 });
 
+type FullDataViews = Record<string, DataView | null>;
+
+const hasActivePanelFilters = (panelFilters: Filter[] | undefined): boolean =>
+  Boolean(panelFilters?.some((filter) => !filter.meta?.disabled && !isEsqlFilter(filter)));
+
+/**
+ * Lens's data view only lists the fields that it can aggregate, so a `text` field is missing from it.
+ * Panel filter pills need the full data view to tell text fields apart and to find fields, so it is
+ * loaded when the panel has active pills. The data views service caches what Lens already loaded.
+ */
+const useFullDataViews = (
+  dataViewIds: string[],
+  startDependencies: LensPluginStartDependencies
+): FullDataViews => {
+  const [fullDataViews, setFullDataViews] = useState<FullDataViews>({});
+  const dataViewIdsKey = dataViewIds.join(',');
+  const { dataViews } = startDependencies.data;
+
+  useEffect(() => {
+    if (!dataViewIdsKey) {
+      return;
+    }
+    let isCancelled = false;
+    Promise.all(
+      dataViewIdsKey.split(',').map((id) =>
+        dataViews
+          .get(id)
+          .then((dataView): readonly [string, DataView | null] => [id, dataView])
+          // A data view that cannot be loaded falls back to the fields that Lens lists
+          .catch((): readonly [string, DataView | null] => [id, null])
+      )
+    ).then((loaded) => {
+      if (isCancelled) {
+        return;
+      }
+      setFullDataViews((current) => ({
+        ...current,
+        ...Object.fromEntries(loaded),
+      }));
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [dataViewIdsKey, dataViews]);
+
+  return fullDataViews;
+};
+
 export const useEsqlConversionCheck = (
   showConvertToEsqlButton: boolean,
   {
@@ -146,6 +195,13 @@ export const useEsqlConversionCheck = (
   // Get datasourceStates from Redux
   const { datasourceStates } = useLensSelector((state) => state.lens);
   const persistedDoc = useLensSelector(selectPersistedDoc);
+
+  const panelFiltersAreActive = hasActivePanelFilters(attributes?.state.filters);
+  const layerDataViewIds = panelFiltersAreActive
+    ? getLayerDataViewIds(datasourceStates[datasourceId]?.state)
+    : [];
+  const layerDataViewIdsKey = layerDataViewIds.join(',');
+  const fullDataViews = useFullDataViews(layerDataViewIds, startDependencies);
 
   return useMemo(() => {
     const datasourceState = datasourceStates[datasourceId]?.state as FormBasedPrivateState;
@@ -179,6 +235,11 @@ export const useEsqlConversionCheck = (
     // are the ones the chart uses. Both are inlined into the layer ES|QL.
     const panelQuery = getChartScopedFilterQuery(attributes.state.query);
     const panelFilters = attributes.state.filters;
+
+    // Wait for the full data views that the pills need, so the button does not flicker to a wrong state
+    if (layerDataViewIdsKey.split(',').some((id) => id && fullDataViews[id] === undefined)) {
+      return getEsqlConversionDisabledSettings();
+    }
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
@@ -256,6 +317,7 @@ export const useEsqlConversionCheck = (
         panelQuery,
         panelFilters,
         indexPattern,
+        dataViewFields: fullDataViews[layer.indexPatternId]?.fields,
         ignoreGlobalFilters: layer.ignoreGlobalFilters,
       });
       if (!panelCondition.success) {
@@ -311,7 +373,8 @@ export const useEsqlConversionCheck = (
           startDependencies,
           columnRoles,
           panelQuery,
-          panelFilters
+          panelFilters,
+          fullDataViews
         )
       : undefined;
 
@@ -383,8 +446,21 @@ export const useEsqlConversionCheck = (
     startDependencies,
     visualization,
     persistedDoc,
+    layerDataViewIdsKey,
+    fullDataViews,
   ]);
 };
+
+const getLayerDataViewIds = (datasourceState: unknown): string[] =>
+  isValidDatasourceState(datasourceState)
+    ? [
+        ...new Set(
+          Object.values(datasourceState.layers)
+            .map((layer) => layer?.indexPatternId)
+            .filter((id): id is string => Boolean(id))
+        ),
+      ].sort()
+    : [];
 
 /**
  * Extracts the trendline layer ID from metric visualization state, if present.
@@ -415,7 +491,8 @@ function tryConvertTrendlineLayer(
   startDependencies: LensPluginStartDependencies,
   columnRoles: ColumnRoles,
   panelQuery: Query | undefined,
-  panelFilters: Filter[] | undefined
+  panelFilters: Filter[] | undefined,
+  fullDataViews: FullDataViews
 ):
   | { success: true; layer: ConvertibleLayer }
   | { success: false; reason?: EsqlConversionFailureReason } {
@@ -466,6 +543,7 @@ function tryConvertTrendlineLayer(
     panelQuery,
     panelFilters,
     indexPattern,
+    dataViewFields: fullDataViews[layer.indexPatternId]?.fields,
     ignoreGlobalFilters: layer.ignoreGlobalFilters,
   });
   if (!panelCondition.success) {
