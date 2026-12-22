@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import type { EuiThemeComputed } from '@elastic/eui';
 import {
   EuiButton,
@@ -19,7 +19,6 @@ import {
   EuiFlyoutHeader,
   EuiFormRow,
   EuiHorizontalRule,
-  EuiLink,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -36,10 +35,14 @@ import type {
   BoostRuleInput,
   BoostRuleListItem,
   BoostRuleMatch,
+  SimulateBoostResponse,
 } from '../../../common/types';
 import { validateIndexPattern, validateName } from '../../../common/validation';
 import { CANCEL_BUTTON_LABEL, SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
+import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
+import { useCreateProfileButton } from '../use_create_profile_button';
+import { getUsage, withStorageSizes } from '../usage';
 import { IndexPatternField } from './index_pattern_field';
 import { PriorityField, parsePriority } from './priority_field';
 import { ProfilePicker } from './profile_picker';
@@ -48,8 +51,8 @@ import { matchTargets } from './target_matches';
 import {
   CREATE_PROFILE_LINK,
   CREATE_RULE_BUTTON_LABEL,
-  CREATE_TITLE,
   DESCRIPTION,
+  DUPLICATE_PROFILE_HELP_TEXTS,
   INDEX_PATTERN_LABEL,
   LOCKED_PROFILE_HELP_TEXTS,
   NAME_HELP_TEXT,
@@ -60,12 +63,14 @@ import {
   PROFILE_LABEL,
   PROFILE_REQUIRED_ERROR,
   SELECT_PROFILE_FIRST_TOOLTIP,
-  getEditTitle,
   getIndexPatternPlaceholder,
   getPriorityTieError,
+  getTitle,
 } from './translations';
 
 export type { BoostRuleInput } from '../../../common/types';
+
+export type RuleDraft = Omit<BoostRuleInput, 'name'>;
 
 /** What the rule flyout knows when "Create profile" is clicked. */
 export interface CreateProfileForRuleContext {
@@ -82,6 +87,10 @@ export interface RuleFlyoutProps {
   rule?: BoostRule;
   /** The profile a new rule starts with. */
   initialProfileName?: string;
+  /** A rule to copy into a new one: its settings fill the form, and its type is kept. */
+  duplicateOf?: BoostRule;
+  /** The name a new rule starts with. */
+  initialName?: string;
   profiles: readonly BoostProfile[];
   /** Every existing rule, to catch a duplicate name. */
   rules: readonly BoostRuleListItem[];
@@ -92,6 +101,12 @@ export interface RuleFlyoutProps {
   isNameTaken?: boolean;
   /** Passed when Elasticsearch rejects the current rule for a tie on save. */
   tiedRuleName?: string;
+  /** Called with the rule as entered, once it can be simulated. */
+  onDraftChange?: (draft: RuleDraft | undefined) => void;
+  simulation?: SimulateBoostResponse;
+  simulationStatus?: AppliesToStatus;
+  /** The rule that the rule as entered ties with, found by simulating it before save. */
+  simulationTiedRuleName?: string;
   /**
    * Opens the profile form. Resolves with the name of the profile it creates, which then gets
    * selected, and focus returns to the "Create profile" link.
@@ -117,6 +132,13 @@ interface RuleFormValues {
   priority: string;
 }
 
+const getProfileHelpText = (lockedType: BoostProfileType | undefined, isEditing: boolean) => {
+  if (!lockedType) {
+    return PROFILE_HELP_TEXT;
+  }
+  return (isEditing ? LOCKED_PROFILE_HELP_TEXTS : DUPLICATE_PROFILE_HELP_TEXTS)[lockedType];
+};
+
 const getPriorityStyles = ({ base }: EuiThemeComputed) => css`
   width: ${base * 9}px;
 `;
@@ -128,33 +150,38 @@ const getPriorityStyles = ({ base }: EuiThemeComputed) => css`
 export const RuleFlyoutContent = ({
   rule,
   initialProfileName,
+  duplicateOf,
+  initialName,
   profiles,
   rules,
   targets,
   isSaving = false,
   isNameTaken = false,
   tiedRuleName,
+  onDraftChange,
+  simulation,
+  simulationStatus,
+  simulationTiedRuleName,
   titleId,
   onCreateProfile,
   onSave,
   onClose,
 }: RuleFlyoutContentProps) => {
   const { euiTheme } = useEuiTheme();
-  const createProfileLinkRef = useRef<HTMLAnchorElement | HTMLButtonElement>(null);
-  const [profileCreationCount, setProfileCreationCount] = useState(0);
+  const source = rule ?? duplicateOf;
   // The rule's type also comes from the rules list, in case its profile is gone.
-  const lockedType = rule
-    ? (profiles.find(({ name }) => name === rule.boost_profile)?.type ??
-      rules.find(({ name }) => name === rule.name)?.type)
+  const lockedType = source
+    ? (profiles.find(({ name }) => name === source.boost_profile)?.type ??
+      rules.find(({ name }) => name === source.name)?.type)
     : undefined;
 
   const { control, handleSubmit, setError, trigger } = useForm<RuleFormValues>({
     mode: 'onTouched',
     defaultValues: {
-      name: rule?.name ?? '',
-      profileName: rule?.boost_profile ?? initialProfileName ?? '',
-      indexPattern: rule?.index_pattern ?? '',
-      priority: String(rule?.priority ?? 0),
+      name: rule?.name ?? initialName ?? '',
+      profileName: source?.boost_profile ?? initialProfileName ?? '',
+      indexPattern: source?.index_pattern ?? '',
+      priority: String(source?.priority ?? 0),
     },
   });
 
@@ -207,7 +234,10 @@ export const RuleFlyoutContent = ({
     control,
     name: 'priority',
   });
-  const isTied = priorityState.error?.type === 'tie';
+  const priorityError =
+    priorityState.error?.message ??
+    (simulationTiedRuleName ? getPriorityTieError(simulationTiedRuleName) : undefined);
+  const isTied = priorityState.error?.type === 'tie' || simulationTiedRuleName !== undefined;
 
   // Waits for saving to end, since the field is disabled until then and can't take focus.
   useEffect(() => {
@@ -226,39 +256,48 @@ export const RuleFlyoutContent = ({
     }
   }, [isNameTaken, isSaving, rule, setError]);
 
-  // After the profile form closes, which can hide this content until the next render.
-  useEffect(() => {
-    if (profileCreationCount > 0) {
-      createProfileLinkRef.current?.focus();
-    }
-  }, [profileCreationCount]);
-
   const selectedProfile = profiles.find(({ name }) => name === profileField.value);
   const type = selectedProfile?.type;
 
-  const matchedTargets = useMemo(
-    () => (type ? matchTargets(indexPatternField.value, targets[type]) : []),
-    [type, indexPatternField.value, targets]
-  );
-  const exactMatches = matchedTargets.filter(({ matchType }) => matchType === 'exact');
-  const appliedMatches = exactMatches.filter(({ outrankedByRuleName }) => !outrankedByRuleName);
-  const appliedSizeInBytes = appliedMatches.reduce(
-    (total, { storageSizeInBytes = 0 }) => total + storageSizeInBytes,
-    0
+  const draft = useMemo(
+    (): RuleDraft | undefined =>
+      type && !validateIndexPattern(indexPatternField.value)
+        ? {
+            boost_profile: profileField.value,
+            index_pattern: indexPatternField.value,
+            priority: parsePriority(priorityField.value),
+          }
+        : undefined,
+    [type, profileField.value, indexPatternField.value, priorityField.value]
   );
 
-  const createProfile = async () => {
+  useEffect(() => {
+    onDraftChange?.(draft);
+  }, [draft, onDraftChange]);
+
+  const matchedTargets = useMemo(() => {
+    const matched = type ? matchTargets(indexPatternField.value, targets[type]) : [];
+    const outrankedBy = new Map(Object.entries(simulation?.outrankedByRuleNames ?? {}));
+    return withStorageSizes(
+      matched.map((target) =>
+        target.matchType === 'exact'
+          ? { ...target, outrankedByRuleName: outrankedBy.get(target.name) }
+          : target
+      ),
+      simulation?.storageSizes
+    );
+  }, [type, indexPatternField.value, targets, simulation]);
+  const exactMatches = matchedTargets.filter(({ matchType }) => matchType === 'exact');
+  const { storageSizeInBytes } = getUsage(exactMatches);
+
+  const { buttonRef: createProfileButtonRef, createProfile } = useCreateProfileButton(() => {
     const ruleName = rule?.name ?? nameField.value.trim();
-    const createdProfileName = await onCreateProfile({
+    return onCreateProfile({
       type: lockedType ?? type,
       isRuleTypeLocked: lockedType !== undefined,
       ruleName: ruleName || undefined,
     });
-    if (createdProfileName) {
-      profileField.onChange(createdProfileName);
-    }
-    setProfileCreationCount((count) => count + 1);
-  };
+  }, profileField.onChange);
 
   const save = ({ name, profileName, indexPattern, priority }: RuleFormValues) =>
     onSave({
@@ -272,7 +311,7 @@ export const RuleFlyoutContent = ({
     <>
       <EuiFlyoutHeader hasBorder>
         <EuiTitle size="s">
-          <h2 id={titleId}>{rule ? getEditTitle(rule.name) : CREATE_TITLE}</h2>
+          <h2 id={titleId}>{getTitle(rule, duplicateOf)}</h2>
         </EuiTitle>
         <EuiSpacer size="xs" />
         <EuiText size="xs" color="subdued">
@@ -304,18 +343,18 @@ export const RuleFlyoutContent = ({
           fullWidth
           label={PROFILE_LABEL}
           labelAppend={
-            <EuiText size="xs">
-              <EuiLink
-                ref={createProfileLinkRef}
-                disabled={isSaving}
-                onClick={createProfile}
-                data-test-subj="searchBoostRuleFlyoutCreateProfile"
-              >
-                {CREATE_PROFILE_LINK}
-              </EuiLink>
-            </EuiText>
+            <EuiButtonEmpty
+              size="xs"
+              flush="right"
+              buttonRef={createProfileButtonRef}
+              isDisabled={isSaving}
+              onClick={createProfile}
+              data-test-subj="searchBoostRuleFlyoutCreateProfile"
+            >
+              {CREATE_PROFILE_LINK}
+            </EuiButtonEmpty>
           }
-          helpText={lockedType ? LOCKED_PROFILE_HELP_TEXTS[lockedType] : PROFILE_HELP_TEXT}
+          helpText={getProfileHelpText(lockedType, rule !== undefined)}
           isInvalid={Boolean(profileState.error)}
           error={profileState.error?.message}
         >
@@ -354,13 +393,13 @@ export const RuleFlyoutContent = ({
           <EuiFlexItem grow={false} css={getPriorityStyles(euiTheme)}>
             <EuiFormRow
               label={PRIORITY_LABEL}
-              isInvalid={Boolean(priorityState.error)}
-              error={priorityState.error?.message}
+              isInvalid={Boolean(priorityError)}
+              error={priorityError}
             >
               <PriorityField
                 value={priorityField.value}
                 isDisabled={isSaving}
-                isInvalid={Boolean(priorityState.error)}
+                isInvalid={Boolean(priorityError)}
                 inputRef={priorityField.ref}
                 onChange={priorityField.onChange}
                 onBlur={priorityField.onBlur}
@@ -377,19 +416,22 @@ export const RuleFlyoutContent = ({
               pattern={indexPatternField.value}
               targets={matchedTargets}
               isDisabled={isSaving}
+              isUnresolved={simulationStatus === 'failed'}
               onSelect={indexPatternField.onChange}
             />
           </>
         ) : null}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        {type && appliedMatches.length > 0 && !isTied ? (
+        {type && exactMatches.length > 0 && !isTied ? (
           <>
             <AppliesToFooter
               type={type}
               matches={exactMatches}
-              storageSizeInBytes={appliedSizeInBytes}
+              storageSizeInBytes={storageSizeInBytes}
+              periodSizes={simulation?.periodSizes ?? {}}
               profile={selectedProfile}
+              status={simulationStatus}
             />
             <EuiHorizontalRule margin="m" />
           </>

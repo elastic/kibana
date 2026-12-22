@@ -6,6 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
+import { escapeRegExp } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import type {
   Logger,
@@ -15,12 +16,20 @@ import type {
 } from '@kbn/core/server';
 import {
   CASE_OBSERVABLE_SAVED_OBJECT,
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   CASE_SAVED_OBJECT,
+  MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_PER_CASE,
 } from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../common/types/observable';
-import type { CaseWithFieldObservables, ObservableKey, ObservableSortField } from './types';
+import { escapeWildcard } from '../../common/escape_wildcard';
+import type {
+  CaseWithFieldObservables,
+  ObservableKey,
+  ObservableSortField,
+  ObservableSortValues,
+} from './types';
 
 /** A completed bulk delete with item failures; already-missing objects belong to neither list. */
 export class ObservableBulkDeleteError extends Error {
@@ -95,91 +104,326 @@ const SORT_FIELDS: Readonly<Record<ObservableSortField, string>> = {
   typeKey: observableField('type_key'),
 };
 
-/**
- * Tie-breakers after the requested sort field. A type key and value are unique within a case, a
- * repeat added at the same moment aside, so the sort orders a case's observables. Elasticsearch
- * cannot sort on `_id`.
- */
+/** The indexed tie-breakers; a page boundary inside a remaining tie is resolved by saved-object ID. */
 const TIE_BREAKERS: Readonly<Record<ObservableSortField, ObservableSortField[]>> = {
   createdAt: ['typeKey', 'value'],
-  value: ['typeKey'],
-  typeKey: ['value'],
+  value: ['typeKey', 'createdAt'],
+  typeKey: ['value', 'createdAt'],
 };
 
+/** The fields a sort compares, in order: the requested field, then its tie-breakers. */
+export const getSortFields = (sortField: ObservableSortField): ObservableSortField[] => [
+  sortField,
+  ...TIE_BREAKERS[sortField],
+];
+
+/** Matches exactly one group of equal Elasticsearch sort values, including unindexed keywords. */
+export const sortValueFilters = (
+  sortField: ObservableSortField,
+  values: ObservableSortValues
+): estypes.QueryDslQueryContainer[] =>
+  getSortFields(sortField).map((field, index) => {
+    const name = SORT_FIELDS[field];
+    const value = values[index];
+    return value === null
+      ? { bool: { must_not: { exists: { field: name } } } }
+      : { term: { [name]: value } };
+  });
+
+/**
+ * Sorts the requested field in the requested order and the tie-breakers ascending. A value over the
+ * mapping's `ignore_above` has no sort value and comes last in either order, which
+ * `compareSortValues` mirrors.
+ */
 export const buildSort = (
   sortField: ObservableSortField,
   sortOrder: estypes.SortOrder
-): estypes.SortCombinations[] => [
-  { [SORT_FIELDS[sortField]]: { order: sortOrder } },
-  ...TIE_BREAKERS[sortField].map((tieBreaker) => ({
-    [SORT_FIELDS[tieBreaker]]: { order: 'asc' as const },
-  })),
-];
+): estypes.SortCombinations[] =>
+  getSortFields(sortField).map((field, index) => ({
+    [SORT_FIELDS[field]]: { order: index === 0 ? sortOrder : 'asc', missing: '_last' },
+  }));
 
 export const OLDEST_FIRST = buildSort('createdAt', 'asc');
+
+/**
+ * The sort values of an observable as Elasticsearch returns them for an object of the type: the
+ * created time in epoch milliseconds, keywords as strings. A created time that does not parse
+ * counts as the epoch, so it still has a value to compare and to page after.
+ */
+export const getSortValues = (
+  { createdAt, value, typeKey }: Pick<Observable, 'createdAt' | 'value' | 'typeKey'>,
+  sortField: ObservableSortField
+): ObservableSortValues => {
+  const valueByField: Readonly<Record<ObservableSortField, string | number>> = {
+    createdAt: Number.isNaN(Date.parse(createdAt)) ? 0 : Date.parse(createdAt),
+    value,
+    typeKey,
+  };
+
+  return getSortFields(sortField).map((field) => valueByField[field]);
+};
+
+/**
+ * Whether `values` can be the sort values of `sortField`: a number for the created time, and a
+ * string, or `null` when the value was too long to index, for a keyword.
+ */
+export const isSortValues = (
+  values: unknown,
+  sortField: ObservableSortField
+): values is ObservableSortValues => {
+  const fields = getSortFields(sortField);
+
+  return (
+    Array.isArray(values) &&
+    values.length === fields.length &&
+    values.every((sortValue, index) =>
+      fields[index] === 'createdAt'
+        ? typeof sortValue === 'number' && Number.isFinite(sortValue)
+        : sortValue === null || typeof sortValue === 'string'
+    )
+  );
+};
+
+/**
+ * Search characters whose Java lowercase or uppercase, which a case-insensitive Elasticsearch query
+ * also matches, is outside their case-folding class: each also matches that character exactly.
+ */
+const ONE_WAY_CASE_MATCHES: Readonly<Record<string, string>> = { '\u0130': 'i', '\u0131': 'I' };
+
+/**
+ * Builds a test of whether a value contains `search`, ignoring case the way a `case_insensitive`
+ * Elasticsearch query does: each search character matches every character of its Unicode simple
+ * case-folding class, as a case-insensitive Unicode regular expression does, and `İ` and `ı` also
+ * match `i` and `I`. Lowercasing whole strings would not match, since JavaScript lowercases by
+ * context and can expand a character.
+ */
+export const buildIncludesIgnoringCase = (search: string): ((value: string) => boolean) => {
+  const pattern = new RegExp(
+    [...search]
+      .map((char) => {
+        const oneWay = ONE_WAY_CASE_MATCHES[char];
+        return oneWay != null ? `(?:${char}|(?-i:${oneWay}))` : escapeRegExp(char);
+      })
+      .join(''),
+    'iu'
+  );
+
+  return (value) => pattern.test(value);
+};
+
+/** Compares keywords by their UTF-8 bytes, the order Elasticsearch sorts them in. */
+const compareKeywords = (a: string, b: string): number =>
+  Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+
+/** ES|QL orders `_id` as a keyword; use the same order when merging ties in memory. */
+export const compareIds = compareKeywords;
+
+/** Compares two sort values ascending, with a missing value last. */
+const compareSortValue = (left: string | number | null, right: string | number | null): number => {
+  if (left === right) {
+    return 0;
+  }
+
+  if (left === null) {
+    return 1;
+  }
+
+  if (right === null) {
+    return -1;
+  }
+
+  return typeof left === 'number' && typeof right === 'number'
+    ? Math.sign(left - right)
+    : compareKeywords(String(left), String(right));
+};
+
+/**
+ * Compares the sort values of two observables in the order `buildSort` asks Elasticsearch for: the
+ * requested field in `sortOrder`, the tie-breakers ascending, and a missing value last either way.
+ */
+export const compareSortValues = (
+  a: ObservableSortValues,
+  b: ObservableSortValues,
+  sortOrder: estypes.SortOrder
+): number => {
+  for (const [index, left] of a.entries()) {
+    const compared = compareSortValue(left, b[index]);
+
+    if (compared !== 0) {
+      // A missing value comes last in either order, so only a comparison of two values reverses.
+      const bothPresent = left !== null && b[index] !== null;
+      return index === 0 && sortOrder === 'desc' && bothPresent ? -compared : compared;
+    }
+  }
+
+  return 0;
+};
+
+/** Matches the observables that reference any of the cases. */
+const caseReferencesQuery = (caseIds: string[]): estypes.QueryDslQueryContainer => ({
+  nested: {
+    path: 'references',
+    query: {
+      bool: {
+        filter: [
+          { term: { 'references.type': CASE_SAVED_OBJECT } },
+          { terms: { 'references.id': caseIds } },
+        ],
+      },
+    },
+  },
+});
 
 /** Matches the observables of the cases that also match every one of `filters`. */
 export const caseObservablesQuery = (
   caseIds: string[],
   filters: estypes.QueryDslQueryContainer[] = []
 ): estypes.QueryDslQueryContainer => ({
-  bool: {
-    filter: [
-      {
-        nested: {
-          path: 'references',
-          query: {
-            bool: {
-              filter: [
-                { term: { 'references.type': CASE_SAVED_OBJECT } },
-                { terms: { 'references.id': caseIds } },
-              ],
-            },
-          },
-        },
-      },
-      ...filters,
-    ],
-  },
+  bool: { filter: [caseReferencesQuery(caseIds), ...filters] },
 });
 
 /**
- * One clause per type key holding its values as a set, so the clause count follows the number of
- * types, not the number of observables, and stays far below Elasticsearch's clause limit.
+ * The `wildcard` sub-field of the value. A search for part of a value on it reads only the objects
+ * holding the search's 3-character pieces; on the `keyword` field it would check every distinct
+ * value in the index.
  */
-export const keysQuery = (keys: ObservableKey[]): estypes.QueryDslQueryContainer => {
+export const OBSERVABLE_VALUE_SUBSTRING_FIELD = `${observableField('value')}.wildcard`;
+
+/**
+ * Matches the documents whose observable value `field` contains `search` anywhere, ignoring case.
+ * A value longer than the field's `ignore_above`, where it has one, is not indexed, so it never
+ * matches. A search longer than any value written today matches nothing without a pattern:
+ * Elasticsearch builds patterns of thousands of characters slowly, and trips its request circuit
+ * breaker or rejects them past about 15,000.
+ */
+export const valueContainsQuery = (
+  field: string,
+  search: string
+): estypes.QueryDslQueryContainer =>
+  search.length > MAX_OBSERVABLE_VALUE_LENGTH
+    ? { match_none: {} }
+    : { wildcard: { [field]: { value: `*${escapeWildcard(search)}*`, case_insensitive: true } } };
+
+export interface CaseIdsBucket {
+  key: string;
+  doc_count: number;
+}
+
+export interface CaseIdsAggregations<Bucket extends CaseIdsBucket = CaseIdsBucket> {
+  refs: { cases: { caseIds: { buckets: Bucket[]; sum_other_doc_count?: number } } };
+}
+
+/**
+ * Groups the matching objects by the case they reference. The `terms` options pick and order the
+ * case ids, by default the cases holding the most matches first; `aggs` runs under each case.
+ */
+export const buildCaseIdsAggregations = (
+  terms: Omit<estypes.AggregationsTermsAggregation, 'field'>,
+  aggs?: Record<string, estypes.AggregationsAggregationContainer>
+): Record<string, estypes.AggregationsAggregationContainer> => ({
+  refs: {
+    nested: { path: 'references' },
+    aggs: {
+      cases: {
+        filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
+        aggs: {
+          caseIds: {
+            terms: { field: 'references.id', ...terms },
+            ...(aggs != null && { aggs }),
+          },
+        },
+      },
+    },
+  },
+});
+
+/** The values of the keys grouped by type key, without repeats. */
+export const groupValuesByTypeKey = (keys: ObservableKey[]): Map<string, string[]> => {
   const valuesByTypeKey = new Map<string, Set<string>>();
   for (const { typeKey, value } of keys) {
     valuesByTypeKey.set(typeKey, (valuesByTypeKey.get(typeKey) ?? new Set()).add(value));
   }
 
-  return {
-    bool: {
-      should: [...valuesByTypeKey].map(([typeKey, values]) => ({
-        bool: {
-          filter: [
-            { term: { [observableField('type_key')]: typeKey } },
-            { terms: { [observableField('value')]: [...values] } },
-          ],
-        },
-      })),
-      minimum_should_match: 1,
-    },
-  };
+  return new Map([...valuesByTypeKey].map(([typeKey, values]) => [typeKey, [...values]]));
 };
 
-export interface PreviewAggregations {
-  refs: {
-    cases: {
-      caseIds: {
-        buckets: Array<{
-          key: string;
-          reverse: { doc_count: number; oldest?: { hits: { hits: SavedObjectsRawDoc[] } } };
-        }>;
-      };
-    };
-  };
+/** The fields an observable's type key and value are stored in, as Elasticsearch sees them. */
+interface ObservableKeyFields {
+  typeKey: string;
+  value: string;
 }
+
+export const OBSERVABLE_KEY_FIELDS: Readonly<ObservableKeyFields> = {
+  typeKey: observableField('type_key'),
+  value: observableField('value'),
+};
+
+/** The case's nested `observables` field. */
+const CASE_FIELD_OBSERVABLES = `${CASE_SAVED_OBJECT}.observables`;
+
+export const CASE_FIELD_KEY_FIELDS: Readonly<ObservableKeyFields> = {
+  typeKey: `${CASE_FIELD_OBSERVABLES}.typeKey`,
+  value: CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
+};
+
+/**
+ * One clause per type key holding its values as a set, so the clause count follows the number of
+ * types, not the number of observables, and stays far below Elasticsearch's clause limit. `fields`
+ * names the fields of the store the query runs on, `cases-observables` objects by default.
+ */
+export const keysQuery = (
+  keys: ObservableKey[],
+  fields: Readonly<ObservableKeyFields> = OBSERVABLE_KEY_FIELDS
+): estypes.QueryDslQueryContainer => ({
+  bool: {
+    should: [...groupValuesByTypeKey(keys)].map(([typeKey, values]) => ({
+      bool: {
+        filter: [{ term: { [fields.typeKey]: typeKey } }, { terms: { [fields.value]: values } }],
+      },
+    })),
+    minimum_should_match: 1,
+  },
+});
+
+/** Matches the cases whose `observables` field holds any of the keys. */
+export const caseFieldKeysQuery = (keys: ObservableKey[]): estypes.QueryDslQueryContainer => ({
+  nested: { path: CASE_FIELD_OBSERVABLES, query: keysQuery(keys, CASE_FIELD_KEY_FIELDS) },
+});
+
+/** Keeps the observables of `owners` when it is given. */
+export const ownersFilter = (owners?: string[]): estypes.QueryDslQueryContainer[] =>
+  owners != null ? [{ terms: { [observableField('owner')]: owners } }] : [];
+
+/**
+ * Matches the observables holding any of the keys, of `owners` when it is given, outside the
+ * excluded case.
+ */
+export const keysScopeQuery = ({
+  keys,
+  owners,
+  excludeCaseId,
+}: {
+  keys: ObservableKey[];
+  owners?: string[];
+  excludeCaseId?: string;
+}): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: [keysQuery(keys), ...ownersFilter(owners)],
+    ...(excludeCaseId != null && { must_not: [caseReferencesQuery([excludeCaseId])] }),
+  },
+});
+
+export type PreviewAggregations<Hit = SavedObjectsRawDoc> = CaseIdsAggregations<
+  CaseIdsBucket & {
+    reverse: { doc_count: number; oldest?: { hits: { hits: Hit[] } } };
+  }
+>;
+
+/** Keeps the case field intact, including oversized imports, then fills any remaining preview slots. */
+export const mergeObservableValues = <T>(field: T[], oldest: T[]): T[] => [
+  ...field,
+  ...oldest.slice(0, Math.max(0, MAX_OBSERVABLES_PER_CASE - field.length)),
+];
 
 /**
  * How many of their oldest objects the cases need to fill their responses to 50 observables after
@@ -198,30 +442,28 @@ export const getPreviewSize = (cases: CaseWithFieldObservables[]): number =>
  */
 export const buildPreviewAggregations = (
   caseIds: string[],
-  previewSize: number
-): Record<string, estypes.AggregationsAggregationContainer> => ({
-  refs: {
-    nested: { path: 'references' },
-    aggs: {
-      cases: {
-        filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
-        aggs: {
-          caseIds: {
-            terms: { field: 'references.id', size: caseIds.length, include: caseIds },
-            aggs: {
-              reverse: {
-                reverse_nested: {},
-                ...(previewSize > 0 && {
-                  aggs: { oldest: { top_hits: { size: previewSize, sort: OLDEST_FIRST } } },
-                }),
+  previewSize: number,
+  sourceFields?: string[]
+): Record<string, estypes.AggregationsAggregationContainer> =>
+  buildCaseIdsAggregations(
+    { size: caseIds.length, include: caseIds },
+    {
+      reverse: {
+        reverse_nested: {},
+        ...(previewSize > 0 && {
+          aggs: {
+            oldest: {
+              top_hits: {
+                size: previewSize,
+                sort: OLDEST_FIRST,
+                ...(sourceFields && { _source: sourceFields }),
               },
             },
           },
-        },
+        }),
       },
-    },
-  },
-});
+    }
+  );
 
 export const getTotal = (total: estypes.SearchTotalHits | number | undefined): number =>
   typeof total === 'number' ? total : (total?.value ?? 0);

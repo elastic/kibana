@@ -1,0 +1,69 @@
+overlay: 1.0.0
+info:
+  title: Tenable Vulnerability Management API corrections
+  version: 1.0.0
+actions:
+  - target: $.paths['/workbenches/assets','/workbenches/assets/vulnerabilities','/workbenches/assets/{asset_id}/vulnerabilities'].get.parameters
+    description: >-
+      The workbench filters are indexed: the spec declares only filter.0.filter, filter.0.quality and
+      filter.0.value, and its own description of filter.0.filter says "To use multiple filters, increment the
+      <INDEX> portion of filter.<INDEX>.filter" (https://developer.tenable.com/docs/workbench-filters).
+      Indexes 1 to 19 are declared here for the connector's 20 filters.
+    update:
+      - { in: query, name: filter.1.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.1.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.1.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.2.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.2.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.2.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.3.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.3.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.3.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.4.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.4.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.4.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.5.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.5.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.5.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.6.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.6.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.6.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.7.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.7.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.7.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.8.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.8.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.8.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.9.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.9.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.9.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.10.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.10.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.10.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.11.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.11.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.11.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.12.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.12.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.12.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.13.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.13.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.13.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.14.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.14.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.14.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.15.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.15.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.15.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.16.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.16.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.16.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.17.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.17.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.17.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.18.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.18.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.18.value, required: false, schema: { type: string } }
+      - { in: query, name: filter.19.filter, required: false, schema: { type: string } }
+      - { in: query, name: filter.19.quality, required: false, schema: { type: string } }
+      - { in: query, name: filter.19.value, required: false, schema: { type: string } }

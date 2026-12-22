@@ -122,11 +122,11 @@ const BUILT_IN_TRIGGER_ICONS: Record<string, monaco.languages.CompletionItemKind
   alert: monaco.languages.CompletionItemKind.Customcolor,
   scheduled: monaco.languages.CompletionItemKind.Operator,
   manual: monaco.languages.CompletionItemKind.TypeParameter,
-  page: monaco.languages.CompletionItemKind.Module,
+  form: monaco.languages.CompletionItemKind.Module,
 };
 
 /**
- * Built-in trigger types for suggestions. `page` appears only with `workflowsManagement.pages.enabled`.
+ * Built-in trigger types for suggestions. `form` appears only with `workflowsManagement.forms.enabled`.
  */
 export function getBuiltInTriggerTypesFromSchema(): TriggerSuggestionItem[] {
   return getBuiltInTriggerDefinitions(triggerSchemas.getTriggerSchemaOptions()).map(

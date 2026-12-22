@@ -12,6 +12,7 @@ import {
   SCOUT_PERFORMANCE_PLAYWRIGHT_TAG,
   ScoutTestLimit,
   testLimits,
+  testSubsets,
   testTargets,
 } from '@kbn/scout-info';
 import type {
@@ -20,6 +21,7 @@ import type {
   ScoutTargetAttribute,
   ScoutTargetDomain,
   ScoutTargetLocation,
+  ScoutTestSubset,
 } from '@kbn/scout-info';
 import type { PlaywrightTestCLIOptions } from './cli_wrapper/run_tests';
 
@@ -104,6 +106,33 @@ export const getPlaywrightLimitOptions = (
   return grepInvert ? { grepInvert: grepInvert.source } : {};
 };
 
+/**
+ * Build the Playwright `grep` pattern selecting the tests a run executes: those tagged for
+ * its test target and, when the run asks for a subset, also carrying that subset's tag.
+ *
+ * @param targetPlaywrightTag Tag of the test target the tests are about to run against
+ * @param subset Subset the run asks for, if any
+ *
+ * @return Pattern to pass to Playwright as `--grep`
+ */
+export const getPlaywrightGrep = (
+  targetPlaywrightTag: string,
+  subset?: ScoutTestSubset
+): string => {
+  // Without a subset the target tag is the whole pattern, exactly as it has always been.
+  if (subset === undefined) {
+    return targetPlaywrightTag;
+  }
+
+  // Playwright matches this against the title path and tags joined by spaces, so each
+  // lookahead anchors on whitespace: an unanchored '@subset/release' would also match
+  // '@subset/releaseExtended'. Playwright offers no tags-only matcher, so a title
+  // containing one of these tags verbatim is still matched.
+  return [targetPlaywrightTag, testSubsets.playwrightTag(subset)]
+    .map((tag) => `(?=.*(?:^|\\s)${escapeRegExp(tag)}(?=\\s|$))`)
+    .join('');
+};
+
 export const tags = {
   stateful: {
     classic: getPlaywrightTagsFor('stateful', 'classic'),
@@ -173,6 +202,35 @@ export const tags = {
   performance: [SCOUT_PERFORMANCE_PLAYWRIGHT_TAG],
 
   /**
+   * Same shape as the stateful / serverless sets above, but selecting **local** test targets
+   * only (`@local-*`): the tests never run against Elastic Cloud (ECH / MKI).
+   *
+   * Use it for suites that can't run on Cloud, e.g. because they rely on Kibana server args.
+   */
+  local: {
+    stateful: {
+      classic: getPlaywrightTagsFor('stateful', 'classic', 'local'),
+    },
+    serverless: {
+      search: getPlaywrightTagsFor('serverless', 'search', 'local'),
+      observability: {
+        complete: getPlaywrightTagsFor('serverless', 'observability_complete', 'local'),
+        logs_essentials: getPlaywrightTagsFor(
+          'serverless',
+          'observability_logs_essentials',
+          'local'
+        ),
+      },
+      security: {
+        complete: getPlaywrightTagsFor('serverless', 'security_complete', 'local'),
+        essentials: getPlaywrightTagsFor('serverless', 'security_essentials', 'local'),
+        ease: getPlaywrightTagsFor('serverless', 'security_ease', 'local'),
+      },
+      vectordb: getPlaywrightTagsFor('serverless', 'vectordb', 'local'),
+    },
+  },
+
+  /**
    * Limits narrowing the test targets a test runs on, based on target attributes.
    * They complement — never replace — the deployment tags above: a test still needs
    * at least one deployment tag to be discovered at all.
@@ -199,5 +257,21 @@ export const tags = {
       fips: getPlaywrightLimitTagFor('except', 'fips'),
       upgradeAssistant: getPlaywrightLimitTagFor('except', 'upgradeAssistant'),
     },
+  },
+
+  /**
+   * Named slices of the suite a run can ask for with `--subset`. Additive: the tag only
+   * matters to a run that asks for it, so adding one never drops the test from the runs
+   * it takes part in today. Like limits, it complements the deployment tags above rather
+   * than replacing them.
+   *
+   * ```ts
+   * test.describe('build candidate smoke test', {
+   *   tag: [...tags.deploymentAgnostic, tags.subset.stagingGate],
+   * }, () => { ... });
+   * ```
+   */
+  subset: {
+    stagingGate: testSubsets.playwrightTag('stagingGate'),
   },
 };

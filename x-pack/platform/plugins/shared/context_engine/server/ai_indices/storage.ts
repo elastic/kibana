@@ -16,10 +16,11 @@ import type {
   AiIndexTrace,
 } from '../../common/http_api/ai_indices';
 import type { AiIndexDreamingConfig, DreamingEntities } from '../../common/dreaming';
+import type { AiIndexRunAutomations } from '../../common/run_settings_model';
 import type { AiIndexAutomationInterval } from './automation_history';
 import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
 
-export const aiIndicesIndexName = '.contextengine-ai-indices';
+export const aiIndicesIndexName = '.context-engine-ai-indices';
 
 // Only for managed entries: ids are registered in code so they are bounded, and a colon is
 // safe because neither a space id nor an AI index id may contain one.
@@ -67,6 +68,8 @@ const storageSettings = {
         },
       }),
       dreaming: types.object({ enabled: false }),
+      // Read back and never queried, so it stays unindexed.
+      run_automations: types.object({ enabled: false }),
       dreaming_cursors: types.object({ enabled: false }),
     },
   },
@@ -85,6 +88,7 @@ interface AiIndexDocumentFields {
   description?: string;
   feedback_analysis?: AiIndexFeedbackAnalysis;
   dreaming?: AiIndexDreamingConfig;
+  run_automations?: AiIndexRunAutomations;
   dreaming_cursors?: Partial<Record<DreamingCursorSource, StoredDreamingCursor>>;
   // Optional for backward compatibility with entries written before managed
   // indices existed; absence is treated as unmanaged (`false`) on read.

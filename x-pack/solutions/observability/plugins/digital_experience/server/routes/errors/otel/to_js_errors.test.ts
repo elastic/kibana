@@ -6,13 +6,89 @@
  */
 
 import type { JsErrorGroupRow } from './errors_query';
-import { toHasMoreErrors, toJsErrors } from './to_js_errors';
+import { toHasMoreErrors, toJsErrors, toJsErrorSummary } from './to_js_errors';
 
 const row = (overrides: Partial<JsErrorGroupRow> = {}): JsErrorGroupRow => ({
   fingerprint: 'fingerprint',
   events: 1,
   last_seen: '1970-01-01T00:00:05.000Z',
   ...overrides,
+});
+
+describe('toJsErrorSummary', () => {
+  it.each([
+    [10, 0, 10, 0],
+    [0, 20, 0, 20],
+    [0, 0, 3, 4],
+  ])(
+    'uses one page view source for %i current and %i previous navigations',
+    (now, then, current, previous) => {
+      const summary = toJsErrorSummary([
+        { is_current: true, total: 1, nav_views: now, load_views: 3 },
+        { is_current: false, total: 2, nav_views: then, load_views: 4 },
+      ]);
+      expect(summary.current.pageViews).toBe(current);
+      expect(summary.previous.pageViews).toBe(previous);
+    }
+  );
+
+  it('uses the first observed versions as the baseline without previous version data', () => {
+    const baseline = { is_current: true, app_version: '1', first_seen: '2026-12-13T19:35:00.000Z' };
+    expect(toJsErrorSummary([baseline]).releases).toBeUndefined();
+    const { releases } = toJsErrorSummary([
+      { ...baseline, app_version: '4', first_seen: '2026-12-13T19:55:00.000Z' },
+      baseline,
+      { ...baseline, app_version: '2' },
+      { ...baseline, app_version: '3', first_seen: '2026-12-13T19:45:00.000Z' },
+    ]);
+    expect(releases).toEqual([
+      { version: '3', firstSeen: '2026-12-13T19:45:00.000Z' },
+      { version: '4', firstSeen: '2026-12-13T19:55:00.000Z' },
+    ]);
+  });
+
+  it('rounds extrapolated counts from mixed sampling rates', () => {
+    const summary = toJsErrorSummary([
+      {
+        is_current: true,
+        total: 13.4,
+        sessions: 6.6,
+        total_sessions: 40.4,
+        nav_views: 120.6,
+        bucket_0: 5.5,
+      },
+      { is_current: true, groups: 3 },
+      { is_current: false, total: 9.6, sessions: 4.2, total_sessions: 35.8, nav_views: 99.4 },
+      { is_current: false, groups: 2 },
+    ]);
+
+    expect(summary.current).toEqual({
+      total: 13,
+      groups: 3,
+      sessions: 7,
+      totalSessions: 40,
+      pageViews: 121,
+    });
+    expect(summary.previous).toEqual({
+      total: 10,
+      groups: 2,
+      sessions: 4,
+      totalSessions: 36,
+      pageViews: 99,
+    });
+    expect(summary.histogram[0]).toBe(6);
+
+    const [group] = toJsErrors([
+      row({
+        events: 13.4,
+        sessions: 6.6,
+        previous_count: 9.6,
+        bucket_0: 5.5,
+      }),
+    ]);
+    expect(group).toMatchObject({ count: 13, sessions: 7, previousCount: 10 });
+    expect(group.histogram[0]).toBe(6);
+  });
 });
 
 describe('toJsErrors', () => {

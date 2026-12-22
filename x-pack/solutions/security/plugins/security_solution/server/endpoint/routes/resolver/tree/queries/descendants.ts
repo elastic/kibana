@@ -202,11 +202,13 @@ export class DescendantsQuery extends BaseResolverQuery {
       response = await esClient.search({
         body: this.queryWithAncestryArray(validNodes, this.schema.ancestry, limit),
         index: this.indexPatterns,
+        ignore_unavailable: true,
       });
     } else {
       response = await esClient.search({
         body: this.query(validNodes, limit),
         index: this.indexPatterns,
+        ignore_unavailable: true,
       });
     }
 

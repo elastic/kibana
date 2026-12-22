@@ -10,6 +10,7 @@ import {
   NIGHTSHIFT_DEFAULT_MODELS,
   NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
   type NightshiftModelStep,
 } from '@kbn/significant-events-schema';
 
@@ -24,6 +25,14 @@ export interface ResolveNightshiftModelOptions {
   roundConnectorId?: string;
   validateConnector: (connectorId: string) => Promise<{ connectorId: string }>;
   getModelRestriction: () => Promise<NightshiftModelRestriction>;
+  /**
+   * Returns the existing models configured for the step on the Feature settings page. Only steps
+   * with an inference feature pass it; resolving to `undefined` (feature not registered) falls back
+   * to the step default. It is not used while "Default connector only" is on, because then the
+   * feature resolution reports the default connector instead of the configured models: the step
+   * default is checked against the restriction like for every other step.
+   */
+  getConfiguredModels?: () => Promise<string[] | undefined>;
   onFallback?: (reason: NightshiftModelNotFoundError) => void;
 }
 
@@ -43,12 +52,18 @@ const validateCandidate = async (
   }
 };
 
+/**
+ * Resolves the model of a Nightshift step: a requested model, then the round model, then the model
+ * configured for the step on the Feature settings page, else the step default. While "Default
+ * connector only" is on, any model other than the default connector is blocked.
+ */
 export const resolveNightshiftModel = async ({
   step,
   requestedId,
   roundConnectorId,
   validateConnector,
   getModelRestriction,
+  getConfiguredModels,
   onFallback,
 }: ResolveNightshiftModelOptions): Promise<string> => {
   const requestedModelId = requestedId?.trim();
@@ -70,7 +85,18 @@ export const resolveNightshiftModel = async ({
     }
   }
 
+  let restriction: NightshiftModelRestriction | undefined;
   if (selectedConnectorId === undefined) {
+    restriction = getConfiguredModels ? await getModelRestriction() : undefined;
+    const configuredModels =
+      restriction && !restriction.defaultOnly ? await getConfiguredModels?.() : undefined;
+    if (configuredModels) {
+      const [configuredModelId] = configuredModels;
+      if (configuredModelId === undefined) {
+        throw new NightshiftNoModelAvailableError(step);
+      }
+      return configuredModelId;
+    }
     const defaultModelId = NIGHTSHIFT_DEFAULT_MODELS[step];
     const result = await validateCandidate(defaultModelId, validateConnector);
     if ('notFound' in result) {
@@ -79,7 +105,7 @@ export const resolveNightshiftModel = async ({
     selectedConnectorId = result.connectorId;
   }
 
-  const restriction = await getModelRestriction();
+  restriction ??= await getModelRestriction();
   if (!restriction.defaultOnly || selectedConnectorId === restriction.defaultConnectorId) {
     return selectedConnectorId;
   }
