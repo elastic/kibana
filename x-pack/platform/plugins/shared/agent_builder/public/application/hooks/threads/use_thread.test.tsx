@@ -16,7 +16,7 @@ import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useConversation } from '../use_conversation';
 import { useNavigation } from '../use_navigation';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
-import { useIsThread, useThreadParent } from './use_thread';
+import { useIsThread, useThreadParent, useThreadParentConversation } from './use_thread';
 
 jest.mock('../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
@@ -176,12 +176,16 @@ describe('useThreadParent', () => {
     );
     expect(getConversation).toHaveBeenCalledTimes(1);
     expect(result.current?.title).toBe('Parent conversation');
+
+    renderHook(() => useThreadParentConversation('parent-1'), { wrapper });
+    expect(getConversation).toHaveBeenCalledTimes(1);
   });
 
   it('returns nothing and loads nothing when threads are off', () => {
     setState({ isThreadsEnabled: false });
 
     expect(renderHook(() => useThreadParent(), { wrapper }).result.current).toBeUndefined();
+    renderHook(() => useThreadParentConversation('parent-1'), { wrapper });
     expect(getConversation).not.toHaveBeenCalled();
   });
 

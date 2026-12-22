@@ -303,6 +303,83 @@ describe('ProcessorEditor', () => {
     expect(onChange).toHaveBeenCalled();
   });
 
+  describe('the processor as the form has it, for the preview', () => {
+    const lastDraft = (onDraftChange: jest.Mock) => onDraftChange.mock.calls.at(-1)?.[0];
+
+    it('has none for a form that was only opened', () => {
+      const onDraftChange = jest.fn();
+      renderEditor({ step: savedStep, onDraftChange });
+
+      expect(onDraftChange).toHaveBeenCalledTimes(1);
+      expect(lastDraft(onDraftChange)).toBeUndefined();
+    });
+
+    it('has none while the form is incomplete, and shows no errors for asking', () => {
+      const onDraftChange = jest.fn();
+      const { onChange } = renderEditor({ onDraftChange });
+
+      fireEvent.change(screen.getByTestId('componentDefinitionFormLiteral-value'), {
+        target: { value: 'core' },
+      });
+
+      expect(onChange).toHaveBeenCalled();
+      expect(lastDraft(onDraftChange)).toBeUndefined();
+      expect(screen.queryByText('This field is required')).not.toBeInTheDocument();
+    });
+
+    it('is the processor a submit would commit, once the form is complete', async () => {
+      const onDraftChange = jest.fn();
+      const { onCommit } = renderEditor({ onDraftChange });
+
+      fillOperation();
+
+      const draft = lastDraft(onDraftChange);
+      expect(draft).toEqual({
+        type: 'set',
+        supported_telemetry: ['logs'],
+        config: [
+          {
+            name: 'operations',
+            value: [{ location: 'record', path: 'team', value: 'core', action: 'upsert' }],
+          },
+        ],
+      });
+
+      await userEvent.click(screen.getByTestId('streamsProcessingFlyoutEditorSubmit'));
+      await waitFor(() => expect(onCommit).toHaveBeenCalledWith(draft));
+    });
+
+    it('follows each edit of an existing processor and keeps its id', () => {
+      const onDraftChange = jest.fn();
+      renderEditor({ step: savedStep, onDraftChange });
+
+      commitPath('secret.token');
+
+      expect(lastDraft(onDraftChange)).toEqual({
+        ...savedStep.processor,
+        config: [
+          {
+            name: 'operations',
+            value: [{ location: 'attributes', path: 'secret.token', value: 'x', action: 'update' }],
+          },
+        ],
+      });
+    });
+
+    it('has none again once an edit makes the form invalid', () => {
+      const onDraftChange = jest.fn();
+      renderEditor({ onDraftChange });
+      fillOperation();
+      expect(lastDraft(onDraftChange)).toBeDefined();
+
+      fireEvent.change(screen.getByTestId('componentDefinitionFormLiteral-value'), {
+        target: { value: '' },
+      });
+
+      expect(lastDraft(onDraftChange)).toBeUndefined();
+    });
+  });
+
   it('reports that the processor changed once its signals are edited', () => {
     const { onChange } = renderEditor({
       telemetry: ['logs', 'metrics'],
