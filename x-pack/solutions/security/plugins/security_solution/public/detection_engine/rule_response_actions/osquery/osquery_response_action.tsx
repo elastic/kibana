@@ -19,6 +19,8 @@ import { NOT_AVAILABLE, PERMISSION_DENIED, SHORT_EMPTY_TITLE } from './translati
 
 interface OsqueryResponseActionProps {
   item: ArrayItem;
+  /** Whether the fields may read the saved values of the form, see `useReadDefaultValueOnForm`. */
+  readDefaultValueOnForm: boolean;
 }
 
 const GhostFormField = () => <></>;
@@ -49,7 +51,11 @@ export const OsqueryResponseAction = React.memo((props: OsqueryResponseActionPro
     if (permissionDenied || disabledOsqueryPermission) {
       return (
         <>
-          <UseField path={`${props.item.path}.params`} component={GhostFormField} />
+          <UseField
+            path={`${props.item.path}.params`}
+            component={GhostFormField}
+            readDefaultValueOnForm={props.readDefaultValueOnForm}
+          />
           <EuiEmptyPrompt
             title={<h2>{PERMISSION_DENIED}</h2>}
             titleSize="xs"
@@ -73,7 +79,11 @@ export const OsqueryResponseAction = React.memo((props: OsqueryResponseActionPro
     if (disabled) {
       return (
         <>
-          <UseField path={`${props.item.path}.params`} component={GhostFormField} />
+          <UseField
+            path={`${props.item.path}.params`}
+            component={GhostFormField}
+            readDefaultValueOnForm={props.readDefaultValueOnForm}
+          />
           <EuiEmptyPrompt
             iconType={OsqueryIcon}
             title={<h2>{SHORT_EMPTY_TITLE}</h2>}
@@ -89,7 +99,7 @@ export const OsqueryResponseAction = React.memo((props: OsqueryResponseActionPro
         <UseField
           path={`${props.item.path}.params`}
           component={ResponseActionFormField}
-          readDefaultValueOnForm={!props.item.isNew}
+          readDefaultValueOnForm={props.readDefaultValueOnForm}
         />
       );
     }
