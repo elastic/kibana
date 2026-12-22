@@ -108,6 +108,68 @@ describe('convertFiltersToESQLExpression', () => {
     });
   });
 
+  describe('phrase filters on text fields', () => {
+    const isTextField = (fieldName: string) => fieldName === 'machine.os';
+
+    it('matches the whole phrase, as the match operator matches any of its words', () => {
+      const filter: Filter = {
+        meta: { key: 'machine.os' },
+        query: { match_phrase: { 'machine.os': 'win xp' } },
+      };
+      expect(convertFiltersToESQLExpression([filter], { isTextField }).esqlExpression).toBe(
+        'MATCH_PHRASE(`machine.os`, "win xp")'
+      );
+    });
+
+    it('matches the whole phrase for each value of a phrases filter', () => {
+      const filter: Filter = {
+        meta: { key: 'machine.os', type: 'phrases', params: ['win xp', 'osx'] },
+        query: { bool: { should: [], minimum_should_match: 1 } },
+      };
+      expect(
+        convertFiltersToESQLExpression([{ ...filter, meta: { ...filter.meta, negate: true } }], {
+          isTextField,
+        }).esqlExpression
+      ).toBe('NOT ((MATCH_PHRASE(`machine.os`, "win xp") OR MATCH_PHRASE(`machine.os`, "osx")))');
+    });
+
+    it('keeps the match operator on other fields, as MATCH_PHRASE only accepts text and keyword fields', () => {
+      const filters: Filter[] = [
+        { meta: { key: 'clientip' }, query: { match_phrase: { clientip: '10.0.0.1' } } },
+        { meta: { key: 'bytes' }, query: { match_phrase: { bytes: 0 } } },
+      ];
+      expect(convertFiltersToESQLExpression(filters, { isTextField }).esqlExpression).toBe(
+        '`clientip` : "10.0.0.1" AND `bytes` : 0'
+      );
+    });
+
+    it('keeps the match operator without the field types', () => {
+      const filter: Filter = {
+        meta: { key: 'machine.os' },
+        query: { match_phrase: { 'machine.os': 'win xp' } },
+      };
+      expect(convertFiltersToESQLExpression([filter]).esqlExpression).toBe(
+        '`machine.os` : "win xp"'
+      );
+    });
+
+    it('matches the whole phrase inside a combined filter', () => {
+      const filter: CombinedFilter = {
+        meta: {
+          type: FILTERS.COMBINED,
+          relation: BooleanRelation.OR,
+          params: [
+            { meta: { key: 'machine.os' }, query: { match_phrase: { 'machine.os': 'win xp' } } },
+            { meta: { key: 'bytes' }, query: { match_phrase: { bytes: 0 } } },
+          ],
+        },
+      };
+      expect(convertFiltersToESQLExpression([filter], { isTextField }).esqlExpression).toBe(
+        '(MATCH_PHRASE(`machine.os`, "win xp") OR `bytes` : 0)'
+      );
+    });
+  });
+
   describe('phrases filter', () => {
     it('should translate a phrases filter with multiple values', () => {
       const filter: Filter = {
@@ -226,7 +288,53 @@ describe('convertFiltersToESQLExpression', () => {
         query: { range: { bytes: { gte: 100, lt: 1000 } } },
       };
       const result = convertFiltersToESQLExpression([filter]);
-      expect(result.esqlExpression).toBe('NOT (`bytes` >= 100 AND `bytes` < 1000)');
+      expect(result.esqlExpression).toBe(
+        '(`bytes` IS NULL OR NOT (`bytes` >= 100 AND `bytes` < 1000))'
+      );
+    });
+
+    it('keeps the rows without a value when negating, as a negated DSL range keeps the documents without the field', () => {
+      const filter: Filter = {
+        meta: { type: 'range', key: 'memory', negate: true },
+        query: { range: { memory: { gt: 1000 } } },
+      };
+      expect(convertFiltersToESQLExpression([filter]).esqlExpression).toBe(
+        '(`memory` IS NULL OR NOT (`memory` > 1000))'
+      );
+    });
+
+    it.each(['strict_date_optional_time', 'date_optional_time', 'strict_date_time'])(
+      'translates a date range with the ISO format %s',
+      (format) => {
+        const filter: Filter = {
+          meta: { type: 'range', key: '@timestamp' },
+          query: {
+            range: {
+              '@timestamp': { gte: '2024-01-01T00:00:00Z', lte: '2024-12-31T23:59:59Z', format },
+            },
+          },
+        };
+        expect(convertFiltersToESQLExpression([filter]).esqlExpression).toBe(
+          '`@timestamp` >= "2024-01-01T00:00:00Z" AND `@timestamp` <= "2024-12-31T23:59:59Z"'
+        );
+      }
+    );
+
+    it.each<[string, Record<string, unknown>]>([
+      ['a relative start', { gte: 'now-7d', lte: 'now' }],
+      ['a relative end', { gte: '2024-01-01T00:00:00Z', lte: 'now' }],
+      ['date math on an absolute date', { gte: '2024-01-01||+1M' }],
+      ['an epoch format', { gte: 1704067200000, lte: 1735689599000, format: 'epoch_millis' }],
+      ['a custom format', { gte: '01/01/2024', format: 'MM/dd/yyyy' }],
+    ])('does not translate a date range with %s, which ES|QL cannot parse', (_, params) => {
+      const filter: Filter = {
+        meta: { type: 'range', key: '@timestamp' },
+        query: { range: { '@timestamp': params } },
+      };
+      expect(convertFiltersToESQLExpression([filter])).toEqual({
+        esqlExpression: '',
+        untranslatableFilters: [filter],
+      });
     });
 
     it('should return untranslatable for scripted range filter', () => {
