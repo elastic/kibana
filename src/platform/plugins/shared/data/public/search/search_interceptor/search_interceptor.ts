@@ -64,6 +64,7 @@ import type {
   SanitizedConnectionRequestParams,
 } from '@kbn/search-types';
 import { createEsError, isEsError, renderSearchError } from '@kbn/search-errors';
+import type { EsqlRequestContext } from '@kbn/search-errors';
 import { AbortReason, defaultFreeze } from '@kbn/kibana-utils-common';
 import type { ICPSManager } from '@kbn/cps-utils';
 import moment from 'moment';
@@ -255,7 +256,8 @@ export class SearchInterceptor {
     e: KibanaServerError | AbortError,
     requestBody: estypes.SearchRequest,
     options?: IAsyncSearchOptions,
-    isTimeout?: boolean
+    isTimeout?: boolean,
+    esqlRequest?: EsqlRequestContext
   ): Error {
     if (isTimeout || e.message === 'Request timed out') {
       // Handle a client or a server side timeout
@@ -307,7 +309,8 @@ export class SearchInterceptor {
           application: this.application,
           docLinks: this.docLinks,
         },
-        options?.indexPattern
+        options?.indexPattern,
+        esqlRequest
       );
     }
 
@@ -765,7 +768,10 @@ export class SearchInterceptor {
                 e,
                 request?.params?.body ?? {},
                 searchOptions,
-                searchAbortController.isTimeout()
+                searchAbortController.isTimeout(),
+                searchOptions.strategy === ESQL_ASYNC_SEARCH_STRATEGY
+                  ? { query: request?.params?.query, params: request?.params?.params }
+                  : undefined
               )
             );
           }),
