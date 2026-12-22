@@ -83,6 +83,23 @@ const formatFailedUpdates = (spaceId: string, failedUpdates: FailedPolicyUpdate[
     }))
   )}`;
 
+/** Saved object ids of the monitors that failed policies belong to, or of all of them when unknown. */
+const getFailedMonitorIds = (
+  syncConfigs: SyncConfig[],
+  failures: Array<{ packagePolicy?: { id?: string | number }; config?: HeartbeatConfig }>
+): string[] =>
+  failures
+    .flatMap(({ packagePolicy, config }) => {
+      if (config) {
+        return [config];
+      }
+      const configs = syncConfigs.map((syncConfig) => syncConfig.config);
+      // Policy ids are `${config.id}-${locationId}`.
+      const owners = configs.filter(({ id }) => `${packagePolicy?.id}`.startsWith(`${id}-`));
+      return owners.length > 0 ? owners : configs;
+    })
+    .map((config) => config[ConfigKey.CONFIG_ID] ?? config.id);
+
 // Monitors decrypted at once when a UTC offset change moves their cron expression.
 const CRON_DECRYPT_BATCH_SIZE = 50;
 
@@ -165,23 +182,25 @@ export class DeployPrivateLocationMonitors {
   }
 
   /**
-   * Deploys again the cron monitors whose UTC cron expression changed between two instants.
-   * Resolves to whether every one of them was deployed.
+   * Deploys again the cron monitors whose UTC cron expression changed between two instants, and
+   * the ones in `retryMonitorIds`. Resolves to the ids of the monitors that were not deployed.
    */
   async syncCronMonitorsAfterOffsetChange({
     allPrivateLocations,
     soClient,
     fromMs,
     toMs,
+    retryMonitorIds = [],
   }: {
     allPrivateLocations: PrivateLocationAttributes[];
     soClient: SavedObjectsClientContract;
     fromMs: number;
     toMs: number;
-  }): Promise<{ allDeployed: boolean }> {
-    const moved = await this.findMovedCronMonitors({ soClient, fromMs, toMs });
+    retryMonitorIds?: string[];
+  }): Promise<{ failedMonitorIds: string[] }> {
+    const moved = await this.findMovedCronMonitors({ soClient, fromMs, toMs, retryMonitorIds });
     if (moved.length === 0) {
-      return { allDeployed: true };
+      return { failedMonitorIds: [] };
     }
     this.debugLog(`Deploying ${moved.length} cron monitors again after a UTC offset change`);
 
@@ -190,7 +209,33 @@ export class DeployPrivateLocationMonitors {
       this.syntheticsMonitorClient.getSyntheticsParams({ spaceId: ALL_SPACES_ID }),
       this.syntheticsMonitorClient.getMaintenanceWindows(ALL_SPACES_ID),
     ]);
-    let allDeployed = true;
+    const failedMonitorIds = new Set<string>();
+    const deploy = async (
+      monitors: Array<SavedObject<SyntheticsMonitorWithSecretsAttributes>>,
+      deferredBumps: Set<string>
+    ): Promise<void> => {
+      try {
+        const result = await this.deployEditMonitors({
+          ...this.mixParamsWithMonitors(monitors, paramsBySpace),
+          allPrivateLocations,
+          maintenanceWindows: maintenanceWindows ?? [],
+          deferredBumps,
+        });
+        result.failedMonitorIds.forEach((id) => failedMonitorIds.add(id));
+      } catch (error) {
+        if (monitors.length > 1) {
+          // One bad monitor makes the whole batch throw before anything is written.
+          for (const monitor of monitors) {
+            await deploy([monitor], deferredBumps);
+          }
+          return;
+        }
+        monitors.forEach(({ id }) => failedMonitorIds.add(id));
+        this.serverSetup.logger.error(
+          `[DeployPrivateLocationMonitors] Failed to deploy cron monitor ${monitors[0]?.id}: ${error.message}`
+        );
+      }
+    };
 
     return this.serverSetup.fleet.runWithCache(async () => {
       const { privateLocationAPI } = this.syntheticsMonitorClient;
@@ -205,7 +250,7 @@ export class DeployPrivateLocationMonitors {
                   namespace,
                 })
                 .catch((error) => {
-                  allDeployed = false;
+                  failedMonitorIds.add(id);
                   this.serverSetup.logger.error(
                     `[DeployPrivateLocationMonitors] Failed to read cron monitor ${id}: ${error.message}`
                   );
@@ -217,43 +262,32 @@ export class DeployPrivateLocationMonitors {
               Boolean(monitor)
           );
 
-          const { configsBySpaces, monitorSpaceIds } = this.mixParamsWithMonitors(
-            monitors,
-            paramsBySpace
-          );
-          const { failedCreatesBySpace, hasFailedUpdates } = await this.deployEditMonitors({
-            allPrivateLocations,
-            configsBySpaces,
-            monitorSpaceIds,
-            paramsBySpace,
-            maintenanceWindows: maintenanceWindows ?? [],
-            deferredBumps,
-          });
-          if (failedCreatesBySpace.length > 0 || hasFailedUpdates) {
-            allDeployed = false;
-          }
+          await deploy(monitors, deferredBumps);
         }
       } finally {
         await privateLocationAPI.scheduleRevisionBumps(deferredBumps);
       }
-      return { allDeployed };
+      return { failedMonitorIds: [...failedMonitorIds] };
     });
   }
 
   /**
-   * Cron monitors whose UTC cron expression changed between two instants. Reads only `schedule`,
-   * which is not encrypted, so nothing is decrypted to find them.
+   * Cron monitors whose UTC cron expression changed between two instants, or that are in
+   * `retryMonitorIds`. Reads only `schedule`, which is not encrypted, so nothing is decrypted.
    */
   async findMovedCronMonitors({
     soClient,
     fromMs,
     toMs,
+    retryMonitorIds,
   }: {
     soClient: SavedObjectsClientContract;
     fromMs: number;
     toMs: number;
+    retryMonitorIds: string[];
   }): Promise<Array<{ type: string; id: string; namespace?: string }>> {
     const moved: Array<{ type: string; id: string; namespace?: string }> = [];
+    const retryIds = new Set(retryMonitorIds);
     const finder = soClient.createPointInTimeFinder<Pick<MonitorFields, ConfigKey.SCHEDULE>>({
       type: syntheticsMonitorSOTypes,
       perPage: 1000,
@@ -267,7 +301,12 @@ export class DeployPrivateLocationMonitors {
           const { cron, timezone } = attributes[ConfigKey.SCHEDULE] ?? {};
           if (
             typeof cron === 'string' &&
-            hasUtcCronChanged({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE }, fromMs, toMs)
+            (retryIds.has(id) ||
+              hasUtcCronChanged(
+                { cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE },
+                fromMs,
+                toMs
+              ))
           ) {
             // A monitor shared to all spaces lists '*', which cannot be read from. Any space can read it.
             moved.push({
@@ -448,7 +487,7 @@ export class DeployPrivateLocationMonitors {
   }) {
     const { privateLocationAPI } = this.syntheticsMonitorClient;
     const failedCreatesBySpace: FailedCreatesBySpace[] = [];
-    let hasFailedUpdates = false;
+    const failedMonitorIds: string[] = [];
 
     for (const spaceId of monitorSpaceIds) {
       const privateConfigs: Array<SyncConfig> = [];
@@ -480,11 +519,12 @@ export class DeployPrivateLocationMonitors {
 
         if (result?.failedCreates && result.failedCreates.length > 0) {
           failedCreatesBySpace.push({ spaceId, count: result.failedCreates.length });
+          failedMonitorIds.push(...getFailedMonitorIds(privateConfigs, result.failedCreates));
         }
 
         if (result?.failedUpdates && result.failedUpdates.length > 0) {
           this.serverSetup.logger.error(formatFailedUpdates(spaceId, result.failedUpdates));
-          hasFailedUpdates = true;
+          failedMonitorIds.push(...getFailedMonitorIds(privateConfigs, result.failedUpdates));
         }
       } else {
         this.debugLog(`No privateConfigs to sync for spaceId: ${spaceId}`);
@@ -499,7 +539,7 @@ export class DeployPrivateLocationMonitors {
       this.serverSetup.logger.error(formatFailedCreates(failedCreatesBySpace));
     }
 
-    return { failedCreatesBySpace, hasFailedUpdates };
+    return { failedCreatesBySpace, failedMonitorIds };
   }
 
   async getAllMonitorConfigs({

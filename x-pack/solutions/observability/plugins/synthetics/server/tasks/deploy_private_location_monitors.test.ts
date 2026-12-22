@@ -439,10 +439,14 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
     pages,
     editResult = { failedUpdates: [], failedCreates: [] },
     failDecryptFor = [],
+    throwFor,
+    retryMonitorIds,
   }: {
     pages: Array<Array<ReturnType<typeof monitorSo>>>;
     editResult?: { failedUpdates: unknown[]; failedCreates: unknown[] };
     failDecryptFor?: string[];
+    throwFor?: string;
+    retryMonitorIds?: string[];
   }) => {
     const close = jest.fn().mockResolvedValue(undefined);
     const soClient = {
@@ -463,7 +467,12 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
           : Promise.resolve({ ...monitorSo(id, {}), type })
       ),
     };
-    const editMonitors = jest.fn().mockResolvedValue(editResult);
+    const editMonitors = jest.fn(async (configs: Array<{ config: { id: string } }>) => {
+      if (configs.some(({ config }) => config.id === throwFor)) {
+        throw new Error('Unable to build policy');
+      }
+      return editResult;
+    });
     const scheduleRevisionBumps = jest.fn().mockResolvedValue(undefined);
     const deployer = new DeployPrivateLocationMonitors(
       {
@@ -476,7 +485,9 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
       } as any
     );
     jest.spyOn(deployer, 'mixParamsWithMonitors').mockImplementation((monitors: any) => ({
-      configsBySpaces: { space1: monitors.map(({ id }: { id: string }) => ({ id })) },
+      configsBySpaces: {
+        space1: monitors.map(({ id }: { id: string }) => ({ config: { id }, globalParams: {} })),
+      },
       monitorSpaceIds: new Set(['space1']),
     }));
     jest
@@ -489,6 +500,7 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
         soClient: soClient as any,
         fromMs,
         toMs,
+        retryMonitorIds,
       });
     return { sync, soClient, encryptedClient, close, editMonitors, scheduleRevisionBumps };
   };
@@ -509,7 +521,7 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
       ],
     });
 
-    expect(await sync()).toEqual({ allDeployed: true });
+    expect(await sync()).toEqual({ failedMonitorIds: [] });
     expect(encryptedClient.getDecryptedAsInternalUser.mock.calls).toEqual([
       ['synthetics-monitor', 'shared-and-default', { namespace: 'default' }],
       ['synthetics-monitor', 'shared-only', { namespace: undefined }],
@@ -531,7 +543,7 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
         ],
       });
 
-    expect(await sync()).toEqual({ allDeployed: true });
+    expect(await sync()).toEqual({ failedMonitorIds: [] });
 
     expect(soClient.createPointInTimeFinder).toHaveBeenCalledWith(
       expect.objectContaining({ fields: ['schedule'] })
@@ -550,7 +562,7 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
       pages: [[monitorSo('kolkata', { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' })]],
     });
 
-    expect(await sync()).toEqual({ allDeployed: true });
+    expect(await sync()).toEqual({ failedMonitorIds: [] });
 
     expect(encryptedClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
     expect(editMonitors).not.toHaveBeenCalled();
@@ -567,20 +579,69 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
       failDecryptFor: ['new-york'],
     });
 
-    expect(await sync()).toEqual({ allDeployed: false });
+    expect(await sync()).toEqual({ failedMonitorIds: ['new-york'] });
     expect(deployedIds(editMonitors)).toEqual(['chicago']);
   });
 
+  it('deploys monitors that failed before, even when their UTC cron did not change', async () => {
+    const kolkata = { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' };
+    const { sync, editMonitors } = buildDeployer({
+      pages: [
+        [
+          monitorSo('failed', kolkata),
+          monitorSo('kolkata', kolkata),
+          monitorSo('now-interval', { number: '3', unit: 'm' }),
+        ],
+      ],
+      retryMonitorIds: ['failed', 'now-interval', 'deleted'],
+    });
+
+    expect(await sync()).toEqual({ failedMonitorIds: [] });
+    expect(deployedIds(editMonitors)).toEqual(['failed']);
+  });
+
+  it('still deploys the rest of a batch when one monitor makes it throw', async () => {
+    const newYork = { cron: '0 9 * * 1-5', timezone: 'America/New_York' };
+    const { sync, editMonitors, scheduleRevisionBumps } = buildDeployer({
+      pages: [[monitorSo('bad', newYork), monitorSo('good', newYork)]],
+      throwFor: 'bad',
+    });
+
+    expect(await sync()).toEqual({ failedMonitorIds: ['bad'] });
+    expect(editMonitors.mock.calls.map(([configs]) => configs.map(({ config }) => config.id))).toEqual(
+      [['bad', 'good'], ['bad'], ['good']]
+    );
+    expect(scheduleRevisionBumps).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
-    ['failed creates', { failedUpdates: [], failedCreates: [{ packagePolicy: { id: 'p1' } }] }],
-    ['failed updates', { failedUpdates: [{ packagePolicy: { id: 'p1' } }], failedCreates: [] }],
-  ])('reports %s', async (_, editResult) => {
+    [
+      'the monitor of a failed create',
+      { failedUpdates: [], failedCreates: [{ packagePolicy: { id: 'new-york-pl-1' } }] },
+      ['new-york'],
+    ],
+    [
+      'the monitor of a failed update',
+      { failedUpdates: [{ packagePolicy: { id: 'new-york-pl-1' } }], failedCreates: [] },
+      ['new-york'],
+    ],
+    [
+      'every monitor when the policy matches none',
+      { failedUpdates: [{ packagePolicy: { id: 'p1' } }], failedCreates: [] },
+      ['new-york', 'chicago'],
+    ],
+  ])('reports %s', async (_, editResult, failedMonitorIds) => {
     const { sync } = buildDeployer({
-      pages: [[monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' })]],
+      pages: [
+        [
+          monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' }),
+          monitorSo('chicago', { cron: '30 7 * * *', timezone: 'America/Chicago' }),
+        ],
+      ],
       editResult,
     });
 
-    expect(await sync()).toEqual({ allDeployed: false });
+    expect(await sync()).toEqual({ failedMonitorIds });
   });
 });
 

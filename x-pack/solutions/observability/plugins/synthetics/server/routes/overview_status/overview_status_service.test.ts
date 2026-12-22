@@ -2721,6 +2721,60 @@ describe('current status route', () => {
           expect(result.pendingConfigs.id2.locations[0].status).toBe('pending');
         });
 
+        describe('cron monitors that last ran before the window', () => {
+          const DAY_MINUTES = 24 * 60;
+          const cronMonitors = testMonitors.map((monitor: any) => ({
+            ...monitor,
+            attributes: {
+              ...monitor.attributes,
+              schedule: { number: `${DAY_MINUTES}`, unit: 'm', cron: '0 9 * * *', timezone: 'UTC' },
+            },
+          }));
+
+          const getStatus = async (
+            monitors: unknown[],
+            responses: Array<ReturnType<typeof id1BucketAt>>
+          ) => {
+            const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+            responses.forEach((buckets) =>
+              esClient.search.mockResponseOnce(getEsResponse({ buckets }))
+            );
+            const service = new OverviewStatusService(
+              buildRouteContext(
+                { dateRangeStart: 'now-12h', dateRangeEnd: 'now' },
+                syntheticsEsClient
+              )
+            );
+            service.getMonitorConfigs = jest.fn().mockResolvedValue(monitors);
+            return { result: await service.getOverviewStatus(), esClient };
+          };
+
+          it.each(['up', 'down'])('shows the %s status of a run that is still current', async (status) => {
+            const lastRun = moment().subtract(20, 'hours').toISOString();
+            const { result } = await getStatus(cronMonitors, [[], id1BucketAt(lastRun, status)]);
+
+            const configs = status === 'up' ? result.upConfigs : result.downConfigs;
+            expect(configs.id1.locations[0].status).toBe(status);
+            expect(result.pendingConfigs.id1).toBeUndefined();
+            // id2 never ran, so it stays pending.
+            expect(result.pendingConfigs.id2).toBeDefined();
+          });
+
+          it('shows a monitor that missed its runs as stale', async () => {
+            const lastRun = moment().subtract(3, 'days').toISOString();
+            const { result } = await getStatus(cronMonitors, [[], id1BucketAt(lastRun)]);
+
+            expect(result.staleConfigs.id1.locations[0].status).toBe('stale');
+          });
+
+          it('does not query before the window for interval monitors', async () => {
+            const { result, esClient } = await getStatus(testMonitors, [[]]);
+
+            expect(esClient.search).toHaveBeenCalledTimes(1);
+            expect(result.pendingConfigs.id1).toBeDefined();
+          });
+        });
+
         it('classifies pending-before-window as stale before statusFilter pagination', async () => {
           const { esClient, syntheticsEsClient } = getUptimeESMockClient();
           const priorTs = moment().subtract(3, 'hours').toISOString();

@@ -68,7 +68,11 @@ export interface SyncTaskState extends Record<string, unknown> {
    * it makes the next run deploy them again, since their UTC cron expression moved.
    */
   cronSchedulesSyncedAt?: string;
+  /** Cron monitors the last sync could not deploy. Only these are retried by the next run. */
+  failedCronMonitorIds?: string[];
 }
+
+type CronSyncState = Pick<SyncTaskState, 'cronSchedulesSyncedAt' | 'failedCronMonitorIds'>;
 
 /** Latest of two ISO timestamps, tolerating either being absent. */
 const latestIsoTimestamp = (a?: string, b?: string): string | undefined => {
@@ -150,8 +154,11 @@ export class SyncPrivateLocationMonitorsTask {
       ...taskState,
       lastSuccessfulSyncAt: taskState.lastStartedAt,
       cronSchedulesSyncedAt: taskState.lastStartedAt,
+      failedCronMonitorIds: undefined,
     };
     const schedule = { interval: DEFAULT_TASK_SCHEDULE };
+    // Kept when a later step fails, so its retries don't deploy the cron monitors again.
+    let cronSyncState: CronSyncState = {};
 
     try {
       const soClient = savedObjects.createInternalRepository([
@@ -218,14 +225,8 @@ export class SyncPrivateLocationMonitorsTask {
       }
 
       // Runs before the maintenance window sync, which it never holds up.
-      const cronSyncedState: SyncTaskState = {
-        ...syncedState,
-        cronSchedulesSyncedAt: await this.syncCronSchedules({
-          allPrivateLocations,
-          soClient,
-          taskState,
-        }),
-      };
+      cronSyncState = await this.syncCronSchedules({ allPrivateLocations, soClient, taskState });
+      const cronSyncedState: SyncTaskState = { ...syncedState, ...cronSyncState };
 
       const monitorMwsIds = await this.fetchMonitorMwsIds(soClient);
       if (monitorMwsIds.length === 0) {
@@ -298,6 +299,7 @@ export class SyncPrivateLocationMonitorsTask {
       // including bootstrap/upgrade/post-outage runs where no prior watermark was saved.
       const failedState: SyncTaskState = {
         ...taskState,
+        ...cronSyncState,
         lastSyncedMwUpdatedAt: changedSince,
       };
       if (failedRunCount > MAX_FAILED_RUN_RETRIES) {
@@ -315,44 +317,53 @@ export class SyncPrivateLocationMonitorsTask {
   }
 
   /**
-   * Deploys again the cron monitors a UTC offset change moved, and returns the new
-   * `cronSchedulesSyncedAt`. A failure is logged and keeps the previous value, so the next run
-   * retries it.
+   * Deploys again the cron monitors a UTC offset change moved, and the ones that failed before.
+   * Monitors that fail are kept in state for the next run. If the sync itself fails, the previous
+   * state is kept so the next run repeats it.
    */
   async syncCronSchedules({
     allPrivateLocations,
     soClient,
-    taskState: { cronSchedulesSyncedAt, lastStartedAt },
+    taskState: { cronSchedulesSyncedAt, failedCronMonitorIds = [], lastStartedAt },
   }: {
     allPrivateLocations: PrivateLocationAttributes[];
     soClient: SavedObjectsClientContract;
     taskState: SyncTaskState;
-  }): Promise<string> {
+  }): Promise<CronSyncState> {
     if (
       !cronSchedulesSyncedAt ||
-      !haveUtcOffsetsChanged(Date.parse(cronSchedulesSyncedAt), Date.parse(lastStartedAt))
+      (failedCronMonitorIds.length === 0 &&
+        !haveUtcOffsetsChanged(Date.parse(cronSchedulesSyncedAt), Date.parse(lastStartedAt)))
     ) {
-      return lastStartedAt;
+      return { cronSchedulesSyncedAt: lastStartedAt };
     }
-    this.debugLog(`A UTC offset changed since ${cronSchedulesSyncedAt}, syncing cron monitors`);
+    this.debugLog(
+      `Syncing cron monitors since ${cronSchedulesSyncedAt}, retrying ${failedCronMonitorIds.length} that failed before`
+    );
     const { logger } = this.serverSetup;
     try {
-      const { allDeployed } = await this.deployPackagePolicies.syncCronMonitorsAfterOffsetChange({
-        allPrivateLocations,
-        soClient,
-        fromMs: Date.parse(cronSchedulesSyncedAt),
-        toMs: Date.parse(lastStartedAt),
-      });
-      if (allDeployed) {
-        return lastStartedAt;
+      const { failedMonitorIds } =
+        await this.deployPackagePolicies.syncCronMonitorsAfterOffsetChange({
+          allPrivateLocations,
+          soClient,
+          fromMs: Date.parse(cronSchedulesSyncedAt),
+          toMs: Date.parse(lastStartedAt),
+          retryMonitorIds: failedCronMonitorIds,
+        });
+      if (failedMonitorIds.length === 0) {
+        return { cronSchedulesSyncedAt: lastStartedAt, failedCronMonitorIds: undefined };
       }
       logger.error(
-        `Some cron monitors were not deployed after a UTC offset change, the next run retries them`
+        `${failedMonitorIds.length} cron monitors were not deployed after a UTC offset change, the next run retries them`
       );
+      return {
+        cronSchedulesSyncedAt: lastStartedAt,
+        failedCronMonitorIds: failedMonitorIds,
+      };
     } catch (error) {
       logger.error(`Sync of cron monitors after a UTC offset change failed: ${error.message}`);
     }
-    return cronSchedulesSyncedAt;
+    return { cronSchedulesSyncedAt, failedCronMonitorIds };
   }
 
   getNewTaskState({ taskInstance }: { taskInstance: CustomTaskInstance }): SyncTaskState {
@@ -366,6 +377,7 @@ export class SyncPrivateLocationMonitorsTask {
       // Tasks upgrading from state without it start from their previous run.
       cronSchedulesSyncedAt:
         taskInstance.state.cronSchedulesSyncedAt ?? taskInstance.state.lastStartedAt,
+      failedCronMonitorIds: taskInstance.state.failedCronMonitorIds,
     };
   }
 

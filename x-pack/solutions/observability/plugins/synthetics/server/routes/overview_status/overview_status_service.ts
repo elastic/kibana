@@ -253,6 +253,7 @@ export class OverviewStatusService {
     const { page, perPage } = params;
     const isPaginated = page != null && perPage != null;
 
+    await this.addCronRunsBeforeWindow(allConfigs, statusResult);
     const processed = this.processOverviewStatus(allConfigs, statusResult);
     let pending = processed.pending;
     let stale = processed.stale;
@@ -406,19 +407,7 @@ export class OverviewStatusService {
       return [];
     }
 
-    const { from } = this.getStatusQueryRange();
-
-    const statusData = await this.getQueryResult({
-      // Latest final summary strictly before the window start, capped to a
-      // bounded lookback so the promotion doesn't reach back through all of
-      // history (a monitor dead longer than this stays `pending`).
-      rangeFilter: {
-        range: {
-          '@timestamp': { gte: `now-${STALE_BEFORE_WINDOW_LOOKBACK_DAYS}d`, lt: from },
-        },
-      },
-      monitorIds,
-    });
+    const statusData = await this.getStatusBeforeWindow(monitorIds);
 
     const queryLocIds = this.filterData?.locationIds;
     const priorRuns: OverviewStalePriorRun[] = [];
@@ -438,6 +427,70 @@ export class OverviewStatusService {
     });
 
     return priorRuns;
+  }
+
+  private getStatusBeforeWindow(monitorIds: string[]) {
+    const { from } = this.getStatusQueryRange();
+
+    return this.getQueryResult({
+      // Latest final summary strictly before the window start, capped to a
+      // bounded lookback so the promotion doesn't reach back through all of
+      // history (a monitor dead longer than this stays `pending`).
+      rangeFilter: {
+        range: {
+          '@timestamp': { gte: `now-${STALE_BEFORE_WINDOW_LOOKBACK_DAYS}d`, lt: from },
+        },
+      },
+      monitorIds,
+    });
+  }
+
+  /**
+   * A cron monitor can go days between runs, so its current status can predate a
+   * live window. Adds that run to `statusData`, where the freshness guard still
+   * turns it `stale` once it is too old for the schedule.
+   */
+  private async addCronRunsBeforeWindow(
+    monitors: Array<
+      SavedObjectsFindResult<EncryptedSyntheticsMonitorAttributes & { [ConfigKey.URLS]?: string }>
+    >,
+    statusData: Map<string, LocationStatus>
+  ) {
+    if (!this.shouldApplyFreshnessGuard()) {
+      return;
+    }
+
+    const queryLocIds = this.filterData?.locationIds;
+    const monitorIds = monitors
+      .filter(({ attributes }) => {
+        if (
+          !attributes[ConfigKey.ENABLED] ||
+          typeof attributes[ConfigKey.SCHEDULE]?.cron !== 'string'
+        ) {
+          return false;
+        }
+        const runs = statusData.get(attributes[ConfigKey.MONITOR_QUERY_ID]);
+        return attributes[ConfigKey.LOCATIONS]?.some(
+          ({ id }) =>
+            (isEmpty(queryLocIds) || queryLocIds?.includes(id)) &&
+            !runs?.some(({ locationId }) => locationId === id)
+        );
+      })
+      .map(({ attributes }) => attributes[ConfigKey.MONITOR_QUERY_ID]);
+
+    if (monitorIds.length === 0) {
+      return;
+    }
+
+    const statusBeforeWindow = await this.getStatusBeforeWindow(monitorIds);
+    statusBeforeWindow.forEach((priorRuns, monitorId) => {
+      const runs = statusData.get(monitorId) ?? [];
+      const reportedLocations = new Set(runs.map(({ locationId }) => locationId));
+      statusData.set(monitorId, [
+        ...runs,
+        ...priorRuns.filter(({ locationId }) => !reportedLocations.has(locationId)),
+      ]);
+    });
   }
 
   private async promotePendingFromPriorWindow(
