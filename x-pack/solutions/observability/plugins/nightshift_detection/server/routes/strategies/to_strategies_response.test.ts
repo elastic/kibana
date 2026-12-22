@@ -37,7 +37,6 @@ const createRule = ({ id, tags }: { id: string; tags: string[] }): ManagedRule =
   name: `Rule ${id}`,
   enabled: true,
   every: '5m',
-  created_at: '2026-11-26T10:00:00.000Z',
   tags: [MANAGED_RULE_TAG, ...tags],
 });
 

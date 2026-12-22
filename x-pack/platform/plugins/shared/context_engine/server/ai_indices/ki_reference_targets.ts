@@ -21,12 +21,20 @@ import type {
 import { isVisibleInSpace } from '../dreaming/permissions';
 import { kiIdQuery, pickCurrentRevision, REVISION_TIE_WINDOW } from './ki_get';
 
-/** A found KI with the title that labels references to it. */
+/** A found KI with the title and type that label references to it. */
 export interface FoundKiReferenceTarget extends KiReferenceTarget {
   title?: string;
+  type?: string;
 }
 
-const TARGET_SOURCE = ['id', 'title', 'expires_at', 'governance.lifecycle.status', 'permissions'];
+const TARGET_SOURCE = [
+  'id',
+  'title',
+  'type',
+  'expires_at',
+  'governance.lifecycle.status',
+  'permissions',
+];
 
 type TargetHit = estypes.SearchHit<KiDocument>;
 
@@ -39,7 +47,7 @@ const hitKiId = ({ _id, _source: document }: TargetHit): string | undefined =>
   typeof document?.id === 'string' ? document.id : _id;
 
 /** Like the space filter, `null` privileges or entries count as no privilege group. */
-const isVisible = (document: KiDocument | undefined, spaceId: string): boolean => {
+export const isKiDocumentVisible = (document: KiDocument | undefined, spaceId: string): boolean => {
   const privileges = [document?.permissions?.kibana?.privileges ?? []]
     .flat()
     .filter((group) => typeof group === 'object' && group !== null);
@@ -266,7 +274,7 @@ export const findReferenceTargets = async (
   for (const hit of preferredFirst) {
     const { _index, _source: document } = hit;
     const id = hitKiId(hit);
-    if (id === undefined || !kiIds.includes(id) || !isVisible(document, spaceId)) {
+    if (id === undefined || !kiIds.includes(id) || !isKiDocumentVisible(document, spaceId)) {
       continue;
     }
     const uri = kiUri(id);
@@ -281,6 +289,7 @@ export const findReferenceTargets = async (
         typeof document?.expires_at === 'string' ? document.expires_at : undefined
       ),
       ...(typeof document?.title === 'string' && { title: document.title }),
+      ...(typeof document?.type === 'string' && { type: document.type }),
     };
   }
   return targets;

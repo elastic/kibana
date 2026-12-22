@@ -147,6 +147,7 @@ export class WorkflowValidationService {
       triggerDefinitions,
       isManaged,
       secretsEnabled: this.deps.secretsEnabled,
+      checkRunAsModeAvailability: true,
       ...(includeVariableRules && {
         variableValidationRegistry: this.createContextRegistry(allConnectors),
         loadCalledWorkflowOutputs: (workflowIds: string[]) =>
