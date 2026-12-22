@@ -12,6 +12,7 @@ import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
 import { toLabelLength, toScreenLength } from '../../../helpers';
 import { GROUP_COLORS, LEVELS } from '../../levels';
+import { EdgeAnchor } from '../edges/edge_anchor';
 import { useHoverCardFocusHandlers } from '../hover_card/hover_card_context';
 import type { DiscoveryFlowNode } from '../to_flow_node';
 import { useIsLargeOnScreen } from '../use_is_large_on_screen';
@@ -87,6 +88,7 @@ const ShapeNodeComponent = ({
           isAriaHidden={interactive}
         />
       ) : null}
+      <EdgeAnchor />
     </div>
   );
 };
