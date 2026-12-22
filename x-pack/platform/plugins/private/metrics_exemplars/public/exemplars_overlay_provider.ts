@@ -58,7 +58,7 @@ export const createExemplarsOverlayProvider = ({
     };
   },
 
-  getTooltipRows: (point) => getExemplarTooltipRows(point, getDateFormat()),
+  getPointTooltip: (point) => getExemplarTooltipRows(point, getDateFormat()),
 
   onPointClick: ({ datum }) => {
     onExemplarClick({

@@ -144,7 +144,7 @@ describe('createExemplarsOverlayProvider', () => {
 
   it('describes an exemplar in its tooltip with the date format it is given', () => {
     expect(
-      provider.getTooltipRows?.({ datum: table.rows[0], formattedValue: '3 ms' })
+      provider.getPointTooltip?.({ datum: table.rows[0], formattedValue: '3 ms' })
     ).toContainEqual({ label: 'timestamp', value: '2026' });
   });
 });

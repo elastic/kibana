@@ -13,7 +13,7 @@ describe('toChartOverlay', () => {
   it('maps every field of the Lens overlay to the chart overlay, keeping the data rows', () => {
     const row = { '@timestamp': 1000, value: 42 };
     const xAccessor = (datum: Record<string, number>) => datum['@timestamp'];
-    const getTooltipRows = () => [{ label: 'traceId', value: 'abc123' }];
+    const getPointTooltip = () => [{ label: 'traceId', value: 'abc123' }];
     const overlay: LensXYOverlay = {
       type: 'points',
       providerId: 'observability.exemplars',
@@ -22,7 +22,7 @@ describe('toChartOverlay', () => {
       data: [row],
       xAccessor,
       yAccessor: 'value',
-      getTooltipRows,
+      getPointTooltip,
       clickable: true,
     };
 
@@ -36,7 +36,7 @@ describe('toChartOverlay', () => {
       data: [row],
       xAccessor,
       yAccessor: 'value',
-      getTooltipRows,
+      getPointTooltip,
       clickable: true,
     });
     expect(chartOverlay.data[0]).toBe(row);

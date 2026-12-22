@@ -15,7 +15,7 @@ import { OverlayPointTooltip } from './overlay_tooltip';
 
 const datum = { y: 25, trace_id: 'abc123' };
 
-const makeOverlay = (getTooltipRows: XYOverlay['getTooltipRows']): XYOverlay => ({
+const makeOverlay = (getPointTooltip: XYOverlay['getPointTooltip']): XYOverlay => ({
   type: 'points',
   id: 'some.provider',
   layerId: 'layer-1',
@@ -24,7 +24,7 @@ const makeOverlay = (getTooltipRows: XYOverlay['getTooltipRows']): XYOverlay => 
   xAccessor: 'x',
   yAccessor: 'y',
   clickable: true,
-  getTooltipRows,
+  getPointTooltip,
 });
 
 const hoveredValue = {
@@ -52,9 +52,9 @@ describe('OverlayPointTooltip', () => {
   });
 
   it('describes the point charts hands it', () => {
-    const getTooltipRows = jest.fn().mockReturnValue([]);
-    renderTooltip(makeOverlay(getTooltipRows));
+    const getPointTooltip = jest.fn().mockReturnValue([]);
+    renderTooltip(makeOverlay(getPointTooltip));
 
-    expect(getTooltipRows).toHaveBeenCalledWith({ datum, formattedValue: '25.0B' });
+    expect(getPointTooltip).toHaveBeenCalledWith({ datum, formattedValue: '25.0B' });
   });
 });

@@ -91,7 +91,7 @@ export interface LensXYPointsOverlay {
   /** On time charts, must read a timestamp in milliseconds. */
   readonly xAccessor: LensXYOverlayAccessor;
   readonly yAccessor: LensXYOverlayAccessor;
-  readonly getTooltipRows?: LensXYOverlayProvider['getTooltipRows'];
+  readonly getPointTooltip?: LensXYOverlayProvider['getPointTooltip'];
   /** True when the owning provider has an `onPointClick` callback. */
   readonly clickable: boolean;
 }
@@ -104,7 +104,7 @@ export type LensXYOverlay = LensXYPointsOverlay;
  */
 export type LensXYOverlayData = Omit<
   LensXYOverlay,
-  'providerId' | 'layerId' | 'clickable' | 'getTooltipRows'
+  'providerId' | 'layerId' | 'clickable' | 'getPointTooltip'
 >;
 
 export interface LensXYOverlayPointClickEvent {
@@ -133,7 +133,7 @@ export interface LensXYOverlayProvider {
    * Gives each point its own tooltip: these rows, under the overlay title,
    * replace the chart default tooltip while the point is hovered.
    */
-  readonly getTooltipRows?: (
+  readonly getPointTooltip?: (
     point: LensXYOverlayTooltipPoint
   ) => readonly LensXYOverlayTooltipRow[];
 }

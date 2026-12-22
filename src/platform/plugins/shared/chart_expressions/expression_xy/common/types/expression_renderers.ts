@@ -46,7 +46,7 @@ export interface XYPointsOverlay {
   readonly xAccessor: XYOverlayAccessor;
   readonly yAccessor: XYOverlayAccessor;
   /** Rows of the custom tooltip shown for a hovered point, in place of the default one. */
-  readonly getTooltipRows?: (point: XYOverlayTooltipPoint) => readonly XYOverlayTooltipRow[];
+  readonly getPointTooltip?: (point: XYOverlayTooltipPoint) => readonly XYOverlayTooltipRow[];
   /** Whether a click on a point is handled; only then does it take priority over the base series. */
   readonly clickable: boolean;
 }

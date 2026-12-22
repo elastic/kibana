@@ -31,7 +31,7 @@ type OverlayPointTooltipProps = CustomSeriesTooltipProps<
 /** The tooltip of an overlay point, shown by charts in place of the chart tooltip while it is hovered. */
 export const OverlayPointTooltip = ({ overlay, hoveredValue }: OverlayPointTooltipProps) => {
   const rows =
-    overlay.getTooltipRows?.({
+    overlay.getPointTooltip?.({
       datum: hoveredValue.datum ?? {},
       formattedValue: hoveredValue.formattedValue,
     }) ?? [];

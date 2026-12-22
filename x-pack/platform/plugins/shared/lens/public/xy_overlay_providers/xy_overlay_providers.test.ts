@@ -230,13 +230,13 @@ describe('Lens XY overlay providers', () => {
     });
 
     it('hands the overlay the tooltip rows of its provider', async () => {
-      const getTooltipRows = jest.fn();
+      const getPointTooltip = jest.fn();
       const { overlays } = await runActiveProviders({
-        activeProviders: [{ provider: createExemplarsOverlayProvider({ getTooltipRows }), layer }],
+        activeProviders: [{ provider: createExemplarsOverlayProvider({ getPointTooltip }), layer }],
         ...createRunContext(jest.fn().mockResolvedValue(exemplarsTable)),
       });
 
-      expect(overlays[0].getTooltipRows).toBe(getTooltipRows);
+      expect(overlays[0].getPointTooltip).toBe(getPointTooltip);
     });
 
     it('isolates a failing provider from the others', async () => {

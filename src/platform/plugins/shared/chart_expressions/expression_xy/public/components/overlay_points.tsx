@@ -144,7 +144,7 @@ export const OverlayPoints = ({
               data={overlay.data}
               hideInLegend
               customTooltip={
-                overlay.getTooltipRows
+                overlay.getPointTooltip
                   ? (props) => <OverlayPointTooltip {...props} overlay={overlay} />
                   : undefined
               }

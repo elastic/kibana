@@ -186,7 +186,7 @@ describe('overlay points', () => {
         </EuiThemeProvider>
       );
 
-    renderOverlay({ ...overlay, getTooltipRows: () => [] });
+    renderOverlay({ ...overlay, getPointTooltip: () => [] });
     expect(jest.mocked(BubbleSeries)).toHaveBeenLastCalledWith(
       expect.objectContaining({ customTooltip: expect.any(Function) }),
       expect.anything()
