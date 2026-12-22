@@ -323,6 +323,18 @@ describe('renderFailingSuiteIssueBody', () => {
     expect(renderFailingSuiteIssueBody(suite, { ...ctx, pipeline: 'kibana-fips' })).toContain(
       ') on `main` with FIPS**\n'
     );
+    // its run scope names no environment: the pipeline says which Elasticsearch the builds ran
+    const esSnapshot = {
+      ...ctx,
+      pipeline: 'kibana-elasticsearch-snapshot-verify',
+      runScope: 'es-snapshot-verify',
+    };
+    expect(renderFailingSuiteIssueBody(suite, esSnapshot)).toContain(
+      ') on `main` with the latest Elasticsearch snapshot**\n'
+    );
+    expect(renderFailingSuiteComment(suite, esSnapshot)).toContain(
+      'are failing on `main` in `kibana-elasticsearch-snapshot-verify`, after passing in [#100]'
+    );
     // a framework that records no target: the builds are in a column named after the pipeline
     const ftrBody = renderFailingSuiteIssueBody(
       {
