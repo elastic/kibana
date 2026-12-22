@@ -203,6 +203,7 @@ export class ServiceAccountsService {
       }),
       isEncryptionError: encryptedSavedObjects.isEncryptionError,
       logger: bindingsLogger,
+      workloadTypes,
     });
 
     startCleanupTask(

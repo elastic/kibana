@@ -8,6 +8,7 @@
 import type { ActionMetadata } from '@kbn/workflows';
 import { actionCategorySchema, actionImpactSchema } from '@kbn/workflows';
 import { z, lazySchema } from '@kbn/zod/v4';
+import { ArrayFromString } from '@kbn/zod-helpers/v4';
 import { MAX_CHARTS_SUMMARY_BUCKETS, PROPOSAL_CATEGORY_TODO } from './constants';
 
 /**
@@ -33,9 +34,10 @@ export type ProposalDecisionMode = z.infer<typeof proposalDecisionModeSchema>;
  * approval of a proposal that carries no action; without it both would sit at
  * `pending` forever, indistinguishable from awaiting. `expired` means nobody
  * answered in time, so `dismissed` no longer does double duty for "declined"
- * and "deadline passed". `aborted` means nobody answered because the workflow
- * behind the proposal stopped before its deadline (cancelled, timed out, failed,
- * or out of attempts), so a deadline still ahead is never reported as passed.
+ * and "deadline passed". `aborted` means nobody answered and the proposal ended
+ * before its deadline: the workflow behind it stopped (cancelled, timed out, failed,
+ * or out of attempts), or a caller withdrew it because it can no longer be applied.
+ * A deadline still ahead is never reported as passed.
  */
 export const proposalStatusSchema = lazySchema(() =>
   z.enum([
@@ -125,6 +127,7 @@ export type DismissReason = z.infer<typeof dismissReasonSchema>;
  * unbounded body cannot be used to exhaust memory or the index.
  */
 const MAX_ID_LENGTH = 256;
+const MAX_ACTION_WORKFLOW_IDS = 20;
 const MAX_NAME_LENGTH = 256;
 /** One line in a queue row, and written by a worker's LLM, so it is kept short. */
 export const MAX_TITLE_LENGTH = 256;
@@ -424,6 +427,10 @@ export const listProposalsQuerySchema = lazySchema(() =>
   proposalFiltersSchema.extend({
     /** Filters to proposals in the given action category. */
     category: proposalCategorySchema.optional(),
+    /** Comma-separated action workflow ids; matches proposals for any of them. */
+    actionWorkflowIds: ArrayFromString(z.string().min(1).max(MAX_ID_LENGTH))
+      .pipe(z.array(z.string()).min(1).max(MAX_ACTION_WORKFLOW_IDS))
+      .optional(),
     /** Bounds the closed queue to a recency window rather than all decided history. */
     decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
     /**

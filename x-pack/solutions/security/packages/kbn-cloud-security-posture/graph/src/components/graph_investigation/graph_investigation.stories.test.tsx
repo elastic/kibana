@@ -231,6 +231,26 @@ describe('GraphInvestigation Component', () => {
     expect(mockDangerToast).toHaveBeenCalledTimes(1);
   });
 
+  describe('AI summary request', () => {
+    const getLastGraphRequest = (): UseFetchGraphDataParams['req'] =>
+      JSON.parse(actionMocks[USE_FETCH_GRAPH_DATA_ACTION].mock.calls.at(-1)?.[0]).req;
+
+    it.each(['single', 'resolved'] as const)(
+      'asks for the %s AI summary when aiSummaryMode is set',
+      (aiSummaryMode) => {
+        renderStory({ aiSummaryMode });
+
+        expect(getLastGraphRequest().aiSummaryMode).toBe(aiSummaryMode);
+      }
+    );
+
+    it('does not send aiSummaryMode when it is not set', () => {
+      renderStory();
+
+      expect(getLastGraphRequest()).not.toHaveProperty('aiSummaryMode');
+    });
+  });
+
   describe('default filter display', () => {
     it.each([
       { originEventIds: [{ id: 'origin-event', isAlert: false }], entityIds: [] },

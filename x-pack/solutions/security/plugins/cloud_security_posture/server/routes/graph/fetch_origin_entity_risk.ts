@@ -161,7 +161,8 @@ FROM ${getRiskScoreIndex(spaceId)}
 /**
  * Fetches the risk level, the score change within the graph's time range and, with an
  * Enterprise license, the resolution group's score, level and score change of the origin
- * entities. Absent values are left out. A failure only drops these fields, never the graph.
+ * entities: the origin entity and the actors of the origin events. Absent values are left out.
+ * A failure only drops these fields, never the graph.
  */
 export const fetchOriginEntityRisk = async ({
   esClient,

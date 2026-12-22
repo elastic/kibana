@@ -15,6 +15,7 @@ export * from './report';
 export * from './stats';
 export * from './flaky_tests';
 export * from './consistent_failures';
+export * from './infra_failure_rules';
 
 // Playwright event-based reporting
 export const scoutPlaywrightReporter = (

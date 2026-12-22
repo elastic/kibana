@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
+import { apmSharedMock } from '@kbn/apm-shared/public/mocks';
 import type { MobileEndpoint } from '../../../../common/types/network';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
@@ -16,7 +17,12 @@ import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { EndpointsPanel, FAILURE_RATE_TOOLTIP } from './endpoints_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
-jest.mock('../../../hooks/use_trace_href');
+// The time range of a trace is the real one: the flyout reads it.
+jest.mock('../../../hooks/use_trace_href', () => ({
+  ...jest.requireActual('../../../hooks/use_trace_href'),
+  useTraceHref: jest.fn(),
+  useTraceDiscoverHref: jest.fn(),
+}));
 
 const SLOWEST = {
   traceId: 'a'.repeat(32),
@@ -270,6 +276,54 @@ describe('EndpointsPanel', () => {
     ).not.toBeInTheDocument();
   });
 
+  describe('the trace of a request', () => {
+    const withFlyout = () =>
+      jest.mocked(useKibanaServices).mockReturnValue({
+        uiSettings: createUiSettingsMock(),
+        apmShared: apmSharedMock.createStartContract(),
+      } as unknown as ReturnType<typeof useKibanaServices>);
+
+    it('opens in a flyout titled by the endpoint, without leaving the tab', () => {
+      withFlyout();
+      renderPanel([FAILING]);
+
+      fireEvent.click(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink'));
+
+      const flyout = screen.getByTestId('digitalExperienceTraceFlyout');
+      expect(within(flyout).getByRole('heading', { name: 'GET /products' })).toBeInTheDocument();
+      expect(flyout).toHaveTextContent('3 backend spans');
+    });
+
+    it('titles the flyout with the endpoint as it reads, not as a URL escapes its id', () => {
+      withFlyout();
+      renderPanel([{ ...FAILING, endpoint: '/orders/{id}/items' }]);
+
+      fireEvent.click(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink'));
+
+      expect(
+        within(screen.getByTestId('digitalExperienceTraceFlyout')).getByRole('heading', {
+          name: 'GET /orders/{id}/items',
+        })
+      ).toBeInTheDocument();
+    });
+
+    it('names the trace context of the app, not the browser CORS, when no backend span is there', () => {
+      // Without Discover to read the app's own span in, the item says why there is nothing to open.
+      jest.mocked(useTraceDiscoverHref).mockReturnValue(() => undefined);
+      renderPanel([
+        {
+          ...FAILING,
+          slowestRequest: { ...SLOWEST, backendSpanCount: 0, openableInApm: false },
+        },
+      ]);
+
+      const item = screen.getByTestId('digitalExperienceNetworkSlowestNoBackend');
+      expect(item).toHaveTextContent('Check that the app sends the trace context to this host');
+      expect(item).not.toHaveTextContent('CORS');
+      expect(item).not.toHaveTextContent('traceparent');
+    });
+  });
+
   it('names each sample in the View trace menu, when both open in Discover', () => {
     const ownSpan = { ...SLOWEST, backendSpanCount: 0, openableInApm: false };
     renderPanel([
@@ -319,5 +373,62 @@ describe('EndpointsPanel', () => {
     renderPanel([]);
 
     expect(screen.getByTestId('digitalExperienceMobileNetworkEndpointsEmpty')).toBeInTheDocument();
+  });
+
+  describe('on a phone', () => {
+    const { innerWidth } = window;
+
+    beforeEach(() => {
+      // EUI lays a table out as cards below its `m` breakpoint.
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: innerWidth });
+    });
+
+    it('folds the failure classes under the failure rate, in a collapsed breakdown', async () => {
+      renderPanel([FAILING]);
+
+      expect(screen.queryByTestId('digitalExperienceMobileNetworkClientErrors')).toBeNull();
+      expect(screen.getByTestId('digitalExperienceMobileNetworkFailureRate')).toHaveTextContent(
+        '30%'
+      );
+      const breakdown = screen.getByTestId('digitalExperienceMobileNetworkFailureBreakdown');
+      const toggle = within(breakdown).getByRole('button', { name: 'Failure breakdown' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      await userEvent.click(toggle);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(breakdown).toHaveTextContent('3 of 10 requests with a known outcome failed');
+      expect(breakdown).toHaveTextContent('4xx1');
+      expect(breakdown).toHaveTextContent('5xx1');
+      expect(breakdown).toHaveTextContent('Network failures1');
+    });
+
+    it('says request, not requests, for a single known outcome', async () => {
+      renderPanel([
+        {
+          ...BASE,
+          count: 1,
+          withOutcome: 1,
+          serverErrors: 1,
+          failureRate: 1,
+          slowestRequest: SLOWEST,
+        },
+      ]);
+
+      const breakdown = screen.getByTestId('digitalExperienceMobileNetworkFailureBreakdown');
+      await userEvent.click(within(breakdown).getByRole('button', { name: 'Failure breakdown' }));
+
+      expect(breakdown).toHaveTextContent('1 of 1 request with a known outcome failed');
+    });
+
+    it('has no breakdown without a known outcome', () => {
+      renderPanel([{ ...BASE, withOutcome: 0, failureRate: null }]);
+
+      expect(screen.queryByTestId('digitalExperienceMobileNetworkFailureBreakdown')).toBeNull();
+    });
   });
 });

@@ -177,9 +177,11 @@ const createService = (
     bulkCreate: jest.fn(),
   };
   const getAttachmentsClient = jest.fn().mockResolvedValue(attachmentsClient);
+  const conversationExists = jest.fn().mockResolvedValue(true);
   const resolveUser = jest.fn().mockResolvedValue(analyst('decider'));
   return {
     getAttachmentsClient,
+    conversationExists,
     resolveUser,
     esClient,
     service: new ProposalsService({
@@ -189,6 +191,7 @@ const createService = (
       analytics,
       getWorkflowsApi: () => (workflowsApi ?? undefined) as never,
       getAttachmentsClient,
+      conversationExists,
       resolveUser,
     }),
     workflowsApi: workflowsApi ?? createWorkflowsApi(),
@@ -1555,6 +1558,144 @@ describe('ProposalsService', () => {
     });
   });
 
+  describe('abort', () => {
+    const abortParams = () => ({
+      rationale: 'The rule was deleted.',
+      spaceId: SPACE_ID,
+      request: httpServerMock.createKibanaRequest(),
+    });
+
+    it('should settle the proposal as aborted, then cancel its gate', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, workflowsApi } = createService(storage);
+      const params = abortParams();
+
+      const proposal = await service.abort('proposal-1', params);
+
+      expect(storage.index).toHaveBeenCalledTimes(1);
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs).toEqual(
+        expect.objectContaining({ id: 'proposal-1', if_seq_no: 7, if_primary_term: 1 })
+      );
+      expect(indexArgs.document).toEqual(
+        expect.objectContaining({
+          status: 'aborted',
+          rationale: 'The rule was deleted.',
+          decidedAt: expect.any(String),
+        })
+      );
+      expect(indexArgs.document.decision).toBeUndefined();
+      expect(workflowsApi.cancelWorkflowExecution).toHaveBeenCalledWith(
+        EXECUTION_ID,
+        SPACE_ID,
+        params.request
+      );
+      // Settled first, so an approval racing the cancel finds nothing left to decide.
+      expect(storage.index.mock.invocationCallOrder[0]).toBeLessThan(
+        workflowsApi.cancelWorkflowExecution.mock.invocationCallOrder[0]
+      );
+      expect(proposal.status).toBe('aborted');
+    });
+
+    it('should cancel nothing when a concurrent write moved the proposal first', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, workflowsApi } = createService(storage);
+      storage.index.mockRejectedValue(
+        Object.assign(new Error('version conflict'), { statusCode: 409 })
+      );
+
+      await expect(service.abort('proposal-1', abortParams())).rejects.toBeInstanceOf(
+        ProposalConflictError
+      );
+      expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['decided', { decision: 'approved' }],
+      ['settled', { status: 'expired' }],
+      ['being decided', { gateReleasedAt: '2026-09-01T00:02:00.000Z' }],
+      ['past its deadline', { expiresAt: PAST_DEADLINE }],
+    ] as const)('should refuse a proposal that is %s', async (_, overrides) => {
+      const storage = createStorage(baseDocument(overrides));
+      const { service, workflowsApi } = createService(storage);
+
+      await expect(service.abort('proposal-1', abortParams())).rejects.toBeInstanceOf(
+        ProposalConflictError
+      );
+      expect(storage.index).not.toHaveBeenCalled();
+      expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('should keep the proposal aborted when its gate cannot be cancelled', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, workflowsApi, logger } = createService(storage);
+      workflowsApi.cancelWorkflowExecution.mockRejectedValue(new Error('boom'));
+
+      const proposal = await service.abort('proposal-1', abortParams());
+
+      expect(proposal.status).toBe('aborted');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(`Could not cancel gate execution [${EXECUTION_ID}]`)
+      );
+    });
+
+    it('should abort a gateless proposal without cancelling anything', async () => {
+      const storage = createStorage(
+        baseDocument({ gate: 'none', workflowExecutionId: undefined, actionWorkflowId: undefined })
+      );
+      const { service, workflowsApi } = createService(storage);
+
+      const proposal = await service.abort('proposal-1', abortParams());
+
+      expect(proposal.status).toBe('aborted');
+      expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('should report the abort, without its rationale', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, analytics } = createService(storage);
+
+      await service.abort('proposal-1', abortParams());
+
+      expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+      expect(analytics.reportEvent).toHaveBeenCalledWith('proposals_proposal_aborted', {
+        proposal_id: 'proposal-1',
+        gate: undefined,
+        origin: 'alertzero',
+        conversation_id: 'conv-1',
+        confidence: 'medium',
+        impact: 'low',
+        revision: 1,
+      });
+    });
+
+    it('should report nothing for an abort that did not land', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, analytics } = createService(storage);
+      storage.index.mockRejectedValue(
+        Object.assign(new Error('version conflict'), { statusCode: 409 })
+      );
+
+      await expect(service.abort('proposal-1', abortParams())).rejects.toBeInstanceOf(
+        ProposalConflictError
+      );
+      expect(analytics.reportEvent).not.toHaveBeenCalled();
+    });
+
+    it('should keep an abort that landed when the reporter throws', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, analytics, workflowsApi } = createService(storage);
+      analytics.reportEvent.mockImplementationOnce(() => {
+        throw new Error('ebt down');
+      });
+
+      const proposal = await service.abort('proposal-1', abortParams());
+
+      expect(proposal.status).toBe('aborted');
+      expect(workflowsApi.cancelWorkflowExecution).toHaveBeenCalled();
+    });
+  });
+
   describe('releaseGate annotations', () => {
     it('should write the reason and the rationale alongside the release mark', async () => {
       const storage = createStorage(baseDocument());
@@ -2382,6 +2523,23 @@ describe('ProposalsService', () => {
   });
 
   describe('clone', () => {
+    it('refuses to re-offer a failed action whose conversation was deleted, creating no retry', async () => {
+      const storage = createStorage(baseDocument({ decision: 'approved', status: 'failed' }));
+      const { service, conversationExists, attachmentsClient } = createService(storage);
+      conversationExists.mockResolvedValue(false);
+
+      await expect(
+        service.clone(
+          { id: 'proposal-1', executionError: 'rule API rejected it' },
+          SPACE_ID,
+          request
+        )
+      ).rejects.toThrow(/conversation was deleted.*rule API rejected it/);
+
+      expect(storage.index).not.toHaveBeenCalled();
+      expect(attachmentsClient.create).not.toHaveBeenCalled();
+    });
+
     it('inherits the origin, so a retry stays in the queue that raised it', async () => {
       const storage = createStorage(
         baseDocument({ origin: 'nightshift', decision: 'approved', status: 'failed' })
@@ -3985,6 +4143,22 @@ describe('ProposalsService', () => {
       const searchArgs = pageSearch(storage);
       expect(searchArgs.query.bool.filter).toEqual(
         expect.arrayContaining([{ term: { origin: 'alertzero' } }])
+      );
+    });
+
+    it('should filter by action, so a sweep reads only the proposals it can act on', async () => {
+      const storage = createStorage(baseDocument());
+      const { service } = createService(storage);
+
+      await service.list(
+        listQuery({ actionWorkflowIds: ['action-a', 'action-b'] }),
+        SPACE_ID,
+        request
+      );
+
+      const [[searchArgs]] = storage.search.mock.calls;
+      expect(searchArgs.query.bool.filter).toEqual(
+        expect.arrayContaining([{ terms: { actionWorkflowId: ['action-a', 'action-b'] } }])
       );
     });
 

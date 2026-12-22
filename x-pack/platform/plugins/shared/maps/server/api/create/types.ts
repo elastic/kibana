@@ -6,7 +6,7 @@
  */
 
 import type { z } from '@kbn/zod';
-import type { createRequestBodySchema, createResponseBodySchema } from './schemas';
+import type { getCreateRequestBodySchema, getCreateResponseBodySchema } from './schemas';
 
-export type MapCreateRequestBody = z.output<typeof createRequestBodySchema>;
-export type MapCreateResponseBody = z.output<typeof createResponseBodySchema>;
+export type MapCreateRequestBody = z.output<ReturnType<typeof getCreateRequestBodySchema>>;
+export type MapCreateResponseBody = z.output<ReturnType<typeof getCreateResponseBodySchema>>;

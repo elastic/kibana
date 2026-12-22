@@ -29,7 +29,8 @@
     "@kbn/css-utils",
     "@kbn/shared-ux-utility",
     "@kbn/scout",
-    "@kbn/repo-info"
+    "@kbn/repo-info",
+    "@kbn/zod"
   ],
   "exclude": [
     "target/**/*",

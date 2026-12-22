@@ -52,6 +52,7 @@ interface Props {
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
   isStreaming?: boolean;
+  readOnly?: boolean;
 }
 
 const { tagName, attributes } = renderAttachmentElement;
@@ -70,6 +71,7 @@ export function ChatMessageText({
   attachmentRefs,
   conversationId,
   isStreaming = false,
+  readOnly = false,
 }: Props) {
   const content = useMemo(() => ensureBlankLineBeforeTables(rawContent), [rawContent]);
   const { euiTheme } = useEuiTheme();
@@ -88,7 +90,7 @@ export function ChatMessageText({
   const stepsFromPreviousTurns = useStepsFromSavedTurns();
   const { isEmbeddedContext: isSidebar } = useConversationContext();
   const {
-    services: { http, application, uiSettings },
+    services: { http, application },
   } = useKibana();
 
   const { handleLinkClick, externalLinkModal } = useMarkdownLinkClick();
@@ -98,12 +100,11 @@ export function ChatMessageText({
       createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies,
         stepsFromCurrentTurn,
         stepsFromPreviousTurns,
       }),
-    [application, http, uiSettings, startDependencies, stepsFromCurrentTurn, stepsFromPreviousTurns]
+    [application, http, startDependencies, stepsFromCurrentTurn, stepsFromPreviousTurns]
   );
 
   const renderAttachmentRenderer = useMemo(
@@ -115,6 +116,7 @@ export function ChatMessageText({
         isSidebar,
         attachmentsService,
         isStreaming,
+        readOnly,
       }),
     [
       conversationAttachments,
@@ -123,6 +125,7 @@ export function ChatMessageText({
       isSidebar,
       attachmentsService,
       isStreaming,
+      readOnly,
     ]
   );
 

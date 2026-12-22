@@ -48,6 +48,8 @@ import {
   GRAPH_TAG_TEXT_ID,
   GRAPH_TAG_COUNT_ID,
 } from '../test_ids';
+import { EntityCardAiSummary } from './ai_summary/entity_card_ai_summary';
+import { getDisplayedAiSummary } from './ai_summary/get_displayed_ai_summary';
 import { getSpanIcon } from './get_span_icon';
 import { getCountryFlag } from './country_flags/country_codes';
 import { showStackedShape } from '../utils';
@@ -764,16 +766,21 @@ interface SingleEntityRisk {
   changeSince?: string;
 }
 
-/** Returns the risk shown in the origin's risk score section, or undefined for any other node. */
+/**
+ * Returns the risk shown in the risk score section of the origin entity or of an origin event's
+ * actor, or undefined for any other node. Actors carry no `isOrigin`; the server sends the risk
+ * level or change only for them and the origin.
+ */
 const getSingleEntityRisk = (
   { count, riskScore, documentsData }: EntityNodeViewModel,
   isOrigin: boolean
 ): SingleEntityRisk | undefined => {
   const score = riskScore?.max;
-  if (!isOrigin || showStackedShape(count) || score == null) {
+  const entity = documentsData?.[0]?.entity;
+  const hasRiskDetails = entity?.riskLevel != null || entity?.riskScoreChange != null;
+  if (!(isOrigin || hasRiskDetails) || showStackedShape(count) || score == null) {
     return undefined;
   }
-  const entity = documentsData?.[0]?.entity;
   const change = entity?.riskScoreChange;
   const since = entity?.riskScoreChangeSince;
   return {
@@ -784,37 +791,42 @@ const getSingleEntityRisk = (
   };
 };
 
-/** "Risk score" section below the header: large score, level badge and change. */
-const RiskScoreSection = memo<{ risk: SingleEntityRisk; euiTheme: EuiThemeComputed }>(
-  ({ risk: { score, level, change, changeSince }, euiTheme }) => (
-    <div
-      data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID}
-      css={css`
-        padding: ${euiTheme.size.s} ${euiTheme.size.m} ${euiTheme.size.m};
-        border-top: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain};
-      `}
-    >
-      <EuiText size="xs" color="subdued">
-        {RISK_SCORE_LABEL}
-      </EuiText>
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+/**
+ * "Risk score" section below the header: large score, level badge and change. Without bottom
+ * padding when the AI summary panel follows, so the panel's own margin is the only gap.
+ */
+const RiskScoreSection = memo<{
+  risk: SingleEntityRisk;
+  isFollowedByAiSummary: boolean;
+  euiTheme: EuiThemeComputed;
+}>(({ risk: { score, level, change, changeSince }, isFollowedByAiSummary, euiTheme }) => (
+  <div
+    data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID}
+    css={css`
+      padding: ${euiTheme.size.s} ${euiTheme.size.m} ${isFollowedByAiSummary ? 0 : euiTheme.size.m};
+      border-top: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain};
+    `}
+  >
+    <EuiText size="xs" color="subdued">
+      {RISK_SCORE_LABEL}
+    </EuiText>
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+      <EuiFlexItem grow={false}>
+        <EuiTitle size="m">
+          <span data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_ID}>{formatRiskScore(score)}</span>
+        </EuiTitle>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <RiskLevelBadge level={level} euiTheme={euiTheme} />
+      </EuiFlexItem>
+      {change != null && (
         <EuiFlexItem grow={false}>
-          <EuiTitle size="m">
-            <span data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_ID}>{formatRiskScore(score)}</span>
-          </EuiTitle>
+          <RiskScoreChange change={change} since={changeSince} />
         </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <RiskLevelBadge level={level} euiTheme={euiTheme} />
-        </EuiFlexItem>
-        {change != null && (
-          <EuiFlexItem grow={false}>
-            <RiskScoreChange change={change} since={changeSince} />
-          </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
-    </div>
-  )
-);
+      )}
+    </EuiFlexGroup>
+  </div>
+));
 RiskScoreSection.displayName = 'RiskScoreSection';
 
 /** Returns the display string for a grouped node's entity count badge. */
@@ -1168,7 +1180,21 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
               />
             </EntityCardHeader>
 
-            {singleEntityRisk && <RiskScoreSection risk={singleEntityRisk} euiTheme={euiTheme} />}
+            {singleEntityRisk && (
+              <RiskScoreSection
+                risk={singleEntityRisk}
+                isFollowedByAiSummary={
+                  getDisplayedAiSummary({ interactive, count, documentsData }) != null
+                }
+                euiTheme={euiTheme}
+              />
+            )}
+
+            {/* AI summary panel — same visibility rules as the metadata panel */}
+            <EntityCardAiSummary
+              node={{ interactive, count, documentsData }}
+              toolbarItems={toolbarItems}
+            />
 
             {/* Metadata panel — hidden in preview (non-interactive) mode and for grouped nodes */}
             {interactive && !isGrouped && (
