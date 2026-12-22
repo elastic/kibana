@@ -131,6 +131,13 @@ describe('SimilarCasesTable', () => {
     expect(
       screen.getByTestId('similar-cases-shared-observables-flyout-subtitle')
     ).toHaveTextContent('40 observables shared with');
+
+    // Once its case leaves the results, it keeps the last data seen, not the data it opened with.
+    rerender(<SimilarCasesTable {...props} cases={[]} />);
+
+    expect(
+      screen.getByTestId('similar-cases-shared-observables-flyout-subtitle')
+    ).toHaveTextContent('40 observables shared with');
   });
 
   it('renders the createdAt column when selected', async () => {
