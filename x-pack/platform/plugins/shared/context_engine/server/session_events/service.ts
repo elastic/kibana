@@ -28,6 +28,8 @@ import type {
   StoredSessionEventTypeFields,
 } from './types';
 
+export const MISSING_SEQ = -1;
+
 const SEARCHABLE_EVENT_ROLES: readonly SessionEventRole[] = ['user', 'assistant'];
 const SEARCH_SOURCE_FIELDS = [
   'id',
@@ -251,9 +253,16 @@ export const createSessionEventsService = (
       ignore_unavailable: true,
       allow_partial_search_results: false,
       size,
-      sort: [{ '@timestamp': 'asc' }, { session_id: 'asc' }, { id: 'asc' }],
-      ...(after && { search_after: [Date.parse(since), after.sessionId, after.eventId] }),
-      _source: ['@timestamp', 'session_id', 'turn_id', 'id'],
+      sort: [
+        { '@timestamp': 'asc' },
+        { session_id: 'asc' },
+        { seq: { order: 'asc', missing: MISSING_SEQ } },
+        { id: 'asc' },
+      ],
+      ...(after && {
+        search_after: [Date.parse(since), after.sessionId, after.seq, after.eventId],
+      }),
+      _source: ['@timestamp', 'session_id', 'turn_id', 'id', 'seq'],
       query: {
         bool: {
           filter: [
@@ -273,6 +282,7 @@ export const createSessionEventsService = (
             {
               savedAt: _source['@timestamp'],
               sessionId: _source.session_id,
+              seq: _source.seq ?? MISSING_SEQ,
               eventId: _source.id,
               turnId: _source.turn_id,
             },

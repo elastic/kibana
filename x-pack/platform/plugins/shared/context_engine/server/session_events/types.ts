@@ -114,7 +114,7 @@ export interface ListSessionEventsInput {
   /** ISO date: lists the events saved after it. */
   since: string;
   /** The last event listed at `since`: continues after it. */
-  after?: { sessionId: string; eventId: string };
+  after?: { sessionId: string; seq: number; eventId: string };
   /** ISO date: leaves out the events saved after it. */
   until: string;
   /** The most events one call lists. */
@@ -125,6 +125,7 @@ export interface ListSessionEventsInput {
 export interface SessionEventPosition {
   savedAt: string;
   sessionId: string;
+  seq: number;
   eventId: string;
   turnId: string;
 }

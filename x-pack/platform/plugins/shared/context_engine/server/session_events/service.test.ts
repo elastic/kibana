@@ -360,14 +360,21 @@ describe('createSessionEventsService', () => {
 
     describe('listEvents', () => {
       it('lists the events saved in the window, oldest first, with their positions', async () => {
-        esClient.search.mockResolvedValueOnce(searchResponseOf([stored('e-2')]));
+        esClient.search.mockResolvedValueOnce(
+          searchResponseOf([stored('e-2', { seq: 7 }), stored('no-seq')])
+        );
 
         const positions = await service.listEvents(input);
 
         expect(esClient.search.mock.calls[0][0]).toEqual(
           expect.objectContaining({
             index: SESSION_EVENTS_DATA_STREAM,
-            sort: [{ '@timestamp': 'asc' }, { session_id: 'asc' }, { id: 'asc' }],
+            sort: [
+              { '@timestamp': 'asc' },
+              { session_id: 'asc' },
+              { seq: { order: 'asc', missing: -1 } },
+              { id: 'asc' },
+            ],
             size: 100,
             query: {
               bool: {
@@ -385,7 +392,15 @@ describe('createSessionEventsService', () => {
           {
             savedAt: '2026-11-16T09:00:00.000Z',
             sessionId: 'session-1',
+            seq: 7,
             eventId: 'e-2',
+            turnId: 'turn-1',
+          },
+          {
+            savedAt: '2026-11-16T09:00:00.000Z',
+            sessionId: 'session-1',
+            seq: -1,
+            eventId: 'no-seq',
             turnId: 'turn-1',
           },
         ]);
@@ -396,11 +411,13 @@ describe('createSessionEventsService', () => {
 
         await service.listEvents({
           ...input,
-          after: { sessionId: 'session-1', eventId: 'e-2' },
+          after: { sessionId: 'session-1', seq: 7, eventId: 'e-2' },
         });
 
         expect(esClient.search.mock.calls[0][0]).toEqual(
-          expect.objectContaining({ search_after: [Date.parse(input.since), 'session-1', 'e-2'] })
+          expect.objectContaining({
+            search_after: [Date.parse(input.since), 'session-1', 7, 'e-2'],
+          })
         );
         expect(JSON.stringify(esClient.search.mock.calls[0][0]?.query)).toContain(
           JSON.stringify({ range: { '@timestamp': { gte: input.since, lte: input.until } } })

@@ -142,9 +142,11 @@ const isAfterBehind = (
     return false;
   }
   const bySession = compareKeywords(position.sessionId, otherPosition.sessionId);
-  return bySession !== 0
-    ? bySession < 0
-    : compareKeywords(position.eventId, otherPosition.eventId) < 0;
+  const byPosition =
+    bySession ||
+    position.seq - otherPosition.seq ||
+    compareKeywords(position.eventId, otherPosition.eventId);
+  return byPosition < 0;
 };
 
 /** Whether a cursor reads from before another: by time, then by tie-breaker within a time. */
