@@ -9,9 +9,9 @@ applies_to:
 
 # Azure Kubernetes Service (AKS) connector [azure-aks-action-type]
 
-The Azure Kubernetes Service (AKS) connector connects directly to the Azure Resource Manager (ARM) REST API. It lets an agent inspect and control AKS clusters without leaving Elastic: list subscriptions and resource groups, discover clusters and node pools, scale node counts, stop or start clusters to manage costs, retrieve kubeconfig credentials, and run ad-hoc `kubectl` or `helm` commands inside a cluster.
+The Azure Kubernetes Service (AKS) connector connects directly to the Azure Resource Manager (ARM) REST API. It lets an agent inspect and control AKS clusters without leaving Elastic: list subscriptions and resource groups, discover clusters and node pools, scale node counts, stop or start clusters to manage costs, and run ad-hoc `kubectl` or `helm` commands inside a cluster. Workflows can also retrieve kubeconfig credentials.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Overview
 
@@ -59,7 +59,7 @@ See [Prerequisites](#azure-aks-prerequisites) for the roles the app registration
 | `scaleNodePool` | Set the node count of a node pool. Parameters: `subscriptionId` (optional), `resourceGroupName`, `clusterName`, `nodePoolName`, `count` (all required). |
 | `stopCluster` | Deallocate all node VMs in a cluster. Parameters: `subscriptionId` (optional), `resourceGroupName`, `clusterName` (both required). |
 | `startCluster` | Start a previously stopped cluster. Parameters: `subscriptionId` (optional), `resourceGroupName`, `clusterName` (both required). |
-| `getClusterCredentials` | Retrieve a base64-encoded kubeconfig for a cluster. Parameters: `subscriptionId` (optional), `resourceGroupName`, `clusterName` (both required), `format` (`azure` or `exec`, default `azure`). |
+| `getClusterCredentials` _(Not exposed to agents)_ | Retrieve a base64-encoded kubeconfig for a cluster. The kubeconfig is a live credential. Parameters: `subscriptionId` (optional), `resourceGroupName`, `clusterName` (both required), `format` (`azure` or `exec`, default `azure`). |
 | `runCommand` | Run a shell command inside the cluster (for example, `kubectl get pods -A`). Parameters: `subscriptionId` (optional), `resourceGroupName`, `clusterName`, `command` (all required). Waits up to 60 seconds and returns the exit code and output. |
 
 For every action other than `listSubscriptions`, `subscriptionId` is required unless a Subscription ID is configured on the connector — an agent that discovers a subscription via `listSubscriptions` can pass it straight into the next call without editing the connector configuration.

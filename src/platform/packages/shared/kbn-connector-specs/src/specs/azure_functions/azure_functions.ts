@@ -270,7 +270,7 @@ export const AzureFunctions: ConnectorSpec = {
       isTool: true,
       scope: 'destroy',
       description:
-        "Invoke an HTTP-triggered Azure Function and return its response status, headers, and body. This is the primary action: use it to run custom remediation or enrichment code from a workflow. Requires a function or host key unless the trigger is anonymous — get one from listFunctionKeys (this function only) or listHostKeys (any function in the app). Runs in two phases. First it resolves the app's hostname over the Azure management API, which throws if the connector's credentials are rejected, the app does not exist, or the app has no hostname — those are configuration errors, not function output. Once the function itself is reached, every HTTP status it answers with is reported in the \"status\" field rather than raised, so check it: a 4xx or 5xx body is returned for inspection, and only a transport failure throws. A 401 or 403 is returned too, since it may be a missing or wrong function key rejected by the Functions host, or the function's own authorization decision — the two cannot be told apart by status, so read the body. Redirects are not followed, so a 3xx is returned as-is with its Location header — invoke the redirect target directly if you need it. Classified as a write/destroy action because the function body can do anything.",
+        "Invoke an HTTP-triggered Azure Function and return its response status, headers, and body. This is the primary action: use it to run custom remediation or enrichment code from a workflow. Requires a function or host key unless the trigger is anonymous. A workflow gets one from listFunctionKeys (this function only) or listHostKeys (any function in the app); agents cannot read keys, so use a workflow to invoke a function that needs one. Runs in two phases. First it resolves the app's hostname over the Azure management API, which throws if the connector's credentials are rejected, the app does not exist, or the app has no hostname — those are configuration errors, not function output. Once the function itself is reached, every HTTP status it answers with is reported in the \"status\" field rather than raised, so check it: a 4xx or 5xx body is returned for inspection, and only a transport failure throws. A 401 or 403 is returned too, since it may be a missing or wrong function key rejected by the Functions host, or the function's own authorization decision — the two cannot be told apart by status, so read the body. Redirects are not followed, so a 3xx is returned as-is with its Location header — invoke the redirect target directly if you need it. Classified as a write/destroy action because the function body can do anything.",
       input: InvokeInputSchema,
       handler: async (ctx, input: InvokeInput) => {
         let defaultHostName: string | undefined;
@@ -344,7 +344,8 @@ export const AzureFunctions: ConnectorSpec = {
 
     // https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/list-function-keys
     listFunctionKeys: {
-      isTool: true,
+      // Returns live function keys, so the response must not reach an LLM.
+      isTool: false,
       scope: 'read',
       description:
         'Read the function-level keys of one HTTP-triggered function, as a name-to-key map. Call this to obtain the functionKey that invoke needs for a function whose authLevel is "function". Returns only the keys scoped to that one function — use listHostKeys for a key that works across the whole app.',
@@ -511,7 +512,9 @@ export const AzureFunctions: ConnectorSpec = {
 
     // https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/list-host-keys
     listHostKeys: {
-      isTool: true,
+      // Returns live host keys, and the masterKey administers the whole app, so the response must
+      // not reach an LLM.
+      isTool: false,
       scope: 'read',
       description:
         "Read a function app's host-level keys: masterKey, functionKeys (host keys usable by any function in the app), and systemKeys. Use a host key as invoke's functionKey when one key must work across several functions. Prefer listFunctionKeys when only one function is invoked — the masterKey grants administrative access to the whole app.",
@@ -594,7 +597,9 @@ export const AzureFunctions: ConnectorSpec = {
     "- Management-plane actions (getFunctionApp, listFunctionApps, listFunctions, getFunction, listFunctionKeys, listHostKeys, listSyncFunctionTriggers, restart/stop/startFunctionApp) go through Azure Resource Manager and authenticate with the connector's service principal.",
     "- invoke runs on the app's own hostname and authenticates with a function or host key instead. The connector resolves the hostname itself — pass the resource group and app name, never a URL.",
     '',
-    'CORE INVOKE LOOP:',
+    'AGENTS CANNOT READ KEYS: listFunctionKeys and listHostKeys return live credentials and are available to workflows only. An agent can invoke an anonymous function directly. For a function that needs a key, use a workflow that reads the key and invokes the function; do not ask the user to paste a key.',
+    '',
+    'CORE INVOKE LOOP (the listFunctionKeys step runs in a workflow only):',
     '- If the app and function are known: listFunctionKeys → invoke with that key as functionKey.',
     '- If they are not: listFunctionApps (pick a "kind" containing "functionapp") → listFunctions (read invoke_url_template and any custom route) → listFunctionKeys → invoke.',
     '- Pass the custom route in invoke\'s "route" only when the function declares one in function.json; otherwise omit it and the default "api/{functionName}" path is used.',
