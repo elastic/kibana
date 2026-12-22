@@ -74,7 +74,6 @@ export function getContinuity(
 /**
  * Merges a trailing same-color continuation step that was added by
  * `fromColorByValueLensStateToAPI` to split a single band open at both ends (continuity 'all').
- * Older exports also wrote it for a single band open above.
  *
  * This only applies to the exact two-step shape produced for a single logical
  * stop. Genuine multi-stop palettes whose last two bands happen to share a color

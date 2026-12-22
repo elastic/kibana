@@ -899,7 +899,7 @@ export const singleBandMetricAttributes: LensAttributes = {
     internalReferences: [],
     adHocDataViews: {},
   },
-  title: '[304114] UI-created single band above',
+  title: 'UI-created single band above',
   version: 3,
   references: [
     {
@@ -1000,7 +1000,7 @@ export const tsvbSingleRuleMetricAttributes: LensAttributes = {
     internalReferences: [],
     adHocDataViews: {},
   },
-  title: '[304114] UI-created TSVB converted (library)',
+  title: 'UI-created TSVB converted to Lens',
   version: 3,
   references: [
     {
