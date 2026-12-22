@@ -14,5 +14,9 @@ export {
   getStructuredGenerationPrompt,
 } from './get_chain_with_format_instructions';
 export { getCombined } from './get_combined';
-export { getModelRefusalErrorMessage, handleModelRefusal } from './handle_model_refusal';
+export {
+  getModelRefusalErrorMessage,
+  handleModelRefusal,
+  logModelRefusal,
+} from './handle_model_refusal';
 export { parseCombinedOrThrow } from './parse_combined_or_throw';

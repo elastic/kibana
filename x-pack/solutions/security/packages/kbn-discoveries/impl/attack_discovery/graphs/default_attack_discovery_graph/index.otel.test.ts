@@ -177,7 +177,7 @@ describe('default attack discovery graph with a real tracer', () => {
         },
       ]);
 
-      await expect(invoke(graph, controller.signal)).rejects.toThrow();
+      await expect(invoke(graph, controller.signal)).rejects.toThrow(/abort/i);
     });
   });
 });

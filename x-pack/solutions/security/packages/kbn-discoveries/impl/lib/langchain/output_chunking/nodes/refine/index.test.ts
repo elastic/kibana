@@ -468,6 +468,14 @@ ${ATTACK_DISCOVERY_REFINE}
     const getMockInvoke = () =>
       getChainWithFormatInstructions({ llm: mockLlm, generationSchema }).chain.invoke as jest.Mock;
 
+    let getActiveSpanSpy: jest.SpyInstance | undefined;
+
+    afterEach(() => {
+      // restores only this spy: jest.restoreAllMocks() would also reset the jest.fn() module mocks above
+      getActiveSpanSpy?.mockRestore();
+      getActiveSpanSpy = undefined;
+    });
+
     it('returns the unrefined results on a refusal, without retrying', async () => {
       getMockInvoke().mockRejectedValueOnce(refusal);
 
@@ -500,7 +508,7 @@ ${ATTACK_DISCOVERY_REFINE}
 
     it('sets the fallback attribute on the active span', async () => {
       const mockSetAttribute = jest.fn();
-      jest
+      getActiveSpanSpy = jest
         .spyOn(trace, 'getActiveSpan')
         .mockReturnValueOnce({ setAttribute: mockSetAttribute } as never);
       getMockInvoke().mockRejectedValueOnce(refusal);

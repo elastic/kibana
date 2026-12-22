@@ -27,7 +27,7 @@ import { getMaxHallucinationFailuresReached } from '../../helpers/get_max_halluc
 import { getMaxRetriesReached } from '../../helpers/get_max_retries_reached';
 import { getUseUnrefinedResults } from './helpers/get_use_unrefined_results';
 import { parseCombinedOrThrow } from '../helpers/parse_combined_or_throw';
-import { handleModelRefusal } from '../helpers/handle_model_refusal';
+import { handleModelRefusal, logModelRefusal } from '../helpers/handle_model_refusal';
 
 /** Span attribute set on the active refine span when a refusal made the node return the unrefined results. */
 export const REFINE_REFUSAL_FALLBACK_ATTRIBUTE = 'attack_discovery.refine_refusal_fallback';
@@ -166,11 +166,13 @@ export const getRefineNode = <T extends GraphInsightTypes>({
       };
     } catch (error) {
       if (onRefusal === 'useUnrefined' && isModelRefusalError(error) && unrefinedResults != null) {
-        const fallbackMessage = `refine node received a model refusal on attempt ${generationAttempts} (connector: ${error.connectorId}); using the unrefined results from the generate call`;
-
-        // the provider's own refusal text is model output, so it's kept out of the message and logged at debug only:
-        logger?.debug(() => `refine node refusal text: ${error.refusal}`);
-        logger?.warn(fallbackMessage);
+        const fallbackMessage = logModelRefusal({
+          error,
+          generationAttempts,
+          logger,
+          message: 'using the unrefined results from the generate call',
+          nodeName: 'refine',
+        });
         trace.getActiveSpan()?.setAttribute(REFINE_REFUSAL_FALLBACK_ATTRIBUTE, true);
 
         return {
