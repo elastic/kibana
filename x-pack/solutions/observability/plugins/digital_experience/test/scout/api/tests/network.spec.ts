@@ -7,6 +7,7 @@
 
 import { apiTest } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
+import { encodeTabFacets } from '../../../../common/tab_facets';
 import type { ApplicationNetworkResponse } from '../../../../common/types/network';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -41,6 +42,32 @@ apiTest.describe('Digital Experience network API', { tag: DIGITAL_EXPERIENCE_TAG
   });
 
   apiTest(
+    'counts all traces per host independently of the slowest requests',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+      const response = await apiClient.get(applicationTabPath(OTEL_APPS.shop, 'network/coverage'), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      expect(response.body).toStrictEqual([
+        { host: 'otel-shop.example.com', checked: 5, reached: 1, unchecked: 0 },
+      ]);
+      const filtered = await apiClient.get(
+        applicationTabPath(OTEL_APPS.shop, 'network/coverage', undefined, {
+          networkFacets:
+            encodeTabFacets('network', { method: [{ value: 'POST', exclude: false }] }) ?? '',
+        }),
+        { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+      );
+      expect(filtered).toHaveStatusCode(200);
+      expect(filtered.body).toStrictEqual([
+        { host: 'otel-shop.example.com', checked: 1, reached: 1, unchecked: 0 },
+      ]);
+    }
+  );
+
+  apiTest(
     'returns the HTTP requests and slowest resources of the application',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
@@ -67,6 +94,7 @@ apiTest.describe('Digital Experience network API', { tag: DIGITAL_EXPERIENCE_TAG
       // Its spans are read in the indices of APM's settings, which include the OTel trace indices.
       const checkoutTrace = {
         ...OTEL_SHOP_NETWORK.checkoutTrace,
+        statusCode: 500,
         traceIndices: expect.stringContaining('traces-*.otel-*'),
       };
       expect(checkout.slowestRequest).toStrictEqual(checkoutTrace);

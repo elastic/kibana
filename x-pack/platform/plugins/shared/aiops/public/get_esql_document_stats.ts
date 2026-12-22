@@ -45,6 +45,7 @@ export const getEsqlDocumentCountStats = async ({
   intervalMs,
   searchQuery,
   signal,
+  sessionId,
 }: {
   esql: string;
   search: Pick<ISearchMethods, 'esql'>;
@@ -54,6 +55,7 @@ export const getEsqlDocumentCountStats = async ({
   intervalMs: number;
   searchQuery?: Query['query'];
   signal?: AbortSignal;
+  sessionId?: string;
 }): Promise<{ totalCount: number; documentCountStats: DocumentCountStats }> => {
   const { rawResponse: response } = await search.esql(
     {
@@ -75,7 +77,7 @@ export const getEsqlDocumentCountStats = async ({
         timeRange: { from: new Date(earliest).toISOString(), to: new Date(latest).toISOString() },
       },
     },
-    { abortSignal: signal }
+    { abortSignal: signal, sessionId }
   );
 
   const countIndex = response.columns.findIndex(({ name }) => name === 'Count');
