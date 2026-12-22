@@ -15,6 +15,7 @@ import { validateGraphBuild } from './validate_graph_build';
 import { validateIgnoredFetcherSetting } from './validate_ignored_fetcher_setting';
 import { validateIgnoredTimezoneSetting } from './validate_ignored_timezone_setting';
 import { validateLiquidTemplate } from './validate_liquid_template';
+import { validateSchemaRefinements } from './validate_schema_refinements';
 import { validateStepNameUniqueness } from './validate_step_name_uniqueness';
 import { validateTriggerConditions } from './validate_trigger_conditions';
 import { validateWorkflowYaml } from '../../../../common/lib/validate_workflow_yaml';
@@ -24,6 +25,15 @@ import { triggerSchemas } from '../../../trigger_schemas';
 
 const INVALID_YAML = 'name: [unclosed';
 const SCHEMA_VIOLATION_YAML = ['enabled: true', 'steps: []'].join('\n');
+const SCHEMA_REFINEMENT_YAML = [
+  'name: parallel-mode',
+  'triggers:',
+  '  - type: manual',
+  'steps:',
+  '  - name: fan_out',
+  '    type: parallel',
+  '    foreach: "{{ [1, 2] }}"',
+].join('\n');
 const INVALID_LIQUID_YAML = [
   'name: invalid-liquid',
   'enabled: true',
@@ -159,6 +169,18 @@ const ruleParityCases: RuleParityCase[] = [
     expectedRuleId: 'schemaViolation',
     getClientRuleIds: () => [getYamlMarkerRuleId('yaml-schema:workflow')],
     getServerRuleIds: () => getServerRuleIds(SCHEMA_VIOLATION_YAML),
+  },
+  {
+    name: 'schema refinements',
+    expectedRuleId: 'schemaViolation',
+    getClientRuleIds: () => {
+      const lineCounter = new LineCounter();
+      parseDocument(SCHEMA_REFINEMENT_YAML, { lineCounter });
+      return getClientRuleIds(
+        validateSchemaRefinements(SCHEMA_REFINEMENT_YAML, lineCounter, workflowSchema)
+      );
+    },
+    getServerRuleIds: () => getServerRuleIds(SCHEMA_REFINEMENT_YAML),
   },
   {
     name: 'Liquid syntax errors',

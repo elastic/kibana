@@ -24,14 +24,13 @@ import {
   InvalidYamlSchemaError,
   isDynamicValue,
   isRecord,
-  parseWorkflowYamlToJSON,
   validateLiquidTemplate,
 } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 import { collectStepExposureDiagnostics } from './collect_step_exposure_diagnostics';
 import { collectVariableDiagnostics } from './collect_variable_diagnostics';
-import { connectorParamsSchemaResolver } from './connector_params_schema_resolver';
 import { collectEsqlDiagnostics } from './esql_validation/collect_esql_diagnostics';
+import { parseWorkflowYaml } from './parse_workflow_yaml';
 import { getRunAsModeUnavailableMessage } from './validate_service_account_reference';
 import type { TriggerDefinitionForValidateTriggers } from './validate_triggers';
 import { validateTriggers } from './validate_triggers';
@@ -325,9 +324,7 @@ export async function validateWorkflowYaml(
   zodSchema: z.ZodType,
   options: ValidateWorkflowYamlOptions = {}
 ): Promise<ValidateWorkflowResponseDto> {
-  const parseResult = parseWorkflowYamlToJSON(yaml, zodSchema, {
-    connectorParamsSchemaResolver,
-  });
+  const parseResult = parseWorkflowYaml(yaml, zodSchema);
 
   let parsedWorkflow: WorkflowYaml | undefined;
   let parsed: DiagnosticsResult;

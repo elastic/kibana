@@ -49,6 +49,20 @@ const graphResult: YamlValidationResult = {
   afterMessage: null,
 };
 
+const schemaRefinementResult: YamlValidationResult = {
+  id: 'schema-refinement-error',
+  owner: 'schema-refinement-validation',
+  ruleId: 'schemaViolation',
+  severity: 'error',
+  message: 'Refinement failed',
+  startLineNumber: 7,
+  startColumn: 1,
+  endLineNumber: 7,
+  endColumn: 2,
+  hoverMessage: null,
+  afterMessage: null,
+};
+
 const workflowInputResult: YamlValidationResult = {
   id: 'workflow-input-error',
   owner: 'workflow-inputs-validation',
@@ -103,6 +117,10 @@ jest.mock('./validate_graph_build', () => ({
   validateGraphBuild: jest.fn(() => [graphResult]),
 }));
 
+jest.mock('./validate_schema_refinements', () => ({
+  validateSchemaRefinements: jest.fn(() => [schemaRefinementResult]),
+}));
+
 jest.mock('./collect_all_step_property_items', () => ({
   collectAllStepPropertyItems: jest.fn(() => []),
 }));
@@ -120,11 +138,13 @@ jest.mock('../../../widgets/workflow_yaml_editor/lib/esql_validation/validate_es
 }));
 
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
+import { z } from '@kbn/zod/v4';
 import { collectAllStepPropertyItems } from './collect_all_step_property_items';
 import { collectFullWorkflowYamlValidationResults } from './collect_full_workflow_yaml_validation_results';
 import { runWorkflowYamlValidations } from './run_workflow_yaml_validations';
 import { validateConnectorIds } from './validate_connector_ids';
 import { validateGraphBuild } from './validate_graph_build';
+import { validateSchemaRefinements } from './validate_schema_refinements';
 import { validateStepProperties } from './validate_step_properties';
 import { validateWorkflowInputs } from './validate_workflow_inputs';
 import { createMockWorkflowContextRegistry } from '../../../../common/lib/create_workflow_context_registry.mock';
@@ -132,6 +152,7 @@ import { performComputation } from '../../../entities/workflows/store/workflow_d
 import { validateEsqlSteps } from '../../../widgets/workflow_yaml_editor/lib/esql_validation/validate_esql_steps';
 
 const emptyRegistry = createMockWorkflowContextRegistry();
+const workflowZodSchema = z.object({});
 
 const mockValidateEsqlSteps = validateEsqlSteps as jest.Mock;
 const mockCollectAllStepPropertyItems = collectAllStepPropertyItems as jest.Mock;
@@ -167,6 +188,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes: { status: 'ready', value: {} },
         connectorsManagementUrl: 'http://test/connectors',
@@ -179,6 +201,11 @@ describe('collectFullWorkflowYamlValidationResults', () => {
     expect(runWorkflowYamlValidations).toHaveBeenCalled();
     expect(validateConnectorIds).toHaveBeenCalled();
     expect(validateGraphBuild).toHaveBeenCalled();
+    expect(validateSchemaRefinements).toHaveBeenCalledWith(
+      yaml,
+      computed.yamlLineCounter,
+      workflowZodSchema
+    );
     expect(validateWorkflowInputs).toHaveBeenCalled();
     expect(mockValidateEsqlSteps).toHaveBeenCalled();
 
@@ -187,6 +214,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
         structuralResult,
         connectorResult,
         graphResult,
+        schemaRefinementResult,
         workflowInputResult,
         esqlResult,
       ])
@@ -217,6 +245,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes,
         connectorsManagementUrl: 'http://test/connectors',
@@ -249,6 +278,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes: { status: 'ready', value: {} },
         connectorsManagementUrl: 'http://test/connectors',
@@ -281,6 +311,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes: { status: 'ready', value: {} },
         connectorsManagementUrl: 'http://test/connectors',
@@ -315,6 +346,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes: { status: 'ready', value: {} },
         connectorsManagementUrl: 'http://test/connectors',

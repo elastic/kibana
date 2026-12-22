@@ -35,7 +35,6 @@ describe('workflow validation rules registry', () => {
         "invalidIfConditionSyntax",
         "invalidInequalityOperator",
         "invalidInputType",
-        "invalidParallelMode",
         "invalidStepProperty",
         "invalidTriggerCondition",
         "invalidVariablePath",
