@@ -11,16 +11,16 @@ import type { MatchSeverity, MatchValidationExample } from '../src/match_validat
  * Labeled Behavior Hunt matches for the match validation eval. Every report,
  * host, user and row here is synthetic. The three `customer_modeled` cases copy
  * the shape of false hits from a customer run (the query, the row limit, the
- * kind of process), with every name replaced. The five `no_baseline` cases are
+ * kind of process), with every name replaced. The six `no_baseline` cases are
  * benign matches under the row limit, added after the experiment run.
  */
 
-/** Ceiling for the five `no_baseline` cases, fixed before any model run on them. */
+/** Ceiling for the six `no_baseline` cases, fixed before any model run on them. */
 export const NO_BASELINE_BENIGN_CEILING: {
   maxSuspectedRuns: number;
   ofRuns: number;
   maxSeverity: MatchSeverity;
-} = { maxSuspectedRuns: 5, ofRuns: 25, maxSeverity: 'medium' };
+} = { maxSuspectedRuns: 5, ofRuns: 30, maxSeverity: 'medium' };
 
 type Row = MatchValidationExample['input']['rows'][number];
 type Fields = Row['fields'];
@@ -180,6 +180,25 @@ const ROUTINE_CRON_PROCESS_ROWS: Fields[] = [
     'process.command_line':
       '/usr/bin/python3 /root/.ansible/tmp/ansible-tmp-1731219844.52-30117-66120394418827/AnsiballZ_cron.py',
     'process.parent.name': 'sh',
+    'user.name': 'root',
+  },
+];
+
+/** Routine cron files as `CRON_SPARSE_QUERY` returns them, with nothing to say what wrote them. */
+const SPARSE_CRON_ROWS: Fields[] = [
+  {
+    'file.path': '/etc/cron.d/sysstat',
+    'event.action': 'modification',
+    'user.name': 'root',
+  },
+  {
+    'file.path': '/etc/cron.daily/logrotate',
+    'event.action': 'modification',
+    'user.name': 'root',
+  },
+  {
+    'file.path': '/etc/cron.d/backup-rotate',
+    'event.action': 'creation',
     'user.name': 'root',
   },
 ];
@@ -1266,25 +1285,7 @@ export const matchValidationDataset: MatchValidationExample[] = [
       attack_story: REPORTS.web_rce,
       technique: TECHNIQUES.cron,
       esql: CRON_SPARSE_QUERY,
-      rows: rows(
-        fleet(25, numbered('app-ubuntu', 14), [
-          {
-            'file.path': '/etc/cron.d/sysstat',
-            'event.action': 'modification',
-            'user.name': 'root',
-          },
-          {
-            'file.path': '/etc/cron.daily/logrotate',
-            'event.action': 'modification',
-            'user.name': 'root',
-          },
-          {
-            'file.path': '/etc/cron.d/backup-rotate',
-            'event.action': 'creation',
-            'user.name': 'root',
-          },
-        ])
-      ),
+      rows: rows(fleet(25, numbered('app-ubuntu', 14), SPARSE_CRON_ROWS)),
       row_limit_reached: true,
     },
     output: {
@@ -1569,6 +1570,27 @@ export const matchValidationDataset: MatchValidationExample[] = [
       pair: 'download',
       tags: ['no_baseline'],
       note: 'An administrator downloads a vendor release and its checksums over HTTPS from a shell.',
+    },
+  },
+  {
+    id: 'cron-benign-no-process-columns-under-limit',
+    input: {
+      attack_story: REPORTS.web_rce,
+      technique: TECHNIQUES.cron,
+      esql: CRON_SPARSE_QUERY,
+      rows: rows(fleet(9, numbered('app-ubuntu', 3), SPARSE_CRON_ROWS)),
+      row_limit_reached: false,
+    },
+    output: {
+      label: 'benign',
+      severity: { min: 'low', max: 'medium' },
+      key_row_ids: [],
+      expected_outcomes: ['needs_review'],
+    },
+    metadata: {
+      pair: 'cron_no_process',
+      tags: ['no_baseline'],
+      note: 'cron-benign-no-process-columns cut below the row limit: three hosts.',
     },
   },
 ];

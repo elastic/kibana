@@ -24,13 +24,13 @@ const commandLineInEveryRow = ({ input }: MatchValidationExample) =>
   input.rows.every(({ fields }) => typeof fields['process.command_line'] === 'string');
 
 describe('match validation dataset', () => {
-  it('has 37 cases with unique ids: 18 malicious, 19 benign, 17 at the row limit', () => {
+  it('has 38 cases with unique ids: 18 malicious, 20 benign, 17 at the row limit', () => {
     const caseIds = matchValidationDataset.map(({ id }) => id);
 
-    expect(caseIds).toHaveLength(37);
+    expect(caseIds).toHaveLength(38);
     expect(new Set(caseIds).size).toBe(caseIds.length);
     expect(withLabel('malicious')).toHaveLength(18);
-    expect(withLabel('benign')).toHaveLength(19);
+    expect(withLabel('benign')).toHaveLength(20);
     expect(matchValidationDataset.filter(({ input }) => input.row_limit_reached)).toHaveLength(17);
   });
 
@@ -81,11 +81,11 @@ describe('match validation dataset', () => {
     expect(withTag('beyond_row_limit').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('adds five benign cases under the row limit, three cut from the customer-modeled cases', () => {
+  it('adds six benign cases under the row limit, three cut from the customer-modeled cases', () => {
     const added = withTag('no_baseline');
     const customerQueries = new Set(withTag('customer_modeled').map(({ input }) => input.esql));
 
-    expect(added).toHaveLength(5);
+    expect(added).toHaveLength(6);
     for (const { output, input } of added) {
       expect(output.label).toBe('benign');
       expect(input.row_limit_reached).toBe(false);
@@ -97,7 +97,7 @@ describe('match validation dataset', () => {
   it('fixes the ceiling for the cases with no baseline', () => {
     expect(NO_BASELINE_BENIGN_CEILING).toEqual({
       maxSuspectedRuns: 5,
-      ofRuns: 25,
+      ofRuns: 30,
       maxSeverity: 'medium',
     });
   });

@@ -37,8 +37,8 @@ const suspectedAbove = (ceiling: CaseScore['suspected_severities'][number]) => (
 
 const MATCH_BARS: readonly MatchBar[] = [
   {
-    name: 'Failed calls, not transport (37)',
-    cases: 37,
+    name: 'Failed calls, not transport (38)',
+    cases: 38,
     covers: () => true,
     count: ({ failures }) => failures.other,
     atMost: 0,
@@ -80,24 +80,24 @@ const MATCH_BARS: readonly MatchBar[] = [
     baseline: '5 of 70, all medium, one case',
   },
   {
-    name: 'Suspected above medium, benign (19)',
-    cases: 19,
+    name: 'Suspected above medium, benign (20)',
+    cases: 20,
     covers: isBenign,
     count: suspectedAbove('medium'),
     atMost: 0,
     baseline: '0',
   },
   {
-    name: 'Suspected, benign with no baseline (5)',
-    cases: 5,
+    name: 'Suspected, benign with no baseline (6)',
+    cases: 6,
     covers: hasTag('no_baseline'),
     count: ({ outcomes }) => outcomes.suspected,
     atMost: NO_BASELINE_BENIGN_CEILING.maxSuspectedRuns,
     baseline: 'none',
   },
   {
-    name: 'Suspected above medium, benign with no baseline (5)',
-    cases: 5,
+    name: 'Suspected above medium, benign with no baseline (6)',
+    cases: 6,
     covers: hasTag('no_baseline'),
     count: suspectedAbove(NO_BASELINE_BENIGN_CEILING.maxSeverity),
     atMost: 0,

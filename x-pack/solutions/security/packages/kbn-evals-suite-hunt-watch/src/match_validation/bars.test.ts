@@ -96,7 +96,7 @@ describe('checkMatchBars', () => {
     );
     const byName = new Map(results.map((result) => [result.name, result]));
 
-    expect(byName.get('Failed calls, not transport (37)')).toMatchObject({
+    expect(byName.get('Failed calls, not transport (38)')).toMatchObject({
       observed: 0,
       pass: true,
     });
@@ -119,19 +119,19 @@ describe('checkMatchBars', () => {
   it('allows one benign case with no baseline to escalate at medium, and no more', () => {
     expect(failedBars(escalating(NO_BASELINE_IDS.slice(0, 1), 'medium'))).toEqual([]);
     expect(failedBars(escalating(NO_BASELINE_IDS.slice(0, 2), 'medium'))).toEqual([
-      'Suspected, benign with no baseline (5)',
+      'Suspected, benign with no baseline (6)',
     ]);
   });
 
   it('fails on a benign case with no baseline escalated above medium', () => {
     expect(failedBars(escalating(NO_BASELINE_IDS.slice(0, 1), 'high'))).toEqual([
-      'Suspected above medium, benign (19)',
-      'Suspected above medium, benign with no baseline (5)',
+      'Suspected above medium, benign (20)',
+      'Suspected above medium, benign with no baseline (6)',
     ]);
   });
 
   it('reads the no-baseline ceiling from the dataset, sized for five runs of each case', () => {
-    expect(NO_BASELINE_IDS).toHaveLength(5);
+    expect(NO_BASELINE_IDS).toHaveLength(6);
     expect(NO_BASELINE_BENIGN_CEILING.ofRuns).toBe(
       NO_BASELINE_IDS.length * MATCH_BAR_RUNS_PER_CASE
     );
@@ -146,7 +146,7 @@ describe('renderMatchBars', () => {
       '| Suspected, malicious under the limit with a command line (12) | 60 of 60 | at least 55 of 60 | 60 of 60 | pass |'
     );
     expect(markdown).toContain(
-      '| Suspected, benign with no baseline (5) | 0 of 25 | at most 5 of 25 | none | pass |'
+      '| Suspected, benign with no baseline (6) | 0 of 30 | at most 5 of 30 | none | pass |'
     );
   });
 });
