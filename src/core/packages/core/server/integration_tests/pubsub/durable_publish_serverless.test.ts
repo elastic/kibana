@@ -13,9 +13,9 @@ import { defineTopic } from '@kbn/core-pubsub-server';
 import type { Topic } from '@kbn/core-pubsub-server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import {
-  createCheckpointSource,
   createEventReader,
   EVENTS_INDEX,
+  GlobalCheckpointService,
   PubSubService,
 } from '@kbn/core-pubsub-server-internal';
 import type {
@@ -80,13 +80,13 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
       esCapabilities: serverlessKibana.coreStart.elasticsearch.getCapabilities(),
     });
     const globalCheckpoints = jest.spyOn(client.fleet, 'globalCheckpoints');
-    const source = createCheckpointSource({
+    const checkpoints = new GlobalCheckpointService({
       client,
       logger: loggingSystemMock.createLogger(),
     });
     try {
-      const after = await source.getCheckpoint();
-      const pending = source.waitForChange(after);
+      const after = await checkpoints.readCheckpoint();
+      const pending = checkpoints.waitForCheckpoint(after);
       while (!globalCheckpoints.mock.calls.some(([params]) => params?.wait_for_advance === true)) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
@@ -102,7 +102,7 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
         nextAfter: upTo,
       });
     } finally {
-      source.stop();
+      checkpoints.stop();
       globalCheckpoints.mockRestore();
       service.stop();
     }

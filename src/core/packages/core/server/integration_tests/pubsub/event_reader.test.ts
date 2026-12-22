@@ -13,10 +13,10 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { Topic } from '@kbn/core-pubsub-server';
 import {
-  createCheckpointSource,
   createEventReader,
   EVENTS_CONCRETE_INDEX,
   EVENTS_INDEX,
+  GlobalCheckpointService,
   PubSubService,
   type InternalPubSubStart,
   type StoredEvent,
@@ -179,13 +179,13 @@ describe('reading durable events from Elasticsearch', () => {
 
   it('wakes up a node when another node stores an event', async () => {
     const globalCheckpoints = jest.spyOn(nodeB.fleet, 'globalCheckpoints');
-    const source = createCheckpointSource({
+    const checkpoints = new GlobalCheckpointService({
       client: nodeB,
       logger: loggingSystemMock.createLogger(),
     });
     try {
-      const after = await source.getCheckpoint();
-      const pending = source.waitForChange(after);
+      const after = await checkpoints.readCheckpoint();
+      const pending = checkpoints.waitForCheckpoint(after);
       await waitFor(() =>
         globalCheckpoints.mock.calls.some(([params]) => params?.wait_for_advance === true)
       );
@@ -194,7 +194,7 @@ describe('reading durable events from Elasticsearch', () => {
 
       await expect(pending).resolves.toBeGreaterThan(after);
     } finally {
-      source.stop();
+      checkpoints.stop();
       globalCheckpoints.mockRestore();
     }
   }, 15_000);

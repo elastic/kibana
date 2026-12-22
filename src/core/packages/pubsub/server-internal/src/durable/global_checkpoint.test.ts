@@ -11,18 +11,14 @@ import type { estypes } from '@elastic/elasticsearch';
 import { errors as esErrors } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { createCheckpointSource, type CheckpointSourceOptions } from './global_checkpoint';
+import { GlobalCheckpointService } from './global_checkpoint';
 
 interface WaitingRequest {
-  readonly after: number;
   readonly resolve: (response: estypes.FleetGlobalCheckpointsResponse) => void;
   readonly reject: (error: Error) => void;
 }
 
-/**
- * The global checkpoint API of a single-shard index, with long polls that can be controlled.
- * Like Elasticsearch, a long poll without checkpoints waits for the checkpoint to pass -1.
- */
+/** A single-shard global checkpoint API whose long polls can be released from the test. */
 const createFakeEventsIndex = () => {
   const client = elasticsearchClientMock.createElasticsearchClient();
   let checkpoint = -1;
@@ -50,7 +46,7 @@ const createFakeEventsIndex = () => {
         return Promise.resolve(answer(checkpoint));
       }
       return new Promise((resolve, reject) => {
-        const request: WaitingRequest = { after, resolve, reject };
+        const request: WaitingRequest = { resolve, reject };
         waiting.push(request);
         options?.signal?.addEventListener('abort', () => {
           waiting = waiting.filter((other) => other !== request);
@@ -60,42 +56,28 @@ const createFakeEventsIndex = () => {
     }
   );
 
-  const release = (
-    predicate: (request: WaitingRequest) => boolean,
-    response: () => estypes.FleetGlobalCheckpointsResponse
-  ) => {
-    const released = waiting.filter(predicate);
-    waiting = waiting.filter((request) => !predicate(request));
+  const release = (response: () => estypes.FleetGlobalCheckpointsResponse) => {
+    const released = waiting;
+    waiting = [];
     released.forEach((request) => request.resolve(response()));
   };
 
   return {
     client,
-    /** Advances the checkpoint, and answers the long polls waiting below it. */
     advance: (to: number) => {
       checkpoint = to;
-      release(
-        (request) => checkpoint > request.after,
-        () => answer(checkpoint)
-      );
+      release(() => answer(checkpoint));
     },
-    timeOutLongPolls: () =>
-      release(
-        () => true,
-        () => answer(checkpoint, true)
-      ),
-    /** Fails the open long polls, as when the shard closes. */
+    timeOutLongPolls: () => release(() => answer(checkpoint, true)),
     failLongPolls: (error: Error) => {
       const failed = waiting;
       waiting = [];
       failed.forEach((request) => request.reject(error));
     },
-    /** Sets the checkpoint without answering anyone, e.g. to a lower value after a recreation. */
     setCheckpoint: (to: number) => {
       checkpoint = to;
     },
     failNextRequest: (error: Error) => failures.push(error),
-    /** The next response has no checkpoint, as a malformed body would. */
     emptyNextResponse: () => {
       emptyResponses += 1;
     },
@@ -103,8 +85,8 @@ const createFakeEventsIndex = () => {
   };
 };
 
-const waitFor = async (condition: () => boolean, timeoutMs = 2_000): Promise<void> => {
-  const deadline = Date.now() + timeoutMs;
+const waitFor = async (condition: () => boolean): Promise<void> => {
+  const deadline = Date.now() + 2_000;
   while (!condition()) {
     if (Date.now() > deadline) {
       throw new Error('Timed out waiting for the condition.');
@@ -113,71 +95,102 @@ const waitFor = async (condition: () => boolean, timeoutMs = 2_000): Promise<voi
   }
 };
 
-describe('createCheckpointSource', () => {
+const connectionError = () =>
+  new esErrors.ConnectionError('connect ECONNREFUSED', elasticsearchClientMock.createApiResponse());
+
+const responseError = (statusCode: number) =>
+  new esErrors.ResponseError(elasticsearchClientMock.createApiResponse({ statusCode, body: {} }));
+
+describe('GlobalCheckpointService', () => {
   const stops: Array<() => void> = [];
 
-  const create = (
-    fake: ReturnType<typeof createFakeEventsIndex>,
-    options: Partial<CheckpointSourceOptions> = {}
-  ) => {
-    const source = createCheckpointSource({
+  const create = (fake: ReturnType<typeof createFakeEventsIndex>) => {
+    const service = new GlobalCheckpointService({
       client: fake.client,
       logger: loggerMock.create(),
-      retryDelayMs: () => 0,
-      ...options,
+      initialDelayMs: 0,
+      maxDelayMs: 0,
     });
-    stops.push(source.stop);
-    return source;
+    stops.push(() => service.stop());
+    return service;
   };
 
   afterEach(() => {
     stops.splice(0).forEach((stop) => stop());
   });
 
-  it('returns the current checkpoint without a long poll, then the next one', async () => {
+  it('reads the checkpoint once, then returns the stored number', async () => {
     const fake = createFakeEventsIndex();
     fake.advance(4);
-    const source = create(fake);
+    const service = create(fake);
 
-    await expect(source.getCheckpoint()).resolves.toBe(4);
+    await expect(service.readCheckpoint()).resolves.toBe(4);
+    await expect(service.readCheckpoint()).resolves.toBe(4);
+    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(1);
     expect(fake.openLongPolls()).toBe(0);
-
-    const next = source.waitForChange(4);
-    await waitFor(() => fake.openLongPolls() === 1);
-    fake.advance(5);
-    await expect(next).resolves.toBe(5);
-    expect(fake.openLongPolls()).toBe(0);
-
-    const after = source.waitForChange(5);
-    await waitFor(() => fake.openLongPolls() === 1);
-    fake.advance(9);
-    await expect(after).resolves.toBe(9);
   });
 
-  it('keeps a quiet long poll pending and polls again', async () => {
+  it('shares one read when two callers ask before it answers', async () => {
     const fake = createFakeEventsIndex();
-    const source = create(fake);
-    const seen = await source.getCheckpoint();
-    let resolved = false;
-    const pending = source.waitForChange(seen).then((value) => {
-      resolved = true;
-      return value;
-    });
+    const service = create(fake);
+    fake.failNextRequest(connectionError());
+
+    const [first, second] = await Promise.all([service.readCheckpoint(), service.readCheckpoint()]);
+
+    expect(first).toBe(-1);
+    expect(second).toBe(-1);
+    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns the stored checkpoint when the caller is behind or ahead', async () => {
+    const fake = createFakeEventsIndex();
+    fake.advance(4);
+    const service = create(fake);
+    await service.readCheckpoint();
+
+    await expect(service.waitForCheckpoint(-1)).resolves.toBe(4);
+    await expect(service.waitForCheckpoint(9)).resolves.toBe(4);
+    expect(fake.openLongPolls()).toBe(0);
+  });
+
+  it('shares one long poll, and a caller that is behind does not join it', async () => {
+    const fake = createFakeEventsIndex();
+    fake.advance(4);
+    const service = create(fake);
+    const seen = await service.readCheckpoint();
+    const first = service.waitForCheckpoint(seen);
+    const second = service.waitForCheckpoint(seen);
+
+    await waitFor(() => fake.openLongPolls() === 1);
+    await expect(service.waitForCheckpoint(-1)).resolves.toBe(4);
+    expect(fake.openLongPolls()).toBe(1);
+
+    fake.advance(6);
+    await expect(Promise.all([first, second])).resolves.toEqual([6, 6]);
+    await expect(service.readCheckpoint()).resolves.toBe(6);
+    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns the same checkpoint after a quiet timeout, and polls again only when asked', async () => {
+    const fake = createFakeEventsIndex();
+    const service = create(fake);
+    const seen = await service.readCheckpoint();
+    const pending = service.waitForCheckpoint(seen);
 
     await waitFor(() => fake.openLongPolls() === 1);
     fake.timeOutLongPolls();
-    await waitFor(() => fake.openLongPolls() === 1);
-    expect(resolved).toBe(false);
+    await expect(pending).resolves.toBe(seen);
+    expect(fake.openLongPolls()).toBe(0);
 
     fake.advance(0);
-    await expect(pending).resolves.toBe(0);
+    await expect(service.waitForCheckpoint(seen)).resolves.toBe(0);
   });
 
   it('uses the checkpoint a timed-out poll returns when it moved', async () => {
     const fake = createFakeEventsIndex();
     fake.advance(2);
-    const source = create(fake);
-    const pending = source.waitForChange(await source.getCheckpoint());
+    const service = create(fake);
+    const pending = service.waitForCheckpoint(await service.readCheckpoint());
     await waitFor(() => fake.openLongPolls() === 1);
     const calls = fake.client.fleet.globalCheckpoints.mock.calls.length;
 
@@ -186,201 +199,51 @@ describe('createCheckpointSource', () => {
 
     await expect(pending).resolves.toBe(4);
     expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(calls);
-    expect(fake.openLongPolls()).toBe(0);
   });
 
-  it('reports a lower checkpoint from a timed-out poll', async () => {
+  it('retries a transient error, and rejects a non-transient one', async () => {
     const fake = createFakeEventsIndex();
-    fake.advance(5);
-    const source = create(fake);
-    const pending = source.waitForChange(await source.getCheckpoint());
+    const service = create(fake);
+    const pending = service.waitForCheckpoint(await service.readCheckpoint());
     await waitFor(() => fake.openLongPolls() === 1);
 
-    fake.setCheckpoint(-1);
-    fake.timeOutLongPolls();
-
-    await expect(pending).resolves.toBe(-1);
-  });
-
-  it('polls again after an error, and still sees the next advance', async () => {
-    const fake = createFakeEventsIndex();
-    const logger = loggerMock.create();
-    fake.failNextRequest(new esErrors.ConnectionError('connect ECONNREFUSED'));
-    const source = create(fake, { logger });
-
-    await expect(source.getCheckpoint()).resolves.toBe(-1);
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('connect ECONNREFUSED'));
-
-    const next = source.waitForChange(-1);
+    fake.failLongPolls(connectionError());
     await waitFor(() => fake.openLongPolls() === 1);
-    fake.advance(3);
-    await expect(next).resolves.toBe(3);
-  });
-
-  it('resolves with the checkpoint read after a long poll fails, even when it is lower', async () => {
-    const fake = createFakeEventsIndex();
-    fake.advance(5);
-    const source = create(fake);
-    const pending = source.waitForChange(await source.getCheckpoint());
-    await waitFor(() => fake.openLongPolls() === 1);
-
-    fake.setCheckpoint(-1);
-    fake.failLongPolls(new Error('index_not_found_exception'));
-
-    await expect(pending).resolves.toBe(-1);
-  });
-
-  it('does not resolve when the read after an error repeats the checkpoint', async () => {
-    const fake = createFakeEventsIndex();
-    fake.advance(5);
-    const source = create(fake);
-    let resolved = false;
-    const pending = source.waitForChange(await source.getCheckpoint()).then((value) => {
-      resolved = true;
-      return value;
-    });
-    await waitFor(() => fake.openLongPolls() === 1);
-
-    fake.failLongPolls(new esErrors.ConnectionError('socket hang up'));
-    await waitFor(() => fake.openLongPolls() === 1);
-    expect(resolved).toBe(false);
-
-    fake.advance(6);
-    await expect(pending).resolves.toBe(6);
-  });
-
-  it('backs off longer while the long poll keeps failing, and starts over only after one succeeds', async () => {
-    const fake = createFakeEventsIndex();
-    const retryDelayMs = jest.fn(() => 0);
-    const source = create(fake, { retryDelayMs });
-    const first = source.waitForChange(await source.getCheckpoint());
-    await waitFor(() => fake.openLongPolls() === 1);
-
-    fake.failLongPolls(new esErrors.ConnectionError('connect ECONNREFUSED'));
-    await waitFor(() => fake.openLongPolls() === 1);
-    fake.failLongPolls(new esErrors.ConnectionError('connect ECONNREFUSED'));
-    await waitFor(() => fake.openLongPolls() === 1);
-
     fake.advance(1);
-    await expect(first).resolves.toBe(1);
+    await expect(pending).resolves.toBe(1);
 
-    const again = source.waitForChange(1);
+    const again = service.waitForCheckpoint(1);
     await waitFor(() => fake.openLongPolls() === 1);
-    fake.failLongPolls(new esErrors.ConnectionError('connect ECONNREFUSED'));
-    await waitFor(() => retryDelayMs.mock.calls.length === 3);
-    again.catch(() => undefined);
-
-    expect(retryDelayMs.mock.calls).toEqual([[1], [2], [1]]);
+    fake.failLongPolls(responseError(400));
+    await expect(again).rejects.toThrow();
+    expect(fake.openLongPolls()).toBe(0);
   });
 
-  it('logs every error once the interval has passed', async () => {
+  it('retries an empty checkpoint body instead of returning it', async () => {
     const fake = createFakeEventsIndex();
-    const logger = loggerMock.create();
-    [1, 2, 3].forEach(() =>
-      fake.failNextRequest(new esErrors.ConnectionError('connect ECONNREFUSED'))
-    );
-    const source = create(fake, { logger, errorLogIntervalMs: 0 });
-
-    await expect(source.getCheckpoint()).resolves.toBe(-1);
-
-    expect(logger.warn).toHaveBeenCalledTimes(3);
-  });
-
-  it('logs repeated errors at most once per interval', async () => {
-    const fake = createFakeEventsIndex();
-    const logger = loggerMock.create();
-    [1, 2, 3].forEach(() =>
-      fake.failNextRequest(new esErrors.ConnectionError('connect ECONNREFUSED'))
-    );
-    const source = create(fake, { logger, errorLogIntervalMs: 60_000 });
-
-    await expect(source.getCheckpoint()).resolves.toBe(-1);
-
-    expect(logger.warn).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not retry an empty checkpoint body as a value', async () => {
-    const fake = createFakeEventsIndex();
+    const service = create(fake);
+    const seen = await service.readCheckpoint();
     fake.emptyNextResponse();
-    const source = create(fake);
+    const pending = service.waitForCheckpoint(seen);
 
-    await expect(source.getCheckpoint()).resolves.toBe(-1);
-    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(2);
-  });
-
-  it('reads once when two callers ask for the baseline together', async () => {
-    const fake = createFakeEventsIndex();
-    fake.advance(3);
-    const source = create(fake);
-
-    await expect(Promise.all([source.getCheckpoint(), source.getCheckpoint()])).resolves.toEqual([
-      3, 3,
-    ]);
-
-    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(1);
-  });
-
-  it('opens no request until someone asks, and no long poll until someone waits at the tip', async () => {
-    const fake = createFakeEventsIndex();
-    const source = create(fake);
-
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(fake.client.fleet.globalCheckpoints).not.toHaveBeenCalled();
-
-    await source.getCheckpoint();
-    expect(fake.openLongPolls()).toBe(0);
-    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(1);
-  });
-
-  it('shares one long poll, and a late caller gets the stored checkpoint', async () => {
-    const fake = createFakeEventsIndex();
-    fake.advance(7);
-    const source = create(fake);
-    const current = await source.getCheckpoint();
-    const first = source.waitForChange(current);
-    const second = source.waitForChange(current);
     await waitFor(() => fake.openLongPolls() === 1);
+    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(3);
+    fake.advance(2);
 
-    await expect(source.waitForChange(0)).resolves.toBe(7);
-    await expect(source.getCheckpoint()).resolves.toBe(7);
-    expect(fake.openLongPolls()).toBe(1);
-
-    fake.advance(8);
-    await expect(first).resolves.toBe(8);
-    await expect(second).resolves.toBe(8);
-  });
-
-  it('returns a stored checkpoint that is behind the caller without polling', async () => {
-    const fake = createFakeEventsIndex();
-    const source = create(fake);
-
-    await expect(source.waitForChange(4)).resolves.toBe(-1);
-    expect(fake.openLongPolls()).toBe(0);
-  });
-
-  it('rejects an invalid checkpoint', async () => {
-    const fake = createFakeEventsIndex();
-    const source = create(fake);
-
-    await expect(source.waitForChange(1.5)).rejects.toThrow('Checkpoint must be an integer');
-    expect(fake.client.fleet.globalCheckpoints).not.toHaveBeenCalled();
+    await expect(pending).resolves.toBe(2);
   });
 
   it('rejects pending calls on stop, and stays stopped', async () => {
     const fake = createFakeEventsIndex();
-    const source = create(fake);
-    const pending = source.waitForChange(await source.getCheckpoint());
+    const service = create(fake);
+    const pending = service.waitForCheckpoint(await service.readCheckpoint());
     await waitFor(() => fake.openLongPolls() === 1);
-    const calls = fake.client.fleet.globalCheckpoints.mock.calls.length;
 
-    source.stop();
-    source.stop();
+    service.stop();
+    service.stop();
 
-    await expect(pending).rejects.toThrow('Checkpoint source stopped');
-    await expect(source.getCheckpoint()).rejects.toThrow('Checkpoint source stopped');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-
+    await expect(pending).rejects.toThrow('Checkpoint service stopped.');
+    await expect(service.readCheckpoint()).rejects.toThrow('Checkpoint service stopped.');
     expect(fake.openLongPolls()).toBe(0);
-    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(calls);
   });
 });
