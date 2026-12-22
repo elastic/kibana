@@ -6,7 +6,6 @@
  */
 
 import pLimit from 'p-limit';
-import { v5 as uuidv5 } from 'uuid';
 import { randomUUID } from 'crypto';
 import { withInferenceContext } from '@kbn/inference-tracing';
 import type { SomeDevLog } from '@kbn/some-dev-log';
@@ -26,6 +25,7 @@ import type {
 } from '../types';
 import { getCurrentTraceId, withEvaluatorSpan, withTaskSpan } from '../utils/tracing';
 import { DEFAULT_EXPERIMENT_CONCURRENCY } from '../utils/concurrency';
+import { deterministicUuid } from '../utils/deterministic_uuid';
 
 const EXPERIMENT_UUID_NAMESPACE = 'c7e6c018-66dc-4511-b97d-046e2194d017';
 
@@ -37,7 +37,7 @@ function computeExperimentId(
   if (!executionId) {
     return randomUUID();
   }
-  return uuidv5(
+  return deterministicUuid(
     `${executionId}::${experimentName}::${modelId ?? 'unknown'}`,
     EXPERIMENT_UUID_NAMESPACE
   );
