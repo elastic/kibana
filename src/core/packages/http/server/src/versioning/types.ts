@@ -109,6 +109,12 @@ export type VersionedRouteConfig<Method extends RouteMethod> = Omit<
 
   /**
    * @public
+   * {@inheritdoc RouteConfigOptions['spaceIsolated']}
+   */
+  spaceIsolated?: RouteConfigOptions<RouteMethod>['spaceIsolated'];
+
+  /**
+   * @public
    * {@inheritdoc RouteConfigOptions['operationId']}
    */
   operationId?: RouteConfigOptions<RouteMethod>['operationId'];

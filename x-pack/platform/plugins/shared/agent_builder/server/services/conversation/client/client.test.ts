@@ -466,6 +466,9 @@ describe('ConversationClient', () => {
       );
 
       expect(thread.events?.[0].type).toBe(TimelineEventType.threadStarted);
+      expect(thread.events?.[0].data).toEqual({
+        cut_event_id: completedRoundTimeline('r1').at(-1)?.id,
+      });
       expect(thread.rounds).toEqual([]);
       expect(thread.permissions).toEqual({
         rename: true,
@@ -490,9 +493,10 @@ describe('ConversationClient', () => {
         { source: 'http_api' }
       );
 
-      const types = indexedDocument(THREAD_ID)?.events?.map(({ type }) => type);
+      const threadEvents = indexedDocument(THREAD_ID)?.events;
 
-      expect(types).toEqual([TimelineEventType.threadStarted]);
+      expect(threadEvents?.map(({ type }) => type)).toEqual([TimelineEventType.threadStarted]);
+      expect(threadEvents?.[0].data).toEqual({});
     });
 
     it('records thread_created on the parent', async () => {
@@ -790,6 +794,12 @@ describe('ConversationClient', () => {
         expect.objectContaining({
           id: 'thread-1',
           title: 'Side question',
+          permissions: {
+            rename: true,
+            delete: false,
+            update_access_control: false,
+            feedback: true,
+          },
           user_message: expect.objectContaining({ id: 'r2::user_message' }),
           message_count: 2,
           participant_count: 1,
@@ -1346,11 +1356,18 @@ describe('ConversationClient', () => {
       expect(Object.keys(results[0].threads?.results[0] ?? {}).sort()).toEqual([
         'created_at',
         'id',
+        'permissions',
         'read',
         'title',
         'updated_at',
         'user',
       ]);
+      expect(results[0].threads?.results[0].permissions).toEqual({
+        rename: true,
+        delete: false,
+        update_access_control: false,
+        feedback: false,
+      });
       expect(results[0].threads?.total).toBe(2);
     });
 
@@ -7724,7 +7741,6 @@ describe('ConversationClient', () => {
           ...document._source,
           state: {
             prompt: { responses: {} },
-            dynamic_tool_ids: [],
             background_executions: Object.fromEntries(
               childIds.map((id) => [id, { execution_id: id, status: ExecutionStatus.running }])
             ),

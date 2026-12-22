@@ -19,6 +19,7 @@ import {
 import { kiUri } from '../../common/ki_uri';
 import type { MaintenanceChangeSet } from '../../common/step_types/apply_maintenance_changes';
 import {
+  MAX_MAINTENANCE_MERGE_ABSORBED,
   MAX_MAINTENANCE_REVIEW_REASON_LENGTH,
   type MaintenanceBatch,
   type MaintenanceChange,
@@ -37,6 +38,7 @@ import {
 import {
   addReferences,
   relationshipContent,
+  relationshipReferences,
   relationshipTitle,
   type BuildDocument,
 } from '../dreaming/apply';
@@ -363,11 +365,9 @@ export const resolveMaintenanceChanges = (
         ...(link.description !== undefined && { description: link.description }),
         content: relationshipContent(title, link.description),
         attributes: { ...link.attributes, [RELATIONSHIP_KEY_ATTRIBUTE]: key },
-        references: addReferences(
-          [
-            { uri: kiUri(fromId), relation: 'relates_to', description: 'from' },
-            { uri: kiUri(toId), relation: 'relates_to', description: 'to' },
-          ],
+        references: relationshipReferences(
+          from,
+          to,
           (link.references ?? []).filter(({ relation }) => relation === 'derived_from')
         ),
         ...(permissions && { permissions }),
@@ -452,6 +452,16 @@ export const resolveMaintenanceChanges = (
       winner_id: survivorId,
       loser_ids: [...absorbedIds],
     });
+    if (absorbedIds.length > MAX_MAINTENANCE_MERGE_ABSORBED) {
+      leaveForReview({
+        kind: 'merge',
+        ids,
+        trigger: 'merge_limit',
+        reason: `They look like duplicates, but one merge may absorb ${MAX_MAINTENANCE_MERGE_ABSORBED} items at most, and this one would absorb ${absorbedIds.length}: ${reason}`,
+        proposed: proposedMerge(),
+      });
+      continue;
+    }
     if (group.some((ki) => isPersonEdited(ki))) {
       leaveForReview({
         kind: 'merge',
@@ -617,6 +627,9 @@ export const resolveMaintenanceChanges = (
       continue;
     }
     claimed.add(id);
+    if (title !== undefined) {
+      retitled.set(id, title);
+    }
     groups.push({
       item,
       writes: [{ id, build: rewrite({ title, content }, lostIds ?? []) }],

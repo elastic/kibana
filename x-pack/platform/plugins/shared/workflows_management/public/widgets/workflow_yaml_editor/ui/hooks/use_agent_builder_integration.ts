@@ -53,6 +53,12 @@ interface UseAgentBuilderIntegrationParams {
    * until the editor shows it.
    */
   workflowTabYaml?: string;
+  /**
+   * The latest document, read right before a proposal is shown. The editor can be hidden while
+   * another view shows, and then its model trails the store: without this, a proposal would be
+   * diffed against older text and replace the newest edit.
+   */
+  getLatestYaml?: () => string | undefined;
   /** Prompt from the agentic-first landing, sent when the chat auto-opens. */
   initialAgentMessage?: string;
   /** Attachments of that prompt (e.g. pasted images), added when the chat auto-opens. */
@@ -102,6 +108,7 @@ export const useAgentBuilderIntegration = ({
   canApplyProposals = true,
   onProposalDeferred,
   workflowTabYaml,
+  getLatestYaml,
   initialAgentMessage,
   initialAgentAttachments,
   autoOpenAgentChat = false,
@@ -128,6 +135,8 @@ export const useAgentBuilderIntegration = ({
   canApplyProposalsRef.current = canApplyProposals;
   const onProposalDeferredRef = useRef(onProposalDeferred);
   onProposalDeferredRef.current = onProposalDeferred;
+  const getLatestYamlRef = useRef(getLatestYaml);
+  getLatestYamlRef.current = getLatestYaml;
   const executionsTabYaml = readOnlyReason === 'executions_tab' ? workflowTabYaml : undefined;
   const executionsTabYamlRef = useRef(executionsTabYaml);
   executionsTabYamlRef.current = executionsTabYaml;
@@ -271,6 +280,11 @@ export const useAgentBuilderIntegration = ({
       workflowId,
       isReadOnly: () => !canApplyProposalsRef.current,
       onProposalDeferred: () => onProposalDeferredRef.current?.(),
+      beforeApply: () => {
+        const model = editorRef.current?.getModel();
+        const latest = getLatestYamlRef.current?.();
+        if (model && latest !== undefined && model.getValue() !== latest) model.setValue(latest);
+      },
       onProposalReceived: ({ proposalId, toolId }) => {
         telemetry.reportAiProposalReceived({
           workflowId,
@@ -571,9 +585,9 @@ export const useAgentBuilderIntegration = ({
   }, [readOnlyReason, executionsTabYaml, editorRef]);
 
   // Auto-open only on an unsaved workflow that asked for it, or on a saved
-  // workflow whose sidebar the save thunk requested we restore. Never on an
-  // existing workflow the user navigated to directly. Guarded per-mount so a
-  // manual close stays.
+  // workflow whose sidebar the save thunk requested we restore. Plain /create
+  // never auto-opens. Never on an existing workflow the user navigated to directly. Guarded
+  // per-mount so a manual close stays.
   useEffect(() => {
     if (!isEditorMounted || !agentBuilder || !isChatAccessible) return;
     if (hasAutoOpenedRef.current) return;

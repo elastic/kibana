@@ -6,6 +6,7 @@
  */
 
 import { ExecutionError } from '@kbn/workflows/server';
+import { dreamingMemoriesSchema } from '../../common/step_types/apply_dream_changes';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
 import { entityId } from '../dreaming/ids';
@@ -165,7 +166,9 @@ describe('getApplyDreamChangesStepDefinition', () => {
     );
     const fact = Object.values(stored).find(({ type }) => type === 'fact.preference');
     expect(fact).toEqual(
-      expect.objectContaining({ references: [{ uri: 'ki://mem-2', relation: 'derived_from' }] })
+      expect.objectContaining({
+        references: [{ uri: 'ki://mem-2', relation: 'derived_from' }],
+      })
     );
   });
 
@@ -496,5 +499,13 @@ describe('getApplyDreamChangesStepDefinition', () => {
       type: 'FeatureDisabledError',
     });
     expect(esClient.bulk).not.toHaveBeenCalled();
+  });
+});
+
+describe('dreamingMemoriesSchema', () => {
+  it('keeps the other fields of a memory as they are, such as a long title', () => {
+    const memory = { id: 'session-memory:m-1', title: 'a'.repeat(600) };
+
+    expect(dreamingMemoriesSchema.parse([memory])).toEqual([memory]);
   });
 });

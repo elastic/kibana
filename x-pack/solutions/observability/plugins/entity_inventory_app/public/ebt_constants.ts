@@ -9,6 +9,8 @@
 export const ENTITY_INVENTORY_EBT_ACTIONS = {
   OPEN_FILTER: 'openFilter',
   CLEAR_FILTERS: 'clearFilters',
+  /** User clears the selected values of one filter dropdown. */
+  CLEAR_FILTER_SELECTION: 'clearFilterSelection',
   /** User retries loading the entities after a failed request. */
   RETRY_LOAD: 'retryLoad',
   /** User restores the table's default columns and sort. */

@@ -48,6 +48,7 @@ import {
   toApiStateTransition,
 } from '../../saved_objects/legacy_rule_shape';
 import { ALERTING_ERROR_CODES } from '../errors/error_codes';
+import { deriveErrorCodeFromStatus } from '../errors/derive_error_code';
 import { getInvalidRuleDataMessage } from '../errors/rule_error_messages';
 import { RULE_VERSION_FALLBACK } from '../rule_changes_history';
 import type { BulkOperationError, RotationCandidate } from './types';
@@ -65,7 +66,7 @@ export const bulkErrorCodeForStatus = (statusCode: number): string => {
   if (statusCode === 409) {
     return ALERTING_ERROR_CODES.RULE_VERSION_CONFLICT;
   }
-  return ALERTING_ERROR_CODES.INTERNAL_SERVER_ERROR;
+  return deriveErrorCodeFromStatus(statusCode);
 };
 
 /**

@@ -173,20 +173,31 @@ export const indexFleetEndpointPolicy = usageTracker.track(
     let packagePolicy: CreatePackagePolicyResponse | undefined;
     log?.debug(`Creating integration policy with name: ${policyName}`);
 
-    while (!packagePolicy && !hasTimedOut()) {
-      packagePolicy = await retryOnError(
-        async () => createPackagePolicy(),
-        [...RETRYABLE_TRANSIENT_ERRORS, 'resource_not_found_exception'],
-        log
-      );
+    try {
+      while (!packagePolicy && !hasTimedOut()) {
+        packagePolicy = await retryOnError(
+          async () => createPackagePolicy(),
+          [...RETRYABLE_TRANSIENT_ERRORS, 'resource_not_found_exception'],
+          log
+        );
+
+        if (!packagePolicy) {
+          await new Promise((resolve) => setTimeout(resolve, TimeoutsInMS.TEN_SECONDS));
+        }
+      }
 
       if (!packagePolicy) {
-        await new Promise((resolve) => setTimeout(resolve, TimeoutsInMS.TEN_SECONDS));
+        throw new Error(`Create package policy failed`);
       }
-    }
-
-    if (!packagePolicy) {
-      throw new Error(`Create package policy failed`);
+    } catch (error) {
+      // The caller never gets `response`, so it can't delete the agent policy created above.
+      // Best effort: a failed delete must not hide the create error.
+      await deleteIndexedFleetEndpointPolicies(kbnClient, response).catch((deleteError) => {
+        log?.warning(
+          `Failed to delete agent policy [${agentPolicy.data.item.id}] after the integration policy create failed: ${deleteError}`
+        );
+      });
+      throw error;
     }
 
     log?.verbose(`Integration policy created:`, JSON.stringify(packagePolicy, null, 2));

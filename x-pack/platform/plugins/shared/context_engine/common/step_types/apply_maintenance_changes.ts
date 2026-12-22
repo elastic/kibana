@@ -22,9 +22,11 @@ import {
   MAX_BATCH_RELATED,
   MAX_MAINTENANCE_BATCHES,
   MAX_MAINTENANCE_LISTED_CHANGES,
+  MAX_MAINTENANCE_REASON_LENGTH,
   maintenanceBatchSchema,
   maintenanceChangeSchema,
   maintenancePendingReviewSchema,
+  maintenanceHeldBackSchema,
 } from './gather_maintenance';
 import {
   aiIndexIdSchema,
@@ -37,7 +39,6 @@ export const APPLY_MAINTENANCE_CHANGES_STEP_ID = 'context-engine.applyMaintenanc
 
 const MAX_CHANGES = MAINTENANCE_BATCH_SIZE * 5;
 const MAX_PLANNED_IDS = MAX_MAINTENANCE_BATCHES * MAX_BATCH_RELATED * 2;
-export const MAX_MAINTENANCE_REASON_LENGTH = 1024;
 
 const idSchema = lazySchema(() => z.string().min(1).max(MAX_KI_ID_LENGTH));
 const reasonSchema = lazySchema(() => z.string().max(MAX_MAINTENANCE_REASON_LENGTH));
@@ -171,6 +172,13 @@ export const applyMaintenanceChangesOutputSchema = lazySchema(() =>
         'Grouped conflicts and merges left for a person to review, with proposed resolutions'
       ),
     rejected: z.array(rejectedItemSchema).describe('Changes that broke a rule, each with why'),
+    held_back: z
+      .array(maintenanceHeldBackSchema)
+      .max(1)
+      .describe('The changes of a batch held back because the model would remove too many items'),
+    removals: z
+      .number()
+      .describe('Items the model removed, or would: those absorbed by merges and conflict losers'),
     plans: z
       .array(
         z.object({
@@ -221,6 +229,8 @@ export const applyMaintenanceChangesStepCommonDefinition: CommonStepDefinition<
           'one; two that conflict keep the one seen last, and the other is tombstoned. Items a ' +
           'person edited keep their text and are never tombstoned; a change that would need ' +
           'either is listed for review. Every item must belong to the batch and its audience. ' +
+          'A merge that would absorb more than 3 items is listed for review, and a batch whose ' +
+          'changes would remove more than half its items, and at least 4, is held back whole. ' +
           'With plan_only, nothing is written.',
       }
     ),

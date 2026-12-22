@@ -49,6 +49,7 @@ export function WebVitalValue({
   vital,
   value,
   tooltip,
+  isColored = true,
   'data-test-subj': dataTestSubj,
   'data-sample-count': sampleCount,
 }: {
@@ -56,6 +57,8 @@ export function WebVitalValue({
   value: number;
   /** Replaces the rating on hover, e.g. with the share of samples of each rating. */
   tooltip?: ReactNode;
+  /** False keeps the text color, for a place where other colors already carry a meaning. */
+  isColored?: boolean;
   'data-test-subj': string;
   'data-sample-count'?: number;
 }) {
@@ -64,7 +67,7 @@ export function WebVitalValue({
     <EuiToolTip content={tooltip ?? RATING_LABELS[rating]}>
       <EuiTextColor
         tabIndex={0}
-        color={RATING_COLORS[rating]}
+        color={isColored ? RATING_COLORS[rating] : 'default'}
         data-test-subj={dataTestSubj}
         data-rating={rating}
         data-sample-count={sampleCount}

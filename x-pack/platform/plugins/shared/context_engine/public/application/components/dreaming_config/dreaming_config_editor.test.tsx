@@ -11,7 +11,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import React, { useState } from 'react';
 import {
   DreamingConfigEditor,
+  draftErrorOf,
   draftOf,
+  isDraftValid,
   isDreamingSetUp,
   typesOfDraft,
   type DreamingConfigDraft,
@@ -135,6 +137,71 @@ describe('DreamingConfigEditor', () => {
     fireEvent.click(screen.getByTestId('contextDreamingConfigRelationship-affects-delete'));
 
     expect(latest.relationships).toEqual([{ type: 'solved_by' }]);
+  });
+
+  it('shows the entity types each relationship end takes, and keeps them through an edit', () => {
+    const typed = {
+      ...SUPPORT,
+      relationships: [{ type: 'affects', from: ['issue'] }],
+    };
+    renderEditor(<Editable initial={typed} />);
+
+    expect(screen.getByTestId('contextDreamingConfigRelationship-affects')).toHaveTextContent(
+      'issue → any entity'
+    );
+
+    fireEvent.click(screen.getByTestId('contextDreamingConfigRelationship-affects-edit'));
+    expect(screen.getByTestId('contextDreamingRelationshipTypeModalFrom')).toHaveTextContent(
+      'issue'
+    );
+    save();
+
+    expect(latest.relationships).toEqual([{ type: 'affects', from: ['issue'] }]);
+  });
+
+  it('carries entity type renames and deletes into relationship ends, and is invalid while an end is left empty', () => {
+    const typed = {
+      ...SUPPORT,
+      relationships: [{ type: 'affects', from: ['issue'], to: ['product_area', 'issue'] }],
+    };
+    renderEditor(<Editable initial={typed} />);
+
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-issue-edit'));
+    fillName('problem');
+    save();
+
+    expect(latest.relationships).toEqual([
+      { type: 'affects', from: ['problem'], to: ['product_area', 'problem'] },
+    ]);
+    expect(isDraftValid(latest)).toBe(true);
+
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-problem-delete'));
+
+    expect(latest.relationships).toEqual([{ type: 'affects', from: [], to: ['product_area'] }]);
+    expect(isDraftValid(latest)).toBe(false);
+    expect(screen.getByTestId('contextDreamingConfigRelationship-affects')).toHaveTextContent(
+      'An end has no entity types left.'
+    );
+  });
+
+  it('is invalid once the last entity type is deleted from a relationship end', () => {
+    const typed = draftOf({
+      facts: SUPPORT.facts,
+      entities: { nodes: [{ type: 'issue' }] },
+      relationships: [{ type: 'repeats', from: ['issue'], to: ['issue'] }],
+    });
+    renderEditor(<Editable initial={typed} />);
+
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-issue-delete'));
+
+    expect(latest.relationships).toEqual([{ type: 'repeats', from: [], to: [] }]);
+    expect(isDraftValid(latest)).toBe(false);
+    expect(draftErrorOf(latest)).toContain('A relationship type has an end with no entity types');
+  });
+
+  it('says a draft that builds nothing needs a type', () => {
+    expect(draftErrorOf(draftOf({}))).toContain('Add a fact type');
+    expect(draftErrorOf(SUPPORT)).toBeUndefined();
   });
 
   it('shows relationship types only while entities are on', () => {

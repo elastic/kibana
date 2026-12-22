@@ -22,11 +22,11 @@ const idSchema = lazySchema(() => z.string().min(1).max(200));
 
 const idsSchema = lazySchema(() => z.array(idSchema).max(25));
 
-const dateTimeSchema = lazySchema(() => z.string().max(64));
+const dateTimeSchema = lazySchema(() => z.iso.datetime({ offset: true }).max(64));
 
 const textSchema = lazySchema(() => z.string().max(2000));
 
-const limitSchema = lazySchema(() => z.number().int().min(1).max(100));
+const limitSchema = lazySchema(() => z.number().int().min(1).max(20));
 
 const offsetSchema = lazySchema(() => z.number().int().min(0));
 
@@ -42,7 +42,7 @@ const referenceSchema = lazySchema(() =>
 );
 
 const pageSchema = () => ({
-  limit: limitSchema.optional().describe('Maximum number of results to return (1-100)'),
+  limit: limitSchema.optional().describe('Maximum number of results to return (1-20)'),
   offset: offsetSchema.optional().describe('Offset for pagination; use after a truncated response'),
 });
 
@@ -192,45 +192,81 @@ const routerRuleConditionsSchema = lazySchema(() =>
     .describe('The rule matches if any of these conditions match')
 );
 
-const alertGroupingSettingSchema = lazySchema(() =>
-  z.object({
+const timeWindowSchema = (max: number) =>
+  z.number().int().min(300).max(max).describe(`Seconds between grouped alerts, 300-${max}`);
+
+const recommendedTimeWindowSchema = lazySchema(() =>
+  z.number().int().optional().describe('The recommended time window calculated by PagerDuty')
+);
+
+const fieldGroupingConfigSchema = (maxTimeWindow: number) =>
+  z
+    .object({
+      aggregate: z.enum(['all', 'any']).describe('Group when all or any of the fields match'),
+      fields: z.array(z.string().max(200)).max(25).describe('The fields to group alerts on'),
+      time_window: timeWindowSchema(maxTimeWindow),
+      recommended_time_window: recommendedTimeWindowSchema,
+    })
+    .describe('Configuration for grouping on matching fields');
+
+const alertGroupingServicesSchema = (max: number) =>
+  z
+    .array(referenceSchema)
+    .min(1)
+    .max(max)
+    .describe('The services the setting applies to; on update this replaces the current list');
+
+// PagerDuty's MCP server takes a different config per grouping type, each with its own bounds.
+const alertGroupingSettingSchema = lazySchema(() => {
+  const common = {
     name: z.string().max(200).optional().describe('The name of the alert grouping setting'),
     description: textSchema.optional().describe('The description of the alert grouping setting'),
-    type: z
-      .enum(['content_based', 'content_based_intelligent', 'intelligent', 'time'])
-      .describe('The alert grouping algorithm'),
-    config: z
-      .object({
-        aggregate: z
-          .enum(['all', 'any'])
-          .optional()
-          .describe('Group when all or any of the fields match'),
-        fields: z
-          .array(z.string().max(200))
-          .max(25)
-          .optional()
-          .describe('The fields to group alerts on'),
-        time_window: z
-          .number()
-          .int()
-          .optional()
-          .describe('Seconds; 0 uses the recommended window, otherwise 300-3600 (or 86400)'),
-        recommended_time_window: z
-          .number()
-          .int()
-          .optional()
-          .describe('The recommended time window calculated by PagerDuty'),
-        timeout: z.number().int().optional().describe('Time-based only: seconds, 60-86400'),
-        iag_fields: z
-          .array(z.string().max(200))
-          .max(25)
-          .optional()
-          .describe('The fields used for intelligent alert grouping'),
-      })
-      .describe('Configuration matching the setting type'),
-    services: z.array(referenceSchema).max(100).describe('The services the object applies to'),
-  })
-);
+  };
+  return z
+    .discriminatedUnion('type', [
+      z.object({
+        ...common,
+        type: z.literal('content_based').describe('Group alerts on an exact match of fields'),
+        config: fieldGroupingConfigSchema(86400),
+        services: alertGroupingServicesSchema(10),
+      }),
+      z.object({
+        ...common,
+        type: z
+          .literal('content_based_intelligent')
+          .describe('Group alerts on an exact field match and intelligent similarity'),
+        config: fieldGroupingConfigSchema(3600),
+        services: alertGroupingServicesSchema(1),
+      }),
+      z.object({
+        ...common,
+        type: z.literal('intelligent').describe('Group alerts by ML-based textual similarity'),
+        config: z
+          .object({
+            time_window: timeWindowSchema(3600),
+            recommended_time_window: recommendedTimeWindowSchema,
+            iag_fields: z
+              .array(z.string().max(200))
+              .max(25)
+              .optional()
+              .describe('The fields used for intelligent alert grouping'),
+          })
+          .describe('Configuration for intelligent grouping'),
+        services: alertGroupingServicesSchema(10),
+      }),
+      z.object({
+        ...common,
+        type: z.literal('time').describe('Group all alerts arriving within a time window'),
+        config: z
+          .object({
+            timeout: z.number().int().min(60).max(86400).describe('Seconds, 60-86400'),
+          })
+          .describe('Configuration for time-based grouping'),
+        services: alertGroupingServicesSchema(10),
+      }),
+    ])
+    .describe('The alert grouping setting; config depends on type');
+});
 
 const statusPageReferenceSchema = (type: string) =>
   z.object({
@@ -1020,35 +1056,6 @@ export const AddRespondersInputSchema = lazySchema(() =>
     )
 );
 export type AddRespondersInput = z.infer<typeof AddRespondersInputSchema>;
-
-export const RunResponsePlayInputSchema = lazySchema(() =>
-  z.object({
-    from: z
-      .email()
-      .max(200)
-      .describe(
-        'Email address of the PagerDuty user running the response play. Required for service/org-scoped tokens.'
-      ),
-    incident_id: z
-      .string()
-      .min(1)
-      .max(200)
-      .describe('The PagerDuty incident ID against which to run the response play'),
-    response_play_id: z
-      .string()
-      .min(1)
-      .max(200)
-      .describe('ID of the response play to execute (e.g., "PABCDEF")'),
-    requester_id: z
-      .string()
-      .min(1)
-      .max(200)
-      .describe(
-        'PagerDuty user ID of the requester. Call getUserData to get the current user ID (e.g., "P123ABC").'
-      ),
-  })
-);
-export type RunResponsePlayInput = z.infer<typeof RunResponsePlayInputSchema>;
 
 // =============================================================================
 // MCP write action input schemas
