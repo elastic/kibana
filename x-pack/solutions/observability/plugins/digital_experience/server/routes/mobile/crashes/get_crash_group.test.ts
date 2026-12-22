@@ -414,4 +414,19 @@ describe('getCrashGroup', () => {
     expect(filters).toContain('{"terms":{"os.name":["iOS"]}}');
     expect(filters).toContain('{"terms":{"release":["8.5.0"]}}');
   });
+
+  it('returns the originating remote cluster on latestCrash when summary comes from CCS', async () => {
+    const { esClient } = setup({
+      latestSummary: [
+        {
+          ...LATEST_SUMMARY,
+          _index: 'eu-west:digital-experience-crashes-mobile-1-2021.01.18',
+        },
+      ],
+    });
+
+    const detail = await getDetail(esClient);
+
+    expect(detail.latestCrash?.cluster).toBe('eu-west');
+  });
 });

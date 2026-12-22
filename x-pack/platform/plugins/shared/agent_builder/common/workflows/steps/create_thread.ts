@@ -52,6 +52,7 @@ export const createThreadStepCommonDefinition: CommonStepDefinition<
 > = {
   id: CreateThreadStepTypeId,
   category: StepCategory.Ai,
+  exposure: 'internal',
   label: i18n.translate('xpack.agentBuilder.workflowSteps.createThread.label', {
     defaultMessage: 'Create thread',
   }),
@@ -62,7 +63,7 @@ export const createThreadStepCommonDefinition: CommonStepDefinition<
   documentation: {
     details: i18n.translate('xpack.agentBuilder.workflowSteps.createThread.documentation.details', {
       defaultMessage:
-        'Creates a thread from an existing conversation. The thread starts with a copy of the parent conversation up to `cut_event_id`, or up to its last message when omitted, and uses the same agent. The step does not run the agent: pass the returned `thread_id` as `conversation_id` to a later `ai.agent` or `ai.conversation.add_user_message` step. The step fails when the parent is itself a thread or when the caller cannot access the parent.',
+        'Creates a thread from an existing conversation. The thread starts with a copy of the parent conversation up to `cut_event_id`, or up to its last message when omitted, and uses the same agent. The step does not run the agent: pass the returned `thread_id` as `conversation_id` to a later `ai.agent` or `ai.conversation.add_user_message` step. The step fails when the parent is itself a thread or when the user the workflow runs as cannot access the parent.',
     }),
     examples: [
       `## Create a thread from a conversation

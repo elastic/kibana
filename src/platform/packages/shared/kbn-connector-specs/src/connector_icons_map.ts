@@ -630,14 +630,29 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+  [
+    '.microsoft-graph',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconMicrosoftGraph" */ './specs/microsoft_graph/icon')
+    ),
+  ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
   [
     '.tenable_vm',
     lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
   ],
   [
+    '.cisa_kev',
+    lazy(() => import(/* webpackChunkName: "connectorIconCisaKev" */ './specs/cisa_kev/icon')),
+  ],
+  [
     '.netskope',
     lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
+  ],
+  [
+    '.mimecast',
+    lazy(() => import(/* webpackChunkName: "connectorIconMimecast" */ './specs/mimecast/icon')),
   ],
   [
     '.supabase',
@@ -655,5 +670,9 @@ export const ConnectorIconsMap: Map<
           /* webpackChunkName: "connectorIconciscosecureaccess" */ './specs/cisco_secure_access/icon'
         )
     ),
+  ],
+  [
+    '.cloudflare',
+    lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
 ]);

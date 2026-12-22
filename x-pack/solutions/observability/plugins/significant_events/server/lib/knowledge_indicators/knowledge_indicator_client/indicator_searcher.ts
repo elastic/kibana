@@ -38,7 +38,6 @@ import {
   QUERY_ESQL,
   QUERY_RULE_BACKED,
   QUERY_RULE_ID,
-  QUERY_TYPE,
   REVISION_ID,
   SEARCH_EMBEDDING,
   SOURCE_ID,
@@ -150,7 +149,6 @@ export class IndicatorSearcher {
       includeExcluded?: boolean;
       featureTypes?: string[];
       featureIds?: string[];
-      queryTypes?: string[];
       queryIds?: string[];
       ruleIds?: string[];
       ruleUnbacked?: RuleUnbackedFilter;
@@ -282,7 +280,6 @@ export class IndicatorSearcher {
     query: string,
     filters?: {
       ruleUnbacked?: RuleUnbackedFilter;
-      queryTypes?: string[];
       queryIds?: string[];
       ruleIds?: string[];
     },
@@ -291,7 +288,6 @@ export class IndicatorSearcher {
     const { hits } = await this.findIndicators(sources, query, {
       types: [KI_TYPE_QUERY],
       searchMode,
-      queryTypes: filters?.queryTypes,
       queryIds: filters?.queryIds,
       ruleIds: filters?.ruleIds,
       ruleUnbacked: filters?.ruleUnbacked,
@@ -310,7 +306,6 @@ export class IndicatorSearcher {
       includeExcluded?: boolean;
       featureTypes?: string[];
       featureIds?: string[];
-      queryTypes?: string[];
       queryIds?: string[];
       ruleIds?: string[];
       ruleUnbacked?: RuleUnbackedFilter;
@@ -332,10 +327,6 @@ export class IndicatorSearcher {
         : undefined;
     const queryIdsFilter =
       hasQueryKind && options.queryIds?.length ? inPredicate(ID, options.queryIds) : undefined;
-    const queryTypesFilter =
-      hasQueryKind && options.queryTypes?.length
-        ? inPredicate(QUERY_TYPE, options.queryTypes)
-        : undefined;
     const ruleIdsFilter =
       hasQueryKind && options.ruleIds?.length
         ? inPredicate(QUERY_RULE_ID, options.ruleIds)
@@ -353,7 +344,6 @@ export class IndicatorSearcher {
       inPredicate(TYPE, options.types ?? []),
       featureTypesFilter,
       featureIdsFilter,
-      queryTypesFilter,
       queryIdsFilter,
       ruleIdsFilter
     );

@@ -20,6 +20,11 @@ import {
 import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
 import { asFloat } from '../edot_shared/as_float';
+import {
+  EVENT_FEATURE_FLAG_EVALUATION,
+  featureFlagAttributes,
+  type FeatureFlagEvaluation,
+} from '../edot_shared/feature_flags';
 import { geoAttributes, type GeoFieldNames } from '../edot_shared/geo_attributes';
 import type { EdotBackendSpan, EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpan, EdotBrowserSpanDocument } from './edot_browser_span';
@@ -29,6 +34,8 @@ import { getWebVitalRating, type WebVitalName } from './health_profiles';
 const SCOPE_PREFIX = '@opentelemetry/browser-instrumentation';
 const DISTRO_SCOPE_NAME = '@elastic/opentelemetry-browser';
 const REPLAY_SCOPE_NAME = `${DISTRO_SCOPE_NAME}/replay`;
+// The OpenFeature web SDK hook that reports flag evaluations through the app's OTel logger
+const FEATURE_FLAG_SCOPE: OtelScope = { name: '@openfeature/open-telemetry-hooks' };
 // Version of the instrumentations, which EDOT Browser's `^0.8.0` range resolves to
 const SCOPE_VERSION = '0.8.2';
 
@@ -49,6 +56,11 @@ export interface EdotBrowserUser {
 export interface EdotBrowserClientOptions {
   /** Written as `attributes.session.id` on every log and span when set. */
   sessionId?: string;
+  /**
+   * Written as `attributes.session.sampling_rate` when below 1: the share of sessions the SDK keeps,
+   * which tells the backend how many sessions each one stands for. Needs `sessionId`.
+   */
+  sessionSamplingRate?: number;
   /** Written as `attributes.session.previous_id` when the session follows another one. Needs `sessionId`. */
   previousSessionId?: string;
   /**
@@ -189,9 +201,13 @@ export class EdotBrowserClient {
    * the location that the GeoIP processor adds on ingest.
    */
   private get processorAttributes(): Record<string, unknown> {
-    const { sessionId, previousSessionId, tabId, user, geo, geoFieldNames } = this.options;
+    const { sessionId, sessionSamplingRate, previousSessionId, tabId, user, geo, geoFieldNames } =
+      this.options;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
+      ...(sessionId && sessionSamplingRate !== undefined && sessionSamplingRate < 1
+        ? { 'session.sampling_rate': sessionSamplingRate }
+        : {}),
       ...(sessionId && previousSessionId ? { 'session.previous_id': previousSessionId } : {}),
       ...(tabId ? { 'browser.tab.id': tabId } : {}),
       ...(user
@@ -502,6 +518,18 @@ export class EdotBrowserClient {
         ...(exception ? { 'exception.message': exception.message } : {}),
         ...this.processorAttributes,
       });
+  }
+
+  /**
+   * A `feature_flag.evaluation` event of the OpenFeature OTel hook. It goes through EDOT Browser's
+   * log processors, so it carries the session and the user like every record of the page.
+   */
+  featureFlagEvaluation(evaluation: FeatureFlagEvaluation) {
+    return this.logWithScope(
+      EVENT_FEATURE_FLAG_EVALUATION,
+      FEATURE_FLAG_SCOPE,
+      featureFlagAttributes(evaluation)
+    );
   }
 
   /**

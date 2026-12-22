@@ -40,8 +40,10 @@ import {
   monitorUsesGlobalParams,
 } from '../synthetics_service/formatters/param_utils';
 
+/** A formatted monitor config with the params its fields resolve against. */
 interface SyncConfig {
   config: HeartbeatConfig;
+  /** The space's global params merged with the monitor's own params, monitor wins. */
   globalParams: Record<string, string>;
 }
 
@@ -345,7 +347,6 @@ export class DeployPrivateLocationMonitors {
           allPrivateLocations,
           configsBySpaces,
           monitorSpaceIds,
-          paramsBySpace,
           maintenanceWindows,
           deferredBumps,
         });
@@ -395,7 +396,7 @@ export class DeployPrivateLocationMonitors {
       return { failedCreatesBySpace: [] };
     }
 
-    const { configsBySpaces, paramsBySpace, monitorSpaceIds, maintenanceWindows } =
+    const { configsBySpaces, monitorSpaceIds, maintenanceWindows } =
       await this.getAllMonitorConfigs({
         encryptedSavedObjects,
         soClient,
@@ -425,7 +426,6 @@ export class DeployPrivateLocationMonitors {
         ),
         configsBySpaces,
         monitorSpaceIds,
-        paramsBySpace,
         maintenanceWindows,
       });
       this.debugLog('Completed sync of private location monitors');
@@ -437,14 +437,12 @@ export class DeployPrivateLocationMonitors {
     allPrivateLocations,
     configsBySpaces,
     monitorSpaceIds,
-    paramsBySpace,
     maintenanceWindows,
     deferredBumps,
   }: {
     allPrivateLocations: PrivateLocationAttributes[];
-    configsBySpaces: Record<string, HeartbeatConfig[]>;
+    configsBySpaces: Record<string, SyncConfig[]>;
     monitorSpaceIds: Set<string>;
-    paramsBySpace: Record<string, Record<string, string>>;
     maintenanceWindows: MaintenanceWindow[];
     deferredBumps?: Set<string>;
   }) {
@@ -459,14 +457,11 @@ export class DeployPrivateLocationMonitors {
       if (!monitors) {
         continue;
       }
-      for (const monitor of monitors) {
-        const { privateLocations } = this.parseLocations(monitor);
+      for (const syncConfig of monitors) {
+        const { privateLocations } = this.parseLocations(syncConfig.config);
 
         if (privateLocations.length > 0) {
-          privateConfigs.push({
-            config: monitor,
-            globalParams: getParamsForSpace(paramsBySpace, spaceId),
-          });
+          privateConfigs.push(syncConfig);
         }
       }
       if (privateConfigs.length > 0) {
@@ -542,7 +537,6 @@ export class DeployPrivateLocationMonitors {
 
     return {
       ...this.mixParamsWithMonitors(monitors, paramsBySpace, { modifiedParamKeys }),
-      paramsBySpace,
       maintenanceWindows,
     };
   }
@@ -562,7 +556,7 @@ export class DeployPrivateLocationMonitors {
     options: { modifiedParamKeys?: string[] } = {}
   ) {
     const { modifiedParamKeys } = options;
-    const configsBySpaces: Record<string, HeartbeatConfig[]> = {};
+    const configsBySpaces: Record<string, SyncConfig[]> = {};
     const monitorSpaceIds = new Set<string>();
     let skippedMonitorsCount = 0;
 
@@ -589,7 +583,9 @@ export class DeployPrivateLocationMonitors {
       }
 
       monitorSpaceIds.add(spaceId);
-      const { str: paramsString } = mixParamsWithGlobalParams(
+      // Lightweight monitors only get their params through `globalParams`, so keep the
+      // merged map: dropping it leaves `${key}` unresolved for monitor-level params.
+      const { str: paramsString, params } = mixParamsWithGlobalParams(
         getParamsForSpace(paramsBySpace, spaceId),
         normalizedMonitor
       );
@@ -598,8 +594,8 @@ export class DeployPrivateLocationMonitors {
         configsBySpaces[spaceId] = [];
       }
 
-      configsBySpaces[spaceId].push(
-        formatHeartbeatRequest(
+      configsBySpaces[spaceId].push({
+        config: formatHeartbeatRequest(
           {
             spaceId,
             monitor: normalizedMonitor,
@@ -607,8 +603,9 @@ export class DeployPrivateLocationMonitors {
             kibanaUrl: this.serverSetup.basePath.publicBaseUrl ?? undefined,
           },
           paramsString
-        )
-      );
+        ),
+        globalParams: params,
+      });
     }
 
     if (modifiedParamKeys && skippedMonitorsCount > 0) {

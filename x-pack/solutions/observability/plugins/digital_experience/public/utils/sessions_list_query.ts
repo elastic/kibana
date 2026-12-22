@@ -10,7 +10,12 @@ import { pick } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import type { NonEmptyString } from '@kbn/io-ts-utils';
 import { inRangeFromStringRt, nonEmptyStringRt, toBooleanRt, toNumberRt } from '@kbn/io-ts-utils';
+import { EXPERIENCE_RATINGS, type ExperienceRating } from '../../common/experience_rating';
 import { sessionFacetsParamIssue } from '../../common/session_facets';
+import {
+  MOBILE_SESSION_SORT_FIELDS,
+  type MobileSessionSortField,
+} from '../../common/mobile/sessions';
 import {
   SESSION_SORT_FIELDS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
@@ -77,9 +82,23 @@ const durationBucketRt = t.keyof(
   Object.fromEntries(DURATION_BUCKETS.map(({ id }) => [id, null])) as Record<DurationBucket, null>
 );
 
+const experienceRt = t.keyof(
+  Object.fromEntries(EXPERIENCE_RATINGS.map((rating) => [rating, null])) as Record<
+    ExperienceRating,
+    null
+  >
+);
+
 const sortFieldRt = t.keyof(
   Object.fromEntries(SESSION_SORT_FIELDS.map((field) => [field, null])) as Record<
     SessionSortField,
+    null
+  >
+);
+
+const mobileSortFieldRt = t.keyof(
+  Object.fromEntries(MOBILE_SESSION_SORT_FIELDS.map((field) => [field, null])) as Record<
+    MobileSessionSortField,
     null
   >
 );
@@ -160,6 +179,7 @@ export const sessionsListQueryRt = t.partial({
   search: filterValueRt(SESSIONS_LIST_MAX_SEARCH_LENGTH),
   browser: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
   os: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+  device: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.device),
   country: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
   appVersion: appVersionFilterRt,
   entryPage: entryPageFilterRt,
@@ -169,10 +189,18 @@ export const sessionsListQueryRt = t.partial({
   withFrustration: booleanParamRt,
   withReplay: booleanParamRt,
   withoutUser: booleanParamRt,
+  withCrashes: booleanParamRt,
+  withFreezes: booleanParamRt,
+  withErrors: booleanParamRt,
+  includeBackground: booleanParamRt,
   frustrationTarget: frustrationFilterRt,
   frustrationPage: frustrationFilterRt,
+  // A page the sessions viewed, as Top pages names it
+  visitedPage: entryPageFilterRt,
   duration: durationBucketRt,
+  experience: experienceRt,
   sortField: sortFieldRt,
+  mobileSortField: mobileSortFieldRt,
   sortDirection: t.keyof({ asc: null, desc: null }),
   page: inRangeFromStringRt(0, SESSIONS_LIST_MAX_PAGE).pipe(t.Int),
   perPage: toNumberRt.pipe(pageSizeRt),
