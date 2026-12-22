@@ -8,9 +8,11 @@
 import { renderHook } from '@testing-library/react';
 
 import type { EventAnnotationConfig } from '@kbn/event-annotation-common';
+import type { Filter } from '@kbn/es-query';
 import {
   generateEsqlQuery,
   getFailureTooltipText,
+  type EsqlConversionFailureReason,
   type FramePublicAPI,
   type TypedLensSerializedState,
   type Visualization,
@@ -302,6 +304,103 @@ describe('useEsqlConversionCheck', () => {
       getFailureTooltipText('panel_query_data_view_only_field_not_supported')
     );
     expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
+  });
+
+  describe('panel filter pills', () => {
+    const hostField = { name: 'host', type: 'string', esTypes: ['keyword'] };
+    const runtimeField = { name: 'runtime_host', type: 'string', runtime: true };
+    const servicesWithPillFields = {
+      ...hookServices,
+      framePublicAPI: {
+        ...framePublicAPI,
+        dataViews: {
+          indexPatterns: {
+            dv1: {
+              id: 'dv1',
+              title: 'index',
+              name: 'index',
+              fields: [hostField, runtimeField],
+              getFieldByName: (name: string) =>
+                [hostField, runtimeField].find((field) => field.name === name),
+            },
+          },
+        },
+      } as unknown as FramePublicAPI,
+    };
+    const phrasePill = (key: string, value: string): Filter => ({
+      meta: { key },
+      query: { match_phrase: { [key]: value } },
+    });
+
+    it('passes the panel query and pills condition to the ES|QL generation of each layer', () => {
+      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      const attributes = attributesWithState({
+        query: { query: 'extension : "css"', language: 'kuery' },
+        filters: [phrasePill('host', 'web-1')],
+      });
+
+      renderHook(() =>
+        useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
+      );
+
+      expect(generateEsqlQueryMock).toHaveBeenCalledTimes(2);
+      generateEsqlQueryMock.mock.calls.forEach((args) => {
+        expect(args[args.length - 1]).toBe('(KQL("""extension : "css"""")) AND (`host` : "web-1")');
+      });
+      expect(convertFormBasedToTextBasedLayer).toHaveBeenCalled();
+    });
+
+    it.each<[string, Filter, EsqlConversionFailureReason]>([
+      [
+        'a runtime field',
+        phrasePill('runtime_host', 'web-1'),
+        'panel_filter_data_view_only_field_not_supported',
+      ],
+      [
+        'custom DSL',
+        { meta: { type: 'custom' }, query: { bool: { must: [{ term: { host: 'web-1' } }] } } },
+        'panel_filter_not_convertible',
+      ],
+      [
+        'a field that is not in the data view',
+        phrasePill('missing', 'x'),
+        'panel_filter_field_not_found',
+      ],
+    ])('disables conversion for a pill on %s', (_, pill, reason) => {
+      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      const attributes = attributesWithState({
+        query: { query: '', language: 'kuery' },
+        filters: [pill],
+      });
+
+      const { result } = renderHook(() =>
+        useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
+      );
+
+      expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
+      expect(result.current.convertToEsqlButtonTooltip).toBe(getFailureTooltipText(reason));
+      expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
+    });
+
+    it('converts when the only pills are disabled', () => {
+      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      const disabledRuntimePill = phrasePill('runtime_host', 'web-1');
+      const attributes = attributesWithState({
+        query: { query: '', language: 'kuery' },
+        filters: [
+          { ...disabledRuntimePill, meta: { ...disabledRuntimePill.meta, disabled: true } },
+        ],
+      });
+
+      const { result } = renderHook(() =>
+        useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
+      );
+
+      expect(result.current.isConvertToEsqlButtonDisabled).toBe(false);
+      generateEsqlQueryMock.mock.calls.forEach((args) => {
+        expect(args[args.length - 1]).toBeUndefined();
+      });
+    });
   });
 
   it('disables conversion instead of throwing when a layer data view is missing and the panel has a query', () => {

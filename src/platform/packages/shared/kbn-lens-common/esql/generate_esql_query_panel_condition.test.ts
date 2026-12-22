@@ -16,7 +16,7 @@ import {
 } from '@kbn/lens-test-helpers';
 import type { DateRange, IndexPattern } from '../types';
 import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
-import type { Filter } from '@kbn/es-query';
+import { BooleanRelation, FILTERS, type CombinedFilter, type Filter } from '@kbn/es-query';
 import { generateEsqlQuery } from './generate_esql_query';
 import { getPanelQueryCondition } from './panel_query_condition';
 
@@ -70,32 +70,45 @@ describe('generateEsqlQuery with a panel query condition', () => {
     expect(unfiltered).toEqual([]);
   });
 
-  it('applies the panel query and pills condition to every source, including the Top values subqueries', () => {
-    const conversionCase = casesWithSubquery.find(({ dataset }) => dataset.fieldTypes.bytes);
-    if (!conversionCase) {
-      throw new Error('Expected a Top values case with a bytes field');
-    }
-    const { indexPattern } = createEsqlConversionInput(conversionCase);
-    const bytesExistsPill: Filter = {
-      meta: { key: 'bytes' },
-      query: { exists: { field: 'bytes' } },
-    };
-    const panelCondition = getPanelQueryCondition({
-      panelQuery: { query: 'extension : css', language: 'kuery' },
-      panelFilters: [bytesExistsPill],
-      // The conversion fixtures have no data view only fields
-      indexPattern: { ...indexPattern, fields: [] } as unknown as IndexPattern,
-    });
-    if (!panelCondition.success || !panelCondition.condition) {
-      throw new Error('Expected a panel condition');
-    }
+  const bytesExistsPill: Filter = {
+    meta: { key: 'bytes' },
+    query: { exists: { field: 'bytes' } },
+  };
+  const bytesOrPill: CombinedFilter = {
+    meta: {
+      type: FILTERS.COMBINED,
+      relation: BooleanRelation.OR,
+      params: [bytesExistsPill, { meta: { key: 'bytes' }, query: { match_phrase: { bytes: 0 } } }],
+    },
+  };
 
-    const result = generateWithPanelCondition(conversionCase, panelCondition.condition);
+  // The query is printed from its AST, which drops only the parentheses that the precedence makes redundant
+  it.each<[string, Filter, string]>([
+    ['a pill', bytesExistsPill, 'KQL("extension : css") AND bytes IS NOT NULL'],
+    ['an OR pill', bytesOrPill, 'KQL("extension : css") AND (bytes IS NOT NULL OR (bytes : 0))'],
+  ])(
+    'applies the panel query and %s to every source, including the Top values subqueries',
+    (_, pill, printedCondition) => {
+      const conversionCase = casesWithSubquery.find(({ dataset }) => dataset.fieldTypes.bytes);
+      if (!conversionCase) {
+        throw new Error('Expected a Top values case with a bytes field');
+      }
+      const { indexPattern } = createEsqlConversionInput(conversionCase);
+      const panelCondition = getPanelQueryCondition({
+        panelQuery: { query: 'extension : css', language: 'kuery' },
+        panelFilters: [pill],
+        // The conversion fixtures have no data view only fields
+        indexPattern: { ...indexPattern, fields: [] } as unknown as IndexPattern,
+      });
+      if (!panelCondition.success || !panelCondition.condition) {
+        throw new Error('Expected a panel condition');
+      }
 
-    // The query is printed from its AST, which drops the parentheses that the precedence makes redundant
-    expect(
-      result.success &&
-        everySourceHasPanelCondition(result.esql, 'KQL("extension : css") AND bytes IS NOT NULL')
-    ).toBe(true);
-  });
+      const result = generateWithPanelCondition(conversionCase, panelCondition.condition);
+
+      expect(result.success && everySourceHasPanelCondition(result.esql, printedCondition)).toBe(
+        true
+      );
+    }
+  );
 });

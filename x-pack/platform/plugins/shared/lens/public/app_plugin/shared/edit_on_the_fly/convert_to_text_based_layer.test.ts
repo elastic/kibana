@@ -259,11 +259,16 @@ describe('convertFormBasedToTextBasedLayer', () => {
     expect(convertedLayer.ignoreGlobalFilters).toBe(true);
   });
 
-  it('clears the chart-scoped query and keeps panel filter pills after conversion', () => {
+  it('clears the chart-scoped query and panel filter pills after conversion', () => {
     const panelFilters = [
       {
         meta: { index: 'test-index-pattern', key: 'host.name', type: 'phrase', disabled: false },
         query: { match_phrase: { 'host.name': 'web-1' } },
+      },
+      // Disabled pills never applied, so they are dropped too
+      {
+        meta: { index: 'test-index-pattern', key: 'host.name', type: 'phrase', disabled: true },
+        query: { match_phrase: { 'host.name': 'web-2' } },
       },
     ];
     const attributesWithPanelQuery = {
@@ -276,7 +281,7 @@ describe('convertFormBasedToTextBasedLayer', () => {
     } as TypedLensSerializedState['attributes'];
     const injectedQuery = defaultConvertibleLayers[0].query.replace(
       'FROM test-index',
-      'FROM test-index\n| WHERE KQL("""host.name : "web-1"""")'
+      'FROM test-index\n| WHERE (KQL("""host.name : "web-1"""")) AND (`host.name` : "web-1")'
     );
     const layersWithInjectedQuery = [
       createConvertibleLayer(injectedQuery, defaultConvertibleLayers[0].conversionData.esAggsIdMap),
@@ -291,8 +296,8 @@ describe('convertFormBasedToTextBasedLayer', () => {
     });
 
     expect(result?.state.query).toEqual({ query: '', language: 'kuery' });
-    // Pills are not inlined, so they must keep applying as request filters
-    expect(result?.state.filters).toEqual(panelFilters);
+    // The query and pills are inlined into the ES|QL, which an ES|QL chart shows and edits
+    expect(result?.state.filters).toEqual([]);
     const convertedLayers = Object.values(
       (result?.state.datasourceStates.textBased as TextBasedPersistedState).layers
     );
