@@ -1175,12 +1175,15 @@ x-pack/platform/packages/shared/kbn-notification-center-components @elastic/sear
 x-pack/platform/packages/shared/kbn-profiler-cli @elastic/observability-ui
 x-pack/platform/packages/shared/kbn-proposals-common @elastic/alertzero-common-layer
 x-pack/platform/packages/shared/kbn-proposals-ui @elastic/alertzero-common-layer
+x-pack/platform/packages/shared/kbn-remote-clusters-common @elastic/kibana-management
 x-pack/platform/packages/shared/kbn-sample-parser @elastic/streams-ui @elastic/nightshift-sre-agent-team
 x-pack/platform/packages/shared/kbn-search-index-documents @elastic/search-ml-ux
 x-pack/platform/packages/shared/kbn-shared-components @elastic/search-ml-ux
 x-pack/platform/packages/shared/kbn-significant-events-schema @elastic/nightshift
 x-pack/platform/packages/shared/kbn-slo-constants @elastic/nightshift-sre-agent-team
 x-pack/platform/packages/shared/kbn-slo-schema @elastic/nightshift-sre-agent-team
+x-pack/platform/packages/shared/kbn-spaces-ui-utils @elastic/kibana-security
+x-pack/platform/packages/shared/kbn-spaces-utils @elastic/kibana-security
 x-pack/platform/packages/shared/kbn-streamlang @elastic/streams-ui
 x-pack/platform/packages/shared/kbn-streamlang-tests @elastic/streams-ui
 x-pack/platform/packages/shared/kbn-streamlang-yaml-editor @elastic/streams-ui
