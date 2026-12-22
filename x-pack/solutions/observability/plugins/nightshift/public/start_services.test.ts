@@ -128,9 +128,9 @@ describe('startNightshiftServices', () => {
 
   it('shows the Automations deep link only when Nightshift investigations is loaded', async () => {
     expect(await getDeepLinkIds({})).toEqual(['detections', 'knowledge']);
-    expect(await getDeepLinkIds({ nightshiftInvestigations: { investigationsClient: {} } })).toEqual(
-      ['automations', 'detections', 'knowledge']
-    );
+    expect(
+      await getDeepLinkIds({ nightshiftInvestigations: { investigationsClient: {} } })
+    ).toEqual(['automations', 'detections', 'knowledge']);
   });
 
   it('hides the Automations and Detections deep links while the Overview hides them', async () => {

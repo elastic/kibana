@@ -288,8 +288,7 @@ export function NightshiftPage(): React.ReactElement | null {
   const isSetupPending = requiresSetup && serviceAccount.isLoading;
   const needsSetup =
     requiresSetup && serviceAccount.isSuccess && !isNightshiftSetUp(serviceAccount.data);
-  const hidesSectionLinks =
-    isSetupPending || needsSetup || isOnboarding || onboarding.isLoading;
+  const hidesSectionLinks = isSetupPending || needsSetup || isOnboarding || onboarding.isLoading;
   useEffect(() => {
     hidesSectionLinks$.next(hidesSectionLinks);
   }, [hidesSectionLinks, hidesSectionLinks$]);
