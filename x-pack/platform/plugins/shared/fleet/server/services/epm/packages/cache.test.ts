@@ -106,5 +106,23 @@ describe('EPM CacheSession', () => {
         getCache();
       });
     });
+
+    it('nested sessions reuse the open session', async () => {
+      await runWithCache(async () => {
+        await runWithCache(async () => {
+          setPackageInfoCache(PKG_NAME, PKG_VERSION, { name: 'test' } as any);
+        });
+        expect(getPackageInfoCache(PKG_NAME, PKG_VERSION)).toEqual({ name: 'test' });
+      });
+    });
+
+    it('separate sessions do not share entries', async () => {
+      await runWithCache(async () => {
+        setPackageInfoCache(PKG_NAME, PKG_VERSION, { name: 'test' } as any);
+      });
+      await runWithCache(async () => {
+        expect(getPackageInfoCache(PKG_NAME, PKG_VERSION)).toBeUndefined();
+      });
+    });
   });
 });

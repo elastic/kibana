@@ -25,6 +25,7 @@ export default function (providerContext: FtrProviderContext) {
         index: AGENT_ACTIONS_INDEX,
         q: '*',
       });
+      await es.indices.refresh({ index: AGENT_POLICY_INDEX });
       await es.deleteByQuery({
         index: AGENT_POLICY_INDEX,
         q: '*',

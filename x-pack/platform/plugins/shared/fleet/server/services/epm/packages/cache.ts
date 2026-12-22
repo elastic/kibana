@@ -17,9 +17,11 @@ import type { PackageInfo } from '../../../../common';
 
 const cacheStore = new AsyncLocalStorage<CacheSession>();
 
-const PACKAGE_INFO_CACHE_SIZE = 20;
+// Sized for agent policies with many packages: a cache smaller than the packages read in a loop
+// evicts every entry before it is read again.
+const PACKAGE_INFO_CACHE_SIZE = 100;
 const PACKAGE_ASSETS_MAP_CACHE_SIZE = 1;
-const AGENT_TEMPLATE_ASSETS_MAP_CACHE_SIZE = 5;
+const AGENT_TEMPLATE_ASSETS_MAP_CACHE_SIZE = 100;
 const HANDLEBARS_COMPILE_TEMPLATE_CACHE_SIZE = 200;
 
 class CacheSession {
@@ -134,7 +136,14 @@ export function setHandlebarsCompiledTemplateCache(tplStr: string, tpl: Template
   return cacheStore.getStore()?.getHandlebarsCompiledTemplateCache()?.set(tplStr, tpl);
 }
 
+/**
+ * Runs `cb` in a cache session. Nested calls reuse the session that is already open, so a
+ * request that opens one (for example a save route) shares it with the services it calls.
+ */
 export async function runWithCache<T = any>(cb: () => Promise<T>): Promise<T> {
+  if (cacheStore.getStore()) {
+    return cb();
+  }
   const cache = new CacheSession();
 
   return cacheStore.run(cache, cb);

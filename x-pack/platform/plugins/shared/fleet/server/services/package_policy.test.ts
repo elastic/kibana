@@ -4500,6 +4500,56 @@ describe('Package policy service', () => {
       ).rejects.toThrow('Saved object [abc/123] conflict');
     });
 
+    describe('refresh', () => {
+      const updateWith = async (
+        changes: Partial<NewPackagePolicy>,
+        options: { skipRefreshWait?: boolean } = { skipRefreshWait: true }
+      ) => {
+        const savedObjectsClient = createSavedObjectClientMock();
+        const existing = createPackagePolicyMock();
+        savedObjectsClient.bulkGet.mockResolvedValue({
+          saved_objects: [
+            { id: 'test', type: 'abcd', references: [], version: 'test', attributes: existing },
+          ],
+        });
+        savedObjectsClient.update.mockImplementation(async (type, id, attrs: any) => {
+          savedObjectsClient.bulkGet.mockResolvedValue({
+            saved_objects: [{ id, type, references: [], version: 'test', attributes: attrs }],
+          });
+          return attrs;
+        });
+        const elasticsearchClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+        await packagePolicyService.update(
+          savedObjectsClient,
+          elasticsearchClient,
+          'test',
+          { ...existing, ...changes },
+          options
+        );
+        return savedObjectsClient.update.mock.calls[0][3];
+      };
+
+      it('should wait for a refresh by default', async () => {
+        expect(await updateWith({ description: 'after' }, {})).not.toHaveProperty('refresh');
+      });
+
+      it('should not wait for a refresh with skipRefreshWait when no searched field changes', async () => {
+        expect(await updateWith({ description: 'after' })).toEqual(
+          expect.objectContaining({ refresh: false })
+        );
+      });
+
+      it('should wait for a refresh when a searched field changes', async () => {
+        expect(await updateWith({ name: 'renamed-policy' })).not.toHaveProperty('refresh');
+      });
+
+      it('should wait for a refresh when the policy moves to another agent policy', async () => {
+        expect(
+          await updateWith({ policy_id: 'other-policy', policy_ids: ['other-policy'] })
+        ).not.toHaveProperty('refresh');
+      });
+    });
+
     it('should fail to update if the name already exists on another policy', async () => {
       const savedObjectsClient = createSavedObjectClientMock();
       savedObjectsClient.find.mockResolvedValue({
