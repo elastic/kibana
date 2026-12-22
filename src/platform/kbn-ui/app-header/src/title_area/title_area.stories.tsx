@@ -58,7 +58,8 @@ const HeaderWithTitle = ({
   return (
     <div
       css={css`
-        width: ${width ? `${width}px` : '100%'};
+        width: 100%;
+        max-width: ${width ? `${width}px` : '100%'};
       `}
     >
       <AppHeaderView
@@ -112,6 +113,8 @@ export default meta;
 type Story = StoryObj<AppHeaderEditableTitleStoryProps>;
 
 export const Default: Story = {
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 112 } },
   args: {
     initialTitle: 'System Shells via Services',
   },

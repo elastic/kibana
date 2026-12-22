@@ -59,6 +59,8 @@ export default meta;
 type Story = StoryObj<AppHeaderMetadataStoryProps>;
 
 export const Metadata: Story = {
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 112 } },
   args: {
     title: '[Elastic Agent] CPU usage spike',
     metadata: [

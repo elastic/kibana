@@ -47,6 +47,8 @@ export const Description: Story = {
 
 export const DescriptionWithLearnMore: Story = {
   name: 'Description with Learn more',
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 112 } },
   args: {
     title: 'Data federation',
     description: {

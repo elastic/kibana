@@ -1,4 +1,5 @@
 toc:
   - file: index.md
+  - file: app-header.md
   - file: sidebar.md
   - file: recently-viewed.md

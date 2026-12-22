@@ -101,6 +101,8 @@ export default meta;
 type Story = StoryObj<AppHeaderStatusSummaryStoryProps>;
 
 export const Default: Story = {
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 112 } },
   args: {
     title: 'Agent policy 1',
     statusSummary: AGENT_STATUS,
