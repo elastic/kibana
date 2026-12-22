@@ -50,7 +50,7 @@ import { QuickSearchVisor } from './editor_visor';
 import { getEditorPlaceholder } from './get_editor_placeholder';
 import { getTrimmedQuery } from './history_local_storage';
 import { useEsqlEditorActions } from './hooks/use_esql_editor_actions';
-import { useNlToEsqlCheck } from './hooks/use_nl_to_esql_check';
+import { useAiAvailability } from './hooks/use_ai_availability';
 import {
   esqlEditorChromeOverrides,
   esqlEditorStyles,
@@ -424,8 +424,8 @@ const ESQLEditorInternal = function ESQLEditor({
     suppressSuggestionsRef,
   });
 
-  const isNlToEsqlEnabled = useNlToEsqlCheck();
-  const placeholder = getEditorPlaceholder({ hasExternalVisor, isNlToEsqlEnabled });
+  const isAiAvailable = useAiAvailability();
+  const placeholder = getEditorPlaceholder({ hasExternalVisor, isAiAvailable });
 
   const queryHeatStyle = useQueryHeatStyle();
 
@@ -440,7 +440,7 @@ const ESQLEditorInternal = function ESQLEditor({
     editorModel,
     http: core.http,
     notifications: core.notifications,
-    isNlToEsqlEnabled,
+    isAiAvailable,
     onUpdateAndSubmitQuery,
     telemetryService,
     expandToFitContent,
@@ -520,7 +520,7 @@ const ESQLEditorInternal = function ESQLEditor({
     editorCommandDisposables,
     esqlCallbacks,
     telemetryCallbacks,
-    isSuggestFixEnabled: isNlToEsqlEnabled,
+    isSuggestFixEnabled: isAiAvailable,
     isDisabled,
     measuredEditorWidth,
     setMeasuredEditorWidth,
@@ -623,7 +623,7 @@ const ESQLEditorInternal = function ESQLEditor({
                       esqlDepsByModelUri.set(editorModelUriRef.current, {
                         ...esqlCallbacks,
                         telemetry: telemetryCallbacks,
-                        isSuggestFixEnabled: isNlToEsqlEnabled,
+                        isSuggestFixEnabled: isAiAvailable,
                         getEditorMessages: () => editorMessagesRef.current,
                       });
                       await addLookupIndicesDecorator();

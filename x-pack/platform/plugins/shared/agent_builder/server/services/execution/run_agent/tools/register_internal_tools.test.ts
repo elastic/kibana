@@ -361,6 +361,20 @@ describe('registerInternalTools - recall', () => {
     });
   });
 
+  it('tells recall the conversation the run belongs to', async () => {
+    const { contextEngine } = await registerWith({
+      memoryToolsEnabled: true,
+      parentConversationId: 'conversation-1',
+      aiIndexCatalog: [{ id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' }],
+    });
+
+    expect(createRecallTool).toHaveBeenCalledWith({
+      contextEngine,
+      aiIndexIds: ['runbooks'],
+      sessionId: 'conversation-1',
+    });
+  });
+
   it.each([
     ['no AI index resolved', [{ id: 'deleted' }]],
     ['there is no catalog', undefined],
