@@ -44,9 +44,7 @@ const DetailsContent = ({
   }
 
   if (focusedNode?.level === 'type') {
-    return (
-      <TypeView key={focusedNode.id} aiIndexId={aiIndexId} node={focusedNode} layout={layout} />
-    );
+    return <TypeView aiIndexId={aiIndexId} node={focusedNode} layout={layout} />;
   }
 
   return <RootView layout={layout} onFocusChange={onFocusChange} />;
@@ -64,7 +62,14 @@ export const DiscoveryDetailsPanel = ({
     data-test-subj="contextDiscoveryGraphDetailsPanel"
   >
     {/* The border is a pseudo-element, so it would scroll away if the bordered panel scrolled. */}
-    <EuiPanel color="transparent" hasBorder={false} paddingSize="m" className="eui-yScroll">
+    {/* Keyed so each focused node starts scrolled to the top, with fresh view state. */}
+    <EuiPanel
+      key={contentProps.focus}
+      color="transparent"
+      hasBorder={false}
+      paddingSize="m"
+      className="eui-yScroll"
+    >
       {isLoading ? <DetailsSkeleton /> : <DetailsContent {...contentProps} />}
     </EuiPanel>
   </EuiPanel>

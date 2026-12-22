@@ -42,7 +42,7 @@ export const RootView = ({ layout, onFocusChange }: RootViewProps): React.ReactE
         summary={
           <FormattedMessage
             id="xpack.contextEngine.discoveryGraph.details.rootSummary"
-            defaultMessage="{documents, number} Knowledge documents in {groups, plural, one {# group} other {# groups}}. Pick a group to see its types, then a type to see its documents."
+            defaultMessage="{documents, plural, one {# Knowledge document} other {# Knowledge documents}} in {groups, plural, one {# group} other {# groups}}. Pick a group to see its types, then a type to see its documents."
             values={{ documents: documentCount, groups: groupCount }}
           />
         }

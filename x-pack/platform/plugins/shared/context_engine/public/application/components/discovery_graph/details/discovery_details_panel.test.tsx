@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { screen } from '@testing-library/react';
+import { EuiProvider } from '@elastic/eui';
+import { render, screen } from '@testing-library/react';
 import React from 'react';
 import {
   AI_INDEX_ID,
@@ -41,26 +42,29 @@ jest.mock('./views/type_view', () => ({
 
 const groupNode = makeGroupNode();
 const typeNode = makeTypeNode();
-const layout = toLayout([groupNode, typeNode]);
+const otherTypeNode = makeTypeNode({ id: 'type:policy', key: 'policy' });
+const layout = toLayout([groupNode, typeNode, otherTypeNode]);
 
 const onFocusChange = jest.fn();
 
-const renderPanel = ({
+const buildPanel = ({
   focus,
   isLoading = false,
 }: {
   focus?: string;
   isLoading?: boolean;
-}): void => {
-  renderWithProviders(
-    <DiscoveryDetailsPanel
-      aiIndexId={AI_INDEX_ID}
-      layout={layout}
-      focus={focus}
-      onFocusChange={onFocusChange}
-      isLoading={isLoading}
-    />
-  );
+}): React.ReactElement => (
+  <DiscoveryDetailsPanel
+    aiIndexId={AI_INDEX_ID}
+    layout={layout}
+    focus={focus}
+    onFocusChange={onFocusChange}
+    isLoading={isLoading}
+  />
+);
+
+const renderPanel = (props: Parameters<typeof buildPanel>[0]): void => {
+  renderWithProviders(buildPanel(props));
 };
 
 describe('DiscoveryDetailsPanel', () => {
@@ -89,6 +93,15 @@ describe('DiscoveryDetailsPanel', () => {
     renderPanel({ focus: typeNode.id });
 
     expect(screen.getByTestId('mockTypeDetails')).toHaveTextContent(typeNode.id);
+  });
+
+  it('mounts a new scroll container when the focused node changes, so it starts at the top', () => {
+    const { rerender } = render(buildPanel({ focus: typeNode.id }), { wrapper: EuiProvider });
+    const scrollPanel = screen.getByTestId('mockTypeDetails').parentElement;
+
+    rerender(buildPanel({ focus: otherTypeNode.id }));
+
+    expect(screen.getByTestId('mockTypeDetails').parentElement).not.toBe(scrollPanel);
   });
 
   it('shows the skeleton while loading and does not render level details', () => {
