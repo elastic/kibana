@@ -947,7 +947,7 @@ describe('useFetchMetricsData', () => {
           total_number_of_metrics: 1,
         })
       );
-      expect(result.current.timeRangeLimited).toBe(false);
+      expect(result.current.timeRangeLimitPeriod).toBeUndefined();
     });
 
     it('marks the lookup as limited only for the METRICS_INFO time-range warning', async () => {
@@ -965,7 +965,7 @@ describe('useFetchMetricsData', () => {
         expect(result.current.loading).toBe(false);
       });
 
-      expect(result.current.timeRangeLimited).toBe(true);
+      expect(result.current.timeRangeLimitPeriod).toBe('1d');
     });
 
     it('forwards profileId to executeEsqlQuery so the request executionContext carries it as meta', async () => {

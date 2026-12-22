@@ -433,7 +433,11 @@ describe('MetricsExperienceGridContent', () => {
 
   it('shows the coverage sentence and an info icon when metrics were returned within a limited range', () => {
     const { getByTestId, queryByTestId } = render(
-      <MetricsExperienceGridContent {...defaultProps} timeRangeLimited hasFetchedMetrics />,
+      <MetricsExperienceGridContent
+        {...defaultProps}
+        timeRangeLimitPeriod="1d"
+        hasFetchedMetrics
+      />,
       { wrapper: IntlProvider }
     );
 
@@ -454,6 +458,21 @@ describe('MetricsExperienceGridContent', () => {
     expect(mockTrackTimeRangeLimit).toHaveBeenCalledWith({ notice: 'icon', action: 'learn_more' });
   });
 
+  it('names the interval from the warning in the coverage sentence', () => {
+    const { getByTestId } = render(
+      <MetricsExperienceGridContent
+        {...defaultProps}
+        timeRangeLimitPeriod="7d"
+        hasFetchedMetrics
+      />,
+      { wrapper: IntlProvider }
+    );
+
+    expect(getByTestId('metricsExperienceRendered')).toHaveTextContent(
+      '1 metric ingesting data in the last 7 days of the selected time range'
+    );
+  });
+
   it('shows a centered message when no metrics were returned and the search has rows', () => {
     usePaginationMock.mockReturnValue({ currentPageItems: [], totalPages: 0, totalCount: 0 });
 
@@ -461,7 +480,7 @@ describe('MetricsExperienceGridContent', () => {
       <MetricsExperienceGridContent
         {...defaultProps}
         metricItems={[]}
-        timeRangeLimited
+        timeRangeLimitPeriod="1d"
         hasSearchResults
       />,
       { wrapper: IntlProvider }
@@ -483,7 +502,7 @@ describe('MetricsExperienceGridContent', () => {
     usePaginationMock.mockReturnValue({ currentPageItems: [], totalPages: 0, totalCount: 0 });
 
     const { getByTestId, queryByTestId } = render(
-      <MetricsExperienceGridContent {...defaultProps} metricItems={[]} timeRangeLimited />,
+      <MetricsExperienceGridContent {...defaultProps} metricItems={[]} timeRangeLimitPeriod="1d" />,
       { wrapper: IntlProvider }
     );
 
@@ -496,7 +515,7 @@ describe('MetricsExperienceGridContent', () => {
     const { getByTestId, queryByTestId, rerender } = render(
       <MetricsExperienceGridContent
         {...defaultProps}
-        timeRangeLimited
+        timeRangeLimitPeriod="1d"
         hasSearchResults
         hasFetchedMetrics
       />,
@@ -514,7 +533,7 @@ describe('MetricsExperienceGridContent', () => {
       <MetricsExperienceGridContent
         {...defaultProps}
         metricItems={[]}
-        timeRangeLimited
+        timeRangeLimitPeriod="1d"
         hasSearchResults
         hasFetchedMetrics
       />

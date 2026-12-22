@@ -352,7 +352,7 @@ describe('MetricsExperienceGrid', () => {
       activeDimensions: [],
       loading: false,
       error: null,
-      timeRangeLimited: true,
+      timeRangeLimitPeriod: '1d',
     });
     useMetricFieldsFilterMock.mockReturnValue({ filteredMetricItems: [] });
 
@@ -364,7 +364,7 @@ describe('MetricsExperienceGrid', () => {
       expect.objectContaining({
         metricItems: [],
         hasFetchedMetrics: true,
-        timeRangeLimited: true,
+        timeRangeLimitPeriod: '1d',
         hasSearchResults: true,
       }),
       expect.anything()

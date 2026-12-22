@@ -9,7 +9,7 @@
 
 import React, { useState } from 'react';
 import { css } from '@emotion/react';
-import { EuiButtonIcon, EuiPopover, EuiText } from '@elastic/eui';
+import { EuiButtonEmpty, EuiPopover, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { TimeRangeLimitExplanation } from './time_range_limit_explanation';
 
@@ -32,10 +32,11 @@ export const TimeRangeLimitInfo = ({
     <EuiPopover
       aria-label={label}
       button={
-        <EuiButtonIcon
+        <EuiButtonEmpty
           iconType="info"
-          size="xs"
+          size="s"
           color="text"
+          flush='both'
           aria-label={label}
           data-test-subj="metricsExperienceTimeRangeLimitInfo"
           onClick={() => setIsOpen((open) => !open)}

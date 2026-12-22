@@ -83,7 +83,7 @@ export const MetricsExperienceGrid = ({
     loading: isDiscoverLoading,
     error: metricsInfoError,
     loadedFetchParams,
-    timeRangeLimited,
+    timeRangeLimitPeriod,
   } = useFetchMetricsData({
     fetchParams,
     services,
@@ -236,7 +236,7 @@ export const MetricsExperienceGrid = ({
           isDiscoverLoading={isDiscoverLoading}
           isTabSelected={isTabSelected}
           isComponentVisible={isComponentVisible}
-          timeRangeLimited={timeRangeLimited}
+          timeRangeLimitPeriod={timeRangeLimitPeriod}
           hasSearchResults={hasSearchResults}
           hasFetchedMetrics={metricItems.length > 0}
         />

@@ -169,8 +169,8 @@ export interface MetricsInfo extends ParsedMetrics {
   activeDimensions: Dimension[];
   /** Fetch params captured when the current `metricItems` landed. */
   loadedFetchParams?: ChartSectionProps['fetchParams'];
-  /** True when Elasticsearch narrowed the METRICS_INFO lookup to the default 1 day cap. */
-  timeRangeLimited?: boolean;
+  /** Interval Elasticsearch narrowed the METRICS_INFO lookup to, such as "1d". Absent when it was not narrowed. */
+  timeRangeLimitPeriod?: string;
 }
 
 export interface ParsedMetricsWithTelemetry extends ParsedMetrics {

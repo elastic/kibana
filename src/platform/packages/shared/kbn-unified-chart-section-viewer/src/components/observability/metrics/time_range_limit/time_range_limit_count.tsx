@@ -11,29 +11,32 @@ import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { FormattedEsInterval } from './formatted_es_interval';
 import { TimeRangeLimitInfo } from './time_range_limit_info';
 
-/** Metric count, with the 1 day coverage sentence and info icon when the lookup was limited. */
+/** Metric count, naming the narrowed interval and showing an info icon when a period is set. */
 export const TimeRangeLimitCount = ({
   count,
-  limited,
+  period,
   learnMoreHref,
   onLearnMoreClick,
 }: {
   count: number;
-  limited: boolean;
+  /** Elasticsearch interval the lookup was narrowed to, such as "1d". Absent for a full-range count. */
+  period?: string;
   learnMoreHref?: string;
   onLearnMoreClick: () => void;
 }) => (
   <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
     <EuiFlexItem grow={false}>
       <EuiText size="s">
-        {limited ? (
+        {period ? (
           <FormattedMessage
             id="metricsExperience.grid.timeRangeLimitCountLabel"
-            defaultMessage="<bold>{count} {count, plural, one {metric} other {metrics}}</bold> ingesting data in the last 1 day of the selected time range"
+            defaultMessage="<bold>{count} {count, plural, one {metric} other {metrics}}</bold> ingesting data in the last {period} of the selected time range"
             values={{
               count,
+              period: <FormattedEsInterval interval={period} />,
               bold: (chunks) => <strong>{chunks}</strong>,
             }}
           />
@@ -47,7 +50,7 @@ export const TimeRangeLimitCount = ({
         )}
       </EuiText>
     </EuiFlexItem>
-    {limited && (
+    {period && (
       <EuiFlexItem grow={false}>
         <TimeRangeLimitInfo learnMoreHref={learnMoreHref} onLearnMoreClick={onLearnMoreClick} />
       </EuiFlexItem>

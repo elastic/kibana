@@ -26,9 +26,9 @@ import {
 import { useReportChartSectionError } from '../../../chart/hooks/use_report_chart_section_error';
 import { buildEsqlQueryFailureEvent } from '../telemetry/build_esql_query_failure_event';
 
-/** METRICS_INFO warns when Elasticsearch narrows the lookup. The notice states the default 1 day cap. */
+/** METRICS_INFO warns when Elasticsearch narrows the lookup. The bracketed value is the interval. */
 const TIME_RANGE_LIMIT_WARNING =
-  /METRICS_INFO and TS_INFO are limited to the most recent \[[^\]]+\]/;
+  /METRICS_INFO and TS_INFO are limited to the most recent \[([^\]]+)\]/;
 
 /**
  * Fetches METRICS_INFO when in Metrics Experience (non-transformational ES|QL, chart visible).
@@ -100,7 +100,7 @@ export function useFetchMetricsData({
       | (ParsedMetrics & {
           activeDimensions: Dimension[];
           loadedFetchParams: ChartSectionProps['fetchParams'];
-          timeRangeLimited: boolean;
+          timeRangeLimitPeriod?: string;
         })
       | null
     > => {
@@ -130,7 +130,9 @@ export function useFetchMetricsData({
       };
 
       const parsed = parseMetricsWithTelemetry(documents, getFieldType);
-      const timeRangeLimited = warning != null && TIME_RANGE_LIMIT_WARNING.test(warning);
+      const timeRangeLimitPeriod = warning
+        ? TIME_RANGE_LIMIT_WARNING.exec(warning)?.[1]
+        : undefined;
 
       if (!signal.aborted) {
         trackMetricsInfo(parsed.telemetry);
@@ -141,7 +143,7 @@ export function useFetchMetricsData({
         allDimensions: [...parsed.allDimensions].sort((a, b) => a.name.localeCompare(b.name)),
         activeDimensions: appliedDimensions ?? [],
         loadedFetchParams,
-        timeRangeLimited,
+        timeRangeLimitPeriod,
       };
     },
     [
@@ -221,6 +223,6 @@ export function useFetchMetricsData({
     allDimensions: value?.allDimensions ?? [],
     activeDimensions: value?.activeDimensions ?? [],
     loadedFetchParams: value?.loadedFetchParams,
-    timeRangeLimited: value?.timeRangeLimited,
+    timeRangeLimitPeriod: value?.timeRangeLimitPeriod,
   };
 }

@@ -14,21 +14,21 @@ import type { UnifiedMetricsGridProps } from '../../../../types';
 import type { MetricsTimeRangeLimitEvent } from '../telemetry';
 
 export const useTimeRangeLimitNotice = ({
-  timeRangeLimited,
+  timeRangeLimitPeriod,
   hasMetrics,
   hasSearchResults,
   isComponentVisible,
   isTabSelected,
   loadedFetchParams,
 }: {
-  timeRangeLimited: boolean;
+  timeRangeLimitPeriod?: string;
   hasMetrics: boolean;
   hasSearchResults: boolean;
   isComponentVisible: boolean;
   isTabSelected: boolean;
   loadedFetchParams?: UnifiedMetricsGridProps['fetchParams'];
 }) => {
-  const notice: MetricsTimeRangeLimitEvent['notice'] | undefined = !timeRangeLimited
+  const notice: MetricsTimeRangeLimitEvent['notice'] | undefined = !timeRangeLimitPeriod
     ? undefined
     : hasMetrics
       ? 'icon'

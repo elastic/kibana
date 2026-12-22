@@ -54,8 +54,8 @@ export interface MetricsExperienceGridContentProps extends Pick<
   isDiscoverLoading?: boolean;
   isTabSelected: boolean;
   isComponentVisible: boolean;
-  /** Elasticsearch narrowed the METRICS_INFO lookup. The notice states the default 1 day cap. */
-  timeRangeLimited?: boolean;
+  /** Interval Elasticsearch narrowed the METRICS_INFO lookup to, such as "1d". */
+  timeRangeLimitPeriod?: string;
   /** True when the host search finished with rows. Gates the centered time-range message. */
   hasSearchResults?: boolean;
   /**
@@ -98,7 +98,7 @@ export const MetricsExperienceGridContent = ({
   isDiscoverLoading = false,
   isTabSelected,
   isComponentVisible,
-  timeRangeLimited = false,
+  timeRangeLimitPeriod,
   hasSearchResults = false,
   hasFetchedMetrics = false,
 }: MetricsExperienceGridContentProps) => {
@@ -169,7 +169,7 @@ export const MetricsExperienceGridContent = ({
   );
 
   const { notice, learnMoreHref, onLearnMoreClick } = useTimeRangeLimitNotice({
-    timeRangeLimited,
+    timeRangeLimitPeriod,
     hasMetrics: hasFetchedMetrics,
     hasSearchResults,
     isComponentVisible,
@@ -186,10 +186,11 @@ export const MetricsExperienceGridContent = ({
     ${euiScrollBarStyles(euiThemeContext)}
   `;
 
-  if (notice === 'message') {
+  if (notice === 'message' && timeRangeLimitPeriod) {
     return (
       <TimeRangeLimitMessage
         sectionCss={sectionCss}
+        period={timeRangeLimitPeriod}
         learnMoreHref={learnMoreHref}
         onLearnMoreClick={onLearnMoreClick}
       />
@@ -207,7 +208,7 @@ export const MetricsExperienceGridContent = ({
       <EuiFlexItem grow={false}>
         <TimeRangeLimitCount
           count={filteredFieldsCount}
-          limited={notice === 'icon'}
+          period={notice === 'icon' ? timeRangeLimitPeriod : undefined}
           learnMoreHref={learnMoreHref}
           onLearnMoreClick={onLearnMoreClick}
         />
