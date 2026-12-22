@@ -134,7 +134,7 @@ export type ContextEngineDreamingBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 4,
+  version: 5,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(DREAMING_BATCH_YAML, {
@@ -191,7 +191,7 @@ export type ContextEngineTranscriptDreamingBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 10,
+  version: 11,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(TRANSCRIPT_DREAMING_BATCH_YAML, {
