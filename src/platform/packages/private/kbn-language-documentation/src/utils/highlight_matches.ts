@@ -45,10 +45,6 @@ export function highlightMatches(text: string, searchText: string): string {
   });
 }
 
-export function removeHighlighting(text: string): string {
-  return text.replaceAll(HIGHLIGHT_TOKEN, '');
-}
-
 /**
  * Finds protected ranges in markdown text (code blocks, inline code, and links)
  * where highlighting should not occur.
