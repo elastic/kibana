@@ -11,10 +11,15 @@ import moment from 'moment';
 
 /** Formats derived from a custom `dateFormat`, see {@link resolveDateFormat}. */
 export interface ResolvedDateFormat {
-  /** The format as written, shown on the button, in list labels and in the Custom range Absolute field. */
+  /** The format as written, shown on the button and in list labels. */
   display: string;
   /** `display` extended to millisecond precision, written into the main input and the tooltip. */
   input: string;
+  /**
+   * The format of the Custom range Absolute fields: `display`, or `input` when `display` has no
+   * time, so applying the fields doesn't move the bounds to midnight.
+   */
+  absoluteField: string;
   /** Formats accepted when parsing typed dates, most precise first. */
   parseFormats: string[];
 }
@@ -139,7 +144,8 @@ const readsBackAs = (format: string, expected: moment.Moment): boolean => {
 
 /** Builds the input and parse formats for `display`, or nothing when it can't carry a date exactly. */
 const buildResolvedDateFormat = (display: string): ResolvedDateFormat | undefined => {
-  const input = extendToMilliseconds(expandLocaleTokens(display));
+  const expanded = expandLocaleTokens(display);
+  const input = extendToMilliseconds(expanded);
   if (!readsBackAs(input, moment(SAMPLE_DATE))) return undefined;
 
   const toSeconds = trimMilliseconds(input);
@@ -157,7 +163,14 @@ const buildResolvedDateFormat = (display: string): ResolvedDateFormat | undefine
       .map(({ format }) => format),
   ];
 
-  return { display, input, parseFormats: [...new Set(parseFormats)] };
+  const hasTime = /[Hhk]/.test(stripEscapedText(expanded));
+
+  return {
+    display,
+    input,
+    absoluteField: hasTime ? display : input,
+    parseFormats: [...new Set(parseFormats)],
+  };
 };
 
 const resolvedFormats = new Map<string, ResolvedDateFormat | undefined>();

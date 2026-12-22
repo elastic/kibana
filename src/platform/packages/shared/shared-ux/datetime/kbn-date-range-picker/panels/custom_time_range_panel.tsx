@@ -355,7 +355,7 @@ export function CustomTimeRangePanel() {
   const { timeRange, text, setText, applyRange, onPresetSave, settings, transformOptions } =
     useDateRangePickerContext();
   const absoluteFormat =
-    resolveDateFormat(transformOptions.dateFormat)?.display ??
+    resolveDateFormat(transformOptions.dateFormat)?.absoluteField ??
     applyTimePrecision(DEFAULT_DATE_FORMAT, settings.timePrecision ?? 's');
   const formId = useGeneratedHtmlId({ prefix: 'customTimeRangeForm' });
   const saveCheckboxId = useGeneratedHtmlId({ prefix: 'saveAsPreset' });

@@ -24,6 +24,7 @@ import { CustomTimeRangePanel } from './custom_time_range_panel';
 
 interface RenderPanelProps {
   defaultValue?: string;
+  dateFormat?: string;
   onChange?: DateRangePickerProps['onChange'];
   onPresetSave?: DateRangePickerProps['onPresetSave'];
   /** Renders a button that hands the provider a new `presets` array identity. */
@@ -67,6 +68,7 @@ const TextSetterProbe = () => {
 
 const TestHarness = ({
   defaultValue = '-15m',
+  dateFormat,
   onChange = () => {},
   onPresetSave,
   withPresetsBump = false,
@@ -79,6 +81,7 @@ const TestHarness = ({
   return (
     <DateRangePickerProvider
       defaultValue={defaultValue}
+      dateFormat={dateFormat}
       onChange={onChange}
       onPresetSave={onPresetSave}
       presets={presets}
@@ -296,6 +299,28 @@ describe('CustomTimeRangePanel', () => {
           start: new Date(2025, 0, 1).toISOString(),
           end: new Date(2025, 2, 1).toISOString(),
         })
+      );
+    });
+
+    it('keeps the time when the custom date format has none', () => {
+      const onChange = jest.fn();
+      const start = new Date(2026, 11, 1, 9, 0);
+      const end = new Date(2026, 11, 1, 17, 30);
+      renderCustomTimeRangePanel({
+        defaultValue: `${start.toISOString()} to ${end.toISOString()}`,
+        dateFormat: 'DD.MM.YYYY',
+        onChange,
+      });
+      openCustomPanel();
+
+      expect(within(getStartFieldset()).getByLabelText('Start date absolute date')).toHaveValue(
+        '01.12.2026 09:00:00.000'
+      );
+
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ start: start.toISOString(), end: end.toISOString() })
       );
     });
 

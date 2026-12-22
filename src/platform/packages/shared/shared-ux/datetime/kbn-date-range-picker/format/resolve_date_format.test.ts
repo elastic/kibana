@@ -43,6 +43,17 @@ describe('resolveDateFormat', () => {
   });
 
   it.each([
+    ['DD.MM.YYYY HH:mm', 'DD.MM.YYYY HH:mm'],
+    ['DD.MM.YYYY [um] HH:mm [Uhr]', 'DD.MM.YYYY [um] HH:mm [Uhr]'],
+    ['LLL', 'LLL'],
+    ['DD.MM.YYYY', 'DD.MM.YYYY HH:mm:ss.SSS'],
+    ['DD.MM.YYYY [h]', 'DD.MM.YYYY [h] HH:mm:ss.SSS'],
+    ['L', 'MM/DD/YYYY HH:mm:ss.SSS'],
+  ])('shows %s in the Custom range Absolute fields as %s', (dateFormat, absoluteField) => {
+    expect(resolveDateFormat(dateFormat)?.absoluteField).toBe(absoluteField);
+  });
+
+  it.each([
     ['no year', 'MMM D HH:mm'],
     ['12-hour clock without AM/PM', 'DD.MM.YYYY hh:mm'],
     ['time only', 'HH:mm'],
