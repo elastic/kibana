@@ -142,6 +142,7 @@ export const OverlayPoints = ({
               yAccessors={[overlay.yAccessor]}
               data={overlay.data}
               hideInLegend
+              pointBuffer={0}
               color={color}
               bubbleSeriesStyle={{
                 point: {
