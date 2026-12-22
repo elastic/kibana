@@ -252,12 +252,10 @@ export class ServiceAccountsManagement implements ServiceAccountsManagementApi {
         async (candidate): Promise<BlockingBinding | null> => {
           const { pluginId, workloadType, workloadId, spaceId } = candidate;
           try {
-            const binding = await this.store.getVerified({
-              pluginId,
-              workloadType,
-              workloadId,
-              spaceId,
-            });
+            const binding = await this.store.getVerified(
+              { pluginId, workloadType, workloadId, spaceId },
+              'bound_workloads'
+            );
             return binding?.serviceAccountId === serviceAccountId
               ? { binding, verified: true }
               : null;

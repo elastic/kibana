@@ -20,7 +20,6 @@ import {
   scheduleHealthScan,
 } from '../services/health_scan';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const postHealthScanRoute = createSloServerRoute({
   endpoint: 'POST /internal/observability/slos/_health/scans',
@@ -32,7 +31,6 @@ export const postHealthScanRoute = createSloServerRoute({
   },
   params: postHealthScanParamsSchema,
   handler: async ({ params, plugins, request }): Promise<PostHealthScanResponse> => {
-    await assertPlatinumLicense(plugins);
     const taskManager = await plugins.taskManager.start();
 
     return scheduleHealthScan({ force: params?.body?.force }, { taskManager, request });
@@ -55,7 +53,6 @@ export const listHealthScanRoute = createSloServerRoute({
     getScopedClients,
     logger,
   }): Promise<ListHealthScanResponse> => {
-    await assertPlatinumLicense(plugins);
     const { scopedClusterClient, spaceId } = await getScopedClients({ request, logger });
     const taskManager = await plugins.taskManager.start();
     const spaceIds = await getAccessibleSpaceIds({
@@ -87,7 +84,6 @@ export const getHealthScanRoute = createSloServerRoute({
     getScopedClients,
     logger,
   }): Promise<GetHealthScanResultsResponse> => {
-    await assertPlatinumLicense(plugins);
     const taskManager = await plugins.taskManager.start();
     const { scopedClusterClient, spaceId } = await getScopedClients({ request, logger });
 

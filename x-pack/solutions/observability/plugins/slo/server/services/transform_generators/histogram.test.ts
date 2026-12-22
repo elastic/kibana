@@ -12,11 +12,16 @@ import {
   createSLOWithTimeslicesBudgetingMethod,
 } from '../fixtures/slo';
 import { ALL_PROJECT_ROUTING, LOCAL_PROJECT_ROUTING } from '../../../common/project_routings';
-import { HistogramTransformGenerator } from './histogram';
+import { generateHistogramTransform } from './histogram';
 import { dataViewsService } from '@kbn/data-views-plugin/server/mocks';
 
 const SPACE_ID = 'custom-space';
-const generator = new HistogramTransformGenerator(SPACE_ID, dataViewsService, false);
+const ctx = {
+  spaceId: SPACE_ID,
+  dataViewsService,
+  isServerless: false,
+  isCpsAvailable: false,
+};
 
 describe('Histogram Transform Generator', () => {
   describe('validation', () => {
@@ -33,7 +38,7 @@ describe('Histogram Transform Generator', () => {
         }),
       });
 
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL: foo:/);
+      await expect(generateHistogramTransform(anSLO, ctx)).rejects.toThrow(/Invalid KQL: foo:/);
     });
 
     it('throws when the total filter is invalid', async () => {
@@ -47,20 +52,20 @@ describe('Histogram Transform Generator', () => {
         }),
       });
 
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL: foo:/);
+      await expect(generateHistogramTransform(anSLO, ctx)).rejects.toThrow(/Invalid KQL: foo:/);
     });
 
     it('throws when the query_filter is invalid', async () => {
       const anSLO = createSLO({
         indicator: createHistogramIndicator({ filter: '{ kql.query: invalid' }),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL/);
+      await expect(generateHistogramTransform(anSLO, ctx)).rejects.toThrow(/Invalid KQL/);
     });
   });
 
   it('returns the expected transform params with every specified indicator params', async () => {
     const anSLO = createSLO({ id: 'irrelevant', indicator: createHistogramIndicator() });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -70,7 +75,7 @@ describe('Histogram Transform Generator', () => {
       id: 'irrelevant',
       indicator: createHistogramIndicator(),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -85,7 +90,7 @@ describe('Histogram Transform Generator', () => {
         timesliceWindow: twoMinute(),
       },
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -94,7 +99,7 @@ describe('Histogram Transform Generator', () => {
     const anSLO = createSLO({
       indicator: createHistogramIndicator({ filter: 'labels.groupId: group-4' }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
   });
@@ -103,7 +108,7 @@ describe('Histogram Transform Generator', () => {
     const anSLO = createSLO({
       indicator: createHistogramIndicator({ index: 'my-own-index*' }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform.source.index).toBe('my-own-index*');
   });
@@ -114,7 +119,7 @@ describe('Histogram Transform Generator', () => {
         timestampField: 'my-date-field',
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform.sync?.time?.field).toBe('my-date-field');
     // @ts-ignore
@@ -125,7 +130,7 @@ describe('Histogram Transform Generator', () => {
     const anSLO = createSLO({
       indicator: createHistogramIndicator(),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.numerator']).toMatchSnapshot();
   });
@@ -142,7 +147,7 @@ describe('Histogram Transform Generator', () => {
         },
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.numerator']).toMatchSnapshot();
   });
@@ -151,7 +156,7 @@ describe('Histogram Transform Generator', () => {
     const anSLO = createSLO({
       indicator: createHistogramIndicator(),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.denominator']).toMatchSnapshot();
   });
@@ -166,7 +171,7 @@ describe('Histogram Transform Generator', () => {
         },
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateHistogramTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.denominator']).toMatchSnapshot();
   });
@@ -182,7 +187,7 @@ describe('Histogram Transform Generator', () => {
       },
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateHistogramTransform(slo, ctx);
 
     // @ts-ignore
     const rangeFilter = transform.source.query.bool.filter.find((f) => 'range' in f);
@@ -196,8 +201,26 @@ describe('Histogram Transform Generator', () => {
     });
   });
 
+  it('fetches the indicator data view once', async () => {
+    dataViewsService.get.mockClear();
+    dataViewsService.get.mockRejectedValueOnce(new Error('Not found'));
+    const anSLO = createSLO({
+      indicator: createHistogramIndicator({ dataViewId: 'my-data-view' }),
+    });
+
+    await generateHistogramTransform(anSLO, ctx);
+
+    expect(dataViewsService.get).toHaveBeenCalledTimes(1);
+    expect(dataViewsService.get).toHaveBeenCalledWith('my-data-view');
+  });
+
   describe('project_routing', () => {
-    const cpsGenerator = new HistogramTransformGenerator(SPACE_ID, dataViewsService, true, true);
+    const cpsCtx = {
+      spaceId: SPACE_ID,
+      dataViewsService,
+      isServerless: true,
+      isCpsAvailable: true,
+    };
 
     const sloWithSettings = (settings: {
       projectRoutings?: string | null;
@@ -216,30 +239,33 @@ describe('Histogram Transform Generator', () => {
     };
 
     it('uses origin routing for legacy preventCrossProjectSearch true', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: true })
+      const transform = await generateHistogramTransform(
+        sloWithSettings({ preventCrossProjectSearch: true }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(LOCAL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when both routing fields are unset', async () => {
-      const transform = await cpsGenerator.getTransformParams(sloWithSettings({}));
+      const transform = await generateHistogramTransform(sloWithSettings({}), cpsCtx);
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when preventCrossProjectSearch is false', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: false })
+      const transform = await generateHistogramTransform(
+        sloWithSettings({ preventCrossProjectSearch: false }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('lets stored projectRoutings win', async () => {
-      const transform = await cpsGenerator.getTransformParams(
+      const transform = await generateHistogramTransform(
         sloWithSettings({
           projectRoutings: '_id:p1 AND _id:p2',
           preventCrossProjectSearch: true,
-        })
+        }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe('_id:p1 AND _id:p2');
     });

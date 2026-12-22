@@ -12,10 +12,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { ToolingLog } from '@kbn/tooling-log';
 
 import type { LatencyConfig } from './latency';
-import { sampleLatencyMs } from './latency';
+import { sampleLatencyMs, splitStreamDelay } from './latency';
 import { buildCompletionBody, buildStreamChunks, getUsage } from './openai_wire';
-import { planResponse } from './plan_response';
-import { createRandomSource } from './random';
+import { getRequestKey, planResponse } from './plan_response';
+import { createRandomSource, deriveSeed } from './random';
 import type {
   ChatCompletionRequest,
   JsonValue,
@@ -27,8 +27,6 @@ const DEFAULT_MAX_BODY_BYTES = 50 * 1024 * 1024;
 const MAX_RECENT_REQUESTS = 10;
 // The newest request is kept even when it alone is larger.
 const MAX_RECENT_REQUEST_BYTES = 5 * 1024 * 1024;
-// Share of the delay spent before the first streamed chunk; the rest is spread over the chunks.
-const TIME_TO_FIRST_CHUNK_SHARE = 0.3;
 
 export interface MockLlmServerOptions {
   port?: number;
@@ -126,12 +124,16 @@ const readBody = async (
 ): Promise<{ body: string; bytes: number }> => {
   const chunks: Buffer[] = [];
   let bytes = 0;
+  // Reads on past the limit without buffering: leaving the loop early destroys the request, and the
+  // client would get a connection reset instead of the 413.
   for await (const chunk of req) {
     bytes += chunk.length;
-    if (bytes > maxBytes) {
-      throw new RequestTooLargeError(`Request body is larger than ${maxBytes} bytes`);
+    if (bytes <= maxBytes) {
+      chunks.push(chunk);
     }
-    chunks.push(chunk);
+  }
+  if (bytes > maxBytes) {
+    throw new RequestTooLargeError(`Request body is larger than ${maxBytes} bytes`);
   }
   return { body: Buffer.concat(chunks).toString('utf8'), bytes };
 };
@@ -174,6 +176,10 @@ export const createMockLlmServer = async ({
   log,
 }: MockLlmServerOptions = {}): Promise<MockLlmServer> => {
   const random = createRandomSource(seed);
+  // With a seed, a request's answer and delay depend only on the seed and the request, not on the
+  // order requests arrive in, so the same alert gets the same verdict and delay in every run.
+  const randomFor = (request: ChatCompletionRequest) =>
+    seed === undefined ? random : createRandomSource(deriveSeed(seed, getRequestKey(request)));
   let stats = createStats();
   let recentRequests: Array<RecentRequest & { bytes: number }> = [];
   let responseCount = 0;
@@ -217,6 +223,7 @@ export const createMockLlmServer = async ({
       return;
     }
 
+    // Injected errors keep drawing from the shared source, so a retry of the same request can succeed.
     if (errorRate > 0 && random() < errorRate) {
       stats.errors++;
       const status = errorStatuses[Math.floor(random() * errorStatuses.length)];
@@ -224,7 +231,8 @@ export const createMockLlmServer = async ({
       return;
     }
 
-    const planned = planResponse(request, random);
+    const requestRandom = randomFor(request);
+    const planned = planResponse(request, requestRandom);
     remember({ receivedAt: new Date().toISOString(), request, response: planned, bytes });
     const usage = getUsage(request, planned);
     const model = request.model ?? 'mock-llm';
@@ -241,7 +249,7 @@ export const createMockLlmServer = async ({
       stats.completionTokens += usage.completion_tokens;
     };
 
-    const delayMs = sampleLatencyMs(latency, random);
+    const delayMs = sampleLatencyMs(latency, requestRandom);
     log?.debug(
       `${planned.kind}${planned.kind === 'tool_call' ? ` ${planned.name}` : ''} model=${model} ` +
         `stream=${Boolean(request.stream)} tokens=${usage.total_tokens} delay=${delayMs}ms`
@@ -256,8 +264,7 @@ export const createMockLlmServer = async ({
     }
 
     const chunks = buildStreamChunks(meta, planned, usage);
-    const firstChunkDelayMs = Math.round(delayMs * TIME_TO_FIRST_CHUNK_SHARE);
-    const chunkDelayMs = Math.round((delayMs - firstChunkDelayMs) / chunks.length);
+    const { firstChunkDelayMs, chunkDelayMs } = splitStreamDelay(delayMs, chunks.length);
 
     res.writeHead(200, {
       'content-type': 'text/event-stream',

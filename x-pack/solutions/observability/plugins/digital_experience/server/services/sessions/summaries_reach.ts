@@ -102,8 +102,7 @@ export interface MobileSummariesCoverage {
   comparisonFrom: number | null;
   /**
    * For a score of the current period, which needs every session from its start but not a fresh
-   * checkpoint: where this cluster's summaries start, remote clusters searched or not. `null` when
-   * the task can't tell, so no score.
+   * checkpoint: where this cluster's summaries start. `null` when the task can't tell, so no score.
    */
   scoredFrom: number | null;
 }
@@ -118,12 +117,15 @@ export const getMobileSummariesCoverage = async (
     isCrossProjectSearch,
   }: Pick<DigitalExperienceIndices, 'remoteClusters' | 'isCrossProjectSearch'>
 ): Promise<MobileSummariesCoverage> => {
-  const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
   // The task's reach says nothing of a remote cluster's summaries, which have their own progress
-  // and retention: a delta against sessions they may lack would look like growth.
-  const isRemote = remoteClusters.length > 0 || isCrossProjectSearch;
+  // and retention: a delta against sessions they may lack would look like growth, and a score
+  // would rate only part of them.
+  if (remoteClusters.length > 0 || isCrossProjectSearch) {
+    return { comparisonFrom: null, scoredFrom: null };
+  }
+  const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
   return {
-    comparisonFrom: isRemote ? null : comparisonFrom(reach, end),
+    comparisonFrom: comparisonFrom(reach, end),
     scoredFrom: retainedSummaries(reach)?.from ?? null,
   };
 };

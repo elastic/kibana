@@ -7,7 +7,7 @@
 
 import { experienceScore } from '../../../../common/experience_score';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
-import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
+import type { ApdexThreshold } from '../../../../common/apdex';
 import {
   toExperienceCounts,
   toExperienceSamples,
@@ -23,45 +23,21 @@ import {
 } from '../../../lib/helpers/aggregations';
 import { toHttpRequests } from '../../../lib/helpers/http_requests';
 import { toSummedVitalAggregation, toWebVitals } from '../../../lib/helpers/web_vitals';
-import { savedExperienceAggregationKey } from './sessions_search_requests';
 import type { SessionsAggregations, SessionsBucket } from './sessions_search_responses';
-
-const savedRatingsCache = new WeakMap<object, Map<string, Map<string, ExperienceAggregation>>>();
-
-/** The saved-threshold ratings by service name, indexed once per response and threshold. */
-const savedRatingsOf = (
-  inEnvironment: SessionsAggregations['inEnvironment'] | undefined,
-  thresholdMs: number
-): Map<string, ExperienceAggregation> | undefined => {
-  if (!inEnvironment) {
-    return undefined;
-  }
-  const name = savedExperienceAggregationKey(thresholdMs);
-  const byName = savedRatingsCache.get(inEnvironment) ?? new Map();
-  savedRatingsCache.set(inEnvironment, byName);
-  const cached = byName.get(name);
-  if (cached) {
-    return cached;
-  }
-  const buckets = inEnvironment[name]?.buckets;
-  if (!buckets) {
-    return undefined;
-  }
-  const ratings = new Map(buckets.map(({ key, experience }) => [key, experience]));
-  byName.set(name, ratings);
-  return ratings;
-};
 
 /**
  * One application from its sessions bucket, with the p75 of its vitals from `sessionsVitalsSearch`,
- * which has none when the application is missing there.
+ * which has none when the application is missing there, and its Session Apdex at its T, `null`
+ * when it can't be scored.
  */
 export const toSessionsApplication = (
   bucket: SessionsBucket,
   p75s: Partial<Record<CoreWebVital, PercentilesAggregation>> | undefined,
-  apdexThresholdOf: ApdexThresholdResolver,
-  /** Holds the session ratings of the applications with a saved threshold. */
-  inEnvironment?: SessionsAggregations['inEnvironment']
+  rated: {
+    threshold: ApdexThreshold;
+    /** The ratings at a saved T, from `savedExperienceSearch`; the bucket's own at the default. */
+    savedRatings?: ExperienceAggregation;
+  } | null
 ): WebApplicationSummary => {
   const {
     key,
@@ -79,8 +55,7 @@ export const toSessionsApplication = (
     lastSeen,
     experience,
   } = bucket;
-  const { thresholdMs, isDefault } = apdexThresholdOf(key);
-  const ratings = isDefault ? experience : savedRatingsOf(inEnvironment, thresholdMs)?.get(key);
+  const ratings = rated?.threshold.isDefault ? experience : rated?.savedRatings;
   const experienceCounts = toExperienceCounts(ratings);
 
   return {
@@ -97,12 +72,11 @@ export const toSessionsApplication = (
       fcp: toSummedVitalAggregation(fcp, p75s?.fcp),
       ttfb: toSummedVitalAggregation(ttfb, p75s?.ttfb),
     }),
-    experience: {
+    experience: rated && {
       score: experienceScore(experienceCounts),
       counts: experienceCounts,
       samples: toExperienceSamples(ratings),
-      thresholdMs,
-      isDefault,
+      ...rated.threshold,
     },
     jsErrors: { count: jsErrors.value, perPageLoad: ratio(jsErrors.value, pageLoads.value) },
     httpRequests: toHttpRequests(httpRequests.value, failedHttpRequests.value),

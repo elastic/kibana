@@ -13,7 +13,7 @@ import { i18n } from '@kbn/i18n';
  */
 export const NO_BACKEND_REASONS = i18n.translate('xpack.digitalExperience.trace.noBackendReasons', {
   defaultMessage:
-    'No other service reported a span for it. Its backend may not be instrumented or may not get the trace context from the browser (a request to another origin needs the server to allow the trace headers in CORS), or the spans may have been sampled out or have expired.',
+    'The backend may not be instrumented, or the spans may have been sampled out or expired.',
 });
 
 /**
@@ -33,5 +33,26 @@ export const REMOTE_CLUSTER_REASON = i18n.translate(
   'xpack.digitalExperience.trace.remoteClusterReason',
   {
     defaultMessage: "It was read from a remote cluster, and APM reads this cluster's traces only.",
+  }
+);
+
+/**
+ * What to check when a request's trace has no spans of a backend service, and the most common
+ * cause: the API never got the trace context.
+ */
+export const CHECK_PROPAGATION = i18n.translate('xpack.digitalExperience.trace.checkPropagation', {
+  defaultMessage:
+    'Check that the API receives traceparent. For trusted cross-origin APIs, allow the header in the CORS configuration.',
+});
+
+/**
+ * What to check when the trace of a mobile app's request has no spans of a backend service: the
+ * SDK sends the trace context only to the hosts it is set up for.
+ */
+export const CHECK_APP_PROPAGATION = i18n.translate(
+  'xpack.digitalExperience.trace.checkAppPropagation',
+  {
+    defaultMessage:
+      'Check that the app sends the trace context to this host, and that the API receives it. The SDK sends it only to the hosts it is set up for.',
   }
 );
