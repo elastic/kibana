@@ -823,12 +823,37 @@ export default ({ getService }: FtrProviderContext): void => {
             auth: { user: secSolutionOnlyReadNoIndexAlerts, space: 'space1' },
           });
         });
+
+        it('should NOT attach an alert from another space to the case', async () => {
+          const postedCase = await createCase(
+            supertestWithoutAuth,
+            {
+              ...postCaseReq,
+              settings: { syncAlerts: false, extractObservables: false },
+            },
+            200,
+            { user: superUser, space: 'space2' }
+          );
+
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
+          const alert = signals.hits.hits[0];
+
+          await createCommentAndRefreshIndex({
+            caseId: postedCase.id,
+            alertId: alert._id!,
+            alertIndex: alert._index,
+            expectedHttpCode: 404,
+            auth: { user: superUser, space: 'space2' },
+          });
+
+          const updatedAlert = await getSecuritySolutionAlerts(supertest, [alert._id!], 'space1');
+          expect(updatedAlert.hits.hits[0]._source?.[ALERT_CASE_IDS]).eql(undefined);
+        });
       });
 
       describe('observability', () => {
         const alertId = 'NoxgpHkBqbdrfX07MqXV';
         const apmIndex = '.alerts-observability.apm.alerts';
-        // The alert belongs to space1 and space2, so the cases that attach it live in space1.
 
         beforeEach(async () => {
           await esArchiver.load('x-pack/platform/test/fixtures/es_archives/rule_registry/alerts');
@@ -838,6 +863,7 @@ export default ({ getService }: FtrProviderContext): void => {
           await esArchiver.unload('x-pack/platform/test/fixtures/es_archives/rule_registry/alerts');
         });
 
+        // The alert belongs to space1 and space2, so the cases that attach it live in space1.
         const bulkCreateAlertsAndVerifyCaseIdsInAlertSchema = async (totalCases: number) => {
           const cases = await Promise.all(
             [...Array(totalCases).keys()].map((index) =>

@@ -834,6 +834,7 @@ export default ({ getService }: FtrProviderContext): void => {
           });
         };
 
+        // The alert belongs to space1 and space2, so the cases that attach it live in space1.
         const bulkCreateAlertsAndVerifyCaseIdsInAlertSchema = async (totalCases: number) => {
           const cases = await Promise.all(
             [...Array(totalCases).keys()].map((index) =>
@@ -1031,7 +1032,6 @@ export default ({ getService }: FtrProviderContext): void => {
       describe('observability', () => {
         const alertId = 'NoxgpHkBqbdrfX07MqXV';
         const apmIndex = '.alerts-observability.apm.alerts';
-        // The alert belongs to space1 and space2, so the cases that attach it live in space1.
 
         beforeEach(async () => {
           await esArchiver.load('x-pack/platform/test/fixtures/es_archives/rule_registry/alerts');
