@@ -8,15 +8,11 @@
  */
 
 import { from } from 'rxjs';
-import type { Logger } from '@kbn/core/server';
 import { getKbnSearchError, KbnSearchError } from '../../report_search_error';
 import type { ISearchStrategy } from '../../types';
 import { sanitizeRequestParams } from '../../sanitize_request_params';
 
-export const esqlSearchStrategyProvider = (
-  logger: Logger,
-  useInternalUser: boolean = false
-): ISearchStrategy<any, any> => ({
+export const esqlSearchStrategyProvider = (): ISearchStrategy<any, any> => ({
   /**
    * @param request
    * @param options
@@ -24,7 +20,7 @@ export const esqlSearchStrategyProvider = (
    * @throws `KbnSearchError`
    * @returns `Observable<IEsSearchResponse<any>>`
    */
-  search: (request, { abortSignal, ...options }, { esClient, uiSettingsClient }) => {
+  search: (request, { abortSignal, ...options }, { esClient }) => {
     // Only default index pattern type is supported here.
     // See ese for other type support.
     if (request.indexType) {

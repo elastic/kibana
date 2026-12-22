@@ -10,7 +10,10 @@ import { isScalar } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import type { RunAsMode } from '@kbn/workflows';
 import { findRunAsMode } from '@kbn/workflows';
+import type { WorkflowDiagnostic } from '@kbn/workflows/types/v1';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
+
+const SERVICE_ACCOUNT_ID_MAX_LENGTH = 1024;
 
 /** Error message reported whenever YAML uses a Run as mode before the feature is available. */
 export const getRunAsModeUnavailableMessage = (mode: RunAsMode): string =>
@@ -26,12 +29,138 @@ export interface ServiceAccountSummary {
   assumable: boolean;
 }
 
-/** Lookup outcome; `unknown` (feature off, no `manage_security`, request failed) never reports. */
+/**
+ * Lookup outcome:
+ * - `unknown` (feature off, or 401/403 lacking `manage_security`) stays silent.
+ * - `error` (unexpected directory failure such as 5xx or network error) reports a warning.
+ */
 export type ServiceAccountLookupResult<
   TAccount extends ServiceAccountSummary = ServiceAccountSummary,
-> = { status: 'found'; account: TAccount } | { status: 'not_found' } | { status: 'unknown' };
+> =
+  | { status: 'found'; account: TAccount }
+  | { status: 'not_found' }
+  | { status: 'unknown' }
+  | { status: 'error' };
 
 export type ServiceAccountLookup = (id: string) => Promise<ServiceAccountLookupResult>;
+
+interface ServiceAccountValidationIssue {
+  ruleId:
+    | 'runAsModeUnavailable'
+    | 'serviceAccountNotFound'
+    | 'serviceAccountUnavailable'
+    | 'serviceAccountLookupFailed';
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+const collectServiceAccountIssues = async (
+  id: string,
+  {
+    checkRunAsModeAvailability = true,
+    lookup,
+  }: {
+    checkRunAsModeAvailability?: boolean;
+    lookup?: ServiceAccountLookup;
+  }
+): Promise<ServiceAccountValidationIssue[]> => {
+  const mode = findRunAsMode(id);
+  if (mode) {
+    if (!checkRunAsModeAvailability) {
+      return [];
+    }
+    return [
+      {
+        ruleId: 'runAsModeUnavailable',
+        severity: 'error',
+        message: getRunAsModeUnavailableMessage(mode),
+      },
+    ];
+  }
+
+  if (!lookup || id.length > SERVICE_ACCOUNT_ID_MAX_LENGTH) {
+    return [];
+  }
+
+  let result: ServiceAccountLookupResult;
+  try {
+    result = await lookup(id);
+  } catch {
+    result = { status: 'error' };
+  }
+
+  if (result.status === 'unknown') return [];
+  if (result.status === 'found' && result.account.enabled && result.account.assumable) {
+    return [];
+  }
+
+  if (result.status === 'not_found') {
+    return [
+      {
+        ruleId: 'serviceAccountNotFound',
+        severity: 'error',
+        message: i18n.translate('workflows.validateServiceAccount.notFoundMessage', {
+          defaultMessage: 'Service account "{id}" not found. Choose an existing service account.',
+          values: { id },
+        }),
+      },
+    ];
+  }
+
+  if (result.status === 'error') {
+    return [
+      {
+        ruleId: 'serviceAccountLookupFailed',
+        severity: 'warning',
+        message: i18n.translate('workflows.validateServiceAccount.lookupFailedMessage', {
+          defaultMessage:
+            'Could not verify service account "{id}". Check that the ID is valid or try again later.',
+          values: { id },
+        }),
+      },
+    ];
+  }
+
+  return [
+    {
+      ruleId: 'serviceAccountUnavailable',
+      severity: 'warning',
+      message: i18n.translate('workflows.validateServiceAccount.unavailableMessage', {
+        defaultMessage:
+          'Service account "{name}" is disabled or cannot be assumed. The workflow cannot run as this account.',
+        values: { name: result.account.name },
+      }),
+    },
+  ];
+};
+
+/** Checks `settings.run_as` for server-side / shared YAML validation diagnostics. */
+export const collectServiceAccountDiagnostics = async (
+  document: Document | undefined,
+  options: {
+    checkRunAsModeAvailability?: boolean;
+    lookupServiceAccount?: ServiceAccountLookup;
+  }
+): Promise<WorkflowDiagnostic[]> => {
+  if (!options.checkRunAsModeAvailability && !options.lookupServiceAccount) {
+    return [];
+  }
+  const node = document?.getIn(['settings', 'run_as'], true);
+  if (!isScalar(node) || typeof node.value !== 'string' || !node.value) {
+    return [];
+  }
+  const issues = await collectServiceAccountIssues(node.value, {
+    checkRunAsModeAvailability: options.checkRunAsModeAvailability,
+    lookup: options.lookupServiceAccount,
+  });
+  return issues.map(({ ruleId, severity, message }) => ({
+    severity,
+    message,
+    source: 'service-account-validation',
+    path: ['settings', 'run_as'],
+    ruleId,
+  }));
+};
 
 /** Checks that `settings.run_as` names an existing, usable service account, not a Run as mode. */
 export const validateServiceAccountReference = async (
@@ -56,48 +185,12 @@ export const validateServiceAccountReference = async (
     hoverMessage: null,
   };
 
-  const mode = findRunAsMode(id);
-  if (mode) {
-    return [
-      {
-        ...location,
-        ruleId: 'runAsModeUnavailable',
-        severity: 'error',
-        message: getRunAsModeUnavailableMessage(mode),
-      },
-    ];
-  }
-
-  const result = await lookup(id);
-  if (result.status === 'unknown') return [];
-  if (result.status === 'found' && result.account.enabled && result.account.assumable) {
-    return [];
-  }
-
-  if (result.status === 'not_found') {
-    return [
-      {
-        ...location,
-        ruleId: 'serviceAccountNotFound',
-        severity: 'error',
-        message: i18n.translate('workflows.validateServiceAccount.notFoundMessage', {
-          defaultMessage: 'Service account "{id}" not found. Choose an existing service account.',
-          values: { id },
-        }),
-      },
-    ];
-  }
-
-  return [
-    {
-      ...location,
-      ruleId: 'serviceAccountUnavailable',
-      severity: 'warning',
-      message: i18n.translate('workflows.validateServiceAccount.unavailableMessage', {
-        defaultMessage:
-          'Service account "{name}" is disabled or cannot be assumed. The workflow cannot run as this account.',
-        values: { name: result.account.name },
-      }),
-    },
-  ];
+  const issues = await collectServiceAccountIssues(id, {
+    checkRunAsModeAvailability: true,
+    lookup,
+  });
+  return issues.map((issue) => ({
+    ...location,
+    ...issue,
+  }));
 };
