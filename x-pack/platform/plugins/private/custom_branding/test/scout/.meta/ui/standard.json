@@ -1,5 +1,5 @@
 {
-  "sha1": "c108f43422c1758a5216bda9e73541efe996f0e1",
+  "sha1": "84a7ea2388ac076cdc7614426cbc0a573634a28f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,8 +13,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/custom_branding/test/scout/ui/tests/settings.spec.ts",
-        "line": 35,
-        "column": 7
+        "line": 29,
+        "column": 15
       }
     },
     {
@@ -26,8 +26,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/custom_branding/test/scout/ui/tests/settings.spec.ts",
-        "line": 52,
-        "column": 7
+        "line": 41,
+        "column": 23
       }
     },
     {
@@ -39,8 +39,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/custom_branding/test/scout/ui/tests/settings.spec.ts",
-        "line": 69,
-        "column": 7
+        "line": 55,
+        "column": 9
       }
     }
   ]

@@ -53,6 +53,7 @@ plugins:
     - maps
     - ml
     - monitoring
+    - monitoring_collection
     - navigation
     - observability
     - observability_onboarding

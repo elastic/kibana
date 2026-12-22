@@ -7,6 +7,7 @@
 
 import { schema } from '@kbn/config-schema';
 import path from 'node:path';
+import { CONVERSATION_ID_MAX_LENGTH } from '@kbn/agent-builder-common';
 import type { RouteDependencies } from './types';
 import { getHandlerWrapper } from './wrap_handler';
 import type {
@@ -101,6 +102,7 @@ export function registerConversationRoutes({
           request: {
             params: schema.object({
               conversation_id: schema.string({
+                maxLength: CONVERSATION_ID_MAX_LENGTH,
                 meta: { description: 'The unique identifier of the conversation to retrieve.' },
               }),
             }),
@@ -148,6 +150,7 @@ export function registerConversationRoutes({
           request: {
             params: schema.object({
               conversation_id: schema.string({
+                maxLength: CONVERSATION_ID_MAX_LENGTH,
                 meta: { description: 'The unique identifier of the conversation to delete.' },
               }),
             }),

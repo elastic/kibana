@@ -17,6 +17,7 @@ import {
   isAgentEligibleForMigration,
   isAgentEligibleForPrivilegeLevelChange,
   isAgentRequestDiagnosticsSupported,
+  isAgentUpgradeBlockingRollback,
   isAgentUpgrading,
 } from '../../../../../../common/services';
 import { isStuckInUpdating } from '../../../../../../common/services/agent_status';
@@ -239,7 +240,7 @@ export function useSingleAgentMenuItems({
                   icon: 'clockCounter',
                   disabled:
                     !agentHasValidRollback ||
-                    isAgentUpgrading(agent) ||
+                    isAgentUpgradeBlockingRollback(agent) ||
                     !licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK),
                   onClick: () => {
                     callbacks.onRollbackClick();

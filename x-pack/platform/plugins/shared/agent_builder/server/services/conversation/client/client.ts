@@ -12,6 +12,7 @@ import type { ConversationOrigin, ConversationWithoutRounds } from '@kbn/agent-b
 import {
   type UserIdAndName,
   type Conversation,
+  CONVERSATION_TITLE_MAX_LENGTH,
   createBadRequestError,
   createConversationNotFoundError,
   createConversationWriteConflictError,
@@ -71,6 +72,15 @@ export interface ConversationClient {
   list(options?: ConversationListOptions): Promise<ConversationWithoutRounds[]>;
   delete(conversationId: string): Promise<boolean>;
 }
+
+/**
+ * Caps `title` at the stored bound. HTTP routes already validate it, but server-side callers
+ * (LLM title generation in particular) do not, so enforce it here to cover every write path.
+ */
+const withBoundedTitle = <T extends { title?: string }>(fields: T): T =>
+  fields.title === undefined
+    ? fields
+    : { ...fields, title: fields.title.slice(0, CONVERSATION_TITLE_MAX_LENGTH) };
 
 export const createClient = ({
   space,
@@ -205,7 +215,7 @@ class ConversationClientImpl implements ConversationClient {
     const id = conversation.id ?? uuidv4();
 
     const attributes = createRequestToEs({
-      conversation,
+      conversation: withBoundedTitle(conversation),
       currentUser: this.user,
       creationDate: now,
       space: this.space,
@@ -239,7 +249,7 @@ class ConversationClientImpl implements ConversationClient {
       conversationId,
       access,
       ...(retryOnConflict ? {} : { maxRetries: 0 }),
-      fields: () => fields,
+      fields: () => withBoundedTitle(fields),
     });
   }
 

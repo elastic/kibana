@@ -37,8 +37,7 @@ export class IlmPage {
   }
 
   async goto(): Promise<void> {
-    await this.page.gotoApp(ILM_APP_PATH);
-    await this.pageHeader.waitFor({ state: 'visible' });
+    await this.page.gotoApp(ILM_APP_PATH, { readyWhen: this.pageHeader });
   }
 
   async gotoEditPolicy(policyName: string): Promise<void> {
