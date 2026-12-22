@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -15,7 +16,7 @@ import { ProjectDefaultCard } from './project_default_card';
 const defaultProps: ProjectDefaultCardProps = {
   type: 'indices',
   ruleName: 'default_indices',
-  profile: { name: 'default_indices', is_builtin: true },
+  profile: { name: LABELED_PROFILE_NAME.defaultIndices, is_builtin: true },
   matches: [{ name: 'products' }, { name: 'users' }],
   canEdit: true,
   onEdit: jest.fn(),

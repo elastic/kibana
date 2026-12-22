@@ -30,6 +30,7 @@ export { inlineCasts as inlineCastsMapping } from '@elastic/esql-definitions/inl
 // Utilities from definitions
 export { ESQL_APPLY_TEXT_REPLACEMENT_COMMAND } from './registry/constants';
 export { METADATA_FIELDS } from './registry/options/metadata';
+export { DESCRIBE_COLUMNS } from './registry/describe';
 export { getRecommendedQueriesTemplates } from './registry/options/recommended_queries';
 export type { QueryTemplate } from './registry/options/recommended_queries';
 export {
@@ -47,6 +48,7 @@ export { withAutoSuggest } from './definitions/utils/autocomplete/helpers';
 export { getIndexSourcesFromQuery, shouldBeQuotedSource } from './definitions/utils/sources';
 export { getPromqlBracketsToClose } from './definitions/utils/ast';
 export { escapeEsqlColumnName } from './definitions/utils/columns';
+export { matchesWildcardPattern } from './definitions/utils/regex';
 export { deriveQueryFieldNames } from './registry/highlight/utils';
 export {
   Commands as CommandNames,

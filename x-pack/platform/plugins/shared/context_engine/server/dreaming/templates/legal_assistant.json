@@ -74,19 +74,46 @@
     "relationships": [
       {
         "type": "follows",
-        "description": "A contract or policy follows a regulation."
+        "description": "A contract or policy follows a regulation.",
+        "from": [
+          "contract",
+          "policy"
+        ],
+        "to": [
+          "regulation"
+        ]
       },
       {
         "type": "interprets",
-        "description": "A ruling interprets a regulation."
+        "description": "A ruling interprets a regulation.",
+        "from": [
+          "ruling"
+        ],
+        "to": [
+          "regulation"
+        ]
       },
       {
         "type": "party_to",
-        "description": "An organization is a party to a contract."
+        "description": "An organization is a party to a contract.",
+        "from": [
+          "organization"
+        ],
+        "to": [
+          "contract"
+        ]
       },
       {
         "type": "supersedes",
-        "description": "A policy or contract replaces an earlier one."
+        "description": "A policy or contract replaces an earlier one.",
+        "from": [
+          "contract",
+          "policy"
+        ],
+        "to": [
+          "contract",
+          "policy"
+        ]
       }
     ]
   }

@@ -13,9 +13,12 @@ import { OVERVIEW_PERCENTILE_PARAMS } from '../../../common/overview_filters';
 import {
   SAVED_VIEW_TYPE,
   SAVED_VIEWS_MAX,
+  savedViewScope,
   type SavedView,
   type SavedViewAttributes,
 } from '../../../common/saved_views';
+import type { ExperienceRating } from '../../../common/experience_rating';
+import { decodeSessionView, encodeSessionView } from '../../../common/session_view';
 import { savedViewAttributesSchema } from '../../saved_objects/saved_view';
 
 const tooManyMessage = () =>
@@ -42,17 +45,59 @@ const changedMessage = (id: string) =>
     values: { id },
   });
 
+/** A view as stored: the Sessions experience filter is kept beside the Sessions view, from v3. */
+type StoredViewAttributes = SavedViewAttributes & { sessionsExperience?: ExperienceRating };
+
+/** The attributes to store, with the experience filter out of the Sessions view. */
+const toStoredAttributes = (attributes: SavedViewAttributes): StoredViewAttributes => {
+  const view =
+    attributes.sessions === undefined ? undefined : decodeSessionView(attributes.sessions);
+  if (!view?.experience) {
+    return attributes;
+  }
+  const { experience, version, ...filters } = view;
+  return { ...attributes, sessions: encodeSessionView(filters), sessionsExperience: experience };
+};
+
+/** The attributes as the API gives them, with the experience filter back in the Sessions view. */
+const fromStoredAttributes = <
+  T extends { sessions?: string; sessionsExperience?: ExperienceRating },
+>({
+  sessionsExperience,
+  ...attributes
+}: T): Omit<T, 'sessionsExperience'> => {
+  const view =
+    sessionsExperience && attributes.sessions !== undefined
+      ? decodeSessionView(attributes.sessions)
+      : undefined;
+  if (!view) {
+    return attributes;
+  }
+  const { version, ...filters } = view;
+  return {
+    ...attributes,
+    sessions: encodeSessionView({ ...filters, experience: sessionsExperience }),
+  };
+};
+
 const toSavedView = ({
   id,
   attributes,
   updated_at: updatedAt,
-}: SavedObject<SavedViewAttributes>): SavedView => ({ id, ...attributes, updatedAt });
+}: SavedObject<StoredViewAttributes>): SavedView => ({
+  id,
+  ...fromStoredAttributes(attributes),
+  updatedAt,
+});
 
 const byName = (a: SavedView, b: SavedView) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
-/** Names are told apart by their letters, not their case or the spaces around them. */
-const isSameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameScope = (a: SavedViewAttributes, b: SavedViewAttributes) =>
+  savedViewScope(a) === savedViewScope(b);
+
+const isSameName = (a: SavedViewAttributes, b: SavedViewAttributes) =>
+  sameScope(a, b) && a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
 
 /** A view as it was read, with the version of the saved object to write it again against. */
 interface StoredView {
@@ -67,7 +112,9 @@ interface StoredView {
  */
 const parseAttributes = (attributes: unknown): SavedViewAttributes | undefined => {
   try {
-    const { percentile, ...parsed } = savedViewAttributesSchema.validate(attributes);
+    const { percentile, ...parsed } = fromStoredAttributes(
+      savedViewAttributesSchema.validate(attributes)
+    );
     const offered = OVERVIEW_PERCENTILE_PARAMS.find((param) => param === percentile);
     return offered ? { ...parsed, percentile: offered } : parsed;
   } catch {
@@ -116,10 +163,12 @@ export const createSavedView = async (
   if (views.length >= SAVED_VIEWS_MAX) {
     throw badRequest(tooManyMessage());
   }
-  if (views.some(({ name }) => isSameName(name, attributes.name))) {
+  if (views.some((view) => isSameName(view, attributes))) {
     throw conflict(nameTakenMessage(attributes.name));
   }
-  return toSavedView(await client.create<SavedViewAttributes>(SAVED_VIEW_TYPE, attributes));
+  return toSavedView(
+    await client.create<StoredViewAttributes>(SAVED_VIEW_TYPE, toStoredAttributes(attributes))
+  );
 };
 
 /**
@@ -137,12 +186,15 @@ export const updateSavedView = async (
   if (!current) {
     throw notFound(notFoundMessage(id));
   }
-  if (stored.some(({ view }) => view.id !== id && isSameName(view.name, attributes.name))) {
+  if (!sameScope(current.view, attributes)) {
+    throw conflict(changedMessage(id));
+  }
+  if (stored.some(({ view }) => view.id !== id && isSameName(view, attributes))) {
     throw conflict(nameTakenMessage(attributes.name));
   }
   try {
     return toSavedView(
-      await client.create<SavedViewAttributes>(SAVED_VIEW_TYPE, attributes, {
+      await client.create<StoredViewAttributes>(SAVED_VIEW_TYPE, toStoredAttributes(attributes), {
         id,
         overwrite: true,
         version: current.version,

@@ -41,7 +41,8 @@ put:
   summary: Update a case template
   operationId: updateCaseTemplateDefaultSpace
   description: >
-    Fully replaces a case template. Every accepted update creates a new template version;
+    Fully replaces a case template. Optional attributes that you omit, such as `description`
+    and `tags`, are cleared rather than kept, so send them on every request. Every accepted update creates a new template version;
     previous versions stay retrievable with the `version` query parameter of the get template
     API, and cases keep the version they were created with. You must have the "Manage
     templates" sub-privilege for the Cases feature of the owning solution. Set `dry_run=true`

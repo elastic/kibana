@@ -11,7 +11,11 @@ import {
   CRASH_DATA_NAMESPACES,
   ingestMobileCrashData,
 } from '../../common/fixtures/mobile_crash_data';
-import { indexMobileSummariesFixture, ingestMobileData } from '../../common/fixtures/mobile_data';
+import {
+  indexMobileSummariesFixture,
+  ingestMobileData,
+  ingestMobileNetworkData,
+} from '../../common/fixtures/mobile_data';
 import { ingestJsErrorData } from '../../common/fixtures/js_error_data';
 import { ingestOtelRumData } from '../../common/fixtures/otel_rum_data';
 import { ingestSessionsData } from '../../common/fixtures/sessions_data';
@@ -25,6 +29,7 @@ globalSetupHook(
     await ingestOtelRumData(esClient);
     await ingestJsErrorData(esClient);
     await ingestMobileData(esClient);
+    await ingestMobileNetworkData(esClient, 'ui');
     await ingestMobileCrashData(esClient, CRASH_DATA_NAMESPACES.ui);
 
     // Setting up sessions calls a Digital Experience route, which answers 404 while the flag is

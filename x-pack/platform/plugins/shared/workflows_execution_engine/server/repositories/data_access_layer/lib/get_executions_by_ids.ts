@@ -7,6 +7,7 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 
+import { blocksConfirmedMiss, incompleteReadError } from './read_completeness';
 import { withExecutionIoIds } from './with_execution_io_ids';
 import type {
   GetExecutionByIdsItem,
@@ -73,6 +74,15 @@ export const getExecutionsByIds = async <TExecution extends { id: string }>({
       });
       itemDocIds.add(doc._id);
     }
+  }
+
+  // A missing index is absence; any other error is not.
+  const absentIfMissing = new Set([defaultIndex]);
+  const unreadable = response.docs.filter(
+    (doc) => !('found' in doc) && blocksConfirmedMiss(doc, absentIfMissing)
+  );
+  if (unreadable.length > 0) {
+    throw incompleteReadError(unreadable.map((doc) => doc._id));
   }
 
   return {

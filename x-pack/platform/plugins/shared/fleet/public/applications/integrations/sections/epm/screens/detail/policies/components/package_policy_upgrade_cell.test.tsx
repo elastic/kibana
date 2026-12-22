@@ -55,6 +55,7 @@ function renderCell(props: Partial<React.ComponentProps<typeof PackagePolicyUpgr
       <PackagePolicyUpgradeCell
         agentPolicies={agentPolicies}
         packagePolicy={createPackagePolicy()}
+        returnTarget="integration-policies"
         {...props}
       />
     </IntlProvider>

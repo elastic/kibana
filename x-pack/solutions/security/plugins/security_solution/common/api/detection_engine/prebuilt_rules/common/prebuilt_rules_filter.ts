@@ -16,6 +16,10 @@ export type PrebuiltRulesFilter = z.infer<typeof PrebuiltRulesFilter>;
 export const PrebuiltRulesFilter = lazySchema(() =>
   z.object({
     /**
+     * Installed rule enabled state to filter by
+     */
+    enabled: z.boolean().optional(),
+    /**
      * Tags to filter by
      */
     tags: z.array(z.string()).optional(),
