@@ -1323,6 +1323,16 @@ describe('stopServerlessCluster()', () => {
 describe('teardownServerlessClusterSync()', () => {
   const defaultOptions = { projectType, basePath: 'foo/bar' };
 
+  beforeAll(async () => {
+    waitUntilClusterReadyMock.mockResolvedValue();
+    mockFs({
+      [baseEsPath]: {},
+    });
+    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
+    await runServerlessCluster(log, { projectType, basePath: baseEsPath });
+    mockFs.restore();
+  });
+
   test('should keep the running cluster when this process started no container', async () => {
     const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
 
@@ -1357,10 +1367,10 @@ describe('teardownServerlessClusterSync()', () => {
   test('should kill only the nodes of a named cluster', () => {
     execa.commandSync.mockImplementation(() => ({ stdout: '' }));
 
-    teardownServerlessClusterSync(log, { ...defaultOptions, name: 'wt2' });
+    teardownServerlessClusterSync(log, { ...defaultOptions, name: 'wt.2' });
 
     expect(execa.commandSync.mock.calls[0][0]).toEqual(
-      'docker ps --filter status=running --filter name=^/es01-wt2$ --filter name=^/es02-wt2$ --quiet'
+      'docker ps --filter status=running --filter name=^/es01-wt\\.2$ --filter name=^/es02-wt\\.2$ --quiet'
     );
   });
 

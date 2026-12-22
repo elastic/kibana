@@ -441,7 +441,7 @@ const getClusterContainerNames = (name?: string) =>
 let clusterContainersStarted = false;
 
 const exactNameFilters = (names: string[]) =>
-  names.flatMap((name) => ['--filter', `name=^/${name}$`]);
+  names.flatMap((name) => ['--filter', `name=^/${name.replaceAll('.', '\\.')}$`]);
 
 /**
  * Determine the Docker image from CLI options and defaults
