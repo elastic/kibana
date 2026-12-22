@@ -16,7 +16,7 @@ export type PutConnectorNameAndDescriptionArgs = Partial<
   Pick<Connector, 'name' | 'description'>
 > & {
   connectorId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 };
 
 export type PutConnectorNameAndDescriptionResponse = Pick<Connector, 'name' | 'description'>;
@@ -31,7 +31,7 @@ export const putConnectorNameAndDescription = async ({
     connectorId
   )}/name_and_description`;
 
-  await http?.put(route, {
+  await http.put(route, {
     body: JSON.stringify({ description, name }),
   });
   return { description, name };

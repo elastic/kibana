@@ -54156,7 +54156,6 @@
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.inconclusiveBadgeLabel": "Inconclusivo",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.label": "Resultado da análise",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.rationaleTitle": "Lógica",
-    "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.subtitle": "Análise de falsos positivos/verdadeiros positivos",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.truePositiveBadgeLabel": "Verdadeiro positivo",
     "xpack.securitySolution.agentBuilder.embeddedRedux.loadingAriaLabel": "Carregando visão geral da entidade",
     "xpack.securitySolution.agentBuilder.entityAnalyticsDashboard.canvasTitle": "Analítica de entidades",

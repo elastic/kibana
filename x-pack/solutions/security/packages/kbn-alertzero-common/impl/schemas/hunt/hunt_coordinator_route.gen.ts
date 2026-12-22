@@ -22,6 +22,7 @@ import {
   HuntIncompleteReason,
   HostOrigin,
   HuntForThreatHit,
+  HuntUnlinkedMatch,
   HuntIncompleteness,
   HuntCompleteness,
 } from '../components/hunt.gen';
@@ -125,19 +126,32 @@ export const HuntCoordinatorResult = lazySchema(() =>
                   .boolean()
                   .describe('True when dry-run passed and an execute call was attempted.'),
                 /**
-                 * Rows remaining after the required-index filter.
+                 * Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.
                  */
                 row_count: z
                   .number()
                   .int()
                   .min(0)
-                  .describe('Rows remaining after the required-index filter.'),
+                  .describe(
+                    'Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.'
+                  ),
                 /**
-                 * True when at least one required-index row was returned.
+                 * True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.
                  */
                 hit: z
                   .boolean()
-                  .describe('True when at least one required-index row was returned.'),
+                  .describe(
+                    'True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.'
+                  ),
+                /**
+                 * True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.
+                 */
+                row_limit_reached: z
+                  .boolean()
+                  .optional()
+                  .describe(
+                    'True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.'
+                  ),
                 /**
                  * Why this behavior's result is not a reliable statement about the environment. Absent means it is. Present means `hit: false` records that nothing was learned, not that nothing is there.
                  */
@@ -194,6 +208,7 @@ export const HuntCoordinatorResult = lazySchema(() =>
               .describe(
                 'Required-index execute rows as Discover refs (`id` + `index` + optional `timestamp`). Same shape as IOC Hunt `hits[]`. Consumed by the SSE mapper into `events[]` / `alerts[]`.'
               ),
+            unlinked_match: HuntUnlinkedMatch.optional(),
           })
         ),
         indexed_behaviors: z.array(
@@ -371,6 +386,21 @@ export const HuntCoordinatorResult = lazySchema(() =>
       .optional()
       .describe(
         'Populated when `has_confirmed_hit` is true (IOC Hunt environment hits or a Behavior Hunt executed required-index hit) and the request named a `report_id`: one entry per technique this run corroborated, meaning its ES|QL executed and returned required-index rows or an IOC Hunt hit was attributed to it. A technique that was only proposed gets no entry of its own; when no technique was corroborated, a single report-scoped entry carries all of them under `hunt_result.tier2.behaviors`. The caller fans out over this array with ai.attachment.add, one call per entry; no templated fields.'
+      ),
+    /**
+     * Present when the request named a `report_id` and a Behavior Hunt query matched rows that nothing ties to the report, on a technique this run did not corroborate: one "Needs review" entry per such technique, each with its own attachment id. The hunt child attaches them only on a run that retires the report. They never count toward `sse`, `impacted_entities` or the findings packaging expects.
+     */
+    unconfirmed_sse: z
+      .array(
+        z.object({
+          attachment_id: z.string(),
+          data: z.object({}).catchall(z.unknown()),
+        })
+      )
+      .max(20)
+      .optional()
+      .describe(
+        'Present when the request named a `report_id` and a Behavior Hunt query matched rows that nothing ties to the report, on a technique this run did not corroborate: one "Needs review" entry per such technique, each with its own attachment id. The hunt child attaches them only on a run that retires the report. They never count toward `sse`, `impacted_entities` or the findings packaging expects.'
       ),
     /**
      * Present alongside `sse`: the hosts and users the SSE entries name, deduplicated across entries, ready for the investigations impact route. Ids are `host:<host.name>` or `user:<user.name>`. Capped at 50, half of what one Investigation's impact may hold, because every sweep of a report merges onto the same Investigation.
