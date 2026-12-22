@@ -130,7 +130,7 @@ describe('loadAllowlist', () => {
           method: 'post',
           reason: 'Intentional tightening',
           approvedBy: 'test-user',
-          oasdiffId: 'kbn:request-additional-properties-tightened',
+          oasdiffId: 'kbn:request-one-of-possible-overlap',
           source: '/components/schemas/Data_views_create_data_view_request_object',
         },
       ],

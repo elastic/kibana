@@ -15,11 +15,9 @@ import { createFailError } from '@kbn/dev-cli-errors';
 import {
   normalizeObjectUnions,
   runOasdiff,
-  runOasdiffStructural,
   parseOasdiff,
   applyAllowlist,
   buildRequestBodyIndex,
-  detectAdditionalPropertiesTightening,
 } from '../src/diff';
 import { loadOas } from '../src/input/load_oas';
 import { formatFailure } from '../src/report/format_failure';
@@ -201,10 +199,8 @@ run(
       }
 
       let diffEntries;
-      let structuralDiff: unknown;
       try {
         diffEntries = runOasdiff(basePath, currentPath);
-        structuralDiff = runOasdiffStructural(basePath, currentPath);
       } catch (error: unknown) {
         // Some older branch specs (e.g. 9.3) have example objects incorrectly
         // placed under `#/components/schemas/` instead of `#/components/examples/`.
@@ -221,18 +217,7 @@ run(
         throw error;
       }
 
-      const { entries: syntheticEntries, warnings: detectorWarnings } =
-        detectAdditionalPropertiesTightening(structuralDiff, requestBodyIndex);
-
-      for (const warning of detectorWarnings) {
-        log.warning(warning);
-      }
-
-      const allBreakingChanges = parseOasdiff([
-        ...diffEntries,
-        ...syntheticEntries,
-        ...unionEntries,
-      ]);
+      const allBreakingChanges = parseOasdiff([...diffEntries, ...unionEntries]);
 
       // Every completed run writes a report, even an empty one, so the notifier can
       // tell a clean run apart from a skipped or failed one and clear a stale comment.

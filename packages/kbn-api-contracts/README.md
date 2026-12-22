@@ -9,7 +9,7 @@ This package runs in CI on every PR. It compares the current branch's OAS files 
 **Flow:**
 
 ```
-git show base OAS → oasdiff diff → parse → apply allowlist → classify by tier → report → notify
+git show base OAS → normalize object unions → oasdiff breaking → parse → apply allowlist → classify by tier → report → notify
 ```
 
 The check is a hard gate: a BC detected in stable/tech_preview fails the check (non-zero exit), and the failed API Contracts step blocks merge. Adding `soft_fail` to `.buildkite/pipeline-utils/step-library/steps/api_contracts.ts` would turn it back into a soft gate.
@@ -18,7 +18,7 @@ The check is a hard gate: a BC detected in stable/tech_preview fails the check (
 
 1. **`src/diff/`** - Breaking change detection via oasdiff
 
-   - `run_oasdiff.ts` - Shells out to `oasdiff diff` with two OAS files
+   - `run_oasdiff.ts` - Shells out to `oasdiff breaking` with two OAS files
    - `parse_oasdiff.ts` - Converts oasdiff JSON output to `BreakingChange[]`
    - `breaking_rules.ts` - Allowlist filtering
 
@@ -60,7 +60,7 @@ oasdiff detects these as breaking:
 | **Required property added**   | `new-required-request-property`                                               | New required `email` field on request body                                                             |
 | **Optional made required**    | `request-parameter-became-required`                                           | `filter` query param becomes required                                                                  |
 | **Type changed**              | `response-property-type-changed`                                              | `id` changed from string to number                                                                     |
-| **Request body tightened**    | `kbn:request-additional-properties-tightened`                                 | Request body schema gains `additionalProperties: false` (clients sending unknown keys now receive 400) |
+| **Request body tightened**    | `request-body-additional-properties-narrowed`, `request-property-additional-properties-narrowed` | Request body schema gains `additionalProperties: false` (clients sending unknown keys now receive 400) |
 
 ⚠️ oasdiff classifies these as warnings, but they are treated as breaking here because clients depend on these fields: removing a request field, request parameter, or optional response property breaks any consumer that sends or reads it.
 
@@ -89,7 +89,7 @@ Rules that are not in the table keep oasdiff's own level: error gates, warning i
 | `response-body-one-of-added`         | `report_only` | Same, for the response body `oneOf`                                                                                               |
 | `response-property-enum-value-added` | `report_only` | Adding a response enum value is additive. oasdiff 1.15.1 warns; later versions error. Either way it is reported and does not gate |
 
-Before both diffs, the checker wraps a plain object in a single-variant union in the temporary base spec when the revision uses an object `anyOf` or `oneOf`. It keeps the original schema intact: oasdiff matches branches, ignores documentation-only edits and checks for incompatible changes. For `oneOf`, normalization requires pairwise disjoint alternatives (a required key forbidden by the other object). When inline object alternatives cannot be proven disjoint, `kbn:request-one-of-possible-overlap` flags affected request bodies because matching multiple alternatives invalidates a request. Other shapes go directly to oasdiff.
+Before the diff, the checker wraps a plain object in a single-variant union in the temporary base spec when the revision uses an object `anyOf` or `oneOf`. It keeps the original schema intact: oasdiff matches branches, ignores documentation-only edits and checks for incompatible changes. For `oneOf`, normalization requires pairwise disjoint alternatives (a required key forbidden by the other object). When inline object alternatives cannot be proven disjoint, `kbn:request-one-of-possible-overlap` flags affected request bodies because matching multiple alternatives invalidates a request. Other shapes go directly to oasdiff.
 
 The request side stays strict. A new variant a client may have to send is not the same as a new variant it may receive, so request-side rules are not demoted.
 
@@ -105,7 +105,7 @@ For approved breaking changes, add entries to `allowlist.json`. **Always prefer 
 
 Use `oasdiffId` to suppress only the changes for one rule, plus `source` for `kbn:` rules. These fields are AND'd with `path` and `method`: the entry only matches changes for which all of them agree.
 
-- `oasdiffId` — matches the oasdiff rule ID (e.g. `request-property-removed`, `kbn:request-additional-properties-tightened`). See the [Breaking Change Rules](#breaking-change-rules) table for known IDs.
+- `oasdiffId` — matches the oasdiff rule ID (e.g. `request-property-removed`, `kbn:request-one-of-possible-overlap`). See the [Breaking Change Rules](#breaking-change-rules) table for known IDs.
 - `source` — `kbn:` rules only. Matches the JSON pointer the rule reports (e.g. `/components/schemas/Data_views_create_data_view_request_object`). For its own rules, oasdiff reports the path of the spec file it read, which differs per CI run, so the check ignores it and rejects allowlist entries that set it.
 
 ```json
@@ -118,15 +118,15 @@ Use `oasdiffId` to suppress only the changes for one rule, plus `source` for `kb
 }
 ```
 
-Example targeting the request-body tightening rule, scoped to one schema:
+Example targeting the request union overlap rule, scoped to one schema:
 
 ```json
 {
   "path": "/api/data_views/data_view",
   "method": "post",
-  "reason": "Intentional tightening — approved by the owning team",
+  "reason": "Disjoint alternatives verified by the owning team",
   "approvedBy": "@elastic/kibana-discover",
-  "oasdiffId": "kbn:request-additional-properties-tightened",
+  "oasdiffId": "kbn:request-one-of-possible-overlap",
   "source": "/components/schemas/Data_views_create_data_view_request_object"
 }
 ```
