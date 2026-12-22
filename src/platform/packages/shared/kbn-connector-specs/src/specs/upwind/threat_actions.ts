@@ -9,7 +9,14 @@
 
 import type { AxiosError } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import { failOnUpstreamErrors, orgPath, segment, toSearchPage, vendorRequest } from './client';
+import {
+  failOnUpstreamErrors,
+  orgPath,
+  segment,
+  toSearchPage,
+  unexpectedResponse,
+  vendorRequest,
+} from './client';
 import { VENDOR } from './constants';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
@@ -84,6 +91,7 @@ export const threatActions: ConnectorSpec['actions'] = {
           ...seenTimeParams(input),
         },
       });
+      if (!Array.isArray(data)) throw unexpectedResponse(data);
       return { count: data.length, detections: data };
     },
   },
@@ -180,6 +188,7 @@ export const threatActions: ConnectorSpec['actions'] = {
           ...seenTimeParams(input),
         },
       });
+      if (!Array.isArray(data)) throw unexpectedResponse(data);
       // The API returns no total or next link: a short page is the last one.
       return { page, perPage, count: data.length, isLastPage: data.length < perPage, events: data };
     },

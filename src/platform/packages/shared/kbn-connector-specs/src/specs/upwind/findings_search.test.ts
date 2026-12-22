@@ -30,7 +30,7 @@ const SEARCHES = [
 /** Largest page and the page size sent when the caller sets none (undefined: the vendor default). */
 const LIMITS: Record<string, { max: number; sentByDefault?: number }> = {
   searchApiEndpoints: { max: 100 },
-  listVulnerabilityFindings: { max: 50, sentByDefault: 10 },
+  listVulnerabilityFindings: { max: 30, sentByDefault: 10 },
   searchAsmFindings: { max: 100 },
 };
 
@@ -108,11 +108,11 @@ describe.each(SEARCHES)('Upwind %s', (action, route) => {
     request.mockResolvedValueOnce(ok({ items: [], metadata: {} }));
     await run(action, {
       conditions: [condition],
-      limit: 50,
+      limit: 30,
       cursor: 'c-1',
       sort: 'first_seen_time:desc',
     });
-    expect(sent().params).toEqual({ limit: 50, cursor: 'c-1', sort: 'first_seen_time:desc' });
+    expect(sent().params).toEqual({ limit: 30, cursor: 'c-1', sort: 'first_seen_time:desc' });
     expect(Object.keys(sent().data)).toEqual(['conditions']);
   });
 

@@ -62,10 +62,10 @@ export const CONFIG_FINDING_LIMIT_MAX = 100;
 export const CONFIG_FINDING_LIMIT_DEFAULT = 10;
 export const SEARCH_LIMIT_MAX = 100;
 /**
- * Below the vendor's 100 and its default of 50: a vulnerability finding is estimated at 4 to 10 KB from the
- * vendor spec, and an agent tool result of about 80 KB holds only about 8 to 20 of them.
+ * Below the vendor's 100 and its default of 50: a vulnerability finding is about 2 KB, so 30 findings
+ * (about 65 KB) stay under the agent tool result limit of about 80 KB.
  */
-export const VULNERABILITY_LIMIT_MAX = 50;
+export const VULNERABILITY_LIMIT_MAX = 30;
 export const VULNERABILITY_LIMIT_DEFAULT = 10;
 export const STORY_REASON_MAX = 120;
 export const INDICATORS_MAX = 1000;

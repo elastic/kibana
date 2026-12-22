@@ -13,6 +13,7 @@ import {
   SHA1_B,
   httpError,
   ok,
+  parseInput,
   request,
   resetMocksAroundEachTest,
   run,
@@ -406,6 +407,18 @@ describe('Upwind createMalwareIndicators', () => {
     await expect(run('createMalwareIndicators', two)).rejects.toThrow(
       'Upwind createMalwareIndicators returned errors: [{"message":"busy"}]'
     );
+  });
+
+  it('trims the reason and refuses a blank one', () => {
+    const withReason = (reason: string) => ({
+      indicators: [{ hash: SHA1_A, action: 'allow', reason }],
+    });
+    expect(parseInput('createMalwareIndicators', withReason(' Incident 42 ')).data).toEqual({
+      indicators: [{ hash: SHA1_A, action: 'allow', reason: 'Incident 42' }],
+    });
+    const blank = parseInput('createMalwareIndicators', withReason('   '));
+    expect(blank.success).toBe(false);
+    expect(blank.error?.issues[0].message).toBe('must not be blank; leave the field out instead');
   });
 });
 

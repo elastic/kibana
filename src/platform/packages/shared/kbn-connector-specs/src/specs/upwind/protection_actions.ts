@@ -73,7 +73,7 @@ const existingIndicators = async (
   );
 };
 
-/** Finds one policy by policy_id; fails with the E5 message when there is none. */
+/** Finds one policy by policy_id; fails with "found none of the requested policies" when there is none. */
 const findPolicy = async (ctx: ActionContext, policyId: string): Promise<Policy> => {
   const { data } = await vendorRequest<Page<Policy>>(ctx, {
     method: 'POST',

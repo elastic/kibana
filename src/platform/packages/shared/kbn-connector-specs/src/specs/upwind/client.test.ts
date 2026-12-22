@@ -146,6 +146,13 @@ describe('Upwind requests', () => {
     expect(detail?.endsWith('...')).toBe(true);
   });
 
+  it('cuts the errors list of a 200 answer at 300 characters as well', async () => {
+    request.mockResolvedValueOnce(ok({ items: [], errors: [{ message: 'x'.repeat(400) }] }));
+    await expect(run('getStory', { storyId: 's-1' })).rejects.toThrow(
+      new Error(`Upwind getStory returned errors: [{"message":"${'x'.repeat(284)}...`)
+    );
+  });
+
   it('sets no connector timeout and no redirect rule', async () => {
     request.mockResolvedValueOnce(ok([]));
     await run('listDetections', {});
@@ -168,4 +175,30 @@ describe('Upwind search pages', () => {
       metadata: { repeatedCursor: true },
     });
   });
+
+  it.each([
+    ['listDetections', {}],
+    ['listThreatEvents', {}],
+    ['searchAssets', { conditions: [{ field: 'id', operator: 'eq', value: ['a'] }] }],
+    ['listVulnerabilityFindings', {}],
+  ])('fails %s on a 200 answer without the documented list', async (action, input) => {
+    request.mockResolvedValueOnce(ok({ errors: [{ code: 'Internal', message: 'busy' }] }));
+    await expect(run(action, input)).rejects.toThrow(
+      new Error('Upwind returned an unexpected response: Internal: busy')
+    );
+  });
+
+  it.each(['listDetections', 'searchStories'])(
+    'fails %s on an HTML page with status 200',
+    async (action) => {
+      request.mockResolvedValueOnce(ok('<html><body>Sign in</body></html>'));
+      const input =
+        action === 'searchStories'
+          ? { conditions: [{ field: 'status', operator: 'eq', value: ['open'] }] }
+          : {};
+      await expect(run(action, input)).rejects.toThrow(
+        new Error('Upwind returned an unexpected response')
+      );
+    }
+  );
 });

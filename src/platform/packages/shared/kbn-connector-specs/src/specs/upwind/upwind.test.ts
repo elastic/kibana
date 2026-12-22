@@ -23,7 +23,7 @@ const MUTATING = [
 ];
 
 describe('Upwind connector definition', () => {
-  it('ships to Agent Builder only, as a technical preview with an enterprise license', () => {
+  it('ships to Agent Builder and Workflows, as a technical preview with an enterprise license', () => {
     expect(Upwind.metadata.id).toBe('.upwind');
     expect(Upwind.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
     expect(Upwind.metadata.isTechnicalPreview).toBe(true);

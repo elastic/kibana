@@ -242,7 +242,7 @@
           "value": ["critical", "high"]
         }
       ],
-      "limit": 50
+      "limit": 30
     },
     "queries": [
       {

@@ -433,9 +433,7 @@ export const CreateMalwareIndicatorsInputSchema = lazySchema(() =>
               action: z
                 .enum(['allow', 'detect'])
                 .describe('allow: always clean; detect: always malicious'),
-              reason: z
-                .string()
-                .max(INDICATOR_REASON_MAX)
+              reason: filter(INDICATOR_REASON_MAX)
                 .optional()
                 .describe('Why the indicator is added, up to 256 characters'),
             })

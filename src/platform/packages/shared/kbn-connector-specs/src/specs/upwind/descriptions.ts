@@ -10,15 +10,15 @@
 /** Model-facing action descriptions: what the action does, when to use it, what it returns. */
 export const ACTION_DESCRIPTIONS = {
   listDetections:
-    'List Upwind threat detections (OPEN only unless status says otherwise), filtered by severity, type, category, asset, cloud provider and first or last seen time. Returns every match in one response, so pass minLastSeenTime and other filters. Use getDetection for triggers and evidences.',
+    'List Upwind threat detections (OPEN only unless status says otherwise), filtered by severity, type, category, asset, cloud provider and first or last seen time. Returns every match in one response, so pass minLastSeenTime and other filters. Use getDetection for triggers and evidences. Use listDetections for open (confirmed) detections on an asset or in a time window; use listThreatEvents for the pending queue and searchStories for detections grouped into incidents.',
   getDetection:
     'Get one Upwind threat detection by ID with its triggers, evidences, MITRE attacks and affected resource. A threat event ID from listThreatEvents is also a detection ID.',
   updateDetection:
     'Archive one Upwind threat detection by ID (only reopening its story with updateStories reopens it). Returns the detection and outcome archived or skipped (already archived). Fails when the answer does not show the detection archived.',
   listThreatEvents:
-    'List Upwind threat events (PENDING detections) by cloud account, category, severity, asset and first or last seen time. One page per call: page and perPage (50 by default, at most 100); a page shorter than perPage is the last, and a full last page is followed by an empty one.',
+    'List Upwind threat events (PENDING detections) by cloud account, category, severity, asset and first or last seen time. One page per call: page and perPage (50 by default, at most 100); a page shorter than perPage is the last, and a full last page is followed by an empty one. Use it to page through pending events; for open detections use listDetections.',
   searchStories:
-    'Search Upwind threat stories (correlated detections) by severity, status, create_time or update_time. Returns one page of stories (20 by default, about 2 KB each with 30 detection_ids) and metadata.next_cursor; stop when a page has no items. Status and severity come back in lower case.',
+    'Search Upwind threat stories (correlated detections) by severity, status, create_time or update_time. Returns one page of stories (20 by default, about 2 KB each with 30 detection_ids) and metadata.next_cursor; stop when a page has no items. Status and severity come back in lower case. Use it to see detections grouped into incidents; the detection IDs inside go to getDetection.',
   getStory:
     'Get one Upwind threat story by ID with its description, severity, status (open or archived), status_reason and detection_ids.',
   updateStories:
@@ -34,9 +34,9 @@ export const ACTION_DESCRIPTIONS = {
   getConfigurationFinding:
     'Get one Upwind configuration finding by ID (the id of a search item works) with its rule, framework, resource, status and severity. Returns a longer composite id and more framework fields than the search item.',
   listVulnerabilityFindings:
-    'Search Upwind vulnerability findings by CVE, severity, asset, exploitability, fix availability, package or image (values in lower case, for example severity critical). Returns one page of findings (10 by default, at most 50: a finding is estimated at 4 to 10 KB) and metadata.next_cursor; sort by severity, epss_severity or first_seen_time (default first_seen_time:asc).',
+    'Search Upwind vulnerability findings by CVE, severity (low, medium, high, critical, unclassified), asset, exploitability, fix availability, package or image (values in lower case). Returns one page of findings (10 by default, at most 30, about 2 KB each) and metadata.next_cursor; sort by severity, epss_severity or first_seen_time (default first_seen_time:asc).',
   getVulnerabilityFinding:
-    'Get one Upwind vulnerability finding by ID (it starts with uvf-): CVE details and scores, package, image, affected resource, remediation and status. The answer uses upper-case values (HIGH, SENSOR) and scores as strings; status can be missing and source can be RUNTIME_SCAN.',
+    'Get one Upwind vulnerability finding by ID (it starts with uvf-): CVE details, package, image, affected resource and remediation. The answer uses upper-case values (CLOUD_SCANNER, AWS_LAMBDA_FUNCTION) and scores as strings; severity, scan_at_stage, tracking_id and status can be missing, so read severity from listVulnerabilityFindings.',
   searchApiEndpoints:
     'Search API endpoints Upwind discovered in your cloud by method, domain, authentication state, internet ingress, vulnerabilities, sensitive data or asset (method and cloud_provider in upper case: GET, AWS). Returns one page of endpoints and metadata.next_cursor; stop when a page has no items. The cursor is one timestamp, so endpoints sharing it can be skipped between pages: use a large limit or narrower conditions to read every endpoint.',
   searchAsmFindings:

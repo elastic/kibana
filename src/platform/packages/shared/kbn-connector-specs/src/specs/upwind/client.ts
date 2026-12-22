@@ -69,13 +69,19 @@ export const segment = (value: string): string => {
   return encodeURIComponent(value);
 };
 
+const VENDOR_TEXT_MAX = 300;
+
+/** Vendor text for an error message: control characters become one space, at most 300 characters. */
+const vendorText = (text: string): string => {
+  const line = text.replace(/[\u0000-\u001f\u007f]+/g, ' ');
+  return line.length > VENDOR_TEXT_MAX ? `${line.slice(0, VENDOR_TEXT_MAX - 3)}...` : line;
+};
+
 /** Fails a read whose answer carries an upstream errors array (never reported as "not found"). */
 export const failOnUpstreamErrors = (action: string, data: unknown): void => {
   const errors = (data as { errors?: unknown } | undefined)?.errors;
   if (Array.isArray(errors) && errors.length > 0) {
-    throw new Error(
-      `${VENDOR} ${action} returned errors: ${JSON.stringify(errors).slice(0, 1000)}`
-    );
+    throw new Error(`${VENDOR} ${action} returned errors: ${vendorText(JSON.stringify(errors))}`);
   }
 };
 
@@ -89,7 +95,6 @@ export interface VendorRequest {
 
 /** Statuses whose message stays as it is: the actions name the 404 and 409 cases, and 401, 403 and 429 are clear. */
 const KEEP_MESSAGE_STATUSES: ReadonlySet<number> = new Set([401, 403, 404, 409, 429]);
-const VENDOR_DETAIL_MAX = 300;
 
 /** The code, message and field of each entry of a vendor errors body, as plain text of at most 300 characters. */
 export const vendorErrorDetail = (data: unknown): string | undefined => {
@@ -101,11 +106,13 @@ export const vendorErrorDetail = (data: unknown): string | undefined => {
     if (!text) return [];
     return [typeof field === 'string' && field ? `${text} (field ${field})` : text];
   });
-  const detail = parts.join('; ').replace(/[\u0000-\u001f\u007f]+/g, ' ');
-  if (!detail) return undefined;
-  return detail.length > VENDOR_DETAIL_MAX
-    ? `${detail.slice(0, VENDOR_DETAIL_MAX - 3)}...`
-    : detail;
+  return parts.length > 0 ? vendorText(parts.join('; ')) : undefined;
+};
+
+/** The error for a 200 answer without the documented list (an errors body or an HTML page), with the vendor detail. */
+export const unexpectedResponse = (data: unknown): Error => {
+  const detail = vendorErrorDetail(data);
+  return new Error(`${VENDOR} returned an unexpected response${detail ? `: ${detail}` : ''}`);
 };
 
 /**
@@ -149,7 +156,8 @@ export interface SearchPage {
  * sent is dropped (the caller would read the same page again) and flagged as repeatedCursor.
  */
 export const toSearchPage = (data: unknown, sentCursor: string | undefined): SearchPage => {
-  const body = data as { items: unknown[]; metadata?: Record<string, unknown> };
+  const body = data as { items?: unknown; metadata?: Record<string, unknown> } | undefined;
+  if (!Array.isArray(body?.items)) throw unexpectedResponse(data);
   const metadata = { ...body.metadata };
   if (sentCursor !== undefined && metadata.next_cursor === sentCursor) {
     delete metadata.next_cursor;
