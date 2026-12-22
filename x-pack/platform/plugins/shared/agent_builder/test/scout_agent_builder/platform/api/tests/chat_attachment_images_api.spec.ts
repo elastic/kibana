@@ -14,6 +14,7 @@ import { apiTest, COMMON_HEADERS } from '../fixtures';
 
 const FILES_API_BASE = `/api/files/files/${CHAT_ATTACHMENT_IMAGES_FILE_KIND}`;
 const FILES_BULK_DELETE_PATH = '/api/files/blobs';
+const CHAT_FILES_PATH = '/internal/agent_builder/chat_files';
 const PNG_BYTES = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64'
@@ -53,7 +54,7 @@ apiTest.describe(
     });
 
     apiTest(
-      'a user with Agent Builder read access can create, upload and download an image',
+      'a user with Agent Builder read access can upload an image and read it only through the Agent Builder route',
       async ({ apiClient }) => {
         const createRes = await apiClient.post(FILES_API_BASE, {
           headers: readerHeaders,
@@ -71,12 +72,19 @@ apiTest.describe(
         });
         expect(uploadRes).toHaveStatusCode(200);
 
-        const downloadRes = await apiClient.get(`${FILES_API_BASE}/${fileId}/blob/pixel.png`, {
+        const filesDownloadRes = await apiClient.get(`${FILES_API_BASE}/${fileId}/blob/pixel.png`, {
           headers: readerHeaders,
           responseType: 'buffer',
         });
-        expect(downloadRes).toHaveStatusCode(200);
-        expect(Buffer.compare(downloadRes.body as Buffer, PNG_BYTES)).toBe(0);
+        expect(filesDownloadRes).toHaveStatusCode(404);
+
+        const readRes = await apiClient.get(`${CHAT_FILES_PATH}/${fileId}`, {
+          headers: readerHeaders,
+          responseType: 'buffer',
+        });
+        expect(readRes).toHaveStatusCode(200);
+        expect(Buffer.compare(readRes.body as Buffer, PNG_BYTES)).toBe(0);
+        expect(readRes.headers['cache-control']).toBe('private, no-store');
       }
     );
 
