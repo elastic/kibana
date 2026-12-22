@@ -6,7 +6,9 @@
  */
 
 import type { JsonObject } from '@kbn/utility-types';
+import type { ApdexThreshold } from './apdex';
 import type { CoreWebVital } from './core_web_vitals';
+import type { ExperienceRating } from './experience_rating';
 import type { FrustrationCounts } from './frustration';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
 
@@ -282,6 +284,7 @@ export const SESSIONS_LIST_MAX_SEARCH_LENGTH = 256;
 export const SESSIONS_LIST_MAX_FACET_LENGTHS = {
   browser: 256,
   os: 256,
+  device: 256,
   country: 16,
   appVersion: 256,
   entryPage: 1024,
@@ -507,6 +510,8 @@ export interface SessionSummary {
   userAgent: SessionUserAgent;
   geo: SessionGeo;
   webVitals: SessionWebVitals;
+  /** The rating with the application's Apdex threshold, computed when read. */
+  experience: ExperienceRating;
 }
 
 export interface FacetBucket {
@@ -517,6 +522,7 @@ export interface FacetBucket {
 export interface SessionListFacets {
   browsers: FacetBucket[];
   os: FacetBucket[];
+  devices: FacetBucket[];
   countries: FacetBucket[];
   appVersions: FacetBucket[];
   entryPages: FacetBucket[];
@@ -556,6 +562,8 @@ export interface SessionListResponse {
   perPage: number;
   facets: SessionListFacets;
   kpis: SessionListKpis;
+  /** The application's Apdex target T, which the sessions' experience is rated with. */
+  apdexThreshold: ApdexThreshold;
 }
 
 /** The kinds of events a mobile session's timeline lists. */
@@ -585,6 +593,9 @@ export interface SessionTimelineEvent {
   clickCount: number | null;
   /** The stack trace of an error, when the browser reported one. */
   stacktrace: string | null;
+  backendSpanCount?: number;
+  openableInApm?: boolean;
+  traceIndices?: string | null;
   traceId: string | null;
   spanId: string | null;
   /** The uncaught exception behind an error click; unset for every other event. */

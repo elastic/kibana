@@ -83,7 +83,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       batch_size: 100,
       batch_tokens: 50000,
       checkpoint_delay_seconds: 30,
-      first_transcripts_window_seconds: 604800,
+      first_run_since: '1970-01-01T00:00:00.000Z',
     });
   });
 
@@ -156,6 +156,46 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     ).toEqual({ from: '2026-10-01T00:00:00.000Z', after: '' });
   });
 
+  it('reads all of history on a first run, and since where the last run stopped on a later one', () => {
+    const init = findStep(render().steps, 'init').with as Record<string, string>;
+    const engine = createWorkflowLiquidEngine();
+    const consts = render().consts;
+    const firstRun = { output: { first_run: true, since: '2026-12-15T00:00:00.000Z' } };
+    const laterRun = { output: { first_run: false, since: '2026-11-01T00:00:00.000Z' } };
+    const from = (scope: Record<string, unknown>, overrides: Record<string, unknown> = {}) =>
+      engine.parseAndRenderSync(init.resume_from, {
+        consts: { ...consts, ...overrides },
+        ...scope,
+      });
+
+    expect(from({ inputs: {}, steps: { last_run: firstRun } })).toBe('1970-01-01T00:00:00.000Z');
+    expect(from({ inputs: {}, steps: { last_run: laterRun } })).toBe('2026-11-01T00:00:00.000Z');
+    expect(
+      from(
+        { inputs: {}, steps: { last_run: firstRun } },
+        { first_run_since: '2026-01-01T00:00:00.000Z' }
+      )
+    ).toBe('2026-01-01T00:00:00.000Z');
+    expect(
+      from({ inputs: { since: '2026-10-01T00:00:00.000Z' }, steps: { last_run: firstRun } })
+    ).toBe('2026-10-01T00:00:00.000Z');
+    expect(
+      from({
+        inputs: {},
+        steps: { saved_cursor: { output: { found: true, from: '2026-11-20T00:00:00.000Z' } } },
+      })
+    ).toBe('2026-11-20T00:00:00.000Z');
+    expect(
+      from({
+        inputs: {},
+        steps: {
+          last_run: firstRun,
+          saved_cursor: { output: { found: true, from: '2025-03-04T05:06:07.000Z' } },
+        },
+      })
+    ).toBe('2025-03-04T05:06:07.000Z');
+  });
+
   it('starts from the saved cursor before the last run output, unless given a time', () => {
     const init = findStep(render().steps, 'init').with as Record<string, string>;
     const engine = createWorkflowLiquidEngine();
@@ -204,7 +244,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
 
   describe('where the transcript read starts', () => {
     const engine = createWorkflowLiquidEngine();
-    const consts = { first_transcripts_window_seconds: 604800 };
+    const consts = { first_run_since: '1970-01-01T00:00:00.000Z' };
     const init = () => findStep(render().steps, 'init').with as Record<string, string>;
     const cursor = (scope: Record<string, unknown>) => ({
       from: engine.parseAndRenderSync(init().transcripts_resume_from, { consts, ...scope }),
@@ -234,7 +274,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       });
     });
 
-    it('starts a week back when neither says, as a last run from before the merge does not', () => {
+    it('starts where a first run does when neither says, as a last run from before the merge does not', () => {
       const { from, after: tieBreaker } = cursor({
         inputs: {},
         steps: {
@@ -245,8 +285,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
         },
       });
 
-      expect(Math.abs(Date.now() - 604800 * 1000 - Date.parse(from))).toBeLessThan(5000);
-      expect(from).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z$/);
+      expect(from).toBe('1970-01-01T00:00:00.000Z');
       expect(tieBreaker).toBe('');
     });
 
@@ -290,16 +329,16 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     expect(namesOf(history)).toEqual(['last_run', 'resume']);
   });
 
-  it('reads the saved cursor of each store of its AI index, never older than the longest window', () => {
+  it('reads the saved cursor of each store of its AI index as saved, however old, so a backlog drains in full', () => {
     expect(findStep(render().steps, 'saved_cursor')).toEqual({
       name: 'saved_cursor',
       type: 'context-engine.getDreamingCursor',
-      with: { ai_index_id: '{{ consts.ai_index_id }}', source: 'memories', max_hours: 720 },
+      with: { ai_index_id: '{{ consts.ai_index_id }}', source: 'memories' },
     });
     expect(findStep(render().steps, 'saved_transcripts_cursor')).toEqual({
       name: 'saved_transcripts_cursor',
       type: 'context-engine.getDreamingCursor',
-      with: { ai_index_id: '{{ consts.ai_index_id }}', source: 'transcripts', max_hours: 720 },
+      with: { ai_index_id: '{{ consts.ai_index_id }}', source: 'transcripts' },
     });
   });
 

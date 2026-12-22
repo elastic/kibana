@@ -7,6 +7,7 @@
 
 import { Parser, Walker } from '@elastic/esql';
 import type { ESQLAstQueryExpression } from '@elastic/esql/types';
+import { isFilterOnlyQuery } from '@kbn/streams-schema';
 import { StatusError } from '../errors/status_error';
 
 export class EsqlQueryValidationError extends StatusError {
@@ -16,7 +17,18 @@ export class EsqlQueryValidationError extends StatusError {
   }
 }
 
-/** Requires the query's FROM index sources to be exactly the Nightshift source view. */
+const NOT_FILTER_ONLY_ERROR =
+  'ES|QL query must only select documents: FROM <source> | WHERE <condition>';
+
+/** Requires a query that only selects documents: `FROM` plus one or more `WHERE`. */
+export function assertFilterOnlyQueryOrThrow(esqlQuery: string): void {
+  parseOrThrow(esqlQuery);
+  if (!isFilterOnlyQuery(esqlQuery)) {
+    throw new EsqlQueryValidationError(NOT_FILTER_ONLY_ERROR);
+  }
+}
+
+/** Requires a filter-only query whose FROM index sources are exactly the Nightshift source view. */
 export function validateEsqlQueryForSourceOrThrow({
   esqlQuery,
   viewName,
@@ -24,13 +36,23 @@ export function validateEsqlQueryForSourceOrThrow({
   esqlQuery: string;
   viewName: string;
 }): void {
-  const sourcesPattern = readFromSources(esqlQuery);
+  const fromCmd = Walker.match(parseOrThrow(esqlQuery), { type: 'command', name: 'from' });
+  if (!fromCmd) {
+    throw new EsqlQueryValidationError('ES|QL query must contain a FROM clause');
+  }
+
+  const sourcesPattern = Walker.matchAll(fromCmd, { type: 'source', sourceType: 'index' })
+    .map((node) => node.name)
+    .join(', ');
   if (sourcesPattern !== viewName) {
     throw new EsqlQueryValidationError(`ES|QL query must use FROM ${viewName}`);
   }
+  if (!isFilterOnlyQuery(esqlQuery)) {
+    throw new EsqlQueryValidationError(NOT_FILTER_ONLY_ERROR);
+  }
 }
 
-function readFromSources(esqlQuery: string): string {
+function parseOrThrow(esqlQuery: string): ESQLAstQueryExpression {
   let root: ESQLAstQueryExpression;
   let parseErrors: ReturnType<typeof Parser.parse>['errors'];
 
@@ -47,12 +69,5 @@ function readFromSources(esqlQuery: string): string {
     );
   }
 
-  const fromCmd = Walker.match(root, { type: 'command', name: 'from' });
-  if (!fromCmd) {
-    throw new EsqlQueryValidationError('ES|QL query must contain a FROM clause');
-  }
-
-  return Walker.matchAll(fromCmd, { type: 'source', sourceType: 'index' })
-    .map((node) => node.name)
-    .join(', ');
+  return root;
 }

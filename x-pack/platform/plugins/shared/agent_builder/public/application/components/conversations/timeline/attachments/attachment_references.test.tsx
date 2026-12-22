@@ -85,6 +85,19 @@ describe('AttachmentReferences', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('leaves out the "Added" heading when showLabel is false', () => {
+    render(
+      <AttachmentReferences
+        attachmentRefs={[makeRef('a')]}
+        conversationAttachments={[makeVersioned('a', 'First')]}
+        showLabel={false}
+      />
+    );
+
+    expect(screen.queryByText('Added')).not.toBeInTheDocument();
+    expect(screen.getByText('First')).toBeInTheDocument();
+  });
+
   it('renders the "Added" heading and one pill per resolved attachment', () => {
     render(
       <AttachmentReferences

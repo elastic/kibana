@@ -612,10 +612,11 @@ the AI index document (`dreaming_cursors.memories` and `dreaming_cursors.transcr
 returned by the AI index API.
 
 - A run reads the cursors with `context-engine.getDreamingCursor`. With no cursor (before the first
-  save) it falls back to the output of the last successful run, then, for memories, to the
-  `workflow.getLastRun` window, and for transcripts to the last 168 hours, as a last run from before
-  dreaming read transcripts says nothing about them. A cursor older than `max_hours` (720) moves
-  forward to that age.
+  save) a store falls back to the output of the last successful run. Memories then fall back to the
+  `workflow.getLastRun` window, and on a first run to `first_run_since` (see "Dreaming first run").
+  Transcripts fall back straight to `first_run_since`, as a last run from before dreaming read
+  transcripts says nothing about them. A saved cursor is read as saved, however old, so a backlog
+  that a run left behind is continued where it stopped.
 - Each pass of the loop saves a store's cursor with `context-engine.setDreamingCursor` once its
   page is written (`memories_checkpoint` and `transcripts_checkpoint`), before the next read. For
   memories it saves the page's last memory and its id, except that when the read was not capped,
@@ -650,7 +651,24 @@ returned by the AI index API.
   well-formed pair from another read is not detected and can skip events saved at that time.
 - History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
   nor a saved cursor.
-- Relationships and maintenance runs still start from the last successful run.
+- Relationships and maintenance runs still start from the last successful run, or from
+  `first_run_since` on a first run.
+
+## Dreaming first run
+
+A dreaming workflow with no successful run and no saved cursor reads all the history, so an AI
+index with an older backlog is dreamed in full. The start is the `first_run_since` const of the
+workflow definition (`dreaming`, `relationships` and `maintenance`),
+`1970-01-01T00:00:00.000Z` by default. It is not part of the dreaming config and the UI does not
+show it. A first run stops at the workflow's read limit like any other run. Dreaming queues the
+next run from the cursors it saved, and relationships and maintenance continue from where the
+last run stopped, so a large backlog takes several runs.
+
+Only a first run starts there. A later run resumes from the saved cursor, else from the last run,
+which is never more than 30 days back (`max_hours: 720`) when the schedule was paused for longer.
+The saved cursor is not clamped, so a first run that stopped at its limit is continued where it
+stopped. A manual run with the optional `since` input (ISO 8601) replaces all of these: it is not
+clamped, and it ignores the saved cursor and the last run's resume point.
 
 A failed branch of a `parallel` step fails the whole step by default (`mode: fail-fast`): branches
 that have not started are skipped, branches in flight finish, and the step, and with it the run,

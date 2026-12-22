@@ -275,6 +275,7 @@ describe('infrastructure failures', () => {
     ['Error: Failed to parse SAML response value.', 'auth'],
     ["Error: User with 'viewer' role is not defined", 'role'],
     ['Error: connect ECONNREFUSED 10.0.0.1:443', 'connection'],
+    ['read ECONNRESET', 'network'],
     ['TimeoutError: Request timed out\n    at runRequest (Transport.ts:708:38)', 'es_timeout'],
   ])('attributes "%s" on Cloud to infrastructure (%s)', async (message, category) => {
     const [failure] = getFailures(
@@ -287,9 +288,12 @@ describe('infrastructure failures', () => {
 
   it('keeps the same errors relevant on local runs', async () => {
     const failures = await Promise.all(
-      ['Error: connect ECONNREFUSED 127.0.0.1:5620', 'TimeoutError: Request timed out'].map(
-        async (message) =>
-          getFailures(await parseTestReport(report('target="local-serverless-search"', message)))
+      [
+        'Error: connect ECONNREFUSED 127.0.0.1:5620',
+        'read ECONNRESET',
+        'TimeoutError: Request timed out',
+      ].map(async (message) =>
+        getFailures(await parseTestReport(report('target="local-serverless-search"', message)))
       )
     );
 
