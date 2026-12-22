@@ -1,5 +1,5 @@
 {
-  "sha1": "e3c581cd231332c545ce647b52de6585932fc6a0",
+  "sha1": "478d9b4b3f85dadc8337180d76c636c6cb1c5cae",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -429,6 +429,21 @@
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_dispatcher/api/tests/dispatcher.spec.ts",
         "line": 1938,
         "column": 27
+      }
+    },
+    {
+      "id": "80650da1f8cd0f3-7c3247d010a6c4b",
+      "title": "Dispatcher matches event routing tags keeps matching the event routing tags after the rule routing tags change",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_dispatcher/api/tests/event_routing_tags.spec.ts",
+        "line": 90,
+        "column": 25
       }
     }
   ]

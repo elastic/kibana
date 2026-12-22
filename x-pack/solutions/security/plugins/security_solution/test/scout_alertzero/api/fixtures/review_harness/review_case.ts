@@ -58,6 +58,8 @@ export interface WorkerReviewCase<TSeeded> {
   workerId: WorkerId;
   /** The review workflow the worker starts. */
   reviewWorkflowId: string;
+  /** The sweep workflow the worker starts, which starts the review. */
+  sweepWorkflowId: string;
   /** The title the review gives its entry proposal, which the other proposals do not have. */
   entryProposalTitle: string;
   scenario: ReviewScenario;
@@ -110,6 +112,7 @@ export const runWorkerReviewCase = async <TSeeded>(
     adminHeaders,
     workerId,
     reviewWorkflowId,
+    sweepWorkflowId,
     entryProposalTitle,
     scenario: { autonomy, decisions },
     decisionTimeoutMs,
@@ -155,6 +158,7 @@ export const runWorkerReviewCase = async <TSeeded>(
     const review = await driveReview({
       ...space,
       workflowId: reviewWorkflowId,
+      sweepWorkflowId,
       entryProposalTitle,
       decisionHeaders,
       decisions,
