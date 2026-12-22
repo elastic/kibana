@@ -19,7 +19,7 @@ import {
   ENTITY_ID_FIELD,
   ENTITY_TYPE_FIELD,
   RISK_SCORE_NORM_FIELD,
-  WATCHLISTS_FIELD
+  WATCHLISTS_FIELD,
 } from '../../home/entities_grid/common';
 import { useEntityGridData } from '../../home/entities_grid/hooks/use_entity_grid_data';
 import { ALERT_COUNT_FIELD } from '../../home/entities_grid/queries/alerts';
