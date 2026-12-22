@@ -24,7 +24,7 @@ interface LevelConfig {
   isLabeledWhenFocused: boolean;
   /** Group and type names are capitalized like the list view; KI titles keep their own casing. */
   isLabelCapitalized: boolean;
-  /** Opacity while the focus is elsewhere. */
+  /** Opacity while the focus is elsewhere, or, for KIs, while another KI is selected. */
   dimmedOpacity: number;
   /** On-screen radius the node needs before its label shows. */
   labelMinRadiusPx: number;
@@ -55,10 +55,15 @@ export const LEVELS: Record<LevelId, LevelConfig> = {
     isFocusable: false,
     isLabeledWhenFocused: false,
     isLabelCapitalized: false,
-    dimmedOpacity: 1,
+    dimmedOpacity: 0.3,
     labelMinRadiusPx: KI_LABEL_MIN_RADIUS_PX,
   },
 };
+
+/** Layers above `LEVELS.ki.depth`, bottom to top: edges, then the KIs they connect, then edge labels. */
+export const EDGE_Z_INDEX = LEVELS.ki.depth + 1;
+export const RELATED_KI_Z_INDEX = LEVELS.ki.depth + 2;
+export const EDGE_LABEL_Z_INDEX = LEVELS.ki.depth + 3;
 
 interface GroupConfig {
   id: GroupId;

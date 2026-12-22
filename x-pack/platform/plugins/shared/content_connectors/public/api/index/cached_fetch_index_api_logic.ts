@@ -44,7 +44,7 @@ export interface CachedFetchIndexApiLogicValues {
 }
 
 export interface CachedFetchIndexApiLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 export const CachedFetchIndexApiLogic = kea<
   MakeLogicType<
