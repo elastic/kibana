@@ -38,6 +38,9 @@ describe('useCanvasColors', () => {
       },
     } = renderWithColorMode('dark');
 
-    expect(canvasColors).toEqual({ background: '#0A1730', grid: '#182A4E' });
+    expect(canvasColors).toEqual({
+      background: '#0A1730',
+      grid: '#182A4E',
+    });
   });
 });

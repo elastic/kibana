@@ -9,6 +9,7 @@ export const METRICS_EXEMPLARS_PLUGIN_ID = 'metricsExemplars';
 export {
   EXEMPLARS_FEATURE_FLAG,
   EXEMPLARS_OVERLAY_PROVIDER_ID,
+  EXEMPLARS_SOLUTION_IDS,
 } from '@kbn/metrics-exemplars-common';
 
 export const TIMESTAMP_COLUMN = '@timestamp';
