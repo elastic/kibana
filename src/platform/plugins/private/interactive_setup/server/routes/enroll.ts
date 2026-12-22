@@ -9,7 +9,7 @@
 
 import { first } from 'rxjs';
 
-import { schema } from '@kbn/config-schema';
+import { boundedString, urlString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '.';
 import {
@@ -53,15 +53,28 @@ export function defineEnrollRoutes({
         },
       },
       validate: {
-        body: schema.object({
-          // codeql[js/kibana/unbounded-array-in-schema] This is a pre-boot feature and the input is trusted.
-          hosts: schema.arrayOf(schema.uri({ scheme: 'https' }), {
-            minSize: 1,
-          }),
-          apiKey: schema.string({ minLength: 1 }),
-          caFingerprint: schema.string({ maxLength: 64, minLength: 64 }),
-          code: schema.maybe(schema.string()),
-        }),
+        body: z
+          .object({
+            hosts: z
+              .array(
+                urlString
+                  .warn({ label: 'interactive_setup.enroll.hosts' })
+                  .url()
+                  .regex(/^https:/i)
+              )
+              .min(1)
+              .max(1000),
+            apiKey: boundedString.warn({
+              maxLength: 4096,
+              minLength: 1,
+              label: 'interactive_setup.enroll.apiKey',
+            }),
+            caFingerprint: boundedString({ maxLength: 64 }).length(64),
+            code: boundedString
+              .warn({ maxLength: 1024, label: 'interactive_setup.enroll.code' })
+              .optional(),
+          })
+          .strict(),
       },
     },
     async (context, request, response) => {
