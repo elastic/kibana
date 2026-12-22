@@ -196,12 +196,12 @@ export interface RelayClientContract {
   listBindings(tenantKey: string, options?: RelayListBindingsOptions): Promise<RelayBindingsPage>;
   /** Whether this deployment owns the channel's binding. Only a 404 with reason `not_bound` means no; any other failure throws. */
   isChannelBound(tenantKey: string, channelId: string): Promise<boolean>;
-  /** Public channels the bot is in that no deployment has bound. 429 if Slack throttled the listing. */
+  /** Public channels no deployment has bound: the ones the bot is in, plus with `autojoin` the ones it can join. 429 if Slack throttled the listing. */
   listAvailableChannels(
     tenantKey: string,
     options?: { autojoin?: boolean }
   ): Promise<RelayAvailableChannelsPage>;
-  /** Claim an unclaimed channel for this deployment (put-if-absent; 409 if already claimed). */
+  /** Claim an unclaimed channel for this deployment (put-if-absent; 409 if already claimed). With `autojoin`, the bot first joins a public channel it is not in. */
   bind(tenantKey: string, channelId: string, options?: { autojoin?: boolean }): Promise<void>;
   /** Release a channel binding owned by this deployment (404 if none; 403 if owned by another). */
   unbindChannel(tenantKey: string, channelId: string): Promise<void>;

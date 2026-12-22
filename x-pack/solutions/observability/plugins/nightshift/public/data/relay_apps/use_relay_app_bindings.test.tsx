@@ -48,32 +48,12 @@ describe('useAvailableChannels', () => {
     mockUseKibana.mockReturnValue({ services: { http: { get: httpGet } } } as any);
   });
 
-  it('fetches the available channels and exposes truncated', async () => {
-    httpGet.mockResolvedValue({
-      channels: [{ channel: 'C1', displayName: 'alerts' }],
-      truncated: true,
-    });
-    const { wrapper } = createSetup();
-    const { result } = renderHook(() => useAvailableChannels(), { wrapper });
-
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(httpGet).toHaveBeenCalledWith(
-      '/internal/elastic_apps/slack/available_channels',
-      expect.any(Object)
-    );
-    expect(result.current).toMatchObject({
-      channels: [{ channel: 'C1', displayName: 'alerts' }],
-      isTruncated: true,
-      isError: false,
-    });
-  });
-
-  it('asks for joinable channels, and exposes the Relay grant', async () => {
-    httpGet.mockResolvedValue({
-      channels: [{ channel: 'C2', displayName: 'open', requiresJoin: true }],
-      truncated: false,
-      canAutojoin: true,
-    });
+  it('asks for joinable channels, and exposes truncated and the join grant', async () => {
+    const channels = [
+      { channel: 'C1', displayName: 'alerts' },
+      { channel: 'C2', displayName: 'open', requiresJoin: true },
+    ];
+    httpGet.mockResolvedValue({ channels, truncated: true, canAutojoin: true });
     const { wrapper } = createSetup();
     const { result } = renderHook(() => useAvailableChannels(), { wrapper });
 
@@ -82,8 +62,12 @@ describe('useAvailableChannels', () => {
       '/internal/elastic_apps/slack/available_channels',
       expect.objectContaining({ query: { autojoin: true } })
     );
-    expect(result.current.canAutojoin).toBe(true);
-    expect(result.current.channels[0].requiresJoin).toBe(true);
+    expect(result.current).toMatchObject({
+      channels,
+      canAutojoin: true,
+      isTruncated: true,
+      isError: false,
+    });
   });
 
   it('reports an error without throwing, so the picker can fall back to an id', async () => {

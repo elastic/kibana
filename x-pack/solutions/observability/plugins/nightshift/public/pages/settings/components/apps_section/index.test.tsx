@@ -413,7 +413,9 @@ describe('SlackChannelsSection', () => {
     enterChannel(input, 'C0OPEN0001');
     enterChannel(input, 'C0ALERTS01');
     expect(bindBtn).toHaveTextContent('Join and connect (3)');
-    expect(summary).toHaveTextContent('@Elastic will join 1 of these 3 channels');
+    expect(summary).toHaveTextContent('@Elastic will join 1 channel from the list');
+
+    expect(bindBtn).toHaveAccessibleDescription(/will join 1 channel from the list/);
 
     fireEvent.click(bindBtn);
     expect(bindChannels).toHaveBeenCalledWith([
@@ -436,10 +438,11 @@ describe('SlackChannelsSection', () => {
     setup();
 
     enterChannel(await openConnectChannel(), 'C0UNKNOWN01');
+    expect(screen.getByTestId('euiComboBoxPill')).not.toHaveTextContent('Private channel');
     expect(screen.getByTestId('streamsSlackAppBindChannelButton')).toBeDisabled();
   });
 
-  it('explains join failures with invite help, not reauthorization', async () => {
+  it('explains join failures, with private channel access only where it can help', async () => {
     availableChannels([]);
     bindChannels.mockResolvedValueOnce([
       {
@@ -461,10 +464,11 @@ describe('SlackChannelsSection', () => {
     fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
 
     const failure = await screen.findByTestId('streamsSlackAppBindFailure');
-    expect(failure).toHaveTextContent('#open: @Elastic can only join active public channels');
-    expect(failure).toHaveTextContent('#other: @Elastic isn’t allowed to join channels');
-    expect(failure).toHaveTextContent('Invite it to this channel in Slack');
-    expect(failure).not.toHaveTextContent(/disconnect|reconnect|reauthoriz/i);
+    const [notJoinable, notAllowed] = within(failure).getAllByRole('listitem');
+    expect(notJoinable).toHaveTextContent('#open: @Elastic can only join active public channels');
+    expect(notJoinable).toHaveTextContent('the workspace also needs private channel access');
+    expect(notAllowed).toHaveTextContent('#other: @Elastic isn’t allowed to join channels');
+    expect(notAllowed).not.toHaveTextContent(/disconnect|reconnect/i);
   });
 
   it('tells the user to contact the owner of the project a channel is connected to', async () => {

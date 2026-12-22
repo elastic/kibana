@@ -59,7 +59,7 @@ const failureCopy = ({ reason, message }: BindFailure): string => {
     case 'channel_not_joinable':
       return i18n.translate('xpack.nightshift.settings.apps.bindNotJoinable', {
         defaultMessage:
-          '@Elastic can only join active public channels in your workspace. Invite it to this channel in Slack, then try again.',
+          '@Elastic can only join active public channels in your workspace. Invite it to this channel in Slack, then try again. If the channel is private, the workspace also needs private channel access. To allow it, disconnect the workspace and connect it again. A Slack admin may need to approve it, and you will need to reconnect your channels.',
       });
     case 'join_permission_required':
       return i18n.translate('xpack.nightshift.settings.apps.bindJoinPermissionRequired', {
@@ -183,6 +183,7 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     staleBindings: typeof bindings;
   }>();
   const titleId = useGeneratedHtmlId();
+  const joinSummaryId = useGeneratedHtmlId({ prefix: 'joinSummary' });
 
   const connectedIds = useMemo(
     () =>
@@ -215,12 +216,14 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
   );
 
   const findListed = (channelId: string) => channels.find(({ channel }) => channel === channelId);
+  // Only a complete list of the channels @Elastic is in suggests that an unlisted one is private.
+  const isUnlistedPrivate = !canAutojoin && !isLoadingChannels && !isChannelsError && !isTruncated;
   // Chips are built from IDs on each render, so a pasted channel gets its name once Refresh lists it.
   const optionFor = (channelId: string): ChannelOption => {
     const listed = findListed(channelId);
     return listed
       ? { label: `#${listed.displayName}`, value: channelId }
-      : pastedChannelOption(channelId, !canAutojoin);
+      : pastedChannelOption(channelId, isUnlistedPrivate);
   };
   const selected = selectedIds.map(optionFor);
 
@@ -244,6 +247,7 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
   };
   const joinCount = toBind.filter(({ value }) => findListed(value)?.requiresJoin).length;
   const unlistedCount = canAutojoin ? toBind.filter(({ value }) => !findListed(value)).length : 0;
+  const hasJoinSummary = joinCount > 0 || unlistedCount > 0;
   // Whether a channel needs joining comes from the list, so wait for it before sending.
   const canBind = !isLoading && !isInvalid && toBind.length > 0 && !isLoadingChannels;
 
@@ -427,16 +431,21 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
             />
           </EuiFormRow>
         </ChipsWithoutChannelInLabels>
-        {(joinCount > 0 || unlistedCount > 0) && (
+        {hasJoinSummary && (
           <>
             <EuiSpacer size="s" />
-            <EuiText size="xs" color="subdued" data-test-subj="streamsSlackAppAutojoinSummary">
+            <EuiText
+              id={joinSummaryId}
+              size="xs"
+              color="subdued"
+              data-test-subj="streamsSlackAppAutojoinSummary"
+            >
               {joinCount > 0 && (
                 <p>
                   {i18n.translate('xpack.nightshift.settings.apps.slackJoinSummary', {
                     defaultMessage:
-                      '{total, plural, one {@Elastic will join this channel.} other {@Elastic will join {joinCount} of these # channels.}}',
-                    values: { joinCount, total: toBind.length },
+                      '@Elastic will join {joinCount, plural, one {# channel} other {# channels}} from the list.',
+                    values: { joinCount },
                   })}
                 </p>
               )}
@@ -478,6 +487,7 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
           isDisabled={!canBind}
           isLoading={isLoading}
           onClick={onBind}
+          aria-describedby={hasJoinSummary ? joinSummaryId : undefined}
           data-test-subj="streamsSlackAppBindChannelButton"
           {...getEbtProps({
             action: NIGHTSHIFT_EBT_ACTIONS.CONNECT_SLACK_CHANNEL,
