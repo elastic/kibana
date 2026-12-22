@@ -6,6 +6,8 @@
  */
 
 import { tags } from '@kbn/evals';
+import { type ToolingLog } from '@kbn/tooling-log';
+import type { KbnClient } from '@kbn/test';
 import { evaluate } from '../src/seeded_recall/evaluate';
 import { buildLabels } from '../src/seeded_recall/datasets/labels';
 import { loadManifest, loadSamples } from '../src/seeded_recall/fixtures/load_corpus';
@@ -13,8 +15,10 @@ import { buildReportSpecs, PAYLOAD_HASHES } from '../src/seeded_recall/fixtures/
 import {
   HUNT_REPORTS_PER_PHASE,
   corpusGateAlertsDeltaMustBeZero,
+  corpusGateWait,
   phaseOrder,
 } from '../src/seeded_recall/harness/phases';
+import { sleep, spacePath } from '../src/kibana_api';
 import { alertsIndexForSpace, huntWatchSpaceId } from '../src/seeded_recall/harness/space';
 import { PhaseSeeder, type PhaseBuckets } from '../src/seeded_recall/harness/seeder';
 import {
@@ -43,6 +47,40 @@ const GREP_TITLE =
 const SPACE_ID = huntWatchSpaceId();
 const ALERTS_INDEX = alertsIndexForSpace(SPACE_ID);
 
+const DETECTION_ENGINE_RULES_FIND = '/api/detection_engine/rules/_find';
+
+interface DetectionRule {
+  enabled: boolean;
+  interval?: string;
+}
+
+/**
+ * Reads the enabled detection rules of the eval space through the detection
+ * engine `_find` route and sleeps one interval of the slowest one, so the C1
+ * count below sees every alert a rule scheduled around the E0 bulk writes.
+ * The interval selection is `corpusGateWait` (pure, unit-tested).
+ */
+const corpusGateWaitOneRuleInterval = async (
+  kbnClient: KbnClient,
+  log: ToolingLog
+): Promise<void> => {
+  const {
+    data: { data: rules },
+  } = await kbnClient.request<{ data: DetectionRule[] }>({
+    path: spacePath(SPACE_ID, DETECTION_ENGINE_RULES_FIND),
+    method: 'GET',
+    query: { filter: 'alert.attributes.enabled: true', per_page: 10000 },
+  });
+  const intervals = (rules ?? []).filter((rule) => rule.enabled).map((rule) => rule.interval ?? '');
+  const { ms, reason } = corpusGateWait(intervals);
+  if (ms === 0) {
+    log.info(`[hunt-watch] C1 wait skipped: ${reason}`);
+    return;
+  }
+  log.info(`[hunt-watch] C1 wait ${Math.round(ms / 1000)}s before counting alerts: ${reason}`);
+  await sleep(ms);
+};
+
 /**
  * The live Hunt Watch sweep. One stack per (model, rep). Per phase the seeded
  * indices are reset and that phase's environment is bulk-indexed with the
@@ -69,7 +107,7 @@ evaluate(
   // serverless/security-complete run from these tags (see
   // kbn-scout's getServerRunFlagsFromTags); locally `--scout-arch` picks one.
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
-  async ({ executorClient, huntWatchClient, esClient, log, repetitions }) => {
+  async ({ executorClient, huntWatchClient, esClient, kbnClient, log, repetitions }) => {
     // The sweep runs in this Playwright task once; runExperiment's task only
     // replays the recorded outputs. Repeating it would re-publish one sweep as
     // independent measurements, so anything but 1 is a misconfiguration.
@@ -117,8 +155,10 @@ evaluate(
         if (phase === 'E0') {
           // C1 (corpus gate): the clean environment must not add alerts relative
           // to the pre-run baseline (shared endpoints may hold pre-existing ones).
-          // Counted once, right after the E0 bulk: alerts a scheduled rule writes
-          // later in the run are not caught here.
+          // Counted once, after waiting one interval of the slowest enabled
+          // detection rule (see corpusGateWait): a rule scheduled just before
+          // the bulk may still be about to write the alerts E0 triggers.
+          await corpusGateWaitOneRuleInterval(kbnClient, log);
           const counted = await esClient.count({ index: ALERTS_INDEX, ignore_unavailable: true });
           const c1 = corpusGateAlertsDeltaMustBeZero(alertsBefore, counted.count);
           if (c1) {

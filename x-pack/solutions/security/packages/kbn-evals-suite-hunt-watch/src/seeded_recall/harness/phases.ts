@@ -72,10 +72,11 @@ export const nothingSearchedInvariantHolds = (run: {
 
 /**
  * C1 corpus gate: after seeding E0 alone, the suite must not have added any
- * alert to the space. The eval spec counts once, right after the E0 bulk
- * (`refresh: wait_for`) and before any report is ingested, without waiting a
- * rule interval: it catches alerts already written by then, not ones a
- * scheduled rule writes later in the run. The gate is relative to the pre-run
+ * alert to the space. The eval spec waits one interval of the slowest enabled
+ * detection rule after the E0 bulk (`refresh: wait_for`), then counts once,
+ * before any report is ingested: a rule scheduled just before the bulk may
+ * write its alerts a few minutes later, and counting immediately would miss
+ * them (see `corpusGateWait`). The gate is relative to the pre-run
  * count so a shared endpoint with pre-existing alerts (233 on one shared
  * endpoint at time of writing) still passes: only alerts the clean corpus
  * itself adds invalidate the run. A count that drops (pre-existing alerts
@@ -115,4 +116,63 @@ export const leakAuditHolds = (rBehText: string, ePlusTokens: string[]): Control
   return leaked.length === 0
     ? null
     : { control: 'C2', detail: `R-beh text leaks E+ tokens: ${leaked.join(', ')}` };
+};
+
+/** One detection-rule interval as the detection engine reports it, e.g. `5m`, `1h`, `30s`. */
+export type RuleInterval = string;
+
+export const DEFAULT_RULE_INTERVAL_MS = 5 * 60_000;
+export const MAX_RULE_INTERVAL_MS = 15 * 60_000;
+
+const INTERVAL_UNIT_MS: Record<string, number> = {
+  s: 1_000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+/**
+ * Parses a detection-engine rule interval (`<n><unit>`, unit s/m/h/d) into
+ * milliseconds, or null when the value is missing or not in that shape.
+ */
+export const parseRuleIntervalMs = (interval: RuleInterval | undefined): number | null => {
+  const match = /^(\d+)([smhd])$/.exec(interval?.trim() ?? '');
+  if (!match) return null;
+  return Number(match[1]) * INTERVAL_UNIT_MS[match[2]];
+};
+
+export interface CorpusGateWait {
+  ms: number;
+  reason: string;
+}
+
+/**
+ * How long the C1 gate waits between the E0 seed and the alert count: one
+ * interval of the slowest enabled detection rule, so a rule scheduled just
+ * before the bulk still gets to write its alerts before they are counted.
+ * The wait falls back to 5m when no interval parses (a guess would be shorter
+ * than the rule that matters) and is capped at 15m so a day-long rule cannot
+ * stall the sweep. No enabled rule means nothing can write alerts: no wait.
+ */
+export const corpusGateWait = (enabledIntervals: readonly RuleInterval[]): CorpusGateWait => {
+  if (enabledIntervals.length === 0) {
+    return { ms: 0, reason: 'no enabled detection rule in the space' };
+  }
+  const parsed = enabledIntervals
+    .map((interval) => parseRuleIntervalMs(interval))
+    .filter((ms): ms is number => ms !== null);
+  if (parsed.length === 0) {
+    return {
+      ms: DEFAULT_RULE_INTERVAL_MS,
+      reason: `${enabledIntervals.length} enabled rule(s) with no parsable interval, using the 5m fallback`,
+    };
+  }
+  const longest = Math.max(...parsed);
+  const capped = Math.min(longest, MAX_RULE_INTERVAL_MS);
+  const capNote =
+    longest > MAX_RULE_INTERVAL_MS ? ` (capped from ${Math.round(longest / 60_000)}m)` : '';
+  return {
+    ms: capped,
+    reason: `longest enabled rule interval ${Math.round(capped / 60_000)}m${capNote}`,
+  };
 };
