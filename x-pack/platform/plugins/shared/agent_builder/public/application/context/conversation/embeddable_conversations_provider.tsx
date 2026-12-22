@@ -9,7 +9,7 @@ import React, { useMemo, useEffect, useCallback, useLayoutEffect, useState, useR
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { agentBuilderDefaultAgentId, AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import type { EmbeddableConversationInternalProps } from '../../../embeddable/types';
 import type { OpenSidebarInternalOptions } from '../../../sidebar/types';
@@ -23,25 +23,25 @@ import { StreamingProvider } from '../streaming/streaming_context';
 import { ConversationStreamService } from '../../../services/events';
 import { useConversationActions } from './use_conversation_actions';
 import { ConversationChangeNotifier } from './conversation_change_notifier';
+import { ChatOpenReporter } from './chat_open_reporter';
 import { usePersistedConversationId } from '../../hooks/use_persisted_conversation_id';
+import { ActiveSpaceProvider } from '../active_space_context';
+import { useLastAgentId } from '../../hooks/use_last_agent_id';
 import { useEffectiveSpaceDefaultAgent } from '../../hooks/use_space_default_agent';
 import { RedirectLoading } from '../../components/redirects/redirect_loading';
 import { refreshListsOnAgentChanges } from '../../utils/refresh_lists_on_agent_changes';
 
 /**
- * Pins restricted (non-`manageAgents`) users to their space's default agent.
+ * Pin restricted users to the space default. Otherwise prefer the page agent,
+ * falling back to the same agent as a new chat in the full app.
  */
-export const PinnedConversationProvider: React.FC<
+export const EmbeddableAgentProvider: React.FC<
   React.PropsWithChildren<{ baseValue: NonNullable<React.ContextType<typeof ConversationContext>> }>
 > = ({ baseValue, children }) => {
-  const { effectiveDefaultAgentId, isRestricted, isReady } = useEffectiveSpaceDefaultAgent();
-  const value = useMemo(
-    () =>
-      isRestricted && effectiveDefaultAgentId
-        ? { ...baseValue, agentId: effectiveDefaultAgentId }
-        : baseValue,
-    [baseValue, isRestricted, effectiveDefaultAgentId]
-  );
+  const { pinnedAgentId, isReady } = useEffectiveSpaceDefaultAgent();
+  const { agentId: lastAgentId } = useLastAgentId();
+  const agentId = pinnedAgentId ?? baseValue.agentId ?? lastAgentId;
+  const value = useMemo(() => ({ ...baseValue, agentId }), [baseValue, agentId]);
   return (
     <ConversationContext.Provider value={value}>
       <ConversationChangeNotifier />
@@ -124,33 +124,25 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
   );
 
   const hasFiredChatOpenRef = useRef(false);
-  useEffect(() => {
-    if (hasFiredChatOpenRef.current) return;
-    hasFiredChatOpenRef.current = true;
+  const reportChatOpen = useCallback(
+    (reportedAgentId: string, agentCount?: number) => {
+      if (hasFiredChatOpenRef.current) return;
+      hasFiredChatOpenRef.current = true;
 
-    let kibanaApp: string | undefined;
-    const sub = coreStart.application.currentAppId$.subscribe((appId) => {
-      kibanaApp = appId;
-    });
-    sub.unsubscribe();
-
-    const reportedAgentId = agentId ?? agentBuilderDefaultAgentId;
-    void services.agentService
-      .list()
-      .then((agents) => {
-        coreStart.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.InappChatOpen, {
-          agent_id: reportedAgentId,
-          kibana_app: kibanaApp ?? 'unknown',
-          agent_count: agents.length,
-        });
-      })
-      .catch(() => {
-        coreStart.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.InappChatOpen, {
-          agent_id: reportedAgentId,
-          kibana_app: kibanaApp ?? 'unknown',
-        });
+      let kibanaApp: string | undefined;
+      const sub = coreStart.application.currentAppId$.subscribe((appId) => {
+        kibanaApp = appId;
       });
-  }, [coreStart.analytics, coreStart.application.currentAppId$, agentId, services.agentService]);
+      sub.unsubscribe();
+
+      coreStart.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.InappChatOpen, {
+        agent_id: reportedAgentId,
+        kibana_app: kibanaApp ?? 'unknown',
+        ...(agentCount === undefined ? {} : { agent_count: agentCount }),
+      });
+    },
+    [coreStart.analytics, coreStart.application.currentAppId$]
+  );
 
   const setConversationId = useCallback(
     (id?: string) => {
@@ -260,7 +252,7 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
       conversationId,
       isEmbeddedContext: true,
       sessionTag: currentProps.sessionTag,
-      agentId: currentProps.agentId ?? agentBuilderDefaultAgentId,
+      agentId: currentProps.agentId,
       initialMessage: currentProps.initialMessage,
       autoSendInitialMessage: currentProps.autoSendInitialMessage ?? false,
       greetingMessage: currentProps.greetingMessage,
@@ -305,9 +297,12 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
         <QueryClientProvider client={queryClient}>
           <AgentBuilderServicesContext.Provider value={services}>
             <StreamingProvider conversationStreamService={conversationStreamService}>
-              <PinnedConversationProvider baseValue={conversationContextValue}>
-                {children}
-              </PinnedConversationProvider>
+              <ActiveSpaceProvider spaceId={coreStart.http.spaceId}>
+                <EmbeddableAgentProvider baseValue={conversationContextValue}>
+                  <ChatOpenReporter onResolved={reportChatOpen} />
+                  {children}
+                </EmbeddableAgentProvider>
+              </ActiveSpaceProvider>
             </StreamingProvider>
           </AgentBuilderServicesContext.Provider>
         </QueryClientProvider>
