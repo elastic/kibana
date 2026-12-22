@@ -78,6 +78,15 @@ export async function createRequestHandlerContext({
     logger
   );
 
+  // The saved Security data view list is system configuration, not user data. The privilege checks
+  // read it to know which indices extraction will use, so it must not depend on the caller being
+  // allowed to read the global state saved object.
+  const dataViewSourcesReader = new EntityStoreGlobalStateClient(
+    coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(namespace),
+    namespace,
+    logger
+  );
+
   const esClient = core.elasticsearch.client.asCurrentUser;
   const cpsClient = coreStart.elasticsearch.client.asScoped(request, {
     projectRouting: 'space',
@@ -101,6 +110,7 @@ export async function createRequestHandlerContext({
     dataViewsService,
     engineDescriptorClient,
     globalStateClient,
+    dataViewSourcesReader,
   });
 
   const systemEventsWriter = new SystemEventsWriter({

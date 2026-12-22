@@ -121,6 +121,12 @@ interface ExtractedLogsSummaryError {
 
 export type ExtractedLogsSummary = ExtractedLogsSummarySuccess | ExtractedLogsSummaryError;
 
+/**
+ * Extraction sources used when the Security data view cannot be read. Install saves this list in
+ * that case, so a data view created later cannot slip in unchecked patterns.
+ */
+export const FALLBACK_DATA_VIEW_INDEX_PATTERNS: readonly string[] = ['logs-*'];
+
 export interface LogsExtractionClientDependencies {
   logger: Logger;
   namespace: string;
@@ -128,8 +134,11 @@ export interface LogsExtractionClientDependencies {
   dataViewsService: DataViewsService;
   engineDescriptorClient: EngineDescriptorClient;
   globalStateClient: EntityStoreGlobalStateClient;
+  dataViewSourcesReader: DataViewSourcesReader;
   extractionMode?: ExtractionMode;
 }
+
+type DataViewSourcesReader = Pick<EntityStoreGlobalStateClient, 'findDataViewIndexPatterns'>;
 
 export class LogsExtractionClient {
   /**
@@ -161,6 +170,7 @@ export class LogsExtractionClient {
   dataViewsService: DataViewsService;
   engineDescriptorClient: EngineDescriptorClient;
   globalStateClient: EntityStoreGlobalStateClient;
+  dataViewSourcesReader: DataViewSourcesReader;
   extractionMode: ExtractionMode;
   constructor({
     logger,
@@ -169,6 +179,7 @@ export class LogsExtractionClient {
     dataViewsService,
     engineDescriptorClient,
     globalStateClient,
+    dataViewSourcesReader,
     extractionMode,
   }: LogsExtractionClientDependencies) {
     this.logger = logger;
@@ -177,6 +188,7 @@ export class LogsExtractionClient {
     this.dataViewsService = dataViewsService;
     this.engineDescriptorClient = engineDescriptorClient;
     this.globalStateClient = globalStateClient;
+    this.dataViewSourcesReader = dataViewSourcesReader;
     this.extractionMode = extractionMode ?? EXTRACTION_MODE.single;
   }
 
@@ -382,13 +394,16 @@ export class LogsExtractionClient {
     );
   }
 
+  /** `dataViewIndexPatterns` replaces the saved Security data view list; callers check access first. */
   public async updateConfig(
     params?: LogExtractionInstallParams,
-    excludedUserNames?: string[]
+    excludedUserNames?: string[],
+    dataViewIndexPatterns?: string[]
   ): Promise<LogExtractionConfig> {
     const state = await this.globalStateClient.update({
       logsExtraction: params,
       ...(excludedUserNames !== undefined ? { excludedUserNames } : {}),
+      ...(dataViewIndexPatterns !== undefined ? { dataViewIndexPatterns } : {}),
     });
     return state.logsExtraction;
   }
@@ -442,6 +457,7 @@ export class LogsExtractionClient {
       dataViewsService: this.dataViewsService,
       engineDescriptorClient: this.engineDescriptorClient,
       globalStateClient: this.globalStateClient,
+      dataViewSourcesReader: this.dataViewSourcesReader,
       extractionMode,
     });
   }
@@ -477,7 +493,8 @@ export class LogsExtractionClient {
   }> {
     const { localIndexPatterns, remoteIndexPatterns } = await this.getLocalAndRemoteIndexPatterns(
       config.additionalIndexPatterns,
-      config.excludedIndexPatterns
+      config.excludedIndexPatterns,
+      await this.resolveDataViewIndexPatternsForExtraction()
     );
 
     // ES|QL cannot query remote views (CPS/CCS). Exclude `$.*` on origin and on
@@ -1481,9 +1498,13 @@ export class LogsExtractionClient {
    */
   public async getLocalAndRemoteIndexPatterns(
     additionalIndexPatterns: string[] = [],
-    excludedIndexPatterns: string[] = []
+    excludedIndexPatterns: string[] = [],
+    dataViewIndexPatterns?: string[]
   ): Promise<{ localIndexPatterns: string[]; remoteIndexPatterns: string[] }> {
-    const all = await this.getAllIndexPatternsIncludingRemote(additionalIndexPatterns);
+    const all = await this.getAllIndexPatternsIncludingRemote(
+      additionalIndexPatterns,
+      dataViewIndexPatterns
+    );
     const alertsIndex = getAlertsIndexName(this.namespace);
     const withoutAlertsOrEsqlViews = all
       .filter((index) => index !== alertsIndex)
@@ -1527,31 +1548,28 @@ export class LogsExtractionClient {
 
   public async getLocalIndexPatterns(
     additionalIndexPatterns: string[] = [],
-    excludedIndexPatterns: string[] = []
+    excludedIndexPatterns: string[] = [],
+    dataViewIndexPatterns?: string[]
   ): Promise<string[]> {
     const { localIndexPatterns } = await this.getLocalAndRemoteIndexPatterns(
       additionalIndexPatterns,
-      excludedIndexPatterns
+      excludedIndexPatterns,
+      dataViewIndexPatterns
     );
     return localIndexPatterns;
   }
 
   /**
-   * Builds the full list of index patterns (additional, security data view),
-   * including cluster-prefixed patterns from the data view, without alerts or
-   * local/remote splitting applied.
+   * Reads the index patterns from the Security data view as it is now, including cluster-prefixed
+   * ones. Returns `undefined` when the data view cannot be read, so callers can tell a real list
+   * from the `logs-*` fallback.
    */
-  private async getAllIndexPatternsIncludingRemote(
-    additionalIndexPatterns: string[] = []
-  ): Promise<string[]> {
-    const indexPatterns: string[] = [...additionalIndexPatterns];
-
+  public async readDataViewIndexPatterns(): Promise<string[] | undefined> {
     try {
       const secSolDataView = await this.dataViewsService.get(
         getSecuritySolutionDataViewName(this.namespace)
       );
-      const secSolIndices = secSolDataView.getIndexPattern().split(',');
-      indexPatterns.push(...secSolIndices);
+      return secSolDataView.getIndexPattern().split(',');
     } catch (error) {
       // Not found is a acceptable state in tests and fresh environments
       if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
@@ -1562,11 +1580,59 @@ export class LogsExtractionClient {
         );
         this.logger.warn(error);
       }
+      return undefined;
+    }
+  }
 
-      indexPatterns.push('logs-*');
+  /**
+   * Resolves the Security data view index patterns an extraction run reads. Uses the saved list,
+   * which only a caller with checked read access can change. Install always saves a list, so a
+   * missing one means the install predates this list. For those installs only, the data view's
+   * current patterns are saved once, here, as there is no caller to check them against.
+   * A list that could not be read is not saved.
+   */
+  private async resolveDataViewIndexPatternsForExtraction(): Promise<string[]> {
+    const saved = await this.dataViewSourcesReader.findDataViewIndexPatterns();
+    if (saved !== undefined) {
+      return saved;
     }
 
-    return indexPatterns;
+    const current = await this.readDataViewIndexPatterns();
+    if (current === undefined) {
+      return [...FALLBACK_DATA_VIEW_INDEX_PATTERNS];
+    }
+
+    const didSave = await this.globalStateClient.saveDataViewIndexPatternsIfMissing(current);
+    if (!didSave) {
+      // A concurrent run saved its list first: use that one so every run reads the same sources.
+      return (await this.dataViewSourcesReader.findDataViewIndexPatterns()) ?? current;
+    }
+
+    this.logger.info(
+      `Saved the Security data view index patterns as the Entity Store extraction sources for space "${
+        this.namespace
+      }": ${current.join(', ')}. Extraction no longer follows later edits to the data view. ` +
+        'To pick up changes, send refreshDataViewSources to the Entity Store update API.'
+    );
+    return current;
+  }
+
+  /**
+   * Builds the full list of index patterns (additional, security data view),
+   * including cluster-prefixed patterns from the data view, without alerts or
+   * local/remote splitting applied. `dataViewIndexPatterns` overrides the data view lookup.
+   */
+  private async getAllIndexPatternsIncludingRemote(
+    additionalIndexPatterns: string[] = [],
+    dataViewIndexPatterns?: string[]
+  ): Promise<string[]> {
+    const dataViewPatterns =
+      dataViewIndexPatterns ??
+      (await this.dataViewSourcesReader.findDataViewIndexPatterns()) ??
+      (await this.readDataViewIndexPatterns()) ??
+      FALLBACK_DATA_VIEW_INDEX_PATTERNS;
+
+    return [...additionalIndexPatterns, ...dataViewPatterns];
   }
 }
 
