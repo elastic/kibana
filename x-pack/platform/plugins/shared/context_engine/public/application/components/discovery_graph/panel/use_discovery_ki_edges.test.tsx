@@ -21,11 +21,13 @@ interface UseKiConnectionsArgs {
 interface UseKiConnectionsResult {
   connections: KiConnection[] | undefined;
   error: Error | undefined;
+  isLoading: boolean;
 }
 
 const mockUseKiConnections = jest.fn<UseKiConnectionsResult, [UseKiConnectionsArgs]>(() => ({
   connections: undefined,
   error: undefined,
+  isLoading: false,
 }));
 
 jest.mock('../../../hooks/use_ki_connections', () => ({
@@ -66,6 +68,7 @@ describe('useDiscoveryKiEdges', () => {
     mockUseKiConnections.mockReturnValue({
       connections: undefined,
       error: undefined,
+      isLoading: false,
     });
 
     const { result } = renderHook(() =>
@@ -80,6 +83,7 @@ describe('useDiscoveryKiEdges', () => {
 
     expect(result.current.edges).toEqual([]);
     expect(result.current.notices).toEqual([]);
+    expect(result.current.isLoading).toBe(false);
     expect(mockUseKiConnections).toHaveBeenCalledWith({
       aiIndexId: 'sample-ki',
       kiId: '',
@@ -91,6 +95,7 @@ describe('useDiscoveryKiEdges', () => {
     mockUseKiConnections.mockReturnValue({
       connections: [connectionToDrawnTarget],
       error: undefined,
+      isLoading: false,
     });
 
     const { result } = renderHook(() =>
@@ -117,6 +122,7 @@ describe('useDiscoveryKiEdges', () => {
     mockUseKiConnections.mockReturnValue({
       connections: undefined,
       error: undefined,
+      isLoading: true,
     });
 
     const { result } = renderHook(() =>
@@ -131,12 +137,14 @@ describe('useDiscoveryKiEdges', () => {
 
     expect(result.current.edges).toEqual([]);
     expect(result.current.notices).toEqual([]);
+    expect(result.current.isLoading).toBe(true);
   });
 
   it('returns a danger notice when connections fail to load for the selected KI', () => {
     mockUseKiConnections.mockReturnValue({
       connections: undefined,
       error: new Error('boom'),
+      isLoading: false,
     });
 
     const { result } = renderHook(() =>

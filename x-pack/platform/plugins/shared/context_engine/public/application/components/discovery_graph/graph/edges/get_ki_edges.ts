@@ -50,7 +50,7 @@ export const getKiEdges = ({
   const edgesByTargetId = new Map<string, DiscoveryEdge>();
 
   for (const { ki, relation } of connections) {
-    if (ki.type === undefined) {
+    if (ki.type === undefined || ki.status === 'deleted') {
       continue;
     }
 

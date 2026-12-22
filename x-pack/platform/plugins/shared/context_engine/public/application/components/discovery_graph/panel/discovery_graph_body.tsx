@@ -40,7 +40,11 @@ export const DiscoveryGraphBody = ({
 
   const { selectedKi, selectKi, deselectKi } = useSelectedKiNode(kiNodes, isPending);
 
-  const { edges, notices: edgeNotices } = useDiscoveryKiEdges({
+  const {
+    edges,
+    notices: edgeNotices,
+    isLoading: isLoadingEdges,
+  } = useDiscoveryKiEdges({
     aiIndexId,
     layout,
     kiNodes,
@@ -107,7 +111,7 @@ export const DiscoveryGraphBody = ({
       <DiscoveryGraphCanvas
         renderedNodes={renderedNodes}
         edges={edges}
-        isLoading={isPending}
+        isLoading={isPending || isLoadingEdges}
         canFocusUp={focus !== undefined}
         onFocusChange={goToFocus}
         onFocusUp={focusUp}

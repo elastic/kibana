@@ -211,11 +211,21 @@ const defaultSelectionHook = () => ({
 describe('DiscoveryGraphBody', () => {
   beforeEach(() => {
     mockUseSelectedKiNode.mockReturnValue(defaultSelectionHook());
-    mockUseDiscoveryKiEdges.mockReturnValue({ edges: [], notices: [] });
+    mockUseDiscoveryKiEdges.mockReturnValue({ edges: [], notices: [], isLoading: false });
   });
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('shows KI connection loading on the canvas while edges are loading', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
+    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+    mockUseDiscoveryKiEdges.mockReturnValue({ edges: [], notices: [], isLoading: true });
+
+    renderBody();
+
+    expect(screen.getByTestId('mockDiscoveryGraphCanvas')).toHaveAttribute('data-loading', 'true');
   });
 
   it('passes isLoading and merged notices to the canvas', () => {
@@ -306,6 +316,7 @@ describe('DiscoveryGraphBody', () => {
           title: 'Unable to load connections',
         },
       ],
+      isLoading: false,
     });
 
     renderBody();
@@ -404,6 +415,7 @@ describe('DiscoveryGraphBody', () => {
         },
       ],
       notices: [],
+      isLoading: false,
     });
 
     renderBody();

@@ -43,8 +43,13 @@ export const KiSelectedLabel = ({
   const offset = getSelectedLabelOffset({ r, ringRadius, zoom });
 
   return (
-    <NodeToolbar isVisible position={Position.Bottom} offset={offset}>
-      <div aria-hidden css={css({ pointerEvents: 'none' })}>
+    <NodeToolbar
+      isVisible
+      position={Position.Bottom}
+      offset={offset}
+      style={{ pointerEvents: 'none' }}
+    >
+      <div aria-hidden>
         <EuiPanel
           paddingSize="s"
           color="plain"

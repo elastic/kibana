@@ -18,7 +18,9 @@ const renderUseKiConnections = (
   core: CoreStart,
   args: { aiIndexId: string; kiId: string; enabled?: boolean }
 ) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+  });
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(
       KibanaContextProvider,
@@ -33,13 +35,14 @@ describe('useKiConnections', () => {
   it('does not fetch until enabled', () => {
     const core = coreMock.createStart();
 
-    renderUseKiConnections(core, {
+    const { result } = renderUseKiConnections(core, {
       aiIndexId: 'sample-ki',
       kiId: 'ki-1',
       enabled: false,
     });
 
     expect(core.http.get).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(false);
   });
 
   it('returns the connections of the KI when enabled', async () => {
@@ -61,7 +64,9 @@ describe('useKiConnections', () => {
       kiId: 'ki-1',
     });
 
+    await waitFor(() => expect(result.current.isLoading).toBe(true));
     await waitFor(() => expect(result.current.connections).toEqual(response.connections));
+    expect(result.current.isLoading).toBe(false);
     expect(core.http.get).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1/_connections',
       expect.objectContaining({ version: '1' })

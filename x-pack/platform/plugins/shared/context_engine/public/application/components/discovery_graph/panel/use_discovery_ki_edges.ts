@@ -26,6 +26,7 @@ const kiConnectionsErrorTitle = i18n.translate(
 export interface UseDiscoveryKiEdgesResult {
   edges: DiscoveryEdge[];
   notices: DiscoveryGraphNotice[];
+  isLoading: boolean;
 }
 
 export const useDiscoveryKiEdges = ({
@@ -41,7 +42,7 @@ export const useDiscoveryKiEdges = ({
   focus: DiscoveryFocus;
   selectedKi: KiNode | undefined;
 }): UseDiscoveryKiEdgesResult => {
-  const { connections, error } = useKiConnections({
+  const { connections, error, isLoading } = useKiConnections({
     aiIndexId,
     kiId: selectedKi?.ki.id ?? '',
     enabled: selectedKi !== undefined,
@@ -75,5 +76,5 @@ export const useDiscoveryKiEdges = ({
     ];
   }, [selectedKi, error]);
 
-  return { edges, notices };
+  return { edges, notices, isLoading };
 };

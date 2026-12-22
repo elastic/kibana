@@ -217,6 +217,36 @@ describe('getKiEdges', () => {
     ).toEqual([]);
   });
 
+  it('skips soft-deleted KIs and does not count them on a merged type edge', () => {
+    expect(
+      getKiEdges({
+        ...baseParams,
+        connections: [
+          kiConnection({
+            id: 'policy-deleted',
+            type: `${FACT_TYPE_PREFIX}policy`,
+            status: 'deleted',
+          }),
+        ],
+      })
+    ).toEqual([]);
+
+    const edges = getKiEdges({
+      ...baseParams,
+      connections: [
+        kiConnection({ id: 'policy-1', type: `${FACT_TYPE_PREFIX}policy` }),
+        kiConnection({
+          id: 'policy-deleted',
+          type: `${FACT_TYPE_PREFIX}policy`,
+          status: 'deleted',
+        }),
+      ],
+    });
+
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.count).toBe(1);
+  });
+
   it('skips missing type, unknown types, self connections, and duplicate targets', () => {
     const connections = [
       kiConnection({ id: 'source' }),
