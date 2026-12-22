@@ -164,6 +164,7 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       position: 'relative',
       inlineSize: '100%',
       minInlineSize: `var(${DATA_GRID_INLINE_SIZE_PROPERTY})`,
+      overflowY: 'clip',
     }),
     // The virtualizer moves each row from the top of the canvas with a transform.
     row: css({

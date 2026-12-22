@@ -877,7 +877,7 @@ ROW dt = to_datetime("1953-09-02T00:00:00.000Z")
       label: i18n.translate('languageDocumentation.documentationESQL.decay', {
         defaultMessage: 'DECAY',
       }),
-      preview: true,
+      preview: false,
       license: undefined,
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.decay.markdown', {
@@ -2780,7 +2780,8 @@ FROM employees
 Rounds a number to the specified number of decimal places.
 Defaults to 0, which returns the nearest integer. If the
 precision is a negative number, rounds to the number of digits left
-of the decimal point.
+of the decimal point. A value halfway between two results is
+rounded away from zero, so \`2.5\` rounds to \`3\` and \`-2.5\` to \`-3\`.
 
 \`\`\`esql
 FROM employees
