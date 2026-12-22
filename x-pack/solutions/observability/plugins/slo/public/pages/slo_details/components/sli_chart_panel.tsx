@@ -14,7 +14,7 @@ import { useKibana } from '../../../hooks/use_kibana';
 import { isApmIndicatorType } from '../../../utils/slo/indicator';
 import type { ChartData } from '../../../typings/slo';
 import { getSloChartState, isSloFailed } from '../utils/is_slo_failed';
-import { toDurationAdverbLabel, toDurationLabel } from '../../../utils/slo/labels';
+import { toDurationAdverbLabel, toDurationLabel } from '../../../../common/labels';
 import type { TimeBounds } from '../types';
 import { SliChartPanelActions } from './sli_chart_panel_actions';
 import { WideChart } from './wide_chart';

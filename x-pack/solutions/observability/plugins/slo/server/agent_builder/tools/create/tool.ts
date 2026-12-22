@@ -11,6 +11,7 @@ import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { i18n } from '@kbn/i18n';
 import { createSLOParamsSchema } from '@kbn/slo-schema';
 import { runSloTool } from '../run_slo_tool';
+import { getCreateConfirmationMessage } from './confirmation_message';
 import { createSloToolAvailability } from '../slo_tool_availability';
 import type { SloToolDeps } from '../types';
 import { sloCreateWireSchema } from '../wire_schema';
@@ -34,14 +35,12 @@ If the creation fails, the error message says which field is invalid: fix that f
   tags: ['observability', 'slo'],
   confirmation: {
     askUser: 'always',
-    getConfirmation: async ({ toolParams: { name, indicator } }) => ({
+    getConfirmation: async ({ toolParams }) => ({
       title: i18n.translate('xpack.slo.agentBuilder.tools.create.confirmation.title', {
         defaultMessage: 'Create SLO',
       }),
-      message: i18n.translate('xpack.slo.agentBuilder.tools.create.confirmation.message', {
-        defaultMessage: 'Create the SLO "{name}" with a {indicatorType} indicator?',
-        values: { name, indicatorType: indicator.type },
-      }),
+      message: getCreateConfirmationMessage(toolParams),
+      color: 'primary',
       confirm_text: i18n.translate('xpack.slo.agentBuilder.tools.create.confirmation.confirm', {
         defaultMessage: 'Create',
       }),

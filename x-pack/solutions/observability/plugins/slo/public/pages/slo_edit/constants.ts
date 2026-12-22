@@ -29,7 +29,7 @@ import {
   INDICATOR_CUSTOM_METRIC,
   INDICATOR_HISTOGRAM,
   INDICATOR_TIMESLICE_METRIC,
-} from '../../utils/slo/labels';
+} from '../../../common/labels';
 import { SYNTHETICS_DEFAULT_GROUPINGS, SYNTHETICS_INDEX_PATTERN } from '../../../common/constants';
 import type { CreateSLOForm } from './types';
 

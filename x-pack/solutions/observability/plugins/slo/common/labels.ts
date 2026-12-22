@@ -7,8 +7,8 @@
 
 import { i18n } from '@kbn/i18n';
 import type { SLOWithSummaryResponse } from '@kbn/slo-schema';
+import { Duration, DurationUnit } from '@kbn/slo-schema';
 import { assertNever } from '@kbn/std';
-import { toDuration } from './duration';
 
 export const INDICATOR_CUSTOM_KQL = i18n.translate('xpack.slo.indicators.customKql', {
   defaultMessage: 'Custom Query',
@@ -81,38 +81,38 @@ export const BUDGETING_METHOD_TIMESLICES = i18n.translate('xpack.slo.budgetingMe
 });
 
 export function toDurationLabel(durationStr: string): string {
-  const duration = toDuration(durationStr);
+  const duration = Duration.fromString(durationStr);
 
   switch (duration.unit) {
-    case 'm':
+    case DurationUnit.Minute:
       return i18n.translate('xpack.slo.duration.minute', {
         defaultMessage: '{duration, plural, one {1 minute} other {# minutes}}',
         values: {
           duration: duration.value,
         },
       });
-    case 'h':
+    case DurationUnit.Hour:
       return i18n.translate('xpack.slo.duration.hour', {
         defaultMessage: '{duration, plural, one {1 hour} other {# hours}}',
         values: {
           duration: duration.value,
         },
       });
-    case 'd':
+    case DurationUnit.Day:
       return i18n.translate('xpack.slo.duration.day', {
         defaultMessage: '{duration, plural, one {1 day} other {# days}}',
         values: {
           duration: duration.value,
         },
       });
-    case 'w':
+    case DurationUnit.Week:
       return i18n.translate('xpack.slo.duration.week', {
         defaultMessage: '{duration, plural, one {1 week} other {# weeks}}',
         values: {
           duration: duration.value,
         },
       });
-    case 'M':
+    case DurationUnit.Month:
       return i18n.translate('xpack.slo.duration.month', {
         defaultMessage: '{duration, plural, one {1 month} other {# months}}',
         values: {
@@ -123,26 +123,26 @@ export function toDurationLabel(durationStr: string): string {
 }
 
 export function toDurationAdverbLabel(durationStr: string): string {
-  const duration = toDuration(durationStr);
+  const duration = Duration.fromString(durationStr);
 
   switch (duration.unit) {
-    case 'm':
+    case DurationUnit.Minute:
       return i18n.translate('xpack.slo.duration.minutely', {
         defaultMessage: 'Minutely',
       });
-    case 'h':
+    case DurationUnit.Hour:
       return i18n.translate('xpack.slo.duration.hourly', {
         defaultMessage: 'Hourly',
       });
-    case 'd':
+    case DurationUnit.Day:
       return i18n.translate('xpack.slo.duration.daily', {
         defaultMessage: 'Daily',
       });
-    case 'w':
+    case DurationUnit.Week:
       return i18n.translate('xpack.slo.duration.weekly', {
         defaultMessage: 'Weekly',
       });
-    case 'M':
+    case DurationUnit.Month:
       return i18n.translate('xpack.slo.duration.monthly', {
         defaultMessage: 'Monthly',
       });

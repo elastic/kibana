@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { SLOWithSummaryResponse } from '@kbn/slo-schema';
 import React from 'react';
 import { useKibana } from '../../../hooks/use_kibana';
-import { toDurationAdverbLabel, toDurationLabel } from '../../../utils/slo/labels';
+import { toDurationAdverbLabel, toDurationLabel } from '../../../../common/labels';
 
 interface Props {
   slo: SLOWithSummaryResponse;
