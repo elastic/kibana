@@ -34,6 +34,10 @@ export const AI_INDEX_SUGGEST_AUTOMATION_CONTEXT_PATH = `${INTERNAL_API_PATH}/ai
 export const SUGGEST_AUTOMATION_CONTEXT_INTERNAL_API_VERSION = '1';
 
 export const AI_INDEX_KI_RESTORE_PATH = `${AI_INDEX_KI_BY_ID_PATH}/_restore`;
+/** The relationships that link a Knowledge Indicator, each with the KI at its other end. */
+export const AI_INDEX_KI_CONNECTIONS_PATH = `${AI_INDEX_KI_BY_ID_PATH}/_connections`;
+/** The most connections one KI returns. */
+export const MAX_KI_CONNECTIONS = 100;
 export const AI_INDEX_SPEND_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/spend`;
 export const SPACE_SPEND_PATH = `${INTERNAL_API_PATH}/spend`;
 /** A static segment wins over `{kiId}`, so `GET` can't read a KI whose id is exactly `_histogram`. */
