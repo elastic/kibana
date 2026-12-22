@@ -103,7 +103,8 @@ export const optimisticallyAddEsAssetReferences = async (
   savedObjectsClient: SavedObjectsClientContract,
   pkgName: string,
   assetsToAdd: EsAssetReference[],
-  esIndexPatterns?: Record<string, string>
+  esIndexPatterns?: Record<string, string>,
+  assetsToRemove: EsAssetReference[] = []
 ): Promise<EsAssetReference[]> => {
   const addEsAssets = async () => {
     // TODO: Should this be replaced by a `get()` call from epm/get.ts?
@@ -117,10 +118,11 @@ export const optimisticallyAddEsAssetReferences = async (
 
     const installedEs = so.attributes.installed_es ?? [];
 
+    const assetsToRemoveKeys = new Set(assetsToRemove.map(({ type, id }) => `${type}-${id}`));
     const deduplicatedAssets = uniqBy(
       [...assetsToAdd, ...installedEs],
       ({ type, id }) => `${type}-${id}`
-    );
+    ).filter(({ type, id }) => !assetsToRemoveKeys.has(`${type}-${id}`));
 
     const deduplicatedIndexPatterns = Object.assign(
       {},

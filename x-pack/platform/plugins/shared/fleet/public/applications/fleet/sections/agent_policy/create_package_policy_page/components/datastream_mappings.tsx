@@ -20,7 +20,12 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
 
 import type { PackageInfo } from '../../../../types';
-import { getComponentTemplateNameForDatastream } from '../../../../../../../common/services';
+import {
+  dataStreamUsesOtelInput,
+  getComponentTemplateNameForDatastream,
+  getNormalizedDataStreams,
+} from '../../../../../../../common/services';
+import { ExperimentalFeaturesService } from '../../../../services';
 import { useGetComponentTemplateQuery, useStartServices } from '../../../../hooks';
 
 import { usePackagePolicyEditorPageUrl } from './datastream_hooks';
@@ -34,9 +39,32 @@ export interface PackagePolicyEditorDatastreamMappingsProps {
   customDataset?: string;
 }
 
-function useComponentTemplates(dataStream: { dataset: string; type: string }) {
+/**
+ * OTel data streams have their own index and component templates, named with the `.otel` suffix,
+ * so they don't share templates with an ECS data stream of the same type and dataset.
+ */
+function useIsOtelDataStream(
+  packageInfo: PackageInfo,
+  dataStream: { dataset: string; type: string }
+) {
+  const { enableOtelIntegrations } = ExperimentalFeaturesService.get();
+
+  return useMemo(() => {
+    if (!enableOtelIntegrations) return false;
+    const registryDataStream = getNormalizedDataStreams(packageInfo, dataStream.dataset).find(
+      (ds) => ds.type === dataStream.type && ds.dataset === dataStream.dataset
+    );
+    return !!registryDataStream && dataStreamUsesOtelInput(packageInfo, registryDataStream);
+  }, [enableOtelIntegrations, packageInfo, dataStream.dataset, dataStream.type]);
+}
+
+function useComponentTemplates(
+  packageInfo: PackageInfo,
+  dataStream: { dataset: string; type: string }
+) {
+  const isOtelInputType = useIsOtelDataStream(packageInfo, dataStream);
   const customComponentTemplateRes = useGetComponentTemplateQuery(
-    getComponentTemplateNameForDatastream(dataStream, '@custom')
+    getComponentTemplateNameForDatastream(dataStream, '@custom', isOtelInputType)
   );
 
   const hasCustom = !!customComponentTemplateRes.data;
@@ -44,23 +72,32 @@ function useComponentTemplates(dataStream: { dataset: string; type: string }) {
   const componentTemplateItems = useMemo(() => {
     return [
       {
-        templateName: getComponentTemplateNameForDatastream(dataStream, '@package'),
+        templateName: getComponentTemplateNameForDatastream(
+          dataStream,
+          '@package',
+          isOtelInputType
+        ),
         canEdit: false,
       },
       ...(hasCustom
         ? [
             {
-              templateName: getComponentTemplateNameForDatastream(dataStream, '@custom'),
+              templateName: getComponentTemplateNameForDatastream(
+                dataStream,
+                '@custom',
+                isOtelInputType
+              ),
               canEdit: true,
             },
           ]
         : []),
     ];
-  }, [dataStream, hasCustom]);
+  }, [dataStream, hasCustom, isOtelInputType]);
 
   return {
     isLoading: customComponentTemplateRes.isLoading,
     hasCustom,
+    isOtelInputType,
     componentTemplateItems,
   };
 }
@@ -74,7 +111,10 @@ export const PackagePolicyEditorDatastreamMappings: React.FunctionComponent<
   const pageUrl = usePackagePolicyEditorPageUrl(packageInputStream.id);
 
   const { application, docLinks } = useStartServices();
-  const { componentTemplateItems, hasCustom, isLoading } = useComponentTemplates(dataStream);
+  const { componentTemplateItems, hasCustom, isLoading, isOtelInputType } = useComponentTemplates(
+    packageInfo,
+    dataStream
+  );
 
   return (
     <EuiFlexGroup direction="column" gutterSize="xs" alignItems="flexStart">
@@ -181,7 +221,11 @@ export const PackagePolicyEditorDatastreamMappings: React.FunctionComponent<
               const url = application.getUrlForApp('management', {
                 path: `/data/index_management/create_component_template`,
               });
-              const name = getComponentTemplateNameForDatastream(dataStream, '@custom');
+              const name = getComponentTemplateNameForDatastream(
+                dataStream,
+                '@custom',
+                isOtelInputType
+              );
 
               application.navigateToUrl(
                 `${url}?name=${name}&step=mappings&redirect_path=${pageUrl}`

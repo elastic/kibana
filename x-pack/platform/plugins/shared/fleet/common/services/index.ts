@@ -111,6 +111,7 @@ export {
   getCustomPipelineNameForDatastream,
   getRegistryDataStreamAssetBaseName,
   getComponentTemplateNameForDatastream,
+  removeAssetNameSuffix,
 } from './datastream_es_name';
 
 export * from './file_storage';

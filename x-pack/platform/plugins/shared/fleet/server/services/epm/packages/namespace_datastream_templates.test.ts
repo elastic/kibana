@@ -80,6 +80,25 @@ describe('insertNamespaceCustomTemplate', () => {
     ]);
   });
 
+  it('inserts namespace entry before the dataset-level @custom of an OTel data stream', () => {
+    const composedOf = [
+      'logs-nginx.access.otel@package',
+      'logs@custom',
+      'logs-nginx.access.otel@custom',
+    ];
+    const result = insertNamespaceCustomTemplate(
+      composedOf,
+      'production',
+      'logs-nginx.access.otel'
+    );
+    expect(result).toEqual([
+      'logs-nginx.access.otel@package',
+      'logs@custom',
+      'production@custom',
+      'logs-nginx.access.otel@custom',
+    ]);
+  });
+
   it('inserts namespace entry after last package-level @custom when no dataset entry exists', () => {
     const composedOf = ['logs-nginx.access@package', 'logs@custom', 'nginx@custom'];
     const result = insertNamespaceCustomTemplate(composedOf, 'default', 'logs-nginx.access');

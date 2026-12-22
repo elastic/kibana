@@ -46,4 +46,41 @@ describe('DataStreamService', () => {
       expect(result).toEqual([]);
     });
   });
+
+  describe('getMatchingIndexTemplate', () => {
+    const parts = { type: 'logs', dataset: 'nginx.access' };
+
+    it('looks up the unsuffixed template name by default', async () => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+      esClient.indices.getIndexTemplate.mockResolvedValue({
+        index_templates: [{ name: 'logs-nginx.access', index_template: { index_patterns: [] } }],
+      } as any);
+
+      await dataStreamService.getMatchingIndexTemplate(esClient, parts);
+
+      expect(esClient.indices.getIndexTemplate).toHaveBeenCalledWith({ name: 'logs-nginx.access' });
+    });
+
+    it('looks up the .otel suffixed template name for OTel data streams', async () => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+      esClient.indices.getIndexTemplate.mockResolvedValue({
+        index_templates: [
+          { name: 'logs-nginx.access.otel', index_template: { index_patterns: [] } },
+        ],
+      } as any);
+
+      await dataStreamService.getMatchingIndexTemplate(esClient, parts, true);
+
+      expect(esClient.indices.getIndexTemplate).toHaveBeenCalledWith({
+        name: 'logs-nginx.access.otel',
+      });
+    });
+
+    it('returns null when the template does not exist', async () => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+      esClient.indices.getIndexTemplate.mockRejectedValue({ statusCode: 404 });
+
+      expect(await dataStreamService.getMatchingIndexTemplate(esClient, parts, true)).toBeNull();
+    });
+  });
 });
