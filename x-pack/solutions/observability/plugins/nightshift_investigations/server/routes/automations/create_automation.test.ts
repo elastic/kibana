@@ -213,6 +213,13 @@ describe('request validation', () => {
     ).toThrow();
   });
 
+  it('accepts both trigger types and validates the dedicated trigger severities', () => {
+    const alert = { kind: 'alert', alertSources: ['elastic.significant_events'] };
+    const event = { kind: 'significant_event', severities: ['high'] };
+    expect(parseRows([alert, event]).body.trigger.rows).toEqual([alert, event]);
+    expect(() => parseRows([{ ...event, severities: ['info'] }])).toThrow();
+  });
+
   it('accepts Slack trigger rows and keeps their fields', () => {
     expect(parseRows([slackRow]).body.trigger.rows).toEqual([slackRow]);
   });

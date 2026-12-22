@@ -13,10 +13,21 @@ export const triggerTypeLabels = {
   alertTriggered: i18n.translate('xpack.nightshift.automations.flyout.alertTriggered', {
     defaultMessage: 'Alert triggered',
   }),
+  significantEventRaised: i18n.translate(
+    'xpack.nightshift.automations.flyout.significantEventRaisedLabel',
+    {
+      defaultMessage: 'Significant event raised',
+    }
+  ),
   scheduled: i18n.translate('xpack.nightshift.automations.flyout.scheduledGroup', {
     defaultMessage: 'Scheduled',
   }),
 };
+
+export const triggerTypeIcons = {
+  alertTriggered: 'bell',
+  significantEventRaised: 'significantEvents',
+} as const;
 
 export const slackTriggerLabels: Record<SlackTriggerKind, string> = {
   slack_message: i18n.translate('xpack.nightshift.automations.flyout.slackMessageTrigger', {
@@ -28,12 +39,20 @@ const alertTriggerLabel = i18n.translate('xpack.nightshift.automations.alertTrig
   defaultMessage: 'Alert',
 });
 
+const significantEventTriggerLabel = i18n.translate(
+  'xpack.nightshift.automations.significantEventTriggerLabel',
+  {
+    defaultMessage: 'Significant event',
+  }
+);
+
 const slackTriggerLabel = i18n.translate('xpack.nightshift.automations.slackMessageTriggerLabel', {
   defaultMessage: 'Slack',
 });
 
 export const TRIGGER_LABEL_ORDER = [
   alertTriggerLabel,
+  significantEventTriggerLabel,
   slackTriggerLabel,
   triggerTypeLabels.scheduled,
 ];
@@ -47,11 +66,14 @@ export const getTriggerDisplay = (
   if (row.kind === 'schedule') {
     return { label: triggerTypeLabels.scheduled, icon: 'calendar' };
   }
-  return { label: alertTriggerLabel, icon: 'logoElastic' };
+  return row.kind === 'significant_event'
+    ? { label: significantEventTriggerLabel, icon: triggerTypeIcons.significantEventRaised }
+    : { label: alertTriggerLabel, icon: triggerTypeIcons.alertTriggered };
 };
 
 export const getTriggerIcon = (label: string): string => {
-  if (label === alertTriggerLabel) return 'logoElastic';
+  if (label === alertTriggerLabel) return triggerTypeIcons.alertTriggered;
+  if (label === significantEventTriggerLabel) return triggerTypeIcons.significantEventRaised;
   if (label === triggerTypeLabels.scheduled) return 'calendar';
   return 'logoSlack';
 };

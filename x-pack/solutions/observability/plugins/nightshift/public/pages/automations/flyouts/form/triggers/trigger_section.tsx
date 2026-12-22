@@ -20,6 +20,7 @@ import {
 } from '../automation_form_values';
 import { DailyLimitField } from './daily_limit_field';
 import { AlertTriggerEditor } from './editors/alert_trigger_editor';
+import { SignificantEventTriggerEditor } from './editors/significant_event_trigger_editor';
 import { EveryTriggerEditor } from './editors/every_trigger_editor';
 import { SlackTriggerEditor } from './editors/slack_trigger_editor';
 import { triggerLabels } from './translations';
@@ -57,6 +58,7 @@ export const AutomationTriggerSection = ({
     Partial<Record<TriggerFormValues['kind'], TriggerFormValues>>
   >({});
   const selectTrigger = (kind: TriggerFormValues['kind']) => {
+    if (trigger?.kind === kind) return;
     if (trigger) setStashedTriggers((stash) => ({ ...stash, [trigger.kind]: trigger }));
     onTriggerChange(stashedTriggers[kind] ?? createTriggerFormValues(kind));
   };
@@ -108,6 +110,13 @@ export const AutomationTriggerSection = ({
           >
             {trigger.kind === 'alert' && (
               <AlertTriggerEditor
+                trigger={trigger}
+                onChange={onTriggerChange}
+                readOnly={readOnly}
+              />
+            )}
+            {trigger.kind === 'significant_event' && (
+              <SignificantEventTriggerEditor
                 trigger={trigger}
                 onChange={onTriggerChange}
                 readOnly={readOnly}
