@@ -54,6 +54,7 @@ import {
 } from './workflow_access_control';
 import type { WorkflowAccessAuditContext } from './workflow_access_control';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
+import { WorkflowIdentities } from './workflow_identities';
 import type {
   IndexWorkflowDocumentOptions,
   ManagedWorkflowOrphan,
@@ -210,7 +211,11 @@ const getFormIds = (definition: WorkflowYaml | null | undefined): Set<string> =>
   new Set(definition?.triggers.filter(isFormTrigger).map(getFormTriggerId));
 
 export class WorkflowCrudService {
-  constructor(private readonly deps: WorkflowCrudDeps) {}
+  readonly identities: WorkflowIdentities;
+
+  constructor(private readonly deps: WorkflowCrudDeps) {
+    this.identities = new WorkflowIdentities(deps.getCoreStart, deps.runAsModesEnabled);
+  }
 
   async logWorkflowChangesAfterWrite(params: {
     workflows: Array<{ id: string; document: WorkflowProperties }>;
@@ -745,14 +750,8 @@ export class WorkflowCrudService {
       isManaged: params.isManaged,
       secretsEnabled: this.deps.secretsEnabled,
     });
-    const profileId = params.request
-      ? ((await this.deps
-          .getCoreStart()
-          .userProfile.getCurrentProfileId({ request: params.request })) ?? undefined)
-      : undefined;
-    if (profileId) {
-      prepared.workflowData.owner_id = profileId;
-      prepared.workflowData.access_control = { access_mode: 'public', entries: [] };
+    if (params.request) {
+      Object.assign(prepared.workflowData, await this.identities.getCreationFields(params.request));
     }
     return prepared;
   }
@@ -941,12 +940,7 @@ export class WorkflowCrudService {
     });
     Object.assign(workflowData, pickTemplateOriginFields(options?.templateOrigin));
 
-    const profileId =
-      (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined;
-    if (profileId) {
-      workflowData.owner_id = profileId;
-      workflowData.access_control = { access_mode: 'public', entries: [] };
-    }
+    Object.assign(workflowData, await this.identities.getCreationFields(request));
 
     let id = baseId;
     if (workflow.id) {
@@ -1018,7 +1012,7 @@ export class WorkflowCrudService {
       request
     );
     const authenticatedUser = getAuthenticatedUser(request, this.deps.getSecurity());
-    const profileId = await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request });
+    const creationFields = await this.identities.getCreationFields(request);
     const now = new Date();
     const triggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
 
@@ -1046,10 +1040,7 @@ export class WorkflowCrudService {
           secretsEnabled: this.deps.secretsEnabled,
         });
 
-        if (profileId) {
-          prepared.workflowData.owner_id = profileId;
-          prepared.workflowData.access_control = { access_mode: 'public', entries: [] };
-        }
+        Object.assign(prepared.workflowData, creationFields);
 
         if (customId) {
           if (seenCustomIds.has(customId))
@@ -1091,7 +1082,7 @@ export class WorkflowCrudService {
       const overwriteResult = await this.executeBulkOverwrite(resolvedWorkflows, spaceId, {
         request,
         timestamp: now,
-        profileId: profileId ?? undefined,
+        profileId: creationFields.owner_id,
       });
       created.push(...overwriteResult.created);
       failed.push(...overwriteResult.failed);
@@ -2019,6 +2010,8 @@ export class WorkflowCrudService {
     const source = hit._source;
     return {
       id: hit._id,
+      run_as_owner: source.run_as_owner,
+      run_as_activation_id: source.run_as_activation_id,
       name: source.name,
       description: source.description,
       enabled: source.enabled,
@@ -2087,6 +2080,8 @@ export class WorkflowCrudService {
       createdBy: existing.createdBy,
       owner_id: existing.owner_id,
       access_control: existing.access_control,
+      run_as_owner: existing.run_as_owner,
+      run_as_activation_id: existing.run_as_activation_id,
     };
     // A rewrite generates a uid. Keep the stored one, and leave a document that
     // never had one linked by workflow id.
