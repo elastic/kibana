@@ -6,12 +6,7 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import type {
-  DocumentationGroup,
-  DocumentationGroupItem,
-  LanguageDocumentationSections,
-} from '../types';
-import { highlightMatches } from './highlight_matches';
+import type { DocumentationGroup, DocumentationGroupItem } from '../types';
 
 /**
  * Filters the documentation groups based on the search criteria.
@@ -22,32 +17,21 @@ import { highlightMatches } from './highlight_matches';
  *
  * @param searchText - The text to search for
  * @param searchInDescription - Whether to search in item descriptions
- * @param sections - The documentation sections to filter
- * @param numOfGroupsToOmit - Number of groups to skip from the beginning
- * @param highlightMatchingText - Whether to highlight matching text in results
+ * @param groups - The documentation groups to filter
  */
 export const getFilteredGroups = (
   searchText: string,
-  searchInDescription?: boolean,
-  sections?: LanguageDocumentationSections,
-  numOfGroupsToOmit = 0,
-  highlightMatchingText = true
+  searchInDescription: boolean | undefined,
+  groups: DocumentationGroup[]
 ): DocumentationGroup[] => {
   const normalizedSearchText = searchText.trim().toLocaleLowerCase();
 
-  // If no search text, return all groups with all items
   if (!normalizedSearchText) {
-    return (
-      sections?.groups.slice(numOfGroupsToOmit).map((group) => ({
-        ...group,
-        options: group.items,
-      })) ?? []
-    );
+    return groups;
   }
 
-  const filteredGroups =
-    sections?.groups
-      .slice(numOfGroupsToOmit)
+  return (
+    groups
       .map((group) => {
         // Separate items that match on label vs description
         const labelMatches: DocumentationGroupItem[] = [];
@@ -81,27 +65,6 @@ export const getFilteredGroups = (
       })
       // Show groups with items label matching first
       .sort((a, b) => (b.hasLabelMatches ? 1 : 0) - (a.hasLabelMatches ? 1 : 0))
-      // Clean hasLabelMatches field
-      .map((group) => {
-        const { hasLabelMatches, ...rest } = group;
-        return rest;
-      }) ?? [];
-
-  if (!highlightMatchingText) {
-    return filteredGroups;
-  }
-
-  return filteredGroups.map((group) => ({
-    ...group,
-    label: highlightMatches(group.label, searchText),
-    description: highlightMatches(group.description ?? '', searchText),
-    items: group.items.map((item) => ({
-      ...item,
-      label: highlightMatches(item.label, searchText),
-      description: {
-        ...item.description,
-        markdownContent: highlightMatches(item.description?.markdownContent || '', searchText),
-      },
-    })),
-  }));
+      .map(({ hasLabelMatches, ...group }) => group)
+  );
 };

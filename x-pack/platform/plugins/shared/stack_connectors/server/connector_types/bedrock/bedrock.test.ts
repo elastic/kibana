@@ -767,6 +767,28 @@ describe('BedrockConnector', () => {
       });
     });
 
+    const testPromptCaching = (action: 'converse' | 'converseStream') => {
+      it.each([
+        { type: 'ephemeral' },
+        { type: 'ephemeral', ttl: '5m' },
+        { type: 'ephemeral', ttl: '1h' },
+      ] as const)('signs and sends cache control %j', async (cacheControl) => {
+        await connector[action](
+          { ...DEFAULT_PAYLOAD, model: 'us.anthropic.claude-sonnet-4-6', cacheControl },
+          connectorUsageCollector
+        );
+
+        const { data } = mockRequest.mock.calls[0][0];
+        expect(JSON.parse(data).additionalModelRequestFields).toStrictEqual({
+          cache_control: cacheControl,
+        });
+        expect(mockSigner).toHaveBeenCalledWith(
+          expect.objectContaining({ body: data }),
+          expect.anything()
+        );
+      });
+    };
+
     describe('converse', () => {
       const aiAssistantBody = DEFAULT_PAYLOAD;
 
@@ -786,6 +808,8 @@ describe('BedrockConnector', () => {
         // @ts-ignore
         connector.request = mockRequest;
       });
+
+      testPromptCaching('converse');
 
       it('the API call is successful with correct parameters', async () => {
         const response = await connector.converse(aiAssistantBody, connectorUsageCollector);
@@ -1022,6 +1046,8 @@ describe('BedrockConnector', () => {
       });
 
       const aiAssistantBody = DEFAULT_PAYLOAD;
+
+      testPromptCaching('converseStream');
 
       it('the aws signature has streaming headers', async () => {
         await connector.converseStream(aiAssistantBody, connectorUsageCollector);
