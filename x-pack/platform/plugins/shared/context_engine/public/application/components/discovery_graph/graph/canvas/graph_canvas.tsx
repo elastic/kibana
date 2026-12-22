@@ -113,7 +113,7 @@ export const DiscoveryGraphCanvas = ({
           size="xs"
           color="primary"
           position="absolute"
-          data-test-subj="contextDiscoveryGraphKiLoading"
+          data-test-subj="contextDiscoveryGraphCanvasLoading"
         />
       ) : null}
       <ReactFlow

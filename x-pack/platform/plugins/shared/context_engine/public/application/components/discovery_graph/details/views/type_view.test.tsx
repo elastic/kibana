@@ -7,23 +7,23 @@
 
 import { act, fireEvent, screen } from '@testing-library/react';
 import React from 'react';
-import { LIST_KI_SEARCH_DEBOUNCE_MS } from '../../ki/list/list_ki_search_box';
-import { MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
-import type { KiListItem } from '../../../../../common/http_api/knowledge_indicators';
-import type { useListKi } from '../../../hooks/use_list_ki';
-import { toLayout } from '../graph/layout/pack_layout';
-import type { DiscoveryLayout } from '../types';
-import { TypeDetails } from './type_details';
+import { LIST_KI_SEARCH_DEBOUNCE_MS } from '../../../ki/list/list_ki_search_box';
+import { MAX_KI_PAGE_SIZE } from '../../../../../../common/constants';
+import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
+import type { useListKi } from '../../../../hooks/use_list_ki';
+import { toLayout } from '../../graph/layout/pack_layout';
+import type { DiscoveryLayout } from '../../types';
+import { TypeView } from './type_view';
 import {
   AI_INDEX_ID,
   makeGroupNode,
   makeTypeNode,
   renderWithProviders,
-} from '../graph/canvas/hover_card/test_utils';
+} from '../../graph/canvas/hover_card/test_utils';
 
 const mockUseListKi = jest.fn<ReturnType<typeof useListKi>, [Parameters<typeof useListKi>[0]]>();
 
-jest.mock('../../../hooks/use_list_ki', () => ({
+jest.mock('../../../../hooks/use_list_ki', () => ({
   useListKi: (args: Parameters<typeof useListKi>[0]) => mockUseListKi(args),
 }));
 
@@ -72,11 +72,11 @@ const listKiResult = (
   ...overrides,
 });
 
-const renderTypeDetails = (
+const renderTypeView = (
   node: typeof type = type,
   layout: DiscoveryLayout = layoutWithGroup
 ): ReturnType<typeof renderWithProviders> =>
-  renderWithProviders(<TypeDetails aiIndexId={AI_INDEX_ID} node={node} layout={layout} />);
+  renderWithProviders(<TypeView aiIndexId={AI_INDEX_ID} node={node} layout={layout} />);
 
 const submitSearch = (value: string): void => {
   fireEvent.change(screen.getByTestId('contextListKiSearchBox'), { target: { value } });
@@ -85,13 +85,13 @@ const submitSearch = (value: string): void => {
   });
 };
 
-describe('TypeDetails', () => {
+describe('TypeView', () => {
   beforeEach(() => {
     mockUseListKi.mockReturnValue(listKiResult());
   });
 
   it('requests KIs with the same args as the discovery graph', () => {
-    renderTypeDetails();
+    renderTypeView();
 
     expect(mockUseListKi).toHaveBeenCalledWith({
       aiIndexId: AI_INDEX_ID,
@@ -103,7 +103,7 @@ describe('TypeDetails', () => {
   it('shows a skeleton while loading', () => {
     mockUseListKi.mockReturnValue(listKiResult({ isLoading: true }));
 
-    renderTypeDetails();
+    renderTypeView();
 
     expect(screen.getByTestId('contextDiscoveryGraphDetailsTypeListSkeleton')).toBeInTheDocument();
     expect(screen.queryByTestId('contextDiscoveryGraphDetailsKiRow')).not.toBeInTheDocument();
@@ -114,7 +114,7 @@ describe('TypeDetails', () => {
       listKiResult({ error: new Error('network failure'), kis: [], total: 0 })
     );
 
-    renderTypeDetails();
+    renderTypeView();
 
     expect(screen.getByTestId('contextDiscoveryGraphDetailsTypeError')).toHaveTextContent(
       'network failure'
@@ -125,7 +125,7 @@ describe('TypeDetails', () => {
   it('shows an empty message when there are no documents', () => {
     mockUseListKi.mockReturnValue(listKiResult({ kis: [], total: 0 }));
 
-    renderTypeDetails();
+    renderTypeView();
 
     expect(screen.getByText('No Knowledge documents of this type yet.')).toBeInTheDocument();
   });
@@ -138,28 +138,19 @@ describe('TypeDetails', () => {
       })
     );
 
-    renderTypeDetails();
+    renderTypeView();
 
     expect(screen.getByText(/most recent of 101/)).toBeInTheDocument();
   });
 
   it('omits the cap note when total is within the page size', () => {
-    renderTypeDetails();
+    renderTypeView();
 
     expect(screen.queryByText(/most recent of/)).not.toBeInTheDocument();
   });
 
-  it('does not render knowledge document rows as interactive buttons', () => {
-    renderTypeDetails();
-
-    const rows = screen.getAllByTestId('contextDiscoveryGraphDetailsKiRow');
-    for (const row of rows) {
-      expect(row).not.toHaveAttribute('role', 'button');
-    }
-  });
-
   it('shows updated relative time for rows with a valid updated_at', () => {
-    renderTypeDetails();
+    renderTypeView();
 
     expect(screen.getByText(/Updated/)).toBeInTheDocument();
   });
@@ -172,7 +163,7 @@ describe('TypeDetails', () => {
       })
     );
 
-    renderTypeDetails();
+    renderTypeView();
 
     expect(screen.getByText('no-date-host')).toBeInTheDocument();
     expect(screen.queryByText(/Updated/)).not.toBeInTheDocument();
@@ -190,7 +181,7 @@ describe('TypeDetails', () => {
       listKiResult({ total: 10, kis: [], summary: { total: 10, countsByType: [] } })
     );
 
-    renderTypeDetails(smallType, layoutWithGroup);
+    renderTypeView(smallType, layoutWithGroup);
 
     expect(screen.queryByTestId('contextListKiSearchBox')).not.toBeInTheDocument();
   });
@@ -204,7 +195,7 @@ describe('TypeDetails', () => {
       key: 'entity:host',
     });
 
-    renderTypeDetails(largerType, layoutWithGroup);
+    renderTypeView(largerType, layoutWithGroup);
 
     expect(screen.getByTestId('contextListKiSearchBox')).toBeInTheDocument();
   });
@@ -212,7 +203,7 @@ describe('TypeDetails', () => {
   it('passes a trimmed query to useListKi after debounce and omits it when cleared', () => {
     jest.useFakeTimers();
     try {
-      renderTypeDetails();
+      renderTypeView();
       mockUseListKi.mockClear();
 
       submitSearch('  foo  ');
@@ -239,7 +230,7 @@ describe('TypeDetails', () => {
   it('passes a trimmed query immediately when Enter is pressed', () => {
     jest.useFakeTimers();
     try {
-      renderTypeDetails();
+      renderTypeView();
       mockUseListKi.mockClear();
 
       const searchBox = screen.getByTestId('contextListKiSearchBox');
@@ -261,7 +252,7 @@ describe('TypeDetails', () => {
     jest.useFakeTimers();
     try {
       mockUseListKi.mockReturnValue(listKiResult({ kis: [], total: 0 }));
-      renderTypeDetails();
+      renderTypeView();
       submitSearch('refund');
 
       expect(screen.getByText('No Knowledge documents match your search.')).toBeInTheDocument();
@@ -282,7 +273,7 @@ describe('TypeDetails', () => {
           summary: { total: MAX_KI_PAGE_SIZE + 1, countsByType: [] },
         })
       );
-      renderTypeDetails();
+      renderTypeView();
       submitSearch('refund');
 
       expect(screen.getByText(/first 100 of 101 matches/)).toBeInTheDocument();
@@ -295,7 +286,7 @@ describe('TypeDetails', () => {
   it('keeps the list visible while a search refetch is in flight', () => {
     mockUseListKi.mockReturnValue(listKiResult({ isFetching: true, isPreviousData: true }));
 
-    renderTypeDetails();
+    renderTypeView();
 
     expect(
       screen.queryByTestId('contextDiscoveryGraphDetailsTypeListSkeleton')

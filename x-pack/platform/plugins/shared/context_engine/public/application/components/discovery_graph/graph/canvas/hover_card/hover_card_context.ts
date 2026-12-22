@@ -9,7 +9,7 @@ import type { FocusEventHandler } from 'react';
 import { createContext, useCallback, useContext, useEffect } from 'react';
 import type { NodeMouseHandler } from '@xyflow/react';
 import { getErrorMessage } from '../../../../../utils/get_error_message';
-import type { DiscoveryGraphNotice } from '../../../panel/discovery_graph_notices';
+import type { DiscoveryGraphNotice } from '../discovery_graph_notices';
 import type { DiscoveryLayout, DiscoveryNode } from '../../../types';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 

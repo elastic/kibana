@@ -5,12 +5,20 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiFlexItem, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
-import { css } from '@emotion/react';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiPanel,
+  EuiText,
+  EuiTextBlockTruncate,
+  useEuiTheme,
+} from '@elastic/eui';
 import React from 'react';
-import { kiLabelCapitalizeCss } from '../../ki/shared/ki_type_display';
-import { LegendShape } from '../graph/canvas/shapes/legend_shape';
-import type { NodeShape } from '../graph/levels';
+import { kiLabelCapitalizeCss } from '../../../ki/shared/ki_type_display';
+import { LegendShape } from '../../graph/canvas/shapes/legend_shape';
+import type { NodeShape } from '../../graph/levels';
+
+const DETAILS_ROW_TITLE_MAX_LINES = 2;
 
 export interface DetailsRowProps {
   shape: NodeShape;
@@ -34,15 +42,6 @@ export const DetailsRow = ({
 }: DetailsRowProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
 
-  const interactiveHoverCss =
-    onClick === undefined
-      ? undefined
-      : css`
-          &:hover {
-            background-color: ${euiTheme.colors.backgroundBaseInteractiveHover};
-          }
-        `;
-
   return (
     <EuiPanel
       hasShadow={false}
@@ -50,7 +49,6 @@ export const DetailsRow = ({
       color="transparent"
       paddingSize="s"
       onClick={onClick}
-      css={interactiveHoverCss}
       data-test-subj={dataTestSubj}
     >
       <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
@@ -58,13 +56,15 @@ export const DetailsRow = ({
           <LegendShape shape={shape} color={color} />
         </EuiFlexItem>
         <EuiFlexItem>
-          <EuiText
-            size="s"
-            color={euiTheme.colors.textHeading}
-            css={isTitleCapitalized ? kiLabelCapitalizeCss : undefined}
-          >
-            {title}
-          </EuiText>
+          <EuiTextBlockTruncate lines={DETAILS_ROW_TITLE_MAX_LINES} cloneElement title={title}>
+            <EuiText
+              size="s"
+              color={euiTheme.colors.textHeading}
+              css={isTitleCapitalized ? kiLabelCapitalizeCss : undefined}
+            >
+              {title}
+            </EuiText>
+          </EuiTextBlockTruncate>
           <EuiText size="xs" color="subdued">
             {meta}
           </EuiText>

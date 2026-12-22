@@ -8,18 +8,27 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
-import { listKiTestAiIndex } from '../../ki/list/test_helpers';
-import type { KiViewMode } from '../../ki/ki_view_mode_toggle';
-import { DISCOVERY_GRAPH_TYPE_PATTERNS } from '../constants';
-import type { DiscoveryGraphNotice } from './discovery_graph_notices';
-import { DiscoveryGraphNotices } from './discovery_graph_notices';
-import { DiscoveryGraphPanel } from './discovery_graph_panel';
+import { listKiTestAiIndex } from '../ki/list/test_helpers';
+import type { KiViewMode } from '../ki/ki_view_mode_toggle';
+import { DISCOVERY_GRAPH_TYPE_PATTERNS } from './constants';
+import type { DiscoveryGraphNotice } from './graph/canvas/discovery_graph_notices';
+import { DiscoveryGraphNotices } from './graph/canvas/discovery_graph_notices';
+import { DiscoveryGraph } from './discovery_graph';
 
 const mockUseKiTypeCounts = jest.fn();
-const mockDiscoveryGraphBody = jest.fn(
-  ({ aiIndexId, notices }: { aiIndexId: string; notices?: readonly DiscoveryGraphNotice[] }) => (
+const mockDiscoveryGraphExplorer = jest.fn(
+  ({
+    aiIndexId,
+    isLoading,
+    notices,
+  }: {
+    aiIndexId: string;
+    isLoading?: boolean;
+    notices?: readonly DiscoveryGraphNotice[];
+  }) => (
     <div
-      data-test-subj="mockDiscoveryGraphBody"
+      data-test-subj="mockDiscoveryGraphExplorer"
+      data-loading={isLoading ? 'true' : 'false'}
       data-notice-ids={(notices ?? []).map((n) => n.id).join(',')}
     >
       {aiIndexId}
@@ -27,13 +36,17 @@ const mockDiscoveryGraphBody = jest.fn(
   )
 );
 
-jest.mock('../../../hooks/use_ki_type_counts', () => ({
-  useKiTypeCounts: (...args: unknown[]) => mockUseKiTypeCounts(...args),
+jest.mock('../../hooks/use_ki_type_counts', () => ({
+  useKiTypeCounts: (args: { aiIndexId: string; types: readonly string[] }) =>
+    mockUseKiTypeCounts(args),
 }));
 
-jest.mock('./discovery_graph_body', () => ({
-  DiscoveryGraphBody: (props: { aiIndexId: string; notices?: readonly DiscoveryGraphNotice[] }) =>
-    mockDiscoveryGraphBody(props),
+jest.mock('./discovery_graph_explorer', () => ({
+  DiscoveryGraphExplorer: (props: {
+    aiIndexId: string;
+    isLoading?: boolean;
+    notices?: readonly DiscoveryGraphNotice[];
+  }) => mockDiscoveryGraphExplorer(props),
 }));
 
 const renderPanel = ({
@@ -45,7 +58,7 @@ const renderPanel = ({
 } = {}) =>
   render(
     <I18nProvider>
-      <DiscoveryGraphPanel
+      <DiscoveryGraph
         aiIndex={listKiTestAiIndex}
         viewMode={viewMode}
         onViewModeChange={onViewModeChange}
@@ -53,15 +66,15 @@ const renderPanel = ({
     </I18nProvider>
   );
 
-const bodyNoticesFromLastCall = (): readonly DiscoveryGraphNotice[] =>
-  mockDiscoveryGraphBody.mock.calls.at(-1)?.[0]?.notices ?? [];
+const explorerNoticesFromLastCall = (): readonly DiscoveryGraphNotice[] =>
+  mockDiscoveryGraphExplorer.mock.calls.at(-1)?.[0]?.notices ?? [];
 
-describe('DiscoveryGraphPanel', () => {
+describe('DiscoveryGraph', () => {
   afterEach(() => {
     jest.clearAllMocks();
   });
 
-  it('shows a loading skeleton while type counts load', () => {
+  it('passes type-count loading to the explorer and hides the empty state', () => {
     mockUseKiTypeCounts.mockReturnValue({
       data: undefined,
       isLoading: true,
@@ -70,9 +83,11 @@ describe('DiscoveryGraphPanel', () => {
 
     renderPanel();
 
-    expect(screen.getByTestId('contextDiscoveryGraphLoading')).toBeInTheDocument();
-    expect(screen.getByTestId('contextDiscoveryGraphDetailsPanelSkeleton')).toBeInTheDocument();
-    expect(screen.getByTestId('contextDiscoveryGraphDetailsPanel')).toBeInTheDocument();
+    expect(screen.getByTestId('mockDiscoveryGraphExplorer')).toHaveAttribute(
+      'data-loading',
+      'true'
+    );
+    expect(screen.queryByTestId('contextDiscoveryGraphEmpty')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextListKiViewMode')).toBeInTheDocument();
     expect(mockUseKiTypeCounts).toHaveBeenCalledWith({
       aiIndexId: listKiTestAiIndex.id,
@@ -92,7 +107,7 @@ describe('DiscoveryGraphPanel', () => {
     expect(screen.getByTestId('contextDiscoveryGraphTypeCountsError')).toHaveTextContent(
       'type counts failed'
     );
-    expect(screen.queryByTestId('mockDiscoveryGraphBody')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockDiscoveryGraphExplorer')).not.toBeInTheDocument();
   });
 
   it('shows an empty prompt when there are no types', () => {
@@ -105,10 +120,10 @@ describe('DiscoveryGraphPanel', () => {
     renderPanel();
 
     expect(screen.getByTestId('contextDiscoveryGraphEmpty')).toBeInTheDocument();
-    expect(screen.queryByTestId('mockDiscoveryGraphBody')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockDiscoveryGraphExplorer')).not.toBeInTheDocument();
   });
 
-  it('renders the graph body when types exist', () => {
+  it('renders the explorer when types exist', () => {
     mockUseKiTypeCounts.mockReturnValue({
       data: { types: [{ type: 'fact.topic', count: 3 }], truncated: false },
       isLoading: false,
@@ -117,12 +132,14 @@ describe('DiscoveryGraphPanel', () => {
 
     renderPanel();
 
-    expect(screen.getByTestId('mockDiscoveryGraphBody')).toHaveTextContent(listKiTestAiIndex.id);
-    expect(screen.getByTestId('mockDiscoveryGraphBody')).toHaveAttribute('data-notice-ids', '');
+    expect(screen.getByTestId('mockDiscoveryGraphExplorer')).toHaveTextContent(
+      listKiTestAiIndex.id
+    );
+    expect(screen.getByTestId('mockDiscoveryGraphExplorer')).toHaveAttribute('data-notice-ids', '');
     expect(screen.queryByTestId('contextDiscoveryGraphEmpty')).not.toBeInTheDocument();
   });
 
-  it('passes the types truncated notice to the graph body only when type counts are capped', () => {
+  it('passes the types truncated notice to the explorer only when type counts are capped', () => {
     mockUseKiTypeCounts.mockReturnValue({
       data: {
         types: [
@@ -137,14 +154,14 @@ describe('DiscoveryGraphPanel', () => {
 
     renderPanel();
 
-    expect(bodyNoticesFromLastCall()).toEqual([
+    expect(explorerNoticesFromLastCall()).toEqual([
       expect.objectContaining({
         id: 'typesTruncated',
         severity: 'warning',
         'data-test-subj': 'contextDiscoveryGraphTypeCountsTruncated',
       }),
     ]);
-    expect(screen.getByTestId('mockDiscoveryGraphBody')).toHaveAttribute(
+    expect(screen.getByTestId('mockDiscoveryGraphExplorer')).toHaveAttribute(
       'data-notice-ids',
       'typesTruncated'
     );
@@ -165,7 +182,7 @@ describe('DiscoveryGraphPanel', () => {
 
     renderPanel();
 
-    const notices = bodyNoticesFromLastCall();
+    const notices = explorerNoticesFromLastCall();
     render(
       <I18nProvider>
         <DiscoveryGraphNotices notices={notices} />

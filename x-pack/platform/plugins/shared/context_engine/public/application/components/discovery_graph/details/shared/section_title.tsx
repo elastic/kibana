@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiFlexItem, EuiNotificationBadge, EuiText } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiNotificationBadge, EuiTitle } from '@elastic/eui';
 import { FormattedNumber } from '@kbn/i18n-react';
 import React from 'react';
 
@@ -22,9 +22,9 @@ export const DetailsSectionTitle = ({
 }: DetailsSectionTitleProps): React.ReactElement => (
   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} data-test-subj={dataTestSubj}>
     <EuiFlexItem grow={false}>
-      <EuiText size="xs" color="subdued">
-        <strong>{title}</strong>
-      </EuiText>
+      <EuiTitle size="xs">
+        <h3>{title}</h3>
+      </EuiTitle>
     </EuiFlexItem>
     {count !== undefined ? (
       <EuiFlexItem grow={false}>

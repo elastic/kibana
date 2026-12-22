@@ -8,13 +8,13 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
-import { renderWithProviders } from '../graph/canvas/hover_card/test_utils';
-import { packTypeLayout } from '../graph/layout/pack_layout';
-import { getNodeId } from '../helpers';
-import { RootDetails } from './root_details';
+import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
+import { renderWithProviders } from '../../graph/canvas/hover_card/test_utils';
+import { packTypeLayout } from '../../graph/layout/pack_layout';
+import { getNodeId } from '../../helpers';
+import { RootView } from './root_view';
 
-describe('RootDetails', () => {
+describe('RootView', () => {
   it('lists group rows in display order and focuses on click', async () => {
     const user = userEvent.setup();
     const onFocusChange = jest.fn();
@@ -24,7 +24,7 @@ describe('RootDetails', () => {
       { type: `${FACT_TYPE_PREFIX}query`, count: 1 },
     ]);
 
-    renderWithProviders(<RootDetails layout={layout} onFocusChange={onFocusChange} />);
+    renderWithProviders(<RootView layout={layout} onFocusChange={onFocusChange} />);
 
     const factRow = screen.getByTestId('contextDiscoveryGraphDetailsGroupRow-fact');
     const entityRow = screen.getByTestId('contextDiscoveryGraphDetailsGroupRow-entity');

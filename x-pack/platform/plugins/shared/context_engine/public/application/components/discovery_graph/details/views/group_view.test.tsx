@@ -8,19 +8,19 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
+import { FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
 import {
   makeGroupNode,
   makeTypeNode,
   renderWithProviders,
-} from '../graph/canvas/hover_card/test_utils';
-import { toLayout } from '../graph/layout/pack_layout';
-import { getNodeId } from '../helpers';
-import { GroupDetails } from './group_details';
+} from '../../graph/canvas/hover_card/test_utils';
+import { toLayout } from '../../graph/layout/pack_layout';
+import { getNodeId } from '../../helpers';
+import { GroupView } from './group_view';
 
 const groupNodeId = getNodeId('group', 'fact');
 
-describe('GroupDetails', () => {
+describe('GroupView', () => {
   it('mentions the top type only when the group has more than one type', () => {
     const group = makeGroupNode({ id: groupNodeId, count: 30 });
     const singleTypeLayout = toLayout([
@@ -35,13 +35,13 @@ describe('GroupDetails', () => {
     ]);
 
     renderWithProviders(
-      <GroupDetails layout={singleTypeLayout} node={group} onFocusChange={jest.fn()} />
+      <GroupView layout={singleTypeLayout} node={group} onFocusChange={jest.fn()} />
     );
 
     expect(screen.queryByText(/mostly/i)).toBeNull();
 
     renderWithProviders(
-      <GroupDetails
+      <GroupView
         layout={toLayout([
           group,
           makeTypeNode({
@@ -75,7 +75,7 @@ describe('GroupDetails', () => {
     const lowTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}low`);
 
     renderWithProviders(
-      <GroupDetails
+      <GroupView
         layout={toLayout([
           group,
           makeTypeNode({

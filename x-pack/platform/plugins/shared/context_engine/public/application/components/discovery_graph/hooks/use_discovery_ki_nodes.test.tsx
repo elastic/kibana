@@ -13,7 +13,7 @@ import { MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
 import type { KiListItem } from '../../../../../common/http_api/knowledge_indicators';
 import { getNodeId } from '../helpers';
 import { packTypeLayout } from '../graph/layout/pack_layout';
-import { DiscoveryGraphNotices } from './discovery_graph_notices';
+import { DiscoveryGraphNotices } from '../graph/canvas/discovery_graph_notices';
 import { useDiscoveryKiNodes } from './use_discovery_ki_nodes';
 
 const mockUseListKi = jest.fn();

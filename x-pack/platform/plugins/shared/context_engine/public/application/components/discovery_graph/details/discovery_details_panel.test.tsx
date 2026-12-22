@@ -15,28 +15,28 @@ import {
 } from '../graph/canvas/hover_card/test_utils';
 import { toLayout } from '../graph/layout/pack_layout';
 import { DiscoveryDetailsPanel } from './discovery_details_panel';
-import type { GroupDetails } from './group_details';
-import type { RootDetails } from './root_details';
-import type { TypeDetails } from './type_details';
+import type { GroupView } from './views/group_view';
+import type { RootView } from './views/root_view';
+import type { TypeView } from './views/type_view';
 
-const mockRootDetails = jest.fn<React.ReactElement, [React.ComponentProps<typeof RootDetails>]>(
-  () => <div data-test-subj="mockRootDetails" />
-);
-const mockGroupDetails = jest.fn<React.ReactElement, [React.ComponentProps<typeof GroupDetails>]>(
+const mockRootView = jest.fn<React.ReactElement, [React.ComponentProps<typeof RootView>]>(() => (
+  <div data-test-subj="mockRootDetails" />
+));
+const mockGroupView = jest.fn<React.ReactElement, [React.ComponentProps<typeof GroupView>]>(
   ({ node }) => <div data-test-subj="mockGroupDetails">{node.id}</div>
 );
-const mockTypeDetails = jest.fn<React.ReactElement, [React.ComponentProps<typeof TypeDetails>]>(
+const mockTypeView = jest.fn<React.ReactElement, [React.ComponentProps<typeof TypeView>]>(
   ({ node }) => <div data-test-subj="mockTypeDetails">{node.id}</div>
 );
 
-jest.mock('./root_details', () => ({
-  RootDetails: (props: React.ComponentProps<typeof RootDetails>) => mockRootDetails(props),
+jest.mock('./views/root_view', () => ({
+  RootView: (props: React.ComponentProps<typeof RootView>) => mockRootView(props),
 }));
-jest.mock('./group_details', () => ({
-  GroupDetails: (props: React.ComponentProps<typeof GroupDetails>) => mockGroupDetails(props),
+jest.mock('./views/group_view', () => ({
+  GroupView: (props: React.ComponentProps<typeof GroupView>) => mockGroupView(props),
 }));
-jest.mock('./type_details', () => ({
-  TypeDetails: (props: React.ComponentProps<typeof TypeDetails>) => mockTypeDetails(props),
+jest.mock('./views/type_view', () => ({
+  TypeView: (props: React.ComponentProps<typeof TypeView>) => mockTypeView(props),
 }));
 
 const groupNode = makeGroupNode();
@@ -45,13 +45,20 @@ const layout = toLayout([groupNode, typeNode]);
 
 const onFocusChange = jest.fn();
 
-const renderPanel = ({ focus }: { focus?: string }): void => {
+const renderPanel = ({
+  focus,
+  isLoading = false,
+}: {
+  focus?: string;
+  isLoading?: boolean;
+}): void => {
   renderWithProviders(
     <DiscoveryDetailsPanel
       aiIndexId={AI_INDEX_ID}
       layout={layout}
       focus={focus}
       onFocusChange={onFocusChange}
+      isLoading={isLoading}
     />
   );
 };
@@ -74,7 +81,7 @@ describe('DiscoveryDetailsPanel', () => {
     renderPanel({ focus: groupNode.id });
 
     expect(screen.getByTestId('mockGroupDetails')).toHaveTextContent(groupNode.id);
-    mockGroupDetails.mock.calls[0][0].onFocusChange(typeNode.id);
+    mockGroupView.mock.calls[0][0].onFocusChange(typeNode.id);
     expect(onFocusChange).toHaveBeenCalledWith(typeNode.id);
   });
 
@@ -82,5 +89,14 @@ describe('DiscoveryDetailsPanel', () => {
     renderPanel({ focus: typeNode.id });
 
     expect(screen.getByTestId('mockTypeDetails')).toHaveTextContent(typeNode.id);
+  });
+
+  it('shows the skeleton while loading and does not render level details', () => {
+    renderPanel({ focus: typeNode.id, isLoading: true });
+
+    expect(screen.getByTestId('contextDiscoveryGraphDetailsPanelSkeleton')).toBeInTheDocument();
+    expect(screen.queryByTestId('mockTypeDetails')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockGroupDetails')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockRootDetails')).not.toBeInTheDocument();
   });
 });

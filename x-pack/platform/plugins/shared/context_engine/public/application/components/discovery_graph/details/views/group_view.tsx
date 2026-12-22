@@ -6,38 +6,23 @@
  */
 
 import { EuiSpacer, useEuiTheme } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
-import type { DiscoveryLayout, GroupNode } from '../types';
-import { GROUP_COLORS, LEVELS, type GroupId } from '../graph/levels';
-import { DetailsHeader } from './details_header';
-import { DetailsRow } from './details_row';
-import { DetailsSectionTitle } from './details_section_title';
-import { getTypeSummaries } from './get_details_summaries';
+import type { DiscoveryLayout, GroupNode } from '../../types';
+import { GROUP_COLORS, LEVELS } from '../../graph/levels';
+import { DocumentCount } from '../../graph/canvas/hover_card/hover_card_header';
+import { DetailsHeader } from '../shared/header';
+import { DetailsRow } from '../shared/row';
+import { DetailsSectionTitle } from '../shared/section_title';
+import { getTypeSummaries } from '../summaries';
 
-interface GroupDetailsProps {
+interface GroupViewProps {
   layout: DiscoveryLayout;
   node: GroupNode;
   onFocusChange: (focus: string) => void;
 }
 
-const getGroupDescription = (groupId: GroupId): string => {
-  if (groupId === 'fact') {
-    return i18n.translate('xpack.contextEngine.discoveryGraph.details.factGroupDescription', {
-      defaultMessage: 'What agents learned in conversations',
-    });
-  }
-  return i18n.translate('xpack.contextEngine.discoveryGraph.details.entityGroupDescription', {
-    defaultMessage: 'The services, hosts, people and teams that facts mention',
-  });
-};
-
-export const GroupDetails = ({
-  layout,
-  node,
-  onFocusChange,
-}: GroupDetailsProps): React.ReactElement => {
+export const GroupView = ({ layout, node, onFocusChange }: GroupViewProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const typeSummaries = getTypeSummaries(layout, node);
   const typeCount = typeSummaries.length;
@@ -46,7 +31,18 @@ export const GroupDetails = ({
   const topTypeLabel =
     typeCount > 1 && typeSummaries[0] !== undefined ? typeSummaries[0].node.label : undefined;
   const groupColor = GROUP_COLORS[node.groupId](euiTheme);
-  const description = getGroupDescription(node.groupId);
+  const description =
+    node.groupId === 'fact' ? (
+      <FormattedMessage
+        id="xpack.contextEngine.discoveryGraph.details.factGroupDescription"
+        defaultMessage="What agents learned in conversations"
+      />
+    ) : (
+      <FormattedMessage
+        id="xpack.contextEngine.discoveryGraph.details.entityGroupDescription"
+        defaultMessage="The services, hosts, people and teams that facts mention"
+      />
+    );
 
   return (
     <div data-test-subj="contextDiscoveryGraphDetailsGroup">
@@ -95,13 +91,7 @@ export const GroupDetails = ({
           color={groupColor}
           title={typeNode.label}
           isTitleCapitalized={LEVELS.type.isLabelCapitalized}
-          meta={
-            <FormattedMessage
-              id="xpack.contextEngine.discoveryGraph.details.typeRowMeta"
-              defaultMessage="{documents, plural, one {# document} other {# documents}}"
-              values={{ documents: typeDocuments }}
-            />
-          }
+          meta={<DocumentCount documentCount={typeDocuments} />}
           onClick={() => {
             onFocusChange(typeNode.id);
           }}

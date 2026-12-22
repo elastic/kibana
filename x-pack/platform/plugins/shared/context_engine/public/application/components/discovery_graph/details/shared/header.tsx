@@ -7,12 +7,12 @@
 
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import React from 'react';
-import { kiLabelCapitalizeCss } from '../../ki/shared/ki_type_display';
-import { LegendShape } from '../graph/canvas/shapes/legend_shape';
-import type { NodeShape } from '../graph/levels';
+import { kiLabelCapitalizeCss } from '../../../ki/shared/ki_type_display';
+import { LegendShape } from '../../graph/canvas/shapes/legend_shape';
+import type { NodeShape } from '../../graph/levels';
 
 interface DetailsHeaderProps {
-  title: string;
+  title: React.ReactNode;
   isTitleCapitalized?: boolean;
   /** Left of the title. Omitted at the top level, which has no shape. */
   shape?: { shape: NodeShape; color: string };

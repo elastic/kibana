@@ -9,25 +9,25 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
-import { listKiTestAiIndex } from '../../ki/list/test_helpers';
-import type { DiscoveryGraphPanelProps } from './discovery_graph_panel';
+import { listKiTestAiIndex } from '../ki/list/test_helpers';
+import type { DiscoveryGraphProps } from './discovery_graph';
 
-const mockDiscoveryGraphPanel = jest.fn(({ viewMode }: DiscoveryGraphPanelProps) => (
-  <div data-test-subj="mockDiscoveryGraphPanel">{viewMode}</div>
+const mockDiscoveryGraph = jest.fn(({ viewMode }: DiscoveryGraphProps) => (
+  <div data-test-subj="mockDiscoveryGraph">{viewMode}</div>
 ));
 
-jest.mock('./discovery_graph_panel', () => ({
+jest.mock('./discovery_graph', () => ({
   __esModule: true,
-  DiscoveryGraphPanel: (props: DiscoveryGraphPanelProps) => mockDiscoveryGraphPanel(props),
+  DiscoveryGraph: (props: DiscoveryGraphProps) => mockDiscoveryGraph(props),
 }));
 
-import { DiscoveryGraphPanelLazy } from './discovery_graph_panel_lazy';
+import { DiscoveryGraphLazy } from './discovery_graph_lazy';
 
 const renderLazy = () =>
   render(
     <I18nProvider>
       <EuiProvider>
-        <DiscoveryGraphPanelLazy
+        <DiscoveryGraphLazy
           aiIndex={listKiTestAiIndex}
           viewMode="graph"
           onViewModeChange={jest.fn()}
@@ -36,20 +36,20 @@ const renderLazy = () =>
     </I18nProvider>
   );
 
-describe('DiscoveryGraphPanelLazy', () => {
+describe('DiscoveryGraphLazy', () => {
   afterEach(() => {
     jest.clearAllMocks();
   });
 
-  it('shows the loading spinner until the lazy panel resolves', async () => {
+  it('shows the loading spinner until the lazy graph resolves', async () => {
     renderLazy();
 
     expect(screen.getByTestId('contextDiscoveryGraphPanelLoading')).toBeInTheDocument();
-    expect(screen.queryByTestId('mockDiscoveryGraphPanel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockDiscoveryGraph')).not.toBeInTheDocument();
 
-    expect(await screen.findByTestId('mockDiscoveryGraphPanel')).toHaveTextContent('graph');
+    expect(await screen.findByTestId('mockDiscoveryGraph')).toHaveTextContent('graph');
     expect(screen.queryByTestId('contextDiscoveryGraphPanelLoading')).not.toBeInTheDocument();
-    expect(mockDiscoveryGraphPanel).toHaveBeenCalledWith(
+    expect(mockDiscoveryGraph).toHaveBeenCalledWith(
       expect.objectContaining({
         aiIndex: listKiTestAiIndex,
         viewMode: 'graph',

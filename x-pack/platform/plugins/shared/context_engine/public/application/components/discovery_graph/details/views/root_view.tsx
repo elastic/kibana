@@ -6,22 +6,22 @@
  */
 
 import { EuiSpacer, useEuiTheme } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
-import type { DiscoveryLayout } from '../types';
-import { GROUP_COLORS, LEVELS } from '../graph/levels';
-import { DetailsHeader } from './details_header';
-import { DetailsRow } from './details_row';
-import { DetailsSectionTitle } from './details_section_title';
-import { getGroupSummaries } from './get_details_summaries';
+import type { DiscoveryLayout } from '../../types';
+import { GROUP_COLORS, LEVELS } from '../../graph/levels';
+import { DocumentCount } from '../../graph/canvas/hover_card/hover_card_header';
+import { DetailsHeader } from '../shared/header';
+import { DetailsRow } from '../shared/row';
+import { DetailsSectionTitle } from '../shared/section_title';
+import { getGroupSummaries } from '../summaries';
 
-interface RootDetailsProps {
+interface RootViewProps {
   layout: DiscoveryLayout;
   onFocusChange: (focus: string) => void;
 }
 
-export const RootDetails = ({ layout, onFocusChange }: RootDetailsProps): React.ReactElement => {
+export const RootView = ({ layout, onFocusChange }: RootViewProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const groupSummaries = getGroupSummaries(layout);
   const documentCount = groupSummaries.reduce(
@@ -33,13 +33,16 @@ export const RootDetails = ({ layout, onFocusChange }: RootDetailsProps): React.
   return (
     <div data-test-subj="contextDiscoveryGraphDetailsRoot">
       <DetailsHeader
-        title={i18n.translate('xpack.contextEngine.discoveryGraph.details.rootTitle', {
-          defaultMessage: 'Knowledge graph',
-        })}
+        title={
+          <FormattedMessage
+            id="xpack.contextEngine.discoveryGraph.details.rootTitle"
+            defaultMessage="Knowledge graph"
+          />
+        }
         summary={
           <FormattedMessage
             id="xpack.contextEngine.discoveryGraph.details.rootSummary"
-            defaultMessage="{documents, number} knowledge documents in {groups, plural, one {# group} other {# groups}}. Pick a group to see its types, then a type to see its documents."
+            defaultMessage="{documents, number} Knowledge documents in {groups, plural, one {# group} other {# groups}}. Pick a group to see its types, then a type to see its documents."
             values={{ documents: documentCount, groups: groupCount }}
           />
         }
@@ -66,8 +69,11 @@ export const RootDetails = ({ layout, onFocusChange }: RootDetailsProps): React.
           meta={
             <FormattedMessage
               id="xpack.contextEngine.discoveryGraph.details.groupRowMeta"
-              defaultMessage="{types, plural, one {# type} other {# types}} · {documents, plural, one {# document} other {# documents}}"
-              values={{ types: typeCount, documents: groupDocuments }}
+              defaultMessage="{types, plural, one {# type} other {# types}} · {documents}"
+              values={{
+                types: typeCount,
+                documents: <DocumentCount documentCount={groupDocuments} />,
+              }}
             />
           }
           onClick={() => {

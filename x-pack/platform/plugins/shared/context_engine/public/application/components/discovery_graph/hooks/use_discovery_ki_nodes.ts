@@ -12,7 +12,7 @@ import { useListKi } from '../../../hooks/use_list_ki';
 import { getErrorMessage } from '../../../utils/get_error_message';
 import { packKiLayout } from '../graph/layout/pack_layout';
 import type { DiscoveryFocus, DiscoveryLayout, KiNode } from '../types';
-import type { DiscoveryGraphNotice } from './discovery_graph_notices';
+import type { DiscoveryGraphNotice } from '../graph/canvas/discovery_graph_notices';
 
 const kiListLoadErrorTitle = i18n.translate(
   'xpack.contextEngine.discoveryGraph.kiListLoadErrorTitle',

@@ -14,11 +14,11 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
-import { kiLabelCapitalizeCss } from '../../ki/shared/ki_type_display';
-import { useFloatingShadow } from '../graph/canvas/use_floating_shadow';
-import { getFocusPath } from '../graph/focus/focus';
-import { LEVELS } from '../graph/levels';
-import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../types';
+import { kiLabelCapitalizeCss } from '../../../ki/shared/ki_type_display';
+import { useFloatingShadow } from './use_floating_shadow';
+import { getFocusPath } from '../focus/focus';
+import { LEVELS } from '../levels';
+import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../../types';
 
 const rootCrumbLabel = i18n.translate('xpack.contextEngine.discoveryGraph.breadcrumbs.all', {
   defaultMessage: 'All',
