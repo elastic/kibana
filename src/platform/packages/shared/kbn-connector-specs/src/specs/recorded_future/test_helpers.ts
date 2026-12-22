@@ -26,13 +26,28 @@ export const ctx = {
   log: { debug: jest.fn(), error: jest.fn() },
 } as unknown as ActionContext;
 
+/** A connector set up with the Sandbox API key, in the US Sandbox region. */
+export const sandboxCtx = {
+  ...ctx,
+  config: { sandboxRegion: 'us' },
+  secrets: { authType: 'bearer', token: 'unit-test-sandbox-key' },
+} as unknown as ActionContext;
+
+export const SANDBOX_US = 'https://us-sandbox.recordedfuture.com/api/v0';
+
 export const parse = (name: string, input: unknown) =>
   RecordedFutureConnector.actions[name].input.safeParse(input);
 
-export const run = async (name: string, input: Record<string, unknown>) => {
+export const runAs = async (
+  context: ActionContext,
+  name: string,
+  input: Record<string, unknown>
+) => {
   const action = RecordedFutureConnector.actions[name];
-  return action.handler(ctx, action.input.parse(input));
+  return action.handler(context, action.input.parse(input));
 };
+
+export const run = (name: string, input: Record<string, unknown>) => runAs(ctx, name, input);
 
 /** The full URL, query string included, of the first GET the handler sent. */
 export const sentGetUrl = (): string => {

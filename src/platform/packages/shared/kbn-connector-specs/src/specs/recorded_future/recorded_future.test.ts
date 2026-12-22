@@ -20,13 +20,21 @@ describe('RecordedFutureConnector', () => {
     expect(RecordedFutureConnector).not.toHaveProperty('events');
   });
 
-  it('sends the API token in the X-RFToken header', () => {
+  it('takes the API token in the X-RFToken header or the Sandbox API key as a Bearer token', () => {
     expect(RecordedFutureConnector.auth?.types).toEqual([
       expect.objectContaining({ type: 'api_key_header', defaults: { headerField: 'X-RFToken' } }),
+      expect.objectContaining({ type: 'bearer' }),
     ]);
   });
 
-  it('exposes the actions with a scope, and keeps the list removal away from agents', () => {
+  it('offers the three Sandbox regions with global as the default', () => {
+    const { schema } = RecordedFutureConnector;
+    expect(schema?.parse({})).toEqual({ sandboxRegion: 'global' });
+    expect(schema?.parse({ sandboxRegion: 'apj' })).toEqual({ sandboxRegion: 'apj' });
+    expect(schema?.safeParse({ sandboxRegion: 'eu' }).success).toBe(false);
+  });
+
+  it('exposes the actions with a scope, and keeps the list removal and the Sandbox submissions away from agents', () => {
     const { actions } = RecordedFutureConnector;
     expect(Object.keys(actions).sort()).toEqual([
       'addEntityToList',
@@ -36,6 +44,14 @@ describe('RecordedFutureConnector', () => {
       'getListEntities',
       'getPlaybookAlert',
       'removeEntityFromList',
+      'sandboxGetDynamicReport',
+      'sandboxGetOverviewReport',
+      'sandboxGetSample',
+      'sandboxGetStaticReport',
+      'sandboxListSamples',
+      'sandboxSearchSamples',
+      'sandboxSubmitFile',
+      'sandboxSubmitUrl',
       'searchAlertRules',
       'searchAlerts',
       'searchDetectionRules',
@@ -55,12 +71,15 @@ describe('RecordedFutureConnector', () => {
         removeEntityFromList: 'destroy',
         enrichIndicator: 'read',
         searchIdentityCredentials: 'read',
+        sandboxSubmitFile: 'write',
+        sandboxSubmitUrl: 'write',
+        sandboxGetDynamicReport: 'read',
       })
     );
     const notTools = Object.entries(actions)
       .filter(([, { isTool }]) => !isTool)
       .map(([name]) => name);
-    expect(notTools).toEqual(['removeEntityFromList']);
+    expect(notTools).toEqual(['removeEntityFromList', 'sandboxSubmitFile', 'sandboxSubmitUrl']);
   });
 
   describe('test', () => {

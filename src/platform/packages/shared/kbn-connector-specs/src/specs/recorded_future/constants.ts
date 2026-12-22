@@ -102,3 +102,38 @@ export const DETECTION_RULE_TYPES = ['sigma', 'yara', 'snort'] as const;
 export const IDENTITY_DOMAIN_TYPES = ['Email', 'Authorization'] as const;
 
 export const ANALYST_NOTE_SERIALIZATIONS = ['id', 'min', 'full'] as const;
+
+// ---- Sandbox ----------------------------------------------------------------------------------
+
+export const SANDBOX_REGIONS = ['global', 'us', 'apj'] as const;
+export type SandboxRegion = (typeof SANDBOX_REGIONS)[number];
+
+/** The Sandbox API base of each documented region; every Sandbox path is relative to it. */
+export const SANDBOX_API_BASES: Record<SandboxRegion, string> = {
+  global: 'https://sandbox.recordedfuture.com/api/v0',
+  us: 'https://us-sandbox.recordedfuture.com/api/v0',
+  apj: 'https://apj-sandbox.recordedfuture.com/api/v0',
+};
+
+/**
+ * Largest file sandboxSubmitFile accepts, once decoded. Recorded Future documents no file size
+ * limit; the cap bounds the memory the upload takes in Kibana and matches the VirusTotal connector.
+ */
+export const SANDBOX_MAX_FILE_MB = 32;
+export const SANDBOX_MAX_FILE_BYTES = SANDBOX_MAX_FILE_MB * 1024 * 1024;
+
+/** Vendor limit: all user tags of one submission together take at most 1 KB. */
+export const SANDBOX_USER_TAGS_MAX_BYTES = 1024;
+
+export const SANDBOX_NETWORK_MODES = [
+  'drop',
+  'internet',
+  'tor',
+  'sim200',
+  'sim404',
+  'simnx',
+  'vpn',
+] as const;
+export const SANDBOX_URL_KINDS = ['url', 'fetch'] as const;
+export const SANDBOX_SUBSETS = ['owned', 'org', 'public'] as const;
+export const SANDBOX_PAGE_MAX = 200;

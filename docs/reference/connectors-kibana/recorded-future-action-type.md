@@ -1,7 +1,7 @@
 ---
 navigation_title: "Recorded Future"
 type: reference
-description: "Use the Recorded Future connector to enrich indicators, triage classic alerts and Playbook Alerts, manage watch and block lists, and search leaked credentials, detection rules, and analyst notes."
+description: "Use the Recorded Future connector to enrich indicators, triage classic alerts and Playbook Alerts, manage watch and block lists, search leaked credentials, detection rules, and analyst notes, and analyze files and URLs in the Recorded Future Sandbox."
 applies_to:
   stack: preview 9.7
   serverless: preview
@@ -11,11 +11,13 @@ applies_to:
 
 Use the Recorded Future connector to look up the risk of an indicator (an IP address, domain, URL, file hash, or CVE) and to triage Recorded Future alerts: classic alerts and Playbook Alerts. It also reads and changes Recorded Future lists, such as watch lists and block lists, and searches leaked credentials, Insikt Group detection rules, and analyst notes. The connector calls the Recorded Future API at `https://api.recordedfuture.com` and signs in with an API token.
 
-This connector works with the Recorded Future cloud service (SaaS) through the Recorded Future Connect API v2 and Alert API v3.
+The connector also submits files and URLs to the Recorded Future Sandbox and reads the analysis reports. The Sandbox has its own API key and its own hosts, so it needs a second connector: one connector holds either the API token or the Sandbox API key. Each action works only on a connector with the credential it needs. On the other kind of connector it fails before sending any request, and the error names the action and the credential it needs.
+
+This connector works with the Recorded Future cloud service (SaaS) through the Recorded Future Connect API v2, Alert API v3, and Sandbox API v0.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-`removeEntityFromList` deletes data from a list, so it isn't available to agents. You can still run it in workflows or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run it that way.
+`removeEntityFromList` deletes data from a list, and `sandboxSubmitFile` and `sandboxSubmitUrl` run the submitted file or URL in the Sandbox, so these three actions aren't available to agents. You can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 
 ## Prerequisites [recorded-future-prerequisites]
 
@@ -23,6 +25,7 @@ Before you create a Recorded Future connector:
 
 - You need an Elastic subscription with Enterprise or higher (or an Elastic serverless project).
 - You need a Recorded Future subscription and an Enterprise Administrator who can generate an API token.
+- For the Sandbox actions, you need a Recorded Future Sandbox API key and its Sandbox region.
 
 ## Create connectors in {{kib}} [define-recorded-future-ui]
 
@@ -30,7 +33,9 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Get API credentials [recorded-future-api-credentials]
 
-The connector uses a Recorded Future API token. What each action can read depends on the modules your organization licenses:
+A connector uses either a Recorded Future API token, for every action except the Sandbox actions, or a Recorded Future Sandbox API key, for the Sandbox actions only.
+
+What each action can read with the API token depends on the modules your organization licenses:
 
 | Actions | Recorded Future module |
 | --- | --- |
@@ -48,14 +53,20 @@ To get a token:
 1. Ask an Enterprise Administrator of your Recorded Future organization to generate an API token, as described in [Obtain a Recorded Future API token](https://support.recordedfuture.com/hc/en-us/articles/55907858748051-Obtain-a-Recorded-Future-API-Token-and-oAuth-Credentials).
 2. Copy the token. If a module is added to your organization later, generate a new token so that it includes the new module.
 
+The Recorded Future API token doesn't work on the Sandbox. To use the Sandbox actions (`sandboxSubmitFile`, `sandboxSubmitUrl`, `sandboxGetSample`, `sandboxGetOverviewReport`, `sandboxGetStaticReport`, `sandboxGetDynamicReport`, `sandboxSearchSamples`, and `sandboxListSamples`), get a Sandbox API key from your Recorded Future account team, and note the Sandbox region your organization uses.
+
 ### Connector configuration [recorded-future-connector-configuration]
 
-Recorded Future connectors have the following configuration property:
+Recorded Future connectors have the following configuration properties:
 
-API token
-:   The Recorded Future API token.
+Authentication
+:   Choose one credential per connector. To use both, create two connectors.
 
-The connector always calls `https://api.recordedfuture.com`, so there is no URL to set.
+    * **API token**: The Recorded Future API token, for every action except the Sandbox actions. The connector always calls `https://api.recordedfuture.com`, so there is no URL to set.
+    * **Sandbox API key**: The Recorded Future Sandbox API key, for the Sandbox actions only.
+
+Sandbox region
+:   The Sandbox region of your Sandbox API key: **Global** (`https://sandbox.recordedfuture.com/api/v0`, the default), **US** (`https://us-sandbox.recordedfuture.com/api/v0`), or **APJ** (`https://apj-sandbox.recordedfuture.com/api/v0`). The Sandbox actions call this host. A connector that uses the API token ignores it.
 
 ### Connector networking configuration [recorded-future-connector-networking-configuration]
 
@@ -63,7 +74,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ### Test connectors [recorded-future-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test searches for one list and confirms that Recorded Future accepts the API token. It needs no module beyond the ones every token has. A 401 error means the token is wrong or was revoked.
+You can test connectors when you create or edit the connector in {{kib}}. With the API token, the test searches for one list and confirms that Recorded Future accepts the token. It needs no module beyond the ones every token has. With the Sandbox API key, the test lists one Sandbox sample on the host of the selected Sandbox region. A 401 error means the token or key is wrong or was revoked. For the Sandbox, also check that the Sandbox region is the region of your key.
 
 ## Connector actions [recorded-future-connector-actions]
 
@@ -129,8 +140,39 @@ The Recorded Future connector exposes the following actions.
 `fetchAnalystNotes`
 :   Searches published analyst notes, from Insikt Group and from your organization, by `entity`, `topic`, `title`, or `published` (an absolute date such as `2026-01-01` or a relative one such as `-3d`). `serialization` sets the detail of the entities each note refers to: `id`, `min` (ID and name), or `full` (also type and description, the default). Every level returns the note text, so `limit` is 1 to 25 (default 10). Recorded Future allows up to 1,000, but the connector caps `limit` at 25 because a larger page can go over the {{kib}} response size limit (`xpack.actions.maxResponseContentLength`, 1 MB by default). `enterprise_only: true` returns only your organization's notes. Returns one page in `data` with `counts` and `next_offset`. For more notes, pass `next_offset` as `from` to get the next page.
 
+### Sandbox [recorded-future-sandbox-actions]
+
+The Sandbox actions need a connector set up with the Sandbox API key. They don't wait for an analysis to finish: submit a sample, then call `sandboxGetSample` again until its `status` is `reported`, then read the reports.
+
+`sandboxSubmitFile`
+:   Uploads a file to the Sandbox for analysis. Give the file content in `file` as standard base64 with padding, up to 32 MB once decoded, and optionally its name in `fileName` (default `sample`) and the `password` of an encrypted archive. Like every input, the password is saved with the workflow run. Returns the new sample with its `id` and `status` `pending`. Each call creates a new sample. Not available to agents.
+
+`sandboxSubmitUrl`
+:   Submits a URL (`url`, http or https) to the Sandbox. With `kind` `url` (the default), the Sandbox analyzes the web page in a browser. With `kind` `fetch`, it downloads the file behind the URL and analyzes that file. Returns the new sample with its `id` and `status` `pending`. Each call creates a new sample. Not available to agents.
+
+    Both submit actions take these optional analysis settings: `target` (the file name inside the analysis), `interactive`, `userTags` (your own strings, such as a case ID, at most 1 KB together), `analysisTimeout` (how long the analysis runs, in seconds, 1 to 3,600, Recorded Future default 120), and `network` (`drop`, `internet`, `tor`, `sim200`, `sim404`, `simnx`, or `vpn`, Recorded Future default `internet`). With `vpn`, `geolocation` is required.
+
+`sandboxGetSample`
+:   Returns one sample (`sampleId`): its `status`, `kind`, file name or URL, SHA-256, and its analysis `tasks`. A task ID, such as `behavioral1`, is the `taskId` of `sandboxGetDynamicReport`.
+
+`sandboxGetOverviewReport`
+:   Returns the overview report of a reported sample (`sampleId`): the score from 0 to 10, the malware family and tags, the signatures with their ATT&CK techniques, the targets with their indicators, the extracted configuration, and the analysis tasks.
+
+`sandboxGetStaticReport`
+:   Returns the static analysis report of a sample (`sampleId`): file metadata and hashes, and the score and signatures found without running the sample.
+
+`sandboxGetDynamicReport`
+:   Returns the behavioral report of one analysis task (`sampleId` and `taskId`): the score, signatures, process tree, network activity, extracted configuration, and dumped files. A report over the {{kib}} response size limit fails. Use `sandboxGetOverviewReport` for the summary of the sample.
+
+`sandboxSearchSamples`
+:   Searches Sandbox analyses with the Sandbox query language in `query`, for example `sha256:<hash>`, `family:emotet`, `tag:ransomware`, `domain:example.com`, or `ip:192.0.2.1`, combined with `AND`, `OR`, `NOT`, and `from:<date>`. Returns one page of samples in `data` and `next`. `limit` is 1 to 200 (default 50). For the next page, pass `next` as `offset`.
+
+`sandboxListSamples`
+:   Lists Sandbox samples, newest first. `subset` picks `owned` (your samples, the default), `org` (your organization's), or `public`. Returns one page of samples in `data` and `next`. `limit` is 1 to 200 (default 50). For the next page, pass `next` as `offset`.
+
 ## Usage notes [recorded-future-usage-notes]
 
 * **Input limits.** The limits stated in the action descriptions for classic alert search (1,000 alerts), list search (100 lists), Playbook Alert log entries (5,000 characters), and leaked-credential domains (100 domains) are Recorded Future's. The analyst note `limit` of 25 and the Playbook Alert search `limit` of 500 are the connector's own limits, set below Recorded Future's 1,000 and 10,000 to keep a page under the {{kib}} response size limit.
+* **Sandbox sizes.** The 32 MB file limit of `sandboxSubmitFile` is the connector's own: Recorded Future documents none. A file sent through the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API is also bound by the {{kib}} request body size limit (`server.maxPayload`, 1 MB by default), and base64 makes a file a third larger. The Sandbox reports are returned whole: a report over the {{kib}} response size limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) fails the request. Behavioral reports can be large.
 * **Repeat calls.** Setting a status, priority, or assignee that an alert already has succeeds and changes nothing. A note or log entry is added again on every call.
-* **Errors.** A failed request fails the action with the HTTP status code that Recorded Future returned. A 401 error means the API token is wrong or was revoked. A 403 error means the token's organization doesn't license the module for that action (see the table in [Get API credentials](#recorded-future-api-credentials)), or the account has no access to that data. For `searchIdentityCredentials`, a 403 error can also mean that a domain isn't approved for your organization. A 404 error means the alert, Playbook Alert, or list doesn't exist. A 429 error means too many requests: wait and try again.
+* **Errors.** A failed request fails the action with the HTTP status code that Recorded Future returned. A 401 error means the API token is wrong or was revoked. A 403 error means the token's organization doesn't license the module for that action (see the table in [Get API credentials](#recorded-future-api-credentials)), or the account has no access to that data. For `searchIdentityCredentials`, a 403 error can also mean that a domain isn't approved for your organization. A 404 error means the alert, Playbook Alert, list, Sandbox sample, or Sandbox task doesn't exist, or the Sandbox report isn't available. A 429 error means too many requests: wait and try again.
