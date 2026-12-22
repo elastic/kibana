@@ -58,7 +58,6 @@ describe('useKiConnections', () => {
         {
           relationship: { id: 'rel-1', index: 'ai-index-idx-sample-ki' },
           relation: 'hosts',
-          direction: 'outgoing',
           ki: { id: 'ki-2', index: 'ai-index-idx-sample-ki', type: 'entity.service' },
         },
       ],
