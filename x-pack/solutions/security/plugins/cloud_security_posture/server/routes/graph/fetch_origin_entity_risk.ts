@@ -6,7 +6,11 @@
  */
 
 import type { IScopedClusterClient, Logger } from '@kbn/core/server';
-import { RISK_LEVELS, type RiskLevel } from '@kbn/cloud-security-posture-common/schema/graph/v1';
+import {
+  PROJECT_ROUTING_ORIGIN,
+  RISK_LEVELS,
+  type RiskLevel,
+} from '@kbn/cloud-security-posture-common/schema/graph/v1';
 import { firstValue, type EntityEnrichmentFields } from './fetch_entity_enrichment';
 
 export type OriginEntityRisk = Pick<
@@ -110,9 +114,12 @@ const fetchRiskScoreChanges = async ({
   if (entityIds.length === 0) return new Map();
 
   const { names, params } = buildIdParams(entityIds);
-  const { records } = await esClient.asInternalUser.helpers
+  // As the current user, so the caller's index privileges and document level security on the
+  // risk score index apply; pinned to the local project so CPS doesn't fan it out.
+  const { records } = await esClient.asCurrentUser.helpers
     .esql({
       columnar: false,
+      project_routing: PROJECT_ROUTING_ORIGIN,
       // A DSL filter rather than ES|QL literals, so date math such as `now-30d` is accepted.
       filter: { range: { '@timestamp': { gte: start, lte: end } } },
       query: `SET unmapped_fields="nullify";
@@ -207,7 +214,7 @@ export const fetchOriginEntityRisk = async ({
         start,
         end,
       }).catch((error) => {
-        // A missing risk score index (risk engine never ran) lands here too.
+        // A missing risk score index (risk engine never ran) or no read access to it lands here too.
         logger.debug(`Skipping origin entity risk score change: ${error.message}`);
         return new Map<string, RiskScoreChanges>();
       }),

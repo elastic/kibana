@@ -17,6 +17,7 @@ interface EsqlArgs {
   query: string;
   params: Array<Record<string, string>>;
   filter?: unknown;
+  project_routing?: string;
 }
 
 const isHistoryQuery = ({ query }: EsqlArgs) => query.includes('risk-score.risk-score-');
@@ -25,7 +26,12 @@ const queriedIds = ({ params }: EsqlArgs) => params.flatMap((param) => Object.va
 describe('fetchOriginEntityRisk', () => {
   const esClient = elasticsearchServiceMock.createScopedClusterClient();
   const logger = loggingSystemMock.createLogger();
-  const esqlMock = esClient.asInternalUser.helpers.esql as unknown as jest.Mock;
+  const internalEsqlMock = esClient.asInternalUser.helpers.esql as unknown as jest.Mock;
+  const currentUserEsqlMock = esClient.asCurrentUser.helpers.esql as unknown as jest.Mock;
+  const esqlCalls = () =>
+    [...internalEsqlMock.mock.calls, ...currentUserEsqlMock.mock.calls].map(
+      ([args]) => args as EsqlArgs
+    );
 
   const baseParams = {
     esClient,
@@ -49,7 +55,7 @@ describe('fetchOriginEntityRisk', () => {
     historyError?: Error;
     entityStoreError?: Error;
   }) => {
-    esqlMock.mockImplementation((args: EsqlArgs) => ({
+    const answer = (args: EsqlArgs) => ({
       toRecords: async () => {
         if (isHistoryQuery(args)) {
           if (historyError) throw historyError;
@@ -62,13 +68,13 @@ describe('fetchOriginEntityRisk', () => {
           ),
         };
       },
-    }));
+    });
+    internalEsqlMock.mockImplementation(answer);
+    currentUserEsqlMock.mockImplementation(answer);
   };
 
-  const historyCalls = () =>
-    esqlMock.mock.calls.map(([args]) => args as EsqlArgs).filter(isHistoryQuery);
-  const entityStoreCalls = () =>
-    esqlMock.mock.calls.map(([args]) => args as EsqlArgs).filter((args) => !isHistoryQuery(args));
+  const historyCalls = () => esqlCalls().filter(isHistoryQuery);
+  const entityStoreCalls = () => esqlCalls().filter((args) => !isHistoryQuery(args));
 
   afterEach(() => {
     jest.resetAllMocks();
@@ -85,7 +91,18 @@ describe('fetchOriginEntityRisk', () => {
         })
       ).size
     ).toBe(0);
-    expect(esqlMock).not.toHaveBeenCalled();
+    expect(esqlCalls()).toHaveLength(0);
+  });
+
+  it('reads the history as the current user, pinned to the local project', async () => {
+    mockEsql({ entities: { 'user:alice': {} } });
+
+    await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
+
+    const [history] = currentUserEsqlMock.mock.calls.map(([args]) => args as EsqlArgs);
+    expect(isHistoryQuery(history)).toBe(true);
+    expect(history.project_routing).toBe('_alias:_origin');
+    expect(internalEsqlMock.mock.calls.map(([args]) => args).some(isHistoryQuery)).toBe(false);
   });
 
   it('returns the own risk level and the score change within the time range', async () => {
@@ -311,6 +328,17 @@ describe('fetchOriginEntityRisk', () => {
     expect(logger.debug).toHaveBeenCalledWith(
       'Skipping origin entity risk score change: index_not_found_exception'
     );
+  });
+
+  it('keeps the risk level when the user cannot read the risk score index', async () => {
+    mockEsql({
+      entities: { 'user:alice': { 'entity.risk.calculated_level': 'High' } },
+      historyError: new Error('security_exception'),
+    });
+
+    const result = await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
+
+    expect(result.get('user:alice')).toEqual({ riskLevel: 'High' });
   });
 
   it('returns an empty map and logs a warning when the entity store query fails', async () => {
