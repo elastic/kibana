@@ -15,7 +15,6 @@ import { useDiscoveryKiEdges } from './use_discovery_ki_edges';
 interface UseKiConnectionsArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
   enabled?: boolean;
 }
 
@@ -55,7 +54,7 @@ if (sourceKi === undefined || drawnTargetKi === undefined) {
 const connectionToDrawnTarget: KiConnection = {
   relationship: { id: 'rel-1', index: 'rel-idx' },
   relation: 'relates_to',
-  ki: { id: 'drawn-target', index: 'idx', type: `${FACT_TYPE_PREFIX}query` },
+  ki: { id: 'drawn-target', type: `${FACT_TYPE_PREFIX}query` },
 };
 
 describe('useDiscoveryKiEdges', () => {
@@ -84,7 +83,6 @@ describe('useDiscoveryKiEdges', () => {
     expect(mockUseKiConnections).toHaveBeenCalledWith({
       aiIndexId: 'sample-ki',
       kiId: '',
-      index: '',
       enabled: false,
     });
   });
@@ -111,7 +109,6 @@ describe('useDiscoveryKiEdges', () => {
     expect(mockUseKiConnections).toHaveBeenCalledWith({
       aiIndexId: 'sample-ki',
       kiId: 'source',
-      index: 'idx',
       enabled: true,
     });
   });

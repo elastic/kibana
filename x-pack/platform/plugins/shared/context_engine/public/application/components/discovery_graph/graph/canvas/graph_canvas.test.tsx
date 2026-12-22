@@ -153,16 +153,16 @@ const createGroupNode = (overrides: Partial<GroupNode> = {}): GroupNode => ({
 });
 
 const createKiNode = (overrides: Partial<KiNode> = {}): KiNode => ({
-  id: 'ki-1',
+  id: 'ki:ki-1',
   level: 'ki',
   groupId: 'fact',
-  key: 'idx:ki-1',
-  label: 'idx:ki-1',
+  key: 'ki-1',
+  label: 'ki-1',
   parentId: 'type:fact.query',
   cx: 500,
   cy: 500,
   r: 120,
-  ki: { id: 'ki-1', index: 'idx' },
+  ki: { id: 'ki-1' },
   ...overrides,
 });
 
@@ -311,16 +311,12 @@ describe('DiscoveryGraphCanvas', () => {
       onFocusChange,
       onKiSelect,
       onKiDeselect,
-      renderedNodes: [
-        createRenderedNode({
-          node: createKiNode({ id: 'ki-1' }),
-        }),
-      ],
+      renderedNodes: [createRenderedNode({ node: createKiNode() })],
     });
 
-    fireEvent.click(screen.getByTestId('mockDiscoveryNode-ki-1'));
+    fireEvent.click(screen.getByTestId('mockDiscoveryNode-ki:ki-1'));
 
-    expect(onKiSelect).toHaveBeenCalledWith('ki-1');
+    expect(onKiSelect).toHaveBeenCalledWith('ki:ki-1');
     expect(onFocusChange).not.toHaveBeenCalled();
     expect(onKiDeselect).not.toHaveBeenCalled();
   });

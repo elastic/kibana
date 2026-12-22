@@ -110,19 +110,17 @@ export const getKi = (
 interface GetKiConnectionsArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
   signal?: AbortSignal;
 }
 
 export const getKiConnections = (
   http: HttpStart,
-  { aiIndexId, kiId, index, signal }: GetKiConnectionsArgs
+  { aiIndexId, kiId, signal }: GetKiConnectionsArgs
 ): Promise<ListKiConnectionsResponse> =>
   http.get<ListKiConnectionsResponse>(
     buildPath(AI_INDEX_KI_CONNECTIONS_PATH, { aiIndexId, kiId }),
     {
       version: AI_INDEX_INTERNAL_API_VERSION,
-      query: { index },
       ...(signal ? { signal } : {}),
     }
   );

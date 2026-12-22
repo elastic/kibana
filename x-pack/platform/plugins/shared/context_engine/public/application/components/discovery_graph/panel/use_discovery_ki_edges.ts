@@ -44,7 +44,6 @@ export const useDiscoveryKiEdges = ({
   const { connections, error } = useKiConnections({
     aiIndexId,
     kiId: selectedKi?.ki.id ?? '',
-    index: selectedKi?.ki.index ?? '',
     enabled: selectedKi !== undefined,
   });
 

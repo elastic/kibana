@@ -79,8 +79,8 @@ export const contextEngineQueryKeys = {
         lifecycleStatus.join(','),
       ] as const,
     // Under the `ki` prefix, so the KI edit / delete / restore invalidation refreshes it too.
-    kiConnections: (aiIndexId: string, index: string, kiId: string) =>
-      ['context_engine', 'ai_index', aiIndexId, 'ki', index, kiId, '_connections'] as const,
+    kiConnections: (aiIndexId: string, kiId: string) =>
+      ['context_engine', 'ai_index', aiIndexId, 'ki', kiId, '_connections'] as const,
   },
   dreamingTemplates: {
     list: () => ['context_engine', 'dreaming_templates', 'list'] as const,

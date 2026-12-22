@@ -6,7 +6,7 @@
  */
 
 import type { KiConnection } from '../../../../../../common/http_api/knowledge_indicators';
-import { getKiKey, getNodeId } from '../../helpers';
+import { getNodeId } from '../../helpers';
 import type {
   DiscoveryEdge,
   DiscoveryFocus,
@@ -50,11 +50,11 @@ export const getKiEdges = ({
   const edgesByTargetId = new Map<string, DiscoveryEdge>();
 
   for (const { ki, relation } of connections) {
-    if (ki.index === undefined || ki.type === undefined) {
+    if (ki.type === undefined) {
       continue;
     }
 
-    const kiNodeId = getNodeId('ki', getKiKey({ index: ki.index, id: ki.id }));
+    const kiNodeId = getNodeId('ki', ki.id);
     if (seenKiNodeIds.has(kiNodeId)) {
       continue;
     }

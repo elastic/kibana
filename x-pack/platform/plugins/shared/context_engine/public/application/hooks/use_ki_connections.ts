@@ -18,7 +18,6 @@ import { useKibana } from './use_kibana';
 interface UseKiConnectionsArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
   enabled?: boolean;
 }
 
@@ -30,7 +29,6 @@ interface UseKiConnectionsResult {
 export const useKiConnections = ({
   aiIndexId,
   kiId,
-  index,
   enabled = true,
 }: UseKiConnectionsArgs): UseKiConnectionsResult => {
   const {
@@ -38,10 +36,10 @@ export const useKiConnections = ({
   } = useKibana();
 
   const { data, error } = useQuery<ListKiConnectionsResponse, Error>({
-    queryKey: contextEngineQueryKeys.aiIndex.kiConnections(aiIndexId, index, kiId),
-    queryFn: ({ signal }) => getKiConnections(http, { aiIndexId, kiId, index, signal }),
+    queryKey: contextEngineQueryKeys.aiIndex.kiConnections(aiIndexId, kiId),
+    queryFn: ({ signal }) => getKiConnections(http, { aiIndexId, kiId, signal }),
     staleTime: VIEW_KI_QUERY_STALE_TIME_MS,
-    enabled: enabled && index.length > 0,
+    enabled,
   });
 
   return {

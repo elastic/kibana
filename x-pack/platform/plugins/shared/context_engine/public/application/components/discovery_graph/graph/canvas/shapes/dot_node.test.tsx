@@ -68,7 +68,7 @@ const KI_DOT_R = 3;
 const KI_DATA: DiscoveryNodeData = {
   level: 'ki',
   groupId: 'fact',
-  label: 'backing-1:ki-42',
+  label: 'ki-42',
   r: 40,
   dotR: KI_DOT_R,
   isContainer: false,

@@ -36,17 +36,17 @@ const typeNode: TypeNode = {
 };
 
 const kiNode: KiNode = {
-  id: 'ki:idx:ki-1',
+  id: 'ki:ki-1',
   level: 'ki',
   groupId: 'fact',
-  key: 'idx:ki-1',
+  key: 'ki-1',
   label: 'KI title',
   parentId: 'type:fact.query',
   cx: 80,
   cy: 90,
   r: 15,
   dotR: 3,
-  ki: { id: 'ki-1', index: 'idx' },
+  ki: { id: 'ki-1' },
 };
 
 describe('toFlowNode', () => {

@@ -16,7 +16,7 @@ import { useKiConnections } from './use_ki_connections';
 
 const renderUseKiConnections = (
   core: CoreStart,
-  args: { aiIndexId: string; kiId: string; index: string; enabled?: boolean }
+  args: { aiIndexId: string; kiId: string; enabled?: boolean }
 ) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: React.ReactNode }) =>
@@ -36,17 +36,8 @@ describe('useKiConnections', () => {
     renderUseKiConnections(core, {
       aiIndexId: 'sample-ki',
       kiId: 'ki-1',
-      index: 'ai-index-idx-sample-ki',
       enabled: false,
     });
-
-    expect(core.http.get).not.toHaveBeenCalled();
-  });
-
-  it('does not fetch when index is empty', () => {
-    const core = coreMock.createStart();
-
-    renderUseKiConnections(core, { aiIndexId: 'sample-ki', kiId: 'ki-1', index: '' });
 
     expect(core.http.get).not.toHaveBeenCalled();
   });
@@ -58,7 +49,7 @@ describe('useKiConnections', () => {
         {
           relationship: { id: 'rel-1', index: 'ai-index-idx-sample-ki' },
           relation: 'hosts',
-          ki: { id: 'ki-2', index: 'ai-index-idx-sample-ki', type: 'entity.service' },
+          ki: { id: 'ki-2', type: 'entity.service' },
         },
       ],
       truncated: false,
@@ -68,13 +59,12 @@ describe('useKiConnections', () => {
     const { result } = renderUseKiConnections(core, {
       aiIndexId: 'sample-ki',
       kiId: 'ki-1',
-      index: 'ai-index-idx-sample-ki',
     });
 
     await waitFor(() => expect(result.current.connections).toEqual(response.connections));
     expect(core.http.get).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1/_connections',
-      expect.objectContaining({ version: '1', query: { index: 'ai-index-idx-sample-ki' } })
+      expect.objectContaining({ version: '1' })
     );
   });
 
@@ -86,7 +76,6 @@ describe('useKiConnections', () => {
     const { result } = renderUseKiConnections(core, {
       aiIndexId: 'sample-ki',
       kiId: 'ki-1',
-      index: 'ai-index-idx-sample-ki',
     });
 
     await waitFor(() => expect(result.current.error).toBe(fetchError));

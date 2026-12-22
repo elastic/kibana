@@ -373,7 +373,7 @@ describe('DiscoveryGraphBody', () => {
       cy: 20,
       r: 15,
       dotR: 3,
-      ki: { id: `${id}-doc`, index: 'idx' },
+      ki: { id: `${id}-doc` },
     });
 
     const sourceKi = kiFixture('ki:source');

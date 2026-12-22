@@ -10,7 +10,7 @@ import type {
   KiConnection,
   KiConnectionEnd,
 } from '../../../../../../common/http_api/knowledge_indicators';
-import { getKiKey, getNodeId } from '../../helpers';
+import { getNodeId } from '../../helpers';
 import { packKiLayout, packTypeLayout } from '../layout/pack_layout';
 import { getKiEdges } from './get_ki_edges';
 
@@ -49,7 +49,7 @@ const kiConnection = ({
 }: Partial<KiConnectionEnd> & { id: string; relationshipId?: string }): KiConnection => ({
   relationship: { id: relationshipId, index: 'rel-idx' },
   relation: 'relates_to',
-  ki: { index: 'idx', type: `${FACT_TYPE_PREFIX}query`, ...ki },
+  ki: { type: `${FACT_TYPE_PREFIX}query`, ...ki },
 });
 
 describe('getKiEdges', () => {
@@ -117,9 +117,7 @@ describe('getKiEdges', () => {
     expect(edges).toHaveLength(1);
     expect(edges[0]?.targetId).toBe(factPolicyTypeId);
     expect(edges[0]?.targetGroupId).toBe('fact');
-    expect(edges[0]?.destination.kiNodeId).toBe(
-      getNodeId('ki', getKiKey({ index: 'idx', id: 'sibling-type' }))
-    );
+    expect(edges[0]?.destination.kiNodeId).toBe(getNodeId('ki', 'sibling-type'));
   });
 
   it('targets the other group circle when the connected KI is in that group', () => {
@@ -219,10 +217,9 @@ describe('getKiEdges', () => {
     ).toEqual([]);
   });
 
-  it('skips missing index or type, unknown types, self connections, and duplicate targets', () => {
+  it('skips missing type, unknown types, self connections, and duplicate targets', () => {
     const connections = [
-      kiConnection({ id: 'source', index: 'idx' }),
-      kiConnection({ id: 'missing-index', index: undefined }),
+      kiConnection({ id: 'source' }),
       kiConnection({ id: 'missing-type', type: undefined }),
       kiConnection({ id: 'unknown', type: 'fact.unknown' }),
       kiConnection({ id: 'drawn-target', title: 'first' }),

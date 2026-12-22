@@ -16,7 +16,7 @@ interface BaseDiscoveryNode {
   level: LevelId;
   /** The group the node is in, or is. Decides its color. */
   groupId: GroupId;
-  /** What the node was built from: group id, KI type, or `<index>:<id>` for a KI. */
+  /** What the node was built from: group id, KI type, or the KI id. */
   key: string;
   label: string;
   count?: number;
@@ -43,7 +43,7 @@ export interface KiNode extends BaseDiscoveryNode {
   /** Radius of the drawn dot, once placed in its cell. `r` is the room around it, for the label. */
   dotR?: number;
   /** Where to fetch the document, so nothing parses it back out of `key`. */
-  ki: Pick<KiListItem, 'id' | 'index'>;
+  ki: Pick<KiListItem, 'id'>;
 }
 
 export type DiscoveryNode = GroupNode | TypeNode | KiNode;
