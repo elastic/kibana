@@ -44,10 +44,7 @@ const createApi = ({
     }),
     roleExists: jest.fn(async (role: string) => roles.includes(role)),
     createServiceAccount: jest.fn(
-      async ({
-        name,
-        roles: assigned,
-      }: Parameters<NightshiftServiceAccountsApi['createServiceAccount']>[0]) => {
+      async ({ name, roles: assigned }: { name: string; roles: string[] }) => {
         if (createError) throw createError;
         // UIAM-like ids: generated, unrelated to the name.
         const id = `uiam-${nextId++}`;
@@ -69,15 +66,6 @@ const account = (overrides: Partial<ListedServiceAccount> & { name: string }) =>
   ...overrides,
 });
 
-/** A UIAM account has a full name and no name. */
-const uiamAccount = (fullName: string, role: string): ListedServiceAccount => ({
-  id: `id-${fullName}`,
-  fullName,
-  roles: [role],
-  enabled: true,
-  assumable: true,
-});
-
 describe('ensureNightshiftServiceAccounts', () => {
   it('creates missing accounts with their roles and returns the ids the backend assigned', async () => {
     const { api } = createApi();
@@ -86,15 +74,9 @@ describe('ensureNightshiftServiceAccounts', () => {
       agent: 'uiam-1',
       automations: 'uiam-2',
     });
-    expect(
-      api.createServiceAccount.mock.calls.map(([{ name, fullName, roles }]) => [
-        name,
-        fullName,
-        roles,
-      ])
-    ).toEqual([
-      ['nightshift_agent', 'nightshift_agent', ['_nightshift_agent']],
-      ['nightshift_automations', 'nightshift_automations', ['_nightshift_automations']],
+    expect(api.createServiceAccount.mock.calls.map(([{ name, roles }]) => [name, roles])).toEqual([
+      ['nightshift_agent', ['_nightshift_agent']],
+      ['nightshift_automations', ['_nightshift_automations']],
     ]);
   });
 
@@ -123,30 +105,6 @@ describe('ensureNightshiftServiceAccounts', () => {
       automations: 'id-nightshift_automations',
     });
     expect(api.createServiceAccount).not.toHaveBeenCalled();
-  });
-
-  it('reuses a UIAM account that has only a full name equal to the wanted name', async () => {
-    const { api } = createApi({
-      accounts: [
-        uiamAccount('nightshift_agent', '_nightshift_agent'),
-        uiamAccount('nightshift_automations', '_nightshift_automations'),
-      ],
-    });
-
-    await expect(ensureNightshiftServiceAccounts(api, { isServerless: true })).resolves.toEqual({
-      agent: 'id-nightshift_agent',
-      automations: 'id-nightshift_automations',
-    });
-    expect(api.createServiceAccount).not.toHaveBeenCalled();
-  });
-
-  it('does not take a UIAM account whose full name is another name', async () => {
-    const { api } = createApi({ accounts: [uiamAccount('someone_else', '_nightshift_agent')] });
-
-    await expect(ensureNightshiftServiceAccounts(api, { isServerless: true })).resolves.toEqual({
-      agent: 'uiam-1',
-      automations: 'uiam-2',
-    });
   });
 
   it('prefers an account Kibana can run as when several share the name', async () => {
@@ -273,21 +231,11 @@ describe('createHttpServiceAccountsApi', () => {
     await expect(api.roleExists('_nightshift_agent')).resolves.toBe(true);
     await expect(api.roleExists('_nightshift_automations')).resolves.toBe(false);
     await expect(
-      api.createServiceAccount({
-        name: 'nightshift_agent',
-        fullName: 'nightshift_agent',
-        description: 'd',
-        roles: ['r'],
-      })
+      api.createServiceAccount({ name: 'nightshift_agent', description: 'd', roles: ['r'] })
     ).resolves.toEqual({ id: 'uiam-1' });
     expect(request).toHaveBeenLastCalledWith('/internal/security/service_account', {
       method: 'POST',
-      body: JSON.stringify({
-        name: 'nightshift_agent',
-        fullName: 'nightshift_agent',
-        description: 'd',
-        roles: ['r'],
-      }),
+      body: JSON.stringify({ name: 'nightshift_agent', description: 'd', roles: ['r'] }),
     });
     expect(api.isConflict({ status: 409 })).toBe(true);
   });
@@ -301,11 +249,7 @@ describe('ensureNightshiftServiceAccount', () => {
       ensureNightshiftServiceAccount(api, { kind: 'detection', isServerless: true })
     ).resolves.toBe('uiam-1');
     expect(api.createServiceAccount).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'nightshift_detection',
-        fullName: 'nightshift_detection',
-        roles: ['_nightshift_detection'],
-      })
+      expect.objectContaining({ name: 'nightshift_detection', roles: ['_nightshift_detection'] })
     );
   });
 });

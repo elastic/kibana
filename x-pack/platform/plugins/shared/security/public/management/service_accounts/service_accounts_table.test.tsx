@@ -210,8 +210,8 @@ describe('ServiceAccountsTable', () => {
       renderTable({
         isServerless: true,
         serviceAccounts: [
-          { ...uiamAccount, id: 'uiam-zulu', fullName: 'Zulu Responder' },
-          { ...uiamAccount, id: 'uiam-alpha', fullName: 'Alpha Relay' },
+          { ...uiamAccount, id: 'uiam-zulu', name: 'Zulu Responder', fullName: 'Zulu Responder' },
+          { ...uiamAccount, id: 'uiam-alpha', name: 'Alpha Relay', fullName: 'Alpha Relay' },
         ],
       });
 
@@ -229,8 +229,8 @@ describe('ServiceAccountsTable', () => {
       renderTable({
         isServerless: true,
         serviceAccounts: [
-          { ...uiamAccount, id: 'uiam-b', fullName: 'Alpha Relay' },
-          { ...uiamAccount, id: 'uiam-a', fullName: 'Zulu Responder' },
+          { ...uiamAccount, id: 'uiam-b', name: 'Alpha Relay', fullName: 'Alpha Relay' },
+          { ...uiamAccount, id: 'uiam-a', name: 'Zulu Responder', fullName: 'Zulu Responder' },
         ],
       });
       const sortButton = within(screen.getByRole('columnheader', { name: /^ID/ })).getByRole(

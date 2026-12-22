@@ -9,26 +9,19 @@ import { getServiceAccountLabel, getServiceAccountSecondaryName } from './label'
 
 describe('getServiceAccountLabel', () => {
   it('prefers the full name', () => {
-    expect(
-      getServiceAccountLabel({ fullName: 'Night Operator', name: 'night-operator', id: 'kibana/x' })
-    ).toBe('Night Operator');
+    expect(getServiceAccountLabel({ fullName: 'Night Operator', name: 'night-operator' })).toBe(
+      'Night Operator'
+    );
   });
 
   it('trims the full name', () => {
-    expect(getServiceAccountLabel({ fullName: '  Night Operator ', id: 'kibana/x' })).toBe(
+    expect(getServiceAccountLabel({ fullName: '  Night Operator ', name: 'night-operator' })).toBe(
       'Night Operator'
     );
   });
 
   it.each([undefined, '', '   '])('falls back to the name for a full name of %j', (fullName) => {
-    expect(getServiceAccountLabel({ fullName, name: 'night-operator', id: 'kibana/x' })).toBe(
-      'night-operator'
-    );
-  });
-
-  it('falls back to the ID when there is neither a full name nor a name', () => {
-    expect(getServiceAccountLabel({ id: 'kibana/x' })).toBe('kibana/x');
-    expect(getServiceAccountLabel({ fullName: ' ', name: '', id: 'kibana/x' })).toBe('kibana/x');
+    expect(getServiceAccountLabel({ fullName, name: 'night-operator' })).toBe('night-operator');
   });
 });
 

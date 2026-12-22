@@ -300,6 +300,10 @@ export class DetectionSetupService {
       return;
     }
 
+    if (summary?.name === expectedName && summary.enabled && summary.assumable) {
+      return;
+    }
+
     if (summary === null) {
       throw new EngineHttpError(
         getServiceAccountNotFoundMessage({ serviceAccountId, expectedName }),
@@ -307,15 +311,9 @@ export class DetectionSetupService {
       );
     }
 
-    // A UIAM account has no `name`, only a full name.
-    const name = summary.name ?? summary.fullName;
-    if (name === expectedName && summary.enabled && summary.assumable) {
-      return;
-    }
-
     // On stateful, an account created outside Kibana has no credential stored here, so every run as
     // it would fail even though its name and state look right.
-    if (name === expectedName && summary.enabled) {
+    if (summary.name === expectedName && summary.enabled) {
       throw new EngineHttpError(
         getServiceAccountNoCredentialMessage({ serviceAccountId, expectedName }),
         400
@@ -326,7 +324,7 @@ export class DetectionSetupService {
       getServiceAccountNotUsableMessage({
         serviceAccountId,
         expectedName,
-        name: name ?? serviceAccountId,
+        name: summary.name,
         enabled: summary.enabled,
       }),
       400

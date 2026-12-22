@@ -160,7 +160,7 @@ export const ServiceAccountPicker = ({
         (account) =>
           account.enabled &&
           account.assumable &&
-          `${getServiceAccountLabel(account)} ${account.name ?? ''} ${account.id} ${
+          `${getServiceAccountLabel(account)} ${account.name} ${account.id} ${
             account.description ?? ''
           }`
             .toLocaleLowerCase()

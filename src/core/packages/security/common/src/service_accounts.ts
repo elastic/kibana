@@ -23,16 +23,27 @@ export const SERVICE_ACCOUNT_ID_MAX_LENGTH = 1024;
  */
 export interface CreateServiceAccountParams {
   /**
-   * Elasticsearch only: the part of the account's ID after `kibana/`, required there. UIAM
-   * accounts have no name and ignore it.
+   * A short identifier: letters, digits, hyphens and underscores, up to 128 characters, starting
+   * with a letter or digit.
+   *
+   * On Elasticsearch it is required, and the account's ID is `kibana/<name>`, so it must be unique
+   * in the `kibana` namespace. On UIAM it is not an identifier. UIAM assigns the ID, and uses
+   * `name` as the account's display name only when `fullName` is omitted.
+   *
+   * Pass at least one of `name` and `fullName`.
    */
   name?: string;
   /**
    * The name people read wherever the account is shown. Free text of up to 100 characters. Kibana
-   * trims it. On Elasticsearch it is stored as `full_name` and is not unique. On UIAM it is the
-   * account's `name`.
+   * trims it. It is not an identifier.
+   *
+   * On Elasticsearch it is stored as `full_name`, and is not unique. When it is omitted, nothing is
+   * stored, and the account is shown by its `name`. On UIAM it is the account's `name`, and must be
+   * unique in the project. When it is omitted, `name` is used.
+   *
+   * Pass at least one of `name` and `fullName`.
    */
-  fullName: string;
+  fullName?: string;
   /**
    * Free text of up to 1,000 characters that describes the account. Kibana trims leading and
    * trailing whitespace, and treats a blank description as no description.
@@ -228,16 +239,23 @@ export type ServiceAccountWorkloadBindingChangeResult =
  */
 export interface ServiceAccount {
   /**
-   * Unique identifier for the account.
+   * Unique identifier for the account. Store this to find the account again: it is the only
+   * lookup key. On Elasticsearch it is `kibana/<name>`, and on UIAM it is assigned by UIAM.
    * Its internal structure differs between backends and must not be parsed by clients.
    */
   id: string;
   /**
-   * The account's name. Elasticsearch accounts have one, as part of their ID. UIAM accounts have
-   * none: see `fullName`.
+   * The account's short name. On Elasticsearch it is the part of `id` after `kibana/`. On UIAM
+   * there is no such part, so it is the same text as `fullName`. Use it to recognize an account
+   * your plugin created, not to build an ID.
    */
-  name?: string;
-  /** The account's full name. It is absent when the account has none. */
+  name: string;
+  /**
+   * The name people read wherever the account is shown. Prefer it over `name` for display, or use
+   * `getServiceAccountLabel` from `@kbn/security-plugin/public`. Always present on UIAM. On
+   * Elasticsearch it is absent for an account created without one, such as an account that a
+   * caller created with only a `name`, or one created outside Kibana.
+   */
   fullName?: string;
   /** The description the account was created with. It is absent when the account has none. */
   description?: string;
@@ -256,7 +274,7 @@ export interface ServiceAccountSummary {
   /** See {@link ServiceAccount.id}. */
   id: string;
   /** See {@link ServiceAccount.name}. */
-  name?: string;
+  name: string;
   /** See {@link ServiceAccount.fullName}. */
   fullName?: string;
   /**

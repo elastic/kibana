@@ -216,7 +216,6 @@ export const createServiceAccountSuite = (options: { testWritePermissions?: bool
     }
     const accounts: string[] = [];
     for (const name of ['primary', 'child', 'read-only']) {
-      const accountName = `cp2-${name}-${Date.now()}`;
       const response = await apiClient.post('internal/security/service_account', {
         headers: config.serverless
           ? {
@@ -226,8 +225,7 @@ export const createServiceAccountSuite = (options: { testWritePermissions?: bool
             }
           : sessionHeaders,
         body: {
-          name: accountName,
-          fullName: accountName,
+          name: `cp2-${name}-${Date.now()}`,
           roles:
             name === 'read-only'
               ? ['viewer']

@@ -7,17 +7,15 @@
 
 /**
  * What to call a service account where one label stands for it: its full name when it has one,
- * else its name, else its ID.
+ * else its name. Every account has a name, so there is always something to show.
  */
 export const getServiceAccountLabel = ({
   fullName,
   name,
-  id,
 }: {
   fullName?: string;
-  name?: string;
-  id: string;
-}): string => fullName?.trim() || name || id;
+  name: string;
+}): string => fullName?.trim() || name;
 
 /**
  * The name to show after the label in subdued text. It is the account's name when that adds

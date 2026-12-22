@@ -234,7 +234,7 @@ export const ServiceAccountEditorWidgets = ({
         result?.suggestions.filter(
           ({ account }) =>
             !account ||
-            `${getServiceAccountLabel(account)} ${account.name ?? ''} ${account.id} ${account.description ?? ''}`
+            `${getServiceAccountLabel(account)} ${account.name} ${account.id} ${account.description ?? ''}`
               .toLocaleLowerCase()
               .includes(query)
         ) ?? [];

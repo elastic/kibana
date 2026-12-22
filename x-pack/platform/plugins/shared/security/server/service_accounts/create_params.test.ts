@@ -36,14 +36,10 @@ describe('parseCreateServiceAccountParams', () => {
   it('returns valid parameters unchanged', () => {
     expect(
       parseCreateServiceAccountParams(
-        { name: 'nightshift-relay', fullName: 'nightshift-relay', roles: ['viewer', 'editor'] },
+        { name: 'nightshift-relay', roles: ['viewer', 'editor'] },
         limits
       )
-    ).toEqual({
-      name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
-      roles: ['viewer', 'editor'],
-    });
+    ).toEqual({ name: 'nightshift-relay', roles: ['viewer', 'editor'] });
   });
 
   it('trims a valid full name', () => {
@@ -53,6 +49,24 @@ describe('parseCreateServiceAccountParams', () => {
         limits
       )
     ).toEqual({ name: 'nightshift-relay', fullName: 'Night Operator', roles: ['viewer'] });
+  });
+
+  it('accepts a full name without a name, and a name without a full name', () => {
+    expect(
+      parseCreateServiceAccountParams({ fullName: 'Night Operator', roles: ['viewer'] }, limits)
+    ).toEqual({ fullName: 'Night Operator', roles: ['viewer'] });
+    expect(
+      parseCreateServiceAccountParams({ name: 'nightshift-relay', roles: ['viewer'] }, limits)
+    ).toEqual({ name: 'nightshift-relay', roles: ['viewer'] });
+  });
+
+  it('rejects parameters with neither a name nor a full name', () => {
+    const error = expectRejection({ roles: ['viewer'] });
+
+    expect(error.output.statusCode).toBe(400);
+    expect(error.message).toBe(
+      'Cannot create a service account: `params` must include `name` or `fullName`'
+    );
   });
 
   it.each([
@@ -69,18 +83,10 @@ describe('parseCreateServiceAccountParams', () => {
   it('drops duplicate roles, keeping first occurrences in order', () => {
     expect(
       parseCreateServiceAccountParams(
-        {
-          name: 'nightshift-relay',
-          fullName: 'nightshift-relay',
-          roles: ['viewer', 'editor', 'viewer'],
-        },
+        { name: 'nightshift-relay', roles: ['viewer', 'editor', 'viewer'] },
         limits
       )
-    ).toEqual({
-      name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
-      roles: ['viewer', 'editor'],
-    });
+    ).toEqual({ name: 'nightshift-relay', roles: ['viewer', 'editor'] });
   });
 
   // There is no "derive them from the creator" default, so an omitted `roles` is a 400 and not
@@ -95,11 +101,7 @@ describe('parseCreateServiceAccountParams', () => {
   // The name is interpolated into an Elasticsearch URL path, so a separator has to be refused
   // here and not just at the route.
   it('rejects a name containing a path separator', () => {
-    const error = expectRejection({
-      name: '../_cluster/settings',
-      fullName: '../_cluster/settings',
-      roles: ['viewer'],
-    });
+    const error = expectRejection({ name: '../_cluster/settings', roles: ['viewer'] });
 
     expect(error.output.statusCode).toBe(400);
     expect(error.message).toMatch(/^Cannot create a service account: /);
@@ -107,11 +109,7 @@ describe('parseCreateServiceAccountParams', () => {
   });
 
   it('rejects an empty roles array', () => {
-    const error = expectRejection({
-      name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
-      roles: [],
-    });
+    const error = expectRejection({ name: 'nightshift-relay', roles: [] });
 
     expect(error.output.statusCode).toBe(400);
     expect(error.message).toMatch(/^Cannot create a service account: /);
@@ -121,25 +119,15 @@ describe('parseCreateServiceAccountParams', () => {
   it('accepts as many distinct roles as the cap allows', () => {
     const roles = Array.from({ length: maxRoles }, (_, i) => `role-${i}`);
 
-    expect(
-      parseCreateServiceAccountParams(
-        { name: 'nightshift-relay', fullName: 'nightshift-relay', roles },
-        limits
-      )
-    ).toEqual({
+    expect(parseCreateServiceAccountParams({ name: 'nightshift-relay', roles }, limits)).toEqual({
       name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
       roles,
     });
   });
 
   it('rejects more distinct roles than the cap allows', () => {
     const roles = Array.from({ length: maxRoles + 1 }, (_, i) => `role-${i}`);
-    const error = expectRejection({
-      name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
-      roles,
-    });
+    const error = expectRejection({ name: 'nightshift-relay', roles });
 
     expect(error.output.statusCode).toBe(400);
     expect(error.message).toContain('`roles`');
@@ -148,14 +136,8 @@ describe('parseCreateServiceAccountParams', () => {
   it('accepts a role name as long as the limit allows', () => {
     const roles = ['a'.repeat(maxRoleNameLength)];
 
-    expect(
-      parseCreateServiceAccountParams(
-        { name: 'nightshift-relay', fullName: 'nightshift-relay', roles },
-        limits
-      )
-    ).toEqual({
+    expect(parseCreateServiceAccountParams({ name: 'nightshift-relay', roles }, limits)).toEqual({
       name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
       roles,
     });
   });
@@ -163,7 +145,6 @@ describe('parseCreateServiceAccountParams', () => {
   it('rejects a role name longer than the limit allows', () => {
     const error = expectRejection({
       name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
       roles: ['a'.repeat(maxRoleNameLength + 1)],
     });
 
@@ -175,20 +156,14 @@ describe('parseCreateServiceAccountParams', () => {
   it('applies the cap after dropping duplicates', () => {
     const roles = new Array(maxRoles + 1).fill('viewer');
 
-    expect(
-      parseCreateServiceAccountParams(
-        { name: 'nightshift-relay', fullName: 'nightshift-relay', roles },
-        limits
-      )
-    ).toEqual({
+    expect(parseCreateServiceAccountParams({ name: 'nightshift-relay', roles }, limits)).toEqual({
       name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
       roles: ['viewer'],
     });
   });
 
   it('joins several issues into one message, each prefixed with its dotted path', () => {
-    const error = expectRejection({ name: 'not/valid', fullName: 'not/valid', roles: [] });
+    const error = expectRejection({ name: 'not/valid', roles: [] });
 
     expect(error.message).toMatch(/^Cannot create a service account: /);
     expect(error.message).toContain('; ');
@@ -210,7 +185,6 @@ describe('parseCreateServiceAccountParams', () => {
       parseCreateServiceAccountParams(
         {
           name: 'nightshift-relay',
-          fullName: 'nightshift-relay',
           roles: ['viewer'],
           description: '  Relays the nightshift alerts. ',
         },
@@ -218,7 +192,6 @@ describe('parseCreateServiceAccountParams', () => {
       )
     ).toEqual({
       name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
       roles: ['viewer'],
       description: 'Relays the nightshift alerts.',
     });
@@ -226,12 +199,7 @@ describe('parseCreateServiceAccountParams', () => {
 
   it('drops a blank description', () => {
     const parsed = parseCreateServiceAccountParams(
-      {
-        name: 'nightshift-relay',
-        fullName: 'nightshift-relay',
-        roles: ['viewer'],
-        description: '   ',
-      },
+      { name: 'nightshift-relay', roles: ['viewer'], description: '   ' },
       limits
     );
 
@@ -241,7 +209,6 @@ describe('parseCreateServiceAccountParams', () => {
   it(`rejects a description longer than ${SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH} characters`, () => {
     const error = expectRejection({
       name: 'nightshift-relay',
-      fullName: 'nightshift-relay',
       roles: ['viewer'],
       description: 'a'.repeat(SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH + 1),
     });
@@ -256,7 +223,6 @@ describe('parseCreateServiceAccountParams', () => {
         parseCreateServiceAccountParams(
           {
             name: 'nightshift-relay',
-            fullName: 'nightshift-relay',
             roles: ['viewer'],
             platformAssumers: ['relay', 'sandbox', 'relay'],
           },
@@ -264,7 +230,6 @@ describe('parseCreateServiceAccountParams', () => {
         )
       ).toEqual({
         name: 'nightshift-relay',
-        fullName: 'nightshift-relay',
         roles: ['viewer'],
         platformAssumers: ['relay', 'sandbox'],
       });
@@ -273,26 +238,15 @@ describe('parseCreateServiceAccountParams', () => {
     it('accepts an empty list', () => {
       expect(
         parseCreateServiceAccountParams(
-          {
-            name: 'nightshift-relay',
-            fullName: 'nightshift-relay',
-            roles: ['viewer'],
-            platformAssumers: [],
-          },
+          { name: 'nightshift-relay', roles: ['viewer'], platformAssumers: [] },
           limits
         )
-      ).toEqual({
-        name: 'nightshift-relay',
-        fullName: 'nightshift-relay',
-        roles: ['viewer'],
-        platformAssumers: [],
-      });
+      ).toEqual({ name: 'nightshift-relay', roles: ['viewer'], platformAssumers: [] });
     });
 
     it('rejects an assumer that is not in the catalog', () => {
       const error = expectRejection({
         name: 'nightshift-relay',
-        fullName: 'nightshift-relay',
         roles: ['viewer'],
         platformAssumers: ['unknown-service'],
       } as never);

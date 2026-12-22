@@ -233,16 +233,11 @@ steps:
         },
       });
       // Created through Kibana, which keeps the credential Core exchanges for a run-time token.
-      const serviceAccountName = uniqueServiceAccountName('bound-hook');
       const { data: account } = await kbnClient.request<{ id: string }>({
         method: 'POST',
         path: SERVICE_ACCOUNTS_PATH,
         headers: { ...COMMON_HEADERS, ...adminCookieHeader },
-        body: {
-          name: serviceAccountName,
-          fullName: serviceAccountName,
-          roles: [serviceAccountRole],
-        },
+        body: { name: uniqueServiceAccountName('bound-hook'), roles: [serviceAccountRole] },
       });
       serviceAccountId = account.id;
 

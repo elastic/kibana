@@ -22,9 +22,7 @@ export const SECURITY_ROLE_API_VERSION = '2023-10-31';
 /** An account as `GET /internal/security/service_account` lists it. */
 export interface ListedServiceAccount {
   id: string;
-  /** Absent on UIAM, whose accounts have only a full name. */
-  name?: string;
-  fullName?: string;
+  name: string;
   /** Role names the account holds. Both backends report them on the listing. */
   roles: string[];
   enabled: boolean;
@@ -51,8 +49,6 @@ export interface NightshiftServiceAccountsApi {
   roleExists: (roleName: string) => Promise<boolean>;
   createServiceAccount: (params: {
     name: string;
-    /** The name UIAM keeps, and the one people read. Sent with the same value as `name`. */
-    fullName: string;
     description: string;
     roles: string[];
   }) => Promise<{ id: string }>;
@@ -160,7 +156,7 @@ const holdsRole = ({ roles }: ListedServiceAccount, role: string) => (roles ?? [
  * also picks the right one among them, preferring one Kibana can run as.
  */
 const findForRole = (accounts: ListedServiceAccount[], name: string, role: string) => {
-  const named = accounts.filter((account) => (account.name ?? account.fullName) === name);
+  const named = accounts.filter((account) => account.name === name);
   const matching = named.filter((account) => holdsRole(account, role));
   return {
     account: matching.find(isUsable) ?? matching[0],
@@ -203,7 +199,6 @@ const ensureFromListed = async (
   try {
     const { id } = await api.createServiceAccount({
       name,
-      fullName: name,
       description: `${DESCRIPTION[kind]} Created by Nightshift.`,
       roles: [role],
     });

@@ -292,14 +292,14 @@ const ruleParityCases: RuleParityCase[] = [
     getClientRuleIds: () =>
       getServiceAccountClientRuleIds(runAsWorkflowYaml('disabled-sa'), async () => ({
         status: 'found',
-        account: { id: 'disabled-sa', name: 'Disabled SA', enabled: false, assumable: true },
+        account: { name: 'Disabled SA', enabled: false, assumable: true },
       })),
     getServerRuleIds: () =>
       getServerRuleIds(runAsWorkflowYaml('disabled-sa'), {
         checkRunAsModeAvailability: true,
         lookupServiceAccount: async () => ({
           status: 'found',
-          account: { id: 'disabled-sa', name: 'Disabled SA', enabled: false, assumable: true },
+          account: { name: 'Disabled SA', enabled: false, assumable: true },
         }),
       }),
   },

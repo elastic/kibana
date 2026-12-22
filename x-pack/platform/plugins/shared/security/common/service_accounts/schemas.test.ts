@@ -158,8 +158,20 @@ describe('service account schemas', () => {
       expect(schema.parse({ ...params, fullName: ' Night Operator ' })).toEqual(params);
     });
 
-    it('refuses a missing full name', () => {
-      expect(schema.safeParse({ name: params.name, roles: params.roles }).success).toBe(false);
+    it('does not require a full name, so a caller that has only a name keeps working', () => {
+      expect(schema.parse({ name: params.name, roles: params.roles })).toEqual({
+        name: params.name,
+        roles: params.roles,
+      });
+    });
+
+    it('refuses parameters with neither a name nor a full name', () => {
+      const result = schema.safeParse({ roles: params.roles });
+
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({ message: 'must include `name` or `fullName`' }),
+      ]);
     });
 
     it('does not require a name, but still refuses an invalid one', () => {

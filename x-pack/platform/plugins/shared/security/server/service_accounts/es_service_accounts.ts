@@ -439,7 +439,9 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
         path: `/_security/service/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
         body: {
           roles,
-          full_name: fullName,
+          // Only sent when the caller gave one. Elasticsearch then has no `full_name`, and readers
+          // fall back to the name, instead of Kibana storing a copy of it.
+          ...(fullName !== undefined && { full_name: fullName }),
           ...toDescriptionField(description),
         },
         querystring: { refresh: 'wait_for' },
@@ -504,7 +506,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
     return {
       id: serviceAccountId,
       name,
-      fullName,
+      ...toFullNameField(fullName),
       roles,
       ...toDescriptionField(description),
     };

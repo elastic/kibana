@@ -17,15 +17,16 @@ apiTest.describe(
   { tag: ['@local-serverless-search'] },
   () => {
     apiTest(
-      'persists the requested full name and roles in UIAM',
+      'persists the requested name and roles in UIAM',
       async ({ apiClient, uiamServiceAccounts }) => {
-        const fullName = `scout-sa-${randomUUID()}`;
-        const created = await uiamServiceAccounts.create({ fullName, roles: ['viewer', 'editor'] });
+        const name = `scout-sa-${randomUUID()}`;
+        const created = await uiamServiceAccounts.create({ name, roles: ['viewer', 'editor'] });
         expect(typeof created.id).toBe('string');
         expect(created.id).not.toBe('');
         expect(created).toStrictEqual({
           id: created.id,
-          fullName,
+          name,
+          fullName: name,
           roles: ['viewer', 'editor'],
         });
 
@@ -34,23 +35,49 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(stored).toHaveStatusCode(200);
-        expect(stored.body).toMatchObject({ id: created.id, fullName, enabled: true });
+        expect(stored.body).toMatchObject({ id: created.id, name, enabled: true });
         expect([...stored.body.roles].sort()).toStrictEqual(['editor', 'viewer']);
+      }
+    );
+
+    apiTest(
+      'persists the full name as the UIAM name, and reports it as both the name and the full name',
+      async ({ apiClient, uiamServiceAccounts }) => {
+        const fullName = `Scout SA ${randomUUID()}`;
+        const created = await uiamServiceAccounts.create({
+          name: 'ignored-by-uiam',
+          fullName,
+          roles: ['viewer'],
+        });
+        expect(created).toStrictEqual({
+          id: created.id,
+          name: fullName,
+          fullName,
+          roles: ['viewer'],
+        });
+
+        const stored = await apiClient.get(serviceAccountPath(created.id), {
+          headers,
+          responseType: 'json',
+        });
+        expect(stored).toHaveStatusCode(200);
+        expect(stored.body).toMatchObject({ id: created.id, name: fullName, fullName });
       }
     );
 
     apiTest(
       'persists a trimmed description in UIAM',
       async ({ apiClient, uiamServiceAccounts }) => {
-        const fullName = `scout-sa-${randomUUID()}`;
+        const name = `scout-sa-${randomUUID()}`;
         const created = await uiamServiceAccounts.create({
-          fullName,
+          name,
           roles: ['viewer'],
           description: '  Relays the nightshift alerts. ',
         });
         expect(created).toStrictEqual({
           id: created.id,
-          fullName,
+          name,
+          fullName: name,
           roles: ['viewer'],
           description: 'Relays the nightshift alerts.',
         });
@@ -62,7 +89,7 @@ apiTest.describe(
         expect(stored).toHaveStatusCode(200);
         expect(stored.body).toMatchObject({
           id: created.id,
-          fullName,
+          name,
           description: 'Relays the nightshift alerts.',
         });
       }

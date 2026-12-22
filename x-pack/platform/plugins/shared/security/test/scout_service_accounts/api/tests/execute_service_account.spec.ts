@@ -45,7 +45,7 @@ apiTest.describe(
       accounts.push({ namespace: 'kibana', name });
       const created = await apiClient.post('internal/security/service_account', {
         headers,
-        body: { name, fullName: name, roles: [roleName] },
+        body: { name, roles: [roleName] },
         responseType: 'json',
       });
       expect(created).toHaveStatusCode(200);

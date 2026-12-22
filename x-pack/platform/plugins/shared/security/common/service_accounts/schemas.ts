@@ -91,13 +91,22 @@ export const getServiceAccountRolesSchema = ({
  * places: the route body, and again inside the backend, since callers of the server contract never
  * pass through the route. Both use the backend's own limits.
  *
+ * `name` and `fullName` are each optional, but one of them is required: a caller that only knows
+ * the short `name` keeps working, and a caller that only has a display name need not invent one.
+ * Each backend decides what a missing one means: see `CreateServiceAccountParams` in
+ * `@kbn/core-security-common`.
+ *
  * `roles` is required and non-empty. There is no "derive them from the creator" default: see
  * `CreateServiceAccountParams` in `@kbn/core-security-common`.
  */
 export const getCreateServiceAccountParamsSchema = (limits: ServiceAccountRoleLimits) =>
-  z.object({
-    name: serviceAccountNameSchema.optional(),
-    fullName: serviceAccountFullNameSchema,
-    description: serviceAccountDescriptionSchema.optional(),
-    roles: getServiceAccountRolesSchema(limits),
-  });
+  z
+    .object({
+      name: serviceAccountNameSchema.optional(),
+      fullName: serviceAccountFullNameSchema.optional(),
+      description: serviceAccountDescriptionSchema.optional(),
+      roles: getServiceAccountRolesSchema(limits),
+    })
+    .refine(({ name, fullName }) => name !== undefined || fullName !== undefined, {
+      message: 'must include `name` or `fullName`',
+    });

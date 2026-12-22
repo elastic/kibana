@@ -20,9 +20,7 @@ export type CoreServiceAccounts = CoreStart['security']['serviceAccounts'];
 
 interface ServiceAccountEntry {
   id: string;
-  /** Absent on UIAM, whose accounts have only a full name. */
-  name?: string;
-  fullName?: string;
+  name: string;
   enabled: boolean;
   assumable: boolean;
 }
@@ -84,14 +82,14 @@ const listAccounts = async (http: HttpStart): Promise<ServiceAccountEntry[]> => 
 
 /** UIAM allows several accounts with one name, so prefer one Kibana can run as. */
 const findByName = (accounts: ServiceAccountEntry[], name: string) => {
-  const matches = accounts.filter((account) => (account.name ?? account.fullName) === name);
+  const matches = accounts.filter((account) => account.name === name);
   return matches.find((account) => account.enabled && account.assumable) ?? matches[0];
 };
 
 const toResult = (account: ServiceAccountEntry): WorkerServiceAccountResult =>
   account.enabled && account.assumable
     ? { ok: true, serviceAccountId: account.id }
-    : { ok: false, error: i18n.accountUnusable(account.name ?? account.fullName ?? account.id) };
+    : { ok: false, error: i18n.accountUnusable(account.name) };
 
 /** Returns the name of the worker's built-in role, or throws if this deployment lacks it. */
 type FindRole = (accountName: string) => Promise<string>;
@@ -145,7 +143,6 @@ const ensureOne = async (
     const roleName = await findRole(accountName);
     const created = await serviceAccounts.create({
       name: accountName,
-      fullName: accountName,
       description: i18n.accountDescription(roleName),
       roles: [roleName],
     });

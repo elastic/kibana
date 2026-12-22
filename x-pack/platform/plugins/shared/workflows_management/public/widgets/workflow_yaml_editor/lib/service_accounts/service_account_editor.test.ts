@@ -72,15 +72,6 @@ describe('service account editor', () => {
         `Readable account Readable account ${account.id} "Readable account" 'Readable account'`
       );
     });
-
-    it('labels an account that has only a full name, as a UIAM account does', () => {
-      const suggestion = suggest({ name: undefined, fullName: 'Readable Account' });
-
-      expect(suggestion.label).toBe('Readable Account');
-      expect(suggestion.filterText).toBe(
-        `Readable Account  ${account.id} "Readable Account" 'Readable Account'`
-      );
-    });
   });
 
   it.each(['', 'Read', '"Read"', "'Read'"])(

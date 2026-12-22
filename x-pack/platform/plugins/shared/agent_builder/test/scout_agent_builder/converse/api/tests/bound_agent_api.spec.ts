@@ -284,11 +284,7 @@ apiTest.describe(
         method: 'POST',
         path: SERVICE_ACCOUNTS_PATH,
         headers: adminInternalHeaders(),
-        body: {
-          name: serviceAccountName,
-          fullName: serviceAccountName,
-          roles: [serviceAccountRole],
-        },
+        body: { name: serviceAccountName, roles: [serviceAccountRole] },
       });
       expect(account.id).toBe(`${ES_SERVICE_ACCOUNT_NAMESPACE}/${serviceAccountName}`);
       const { token } = await esClient.security.createServiceToken({

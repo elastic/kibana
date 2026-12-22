@@ -71,8 +71,8 @@ describe('serviceAccountsManagementApp', () => {
   describe.each([
     {
       buildFlavor: 'serverless' as const,
-      description: 'a UIAM account, which has a full name and no name',
-      account: { id: 'uiam-id', fullName: 'Release Bot' },
+      description: 'a UIAM account, whose name and full name are the same text',
+      account: { id: 'uiam-id', name: 'Release Bot', fullName: 'Release Bot' },
       expectedName: 'Release Bot',
     },
     {

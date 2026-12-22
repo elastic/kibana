@@ -63,25 +63,6 @@ describe('ServiceAccountName', () => {
   });
 
   it.each([
-    { enabled: true, assumable: true, badge: 'workflowServiceAccountResolved' },
-    { enabled: false, assumable: true, badge: 'workflowServiceAccountUnavailable' },
-  ])(
-    'resolves an account that has only a full name, as a UIAM account does',
-    async ({ badge, ...flags }) => {
-      services.http.get.mockResolvedValue({
-        id: 'opaque-id',
-        fullName: 'Investigation Reader',
-        ...flags,
-      });
-      render(<ServiceAccountName id="opaque-id" />, {
-        wrapper: createQueryClientWrapper(queryClient),
-      });
-      expect(await screen.findByText('Investigation Reader')).toBeInTheDocument();
-      expect(document.querySelector(`[data-test-subj=${badge}]`)).toBeInTheDocument();
-    }
-  );
-
-  it.each([
     { enabled: false, assumable: true },
     { enabled: true, assumable: false },
   ])('shows an unavailable account without a green check', async (flags) => {

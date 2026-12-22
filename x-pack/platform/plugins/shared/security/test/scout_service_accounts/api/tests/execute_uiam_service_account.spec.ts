@@ -35,7 +35,7 @@ apiTest.describe(
     apiTest.beforeEach(async ({ apiClient, uiamServiceAccounts }) => {
       endpoint = `internal/service_accounts_test/${uniqueName()}`;
       ({ id: accountId } = await uiamServiceAccounts.create({
-        fullName: uniqueName(),
+        name: uniqueName(),
         roles: [roleName],
       }));
       const bound = await apiClient.post(endpoint, {

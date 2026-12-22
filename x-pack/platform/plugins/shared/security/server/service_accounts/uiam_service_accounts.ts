@@ -104,6 +104,8 @@ const toDirectoryEntry = (
   { id, name, description, role_assignments: roleAssignments, creator }: UiamServiceAccountDetails
 ): ServiceAccountDirectoryEntry => ({
   id,
+  // UIAM has one name. It is both `name` and `fullName` here, so readers of either keep working.
+  name,
   fullName: name,
   roles: readApplicationRoles(cloudProjectContext, roleAssignments),
   ...toDescriptionField(description),
@@ -251,10 +253,19 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       );
     }
 
-    const { fullName, roles, description, platformAssumers } = parseCreateServiceAccountParams(
-      params,
-      UIAM_SERVICE_ACCOUNT_ROLE_LIMITS
-    );
+    const {
+      name: requestedName,
+      fullName: requestedFullName,
+      roles,
+      description,
+      platformAssumers,
+    } = parseCreateServiceAccountParams(params, UIAM_SERVICE_ACCOUNT_ROLE_LIMITS);
+    // The parameters carry at least one of the two. UIAM has only one name, so the display name
+    // wins, and a caller that passed only `name` gets that.
+    const fullName = requestedFullName ?? requestedName;
+    if (fullName === undefined) {
+      throw Boom.badRequest('Cannot create a service account: `fullName` or `name` is required');
+    }
 
     const authorization = getUiamAuthorizationHeaderFromRequest(request);
 
@@ -319,6 +330,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
 
     return {
       id: result.id,
+      name: result.name,
       fullName: result.name,
       roles,
       ...toDescriptionField(result.description),
@@ -438,8 +450,11 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       return null;
     }
 
-    const { fullName, enabled, assumable } = toDirectoryEntry(this.cloudProjectContext, account);
-    return { id: account.id, fullName, enabled, assumable };
+    const { name, fullName, enabled, assumable } = toDirectoryEntry(
+      this.cloudProjectContext,
+      account
+    );
+    return { id: account.id, name, fullName, enabled, assumable };
   }
 
   /**

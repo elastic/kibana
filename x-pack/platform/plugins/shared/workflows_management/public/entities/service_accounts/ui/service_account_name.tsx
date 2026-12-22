@@ -27,7 +27,7 @@ export const ServiceAccountName = ({ id }: { id: string }) => {
 
   const renderName = () => {
     // The directory lookup needs manage_security. Without it, only the ID is known.
-    if (!account) {
+    if (!account?.name) {
       return <span css={{ overflowWrap: 'anywhere', minWidth: 0 }}>{getShortName(id)}</span>;
     }
     if (available) {
@@ -62,7 +62,7 @@ export const ServiceAccountName = ({ id }: { id: string }) => {
       <EuiToolTip
         anchorProps={{ css: { display: 'flex', minWidth: 0 } }}
         content={
-          account && !available ? (
+          account?.name && !available ? (
             <>
               {id}
               <br />

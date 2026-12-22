@@ -25,8 +25,7 @@ export const getRunAsModeUnavailableMessage = (mode: RunAsMode): string =>
   });
 
 export interface ServiceAccountSummary {
-  id: string;
-  name?: string;
+  name: string;
   fullName?: string;
   enabled: boolean;
   assumable: boolean;

@@ -22,7 +22,8 @@ import {
  * names are dropped, keeping first occurrences in order.
  */
 const getServerCreateServiceAccountParamsSchema = (limits: ServiceAccountRoleLimits) =>
-  getCreateServiceAccountParamsSchema(limits).extend({
+  // `safeExtend` because the create schema carries a refinement, which `extend` refuses.
+  getCreateServiceAccountParamsSchema(limits).safeExtend({
     platformAssumers: z
       .preprocess(
         (assumers) => (Array.isArray(assumers) ? Array.from(new Set(assumers)) : assumers),
