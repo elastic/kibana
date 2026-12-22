@@ -373,6 +373,21 @@ describe('DataSetStepImpl', () => {
       );
     });
 
+    it('writes nothing when the output is over the size limit', async () => {
+      mockContextManager.getDependencies.mockReturnValue({
+        config: { maxResponseSize: new ByteSizeValue(10) },
+      } as any);
+      mockContextManager.renderObjectAccordingToContextAsync.mockResolvedValue({
+        payload: 'x'.repeat(100),
+      });
+
+      await dataSetStep.run();
+
+      expect(mockWorkflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
+      expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
+      expect(mockStepExecutionRuntime.finishStep).not.toHaveBeenCalled();
+    });
+
     it('writes nothing when a value cannot be checked for secrets', async () => {
       const scrubber = createSecretScrubber();
       mockContextManager.getDependencies.mockReturnValue({

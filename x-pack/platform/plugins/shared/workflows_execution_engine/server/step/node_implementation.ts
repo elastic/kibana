@@ -250,6 +250,7 @@ export abstract class BaseAtomicNodeImplementation<
           stepSpan.setOutcome('failure');
         }
       } else {
+        this.onOutputAccepted(result.output);
         this.stepExecutionRuntime.finishStep(result.output, measuredOutputSize);
         if (stepSpan) {
           stepSpan.setOutcome('success');
@@ -274,6 +275,9 @@ export abstract class BaseAtomicNodeImplementation<
 
   // Subclasses implement this to execute the step logic
   protected abstract _run(input: Record<string, unknown>): Promise<RunStepResult>;
+
+  /** Runs after the output passes the size check, before the step output is stored. */
+  protected onOutputAccepted(_output: unknown): void {}
 
   /** Whether this step renders secret values, so its recorded input holds masks and cannot be replayed on re-entry. */
   protected usesSecrets(): boolean {

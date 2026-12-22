@@ -56,14 +56,6 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
 
       this.workflowLogger.logDebug(`Set ${variableCount} variable(s)`);
 
-      // Scrub before the write. A value that cannot be checked throws, so nothing is stored.
-      // Step output stays on finishStep, which scrubs again. Pass this step's stack frames —
-      // not the shared workflow cursor — so parallel branch writes land on the correct
-      // synthetic directory under concurrent fan-out.
-      this.workflowExecutionRuntime.writeScopedVariables(
-        this.scrubSavedVariables(variables),
-        this.stepExecutionRuntime.scopeStack.stackFrames
-      );
       return { input, output: variables, error: undefined };
     } catch (err) {
       const error = ExecutionError.fromError(err).toSerializableObject();
@@ -73,6 +65,20 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
       );
       return { input, output: undefined, error };
     }
+  }
+
+  /**
+   * Stores the accepted variables. A value that cannot be checked throws before any write.
+   * Pass this step's stack frames so a parallel branch writes to its own directory.
+   */
+  protected override onOutputAccepted(output: unknown): void {
+    if (typeof output !== 'object' || output === null || Array.isArray(output)) {
+      return;
+    }
+    this.workflowExecutionRuntime.writeScopedVariables(
+      this.scrubSavedVariables(output),
+      this.stepExecutionRuntime.scopeStack.stackFrames
+    );
   }
 
   /** Saved variable values, with this run's secrets removed. Throws when a value cannot be checked. */
