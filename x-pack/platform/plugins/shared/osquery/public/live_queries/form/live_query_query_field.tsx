@@ -43,7 +43,8 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
   disabled,
   handleSubmitForm,
 }) => {
-  const { formState, watch, resetField, setValue, getValues } = useFormContext<LiveQueryFormFields>();
+  const { formState, watch, resetField, setValue, getValues } =
+    useFormContext<LiveQueryFormFields>();
   const [advancedContentState, setAdvancedContentState] = useState<EuiAccordionProps['forceState']>(
     () => (isEmpty(formState.defaultValues?.ecs_mapping) ? 'closed' : 'open')
   );
