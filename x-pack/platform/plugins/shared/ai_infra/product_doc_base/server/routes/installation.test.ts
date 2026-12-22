@@ -53,7 +53,7 @@ describe('installation routes', () => {
         ({
           logger: loggingSystemMock.createLogger(),
           documentationManager,
-        } as unknown as InternalServices),
+        }) as unknown as InternalServices,
     });
     const route = router.post.mock.calls.find(([config]) => config.path === INSTALL_ALL_API_PATH);
     installHandler = route![1] as unknown as typeof installHandler;
