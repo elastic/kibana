@@ -18,7 +18,8 @@ import type { ESQLAstQueryExpression } from '@elastic/esql/types';
  */
 export function findSubquery(
   queryAst: ESQLAstQueryExpression,
-  offset: number
+  offset: number,
+  queryString?: string
 ): { subQuery: ESQLAstQueryExpression | null; queryContainsSubqueries: boolean } {
   let subQuery: ESQLAstQueryExpression | null = null;
   let queryContainsSubqueries = false;
@@ -35,7 +36,15 @@ export function findSubquery(
         parent?.type === 'function' &&
         !(parent.subtype === 'binary-expression' && parent.args[1] === node);
 
-      if (isSubQuery(node) && within(offset, node) && !isForkBranch && !isNonBinaryRhsSubquery) {
+      if (!isSubQuery(node) || isForkBranch || isNonBinaryRhsSubquery) return;
+
+      // In an unfinished pipeline the parser can omit trailing whitespace from the range.
+      const afterLastToken =
+        node.incomplete &&
+        node.child?.commands?.length > 0 &&
+        offset > node.location.max &&
+        queryString?.slice(node.location.max + 1, offset).trim() === '';
+      if (within(offset, node) || afterLastToken) {
         const candidate = node.child;
 
         // Skip non-ES|QL subqueries (e.g. PromQL nodes) which don't have commands.

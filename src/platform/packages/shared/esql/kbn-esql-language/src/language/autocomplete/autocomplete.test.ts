@@ -113,6 +113,15 @@ describe('autocomplete', () => {
       }
     );
 
+    it('suggests a visible LET binding before the closing parenthesis', async () => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(
+        'LET deps = (ROW id = 1); LET joined = (' + prefix + '/); FROM joined',
+        { callbacks }
+      );
+      expect(items.find(({ label }) => label === 'deps')?.detail).toBe('LET');
+    });
+
     it.each(['/* keep */ users', '(ROW id=1\n | KEEP id)'])(
       'avoids unsafe replacement of %s',
       async (target) => {
