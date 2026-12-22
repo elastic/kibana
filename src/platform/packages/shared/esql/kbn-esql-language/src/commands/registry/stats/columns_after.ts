@@ -9,7 +9,7 @@
 import { isAssignment, isColumn, isFunctionExpression, isOptionNode } from '@elastic/esql';
 import type { ESQLAstItem, ESQLCommand, ESQLCommandOption } from '@elastic/esql/types';
 import type { SupportedDataType } from '../../definitions/types';
-import { getExpressionType } from '../../definitions/utils';
+import { getExpressionType } from '../../definitions/utils/expressions';
 import type { ESQLColumnData, ESQLUserDefinedColumn, UnmappedFieldsStrategy } from '../types';
 import type { IAdditionalFields } from '../registry';
 import { getColumnsDefinedInByClause, isByOption } from './utils';

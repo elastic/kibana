@@ -10,8 +10,10 @@
 import { castEsToKbnFieldTypeName, KBN_FIELD_TYPES } from '@kbn/field-types';
 import { isList, isMap, isStringLiteral } from '@elastic/esql';
 import type { ESQLMapEntry, ESQLSingleAstItem } from '@elastic/esql/types';
-import { DOUBLE_QUOTED_STRING_REGEX } from './autocomplete/map_expression';
 import { type MapValueType } from '../../registry/complete_items';
+
+// Strip quoted segments so foo(bar) inside strings doesn't get picked as a function
+export const DOUBLE_QUOTED_STRING_REGEX = /"([^"\\]|\\.)*"/g;
 
 // Parses mapParams format: {name='paramName', values=[val1, val2], description='param desc', type=[valuesType]}
 // Captures: [1] = param name, [2] = comma-separated values

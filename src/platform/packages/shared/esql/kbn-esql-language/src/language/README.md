@@ -28,7 +28,7 @@ All of them are exported by `@kbn/esql-language`.
 | `suggest(fullText, offset, callbacks?)` | Suggestions at the cursor offset. |
 | `getHoverItem(fullText, offset, callbacks?)` | What to show when hovering the offset. |
 | `getSignatureHelp(fullText, offset, callbacks?)` | The signature of the function at the offset, if any. |
-| `inlineSuggest(fullText, textBeforeCursor, range, callbacks?)` | An inline suggestion. |
+| `inlineSuggest(fullText, textBeforeCursor, callbacks?)` | The inline suggestions to insert at the cursor. The editor adds the range. |
 | `getDocumentHighlightItems(fullText, offset)` | The occurrences to highlight. |
 | `getQuickFixesForMessage({ queryString, message, callbacks? })` | The quick fixes of a validation message. |
 

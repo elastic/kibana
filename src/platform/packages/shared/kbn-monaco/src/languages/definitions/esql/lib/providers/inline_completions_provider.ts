@@ -37,7 +37,8 @@ export function getInlineCompletionsProvider(
           );
 
           const cancellableCallbacks = createCancellableCallbacks(callbacks, token);
-          return await inlineSuggest(fullText, textBeforeCursor, range, cancellableCallbacks);
+          const { items } = await inlineSuggest(fullText, textBeforeCursor, cancellableCallbacks);
+          return { items: items.map(({ insertText }) => ({ insertText, range })) };
         },
         emptyResult: { items: [] },
       });

@@ -24,8 +24,69 @@ import type { ESQLAstQueryExpression, ESQLLocation, ESQLProperNode } from '@elas
 import type { SupportedDataType } from '../definitions/types';
 import type { NamedSubquery } from '../definitions/utils/named_subqueries';
 import type { EditorExtensions } from './options/recommended_queries';
-import type { SuggestionCategory } from '../../language/autocomplete/utils/sorting/types';
-import type { ReplacementRangeStrategy } from '../../language/autocomplete/utils/prefix_range';
+
+export enum SuggestionCategory {
+  CUSTOM_ACTION = 'custom_action',
+  PROMQL_METRIC_QUALIFIER = 'promql_metric_qualifier', // PromQL label selector {}, range selector [5m]
+  LANGUAGE_KEYWORD = 'language_keyword', // BY, WHERE, ON, WITH, AS
+  CONSTANT_VALUE = 'constant_value', // Prompt text, query text constants
+  COMMAND_MODIFIER = 'command_modifier', // Optional modifier typed before the arguments (HIGHLIGHT prefix = ...)
+  USER_DEFINED_COLUMN = 'user_defined_column',
+  TIME_PARAM = 'time_param',
+  GEO_PRECISION_PARAM = 'geo_precision_param',
+  RECOMMENDED_FIELD = 'recommended_field',
+  LOOKUP_COMMON_FIELD = 'lookup_common_field',
+  ECS_FIELD = 'ecs_field',
+  TIME_FIELD = 'time_field',
+  FIELD = 'field',
+
+  OPERATOR = 'operator', // All operators
+
+  FUNCTION_TIME_SERIES_AGG = 'function_ts_agg',
+  FUNCTION_AGG = 'function_agg',
+  FUNCTION_SCALAR = 'function_scalar',
+
+  COMMAND = 'command', // Source commands (FROM, etc.)
+
+  RECOMMENDED_QUERY_WITH_PRIORITY = 'recommended_query_with_priority', // Search query (highest priority recommended query)
+  RECOMMENDED_QUERY = 'recommended_query',
+
+  VALUE = 'value', // METADATA, settings, special keywords
+  SUBQUERY = 'subquery', // (FROM ...) subquery
+  NEW_LINE = 'new_line',
+  PIPE = 'pipe',
+  COMMA = 'comma',
+  UNKNOWN = 'unknown',
+}
+
+export enum ReplacementRangeStrategyKind {
+  /** Replace the active prefix inside a scoped fragment. */
+  SCOPED_PREFIX = 'scoped_prefix',
+  /** Replace the whole scoped fragment. */
+  WHOLE_SCOPE = 'whole_scope',
+  /** Replace a quoted literal's value, keeping the quotes. */
+  QUOTED_VALUE = 'quoted_value',
+  /** Replace trailing whitespace before the cursor. */
+  TRAILING_WHITESPACE = 'trailing_whitespace',
+  /** Replace the entire root query. */
+  ROOT_QUERY = 'root_query',
+}
+
+export type ReplacementRangeStrategy =
+  | {
+      kind:
+        | ReplacementRangeStrategyKind.SCOPED_PREFIX
+        | ReplacementRangeStrategyKind.WHOLE_SCOPE
+        | ReplacementRangeStrategyKind.QUOTED_VALUE;
+      scopeText: string;
+      startOffset?: number;
+    }
+  | {
+      kind: ReplacementRangeStrategyKind.TRAILING_WHITESPACE;
+    }
+  | {
+      kind: ReplacementRangeStrategyKind.ROOT_QUERY;
+    };
 
 // This is a subset of the Monaco's editor CompletitionItemKind type
 export type ItemKind =
@@ -134,7 +195,6 @@ export type GetColumnsByTypeFn = (
   }
 ) => Promise<ISuggestionItem[]>;
 
-// TODO consider not exporting this
 export interface ESQLUserDefinedColumn {
   name: string;
   // invalid expressions produce columns of type "unknown"
@@ -242,6 +302,8 @@ export interface ICommandContext {
   isTimeseriesSource?: boolean;
   /** LET bindings that the sources of the current pipeline can reference. */
   namedSubqueries?: readonly NamedSubquery[];
+  /** Commands that can start a subquery, from `esqlCommandRegistry.getSubquerySourceCommandNames()`. */
+  subquerySourceCommands?: readonly string[];
 }
 /**
  * This is a list of locations within an ES|QL query.

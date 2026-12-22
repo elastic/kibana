@@ -13,7 +13,7 @@ import type { ESQLColumnData } from '../../registry/types';
 import { Location, UnmappedFieldsStrategy } from '../../registry/types';
 import { buildPartialMatcher, getAssignmentExpressionRoot, getExpressionType } from './expressions';
 import { setTestFunctions } from './test_functions';
-import { TIME_SYSTEM_PARAMS } from './literals';
+import { TIME_SYSTEM_PARAMS } from '../constants';
 import { getAutocompleteCursorContext } from '../../../language/shared/parse_for_autocomplete_query';
 
 describe('buildPartialMatcher', () => {

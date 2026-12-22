@@ -9,13 +9,13 @@
 
 import type { ESQLAstHeaderCommand, ESQLAstSetHeaderCommand } from '@elastic/esql/types';
 import { isBinaryExpression, isIdentifier, isMap, isStringLiteral } from '@elastic/esql';
-import { withAutoSuggest } from './autocomplete/helpers';
+import { withAutoSuggest } from './autocomplete/suggestion_commands';
 import {
   isUnmappedFieldsStrategy,
   UnmappedFieldsStrategy,
   type ISuggestionItem,
+  SuggestionCategory,
 } from '../../registry/types';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 import { EsqlSettingNames, settings } from '../generated/settings';
 
 export function getSettingsCompletionItems(isServerless?: boolean): ISuggestionItem[] {

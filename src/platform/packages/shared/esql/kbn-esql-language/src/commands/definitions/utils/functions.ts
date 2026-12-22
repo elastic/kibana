@@ -25,15 +25,19 @@ import { timeSeriesAggFunctionDefinitions } from '../generated/time_series_agg_f
 import { groupingFunctionDefinitions } from '../generated/grouping_functions';
 import { scalarFunctionDefinitions } from '../generated/scalar_functions';
 import { EsqlFunctionNames } from '../generated/function_names';
-import type { ESQLColumnData, ISuggestionItem } from '../../registry/types';
-import { withAutoSuggest } from './autocomplete/helpers';
+import {
+  type ESQLColumnData,
+  type ISuggestionItem,
+  SuggestionCategory,
+} from '../../registry/types';
+import { withAutoSuggest } from './autocomplete/suggestion_commands';
 import { buildFunctionDocumentation } from './documentation';
-import { getSafeInsertText, getControlSuggestion } from './autocomplete/helpers';
-import { buildFieldsBrowserCommandArgs } from '../../../language/autocomplete/autocomplete_utils';
+import { getSafeInsertText } from './autocomplete/column_suggestions';
+import { getControlSuggestion, getVariablePrefix } from './autocomplete/controls';
+import { buildFieldsBrowserCommandArgs } from './autocomplete/fields_browser';
 import { createFieldsBrowserSuggestion } from '../../registry/complete_items';
-import { techPreviewLabel } from './shared';
+import { techPreviewLabel } from '../constants';
 import { getTestFunctions } from './test_functions';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 
 let fnLookups: Map<string, FunctionDefinition> | undefined;
 
@@ -332,11 +336,6 @@ function buildFunctionSuggestion(fn: FunctionDefinition): ISuggestionItem {
     },
   };
 }
-
-const getVariablePrefix = (variableType: ESQLVariableType) =>
-  variableType === ESQLVariableType.FIELDS || variableType === ESQLVariableType.FUNCTIONS
-    ? '??'
-    : '?';
 
 function getColumnSuggestionCategory(
   column: ESQLColumnData,

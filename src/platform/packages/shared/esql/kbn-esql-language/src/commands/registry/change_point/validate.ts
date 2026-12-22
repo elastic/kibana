@@ -9,7 +9,7 @@
 import { i18n } from '@kbn/i18n';
 import type { ESQLAst, ESQLAstAllCommands, ESQLAstChangePointCommand } from '@elastic/esql/types';
 import { isColumn, isOptionNode } from '@elastic/esql';
-import { errors } from '../../definitions/utils';
+import { errors } from '../../definitions/utils/errors';
 import type { ESQLMessage, SupportedDataType } from '../../definitions/types';
 import { isNumericType } from '../../definitions/types';
 import type { ICommandContext, ICommandCallbacks } from '../types';

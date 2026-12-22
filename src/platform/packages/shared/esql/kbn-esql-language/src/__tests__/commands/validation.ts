@@ -12,6 +12,8 @@ import type { ESQLCommand } from '@elastic/esql/types';
 import type { ESQLMessage } from '../../commands/definitions/types';
 import type { ICommandCallbacks, ICommandContext } from '../../commands/registry/types';
 import { isTimeseriesSourceCommand } from '../../commands/definitions/utils/timeseries_check';
+import { buildSignatureTypes } from '../../commands/definitions/utils/errors';
+import { buildFunctionLookup } from '../../commands/definitions/utils/functions';
 import { mockContext } from './context_fixtures';
 /**
  * This function is used to assert that a query produces the expected errors.
@@ -56,4 +58,16 @@ export const expectErrors = (
     errors.push(error.text);
   });
   expect(errors).toEqual(expectedErrors);
+};
+
+export const getNoValidCallSignatureError = (fnName: string, givenTypes: string[]) => {
+  const definition = buildFunctionLookup().get(fnName)!;
+  return `Invalid input types for ${fnName.toUpperCase()}.
+
+Received (${givenTypes.join(', ')}).
+
+Expected one of:\n  ${[...definition.signatures]
+    .sort((a, b) => a.params.length - b.params.length)
+    .map((sig) => `- (${buildSignatureTypes(sig)})`)
+    .join('\n  ')}`;
 };

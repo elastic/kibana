@@ -8,7 +8,7 @@
  */
 import type { MapParameters } from './map_expression';
 import { getCommandMapExpressionSuggestions } from './map_expression';
-import { ReplacementRangeStrategyKind } from '../../../../language/autocomplete/utils/prefix_range';
+import { ReplacementRangeStrategyKind } from '../../../registry/types';
 
 describe('getCommandMapExpressionSuggestions', () => {
   const availableParameters: MapParameters = {

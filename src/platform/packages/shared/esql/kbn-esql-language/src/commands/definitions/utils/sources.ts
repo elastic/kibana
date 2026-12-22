@@ -21,10 +21,11 @@ import { isAsExpression, isSource, Walker, LeafPrinter, Parser } from '@elastic/
 import type { ISuggestionItem } from '../../registry/types';
 import { pipeCompleteItem, commaCompleteItem } from '../../registry/complete_items';
 import { ESQL_APPLY_TEXT_REPLACEMENT_COMMAND } from '../../registry/constants';
-import { findFinalWord, withAutoSuggest } from './autocomplete/helpers';
+import { findFinalWord } from './query_text';
+import { withAutoSuggest } from './autocomplete/suggestion_commands';
 import { metadataSuggestion } from '../../registry/options/metadata';
-import { fuzzySearch } from './shared';
-import { computePrefixRange } from '../../../language/autocomplete/utils/prefix_range';
+import { fuzzySearch } from './regex';
+import { computePrefixRange } from './autocomplete/typed_prefix';
 import { COORDINATOR_LOOKUP_JOIN_PREFIX } from '../constants';
 
 export const removeSourceNameQuotes = (sourceName: string) =>

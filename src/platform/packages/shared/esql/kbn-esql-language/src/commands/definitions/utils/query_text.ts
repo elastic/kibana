@@ -6,17 +6,6 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import { i18n } from '@kbn/i18n';
-import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
-import type { ESQLColumn, ESQLIdentifier } from '@elastic/esql/types';
-import type { ESQLUserDefinedColumn, ICommandContext } from '../../registry/types';
-import { getFlattenedKeyColumn } from './columns';
-
-export { getTrailingIdentifier } from './regex';
-
-export const techPreviewLabel = i18n.translate('esqlLanguage.esql.autocomplete.techPreviewLabel', {
-  defaultMessage: `Technical Preview`,
-});
 
 /**
  * Checks the suggestion text for overlap with the current query.
@@ -128,87 +117,6 @@ export function isRestartingExpression(text: string) {
   return getLastNonWhitespaceChar(text) === ',' || characterPrecedesCurrentWord(text, ',');
 }
 
-/**
- * Take a column name like "`my``column`"" and return "my`column"
- */
-export function unescapeColumnName(columnName: string) {
-  // TODO this doesn't cover all escaping scenarios... the best thing to do would be
-  // to use the AST column node parts array, but in some cases the AST node isn't available.
-  if (columnName.startsWith('`') && columnName.endsWith('`')) {
-    return columnName.slice(1, -1).replace(/``/g, '`');
-  }
-  return columnName;
-}
-
-/**
- * This function returns the userDefinedColumn or field matching a column
- */
-export function getColumnByName(
-  columnName: string,
-  { columns }: ICommandContext
-): ESQLFieldWithMetadata | ESQLUserDefinedColumn | undefined {
-  const unescaped = unescapeColumnName(columnName);
-  return columns.get(unescaped) ?? getFlattenedKeyColumn(unescaped, columns);
-}
-
-/**
- * This function returns the userDefinedColumn or field matching a column
- */
-export function getColumnForASTNode(
-  node: ESQLColumn | ESQLIdentifier,
-  { columns }: ICommandContext
-): ESQLFieldWithMetadata | ESQLUserDefinedColumn | undefined {
-  const formatted = node.type === 'identifier' ? node.name : node.parts.join('.');
-  return getColumnByName(formatted, { columns });
-}
-
-function hasWildcard(name: string) {
-  return /\*/.test(name);
-}
-
-function getMatcher(name: string, position: 'start' | 'end' | 'middle' | 'multiple-within') {
-  if (position === 'start') {
-    const prefix = name.substring(1);
-    return (resource: string) => resource.endsWith(prefix);
-  }
-  if (position === 'end') {
-    const prefix = name.substring(0, name.length - 1);
-    return (resource: string) => resource.startsWith(prefix);
-  }
-  if (position === 'multiple-within') {
-    // make sure to remove the * at the beginning of the name if present
-    const safeName = name.startsWith('*') ? name.slice(1) : name;
-    // replace 2 ore more consecutive wildcards with a single one
-    const setOfChars = safeName.replace(/\*{2,}/g, '*').split('*');
-    return (resource: string) => {
-      let index = -1;
-      return setOfChars.every((char) => {
-        index = resource.indexOf(char, index + 1);
-        return index !== -1;
-      });
-    };
-  }
-  const [prefix, postFix] = name.split('*');
-  return (resource: string) => resource.startsWith(prefix) && resource.endsWith(postFix);
-}
-
-function getWildcardPosition(name: string) {
-  if (!hasWildcard(name)) {
-    return 'none';
-  }
-  const wildCardCount = name.match(/\*/g)!.length;
-  if (wildCardCount > 1) {
-    return 'multiple-within';
-  }
-  if (name.startsWith('*')) {
-    return 'start';
-  }
-  if (name.endsWith('*')) {
-    return 'end';
-  }
-  return 'middle';
-}
-
 /** Counts commas at the top nesting level, respecting parens/brackets/braces/strings. */
 export function countTopLevelCommas(text: string, start: number, end: number): number {
   let commas = 0;
@@ -275,14 +183,17 @@ export function countTopLevelCommas(text: string, start: number, end: number): n
   return commas;
 }
 
-export function fuzzySearch(fuzzyName: string, resources: IterableIterator<string>) {
-  const wildCardPosition = getWildcardPosition(fuzzyName);
-  if (wildCardPosition !== 'none') {
-    const matcher = getMatcher(fuzzyName, wildCardPosition);
-    for (const resourceName of resources) {
-      if (matcher(resourceName)) {
-        return true;
-      }
-    }
-  }
+export const findFinalWord = (text: string) => {
+  const words = text.split(/\s+/);
+  return words[words.length - 1];
+};
+
+export function findPreviousWord(text: string) {
+  const words = text.split(/\s+/);
+  return words[words.length - 2];
+}
+
+export function withinQuotes(text: string) {
+  const quoteCount = (text.match(/"/g) || []).length;
+  return quoteCount % 2 === 1;
 }

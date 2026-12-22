@@ -51,11 +51,11 @@ describe('Inline completion provider', () => {
         tokenSource.token
       );
 
-      expect(result!.items).toContainEqual(
-        expect.objectContaining({
-          insertText: ' | STATS count = COUNT(*)',
-        })
-      );
+      const cursorColumn = fullText.length + 1;
+      expect(result!.items).toContainEqual({
+        insertText: ' | STATS count = COUNT(*)',
+        range: new monaco.Range(1, cursorColumn, 1, cursorColumn),
+      });
     });
   });
 

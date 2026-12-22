@@ -8,17 +8,17 @@
  */
 
 import { isFunctionExpression, within } from '@elastic/esql';
-import { getExpressionType, getFunctionDefinition } from '../..';
+import { getFunctionDefinition } from '../../functions';
 import { buildMapValueCompleteItem } from '../../../../registry/complete_items';
 import type { ISuggestionItem } from '../../../../registry/types';
 import { inOperators, nullCheckOperators, patternMatchOperators } from '../../../all_operators';
-import { isExpressionComplete } from '../../expressions';
+import { isExpressionComplete, getExpressionType } from '../../expressions';
 import { dispatchPartialOperators } from './operators/partial/dispatcher';
 import { detectIn, detectLike, detectNullCheck } from './operators/partial/utils';
 import { getPosition, type ExpressionPosition } from './position';
 import { dispatchStates } from './positions/dispatcher';
 import type { MapParameters } from '../map_expression';
-import { DOUBLE_QUOTED_STRING_REGEX, getCommandMapExpressionSuggestions } from '../map_expression';
+import { getCommandMapExpressionSuggestions } from '../map_expression';
 import { extractSignatureMapParams } from '../../signatures';
 import type {
   ExpressionComputedMetadata,
@@ -28,7 +28,7 @@ import type {
   SuggestForExpressionResult,
 } from './types';
 import { getKqlSuggestionsIfApplicable, getParenthesizedExpressionPosition } from './utils';
-import { isInsideMapExpression, parseMapParams } from '../../maps';
+import { DOUBLE_QUOTED_STRING_REGEX, isInsideMapExpression, parseMapParams } from '../../maps';
 
 // Matches tokens like "foo(" to recover function names when the AST is missing
 const FUNCTION_CALL_REGEX = /\b([a-z_][a-z0-9_]*)\s*\(/gi;

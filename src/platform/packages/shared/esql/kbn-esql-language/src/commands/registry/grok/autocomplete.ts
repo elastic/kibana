@@ -8,11 +8,14 @@
  */
 import { i18n } from '@kbn/i18n';
 import type { ESQLAstAllCommands } from '@elastic/esql/types';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
-import { commaCompleteItem, newLineAndPipeCompleteItems } from '../complete_items';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
+import {
+  commaCompleteItem,
+  newLineAndPipeCompleteItems,
+  buildConstantsDefinitions,
+} from '../complete_items';
 import type { ICommandCallbacks } from '../types';
 import type { ISuggestionItem, ICommandContext } from '../types';
-import { buildConstantsDefinitions } from '../../definitions/utils/literals';
 import { ESQL_STRING_TYPES } from '../../definitions/types';
 import { findNodeInCommand } from '../../definitions/utils/ast';
 import {

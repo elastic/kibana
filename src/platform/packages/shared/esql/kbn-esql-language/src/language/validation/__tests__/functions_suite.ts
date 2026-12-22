@@ -11,7 +11,7 @@ import {
   type FunctionDefinition,
   FunctionDefinitionTypes,
 } from '../../../commands/definitions/types';
-import { getNoValidCallSignatureError } from '../../../commands/definitions/utils/validation/utils';
+import { getNoValidCallSignatureError } from '../../../__tests__/commands/validation';
 import { Location } from '../../../commands/registry/types';
 import { setTestFunctions } from '../../../commands/definitions/utils/test_functions';
 import type { Setup } from './helpers';

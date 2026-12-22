@@ -22,7 +22,8 @@ import {
   getPromqlFunctionParamTypes,
   isPromqlAcrossSeriesFunction,
 } from '../../promql';
-import { countTopLevelCommas, getTrailingIdentifier } from '../../shared';
+import { countTopLevelCommas } from '../../query_text';
+import { getTrailingIdentifier } from '../../regex';
 
 // ============================================================================
 // AST Helpers

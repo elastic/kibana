@@ -8,7 +8,7 @@
  */
 
 import pMap from 'p-map';
-import type { ESQLMessage } from '../../../commands';
+import type { ESQLMessage } from '../../../commands/definitions/types';
 import { createValidationTestSetup, type Setup } from '../__tests__/helpers';
 import { runColumnExistenceValidationSuite } from '../__tests__/column_existence_suite';
 import { runCommandsValidationSuite } from '../__tests__/commands_suite';

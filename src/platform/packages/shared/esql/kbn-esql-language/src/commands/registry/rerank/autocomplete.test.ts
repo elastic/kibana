@@ -18,6 +18,7 @@ import {
   commaCompleteItem,
   withCompleteItem,
   assignCompletionItem,
+  buildConstantsDefinitions,
 } from '../complete_items';
 import { Location } from '../types';
 import {
@@ -27,7 +28,6 @@ import {
   suggest,
 } from '../../../__tests__/commands/autocomplete';
 import type { ICommandCallbacks } from '../types';
-import { buildConstantsDefinitions } from '../../definitions/utils/literals';
 import {
   logicalOperators,
   comparisonFunctions,

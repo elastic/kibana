@@ -8,24 +8,16 @@
  */
 
 import type { ESQLCommand } from '@elastic/esql/types';
-import { summary } from './summary';
+import { mockSummaryContext } from '../../../__tests__/commands/context_fixtures';
 import { TS_INFO_FIELDS } from './columns_after';
+import { tsInfoCommand } from '.';
 
 describe('TS_INFO > summary', () => {
   const mockCommand = { name: 'ts_info' } as ESQLCommand;
 
   it('returns exactly the fixed set of ts info columns', () => {
-    const { newColumns } = summary(mockCommand);
+    const result = tsInfoCommand.methods.summary?.(mockCommand, '', mockSummaryContext);
 
-    expect(newColumns).toEqual(new Set(TS_INFO_FIELDS.map(({ name }) => name)));
-  });
-
-  it('does not return renamedColumnsPairs, metadataColumns, aggregates, or grouping', () => {
-    const { renamedColumnsPairs, metadataColumns, aggregates, grouping } = summary(mockCommand);
-
-    expect(renamedColumnsPairs).toBeUndefined();
-    expect(metadataColumns).toBeUndefined();
-    expect(aggregates).toBeUndefined();
-    expect(grouping).toBeUndefined();
+    expect(result).toEqual({ newColumns: new Set(TS_INFO_FIELDS.map(({ name }) => name)) });
   });
 });

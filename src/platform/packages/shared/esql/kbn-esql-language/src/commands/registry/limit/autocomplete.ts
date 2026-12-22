@@ -14,8 +14,8 @@ import {
   newLineAndPipeCompleteItems,
   byCompleteItem,
   defaultLimitValueSuggestions,
+  buildConstantsDefinitions,
 } from '../complete_items';
-import { buildConstantsDefinitions } from '../../definitions/utils/literals';
 import { suggestFieldsList } from '../../definitions/utils/autocomplete/fields_list';
 import { getByColumns, getByOption, getPosition } from './utils';
 

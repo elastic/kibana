@@ -25,11 +25,11 @@ import {
   isTypeConversionFunction,
 } from './functions';
 import { getMatchingSignatures, isRepeatingValuePosition } from './signatures';
-import { getColumnForASTNode } from './shared';
+import { getColumnForASTNode } from './columns';
 import type { ESQLColumnData } from '../../registry/types';
 import { UnmappedFieldsStrategy } from '../../registry/types';
 import { inOperators } from '../all_operators';
-import { GEO_PRECISION_SYSTEM_PARAMS, TIME_SYSTEM_PARAMS } from './literals';
+import { GEO_PRECISION_SYSTEM_PARAMS, TIME_SYSTEM_PARAMS } from '../constants';
 import { getUnmappedFieldType } from './settings';
 import { getPromqlFunctionDefinition } from './promql';
 import { applyTimeSeriesAggregateArgTypes } from './time_series_aggregate_args';

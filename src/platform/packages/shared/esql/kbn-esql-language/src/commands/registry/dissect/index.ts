@@ -11,7 +11,7 @@ import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import { columnsAfter } from './columns_after';
 import { validate } from './validate';
-import { summary } from './summary';
+import { createSummaryFromColumnsAfter } from '../summary_from_columns_after';
 import type { ICommandContext } from '../types';
 import { Commands } from '../../definitions/keywords';
 
@@ -19,7 +19,7 @@ const dissectCommandMethods: ICommandMethods<ICommandContext> = {
   validate,
   autocomplete,
   columnsAfter,
-  summary,
+  summary: createSummaryFromColumnsAfter(columnsAfter),
 };
 
 export const dissectCommand = {

@@ -9,15 +9,14 @@
 import { i18n } from '@kbn/i18n';
 import type { ESQLCommandOption, ESQLAstAllCommands } from '@elastic/esql/types';
 import { isColumn, isOptionNode } from '@elastic/esql';
-import { withAutoSuggest } from '../../../definitions/utils/autocomplete/helpers';
-import type { ISuggestionItem } from '../../types';
+import { withAutoSuggest } from '../../../definitions/utils/autocomplete/suggestion_commands';
+import { type ISuggestionItem, SuggestionCategory } from '../../types';
 import { buildFieldsDefinitions } from '../../../definitions/utils/functions';
 import {
   commaCompleteItem,
   newLineAndPipeCompleteItems,
   pipeCompleteItem,
 } from '../../complete_items';
-import { SuggestionCategory } from '../../../../language/autocomplete/utils/sorting/types';
 import { endsWithNonWhitespace, matchesWildcardPattern } from '../../../definitions/utils/regex';
 
 import { METADATA_FIELDS, CPS_METADATA_FIELDS } from './fields';

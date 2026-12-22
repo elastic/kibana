@@ -63,6 +63,9 @@ This interface defines the public API for the ESQL Command Registry.
 | `getCommandMethods(commandName: string)` | Retrieves the `ICommandMethods` object for a given command name. |
 | `getAllCommandNames()` | Returns an array of names for all registered commands. |
 | `getCommandByName(commandName: string)` | Retrieves the full `ICommand` object by its name. |
+| `getSubquerySourceCommandNames()` | Returns the visible commands that can start a subquery, such as `FROM`. |
+
+The package registers every command on `esqlCommandRegistry` in `index.ts`. Within the commands, only code that needs every command imports it back: `FORK`, `FROM`, `JOIN`, the command suggestions and the time series source check. Other command code gets registry data from the command context. For example, the commands that can start a subquery arrive as `context.subquerySourceCommands`.
 
 ---
 

@@ -16,7 +16,7 @@ import type {
   ESQLCommandOption,
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
-import { suggestForExpression } from '../../definitions/utils';
+import { suggestForExpression } from '../../definitions/utils/autocomplete/expressions/suggestion_engine';
 import type { MapParameters } from '../../definitions/utils/autocomplete/map_expression';
 import { getCommandMapExpressionSuggestions } from '../../definitions/utils/autocomplete/map_expression';
 import {
@@ -25,20 +25,18 @@ import {
   getNewUserDefinedColumnSuggestion,
   withCompleteItem,
   withMapCompleteItem,
+  buildConstantsDefinitions,
 } from '../complete_items';
-import {
-  columnExists,
-  createInferenceEndpointToCompletionItem,
-  withinQuotes,
-} from '../../definitions/utils/autocomplete/helpers';
-import { buildConstantsDefinitions } from '../../definitions/utils/literals';
+import { columnExists } from '../../definitions/utils/columns';
+import { createInferenceEndpointToCompletionItem } from '../../definitions/utils/autocomplete/inference_endpoints';
+import { withinQuotes } from '../../definitions/utils/query_text';
 import {
   type ISuggestionItem,
   Location,
   type ICommandContext,
   type ICommandCallbacks,
+  SuggestionCategory,
 } from '../types';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 import { endsWithNonWhitespace } from '../../definitions/utils/regex';
 
 enum CompletionPosition {

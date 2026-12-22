@@ -67,7 +67,7 @@ export async function autocomplete(
     (Array.isArray(bindingRightSide) && bindingRightSide.length === 0) ||
     (isSubQuery(bindingRightSide) && bindingRightSide.child.commands.length === 0)
   ) {
-    return buildSubqueryCompleteItems().map((suggestion) => ({
+    return buildSubqueryCompleteItems(context?.subquerySourceCommands).map((suggestion) => ({
       ...suggestion,
       text: hasSemicolonAtEnd ? suggestion.text : `${suggestion.text};`,
     }));

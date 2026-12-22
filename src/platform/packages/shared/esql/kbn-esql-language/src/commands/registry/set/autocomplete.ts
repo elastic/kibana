@@ -17,11 +17,15 @@ import {
 } from '@elastic/esql';
 import { getSettingsCompletionItems } from '../../definitions/utils/settings';
 import { startsWithSemicolon } from '../../definitions/utils/regex';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 import { headerAssignCompleteItem, headerSemiColonCompleteItem } from '../complete_items';
-import { type ICommandCallbacks, type ICommandContext, type ISuggestionItem } from '../types';
+import {
+  type ICommandCallbacks,
+  type ICommandContext,
+  type ISuggestionItem,
+  SuggestionCategory,
+  ReplacementRangeStrategyKind,
+} from '../types';
 import { getCompletionItemsBySettingName } from './utils';
-import { ReplacementRangeStrategyKind } from '../../../language/autocomplete/utils/prefix_range';
 
 // SET <setting> = <value>;
 export async function autocomplete(

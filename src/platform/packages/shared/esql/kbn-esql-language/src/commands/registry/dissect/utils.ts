@@ -7,13 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export function unquoteTemplate(inputString: string): string {
-  if (inputString.startsWith('"') && inputString.endsWith('"') && inputString.length >= 2) {
-    return inputString.substring(1, inputString.length - 1);
-  }
-  return inputString;
-}
-
 export function extractDissectColumnNames(pattern: string): string[] {
   const regex = /%\{(?:[?+]?)?([^}]+?)(?:->)?\}/g;
   const matches = pattern.matchAll(regex);

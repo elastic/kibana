@@ -8,7 +8,6 @@
  */
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import { inlineSuggest } from './inline_suggest';
-import type { InlineSuggestionItem } from './types';
 
 jest.mock('../../commands/registry/options/recommended_queries', () => ({
   getRecommendedQueriesTemplates: jest.fn(),
@@ -44,13 +43,6 @@ const mockGetColumnsByTypeRetriever = getColumnsByTypeRetriever as jest.MockedFu
 const mockSetToCache = setToCache as jest.MockedFunction<typeof setToCache>;
 
 describe('inlineSuggest', () => {
-  const mockRange: InlineSuggestionItem['range'] = {
-    startLineNumber: 1,
-    startColumn: 1,
-    endLineNumber: 1,
-    endColumn: 10,
-  };
-
   const mockCallbacks: ESQLCallbacks = {
     getSources: jest.fn(),
     getColumnsFor: jest.fn(),
@@ -94,7 +86,6 @@ describe('inlineSuggest', () => {
     const result = await inlineSuggest(
       'FROM logs* | WHERE field = "value"',
       'FROM logs*',
-      mockRange,
       mockCallbacks
     );
 
@@ -102,14 +93,14 @@ describe('inlineSuggest', () => {
   });
 
   it('should return empty items when the editor is empty', async () => {
-    const result = await inlineSuggest('', '', mockRange, mockCallbacks);
+    const result = await inlineSuggest('', '', mockCallbacks);
 
     expect(result).toEqual({ items: [] });
     expect(mockCallbacks.getEditorExtensions).not.toHaveBeenCalled();
   });
 
   it('should return empty items when the cursor is on a blank trailing line', async () => {
-    const result = await inlineSuggest('FROM logs*\n', 'FROM logs*\n', mockRange, mockCallbacks);
+    const result = await inlineSuggest('FROM logs*\n', 'FROM logs*\n', mockCallbacks);
 
     expect(result).toEqual({ items: [] });
     expect(mockCallbacks.getEditorExtensions).not.toHaveBeenCalled();
@@ -119,7 +110,6 @@ describe('inlineSuggest', () => {
     const result = await inlineSuggest(
       'FROM logs*\n// summarise per host',
       'FROM logs*\n// summarise per host',
-      mockRange,
       mockCallbacks
     );
 
@@ -128,7 +118,7 @@ describe('inlineSuggest', () => {
   });
 
   it('should return suggestions when cursor is at the end of the query', async () => {
-    const result = await inlineSuggest('FROM logs*', 'FROM logs*', mockRange, mockCallbacks);
+    const result = await inlineSuggest('FROM logs*', 'FROM logs*', mockCallbacks);
 
     expect(result.items.length).toBeGreaterThan(0);
     const suggestions = result.items.map((item) => item.insertText);
@@ -136,7 +126,7 @@ describe('inlineSuggest', () => {
   });
 
   it('should cache field information after fetching', async () => {
-    await inlineSuggest('FROM logs*', 'FROM logs*', mockRange, mockCallbacks);
+    await inlineSuggest('FROM logs*', 'FROM logs*', mockCallbacks);
 
     expect(mockSetToCache).toHaveBeenCalled();
     // Verify cache was called with field information
@@ -152,7 +142,7 @@ describe('inlineSuggest', () => {
   });
 
   it('should cache template suggestions after generating', async () => {
-    await inlineSuggest('FROM logs*', 'FROM logs*', mockRange, mockCallbacks);
+    await inlineSuggest('FROM logs*', 'FROM logs*', mockCallbacks);
 
     expect(mockSetToCache).toHaveBeenCalled();
     // Verify cache was called with template information
@@ -162,12 +152,7 @@ describe('inlineSuggest', () => {
   });
 
   it('should suggest correct multiline queries with a break different than a pipe', async () => {
-    const result = await inlineSuggest(
-      'FROM test_logs',
-      'FROM test_logs',
-      mockRange,
-      mockCallbacks
-    );
+    const result = await inlineSuggest('FROM test_logs', 'FROM test_logs', mockCallbacks);
     expect(result.items.length).toBeGreaterThan(0);
     expect(
       result.items.some((item) =>
@@ -199,7 +184,7 @@ describe('inlineSuggest', () => {
         queryString: 'FROM logs* | WHERE KQL("term") // comment',
       },
     ]);
-    const result = await inlineSuggest('FROM logs*', 'FROM logs*', mockRange, mockCallbacks);
+    const result = await inlineSuggest('FROM logs*', 'FROM logs*', mockCallbacks);
 
     const suggestions = result.items.map((item) => item.insertText);
     expect(suggestions.filter((text) => text.includes('WHERE KQL("term")')).length).toBe(1);
@@ -207,7 +192,7 @@ describe('inlineSuggest', () => {
 
   it('should not suggest recommended query templates when no source can be resolved', async () => {
     (mockCallbacks.getSources as jest.Mock).mockResolvedValue([]);
-    const result = await inlineSuggest('FROM', 'FROM', mockRange, mockCallbacks);
+    const result = await inlineSuggest('FROM', 'FROM', mockCallbacks);
 
     expect(mockGetRecommendedQueriesTemplates).not.toHaveBeenCalled();
     const suggestions = result.items.map((item) => item.insertText);
@@ -216,7 +201,7 @@ describe('inlineSuggest', () => {
 
   it('should still suggest history items when no source can be resolved', async () => {
     (mockCallbacks.getSources as jest.Mock).mockResolvedValue([]);
-    const result = await inlineSuggest('FROM', 'FROM', mockRange, mockCallbacks);
+    const result = await inlineSuggest('FROM', 'FROM', mockCallbacks);
 
     expect(result.items.length).toBeGreaterThan(0);
   });
@@ -237,7 +222,6 @@ describe('inlineSuggest', () => {
     const result = await inlineSuggest(
       'FROM logs* | WHERE KQL("term")',
       'FROM logs* | WHERE KQL("term")',
-      mockRange,
       mockCallbacks
     );
 

@@ -17,7 +17,7 @@ describe('DISSECT > columnsAfter', () => {
       { name: 'field2', type: 'double', userDefined: false },
     ];
 
-    const result = columnsAfter(synth.cmd`DISSECT agent "%{firstWord}"`, previousColumns, '');
+    const result = columnsAfter(synth.cmd`DISSECT agent "%{firstWord}"`, previousColumns);
 
     expect(result).toEqual<ESQLColumnData[]>([
       { name: 'field1', type: 'keyword', userDefined: false },

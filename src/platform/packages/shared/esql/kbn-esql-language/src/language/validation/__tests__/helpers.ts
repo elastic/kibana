@@ -10,7 +10,7 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { EditorError } from '@elastic/esql/types';
 import { getCallbackMocks } from '../../../__tests__/language/helpers';
 import { validateQuery } from '../validation';
-import type { ESQLMessage } from '../../../commands';
+import type { ESQLMessage } from '../../../commands/definitions/types';
 import type { ValidationResult } from '../types';
 
 /**

@@ -20,11 +20,11 @@ import {
   type ICommandContext,
   type ISuggestionItem,
   type Location,
+  ReplacementRangeStrategyKind,
 } from '../../../registry/types';
-import { ReplacementRangeStrategyKind } from '../../../../language/autocomplete/utils/prefix_range';
 import { getAssignmentExpressionRoot } from '../expressions';
-import { suggestForExpression } from './expressions';
-import { withAutoSuggest } from './helpers';
+import { suggestForExpression } from './expressions/suggestion_engine';
+import { withAutoSuggest } from './suggestion_commands';
 import { endsWithComma, endsWithWhitespace } from '../regex';
 import type { ExpressionContextOptions } from './expressions/types';
 

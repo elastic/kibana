@@ -153,7 +153,7 @@ const externals = {
   '@kbn/react-query': '__kbnSharedDeps__.ReactQuery',
   '@tanstack/react-query-devtools': '__kbnSharedDeps__.ReactQueryDevtools',
   '@kbn/code-editor': '__kbnSharedDeps__.KbnCodeEditor',
-  '@kbn/esql-language': '__kbnSharedDeps__.KbnEsqlAst',
+  '@kbn/esql-language': '__kbnSharedDeps__.KbnEsqlLanguage',
   '@kbn/ebt-tools': '__kbnSharedDeps__.KbnEbtTools',
   '@kbn/ebt-tools/react': '__kbnSharedDeps__.KbnEbtToolsReact',
   '@elastic/apm-rum-core': '__kbnSharedDeps__.ElasticApmRumCore',

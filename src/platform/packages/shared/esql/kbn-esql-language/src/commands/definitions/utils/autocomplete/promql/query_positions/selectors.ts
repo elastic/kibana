@@ -11,8 +11,8 @@ import type { ISuggestionItem } from '../../../../../registry/types';
 import type { PromQLFunctionDefinition } from '../../../../types';
 import { promqlLabelMatcherDefinitions } from '../../../../generated/promql_label_matchers';
 import { buildFunctionDocumentation } from '../../../documentation';
-import { techPreviewLabel } from '../../../shared';
-import { getControlSuggestionIfSupported } from '../../helpers';
+import { techPreviewLabel } from '../../../../constants';
+import { getControlSuggestionIfSupported } from '../../controls';
 import { suggestOperators } from './operators';
 import type { PromqlDetailedPosition } from '../types';
 import {

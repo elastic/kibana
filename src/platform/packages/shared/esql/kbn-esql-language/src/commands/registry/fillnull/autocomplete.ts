@@ -9,18 +9,16 @@
 import { isOptionNode, isParamLiteral } from '@elastic/esql';
 import type { ESQLAstAllCommands, ESQLAstFillNullCommand } from '@elastic/esql/types';
 import { ControlTriggerSource, ESQLVariableType } from '@kbn/esql-types';
-import {
-  getControlSuggestionIfSupported,
-  withAutoSuggest,
-} from '../../definitions/utils/autocomplete/helpers';
+import { getControlSuggestionIfSupported } from '../../definitions/utils/autocomplete/controls';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
 import { getColumnExists } from '../../definitions/utils/columns';
-import { buildConstantsDefinitions } from '../../definitions/utils/literals';
 import {
   allStarConstant,
   buildAddValuePlaceholder,
   commaCompleteItem,
   newLineAndPipeCompleteItems,
   onCompleteItem,
+  buildConstantsDefinitions,
 } from '../complete_items';
 import type { ICommandCallbacks, ICommandContext, ISuggestionItem } from '../types';
 

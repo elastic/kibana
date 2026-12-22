@@ -12,9 +12,13 @@ import type {
   ESQLAstHighlightCommand,
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
-import type { ICommandCallbacks, ISuggestionItem, ICommandContext } from '../types';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
-import { Location } from '../types';
+import {
+  type ICommandCallbacks,
+  type ISuggestionItem,
+  type ICommandContext,
+  Location,
+  SuggestionCategory,
+} from '../types';
 import {
   getPosition,
   CaretPosition,
@@ -28,13 +32,13 @@ import {
   buildAddValuePlaceholder,
   buildMapValueCompleteItem,
   newLineAndPipeCompleteItems,
+  buildConstantsDefinitions,
 } from '../complete_items';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
-import { buildConstantsDefinitions } from '../../definitions/utils/literals';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
 import { suggestFieldsList } from '../../definitions/utils/autocomplete/fields_list';
 import type { MapParameters } from '../../definitions/utils/autocomplete/map_expression';
 import { getCommandMapExpressionSuggestions } from '../../definitions/utils/autocomplete/map_expression';
-import { suggestForExpression } from '../../definitions/utils';
+import { suggestForExpression } from '../../definitions/utils/autocomplete/expressions/suggestion_engine';
 
 /** Matches an ON list made of a lone `*`, which can only be followed by WITH or the end. */
 const LONE_WILDCARD_ON_REGEX = /\bon\s+\*\s*$/i;

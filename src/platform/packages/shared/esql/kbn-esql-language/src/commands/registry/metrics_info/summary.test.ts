@@ -8,24 +8,18 @@
  */
 
 import type { ESQLCommand } from '@elastic/esql/types';
-import { summary } from './summary';
+import { mockSummaryContext } from '../../../__tests__/commands/context_fixtures';
 import { METRICS_INFO_COLUMNS } from './columns_after';
+import { metricsInfoCommand } from '.';
 
 describe('METRICS_INFO > summary', () => {
   const mockCommand = { name: 'metrics_info' } as ESQLCommand;
 
   it('returns exactly the fixed set of metrics info columns', () => {
-    const result = summary(mockCommand);
+    const result = metricsInfoCommand.methods.summary?.(mockCommand, '', mockSummaryContext);
 
-    expect(result.newColumns).toEqual(new Set(METRICS_INFO_COLUMNS.map((column) => column.name)));
-  });
-
-  it('does not return renamedColumnsPairs, metadataColumns, aggregates, or grouping', () => {
-    const result = summary(mockCommand);
-
-    expect(result.renamedColumnsPairs).toBeUndefined();
-    expect(result.metadataColumns).toBeUndefined();
-    expect(result.aggregates).toBeUndefined();
-    expect(result.grouping).toBeUndefined();
+    expect(result).toEqual({
+      newColumns: new Set(METRICS_INFO_COLUMNS.map((column) => column.name)),
+    });
   });
 });

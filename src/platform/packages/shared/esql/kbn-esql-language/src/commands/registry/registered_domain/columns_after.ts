@@ -6,25 +6,8 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import type { ESQLCommand, ESQLAstRegisteredDomainCommand } from '@elastic/esql/types';
+
 import { Commands } from '../../definitions/keywords';
-import {
-  buildPrefixedColumns,
-  getColumnName,
-  getCommandOutputColumns,
-} from '../../definitions/utils/columns';
-import type { ESQLColumnData } from '../types';
+import { createPrefixedOutputColumnsAfter } from '../../definitions/utils/columns';
 
-export const columnsAfter = (
-  command: ESQLCommand,
-  previousColumns: ESQLColumnData[]
-): ESQLColumnData[] => {
-  const { targetField } = command as ESQLAstRegisteredDomainCommand;
-  const output = getCommandOutputColumns(Commands.REGISTERED_DOMAIN);
-
-  if (!targetField || !output) {
-    return previousColumns;
-  }
-
-  return [...previousColumns, ...buildPrefixedColumns(getColumnName(targetField), output)];
-};
+export const columnsAfter = createPrefixedOutputColumnsAfter(Commands.REGISTERED_DOMAIN);

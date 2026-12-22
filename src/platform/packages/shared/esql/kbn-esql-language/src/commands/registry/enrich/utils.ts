@@ -8,10 +8,9 @@
  */
 import { i18n } from '@kbn/i18n';
 import type { ESQLAstAllCommands } from '@elastic/esql/types';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
-import type { ESQLPolicy, ISuggestionItem } from '../types';
-import { getSafeInsertText } from '../../definitions/utils/autocomplete/helpers';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
+import { type ESQLPolicy, type ISuggestionItem, SuggestionCategory } from '../types';
+import { getSafeInsertText } from '../../definitions/utils/autocomplete/column_suggestions';
 
 export const ENRICH_MODES = [
   {

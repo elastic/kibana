@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { ESQLVariableType } from '@kbn/esql-types';
-import { getFunctionDefinition } from '../../../commands/definitions/utils';
+import { getFunctionDefinition } from '../../../commands/definitions/utils/functions';
 import { getPromqlFunctionDefinition } from '../../../commands/definitions/utils/promql';
 
-import { modeDescription, ENRICH_MODES } from '../../../commands/registry/enrich/util';
+import { modeDescription, ENRICH_MODES } from '../../../commands/registry/enrich/utils';
 import { getHoverItem } from '..';
 import { policies, setupTestbed } from './fixtures';
 

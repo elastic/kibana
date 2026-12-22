@@ -6,22 +6,19 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import { walk } from '@elastic/esql';
+import { isStringLiteral, walk } from '@elastic/esql';
 import type { ESQLCommand } from '@elastic/esql/types';
 import type { ESQLColumnData } from '../types';
-import { unquoteTemplate, extractDissectColumnNames } from './utils';
+import { extractDissectColumnNames } from './utils';
 
-export const columnsAfter = (
-  command: ESQLCommand,
-  previousColumns: ESQLColumnData[],
-  query: string
-) => {
+export const columnsAfter = (command: ESQLCommand, previousColumns: ESQLColumnData[]) => {
   const columns: string[] = [];
 
   walk(command, {
     visitLiteral: (node) => {
-      const dissectPattern = unquoteTemplate(String(node.value));
-      columns.push(...extractDissectColumnNames(dissectPattern));
+      if (isStringLiteral(node)) {
+        columns.push(...extractDissectColumnNames(node.valueUnquoted));
+      }
     },
   });
 

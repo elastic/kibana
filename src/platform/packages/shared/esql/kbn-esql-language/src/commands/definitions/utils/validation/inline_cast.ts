@@ -10,7 +10,7 @@
 import type { WalkerAstNode } from '@elastic/esql';
 import { isLiteral, walk } from '@elastic/esql';
 import type { ESQLInlineCast } from '@elastic/esql/types';
-import type { ESQLMessage, InlineCastingType } from '../../..';
+import type { ESQLMessage, InlineCastingType } from '../../types';
 import type { ICommandContext } from '../../../registry/types';
 import { errors } from '../errors';
 import { getExpressionType } from '../expressions';

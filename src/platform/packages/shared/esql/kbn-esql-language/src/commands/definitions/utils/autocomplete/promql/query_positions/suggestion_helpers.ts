@@ -12,10 +12,13 @@ import {
   ESQL_STRING_TYPES,
   type PromQLFunctionParamType,
 } from '../../../../types';
-import type { ICommandContext, ISuggestionItem } from '../../../../../registry/types';
+import {
+  type ICommandContext,
+  type ISuggestionItem,
+  SuggestionCategory,
+} from '../../../../../registry/types';
 import { commaCompleteItem } from '../../../../../registry/complete_items';
-import { withAutoSuggest } from '../../helpers';
-import { SuggestionCategory } from '../../../../../../language/autocomplete/utils';
+import { withAutoSuggest } from '../../suggestion_commands';
 import { suggestFunctions } from './functions';
 import { suggestGrouping } from './grouping';
 

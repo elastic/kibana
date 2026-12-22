@@ -15,13 +15,6 @@ export interface GrokColumn {
   type: string;
 }
 
-export function unquoteTemplate(inputString: string): string {
-  if (inputString.startsWith('"') && inputString.endsWith('"') && inputString.length >= 2) {
-    return inputString.substring(1, inputString.length - 1);
-  }
-  return inputString;
-}
-
 export function extractSemanticsFromGrok(pattern: string): GrokColumn[] {
   const columns: GrokColumn[] = [];
 

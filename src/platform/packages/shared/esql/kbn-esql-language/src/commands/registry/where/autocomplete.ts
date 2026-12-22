@@ -8,7 +8,7 @@
  */
 import type { ESQLAstAllCommands, ESQLSingleAstItem } from '@elastic/esql/types';
 import { newLineAndPipeCompleteItems } from '../complete_items';
-import { suggestForExpression } from '../../definitions/utils';
+import { suggestForExpression } from '../../definitions/utils/autocomplete/expressions/suggestion_engine';
 import type { ICommandCallbacks } from '../types';
 import { type ISuggestionItem, type ICommandContext, Location } from '../types';
 

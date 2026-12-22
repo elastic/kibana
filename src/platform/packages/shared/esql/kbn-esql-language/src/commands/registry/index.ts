@@ -39,7 +39,7 @@ import { whereCommand } from './where';
 import { fuseCommand } from './fuse';
 import { rerankCommand } from './rerank';
 import { promqlCommand } from './promql';
-import { mergeCommandWithGeneratedCommandData } from './elastisearch_command_data_loader';
+import { mergeCommandWithGeneratedCommandData } from './elasticsearch_command_data_loader';
 import { setCommand } from './set';
 import { letCommand } from './let';
 import { mmrCommand } from './mmr';
@@ -50,8 +50,6 @@ import { denseVectorCommand } from './dense_vector';
 import { fillNullCommand } from './fillnull';
 import { intoCommand } from './into';
 import { eqlCommand } from './eql';
-
-const esqlCommandRegistry = new CommandRegistry();
 
 const baseCommands = [
   limitCommand,
@@ -96,6 +94,8 @@ const baseCommands = [
   intoCommand,
   eqlCommand,
 ];
+
+const esqlCommandRegistry = new CommandRegistry();
 
 baseCommands.forEach((command) => {
   const mergedCommand = mergeCommandWithGeneratedCommandData(command);

@@ -8,11 +8,9 @@
  */
 import type { ESQLAstAllCommands, ESQLCommand } from '@elastic/esql/types';
 import { isColumn } from '@elastic/esql';
-import {
-  columnExists as _columnExists,
-  withAutoSuggest,
-} from '../../definitions/utils/autocomplete/helpers';
-import { suggestForExpression } from '../../definitions/utils';
+import { columnExists as _columnExists } from '../../definitions/utils/columns';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
+import { suggestForExpression } from '../../definitions/utils/autocomplete/expressions/suggestion_engine';
 import {
   commaCompleteItem,
   newLineCompleteItem,

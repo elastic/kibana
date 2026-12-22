@@ -15,7 +15,7 @@ import type { ESQLColumnData } from '../../registry/types';
 import { comparisonFunctions } from '../all_operators';
 import { EsqlFunctionNames } from '../generated/function_names';
 import { isFieldType, type SupportedDataType } from '../types';
-import { getColumnForASTNode } from './shared';
+import { getColumnForASTNode } from './columns';
 
 const COMPARISON_FUNCTION_NAMES: ReadonlyMap<string, string> = new Map(
   comparisonFunctions.map(({ name }) => {

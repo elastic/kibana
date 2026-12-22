@@ -17,11 +17,7 @@ describe('GROK > columnsAfter', () => {
       { name: 'field2', type: 'double', userDefined: false },
     ];
 
-    const result = columnsAfter(
-      synth.cmd`GROK agent "%{WORD:firstWord}"`,
-      previousCommandFields,
-      ''
-    );
+    const result = columnsAfter(synth.cmd`GROK agent "%{WORD:firstWord}"`, previousCommandFields);
 
     expect(result).toEqual([
       { name: 'field1', type: 'keyword', userDefined: false },
@@ -31,7 +27,7 @@ describe('GROK > columnsAfter', () => {
   });
 
   it('adds the GROK columns from the pattern with the correct type', () => {
-    const result = columnsAfter(synth.cmd`GROK agent "%{NUMBER:count:int}"`, [], '');
+    const result = columnsAfter(synth.cmd`GROK agent "%{NUMBER:count:int}"`, []);
 
     expect(result).toEqual([{ name: 'count', type: 'integer', userDefined: false }]);
   });
@@ -43,8 +39,7 @@ describe('GROK > columnsAfter', () => {
 
     const result = columnsAfter(
       synth.cmd`GROK message "%{IP:client_ip}", "%{WORD:method}", "%{NUMBER:status:int}"`,
-      previousCommandFields,
-      ''
+      previousCommandFields
     );
 
     expect(result).toEqual([
@@ -63,8 +58,7 @@ describe('GROK > columnsAfter', () => {
     // Same field extracted from multiple patterns
     const result = columnsAfter(
       synth.cmd`GROK message "%{IP:ip_address}", "%{IP:ip_address}"`,
-      previousCommandFields,
-      ''
+      previousCommandFields
     );
 
     expect(result).toEqual([

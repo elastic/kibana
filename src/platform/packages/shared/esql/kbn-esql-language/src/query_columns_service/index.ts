@@ -12,12 +12,11 @@ import { UnmappedFieldsStrategy } from '../commands/registry/types';
 import { type ESQLColumnData, type ESQLPolicy } from '../commands/registry/types';
 import { getCurrentQueryAvailableColumns, getFieldsFromES } from './helpers';
 import { getUnmappedFieldsStrategy } from '../commands/definitions/utils/settings';
+import { NOT_SUGGESTED_TYPES } from '../commands/definitions/constants';
 import {
   getNamedSubqueries,
   type NamedSubquery,
 } from '../commands/definitions/utils/named_subqueries';
-
-export const NOT_SUGGESTED_TYPES = ['unsupported'];
 
 const COLUMN_CACHE_TTL_MS = 1000 * 60 * 5; // 5 minutes, matching cacheParametrizedAsyncFunction default
 

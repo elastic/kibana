@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import type { ESQLAstAllCommands, ESQLSource } from '@elastic/esql/types';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
-import { findPreviousWord } from '../../definitions/utils/autocomplete/helpers';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
+import { findPreviousWord } from '../../definitions/utils/query_text';
 import { buildFieldsDefinitions } from '../../definitions/utils/functions';
 import { getOperatorSuggestions } from '../../definitions/utils/operators';
-import { unescapeColumnName } from '../../definitions/utils/shared';
+import { unescapeColumnName } from '../../definitions/utils/columns';
 import {
   commaCompleteItem,
   getNewUserDefinedColumnSuggestion,
@@ -29,7 +29,7 @@ import {
   noPoliciesAvailableSuggestion,
   onSuggestion,
   withSuggestion,
-} from './util';
+} from './utils';
 
 export async function autocomplete(
   query: string,

@@ -15,9 +15,9 @@ import {
   enrichFields as enrichFieldsHelper,
   fields as fieldsHelper,
   indexes,
-  policies,
   unsupported_field,
 } from '../../../__tests__/language/helpers';
+import { policies } from '../../../__tests__/commands/context_fixtures';
 
 export type EsqlEnv = Awaited<ReturnType<typeof setupEsqlEnv>>;
 

@@ -26,8 +26,8 @@ import type {
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
 import type { PromQLFunction } from '@elastic/esql';
-import { errors, getFunctionDefinition } from '..';
-import { isTypeConversionFunction } from '../functions';
+import { errors } from '../errors';
+import { isTypeConversionFunction, getFunctionDefinition } from '../functions';
 import { FunctionDefinitionTypes } from '../../types';
 import { getLocationInfo } from '../../../registry/location';
 import { Location } from '../../../registry/types';

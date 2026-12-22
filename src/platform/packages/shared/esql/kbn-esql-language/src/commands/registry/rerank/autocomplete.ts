@@ -7,21 +7,23 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import type { ESQLAstRerankCommand, ESQLAstAllCommands } from '@elastic/esql/types';
-import type { ICommandCallbacks, ISuggestionItem, ICommandContext } from '../types';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
-import { Location } from '../types';
+import {
+  type ICommandCallbacks,
+  type ISuggestionItem,
+  type ICommandContext,
+  Location,
+  SuggestionCategory,
+} from '../types';
 import { getPosition, CaretPosition } from './utils';
 import {
   getNewUserDefinedColumnSuggestion,
   onCompleteItem,
   assignCompletionItem,
   withMapCompleteItem,
+  buildConstantsDefinitions,
 } from '../complete_items';
-import {
-  withinQuotes,
-  createInferenceEndpointToCompletionItem,
-} from '../../definitions/utils/autocomplete/helpers';
-import { buildConstantsDefinitions } from '../../definitions/utils/literals';
+import { withinQuotes } from '../../definitions/utils/query_text';
+import { createInferenceEndpointToCompletionItem } from '../../definitions/utils/autocomplete/inference_endpoints';
 import type { MapParameters } from '../../definitions/utils/autocomplete/map_expression';
 import { getCommandMapExpressionSuggestions } from '../../definitions/utils/autocomplete/map_expression';
 import { newLineAndPipeCompleteItems, withCompleteItem } from '../complete_items';

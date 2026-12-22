@@ -6,7 +6,7 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import type { ISuggestionItem } from '../../../../../registry/types';
+import { type ISuggestionItem, SuggestionCategory } from '../../../../../registry/types';
 import {
   PromQLFunctionDefinitionTypes,
   type PromQLFunctionDefinition,
@@ -14,9 +14,8 @@ import {
 } from '../../../../types';
 import { promqlFunctionDefinitions } from '../../../../generated/promql_functions';
 import { buildFunctionDocumentation } from '../../../documentation';
-import { withAutoSuggest } from '../../helpers';
-import { SuggestionCategory } from '../../../../../../language/autocomplete/utils/sorting';
-import { techPreviewLabel } from '../../../shared';
+import { withAutoSuggest } from '../../suggestion_commands';
+import { techPreviewLabel } from '../../../../constants';
 
 /** Returns function suggestions, optionally filtered by expected return types. */
 export const suggestFunctions = (

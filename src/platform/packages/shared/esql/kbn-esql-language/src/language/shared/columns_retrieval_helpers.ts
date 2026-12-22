@@ -10,7 +10,7 @@ import type { ESQLCallbacks, RecommendedField } from '@kbn/esql-types';
 import type { ESQLAstQueryExpression } from '@elastic/esql/types';
 import { ESQL_VARIABLES_PREFIX } from '../../commands/registry/constants';
 import type { ESQLColumnData, GetColumnsByTypeFn } from '../../commands/registry/types';
-import { buildFieldsDefinitionsWithMetadata } from '../../commands/definitions/utils';
+import { buildColumnSuggestions } from '../../commands/definitions/utils/functions';
 import { QueryColumns } from '../../query_columns_service';
 
 export type ColumnsMap = Map<string, ESQLColumnData>;
@@ -56,7 +56,7 @@ export function getColumnsByTypeRetriever(
       };
       const editorExtensions = await getExtensionsOnce();
       const columns = await helpers.byType(expectedType, ignored);
-      return buildFieldsDefinitionsWithMetadata(
+      return buildColumnSuggestions(
         columns,
         editorExtensions.recommendedFields,
         updatedOptions,

@@ -7,9 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { i18n } from '@kbn/i18n';
-import { withAutoSuggest } from './autocomplete/helpers';
-import type { ISuggestionItem } from '../../registry/types';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
+import { withAutoSuggest } from './autocomplete/suggestion_commands';
+import { type ISuggestionItem, SuggestionCategory } from '../../registry/types';
 
 export const buildValueDefinitions = (
   values: string[],

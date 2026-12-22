@@ -7,10 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ISuggestionItem } from '../../../../commands/registry/types';
-import { Location } from '../../../../commands/registry/types';
+import {
+  type ISuggestionItem,
+  Location,
+  SuggestionCategory,
+} from '../../../../commands/registry/types';
 import type { SortingContext } from './types';
-import { SuggestionCategory } from './types';
 import { detectCategory } from './utils/category_rules';
 
 const CATEGORY_PRIORITIES: Record<SuggestionCategory, number> = {

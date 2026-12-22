@@ -50,8 +50,7 @@ export const TS_INFO_FIELDS: ESQLColumnData[] = [
 
 export const columnsAfter = (
   _command: ESQLCommand,
-  _previousColumns: ESQLColumnData[],
-  _query: string
+  _previousColumns: ESQLColumnData[]
 ): ESQLColumnData[] => {
   return [...TS_INFO_FIELDS];
 };

@@ -24,7 +24,7 @@ import {
 import type { ICommandCallbacks, ICommandContext, ISuggestionItem } from '../types';
 import { INTO_OPTIONS } from './options';
 
-export enum IntoPosition {
+enum IntoPosition {
   DESTINATION = 'destination',
   AFTER_DESTINATION = 'after_destination',
   AFTER_WITH_KEYWORD = 'after_with_keyword',
@@ -32,7 +32,7 @@ export enum IntoPosition {
   AFTER_COMMAND = 'after_command',
 }
 
-export const getPosition = (
+const getPosition = (
   command: ESQLAstIntoCommand,
   innerText: string,
   cursorPosition: number

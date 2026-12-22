@@ -9,10 +9,9 @@
 
 import type { ESQLAstAllCommands, ESQLSingleAstItem } from '@elastic/esql/types';
 import { isColumn } from '@elastic/esql';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
-import { newLineCompleteItem, pipeCompleteItem, commaCompleteItem } from '../complete_items';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
+import { getCommaAndPipeSuggestions } from '../complete_items';
 import type { ISuggestionItem } from '../types';
-import { ReplacementRangeStrategyKind } from '../../../language/autocomplete/utils/prefix_range';
 import { endsWithComma, endsWithWhitespace } from '../../definitions/utils/regex';
 
 export type SortPosition =
@@ -102,38 +101,19 @@ export const getSuggestionsAfterCompleteExpression = (
   expressionRoot: ESQLSingleAstItem | undefined,
   columnExists: (name: string) => boolean
 ): ISuggestionItem[] => {
-  let sortCommandKeywordSuggestions = [
-    { ...sortModifierSuggestions.ASC },
-    { ...sortModifierSuggestions.DESC },
-    { ...sortModifierSuggestions.NULLS_FIRST },
-    { ...sortModifierSuggestions.NULLS_LAST },
-  ];
+  const afterColumn =
+    !endsWithWhitespace(innerText) && rightAfterColumn(innerText, expressionRoot, columnExists);
 
-  const pipeSuggestion = { ...pipeCompleteItem };
-  const commaSuggestion = withAutoSuggest({
-    ...commaCompleteItem,
-    text: ', ',
-  });
+  const sortCommandKeywordSuggestions = [
+    sortModifierSuggestions.ASC,
+    sortModifierSuggestions.DESC,
+    sortModifierSuggestions.NULLS_FIRST,
+    sortModifierSuggestions.NULLS_LAST,
+  ].map((suggestion) =>
+    afterColumn
+      ? { ...suggestion, text: ` ${suggestion.text}`, preserveTypedPrefix: true }
+      : { ...suggestion }
+  );
 
-  // does the query end with whitespace?
-  if (endsWithWhitespace(innerText)) {
-    commaSuggestion.replacementRangeStrategy = {
-      kind: ReplacementRangeStrategyKind.TRAILING_WHITESPACE,
-    };
-  }
-  // special case: cursor right after a column name
-  else if (isColumn(expressionRoot) && rightAfterColumn(innerText, expressionRoot, columnExists)) {
-    sortCommandKeywordSuggestions = sortCommandKeywordSuggestions.map((s) => ({
-      ...s,
-      text: ` ${s.text}`,
-      preserveTypedPrefix: true,
-    }));
-
-    pipeSuggestion.text = ` ${pipeSuggestion.text}`;
-    pipeSuggestion.preserveTypedPrefix = true;
-
-    commaSuggestion.preserveTypedPrefix = true;
-  }
-
-  return [...sortCommandKeywordSuggestions, newLineCompleteItem, pipeSuggestion, commaSuggestion];
+  return [...sortCommandKeywordSuggestions, ...getCommaAndPipeSuggestions(innerText, afterColumn)];
 };

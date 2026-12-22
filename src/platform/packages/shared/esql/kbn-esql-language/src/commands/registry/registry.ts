@@ -163,6 +163,12 @@ interface ICommandRegistry {
   getTimeseriesCommandNames(): string[];
 
   /**
+   * Retrieves the names of the visible commands that can start a subquery, e.g. `FROM` in `(FROM ...)`.
+   * @returns An array of subquery source command names.
+   */
+  getSubquerySourceCommandNames(): string[];
+
+  /**
    * Retrieves a command by its name, including its methods and optional metadata.
    * @param commandName The name of the command to retrieve.
    * @returns The ICommand object if found, otherwise undefined.
@@ -272,6 +278,16 @@ export class CommandRegistry implements ICommandRegistry {
    */
   public getTimeseriesCommandNames(): string[] {
     return this.timeseriesCommandNames;
+  }
+
+  /**
+   * Retrieves the names of the visible commands that can start a subquery.
+   * @returns An array of subquery source command names.
+   */
+  public getSubquerySourceCommandNames(): string[] {
+    return Array.from(this.commands.entries())
+      .filter(([, { metadata }]) => metadata.subquerySource === true && metadata.hidden !== true)
+      .map(([name]) => name);
   }
 
   /**

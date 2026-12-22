@@ -16,7 +16,7 @@ import {
   commaCompleteItem,
   getNewUserDefinedColumnSuggestion,
 } from '../complete_items';
-import { columnExists } from '../../definitions/utils/autocomplete/helpers';
+import { columnExists } from '../../definitions/utils/columns';
 
 export async function autocomplete(
   query: string,

@@ -20,13 +20,13 @@ describe('TS_INFO > columnsAfter', () => {
       { name: 'field2', type: 'double', userDefined: false },
     ];
 
-    const result = columnsAfter(mockCommand, previousColumns, '');
+    const result = columnsAfter(mockCommand, previousColumns);
 
     expect(result).toEqual<ESQLColumnData[]>([...TS_INFO_FIELDS]);
   });
 
   it('returns only TS_INFO columns when previous columns is empty', () => {
-    const result = columnsAfter(mockCommand, [], '');
+    const result = columnsAfter(mockCommand, []);
 
     expect(result).toEqual(TS_INFO_FIELDS);
   });

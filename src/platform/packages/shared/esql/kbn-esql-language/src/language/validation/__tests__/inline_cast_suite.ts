@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getNoValidCallSignatureError } from '../../../commands/definitions/utils/validation/utils';
+import { getNoValidCallSignatureError } from '../../../__tests__/commands/validation';
 import type { Setup } from './helpers';
 
 export const runInlineCastValidationSuite = (setup: Setup) => {

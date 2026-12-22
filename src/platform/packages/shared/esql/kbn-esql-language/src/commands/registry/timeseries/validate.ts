@@ -15,7 +15,7 @@ import type {
 import { isColumn, isOptionNode, isSource } from '@elastic/esql';
 import type { ICommandCallbacks, ICommandContext } from '../types';
 import { getAvailableMetadataFields, isValidMetadataField } from '../options/metadata';
-import { errors, getMessageFromId } from '../../definitions/utils';
+import { errors, getMessageFromId } from '../../definitions/utils/errors';
 import { validateSources } from '../../definitions/utils/validation/sources';
 import {
   findNamedSubqueryForSource,

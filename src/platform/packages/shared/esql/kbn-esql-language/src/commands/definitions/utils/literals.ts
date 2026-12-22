@@ -8,44 +8,21 @@
  */
 import { ControlTriggerSource, ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
-import { withAutoSuggest } from './autocomplete/helpers';
-import type { ISuggestionItem } from '../../registry/types';
-import { timeUnitsToSuggest } from '../constants';
-import { getControlSuggestion } from './autocomplete/helpers';
-import type { FunctionParameterType, SupportedDataType } from '../types';
-import { commaCompleteItem } from '../../registry/complete_items';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
-
-/**
- * System named param populated with a geotile precision (0-29) derived from the current
- * geospatial map zoom level.
- * Intended for the `precision` argument of `ST_GEOTILE`.
- */
-export const GEOTILE_PRECISION_PARAM = '_geotile_precision';
-
-/**
- * System named param populated with an H3 resolution (0-15) derived from the current
- * geospatial map zoom level.
- * Intended for the `precision` argument of `ST_GEOHEX`.
- */
-export const GEOHEX_PRECISION_PARAM = '_geohex_precision';
-
-/**
- * System named param populated with a geohash precision (1-12) derived from the current
- * geospatial map zoom level.
- * Intended for the `precision` argument of `ST_GEOHASH`.
- */
-export const GEOHASH_PRECISION_PARAM = '_geohash_precision';
-
-export const TIME_SYSTEM_PARAMS = ['?_tstart', '?_tend'];
-export const GEOTILE_PRECISION_SYSTEM_PARAM = `?${GEOTILE_PRECISION_PARAM}`;
-export const GEOHEX_PRECISION_SYSTEM_PARAM = `?${GEOHEX_PRECISION_PARAM}`;
-export const GEOHASH_PRECISION_SYSTEM_PARAM = `?${GEOHASH_PRECISION_PARAM}`;
-export const GEO_PRECISION_SYSTEM_PARAMS = [
-  GEOTILE_PRECISION_SYSTEM_PARAM,
-  GEOHEX_PRECISION_SYSTEM_PARAM,
+import { type ISuggestionItem, SuggestionCategory } from '../../registry/types';
+import {
   GEOHASH_PRECISION_SYSTEM_PARAM,
-];
+  GEOHEX_PRECISION_SYSTEM_PARAM,
+  GEOTILE_PRECISION_SYSTEM_PARAM,
+  TIME_SYSTEM_PARAMS,
+  timeUnitsToSuggest,
+} from '../constants';
+import { getControlSuggestion } from './autocomplete/controls';
+import type { FunctionParameterType, SupportedDataType } from '../types';
+import {
+  buildConstantsDefinitions,
+  commaCompleteItem,
+  type BuildConstantsOptions,
+} from '../../registry/complete_items';
 
 /** Functions whose `precision` argument can be bound to a geo precision system param. */
 const GEO_PRECISION_PARAM_BY_FUNCTION: Record<string, string> = {
@@ -102,48 +79,7 @@ export function getGeoPrecisionLiterals(systemParam: string, options?: BuildCons
   );
 }
 
-// Targeted: define option interfaces for constants/date literals
-interface BuildConstantsOptions {
-  advanceCursorAndOpenSuggestions?: boolean;
-  addComma?: boolean;
-}
-
-interface DateLiteralsOptions {
-  advanceCursorAndOpenSuggestions?: boolean;
-  addComma?: boolean;
-}
-
-export const buildConstantsDefinitions = (
-  userConstants: string[],
-  detail?: string,
-  /**
-   * Whether or not to advance the cursor and open the suggestions dialog after inserting the constant.
-   */
-  options?: BuildConstantsOptions,
-  documentationValue?: string,
-  category?: SuggestionCategory
-): ISuggestionItem[] =>
-  userConstants.map((label) => {
-    const suggestion: ISuggestionItem = {
-      label,
-      text:
-        label +
-        (options?.addComma ? ',' : '') +
-        (options?.advanceCursorAndOpenSuggestions ? ' ' : ''),
-      kind: 'Constant',
-      detail:
-        detail ??
-        i18n.translate('esqlLanguage.esql.autocomplete.constantDefinition', {
-          defaultMessage: `Constant`,
-        }),
-      ...(documentationValue ? { documentation: { value: documentationValue } } : {}),
-      ...(category && { category }),
-    };
-
-    return options?.advanceCursorAndOpenSuggestions ? withAutoSuggest(suggestion) : suggestion;
-  });
-
-export function getDateLiterals(options?: DateLiteralsOptions) {
+export function getDateLiterals(options?: BuildConstantsOptions) {
   return [
     ...buildConstantsDefinitions(
       TIME_SYSTEM_PARAMS,

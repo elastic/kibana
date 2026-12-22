@@ -28,7 +28,7 @@ import {
 import type { ICommandCallbacks } from '../types';
 import { FULL_TEXT_SEARCH_DEFINITIONS } from '../../definitions/constants';
 import { ESQL_COMMON_NUMERIC_TYPES } from '../../definitions/types';
-import { getDateLiterals } from '../../definitions/utils';
+import { getDateLiterals } from '../../definitions/utils/literals';
 import { findAutocompleteAstPosition } from '../../../language/shared/parse_for_autocomplete_query';
 
 const allEvalFns = getFunctionSignaturesByReturnType(Location.WHERE, 'any', {

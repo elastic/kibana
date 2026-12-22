@@ -12,9 +12,13 @@ import type {
   ESQLAstDenseVectorCommand,
   ESQLAstField,
 } from '@elastic/esql/types';
-import type { ICommandCallbacks, ISuggestionItem, ICommandContext } from '../types';
-import { Location } from '../types';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
+import {
+  type ICommandCallbacks,
+  type ISuggestionItem,
+  type ICommandContext,
+  Location,
+  SuggestionCategory,
+} from '../types';
 import {
   getPosition,
   CaretPosition,
@@ -35,7 +39,7 @@ import {
   newLineCompleteItem,
   pipeCompleteItem,
 } from '../complete_items';
-import { createInferenceEndpointToCompletionItem } from '../../definitions/utils/autocomplete/helpers';
+import { createInferenceEndpointToCompletionItem } from '../../definitions/utils/autocomplete/inference_endpoints';
 import { suggestFieldsList } from '../../definitions/utils/autocomplete/fields_list';
 import type { MapParameters } from '../../definitions/utils/autocomplete/map_expression';
 import { getCommandMapExpressionSuggestions } from '../../definitions/utils/autocomplete/map_expression';

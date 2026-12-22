@@ -11,12 +11,12 @@ import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import type { ICommandContext } from '../types';
 import { columnsAfter } from './columns_after';
-import { summary } from './summary';
+import { createSummaryFromColumnsAfter } from '../summary_from_columns_after';
 
 const showCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
   columnsAfter,
-  summary,
+  summary: createSummaryFromColumnsAfter(columnsAfter),
 };
 
 export const showCommand = {

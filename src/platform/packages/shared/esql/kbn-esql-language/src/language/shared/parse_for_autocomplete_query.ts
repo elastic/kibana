@@ -7,18 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isQuery, isUnknownNode, Parser, PromQLParser, Walker } from '@elastic/esql';
-import type { PromQLAstQueryExpression } from '@elastic/esql';
+import { isQuery, isUnknownNode, Parser, Walker } from '@elastic/esql';
 import type { ESQLAstQueryExpression } from '@elastic/esql/types';
 import { EDITOR_MARKER } from '../../commands/definitions/constants';
 import {
-  correctPromqlQuerySyntax,
   correctQuerySyntax,
   findAstPosition,
   removeAutocompleteMarkers,
 } from '../../commands/definitions/utils/ast';
 import { getCursorContext } from './get_cursor_context';
-import { getEsqlLexerTokens, type EsqlLexerToken } from './lexer_scope';
+import {
+  getEsqlLexerTokens,
+  type EsqlLexerToken,
+} from '../../commands/definitions/utils/lexer_scope';
 
 interface ParsedAutocompleteQuery {
   innerText: string;
@@ -89,23 +90,6 @@ export function parseAutocompleteQuery(fullText: string, offset: number): Parsed
     innerText,
     root,
     tokens,
-  };
-}
-
-/**
- * PromQL counterpart of {@link parseAutocompleteQuery}: corrects partial PromQL syntax,
- * parses it, and strips autocomplete markers from the resulting AST.
- */
-export function parsePromqlAutocompleteQuery(query: string): {
-  correctedQuery: string;
-  root: PromQLAstQueryExpression;
-} {
-  const correctedQuery = correctPromqlQuerySyntax(query);
-  const { root } = PromQLParser.parse(correctedQuery);
-
-  return {
-    correctedQuery,
-    root: removeAutocompleteMarkers(root),
   };
 }
 

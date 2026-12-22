@@ -16,12 +16,16 @@ import type {
   ESQLCommandOption,
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
-import { buildFieldsDefinitionsWithMetadata } from '../../definitions/utils';
+import { buildColumnSuggestions } from '../../definitions/utils/functions';
 
 import type { ICommand } from '../registry';
-import type { GetColumnsByTypeFn, ICommandContext, ISuggestionItem } from '../types';
+import {
+  type GetColumnsByTypeFn,
+  type ICommandContext,
+  type ISuggestionItem,
+  SuggestionCategory,
+} from '../types';
 import type { JoinCommandPosition, JoinStaticPosition } from './types';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 import { getLookupJoinSource } from '../../definitions/utils/sources';
 import { endsWithComma } from '../../definitions/utils/regex';
 
@@ -258,7 +262,7 @@ export const createEnrichedGetByType = async (
       return !ignored?.includes(name) && (types[0] === 'any' || types.includes(t));
     });
 
-    const lookupSuggestions = buildFieldsDefinitionsWithMetadata(
+    const lookupSuggestions = buildColumnSuggestions(
       filteredLookupFields,
       [],
       options,

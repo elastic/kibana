@@ -13,9 +13,10 @@ import type {
   ESQLIdentifier,
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
-import { getExpressionType, getMessageFromId } from '../../definitions/utils';
+import { getExpressionType } from '../../definitions/utils/expressions';
+import { getMessageFromId } from '../../definitions/utils/errors';
 import { settings } from '../../definitions/generated/settings';
-import type { ESQLMessage, SupportedDataType } from '../..';
+import type { ESQLMessage, SupportedDataType } from '../../definitions/types';
 import { TypeMap, validateMap } from '../../definitions/utils/validation/map';
 
 export const validate = (command: ESQLAstAllCommands, commands: ESQLCommand[]): ESQLMessage[] => {

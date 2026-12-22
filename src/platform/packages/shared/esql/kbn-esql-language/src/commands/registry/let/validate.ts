@@ -10,7 +10,7 @@
 import { Walker } from '@elastic/esql';
 import type { ESQLAstAllCommands, ESQLCommand, ESQLSource } from '@elastic/esql/types';
 import type { ICommandContext } from '../types';
-import { getMessageFromId } from '../../definitions/utils';
+import { getMessageFromId } from '../../definitions/utils/errors';
 import {
   findNamedSubqueryForSource,
   getNamedSubqueriesAvailableTo,

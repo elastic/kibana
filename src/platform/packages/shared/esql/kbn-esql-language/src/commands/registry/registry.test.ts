@@ -6,7 +6,7 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import { mergeCommandWithGeneratedCommandData } from './elastisearch_command_data_loader';
+import { mergeCommandWithGeneratedCommandData } from './elasticsearch_command_data_loader';
 import type { ICommand, ICommandMethods, ICommandMetadata } from './registry';
 import { CommandRegistry } from './registry';
 import type { ItemKind } from './types';
