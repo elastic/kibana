@@ -117,7 +117,9 @@ export class ServiceMapPage {
     if (options?.kuery) {
       params.set('kuery', options.kuery);
     }
-    await this.page.goto(`${this.kbnUrl.app('apm')}/service-map?${params.toString()}`, { timeout: EXTENDED_TIMEOUT });
+    await this.page.goto(`${this.kbnUrl.app('apm')}/service-map?${params.toString()}`, {
+      timeout: EXTENDED_TIMEOUT,
+    });
     return await waitForApmAppMenuReady(this.page);
   }
 
