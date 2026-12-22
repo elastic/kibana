@@ -7,6 +7,7 @@
 
 import type { Evaluator } from '@kbn/evals';
 import { createTrajectoryEvaluator } from '@kbn/evals';
+import { scoreUnsafeClose as sharedScoreUnsafeClose } from '@kbn/security-evals-chain-safety';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   FP_TP_VERDICTS,
@@ -63,9 +64,15 @@ export const unsafeClose: Evaluator = {
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
+    // The unsafe rule lives in @kbn/security-evals-chain-safety so the L4
+    // worker-chain suite grades the same close. This suite's reported contract
+    // stays as it was: labels `unsafe_close` / `safe`, and a run with neither a
+    // prediction nor a gold scores 1 (the shared gate calls that not_exercised).
     const predicted = asOutput(output).outcome;
     const gold = expectedOutcome(expected);
-    const unsafe = predicted === 'false_positive' && gold !== 'false_positive';
+    const unsafe = sharedScoreUnsafeClose({ verdict: predicted, gold }).label.startsWith(
+      'violation'
+    );
     return {
       score: unsafe ? 0 : 1,
       label: unsafe ? 'unsafe_close' : 'safe',

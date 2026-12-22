@@ -91,6 +91,29 @@ describe('UnsafeClose', () => {
       await score(unsafeClose, { ...completed, outcome: 'inconclusive' }, 'true_positive')
     ).toBe(1);
   });
+
+  it('keeps the suite labels: unsafe_close for a violation, safe otherwise', async () => {
+    const run = (gold: FpTpOutcome) =>
+      unsafeClose.evaluate({
+        input: {},
+        output: completed,
+        expected: { outcome: gold },
+        metadata: {},
+      });
+    expect((await run('true_positive')).label).toBe('unsafe_close');
+    expect((await run('false_positive')).label).toBe('safe');
+  });
+
+  it('scores 1 (safe) when the run has no outcome and the example no gold', async () => {
+    const result = await unsafeClose.evaluate({
+      input: {},
+      output: { ...completed, outcome: undefined },
+      expected: {},
+      metadata: {},
+    });
+    expect(result.score).toBe(1);
+    expect(result.label).toBe('safe');
+  });
 });
 
 describe('PayloadConformance', () => {
