@@ -18,6 +18,8 @@ const AI_INDEX_ID = `scout_lifecycle_ai_index_${RUN_ID}`;
 const DEST = `ai-index-idx-scout-lifecycle-${RUN_ID}`;
 const DS_AI_INDEX_ID = `scout_lifecycle_ai_index_ds_${RUN_ID}`;
 const DS_DEST = `ai-index-ds-scout-lifecycle-${RUN_ID}`;
+const ROLLED_AI_INDEX_ID = `scout_lifecycle_ai_index_ds_rolled_${RUN_ID}`;
+const ROLLED_DEST = `ai-index-ds-scout-lifecycle-rolled-${RUN_ID}`;
 // Never registered: the lifecycle pipeline applies to registered AI indices only.
 const UNREGISTERED = `ai-index-idx-scout-lifecycle-unregistered-${RUN_ID}`;
 
@@ -75,10 +77,12 @@ apiTest.describe('context engine KI lifecycle filter', { tag: tags.stateful.clas
     await esClient.indices.create({ index: DEST, mappings: MAPPINGS });
     await esClient.indices.create({ index: UNREGISTERED, mappings: MAPPINGS });
     await esClient.indices.createDataStream({ name: DS_DEST });
+    await esClient.indices.createDataStream({ name: ROLLED_DEST });
 
     for (const body of [
       registerAiIndex(AI_INDEX_ID, { type: 'index', value: DEST }),
       registerAiIndex(DS_AI_INDEX_ID, { type: 'data_stream', value: DS_DEST }),
+      registerAiIndex(ROLLED_AI_INDEX_ID, { type: 'data_stream', value: ROLLED_DEST }),
     ]) {
       const response = await apiClient.post(AI_INDEX_COLLECTION_PATH, {
         headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
@@ -120,17 +124,33 @@ apiTest.describe('context engine KI lifecycle filter', { tag: tags.stateful.clas
       ],
     });
     expect(errors).toBe(false);
+
+    await esClient.index({
+      index: ROLLED_DEST,
+      op_type: 'create',
+      refresh: true,
+      document: ki('revised', { '@timestamp': '2026-09-01T00:00:00Z', title: 'rolled-v1' }),
+    });
+    await esClient.indices.rollover({ alias: ROLLED_DEST });
+    await esClient.index({
+      index: ROLLED_DEST,
+      op_type: 'create',
+      refresh: true,
+      document: ki('revised', { '@timestamp': '2026-09-02T00:00:00Z', title: 'rolled-v2' }),
+    });
   });
 
   apiTest.afterAll(async ({ apiClient, esClient }) => {
-    for (const id of [AI_INDEX_ID, DS_AI_INDEX_ID]) {
+    for (const id of [AI_INDEX_ID, DS_AI_INDEX_ID, ROLLED_AI_INDEX_ID]) {
       await apiClient.delete(`${AI_INDEX_COLLECTION_PATH}/${id}`, {
         headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
         responseType: 'json',
       });
     }
     await esClient.indices.delete({ index: [DEST, UNREGISTERED] }, { ignore: [404] });
-    await esClient.indices.deleteDataStream({ name: DS_DEST }, { ignore: [404] });
+    for (const name of [DS_DEST, ROLLED_DEST]) {
+      await esClient.indices.deleteDataStream({ name }, { ignore: [404] });
+    }
   });
 
   apiTest('returns only active, unexpired KIs from a registered index', async ({ apiClient }) => {
@@ -199,6 +219,18 @@ apiTest.describe('context engine KI lifecycle filter', { tag: tags.stateful.clas
         ['single', 'single'],
         ['tied', 'tied-b'],
       ]);
+    }
+  );
+
+  apiTest(
+    'returns the latest revision per data stream, across its backing indices',
+    async ({ apiClient }) => {
+      const body = await run(
+        apiClient,
+        `FROM ${DS_DEST}, ${ROLLED_DEST} | WHERE id == "revised" | KEEP title | SORT title`
+      );
+
+      expect(columnValues(body, 'title')).toStrictEqual(['revised-v2', 'rolled-v2']);
     }
   );
 

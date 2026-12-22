@@ -140,6 +140,8 @@ export const DEFAULT_AI_INDEX_TYPE: AiIndexType = 'index';
  */
 export const MAX_AI_INDICES = 100;
 
+export const MAX_SEARCHABLE_AI_INDICES = 2500;
+
 export const MAX_AI_INDEX_ID_LENGTH = 256;
 export const MAX_AI_INDEX_FEEDBACK_AGENT_ID_LENGTH = 256;
 export const MAX_AI_INDEX_DESCRIPTION_LENGTH = 2048;

@@ -8,6 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { AuditLogger } from '@kbn/core-security-server';
+import { MAX_AI_INDICES, MAX_SEARCHABLE_AI_INDICES } from '../../common/constants';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import { AiIndexDataReadService } from './data_read_service';
@@ -39,6 +40,13 @@ const aiIndex: AiIndexItem = {
   date_modified: '2026-01-01T00:00:00.000Z',
 };
 
+const manyAiIndices = (count: number): AiIndexItem[] =>
+  Array.from({ length: count }, (_, n) => ({
+    ...aiIndex,
+    id: `idx-${n}`,
+    dest: { type: 'index', value: `ai-index-idx-${n}` },
+  }));
+
 const contextBlock = 'AI index: support\nQuery with ES|QL against: ai-index-idx-support';
 
 describe('AiIndexDataReadService', () => {
@@ -63,6 +71,7 @@ describe('AiIndexDataReadService', () => {
     aiIndexService.get.mockReset();
     aiIndexService.listByIds.mockReset();
     aiIndexService.list.mockReset();
+    logger.warn.mockClear();
     isMemoryEnabled.mockClear();
     describeAiIndexMock.mockReset();
     exportAiIndexMock.mockReset();
@@ -105,6 +114,36 @@ describe('AiIndexDataReadService', () => {
 
       expect(esqlQuery.mock.calls[0][0].query.replace(/\s+/g, ' ')).toBe(
         'FROM ai-index-idx-support | WHERE governance.lifecycle.status IS NULL OR governance.lifecycle.status == "active" | WHERE expires_at IS NULL OR expires_at > NOW() | DROP governance.* | KEEP title | LIMIT 10'
+      );
+    });
+
+    it('applies the lifecycle pipeline to a dest beyond the first page of the registry', async () => {
+      esqlQuery.mockResolvedValue({ columns: [], values: [] });
+      const registry = [...manyAiIndices(MAX_AI_INDICES), aiIndex];
+      aiIndexService.list.mockImplementation(
+        async (_spaceId: string, { size = MAX_AI_INDICES }: { size?: number } = {}) =>
+          registry.slice(0, size)
+      );
+
+      await service.query({ query: 'FROM ai-index-idx-support | KEEP title', limit: 10 });
+
+      expect(esqlQuery.mock.calls[0][0].query).toContain('governance.lifecycle.status');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('warns when the space reaches the limit of searchable AI indices', async () => {
+      esqlQuery.mockResolvedValue({ columns: [], values: [] });
+      aiIndexService.list.mockResolvedValue(manyAiIndices(MAX_SEARCHABLE_AI_INDICES));
+
+      await service.query({ query: 'FROM ai-index-idx-support', limit: 10 });
+
+      expect(aiIndexService.list).toHaveBeenCalledWith('marketing', {
+        size: MAX_SEARCHABLE_AI_INDICES,
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `Space 'marketing' reached the limit of ${MAX_SEARCHABLE_AI_INDICES} searchable AI indices`
+        )
       );
     });
 

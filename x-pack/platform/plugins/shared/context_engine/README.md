@@ -82,7 +82,10 @@ and cannot be overridden:
   data stream is read, only the newest revision of each `id` per
   target is considered in every case (`METADATA _id, _index` are added when
   missing). An index outside the registry is read as-is on its own; in a query
-  that also reads a registered dest, the pipeline applies to every row.
+  that also reads a registered dest, the pipeline applies to every row. Only
+  the first 2,500 AI Indices of the space by id (`MAX_SEARCHABLE_AI_INDICES`)
+  count as registered here; reaching that limit logs a warning. `ai_index:*`
+  recall has the same limit.
 - **Space filter.** Documents are visible when they carry no
   `permissions.kibana.privileges` element (public), or when one is scoped to
   the request's space or to `*`. The space comes from the request URL
