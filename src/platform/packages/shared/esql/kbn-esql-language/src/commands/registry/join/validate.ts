@@ -15,7 +15,14 @@ import type {
   ESQLAst,
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
-import { isBinaryExpression, isIdentifier, isSource } from '@elastic/esql';
+import {
+  isBinaryExpression,
+  isColumn,
+  isIdentifier,
+  isParametrized,
+  isSource,
+  isSubQuery,
+} from '@elastic/esql';
 import type { ICommandCallbacks, ICommandContext } from '../types';
 import { errors } from '../../definitions/utils/errors';
 import {
@@ -24,7 +31,10 @@ import {
 } from '../../definitions/utils/named_subqueries';
 import { validateCommandArguments } from '../../definitions/utils/validation';
 import { COORDINATOR_LOOKUP_JOIN_PREFIX } from '../../definitions/constants';
-import { getOnOption } from './utils';
+import { getColumnExists } from '../../definitions/utils/columns';
+import { getExpressionType, UNRESOLVED_TYPES } from '../../definitions/utils/expressions';
+import { validateSources } from '../../definitions/utils/validation/sources';
+import { areJoinKeyTypesCompatible, getOnOption, supportsRegularJoinTarget } from './utils';
 import type { ESQLMessage } from '../../definitions/types';
 
 export const validate = (
@@ -33,6 +43,10 @@ export const validate = (
   context?: ICommandContext,
   callbacks?: ICommandCallbacks
 ): ESQLMessage[] => {
+  if (supportsRegularJoinTarget(command)) {
+    return validateRegularJoin(command, context);
+  }
+
   const messages: ESQLMessage[] = [];
   const { commandType, args } = command as ESQLAstJoinCommand;
   const joinSources = context?.joinSources || [];
@@ -130,3 +144,64 @@ const validateOnExpressions = (joinCommand: ESQLAstJoinCommand): ESQLMessage[] =
 
   return messages;
 };
+
+function validateRegularJoin(
+  command: ESQLAstJoinCommand,
+  context?: ICommandContext
+): ESQLMessage[] {
+  const messages: ESQLMessage[] = [];
+  const target = command.args[0];
+  if (
+    isSource(target) &&
+    context?.sources &&
+    !findNamedSubqueryForSource(target, context.namedSubqueries ?? [])
+  ) {
+    messages.push(...validateSources([target], context, { useGenericDataSourceError: true }));
+  } else if (!isSource(target) && !isSubQuery(target)) {
+    return [];
+  }
+  const on = getOnOption(command);
+  if (!on || command.incomplete || on.incomplete) {
+    return messages;
+  }
+
+  const invalidSource = messages.length > 0;
+  const seen = new Set<string>();
+  for (const key of on.args) {
+    if (Array.isArray(key) || key.incomplete) continue;
+    if (!isColumn(key)) {
+      messages.push(errors.byId('joinOnFieldsOnly', key.location, {}));
+      continue;
+    }
+    if (isParametrized(key)) continue;
+    if (seen.has(key.name)) {
+      messages.push(errors.byId('duplicateJoinKey', key.location, { name: key.name }));
+      continue;
+    }
+    seen.add(key.name);
+    if (invalidSource || !context?.joinRightColumns?.size || !context.columns.size) continue;
+    const right = { columns: context.joinRightColumns };
+    const existsOnLeft = getColumnExists(key, context);
+    const existsOnRight = getColumnExists(key, right);
+    if (!existsOnLeft) {
+      messages.push(errors.byId('joinKeyMissing', key.location, { name: key.name, side: 'left' }));
+    }
+    if (!existsOnRight) {
+      messages.push(errors.byId('joinKeyMissing', key.location, { name: key.name, side: 'right' }));
+    }
+    if (!existsOnLeft || !existsOnRight) continue;
+    const leftType = getExpressionType(key, context.columns);
+    const rightType = getExpressionType(key, right.columns);
+    if (UNRESOLVED_TYPES.has(leftType) || UNRESOLVED_TYPES.has(rightType)) continue;
+    if (!areJoinKeyTypesCompatible(leftType, rightType)) {
+      messages.push(
+        errors.byId('joinKeyTypeMismatch', key.location, {
+          name: key.name,
+          left: leftType,
+          right: rightType,
+        })
+      );
+    }
+  }
+  return messages;
+}

@@ -454,6 +454,36 @@ Expected one of:
           values: { identifier: out.identifier },
         }),
       };
+    case 'joinOnFieldsOnly':
+      return {
+        message: i18n.translate('esqlLanguage.esql.validation.joinOnFieldsOnlyErrorMessage', {
+          defaultMessage:
+            'ON requires a field or a comma-separated list of fields shared by both sides of the join.',
+        }),
+      };
+    case 'duplicateJoinKey':
+      return {
+        message: i18n.translate('esqlLanguage.esql.validation.duplicateJoinKeyErrorMessage', {
+          defaultMessage: 'JOIN key "{name}" appears more than once in ON.',
+          values: { name: out.name },
+        }),
+      };
+    case 'joinKeyMissing':
+      return {
+        message: i18n.translate('esqlLanguage.esql.validation.joinKeyMissingErrorMessage', {
+          defaultMessage:
+            'Unknown column [{name}] in {side, select, left {left} other {right}} side of join',
+          values: { name: out.name, side: out.side },
+        }),
+      };
+    case 'joinKeyTypeMismatch':
+      return {
+        message: i18n.translate('esqlLanguage.esql.validation.joinKeyTypeMismatchErrorMessage', {
+          defaultMessage:
+            'JOIN key "{name}" has incompatible types ({left} on the left and {right} on the right).',
+          values: { name: out.name, left: out.left, right: out.right },
+        }),
+      };
     case 'joinOnSingleExpression':
       return {
         message: i18n.translate('esqlLanguage.esql.validation.joinOnSingleExpression', {
