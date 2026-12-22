@@ -222,6 +222,10 @@ const isQuestion = (node: unknown): boolean => {
   return isScalarQuestion(question) || isGroupOrList(question);
 };
 
+const isEmptyObjectSchema = (inputs: unknown): boolean =>
+  isRecord(inputs) &&
+  Object.entries(inputs).every(([key, value]) => key === 'type' && value === 'object');
+
 /**
  * True when the form builder can edit the definition and write it back as read: every
  * question is one of the answer types, one level deep, and `ui` holds only per-question entries
@@ -231,12 +235,26 @@ export const isFormEditable = (inputs: unknown, ui: unknown): boolean => {
   if (ui !== undefined && !isRecord(ui)) return false;
   if (inputs == null) return true;
   const schema = normalizeFieldsToJsonSchema(inputs);
-  if (!schema) return true;
+  // No `properties` to read is no questions only for an empty root: any other keyword, or a
+  // value that is no object, would be lost when the first question is added.
+  if (!schema) return isEmptyObjectSchema(inputs);
   if (!keywordsIn(schema as Record<string, unknown>, ROOT_KEYWORDS)) return false;
   if (!Object.values(schema.properties ?? {}).every(isQuestion)) return false;
   return Object.entries(ui ?? {}).every(
     ([key, value]) => key === 'ui:order' || key === 'ui:submitButtonOptions' || isRecord(value)
   );
+};
+
+/** The fields in the order `ui:order` gives; `*` stands for the fields it does not name, which come last without it. */
+const applyUiOrder = (fields: SchemaPropertyField[], order: unknown): SchemaPropertyField[] => {
+  if (!Array.isArray(order)) return fields;
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  const listed = order.filter(
+    (name): name is string => typeof name === 'string' && (name === '*' || byName.has(name))
+  );
+  const rest = fields.filter((field) => !listed.includes(field.name));
+  const places = new Set(listed.includes('*') ? listed : [...listed, '*']);
+  return [...places].flatMap((name) => (name === '*' ? rest : (byName.get(name) ?? [])));
 };
 
 /** The questions of a form definition, or `'unsupported'` for a shape the builder would change when saving. */
@@ -248,11 +266,12 @@ export const definitionToForm = (
   const schema = inputs == null ? undefined : normalizeFieldsToJsonSchema(inputs);
   if (!schema) return [];
   const uiByName = isRecord(ui) ? ui : {};
-  return schemaToProperties(schema).map((field) => {
+  const fields = schemaToProperties(schema).map((field) => {
     const entry = uiByName[field.name];
     const withUi = isRecord(entry) ? { ...field, ui: entry } : field;
     return { ...withUi, answer: deriveAnswerType(withUi) };
   });
+  return applyUiOrder(fields, uiByName['ui:order']);
 };
 
 /**

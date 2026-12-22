@@ -446,6 +446,72 @@ describe('SchemaPropertyList', () => {
       expect(screen.getByTestId('schemaProperty-addDescription-host')).toBeInTheDocument();
     });
 
+    describe('steps that read the columns of a group', () => {
+      const city = createEmptyQuestion({ id: 'city', name: 'city', title: 'City' });
+      const contact = {
+        ...applyAnswerType(
+          createEmptyQuestion({ id: 'contact', name: 'contact', title: 'Contact' }),
+          'group'
+        ),
+        properties: [city],
+      };
+
+      const renderGroup = (findReferencingSteps: (name: string) => string[]) => {
+        const onChange = jest.fn();
+        render(
+          <TestProvider>
+            <SchemaPropertyList
+              mode="form"
+              properties={[contact]}
+              onChange={onChange}
+              findReferencingSteps={findReferencingSteps}
+            />
+          </TestProvider>
+        );
+        fireEvent.change(screen.getByTestId('schemaProperty-columns-label-city'), {
+          target: { value: 'Town' },
+        });
+        return onChange;
+      };
+
+      const renamedColumn = (onChange: jest.Mock) =>
+        onChange.mock.calls[0][0][0].properties[0].name;
+
+      it('asks for the column by its path, and keeps its name when a step reads it', () => {
+        const findReferencingSteps = jest.fn((name: string) =>
+          name === 'contact.city' ? ['notify'] : []
+        );
+        const onChange = renderGroup(findReferencingSteps);
+
+        expect(findReferencingSteps).toHaveBeenCalledWith('contact.city');
+        expect(renamedColumn(onChange)).toBe('city');
+      });
+
+      it('lets the name follow the label of a column no step reads', () => {
+        expect(renamedColumn(renderGroup(() => []))).toBe('town');
+      });
+
+      it('does not look up the columns of a list: their rows have no plain path', () => {
+        const findReferencingSteps = jest.fn(() => ['notify']);
+        const onChange = jest.fn();
+        render(
+          <TestProvider>
+            <SchemaPropertyList
+              mode="form"
+              properties={[{ ...applyAnswerType(contact, 'list'), itemProperties: [city] }]}
+              onChange={onChange}
+              findReferencingSteps={findReferencingSteps}
+            />
+          </TestProvider>
+        );
+        fireEvent.change(screen.getByTestId('schemaProperty-columns-label-city'), {
+          target: { value: 'Town' },
+        });
+
+        expect(findReferencingSteps).not.toHaveBeenCalled();
+      });
+    });
+
     it('lists the columns of a list of records, and offers only plain answers there', () => {
       renderForm(jest.fn(), [
         {

@@ -123,6 +123,31 @@ describe('form definition model', () => {
       expect(formToDefinition(swapped, undefined).ui).toBeUndefined();
     });
 
+    describe('ui:order on load', () => {
+      const schema = {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' }, c: { type: 'string' } },
+      };
+      const namesOf = (ui: Record<string, unknown>) =>
+        (definitionToForm(schema, ui) as SchemaPropertyField[]).map(({ name }) => name);
+
+      it('lists the questions in the order the form shows them, and writes that order back', () => {
+        const ui = { 'ui:order': ['c', 'a', 'b'] };
+        expect(namesOf(ui)).toEqual(['c', 'a', 'b']);
+        expect(roundTrip(schema, ui).ui).toEqual(ui);
+      });
+
+      it('puts the questions the order does not name where its wildcard is, or last', () => {
+        expect(namesOf({ 'ui:order': ['b', '*'] })).toEqual(['b', 'a', 'c']);
+        expect(namesOf({ 'ui:order': ['*', 'b'] })).toEqual(['a', 'c', 'b']);
+        expect(namesOf({ 'ui:order': ['c'] })).toEqual(['c', 'a', 'b']);
+      });
+
+      it('ignores names that are not questions and names that come twice', () => {
+        expect(namesOf({ 'ui:order': ['b', 'gone', 'b', 'a'] })).toEqual(['b', 'a', 'c']);
+      });
+    });
+
     it('drops the ui entry of a question that is gone', () => {
       const fields = [question({ name: 'a' })];
       expect(
@@ -168,6 +193,23 @@ describe('form definition model', () => {
       expect(definitionToForm({ type: 'object', title: 'Form', properties: {} }, undefined)).toBe(
         'unsupported'
       );
+    });
+
+    it.each([
+      ['additionalProperties', { type: 'object', additionalProperties: false }],
+      ['a keyword and no questions', { type: 'object', required: ['a'], title: 'Form' }],
+      ['a value that is not an object', 'inputs'],
+    ])('rejects a root with no questions but %s', (_label, inputs) => {
+      expect(isFormEditable(inputs, undefined)).toBe(false);
+      expect(definitionToForm(inputs, undefined)).toBe('unsupported');
+    });
+
+    it.each([
+      ['nothing', undefined],
+      ['an empty object', {}],
+      ['an empty object schema', { type: 'object' }],
+    ])('has no questions for %s', (_label, inputs) => {
+      expect(definitionToForm(inputs, undefined)).toEqual([]);
     });
 
     it('rejects a ui that is not an object', () => {

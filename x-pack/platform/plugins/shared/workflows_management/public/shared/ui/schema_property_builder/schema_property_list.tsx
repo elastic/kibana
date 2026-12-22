@@ -69,7 +69,7 @@ export interface SchemaPropertyListProps {
   readonly dataTestSubjPrefix?: string;
   /**
    * Resolve step names that reference this property name (for delete/rename
-   * confirms). Only needed at the root inputs list.
+   * confirms). Only needed at the root list: the columns of a form's group get it from there.
    */
   readonly findReferencingSteps?: (name: string) => string[];
   /** Shows the properties without letting the user change them: no add, remove, reorder or edit. */
@@ -88,6 +88,7 @@ const PropertyEditor = ({
   dataTestSubjPrefix,
   onUpdate,
   renameNeedsConfirm,
+  findReferencingSteps,
   onRequestDelete,
   dragHandleProps,
   readOnly,
@@ -101,6 +102,8 @@ const PropertyEditor = ({
   readonly onUpdate: (next: SchemaPropertyField) => void;
   /** Whether renaming the property named so asks for a confirmation (steps refer to it). */
   readonly renameNeedsConfirm?: (name: string) => boolean;
+  /** The lookup of the list this property is in: the columns of a group are asked for by path. */
+  readonly findReferencingSteps?: (name: string) => string[];
   readonly onRequestDelete: () => void;
   readonly dragHandleProps?: object;
   readonly readOnly?: boolean;
@@ -230,6 +233,13 @@ const PropertyEditor = ({
               renderColumns={(parent) => {
                 const isList = parent.type === 'array';
                 const columns = isList ? (parent.itemProperties ?? []) : (parent.properties ?? []);
+                // Steps read a group's answers as `<group>.<column>`. The rows of a list are
+                // indexed, which no plain path matches: its columns are not looked up.
+                const groupName = parent.name.trim();
+                const findColumnReferences =
+                  !isList && groupName && findReferencingSteps
+                    ? (name: string) => findReferencingSteps(`${groupName}.${name}`)
+                    : undefined;
                 return (
                   <SchemaPropertyList
                     mode="form"
@@ -242,6 +252,7 @@ const PropertyEditor = ({
                       )
                     }
                     depth={depth + 1}
+                    findReferencingSteps={findColumnReferences}
                     dataTestSubjPrefix={`${dataTestSubjPrefix}-columns`}
                     emptyTitle={i18n.translate('workflows.formBuilder.noColumnsTitle', {
                       defaultMessage: 'No fields yet',
@@ -751,6 +762,7 @@ export function SchemaPropertyList({
                   dataTestSubjPrefix={dataTestSubjPrefix}
                   onUpdate={handleUpdate}
                   renameNeedsConfirm={renameNeedsConfirm}
+                  findReferencingSteps={findReferencingSteps}
                   onRequestDelete={() => requestDelete(field)}
                   dragHandleProps={provided.dragHandleProps ?? undefined}
                   readOnly={readOnly}
