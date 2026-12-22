@@ -30,14 +30,18 @@ export const joinCommand = {
           defaultMessage: 'Join with a "lookup" mode index',
         }),
       },
+      // Hidden until Elasticsearch releases the syntax outside snapshot builds. When unhiding,
+      // add their forms to the declaration and examples.
       {
         name: 'left outer',
+        hidden: true,
         description: i18n.translate('esqlLanguage.esql.definitions.joinLeftOuterDoc', {
           defaultMessage: 'Join matching rows and keep unmatched rows from the left side.',
         }),
       },
       {
         name: 'inner',
+        hidden: true,
         description: i18n.translate('esqlLanguage.esql.definitions.joinInnerDoc', {
           defaultMessage: 'Return rows with a match on both sides of the join.',
         }),
@@ -46,13 +50,7 @@ export const joinCommand = {
     description: i18n.translate('esqlLanguage.esql.definitions.joinDoc', {
       defaultMessage: 'Join table with another table.',
     }),
-    declaration: `LOOKUP JOIN <lookup_index> ON <condition>
-LEFT OUTER JOIN <source or subquery> ON <field> [, <field> ...]
-INNER JOIN <source or subquery> ON <field> [, <field> ...]`,
-    examples: [
-      '… | LOOKUP JOIN lookup_index ON join_field',
-      '… | LEFT OUTER JOIN (FROM departments | KEEP dept_id, dept_name) ON dept_id',
-      '… | INNER JOIN languages ON language_code',
-    ],
+    declaration: `LOOKUP JOIN <lookup_index> ON <condition>`,
+    examples: ['… | LOOKUP JOIN lookup_index ON join_field'],
   },
 };

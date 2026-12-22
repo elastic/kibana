@@ -52,7 +52,7 @@ const positions: JoinStaticPosition[] = [
 export const getFullCommandMnemonics = (
   command: ICommand
 ): Array<[mnemonic: string, description: string]> => {
-  const types = command.metadata.types ?? [];
+  const types = (command.metadata.types ?? []).filter(({ hidden }) => !hidden);
 
   if (!types.length) {
     return [[command.name, command.metadata.description]];
