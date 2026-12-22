@@ -73,10 +73,11 @@ const getConnectorInstanceConfig = (
 
 const getSupportedSubActions = (connector: FindActionResult): string[] | undefined => {
   const connectorSpec = getConnectorSpec(connector.actionTypeId);
-  if (!connectorSpec) {
+  const authType = connector.authType ?? getConnectorAuthType({ config: connector.config });
+  // Older connectors keep authType only in secrets, so we can't tell what they support.
+  if (!connectorSpec || authType === undefined) {
     return undefined;
   }
-  const authType = connector.authType ?? getConnectorAuthType({ config: connector.config });
   return getSupportedActionNames(connectorSpec, authType);
 };
 

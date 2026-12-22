@@ -176,6 +176,26 @@ describe('getAvailableConnectors', () => {
     );
   });
 
+  it('omits action metadata when a saved connector has no authType in config', async () => {
+    const actionsClient = {
+      getAll: jest
+        .fn()
+        .mockResolvedValue([mockConnector({ id: 'slack-2', actionTypeId: '.slack2', config: {} })]),
+    };
+    const actionsClientWithRequest = {
+      listTypes: jest.fn().mockResolvedValue([mockActionType({ id: '.slack2', name: 'Slack' })]),
+    };
+
+    const result = await getAvailableConnectors({
+      getActionsClient: jest.fn().mockResolvedValue(actionsClient),
+      getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      spaceId: 'default',
+      request,
+    });
+
+    expect(result.connectorTypes['.slack2'].instances[0].supportedSubActions).toBeUndefined();
+  });
+
   it('surfaces selectedActions config for any connector that has it', async () => {
     const actionsClient = {
       getAll: jest.fn().mockResolvedValue([
