@@ -179,6 +179,8 @@ export const useEditorConfig = ({
       fixedOverflowWidgets: true,
       folding: false,
       fontSize: 14,
+      // The column of the step preview button.
+      glyphMargin: !isDisabled,
       hideCursorInOverviewRuler: true,
       lightbulb: {
         enabled: monaco.editor.ShowLightbulbIconMode.Off,

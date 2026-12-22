@@ -21,6 +21,7 @@ import {
   missingSortBeforeLimit,
 } from '@kbn/esql-utils/src/utils/query_parsing_helpers';
 import type { DataSourceSelectionChange } from '@kbn/esql-resource-browser';
+import { reportStepPreviewEvent, type StepPreviewEvent } from '@kbn/esql-browser';
 import {
   ESQL_CONTROL_CANCELLED,
   ESQL_CONTROL_FLYOUT_OPENED,
@@ -401,5 +402,9 @@ export class ESQLEditorTelemetryService {
       action: params.action,
       lines_changed: params.linesChanged,
     });
+  }
+
+  public trackStepPreview(event: StepPreviewEvent) {
+    reportStepPreviewEvent(this._analytics, event);
   }
 }

@@ -41,6 +41,7 @@ import { VIEW_MODE } from '../../../../../common/constants';
 import { useAppStateSelector } from '../../state_management/redux';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 import { DiscoverNoResults } from '../no_results';
+import { StepPreview, useCurrentStepPreview } from '../step_preview';
 import { LoadingSpinner } from '../loading_spinner/loading_spinner';
 import { DiscoverSidebarResponsive } from '../sidebar';
 import type { DiscoverTopNavProps } from '../top_nav/discover_topnav';
@@ -310,6 +311,11 @@ export function DiscoverLayout() {
     filterManager.setFilters(disabledFilters);
   }, [filterManager]);
 
+  // Without results there is no table to replace, so the preview takes the place of the whole message.
+  const stepPreview = useCurrentStepPreview();
+  const hasOnlyStepPreview =
+    Boolean(stepPreview) && (resultState === 'uninitialized' || resultState === 'none');
+
   const contentCentered = resultState === 'uninitialized' || resultState === 'none';
   const documentState = useDataState(dataStateContainer.data$.documents$);
 
@@ -515,7 +521,9 @@ export function DiscoverLayout() {
             }
             mainPanel={
               <div css={styles.dscPageContentWrapper}>
-                {resultState === 'none' ? (
+                {hasOnlyStepPreview && stepPreview ? (
+                  <StepPreview preview={stepPreview} />
+                ) : resultState === 'none' ? (
                   <>
                     <div css={styles.mainPanel}>
                       <PanelsToggle omitChartButton omitTableButton dataTestSubjSuffix="InPage" />

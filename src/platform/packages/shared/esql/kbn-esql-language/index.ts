@@ -73,3 +73,5 @@ export type { EsqlCodeAction, ValidationOptions } from './src/language';
 
 // Used by the ES|QL definition generation scripts in @kbn/esql-scripts
 export { Location } from './src/commands/registry/types';
+
+export { getCachedQueryColumns } from './src/query_columns_service/get_cached_query_columns';

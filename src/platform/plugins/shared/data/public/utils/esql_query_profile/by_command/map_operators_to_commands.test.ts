@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { splitQueryCommands } from '@kbn/esql-utils';
 import { aggregateEsqlProfile } from '../profile/aggregate_esql_profile';
 import { mapOperatorsToCommands } from './map_operators_to_commands';
-import { splitQueryCommands } from './query_commands';
 
 /** Where a piece of text is in a query, as ES reports the source of a plan node: in characters. */
 const sourceOf = (query: string, text: string, from = 0) => {

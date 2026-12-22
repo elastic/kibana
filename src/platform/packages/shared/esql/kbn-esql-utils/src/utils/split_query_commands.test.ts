@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { splitQueryCommands } from './query_commands';
+import { getQuerySteps, splitQueryCommands } from './split_query_commands';
 
 describe('splitQueryCommands', () => {
   it('splits a query into commands, each as written, with its name in upper case', () => {
@@ -118,5 +118,36 @@ describe('splitQueryCommands branches', () => {
     const [inner] = nested.branches?.[0] ?? [];
     expect(branchNames(inner)).toEqual([['FROM', 'LIMIT']]);
     expect(inner.branches?.[0][1].text).toBe('LIMIT 1');
+  });
+});
+
+describe('getQuerySteps', () => {
+  const prefixes = (query: string) => getQuerySteps(query).map((step) => step.query);
+
+  it('gives each command the query that ends at it', () => {
+    expect(prefixes('FROM a // all\n| WHERE b == "x|y" // some\n| LIMIT 5')).toEqual([
+      'FROM a',
+      'FROM a // all\n| WHERE b == "x|y"',
+      'FROM a // all\n| WHERE b == "x|y" // some\n| LIMIT 5',
+    ]);
+  });
+
+  it('keeps the SET header in every step, without counting it as one', () => {
+    const query = 'SET unmapped_fields = "load"; FROM a | LIMIT 5';
+
+    expect(getQuerySteps(query).map(({ name }) => name)).toEqual(['FROM', 'LIMIT']);
+    expect(prefixes(query)).toEqual(['SET unmapped_fields = "load"; FROM a', query]);
+  });
+
+  it('does not make steps of the commands inside a FORK or a subquery', () => {
+    expect(
+      getQuerySteps(
+        'FROM (FROM a | LIMIT 1), (FROM b) | FORK (WHERE c > 1 | LIMIT 2) (LIMIT 3) | LIMIT 9'
+      ).map(({ name }) => name)
+    ).toEqual(['FROM', 'FORK', 'LIMIT']);
+  });
+
+  it('cuts the query at the right place after an emoji', () => {
+    expect(prefixes('FROM a | WHERE b == "😀" | LIMIT 5')[1]).toBe('FROM a | WHERE b == "😀"');
   });
 });

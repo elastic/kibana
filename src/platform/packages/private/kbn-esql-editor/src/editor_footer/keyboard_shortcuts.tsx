@@ -24,6 +24,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { isMac } from '@kbn/shared-ux-utility';
+import { PREVIEW_SHORTCUT_KEYS } from '../step_preview';
 
 const COMMAND_KEY = isMac ? '⌘' : 'CTRL';
 
@@ -32,6 +33,12 @@ const esqlKeyboardShortcuts: Array<{ keys: readonly string[]; label: string }> =
     keys: [COMMAND_KEY, 'Enter'],
     label: i18n.translate('esqlEditor.query.runKeyboardShortcutsLabel', {
       defaultMessage: 'Run query',
+    }),
+  },
+  {
+    keys: PREVIEW_SHORTCUT_KEYS,
+    label: i18n.translate('esqlEditor.query.previewStepKeyboardShortcutsLabel', {
+      defaultMessage: 'Preview the step under the cursor',
     }),
   },
   {

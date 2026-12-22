@@ -8,6 +8,7 @@
  */
 
 import type { AnalyticsServiceSetup } from '@kbn/core/public';
+import { ESQL_STEP_PREVIEW_EVENT_TYPE } from '@kbn/esql-browser';
 import { once } from 'lodash';
 
 /**
@@ -423,6 +424,36 @@ export const registerESQLEditorAnalyticsEvents = once((analytics: AnalyticsServi
       lines_changed: {
         type: 'long',
         _meta: { description: 'Number of lines in the generated fix.' },
+      },
+    },
+  });
+
+  // Triggered when the user previews a step of a query, moves to another step, or continues from one.
+  analytics.registerEventType({
+    eventType: ESQL_STEP_PREVIEW_EVENT_TYPE,
+    schema: {
+      action: {
+        type: 'keyword',
+        _meta: {
+          description:
+            'What the user did. Possible values are: opened|navigated|continued_in_new_tab',
+        },
+      },
+      trigger: {
+        type: 'keyword',
+        _meta: {
+          optional: true,
+          description:
+            'What opened the preview. Possible values are: gutter_button|shortcut|no_results',
+        },
+      },
+      step_index: {
+        type: 'long',
+        _meta: { description: 'The previewed step, counting from 0.' },
+      },
+      step_count: {
+        type: 'long',
+        _meta: { description: 'Number of top-level commands in the query.' },
       },
     },
   });

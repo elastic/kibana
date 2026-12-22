@@ -7,11 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { hasSurrogatePairs, type QueryCommand } from '@kbn/esql-utils';
 import type { AggregatedOperator, PlanNodeSource } from '../profile/types';
 import { shareOf } from '../profile/aggregate_esql_profile';
 import { planNodeKey } from '../profile/plan_node_sources';
-import type { QueryCommand } from './query_commands';
-import { hasSurrogatePairs } from './query_commands';
 
 export interface CommandHeat {
   command: QueryCommand;

@@ -719,6 +719,7 @@ export const disconnectTab: InternalStateThunkActionCreator<[TabActionPayload]> 
   function disconnectTabThunkFn(dispatch, __, { runtimeStateManager }) {
     const tabRuntimeState = selectTabRuntimeState(runtimeStateManager, tabId);
     tabRuntimeState.dataStateContainer$.getValue()?.cancel();
+    closeStepPreview(tabRuntimeState.stepPreview$);
     dispatch(stopSyncing({ tabId }));
     tabRuntimeState.customizationService$.getValue()?.cleanup();
     dispatch(internalStateSlice.actions.disconnectTab({ tabId }));
@@ -736,6 +737,7 @@ export const clearTabRuntimeState: InternalStateThunkActionCreator<
   ) {
     const tabRuntimeState = selectTabRuntimeState(runtimeStateManager, tabId);
     tabRuntimeState.dataStateContainer$.getValue()?.cancel();
+    closeStepPreview(tabRuntimeState.stepPreview$);
     dispatch(stopSyncing({ tabId }));
     tabRuntimeState.customizationService$.getValue()?.cleanup();
     tabRuntimeState.dataStateContainer$.next(undefined);

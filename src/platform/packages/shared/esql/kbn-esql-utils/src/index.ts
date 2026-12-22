@@ -175,3 +175,10 @@ export { injectWhereClauseAfterSourceCommand } from './utils/inject_where_after_
 export * from './utils/callbacks';
 
 export { ensureApproximationLicense } from './utils/ensure_approximation_license';
+export {
+  splitQueryCommands,
+  getQuerySteps,
+  hasSurrogatePairs,
+  type QueryCommand,
+  type QueryStep,
+} from './utils/split_query_commands';

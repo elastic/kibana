@@ -21,12 +21,11 @@ import {
 } from '@elastic/eui';
 import type { HttpStart } from '@kbn/core/public';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import { AiRequestFailure, readRequestErrorMessage } from '@kbn/esql-utils';
+import { AiRequestFailure, readRequestErrorMessage, splitQueryCommands } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { ISearchStart } from '../../../search';
 import type { QueryProfileView } from '../profile/types';
-import { splitQueryCommands } from '../by_command/query_commands';
 import { compareResults } from './compare_results';
 import { loadEsqlQueryProfile } from '../profile/load_esql_query_profile';
 import { ResultsCheck, TimeComparison } from './suggestion_comparison';
