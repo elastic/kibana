@@ -26,3 +26,6 @@ export const createWorkflowSystemIndex = (suffix: string): string => {
  */
 export const WORKFLOW_INDEX_NAME = createWorkflowSystemIndex('workflows');
 export const GLOBAL_WORKFLOW_SPACE_ID = '*';
+
+/** Workflow ID used for an unsaved workflow test run from the editor. */
+export const INTERNAL_TEST_WORKFLOW_ID = 'internal-test-workflow';

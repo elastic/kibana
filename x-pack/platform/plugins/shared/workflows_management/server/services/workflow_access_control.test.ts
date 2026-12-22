@@ -11,11 +11,11 @@ import { InvalidAccessControlError } from '@kbn/entity-access-control';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
+import { INTERNAL_TEST_WORKFLOW_ID } from '@kbn/workflows/server';
 import { WorkflowConflictError } from '@kbn/workflows-yaml';
 import {
   assertWorkflowOperation,
   EPHEMERAL_WORKFLOW_ID,
-  INTERNAL_TEST_WORKFLOW_ID,
   WorkflowAccessControlService,
 } from './workflow_access_control';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';

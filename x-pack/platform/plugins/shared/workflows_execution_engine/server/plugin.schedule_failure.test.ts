@@ -10,6 +10,7 @@ import { coreMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ExecutionStatus, type WorkflowExecutionEngineModel } from '@kbn/workflows';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
 
 jest.mock('./repositories/data_access_layer', () => {
@@ -119,7 +120,7 @@ describe('task scheduling failure', () => {
       taskManager,
       actions: {} as any,
       cloud: {} as any,
-      workflowsExtensions: {} as any,
+      workflowsExtensions: workflowsExtensionsMock.createStart(),
       licensing: licensingMock.createStart(),
     });
   });

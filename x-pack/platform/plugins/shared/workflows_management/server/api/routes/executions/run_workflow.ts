@@ -24,7 +24,7 @@ export function registerRunWorkflowRoute(deps: RouteDependencies) {
       security: WORKFLOW_EXECUTE_SECURITY,
       summary: 'Run a workflow',
       description:
-        'Execute a workflow by its ID with the provided inputs. The workflow must be enabled and have a valid definition. Returns an execution ID that can be used to monitor progress.',
+        'Execute a workflow by its ID with the provided inputs. The workflow must be enabled and have a valid definition. A managed workflow returns a 409 conflict when its owner pauses new executions in the space. A successful response includes an execution ID to monitor progress.',
       options: {
         tags: [OAS_TAG],
         availability: AVAILABILITY,

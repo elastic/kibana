@@ -1666,6 +1666,8 @@ steps:
         id: 'existing-workflow-id',
         yaml: 'name: Test Workflow',
         managed: true,
+        managedBy: 'owner',
+        originManagedWorkflowId: 'managed-definition',
       } as WorkflowDetailDto);
       mockWorkflowsExecutionEngine.executeWorkflowStep.mockResolvedValue({
         workflowExecutionId: 'test-step-exec-id',
@@ -1686,6 +1688,20 @@ steps:
         'default',
         mockRequest,
         { includeVariableRules: false, includeEsqlRules: false, isManaged }
+      );
+      expect(mockWorkflowsExecutionEngine.executeWorkflowStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          isTestRun: true,
+          isEphemeral: true,
+          spaceId: 'default',
+        }),
+        'step1',
+        undefined,
+        {},
+        mockRequest
+      );
+      expect(mockWorkflowsExecutionEngine.executeWorkflowStep.mock.calls[0][0]).not.toHaveProperty(
+        'managed'
       );
     });
 

@@ -19,6 +19,7 @@ import type {
   WorkflowsClient,
   WorkflowsClientProvider,
 } from '@kbn/workflows/server/types';
+import { ManagedWorkflowOwnerRegistry } from './managed_workflow_owner_registry';
 import { registerGetStepDefinitionsRoute } from './routes/get_step_definitions';
 import { registerGetTriggerDefinitionsRoute } from './routes/get_trigger_definitions';
 import { ServerStepRegistry } from './step_registry';
@@ -42,7 +43,7 @@ export class WorkflowsExtensionsServerPlugin implements Plugin<
   private readonly logger: Logger;
   private readonly stepRegistry: ServerStepRegistry;
   private readonly triggerRegistry: TriggerRegistry;
-  private readonly managedWorkflowPluginIds = new Set<string>();
+  private readonly managedWorkflowOwners = new ManagedWorkflowOwnerRegistry();
   private workflowsClientProvider: WorkflowsClientProvider | undefined;
   private managedWorkflowsSystemApiProvider: ManagedWorkflowsSystemApiProvider | undefined;
 
@@ -94,11 +95,8 @@ export class WorkflowsExtensionsServerPlugin implements Plugin<
         }
         this.managedWorkflowsSystemApiProvider = provider;
       },
-      registerManagedWorkflowOwner: (pluginId) => {
-        if (!pluginId) {
-          throw new Error('pluginId is required to register managed workflow owner');
-        }
-        this.managedWorkflowPluginIds.add(pluginId);
+      registerManagedWorkflowOwner: (pluginId, options) => {
+        this.managedWorkflowOwners.register(pluginId, options?.canStartExecution);
       },
     };
   }
@@ -145,7 +143,9 @@ export class WorkflowsExtensionsServerPlugin implements Plugin<
 
         return this.createPluginScopedManagedWorkflowsClient(pluginId, systemClient);
       },
-      getManagedWorkflowPluginIds: () => Array.from(this.managedWorkflowPluginIds),
+      getManagedWorkflowPluginIds: () => this.managedWorkflowOwners.listOwnerIds(),
+      canStartManagedWorkflow: (workflow, spaceId) =>
+        this.managedWorkflowOwners.canStartExecution(workflow, spaceId),
     };
   }
 
