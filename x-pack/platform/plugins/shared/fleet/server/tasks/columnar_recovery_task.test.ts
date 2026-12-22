@@ -149,7 +149,7 @@ it.each<[string, InstalledPackage | undefined]>([
     .mocked(setLogsdbColumnarChoice)
     .mockImplementationOnce(async ({ beforeMutation, installation }) => {
       if (!beforeMutation || !installation) throw new Error('missing worker guard');
-      await beforeMutation(installation.attributes);
+      await beforeMutation(installation.attributes, { persistsChoice: false });
       write();
       return { changed: false };
     });
@@ -167,7 +167,7 @@ it('stops if cancellation arrives while reading the current installation', async
     .mocked(setLogsdbColumnarChoice)
     .mockImplementationOnce(async ({ beforeMutation, installation }) => {
       if (!beforeMutation || !installation) throw new Error('missing worker guard');
-      await beforeMutation(installation.attributes);
+      await beforeMutation(installation.attributes, { persistsChoice: false });
       return { changed: false };
     });
   await expect(runner(ctl.signal).run()).rejects.toMatchObject({ name: 'AbortError' });

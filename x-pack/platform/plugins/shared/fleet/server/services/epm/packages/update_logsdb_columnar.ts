@@ -91,8 +91,14 @@ export async function setLogsdbColumnarChoice({
   enabled: boolean;
   /** The installation saved object when the caller already holds it; fetched otherwise. */
   installation?: SavedObject<Installation>;
-  /** Queue recovery or recheck the worker's snapshot before modifying assets. */
-  beforeMutation?: (installation: Installation) => Promise<void>;
+  /**
+   * Queue recovery or recheck the worker's snapshot before modifying assets. `persistsChoice` is
+   * false on the no-op path, which only re-applies the current state and never saves the choice.
+   */
+  beforeMutation?: (
+    installation: Installation,
+    context: { persistsChoice: boolean }
+  ) => Promise<void>;
   /** Repair the effective mode without saving a preference. */
   reconcileOnly?: boolean;
   signal?: AbortSignal;
@@ -198,11 +204,13 @@ export async function setLogsdbColumnarChoice({
   const reconcileWriters = () =>
     updateCurrentWriteIndices(esClient, logger, templates, { reconcileColumnarOnly: true, signal });
 
-  await beforeMutation?.(installedPackage.attributes);
-  if (
+  const noop =
     (reconcileOnly || installedPackage.attributes.logsdb_columnar_enabled === enabled) &&
-    templatesAlreadyMatch
-  ) {
+    templatesAlreadyMatch;
+  await beforeMutation?.(installedPackage.attributes, {
+    persistsChoice: !noop && !reconcileOnly,
+  });
+  if (noop) {
     // A lazy rollover may have completed while a previous save was failing.
     // Keep interactive no-op package updates best-effort on pre-existing namespace conflicts,
     // while retaining strict failure propagation for background reconciliation retries.

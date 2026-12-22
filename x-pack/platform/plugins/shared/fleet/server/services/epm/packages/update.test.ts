@@ -338,8 +338,11 @@ describe('updatePackage — logsdb_columnar', () => {
       async ({
         beforeMutation,
       }: {
-        beforeMutation: (attrs: typeof installation.attributes) => Promise<void>;
-      }) => beforeMutation(installation.attributes)
+        beforeMutation: (
+          attrs: typeof installation.attributes,
+          context: { persistsChoice: boolean }
+        ) => Promise<void>;
+      }) => beforeMutation(installation.attributes, { persistsChoice: true })
     );
     await expect(
       updatePackage({
@@ -351,7 +354,7 @@ describe('updatePackage — logsdb_columnar', () => {
         beforeColumnarMutation: schedule,
       })
     ).rejects.toMatchObject({ statusCode: 409 });
-    expect(schedule).toHaveBeenCalledWith(installation.attributes);
+    expect(schedule).toHaveBeenCalledWith(installation.attributes, { persistsChoice: true });
     expect(soClient.update).not.toHaveBeenCalled();
   });
 

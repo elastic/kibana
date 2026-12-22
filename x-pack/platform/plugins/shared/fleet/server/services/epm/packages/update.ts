@@ -38,7 +38,10 @@ export async function updatePackage(
     /** Required when `logsdb_columnar` is set: the change is applied to the index templates. */
     esClient?: ElasticsearchClient;
     logger?: Logger;
-    beforeColumnarMutation?: (installation: Installation) => Promise<void>;
+    beforeColumnarMutation?: (
+      installation: Installation,
+      context: { persistsChoice: boolean }
+    ) => Promise<void>;
   } & TypeOf<typeof UpdatePackageRequestSchema.body>
 ): Promise<{
   packageInfo: Awaited<ReturnType<typeof getPackageInfo>>;
@@ -92,8 +95,8 @@ export async function updatePackage(
       pkgName,
       enabled: newLogsdbColumnar,
       installation: installedPackage,
-      beforeMutation: async (attributes) => {
-        await options.beforeColumnarMutation?.(attributes);
+      beforeMutation: async (attributes, context) => {
+        await options.beforeColumnarMutation?.(attributes, context);
         // Installation and removal do not take the toggle lock. Check for a changed
         // saved object after template reads and scheduling, before writing any assets.
         const current = await getInstallationObject({

@@ -391,6 +391,35 @@ describe('setLogsdbColumnarChoice', () => {
     expect(templateModule.updateCurrentWriteIndices).toHaveBeenCalledTimes(1);
   });
 
+  it('tells beforeMutation whether the call can persist a choice', async () => {
+    const beforeMutation = jest.fn().mockResolvedValue(undefined);
+    const run = (enabled: boolean) =>
+      setLogsdbColumnarChoice({
+        savedObjectsClient,
+        esClient,
+        logger,
+        pkgName: 'pkg',
+        enabled,
+        beforeMutation,
+      });
+
+    // Repeating the stored choice with matching templates saves nothing.
+    jest
+      .mocked(getInstallationObject)
+      .mockResolvedValue(installation({ logsdb_columnar_enabled: true }));
+    jest
+      .mocked(fetchIndexTemplate)
+      .mockImplementation(
+        async () => indexTemplate({ lifecycle: { name: 'logs' }, mode: 'logsdb_columnar' }) as any
+      );
+    await expect(run(true)).resolves.toEqual({ changed: false });
+    expect(beforeMutation).toHaveBeenLastCalledWith(expect.anything(), { persistsChoice: false });
+
+    // A change persists the choice.
+    await expect(run(false)).resolves.toEqual({ changed: true });
+    expect(beforeMutation).toHaveBeenLastCalledWith(expect.anything(), { persistsChoice: true });
+  });
+
   it('fails before the first mutation if durable scheduling fails', async () => {
     await expect(
       setLogsdbColumnarChoice({

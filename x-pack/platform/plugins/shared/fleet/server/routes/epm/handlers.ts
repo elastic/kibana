@@ -427,13 +427,16 @@ export const updatePackageHandler: FleetRequestHandler<
       pkgName,
       ...request.body,
       ...(request.body.logsdb_columnar !== undefined && {
-        beforeColumnarMutation: async ({ version, install_started_at }) =>
-          scheduleColumnarRecovery(getTaskManagerStart(), {
+        // Recovery protects a saved choice whose reply was lost. A no-op request saves nothing.
+        beforeColumnarMutation: async ({ version, install_started_at }, { persistsChoice }) => {
+          if (!persistsChoice) return;
+          await scheduleColumnarRecovery(getTaskManagerStart(), {
             spaceId,
             pkgName,
             version,
             startedAt: install_started_at,
-          }),
+          });
+        },
       }),
     });
 
