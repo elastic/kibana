@@ -2749,16 +2749,19 @@ describe('current status route', () => {
             return { result: await service.getOverviewStatus(), esClient };
           };
 
-          it.each(['up', 'down'])('shows the %s status of a run that is still current', async (status) => {
-            const lastRun = moment().subtract(20, 'hours').toISOString();
-            const { result } = await getStatus(cronMonitors, [[], id1BucketAt(lastRun, status)]);
+          it.each(['up', 'down'])(
+            'shows the %s status of a run that is still current',
+            async (status) => {
+              const lastRun = moment().subtract(20, 'hours').toISOString();
+              const { result } = await getStatus(cronMonitors, [[], id1BucketAt(lastRun, status)]);
 
-            const configs = status === 'up' ? result.upConfigs : result.downConfigs;
-            expect(configs.id1.locations[0].status).toBe(status);
-            expect(result.pendingConfigs.id1).toBeUndefined();
-            // id2 never ran, so it stays pending.
-            expect(result.pendingConfigs.id2).toBeDefined();
-          });
+              const configs = status === 'up' ? result.upConfigs : result.downConfigs;
+              expect(configs.id1.locations[0].status).toBe(status);
+              expect(result.pendingConfigs.id1).toBeUndefined();
+              // id2 never ran, so it stays pending.
+              expect(result.pendingConfigs.id2).toBeDefined();
+            }
+          );
 
           it('shows a monitor that missed its runs as stale', async () => {
             const lastRun = moment().subtract(3, 'days').toISOString();

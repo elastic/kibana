@@ -608,9 +608,9 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
     });
 
     expect(await sync()).toEqual({ failedMonitorIds: ['bad'] });
-    expect(editMonitors.mock.calls.map(([configs]) => configs.map(({ config }) => config.id))).toEqual(
-      [['bad', 'good'], ['bad'], ['good']]
-    );
+    expect(
+      editMonitors.mock.calls.map(([configs]) => configs.map(({ config }) => config.id))
+    ).toEqual([['bad', 'good'], ['bad'], ['good']]);
     expect(scheduleRevisionBumps).toHaveBeenCalledTimes(1);
   });
 

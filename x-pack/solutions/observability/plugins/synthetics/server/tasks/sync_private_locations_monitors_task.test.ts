@@ -697,12 +697,9 @@ describe('SyncPrivateLocationMonitorsTask', () => {
           .mockResolvedValue({ failedMonitorIds: ['m1'] });
         jest.spyOn(task, 'hasMWsChanged').mockRejectedValue(new Error('MW sync failed'));
 
-        const result = await runFrom(
-          '2026-03-07T12:00:00.000Z',
-          '2026-03-08T12:00:00.000Z',
-          {},
-          ['mw-1']
-        );
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z', {}, [
+          'mw-1',
+        ]);
 
         expect(result.error).toEqual(new Error('MW sync failed'));
         expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-08T12:00:00.000Z');
