@@ -463,20 +463,39 @@ describe('Policy Advanced Settings section', () => {
 
       expect(formProps.onChange).not.toHaveBeenCalled();
       expect(latestOnChange).toHaveBeenCalledTimes(1);
+      expect(
+        latestOnChange.mock.calls[0][0].updatedPolicy.linux.advanced.agent.connection_delay
+      ).toBe('7');
+    });
+
+    let latestPolicy: AdvancedSectionProps['policy'];
+
+    // Mirrors the Fleet integration editor, which recreates its change handler on every edit
+    const Parent = () => {
+      const [policy, setPolicy] = useState(formProps.policy);
+      latestPolicy = policy;
+      return (
+        <AdvancedSection
+          {...formProps}
+          policy={policy}
+          onChange={({ updatedPolicy }) => setPolicy(updatedPolicy)}
+        />
+      );
+    };
+
+    it('keeps every edit when several settings are edited in a row', async () => {
+      const secondKey = 'mac.advanced.agent.connection_delay';
+      renderResult = mockedContext.render(<Parent />);
+      await clickShowHideButton();
+
+      await userEvent.type(renderResult.getByTestId(key), '7');
+      await userEvent.type(renderResult.getByTestId(secondKey), '9');
+
+      expect(latestPolicy.linux.advanced.agent.connection_delay).toBe('7');
+      expect(latestPolicy.mac.advanced.agent.connection_delay).toBe('9');
     });
 
     it('only re-renders the edited setting', async () => {
-      // Mirrors the Fleet integration editor, which recreates its change handler on every edit
-      const Parent = () => {
-        const [policy, setPolicy] = useState(formProps.policy);
-        return (
-          <AdvancedSection
-            {...formProps}
-            policy={policy}
-            onChange={({ updatedPolicy }) => setPolicy(updatedPolicy)}
-          />
-        );
-      };
       renderResult = mockedContext.render(<Parent />);
       await clickShowHideButton();
       const euiFieldTextMock = jest.mocked(EuiFieldText);
