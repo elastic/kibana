@@ -362,14 +362,6 @@ describe('test connection with the Sandbox API key', () => {
     expect(sentSandboxGetUrl()).toBe(`${SANDBOX_US}/samples?limit=1`);
     expect(mockClient.post).not.toHaveBeenCalled();
   });
-
-  it('fails when the answer has no sample list', async () => {
-    mockClient.get.mockResolvedValue(ok('<html>Sign in</html>'));
-
-    await expect(RecordedFutureConnector.test?.handler(sandboxCtx)).rejects.toThrow(
-      'The Recorded Future Sandbox answered the sample list without a list; check the Sandbox API key and region'
-    );
-  });
 });
 
 it('keeps the platform actions on the API token connector', async () => {

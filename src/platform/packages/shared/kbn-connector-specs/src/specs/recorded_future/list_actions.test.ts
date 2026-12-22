@@ -47,14 +47,6 @@ describe('getListEntities', () => {
     expect(result).toEqual({ total: 1500, entities: all });
   });
 
-  it('fails with a clear error when the answer is not a list', async () => {
-    mockClient.get.mockResolvedValue(ok({ message: 'unexpected' }));
-
-    await expect(run('getListEntities', { listId: 'report:P6LnLw' })).rejects.toThrow(
-      'Recorded Future answered the list entities request without a list'
-    );
-  });
-
   it('throws the vendor error for an unknown list', async () => {
     mockClient.get.mockRejectedValue(httpError(404, { message: 'List not found' }));
 

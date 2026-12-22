@@ -103,7 +103,7 @@ The Recorded Future connector exposes the following actions.
     If the `hits` of one alert go over the {{kib}} response size limit (`xpack.actions.maxResponseContentLength`, 1 MB by default), the request fails. The `triggered_by` evidence can come close to that limit.
 
 `updateAlertStatus`
-:   Sets the review status (`statusInPortal`), assignee, or note of one or more classic alerts in one request. `alerts` takes up to 100 entries, each `{id, statusInPortal, assignee, note}` with at least one change. Returns `success` with the updated alerts. If any alert can't be updated, the action fails and names each failed alert with its reason. The alerts that were updated keep the change.
+:   Sets the review status (`statusInPortal`), assignee, or note of one or more classic alerts in one request. `alerts` takes up to 100 entries, each `{id, statusInPortal, assignee, note}` with at least one change. Returns `success` with the updated alerts and `error` with each alert that couldn't be updated and its reason. Check `error`: the alerts in `success` keep the change.
 
 ### Playbook Alerts [recorded-future-playbook-alert-actions]
 

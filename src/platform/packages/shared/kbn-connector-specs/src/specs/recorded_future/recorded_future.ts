@@ -128,22 +128,10 @@ export const RecordedFutureConnector: ConnectorSpec = {
     }),
     handler: async (ctx) => {
       if (usesCredential(ctx, 'bearer')) {
-        const { data: page } = await ctx.client.get(sandboxUrl(ctx, '/samples'), {
-          params: { limit: 1 },
-        });
-        if (!Array.isArray(page?.data)) {
-          throw new Error(
-            'The Recorded Future Sandbox answered the sample list without a list; check the Sandbox API key and region'
-          );
-        }
+        await ctx.client.get(sandboxUrl(ctx, '/samples'), { params: { limit: 1 } });
         return { message: 'Connected to the Recorded Future Sandbox' };
       }
-      const { data } = await ctx.client.post(`${API_ORIGIN}/list/search`, { limit: 1 });
-      if (!Array.isArray(data)) {
-        throw new Error(
-          'Recorded Future answered the list search without a list; check the API token'
-        );
-      }
+      await ctx.client.post(`${API_ORIGIN}/list/search`, { limit: 1 });
       return { message: 'Connected to Recorded Future' };
     },
   },

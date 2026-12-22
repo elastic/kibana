@@ -120,17 +120,14 @@ describe('updateAlertStatus', () => {
     expect(result).toEqual(response);
   });
 
-  it('fails naming each alert that was not updated and the ones that were', async () => {
-    mockClient.post.mockResolvedValue(
-      ok({
-        success: [{ id: 'a1' }],
-        error: [{ id: 'a2', reason: 'Invalid assignee', statusCode: 400 }],
-      })
-    );
+  it('returns a partial failure as the vendor sends it, with the updated and the failed alerts', async () => {
+    const response = {
+      success: [{ id: 'a1' }],
+      error: [{ id: 'a2', reason: 'Invalid assignee', statusCode: 400 }],
+    };
+    mockClient.post.mockResolvedValue(ok(response));
 
-    await expect(run('updateAlertStatus', { alerts })).rejects.toThrow(
-      'updateAlertStatus could not update 1 alert(s): a2: Invalid assignee (400). Updated: a1.'
-    );
+    await expect(run('updateAlertStatus', { alerts })).resolves.toEqual(response);
   });
 
   it('rejects an alert entry without any change', () => {
@@ -162,16 +159,16 @@ describe('updateAlertStatus repeat calls', () => {
     );
   });
 
-  it('fails with no updated alert when every alert is refused', async () => {
-    mockClient.post.mockResolvedValue(
-      ok({ success: [], error: [{ id: 'nope', reason: 'Alert not found', statusCode: 404 }] })
-    );
+  it('returns the error array when every alert is refused', async () => {
+    const response = {
+      success: [],
+      error: [{ id: 'nope', reason: 'Alert not found', statusCode: 404 }],
+    };
+    mockClient.post.mockResolvedValue(ok(response));
 
     await expect(
       run('updateAlertStatus', { alerts: [{ id: 'nope', statusInPortal: 'Resolved' }] })
-    ).rejects.toThrow(
-      'updateAlertStatus could not update 1 alert(s): nope: Alert not found (404). Updated: none.'
-    );
+    ).resolves.toEqual(response);
   });
 });
 

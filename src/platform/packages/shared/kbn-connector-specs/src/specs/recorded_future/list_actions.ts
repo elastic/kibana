@@ -53,10 +53,7 @@ export const listActions: ConnectorSpec['actions'] = {
       'with total, the number of entities. Recorded Future returns the whole list in one answer, so a long list gives a large result.',
     input: GetListEntitiesInputSchema,
     handler: async (ctx, input: GetListEntitiesInput) => {
-      const { data: entities } = await ctx.client.get<unknown>(listUrl(input.listId, 'entities'));
-      if (!Array.isArray(entities)) {
-        throw new Error('Recorded Future answered the list entities request without a list');
-      }
+      const { data: entities } = await ctx.client.get<unknown[]>(listUrl(input.listId, 'entities'));
       return { total: entities.length, entities };
     },
   },

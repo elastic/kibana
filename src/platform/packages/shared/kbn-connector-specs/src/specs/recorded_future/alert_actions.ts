@@ -86,26 +86,14 @@ export const alertActions: ConnectorSpec['actions'] = {
     scope: 'destroy',
     description:
       'Set the review status, assignee or note of one or more classic Recorded Future alerts in one request. ' +
-      'Returns success with the updated alerts. Fails when any alert could not be updated, naming each failed alert with its reason; ' +
-      'the alerts that were updated stay updated. Confirm the change with getAlert.',
+      'Returns success with the updated alerts and error with each alert that could not be updated and its reason. ' +
+      'Check error: the alerts in success stay updated. Confirm the change with getAlert.',
     input: UpdateAlertStatusInputSchema,
     handler: async (ctx, input: UpdateAlertStatusInput) => {
       const { data } = await ctx.client.post<AlertUpdateResponse>(
         `${API_ORIGIN}/alert/v2/update`,
         input.alerts
       );
-      const failed = data.error ?? [];
-      if (failed.length > 0) {
-        const reasons = failed
-          .map(({ id, reason, statusCode }) => `${id}: ${reason} (${statusCode})`)
-          .join('; ');
-        const updated = (data.success ?? []).map(({ id }) => id);
-        throw new Error(
-          `updateAlertStatus could not update ${failed.length} alert(s): ${reasons}. Updated: ${
-            updated.length > 0 ? updated.join(', ') : 'none'
-          }.`
-        );
-      }
       return data;
     },
   },

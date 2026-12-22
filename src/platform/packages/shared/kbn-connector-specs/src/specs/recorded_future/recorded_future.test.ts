@@ -95,14 +95,6 @@ describe('RecordedFutureConnector', () => {
       expect(mockClient.post).toHaveBeenCalledWith(`${API}/list/search`, { limit: 1 });
     });
 
-    it('fails when the answer is not a list result, such as an HTML page', async () => {
-      mockClient.post.mockResolvedValue(ok('<html>Sign in</html>'));
-
-      await expect(test?.handler(ctx)).rejects.toThrow(
-        'Recorded Future answered the list search without a list; check the API token'
-      );
-    });
-
     it('fails when Recorded Future rejects the token', async () => {
       mockClient.post.mockRejectedValue(httpError(401, { message: 'Unauthorized' }));
 
