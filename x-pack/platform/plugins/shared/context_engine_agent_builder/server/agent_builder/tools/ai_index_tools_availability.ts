@@ -12,9 +12,9 @@ import {
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 
-// Only reads a setting, so caching per space is safe. Privileges are checked in each handler.
+// Not cached, so toggling the setting takes effect immediately. Privileges are checked in each handler.
 export const aiIndexToolsAvailability: ToolAvailabilityConfig = {
-  cacheMode: 'space',
+  cacheMode: 'none',
   handler: async ({ uiSettings }) => {
     const contextEngineEnabled = await uiSettings
       .get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID)

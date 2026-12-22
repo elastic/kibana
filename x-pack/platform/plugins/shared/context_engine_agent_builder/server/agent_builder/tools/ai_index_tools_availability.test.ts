@@ -32,8 +32,8 @@ describe('aiIndexToolsAvailability', () => {
     } as unknown as AvailabilityContext['uiSettings'],
   });
 
-  it('caches per space', () => {
-    expect(aiIndexToolsAvailability.cacheMode).toBe('space');
+  it('is not cached, so toggling the setting takes effect immediately', () => {
+    expect(aiIndexToolsAvailability.cacheMode).toBe('none');
   });
 
   it('is available when Context Engine is enabled', async () => {
