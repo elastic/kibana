@@ -13,13 +13,13 @@ export type FetchSyncJobsStatsResponse = SyncJobsStats;
 
 export interface FetchSyncJobsStatsApiLogicArgs {
   isCrawler?: boolean;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const fetchSyncJobsStats = async ({ isCrawler, http }: FetchSyncJobsStatsApiLogicArgs) => {
   const route = '/internal/content_connectors/stats/sync_jobs';
   const options = isCrawler !== undefined ? { query: { isCrawler } } : undefined;
-  return await http?.get<FetchSyncJobsStatsResponse>(route, options);
+  return await http.get<FetchSyncJobsStatsResponse>(route, options);
 };
 
 export const FetchSyncJobsStatsApiLogic = createApiLogic(

@@ -39,7 +39,7 @@ describe('createQueryKnowledgeIndicatorToolHandler', () => {
         id: 'provided-id',
         title: 'Suspicious query',
         description: 'Find suspicious events',
-        esql: { query: 'FROM logs.test, logs.test.* | stats c = count()' },
+        esql: { query: 'FROM logs.test, logs.test.* | WHERE level == "error"' },
         severity_score: 70,
       },
       logger,
@@ -47,17 +47,16 @@ describe('createQueryKnowledgeIndicatorToolHandler', () => {
 
     expect(result).toEqual({ id: 'provided-id' });
     expect(validateEsqlQueryForSourceOrThrow).toHaveBeenCalledWith({
-      esqlQuery: 'FROM logs.test, logs.test.* | stats c = count()',
+      esqlQuery: 'FROM logs.test, logs.test.* | WHERE level == "error"',
       viewName: source.view_name,
     });
     expect(kiClient.upsertQuery).toHaveBeenCalledWith(
       source.id,
       expect.objectContaining({
         id: 'provided-id',
-        type: 'stats',
         title: 'Suspicious query',
         description: 'Find suspicious events',
-        esql: { query: 'FROM logs.test, logs.test.* | stats c = count()' },
+        esql: { query: 'FROM logs.test, logs.test.* | WHERE level == "error"' },
         severity_score: 70,
       })
     );

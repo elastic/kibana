@@ -31,6 +31,7 @@ import { MAX_TREND_VERSIONS } from '../../../common/versions';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
 import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
+import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -136,16 +137,21 @@ const overviewRoute = createDigitalExperienceServerRoute({
     const start = Date.parse(params.query.start);
     const end = Date.parse(params.query.end);
 
-    const [{ elasticsearch }, indices] = await Promise.all([
+    const [{ elasticsearch, savedObjects }, indices] = await Promise.all([
       context.core,
       getIndices(context.core, logger),
     ]);
-    const summaries = await getSummariesReachFor({ indices, getSessionsServices, logger });
+    // Read on every request, so a changed T applies to past data at once.
+    const [summaries, apdexThreshold] = await Promise.all([
+      getSummariesReachFor({ indices, getSessionsServices, logger }),
+      getApdexThreshold(savedObjects.client, serviceName, logger),
+    ]);
     const esClient = elasticsearch.client.asCurrentUser;
     const signal = getRequestAbortedSignal(request.events.aborted$);
 
     return getOtelOverview({
       esClient,
+      apdexThreshold,
       serviceName,
       start,
       end,
@@ -207,13 +213,15 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
     getSessionsServices,
   }): Promise<ApplicationOverviewKpisResponse> => {
     const search = await toApplicationSearch({ params, context, request, logger });
-    const summaries = await getSummariesReachFor({
-      indices: search.indices,
-      getSessionsServices,
-      logger,
-    });
+    const { savedObjects } = await context.core;
+    // Read on every request, so a changed T applies to past data at once.
+    const [summaries, apdexThreshold] = await Promise.all([
+      getSummariesReachFor({ indices: search.indices, getSessionsServices, logger }),
+      getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
+    ]);
     return getOtelOverviewKpis({
       ...search,
+      apdexThreshold,
       percentile: params.query.percentile,
       kueryText: params.query.kuery,
       summaries,

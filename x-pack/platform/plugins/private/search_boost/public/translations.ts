@@ -125,7 +125,7 @@ interface LabeledProfileMessage {
 }
 
 const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
-  default_indices: {
+  _indices_boost_1: {
     label: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.label', {
       defaultMessage: 'Default',
     }),
@@ -134,7 +134,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
         'Consistently low average latency, scaling to high query throughput as load grows.',
     }),
   },
-  data_streams_1d: {
+  _data_streams_boost_1_1d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last1DayDataStreams.label', {
       defaultMessage: 'Last 1 day',
     }),
@@ -145,7 +145,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
-  data_streams_3d: {
+  _data_streams_boost_1_3d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last3DaysDataStreams.label', {
       defaultMessage: 'Last 3 days',
     }),
@@ -156,7 +156,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
-  default_data_streams_7d: {
+  _data_streams_boost_1_7d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last7DaysDataStreams.label', {
       defaultMessage: 'Last 7 days',
     }),
