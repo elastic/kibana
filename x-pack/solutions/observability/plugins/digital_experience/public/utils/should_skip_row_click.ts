@@ -8,6 +8,6 @@
 import type { MouseEvent } from 'react';
 
 /** Whether a click on a clickable table row landed on a control of its own, which handles it. */
-export const shouldSkipRowClick = (event: MouseEvent<HTMLElement>): boolean =>
+export const shouldSkipRowClick = (event: MouseEvent<Element>): boolean =>
   event.target instanceof Element &&
   event.target.closest('a, button, input, [role="button"]') !== null;

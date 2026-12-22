@@ -484,6 +484,7 @@ const sessionFilterFields = () => ({
   query: z.string().max(SESSIONS_LIST_MAX_SEARCH_LENGTH).optional(),
   browser: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
   os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+  device: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.device),
   country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
   appVersion: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion),
   entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
@@ -546,6 +547,7 @@ type SessionFilterQuery = z.infer<z.ZodObject<ReturnType<typeof sessionFilterFie
 const filterParamsOf = ({
   browser,
   os,
+  device,
   country,
   appVersion,
   entryPage,
@@ -570,6 +572,7 @@ const filterParamsOf = ({
     facets: {
       browsers: browser ?? complex.browser,
       os: os ?? complex.os,
+      devices: device ?? complex.device,
       countries: country ?? complex.country,
       appVersions: appVersion ?? complex.appVersion,
       entryPages: entryPage ?? complex.entryPage,

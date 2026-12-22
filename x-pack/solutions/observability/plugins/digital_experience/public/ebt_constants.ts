@@ -72,6 +72,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
+  COPY_TRACE_ID: 'copyTraceId',
   COPY_ERROR_LINK: 'copyErrorLink',
   SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
@@ -124,6 +125,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SELECT_VERSION_BASELINE: 'selectVersionBaseline',
   /** The user moves to another page of a list. */
   CHANGE_PAGE: 'changePage',
+  /** The user moves to the previous or next issue of a mobile session's timeline. */
+  STEP_ISSUE: 'stepIssue',
+  /** The user lists more of the events of a long timeline. */
+  SHOW_MORE: 'showMore',
   /** The user opens the flyout to schedule a report. */
   SCHEDULE_REPORT: 'scheduleReport',
   /** The user downloads a report as a PDF. */
@@ -168,6 +173,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 
 /** Elements that more than one page shows. */
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
+  TRACE_ID: 'traceId',
+  OPEN_TRACE_IN_APM: 'openTraceInApm',
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
   /** The bar of a step of a funnel chart. */
@@ -181,6 +188,7 @@ export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   JOURNEY_FIT_VIEW: 'journeyFitView',
   JOURNEY_FULL_SCREEN: 'journeyFullScreen',
   WEB_RATING_INFO: 'webRatingInfo',
+  MOBILE_RATING_INFO: 'mobileRatingInfo',
   EXPERIENCE_SCORE_INFO: 'experienceScoreInfo',
 } as const;
 
@@ -206,6 +214,32 @@ export const MOBILE_CRASHES_EBT_ELEMENTS = {
   CRASH_GROUP: 'mobileCrashGroup',
   OPEN_SESSION: 'mobileCrashOpenSession',
   KIND_TOGGLE: 'mobileCrashKindToggle',
+} as const;
+
+/** The mobile Sessions tab, and a mobile session's page with its timeline. */
+export const MOBILE_SESSIONS_EBT_ELEMENTS = {
+  ALL_SESSIONS_TILE: 'mobileSessionsAllSessionsTile',
+  CRASHES_FILTER: 'mobileSessionsCrashesFilter',
+  FREEZES_FILTER: 'mobileSessionsFreezesFilter',
+  ERRORS_FILTER: 'mobileSessionsErrorsFilter',
+  FAILED_REQUESTS_FILTER: 'mobileSessionsFailedRequestsFilter',
+  DURATION_FILTER: 'mobileSessionsDurationFilter',
+  EXPERIENCE_FILTER: 'mobileSessionsExperienceFilter',
+  RESET_FILTERS: 'mobileSessionsResetFilters',
+  COPY_SESSION_ID: 'mobileSessionsCopySessionId',
+  SESSION_LINK: 'mobileSessionsSessionLink',
+  BACK_TO_SESSIONS: 'mobileSessionBackToSessions',
+  OPEN_IN_DISCOVER: 'mobileSessionOpenInDiscover',
+  COPY_INSTALL_ID: 'mobileSessionCopyInstallId',
+  COPY_BUILD_ID: 'mobileSessionCopyBuildId',
+  TIMELINE_KIND_FILTER: 'mobileSessionTimelineKindFilter',
+  TIMELINE_JUMP_TO_CRASH: 'mobileSessionTimelineJumpToCrash',
+  TIMELINE_PREVIOUS_ISSUE: 'mobileSessionTimelinePreviousIssue',
+  TIMELINE_NEXT_ISSUE: 'mobileSessionTimelineNextIssue',
+  TIMELINE_CLEAR_FILTERS: 'mobileSessionTimelineClearFilters',
+  TIMELINE_EVENT: 'mobileSessionTimelineEvent',
+  TIMELINE_SHOW_MORE: 'mobileSessionTimelineShowMore',
+  TIMELINE_TRACE: 'mobileSessionTimelineTrace',
 } as const;
 
 export const MOBILE_NETWORK_EBT_ELEMENTS = {
@@ -236,6 +270,7 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   USAGE_RETRY: 'overviewUsageRetry',
   BROWSER_SESSIONS_LINK: 'overviewBrowserSessionsLink',
   OS_SESSIONS_LINK: 'overviewOsSessionsLink',
+  DEVICE_SESSIONS_LINK: 'overviewDeviceSessionsLink',
   COUNTRY_SESSIONS_LINK: 'overviewCountrySessionsLink',
   FRUSTRATION_SESSIONS_LINK: 'overviewFrustrationSessionsLink',
   ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
@@ -402,6 +437,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   EXPERIENCE_FILTER: 'sessionsExperienceFilter',
   BROWSER_FILTER: 'sessionsBrowserFilter',
   OS_FILTER: 'sessionsOsFilter',
+  DEVICE_FILTER: 'sessionsDeviceFilter',
   COUNTRY_FILTER: 'sessionsCountryFilter',
   APP_VERSION_FILTER: 'sessionsAppVersionFilter',
   ENTRY_PAGE_FILTER: 'sessionsEntryPageFilter',
