@@ -51,28 +51,19 @@ api-docs-lint-stateful: ## Run redocly API docs linter on kibana.yaml
 api-docs-lint-serverless: ## Run redocly API docs linter on kibana.serverless.yaml
 	@redocly lint "output/kibana.serverless.yaml" --config "linters/redocly.yaml" --format stylish --max-problems 500
 
+# The overlay tool. `make api-docs-overlay CLIO=clio` uses one you installed yourself.
+CLIO ?= .tools/clio
+
+.tools/clio: overlay-tool.env scripts/install_overlay_tool.sh
+	@scripts/install_overlay_tool.sh
+
 .PHONY: api-docs-overlay
-api-docs-overlay: ## Apply all overlays
-	@bump overlay "output/kibana.serverless.yaml" "overlays/kibana.overlays.serverless.yaml" > "output/kibana.serverless.tmp1.yaml"
-	@bump overlay "output/kibana.serverless.tmp1.yaml" "overlays/alerting.overlays.yaml" > "output/kibana.serverless.tmp2.yaml"
-	@bump overlay "output/kibana.serverless.tmp2.yaml" "overlays/connectors.overlays.yaml" > "output/kibana.serverless.tmp3.yaml"
-	@bump overlay "output/kibana.serverless.tmp3.yaml" "overlays/kibana.overlays.shared.yaml" > "output/kibana.serverless.tmp4.yaml"
-	@bump overlay "output/kibana.serverless.tmp4.yaml" "overlays/streams.overlays.yaml" > "output/kibana.serverless.tmp5.yaml"
-	@bump overlay "output/kibana.serverless.tmp5.yaml" "overlays/dashboards.overlays.yaml" > "output/kibana.serverless.tmp6.yaml"
-	@bump overlay "output/kibana.serverless.tmp6.yaml" "overlays/visualizations.overlays.yaml" > "output/kibana.serverless.tmp7.yaml"
-	@bump overlay "output/kibana.serverless.tmp7.yaml" "overlays/discover_sessions.overlays.yaml" > "output/kibana.serverless.tmp8.yaml"
-	@bump overlay "output/kibana.yaml" "overlays/kibana.overlays.yaml" > "output/kibana.tmp1.yaml"
-	@bump overlay "output/kibana.tmp1.yaml" "overlays/alerting.overlays.yaml" > "output/kibana.tmp2.yaml"
-	@bump overlay "output/kibana.tmp2.yaml" "overlays/connectors.overlays.yaml" > "output/kibana.tmp3.yaml"
-	@bump overlay "output/kibana.tmp3.yaml" "overlays/kibana.overlays.shared.yaml" > "output/kibana.tmp4.yaml"
-	@bump overlay "output/kibana.tmp4.yaml" "overlays/streams.overlays.yaml" > "output/kibana.tmp5.yaml"
-	@bump overlay "output/kibana.tmp5.yaml" "overlays/dashboards.overlays.yaml" > "output/kibana.tmp6.yaml"
-	@bump overlay "output/kibana.tmp6.yaml" "overlays/visualizations.overlays.yaml" > "output/kibana.tmp7.yaml"
-	@bump overlay "output/kibana.tmp7.yaml" "overlays/discover_sessions.overlays.yaml" > "output/kibana.tmp8.yaml"
-	@redocly bundle output/kibana.serverless.tmp8.yaml --ext yaml -o output/kibana.serverless.yaml
-	@redocly bundle output/kibana.tmp8.yaml --ext yaml -o output/kibana.yaml
-	rm -f output/kibana.tmp*.yaml
-	rm -f output/kibana.serverless.tmp*.yaml
+api-docs-overlay: $(if $(filter .tools/clio,$(CLIO)),.tools/clio) ## Apply all overlays
+	@$(CLIO) apply output/kibana.serverless.yaml --overlay overlays/kibana.overlays.serverless.yaml --overlay overlays/alerting.overlays.yaml --overlay overlays/connectors.overlays.yaml --overlay overlays/kibana.overlays.shared.yaml --overlay overlays/streams.overlays.yaml --overlay overlays/dashboards.overlays.yaml --overlay overlays/visualizations.overlays.yaml --overlay overlays/discover_sessions.overlays.yaml --output output/kibana.serverless.tmp.yaml --force --strict
+	@$(CLIO) apply output/kibana.yaml --overlay overlays/kibana.overlays.yaml --overlay overlays/alerting.overlays.yaml --overlay overlays/connectors.overlays.yaml --overlay overlays/kibana.overlays.shared.yaml --overlay overlays/streams.overlays.yaml --overlay overlays/dashboards.overlays.yaml --overlay overlays/visualizations.overlays.yaml --overlay overlays/discover_sessions.overlays.yaml --output output/kibana.tmp.yaml --force --strict
+	@redocly bundle output/kibana.serverless.tmp.yaml --ext yaml -o output/kibana.serverless.yaml
+	@redocly bundle output/kibana.tmp.yaml --ext yaml -o output/kibana.yaml
+	rm -f output/kibana.tmp.yaml output/kibana.serverless.tmp.yaml
 
 help:  ## Display help
 	@awk 'BEGIN {FS = ":.*##"; printf "Usage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
