@@ -23,6 +23,19 @@ import type { EsqlRunner } from '../../home/entities_grid/queries/types';
 /** Members of each watchlist by risk level: watchlist id, then level, then count. */
 export type WatchlistRiskCounts = Record<string, Record<string, number>>;
 
+interface WatchlistMembers {
+  // Members of each watchlist by risk level: watchlist id, then level, then count. e.g. { 'watchlist1': { Critical: 10, High: 20, Medium: 30, Low: 40, Unknown: 50 } }
+  byWatchlist: WatchlistRiskCounts;
+  // Entities on at least one watchlist, each counted once, by risk level. e.g. { Critical: 10, High: 20, Medium: 30, Low: 40, Unknown: 50 }
+  distinctByLevel: Record<string, number>;
+}
+
+/**
+ * A pseudo watchlist every member is added to once, so counting it gives the entities on any
+ * watchlist, each once however many lists it is on.
+ */
+const ANY_WATCHLIST = '__any_watchlist__';
+
 /** A resolved entity's risk level is its group's, else its own: both are stored on its doc. */
 const LEVEL_EVAL = `| EVAL level = COALESCE(${RESOLUTION_RISK_LEVEL_FIELD}, ${RISK_LEVEL_FIELD}, "${RiskSeverity.Unknown}")`;
 
@@ -32,8 +45,9 @@ const buildOwnWatchlistCountsQuery = (namespace: string): string[] => [
   `FROM ${getEntityAlias(namespace)}`,
   `| WHERE ${ENTITY_TYPE_FILTER} AND ${RESOLVED_TO_FIELD} IS NULL AND ${WATCHLISTS_FIELD} IS NOT NULL`,
   LEVEL_EVAL,
-  `| MV_EXPAND ${WATCHLISTS_FIELD}`,
-  `| STATS n = COUNT(*) BY watchlist_id = ${WATCHLISTS_FIELD}, level`,
+  `| EVAL watchlist_ids = MV_APPEND(${WATCHLISTS_FIELD}::KEYWORD, "${ANY_WATCHLIST}")`,
+  '| MV_EXPAND watchlist_ids',
+  '| STATS n = COUNT(*) BY watchlist_id = watchlist_ids, level',
   '| LIMIT 10000',
 ];
 
@@ -53,6 +67,8 @@ const buildGroupWatchlistCountsQuery = (
   // Drops groups whose main entity doc is missing
   `| WHERE ${ENTITY_TYPE_FILTER} AND ${RESOLVED_TO_FIELD} IS NULL`,
   LEVEL_EVAL,
+  // A group whose main entity is on a watchlist is already in the pseudo watchlist (own query).
+  `| EVAL alias_watchlists = CASE(${WATCHLISTS_FIELD} IS NULL, MV_APPEND(alias_watchlists, "${ANY_WATCHLIST}"), alias_watchlists)`,
   '| MV_EXPAND alias_watchlists',
   // Drop aliases that are on the same watchlists as their main entity
   `| WHERE NOT COALESCE(MV_CONTAINS(${WATCHLISTS_FIELD}, alias_watchlists), false)`,
@@ -75,10 +91,14 @@ const addRows = (
 export const fetchWatchlistRiskCounts = async (
   { namespace, concreteEntityIndexName }: { namespace: string; concreteEntityIndexName: string },
   runQuery: EsqlRunner
-): Promise<WatchlistRiskCounts> => {
+): Promise<WatchlistMembers> => {
   const [own, fromAliases] = await Promise.all([
     runQuery(buildOwnWatchlistCountsQuery(namespace)),
     runQuery(buildGroupWatchlistCountsQuery(namespace, concreteEntityIndexName)),
   ]);
-  return addRows(addRows({}, own), fromAliases);
+  const { [ANY_WATCHLIST]: distinctByLevel = {}, ...byWatchlist } = addRows(
+    addRows({}, own),
+    fromAliases
+  );
+  return { byWatchlist, distinctByLevel };
 };

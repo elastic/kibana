@@ -35,6 +35,7 @@ const setup = ({
   counts = { a: { High: 1, Low: 3 }, b: { Critical: 2, High: 1 } } as
     | Record<string, Record<string, number>>
     | undefined,
+  distinctByLevel = undefined as Record<string, number> | undefined,
   listError = false,
   countsError = false,
 } = {}) => {
@@ -43,8 +44,16 @@ const setup = ({
     isLoading: false,
     isError: listError,
   });
+  // if distinctByLevel is provided, use it, otherwise sum the counts by level assuming each entity is on one watchlist
+  const summedByLevel: Record<string, number> = {};
+  Object.values(counts ?? {}).forEach((byLevel) =>
+    Object.entries(byLevel).forEach(([level, count]) => {
+      summedByLevel[level] = (summedByLevel[level] ?? 0) + count;
+    })
+  );
   (useWatchlistRiskCounts as jest.Mock).mockReturnValue({
     counts: countsError ? undefined : counts,
+    distinctByLevel: countsError ? undefined : distinctByLevel ?? summedByLevel,
     isLoading: false,
     isError: countsError,
   });
@@ -54,7 +63,7 @@ const setup = ({
 describe('WatchlistsSection', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('lists watchlists with most critical, then high-risk members first, and totals them in the header', () => {
+  it('lists watchlists with most critical, then high-risk members first, and counts entities once in the header', () => {
     setup({
       watchlists: [
         watchlist('empty', 'Empty'),
@@ -67,6 +76,8 @@ describe('WatchlistsSection', () => {
         critical: { Critical: 1, High: 1 },
         mixed: { Critical: 3, High: 1, Moderate: 2 },
       },
+      // One critical and one high-risk entity are on two of these watchlists: the rows count them in each.
+      distinctByLevel: { Critical: 3, High: 2, Moderate: 2, Low: 50 },
     });
 
     const region = screen.getByRole('region', { name: 'Watchlists' });
@@ -78,7 +89,7 @@ describe('WatchlistsSection', () => {
       expect.stringContaining('Big (51)'),
       expect.stringContaining('Empty (0)'),
     ]);
-    expect(region).toHaveTextContent('7 of 59 members are critical or high risk');
+    expect(region).toHaveTextContent('5 of 57 members are critical or high risk');
   });
 
   it('links a watchlist, and a part of its bar, to All entities with the matching filters', () => {

@@ -59,6 +59,16 @@ const ENTITIES: SeededEntity[] = [
     level: 'Low',
     resolvedTo: 'group-main',
   },
+  // A group whose main entity is on no watchlist: its two aliases put the group on both lists, and
+  // it is one entity on a watchlist, not two.
+  { name: 'solo-main', level: 'Low', groupLevel: 'High' },
+  {
+    name: 'solo-alias-1',
+    watchlists: [WATCHLIST_1, WATCHLIST_2],
+    level: 'Low',
+    resolvedTo: 'solo-main',
+  },
+  { name: 'solo-alias-2', watchlists: [WATCHLIST_2], level: 'Low', resolvedTo: 'solo-main' },
   // An alias whose main entity doc is missing: not a resolved entity, so counted nowhere.
   { name: 'orphan-alias', watchlists: [WATCHLIST_OF_ORPHAN], level: 'High', resolvedTo: 'missing' },
 ];
@@ -110,9 +120,9 @@ apiTest.describe(
     });
 
     apiTest(
-      'counts each resolved entity once per watchlist, at its group risk level',
+      'counts each resolved entity once per watchlist, and once overall, at its group risk level',
       async ({ esClient }) => {
-        const counts = await fetchWatchlistRiskCounts(
+        const members = await fetchWatchlistRiskCounts(
           { namespace: NAMESPACE, concreteEntityIndexName: ENTITY_INDEX },
           async (steps) => {
             const { columns, values } = await esClient.esql.query({ query: steps.join('\n') });
@@ -122,12 +132,15 @@ apiTest.describe(
           }
         );
 
-        expect(counts).toStrictEqual({
-          // The group's main entity counts at the group's level, and once though its alias is on the watchlist too.
-          [WATCHLIST_1]: { High: 1, Critical: 2, Unknown: 1 },
-          // Only the alias is on it: the group gains it.
-          [WATCHLIST_2]: { Critical: 1 },
+        expect(members.byWatchlist).toStrictEqual({
+          // The first group counts at its level, once though its alias is on the watchlist too.
+          // The second group is on it through an alias only.
+          [WATCHLIST_1]: { High: 2, Critical: 2, Unknown: 1 },
+          // Both groups gain it from an alias, the second one from two.
+          [WATCHLIST_2]: { Critical: 1, High: 1 },
         });
+        // Entities on any watchlist, once each
+        expect(members.distinctByLevel).toStrictEqual({ High: 2, Critical: 2, Unknown: 1 });
       }
     );
   }

@@ -21,23 +21,11 @@ import {
   getEntityIds,
 } from '../common';
 import type { QueryArgs, Row } from '../common';
-import {
-  ENTITY_TYPE_FILTER,
-  ESQL_MAX_RESULT_ROWS,
-  SET_UNMAPPED_NULLIFY,
-  buildFilterClause,
-  buildLookupJoinClause,
-  buildRowFieldsSteps,
-  buildStatsByEntityClause,
-  fetchPerIdChunk,
-  getEntityAlias,
-  toList,
-} from './esql';
+import { ESQL_MAX_RESULT_ROWS, buildFilterClause, buildRowFieldsSteps, buildStatsByEntityClause, fetchPerIdChunk } from './esql';
+import { ENTITY_TYPE_FILTER, SET_UNMAPPED_NULLIFY, buildLookupJoinClause, getEntityAlias, toList } from './esql_fragments';
 import type { EntityAggregation } from './esql';
 import { buildSearchedTargetsQuery } from './entities_in_view';
 import type { EsqlRunner } from './types';
-
-export { WATCHLISTS_FIELD };
 
 export const SOURCE_FIELD = 'entity.source';
 const FIRST_SEEN_FIELD = 'entity.lifecycle.first_seen';

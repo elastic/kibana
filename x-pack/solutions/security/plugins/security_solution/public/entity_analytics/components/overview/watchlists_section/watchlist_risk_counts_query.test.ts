@@ -14,10 +14,13 @@ describe('watchlist risk counts', () => {
       .mockResolvedValueOnce([
         { watchlist_id: 'w1', level: 'Critical', n: 2 },
         { watchlist_id: 'w1', level: 'Low', n: 1 },
+        { watchlist_id: '__any_watchlist__', level: 'Critical', n: 2 },
+        { watchlist_id: '__any_watchlist__', level: 'Low', n: 1 },
       ])
       .mockResolvedValueOnce([
         { watchlist_id: 'w1', level: 'Critical', n: 1 },
         { watchlist_id: 'w2', level: 'High', n: 4 },
+        { watchlist_id: '__any_watchlist__', level: 'High', n: 4 },
       ]);
 
     const counts = await fetchWatchlistRiskCounts(
@@ -25,7 +28,11 @@ describe('watchlist risk counts', () => {
       runQuery
     );
 
-    expect(counts).toEqual({ w1: { Critical: 3, Low: 1 }, w2: { High: 4 } });
+    expect(counts).toEqual({
+      byWatchlist: { w1: { Critical: 3, Low: 1 }, w2: { High: 4 } },
+      // Kept apart from the watchlists: it counts each entity once, however many lists it is on.
+      distinctByLevel: { Critical: 2, Low: 1, High: 4 },
+    });
   });
 
   it('rejects when a query fails, so no partial counts are shown', async () => {

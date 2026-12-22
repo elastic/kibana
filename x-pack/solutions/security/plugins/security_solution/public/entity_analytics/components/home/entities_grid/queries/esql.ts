@@ -25,15 +25,7 @@ import type { QueryArgs, Row, SortDir, SortValue } from '../common';
 import { runEsqlQuery } from '../../queries/run_esql_query';
 import type { EsqlContext } from '../../queries/run_esql_query';
 import type { EsqlRunner } from './types';
-import {
-  ENTITY_TYPE_FILTER,
-  SET_UNMAPPED_NULLIFY,
-  buildLookupJoinClause,
-  getEntityAlias,
-  toList,
-} from './esql_fragments';
-
-export { ENTITY_TYPE_FILTER, SET_UNMAPPED_NULLIFY, buildLookupJoinClause, getEntityAlias, toList };
+import { buildLookupJoinClause, toList } from './esql_fragments';
 
 export const getAlertsIndex = (namespace: string) => `${DEFAULT_ALERTS_INDEX}-${namespace}`;
 export const getRiskScoreIndex = (namespace: string) => getRiskScoreTimeSeriesIndex(namespace);

@@ -78,8 +78,10 @@ export const WatchlistsSection: React.FC<WatchlistsSectionProps> = ({ timeRange 
         MAX_WATCHLIST_ROWS
       )
     : [];
-  const severeTotal = rows.reduce((sum, { severeCount }) => sum + severeCount, 0);
-  const memberTotal = rows.reduce((sum, { total }) => sum + total, 0);
+  // header
+  const { distinctByLevel = {} } = countsQuery;
+  const severeTotal = countSevereAmount(distinctByLevel);
+  const memberTotal = Object.values(distinctByLevel).reduce((sum, count) => sum + count, 0);
 
   const getSubtitle = (): React.ReactNode => {
     if (isPending) {
@@ -185,7 +187,7 @@ const buildWatchlistRows = (
           name,
           byLevel,
           total: Object.values(byLevel).reduce((sum, count) => sum + count, 0),
-          severeCount: (byLevel[RiskSeverity.Critical] ?? 0) + (byLevel[RiskSeverity.High] ?? 0),
+          severeCount: countSevereAmount(byLevel),
         },
       ];
     })
@@ -198,3 +200,7 @@ const buildWatchlistRows = (
         b.total - a.total ||
         a.name.localeCompare(b.name)
     );
+
+const countSevereAmount = (byLevel: Record<string, number>) => {
+  return (byLevel[RiskSeverity.Critical] ?? 0) + (byLevel[RiskSeverity.High] ?? 0)
+}

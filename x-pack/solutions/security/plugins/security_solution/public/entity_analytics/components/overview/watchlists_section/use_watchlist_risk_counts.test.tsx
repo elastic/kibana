@@ -67,12 +67,16 @@ describe('useWatchlistRiskCounts', () => {
 
   it('returns the counts once the index is resolved', async () => {
     mockIndex({ data: { indexName: '.entities.v2.latest.default-00001' } });
-    (fetchWatchlistRiskCounts as jest.Mock).mockResolvedValue({ a: { High: 2 } });
+    (fetchWatchlistRiskCounts as jest.Mock).mockResolvedValue({
+      byWatchlist: { a: { High: 2 } },
+      distinctByLevel: { High: 2 },
+    });
     const { result } = render();
 
     expect(result.current.isLoading).toBe(true);
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.isError).toBe(false);
     expect(result.current.counts).toEqual({ a: { High: 2 } });
+    expect(result.current.distinctByLevel).toEqual({ High: 2 });
   });
 });

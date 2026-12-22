@@ -35,7 +35,8 @@ export const useWatchlistRiskCounts = (spaceId: string | undefined) => {
   });
 
   return {
-    counts: query.data,
+    counts: query.data?.byWatchlist,
+    distinctByLevel: query.data?.distinctByLevel,
     isLoading:
       isWaitingForIndex || (!isIndexUnavailable && !query.isError && query.data === undefined),
     isError: isIndexUnavailable || query.isError,
