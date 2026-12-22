@@ -152,8 +152,9 @@ const bucketId = ({ spaceId, workflowId, workflowUid, key, start }: QuotaBucket)
   JSON.stringify([spaceId, workflowId, workflowUid, key, start]);
 
 /**
- * Best-effort trigger quotas with no cluster lock. Admissions on one Kibana node are exact; nodes
- * that admit runs for the same bucket at the same time can each pass the limit.
+ * Best-effort trigger quotas with no cluster lock. Admissions on one Kibana node are exact as long as
+ * the index refreshes within `LOCAL_ADMISSION_TTL_MS` of a write; nodes that admit runs for the same
+ * bucket at the same time can each pass the limit.
  */
 export class TriggerQuotaAdmission {
   private readonly lines = new Map<string, Promise<void>>();

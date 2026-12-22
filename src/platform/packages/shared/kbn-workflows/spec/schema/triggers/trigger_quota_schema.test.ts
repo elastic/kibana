@@ -127,6 +127,12 @@ describe.each([
     expect(result.error?.issues).toMatchObject([{ path: ['triggers', 1, 'quota'] }]);
   });
 
+  it('rejects a quota condition on a form trigger, which has no event', () => {
+    const form = { type: 'form', title: 'Submit', quota: { ...quota, condition: 'event.id: 1' } };
+    const result = schema.safeParse({ ...workflow, triggers: [...workflow.triggers, form] });
+    expect(result.error?.issues).toMatchObject([{ path: ['triggers', 1, 'quota', 'condition'] }]);
+  });
+
   it('allows repeated triggers with equivalent quotas or no quotas', () => {
     const triggers = [
       { type: 'manual' },

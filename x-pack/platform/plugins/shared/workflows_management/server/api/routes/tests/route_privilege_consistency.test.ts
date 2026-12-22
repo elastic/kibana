@@ -583,6 +583,7 @@ describe('Route privilege/ES-operation consistency', () => {
           });
         }
         return Promise.resolve({
+          _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
           hits: { hits: [mockWorkflowDocument], total: { value: 1 } },
           aggregations: {
             enabled_count: { doc_count: 1 },
@@ -629,6 +630,7 @@ describe('Route privilege/ES-operation consistency', () => {
       ...coreMock.createStart(),
       elasticsearch: { client: { asInternalUser: mockEsClient } },
     };
+    mockCoreStart.userProfile.getCurrentProfileId.mockResolvedValue(null);
 
     const mockPluginsStart = {
       workflowsExecutionEngine: mockExecutionEngine,

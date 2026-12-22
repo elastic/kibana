@@ -90,6 +90,15 @@ export const validateTriggerQuotas = (
   triggers.forEach(({ type, 'connector-id': connectorId, quota }, index) => {
     const key = quota?.key ?? type;
 
+    // A form submission has no event, so a condition would let its runs bypass the quota.
+    if (type === 'form' && quota?.condition) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [index, 'quota', 'condition'],
+        message: 'Form triggers do not support a quota condition because forms have no event.',
+      });
+    }
+
     // The engine selects the first trigger of a type and connector, even for different schedules.
     const triggerKey = JSON.stringify([type, connectorId?.trim()]);
     const first = firstByTrigger.get(triggerKey);
