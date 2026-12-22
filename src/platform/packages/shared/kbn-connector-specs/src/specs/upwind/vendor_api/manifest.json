@@ -1,5 +1,6 @@
 {
   "operations": {
+    "_test": [],
     "createMalwareIndicators": [
       {
         "method": "post",
@@ -306,5 +307,14 @@
       "format": "openapi",
       "url": "https://docs.upwind.io/restapi/management/v2/openapi.yaml"
     }
+  },
+  "unmatched": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v2/organizations/{organization-id}/threats/stories",
+        "reason": "The connection test lists one threat story with GET /threats/stories?limit=1 to check the credentials, region and organization ID; the published v2 spec only describes POST /threats/stories/search and GET /threats/stories/{story-id}, so no spec lists this read"
+      }
+    ]
   }
 }
