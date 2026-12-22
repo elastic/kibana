@@ -13,7 +13,9 @@ import { SecuritySolutionPageWrapper } from '../../common/components/page_wrappe
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
 import { useEntityAnalyticsUrlState } from '../components/home/entities_grid';
+import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
+import { RiskiestEntitiesSection } from '../components/overview/riskiest_entities_section/riskiest_entities_section';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { EntityStoreDisabledEmptyPrompt } from './entity_store_disabled_empty_prompt';
 import { OVERVIEW_PAGE_TITLE } from './translations';
@@ -22,6 +24,7 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
   const { euiTheme } = useEuiTheme();
   const { data: entityStoreStatus, isLoading } = useEntityStoreStatus();
   const { timeRange } = useEntityAnalyticsUrlState();
+  const { readAccess } = useEntityAnalyticsReadAccess();
 
   if (isLoading || entityStoreStatus?.status === 'installing') return <PageLoader />;
 
@@ -39,7 +42,8 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
             <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
               <EuiFlexItem grow={false}>
                 <EuiFlexGrid columns={2} gutterSize="m">
-                  <NeedsAttentionSection timeRange={timeRange} />
+                  <RiskiestEntitiesSection timeRange={timeRange} readAccess={readAccess} />
+                  <NeedsAttentionSection timeRange={timeRange} readAccess={readAccess} />
                 </EuiFlexGrid>
               </EuiFlexItem>
             </EuiFlexGroup>
