@@ -177,9 +177,7 @@ function generateCommandItemDoc({
   }
 
   // Sample (as a command) use a special suffix to avoid conflict with the same function name
-  const labelKey = `esqlEditor.documentationESQL.${
-    name === 'sample' ? name + 'Command' : name
-  }`;
+  const labelKey = `esqlEditor.documentationESQL.${name === 'sample' ? name + 'Command' : name}`;
   const descriptionKey = `${labelKey}.markdown`;
   const previewProp = preview !== undefined ? `\n preview: ${preview},` : '';
   const licenseProp = license ? `\n license: ${JSON.stringify(license)},` : '';
