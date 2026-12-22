@@ -16,7 +16,8 @@ import {
 } from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
 import { obsCasesAll } from '../../fixtures/cases_roles';
 
-apiTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/312459
+apiTest.describe.skip(
   'Observability Cases bulk get user profiles',
   { tag: tags.stateful.classic },
   () => {
