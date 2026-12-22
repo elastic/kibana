@@ -22,12 +22,13 @@ import type {
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 
-import { isEsqlFilter, type Filter, type Query } from '@kbn/es-query';
+import type { Filter, Query } from '@kbn/es-query';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import {
   annotationConversionFailureToReason,
   convertQueryAnnotationsToEsql,
   generateEsqlQuery,
+  getActivePanelFilters,
   getChartScopedFilterQuery,
   getFailureTooltipText,
   getPanelQueryCondition,
@@ -121,9 +122,6 @@ const makeNonConvertibleLayer = (
 
 type FullDataViews = Record<string, DataView | null>;
 
-const hasActivePanelFilters = (panelFilters: Filter[] | undefined): boolean =>
-  Boolean(panelFilters?.some((filter) => !filter.meta?.disabled && !isEsqlFilter(filter)));
-
 /**
  * Lens's data view only lists the fields that it can aggregate, so a `text` field is missing from it.
  * Panel filter pills need the full data view to tell text fields apart and to find fields, so it is
@@ -196,8 +194,7 @@ export const useEsqlConversionCheck = (
   const { datasourceStates } = useLensSelector((state) => state.lens);
   const persistedDoc = useLensSelector(selectPersistedDoc);
 
-  const panelFiltersAreActive = hasActivePanelFilters(attributes?.state.filters);
-  const layerDataViewIds = panelFiltersAreActive
+  const layerDataViewIds = getActivePanelFilters(attributes?.state.filters).length
     ? getLayerDataViewIds(datasourceStates[datasourceId]?.state)
     : [];
   const layerDataViewIdsKey = layerDataViewIds.join(',');

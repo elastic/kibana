@@ -57,6 +57,10 @@ export interface PanelFilterDataViewFields {
   getByName: (fieldName: string) => { esTypes?: string[] } | undefined;
 }
 
+/** Disabled pills never applied, and DSL charts ignore ES|QL pills, so neither changes the data. */
+export const getActivePanelFilters = (panelFilters: Filter[] | undefined): Filter[] =>
+  (panelFilters ?? []).filter((filter) => !filter.meta?.disabled && !isEsqlFilter(filter));
+
 const getFiltersCondition = (
   panelFilters: Filter[] | undefined,
   indexPattern: IndexPattern,
@@ -66,10 +70,7 @@ const getFiltersCondition = (
   const getField = (fieldName: string) =>
     dataViewFields ? dataViewFields.getByName(fieldName) : indexPattern.getFieldByName(fieldName);
 
-  // Disabled pills never applied, and DSL charts ignore ES|QL pills, so neither changes the data
-  const activeFilters = (panelFilters ?? []).filter(
-    (filter) => !filter.meta?.disabled && !isEsqlFilter(filter)
-  );
+  const activeFilters = getActivePanelFilters(panelFilters);
   if (activeFilters.length === 0) {
     return { success: true };
   }
