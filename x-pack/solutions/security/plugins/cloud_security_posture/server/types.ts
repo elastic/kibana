@@ -38,6 +38,7 @@ import type { AlertingApiRequestHandlerContext } from '@kbn/alerting-plugin/serv
 import type { LicensingApiRequestHandlerContext } from '@kbn/licensing-plugin/server';
 import type { AlertingPluginSetup } from '@kbn/alerting-plugin/public/plugin';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import type { EntityStoreStartContract } from '@kbn/entity-store/server';
 
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface CspServerPluginSetup {}
@@ -64,6 +65,7 @@ export interface CspServerPluginStartDeps {
   security: SecurityPluginStart;
   licensing: LicensingPluginStart;
   dataViews: DataViewsPluginStart;
+  entityStore: EntityStoreStartContract;
   spaces?: SpacesPluginStart;
 }
 
@@ -82,6 +84,8 @@ export interface CspApiRequestHandlerContext {
   packagePolicyService: PackagePolicyClient;
   packageService: PackageService;
   spacesService?: SpacesPluginStart['spacesService'];
+  entityStore: EntityStoreStartContract;
+  security: SecurityPluginStart;
 
   isPluginInitialized(): boolean;
 }

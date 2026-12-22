@@ -15,6 +15,7 @@ export {
   getModelRefusalErrorMessage,
   getStructuredGenerationPrompt,
   handleModelRefusal,
+  logModelRefusal,
 } from './impl/lib/langchain';
 export {
   getGenerateNode,
