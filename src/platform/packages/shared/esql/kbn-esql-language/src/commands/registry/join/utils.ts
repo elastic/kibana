@@ -8,7 +8,7 @@
  */
 import { i18n } from '@kbn/i18n';
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
-import { within, isOptionNode, isSource, isSubQuery } from '@elastic/esql';
+import { Builder, within, isOptionNode, isSource, isSubQuery } from '@elastic/esql';
 import type {
   ESQLAstAllCommands,
   ESQLAstJoinCommand,
@@ -16,6 +16,11 @@ import type {
   ESQLCommandOption,
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
+import {
+  findNamedSubqueryForSource,
+  isNamedSubqueryDeclaredBefore,
+  type NamedSubquery,
+} from '../../definitions/utils/named_subqueries';
 import { buildFieldsDefinitionsWithMetadata } from '../../definitions/utils';
 
 import type { ICommand } from '../registry';
@@ -118,6 +123,20 @@ export const supportsRegularJoinTarget = (
   command.type === 'command' &&
   command.name === 'join' &&
   (command.commandType === 'inner' || command.commandType === 'left outer');
+
+export const getJoinTargetQuery = (
+  command: ESQLAstJoinCommand,
+  namedSubqueries: readonly NamedSubquery[] = []
+) => {
+  const target = command.args[0];
+  if (!isSource(target) && !isSubQuery(target)) return;
+  if (isSource(target)) {
+    const binding = findNamedSubqueryForSource(target, namedSubqueries);
+    if (binding && !isNamedSubqueryDeclaredBefore(binding, target)) return;
+  }
+  const from = Builder.command({ name: 'from', args: [target] });
+  return Builder.expression.query([from]);
+};
 
 export const getOnOption = (command: ESQLAstJoinCommand): ESQLCommandOption | undefined => {
   return command.args?.find((arg) => isOptionNode(arg) && arg.name === 'on') as

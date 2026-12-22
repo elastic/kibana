@@ -6,7 +6,7 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import { Builder, isColumn, isSource, isSubQuery, Parser, Walker } from '@elastic/esql';
+import { isColumn, isSource, isSubQuery, Parser, Walker } from '@elastic/esql';
 import { i18n } from '@kbn/i18n';
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
 import type { ESQLAstAllCommands, ESQLAstJoinCommand } from '@elastic/esql/types';
@@ -21,6 +21,7 @@ import {
 } from '../complete_items';
 import {
   areJoinKeyTypesCompatible,
+  getJoinTargetQuery,
   getOnOption,
   createEnrichedContext,
   createEnrichedGetByType,
@@ -81,10 +82,9 @@ export async function autocomplete(
       return suggestTargets(query, command, cursorPosition, callbacks, context);
     }
     if (position.pos === 'on_expression' && callbacks?.getColumnsForSubquery && context) {
-      const target = command.args[0];
-      if (!isSource(target) && !isSubQuery(target)) return [];
-      const from = Builder.command({ name: 'from', args: [target] });
-      const right = await callbacks.getColumnsForSubquery(Builder.expression.query([from]));
+      const target = getJoinTargetQuery(command, context.namedSubqueries);
+      if (!target) return [];
+      const right = await callbacks.getColumnsForSubquery(target);
       return suggestJoinKeys(command, context.columns, right, query, cursorPosition);
     }
     if (position.pos !== 'after_index') return [];
