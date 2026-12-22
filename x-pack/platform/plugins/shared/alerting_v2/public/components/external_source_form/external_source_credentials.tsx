@@ -88,20 +88,24 @@ const SourceTypeIcon = ({ type }: { type: ExternalSourceType }) => {
   );
 };
 
+interface IngestTokenState {
+  /** The minted token; undefined until minting succeeds. */
+  value: string | undefined;
+  isGenerating: boolean;
+  onGenerate: () => void;
+}
+
 interface ExternalSourceCredentialsProps {
   type: ExternalSourceType;
   connectorId: string;
-  ingestToken: string | undefined;
-  isGeneratingToken: boolean;
-  onGenerateToken: () => void;
+  /** The one-time ingest token section; omitted, only the webhook URL is shown. */
+  ingestToken?: IngestTokenState;
 }
 
 export const ExternalSourceCredentials = ({
   type,
   connectorId,
   ingestToken,
-  isGeneratingToken,
-  onGenerateToken,
 }: ExternalSourceCredentialsProps) => {
   const { basePath } = useService(CoreStart('http'));
   const sourceLabel = EXTERNAL_SOURCE_TYPE_LABELS[type];
@@ -149,7 +153,7 @@ export const ExternalSourceCredentials = ({
       </EuiText>
       <EuiSpacer size="m" />
 
-      {ingestToken !== undefined && (
+      {ingestToken?.value !== undefined && (
         <>
           <KbnSuccessCallout
             announceOnMount
@@ -196,12 +200,12 @@ export const ExternalSourceCredentials = ({
         data-test-subj="externalSourceWebhookUrl"
       />
 
-      {ingestToken !== undefined && (
+      {ingestToken?.value !== undefined && (
         <CopyableField
           label={i18n.translate('xpack.alertingV2.externalSources.credentials.ingestToken', {
             defaultMessage: 'Ingest token',
           })}
-          value={ingestToken}
+          value={ingestToken.value}
           helpText={
             <FormattedMessage
               id="xpack.alertingV2.externalSources.credentials.ingestTokenHelp"
@@ -220,7 +224,7 @@ export const ExternalSourceCredentials = ({
         />
       )}
 
-      {ingestToken === undefined && isGeneratingToken && (
+      {ingestToken !== undefined && ingestToken.value === undefined && ingestToken.isGenerating && (
         <EuiFlexGroup
           alignItems="center"
           gutterSize="s"
@@ -241,31 +245,33 @@ export const ExternalSourceCredentials = ({
         </EuiFlexGroup>
       )}
 
-      {ingestToken === undefined && !isGeneratingToken && (
-        <KbnWarningCallout
-          announceOnMount
-          data-test-subj="externalSourceTokenMissing"
-          title={i18n.translate('xpack.alertingV2.externalSources.credentials.noTokenTitle', {
-            defaultMessage: 'No ingest token yet',
-          })}
-          actionProps={{
-            primary: {
-              children: i18n.translate(
-                'xpack.alertingV2.externalSources.credentials.generateToken',
-                { defaultMessage: 'Generate ingest token' }
-              ),
-              onClick: onGenerateToken,
-              'data-test-subj': 'externalSourceGenerateToken',
-            },
-          }}
-        >
-          <FormattedMessage
-            id="xpack.alertingV2.externalSources.credentials.noTokenDescription"
-            defaultMessage="{source} cannot send events to this source until an ingest token exists. The token is shown once, so copy it when it appears."
-            values={{ source: sourceLabel }}
-          />
-        </KbnWarningCallout>
-      )}
+      {ingestToken !== undefined &&
+        ingestToken.value === undefined &&
+        !ingestToken.isGenerating && (
+          <KbnWarningCallout
+            announceOnMount
+            data-test-subj="externalSourceTokenMissing"
+            title={i18n.translate('xpack.alertingV2.externalSources.credentials.noTokenTitle', {
+              defaultMessage: 'No ingest token yet',
+            })}
+            actionProps={{
+              primary: {
+                children: i18n.translate(
+                  'xpack.alertingV2.externalSources.credentials.generateToken',
+                  { defaultMessage: 'Generate ingest token' }
+                ),
+                onClick: ingestToken.onGenerate,
+                'data-test-subj': 'externalSourceGenerateToken',
+              },
+            }}
+          >
+            <FormattedMessage
+              id="xpack.alertingV2.externalSources.credentials.noTokenDescription"
+              defaultMessage="{source} cannot send events to this source until an ingest token exists. The token is shown once, so copy it when it appears."
+              values={{ source: sourceLabel }}
+            />
+          </KbnWarningCallout>
+        )}
     </div>
   );
 };
