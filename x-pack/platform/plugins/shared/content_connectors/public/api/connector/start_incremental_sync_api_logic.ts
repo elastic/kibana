@@ -12,12 +12,14 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface StartIncrementalSyncArgs {
   connectorId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const startIncrementalSync = async ({ connectorId, http }: StartIncrementalSyncArgs) => {
-  const route = `/internal/content_connectors/connectors/${connectorId}/start_incremental_sync`;
-  return await http?.post(route);
+  const route = `/internal/content_connectors/connectors/${encodeURIComponent(
+    connectorId
+  )}/start_incremental_sync`;
+  return await http.post(route);
 };
 
 export const StartIncrementalSyncApiLogic = createApiLogic(
@@ -27,7 +29,7 @@ export const StartIncrementalSyncApiLogic = createApiLogic(
     showSuccessFlashFn: () =>
       i18n.translate('xpack.contentConnectors.content.searchIndex.index.incSyncSuccess.message', {
         defaultMessage:
-          'Successfully scheduled an incremental sync, waiting for a connector to pick it up',
+          'Successfully scheduled an incremental sync, waiting for a content crawler to pick it up',
       }),
   }
 );

@@ -8,7 +8,9 @@
 import {
   parseIntervalMinutes,
   parseRelativeFromMinutes,
-  validateAbsoluteSignalWindow,
+  toIsoDate,
+  validateDate,
+  validateNonBlank,
   validateFeedbackAnalysisInterval,
   validateRelativeSignalWindow,
   validateSignalWindowCoversInterval,
@@ -74,13 +76,41 @@ describe('validateRelativeSignalWindow', () => {
   });
 });
 
-describe('validateAbsoluteSignalWindow', () => {
+describe('validateNonBlank', () => {
+  it('accepts strings with non-whitespace characters', () => {
+    expect(validateNonBlank('abc')).toBeUndefined();
+    expect(validateNonBlank(' a ')).toBeUndefined();
+  });
+
+  it.each(['', ' ', '\t\n'])('rejects %j', (value) => {
+    expect(validateNonBlank(value)).toBe('must not be blank');
+  });
+});
+
+describe('toIsoDate', () => {
+  it('normalizes a date and time with an offset to UTC', () => {
+    expect(toIsoDate('2023-01-08T10:00:00+01:00')).toBe('2023-01-08T09:00:00.000Z');
+    expect(toIsoDate('2023-01-08T09:00:00Z')).toBe('2023-01-08T09:00:00.000Z');
+  });
+
+  it('returns undefined for a value that is not a date', () => {
+    expect(toIsoDate('yesterday')).toBeUndefined();
+    expect(toIsoDate('')).toBeUndefined();
+  });
+
+  it('returns undefined for a year outside 0000 to 9999, which would print as an expanded year', () => {
+    expect(toIsoDate('+275760-09-13T00:00:00Z')).toBeUndefined();
+    expect(toIsoDate('-000001-01-01T00:00:00Z')).toBeUndefined();
+  });
+});
+
+describe('validateDate', () => {
   it('accepts an ISO date', () => {
-    expect(validateAbsoluteSignalWindow('2026-01-31T00:00:00.000Z')).toBeUndefined();
+    expect(validateDate('2026-01-31T00:00:00.000Z')).toBeUndefined();
   });
 
   it('rejects an unparseable date', () => {
-    expect(validateAbsoluteSignalWindow('last tuesday')).toMatch(/ISO 8601/);
+    expect(validateDate('last tuesday')).toMatch(/ISO 8601/);
   });
 });
 

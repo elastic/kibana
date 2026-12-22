@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/actions-plugin'
   - '@kbn/alerting-plugin'
@@ -43,6 +42,7 @@ dependsOn:
   - '@kbn/fleet-plugin'
   - '@kbn/i18n'
   - '@kbn/es-query'
+  - '@kbn/flyout-template'
   - '@kbn/ui-callout'
   - '@kbn/ui-theme'
   - '@kbn/synthtrace-client'
@@ -88,6 +88,7 @@ dependsOn:
   - '@kbn/ui-actions-plugin'
   - '@kbn/observability-alert-details'
   - '@kbn/custom-integrations-plugin'
+  - '@kbn/as-code-dashboard-schema'
   - '@kbn/dashboard-plugin'
   - '@kbn/core-http-server'
   - '@kbn/profiling-plugin'
@@ -107,9 +108,9 @@ dependsOn:
   - '@kbn/core-lifecycle-server'
   - '@kbn/core-ui-settings-browser'
   - '@kbn/code-editor'
-  - '@kbn/shared-svg'
   - '@kbn/shared-ux-utility'
   - '@kbn/management-settings-components-field-row'
+  - '@kbn/management-settings-hooks'
   - '@kbn/shared-ux-markdown'
   - '@kbn/react-kibana-context-theme'
   - '@kbn/core-http-request-handler-context-server'
@@ -180,12 +181,19 @@ dependsOn:
   - '@kbn/core-chrome-app-menu-components'
   - '@kbn/core-chrome-browser-hooks'
   - '@kbn/lens-common'
+  - '@kbn/core-http-browser-mocks'
+  - '@kbn/genai-common'
+  - '@kbn/slo-constants'
+  - '@kbn/core-logging-server-mocks'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - .storybook/**/*
@@ -198,6 +206,4 @@ fileGroups:
     - server/**/*.json
     - test/scenarios/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

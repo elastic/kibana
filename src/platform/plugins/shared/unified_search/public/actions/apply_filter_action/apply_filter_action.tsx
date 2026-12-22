@@ -15,7 +15,7 @@ import type { UiActionsActionDefinition } from '@kbn/ui-actions-plugin/public';
 import { IncompatibleActionError } from '@kbn/ui-actions-plugin/public';
 import type { FilterManager, TimefilterContract } from '@kbn/data-plugin/public';
 import type { Filter } from '@kbn/es-query';
-import { convertRangeFilterToTimeRange, extractTimeFilter } from '@kbn/es-query';
+import { convertRangeFilterToTimeRangeString, extractTimeFilter } from '@kbn/es-query';
 import { getIndexPatterns } from '../../services';
 import { ApplyFiltersPopoverContent } from './apply_filter_popover_content';
 import { ACTION_GLOBAL_APPLY_FILTER } from '../constants';
@@ -63,11 +63,17 @@ export function createFilterAction(
       let selectedFilters: Filter[] = filters;
 
       if (selectedFilters.length > 1) {
-        const indexPatterns = await Promise.all(
-          filters.map((filter) => {
-            return getIndexPatterns().get(filter.meta.index!);
-          })
-        );
+        // The index of a filter is not always a data view, as in a filter of an ES|QL dataset, and the
+        // selection can be shown without it
+        const indexPatterns = (
+          await Promise.all(
+            filters.map((filter) =>
+              getIndexPatterns()
+                .get(filter.meta.index!)
+                .catch(() => undefined)
+            )
+          )
+        ).filter((indexPattern) => indexPattern !== undefined);
 
         const filterSelectionPromise: Promise<Filter[]> = new Promise((resolve) => {
           const overlay = coreStart.overlays.openModal(
@@ -111,7 +117,7 @@ export function createFilterAction(
         );
         filterManager.addFilters(restOfFilters);
         if (timeRangeFilter) {
-          timeFilter.setTime(convertRangeFilterToTimeRange(timeRangeFilter));
+          timeFilter.setTime(convertRangeFilterToTimeRangeString(timeRangeFilter));
         }
       } else {
         filterManager.addFilters(selectedFilters);

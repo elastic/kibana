@@ -29,7 +29,7 @@ import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
 import {
   ruleDetailsRoute,
@@ -37,6 +37,7 @@ import {
   editRuleRoute,
   createRuleFromTemplateRoute,
 } from '@kbn/rule-data-utils';
+import type { LocatorHost } from '@kbn/rule-data-utils';
 import { QueryClientProvider } from '@kbn/react-query';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import type { CasesService } from '@kbn/response-ops-alerts-table/types';
@@ -101,6 +102,9 @@ export interface TriggersAndActionsUiServices extends CoreStart {
   uiActions?: UiActionsStart;
   cps?: CPSPluginStart;
   inspector?: InspectorStart;
+  hideListBackButton?: boolean;
+  host?: LocatorHost;
+  showClassicBadge?: boolean;
 }
 
 export const renderApp = (deps: TriggersAndActionsUiServices) => {
@@ -130,7 +134,7 @@ export const App = ({ deps }: { deps: TriggersAndActionsUiServices }) => {
 
 export const AppWithoutRouter = ({ sectionsRegex }: { sectionsRegex: string }) => {
   const {
-    actions: { validateEmailAddresses, enabledEmailServices },
+    actions: { validateEmailAddresses, enabledEmailServices, isInboundEventsEnabled },
     application: { navigateToApp },
     isServerless,
   } = useKibana().services;
@@ -138,7 +142,7 @@ export const AppWithoutRouter = ({ sectionsRegex }: { sectionsRegex: string }) =
   return (
     <ConnectorProvider
       value={{
-        services: { validateEmailAddresses, enabledEmailServices },
+        services: { validateEmailAddresses, enabledEmailServices, isInboundEventsEnabled },
         isServerless,
       }}
     >

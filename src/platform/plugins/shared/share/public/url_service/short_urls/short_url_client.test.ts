@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { of } from '@kbn/kibana-utils-plugin/common';
+import { of } from '@kbn/kibana-utils-common';
 import type { KibanaLocation, LocatorGetUrlParams } from '../../../common/url_service';
 import { Locator, UrlService } from '../../../common/url_service';
 import type { LegacyShortUrlLocatorParams } from '../../../common/url_service/locators/legacy_short_url_locator';
@@ -434,4 +434,18 @@ describe('createWithLocator()', () => {
     expect(sentBody.params.timeRange.from).toBe('now-15m');
     expect(sentBody.params.timeRange.to).toBe('now');
   });
+});
+
+describe('encoded path parameters', () => {
+  test.each(['get', 'resolve', 'delete'] as const)(
+    '%s encodes its path parameter',
+    async (method) => {
+      const { service, http } = setup();
+      await service.shortUrls.get(null)[method]('../a?b#c%/café');
+      const prefix = method === 'resolve' ? '/api/short_url/_slug/' : '/api/short_url/';
+      expect(http.fetch).toHaveBeenCalledWith(`${prefix}..%2Fa%3Fb%23c%25%2Fcaf%C3%A9`, {
+        method: method === 'delete' ? 'DELETE' : 'GET',
+      });
+    }
+  );
 });

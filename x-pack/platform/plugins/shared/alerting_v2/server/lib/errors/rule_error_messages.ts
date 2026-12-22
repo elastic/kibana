@@ -5,12 +5,15 @@
  * 2.0.
  */
 
-export type RuleValidationContext = 'create' | 'update' | 'upsert';
+export type RuleValidationContext = 'create' | 'update' | 'upsert' | 'restore';
 
 export const getRuleNotFoundMessage = (id: string): string => `Rule with id "${id}" not found`;
 
 export const getRuleAlreadyExistsMessage = (id: string): string =>
   `Rule with id "${id}" already exists`;
+
+export const getRuleReadFailedMessage = (id: string): string =>
+  `Failed to read rule with id "${id}"`;
 
 export const getRuleVersionConflictMessage = (id: string): string =>
   `Rule with id "${id}" has already been updated by another user`;

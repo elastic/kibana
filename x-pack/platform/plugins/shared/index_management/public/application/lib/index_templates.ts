@@ -5,15 +5,40 @@
  * 2.0.
  */
 
-import { parse } from 'query-string';
+import queryString from 'query-string';
 import type { Location } from 'history';
 
+import type { TemplateDeserialized } from '../../../common';
+import { stripManagedMeta } from './strip_managed_meta';
+
 export const getIsLegacyFromQueryParams = (location: Location): boolean => {
-  const { legacy } = parse(location.search.substring(1));
+  const { legacy } = queryString.parse(location.search.substring(1));
 
   if (!Boolean(legacy) || typeof legacy !== 'string') {
     return false;
   }
 
   return legacy === 'true';
+};
+
+/**
+ * Builds the default value for a cloned template, dropping the `managed` and `managed_by`
+ * `_meta` markers so the clone is not treated as a managed template.
+ */
+export const getClonedTemplate = (
+  templateToClone: TemplateDeserialized,
+  name: string
+): TemplateDeserialized => {
+  const { _meta, _kbnMeta, ...rest } = templateToClone;
+  const remainingMeta = stripManagedMeta(_meta);
+
+  return {
+    ...rest,
+    name,
+    ...(remainingMeta ? { _meta: remainingMeta } : {}),
+    _kbnMeta: {
+      ..._kbnMeta,
+      type: _kbnMeta.type === 'managed' ? 'default' : _kbnMeta.type,
+    },
+  };
 };

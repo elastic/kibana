@@ -8,7 +8,7 @@
  */
 
 import { expect } from '@kbn/scout/ui';
-import type { DiscoverSessionApiDataInput } from '../../../../../server/api/schema';
+import type { DiscoverSessionApiDataInput } from '@kbn/as-code-discover-schema';
 import { spaceTest, tags, testData } from '../../../common/ui/fixtures';
 
 const FLIGHTS_DATA_VIEW = 'kibana_sample_data_flights';
@@ -44,7 +44,7 @@ spaceTest.describe('Discover session panel interactions', { tag: tags.deployment
 
     await expect(page.testSubj.locator('embeddableError')).toBeVisible();
     await expect(page.testSubj.locator('errorMessageMarkdown')).toContainText(
-      /Expected[\S\s]+but "n" found/
+      /Expected .* but ":" found/
     );
   });
 

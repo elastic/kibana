@@ -13,6 +13,7 @@ import type { OpenSidebarInternalOptions } from '../sidebar/types';
 import type { AgentService } from './agents';
 import type { AttachmentsService } from './attachments';
 import type { RenderersService } from './renderers';
+import type { ConversationEventsService } from './conversation_events';
 import type { ChatService } from './chat';
 import type { ConversationsService } from './conversations';
 import type { ConversationTemplatesService } from './conversation_templates';
@@ -28,9 +29,11 @@ import type { SpaceSettingsService } from './space_settings';
 
 export interface AgentBuilderInternalService {
   filesClient: ScopedFilesClient;
+  binaryFilesClient: ScopedFilesClient;
   agentService: AgentService;
   attachmentsService: AttachmentsService;
   renderersService: RenderersService;
+  conversationEventsService: ConversationEventsService;
   chatService: ChatService;
   conversationsService: ConversationsService;
   conversationTemplatesService: ConversationTemplatesService;
@@ -48,5 +51,6 @@ export interface AgentBuilderInternalService {
   eventsService: EventsService;
   isEarsEnabled: boolean;
   isEarsExperimentalEnabled: boolean;
+  isServerless: boolean;
   openSidebarConversation: (options?: OpenSidebarInternalOptions) => OpenConversationSidebarReturn;
 }

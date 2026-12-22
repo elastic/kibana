@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useState } from 'react';
+import React, { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { EuiFieldTextProps } from '@elastic/eui';
 import {
@@ -26,7 +26,15 @@ import { getEmptyValue } from '../../../../../../common/components/empty_value';
 import { useLicense } from '../../../../../../common/hooks/use_license';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
 import type { PolicyFormComponentCommonProps } from '../types';
-import { AdvancedPolicySchema } from '../../../models/advanced_policy_schema';
+import type { AdvancedPolicySchemaType } from '../../../../../../../common/endpoint/service/policy/advanced_policy_schema';
+import { AdvancedPolicySchema } from '../../../../../../../common/endpoint/service/policy/advanced_policy_schema';
+import { CUSTOM_YARA_SIGNATURES_ADVANCED_KEYS } from '../../../../../../../common/endpoint/service/policy/custom_yara_signatures';
+import { useIsCustomYaraSignaturesAvailable } from '../hooks/use_is_custom_yara_signatures_available';
+import { useIsRegistryCredentialHardeningAvailable } from '../hooks/use_is_registry_credential_hardening_available';
+
+/** Advanced policy key gated behind the Registry Credential Hardening feature. */
+const REGISTRY_CREDENTIAL_HARDENING_ADVANCED_KEY =
+  'windows.advanced.kernel.registry_credential_hardening.descendants';
 
 function setValue(obj: Record<string, unknown>, value: string, path: string[]) {
   let newPolicyConfig = obj;
@@ -81,7 +89,8 @@ function getValue(obj: Record<string, unknown>, path: string[]): string {
       return '';
     }
   }
-  return currentPolicyConfig[path[path.length - 1]] as string;
+  // A missing leaf must read as '' so the input stays controlled after a value is cleared.
+  return (currentPolicyConfig[path[path.length - 1]] as string | undefined) ?? '';
 }
 
 const calloutTitle = i18n.translate(
@@ -107,15 +116,128 @@ const SHOW = i18n.translate('xpack.securitySolution.endpoint.policy.advanced.sho
   defaultMessage: 'Show',
 });
 
-export type AdvancedSectionProps = PolicyFormComponentCommonProps;
+export interface AdvancedSectionProps extends PolicyFormComponentCommonProps {
+  omitKeys?: readonly string[];
+}
+
+interface VisibleAdvancedSetting {
+  setting: AdvancedPolicySchemaType;
+  configPath: string[];
+}
+
+interface AdvancedSettingRowProps {
+  setting: AdvancedPolicySchemaType;
+  value: string;
+  isEditMode: boolean;
+  onChange: NonNullable<EuiFieldTextProps['onChange']>;
+  getTestId: (suffix?: string) => string | undefined;
+}
+
+const AdvancedSettingRow = memo<AdvancedSettingRowProps>(
+  ({ setting, value, isEditMode, onChange, getTestId }) => {
+    const {
+      key,
+      documentation,
+      first_supported_version: firstVersion,
+      last_supported_version: lastVersion,
+    } = setting;
+
+    return (
+      <EuiFormRow
+        fullWidth
+        data-test-subj={getTestId(`${key}-container`)}
+        label={
+          <EuiFlexGroup responsive={false}>
+            <EuiFlexItem grow={true} data-test-subj={getTestId(`${key}-label`)}>
+              {key}
+            </EuiFlexItem>
+            {documentation && (
+              <EuiFlexItem grow={false}>
+                <EuiIconTip
+                  content={documentation}
+                  position="right"
+                  anchorProps={{ 'data-test-subj': getTestId(`${key}-tooltipIcon`) }}
+                />
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        }
+        labelAppend={
+          <EuiText size="xs" data-test-subj={getTestId(`${key}-versionInfo`)}>
+            {lastVersion ? `${firstVersion}-${lastVersion}` : `${firstVersion}+`}
+          </EuiText>
+        }
+      >
+        {isEditMode ? (
+          <EuiFieldText
+            data-test-subj={key}
+            fullWidth
+            name={key}
+            value={value}
+            onChange={onChange}
+          />
+        ) : (
+          <EuiText size="xs" data-test-subj={getTestId(`${key}-viewValue`)}>
+            {value || getEmptyValue()}
+          </EuiText>
+        )}
+      </EuiFormRow>
+    );
+  }
+);
+AdvancedSettingRow.displayName = 'AdvancedSettingRow';
 
 export const AdvancedSection = memo<AdvancedSectionProps>(
-  ({ policy, mode, onChange, 'data-test-subj': dataTestSubj }) => {
+  ({ policy, mode, onChange, omitKeys, 'data-test-subj': dataTestSubj }) => {
     const getTestId = useTestIdGenerator(dataTestSubj);
+    const advancedSettingsId = useId();
     const [showAdvancedPolicy, setShowAdvancedPolicy] = useState<boolean>(false);
     const isPlatinumPlus = useLicense().isPlatinumPlus();
+    const isEnterprise = useLicense().isEnterprise();
+    const { isAvailable: isCustomYaraSignaturesAvailable } = useIsCustomYaraSignaturesAvailable();
+    const { isAvailable: isRegistryCredentialHardeningAvailable } =
+      useIsRegistryCredentialHardeningAvailable();
 
     const isEditMode = mode === 'edit';
+
+    // The change handler reads the latest policy from a ref so that its identity stays stable
+    // across policy updates, which lets the memoized rows skip re-rendering.
+    const policyRef = useRef(policy);
+    useLayoutEffect(() => {
+      policyRef.current = policy;
+    }, [policy]);
+
+    const visibleSettings = useMemo<VisibleAdvancedSetting[]>(
+      () =>
+        AdvancedPolicySchema.filter(({ key, license }) => {
+          if (omitKeys?.includes(key)) {
+            return false;
+          }
+          if (!isPlatinumPlus && license === 'platinum') {
+            return false;
+          }
+          if (!isEnterprise && license === 'enterprise') {
+            return false;
+          }
+          if (CUSTOM_YARA_SIGNATURES_ADVANCED_KEYS.has(key) && !isCustomYaraSignaturesAvailable) {
+            return false;
+          }
+          if (
+            key === REGISTRY_CREDENTIAL_HARDENING_ADVANCED_KEY &&
+            !isRegistryCredentialHardeningAvailable
+          ) {
+            return false;
+          }
+          return true;
+        }).map((setting) => ({ setting, configPath: setting.key.split('.') })),
+      [
+        omitKeys,
+        isPlatinumPlus,
+        isEnterprise,
+        isCustomYaraSignaturesAvailable,
+        isRegistryCredentialHardeningAvailable,
+      ]
+    );
 
     const handleAdvancedSettingsButtonClick = useCallback(() => {
       setShowAdvancedPolicy((prevState) => !prevState);
@@ -123,7 +245,7 @@ export const AdvancedSection = memo<AdvancedSectionProps>(
 
     const handleAdvancedSettingUpdate = useCallback<NonNullable<EuiFieldTextProps['onChange']>>(
       (event) => {
-        const updatedPolicy = cloneDeep(policy);
+        const updatedPolicy = cloneDeep(policyRef.current);
 
         setValue(
           updatedPolicy as unknown as Record<string, unknown>,
@@ -133,7 +255,7 @@ export const AdvancedSection = memo<AdvancedSectionProps>(
 
         onChange({ isValid: true, updatedPolicy });
       },
-      [onChange, policy]
+      [onChange]
     );
 
     return (
@@ -141,6 +263,12 @@ export const AdvancedSection = memo<AdvancedSectionProps>(
         <EuiButtonEmpty
           data-test-subj={getTestId('showButton')}
           onClick={handleAdvancedSettingsButtonClick}
+          aria-expanded={showAdvancedPolicy}
+          aria-controls={showAdvancedPolicy ? advancedSettingsId : undefined}
+          iconType={showAdvancedPolicy ? 'chevronSingleUp' : 'chevronSingleDown'}
+          // EuiButtonEmpty exposes no fullWidth prop (only `flush`/`size`), so the supported
+          // composition point is EUI's css prop.
+          css={{ width: '100%', justifyContent: 'center' }}
         >
           <FormattedMessage
             id="xpack.securitySolution.endpoint.policy.advanced.showHideButtonLabel"
@@ -151,7 +279,7 @@ export const AdvancedSection = memo<AdvancedSectionProps>(
         <EuiSpacer size="l" />
 
         {showAdvancedPolicy && (
-          <div>
+          <div id={advancedSettingsId}>
             {isEditMode && (
               <>
                 <EuiCallOut
@@ -177,68 +305,16 @@ export const AdvancedSection = memo<AdvancedSectionProps>(
             </EuiText>
 
             <EuiPanel data-test-subj={getTestId('settings')} paddingSize="s">
-              {AdvancedPolicySchema.map(
-                (
-                  {
-                    key,
-                    documentation,
-                    first_supported_version: firstVersion,
-                    last_supported_version: lastVersion,
-                    license,
-                  },
-                  index
-                ) => {
-                  if (!isPlatinumPlus && license === 'platinum') {
-                    return <React.Fragment key={key} />;
-                  }
-
-                  const configPath = key.split('.');
-                  const value = getValue(policy as unknown as Record<string, unknown>, configPath);
-
-                  return (
-                    <EuiFormRow
-                      key={key}
-                      fullWidth
-                      data-test-subj={getTestId(`${key}-container`)}
-                      label={
-                        <EuiFlexGroup responsive={false}>
-                          <EuiFlexItem grow={true} data-test-subj={getTestId(`${key}-label`)}>
-                            {key}
-                          </EuiFlexItem>
-                          {documentation && (
-                            <EuiFlexItem grow={false}>
-                              <EuiIconTip
-                                content={documentation}
-                                position="right"
-                                anchorProps={{ 'data-test-subj': getTestId(`${key}-tooltipIcon`) }}
-                              />
-                            </EuiFlexItem>
-                          )}
-                        </EuiFlexGroup>
-                      }
-                      labelAppend={
-                        <EuiText size="xs" data-test-subj={getTestId(`${key}-versionInfo`)}>
-                          {lastVersion ? `${firstVersion}-${lastVersion}` : `${firstVersion}+`}
-                        </EuiText>
-                      }
-                    >
-                      {isEditMode ? (
-                        <EuiFieldText
-                          data-test-subj={key}
-                          fullWidth
-                          name={key}
-                          value={value as string}
-                          onChange={handleAdvancedSettingUpdate}
-                        />
-                      ) : (
-                        <EuiText size="xs" data-test-subj={getTestId(`${key}-viewValue`)}>
-                          {value || getEmptyValue()}
-                        </EuiText>
-                      )}
-                    </EuiFormRow>
-                  );
-                }
-              )}
+              {visibleSettings.map(({ setting, configPath }) => (
+                <AdvancedSettingRow
+                  key={setting.key}
+                  setting={setting}
+                  value={getValue(policy as unknown as Record<string, unknown>, configPath)}
+                  isEditMode={isEditMode}
+                  onChange={handleAdvancedSettingUpdate}
+                  getTestId={getTestId}
+                />
+              ))}
             </EuiPanel>
           </div>
         )}

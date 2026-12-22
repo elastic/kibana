@@ -5,22 +5,35 @@
  * 2.0.
  */
 
-export { VISUALIZATION_ATTACHMENT_TYPE, MAX_VEGA_SPEC_LENGTH } from './constants';
+export {
+  VISUALIZATION_ATTACHMENT_TYPE,
+  MAX_VEGA_SPEC_LENGTH,
+  DEFAULT_TIME_RANGE,
+} from './constants';
 
 export type {
   VisualizationAttachmentData,
   ChartVisualizationAttachmentData,
-  CustomContentVisualizationAttachmentData,
+  EmbeddableVisualizationAttachmentData,
   VisualizationRenderer,
+  VisualizationContext,
 } from './visualization_types';
-export { getEffectiveRenderer, isCustomContentVisualization } from './visualization_types';
+export {
+  getEffectiveRenderer,
+  isCustomContentVisualization,
+  isAgentEditableVisualization,
+  isEmbeddableVisualization,
+  readAttachmentQueries,
+  toQueryList,
+} from './visualization_types';
 
 export {
-  buildVegaSavedVis,
-  extractVegaSpecFromSavedVis,
-  normalizeVegaConfig,
-  prettyPrintVegaSpec,
-  VEGA_VIS_TYPE,
-  type VegaConfig,
-  type VegaSavedVis,
-} from './vega_saved_vis';
+  addAttachmentToChat,
+  buildLensChartAttachment,
+  type LensChartCopyOptions,
+  type VisualizationAttachmentInput,
+} from './add_to_chat';
+
+export { getLensConfigLabel, getVisualizationLabel } from './visualization_label';
+
+export { buildVegaSavedVis, normalizeVegaConfig, type VegaConfig } from './vega_saved_vis';

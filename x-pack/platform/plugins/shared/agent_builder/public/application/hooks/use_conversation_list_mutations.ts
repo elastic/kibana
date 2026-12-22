@@ -17,6 +17,7 @@ import { useNavigation } from './use_navigation';
 import { useToasts } from './use_toasts';
 import { appPaths } from '../utils/app_paths';
 import {
+  collectCachedThreadIds,
   movePinnedConversationBetweenLists,
   patchConversationList,
 } from '../utils/conversation_sidebar_list_cache';
@@ -44,9 +45,15 @@ export const useConversationListMutations = ({
     async (conversationId: string) => {
       await conversationsService.delete({ conversationId });
 
-      const isCurrentConversation = routeConversationId === conversationId;
+      const threadIds = collectCachedThreadIds(queryClient, conversationId);
+      const isCurrentConversation =
+        routeConversationId === conversationId ||
+        (routeConversationId !== undefined && threadIds.has(routeConversationId));
 
       queryClient.removeQueries({ queryKey: queryKeys.conversations.byId(conversationId) });
+      for (const threadId of threadIds) {
+        queryClient.removeQueries({ queryKey: queryKeys.conversations.byId(threadId) });
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
 
       if (isCurrentConversation) {
@@ -71,15 +78,16 @@ export const useConversationListMutations = ({
         );
       }
 
+      patchConversationList({ queryClient, agentId, conversationId, values: { title } });
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
     },
-    [conversationsService, queryClient]
+    [conversationsService, queryClient, agentId]
   );
 
   const rollbackConversationCaches = useCallback(
     (conversationId: string) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.byId(conversationId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
     },
     [queryClient]
   );
@@ -118,22 +126,18 @@ export const useConversationListMutations = ({
 
   const updatePinnedStatus = useCallback(
     (conversationId: string, pinned: boolean) => {
-      const now = new Date().toISOString();
-
       queryClient.setQueryData<Conversation>(
         queryKeys.conversations.byId(conversationId),
         (current) => {
           if (!current) return current;
           return produce(current, (draft) => {
             draft.pinned = pinned;
-            draft.updated_at = now;
           });
         }
       );
 
-      // Move the row between the pinned and unpinned caches, then patch updated_at everywhere.
+      // Pinning is per-user state, so `updated_at` is left untouched.
       movePinnedConversationBetweenLists({ queryClient, agentId, conversationId, pinned });
-      patchConversationList({ queryClient, agentId, conversationId, values: { updated_at: now } });
 
       conversationsService.updatePinnedStatus({ conversationId, pinned }).catch(() => {
         rollbackConversationCaches(conversationId);

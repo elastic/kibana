@@ -11,6 +11,8 @@ import { useCallback } from 'react';
 import { useContentListState } from '../../state/use_content_list_state';
 import { useContentListConfig } from '../../context';
 import { CONTENT_LIST_ACTIONS } from '../../state/types';
+import { setPersistedSort } from './persist';
+import type { SortDirection } from './types';
 
 /**
  * Return type for the `useContentListSort` hook.
@@ -19,10 +21,10 @@ export interface UseContentListSortReturn {
   /** Current sort field name. */
   field: string;
   /** Current sort direction. */
-  direction: 'asc' | 'desc';
-  /** Updates the sort configuration. No-op if sorting is disabled. */
-  setSort: (field: string, direction: 'asc' | 'desc') => void;
-  /** Whether sorting is supported (enabled via features). */
+  direction: SortDirection;
+  /** Sets and persists a registered sort. No-op when sorting is disabled or the sort is invalid. */
+  setSort: (field: string, direction: SortDirection) => void;
+  /** Whether at least one sort is allowed. */
   isSupported: boolean;
 }
 
@@ -30,8 +32,7 @@ export interface UseContentListSortReturn {
  * Hook to access and control sorting functionality.
  *
  * Use this hook when you need to read or update the sort configuration.
- * When sorting is disabled via `features.sorting: false`, `setSort` becomes a no-op
- * and `isSupported` returns `false`.
+ * When no sorts are allowed, `setSort` is a no-op and `isSupported` is `false`.
  *
  * @throws Error if used outside `ContentListProvider`.
  * @returns Object containing field, direction, setSort function, and isSupported flag.
@@ -48,7 +49,7 @@ export interface UseContentListSortReturn {
  *       value={`${field}-${direction}`}
  *       onChange={(e) => {
  *         const [newField, newDirection] = e.target.value.split('-');
- *         setSort(newField, newDirection as 'asc' | 'desc');
+ *         setSort(newField, newDirection as SortDirection);
  *       }}
  *       options={[
  *         { value: 'title-asc', text: 'Title A-Z' },
@@ -61,23 +62,38 @@ export interface UseContentListSortReturn {
  * ```
  */
 export const useContentListSort = (): UseContentListSortReturn => {
-  const { supports } = useContentListConfig();
+  const {
+    supports: { sorting: isSupported },
+    queryKeyScope,
+    allowedSorts: { isAllowed },
+  } = useContentListConfig();
   const { state, dispatch } = useContentListState();
 
   const setSort = useCallback(
-    (field: string, direction: 'asc' | 'desc') => {
-      if (!supports.sorting) {
+    (field: string, direction: SortDirection) => {
+      if (!isSupported) {
         return;
       }
-      dispatch({ type: CONTENT_LIST_ACTIONS.SET_SORT, payload: { field, direction } });
+      const sort = { field, direction };
+      if (!isAllowed(sort)) {
+        if (process.env.NODE_ENV !== 'production') {
+          globalThis.console.warn(
+            '[ContentList] Ignoring an unregistered sort passed to setSort',
+            sort
+          );
+        }
+        return;
+      }
+      setPersistedSort(queryKeyScope, sort);
+      dispatch({ type: CONTENT_LIST_ACTIONS.SET_SORT, payload: sort });
     },
-    [dispatch, supports.sorting]
+    [dispatch, isAllowed, isSupported, queryKeyScope]
   );
 
   return {
     field: state.sort.field,
     direction: state.sort.direction,
     setSort,
-    isSupported: supports.sorting,
+    isSupported,
   };
 };

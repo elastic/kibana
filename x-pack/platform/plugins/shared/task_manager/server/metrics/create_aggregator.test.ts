@@ -46,6 +46,7 @@ const config: TaskManagerConfig = {
     interval: 10000,
   },
   execution_control: {
+    paused_task_ids: [],
     poll_interval: 5000,
   },
   kibanas_per_partition: 2,
@@ -90,6 +91,9 @@ const config: TaskManagerConfig = {
   auto_calculate_default_ech_capacity: false,
   api_key_type: ApiKeyType.ES,
   grant_uiam_api_keys: false,
+  claim_nudge: {
+    enabled: true,
+  },
 };
 
 describe('createAggregator', () => {
@@ -4055,7 +4059,7 @@ describe('createAggregator', () => {
     const mockDefinitions = (overrides: Record<string, { taskTypeGroup?: string }> = {}) =>
       ({
         get: (type: string) => overrides[type],
-      } as unknown as TaskTypeDictionary);
+      }) as unknown as TaskTypeDictionary;
 
     test('returns latest values for task overdue by time', async () => {
       const events = [

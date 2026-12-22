@@ -18,7 +18,10 @@ export class LoginPage {
   public readonly passwordInput: Locator;
   public readonly submitButton: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.loginBtn = this.page.testSubj.locator('loginButton');
     this.roleSelectionInput = this.page.getByRole('combobox');
     this.usernameInput = this.page.testSubj.locator('loginUsername');
@@ -28,6 +31,14 @@ export class LoginPage {
 
   async goto(): Promise<void> {
     await this.page.goto(this.kbnUrl.get('/login'));
+    // Multi-provider deployments (e.g. Elastic Cloud) render a provider
+    // selector before the credentials form, so select the basic-auth card to
+    // switch to the form that mounts `loginSubmit`.
+    const basicLoginCard = this.page.locator('[data-test-subj^="loginCard-basic/"]');
+    await this.submitButton.or(basicLoginCard).waitFor({ state: 'visible' });
+    if (await basicLoginCard.isVisible()) {
+      await basicLoginCard.click();
+    }
     await this.submitButton.waitFor({ state: 'visible' });
   }
 

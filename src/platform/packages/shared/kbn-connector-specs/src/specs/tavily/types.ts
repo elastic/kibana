@@ -9,6 +9,14 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
+const MAX_QUERY_LENGTH = 400;
+const MAX_URL_LENGTH = 2048;
+const MAX_EXTRACT_URLS = 20;
+const MAX_INSTRUCTIONS_LENGTH = 2000;
+const MAX_SEARCH_RESULTS = 20;
+const MAX_CRAWL_DEPTH = 5;
+const MAX_CRAWL_BREADTH = 500;
+
 // =============================================================================
 // Action input schemas & inferred types
 // =============================================================================
@@ -21,15 +29,19 @@ export const SearchInputSchema = lazySchema(() =>
     query: z
       .string()
       .min(1)
+      .max(MAX_QUERY_LENGTH)
       .describe(
         'The search query to execute. Example: "latest AI research 2025" or "how to configure Elasticsearch index mappings".'
       ),
     max_results: z
       .number()
+      .int()
+      .min(1)
+      .max(MAX_SEARCH_RESULTS)
       .optional()
       .default(10)
       .describe(
-        'Maximum number of search results to return. Defaults to 10. Increase for broader coverage; decrease for faster, more focused results.'
+        `Maximum number of search results to return (1-${MAX_SEARCH_RESULTS}). Defaults to 10. Increase for broader coverage; decrease for faster, more focused results.`
       ),
     search_depth: z
       .enum(['basic', 'advanced', 'fast', 'ultra-fast'])
@@ -52,10 +64,11 @@ export type SearchInput = z.infer<typeof SearchInputSchema>;
 export const ExtractInputSchema = lazySchema(() =>
   z.object({
     urls: z
-      .array(z.string())
+      .array(z.string().max(MAX_URL_LENGTH))
       .min(1)
+      .max(MAX_EXTRACT_URLS)
       .describe(
-        'List of one or more URLs to extract content from. Example: ["https://example.com/article", "https://docs.elastic.co/guide"]. At least one URL is required.'
+        `List of one to ${MAX_EXTRACT_URLS} URLs to extract content from. Example: ["https://example.com/article", "https://docs.elastic.co/guide"]. At least one URL is required.`
       ),
     extract_depth: z
       .enum(['basic', 'advanced'])
@@ -80,25 +93,34 @@ export const CrawlInputSchema = lazySchema(() =>
     url: z
       .string()
       .min(1)
+      .max(MAX_URL_LENGTH)
       .describe(
         'The root URL to begin the crawl. The crawler will start here and follow links outward. Example: "https://docs.elastic.co/kibana".'
       ),
     max_depth: z
       .number()
+      .int()
+      .min(1)
+      .max(MAX_CRAWL_DEPTH)
       .optional()
       .default(1)
       .describe(
-        'Maximum depth of the crawl tree from the root URL. Depth 1 means only pages directly linked from the root; depth 2 includes pages linked from those; and so on. Defaults to 1. Higher values increase coverage but also time and cost.'
+        `Maximum depth of the crawl tree from the root URL. Depth 1 means only pages directly linked from the root; depth 2 includes pages linked from those; and so on. Defaults to 1, maximum ${MAX_CRAWL_DEPTH}. Higher values increase coverage but also time and cost.`
       ),
     max_breadth: z
       .number()
+      .int()
+      .min(1)
+      .max(MAX_CRAWL_BREADTH)
       .optional()
       .default(20)
       .describe(
-        'Maximum number of links to follow per page (per level of the tree). Defaults to 20. Lower values narrow the crawl to the most prominent links on each page.'
+        `Maximum number of links to follow per page (per level of the tree) (1-${MAX_CRAWL_BREADTH}). Defaults to 20. Lower values narrow the crawl to the most prominent links on each page.`
       ),
     limit: z
       .number()
+      .int()
+      .min(1)
       .optional()
       .default(50)
       .describe(
@@ -106,6 +128,7 @@ export const CrawlInputSchema = lazySchema(() =>
       ),
     instructions: z
       .string()
+      .max(MAX_INSTRUCTIONS_LENGTH)
       .optional()
       .describe(
         'Optional natural language instructions guiding which types of pages to include or exclude. Example: "Only return pages about API reference documentation" or "Skip blog posts and focus on product pages."'
@@ -126,25 +149,34 @@ export const MapInputSchema = lazySchema(() =>
     url: z
       .string()
       .min(1)
+      .max(MAX_URL_LENGTH)
       .describe(
         'The root URL to begin the site mapping. The mapper will discover links starting here. Example: "https://docs.elastic.co/kibana".'
       ),
     max_depth: z
       .number()
+      .int()
+      .min(1)
+      .max(MAX_CRAWL_DEPTH)
       .optional()
       .default(1)
       .describe(
-        'Maximum depth of link traversal from the root URL. Depth 1 returns only URLs directly linked from the root page; depth 2 adds URLs linked from those; and so on. Defaults to 1.'
+        `Maximum depth of link traversal from the root URL. Depth 1 returns only URLs directly linked from the root page; depth 2 adds URLs linked from those; and so on. Defaults to 1, maximum ${MAX_CRAWL_DEPTH}.`
       ),
     max_breadth: z
       .number()
+      .int()
+      .min(1)
+      .max(MAX_CRAWL_BREADTH)
       .optional()
       .default(20)
       .describe(
-        'Maximum number of links to follow per page (per level of the tree). Defaults to 20. Lower values focus on the most prominent links on each page.'
+        `Maximum number of links to follow per page (per level of the tree) (1-${MAX_CRAWL_BREADTH}). Defaults to 20. Lower values focus on the most prominent links on each page.`
       ),
     limit: z
       .number()
+      .int()
+      .min(1)
       .optional()
       .default(50)
       .describe(
@@ -152,6 +184,7 @@ export const MapInputSchema = lazySchema(() =>
       ),
     instructions: z
       .string()
+      .max(MAX_INSTRUCTIONS_LENGTH)
       .optional()
       .describe(
         'Optional natural language instructions guiding which types of URLs to include or exclude during mapping. Example: "Only include URLs under the /api/ path" or "Skip any URLs containing /blog/".'
@@ -165,11 +198,12 @@ export const CallToolInputSchema = lazySchema(() =>
     name: z
       .string()
       .min(1)
+      .max(200)
       .describe(
         'Name of the MCP tool to call on the Tavily MCP server. Use the listTools action first to discover available tool names if you are unsure. Example: "tavily_search".'
       ),
     arguments: z
-      .record(z.string(), z.unknown())
+      .record(z.string().max(200), z.unknown())
       .optional()
       .describe(
         'Arguments to pass to the tool as a key-value object. The required and optional keys depend on the specific tool being called. Use listTools to see each tool\'s parameter schema. Example: { "query": "AI news", "max_results": 5 }.'

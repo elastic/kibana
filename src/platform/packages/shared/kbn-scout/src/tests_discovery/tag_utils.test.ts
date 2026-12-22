@@ -12,6 +12,10 @@ import {
   getServerRunFlagsFromTags,
   getTestTagsForTarget,
   isScoutTestFile,
+  resolveSubset,
+  resolveTargetAttributes,
+  selectTestsForSubset,
+  selectTestsForTargetAttributes,
 } from './tag_utils';
 
 describe('getTestTagsForTarget', () => {
@@ -133,6 +137,150 @@ describe('collectUniqueTags', () => {
 
   it('returns empty array for empty input', () => {
     expect(collectUniqueTags([])).toEqual([]);
+  });
+
+  it('drops limit tags, keeping only test target tags', () => {
+    const tests = [
+      {
+        expectedStatus: 'passed',
+        location: { file: '/path/to/foo.spec.ts' },
+        tags: ['@local-stateful-classic', '@limit/only-fips'],
+      },
+    ];
+    expect(collectUniqueTags(tests)).toEqual(['@local-stateful-classic']);
+  });
+
+  it('drops subset tags, which would otherwise be parsed as a test target', () => {
+    const tests = [
+      {
+        expectedStatus: 'passed',
+        location: { file: '/path/to/foo.spec.ts' },
+        tags: ['@local-stateful-classic', '@subset/stagingGate'],
+      },
+    ];
+    expect(collectUniqueTags(tests)).toEqual(['@local-stateful-classic']);
+    expect(getServerRunFlagsFromTags(collectUniqueTags(tests))).toEqual([
+      '--arch stateful --domain classic',
+    ]);
+  });
+});
+
+describe('selectTestsForSubset', () => {
+  const plain = { tags: ['@local-stateful-classic'] };
+  const inGate = { tags: ['@local-stateful-classic', '@subset/stagingGate'] };
+
+  it('keeps every test when no subset is asked for', () => {
+    expect(selectTestsForSubset([plain, inGate], undefined)).toEqual([plain, inGate]);
+  });
+
+  it('keeps only the tagged tests when a subset is asked for', () => {
+    expect(selectTestsForSubset([plain, inGate], 'stagingGate')).toEqual([inGate]);
+  });
+
+  it('keeps nothing when no test carries the tag', () => {
+    expect(selectTestsForSubset([plain], 'stagingGate')).toEqual([]);
+  });
+
+  it('tolerates a test without tags', () => {
+    expect(selectTestsForSubset([{}], 'stagingGate')).toEqual([]);
+  });
+});
+
+describe('resolveSubset', () => {
+  it('resolves to undefined when nothing is asked for', () => {
+    expect(resolveSubset(undefined)).toBeUndefined();
+    expect(resolveSubset('')).toBeUndefined();
+    expect(resolveSubset('  ')).toBeUndefined();
+  });
+
+  it('resolves a known subset, ignoring surrounding whitespace', () => {
+    expect(resolveSubset(' stagingGate ')).toBe('stagingGate');
+  });
+
+  it('throws on an unknown subset', () => {
+    expect(() => resolveSubset('nonsense')).toThrow(/valid subsets: stagingGate/);
+  });
+});
+
+describe('selectTestsForTargetAttributes', () => {
+  const unlimited = { tags: ['@local-stateful-classic'] };
+  const onlyFips = { tags: ['@local-stateful-classic', '@limit/only-fips'] };
+  const exceptFips = { tags: ['@local-stateful-classic', '@limit/except-fips'] };
+
+  it('keeps unlimited and except-fips tests when no attributes are declared', () => {
+    expect(selectTestsForTargetAttributes([unlimited, onlyFips, exceptFips], [])).toEqual([
+      unlimited,
+      exceptFips,
+    ]);
+  });
+
+  it('keeps unlimited and only-fips tests when fips is declared', () => {
+    expect(selectTestsForTargetAttributes([unlimited, onlyFips, exceptFips], ['fips'])).toEqual([
+      unlimited,
+      onlyFips,
+    ]);
+  });
+
+  it('treats tests without tags as unlimited', () => {
+    const untagged = {};
+    expect(selectTestsForTargetAttributes([untagged], ['fips'])).toEqual([untagged]);
+  });
+
+  it('names the offending test when a limit tag is malformed', () => {
+    const malformed = {
+      title: 'does a thing',
+      location: { file: 'test/scout/foo/ui/tests/foo.spec.ts' },
+      tags: ['@local-stateful-classic', '@limit/onlyfips'],
+    };
+
+    expect(() => selectTestsForTargetAttributes([malformed], [])).toThrow(
+      /Invalid Scout test limit tag on test "does a thing" in 'test\/scout\/foo\/ui\/tests\/foo.spec.ts'/
+    );
+  });
+});
+
+describe('resolveTargetAttributes', () => {
+  const originalTargetAttributes = process.env.SCOUT_TARGET_ATTRIBUTES;
+
+  afterEach(() => {
+    if (originalTargetAttributes === undefined) {
+      delete process.env.SCOUT_TARGET_ATTRIBUTES;
+    } else {
+      process.env.SCOUT_TARGET_ATTRIBUTES = originalTargetAttributes;
+    }
+  });
+
+  it('parses repeated and comma-separated flag values', () => {
+    expect(resolveTargetAttributes(['fips'])).toEqual(['fips']);
+    expect(resolveTargetAttributes(['fips', 'fips'])).toEqual(['fips']);
+    expect(resolveTargetAttributes([' fips , fips '])).toEqual(['fips']);
+  });
+
+  it('falls back to SCOUT_TARGET_ATTRIBUTES when no flag is given', () => {
+    process.env.SCOUT_TARGET_ATTRIBUTES = 'fips';
+
+    expect(resolveTargetAttributes(undefined)).toEqual(['fips']);
+    expect(resolveTargetAttributes([])).toEqual(['fips']);
+  });
+
+  it('lets flag values win over the environment', () => {
+    // A bogus env value proves precedence: if the environment were consulted at all when a
+    // flag is present, resolution would throw instead of returning the flag value.
+    process.env.SCOUT_TARGET_ATTRIBUTES = 'quantum';
+
+    expect(resolveTargetAttributes(['fips'])).toEqual(['fips']);
+  });
+
+  it('returns no attributes when neither flag nor environment declares any', () => {
+    delete process.env.SCOUT_TARGET_ATTRIBUTES;
+
+    expect(resolveTargetAttributes(undefined)).toEqual([]);
+  });
+
+  it('throws on unknown attributes', () => {
+    expect(() => resolveTargetAttributes(['quantum'])).toThrow(
+      /Failed to parse the string 'quantum' as a Scout test target attribute/
+    );
   });
 });
 

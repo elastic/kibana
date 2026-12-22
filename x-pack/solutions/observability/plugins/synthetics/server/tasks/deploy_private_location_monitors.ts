@@ -27,6 +27,7 @@ import type {
 import { ConfigKey } from '../../common/runtime_types';
 import { MonitorConfigRepository } from '../services/monitor_config_repository';
 import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_monitor/synthetics_monitor_client';
+import type { FailedPolicyUpdate } from '../synthetics_service/private_location/synthetics_private_location';
 import type { SyntheticsServerSetup } from '../types';
 import {
   formatHeartbeatRequest,
@@ -37,9 +38,24 @@ import {
   monitorUsesGlobalParams,
 } from '../synthetics_service/formatters/param_utils';
 
+/** A formatted monitor config with the params its fields resolve against. */
 interface SyncConfig {
   config: HeartbeatConfig;
+  /** The space's global params merged with the monitor's own params, monitor wins. */
   globalParams: Record<string, string>;
+}
+
+/** What is needed to strip a deleted maintenance window from a monitor saved object. */
+interface MonitorMwReference {
+  id: string;
+  type: string;
+  namespace?: string;
+  maintenanceWindows: string[];
+}
+
+interface PendingMwRemoval {
+  mwId: string;
+  monitors: MonitorMwReference[];
 }
 
 /** Per-space count of package policies `editMonitors` could not create. */
@@ -52,6 +68,18 @@ export const formatFailedCreates = (failedCreatesBySpace: FailedCreatesBySpace[]
   `[DeployPrivateLocationMonitors] Failed to create policies during sync for spaces: [${failedCreatesBySpace
     .map(({ spaceId, count }) => `${spaceId} (${count})`)
     .join(', ')}]`;
+
+// Unlike failed creates, nothing else logs failed updates on the background sync paths.
+const formatFailedUpdates = (spaceId: string, failedUpdates: FailedPolicyUpdate[]) =>
+  `[DeployPrivateLocationMonitors] Failed to update ${
+    failedUpdates.length
+  } policies during sync for space ${spaceId}: ${JSON.stringify(
+    failedUpdates.map(({ packagePolicy, config, error }) => ({
+      policyId: packagePolicy?.id,
+      monitorId: config?.id,
+      error: error?.message ?? error,
+    }))
+  )}`;
 
 export class DeployPrivateLocationMonitors {
   constructor(
@@ -76,9 +104,7 @@ export class DeployPrivateLocationMonitors {
       this.debugLog('No private locations found, skipping sync of private location monitors');
       return;
     }
-    const { syntheticsService } = this.syntheticsMonitorClient;
-
-    const paramsBySpace = await syntheticsService.getSyntheticsParams({
+    const paramsBySpace = await this.syntheticsMonitorClient.getSyntheticsParams({
       spaceId: ALL_SPACES_ID,
     });
 
@@ -86,26 +112,49 @@ export class DeployPrivateLocationMonitors {
     const listOfUpdatedConfigs: Array<string> = [];
 
     return this.serverSetup.fleet.runWithCache(async () => {
+      const { privateLocationAPI } = this.syntheticsMonitorClient;
+      // Pages are written one after another and each write waits for its agent
+      // policy bump, so the revision batcher never sees two pages at once and
+      // would redeploy every agent policy once per page. Collect the bumps and
+      // issue them once for the whole sync instead.
+      const deferredBumps = new Set<string>();
+      // A deleted maintenance window stays referenced on its monitors until it is
+      // deployed: that reference is how the next run finds the window to retry.
+      const pendingMwRemovals: PendingMwRemoval[] = [];
       const commonProps = {
         listOfUpdatedConfigs,
         allPrivateLocations,
         maintenanceWindows,
         soClient,
         paramsBySpace,
+        deferredBumps,
+        pendingMwRemovals,
       };
-      for (const mw of updatedMWs || []) {
-        await this.updateMonitorsForMw({
-          ...commonProps,
-          mwId: mw.id,
-        });
+
+      try {
+        for (const mw of updatedMWs || []) {
+          await this.updateMonitorsForMw({
+            ...commonProps,
+            mwId: mw.id,
+          });
+        }
+
+        for (const mwId of missingMWIds || []) {
+          await this.updateMonitorsForMw({
+            ...commonProps,
+            mwId,
+            isMissingMw: true,
+          });
+        }
+      } finally {
+        // in a finally: pages already written used `bumpRevision: false`, so an
+        // early exit would leave them undeployed until a later write bumps
+        await privateLocationAPI.scheduleRevisionBumps(deferredBumps);
       }
 
-      for (const mwId of missingMWIds || []) {
-        await this.updateMonitorsForMw({
-          ...commonProps,
-          mwId,
-          isMissingMw: true,
-        });
+      // only reached once every bump succeeded
+      for (const { mwId, monitors } of pendingMwRemovals) {
+        await this.removeMwsFromMonitorConfigs({ mwId, monitors, soClient });
       }
     });
   }
@@ -117,6 +166,8 @@ export class DeployPrivateLocationMonitors {
     maintenanceWindows,
     soClient,
     paramsBySpace,
+    deferredBumps,
+    pendingMwRemovals,
     isMissingMw = false,
   }: {
     mwId: string;
@@ -126,6 +177,9 @@ export class DeployPrivateLocationMonitors {
     allPrivateLocations: PrivateLocationAttributes[];
     paramsBySpace: Record<string, Record<string, string>>;
     listOfUpdatedConfigs: Array<string>;
+    deferredBumps?: Set<string>;
+    /** When given, a missing MW's removal is queued here instead of run per page. */
+    pendingMwRemovals?: PendingMwRemoval[];
     isMissingMw?: boolean;
   }) {
     const {
@@ -168,16 +222,24 @@ export class DeployPrivateLocationMonitors {
           allPrivateLocations,
           configsBySpaces,
           monitorSpaceIds,
-          paramsBySpace,
           maintenanceWindows,
+          deferredBumps,
         });
 
         if (isMissingMw) {
-          await this.removeMwsFromMonitorConfigs({
-            mwId,
-            monitors,
-            soClient,
-          });
+          const references = monitors.map(
+            ({ id, type, namespaces, attributes }): MonitorMwReference => ({
+              id,
+              type,
+              namespace: namespaces?.[0],
+              maintenanceWindows: attributes[ConfigKey.MAINTENANCE_WINDOWS] || [],
+            })
+          );
+          if (pendingMwRemovals) {
+            pendingMwRemovals.push({ mwId, monitors: references });
+          } else {
+            await this.removeMwsFromMonitorConfigs({ mwId, monitors: references, soClient });
+          }
         }
       }
     } finally {
@@ -209,7 +271,7 @@ export class DeployPrivateLocationMonitors {
       return { failedCreatesBySpace: [] };
     }
 
-    const { configsBySpaces, paramsBySpace, monitorSpaceIds, maintenanceWindows } =
+    const { configsBySpaces, monitorSpaceIds, maintenanceWindows } =
       await this.getAllMonitorConfigs({
         encryptedSavedObjects,
         soClient,
@@ -239,7 +301,6 @@ export class DeployPrivateLocationMonitors {
         ),
         configsBySpaces,
         monitorSpaceIds,
-        paramsBySpace,
         maintenanceWindows,
       });
       this.debugLog('Completed sync of private location monitors');
@@ -251,14 +312,14 @@ export class DeployPrivateLocationMonitors {
     allPrivateLocations,
     configsBySpaces,
     monitorSpaceIds,
-    paramsBySpace,
     maintenanceWindows,
+    deferredBumps,
   }: {
     allPrivateLocations: PrivateLocationAttributes[];
-    configsBySpaces: Record<string, HeartbeatConfig[]>;
+    configsBySpaces: Record<string, SyncConfig[]>;
     monitorSpaceIds: Set<string>;
-    paramsBySpace: Record<string, Record<string, string>>;
     maintenanceWindows: MaintenanceWindow[];
+    deferredBumps?: Set<string>;
   }) {
     const { privateLocationAPI } = this.syntheticsMonitorClient;
     const failedCreatesBySpace: FailedCreatesBySpace[] = [];
@@ -270,14 +331,11 @@ export class DeployPrivateLocationMonitors {
       if (!monitors) {
         continue;
       }
-      for (const monitor of monitors) {
-        const { privateLocations } = this.parseLocations(monitor);
+      for (const syncConfig of monitors) {
+        const { privateLocations } = this.parseLocations(syncConfig.config);
 
         if (privateLocations.length > 0) {
-          privateConfigs.push({
-            config: monitor,
-            globalParams: getParamsForSpace(paramsBySpace, spaceId),
-          });
+          privateConfigs.push(syncConfig);
         }
       }
       if (privateConfigs.length > 0) {
@@ -290,11 +348,16 @@ export class DeployPrivateLocationMonitors {
           privateConfigs,
           allPrivateLocations,
           spaceId,
-          maintenanceWindows
+          maintenanceWindows,
+          deferredBumps
         );
 
         if (result?.failedCreates && result.failedCreates.length > 0) {
           failedCreatesBySpace.push({ spaceId, count: result.failedCreates.length });
+        }
+
+        if (result?.failedUpdates && result.failedUpdates.length > 0) {
+          this.serverSetup.logger.error(formatFailedUpdates(spaceId, result.failedUpdates));
         }
       } else {
         this.debugLog(`No privateConfigs to sync for spaceId: ${spaceId}`);
@@ -325,9 +388,8 @@ export class DeployPrivateLocationMonitors {
     modifiedParamKeys?: string[];
     privateLocationId?: string;
   }) {
-    const { syntheticsService } = this.syntheticsMonitorClient;
-    const paramsBySpacePromise = syntheticsService.getSyntheticsParams({ spaceId });
-    const maintenanceWindowsPromise = syntheticsService.getMaintenanceWindows(spaceId);
+    const paramsBySpacePromise = this.syntheticsMonitorClient.getSyntheticsParams({ spaceId });
+    const maintenanceWindowsPromise = this.syntheticsMonitorClient.getMaintenanceWindows(spaceId);
     const monitorConfigRepository = new MonitorConfigRepository(
       soClient,
       encryptedSavedObjects.getClient()
@@ -348,7 +410,6 @@ export class DeployPrivateLocationMonitors {
 
     return {
       ...this.mixParamsWithMonitors(monitors, paramsBySpace, { modifiedParamKeys }),
-      paramsBySpace,
       maintenanceWindows,
     };
   }
@@ -368,7 +429,7 @@ export class DeployPrivateLocationMonitors {
     options: { modifiedParamKeys?: string[] } = {}
   ) {
     const { modifiedParamKeys } = options;
-    const configsBySpaces: Record<string, HeartbeatConfig[]> = {};
+    const configsBySpaces: Record<string, SyncConfig[]> = {};
     const monitorSpaceIds = new Set<string>();
     let skippedMonitorsCount = 0;
 
@@ -386,7 +447,9 @@ export class DeployPrivateLocationMonitors {
       }
 
       monitorSpaceIds.add(spaceId);
-      const { str: paramsString } = mixParamsWithGlobalParams(
+      // Lightweight monitors only get their params through `globalParams`, so keep the
+      // merged map: dropping it leaves `${key}` unresolved for monitor-level params.
+      const { str: paramsString, params } = mixParamsWithGlobalParams(
         getParamsForSpace(paramsBySpace, spaceId),
         normalizedMonitor
       );
@@ -395,8 +458,8 @@ export class DeployPrivateLocationMonitors {
         configsBySpaces[spaceId] = [];
       }
 
-      configsBySpaces[spaceId].push(
-        formatHeartbeatRequest(
+      configsBySpaces[spaceId].push({
+        config: formatHeartbeatRequest(
           {
             spaceId,
             monitor: normalizedMonitor,
@@ -404,8 +467,9 @@ export class DeployPrivateLocationMonitors {
             kibanaUrl: this.serverSetup.basePath.publicBaseUrl ?? undefined,
           },
           paramsString
-        )
-      );
+        ),
+        globalParams: params,
+      });
     }
 
     if (modifiedParamKeys && skippedMonitorsCount > 0) {
@@ -429,24 +493,20 @@ export class DeployPrivateLocationMonitors {
     soClient,
   }: {
     mwId: string;
-    monitors: Array<SavedObjectsFindResult<SyntheticsMonitorWithSecretsAttributes>>;
+    monitors: MonitorMwReference[];
     soClient: SavedObjectsClientContract;
   }) => {
     this.debugLog(
       `Removing maintenance window id: ${mwId} from monitors count: ${monitors?.length ?? 0}`
     );
-    const toUpdateMonitors = monitors.map((monitor) => {
-      const existingMws = monitor.attributes[ConfigKey.MAINTENANCE_WINDOWS] || [];
-      const updatedMws = existingMws.filter((id) => id !== mwId);
-      return {
-        id: monitor.id,
-        type: monitor.type,
-        attributes: {
-          [ConfigKey.MAINTENANCE_WINDOWS]: updatedMws,
-        },
-        namespace: monitor.namespaces?.[0],
-      };
-    });
+    const toUpdateMonitors = monitors.map(({ id, type, namespace, maintenanceWindows }) => ({
+      id,
+      type,
+      attributes: {
+        [ConfigKey.MAINTENANCE_WINDOWS]: maintenanceWindows.filter((mw) => mw !== mwId),
+      },
+      namespace,
+    }));
 
     const result = await soClient.bulkUpdate(toUpdateMonitors);
     this.debugLog(

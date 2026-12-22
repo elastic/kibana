@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 import { AlertRuleTriggerSchema } from './alert_trigger_schema';
+import { FormTriggerSchema } from './form_trigger_schema';
 import { ManualTriggerSchema } from './manual_trigger_schema';
 import { ScheduledTriggerSchema } from './scheduled_trigger_schema';
 import { CONNECTOR_ID_MAX_LENGTH, IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
@@ -16,16 +17,28 @@ import { CONNECTOR_ID_MAX_LENGTH, IF_CONDITION_MAX_LENGTH } from '../../../commo
 export { AlertRuleTriggerSchema } from './alert_trigger_schema';
 export { ManualTriggerSchema } from './manual_trigger_schema';
 export {
+  DEFAULT_FORM_TRIGGER_ID,
+  getFormTriggerId,
+  isFormTrigger,
+  FormTriggerSchema,
+  validateFormTriggers,
+  type FormTrigger,
+} from './form_trigger_schema';
+export {
   ScheduledTriggerSchema,
   SCHEDULED_INTERVAL_ERROR,
   SCHEDULED_INTERVAL_PATTERN,
 } from './scheduled_trigger_schema';
+export { timezoneNames } from './timezone_names';
 
-export const TriggerSchema = z.discriminatedUnion('type', [
-  AlertRuleTriggerSchema,
-  ScheduledTriggerSchema,
-  ManualTriggerSchema,
-]);
+export const TriggerSchema = lazySchema(() =>
+  z.discriminatedUnion('type', [
+    AlertRuleTriggerSchema,
+    ScheduledTriggerSchema,
+    ManualTriggerSchema,
+    FormTriggerSchema,
+  ])
+);
 
 export type Trigger = z.infer<typeof TriggerSchema>;
 
@@ -128,9 +141,13 @@ export const getCustomTriggerZodSchema = ({
  * Custom triggers allow an `on.condition` clause for KQL filtering.
  * Pass `{ id, requiresConnectorId: true }` to require a non-empty `connector-id`;
  * a plain string id stays `{ type, on? }` (e.g. `getTriggerSchema(['cases.updated'])`).
+ * The `form` trigger is included only with `includeFormTrigger`.
  */
-export function getTriggerSchema(customTriggers: CustomTriggerSchemaInput[] = []): z.ZodType {
-  if (customTriggers.length === 0) {
+export function getTriggerSchema(
+  customTriggers: CustomTriggerSchemaInput[] = [],
+  { includeFormTrigger = false }: TriggerSchemaOptions = {}
+): z.ZodType {
+  if (customTriggers.length === 0 && includeFormTrigger) {
     return TriggerSchema;
   }
   const customSchemas = dedupeCustomTriggerSchemaConfigs(
@@ -140,13 +157,20 @@ export function getTriggerSchema(customTriggers: CustomTriggerSchemaInput[] = []
     AlertRuleTriggerSchema,
     ScheduledTriggerSchema,
     ManualTriggerSchema,
+    ...(includeFormTrigger ? [FormTriggerSchema] : []),
     ...customSchemas,
   ]);
+}
+
+export interface TriggerSchemaOptions {
+  /** Accept the `form` trigger. Mirrors `workflowsManagement.forms.enabled`. */
+  includeFormTrigger?: boolean;
 }
 
 export const TriggerTypes = [
   AlertRuleTriggerSchema.shape.type.value,
   ScheduledTriggerSchema.shape.type.value,
   ManualTriggerSchema.shape.type.value,
+  FormTriggerSchema.shape.type.value,
 ];
 export type TriggerType = (typeof TriggerTypes)[number];

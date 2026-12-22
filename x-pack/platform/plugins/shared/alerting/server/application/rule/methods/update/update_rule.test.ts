@@ -5,11 +5,12 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { v4 as uuidv4 } from 'uuid';
 import { schema } from '@kbn/config-schema';
 import { RulesClient } from '../../../../rules_client/rules_client';
 import { ApiKeyType } from '../../../../task_runner/types';
-import type { IntervalSchedule } from '../../../../types';
+import type { IntervalSchedule, RuleSchedule } from '../../../../types';
 import { RuleNotifyWhen } from '../../../../types';
 import { RecoveredActionGroup } from '../../../../../common';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
@@ -19,7 +20,12 @@ import { bulkMarkApiKeysForInvalidation } from '../../../../invalidate_pending_a
 import { RULE_SAVED_OBJECT_TYPE } from '../../../../saved_objects';
 import type { RuleDomain } from '../../types';
 import { createMockConnector } from '@kbn/actions-plugin/server/application/connector/mocks';
+import { Frequency } from '@kbn/rrule';
 import { getRulesClientMockParams } from '../../../../test_utils';
+import {
+  bulkMigrateLegacyActions,
+  deleteLegacyActionsForRules,
+} from '../../../../rules_client/lib';
 
 jest.mock('@kbn/core-saved-objects-utils-server', () => {
   const actual = jest.requireActual('@kbn/core-saved-objects-utils-server');
@@ -39,6 +45,17 @@ jest.mock('uuid', () => {
   let uuid = 100;
   return { v4: () => `${uuid++}` };
 });
+
+jest.mock('../../../../rules_client/lib/siem_legacy_actions/migrate_legacy_actions', () => ({
+  bulkMigrateLegacyActions: jest.fn(),
+}));
+
+jest.mock(
+  '../../../../rules_client/lib/siem_legacy_actions/transform_and_delete_legacy_actions',
+  () => ({
+    deleteLegacyActionsForRules: jest.fn(),
+  })
+);
 
 jest.mock('../get_schedule_frequency', () => ({
   validateScheduleLimit: jest.fn(),
@@ -90,8 +107,10 @@ describe('update()', () => {
       snoozeSchedule: [],
       mutedInstanceIds: [],
       createdBy: 'elastic',
+      createdByProfileUid: null,
       createdAt: '2019-02-12T21:01:22.479Z',
       updatedBy: 'elastic',
+      updatedByProfileUid: null,
       updatedAt: '2019-02-12T21:01:22.479Z',
       actions: [
         {
@@ -172,6 +191,96 @@ describe('update()', () => {
         params: { validate: (params) => params },
       },
       validLegacyConsumers: [],
+    });
+  });
+
+  describe('legacy SIEM actions', () => {
+    const data = {
+      schedule: { interval: '1m' },
+      name: 'abc',
+      tags: ['foo'],
+      params: { bar: true },
+      actions: [],
+    };
+
+    beforeEach(() => {
+      (bulkMigrateLegacyActions as jest.Mock).mockReset().mockResolvedValue(['1']);
+      (deleteLegacyActionsForRules as jest.Mock).mockReset();
+    });
+
+    test('deletes the migrated legacy actions only after the rule is saved', async () => {
+      unsecuredSavedObjectsClient.create.mockResolvedValueOnce({
+        id: '1',
+        type: RULE_SAVED_OBJECT_TYPE,
+        attributes: {
+          enabled: true,
+          schedule: { interval: '1m' },
+          params: { bar: true },
+          actions: [],
+          notifyWhen: 'onActiveAlert',
+          revision: 1,
+          scheduledTaskId: 'task-123',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          executionStatus: {
+            lastExecutionDate: '2019-02-12T21:01:22.479Z',
+            status: 'pending',
+          },
+        },
+        references: [],
+      });
+
+      await rulesClient.update({ id: '1', data });
+
+      expect(deleteLegacyActionsForRules).toHaveBeenCalledWith(expect.anything(), ['1']);
+      expect(
+        (unsecuredSavedObjectsClient.create as jest.Mock).mock.invocationCallOrder[0]
+      ).toBeLessThan((deleteLegacyActionsForRules as jest.Mock).mock.invocationCallOrder[0]);
+    });
+
+    test('migrates again on the retry after a version conflict, and deletes the legacy actions once the retry saves', async () => {
+      unsecuredSavedObjectsClient.create
+        .mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createConflictError(RULE_SAVED_OBJECT_TYPE, '1')
+        )
+        .mockResolvedValueOnce({
+          id: '1',
+          type: RULE_SAVED_OBJECT_TYPE,
+          attributes: {
+            enabled: true,
+            schedule: { interval: '1m' },
+            params: { bar: true },
+            actions: [],
+            notifyWhen: 'onActiveAlert',
+            revision: 1,
+            scheduledTaskId: 'task-123',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            executionStatus: {
+              lastExecutionDate: '2019-02-12T21:01:22.479Z',
+              status: 'pending',
+            },
+          },
+          references: [],
+        });
+
+      await rulesClient.update({ id: '1', data });
+
+      expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledTimes(2);
+      expect(bulkMigrateLegacyActions).toHaveBeenCalledTimes(2);
+      expect(deleteLegacyActionsForRules).toHaveBeenCalledTimes(1);
+      expect(deleteLegacyActionsForRules).toHaveBeenCalledWith(expect.anything(), ['1']);
+      expect(
+        (unsecuredSavedObjectsClient.create as jest.Mock).mock.invocationCallOrder[1]
+      ).toBeLessThan((deleteLegacyActionsForRules as jest.Mock).mock.invocationCallOrder[0]);
+    });
+
+    test('keeps the legacy actions when saving the rule fails, so the retry can migrate them', async () => {
+      unsecuredSavedObjectsClient.create.mockRejectedValue(new Error('Fail'));
+
+      await expect(rulesClient.update({ id: '1', data })).rejects.toThrow('Fail');
+
+      expect(deleteLegacyActionsForRules).not.toHaveBeenCalled();
     });
   });
 
@@ -424,6 +533,7 @@ describe('update()', () => {
         "apiKey": null,
         "apiKeyCreatedByUser": null,
         "apiKeyOwner": null,
+        "apiKeyOwnerProfileUid": null,
         "artifacts": Object {
           "dashboards": Array [],
           "investigation_guide": Object {
@@ -433,6 +543,7 @@ describe('update()', () => {
         "consumer": "myApp",
         "createdAt": "2019-02-12T21:01:22.479Z",
         "createdBy": "elastic",
+        "createdByProfileUid": null,
         "enabled": true,
         "executionStatus": Object {
           "lastExecutionDate": "2019-02-12T21:01:22.479Z",
@@ -467,6 +578,7 @@ describe('update()', () => {
         "throttle": null,
         "updatedAt": "2019-02-12T21:01:22.479Z",
         "updatedBy": "elastic",
+        "updatedByProfileUid": null,
       }
     `);
     expect(unsecuredSavedObjectsClient.create.mock.calls[0][2]).toMatchInlineSnapshot(`
@@ -647,6 +759,7 @@ describe('update()', () => {
         snoozeSchedule: [],
         mutedInstanceIds: [],
         createdBy: 'elastic',
+        createdByProfileUid: null,
         createdAt: '2019-02-12T21:01:22.479Z',
         executionStatus: {
           lastExecutionDate: '2019-02-12T21:01:22.479Z',
@@ -684,6 +797,7 @@ describe('update()', () => {
         alertTypeId: 'myType',
         apiKey: null,
         apiKeyOwner: null,
+        apiKeyOwnerProfileUid: null,
         artifacts: {
           dashboards: [],
           investigation_guide: { blob: '' },
@@ -702,6 +816,7 @@ describe('update()', () => {
         throttle: null,
         updatedAt: '2019-02-12T21:01:22.479Z',
         updatedBy: 'elastic',
+        updatedByProfileUid: null,
       },
       {
         id: '1',
@@ -924,6 +1039,7 @@ describe('update()', () => {
         snoozeSchedule: [],
         mutedInstanceIds: [],
         createdBy: 'elastic',
+        createdByProfileUid: null,
         createdAt: '2019-02-12T21:01:22.479Z',
         executionStatus: {
           lastExecutionDate: '2019-02-12T21:01:22.479Z',
@@ -932,6 +1048,7 @@ describe('update()', () => {
         alertTypeId: 'myType',
         apiKey: null,
         apiKeyOwner: null,
+        apiKeyOwnerProfileUid: null,
         artifacts: {
           dashboards: [],
           investigation_guide: { blob: '' },
@@ -950,6 +1067,7 @@ describe('update()', () => {
         throttle: null,
         updatedAt: '2019-02-12T21:01:22.479Z',
         updatedBy: 'elastic',
+        updatedByProfileUid: null,
       },
       {
         id: '1',
@@ -1138,6 +1256,7 @@ describe('update()', () => {
         snoozeSchedule: [],
         mutedInstanceIds: [],
         createdBy: 'elastic',
+        createdByProfileUid: null,
         createdAt: '2019-02-12T21:01:22.479Z',
         executionStatus: {
           lastExecutionDate: '2019-02-12T21:01:22.479Z',
@@ -1155,6 +1274,7 @@ describe('update()', () => {
         alertTypeId: 'myType',
         apiKey: null,
         apiKeyOwner: null,
+        apiKeyOwnerProfileUid: null,
         artifacts: {
           dashboards: [],
           investigation_guide: { blob: '' },
@@ -1173,6 +1293,7 @@ describe('update()', () => {
         throttle: null,
         updatedAt: '2019-02-12T21:01:22.479Z',
         updatedBy: 'elastic',
+        updatedByProfileUid: null,
       },
       {
         id: '1',
@@ -1371,6 +1492,7 @@ describe('update()', () => {
         "apiKey": "MTIzOmFiYw==",
         "apiKeyCreatedByUser": false,
         "apiKeyOwner": "elastic",
+        "apiKeyOwnerProfileUid": null,
         "artifacts": Object {
           "dashboards": Array [],
           "investigation_guide": Object {
@@ -1380,6 +1502,7 @@ describe('update()', () => {
         "consumer": "myApp",
         "createdAt": "2019-02-12T21:01:22.479Z",
         "createdBy": "elastic",
+        "createdByProfileUid": null,
         "enabled": true,
         "executionStatus": Object {
           "lastExecutionDate": "2019-02-12T21:01:22.479Z",
@@ -1408,6 +1531,7 @@ describe('update()', () => {
         "throttle": "5m",
         "updatedAt": "2019-02-12T21:01:22.479Z",
         "updatedBy": "elastic",
+        "updatedByProfileUid": null,
       }
     `);
     expect(unsecuredSavedObjectsClient.create.mock.calls[0][2]).toMatchInlineSnapshot(`
@@ -1557,6 +1681,7 @@ describe('update()', () => {
         "apiKey": null,
         "apiKeyCreatedByUser": null,
         "apiKeyOwner": null,
+        "apiKeyOwnerProfileUid": null,
         "artifacts": Object {
           "dashboards": Array [],
           "investigation_guide": Object {
@@ -1566,6 +1691,7 @@ describe('update()', () => {
         "consumer": "myApp",
         "createdAt": "2019-02-12T21:01:22.479Z",
         "createdBy": "elastic",
+        "createdByProfileUid": null,
         "enabled": false,
         "executionStatus": Object {
           "lastExecutionDate": "2019-02-12T21:01:22.479Z",
@@ -1594,6 +1720,7 @@ describe('update()', () => {
         "throttle": "5m",
         "updatedAt": "2019-02-12T21:01:22.479Z",
         "updatedBy": "elastic",
+        "updatedByProfileUid": null,
       }
     `);
     expect(unsecuredSavedObjectsClient.create.mock.calls[0][2]).toMatchInlineSnapshot(`
@@ -2684,6 +2811,7 @@ describe('update()', () => {
         snoozeSchedule: [],
         mutedInstanceIds: [],
         createdBy: 'elastic',
+        createdByProfileUid: null,
         createdAt: '2019-02-12T21:01:22.479Z',
         executionStatus: {
           lastExecutionDate: '2019-02-12T21:01:22.479Z',
@@ -2703,6 +2831,7 @@ describe('update()', () => {
         alertTypeId: 'myType',
         apiKey: null,
         apiKeyOwner: null,
+        apiKeyOwnerProfileUid: null,
         artifacts: {
           dashboards: [],
           investigation_guide: { blob: '' },
@@ -2721,6 +2850,7 @@ describe('update()', () => {
         throttle: null,
         updatedAt: '2019-02-12T21:01:22.479Z',
         updatedBy: 'elastic',
+        updatedByProfileUid: null,
       },
       {
         id: '1',
@@ -3270,6 +3400,7 @@ describe('update()', () => {
         snoozeSchedule: [],
         mutedInstanceIds: [],
         createdBy: 'elastic',
+        createdByProfileUid: null,
         createdAt: '2019-02-12T21:01:22.479Z',
         executionStatus: {
           lastExecutionDate: '2019-02-12T21:01:22.479Z',
@@ -3296,6 +3427,7 @@ describe('update()', () => {
         alertTypeId: 'myType',
         apiKey: null,
         apiKeyOwner: null,
+        apiKeyOwnerProfileUid: null,
         artifacts: {
           dashboards: [],
           investigation_guide: { blob: '' },
@@ -3314,6 +3446,7 @@ describe('update()', () => {
         tags: ['foo'],
         updatedAt: '2019-02-12T21:01:22.479Z',
         updatedBy: 'elastic',
+        updatedByProfileUid: null,
       },
       {
         id: '1',
@@ -3464,6 +3597,7 @@ describe('update()', () => {
         "apiKey": "MTIzOmFiYw==",
         "apiKeyCreatedByUser": true,
         "apiKeyOwner": "elastic",
+        "apiKeyOwnerProfileUid": null,
         "artifacts": Object {
           "dashboards": Array [],
           "investigation_guide": Object {
@@ -3473,6 +3607,7 @@ describe('update()', () => {
         "consumer": "myApp",
         "createdAt": "2019-02-12T21:01:22.479Z",
         "createdBy": "elastic",
+        "createdByProfileUid": null,
         "enabled": true,
         "executionStatus": Object {
           "lastExecutionDate": "2019-02-12T21:01:22.479Z",
@@ -3501,6 +3636,7 @@ describe('update()', () => {
         "throttle": "5m",
         "updatedAt": "2019-02-12T21:01:22.479Z",
         "updatedBy": "elastic",
+        "updatedByProfileUid": null,
       }
     `);
     expect(unsecuredSavedObjectsClient.create.mock.calls[0][2]).toMatchInlineSnapshot(`
@@ -3710,12 +3846,14 @@ describe('update()', () => {
           legacyId: null,
           createdAt: '2019-02-12T21:01:22.479Z',
           createdBy: 'elastic',
+          createdByProfileUid: null,
           snoozeSchedule: [],
           muteAll: false,
           mutedInstanceIds: [],
           alertTypeId: 'myType',
           apiKey: null,
           apiKeyOwner: null,
+          apiKeyOwnerProfileUid: null,
           artifacts: {
             dashboards: [],
             investigation_guide: { blob: '' },
@@ -3734,6 +3872,7 @@ describe('update()', () => {
           throttle: null,
           updatedAt: '2019-02-12T21:01:22.479Z',
           updatedBy: 'elastic',
+          updatedByProfileUid: null,
         },
         {
           id: '1',
@@ -4158,8 +4297,10 @@ describe('update()', () => {
           snoozeSchedule: [],
           mutedInstanceIds: [],
           createdBy: 'elastic',
+          createdByProfileUid: null,
           createdAt: '2019-02-12T21:01:22.479Z',
           updatedBy: 'elastic',
+          updatedByProfileUid: null,
           updatedAt: '2019-02-12T21:01:22.479Z',
           actions: [],
           artifacts: {
@@ -4346,8 +4487,10 @@ describe('update()', () => {
           snoozeSchedule: [],
           mutedInstanceIds: [],
           createdBy: 'elastic',
+          createdByProfileUid: null,
           createdAt: '2019-02-12T21:01:22.479Z',
           updatedBy: 'elastic',
+          updatedByProfileUid: null,
           updatedAt: '2019-02-12T21:01:22.479Z',
           actions: [],
           artifacts: {
@@ -4895,7 +5038,7 @@ describe('update()', () => {
   });
 
   describe('missing UIAM API key tagging', () => {
-    test('should add missing UIAM API key tag when updating rule with API key rotation and missing UIAM key in serverless', async () => {
+    test('should defer missing UIAM API key tagging until rule execution', async () => {
       // Set up serverless environment
       const serverlessRulesClient = new RulesClient({
         ...rulesClientParams,
@@ -4963,11 +5106,11 @@ describe('update()', () => {
         shouldIncrementRevision: () => true,
       });
 
-      // Verify the missing UIAM key tag was added
+      // Rule execution owns the missing UIAM key tag.
       expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
         'alert',
         expect.objectContaining({
-          tags: expect.arrayContaining(['existing-tag', 'Missing Elastic Cloud API Key']),
+          tags: ['existing-tag'],
         }),
         expect.anything()
       );
@@ -5114,6 +5257,149 @@ describe('update()', () => {
         }),
         expect.anything()
       );
+    });
+  });
+
+  test('stamps updatedByProfileUid when the actor has a profile uid', async () => {
+    rulesClientParams.getProfileUid.mockResolvedValueOnce('u_profile_1');
+    unsecuredSavedObjectsClient.create.mockResolvedValueOnce({
+      id: '1',
+      type: RULE_SAVED_OBJECT_TYPE,
+      attributes: {
+        enabled: true,
+        schedule: { interval: '1m' },
+        params: {},
+        actions: [],
+        notifyWhen: 'onActiveAlert',
+        revision: 1,
+        scheduledTaskId: 'task-123',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        executionStatus: {
+          lastExecutionDate: '2019-02-12T21:01:22.479Z',
+          status: 'pending',
+        },
+      },
+      references: [],
+    });
+
+    await rulesClient.update({
+      id: '1',
+      data: {
+        schedule: { interval: '1m' },
+        name: 'abc',
+        tags: ['foo'],
+        params: {},
+        throttle: null,
+        notifyWhen: 'onActiveAlert',
+        actions: [],
+      },
+    });
+
+    expect(rulesClientParams.getProfileUid).toHaveBeenCalled();
+    expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+      RULE_SAVED_OBJECT_TYPE,
+      expect.objectContaining({
+        updatedBy: 'elastic',
+        updatedByProfileUid: 'u_profile_1',
+        createdByProfileUid: null,
+      }),
+      expect.anything()
+    );
+  });
+  // Placed last so the shared uuid counter these tests advance does not shift the
+  // generated action uuids the tests above assert on.
+  describe('rrule schedules', () => {
+    const alertId = 'rrule-rule-id';
+    const taskId = 'rrule-task-id';
+
+    const mockRruleSchedule = {
+      rrule: {
+        freq: Frequency.DAILY as const,
+        interval: 1,
+        tzid: 'UTC',
+        byhour: [9],
+        byminute: [0],
+      },
+    };
+
+    const mockUpdateData = {
+      schedule: mockRruleSchedule,
+      name: 'abc',
+      tags: ['foo'],
+      params: { bar: true },
+      actions: [],
+    };
+
+    const mockApiCallsForSchedule = (currentSchedule: RuleSchedule) => {
+      ruleTypeRegistry.get.mockReturnValueOnce({
+        id: '123',
+        name: 'Test',
+        actionGroups: [{ id: 'default', name: 'Default' }],
+        defaultActionGroupId: 'default',
+        minimumLicenseRequired: 'basic',
+        isExportable: true,
+        recoveryActionGroup: RecoveredActionGroup,
+        async executor() {
+          return { state: {} };
+        },
+        category: 'test',
+        producer: 'alerts',
+        solution: 'stack',
+        validate: { params: { validate: (params) => params } },
+        validLegacyConsumers: [],
+      });
+
+      encryptedSavedObjects.getDecryptedAsInternalUser.mockResolvedValueOnce({
+        id: alertId,
+        type: RULE_SAVED_OBJECT_TYPE,
+        attributes: {
+          actions: [],
+          enabled: true,
+          alertTypeId: '123',
+          executionStatus: {
+            lastExecutionDate: '2019-02-12T21:01:22.479Z',
+            status: 'pending',
+          },
+          schedule: currentSchedule,
+          scheduledTaskId: taskId,
+        },
+        references: [],
+        version: '123',
+      });
+
+      unsecuredSavedObjectsClient.create.mockResolvedValueOnce({
+        id: alertId,
+        type: RULE_SAVED_OBJECT_TYPE,
+        attributes: {
+          enabled: true,
+          schedule: mockRruleSchedule,
+          actions: [],
+          executionStatus: {
+            lastExecutionDate: '2019-02-12T21:01:22.479Z',
+            status: 'pending',
+          },
+          scheduledTaskId: taskId,
+        },
+        references: [],
+      });
+    };
+
+    it('moves a rule from an interval schedule to an rrule schedule', async () => {
+      mockApiCallsForSchedule({ interval: '60m' });
+
+      const result = await rulesClient.update({ id: alertId, data: mockUpdateData });
+
+      expect(result.schedule).toEqual(mockRruleSchedule);
+      expect(taskManager.bulkUpdateSchedules).toHaveBeenCalledWith([taskId], mockRruleSchedule);
+    });
+
+    it('does not update the task schedule when the rrule is unchanged', async () => {
+      mockApiCallsForSchedule(mockRruleSchedule);
+
+      await rulesClient.update({ id: alertId, data: mockUpdateData });
+
+      expect(taskManager.bulkUpdateSchedules).not.toHaveBeenCalled();
     });
   });
 });

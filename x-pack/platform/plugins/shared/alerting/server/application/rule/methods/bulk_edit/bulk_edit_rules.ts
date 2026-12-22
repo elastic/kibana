@@ -8,6 +8,7 @@
 import Boom from '@hapi/boom';
 import { cloneDeep } from 'lodash';
 import type { SavedObjectsFindResult } from '@kbn/core/server';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import { RuleChangeTrackingAction } from '@kbn/alerting-types';
 import type { UntypedNormalizedRuleType } from '../../../../rule_type_registry';
 import { updateRuleInMemory } from '../../../../rules_client/common/bulk_edit';
@@ -31,6 +32,7 @@ import {
   verifySnoozeScheduleLimit,
 } from '../../../../rules_client/common';
 import { validateActions, addGeneratedActionValues } from '../../../../rules_client/lib';
+import type { ConnectorsById } from '../../../../rules_client/lib/prefetch_connectors';
 import type { RulesClientContext, NormalizedAlertAction } from '../../../../rules_client/types';
 import type {
   BulkEditFields,
@@ -72,6 +74,9 @@ export async function bulkEditRules<Params extends RuleParams>(
       ...options.changeTracking,
     },
     shouldValidateSchedule: options.operations.some((operation) => operation.field === 'schedule'),
+    connectorIds: options.operations.flatMap((operation) =>
+      operation.field === 'actions' ? operation.value.map(({ id }) => id) : []
+    ),
     updateFn: (opts: UpdateOperationOpts) =>
       updateRuleAttributesAndParamsInMemory<Params>({
         ...opts,
@@ -134,6 +139,9 @@ async function updateRuleAttributesAndParamsInMemory<Params extends RuleParams>(
   skipped,
   errors,
   username,
+  profileUid,
+  hasMigratedLegacyActions,
+  connectors,
   shouldInvalidateApiKeys,
   shouldIncrementRevision = () => true,
 }: UpdateOperationOpts & {
@@ -153,6 +161,9 @@ async function updateRuleAttributesAndParamsInMemory<Params extends RuleParams>(
       skipped,
       errors,
       username,
+      profileUid,
+      hasMigratedLegacyActions,
+      connectors,
       paramsModifier,
       shouldInvalidateApiKeys,
       shouldIncrementRevision,
@@ -163,15 +174,11 @@ async function updateRuleAttributesAndParamsInMemory<Params extends RuleParams>(
           rule: domainRule,
           ruleActions,
           ruleType,
+          connectors,
         });
 
         // validate the updated schedule interval
-        validateScheduleInterval(
-          context,
-          result.rule.schedule.interval,
-          ruleType.id,
-          domainRule.id
-        );
+        validateScheduleInterval(context, result.rule.schedule, ruleType.id, domainRule.id);
 
         return result;
       },
@@ -227,12 +234,14 @@ async function getUpdatedAttributesFromOperations<Params extends RuleParams>({
   rule,
   ruleActions,
   ruleType,
+  connectors,
 }: {
   context: RulesClientContext;
   operations: BulkEditOperation[];
   rule: RuleDomain<Params>;
   ruleActions: RuleDomain['actions'] | RuleDomain['systemActions'];
   ruleType: UntypedNormalizedRuleType;
+  connectors?: ConnectorsById;
 }) {
   const actionsClient = await context.getActionsClient();
 
@@ -284,14 +293,21 @@ async function getUpdatedAttributesFromOperations<Params extends RuleParams>({
           connectorAdapterRegistry: context.connectorAdapterRegistry,
           systemActions: genSystemActions,
           rule: { consumer: updatedRule.consumer, producer: ruleType.producer },
+          connectors,
         });
 
         try {
-          await validateActions(context, ruleType, {
-            ...updatedRule,
-            actions: genActions,
-            systemActions: genSystemActions,
-          });
+          await validateActions(
+            context,
+            ruleType,
+            {
+              ...updatedRule,
+              actions: genActions,
+              systemActions: genSystemActions,
+            },
+            undefined,
+            connectors
+          );
         } catch (e) {
           // If validateActions fails on the first attempt, it may be because of legacy rule-level frequency params
           updatedRule = await attemptToMigrateLegacyFrequency(
@@ -299,7 +315,8 @@ async function getUpdatedAttributesFromOperations<Params extends RuleParams>({
             operation.field,
             genActions,
             updatedRule,
-            ruleType
+            ruleType,
+            connectors
           );
         }
 
@@ -405,13 +422,16 @@ async function getUpdatedAttributesFromOperations<Params extends RuleParams>({
 
 function validateScheduleInterval(
   context: RulesClientContext,
-  scheduleInterval: string,
+  schedule: RuleDomain['schedule'],
   ruleTypeId: string,
   ruleId: string
 ): void {
-  if (!scheduleInterval) {
+  // The minimum interval does not apply to rrule schedules, which have no single interval.
+  if (!isIntervalSchedule(schedule)) {
     return;
   }
+
+  const scheduleInterval = schedule.interval;
   const isIntervalInvalid = parseDuration(scheduleInterval) < context.minimumScheduleIntervalInMs;
   if (isIntervalInvalid && context.minimumScheduleInterval.enforce) {
     throw Error(
@@ -434,6 +454,11 @@ function validateScheduleOperation(
   actions: RuleDomain['actions'],
   ruleId: string
 ): void {
+  // Rrule schedules have no single interval to compare action throttles against.
+  if (!isIntervalSchedule(schedule)) {
+    return;
+  }
+
   const scheduleInterval = parseDuration(schedule.interval);
   const actionsWithInvalidThrottles = [];
 
@@ -459,17 +484,24 @@ async function attemptToMigrateLegacyFrequency<Params extends RuleParams>(
   operationField: BulkEditOperation['field'],
   actions: NormalizedAlertAction[],
   rule: RuleDomain<Params>,
-  ruleType: UntypedNormalizedRuleType
+  ruleType: UntypedNormalizedRuleType,
+  connectors?: ConnectorsById
 ) {
   if (operationField !== 'actions')
     throw new Error('Can only perform frequency migration on an action operation');
   // Try to remove the rule-level frequency params, and then validate actions
   if (typeof rule.notifyWhen !== 'undefined') rule.notifyWhen = undefined;
   if (rule.throttle) rule.throttle = undefined;
-  await validateActions(context, ruleType, {
-    ...rule,
-    actions,
-  });
+  await validateActions(
+    context,
+    ruleType,
+    {
+      ...rule,
+      actions,
+    },
+    undefined,
+    connectors
+  );
   return rule;
 }
 

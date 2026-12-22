@@ -20,16 +20,50 @@ import {
 } from '../../../../common/services/cloud_connectors/test_subjects';
 
 import { useGetCloudConnectors } from '../hooks/use_get_cloud_connectors';
+import { useGetCloudConnector } from '../hooks/use_get_cloud_connector';
+import { useIacProvisioner, useStartServices } from '../../../hooks';
 
 import { CloudConnectorSelector } from './cloud_connector_selector';
 
 jest.mock('@kbn/kibana-react-plugin/public');
 jest.mock('../hooks/use_get_cloud_connectors');
+jest.mock('../hooks/use_get_cloud_connector');
+// The flyout rendered by the selector calls these hooks; mock them to avoid requiring Fleet providers.
+jest.mock('../../../hooks', () => ({
+  useIacProvisioner: jest.fn(),
+  useStartServices: jest.fn(),
+  useGetPackageInfoByKeyQuery: jest.fn().mockReturnValue({ data: undefined }),
+}));
+jest.mock('../hooks/use_verify_iac_key', () => ({
+  useVerifyIacKey: jest.fn().mockReturnValue({ data: undefined }),
+}));
+jest.mock('../hooks/use_cloud_connector_template', () => ({
+  useCloudConnectorTemplate: jest.fn().mockReturnValue({
+    launchButtonProps: { href: undefined, target: '_blank' },
+    isDisabled: true,
+    isGeneratingTemplate: false,
+    isIacProvisionerEnabled: false,
+  }),
+}));
+jest.mock('../hooks/use_update_cloud_connector', () => ({
+  useUpdateCloudConnector: jest.fn().mockReturnValue({ mutate: jest.fn(), isLoading: false }),
+  updateCloudConnector: jest.fn(() => Promise.resolve({})),
+}));
+jest.mock('../hooks/use_delete_cloud_connector', () => ({
+  useDeleteCloudConnector: jest.fn().mockReturnValue({ mutate: jest.fn(), isLoading: false }),
+}));
+jest.mock('../hooks/use_cloud_connector_usage', () => ({
+  useCloudConnectorUsage: jest
+    .fn()
+    .mockReturnValue({ data: undefined, isLoading: false, error: null }),
+}));
 
 const mockUseKibana = useKibana as jest.MockedFunction<typeof useKibana>;
 const mockUseGetCloudConnectors = useGetCloudConnectors as jest.MockedFunction<
   typeof useGetCloudConnectors
 >;
+const mockUseIacProvisioner = useIacProvisioner as jest.MockedFunction<typeof useIacProvisioner>;
+const mockUseStartServices = useStartServices as jest.MockedFunction<typeof useStartServices>;
 
 describe('CloudConnectorSelector', () => {
   let queryClient: QueryClient;
@@ -85,7 +119,16 @@ describe('CloudConnectorSelector', () => {
       error: null,
     } as unknown as ReturnType<typeof useGetCloudConnectors>);
 
+    mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: false });
+    mockUseStartServices.mockReturnValue({
+      analytics: { reportEvent: jest.fn() },
+      http: {},
+    } as unknown as ReturnType<typeof useStartServices>);
+
     mockSetCredentials.mockClear();
+    jest.mocked(useGetCloudConnector).mockReturnValue({
+      data: undefined,
+    } as unknown as ReturnType<typeof useGetCloudConnector>);
   });
 
   afterEach(() => {
@@ -137,6 +180,30 @@ describe('CloudConnectorSelector', () => {
     expect(
       screen.getByTestId(getCloudConnectorEditIconTestSubj('connector-1'))
     ).toBeInTheDocument();
+  });
+
+  it('shows a selected identity the list does not include, read by id', () => {
+    jest.mocked(useGetCloudConnector).mockReturnValue({
+      data: {
+        id: 'connector-21',
+        name: 'Twenty-first',
+        cloudProvider: 'aws',
+        vars: {},
+        packagePolicyCount: 1,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    } as unknown as ReturnType<typeof useGetCloudConnector>);
+
+    renderSelector({ cloudConnectorId: 'connector-21' });
+
+    expect(jest.mocked(useGetCloudConnector)).toHaveBeenLastCalledWith('connector-21', {
+      enabled: true,
+    });
+    expect(
+      screen.getByTestId(getCloudConnectorEditIconTestSubj('connector-21'))
+    ).toBeInTheDocument();
+    expect(screen.getByText('Twenty-first')).toBeInTheDocument();
   });
 
   it('should open flyout when clicking edit icon on selected connector', async () => {

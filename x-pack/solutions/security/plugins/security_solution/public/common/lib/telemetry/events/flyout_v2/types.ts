@@ -27,6 +27,8 @@ export const FLYOUT_TYPE = {
   GENERIC: 'generic',
   MISCONFIGURATION: 'misconfiguration',
   VULNERABILITY: 'vulnerability',
+  INVESTIGATION_TIMELINE: 'investigation_timeline',
+  INVESTIGATION_IOCS: 'investigation_iocs',
 } as const;
 export type FlyoutType = (typeof FLYOUT_TYPE)[keyof typeof FLYOUT_TYPE];
 
@@ -187,8 +189,12 @@ export const FLYOUT_ORIGIN = {
   RISK_SCORE_PREVIEW: 'risk_score_preview',
   // Entity attachment action in AI chat.
   AI_CHAT_ENTITY_ATTACHMENT: 'ai_chat_entity_attachment',
+  // Attachment summary row in the investigation details flyout.
+  ATTACHMENT_SUMMARY: 'attachment_summary',
   // Privileged user monitoring users table.
   PRIVILEGED_USERS_TABLE: 'privileged_users_table',
+  // Privileged user monitoring user activity table row.
+  PRIVILEGED_USER_ACTIVITY_TABLE: 'privileged_user_activity_table',
   // Privileged access detection chart entity link.
   PRIVILEGED_ACCESS_DETECTION: 'privileged_access_detection',
   // Recent anomalies chart entity link.
@@ -201,6 +207,8 @@ export const FLYOUT_ORIGIN = {
   ROW_ACTION: 'row_action',
   // Clickable alert-id chip in the Attack Summary / Background markdown section.
   ATTACK_SUMMARY_ALERT: 'attack_summary_alert',
+  // Timeline or IOCs row in the investigation attachments overview.
+  ATTACHMENTS_OVERVIEW: 'attachments_overview',
 } as const;
 export type FlyoutOrigin = (typeof FLYOUT_ORIGIN)[keyof typeof FLYOUT_ORIGIN];
 
@@ -239,8 +247,7 @@ export type FlyoutHeaderItem = (typeof FLYOUT_HEADER_ITEM)[keyof typeof FLYOUT_H
  * "Take action" menu.
  */
 export const FLYOUT_ACTION = {
-  ADD_TO_CASE_NEW: 'add_to_case_new',
-  ADD_TO_CASE_EXISTING: 'add_to_case_existing',
+  ADD_TO_CASE: 'add_to_case',
   STATUS_OPEN: 'status_open',
   STATUS_ACKNOWLEDGED: 'status_acknowledged',
   STATUS_CLOSED: 'status_closed',
@@ -259,12 +266,28 @@ export const FLYOUT_ACTION = {
 } as const;
 export type FlyoutActionType = (typeof FLYOUT_ACTION)[keyof typeof FLYOUT_ACTION];
 
+/** Why the raw value was rendered instead of the formatted one. */
+export const FLYOUT_FORMATTED_FIELD_FALLBACK_REASON = {
+  BLOCKED_FORMATTER: 'blocked_formatter',
+  INVALID_VALUE: 'invalid_value',
+  INVALID_URL: 'invalid_url',
+  MALFORMED_BASE64: 'malformed_base64',
+  IMAGE_TOO_LARGE: 'image_too_large',
+  IMAGE_DECODE_ERROR: 'image_decode_error',
+  RENDER_ERROR: 'render_error',
+} as const;
+export type FlyoutFormattedFieldFallbackReason =
+  (typeof FLYOUT_FORMATTED_FIELD_FALLBACK_REASON)[keyof typeof FLYOUT_FORMATTED_FIELD_FALLBACK_REASON];
+
 export enum FlyoutV2EventTypes {
   FlyoutOpened = 'Flyout V2 Opened',
   FlyoutClosed = 'Flyout V2 Closed',
   FlyoutTabClicked = 'Flyout V2 Tab Clicked',
   FlyoutActionClicked = 'Flyout V2 Action Clicked',
   FlyoutHeaderItemClicked = 'Flyout V2 Header Item Clicked',
+  FormattedFieldRendered = 'Flyout V2 Formatted Field Rendered',
+  FormattedFieldFallback = 'Flyout V2 Formatted Field Fallback',
+  FormattedLinkClicked = 'Flyout V2 Formatted Link Clicked',
 }
 
 interface ReportFlyoutOpenedParams {
@@ -297,12 +320,32 @@ interface ReportFlyoutHeaderItemClickedParams {
   item: FlyoutHeaderItem;
 }
 
+interface ReportFormattedFieldRenderedParams {
+  flyoutType: FlyoutType;
+  tabId: FlyoutTabId;
+  fieldName: string;
+  formatId: string;
+}
+
+interface ReportFormattedFieldFallbackParams extends ReportFormattedFieldRenderedParams {
+  reason: FlyoutFormattedFieldFallbackReason;
+}
+
+interface ReportFormattedLinkClickedParams {
+  flyoutType: FlyoutType;
+  tabId: FlyoutTabId;
+  fieldName: string;
+}
+
 export interface FlyoutV2TelemetryEventsMap {
   [FlyoutV2EventTypes.FlyoutOpened]: ReportFlyoutOpenedParams;
   [FlyoutV2EventTypes.FlyoutClosed]: ReportFlyoutClosedParams;
   [FlyoutV2EventTypes.FlyoutTabClicked]: ReportFlyoutTabClickedParams;
   [FlyoutV2EventTypes.FlyoutActionClicked]: ReportFlyoutActionClickedParams;
   [FlyoutV2EventTypes.FlyoutHeaderItemClicked]: ReportFlyoutHeaderItemClickedParams;
+  [FlyoutV2EventTypes.FormattedFieldRendered]: ReportFormattedFieldRenderedParams;
+  [FlyoutV2EventTypes.FormattedFieldFallback]: ReportFormattedFieldFallbackParams;
+  [FlyoutV2EventTypes.FormattedLinkClicked]: ReportFormattedLinkClickedParams;
 }
 
 export interface FlyoutV2TelemetryEvent {

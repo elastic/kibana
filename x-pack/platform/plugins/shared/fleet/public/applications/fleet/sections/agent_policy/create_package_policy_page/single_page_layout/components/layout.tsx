@@ -29,7 +29,7 @@ import type {
   RegistryPolicyTemplate,
 } from '../../../../../types';
 import { PackageIcon } from '../../../../../components';
-import type { EditPackagePolicyFrom } from '../../types';
+import type { PackagePolicyFormMode } from '../../types';
 
 const AgentPolicyName = styled(EuiDescriptionListDescription)`
   margin-left: auto;
@@ -40,7 +40,7 @@ const AgentPolicyName = styled(EuiDescriptionListDescription)`
 `;
 
 export const CreatePackagePolicySinglePageLayout: React.FunctionComponent<{
-  from: EditPackagePolicyFrom;
+  mode: PackagePolicyFormMode;
   cancelUrl: string;
   onCancel?: React.ReactEventHandler;
   agentPolicy?: AgentPolicy;
@@ -54,9 +54,10 @@ export const CreatePackagePolicySinglePageLayout: React.FunctionComponent<{
     onClick: React.ReactEventHandler;
   }>;
   children: React.ReactNode;
+  useWidePageLayout?: boolean;
 }> = memo(
   ({
-    from,
+    mode,
     cancelUrl,
     onCancel,
     agentPolicy,
@@ -66,28 +67,12 @@ export const CreatePackagePolicySinglePageLayout: React.FunctionComponent<{
     defaultPolicyData,
     'data-test-subj': dataTestSubj,
     tabs = [],
+    useWidePageLayout,
   }) => {
-    const isAdd = useMemo(() => ['package', 'policy'].includes(from), [from]);
-    const isEdit = useMemo(() => ['edit', 'package-edit'].includes(from), [from]);
-    const isUpgrade = useMemo(
-      () =>
-        [
-          'upgrade-from-fleet-policy-list',
-          'upgrade-from-integrations-policy-list',
-          'upgrade-from-extension',
-        ].includes(from),
-      [from]
-    );
-
-    const isCopy = useMemo(
-      () =>
-        [
-          'copy-from-fleet-policy-list',
-          'copy-from-integrations-policy-list',
-          'copy-from-installed-integrations',
-        ].includes(from),
-      [from]
-    );
+    const isAdd = mode === 'add';
+    const isEdit = mode === 'edit';
+    const isUpgrade = mode === 'upgrade';
+    const isCopy = mode === 'copy';
 
     const pageTitle = useMemo(() => {
       if ((isAdd || isEdit || isUpgrade) && packageInfo) {
@@ -286,7 +271,7 @@ export const CreatePackagePolicySinglePageLayout: React.FunctionComponent<{
       </EuiDescriptionList>
     ) : undefined;
 
-    const maxWidth = 800;
+    const maxWidth = useWidePageLayout ? 1200 : 800;
     return (
       <WithHeaderLayout
         restrictHeaderWidth={maxWidth}

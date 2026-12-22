@@ -22,20 +22,10 @@ describe('space_filter', () => {
       expect(resolveCurrentSpaceId(undefined, request)).toBe('default');
     });
 
-    it('delegates to the spaces service when installed', () => {
-      const spaces = {
-        getSpaceId: jest.fn().mockReturnValue('team-a'),
-      } as unknown as SpacesServiceStart;
-      expect(resolveCurrentSpaceId(spaces, request)).toBe('team-a');
-    });
-
-    it('fails closed: propagates errors from an installed spaces service', () => {
-      const spaces = {
-        getSpaceId: jest.fn(() => {
-          throw new Error('boom');
-        }),
-      } as unknown as SpacesServiceStart;
-      expect(() => resolveCurrentSpaceId(spaces, request)).toThrow('boom');
+    it('uses the request space when the spaces plugin is installed', () => {
+      const spaces = {} as unknown as SpacesServiceStart;
+      const teamRequest = { spaceId: 'team-a' } as KibanaRequest;
+      expect(resolveCurrentSpaceId(spaces, teamRequest)).toBe('team-a');
     });
   });
 
@@ -56,13 +46,13 @@ describe('space_filter', () => {
       expect(canMutateSourceInSpace('team-a', 'team-b')).toBe(false);
     });
 
-    it('treats missing space_id as global', () => {
-      expect(canMutateSourceInSpace(undefined, 'default')).toBe(true);
+    it('treats missing space_id as global and denies mutation', () => {
+      expect(canMutateSourceInSpace(undefined, 'default')).toBe(false);
       expect(canMutateSourceInSpace(undefined, 'team-a')).toBe(false);
     });
 
-    it('allows global catalog mutation only from default space', () => {
-      expect(canMutateSourceInSpace(GLOBAL_SPACE_ID, 'default')).toBe(true);
+    it('denies global catalog mutation from every space', () => {
+      expect(canMutateSourceInSpace(GLOBAL_SPACE_ID, 'default')).toBe(false);
       expect(canMutateSourceInSpace(GLOBAL_SPACE_ID, 'team-a')).toBe(false);
     });
   });

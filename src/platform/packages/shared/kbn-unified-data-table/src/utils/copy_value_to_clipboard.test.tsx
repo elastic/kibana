@@ -34,7 +34,7 @@ describe('copyValueToClipboard', () => {
       fieldFormats: servicesMock.fieldFormats,
       rowIndex,
       columnId,
-      columnsMeta: undefined,
+      dataSource: undefined,
       options,
     });
 
@@ -333,6 +333,50 @@ describe('copyValueToClipboard', () => {
     expect(warn).not.toHaveBeenCalled();
     expect(servicesMock.toastNotifications.addInfo).toHaveBeenCalledWith({
       title: 'Copied to clipboard',
+    });
+  });
+
+  it('should use copyValueConverters for copyValueToClipboard and copyColumnValuesToClipboard', async () => {
+    const valueConverter: ValueToStringConverter = (rowIndex, columnId, options) =>
+      convertValueToString({
+        rows: dataTableContextComplexRowsMock,
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        rowIndex,
+        columnId,
+        dataSource: undefined,
+        options,
+        copyValueConverters: {
+          derived_col: ({ row }) =>
+            row === dataTableContextComplexRowsMock[1] ? '=FORMULA(1)' : ['prod', 'ops'],
+        },
+      });
+
+    execCommandMock.mockImplementationOnce(() => true);
+    const cellResult = copyValueToClipboard({
+      toastNotifications: servicesMock.toastNotifications,
+      columnId: 'derived_col',
+      rowIndex: 0,
+      valueToStringConverter: valueConverter,
+    });
+
+    expect(cellResult).toBe('prod, ops');
+    expect(servicesMock.toastNotifications.addInfo).toHaveBeenCalledWith({
+      title: 'Copied to clipboard',
+    });
+
+    const columnResult = await copyColumnValuesToClipboard({
+      toastNotifications: servicesMock.toastNotifications,
+      columnId: 'derived_col',
+      columnDisplayName: 'Derived',
+      rowsCount: 2,
+      valueToStringConverter: valueConverter,
+    });
+
+    expect(columnResult).toBe('Derived\nprod, ops\n"\'=FORMULA(1)"');
+    expect(servicesMock.toastNotifications.addWarning).toHaveBeenCalledWith({
+      title: 'Values of "Derived" column copied to clipboard',
+      text: 'Values may contain formulas that are escaped.',
     });
   });
 });

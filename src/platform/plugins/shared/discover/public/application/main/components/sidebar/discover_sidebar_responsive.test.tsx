@@ -18,6 +18,7 @@ import type { DiscoverServices } from '../../../../build_services';
 import type { SidebarToggleState } from '../../../types';
 import { FetchStatus } from '../../../types';
 import type { DataDocuments$ } from '../../state_management/discover_data_state_container';
+import { createResolvedMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { stubLogstashDataView } from '@kbn/data-plugin/common/stubs';
 import {
   getDiscoverInternalStateMock,
@@ -178,6 +179,7 @@ function getCompProps(options?: { hits?: DataTableRecord[] }): TestWrapperProps 
     onAddFilter: jest.fn(),
     onAddField: jest.fn(),
     onRemoveField: jest.fn(),
+    onRemoveFields: jest.fn(),
     selectedDataView: dataView,
     trackUiMetric: jest.fn(),
     onFieldEdited: jest.fn(),
@@ -224,7 +226,7 @@ async function setupToolkit({
 }
 
 async function renderComponent(
-  props: TestWrapperProps,
+  props: DiscoverSidebarResponsiveProps,
   appStateParams: {
     query?: Query | AggregateQuery;
     hideSidebar?: boolean;
@@ -241,19 +243,26 @@ async function renderComponent(
       : []
   );
   mockedServices.data.dataViews.get = jest.fn().mockImplementation(async (id) => {
-    return [props.selectedDataView].find((d) => d!.id === id);
+    return [props.selectedDataView].find((d) => d?.id === id);
   });
   mockedServices.data.query.getState = jest
     .fn()
     .mockImplementation(() => toolkit.getCurrentTab().appState);
 
-  // Set the current data view in runtime state
-  toolkit.internalState.dispatch(
-    internalStateActions.setDataView({
-      tabId: toolkit.getCurrentTab().id,
-      dataView: props.selectedDataView,
-    })
-  );
+  // Set the current data source in runtime state
+  const { dataSource } = props.documents$.getValue();
+  if (props.selectedDataView) {
+    toolkit.internalState.dispatch(
+      internalStateActions.setDataView({
+        tabId: toolkit.getCurrentTab().id,
+        dataView: props.selectedDataView,
+      })
+    );
+  } else if (dataSource) {
+    toolkit.internalState.dispatch(
+      internalStateActions.setDataSource({ tabId: toolkit.getCurrentTab().id, dataSource })
+    );
+  }
 
   const user = userEvent.setup({
     pointerEventsCheck: PointerEventsCheckLevel.Never,
@@ -441,6 +450,12 @@ describe('discover responsive sidebar', function () {
     await user.click(within(selectedFields).getByTestId('fieldToggle-extension'));
     expect(props.onRemoveField).toHaveBeenCalledWith('extension');
   });
+  it('should allow restarting selected fields', async function () {
+    const { user } = await renderComponent(props);
+    await user.click(screen.getByTestId('fieldListGroupedSelectedFields-deselectSelectedFields'));
+    expect(props.onRemoveFields).toHaveBeenCalledWith(['extension']);
+    expect(props.onRemoveField).not.toHaveBeenCalled();
+  });
   it('should allow adding filters', async function () {
     const { user } = await renderComponent(props);
     const availableFields = screen.getByTestId('fieldListGroupedAvailableFields');
@@ -548,28 +563,30 @@ describe('discover responsive sidebar', function () {
     expect(screen.getAllByTestId('dataView-add-field_btn')).toHaveLength(1);
   });
 
-  it('should render correctly in the ES|QL mode', async () => {
-    const propsWithEsqlMode = {
+  const getEsqlProps = async (): Promise<DiscoverSidebarResponsiveProps> => {
+    const { esqlSource } = await createResolvedMockEsqlSource(
+      [],
+      [
+        { id: '1', name: 'extension', meta: { type: 'string' } },
+        { id: '2', name: 'bytes', meta: { type: 'number' } },
+        { id: '3', name: '@timestamp', meta: { type: 'date' } },
+      ]
+    );
+    return {
       ...props,
       columns: ['extension', 'bytes'],
       onAddFilter: undefined,
+      selectedDataView: undefined,
       documents$: new BehaviorSubject({
         fetchStatus: FetchStatus.COMPLETE,
         result: getDataTableRecords(stubLogstashDataView),
-        esqlQueryColumns: [
-          { id: '1', name: 'extension', meta: { type: 'text' } },
-          { id: '2', name: 'bytes', meta: { type: 'number' } },
-          { id: '3', name: '@timestamp', meta: { type: 'date' } },
-        ],
+        dataSource: esqlSource,
       }) as DataDocuments$,
     };
-    await renderComponent(
-      propsWithEsqlMode,
-      {
-        query: { esql: 'FROM `index`' },
-      },
-      undefined
-    );
+  };
+
+  it('should render correctly in the ES|QL mode', async () => {
+    await renderComponent(await getEsqlProps(), { query: { esql: 'FROM `index`' } });
 
     expect(screen.queryAllByTestId('indexPattern-add-field_btn')).toHaveLength(0);
 
@@ -581,6 +598,14 @@ describe('discover responsive sidebar', function () {
     expect(screen.queryByTestId('fieldListGroupedUnmappedFields-count')).not.toBeInTheDocument();
 
     expect(mockCalcFieldCounts.mock.calls.length).toBe(0);
+
+    expect(screen.getByTestId('fieldListGrouped__ariaDescription')).toHaveTextContent(
+      '2 selected fields. 3 available fields.'
+    );
+  });
+
+  it('should take the ES|QL mode from the data source, not from the query service', async () => {
+    await renderComponent(await getEsqlProps(), { query: { query: '', language: 'kuery' } });
 
     expect(screen.getByTestId('fieldListGrouped__ariaDescription')).toHaveTextContent(
       '2 selected fields. 3 available fields.'

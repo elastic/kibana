@@ -17,23 +17,14 @@ import {
 const mockTactics = getMockCoverageOverviewTactics();
 const mockTechniques = getMockCoverageOverviewTechniques();
 const mockSubtechniques = getMockCoverageOverviewSubtechniques();
+const mitreData = {
+  tactics: mockTactics,
+  techniques: mockTechniques,
+  subtechniques: mockSubtechniques,
+};
 
 describe('buildCoverageOverviewDashboardModel', () => {
-  beforeEach(() => {
-    jest.mock('../../../../../common/detection_engine/mitre/mitre_tactics_techniques', () => {
-      return {
-        tactics: mockTactics,
-        techniques: mockTechniques,
-        subtechniques: mockSubtechniques,
-      };
-    });
-  });
-
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('maps API response', async () => {
+  it('maps API response', () => {
     const mockApiResponse: CoverageOverviewResponse = {
       coverage: {
         TA001: ['test-rule-1'],
@@ -56,7 +47,7 @@ describe('buildCoverageOverviewDashboardModel', () => {
       },
     };
 
-    const model = await buildCoverageOverviewDashboardModel(mockApiResponse);
+    const model = buildCoverageOverviewDashboardModel(mockApiResponse, mitreData);
 
     expect(model).toEqual({
       metrics: {
@@ -171,7 +162,7 @@ describe('buildCoverageOverviewDashboardModel', () => {
     });
   });
 
-  it('maps techniques that appear in multiple tactics', async () => {
+  it('maps techniques that appear in multiple tactics', () => {
     const mockApiResponse: CoverageOverviewResponse = {
       coverage: {
         TA001: ['test-rule-1', 'test-rule-2'],
@@ -192,7 +183,7 @@ describe('buildCoverageOverviewDashboardModel', () => {
       },
     };
 
-    const model = await buildCoverageOverviewDashboardModel(mockApiResponse);
+    const model = buildCoverageOverviewDashboardModel(mockApiResponse, mitreData);
 
     expect(model.mitreTactics).toEqual([
       expect.objectContaining({
@@ -225,7 +216,7 @@ describe('buildCoverageOverviewDashboardModel', () => {
     ]);
   });
 
-  it('maps unmapped rules', async () => {
+  it('maps unmapped rules', () => {
     const mockApiResponse: CoverageOverviewResponse = {
       coverage: {
         TA001: ['test-rule-1'],
@@ -245,7 +236,7 @@ describe('buildCoverageOverviewDashboardModel', () => {
       },
     };
 
-    const model = await buildCoverageOverviewDashboardModel(mockApiResponse);
+    const model = buildCoverageOverviewDashboardModel(mockApiResponse, mitreData);
 
     expect(model.unmappedRules).toEqual({
       availableRules: [],
@@ -262,7 +253,7 @@ describe('buildCoverageOverviewDashboardModel', () => {
     );
   });
 
-  it('maps metrics fields', async () => {
+  it('maps metrics fields', () => {
     const mockApiResponse: CoverageOverviewResponse = {
       coverage: {
         TA001: ['test-rule-1'],
@@ -286,7 +277,7 @@ describe('buildCoverageOverviewDashboardModel', () => {
       },
     };
 
-    const model = await buildCoverageOverviewDashboardModel(mockApiResponse);
+    const model = buildCoverageOverviewDashboardModel(mockApiResponse, mitreData);
 
     expect(model.metrics).toEqual({
       totalEnabledRulesCount: 2,
@@ -294,12 +285,12 @@ describe('buildCoverageOverviewDashboardModel', () => {
     });
   });
 
-  it('maps invalidlyMappedRules for enabled rules', async () => {
+  it('maps invalidlyMappedRules for enabled rules', () => {
     const mockApiResponse: CoverageOverviewResponse = {
       coverage: {},
       unmapped_rule_ids: [],
       invalid_mitre_ids: {
-        'test-rule-invalid': ['TA9999', 'T9999'],
+        'test-rule-invalid': { enterprise: ['TA9999', 'T9999'] },
       },
       rules_data: {
         'test-rule-invalid': {
@@ -309,26 +300,26 @@ describe('buildCoverageOverviewDashboardModel', () => {
       },
     };
 
-    const model = await buildCoverageOverviewDashboardModel(mockApiResponse);
+    const model = buildCoverageOverviewDashboardModel(mockApiResponse, mitreData);
 
     expect(model.invalidlyMappedRules).toEqual({
       enabledRules: [
         {
           id: 'test-rule-invalid',
           name: 'Rule with invalid MITRE',
-          invalidMitreIds: ['TA9999', 'T9999'],
+          invalidMitreIdsByFramework: { enterprise: ['TA9999', 'T9999'] },
         },
       ],
       disabledRules: [],
     });
   });
 
-  it('maps invalidlyMappedRules for disabled rules', async () => {
+  it('maps invalidlyMappedRules for disabled rules', () => {
     const mockApiResponse: CoverageOverviewResponse = {
       coverage: {},
       unmapped_rule_ids: [],
       invalid_mitre_ids: {
-        'test-rule-disabled-invalid': ['T1234.999'],
+        'test-rule-disabled-invalid': { enterprise: ['T1234.999'] },
       },
       rules_data: {
         'test-rule-disabled-invalid': {
@@ -338,7 +329,7 @@ describe('buildCoverageOverviewDashboardModel', () => {
       },
     };
 
-    const model = await buildCoverageOverviewDashboardModel(mockApiResponse);
+    const model = buildCoverageOverviewDashboardModel(mockApiResponse, mitreData);
 
     expect(model.invalidlyMappedRules).toEqual({
       enabledRules: [],
@@ -346,13 +337,13 @@ describe('buildCoverageOverviewDashboardModel', () => {
         {
           id: 'test-rule-disabled-invalid',
           name: 'Disabled rule with invalid MITRE',
-          invalidMitreIds: ['T1234.999'],
+          invalidMitreIdsByFramework: { enterprise: ['T1234.999'] },
         },
       ],
     });
   });
 
-  it('returns empty invalidlyMappedRules when invalid_mitre_ids is empty', async () => {
+  it('returns empty invalidlyMappedRules when invalid_mitre_ids is empty', () => {
     const mockApiResponse: CoverageOverviewResponse = {
       coverage: {},
       unmapped_rule_ids: [],
@@ -360,7 +351,7 @@ describe('buildCoverageOverviewDashboardModel', () => {
       rules_data: {},
     };
 
-    const model = await buildCoverageOverviewDashboardModel(mockApiResponse);
+    const model = buildCoverageOverviewDashboardModel(mockApiResponse, mitreData);
 
     expect(model.invalidlyMappedRules).toEqual({
       enabledRules: [],

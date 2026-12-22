@@ -13,7 +13,7 @@ import type {
   MigrateFunctionsObject,
   GetMigrationFunctionObjectFn,
   PersistableState,
-} from '@kbn/kibana-utils-plugin/common';
+} from '@kbn/kibana-utils-common';
 import type { AnyExpressionFunctionDefinition } from './types';
 import { ExpressionFunctionParameter } from './expression_function_parameter';
 import type { ExpressionValue } from '../expression_types/types';

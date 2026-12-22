@@ -8,11 +8,12 @@
 import { platformCoreTools } from '@kbn/agent-builder-common';
 
 export {
-  ACTION_POLICY_MANAGEMENT_SKILL_ID,
+  ACTION_POLICY_AUTHORING_SKILL_ID,
   ALERTING_TOOL_IDS,
   CREATE_WITH_AGENT_INITIAL_PROMPT,
-  RULE_MANAGEMENT_SKILL_ID,
+  RULE_AUTHORING_SKILL_ID,
   RUNBOOK_ARTIFACT_TYPE,
+  UNIVERSAL_ALERTING_FAILURE_DIAGNOSIS_SKILL_ID,
 } from '@kbn/alerting-v2-constants';
 
 /** Attachment type for workflow YAML drafts produced by `generate_workflow`. */

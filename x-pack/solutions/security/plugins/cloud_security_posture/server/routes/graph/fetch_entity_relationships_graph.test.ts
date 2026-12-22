@@ -335,7 +335,9 @@ describe('fetchEntityRelationships', () => {
       // Pre-aggregate by the actor TYPE dimensions (NOT raw actorId — entity.id is unique,
       // so it would never merge same-type actors). actorIds collected via VALUES.
       expect(query).toContain('| STATS badge = COUNT(*)');
-      expect(query).toMatch(/BY actorEntityType,\s*actorEntitySubType,\s*relationship,\s*pinned/);
+      expect(query).toMatch(
+        /BY actorEntityType,\s*actorEntitySubType,\s*relationship,\s*pinnedActor,\s*pinnedTarget\s*\|/
+      );
       expect(query).toContain('actorIds = VALUES(actorId)');
       expect(query).toContain('targetIds = VALUES(targetId)');
       expect(query).toContain('actorTargetMap = VALUES(actorTargetMap)');
@@ -351,6 +353,37 @@ describe('fetchEntityRelationships', () => {
 
       // Verify sourceFields are included in actor doc data
       expect(query).toContain('sourceFields');
+    });
+
+    it('pins the actor and the target independently and passes pinnedIds as query params', async () => {
+      const toRecordsMock = jest.fn().mockResolvedValue({ records: [] });
+      esClient.asCurrentUser.helpers.esql.mockReturnValue({
+        toRecords: toRecordsMock,
+        toArrowTable: jest.fn(),
+        toArrowReader: jest.fn(),
+      });
+
+      await fetchEntityRelationships({
+        esClient,
+        logger,
+        entityIds: [{ id: 'user:alice', isOrigin: true }],
+        entityStoreIndexName: '.entities.v2.latest.default-00001',
+        pinnedIds: ['host:host-2', 'user:alice'],
+      });
+
+      const [{ query, params }] = esClient.asCurrentUser.helpers.esql.mock.calls[0];
+
+      // Each pinned column tests only its own source, so a pinned actor cannot hide a pinned target
+      expect(query).toContain(
+        'pinnedActor = CASE(COALESCE(actorId, "") IN (?pinned_id0, ?pinned_id1), actorId, null)'
+      );
+      expect(query).toContain(
+        'pinnedTarget = CASE(COALESCE(targetId, "") IN (?pinned_id0, ?pinned_id1), targetId, null)'
+      );
+      expect(query).toContain('CASE(pinnedActor IS NULL AND pinnedTarget IS NULL, 1, 0)');
+      expect(params).toEqual(
+        expect.arrayContaining([{ pinned_id0: 'host:host-2' }, { pinned_id1: 'user:alice' }])
+      );
     });
   });
 });
@@ -502,7 +535,8 @@ describe('regroupRelationships', () => {
         targetIds: ['host:t'],
         targetDocData: '{"id":"host:t"}',
         actorTargetMap: ['host:a\nhost:t'],
-        pinned: null,
+        pinnedActor: null,
+        pinnedTarget: null,
         badge: 4,
       },
       {
@@ -516,7 +550,8 @@ describe('regroupRelationships', () => {
         targetIds: ['host:t'],
         targetDocData: '{"id":"host:t"}',
         actorTargetMap: ['host:b\nhost:t'],
-        pinned: null,
+        pinnedActor: null,
+        pinnedTarget: null,
         badge: 6,
       },
     ];
@@ -547,7 +582,8 @@ describe('regroupRelationships', () => {
       targetIds: ['host:t'],
       targetDocData: '{"id":"host:t"}',
       actorTargetMap: ['host:a\nhost:t', 'host:b\nhost:t'],
-      pinned: null,
+      pinnedActor: null,
+      pinnedTarget: null,
       badge: 5,
     };
 
@@ -606,7 +642,8 @@ describe('regroupRelationships', () => {
       targetDocData: ['{"id":"host:x"}', '{"id":"host:y"}'],
       // svc:a → host:x, svc:b → host:y (different target sets)
       actorTargetMap: ['svc:a\nhost:x', 'svc:b\nhost:y'],
-      pinned: null,
+      pinnedActor: null,
+      pinnedTarget: null,
       badge: 2,
     };
 
@@ -637,7 +674,8 @@ describe('regroupRelationships', () => {
       targetIds: ['host:t'],
       targetDocData: '',
       actorTargetMap: ['host:a\nhost:t'],
-      pinned: null,
+      pinnedActor: null,
+      pinnedTarget: null,
       badge: 1,
     };
 
@@ -806,6 +844,161 @@ describe('regroupRelationships', () => {
     expect(result2[0].actorNodeId).not.toBe(result[0].actorNodeId);
     expect(result2[0].relationshipNodeId).toMatch(/-communicates_with$/);
   });
+
+  it('aggregates risk score and asset criticality separately for merged actors and merged targets', () => {
+    // One STATS row with two same-type actors and two same-type targets, each side carrying
+    // different scores/levels. The actor and target aggregates must be computed from their own
+    // entity sets — swapping them, or dropping one, has to fail here.
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      [
+        'svc:a',
+        { type: 'Service', subType: 'lambda', riskScore: 91, assetCriticality: 'extreme_impact' },
+      ],
+      [
+        'svc:b',
+        { type: 'Service', subType: 'lambda', riskScore: 40, assetCriticality: 'low_impact' },
+      ],
+      ['host:x', { type: 'Host', subType: 'ec2', riskScore: 12, assetCriticality: 'low_impact' }],
+      ['host:y', { type: 'Host', subType: 'ec2', riskScore: 55, assetCriticality: 'low_impact' }],
+    ]);
+    const row: RelationshipEsqlRow = {
+      actorIds: ['svc:a', 'svc:b'],
+      actorEntityType: 'Service',
+      actorEntitySubType: 'lambda',
+      actorDocData: ['{"id":"svc:a","type":"entity"}', '{"id":"svc:b","type":"entity"}'],
+      relationship: 'communicates_with',
+      targetIds: ['host:x', 'host:y'],
+      targetDocData: ['{"id":"host:x","type":"entity"}', '{"id":"host:y","type":"entity"}'],
+      // Both actors point at both targets, so they stay merged in one group.
+      actorTargetMap: ['svc:a\nhost:x', 'svc:a\nhost:y', 'svc:b\nhost:x', 'svc:b\nhost:y'],
+      pinnedActor: null,
+      pinnedTarget: null,
+      badge: 4,
+    };
+
+    const [group] = regroupRelationships([row], enrichmentMap);
+
+    expect(group.actorIdsCount).toBe(2);
+    expect(group.targetIdsCount).toBe(2);
+
+    // Actor side: spread over 91/40, and two distinct levels ordered most severe first.
+    expect(group.actorRiskScore).toEqual({ min: 40, max: 91 });
+    expect(group.actorAssetCriticality).toEqual([
+      { level: 'extreme_impact', count: 1 },
+      { level: 'low_impact', count: 1 },
+    ]);
+
+    // Target side: its own spread over 12/55, and both targets share one level so the
+    // distribution is a single entry with count 2.
+    expect(group.targetRiskScore).toEqual({ min: 12, max: 55 });
+    expect(group.targetAssetCriticality).toEqual([{ level: 'low_impact', count: 2 }]);
+  });
+
+  it('omits risk score and asset criticality when the relationship entities have neither', () => {
+    const record = buildRelationshipEsqlRow({
+      actorId: 'host:webserver',
+      targetId: 'user:alice',
+    });
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      ['host:webserver', { type: 'host', riskScore: null, assetCriticality: null }],
+      ['user:alice', { type: 'user' }],
+    ]);
+
+    const [group] = regroupRelationships([record], enrichmentMap);
+
+    expect(group.actorRiskScore).toBeUndefined();
+    expect(group.actorAssetCriticality).toBeUndefined();
+    expect(group.targetRiskScore).toBeUndefined();
+    expect(group.targetAssetCriticality).toBeUndefined();
+  });
+
+  describe('pinned actor and pinned target of the same relationship', () => {
+    // These tests document the expected regroup output for rows as the fixed query returns them.
+    // They pass with or without `pinnedTarget` in the TS group key, because `partitionSignature`
+    // already separates the rows. The guard for this path is the query-level
+    // `STATS ... BY ... pinnedActor, pinnedTarget` assertion in 'pre-aggregates rows via STATS BY
+    // actor/relationship/target for TypeScript-side regrouping'.
+    // Both targets share the same type and sub-type, so only the pinned columns can keep them apart.
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      ['host:host-2', { type: 'Host', subType: 'Linux Server', name: 'host-2' }],
+      ['host:host-3', { type: 'Host', subType: 'Linux Server', name: 'host-3' }],
+    ]);
+
+    it('isolates the pinned target when the actor is pinned too', () => {
+      // Rows as the fixed ES|QL query returns them: the pinned actor no longer hides the pinned
+      // target, so (alice, host-2) and (alice, host-3) arrive as two separate STATS rows.
+      const pinnedTargetRow = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetId: 'host:host-2',
+        relationship: 'communicates_with',
+        pinnedActor: 'user:alice',
+        pinnedTarget: 'host:host-2',
+      });
+      const otherTargetRow = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetId: 'host:host-3',
+        relationship: 'communicates_with',
+        pinnedActor: 'user:alice',
+        pinnedTarget: null,
+      });
+
+      const result = regroupRelationships([pinnedTargetRow, otherTargetRow], enrichmentMap);
+
+      expect(result).toHaveLength(2);
+      expect(result.map((edge) => edge.targetNodeId).sort()).toEqual([
+        'host:host-2',
+        'host:host-3',
+      ]);
+      for (const edge of result) {
+        expect(edge.actorNodeId).toBe('user:alice');
+        expect(edge.relationshipNodeId).toBe('user:alice-communicates_with');
+        expect(edge.targetIdsCount).toBe(1);
+      }
+    });
+
+    it('keeps a pinned target separate from an unpinned target of the same type', () => {
+      const pinnedTargetRow = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetId: 'host:host-2',
+        relationship: 'communicates_with',
+        pinnedActor: null,
+        pinnedTarget: 'host:host-2',
+      });
+      const otherTargetRow = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetId: 'host:host-3',
+        relationship: 'communicates_with',
+      });
+
+      const result = regroupRelationships([pinnedTargetRow, otherTargetRow], enrichmentMap);
+
+      expect(result).toHaveLength(2);
+      expect(result.map((edge) => edge.targetNodeId).sort()).toEqual([
+        'host:host-2',
+        'host:host-3',
+      ]);
+      for (const edge of result) {
+        expect(edge.targetIdsCount).toBe(1);
+      }
+    });
+
+    it('does not split same-type targets when only the actor is pinned', () => {
+      const row = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetIds: ['host:host-2', 'host:host-3'],
+        actorTargetMap: ['user:alice\nhost:host-2', 'user:alice\nhost:host-3'],
+        relationship: 'communicates_with',
+        pinnedActor: 'user:alice',
+        pinnedTarget: null,
+      });
+
+      const result = regroupRelationships([row], enrichmentMap);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].targetNodeId).toBe(hashIds(['host:host-2', 'host:host-3']));
+      expect(result[0].targetIdsCount).toBe(2);
+    });
+  });
 });
 
 describe('enrichRelationshipDocData', () => {
@@ -892,5 +1085,84 @@ describe('enrichEntityRecords', () => {
     expect(result[0].name).toBe('Alice Smith');
     expect(result[0].type).toBe('user');
     expect(result[0].sub_type).toBe('admin');
+  });
+
+  // The entities query builds docData inline in ES|QL and never passes through
+  // rebuildDocData, so risk/criticality have to be injected onto these records explicitly —
+  // otherwise an entity-only graph request (entityIds, no originEventIds) returns neither.
+  // The entities ES|QL query now serializes riskScore / assetCriticality / sources into
+  // docData itself, so enrichEntityRecords no longer injects them — it only normalizes the
+  // document through the shared rebuildDocData path.
+  it('preserves query-serialized risk score, criticality and sources in docData', () => {
+    const record: EntityRecord = {
+      id: 'host:ea-endpoint-1',
+      name: 'ea-endpoint-1',
+      type: 'Host',
+      sub_type: 'AWS EC2 Instance',
+      docData: JSON.stringify({
+        id: 'host:ea-endpoint-1',
+        type: 'entity',
+        entity: {
+          availableInEntityStore: true,
+          riskScore: 82,
+          assetCriticality: 'high_impact',
+          sources: ['endpoint', 'system'],
+        },
+      }),
+      riskScore: 82,
+      assetCriticality: 'high_impact',
+    };
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      [
+        'host:ea-endpoint-1',
+        { riskScore: 82, assetCriticality: 'high_impact', sources: ['endpoint', 'system'] },
+      ],
+    ]);
+
+    const [result] = enrichEntityRecords([record], enrichmentMap);
+    const entity = JSON.parse(result.docData).entity;
+
+    expect(entity.riskScore).toBe(82);
+    expect(entity.assetCriticality).toBe('high_impact');
+    expect(entity.sources).toEqual(['endpoint', 'system']);
+  });
+
+  it('drops an asset criticality level the graph does not model', () => {
+    // The enrichment map filters unknown levels at the source, so no consumer — node
+    // aggregation or per-entity docData — can surface a value the client cannot label.
+    const record: EntityRecord = {
+      id: 'user:alice',
+      name: 'alice',
+      type: 'user',
+      sub_type: '',
+      docData: JSON.stringify({ id: 'user:alice', type: 'entity', entity: {} }),
+    };
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      ['user:alice', { assetCriticality: 'some_future_level' }],
+    ]);
+
+    const [result] = enrichEntityRecords([record], enrichmentMap);
+
+    expect(JSON.parse(result.docData).entity).not.toHaveProperty('assetCriticality');
+  });
+
+  it('omits the fields entirely when the entity has none of them', () => {
+    const record: EntityRecord = {
+      id: 'user:alice',
+      name: 'alice',
+      type: 'user',
+      sub_type: '',
+      docData: JSON.stringify({ id: 'user:alice', type: 'entity', entity: {} }),
+    };
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      ['user:alice', { name: 'alice', riskScore: null, assetCriticality: null }],
+    ]);
+
+    const [result] = enrichEntityRecords([record], enrichmentMap);
+    const entity = JSON.parse(result.docData).entity;
+
+    expect(entity).not.toHaveProperty('riskScore');
+    expect(entity).not.toHaveProperty('assetCriticality');
+    expect(entity).not.toHaveProperty('sources');
   });
 });

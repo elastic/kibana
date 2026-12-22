@@ -170,6 +170,8 @@ export const PackagePolicyInputPanel: React.FunctionComponent<{
   isUpgrade?: boolean;
   isAgentless?: boolean;
   varGroupSelections?: Record<string, string>;
+  /** Disables the input and stream on/off switches (a launched stack is being created). */
+  isToggleLocked?: boolean;
 }> = memo(
   ({
     packageInput,
@@ -184,6 +186,7 @@ export const PackagePolicyInputPanel: React.FunctionComponent<{
     isUpgrade = false,
     isAgentless = false,
     varGroupSelections = {},
+    isToggleLocked = false,
   }) => {
     const theme = useEuiTheme();
     const defaultDataStreamId = useDataStreamId();
@@ -202,8 +205,16 @@ export const PackagePolicyInputPanel: React.FunctionComponent<{
     } = useVarGroupSelections({
       varGroups: inputVarGroups,
       savedSelections: packagePolicyInput.var_group_selections,
-      isAgentlessEnabled,
+      // The policy's own deployment mode (prop), not "agentless is available
+      // in this deployment" from useAgentless() — the two differ on Cloud
+      // with agentless enabled for an agent-based policy, and the defaults
+      // must follow the policy, like validation does.
+      isAgentlessEnabled: isAgentless,
       onSelectionsChange: (update) => updatePackagePolicyInput(update),
+      // On the edit page, infer the selection from this input's own vars so
+      // the form agrees with validation (same fix as the stream call site).
+      varsForInference: packagePolicyInput.vars,
+      isEditPage,
     });
     const yaml = useYaml();
     // Showing streams toggle state (initialized once when yaml loads so we can validate)
@@ -460,7 +471,7 @@ export const PackagePolicyInputPanel: React.FunctionComponent<{
                   </EuiFlexGroup>
                 }
                 checked={packagePolicyInput.enabled}
-                disabled={packagePolicyInput.keep_enabled}
+                disabled={packagePolicyInput.keep_enabled || isToggleLocked}
                 onChange={(e) => {
                   const enabled = e.target.checked;
                   updatePackagePolicyInput({
@@ -630,6 +641,8 @@ export const PackagePolicyInputPanel: React.FunctionComponent<{
                     }
                     forceShowErrors={forceShowErrors}
                     isEditPage={isEditPage}
+                    isAgentless={isAgentless}
+                    isToggleLocked={isToggleLocked}
                     showConditionField={packagePolicyInputStream!.enabled && conditionFieldAllowed}
                     varGroupSelections={varGroupSelections}
                   />

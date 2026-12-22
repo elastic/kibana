@@ -40,6 +40,9 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/es-errors'
   - '@kbn/context-engine-plugin'
+  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-server-mocks'
+  - '@kbn/core-spaces-common'
 tags:
   - plugin
   - prod
@@ -52,6 +55,4 @@ fileGroups:
     - public/**/*
     - server/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

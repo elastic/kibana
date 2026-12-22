@@ -11,36 +11,35 @@ import { SecurityLinkGroup } from '../link_groups';
 import { securityLink } from '../links';
 
 export const createEntityAnalyticsNavigationTree = (
-  isNewHomePageEnabled?: boolean
-): NodeDefinition => {
-  const newHomePageEnabled = isNewHomePageEnabled ?? false;
-  if (newHomePageEnabled) {
-    return {
-      id: SecurityPageName.entityAnalyticsHomePage,
-      icon: 'chartBarVerticalStack',
-      link: securityLink(SecurityPageName.entityAnalyticsHomePage),
-      badgeType: 'new',
-    };
-  } else {
-    return {
-      id: SecurityGroupName.entityAnalytics,
-      icon: 'chartBarVerticalStack',
-      title: SecurityLinkGroup[SecurityGroupName.entityAnalytics].title,
-      renderAs: 'panelOpener',
-      children: [
-        {
-          id: SecurityPageName.entityAnalyticsOverview,
-          link: securityLink(SecurityPageName.entityAnalyticsOverview),
-        },
-        {
-          id: SecurityPageName.entityAnalyticsPrivilegedUserMonitoring,
-          link: securityLink(SecurityPageName.entityAnalyticsPrivilegedUserMonitoring),
-        },
-        {
-          id: SecurityPageName.entityAnalyticsHomePage,
-          link: securityLink(SecurityPageName.entityAnalyticsHomePage),
-        },
-      ],
-    };
-  }
-};
+  isNewNavigationEnabled: boolean = false
+): NodeDefinition =>
+  isNewNavigationEnabled
+    ? {
+        id: SecurityGroupName.entityAnalytics,
+        title: SecurityLinkGroup[SecurityGroupName.entityAnalytics].title,
+        icon: 'chartBarVerticalStack',
+        renderAs: 'panelOpener',
+        badgeType: 'new',
+        children: [
+          {
+            id: SecurityPageName.entityAnalyticsOverview,
+            link: securityLink(SecurityPageName.entityAnalyticsOverview),
+          },
+          {
+            id: SecurityPageName.entityAnalyticsAllEntities,
+            link: securityLink(SecurityPageName.entityAnalyticsAllEntities),
+          },
+          // Kept so links to the legacy home page id still resolve; the route redirects to All entities.
+          {
+            id: SecurityPageName.entityAnalyticsHomePage,
+            link: securityLink(SecurityPageName.entityAnalyticsHomePage),
+            sideNavStatus: 'hidden',
+          },
+        ],
+      }
+    : {
+        id: SecurityPageName.entityAnalyticsHomePage,
+        icon: 'chartBarVerticalStack',
+        link: securityLink(SecurityPageName.entityAnalyticsHomePage),
+        badgeType: 'new',
+      };

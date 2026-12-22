@@ -5,12 +5,10 @@
  * 2.0.
  */
 
-import { finished } from 'stream/promises';
-
 import * as tar from 'tar';
 import yauzl from 'yauzl';
 
-import { bufferToStream, streamToBuffer } from '../streams';
+import { streamToBuffer } from '../streams';
 import type { ArchiveEntry } from '../../../../common/types';
 
 export async function untarBuffer(
@@ -19,24 +17,26 @@ export async function untarBuffer(
   onEntry = async (entry: ArchiveEntry): Promise<void> => {},
   shouldReadBuffer?: (path: string) => boolean
 ) {
-  const deflatedStream = bufferToStream(buffer);
-  // use tar.list vs .extract to avoid writing to disk
-  const inflateStream = tar.list().on('entry', (entry) => {
-    const path = entry.path || '';
-    if (!filter({ path })) return;
+  // List entries without extracting to disk. tar awaits each callback before advancing.
+  await tar.list({
+    input: buffer,
+    onEntry: async (entry) => {
+      const path = entry.path || '';
+      if (!filter({ path })) return;
 
-    if (shouldReadBuffer && !shouldReadBuffer(path)) {
-      return onEntry({ path }).catch(() => {});
-    }
+      if (shouldReadBuffer && !shouldReadBuffer(path)) {
+        await onEntry({ path });
+        return;
+      }
 
-    streamToBuffer(entry as unknown as NodeJS.ReadableStream)
-      .then((entryBuffer) => onEntry({ buffer: entryBuffer, path }))
-      .catch(() => {});
+      // bytes() returns a new array, so wrap its memory instead of copying it again.
+      const bytes = await entry.bytes();
+      await onEntry({
+        buffer: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+        path,
+      });
+    },
   });
-
-  deflatedStream.pipe(inflateStream);
-
-  await finished(inflateStream);
 }
 
 export async function unzipBuffer(
@@ -44,24 +44,32 @@ export async function unzipBuffer(
   filter = (entry: ArchiveEntry): boolean => true,
   onEntry = async (entry: ArchiveEntry): Promise<void> => {},
   shouldReadBuffer?: (path: string) => boolean
-): Promise<unknown> {
+): Promise<void> {
   const zipfile = await yauzlFromBuffer(buffer, { lazyEntries: true });
   zipfile.readEntry();
-  zipfile.on('entry', async (entry: yauzl.Entry) => {
-    const path = entry.fileName;
-    if (!filter({ path })) return zipfile.readEntry();
-
-    try {
-      if (shouldReadBuffer && !shouldReadBuffer(path)) {
-        return onEntry({ path });
+  return new Promise((resolve, reject) => {
+    zipfile.on('entry', async (entry: yauzl.Entry) => {
+      const path = entry.fileName;
+      if (!filter({ path })) {
+        zipfile.readEntry();
+        return;
       }
-      const entryBuffer = await getZipReadStream(zipfile, entry).then(streamToBuffer);
-      await onEntry({ buffer: entryBuffer, path });
-    } finally {
-      zipfile.readEntry();
-    }
+
+      try {
+        if (shouldReadBuffer && !shouldReadBuffer(path)) {
+          await onEntry({ path });
+        } else {
+          const entryBuffer = await getZipReadStream(zipfile, entry).then(streamToBuffer);
+          await onEntry({ buffer: entryBuffer, path });
+        }
+        zipfile.readEntry();
+      } catch (err) {
+        reject(err);
+      }
+    });
+    zipfile.on('end', resolve);
+    zipfile.on('error', reject);
   });
-  return new Promise((resolve, reject) => zipfile.on('end', resolve).on('error', reject));
 }
 
 type BufferExtractor = typeof unzipBuffer | typeof untarBuffer;

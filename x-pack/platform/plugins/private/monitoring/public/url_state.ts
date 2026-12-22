@@ -9,19 +9,19 @@ import type { History } from 'history';
 import { createHashHistory } from 'history';
 import type { TimeRange } from '@kbn/es-query';
 import type { RefreshInterval } from '@kbn/data-plugin/public';
-import { syncQueryStateWithUrl } from '@kbn/data-plugin/public';
+import { syncGlobalQueryStateWithUrl } from '@kbn/data-plugin/public';
 import type {
   StateContainer,
   INullableBaseStateContainer,
   IKbnUrlStateStorage,
   ISyncStateRef,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import {
   createStateContainer,
   createKbnUrlStateStorage,
   syncState,
   withNotifyOnErrors,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import type { MonitoringStartPluginDependencies, MonitoringStartServices } from './types';
 import { Legacy } from './legacy_shims';
 
@@ -59,7 +59,7 @@ export class GlobalState {
   >;
   private readonly stateStorage: IKbnUrlStateStorage;
   private readonly stateContainerChangeSub: Subscription;
-  private readonly syncQueryStateWithUrlManager: { stop: () => void };
+  private readonly syncGlobalQueryStateWithUrlManager: { stop: () => void };
   private readonly timefilterRef: MonitoringStartPluginDependencies['data']['query']['timefilter']['timefilter'];
 
   private lastAssignedState: MonitoringAppState = {};
@@ -101,7 +101,10 @@ export class GlobalState {
       this.syncExternalState(externalState);
     });
 
-    this.syncQueryStateWithUrlManager = syncQueryStateWithUrl(queryService, this.stateStorage);
+    this.syncGlobalQueryStateWithUrlManager = syncGlobalQueryStateWithUrl(
+      queryService,
+      this.stateStorage
+    );
     this.stateSyncRef.start();
     this.lastAssignedState = this.getState();
   }
@@ -143,7 +146,7 @@ export class GlobalState {
   }
 
   public destroy() {
-    this.syncQueryStateWithUrlManager.stop();
+    this.syncGlobalQueryStateWithUrlManager.stop();
     this.stateContainerChangeSub.unsubscribe();
     this.stateSyncRef.stop();
   }

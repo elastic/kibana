@@ -5,9 +5,14 @@
  * 2.0.
  */
 import type { estypes } from '@elastic/elasticsearch';
-import { CASE_COMMENT_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../common/constants';
+import {
+  CASE_COMMENT_SAVED_OBJECT,
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
+  CASE_SAVED_OBJECT,
+} from '../../../common/constants';
 import type { FindOptions } from '../../common/types';
 import { DEFAULT_PER_PAGE } from '../../routes/api';
+import { valueContainsQuery } from '../observables/utils';
 import type {
   ResolvedExtendedFieldFilter,
   ResolvedFieldLabelFilter,
@@ -26,9 +31,12 @@ export const DEFAULT_CASE_SEARCH_FIELDS = [
 ];
 
 export const DEFAULT_CASE_NESTED_FIELDS = [
-  `${CASE_SAVED_OBJECT}.observables.value`,
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   `${CASE_SAVED_OBJECT}.customFields.value`,
 ];
+
+/** Most cases a search by observable value takes from `cases-observables` objects. */
+export const MAX_CASES_BY_OBSERVABLE_VALUE = 1_000;
 
 export const DEFAULT_CASE_RUNTIME_FIELDS = [EF_ALL_VALUES_FIELD];
 
@@ -36,7 +44,12 @@ export const DEFAULT_ATTACHMENT_SEARCH_FIELDS = [
   `${CASE_COMMENT_SAVED_OBJECT}.alertId`,
   `${CASE_COMMENT_SAVED_OBJECT}.eventId`,
   `${CASE_COMMENT_SAVED_OBJECT}.comment`,
-];
+] as const;
+
+export type AttachmentSearchField = (typeof DEFAULT_ATTACHMENT_SEARCH_FIELDS)[number];
+
+export const isAttachmentSearchField = (field: string): field is AttachmentSearchField =>
+  (DEFAULT_ATTACHMENT_SEARCH_FIELDS as readonly string[]).includes(field);
 
 export const mergeSearchQuery = (
   searchQuery?: estypes.QueryDslQueryContainer,
@@ -138,12 +151,15 @@ export const constructSearchQuery = ({
       nestedFields.forEach((field) => {
         const path = field.split('.').slice(0, -1).join('.');
         if (searchFields?.includes(field) && path) {
+          // Observable values match anywhere, as the search of `cases-observables` objects does;
+          // other nested fields match the whole value.
           shouldClauses.push({
             nested: {
               path,
-              query: {
-                term: { [field]: { value: search, case_insensitive: true } },
-              },
+              query:
+                field === CASE_OBSERVABLE_VALUE_SEARCH_FIELD
+                  ? valueContainsQuery(field, search)
+                  : { term: { [field]: { value: search, case_insensitive: true } } },
             },
           });
         }

@@ -27,8 +27,8 @@ import { KbnSuccessCallout } from '@kbn/ui-callout';
 
 import { i18n } from '@kbn/i18n';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { Connector } from '@kbn/search-connectors';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 
 import type { ApiKey } from '../../../api/connector/generate_connector_api_key_api_logic';
 import { CONNECTOR_DETAIL_PATH } from '../../routes';
@@ -97,7 +97,7 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
 }) => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const generateButtonRef = useRef<HTMLButtonElement>(null);
   const refreshButtonRef = useRef<HTMLButtonElement>(null);
   const [isModalVisible, setIsModalVisible] = useState(false);
@@ -149,7 +149,7 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
                   <p>
                     {i18n.translate(
                       'xpack.contentConnectors.connectorDeployment.connectorCreatedFlexItemLabel',
-                      { defaultMessage: 'Connector created' }
+                      { defaultMessage: 'Content crawler created' }
                     )}
                   </p>
                 </EuiText>
@@ -193,7 +193,7 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
                     <EuiToolTip
                       content={i18n.translate(
                         'xpack.contentConnectors.connectorDeployment.copyConnectorId',
-                        { defaultMessage: 'Copy connector ID' }
+                        { defaultMessage: 'Copy content crawler ID' }
                       )}
                       disableScreenReaderOutput
                     >
@@ -204,7 +204,7 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
                         onClick={copy}
                         aria-label={i18n.translate(
                           'xpack.contentConnectors.connectorDeployment.copyConnectorId',
-                          { defaultMessage: 'Copy connector ID' }
+                          { defaultMessage: 'Copy content crawler ID' }
                         )}
                       />
                     </EuiToolTip>
@@ -251,7 +251,7 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
               <EuiFlexItem grow={false}>
                 <EuiLink
                   data-test-subj="enterpriseSearchConnectorDeploymentLink"
-                  href={http?.basePath.prepend(MANAGE_API_KEYS_URL)}
+                  href={http.basePath.prepend(MANAGE_API_KEYS_URL)}
                   external
                   target="_blank"
                 >

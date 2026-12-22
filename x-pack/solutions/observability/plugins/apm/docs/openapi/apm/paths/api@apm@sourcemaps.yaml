@@ -1,4 +1,5 @@
 get:
+  x-space-isolated: false
   summary: Get source maps
   description: >
     Get an array of Fleet artifacts, including source map uploads.
@@ -67,6 +68,7 @@ get:
   x-codeSamples:
     - $ref: "../components/examples/source_maps_get_curl_request1.yaml"
 post:
+  x-space-isolated: false
   summary: Upload a source map
   description: >
     Upload a source map for a specific service and version.

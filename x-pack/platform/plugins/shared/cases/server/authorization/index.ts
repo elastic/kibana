@@ -137,6 +137,14 @@ const CaseOperations = {
     docType: 'cases',
     savedObjectType: CASE_COMMENT_SAVED_OBJECT,
   },
+  [ReadOperations.GetCaseIDsByAttachmentIDs]: {
+    ecsType: EVENT_TYPES.access,
+    name: ACCESS_CASE_OPERATION,
+    action: 'case_ids_by_attachment_ids_get',
+    verbs: accessVerbs,
+    docType: 'cases',
+    savedObjectType: CASE_SAVED_OBJECT,
+  },
   [ReadOperations.GetCaseMetrics]: {
     ecsType: EVENT_TYPES.access,
     name: ACCESS_CASE_OPERATION,
@@ -403,6 +411,14 @@ export const Operations: Record<ReadOperations | WriteOperations, OperationDetai
     verbs: accessVerbs,
     docType: 'user actions',
     savedObjectType: CASE_USER_ACTION_SAVED_OBJECT,
+  },
+  [ReadOperations.FindObservables]: {
+    ecsType: EVENT_TYPES.access,
+    name: ACCESS_CASE_OPERATION,
+    action: 'case_observables_find',
+    verbs: accessVerbs,
+    docType: 'observables',
+    savedObjectType: CASE_SAVED_OBJECT,
   },
   [ReadOperations.GetConnectors]: {
     ecsType: EVENT_TYPES.access,

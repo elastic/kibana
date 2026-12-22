@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { css } from '@emotion/react';
-import { BehaviorSubject } from 'rxjs';
+import React, { useCallback, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { TimeRange } from '@kbn/es-query';
 import { EmbeddableRenderer } from '@kbn/embeddable-plugin/public';
+import { BehaviorSubject } from 'rxjs';
+import { useSearchApi } from '@kbn/presentation-publishing';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import {
   ActionButtonType,
@@ -25,17 +25,12 @@ import {
   buildVegaSavedVis,
   normalizeVegaConfig,
   type VegaConfig,
+  type VisualizationContext,
 } from '@kbn/agent-builder-visualizations-common';
 import type { VisualizationServices } from '../services';
-import {
-  visualizationWrapperStyles,
-  visualizationEmbeddableStyles,
-  visualizationHeaderStyles,
-  visualizationTimePickerContainerClassName,
-} from '../shared/styles';
-import { DEFAULT_VISUALIZATION_HEIGHT } from '../shared/get_visualization_dimensions';
-import { FallbackVisualizationActions } from '../shared/visualization_actions';
+import { getSearchContext, type SearchContext } from '../shared/get_search_context';
 import { useVisPreviewUnifiedSearch } from '../shared/use_vis_preview_unified_search';
+import { VisualizationPreviewShell } from '../shared/visualization_preview_shell';
 
 const saveButtonLabel = i18n.translate('xpack.agentBuilder.visualization.vega.saveToDashboard', {
   defaultMessage: 'Save to dashboard',
@@ -67,42 +62,43 @@ export function VisualizeVega({
   services,
   visualization,
   timeRange,
+  searchContext,
   registerActionButtons,
 }: {
   services: VisualizationServices;
   visualization: Record<string, unknown>;
   timeRange?: TimeRange;
+  searchContext?: SearchContext;
   registerActionButtons?: InlineRenderCallbacks['registerActionButtons'];
 }) {
   const vegaConfig = useMemo<VegaConfig>(
     () => normalizeVegaConfig(visualization) ?? { spec: '' },
     [visualization]
   );
+  const panelSearchSource = useMemo(() => {
+    const { query, filters } = getSearchContext(visualization as VisualizationContext);
+    return { ...(query && { query }), ...(filters && { filter: filters }) };
+  }, [visualization]);
   const { application, unifiedSearch, embeddable } = services;
-  const SearchBar = unifiedSearch.ui.SearchBar;
   const canWriteDashboards = application?.capabilities.dashboard_v2?.showWriteControls === true;
 
   const { searchBarProps, effectiveTimeRange } = useVisPreviewUnifiedSearch({ timeRange });
 
-  const timeRange$ = useMemo(
-    () => new BehaviorSubject<TimeRange | undefined>(effectiveTimeRange),
-    // Created once; subsequent picker changes are pushed via the effect below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+  const searchApi = useSearchApi({ ...searchContext, timeRange: effectiveTimeRange });
+  const esqlVariables$ = useMemo(
+    () => new BehaviorSubject(searchContext?.esqlVariables),
+    [searchContext]
   );
-  useEffect(() => {
-    timeRange$.next(effectiveTimeRange);
-  }, [effectiveTimeRange, timeRange$]);
-
-  // Complete the subject on unmount so it does not retain subscribers.
-  useEffect(() => () => timeRange$.complete(), [timeRange$]);
 
   const getParentApi = useCallback(
     () => ({
-      timeRange$,
-      getSerializedStateForChild: () => ({ savedVis: buildVegaSavedVis(vegaConfig) }),
+      ...searchApi,
+      esqlVariables$,
+      getSerializedStateForChild: () => ({
+        savedVis: buildVegaSavedVis(vegaConfig, panelSearchSource),
+      }),
     }),
-    [vegaConfig, timeRange$]
+    [vegaConfig, panelSearchSource, searchApi, esqlVariables$]
   );
 
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
@@ -121,11 +117,10 @@ export function VisualizeVega({
       // date picker. A per-panel time range would pin the panel and ignore the
       // dashboard picker.
       const serializedState = {
-        savedVis: buildVegaSavedVis({
-          ...vegaConfig,
-          title: newTitle,
-          description: newDescription,
-        }),
+        savedVis: buildVegaSavedVis(
+          { ...vegaConfig, title: newTitle, description: newDescription },
+          panelSearchSource
+        ),
         title: newTitle,
         description: newDescription,
       };
@@ -135,18 +130,8 @@ export function VisualizeVega({
         path: dashboardId && dashboardId !== 'new' ? `#/view/${dashboardId}` : '#/create',
       });
     },
-    [vegaConfig, embeddable]
+    [vegaConfig, panelSearchSource, embeddable]
   );
-
-  // The tool-result / markdown surface has no attachment header to host buttons,
-  // so fall back to rendering them locally (matching the Lens renderer).
-  const [localActionButtons, setLocalActionButtons] = useState<ActionButton[]>([]);
-  const registerLocalActionButtons = useCallback(
-    (buttons: ActionButton[]) => setLocalActionButtons(buttons),
-    []
-  );
-  const register = registerActionButtons ?? registerLocalActionButtons;
-  const shouldRenderLocalActionButtons = !registerActionButtons && localActionButtons.length > 0;
 
   const actionButtons = useMemo<ActionButton[]>(
     () => [
@@ -162,29 +147,21 @@ export function VisualizeVega({
     [canWriteDashboards, openSaveModal]
   );
 
-  useEffect(() => {
-    register(actionButtons);
-    return () => register([]);
-  }, [actionButtons, register]);
-
   return (
-    <div data-test-subj="agentBuilderVegaVisualization" css={visualizationWrapperStyles}>
-      {shouldRenderLocalActionButtons && (
-        <FallbackVisualizationActions buttons={localActionButtons} />
-      )}
-      <div css={visualizationHeaderStyles} className={visualizationTimePickerContainerClassName}>
-        <SearchBar {...searchBarProps} />
-      </div>
-
-      <div
-        css={[visualizationEmbeddableStyles(DEFAULT_VISUALIZATION_HEIGHT), css({ width: '100%' })]}
+    <>
+      <VisualizationPreviewShell
+        unifiedSearch={unifiedSearch}
+        searchBarProps={searchBarProps}
+        actionButtons={actionButtons}
+        registerActionButtons={registerActionButtons}
+        dataTestSubj="agentBuilderVegaVisualization"
       >
         <EmbeddableRenderer
           type={VISUALIZE_EMBEDDABLE_TYPE}
           getParentApi={getParentApi}
           hidePanelChrome
         />
-      </div>
+      </VisualizationPreviewShell>
 
       {isSaveModalOpen && (
         <SavedObjectSaveModalDashboard
@@ -195,6 +172,6 @@ export function VisualizeVega({
           onSave={onSaveToDashboard}
         />
       )}
-    </div>
+    </>
   );
 }

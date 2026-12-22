@@ -22,11 +22,14 @@ import { SavedObjectsUtils, ALL_NAMESPACES_STRING } from '@kbn/core-saved-object
 import {
   decodeRequestVersion,
   encodeHitVersion,
+  readAclFromRawSource,
 } from '@kbn/core-saved-objects-base-server-internal';
 
 export interface GetBulkOperationErrorRawResponse {
   status: number;
   error: { type: string; reason?: string | null; index: string };
+  _seq_no?: number;
+  _primary_term?: number;
   // Other fields are present on a bulk operation result but they are irrelevant for this function
 }
 
@@ -64,6 +67,24 @@ export function getBulkOperationError(
 }
 
 /**
+ * Returns the conflict error of a write that was bound to the document it read, when that document
+ * changed before the write. Its payload has `metadata.isStale: true`, so that callers can tell it
+ * apart from the conflict of an object that already exists. The caller reloads the object and
+ * tries again.
+ *
+ * @param type The object type.
+ * @param id The object ID.
+ * @returns A 409 conflict error.
+ *
+ * @internal
+ */
+export function createStaleWriteConflictError(type: string, id: string) {
+  const error = SavedObjectsErrorHelpers.createConflictError(type, id);
+  error.output.payload.metadata = { isStale: true };
+  return error;
+}
+
+/**
  * Returns an object with the expected version properties. This facilitates Elasticsearch's Optimistic Concurrency Control.
  *
  * @param version Optional version specified by the consumer.
@@ -89,15 +110,19 @@ export function getExpectedVersionProperties(version?: string, document?: SavedO
 export interface GetSavedObjectFromSourceOptions {
   /** {@link SavedObjectsRawDocParseOptions.migrationVersionCompatibility} */
   migrationVersionCompatibility?: SavedObjectsRawDocParseOptions['migrationVersionCompatibility'];
+  /** Whether the result includes the object's stored ACL. Off by default. */
+  includeAcl?: boolean;
 }
 
 /**
  * Gets a saved object from a raw ES document.
  *
- * @param registry
- * @param type
- * @param id
- * @param doc
+ * @param registry The saved object type registry.
+ * @param type The saved object type.
+ * @param id The saved object ID.
+ * @param doc The raw document, with its sequence number and primary term if Elasticsearch returned them.
+ * @param options `migrationVersionCompatibility`, and `includeAcl`, which reads the stored ACL into
+ *   the result. Without it, the result has no `acl`.
  *
  * @internal
  */
@@ -106,7 +131,10 @@ export function getSavedObjectFromSource<T>(
   type: string,
   id: string,
   doc: { _seq_no?: number; _primary_term?: number; _source: SavedObjectsRawDocSource },
-  { migrationVersionCompatibility = 'raw' }: GetSavedObjectFromSourceOptions = {}
+  {
+    migrationVersionCompatibility = 'raw',
+    includeAcl = false,
+  }: GetSavedObjectFromSourceOptions = {}
 ): SavedObject<T> {
   const {
     originId,
@@ -130,6 +158,7 @@ export function getSavedObjectFromSource<T>(
     ];
   }
 
+  const acl = includeAcl ? readAclFromRawSource(doc._source) : undefined;
   return {
     id,
     type,
@@ -147,6 +176,7 @@ export function getSavedObjectFromSource<T>(
     references: doc._source.references || [],
     managed,
     accessControl,
+    ...(acl && { acl }),
   };
 }
 

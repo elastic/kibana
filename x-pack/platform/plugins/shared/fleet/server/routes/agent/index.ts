@@ -67,6 +67,9 @@ import {
   PostBulkActionResponseSchema,
   PostBulkAgentRollbackRequestSchema,
   PostBulkAgentRollbackResponseSchema,
+  PostAgentRestartRequestSchema,
+  PostAgentRestartResponseSchema,
+  PostBulkAgentRestartRequestSchema,
   PostBulkUpdateAgentTagsRequestSchema,
   PostCancelActionRequestSchema,
   PostNewAgentActionResponseSchema,
@@ -97,7 +100,6 @@ import {
   deleteAgentUploadFileHandler,
   postAgentReassignHandler,
   postRetrieveAgentsByActionsHandler,
-  getAgentStatusRuntimeFieldHandler,
   getAgentEffectiveConfigHandler,
 } from './handlers';
 import {
@@ -120,6 +122,7 @@ import {
   changeAgentPrivilegeLevelHandler,
 } from './change_privilege_level_handlers';
 import { bulkRollbackAgentHandler, rollbackAgentHandler } from './rollback_handlers';
+import { bulkRestartAgentsHandler, restartAgentHandler } from './restart_handler';
 import { generateReportHandler } from './generate_report_handler';
 
 export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigType) => {
@@ -131,6 +134,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -170,6 +174,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .get({
         path: AGENT_API_ROUTES.EFFECTIVE_CONFIG_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -237,6 +242,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.REMOVE_COLLECTOR_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -267,6 +273,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.BULK_REMOVE_COLLECTORS_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -312,6 +319,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.MIGRATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -351,6 +359,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_MIGRATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -389,6 +398,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .put({
       path: AGENT_API_ROUTES.UPDATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -427,6 +437,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_UPDATE_AGENT_TAGS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -466,6 +477,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .delete({
       path: AGENT_API_ROUTES.DELETE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -504,6 +516,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.LIST_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -542,6 +555,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.LIST_TAGS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -580,6 +594,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.ACTIONS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -622,6 +637,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.CANCEL_ACTIONS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -665,6 +681,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.LIST_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -703,13 +720,14 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.UNENROLL_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
         },
       },
       summary: `Unenroll an agent`,
-      description: `Unenroll a specific agent, optionally revoking its enrollment API key.`,
+      description: `Unenroll a specific agent. By default, the agent stops sending data and its API keys are invalidated after it acknowledges the unenroll action. To invalidate the API keys immediately, use \`revoke\`. **Force unenroll** in the UI sends \`revoke: true\`.`,
       options: {
         tags: ['oas-tag:Elastic Agent actions'],
       },
@@ -728,6 +746,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.REASSIGN_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -765,6 +784,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.REQUEST_DIAGNOSTICS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -802,6 +822,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_REQUEST_DIAGNOSTICS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -840,6 +861,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.LIST_UPLOADS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -877,6 +899,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.GET_UPLOAD_FILE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -914,6 +937,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .delete({
       path: AGENT_API_ROUTES.DELETE_UPLOAD_FILE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -952,6 +976,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     // @ts-ignore  https://github.com/elastic/kibana/issues/203170
     .get({
       path: AGENT_API_ROUTES.STATUS_PATTERN,
+      spaceIsolated: false,
       // TODO move to kibana authz https://github.com/elastic/kibana/issues/203170
       fleetAuthz: (fleetAuthz: FleetAuthz): boolean =>
         calculateRouteAuthz(
@@ -990,6 +1015,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.DATA_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -1028,6 +1054,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.UPGRADE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1065,6 +1092,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_UPGRADE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1103,6 +1131,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.ACTION_STATUS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -1141,6 +1170,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_REASSIGN_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1179,13 +1209,14 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .post({
       path: AGENT_API_ROUTES.BULK_UNENROLL_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
         },
       },
       summary: `Bulk unenroll agents`,
-      description: `Unenroll multiple agents, optionally revoking their enrollment API keys.`,
+      description: `Unenroll multiple agents. By default, the agents stop sending data and their API keys are invalidated after they acknowledge the unenroll action. To invalidate the API keys immediately, use \`revoke\`. **Force unenroll** in the UI sends \`revoke: true\`.`,
       options: {
         tags: ['oas-tag:Elastic Agent actions'],
       },
@@ -1217,6 +1248,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
   router.versioned
     .get({
       path: AGENT_API_ROUTES.AVAILABLE_VERSIONS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
@@ -1251,42 +1283,12 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
       getAvailableVersionsHandler
     );
 
-  // route used by export CSV feature on the UI to generate report
-  router.versioned
-    .get({
-      path: '/internal/fleet/agents/status_runtime_field',
-      access: 'internal',
-      security: {
-        authz: {
-          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
-        },
-      },
-    })
-    .addVersion(
-      {
-        version: API_VERSIONS.internal.v1,
-        validate: {
-          request: {},
-          response: {
-            200: {
-              description: 'OK: A successful request.',
-              body: () => schema.string(),
-            },
-            400: {
-              description: 'A bad request.',
-              body: genericErrorResponse,
-            },
-          },
-        },
-      },
-      getAgentStatusRuntimeFieldHandler
-    );
-
   // Change agent privilege level
   if (experimentalFeatures.enableAgentPrivilegeLevelChange) {
     router.versioned
       .post({
         path: AGENT_API_ROUTES.PRIVILEGE_LEVEL_CHANGE_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1375,6 +1377,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.BULK_PRIVILEGE_LEVEL_CHANGE_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1505,6 +1508,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.ROLLBACK_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1575,6 +1579,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     router.versioned
       .post({
         path: AGENT_API_ROUTES.BULK_ROLLBACK_PATTERN,
+        spaceIsolated: false,
         security: {
           authz: {
             requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
@@ -1657,4 +1662,199 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
         bulkRollbackAgentHandler
       );
   }
+
+  // Restart agent
+  router.versioned
+    .post({
+      path: AGENT_API_ROUTES.RESTART_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
+        },
+      },
+      summary: `Restart an agent`,
+      description: `Restart an Elastic Agent. The request fails when the agent is inactive, on a version earlier than 9.6.0, or enrolled in a hosted agent policy. It also fails with a 409 when the agent already has a pending restart action, unless \`force\` is set.`,
+      options: {
+        tags: ['oas-tag:Elastic Agent actions'],
+        availability: {
+          since: '9.6.0',
+          stability: 'experimental',
+        },
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
+        validate: {
+          request: PostAgentRestartRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => PostAgentRestartResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
+            },
+            409: {
+              description: 'A conflict occurred: the agent already has a pending restart action.',
+              body: genericErrorResponse,
+            },
+          },
+        },
+        options: {
+          oasOperationObject: () => ({
+            requestBody: {
+              content: {
+                'application/json': {
+                  examples: {
+                    restartAgentRequest: {
+                      value: {},
+                    },
+                    forceRestartAgentRequest: {
+                      value: {
+                        force: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            responses: {
+              200: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      successResponse: {
+                        value: {
+                          actionId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              400: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      badRequestResponse: {
+                        value: {
+                          message: 'Bad Request',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              409: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      pendingRestartResponse: {
+                        value: {
+                          statusCode: 409,
+                          error: 'Conflict',
+                          message:
+                            'Agent agent-1 already has a pending restart action a1b2c3d4-e5f6-7890-abcd-ef1234567890. Use force to restart anyway.',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        },
+      },
+      restartAgentHandler
+    );
+
+  // Bulk restart agents
+  router.versioned
+    .post({
+      path: AGENT_API_ROUTES.BULK_RESTART_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
+        },
+      },
+      summary: `Bulk restart agents`,
+      description: `Restart multiple Elastic Agents. Agents that are enrolled in a hosted policy, are on a version earlier than 9.6.0, or already have a pending restart action (unless \`force\` is set) are excluded from the action and receive individual error results.`,
+      options: {
+        tags: ['oas-tag:Elastic Agent actions'],
+        availability: {
+          since: '9.6.0',
+          stability: 'experimental',
+        },
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
+        validate: {
+          request: PostBulkAgentRestartRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => PostAgentRestartResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
+            },
+          },
+        },
+        options: {
+          oasOperationObject: () => ({
+            requestBody: {
+              content: {
+                'application/json': {
+                  examples: {
+                    bulkRestartAgentsRequest: {
+                      value: {
+                        agents: ['agent-1', 'agent-2'],
+                        batchSize: 100,
+                        includeInactive: false,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            responses: {
+              200: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      successResponse: {
+                        value: {
+                          actionId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              400: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      badRequestResponse: {
+                        value: {
+                          message: 'Bad Request',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        },
+      },
+      bulkRestartAgentsHandler
+    );
 };

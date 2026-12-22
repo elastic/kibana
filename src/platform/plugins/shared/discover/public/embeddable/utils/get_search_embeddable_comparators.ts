@@ -7,27 +7,27 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { StateComparators } from '@kbn/presentation-publishing';
-import { isEqual, isUndefined, omit, omitBy } from 'lodash';
 import type {
-  DiscoverSessionEmbeddableByReferenceProps,
-  DiscoverSessionEmbeddableByValueProps,
-} from '../../../server';
+  DiscoverSessionApiEmbeddableByReferenceConfig,
+  DiscoverSessionApiEmbeddableByValueConfig,
+  DiscoverSessionApiEmbeddableTab,
+} from '@kbn/as-code-discover-schema';
+import type { StateComparators } from '@kbn/presentation-publishing';
+import { arePanelTabsEqual, areTableSettingOverridesEqual } from './panel_tab';
 
 export function getDiscoverSessionEmbeddableComparators(
   isByValue: boolean,
-  shouldSkipTabComparators: boolean
+  shouldSkipTabComparators: boolean,
+  selectedSessionTab?: DiscoverSessionApiEmbeddableTab
 ): StateComparators<
-  DiscoverSessionEmbeddableByValueProps | DiscoverSessionEmbeddableByReferenceProps
+  DiscoverSessionApiEmbeddableByValueConfig | DiscoverSessionApiEmbeddableByReferenceConfig
 > {
   return isByValue
     ? {
         tabs: (prev, next) => {
           if (prev == null || next == null) return prev == null && next == null;
           if (prev.length !== next.length) return false;
-          return prev.every((tab, i) =>
-            isEqual(omitBy(prev[i], isUndefined), omitBy(next[i], isUndefined))
-          );
+          return prev.every((tab, i) => arePanelTabsEqual(tab, next[i]));
         },
       }
     : {
@@ -36,16 +36,8 @@ export function getDiscoverSessionEmbeddableComparators(
         // until the user explicitly applies a tab change.
         selected_tab_id: shouldSkipTabComparators ? 'skip' : 'referenceEquality',
         ref_id: 'skip',
-        overrides: (prev = {}, next = {}) => {
-          return (
-            isEqual(prev.column_order ?? [], next.column_order ?? []) &&
-            isEqual(prev.column_settings ?? {}, next.column_settings ?? {}) &&
-            isEqual(prev.sort ?? [], next.sort ?? []) &&
-            isEqual(
-              omit(prev, ['column_order', 'column_settings', 'sort']),
-              omit(next, ['column_order', 'column_settings', 'sort'])
-            )
-          );
-        },
+        // Overrides that show the same table on top of the selected session tab are equal
+        overrides: (prev, next) =>
+          areTableSettingOverridesEqual(selectedSessionTab ?? {}, prev, next),
       };
 }

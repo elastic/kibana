@@ -14,8 +14,12 @@ import {
   isElementCommandBadge,
 } from './command_badge';
 import { COMMAND_METADATA_ATTRIBUTE } from './command_badge/attributes';
-import { insertImagePlaceholderChip } from './image_placeholder';
-import { createTextFragment, ensureCaretTargetBeforeFirstBadge, insertNodeAtCursor } from './utils';
+import { insertAttachmentPlaceholderChip } from './attachment_placeholder';
+import { attachFiles } from './attach_files';
+import type { FileMimeType } from '../file_type';
+import { ensureCaretTargetBeforeFirstBadge, insertNodeAtCursor } from './utils';
+
+const NO_FILE_TYPES: readonly FileMimeType[] = [];
 
 const stringContainsBadge = (html: string): boolean => html.includes(COMMAND_BADGE_ATTRIBUTE);
 
@@ -64,49 +68,49 @@ const createTextAndBadgeFragment = (sanitizedHtml: DocumentFragment): DocumentFr
 
 export interface HandleEditorPasteOpts {
   onPasteFile?: (file: File) => string | undefined;
+  onUnsupportedFile?: (file: File) => void;
+  acceptedFileMimeTypes?: readonly FileMimeType[];
   editorRef: RefObject<HTMLDivElement>;
   onChange: () => void;
   onAfterInput?: () => void;
 }
 
-/** Handles the image-file branch of a paste event. Returns true if consumed. */
-const handleImageFilePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): boolean => {
-  const { onPasteFile, onChange } = opts;
+/** Handles the image and file branch of a paste event. Returns true if consumed. */
+const handleFilePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): boolean => {
+  const { onPasteFile, onUnsupportedFile, acceptedFileMimeTypes = NO_FILE_TYPES, onChange } = opts;
   if (!onPasteFile || !event.clipboardData) return false;
 
-  const imageItem = Array.from(event.clipboardData.items).find(
-    (item) => item.kind === 'file' && item.type.startsWith('image/')
-  );
-  if (!imageItem) return false;
+  const files = Array.from(event.clipboardData.items)
+    .filter((item) => item.kind === 'file')
+    .flatMap((item) => item.getAsFile() ?? []);
+  if (files.length === 0) return false;
 
   event.preventDefault();
-  const file = imageItem.getAsFile();
-  if (file) {
-    const label = onPasteFile(file);
-    if (label) {
-      insertImagePlaceholderChip(label);
+  attachFiles({
+    files,
+    acceptedFileMimeTypes,
+    onPasteFile,
+    onUnsupportedFile,
+    insertPlaceholder: (label, kind) => {
+      insertAttachmentPlaceholderChip(label, kind);
       onChange();
-    }
-  }
+    },
+  });
   return true;
 };
 
-/** Handles the text/HTML fallback branch of a paste event. */
-const handleTextOrBadgePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): void => {
+/**
+ * Handles the command badge branch of a paste event.
+ * Plain text is left to the browser, which keeps the paste in the native undo history.
+ */
+const handleBadgePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): void => {
   const { editorRef, onChange } = opts;
-  if (!event.clipboardData) return;
+  const htmlData = event.clipboardData?.getData('text/html');
+  if (!htmlData || !stringContainsBadge(htmlData)) return;
 
   event.preventDefault();
 
-  const htmlData = event.clipboardData.getData('text/html');
-  const textData = event.clipboardData.getData('text/plain');
-
-  const hasBadgeHtml = htmlData && stringContainsBadge(htmlData);
-  const node = hasBadgeHtml
-    ? createTextAndBadgeFragment(sanitizePastedHtml(htmlData))
-    : createTextFragment(textData);
-
-  insertNodeAtCursor(node);
+  insertNodeAtCursor(createTextAndBadgeFragment(sanitizePastedHtml(htmlData)));
   if (editorRef.current) {
     ensureCaretTargetBeforeFirstBadge(editorRef.current);
   }
@@ -116,12 +120,12 @@ const handleTextOrBadgePaste = (event: ClipboardEvent, opts: HandleEditorPasteOp
 
 /**
  * Full paste handler for the message editor contentEditable.
- * Dispatches to image-file paste or text/badge paste based on clipboard content.
+ * Dispatches to image/file paste or command badge paste based on clipboard content.
  */
 export const handleEditorPaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): void => {
-  const handledAsImage = handleImageFilePaste(event, opts);
-  if (!handledAsImage) {
-    handleTextOrBadgePaste(event, opts);
+  const handledAsFile = handleFilePaste(event, opts);
+  if (!handledAsFile) {
+    handleBadgePaste(event, opts);
   }
   opts.onAfterInput?.(); // to sync with the pills
 };

@@ -5,6 +5,8 @@
  * 2.0.
  */
 export const TASK_MANAGER_INDEX = '.kibana_task_manager';
+// Not a saved object index; the prefix keeps it covered by existing system index privileges.
+export const TASK_MANAGER_CLAIM_NUDGE_INDEX = '.kibana_task_manager_claim_nudge';
 
 // Well-known id of the single saved object that stores the runtime task
 // execution control (pause/resume) state. Fetched by id only, never searched.
@@ -23,6 +25,14 @@ export const CONCURRENCY_ALLOW_LIST_BY_TASK_TYPE: string[] = [
   'report:execute-scheduled',
   'ad_hoc_run-backfill',
 ];
+
+// Calls to `ensureScheduled` made within this many seconds of the previous call get an increasing
+// `runAt` offset, to spread out bursts of tasks scheduled at startup.
+export const MaxEnsureScheduledOffsetSecs = 30;
+export const EnsureScheduledResetThresholdSecs = 10;
+export const EnsureScheduledOffsetMs = 500;
+// Offsets are only applied until this many seconds after every plugin's `start()` has finished.
+export const EnsureScheduledStartupGraceSecs = 30;
 
 export const EVENT_LOG_PROVIDER = 'taskManager';
 export const EVENT_LOG_ACTIONS = {

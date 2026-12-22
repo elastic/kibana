@@ -10,6 +10,7 @@ import type {
   CoreRequestHandlerContext,
   CustomRequestHandlerContext,
   IRouter,
+  IUiSettingsClient,
   KibanaRequest,
   Logger,
 } from '@kbn/core/server';
@@ -20,12 +21,13 @@ import type { LicensingApiRequestHandlerContext } from '@kbn/licensing-plugin/se
 import type { ExceptionListClient, ListsApiRequestHandlerContext } from '@kbn/lists-plugin/server';
 import type { AlertsClient, IRuleDataService } from '@kbn/rule-registry-plugin/server';
 import type { EntityStoreCRUDClient as EntityStoreUpdateClient } from '@kbn/entity-store/server';
+import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 
 import type { Readable } from 'stream';
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { InferenceClient } from '@kbn/inference-common';
+import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
 import type { DataViewsService } from '@kbn/data-views-plugin/common';
-import type { PadPackageInstallationClient } from './lib/entity_analytics/privilege_monitoring/privileged_access_detection/pad_package_installation_client';
 import type { EndpointAppContextService } from './endpoint/endpoint_app_context_services';
 import type { Immutable } from '../common/endpoint/types';
 import { AppClient } from './client';
@@ -37,7 +39,6 @@ import type {
 import type { FrameworkRequest } from './lib/framework';
 import type { EndpointAuthz } from '../common/endpoint/types/authz';
 import type { EndpointInternalFleetServicesInterface } from './endpoint/services/fleet';
-import type { RiskEngineDataClient } from './lib/entity_analytics/risk_engine/risk_engine_data_client';
 import type { RiskScoreDataClient } from './lib/entity_analytics/risk_score/risk_score_data_client';
 import type { AssetCriticalityDataClient } from './lib/entity_analytics/asset_criticality';
 import type { IDetectionRulesClient } from './lib/detection_engine/rule_management/logic/detection_rules_client/detection_rules_client_interface';
@@ -72,21 +73,22 @@ export interface SecuritySolutionApiRequestHandlerContext {
   getLogger: () => Logger;
   getDataViewsService: () => DataViewsService;
   getInternalDataViewsService: () => Promise<DataViewsService>;
+  getInternalUiSettingsClient: () => IUiSettingsClient;
   getExceptionListClient: () => ExceptionListClient | null;
   getInternalFleetServices: () => EndpointInternalFleetServicesInterface;
-  getRiskEngineDataClient: () => RiskEngineDataClient;
   getRiskScoreDataClient: () => RiskScoreDataClient;
   getAssetCriticalityDataClient: () => AssetCriticalityDataClient;
   getEntityStoreUpdateClient: () => EntityStoreUpdateClient;
   getPrivilegeMonitoringDataClient: () => PrivilegeMonitoringDataClient;
   getMonitoringEntitySourceDataClient: () => MonitoringEntitySourceDataClient;
   getPrivilegedUserMonitoringApiKeyManager: () => PrivilegedUsersApiKeyManager;
-  getPadPackageInstallationClient: () => PadPackageInstallationClient;
   siemMigrations: SiemMigrationClients;
   getInferenceClient: () => InferenceClient;
+  getDashboardClient: () => DashboardPluginStart['client'];
   getProductFeatureService: () => ProductFeaturesService;
   getMlAuthz: () => MlAuthz;
   getRulesAuthz: () => DetectionRulesAuthz;
+  getMitreDataClient: () => MitreAttackDataClient | undefined;
 }
 
 export type SecuritySolutionRequestHandlerContext = CustomRequestHandlerContext<{

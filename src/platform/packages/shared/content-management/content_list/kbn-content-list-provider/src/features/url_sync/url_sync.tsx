@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import { useContentListConfig } from '../../context';
 import { useContentListState } from '../../state';
@@ -17,12 +17,11 @@ import {
   decodeNewShape,
   encodeUrlState,
   getInitialQueryText,
-  getSortingConfigKey,
-  getSortingUrlConfigFromKey,
   hasNewShapeParams,
   mergeAndStringify,
   parseSearch,
 } from './url_codec';
+import type { AllowedSorts, SortState } from '../sorting';
 import type { HydratedUrlState, UrlStateSlices } from './types';
 import { decodeLegacyParams } from './legacy_decoder';
 import { useInRouterContext } from './router_context';
@@ -30,6 +29,11 @@ import { claimUrlSyncSlot, type UrlSyncSlotClaim } from './coordinator';
 
 type ClientStateSlices = Pick<ContentListState, 'queryText' | 'sort'>;
 type Dispatch = React.Dispatch<ContentListAction>;
+
+interface ContentListUrlSyncProps {
+  /** The opening sort resolved when the list mounts. */
+  initialSort: SortState;
+}
 
 const warnUnknownUrlValue = (key: string, value: unknown): void => {
   if (process.env.NODE_ENV !== 'production') {
@@ -39,19 +43,17 @@ const warnUnknownUrlValue = (key: string, value: unknown): void => {
 
 const decodeUrlState = (
   search: string,
-  validSortFields: ReadonlySet<string>,
+  isAllowed: AllowedSorts['isAllowed'],
   initialSort: ClientStateSlices['sort']
 ): HydratedUrlState => {
   const params = parseSearch(search);
-
   if (hasNewShapeParams(params)) {
-    const newShapeState = decodeNewShape(search, validSortFields, initialSort, (value) =>
+    const newShapeState = decodeNewShape(search, isAllowed, initialSort, (value) =>
       warnUnknownUrlValue('sort', value)
     );
     return { kind: Object.keys(newShapeState).length > 0 ? 'new' : 'empty', state: newShapeState };
   }
-
-  const legacy = decodeLegacyParams(params, validSortFields, warnUnknownUrlValue);
+  const legacy = decodeLegacyParams(params, isAllowed, warnUnknownUrlValue);
   if (legacy) {
     return { kind: 'legacy', state: legacy.state, consumed: legacy.consumed };
   }
@@ -112,15 +114,16 @@ const dispatchAllSlices = (
  *
  * @returns The content list URL sync component.
  */
-export const ContentListUrlSync = (): JSX.Element | null => {
+export const ContentListUrlSync = ({
+  initialSort,
+}: ContentListUrlSyncProps): JSX.Element | null => {
   const { features } = useContentListConfig();
   const inRouterContext = useInRouterContext();
 
   if (features.urlSync === false || !inRouterContext) {
     return null;
   }
-
-  return <ContentListUrlSyncSlot />;
+  return <ContentListUrlSyncSlot initialSort={initialSort} />;
 };
 
 /**
@@ -131,7 +134,7 @@ export const ContentListUrlSync = (): JSX.Element | null => {
  * `q`/`sort` keys. See [`coordinator.ts`](./coordinator.ts) for the long-term
  * direction (per-instance URL key namespacing).
  */
-const ContentListUrlSyncSlot = (): JSX.Element | null => {
+const ContentListUrlSyncSlot = ({ initialSort }: ContentListUrlSyncProps): JSX.Element | null => {
   const history = useHistory();
   const { id, queryKeyScope } = useContentListConfig();
   const [claim, setClaim] = useState<UrlSyncSlotClaim | null>(null);
@@ -167,7 +170,7 @@ const ContentListUrlSyncSlot = (): JSX.Element | null => {
     return null;
   }
 
-  return <ContentListUrlSyncInner />;
+  return <ContentListUrlSyncInner initialSort={initialSort} />;
 };
 
 /**
@@ -175,57 +178,60 @@ const ContentListUrlSyncSlot = (): JSX.Element | null => {
  *
  * @returns The inner content list URL sync component.
  */
-const ContentListUrlSyncInner = (): null => {
+const ContentListUrlSyncInner = ({ initialSort }: ContentListUrlSyncProps): null => {
   const history = useHistory();
-  const { features } = useContentListConfig();
+  const {
+    features,
+    allowedSorts: { isAllowed },
+  } = useContentListConfig();
   const { state, dispatch } = useContentListState();
-  const sortingConfigKey = getSortingConfigKey(features.sorting);
   const initialQueryText = getInitialQueryText(features.search);
-  const { initialSort, validSortFields } = useMemo(
-    () => getSortingUrlConfigFromKey(sortingConfigKey),
-    [sortingConfigKey]
-  );
   const [hydrated, setHydrated] = useState(false);
   const lastAppliedSearchRef = useRef<string | null>(null);
-  const stateRef = useRef<ClientStateSlices>(state);
+  const latest = useRef({ state, isAllowed, initialQueryText });
 
   useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
+    latest.current = { state, isAllowed, initialQueryText };
+  }, [state, isAllowed, initialQueryText]);
 
   useEffect(() => {
     if (hydrated) {
       return;
     }
 
-    const result = decodeUrlState(history.location.search, validSortFields, initialSort);
-    const expectedState = getExpectedHydratedState(result.state, stateRef.current);
+    const result = decodeUrlState(history.location.search, isAllowed, initialSort);
+    const currentState = latest.current.state;
+    const expectedState = getExpectedHydratedState(result.state, currentState);
     const expectedSearch = mergeAndStringify(
       history.location.search,
-      encodeUrlState(expectedState, initialSort)
+      encodeUrlState(expectedState, isAllowed, initialSort)
     );
     const canonicalUrlSearch = mergeAndStringify(
       history.location.search,
-      encodeUrlState(result.state, initialSort),
+      encodeUrlState(result.state, isAllowed, initialSort),
       result.consumed
     );
 
     lastAppliedSearchRef.current = expectedSearch;
-    dispatchDecodedSlices(result.state, dispatch, stateRef.current);
+    dispatchDecodedSlices(result.state, dispatch, currentState);
 
     if (canonicalUrlSearch !== history.location.search) {
       history.replace({ search: canonicalUrlSearch });
     }
 
     setHydrated(true);
-  }, [dispatch, history, hydrated, initialSort, validSortFields]);
+  }, [dispatch, history, hydrated, initialSort, isAllowed]);
 
   useEffect(() => {
     if (!hydrated) {
       return;
     }
 
-    const encoded = encodeUrlState({ queryText: state.queryText, sort: state.sort }, initialSort);
+    const encoded = encodeUrlState(
+      { queryText: state.queryText, sort: state.sort },
+      isAllowed,
+      initialSort
+    );
     const nextSearch = mergeAndStringify(history.location.search, encoded);
 
     if (nextSearch === history.location.search || nextSearch === lastAppliedSearchRef.current) {
@@ -234,25 +240,30 @@ const ContentListUrlSyncInner = (): null => {
 
     lastAppliedSearchRef.current = nextSearch;
     history.replace({ search: nextSearch });
-  }, [history, hydrated, initialSort, state.queryText, state.sort]);
+  }, [history, hydrated, initialSort, isAllowed, state.queryText, state.sort]);
 
   useEffect(
     () =>
       history.listen((location) => {
-        const decoded = decodeNewShape(location.search, validSortFields, initialSort, (value) =>
+        const {
+          state: currentState,
+          isAllowed: isSortAllowed,
+          initialQueryText: defaultQueryText,
+        } = latest.current;
+        const decoded = decodeNewShape(location.search, isSortAllowed, initialSort, (value) =>
           warnUnknownUrlValue('sort', value)
         );
         const resolved = {
-          queryText: decoded.queryText ?? initialQueryText,
+          queryText: decoded.queryText ?? defaultQueryText,
           sort: decoded.sort ?? initialSort,
         };
         lastAppliedSearchRef.current = mergeAndStringify(
           location.search,
-          encodeUrlState(resolved, initialSort)
+          encodeUrlState(resolved, isSortAllowed, initialSort)
         );
-        dispatchAllSlices(resolved, dispatch, stateRef.current);
+        dispatchAllSlices(resolved, dispatch, currentState);
       }),
-    [dispatch, history, initialQueryText, initialSort, validSortFields]
+    [dispatch, history, initialSort]
   );
 
   return null;

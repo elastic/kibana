@@ -28,7 +28,7 @@ interface LogstashOpenInLensSetupContext {
   };
   uiSettings: {
     setDefaultIndex: (dataViewName: string) => Promise<void>;
-    set: (values: Record<string, string>) => Promise<void>;
+    set: (values: Record<string, string | number>) => Promise<void>;
     unset?: (...keys: string[]) => Promise<unknown>;
     setDefaultTime: (range: { from: string; to: string }) => Promise<void>;
   };
@@ -41,7 +41,12 @@ interface OpenInLensSuiteSetupOptions {
   enableChartDebug?: boolean;
 }
 
-const OPEN_IN_LENS_UI_SETTINGS = ['defaultIndex', 'dateFormat:tz', 'timepicker:timeDefaults'];
+const OPEN_IN_LENS_UI_SETTINGS = [
+  'defaultIndex',
+  'dateFormat:tz',
+  'histogram:barTarget',
+  'timepicker:timeDefaults',
+];
 
 /** Sets common Logstash UI settings used by the open-in-Lens dashboard fixtures. */
 export async function setupLogstashOpenInLensDefaults({
@@ -49,7 +54,7 @@ export async function setupLogstashOpenInLensDefaults({
 }: LogstashOpenInLensSetupContext): Promise<void> {
   await uiSettings.setDefaultIndex(DATA_VIEW_ID.LOGSTASH);
   await uiSettings.setDefaultTime(LOGSTASH_IN_RANGE_DATES);
-  await uiSettings.set({ 'dateFormat:tz': 'UTC' });
+  await uiSettings.set({ 'dateFormat:tz': 'UTC', 'histogram:barTarget': 50 });
 }
 
 /** Unsets UI settings applied by `setupLogstashOpenInLensDefaults`. */
@@ -125,16 +130,16 @@ export async function convertToLensByTitle(
   { dashboard }: Pick<PageObjects, 'dashboard'>,
   panelTitle: string
 ): Promise<void> {
-  await dashboard.clickPanelAction(DATA_TEST_SUBJECTS.OPEN_IN_LENS_ACTION, panelTitle);
+  await dashboard.clickContextMenuAction(DATA_TEST_SUBJECTS.OPEN_IN_LENS_ACTION, panelTitle);
 }
 
 /**
- * Returns true when the "Open in Lens" panel action is available for the panel
- * with the given title.
+ * Asserts that the "Open in Lens" panel action is NOT available for the panel with the given
+ * title.
  */
-export async function canConvertToLensByTitle(
+export async function expectNoConvertToLensByTitle(
   { dashboard }: Pick<PageObjects, 'dashboard'>,
   panelTitle: string
-): Promise<boolean> {
-  return dashboard.panelHasAction(DATA_TEST_SUBJECTS.OPEN_IN_LENS_ACTION, panelTitle);
+): Promise<void> {
+  await dashboard.expectHasNoContextMenuAction(DATA_TEST_SUBJECTS.OPEN_IN_LENS_ACTION, panelTitle);
 }

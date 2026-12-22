@@ -15,8 +15,9 @@ import { KibanaDeprecationsTable } from './kibana_deprecations_table';
 
 const renderWithProviders = (ui: React.ReactElement) => render(<I18nProvider>{ui}</I18nProvider>);
 
-interface ConfigDeprecationOverrides
-  extends Partial<Omit<KibanaDeprecationDetails, 'deprecationType' | 'configPath' | 'filterType'>> {
+interface ConfigDeprecationOverrides extends Partial<
+  Omit<KibanaDeprecationDetails, 'deprecationType' | 'configPath' | 'filterType'>
+> {
   configPath: string;
 }
 
@@ -136,7 +137,7 @@ describe('KibanaDeprecationsTable', () => {
       fireEvent.click(screen.getByLabelText('Status Selection'));
       await waitFor(() => {
         const option = document.body.querySelector<HTMLElement>(
-          '.euiSelectableListItem[title="Critical"]'
+          '.euiSelectableListItem span[title="Critical"]'
         );
         expect(option).not.toBeNull();
         option!.click();
@@ -175,7 +176,7 @@ describe('KibanaDeprecationsTable', () => {
       fireEvent.click(screen.getByLabelText('Type Selection'));
       await waitFor(() => {
         const option = document.body.querySelector<HTMLElement>(
-          '.euiSelectableListItem[title="Config"]'
+          '.euiSelectableListItem span[title="Config"]'
         );
         expect(option).not.toBeNull();
         option!.click();

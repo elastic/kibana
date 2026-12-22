@@ -7,11 +7,14 @@
 
 import { ToolResultType, attachmentTools } from '@kbn/agent-builder-common';
 import { VISUALIZATION_ATTACHMENT_TYPE } from '@kbn/agent-builder-visualizations-common';
-import type { Attachment } from '@kbn/agent-builder-common/attachments';
+import type { Attachment, VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
-import type { ToolHandlerStandardReturn } from '@kbn/agent-builder-server/tools';
+import type {
+  ToolHandlerContext,
+  ToolHandlerStandardReturn,
+} from '@kbn/agent-builder-server/tools';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { createResolveContextMock } from '../../../../test_utils';
 import { createAttachmentTools } from '.';
@@ -25,7 +28,7 @@ describe('attachment tools', () => {
       validate: (input: unknown) => ({ valid: true, data: input }),
       format: () => ({ getRepresentation: () => ({ type: 'text', value: '' }) }),
       isReadonly: false,
-    } as any);
+    }) as any;
 
   beforeEach(() => {
     attachmentManager = createAttachmentStateManager([], { getTypeDefinition });
@@ -47,9 +50,11 @@ describe('attachment tools', () => {
 
   const formatContext = { request: httpServerMock.createKibanaRequest(), spaceId: 'default' };
 
+  const toolContext = (manager: AttachmentStateManager = attachmentManager) =>
+    ({ attachments: manager.forToolCall('call-1') }) as unknown as ToolHandlerContext;
+
   const getTools = () =>
     createAttachmentTools({
-      attachmentManager,
       attachmentsService,
       formatContext,
     });
@@ -60,7 +65,7 @@ describe('attachment tools', () => {
       const tool = getTool(attachmentTools.add);
       const result = (await tool.handler(
         { type: 'text', data: 'hello world', description: 'Test' },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results).toHaveLength(1);
@@ -80,14 +85,13 @@ describe('attachment tools', () => {
       } as any;
 
       const tool = createAttachmentTools({
-        attachmentManager,
         attachmentsService: readonlyAttachmentsService,
         formatContext,
       }).find((t) => t.id === attachmentTools.add)!;
 
       const result = (await tool.handler(
         { type: 'text', data: 'hello world', description: 'Test' },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results[0].type).toBe(ToolResultType.error);
@@ -103,7 +107,7 @@ describe('attachment tools', () => {
           data: 'hello world',
           description: 'Test',
         },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results).toHaveLength(1);
@@ -119,7 +123,6 @@ describe('attachment tools', () => {
       } as any;
 
       const tool = createAttachmentTools({
-        attachmentManager,
         attachmentsService: typedAttachmentsService,
         formatContext,
       }).find((t) => t.id === attachmentTools.add)!;
@@ -135,7 +138,6 @@ describe('attachment tools', () => {
       } as any;
 
       const tool = createAttachmentTools({
-        attachmentManager,
         attachmentsService: typedAttachmentsService,
         formatContext,
       }).find((t) => t.id === attachmentTools.add)!;
@@ -159,14 +161,13 @@ describe('attachment tools', () => {
       } as any;
 
       const tool = createAttachmentTools({
-        attachmentManager,
         attachmentsService: typedAttachmentsService,
         formatContext,
       }).find((t) => t.id === attachmentTools.add)!;
 
       const result = (await tool.handler(
         { type: 'image', data: 'binary data', description: 'A photo' },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results[0].type).toBe(ToolResultType.error);
@@ -194,7 +195,7 @@ describe('attachment tools', () => {
           data: 'second',
           description: 'Second',
         },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results).toHaveLength(1);
@@ -213,7 +214,7 @@ describe('attachment tools', () => {
       const tool = getTool(attachmentTools.read);
       const result = (await tool.handler(
         { attachment_id: attachment.id },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results).toHaveLength(1);
@@ -241,7 +242,7 @@ describe('attachment tools', () => {
             }),
             resolve: async () => resolvedData,
             isReadonly: false,
-          } as unknown as AttachmentTypeDefinition),
+          }) as unknown as AttachmentTypeDefinition,
       } as any;
       const resolveAttachmentManager = createAttachmentStateManager([], {
         getTypeDefinition: customAttachmentsService.getTypeDefinition,
@@ -264,14 +265,13 @@ describe('attachment tools', () => {
 
       // Read should return the resolved data directly — no raw_data, no re-resolve
       const tool = createAttachmentTools({
-        attachmentManager: resolveAttachmentManager,
         attachmentsService: customAttachmentsService,
         formatContext,
       }).find((t) => t.id === attachmentTools.read)!;
 
       const result = (await tool.handler(
         { attachment_id: attachment.id },
-        {} as any
+        toolContext(resolveAttachmentManager)
       )) as ToolHandlerStandardReturn;
 
       expect((result.results[0] as any).data.type).toBe(VISUALIZATION_ATTACHMENT_TYPE);
@@ -292,7 +292,7 @@ describe('attachment tools', () => {
       const tool = getTool(attachmentTools.read);
       const result = (await tool.handler(
         { attachment_id: attachment.id, version: 1 },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect((result.results[0] as any).data.type).toBe('text');
@@ -303,7 +303,7 @@ describe('attachment tools', () => {
       const tool = getTool(attachmentTools.read);
       const result = (await tool.handler(
         { attachment_id: 'non-existent' },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results).toHaveLength(1);
@@ -337,14 +337,13 @@ describe('attachment tools', () => {
       });
 
       const tool = createAttachmentTools({
-        attachmentManager: imageManager,
         attachmentsService: imageAttachmentsService,
         formatContext,
       }).find((t) => t.id === attachmentTools.read)!;
 
       const result = (await tool.handler(
         { attachment_id: attachment.id },
-        {} as any
+        toolContext(imageManager)
       )) as ToolHandlerStandardReturn;
 
       expect(result.results[0].type).toBe(ToolResultType.image);
@@ -368,7 +367,7 @@ describe('attachment tools', () => {
       const tool = getTool(attachmentTools.update);
       const result = (await tool.handler(
         { attachment_id: attachment.id, data: 'v2' },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect((result.results[0] as any).data.type).toBe('text');
@@ -387,7 +386,7 @@ describe('attachment tools', () => {
       const tool = getTool(attachmentTools.update);
       const result = (await tool.handler(
         { attachment_id: attachment.id, data: 'v2' },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results[0].type).toBe(ToolResultType.error);
@@ -404,7 +403,6 @@ describe('attachment tools', () => {
       } as any;
 
       const tool = createAttachmentTools({
-        attachmentManager,
         attachmentsService: readonlyAttachmentsService,
         formatContext,
       }).find((t) => t.id === attachmentTools.update)!;
@@ -417,7 +415,7 @@ describe('attachment tools', () => {
 
       const result = (await tool.handler(
         { attachment_id: attachment.id, data: 'v2' },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results[0].type).toBe(ToolResultType.error);
@@ -435,7 +433,7 @@ describe('attachment tools', () => {
       });
 
       const tool = getTool(attachmentTools.list);
-      const result = (await tool.handler({}, {} as any)) as ToolHandlerStandardReturn;
+      const result = (await tool.handler({}, toolContext())) as ToolHandlerStandardReturn;
 
       expect((result.results[0] as any).data.count).toBe(2);
       expect((result.results[0] as any).data.attachments).toHaveLength(2);
@@ -451,10 +449,10 @@ describe('attachment tools', () => {
       attachmentManager.delete(a1.id);
 
       const tool = getTool(attachmentTools.list);
-      const resultActive = (await tool.handler({}, {} as any)) as ToolHandlerStandardReturn;
+      const resultActive = (await tool.handler({}, toolContext())) as ToolHandlerStandardReturn;
       const resultAll = (await tool.handler(
         { include_deleted: true },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect((resultActive.results[0] as any).data.count).toBe(1);
@@ -478,7 +476,7 @@ describe('attachment tools', () => {
           from_version: 1,
           to_version: 2,
         },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect((result.results[0] as any).data.attachment_id).toBe(attachment.id);
@@ -496,10 +494,154 @@ describe('attachment tools', () => {
           from_version: 1,
           to_version: 2,
         },
-        {} as any
+        toolContext()
       )) as ToolHandlerStandardReturn;
 
       expect(result.results[0].type).toBe(ToolResultType.error);
+    });
+  });
+
+  it('records changes made by a tool under its tool call id', async () => {
+    const tool = getTool(attachmentTools.add);
+    await tool.handler({ type: 'text', data: 'hello', description: 'Test' }, toolContext());
+    expect(attachmentManager.drainChanges()).toEqual([
+      expect.objectContaining({ kind: 'added', tool_call_id: 'call-1', description: 'Test' }),
+    ]);
+  });
+
+  describe("in a thread, with the parent's attachments", () => {
+    const parentAttachment: VersionedAttachment = {
+      id: 'parent-1',
+      type: 'text',
+      active: true,
+      description: 'Parent notes',
+      current_version: 2,
+      versions: [
+        {
+          version: 1,
+          data: 'parent v1',
+          created_at: '2026-01-01T00:00:00.000Z',
+          content_hash: 'hash-v1',
+          estimated_tokens: 1,
+        },
+        {
+          version: 2,
+          data: 'parent v2',
+          created_at: '2026-01-02T00:00:00.000Z',
+          content_hash: 'hash-v2',
+          estimated_tokens: 1,
+        },
+      ],
+    };
+
+    const createThreadManager = (parent: VersionedAttachment[] = [parentAttachment]) =>
+      createAttachmentStateManager([], {
+        getTypeDefinition,
+        parentConversationAttachments: parent,
+      });
+
+    it('reads a parent attachment the thread does not have, at the current or a given version', async () => {
+      const manager = createThreadManager();
+      const tool = getTool(attachmentTools.read);
+
+      const current = (await tool.handler(
+        { attachment_id: 'parent-1' },
+        toolContext(manager)
+      )) as ToolHandlerStandardReturn;
+      const first = (await tool.handler(
+        { attachment_id: 'parent-1', version: 1 },
+        toolContext(manager)
+      )) as ToolHandlerStandardReturn;
+
+      expect(current.results[0]).toMatchObject({
+        type: ToolResultType.other,
+        data: { attachment_id: 'parent-1', version: 2, data: 'parent v2' },
+      });
+      expect(first.results[0]).toMatchObject({ data: { version: 1, data: 'parent v1' } });
+    });
+
+    it("reads the thread's own attachment when the id is in both", async () => {
+      const manager = createThreadManager();
+      const own = await manager.add({ id: 'parent-1', type: 'text', data: 'thread' });
+      const tool = getTool(attachmentTools.read);
+
+      const result = (await tool.handler(
+        { attachment_id: own.id },
+        toolContext(manager)
+      )) as ToolHandlerStandardReturn;
+
+      expect(result.results[0]).toMatchObject({ data: { version: 1, data: 'thread' } });
+    });
+
+    it("lists the parent's active attachments after the thread's, read-only", async () => {
+      const manager = createThreadManager([
+        parentAttachment,
+        { ...parentAttachment, id: 'parent-deleted', active: false },
+        { ...parentAttachment, id: 'in-both' },
+      ]);
+      const own = await manager.add({
+        id: 'in-both',
+        type: 'text',
+        data: 'a1',
+        description: 'Own',
+      });
+      const tool = getTool(attachmentTools.list);
+
+      const result = (await tool.handler({}, toolContext(manager))) as ToolHandlerStandardReturn;
+
+      expect((result.results[0] as any).data).toEqual({
+        count: 2,
+        attachments: [
+          {
+            attachment_id: own.id,
+            type: 'text',
+            description: 'Own',
+            current_version: 1,
+            readonly: false,
+          },
+          {
+            attachment_id: 'parent-1',
+            type: 'text',
+            description: 'Parent notes',
+            current_version: 2,
+            readonly: true,
+          },
+        ],
+      });
+    });
+
+    it('refuses to update a parent attachment and leaves the thread untouched', async () => {
+      const manager = createThreadManager();
+      const tool = getTool(attachmentTools.update);
+
+      const result = (await tool.handler(
+        { attachment_id: 'parent-1', data: 'changed' },
+        toolContext(manager)
+      )) as ToolHandlerStandardReturn;
+
+      expect(result.results[0]).toMatchObject({
+        type: ToolResultType.error,
+        data: {
+          message: "Attachment 'parent-1' belongs to the parent conversation and is read-only",
+        },
+      });
+      expect(manager.getAll()).toEqual([]);
+      expect(manager.get('parent-1')?.data.data).toBe('parent v2');
+    });
+
+    it('diffs two versions of a parent attachment', async () => {
+      const manager = createThreadManager();
+      const tool = getTool(attachmentTools.diff);
+
+      const result = (await tool.handler(
+        { attachment_id: 'parent-1', from_version: 1, to_version: 2 },
+        toolContext(manager)
+      )) as ToolHandlerStandardReturn;
+
+      expect(result.results[0]).toMatchObject({
+        type: ToolResultType.other,
+        data: { attachment_id: 'parent-1', from_version: 1, to_version: 2 },
+      });
     });
   });
 });

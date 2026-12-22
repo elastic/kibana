@@ -13,6 +13,7 @@ export type {
   UnifiedHistogramAdapters,
   UnifiedHistogramVisContext,
   UnifiedHistogramFetchParamsExternal,
+  UnifiedHistogramLensActionsOptions,
 } from './types';
 export { UnifiedHistogramFetchStatus, UnifiedHistogramExternalVisContextStatus } from './types';
 
@@ -22,6 +23,7 @@ export {
 } from './components/chart/lazy';
 export {
   UnifiedHistogramChart,
+  type UnifiedHistogramChartActionContext,
   type UnifiedHistogramChartProps,
   ChartSectionTemplate,
   type ChartSectionTemplateProps,
@@ -38,3 +40,4 @@ export {
 export type { UnifiedHistogramState } from './services/state_service';
 
 export { canImportVisContext } from './utils/external_vis_context';
+export { resolveBreakdownField } from './utils/resolve_breakdown_field';

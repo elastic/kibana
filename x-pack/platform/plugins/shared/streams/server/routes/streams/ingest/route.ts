@@ -7,7 +7,7 @@
 
 import { badData, badRequest } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
-import { Streams } from '@kbn/streams-schema';
+import { MAX_STREAM_NAME_LENGTH, Streams } from '@kbn/streams-schema';
 import { WiredIngestUpsertRequest, IngestUpsertRequest } from '@kbn/streams-schema';
 import { STREAMS_API_PRIVILEGES } from '../../../../common/constants';
 import { createServerRoute } from '../../create_server_route';
@@ -17,6 +17,7 @@ import { updateWiredIngest, updateClassicIngest } from '../../../lib/streams/hel
 const readIngestRoute = createServerRoute({
   endpoint: 'GET /api/streams/{name}/_ingest 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     summary: 'Get ingest stream settings',
     description: 'Fetches the ingest settings of an ingest stream definition',
@@ -52,7 +53,9 @@ const readIngestRoute = createServerRoute({
     },
   },
   params: z.object({
-    path: z.object({ name: z.string().describe('The name of the stream.') }),
+    path: z.object({
+      name: z.string().max(MAX_STREAM_NAME_LENGTH).describe('The name of the stream.'),
+    }),
   }),
   handler: async ({
     params,
@@ -109,7 +112,7 @@ const upsertIngestRoute = createServerRoute({
   },
   params: z.object({
     path: z.object({
-      name: z.string().describe('The name of the stream.'),
+      name: z.string().max(MAX_STREAM_NAME_LENGTH).describe('The name of the stream.'),
     }),
     body: z.object({
       ingest: IngestUpsertRequest.right,

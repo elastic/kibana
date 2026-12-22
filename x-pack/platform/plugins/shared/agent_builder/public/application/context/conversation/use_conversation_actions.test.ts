@@ -5,170 +5,251 @@
  * 2.0.
  */
 
-import { QueryClient } from '@kbn/react-query';
-import type { Conversation } from '@kbn/agent-builder-common';
-import {
-  isAskUserQuestionStep,
-  createAskUserQuestionStep,
-} from '@kbn/agent-builder-common/chat/conversation';
-import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
-import { AgentPromptType } from '@kbn/agent-builder-common/agents';
-import type { AskUserQuestionPrompt } from '@kbn/agent-builder-common/agents';
+import { QueryClient, type InfiniteData } from '@kbn/react-query';
+import { ConversationParentRelation, type Conversation } from '@kbn/agent-builder-common';
+import type { ListConversationsResponse } from '../../../../common/http_api/conversations';
 import type { ConversationsService } from '../../../services/conversations';
 import { queryKeys } from '../../query_keys';
-import { createNewConversation, createNewRound } from '../../utils/new_conversation';
 import { createConversationActions } from './use_conversation_actions';
 
 const conversationId = 'conv-1';
+const queryKey = queryKeys.conversations.byId(conversationId);
 
-const buildActions = () => {
-  const queryClient = new QueryClient();
-  const conversationsService = {} as unknown as ConversationsService;
+const buildActions = (options?: {
+  activeConversationId?: string;
+  onDeleteConversation?: jest.Mock;
+}) => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const get = jest.fn().mockResolvedValue({ id: conversationId, rounds: [] });
+  const deleteFn = jest.fn().mockResolvedValue({ success: true });
+  const rename = jest.fn().mockResolvedValue({ id: conversationId, title: 'Renamed' });
+  const conversationsService = {
+    get,
+    delete: deleteFn,
+    rename,
+  } as unknown as ConversationsService;
   const actions = createConversationActions({
-    conversationId,
+    conversationId: options?.activeConversationId ?? conversationId,
     queryClient,
     conversationsService,
+    onDeleteConversation: options?.onDeleteConversation,
   });
-  return { queryClient, actions };
+  return { queryClient, actions, get, deleteFn, rename };
 };
 
-const attachmentFixture = (current: number): VersionedAttachment[] => [
-  {
-    id: 'att-1',
-    type: 'dashboard',
-    current_version: current,
-    versions: Array.from({ length: current }, (_, i) => ({
-      version: i + 1,
-      data: { revision: i + 1 },
-      created_at: `2024-01-0${i + 1}T00:00:00.000Z`,
-      content_hash: `hash-${i + 1}`,
-    })),
-  },
-];
+const cachedConversation = {
+  id: conversationId,
+  agent_id: 'agent-1',
+  rounds: [],
+} as unknown as Conversation;
 
-const promptId = 'prompt-1';
-const questions = [
-  { question: 'Choose one:', options: [{ label: 'A' }, { label: 'B' }], multi_select: false },
-];
-const answers = [{ choice: [0] }];
-const askUserQuestionResponse = { answers };
+describe('createConversationActions execution lifecycle', () => {
+  it('onExecutionStarted refreshes the list only', () => {
+    const { queryClient, actions, get } = buildActions();
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
 
-const pendingPrompt: AskUserQuestionPrompt = {
-  type: AgentPromptType.ask_user_question,
-  id: promptId,
-  questions,
-};
+    actions.onExecutionStarted();
 
-describe('createConversationActions.addOptimisticRound', () => {
-  it('creates optimistic rounds without storing render-only author attribution', async () => {
-    const { queryClient, actions } = buildActions();
-    const queryKey = queryKeys.conversations.byId(conversationId);
-
-    await actions.addOptimisticRound({
-      userMessage: 'hello',
-      agentId: 'agent-1',
-    });
-
-    const conversation = queryClient.getQueryData<Conversation>(queryKey);
-    expect(conversation?.rounds.at(-1)?.author).toBeUndefined();
-  });
-});
-
-describe('createConversationActions.setAskUserQuestionAnswers', () => {
-  it('back-fills answers onto an existing AskUserQuestionStep (update-existing)', () => {
-    const { queryClient, actions } = buildActions();
-    const queryKey = queryKeys.conversations.byId(conversationId);
-    const conversation = createNewConversation({ id: conversationId, agentId: 'agent-1' });
-    conversation.rounds.push(
-      createNewRound({
-        userMessage: 'hello',
-        steps: [createAskUserQuestionStep({ prompt_id: promptId, questions })],
-      })
-    );
-    queryClient.setQueryData<Conversation>(queryKey, conversation);
-
-    actions.setAskUserQuestionAnswers({ [promptId]: askUserQuestionResponse });
-
-    const result = queryClient.getQueryData<Conversation>(queryKey);
-    const step = result?.rounds.at(-1)?.steps.find(isAskUserQuestionStep);
-    expect(step?.answers).toEqual(answers);
-    expect(step?.prompt_id).toBe(promptId);
-    expect(result?.rounds.at(-1)?.steps).toHaveLength(1);
+    expect(get).not.toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
-  it('reconstructs an AskUserQuestionStep from pending_prompts when no step exists (reconstruct-from-pending)', () => {
-    const { queryClient, actions } = buildActions();
-    const queryKey = queryKeys.conversations.byId(conversationId);
-    const conversation = createNewConversation({ id: conversationId, agentId: 'agent-1' });
-    conversation.rounds.push(createNewRound({ userMessage: 'hello' }));
-    queryClient.setQueryData<Conversation>(queryKey, conversation);
-    actions.addPendingPrompt({ prompt: pendingPrompt });
+  it('onExecutionTerminated refreshes the list only', () => {
+    const { queryClient, actions, get } = buildActions();
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
 
-    actions.setAskUserQuestionAnswers({ [promptId]: askUserQuestionResponse });
+    actions.onExecutionTerminated();
 
-    const result = queryClient.getQueryData<Conversation>(queryKey);
-    const step = result?.rounds.at(-1)?.steps.find(isAskUserQuestionStep);
-    expect(step).toBeDefined();
-    expect(step?.prompt_id).toBe(promptId);
-    expect(step?.answers).toEqual(answers);
+    expect(get).not.toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
-  it('silently drops answers when pending_prompts are cleared before setAskUserQuestionAnswers (ordering invariant)', () => {
+  it('refreshes the parent thread summaries when a thread starts or finishes a turn', () => {
     const { queryClient, actions } = buildActions();
-    const queryKey = queryKeys.conversations.byId(conversationId);
-    const conversation = createNewConversation({ id: conversationId, agentId: 'agent-1' });
-    conversation.rounds.push(createNewRound({ userMessage: 'hello' }));
-    queryClient.setQueryData<Conversation>(queryKey, conversation);
-    actions.addPendingPrompt({ prompt: pendingPrompt });
-
-    // Wrong order: clear before setting answers — the reconstruct branch cannot find the prompt
-    actions.clearPendingPrompts();
-    actions.setAskUserQuestionAnswers({ [promptId]: askUserQuestionResponse });
-
-    const result = queryClient.getQueryData<Conversation>(queryKey);
-    const step = result?.rounds.at(-1)?.steps.find(isAskUserQuestionStep);
-    expect(step).toBeUndefined();
-  });
-});
-
-describe('createConversationActions.setAttachments', () => {
-  it('writes the attachments array onto the cached conversation', () => {
-    const { queryClient, actions } = buildActions();
-    const queryKey = queryKeys.conversations.byId(conversationId);
-    queryClient.setQueryData<Conversation>(
-      queryKey,
-      createNewConversation({ id: conversationId, agentId: 'agent-1' })
-    );
-
-    const fresh = attachmentFixture(2);
-    actions.setAttachments({ attachments: fresh });
-
-    const conversation = queryClient.getQueryData<Conversation>(queryKey);
-    expect(conversation?.attachments).toEqual(fresh);
-  });
-
-  it('replaces a previous attachments array (does not merge)', () => {
-    const { queryClient, actions } = buildActions();
-    const queryKey = queryKeys.conversations.byId(conversationId);
     queryClient.setQueryData<Conversation>(queryKey, {
-      ...createNewConversation({ id: conversationId, agentId: 'agent-1' }),
-      attachments: attachmentFixture(1),
+      ...cachedConversation,
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
     });
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
 
-    const fresh = attachmentFixture(2);
-    actions.setAttachments({ attachments: fresh });
+    actions.onExecutionStarted();
+    actions.onExecutionTerminated();
 
-    const conversation = queryClient.getQueryData<Conversation>(queryKey);
-    expect(conversation?.attachments).toEqual(fresh);
-    expect(conversation?.attachments?.[0].current_version).toBe(2);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: queryKeys.conversations.threads('parent-1'),
+    });
   });
 
-  it('no-ops when the conversation is not yet in the cache', () => {
+  it('does not refresh parent thread summaries for a sub-agent conversation', () => {
     const { queryClient, actions } = buildActions();
-    const queryKey = queryKeys.conversations.byId(conversationId);
+    queryClient.setQueryData<Conversation>(queryKey, {
+      ...cachedConversation,
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+    });
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
 
-    actions.setAttachments({ attachments: attachmentFixture(2) });
+    actions.onExecutionStarted();
+    actions.onExecutionTerminated();
 
-    expect(queryClient.getQueryData<Conversation>(queryKey)).toBeUndefined();
+    expect(invalidate).not.toHaveBeenCalledWith({
+      queryKey: queryKeys.conversations.threads('parent-1'),
+    });
+  });
+
+  it('refetchConversation cancels an older in-flight fetch and returns a fresh response', async () => {
+    const { queryClient, actions, get } = buildActions();
+    queryClient.setQueryData<Conversation>(queryKey, cachedConversation);
+    let finishOlder: (value: unknown) => void = () => {};
+    get
+      .mockImplementationOnce(() => new Promise((resolve) => (finishOlder = resolve)))
+      .mockResolvedValue({ id: conversationId, rounds: [], title: 'fresh' });
+    const older = queryClient
+      .fetchQuery({ queryKey, queryFn: () => get({ conversationId }) })
+      .catch(() => 'cancelled');
+
+    const fresh = actions.refetchConversation();
+    finishOlder({ id: conversationId, rounds: [], title: 'stale' });
+
+    await expect(older).resolves.toBe('cancelled');
+    await expect(fresh).resolves.toMatchObject({ title: 'fresh' });
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(queryClient.getQueryData<Conversation>(queryKey)?.title).toBe('fresh');
+  });
+
+  it('refetchConversation rejects on failure and leaves the cached conversation untouched', async () => {
+    const { queryClient, actions, get } = buildActions();
+    queryClient.setQueryData<Conversation>(queryKey, { ...cachedConversation, title: 'kept' });
+    get.mockRejectedValue(new Error('boom'));
+
+    await expect(actions.refetchConversation()).rejects.toThrow('boom');
+    expect(queryClient.getQueryData<Conversation>(queryKey)?.title).toBe('kept');
+  });
+
+  it('deleteConversation drops cached thread queries and treats a child thread route as current', async () => {
+    const onDeleteConversation = jest.fn();
+    const { queryClient, actions } = buildActions({
+      activeConversationId: 'thread-1',
+      onDeleteConversation,
+    });
+    const listKey = queryKeys.conversations.list({
+      agentId: 'agent-1',
+      pinned: false,
+    });
+
+    queryClient.setQueryData<InfiniteData<ListConversationsResponse>>(listKey, {
+      pages: [
+        {
+          pagination: { total: 1, page: 1, per_page: 50 },
+          results: [
+            {
+              id: 'parent-1',
+              agent_id: 'agent-1',
+              user: { id: 'u', username: 'kim' },
+              title: 'Parent',
+              created_at: '2026-01-01T00:00:00.000Z',
+              updated_at: '2026-01-01T00:00:00.000Z',
+              permissions: {
+                rename: true,
+                delete: true,
+                update_access_control: true,
+                feedback: true,
+              },
+              threads: {
+                results: [
+                  {
+                    id: 'thread-1',
+                    user: { id: 'u', username: 'kim' },
+                    title: 'Thread 1',
+                    created_at: '2026-01-02T00:00:00.000Z',
+                    updated_at: '2026-01-02T00:00:00.000Z',
+                    read: true,
+                    permissions: {
+                      rename: true,
+                      delete: false,
+                      update_access_control: false,
+                      feedback: true,
+                    },
+                  },
+                ],
+                total: 1,
+              },
+            },
+          ],
+        },
+      ],
+      pageParams: [undefined],
+    });
+    queryClient.setQueryData<Conversation>(queryKeys.conversations.byId('thread-1'), {
+      ...cachedConversation,
+      id: 'thread-1',
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+    });
+
+    await actions.deleteConversation('parent-1');
+
+    expect(queryClient.getQueryData(queryKeys.conversations.byId('thread-1'))).toBeUndefined();
+    expect(onDeleteConversation).toHaveBeenCalledWith({
+      id: 'parent-1',
+      isCurrentConversation: true,
+    });
+  });
+
+  it('renameConversation patches the nested thread title in cached list queries', async () => {
+    const { queryClient, actions } = buildActions({ activeConversationId: 'thread-1' });
+    const listKey = queryKeys.conversations.list({
+      agentId: 'agent-1',
+      pinned: false,
+    });
+
+    queryClient.setQueryData<InfiniteData<ListConversationsResponse>>(listKey, {
+      pages: [
+        {
+          pagination: { total: 1, page: 1, per_page: 50 },
+          results: [
+            {
+              id: 'parent-1',
+              agent_id: 'agent-1',
+              user: { id: 'u', username: 'kim' },
+              title: 'Parent',
+              created_at: '2026-01-01T00:00:00.000Z',
+              updated_at: '2026-01-01T00:00:00.000Z',
+              permissions: {
+                rename: true,
+                delete: true,
+                update_access_control: true,
+                feedback: true,
+              },
+              threads: {
+                results: [
+                  {
+                    id: 'thread-1',
+                    user: { id: 'u', username: 'kim' },
+                    title: 'Before rename',
+                    created_at: '2026-01-02T00:00:00.000Z',
+                    updated_at: '2026-01-02T00:00:00.000Z',
+                    read: true,
+                    permissions: {
+                      rename: true,
+                      delete: false,
+                      update_access_control: false,
+                      feedback: true,
+                    },
+                  },
+                ],
+                total: 1,
+              },
+            },
+          ],
+        },
+      ],
+      pageParams: [undefined],
+    });
+
+    await actions.renameConversation('thread-1', 'After rename');
+
+    const listCache = queryClient.getQueryData<InfiniteData<ListConversationsResponse>>(listKey);
+    expect(listCache?.pages[0].results[0].threads?.results[0].title).toBe('After rename');
   });
 });

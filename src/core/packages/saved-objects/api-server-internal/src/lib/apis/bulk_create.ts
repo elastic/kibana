@@ -16,6 +16,8 @@ import {
   type SavedObjectSanitizedDoc,
 } from '@kbn/core-saved-objects-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
+import { readAclFromRawSource } from '@kbn/core-saved-objects-base-server-internal';
+import type { AclObjectDecision, StoredAcl } from '@kbn/ols';
 import {
   type SavedObjectsCreateOptions,
   type SavedObjectsBulkCreateObject,
@@ -29,6 +31,7 @@ import {
 } from '@kbn/core-saved-objects-api-server';
 import { DEFAULT_REFRESH_SETTING } from '../constants';
 import {
+  createStaleWriteConflictError,
   getBulkOperationError,
   getCurrentTime,
   getExpectedVersionProperties,
@@ -37,12 +40,15 @@ import {
 } from './utils';
 import { getSavedObjectNamespaces } from './utils';
 import type { PreflightCheckForCreateObject } from './internals/preflight_check_for_create';
+import { getCreateNamespace, type OlsHelperObject, type RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
 
 export interface PerformBulkCreateParams<T = unknown> {
   objects: Array<SavedObjectsBulkCreateObject<T>>;
   options: SavedObjectsCreateOptions;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
 }
 
 type ExpectedResult = Either<
@@ -60,7 +66,7 @@ type ExpectedResult = Either<
 >;
 
 export const performBulkCreate = async <T>(
-  { objects, options }: PerformBulkCreateParams<T>,
+  { objects, options, auditScope }: PerformBulkCreateParams<T>,
   {
     registry,
     helpers,
@@ -79,6 +85,7 @@ export const performBulkCreate = async <T>(
     serializer: serializerHelper,
     migration: migrationHelper,
     user: userHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension } = extensions;
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
@@ -189,9 +196,8 @@ export const performBulkCreate = async <T>(
       const namespaces = initialNamespaces ?? [namespaceString];
       return { type, id, overwrite, namespaces };
     });
-  const preflightCheckResponse = await preflightHelper.preflightCheckForCreate(
-    preflightCheckObjects
-  );
+  const preflightCheckResponse =
+    await preflightHelper.preflightCheckForCreate(preflightCheckObjects);
 
   const authObjects: AuthorizeCreateObject[] = validObjects.map((element) => {
     const { object, esRequestIndex } = element.value;
@@ -218,6 +224,7 @@ export const performBulkCreate = async <T>(
   const authorizationResult = await securityExtension?.authorizeBulkCreate({
     namespace,
     objects: authObjects,
+    auditScope,
   });
 
   const inaccessibleObjects = authorizationResult?.inaccessibleObjects
@@ -230,15 +237,79 @@ export const performBulkCreate = async <T>(
     'bulk_create'
   );
 
+  const authorizedResults = expectedAuthorizedResults ?? expectedResults;
+
+  /**
+   * Whether an object is created rather than overwritten: the preflight did not read it, or found
+   * no object with its ID.
+   */
+  const isNewObject = (preflightIndex: number | undefined) =>
+    preflightIndex === undefined ||
+    (!preflightCheckResponse[preflightIndex].existingDocument &&
+      !preflightCheckResponse[preflightIndex].error);
+
+  // RBAC decided above. OLS decides on each object that an overwrite replaces, in the space it is
+  // stored in, which needs edit: an object the caller cannot view is reported as missing. Without
+  // overwrite, a taken ID is the plain conflict, whether or not the caller can view the object.
+  const olsObjectsBySpace = new Map<string | undefined, OlsHelperObject[]>();
+  for (const { value } of authorizedResults.filter(isRight)) {
+    if (value.esRequestIndex === undefined) {
+      continue;
+    }
+    const { type, id, existingDocument } = preflightCheckResponse[value.esRequestIndex];
+    if (existingDocument) {
+      const space = getCreateNamespace(namespace, value.object.initialNamespaces);
+      const olsObjects = olsObjectsBySpace.get(space) ?? [];
+      olsObjects.push({ type, id, source: existingDocument._source });
+      olsObjectsBySpace.set(space, olsObjects);
+    }
+  }
+  const olsDecisions = new Map<string, AclObjectDecision>();
+  for (const [space, olsObjects] of olsObjectsBySpace) {
+    const decisions = await olsHelper.authorize('edit', space, olsObjects, auditScope);
+    for (const [key, decision] of decisions) {
+      olsDecisions.set(key, decision);
+    }
+  }
+
+  // A new object gets the ACL that the OLS extension creates for it. The ACLs are decided before the
+  // writes are prepared, so that the writes keep the order of the objects. A new object with a
+  // caller's version gets none when OLS enforces its type: `getWriteVersion` refuses that write
+  // below, and a refused write must not log the creation of its ACL.
+  const initialAcls: Array<{ acl?: StoredAcl } | { error: Payload }> = [];
+  for (const result of authorizedResults) {
+    if (
+      isLeft(result) ||
+      !isNewObject(result.value.esRequestIndex) ||
+      (overwrite && result.value.object.version && olsHelper.isEnforced(result.value.object.type))
+    ) {
+      initialAcls.push({});
+      continue;
+    }
+    const { type, id, initialNamespaces } = result.value.object;
+    try {
+      const acl = await olsHelper.getInitialAcl(
+        type,
+        id,
+        getCreateNamespace(namespace, initialNamespaces)
+      );
+      initialAcls.push({ acl });
+    } catch (error) {
+      initialAcls.push({ error: errorContent(error) });
+    }
+  }
+
   let bulkRequestIndexCounter = 0;
   const bulkCreateParams: object[] = [];
+  /** The request indexes of the overwrites that are bound to the document they read. */
+  const boundRequestIndexes = new Set<number>();
   type ExpectedBulkResult = Either<
     { type: string; id?: string; error: Payload },
     { esRequestIndex: number; requestedId: string; rawMigratedDoc: SavedObjectsRawDoc }
   >;
   const expectedBulkResults = await Promise.all(
-    (expectedAuthorizedResults ?? expectedResults).map<Promise<ExpectedBulkResult>>(
-      async (expectedBulkGetResult) => {
+    authorizedResults.map<Promise<ExpectedBulkResult>>(
+      async (expectedBulkGetResult, resultIndex) => {
         if (isLeft(expectedBulkGetResult)) {
           return expectedBulkGetResult;
         }
@@ -247,7 +318,10 @@ export const performBulkCreate = async <T>(
         let savedObjectNamespaces: string[] | undefined;
         let existingOriginId: string | undefined;
         let versionProperties;
+        let isBound = false;
+        let createOnly = false;
         let accessControl: SavedObjectAccessControl | undefined;
+        let existingAcl: StoredAcl | undefined;
         const {
           esRequestIndex,
           object: { initialNamespaces, version, ...object },
@@ -256,6 +330,10 @@ export const performBulkCreate = async <T>(
         if (esRequestIndex !== undefined) {
           const preflightResult = preflightCheckResponse[esRequestIndex];
           const { type, id, existingDocument, error } = preflightResult;
+          const olsError = olsHelper.getError(olsDecisions, { type, id });
+          if (olsError) {
+            return left({ id, type, error: errorContent(olsError) });
+          }
           if (error) {
             const { metadata } = error;
             return left({
@@ -269,9 +347,29 @@ export const performBulkCreate = async <T>(
           }
           savedObjectNamespaces =
             initialNamespaces || getSavedObjectNamespaces(namespace, existingDocument);
-          versionProperties = getExpectedVersionProperties(version);
+          // With OLS, or on a type with an access policy, the overwrite is bound to the document
+          // it read, so that it never writes back or erases access that was changed in between.
+          // Without overwrite, the write is a plain create, which ignores the caller's version.
+          if (overwrite) {
+            try {
+              ({ versionProperties, isBound, createOnly } = olsHelper.getWriteVersion({
+                type,
+                id,
+                document: existingDocument,
+                version,
+                keepsAcl: true,
+              }));
+            } catch (versionError) {
+              return left({ id, type, error: errorContent(versionError) });
+            }
+          }
           existingOriginId = existingDocument?._source?.originId;
           accessControl = existingDocument?._source?.accessControl;
+          // An overwrite keeps the stored ACL. Callers cannot set an ACL through bulk create. The
+          // preflight reads only multi-namespace objects, so an overwrite of any other object (the
+          // branch below) carries no ACL: a type that stores ACLs has to be multi-namespace until
+          // those overwrites read the existing document.
+          existingAcl = readAclFromRawSource(existingDocument?._source);
         } else {
           if (registry.isSingleNamespace(object.type)) {
             savedObjectNamespace = initialNamespaces
@@ -283,6 +381,11 @@ export const performBulkCreate = async <T>(
           versionProperties = getExpectedVersionProperties(version);
         }
         const accessControlToWrite = accessControl ? accessControl : object.accessControl;
+        const initialAcl = initialAcls[resultIndex];
+        if ('error' in initialAcl) {
+          return left({ id: object.id, type: object.type, error: initialAcl.error });
+        }
+        const aclToWrite = existingAcl ?? initialAcl.acl;
         // 1. If the originId has been *explicitly set* in the options (defined or undefined), respect that.
         // 2. Otherwise, preserve the originId of the existing object that is being overwritten, if any.
         const originId = Object.keys(object).includes('originId')
@@ -304,6 +407,7 @@ export const performBulkCreate = async <T>(
           ...(savedObjectNamespaces && { namespaces: savedObjectNamespaces }),
           managed: setManaged({ optionsManaged, objectManaged: object.managed }),
           ...(accessControlToWrite && { accessControl: accessControlToWrite }),
+          ...(aclToWrite && { acl: aclToWrite }),
           updated_at: time,
           created_at: time,
           ...(createdBy && { created_by: createdBy }),
@@ -333,10 +437,18 @@ export const performBulkCreate = async <T>(
           requestedId: object.id,
           rawMigratedDoc: serializer.savedObjectToRaw(migrated),
         };
+        if (isBound) {
+          boundRequestIndexes.add(expectedResult.esRequestIndex);
+        }
+
+        // On a type with an access policy, a create that found no object must not replace one
+        // that was created in between, with or without OLS: nobody checked access to it, and its
+        // ACL would be lost. Elasticsearch then returns a conflict, as for a taken ID.
+        const writeMethod = method === 'index' && createOnly ? 'create' : method;
 
         bulkCreateParams.push(
           {
-            [method]: {
+            [writeMethod]: {
               _id: expectedResult.rawMigratedDoc._id,
               _index: commonHelper.getIndexForType(object.type),
               ...(overwrite && versionProperties),
@@ -349,6 +461,9 @@ export const performBulkCreate = async <T>(
       }
     )
   );
+
+  // Every decision is made, so the held audit events are written before the writes run.
+  auditScope.commit();
 
   const bulkResponse = bulkCreateParams.length
     ? await client.bulk({
@@ -367,7 +482,10 @@ export const performBulkCreate = async <T>(
       const { requestedId, rawMigratedDoc, esRequestIndex } = expectedResult.value;
       const rawResponse = Object.values(bulkResponse?.items[esRequestIndex] ?? {})[0] as any;
 
-      const error = getBulkOperationError(rawMigratedDoc._source.type, requestedId, rawResponse);
+      const error =
+        rawResponse?.status === 409 && boundRequestIndexes.has(esRequestIndex)
+          ? errorContent(createStaleWriteConflictError(rawMigratedDoc._source.type, requestedId))
+          : getBulkOperationError(rawMigratedDoc._source.type, requestedId, rawResponse);
       if (error) {
         return { type: rawMigratedDoc._source.type, id: requestedId, error };
       }

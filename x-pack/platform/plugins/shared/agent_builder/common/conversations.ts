@@ -20,6 +20,19 @@ export interface ConversationListOptions {
   perPage?: number;
   sortOrder?: 'asc' | 'desc';
   pinned?: boolean;
+  includeThreads?: boolean;
+}
+
+/**
+ * Options the `_search` HTTP route accepts, a subset of the server-side `ConversationSearchOptions`
+ * from `@kbn/agent-builder-common`. Replace this with that type once the route supports `filter`
+ * and `sort`.
+ */
+export interface ConversationSearchRequestOptions {
+  query: string;
+  agentId?: string;
+  page?: number;
+  perPage?: number;
 }
 
 export interface ConversationGetOptions {

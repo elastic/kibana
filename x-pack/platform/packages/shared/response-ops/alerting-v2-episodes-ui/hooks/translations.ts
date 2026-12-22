@@ -10,9 +10,26 @@ import { i18n } from '@kbn/i18n';
 export const RELATED_EPISODES_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.relatedEpisodes.loadError',
   {
-    defaultMessage: 'Failed to load related alert episodes',
+    defaultMessage: 'Failed to load related alerts',
   }
 );
+
+export const COLLAPSED_EVENTS_FETCH_ERROR_TOAST_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.collapsedEvents.fetchErrorToastTitle',
+  {
+    defaultMessage: 'Could not load the full history for this alert',
+  }
+);
+
+export const getCollapsedEventsFetchErrorToastMessage = (
+  shownEventCount: number,
+  totalEventCount: number
+): string =>
+  i18n.translate('xpack.alertingV2EpisodesUi.collapsedEvents.fetchErrorToastMessage', {
+    defaultMessage:
+      'The timeline shows {shownEventCount} of {totalEventCount} events, so the latest status and severity may be missing.',
+    values: { shownEventCount, totalEventCount },
+  });
 
 export const RULE_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.ruleFieldLabel', {
   defaultMessage: 'Rule',
@@ -47,5 +64,27 @@ export const RULE_TAGS_FIELD_LABEL = i18n.translate(
   'xpack.alertingV2EpisodesUi.ruleTagsFieldLabel',
   {
     defaultMessage: 'Rule tags',
+  }
+);
+
+export const SOURCE_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.sourceFieldLabel', {
+  defaultMessage: 'Source',
+});
+
+export const SUPPRESSED_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.suppressedFieldLabel',
+  {
+    defaultMessage: 'Suppressed',
+  }
+);
+
+export const REASON_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.reasonFieldLabel', {
+  defaultMessage: 'Reason',
+});
+
+export const GROUPING_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.groupingFieldLabel',
+  {
+    defaultMessage: 'Grouping',
   }
 );

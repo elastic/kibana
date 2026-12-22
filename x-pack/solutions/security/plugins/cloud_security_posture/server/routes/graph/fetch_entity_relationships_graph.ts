@@ -23,7 +23,9 @@ import {
   JSON_OBJECT_SEPARATOR,
   JSON_OBJECT_START,
   concatJsonObjectPropertyEsqlExprAsString,
+  concatJsonObjectPropertyEsqlExprAsStringArray,
   buildPinnedEsql,
+  buildPinnedSortEsql,
 } from './utils';
 import type { EntityId, EntityRecord, RelationshipEsqlRow } from './types';
 
@@ -35,6 +37,12 @@ interface BuildRelationshipsEsqlQueryParams {
 }
 
 const RESOLUTION_RELATIONSHIP_FIELD = 'resolution.resolved_to' as const;
+
+// Pinned output column -> source column, one per role.
+const RELATIONSHIPS_PINNED_COLUMNS = {
+  pinnedActor: 'actorId',
+  pinnedTarget: 'targetId',
+} as const;
 
 /**
  * ECS relationship leaves store canonical target EUIDs under `entity.relationships.<leaf>.ids`
@@ -118,6 +126,7 @@ ${forkBranches}
           ${JSON_OBJECT_END}),
         ""
       ),
+      ${concatJsonObjectPropertyEsqlExprAsStringArray('sources', 'entity.source')},
       ${JSON_OBJECT_SEPARATOR}, _source_source_fields,
     ${JSON_OBJECT_END},
   ${JSON_OBJECT_END})
@@ -138,14 +147,15 @@ ${forkBranches}
   \`entity.sub_type\` AS actorEntitySubType,
   \`entity.name\` AS actorEntityName,
   \`host.ip\` AS actorHostIps
-${buildPinnedEsql(['actorId', 'targetId'], pinnedIds)}
+${buildPinnedEsql(RELATIONSHIPS_PINNED_COLUMNS, pinnedIds)}
 // Pre-aggregate by the actor TYPE dimensions (NOT raw actorId — entity.id is unique per
 // actor, so keying on it would never merge same-type actors). targetId is NOT a group key
 // either: keying on it would emit one row per target and prevent same-type targets from
 // collapsing into a single grouped target node. Instead every target that a same-(type, rel,
-// pinned) actor group points at is collected via VALUES(targetId), and regroupRelationships
-// performs the final split/merge by target type/sub-type (only known after the follow-up
-// enrichment query) — mirroring how fetch_events_graph collects targetEntityId + targetDocMap.
+// pinnedActor, pinnedTarget) actor group points at is collected via VALUES(targetId), and
+// regroupRelationships performs the final split/merge by target type/sub-type (only known
+// after the follow-up enrichment query) — mirroring how fetch_events_graph collects
+// targetEntityId + targetDocMap.
 // actorIds is collected via VALUES so the merged node's actorNodeId/actorIds[] can be rebuilt.
 // actorEntityName uses MV_FIRST to preserve the prior single-name-per-node output.
 | STATS badge = COUNT(*),
@@ -159,8 +169,9 @@ ${buildPinnedEsql(['actorId', 'targetId'], pinnedIds)}
     BY actorEntityType,
       actorEntitySubType,
       relationship,
-      pinned
-| EVAL pinnedSort = CASE(pinned IS NULL, 1, 0)
+      pinnedActor,
+      pinnedTarget
+${buildPinnedSortEsql(Object.keys(RELATIONSHIPS_PINNED_COLUMNS))}
 | SORT relationship ASC, pinnedSort ASC
 | DROP pinnedSort`;
 };
@@ -305,11 +316,14 @@ export const fetchEntities = async ({
   const esqlQuery = `SET unmapped_fields="nullify";
     FROM ${indexName}
     | WHERE entity.id IN (${entityIds.map((_, idx) => `?entityId${idx}`).join(',')})
-    | INLINE STATS __host_ip = VALUES(TO_STRING(host.ip)) // Extract host IPs as string type
     | EVAL id = entity.id
     | EVAL name = entity.name
     | EVAL type = entity.type
     | EVAL sub_type = entity.sub_type
+    // Kept as columns (not only inside docData) because the node-level riskScore range and
+    // assetCriticality distribution are computed in TypeScript from EntityRecord.
+    | EVAL riskScore = \`entity.risk.calculated_score_norm\`
+    | EVAL assetCriticality = asset.criticality
     | EVAL docData = CONCAT(${JSON_OBJECT_START},
       ${concatJsonObjectPropertyEsqlExprAsString('id', 'entity.id')},
       ${JSON_OBJECT_SEPARATOR}, ${concatJsonObjectPropertyString('type', 'entity')},
@@ -329,14 +343,15 @@ export const fetchEntities = async ({
         CASE(
           host.ip IS NOT NULL,
           CONCAT(${JSON_OBJECT_SEPARATOR}, "\\"host\\":", ${JSON_OBJECT_START},
-            "\\"ip\\":[\\"", MV_CONCAT(__host_ip, "\\",\\""), "\\"]",
+            "\\"ip\\":[\\"", MV_CONCAT(TO_STRING(host.ip), "\\",\\""), "\\"]",
             ${JSON_OBJECT_END}),
           ""
         ),
+        ${concatJsonObjectPropertyEsqlExprAsStringArray('sources', 'entity.source')},
         ${JSON_OBJECT_SEPARATOR}, ${buildSourceFieldsJson(GRAPH_ACTOR_EUID_SOURCE_FIELDS)},
       ${JSON_OBJECT_END},
     ${JSON_OBJECT_END})
-    | KEEP id, name, type, sub_type, docData`;
+    | KEEP id, name, type, sub_type, docData, riskScore, assetCriticality`;
   logger.trace(`Entities ES|QL query: ${esqlQuery}`);
 
   const response = await esClient.asCurrentUser.helpers
