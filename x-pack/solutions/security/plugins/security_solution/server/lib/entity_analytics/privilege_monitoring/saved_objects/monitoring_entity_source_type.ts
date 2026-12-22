@@ -16,8 +16,8 @@ import type {
 import { SECURITY_SOLUTION_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type {
   MonitoringEntitySourceAttributes,
-  MonitoringEntitySourceType,
-} from '../../../../../common/api/entity_analytics';
+  EntitySourceType,
+} from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
 import { areMatchersEqual, getDefaultMatchersForSource } from '../data_sources/matchers';
 
 export const monitoringEntitySourceTypeName = 'entity-analytics-monitoring-entity-source';
@@ -121,10 +121,10 @@ type BaseMonitoringEntitySourceSchemaProps = {
 };
 
 type BaseMonitoringEntitySourceSchemaV2Attributes = BaseMonitoringEntitySourceSchemaAttributes &
-  Pick<
-    MonitoringEntitySourceAttributes,
-    'matchersModifiedByUser' | 'managedVersion' | 'integrations'
-  >;
+  Pick<MonitoringEntitySourceAttributes, 'integrations'> & {
+    matchersModifiedByUser?: boolean;
+    managedVersion?: number;
+  };
 
 type BaseMonitoringEntitySourceSchemaV2Props = {
   [Key in keyof BaseMonitoringEntitySourceSchemaV2Attributes]: Type<unknown>;
@@ -138,7 +138,7 @@ const backFillFnEntitySourceV2: SavedObjectModelDataBackfillFn<
 
   const defaultMatchers =
     attrs.managed === true
-      ? getDefaultMatchersForSource(attrs.type as MonitoringEntitySourceType, attrs.integrationName)
+      ? getDefaultMatchersForSource(attrs.type as EntitySourceType, attrs.integrationName)
       : undefined;
 
   const inferredModifiedByUser =
