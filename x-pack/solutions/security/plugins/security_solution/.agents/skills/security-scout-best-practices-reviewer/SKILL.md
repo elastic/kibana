@@ -44,7 +44,7 @@ For every resource the suite creates, look in the script output for the matching
 - Import UI assertions from `@kbn/scout-security/ui` and API assertions from `@kbn/scout-security/api` (not the main entry point)
 - Import page objects and API services from `@kbn/scout-security` when they exist there
 
-### Auth and roles  [minor; `major` if the test hides an RBAC regression]
+### Auth and roles  [`blocker` for unjustified admin; otherwise `minor`]
 
 Read the available helpers from the script output (`browserAuth.*`, defined in `kbn-scout-security/.../browser_auth/index.ts`) — don't assume a fixed set. Pick by intent:
 
@@ -54,7 +54,12 @@ Read the available helpers from the script output (`browserAuth.*`, defined in `
 - **Any role defined in `roles.yml` with no named helper:** `loginAsSecurityRole('role_name')`
 - **Ad-hoc privileges:** `loginWithCustomRole(roleDescriptor)`
 
-Flag **new** uses of `loginAsAdmin()` — prefer the least-privileged helper that still exercises the behaviour under test, since admin masks RBAC regressions and doesn't reflect real usage. Admin is acceptable only when the test genuinely requires it. Existing admin logins in untouched code are not in scope for the PR. Prefer a named helper over `loginAsSecurityRole('<same role>')` when one exists.
+Flag **new** uses of `loginAsAdmin()` — admin masks RBAC regressions and doesn't reflect real usage. Admin is acceptable only when one of these holds:
+
+- the test is exercising admin behaviour (admin-only features or privileges), or
+- the admin session is used only to create or clean up data (setup/teardown), not for the interactions and assertions under test.
+
+Otherwise it is a `blocker`: use the least-privileged helper that still exercises the behaviour under test. Existing admin logins in untouched code are not in scope for the PR. Prefer a named helper over `loginAsSecurityRole('<same role>')` when one exists; a wrong or missing role choice that is not admin is `minor`.
 
 ### Tags  [major when wrong]
 
