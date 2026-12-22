@@ -560,6 +560,39 @@ describe('XYChart component', () => {
         );
       });
 
+      test.each(['area', 'line'] as const)(
+        'should pass isFullBin=false for unstacked split %s series so endzones stay inside domain',
+        (seriesType) => {
+          const component = shallow(
+            <XYChart
+              {...defaultProps}
+              minInterval={24 * 60 * 60 * 1000}
+              args={{
+                ...args,
+                layers: [
+                  {
+                    ...(args.layers[0] as DataLayerConfig),
+                    seriesType,
+                    xScaleType: 'time',
+                    isHistogram: true,
+                    isStacked: false,
+                    table: newData,
+                  } as DataLayerConfig,
+                ],
+              }}
+            />
+          );
+
+          expect(component.find(XyEndzones).dive().find('Endzones').props()).toEqual(
+            expect.objectContaining({
+              interval: 24 * 60 * 60 * 1000,
+              isFullBin: false,
+              lastBucketEnd: new Date('2021-04-25').valueOf(),
+            })
+          );
+        }
+      );
+
       test('it does not render endzones if disabled via settings', () => {
         const component = shallow(
           <XYChart

@@ -7,12 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isUndefined, uniq, find } from 'lodash';
+import { isUndefined, uniq } from 'lodash';
 import React from 'react';
 import moment from 'moment';
-import type { Unit } from '@kbn/datemath';
-import dateMath from '@kbn/datemath';
-import { Endzones, getAdjustedInterval } from '@kbn/charts-plugin/public';
+import type { DomainRange } from '@elastic/charts';
+import {
+  Endzones,
+  getTimeChartXDomain,
+  type TimeChartInterval,
+  type TimeChartIntervalUnit,
+} from '@kbn/charts-plugin/public';
 import type { DatatableUtilitiesService } from '@kbn/data-plugin/common';
 import { getAccessorByDimension, getColumnByAccessor } from '@kbn/chart-expressions-common';
 import type { AxisExtentConfigResult, CommonXYDataLayerConfig } from '../../common';
@@ -22,6 +26,14 @@ export interface XDomain {
   max?: number;
   minInterval?: number;
 }
+
+export interface XDomainResult {
+  baseDomain?: DomainRange;
+  extendedDomain?: DomainRange;
+  lastBucketStart?: number;
+  lastBucketEnd?: number;
+}
+
 const getTimeVisMeta = (
   datatableUtilitites: DatatableUtilitiesService,
   layers: CommonXYDataLayerConfig[]
@@ -61,7 +73,24 @@ const getTimeVisMeta = (
   };
 };
 
-const CALENDAR_UNITS: readonly Unit[] = ['d', 'w', 'M', 'y'];
+const INTERVAL_STRING_RE = /^(\d+(?:\.\d+)?)\s*(ms|[smhdwMy])$/;
+
+const parseMetaInterval = (
+  interval: string | undefined,
+  minIntervalMs: number
+): TimeChartInterval | undefined => {
+  const match = interval?.trim().match(INTERVAL_STRING_RE);
+  if (!match) return undefined;
+  const parsed: TimeChartInterval = {
+    value: parseFloat(match[1]),
+    unit: match[2] as TimeChartIntervalUnit,
+  };
+  // Only preserve the meta unit (e.g. '1M' / '1y') when it matches minIntervalMs,
+  // so explicit minTimeBarInterval overrides stay in effect.
+  return moment.duration(parsed.value, parsed.unit).asMilliseconds() === minIntervalMs
+    ? parsed
+    : undefined;
+};
 
 export const getXValues = (layers: CommonXYDataLayerConfig[]) => {
   return uniq(
@@ -84,7 +113,7 @@ export const getXDomain = (
   hasBars: boolean,
   timeZone: string,
   xExtent?: AxisExtentConfigResult
-) => {
+): XDomainResult => {
   if (!isTimeVis) {
     const baseDomain = isHistogram ? { minInterval, min: NaN, max: NaN } : undefined;
 
@@ -153,29 +182,34 @@ export const getXDomain = (
   }
 
   const xValues = getXValues(layers);
+  const interval =
+    parseMetaInterval(dateHistogram?.meta?.interval, baseDomain.minInterval) ??
+    baseDomain.minInterval;
 
-  // The domain extent (min/max) comes from the precomputed domain from ES|QL and directly from the data for DSL/agg
-  // responses (which already contain the full grid via extended_bounds + min_doc_count: 0).
-  const domainMin = computedDomain ? computedDomain.min : Math.min(xValues[0], baseDomain.min);
-  const domainMaxValue = computedDomain
-    ? computedDomain.max
-    : Math.max(baseDomain.max - baseDomain.minInterval, xValues[xValues.length - 1]);
-  const domainMax = hasBars ? domainMaxValue : domainMaxValue + baseDomain.minInterval;
-
-  const duration = moment.duration(baseDomain.minInterval);
-  const unit = find(dateMath.units, (u) => Number.isInteger(duration.as(u))) as Unit;
-  const minIntervalForDomain =
-    xValues.length && CALENDAR_UNITS.includes(unit)
-      ? getAdjustedInterval(xValues, duration.as(unit), unit, timeZone)
-      : baseDomain.minInterval;
+  const {
+    min,
+    max,
+    minInterval: minIntervalForDomain,
+    lastBucketStart,
+    lastBucketEnd,
+  } = getTimeChartXDomain({
+    keys: xValues,
+    interval,
+    range: { start: baseDomain.min, end: baseDomain.max },
+    timeZone,
+    hasBars,
+    computedDomain,
+  });
 
   return {
     extendedDomain: {
-      min: domainMin,
-      max: domainMax,
+      min,
+      max,
       minInterval: minIntervalForDomain,
     },
     baseDomain,
+    ...(Number.isFinite(lastBucketStart) ? { lastBucketStart } : {}),
+    ...(Number.isFinite(lastBucketEnd) ? { lastBucketEnd } : {}),
   };
 };
 
@@ -193,11 +227,15 @@ function isFullyQualified(
 export const XyEndzones = function ({
   baseDomain,
   extendedDomain,
+  lastBucketStart,
+  lastBucketEnd,
   histogramMode,
   darkMode,
 }: {
   baseDomain?: XDomain;
   extendedDomain?: XDomain;
+  lastBucketStart?: number;
+  lastBucketEnd?: number;
   histogramMode: boolean;
   darkMode: boolean;
 }) {
@@ -210,6 +248,8 @@ export const XyEndzones = function ({
       interval={extendedDomain.minInterval}
       domainMin={extendedDomain.min}
       domainMax={extendedDomain.max}
+      lastBucketStart={lastBucketStart}
+      lastBucketEnd={lastBucketEnd}
       hideTooltips={false}
     />
   ) : null;
