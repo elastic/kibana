@@ -86,6 +86,11 @@ describe('useIsSendLockedByRun', () => {
     expect(setUp({ streamType: 'send' })).toBe(false);
   });
 
+  it("treats a run resumed from this browser as the current user's, even before the saved conversation knows about it", () => {
+    expect(setUp({ streamType: 'resume', hasLock: false })).toBe(false);
+    expect(setUp({ streamType: 'resume', hasLock: false, isPublic: true })).toBe(true);
+  });
+
   it("is on while this browser shows another participant's run it attached to", () => {
     expect(setUp({ streamType: 'attach' })).toBe(true);
   });

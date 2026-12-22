@@ -15,8 +15,10 @@ import { hasActiveRun, useConversation } from './use_conversation';
 
 /**
  * Whether Send is off because the agent is running for someone else, or in a public conversation.
- * A run sent from this browser is the current user's. Any other, including one this browser only
- * attached to (another participant's run, or one found after a reload), is read from the events.
+ * A run sent or resumed from this browser is the current user's: while it streams, the saved
+ * conversation is not refetched and may not know about the run. Any other, including one this
+ * browser only attached to (another participant's run, or one found after a reload), is read from
+ * the events.
  */
 export const useIsSendLockedByRun = (): boolean => {
   const conversationId = useConversationId();
@@ -26,18 +28,18 @@ export const useIsSendLockedByRun = (): boolean => {
   const currentUserId = currentUser?.uid;
 
   const stream = conversationId ? activeStreams.get(conversationId) : undefined;
-  const isSentHere = stream?.type === 'send';
+  const isRunHere = stream?.type === 'send' || stream?.type === 'resume';
   const events = conversation?.events;
   const timelineExecutionId = conversation?.active_execution?.timeline_execution_id;
   const askerIdFromEvents = useMemo(
-    () => (isSentHere ? undefined : findRunAskerId(events, timelineExecutionId)),
-    [isSentHere, events, timelineExecutionId]
+    () => (isRunHere ? undefined : findRunAskerId(events, timelineExecutionId)),
+    [isRunHere, events, timelineExecutionId]
   );
 
   return isSendLockedByRun({
     isRunActive: Boolean(stream) || hasActiveRun(conversation),
     isPublic: isPublicConversation(conversation?.access_control),
-    askerId: isSentHere ? currentUserId : askerIdFromEvents,
+    askerId: isRunHere ? currentUserId : askerIdFromEvents,
     currentUserId,
   });
 };
