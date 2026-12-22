@@ -12,7 +12,12 @@ import { Operations } from '../../authorization';
 import type { CaseError } from '../../common/error';
 import { mockCases } from '../../mocks';
 import type { FindObservablesPageArgs, ObservableSortValues } from '../../services/observables';
-import { compareIds, compareSortValues, getSortValues } from '../../services/observables/utils';
+import {
+  buildIncludesIgnoringCase,
+  compareIds,
+  compareSortValues,
+  getSortValues,
+} from '../../services/observables/utils';
 import { createCasesClientMockArgs } from '../mocks';
 import { findObservables } from './find_observables';
 
@@ -61,13 +66,13 @@ const holdInType = (stored: Observable[]) => {
             ? null
             : sortValue
         );
+      const includesSearch =
+        search != null && search.length > 0 ? buildIncludesIgnoringCase(search) : undefined;
       const matches = stored.filter(
         ({ typeKey, value }) =>
           (typeKeys == null || typeKeys.length === 0 || typeKeys.includes(typeKey)) &&
-          (search == null ||
-            search.length === 0 ||
-            (value.length <= MAX_OBSERVABLE_VALUE_LENGTH &&
-              value.toLowerCase().startsWith(search.toLowerCase())))
+          (includesSearch == null ||
+            (value.length <= MAX_OBSERVABLE_VALUE_LENGTH && includesSearch(value)))
       );
       const sorted = matches
         .map((item) => ({ observable: item, sort: sortValuesOf(item) }))
@@ -262,7 +267,7 @@ describe('findObservables', () => {
     }
   );
 
-  it('filters both stores by type and by the start of the value, ignoring case, and counts the matches', async () => {
+  it('filters both stores by type and by part of the value, ignoring case, and counts the matches', async () => {
     const result = await findObservables(
       mockCases[0].id,
       { typeKeys: [HOSTNAME], search: 'HOST-' },
@@ -276,13 +281,21 @@ describe('findObservables', () => {
     );
   });
 
+  it('matches the search anywhere in the value, in both stores', async () => {
+    const result = await findObservables(mockCases[0].id, { search: 'OST-' }, clientArgs);
+
+    expect(ids(result.observables)).toEqual(['type-3', 'field-2', 'type-1']);
+    expect(result.total).toBe(3);
+    expect(getter.findPage).toHaveBeenCalledWith(expect.objectContaining({ search: 'OST-' }));
+  });
+
   it('matches the case field one character at a time, as the case-insensitive search of the type does', async () => {
     caseService.getCase.mockResolvedValue(
       caseWithField([observable('field-greek', HOSTNAME, 'ΟΔΟΣΑ', '2026-11-01T00:00:00.000Z')])
     );
     holdInType([]);
 
-    const result = await findObservables(mockCases[0].id, { search: 'ΟΔΟΣ' }, clientArgs);
+    const result = await findObservables(mockCases[0].id, { search: 'ΔΟΣ' }, clientArgs);
 
     expect(ids(result.observables)).toEqual(['field-greek']);
   });

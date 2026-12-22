@@ -65,7 +65,6 @@ const queryKI = (id: string): KnowledgeIndicator => ({
   kind: 'query',
   query: {
     id,
-    type: 'match',
     title: id,
     description: '',
     esql: { query: `FROM logs-* | WHERE id == "${id}"` },

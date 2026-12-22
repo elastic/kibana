@@ -21,6 +21,7 @@ import type {
   OverviewSearchParams,
 } from '../../../../common/overview_filters';
 import { PAGE_FILTER_NAMES } from '../../../../common/overview_filters';
+import { pageFilterScopeOf } from '../../../../common/page_filter_scope';
 import { encodeOverviewFilters } from '../../../../common/overview_filters_param';
 import type {
   ApplicationEntryPagesResponse,
@@ -38,6 +39,7 @@ import { useApplicationData } from '../../../hooks/use_application_data';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useFilterFlyout } from '../../../hooks/use_filter_flyout';
+import { PageFilterScopeProvider, usePageFilterScope } from '../../../hooks/use_page_filter_scope';
 import { useFormatters } from '../../../hooks/use_formatters';
 import type { OverviewAlertContext } from '../../alerts/create_alert_context';
 import { useOverviewFilters } from '../../../hooks/use_overview_filters';
@@ -84,9 +86,8 @@ import { usePickerOptions } from './hooks/use_picker_options';
 import { useTrendSource } from './hooks/use_trend_source';
 import { EMPTY_USAGE, usageRequestOf } from './utils/usage_request';
 import { versionsRequestOf } from './utils/versions_request';
-
-/** The filters the Sessions tab has no filter for. */
-const DEVICE_FILTER_NAMES = ['device'] as const;
+import { ScopeNote } from '../../../components/data_panel';
+import { JS_ERRORS_URL_TEXT_NOTE, scopeNoteOf } from '../../../utils/page_filter_notes';
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.fetchErrorTitle', {
   defaultMessage: 'Could not load the Overview',
@@ -218,6 +219,7 @@ function OverviewPanels({
             histogram={trendHistogram}
             pageLoads={overview.pageLoads.count}
             loadTimePercentileMs={overview.loadTime.percentileMs}
+            apdexThresholdMs={overview.apdexThreshold?.thresholdMs}
             percentile={percentile}
             onPercentileChange={onPercentileChange}
             discoverHrefs={discoverHrefs}
@@ -241,7 +243,6 @@ function UsageAndErrorsPanels({
   filters,
   alertContext,
   slos,
-  isDrilldownBroader,
   onSelectFilter,
   onFilterToPage,
 }: {
@@ -254,13 +255,14 @@ function UsageAndErrorsPanels({
   alertContext: OverviewAlertContext;
   /** The SLOs of the application, whose pages' status the top pages show. */
   slos: readonly DigitalExperienceSlo[];
-  /** Whether a filter is set that the Sessions tab can't take, which a page's link leaves out. */
-  isDrilldownBroader: boolean;
   /** Includes the value in a filter, or takes it off when it is included already. */
   onSelectFilter: (name: OverviewFilterName, value: string) => void;
   /** Filters the Overview by the page alone, and by a segment of it when given. */
   onFilterToPage: (page: string, segment?: PageSegmentSelection) => void;
 }) {
+  const jsErrorsNote = scopeNoteOf(usePageFilterScope(), {
+    urlText: JS_ERRORS_URL_TEXT_NOTE,
+  });
   const { errorsHref, frustrationHref, sessionsHref } = useApplicationLinks(
     serviceName,
     APPLICATION_SOURCE.otel
@@ -294,6 +296,7 @@ function UsageAndErrorsPanels({
         <>
           <TopPagesPanel
             pages={topPages}
+            apdexThreshold={response?.apdexThreshold}
             isLoading={isLoading}
             selectedUrls={(filters.pageUrl ?? [])
               .filter(({ exclude }) => !exclude)
@@ -307,7 +310,6 @@ function UsageAndErrorsPanels({
               isLoading: entryPages.isLoading,
               error: entryPages.error,
               hasQuery: Boolean(searchParams.kuery),
-              isDrilldownBroader,
               sessionsHref,
             }}
             slos={slos}
@@ -342,17 +344,27 @@ function UsageAndErrorsPanels({
               onRetry={topErrors.refresh}
             />
           ) : (
-            <JsErrorsPanel
-              errors={topErrors.response?.errors ?? []}
-              sessionJsErrors={sessionTotals?.jsErrors}
-              isLoading={topErrors.isLoading}
-              maxRows={TOP_ERRORS_ROWS}
-              viewAllHref={errorsHref}
-              serviceName={serviceName}
-              environment={alertContext.environment}
-              filters={alertContext.filters}
-              kuery={alertContext.kuery}
-            />
+            <>
+              {jsErrorsNote && (
+                <>
+                  <ScopeNote data-test-subj="digitalExperienceOverviewTopErrorsScopeNote">
+                    {jsErrorsNote}
+                  </ScopeNote>
+                  <EuiSpacer size="xs" />
+                </>
+              )}
+              <JsErrorsPanel
+                errors={topErrors.response?.errors ?? []}
+                sessionJsErrors={sessionTotals?.jsErrors}
+                isLoading={topErrors.isLoading}
+                maxRows={TOP_ERRORS_ROWS}
+                viewAllHref={errorsHref}
+                serviceName={serviceName}
+                environment={alertContext.environment}
+                filters={alertContext.filters}
+                kuery={alertContext.kuery}
+              />
+            </>
           )}
         </EuiFlexItem>
         {!error && (
@@ -409,6 +421,11 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const { sessionsHref, versionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   // Refresh reloads the Lens chart through this, as its range doesn't change for a relative one.
   const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
+  const { hasPageFilter, hasUrlText } = pageFilterScopeOf(filters);
+  const pageFilterScope = useMemo(
+    () => ({ hasPageFilter, hasUrlText }),
+    [hasPageFilter, hasUrlText]
+  );
   const hasUnappliedFilters =
     PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) ||
     Boolean(searchParams.kuery);
@@ -466,7 +483,12 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const filterToPage = (page: string, segment?: PageSegmentSelection) =>
     setFilters(pageFilterPatch(filters, page, segment));
 
-  const isDrilldownBroader = DEVICE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
+  // The KPIs, the trend and the top pages are all computed with the saved target.
+  const refreshApdex = () => {
+    kpis.refresh();
+    overview.refresh();
+    usage.refresh();
+  };
 
   const refreshAll = () => {
     setLastReloadRequestTime(Date.now());
@@ -480,7 +502,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   };
 
   return (
-    <>
+    <PageFilterScopeProvider value={pageFilterScope}>
       <EuiSpacer size="m" />
       {/* The query, the filters and the date picker share a row, each as tall as the others. */}
       <OverviewToolbar
@@ -530,12 +552,15 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         <>
           {!kpis.isLoading && <EventsCoverageCallout coverage={kpis.response?.eventsCoverage} />}
           <OverviewKpis
+            serviceName={serviceName}
+            onApdexThresholdSaved={refreshApdex}
             kpis={kpis.isLoading ? undefined : kpis.response}
             percentile={percentile}
             discoverHrefs={discoverHrefs}
             isComparing={compare === 'true'}
             isLoading={kpis.isLoading}
             alertContext={alertContext}
+            hasPageFilterOrQuery={hasUnappliedFilters}
           />
         </>
       )}
@@ -592,6 +617,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
         }
         countries={usage.response?.breakdowns.countries ?? EMPTY_USAGE.breakdowns.countries}
+        regions={usage.response?.breakdowns.regions}
+        cities={usage.response?.breakdowns.cities}
         summariesQuery={usage.response?.summariesQuery ?? null}
         totalPageLoads={usage.response?.breakdowns.pageLoads ?? 0}
         isUsageLoading={usage.isLoading}
@@ -640,10 +667,9 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         filters={filters}
         alertContext={alertContext}
         slos={slos}
-        isDrilldownBroader={isDrilldownBroader}
         onSelectFilter={selectFilterValue}
         onFilterToPage={filterToPage}
       />
-    </>
+    </PageFilterScopeProvider>
   );
 }

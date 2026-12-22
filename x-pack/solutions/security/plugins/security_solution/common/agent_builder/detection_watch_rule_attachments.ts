@@ -6,10 +6,10 @@
  */
 
 // The rule cards that the Detection Watch workers (Rule Tuning and Rule Coverage) attach for an
-// existing rule. Each is a prefix: every `security.rule` attachment in detection/tuning_review.yaml
-// and detection/coverage_review.yaml has one of these ids, or one of them followed by `-` and a
-// suffix (the rule id, the execution id of the review that re-added a card an analyst had
-// removed, or both).
+// existing rule. Each is a prefix: every `security.rule` attachment in
+// rule_tuning/tuning_review.yaml and rule_coverage/coverage_review.yaml has one of these ids, or
+// one of them followed by `-` and a suffix (the rule id, the execution id of the review that
+// re-added a card an analyst had removed, or both).
 export const DETECTION_WATCH_RULE_ATTACHMENT_ID_PREFIXES: readonly string[] = [
   'tuned-rule',
   'coverage-rule',
