@@ -37739,9 +37739,6 @@ paths:
       summary: Download a script file
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/watchlists:
     post:
       description: |-
