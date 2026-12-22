@@ -63,6 +63,21 @@ describe('createUiamAssertionSigner', () => {
       expect(header).toEqual({ alg: 'RS256', typ: 'uiam-provenance+jwt', x5c: chain });
     });
 
+    it('reads the certificate chain when other text surrounds the certificates', () => {
+      const [leaf, issuer] = rsaCertificate.match(
+        /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g
+      )!;
+      const annotated = createUiamAssertionSigner({
+        certificate: `subject=leaf\n${leaf}\nsubject=issuer\n${issuer}\ntrailing text\n`,
+        key: rsaKey,
+        now: () => NOW,
+      });
+
+      expect(decodeAssertion(annotated.sign(bearerCredential)).header).toEqual(
+        decodeAssertion(signer.sign(bearerCredential)).header
+      );
+    });
+
     it('uses the eident DNS SAN verbatim as the subject', () => {
       expect(signer.subject).toBe(EIDENT_SUBJECT);
     });
@@ -284,6 +299,15 @@ describe('createUiamAssertionSigner', () => {
       expect(() => createUiamAssertionSigner({ certificate: '', key: rsaKey })).toThrow(
         /contains no certificates/
       );
+    });
+
+    it('rejects a certificate that has no end marker', () => {
+      expect(() =>
+        createUiamAssertionSigner({
+          certificate: rsaCertificate.replaceAll('-----END CERTIFICATE-----', ''),
+          key: rsaKey,
+        })
+      ).toThrow(/contains no certificates/);
     });
 
     it('rejects a key that does not match the certificate', () => {

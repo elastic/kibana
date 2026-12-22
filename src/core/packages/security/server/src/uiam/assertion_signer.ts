@@ -32,7 +32,8 @@ const DEFAULT_API_KEY_LIFETIME_SECONDS = 5 * 60;
 // rest of it left to reach UIAM.
 const REUSABLE_LIFETIME_SHARE = 2 / 3;
 const ASSERTION_CACHE_MAX_SIZE = 1000;
-const CERTIFICATE_PATTERN = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
+const CERTIFICATE_BEGIN = '-----BEGIN CERTIFICATE-----';
+const CERTIFICATE_END = '-----END CERTIFICATE-----';
 const EIDENT_DNS_PREFIX = 'eident.';
 
 type AssertionAlgorithm = 'RS256' | 'ES256';
@@ -131,6 +132,16 @@ const getAssertionSubject = (leaf: X509Certificate) => {
   );
 };
 
+// Splits on a plain string, so the time it takes stays linear in the size of the input.
+const parseCertificateChain = (pem: string): X509Certificate[] =>
+  pem
+    .split(CERTIFICATE_END)
+    .slice(0, -1)
+    .map(
+      (block) =>
+        new X509Certificate(block.slice(block.indexOf(CERTIFICATE_BEGIN)) + CERTIFICATE_END)
+    );
+
 /**
  * Creates a {@link UiamAssertionSigner} from Kibana's UIAM client certificate chain and key.
  */
@@ -143,9 +154,7 @@ export function createUiamAssertionSigner({
   } = {},
   now = Date.now,
 }: UiamAssertionSignerParams): UiamAssertionSigner {
-  const chain = (certificate.match(CERTIFICATE_PATTERN) ?? []).map(
-    (pem) => new X509Certificate(pem)
-  );
+  const chain = parseCertificateChain(certificate);
   if (chain.length === 0) {
     throw new Error('UIAM assertion signer: the certificate file contains no certificates.');
   }
