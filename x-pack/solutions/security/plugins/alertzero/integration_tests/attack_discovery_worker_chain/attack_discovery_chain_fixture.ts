@@ -34,12 +34,17 @@ import {
 } from './chain_plumbing_helpers';
 import { createFakeAlertZeroBackend } from './chain_step_registry';
 import { installKibanaRequestFake, withFakeAuthorizationHeader } from './kibana_request_fake';
-import { WorkflowChainRunner, CHAIN_SPACE_ID } from './workflow_chain_runner';
+import { WorkflowChainRunner } from './workflow_chain_runner';
 
-/** Deterministic per-attack ids the review's UUIDv8 derivation would otherwise
- * compute from a hash — the suite pins its own so assertions can key on it
- * directly rather than re-deriving the same hash the workflow does. */
-export const FAKE_ATTACK_DISCOVERY_ID = 'fake-attack-discovery-id';
+/** A fixed attack id shaped like the real one (a SHA-256 hex), so the
+ * Investigation id the review derives from it is a valid UUID, as
+ * `ai.conversation.create`'s `conversation_id` schema requires. */
+export const FAKE_ATTACK_DISCOVERY_ID =
+  'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+/** Same shape, but no document is ever seeded for it: `load_attack_discovery`
+ * finds nothing and `_find` answers an empty list. */
+export const MISSING_ATTACK_DISCOVERY_ID =
+  'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
 /**
  * The review DERIVES the Investigation id from the attack id — it is not an
  * independent value. `attack_discovery_review.yaml` `resolve_investigation_id`
@@ -48,10 +53,9 @@ export const FAKE_ATTACK_DISCOVERY_ID = 'fake-attack-discovery-id';
  *   {{ attack | slice: 0,8 }}-{{ attack | slice: 8,4 }}-8{{ attack | slice: 12,3 }}
  *     -8{{ attack | slice: 15,3 }}-{{ attack | slice: 18,12 }}
  *
- * For a real 32-hex attack id that is a valid UUID; `FAKE_ATTACK_DISCOVERY_ID` is
- * not a UUID, so the slices reassemble it into something that is not one. Mirrored
- * from the YAML rather than hardcoded, so a change to its slicing turns the gate's
- * payload assertion red instead of silently following.
+ * For a hex attack id that is a valid UUIDv8. Mirrored from the YAML rather than
+ * hardcoded, so a change to its slicing turns the gate's payload assertion red
+ * instead of silently following.
  */
 const deriveInvestigationId = (attackDiscoveryId: string): string =>
   [
@@ -230,8 +234,8 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
   const resolveUser = async () => undefined;
   const resolveWorkerUser = async () => undefined;
   // The fake request carries no space, so stand in for the spaces plugin reading
-  // the one every chain execution is scheduled in (`WorkflowChainRunner`).
-  const getSpaceId = () => CHAIN_SPACE_ID;
+  // the one every chain execution is scheduled in (the fixture's own space).
+  const getSpaceId = () => engine.spaceId;
 
   // The chain never deletes proposals in bulk, so the `esClient` the storage
   // client does not cover is an unused real-shaped client rather than a cast.
@@ -244,7 +248,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
     getAttachmentsClient: async () => ({ create: jest.fn() }) as never,
     // No test deletes a conversation, so every proposal's conversation exists.
     conversationExists: async () => true,
-    resolveUser: async () => undefined,
+    resolveUser,
   });
 
   const privileges: ProposalPrivilegesChecker = {

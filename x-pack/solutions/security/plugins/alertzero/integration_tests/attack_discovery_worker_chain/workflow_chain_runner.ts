@@ -16,8 +16,6 @@ import {
 import type { StepExecutionRepository } from '@kbn/workflows-execution-engine/server/repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '@kbn/workflows-execution-engine/server/repositories/workflow_execution_repository';
 
-export const CHAIN_SPACE_ID = 'fake_space_id';
-
 export interface ChainParentRef {
   workflowId: string;
   executionId: string;
@@ -71,7 +69,7 @@ export class WorkflowChainRunner {
     const workflowDefinition = YAML.parseDocument(workflowYaml).toJSON() as WorkflowYaml;
     const workflowExecution: Partial<EsWorkflowExecution> = {
       id: executionId,
-      spaceId: CHAIN_SPACE_ID,
+      spaceId: this.engine.spaceId,
       workflowId: workflowId ?? 'fake_workflow_id',
       isTestRun: false,
       // Managed, so a `workflow.execute` step resolving a managed target takes the
@@ -111,7 +109,7 @@ export class WorkflowChainRunner {
   public runExistingExecution(executionId: string) {
     return runWorkflow({
       workflowRunId: executionId,
-      spaceId: CHAIN_SPACE_ID,
+      spaceId: this.engine.spaceId,
       signal: this.engine.taskAbortController.signal,
       dependencies: this.engine.dependencies,
       logger: this.engine.loggerMock,
@@ -128,7 +126,7 @@ export class WorkflowChainRunner {
   public resumeExecution(executionId: string) {
     return resumeWorkflow({
       workflowRunId: executionId,
-      spaceId: CHAIN_SPACE_ID,
+      spaceId: this.engine.spaceId,
       signal: this.engine.taskAbortController.signal,
       logger: this.engine.loggerMock,
       config: this.engine.configMock,

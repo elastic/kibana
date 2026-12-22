@@ -43,7 +43,7 @@ node scripts/jest_integration.js \
   --runInBand
 ```
 
-26/26 chain tests passing as of this suite's introduction, plus 7 contract tests for `workflow_chain_runner.ts`.
+32 chain tests, plus 7 contract tests for `workflow_chain_runner.ts`.
 
 ## Files
 
@@ -61,18 +61,37 @@ node scripts/jest_integration.js \
   `workflow_chain_runner.test.ts`.
 - `chain_step_registry.ts` — fake step definitions for `ai.agent`,
   `ai.conversation.create/metadata.read/metadata.patch`, `ai.attachment.add/
-  read/update`, `security.setAttackStatus`, and `context-engine.createKi`.
-  Every one of them spreads the REAL `*StepCommonDefinition` (schema, config,
-  everything) from the plugin that ships it and fakes only the `handler` — a
-  future schema drift between the real step and this fake's assumptions fails
-  loudly (a rendered `with:` that no longer validates) instead of silently
-  degrading.
-- `kibana_request_fake.ts` — mocks `global.fetch`, which is what the built-in
-  `kibana.request` step type calls. Answers exactly the paths the chain's
-  `kibana.request` steps ever hit: the journal-note converse call, and the
-  review's read-back of the proposal decision (`GET /internal/proposals/:id`),
-  routed through the SAME `ProposalsService` instance the escalation gate
-  writes through.
+  read/update`, `security.setAttackStatus`, `security.setAlertTags`,
+  `alertzero.reportWorkerOutcome`, `investigations.reopen`, and
+  `context-engine.createKi`. Each one fakes only the `handler`, and every
+  handler first parses its rendered input against the definition's
+  `inputSchema`: the engine does not do that for custom steps, so this is what
+  catches a `with:` payload that breaks the contract. A violation fails the
+  step and is recorded in `inputSchemaViolations`, which the suite asserts is
+  empty after every test, so a step with `on-failure: continue` cannot hide it.
+  Every schema is the REAL `*StepCommonDefinition` from the plugin that ships
+  it, with two exceptions:
+  - **Known blind spot:** `security.setAttackStatus` and
+    `security.setAlertTags` use local copies of their schemas, because
+    importing them from `@kbn/security-solution-plugin` makes the moon project
+    graph cyclic (that plugin already depends on `@kbn/alertzero-plugin`). If
+    the real contracts in `set_attack_status_step_common.ts` /
+    `set_alert_tags_step_common.ts` change, this suite will not notice; update
+    the copies by hand.
+- `kibana_request_fake.ts` — mocks `coreStart.http.selfClient.asScoped(request).fetch`
+  and `coreStart.http.basePath.prepend`, which is what `callKibanaApi` (behind
+  the built-in `kibana.request` step type and the `kibana.SetAlertsStatus`
+  connector step) calls. It answers exactly these paths and throws on any
+  other:
+  - `GET /api/attack_discovery/_find` — the review's display-text read,
+    answered from the seeded Attack Discovery document.
+  - `POST /s/:space/api/chat/converse` — the journal-note helper, faked as a
+    no-op 200.
+  - `POST /api/detection_engine/signals/status` — `kibana.SetAlertsStatus`;
+    the parsed update feeds the fixture's `verify_alerts_retired` read-back.
+  - `GET /internal/proposals/:id` — the review's read-back of the proposal
+    decision, routed through the SAME `ProposalsService` instance the
+    escalation gate writes through.
 - `chain_plumbing_helpers.ts` — managed-YAML/document lookup helpers, and
   `driveChain()`: a driver loop that runs every PENDING execution, then
   resumes a parent once ITS CURRENT `workflow.execute` child (tracked

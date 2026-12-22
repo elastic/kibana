@@ -14,6 +14,7 @@ import {
   FAKE_INVESTIGATION_ID,
   FAKE_REVIEW_INPUT_SUMMARY,
   FAKE_REVIEW_INPUT_TITLE,
+  MISSING_ATTACK_DISCOVERY_ID,
 } from './attack_discovery_chain_fixture';
 import type { AttackDiscoveryChainFixture } from './attack_discovery_chain_fixture';
 
@@ -39,6 +40,11 @@ describe('AlertZero Attack Discovery worker chain (review -> fp/tp analysis -> e
     fixture.seedAttackDiscoveryDocument();
   });
 
+  afterEach(() => {
+    // A violation under `on-failure: continue` would otherwise pass silently.
+    expect(fixture.backend.inputSchemaViolations).toEqual([]);
+  });
+
   describe('false_positive verdict', () => {
     beforeEach(async () => {
       fixture.backend.queueAgentVerdict({
@@ -60,6 +66,7 @@ describe('AlertZero Attack Discovery worker chain (review -> fp/tp analysis -> e
         ids: [FAKE_ATTACK_DISCOVERY_ID],
         status: 'closed',
         reason: 'false_positive',
+        updateRelatedAlerts: false,
       });
     });
 
@@ -163,10 +170,11 @@ describe('AlertZero Attack Discovery worker chain (review -> fp/tp analysis -> e
         expect(proposal.status).toBe('no_action');
       });
 
-      it('closes both the Investigation and the attack, without a false-positive reason', () => {
+      it('closes both the Investigation and the attack, without a false-positive reason, leaving related alerts open', () => {
         expect(fixture.backend.attackStatusCalls).toContainEqual({
           ids: [FAKE_ATTACK_DISCOVERY_ID],
           status: 'closed',
+          updateRelatedAlerts: false,
         });
         // Stated outright rather than inferred from `toContainEqual`'s
         // extra-property inequality: a dismissal that wrongly closed the attack
@@ -272,7 +280,7 @@ describe('AlertZero Attack Discovery worker chain (review -> fp/tp analysis -> e
       // An unseeded id: `_find` answers an empty `data` list. The analysis cannot
       // load it either, so the run takes the failed arm, but the Investigation is
       // opened first and carries whichever title the review resolved.
-      await fixture.runReview({ attack_discovery_id: 'does-not-exist' });
+      await fixture.runReview({ attack_discovery_id: MISSING_ATTACK_DISCOVERY_ID });
 
       const [investigation] = fixture.backend.conversations.values();
       expect(investigation.title).toBe(FAKE_REVIEW_INPUT_TITLE);
@@ -350,7 +358,7 @@ describe('AlertZero Attack Discovery worker chain (review -> fp/tp analysis -> e
     // fails the child run, and the review's `resolve_analysis` degrades an
     // empty child output to `failed_verdict` rather than a classification.
     beforeEach(async () => {
-      await fixture.runReview({ attack_discovery_id: 'does-not-exist' });
+      await fixture.runReview({ attack_discovery_id: MISSING_ATTACK_DISCOVERY_ID });
     });
 
     it('completes the review (a failed child is not a failed review)', () => {

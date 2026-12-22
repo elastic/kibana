@@ -129,7 +129,7 @@ describe('WorkflowChainRunner', () => {
     it('runs a PENDING row inserted straight into the repository to a terminal status', async () => {
       engine.workflowExecutionRepositoryMock.workflowExecutions.set('scheduled-child', {
         id: 'scheduled-child',
-        spaceId: 'fake_space_id',
+        spaceId: engine.spaceId,
         workflowId: 'fake_workflow_id',
         isTestRun: false,
         managed: true,

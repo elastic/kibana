@@ -8,6 +8,7 @@
 import { lazySchema, z } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
+import type { ServerHandlerStepDefinition } from '@kbn/workflows-extensions/server';
 import { getConversationMetadataStepCommonDefinition } from '@kbn/agent-builder-plugin/common/workflows/steps/get_conversation_metadata';
 import { updateConversationMetadataStepCommonDefinition } from '@kbn/agent-builder-plugin/common/workflows/steps/update_conversation_metadata';
 import { createConversationStepCommonDefinition } from '@kbn/agent-builder-plugin/common/workflows/steps/create_conversation';
@@ -25,21 +26,30 @@ import { getRemoteIndexTargetsStepDefinition } from '../../server/step_types/rem
  *
  * Not imported from `@kbn/security-solution-plugin`: that plugin already depends on
  * `@kbn/alertzero-plugin`, so the reverse edge makes the moon project graph cyclic and
- * blocks `kbn bootstrap`. Only the fields the chain's workflows use are modeled; the
- * handler below is the fake that records calls.
+ * blocks `kbn bootstrap`. Hand-copied from `set_attack_status_step_common.ts`, so it
+ * is a known blind spot: a change to the real contract does not reach this suite.
  */
+const setAttackStatusIdsBase = lazySchema(() =>
+  z.object({
+    ids: z.union([z.string().min(1).max(256), z.array(z.string().min(1).max(256)).min(1)]),
+    update_related_alerts: z.boolean().optional().default(false),
+  })
+);
 const setAttackStatusStepCommonDefinition = {
   id: 'security.setAttackStatus' as const,
   category: StepCategory.KibanaSecurity,
   label: 'Set Attack Status',
   description: 'Change the status of one or multiple attacks to open, acknowledged, or closed.',
   inputSchema: lazySchema(() =>
-    z.object({
-      ids: z.union([z.string().min(1).max(256), z.array(z.string().min(1).max(256)).min(1)]),
-      status: z.enum(['open', 'acknowledged', 'closed']),
-      reason: z.string().min(1).max(1024).optional(),
-      update_related_alerts: z.boolean().optional().default(false),
-    })
+    z.discriminatedUnion('status', [
+      setAttackStatusIdsBase.extend({
+        status: z.literal('closed'),
+        reason: z.string().min(1).max(1024).optional(),
+      }),
+      setAttackStatusIdsBase.extend({
+        status: z.enum(['open', 'acknowledged']),
+      }),
+    ])
   ),
   outputSchema: lazySchema(() =>
     z.object({
@@ -104,10 +114,33 @@ export interface FakeConversation {
   attachments: Map<string, { type: string; data: unknown; version: number }>;
 }
 
+/** One `security.setAttackStatus` call as the fake handler received it. */
+export interface AttackStatusCall {
+  ids: string[];
+  status: string;
+  reason?: string;
+  /** After the schema's `default(false)`, as the real handler reads it. */
+  updateRelatedAlerts: boolean;
+}
+
+/** A rendered `with:` that failed its step's `inputSchema`. */
+export interface InputSchemaViolation {
+  stepType: string;
+  stepId: string;
+  issues: string;
+}
+
 export interface FakeAlertZeroBackend {
   conversations: Map<string, FakeConversation>;
   /** Every `security.setAttackStatus` call, in order, for assertions. */
-  attackStatusCalls: Array<{ ids: string[]; status: string; reason?: string }>;
+  attackStatusCalls: AttackStatusCall[];
+  /**
+   * Every rendered input that failed its step's `inputSchema`. The engine hands a
+   * custom step its rendered `with:` without parsing it, so the fakes parse it
+   * themselves; a violation also fails the step, but a step with `on-failure:
+   * continue` would swallow that, so the suite asserts this list stays empty.
+   */
+  inputSchemaViolations: InputSchemaViolation[];
   /** Every `security.setAlertTags` call, in order, for assertions. */
   alertTagCalls: Array<{ alertIds: string[]; tagsToAdd: string[]; tagsToRemove: string[] }>;
   /** Every `alertzero.reportWorkerOutcome` event payload, in order. */
@@ -142,6 +175,31 @@ export interface FakeAlertZeroBackend {
   agentCallCount: () => number;
 }
 
+/**
+ * Parses each rendered input against the definition's own `inputSchema` before the
+ * handler runs. The engine renders `with:` and hands it over unparsed, so without
+ * this a payload that breaks the shipped contract would reach a fake that accepts it.
+ */
+const withInputValidation = (
+  definition: ServerHandlerStepDefinition,
+  violations: InputSchemaViolation[]
+): ServerHandlerStepDefinition => ({
+  ...definition,
+  handler: async (context) => {
+    const result = definition.inputSchema.safeParse(context.input);
+    if (!result.success) {
+      const issues = result.error.issues
+        .map(({ path, message }) => `${path.join('.') || '<root>'}: ${message}`)
+        .join('; ');
+      violations.push({ stepType: definition.id, stepId: context.stepId, issues });
+      return {
+        error: new Error(`fake ${definition.id}: input violates inputSchema (${issues})`),
+      };
+    }
+    return definition.handler(context);
+  },
+});
+
 /** The title prefix the shipped `investigations.reopen` handler applies (once). */
 const REOPEN_TITLE_PREFIX = '[Reopen] ';
 
@@ -155,17 +213,19 @@ const CONVERSATION_TEMPLATE_DEFAULT_METADATA: Record<string, Record<string, unkn
  * (`workflow.execute`, `data.set`, `switch`, `parallel`, connectors, …).
  *
  * Every definition here reuses the REAL `*StepCommonDefinition` — schema and all
- * — from the plugin that ships it, and fakes only the `handler`. A future
- * contract drift between the real schema and this fake handler's assumptions is
- * caught by the schema (a rendered `with:` that no longer validates), not
- * silently absorbed.
+ * — from the plugin that ships it, and fakes only the `handler`, except
+ * `security.setAttackStatus` and `security.setAlertTags`, whose schemas are local
+ * mirrors (see above). Each handler parses its rendered input against that schema
+ * first (`withInputValidation`), so a `with:` that no longer validates fails the
+ * step and is recorded in `inputSchemaViolations` instead of being absorbed.
  */
 export const createFakeAlertZeroBackend = (): {
   backend: FakeAlertZeroBackend;
   stepDefinitions: unknown[];
 } => {
   const conversations = new Map<string, FakeConversation>();
-  const attackStatusCalls: Array<{ ids: string[]; status: string; reason?: string }> = [];
+  const attackStatusCalls: AttackStatusCall[] = [];
+  const inputSchemaViolations: InputSchemaViolation[] = [];
   const alertTagCalls: FakeAlertZeroBackend['alertTagCalls'] = [];
   const workerOutcomeEvents: FakeAlertZeroBackend['workerOutcomeEvents'] = [];
   const knowledgeIndicators = new Map<string, { ai_index_id: string; ki: unknown }>();
@@ -330,9 +390,15 @@ export const createFakeAlertZeroBackend = (): {
         ids: string | string[];
         status: 'open' | 'acknowledged' | 'closed';
         reason?: string;
+        update_related_alerts?: boolean;
       };
       const ids = Array.isArray(input.ids) ? input.ids : [input.ids];
-      attackStatusCalls.push({ ids, status: input.status, reason: input.reason });
+      attackStatusCalls.push({
+        ids,
+        status: input.status,
+        reason: input.reason,
+        updateRelatedAlerts: input.update_related_alerts ?? false,
+      });
       return {
         output: {
           success: true,
@@ -450,6 +516,7 @@ export const createFakeAlertZeroBackend = (): {
   const backend: FakeAlertZeroBackend = {
     conversations,
     attackStatusCalls,
+    inputSchemaViolations,
     alertTagCalls,
     workerOutcomeEvents,
     knowledgeIndicators,
@@ -468,20 +535,22 @@ export const createFakeAlertZeroBackend = (): {
 
   return {
     backend,
-    stepDefinitions: [
-      createConversationStep,
-      getConversationMetadataStep,
-      updateConversationMetadataStep,
-      addAttachmentStep,
-      readAttachmentStep,
-      updateAttachmentStep,
-      setAttackStatusStep,
-      setAlertTagsStep,
-      reportWorkerOutcomeStep,
-      reopenInvestigationStep,
-      createKiStep,
-      remoteIndexTargetsStep,
-      runAgentStep,
-    ],
+    stepDefinitions: (
+      [
+        createConversationStep,
+        getConversationMetadataStep,
+        updateConversationMetadataStep,
+        addAttachmentStep,
+        readAttachmentStep,
+        updateAttachmentStep,
+        setAttackStatusStep,
+        setAlertTagsStep,
+        reportWorkerOutcomeStep,
+        reopenInvestigationStep,
+        createKiStep,
+        remoteIndexTargetsStep,
+        runAgentStep,
+      ] as ServerHandlerStepDefinition[]
+    ).map((definition) => withInputValidation(definition, inputSchemaViolations)),
   };
 };
