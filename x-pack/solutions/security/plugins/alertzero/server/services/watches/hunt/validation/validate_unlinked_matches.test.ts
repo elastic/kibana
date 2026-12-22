@@ -297,8 +297,8 @@ describe('validateMatchesWithinBudget', () => {
       given: answer({ verdict: 'inconclusive', severity: 'low', reason: '' }),
       expected: needsReview('inconclusive', { verdict: 'inconclusive' }),
     },
-  ])('$name', async ({ given, rows = 3, rowsMatched = 3, expected }) => {
-    const settled = await run([match('T1059', { rows, rowsMatched })], async () => given);
+  ])('$name', async ({ given, expected }) => {
+    const settled = await run([match('T1059')], async () => given);
 
     expect(settled.get('T1059')?.validation).toEqual(expected);
   });
