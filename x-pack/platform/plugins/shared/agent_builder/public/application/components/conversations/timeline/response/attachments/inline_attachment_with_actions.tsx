@@ -205,6 +205,7 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
                   isSidebar,
                   screenContext,
                   openSidebarConversation,
+                  conversationId,
                 },
                 {
                   registerActionButtons,
