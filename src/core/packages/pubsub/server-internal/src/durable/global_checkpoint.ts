@@ -12,9 +12,12 @@ import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 import type { Logger } from '@kbn/logging';
 import { EVENTS_INDEX } from './events_index';
 
-/** The server answers before the client's 30 second request timeout, so a quiet index is not an error. */
+/**
+ * The server answers a quiet poll after 20 seconds. The client waits 15 seconds longer, because a
+ * client timeout marks the Elasticsearch node dead and moves all Kibana traffic off it.
+ */
 const LONG_POLL_TIMEOUT = '20s';
-const LONG_POLL_REQUEST_TIMEOUT_MS = 30_000;
+const LONG_POLL_REQUEST_TIMEOUT_MS = 35_000;
 const STOPPED_ERROR = 'Checkpoint service stopped.';
 
 export interface GlobalCheckpointServiceOptions {
@@ -141,12 +144,18 @@ export class GlobalCheckpointService {
       initialDelayMs: this.options.initialDelayMs,
       maxDelayMs: this.options.maxDelayMs,
       isRetryable: () => !this.stopped,
-    }).catch((error: unknown) => {
-      if (this.stopped) {
-        throw stoppedError();
-      }
-      throw error;
-    });
+    })
+      .catch((error: unknown) => {
+        if (this.stopped) {
+          throw stoppedError();
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (this.request === controller) {
+          this.request = undefined;
+        }
+      });
     return Promise.race([attempt, this.whenStopped]);
   }
 
@@ -170,7 +179,6 @@ export class GlobalCheckpointService {
       {
         signal,
         requestTimeout: LONG_POLL_REQUEST_TIMEOUT_MS,
-        retryOnTimeout: false,
         maxRetries: 0,
       }
     );
@@ -180,10 +188,11 @@ export class GlobalCheckpointService {
 
 const stoppedError = (): Error => new Error(STOPPED_ERROR);
 
+/** Below -1 means unassigned (-2), which no caller can use as a position. */
 const checkpointFrom = (checkpoints: readonly number[] | undefined): number => {
   const checkpoint = checkpoints?.[0];
-  if (checkpoint == null) {
-    throw new Error(`Global checkpoint of ${EVENTS_INDEX} is missing.`);
+  if (checkpoint == null || checkpoint < -1) {
+    throw new Error(`Global checkpoint of ${EVENTS_INDEX} is missing or unassigned.`);
   }
   return checkpoint;
 };

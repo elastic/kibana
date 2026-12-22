@@ -133,6 +133,18 @@ describe('GlobalCheckpointService', () => {
     expect(fake.openLongPolls()).toBe(0);
   });
 
+  it('retries an unassigned checkpoint instead of returning it', async () => {
+    const fake = createFakeEventsIndex();
+    const service = create(fake);
+    fake.setCheckpoint(-2);
+    const reading = service.readCheckpoint();
+    await waitFor(() => fake.client.fleet.globalCheckpoints.mock.calls.length >= 2);
+
+    fake.setCheckpoint(3);
+
+    await expect(reading).resolves.toBe(3);
+  });
+
   it('shares one read when two callers ask before it answers', async () => {
     const fake = createFakeEventsIndex();
     const service = create(fake);
