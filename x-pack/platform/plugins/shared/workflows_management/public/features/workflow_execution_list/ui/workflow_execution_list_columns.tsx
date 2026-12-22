@@ -27,6 +27,12 @@ import { formatDuration } from '../../../shared/lib/format_duration';
 import { getStatusLabel } from '../../../shared/translations';
 import { getExecutionSkipReasonIcon } from '../../../shared/ui/status_badge';
 import {
+  getRunIdentityLabel,
+  ranAsLabel,
+  scheduleStarter,
+  startedByLabel,
+} from '../../../shared/ui/execution_identity';
+import {
   formatExecutionTimestamp,
   resolveKibanaTimeZone,
 } from '../../../shared/ui/use_formatted_date';
@@ -149,6 +155,7 @@ export interface ExecutionHistoryColumnContext {
   euiTheme: EuiThemeComputed;
   /** The workflow has a named execution, or an execution-name filter is active. */
   showExecutionName: boolean;
+  showRunIdentity?: boolean;
   showExecutor: boolean;
   executedByUserProfiles: Map<string, UserProfileWithAvatar>;
   showUnresolvedExecutors: boolean;
@@ -313,9 +320,11 @@ export const getExecutionHistoryColumns = (
     },
     {
       field: 'executedBy',
-      name: i18n.translate('workflows.workflowExecutionList.column.executedBy', {
-        defaultMessage: 'Triggered by',
-      }),
+      name: ctx.showRunIdentity
+        ? startedByLabel
+        : i18n.translate('workflows.workflowExecutionList.column.executedBy', {
+            defaultMessage: 'Triggered by',
+          }),
       // Flexible far-right column. truncateText gives the cell max-width/overflow so
       // EuiTextTruncate can measure a real width (width 0 renders an empty visible label).
       truncateText: true,
@@ -328,7 +337,7 @@ export const getExecutionHistoryColumns = (
         if (!displayName) {
           return (
             <EuiText size="xs" color="subdued" data-test-subj="workflowExecutionListExecutedByCell">
-              {EM_DASH}
+              {scheduleStarter(execution) ?? EM_DASH}
             </EuiText>
           );
         }
@@ -380,6 +389,24 @@ export const getExecutionHistoryColumns = (
       },
     }
   );
+
+  if (ctx.showRunIdentity) {
+    columns.push({
+      field: 'effectiveIdentity',
+      name: ranAsLabel,
+      truncateText: true,
+      render: (_value, { effectiveIdentity }) => {
+        const label = effectiveIdentity
+          ? getRunIdentityLabel(effectiveIdentity, ctx.showExecutor)
+          : EM_DASH;
+        return (
+          <EuiText size="xs" title={label} data-test-subj="workflowExecutionListRanAsCell">
+            {label}
+          </EuiText>
+        );
+      },
+    });
+  }
 
   return columns;
 };

@@ -439,6 +439,8 @@ describe('Execution Routes', () => {
       const request = {
         query: {
           kql: 'status: completed',
+          ranAsProfileUid: 'u_alice',
+          runAsMode: 'owner',
           sortField: 'startedAt',
           sortOrder: 'desc',
           page: 2,
@@ -452,6 +454,8 @@ describe('Execution Routes', () => {
       expect(mockApi.searchExecutionsView).toHaveBeenCalledWith(
         expect.objectContaining({
           query: expect.objectContaining({ bool: expect.any(Object) }),
+          ranAsProfileUid: 'u_alice',
+          runAsMode: 'owner',
           sortField: 'startedAt',
           sortOrder: 'desc',
           page: 2,
@@ -622,6 +626,8 @@ describe('Execution Routes', () => {
         params: { workflowId: 'wf-1' },
         query: {
           statuses: 'running',
+          ranAsServiceAccountId: 'kibana/reader',
+          runAsMode: 'service_account',
           page: 2,
           size: 5,
           omitStepRuns: true,
@@ -645,6 +651,8 @@ describe('Execution Routes', () => {
           statuses: ['running'],
           executionTypes: undefined,
           executedBy: undefined,
+          ranAsServiceAccountId: 'kibana/reader',
+          runAsMode: 'service_account',
           runName: 'production',
           concurrencyGroupKey: 'streams-ki-onboarding-my-stream',
           page: 2,

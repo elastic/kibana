@@ -21,6 +21,10 @@ import {
 } from '@kbn/workflows/common/constants';
 import { useWorkflowsExperimentalUiSetting } from './use_workflows_experimental_ui_setting';
 import {
+  EXECUTION_RUN_AS_MODES,
+  type ExecutionIdentityFilters,
+} from '../../common/execution_identity_filters';
+import {
   getStoredEditorView,
   getStoredGraphDirection,
   setStoredEditorView,
@@ -31,7 +35,7 @@ import {
 export type WorkflowUrlStateTabType = 'workflow' | 'executions';
 export type WorkflowEditorView = 'yaml' | 'graph';
 
-export interface WorkflowUrlState {
+export interface WorkflowUrlState extends ExecutionIdentityFilters {
   tab?: WorkflowUrlStateTabType;
   view?: WorkflowEditorView;
   direction?: LayoutDirection;
@@ -110,6 +114,7 @@ function firstString(value: string | Array<string | null> | null | undefined): s
 
 const MAX_URL_LIST_ITEMS = 50;
 const MAX_URL_TOKEN_LENGTH = 512;
+const MAX_IDENTITY_LENGTH = 1024;
 
 function stringList(value: string | Array<string | null> | null | undefined): string[] {
   const raw = Array.isArray(value) ? value : value == null ? [] : [value];
@@ -125,12 +130,15 @@ function knownValues<T extends string>(values: string[], allowed: readonly strin
   return values.filter((value): value is T => allowedSet.has(value));
 }
 
-function boundedToken(value: string | undefined): string | undefined {
+function boundedToken(
+  value: string | undefined,
+  maxLength = MAX_URL_TOKEN_LENGTH
+): string | undefined {
   if (value == null) {
     return undefined;
   }
   const token = value.trim();
-  return token.length > 0 && token.length <= MAX_URL_TOKEN_LENGTH ? token : undefined;
+  return token.length > 0 && token.length <= maxLength ? token : undefined;
 }
 
 export function useWorkflowUrlState() {
@@ -156,7 +164,7 @@ export function useWorkflowUrlState() {
     shouldAutoResume: boolean;
     replayExecutionId: string | undefined;
     replayIsTestRun: boolean;
-    executionListFilters: {
+    executionListFilters: ExecutionIdentityFilters & {
       statuses: ExecutionStatus[];
       executionTypes: ExecutionType[];
       executedBy: string[];
@@ -192,6 +200,12 @@ export function useWorkflowUrlState() {
           ExecutionTypeValues
         ),
         executedBy: stringList(params.executedBy),
+        ranAsProfileUid: boundedToken(firstString(params.ranAsProfileUid), MAX_IDENTITY_LENGTH),
+        ranAsServiceAccountId: boundedToken(
+          firstString(params.ranAsServiceAccountId),
+          MAX_IDENTITY_LENGTH
+        ),
+        runAsMode: EXECUTION_RUN_AS_MODES.find((mode) => mode === firstString(params.runAsMode)),
         runName:
           runName && runName.length <= WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH ? runName : undefined,
       },

@@ -73,6 +73,58 @@ describe('buildWorkflowContext', () => {
   });
 
   describe('execution context', () => {
+    const owner = {
+      type: 'user',
+      mode: 'owner',
+      username: 'alice',
+      realm: 'saml1',
+      profileUid: 'u_alice',
+    } as const;
+
+    it('identifies the schedule as the starter of an owner run without a user', () => {
+      const execution: EsWorkflowExecution = {
+        ...baseExecution,
+        triggeredBy: 'scheduled',
+        effectiveIdentity: owner,
+      };
+
+      const context = buildWorkflowRenderContext(execution, undefined, dependencies);
+
+      expect(context.execution).toMatchObject({
+        executedBy: 'schedule',
+        triggeredBy: 'scheduled',
+        effectiveIdentity: owner,
+      });
+      expect(execution.executedBy).toBeUndefined();
+    });
+
+    it('keeps the starter distinct from the owner without exposing the admission profile', () => {
+      const context = buildWorkflowContext(
+        {
+          ...baseExecution,
+          triggeredBy: 'manual',
+          executedBy: 'bob',
+          admittedProfileUid: 'u_bob',
+          effectiveIdentity: owner,
+        },
+        undefined,
+        dependencies
+      );
+
+      expect(context.execution.executedBy).toBe('bob');
+      expect(context.execution.effectiveIdentity).toStrictEqual(owner);
+      expect(context.execution).not.toHaveProperty('admittedProfileUid');
+    });
+
+    it.each([
+      { triggeredBy: 'scheduled', effectiveIdentity: undefined },
+      { triggeredBy: 'scheduled', effectiveIdentity: { ...owner, mode: 'initiator' as const } },
+      { triggeredBy: 'manual', effectiveIdentity: owner },
+    ])('keeps an unknown starter for %j', (run) => {
+      const context = buildWorkflowContext({ ...baseExecution, ...run }, undefined, dependencies);
+      expect(context.execution.executedBy).toBe('unknown');
+    });
+
     it('should include executedBy and triggeredBy in execution context', () => {
       const execution: EsWorkflowExecution = {
         ...baseExecution,

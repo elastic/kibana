@@ -61,6 +61,12 @@ export interface WorkflowExecutionListProps {
 const emptyPromptCommonProps: EuiEmptyPromptProps = { titleSize: 'xs', paddingSize: 'm' };
 const EMPTY_EXECUTED_BY_USER_PROFILES = new Map<string, UserProfileWithAvatar>();
 
+const hasExecutionFilters = (filters: ExecutionListFiltersQueryParams, showExecutor: boolean) =>
+  filters.statuses.length > 0 ||
+  filters.executionTypes.length > 0 ||
+  (showExecutor && (filters.executedBy.length > 0 || Boolean(filters.ranAsProfileUid))) ||
+  Boolean(filters.runAsMode || filters.ranAsServiceAccountId || filters.runName?.trim());
+
 export const WorkflowExecutionList = ({
   filters,
   onFiltersChange,
@@ -134,6 +140,26 @@ export const WorkflowExecutionList = ({
     });
   }, [executedByUserProfiles, executedByValuesToResolve, showUnresolvedExecutors]);
 
+  const ranAsOptions = useMemo(() => {
+    const options = new Map<string, string>();
+    // Keep the current selection removable even when another filter excludes all its runs.
+    if (showExecutor && filters.ranAsProfileUid) {
+      options.set(`user:${filters.ranAsProfileUid}`, filters.ranAsProfileUid);
+    }
+    if (filters.ranAsServiceAccountId) {
+      options.set(`account:${filters.ranAsServiceAccountId}`, filters.ranAsServiceAccountId);
+    }
+    for (const { effectiveIdentity: identity } of executions?.results ?? []) {
+      if (identity?.type === 'service_account') {
+        options.set(`account:${identity.id}`, identity.id);
+      } else if (showExecutor && identity?.profileUid) {
+        options.set(`user:${identity.profileUid}`, `${identity.username} (${identity.profileUid})`);
+      }
+    }
+    return Array.from(options, ([value, text]) => ({ value, text }));
+  }, [executions, filters.ranAsProfileUid, filters.ranAsServiceAccountId, showExecutor]);
+
+  const showRunIdentity = executions?.results.some(({ effectiveIdentity }) => !!effectiveIdentity);
   const showExecutionName =
     Boolean(filters.runName?.trim()) || Boolean(executions?.hasNamedExecution);
 
@@ -142,6 +168,7 @@ export const WorkflowExecutionList = ({
       getExecutionHistoryColumns({
         euiTheme,
         showExecutionName,
+        showRunIdentity,
         showExecutor,
         executedByUserProfiles,
         showUnresolvedExecutors,
@@ -150,6 +177,7 @@ export const WorkflowExecutionList = ({
     [
       euiTheme,
       showExecutionName,
+      showRunIdentity,
       showExecutor,
       executedByUserProfiles,
       showUnresolvedExecutors,
@@ -168,13 +196,17 @@ export const WorkflowExecutionList = ({
     if (scrollableContentRef.current) {
       scrollableContentRef.current.scrollTop = 0;
     }
-  }, [filters.statuses, filters.executionTypes, filters.executedBy, filters.runName]);
+  }, [
+    filters.statuses,
+    filters.executionTypes,
+    filters.executedBy,
+    filters.runName,
+    filters.ranAsProfileUid,
+    filters.ranAsServiceAccountId,
+    filters.runAsMode,
+  ]);
 
-  const hasActiveFilters =
-    filters.statuses.length > 0 ||
-    filters.executionTypes.length > 0 ||
-    (showExecutor && filters.executedBy.length > 0) ||
-    Boolean(filters.runName?.trim());
+  const hasActiveFilters = hasExecutionFilters(filters, showExecutor);
 
   let content: React.ReactNode = null;
 
@@ -355,6 +387,7 @@ export const WorkflowExecutionList = ({
               filters={filters}
               onFiltersChange={onFiltersChange}
               availableExecutedByOptions={availableExecutedByOptions}
+              ranAsOptions={ranAsOptions}
               showExecutionName={showExecutionName}
               showExecutor={showExecutor}
             />

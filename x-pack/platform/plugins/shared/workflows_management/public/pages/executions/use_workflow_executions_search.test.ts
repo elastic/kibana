@@ -64,6 +64,17 @@ describe('useWorkflowExecutionsSearch', () => {
     mockUseWorkflowsApi.mockReturnValue(mockWorkflowApi);
   });
 
+  it('combines a run profile and mode without treating the profile as the starter', async () => {
+    const params = await renderSearchHook([
+      phraseFilter('effectiveIdentity.profileUid', 'u_alice'),
+      phraseFilter('effectiveIdentity.mode', 'initiator'),
+    ]);
+    expect(params?.executedBy).toBeUndefined();
+    expect(params?.kql).toBe(
+      '(effectiveIdentity.profileUid: u_alice) and (effectiveIdentity.mode: initiator)'
+    );
+  });
+
   it('sends a phrase filter on a non-structured field as KQL', async () => {
     const params = await renderSearchHook([phraseFilter('workflowId', 'abc')]);
 

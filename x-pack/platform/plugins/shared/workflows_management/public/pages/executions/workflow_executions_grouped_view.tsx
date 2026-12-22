@@ -32,11 +32,13 @@ import {
 } from './workflow_executions_table_actions';
 import {
   WorkflowExecutionDurationCell,
+  WorkflowExecutionIdentityCell,
   WorkflowExecutionStartedAtCell,
   WorkflowExecutionTagsCell,
   WorkflowExecutionTriggersCell,
   WorkflowExecutionWorkflowCell,
 } from './workflow_executions_table_cells';
+import { WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS } from './workflow_executions_table_config';
 
 export interface WorkflowExecutionsGroupedViewProps {
   executions: WorkflowExecutionListItemDto[];
@@ -185,15 +187,33 @@ const GroupTable = React.memo<{
         name: i18n.translate('workflows.executionsPage.column.trigger', {
           defaultMessage: 'Trigger',
         }),
-        width: '250px',
+        width: '140px',
         render: (_value, execution) => <WorkflowExecutionTriggersCell execution={execution} />,
+      },
+      {
+        field: 'executedBy',
+        name: WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS.executedBy.display,
+        width: '160px',
+        truncateText: true,
+        render: (_value, execution) => (
+          <WorkflowExecutionIdentityCell execution={execution} field="executedBy" />
+        ),
+      },
+      {
+        field: 'effectiveIdentity',
+        name: WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS.effectiveIdentity.display,
+        width: '200px',
+        truncateText: true,
+        render: (_value, execution) => (
+          <WorkflowExecutionIdentityCell execution={execution} field="effectiveIdentity" />
+        ),
       },
       {
         field: 'startedAt',
         name: i18n.translate('workflows.executionsPage.column.started', {
           defaultMessage: 'Started',
         }),
-        width: '250px',
+        width: '180px',
         render: (_value, execution) => <WorkflowExecutionStartedAtCell execution={execution} />,
       },
       {
@@ -201,7 +221,7 @@ const GroupTable = React.memo<{
         name: i18n.translate('workflows.executionsPage.column.duration', {
           defaultMessage: 'Duration',
         }),
-        width: '250px',
+        width: '110px',
         align: 'right',
         render: (_value, execution) => <WorkflowExecutionDurationCell execution={execution} />,
       },

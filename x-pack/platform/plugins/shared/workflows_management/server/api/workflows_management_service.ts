@@ -82,6 +82,7 @@ import type {
   SearchStepExecutionsParams,
 } from './workflows_management_api';
 
+import type { ExecutionIdentityFilters } from '../../common/execution_identity_filters';
 import type { WorkflowFormStatus } from '../../common/forms';
 import type {
   RestoreWorkflowVersionResponseDto,
@@ -137,7 +138,7 @@ import {
 import { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 import type { WorkflowsServerPluginSetupDeps, WorkflowsServerPluginStartDeps } from '../types';
 
-export interface SearchExecutionsViewParams {
+export interface SearchExecutionsViewParams extends ExecutionIdentityFilters {
   request?: KibanaRequest;
   accessControlFilter?: estypes.QueryDslQueryContainer;
   query?: estypes.QueryDslQueryContainer;
@@ -159,7 +160,7 @@ export interface SearchExecutionsViewParams {
   includeManagedExecutions?: boolean;
 }
 
-export interface SearchWorkflowExecutionsParams {
+export interface SearchWorkflowExecutionsParams extends ExecutionIdentityFilters {
   request?: KibanaRequest;
   accessControlFilter?: estypes.QueryDslQueryContainer;
   workflowId?: string;

@@ -183,6 +183,43 @@ describe('WorkflowExecutionList', () => {
   });
 
   describe('with execution data', () => {
+    it('displays the recorded mode even when the username is the same', () => {
+      const user = {
+        type: 'user',
+        realm: 'native',
+        username: 'Alice',
+        profileUid: 'u_alice',
+      } as const;
+      renderComponent({
+        showExecutor: true,
+        executions: {
+          ...mockExecutions,
+          results: [
+            {
+              ...mockExecutions.results[0],
+              executedBy: 'bob',
+              effectiveIdentity: { ...user, mode: 'owner' },
+            },
+            {
+              ...mockExecutions.results[1],
+              executedBy: undefined,
+              effectiveIdentity: { ...user, mode: 'owner' },
+            },
+            {
+              ...mockExecutions.results[0],
+              id: 'exec-3',
+              executedBy: 'Alice',
+              effectiveIdentity: { ...user, mode: 'initiator' },
+            },
+          ],
+        },
+      });
+      expect(screen.getByText('Started by')).toBeInTheDocument();
+      expect(screen.getByText('Schedule')).toBeInTheDocument();
+      expect(screen.getAllByText('Alice (Owner)')).toHaveLength(2);
+      expect(screen.getByText('Alice (Initiator)')).toBeInTheDocument();
+    });
+
     it('renders a non-responsive four-column table of execution rows', () => {
       renderComponent();
       const table = screen.getByTestId('workflowExecutionListTable');

@@ -16,6 +16,7 @@ import {
   EuiNotificationBadge,
   EuiPopover,
   EuiPopoverTitle,
+  EuiSelect,
   EuiSelectable,
   EuiText,
   EuiTitle,
@@ -27,7 +28,10 @@ import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { ExecutionStatus, ExecutionType } from '@kbn/workflows';
 import { WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH } from '@kbn/workflows/common/constants';
+import type { ExecutionListFiltersQueryParams } from './workflow_execution_list_stateful';
+import { EXECUTION_RUN_AS_MODES } from '../../../../common/execution_identity_filters';
 import { getStatusLabel } from '../../../shared/translations';
+import { ranAsLabel, runAsModeLabel, runAsModeNames } from '../../../shared/ui/execution_identity';
 
 export interface ExecutedByFilterOption {
   label: string;
@@ -35,19 +39,10 @@ export interface ExecutedByFilterOption {
 }
 
 export interface ExecutionListFiltersProps {
-  filters: {
-    statuses: ExecutionStatus[];
-    executionTypes: ExecutionType[];
-    executedBy: string[];
-    runName?: string;
-  };
-  onFiltersChange: (filters: {
-    statuses: ExecutionStatus[];
-    executionTypes: ExecutionType[];
-    executedBy: string[];
-    runName?: string;
-  }) => void;
+  filters: ExecutionListFiltersQueryParams;
+  onFiltersChange: (filters: ExecutionListFiltersQueryParams) => void;
   availableExecutedByOptions?: ExecutedByFilterOption[];
+  ranAsOptions?: Array<{ value: string; text: string }>;
   /** Hide the execution-name field when this workflow's runs do not use `run-name`. */
   showExecutionName?: boolean;
   showExecutor?: boolean;
@@ -168,10 +163,18 @@ const buildExecutedByFilterOptions = ({
   return Array.from(optionsByValue.values());
 };
 
+const getRanAsValue = (filters: ExecutionListFiltersQueryParams, showExecutor: boolean): string => {
+  if (showExecutor && filters.ranAsProfileUid) {
+    return `user:${filters.ranAsProfileUid}`;
+  }
+  return filters.ranAsServiceAccountId ? `account:${filters.ranAsServiceAccountId}` : '';
+};
+
 export function ExecutionListFilters({
   filters,
   onFiltersChange,
   availableExecutedByOptions = [],
+  ranAsOptions = [],
   showExecutionName = false,
   showExecutor = false,
 }: ExecutionListFiltersProps) {
@@ -250,13 +253,20 @@ export function ExecutionListFilters({
     });
   };
 
+  const ranAsValue = getRanAsValue(filters, showExecutor);
   const numActiveFilters =
     statusOptions.filter((item) => item.checked === 'on').length +
     runTypeOptions.filter((item) => item.checked === 'on').length +
     (showExecutor ? filters.executedBy.length : 0) +
+    (filters.runAsMode ? 1 : 0) +
+    (ranAsValue ? 1 : 0) +
     (filters.runName?.trim() ? 1 : 0);
 
   const hasActiveFilters = numActiveFilters > 0;
+  const allOption = {
+    value: '',
+    text: i18n.translate('workflows.execution.identity.all', { defaultMessage: 'All' }),
+  };
 
   return (
     <EuiPopover
@@ -408,6 +418,57 @@ export function ExecutionListFilters({
         >
           {(list) => list}
         </EuiSelectable>
+      </div>
+
+      <EuiHorizontalRule margin="none" />
+      <div css={styles.section}>
+        <div css={styles.search}>
+          <EuiText size="xs" color="subdued">
+            <strong>{runAsModeLabel}</strong>
+          </EuiText>
+          <EuiSelect
+            compressed
+            aria-label={runAsModeLabel}
+            options={[
+              allOption,
+              ...EXECUTION_RUN_AS_MODES.map((mode) => ({
+                value: mode,
+                text: runAsModeNames[mode],
+              })),
+            ]}
+            value={filters.runAsMode ?? ''}
+            onChange={({ target }) =>
+              onFiltersChange({
+                ...filters,
+                runAsMode: EXECUTION_RUN_AS_MODES.find((mode) => mode === target.value),
+              })
+            }
+          />
+          {ranAsOptions.length > 0 && (
+            <>
+              <EuiText size="xs" color="subdued">
+                <strong>{ranAsLabel}</strong>
+              </EuiText>
+              <EuiSelect
+                compressed
+                aria-label={ranAsLabel}
+                options={[allOption, ...ranAsOptions]}
+                value={ranAsValue}
+                onChange={({ target: { value } }) =>
+                  onFiltersChange({
+                    ...filters,
+                    ranAsProfileUid: value.startsWith('user:')
+                      ? value.slice('user:'.length)
+                      : undefined,
+                    ranAsServiceAccountId: value.startsWith('account:')
+                      ? value.slice('account:'.length)
+                      : undefined,
+                  })
+                }
+              />
+            </>
+          )}
+        </div>
       </div>
 
       {showExecutor && (

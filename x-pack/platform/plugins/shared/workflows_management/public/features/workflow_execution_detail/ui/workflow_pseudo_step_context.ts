@@ -148,6 +148,7 @@ export function buildOverviewStepExecutionFromContext(
       ...executionContext,
       effectiveIdentity: workflowExecution.effectiveIdentity,
       executedBy: workflowExecution.executedBy,
+      ...(workflowExecution.triggeredBy && { triggeredBy: workflowExecution.triggeredBy }),
     };
   }
 
