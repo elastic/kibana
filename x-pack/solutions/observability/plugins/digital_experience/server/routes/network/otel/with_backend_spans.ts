@@ -114,8 +114,12 @@ const splitAlias = (index: string): { alias?: string; pattern: string } => {
  * the trace was recorded on this one. An index exclusion stays one after the alias
  * (`-pattern` and `-eu-*:pattern` become `cluster:-pattern`). Empty when there is nothing to read
  * there: a cluster exclusion (`-cluster:*`, `-eu-*:*`) names it, or only exclusions are left.
+ * A `cluster` that is itself a pattern (`*`, every remote cluster) spans the clusters of the
+ * others, so what they name stays as it is (`eu-west:custom-traces-*`) next to the local patterns
+ * put on all of them (`*:traces-apm*`).
  */
 export const onCluster = (indices: string, cluster: string): string => {
+  const isClusterPattern = cluster.includes('*');
   const patterns = indices
     .split(',')
     .map((index) => splitAlias(index.trim()))
@@ -127,17 +131,25 @@ export const onCluster = (indices: string, cluster: string): string => {
   if (isExcluded) {
     return '';
   }
-  const onIt = patterns.flatMap(({ alias, pattern }) => {
+  const onIt = patterns.flatMap(({ alias, pattern }): Array<{ text: string; isRead: boolean }> => {
     if (alias === undefined) {
-      return [pattern];
+      return [{ text: `${cluster}:${pattern}`, isRead: !pattern.startsWith('-') }];
     }
     const isExclusion = alias.startsWith('-');
-    if (!namesCluster(isExclusion ? alias.slice(1) : alias, cluster)) {
+    const named = isExclusion ? alias.slice(1) : alias;
+    if (namesCluster(named, cluster)) {
+      return [{ text: `${cluster}:${isExclusion ? '-' : ''}${pattern}`, isRead: !isExclusion }];
+    }
+    if (!isClusterPattern) {
       return [];
     }
-    return [isExclusion ? `-${pattern}` : pattern];
+    const isClusterExclusion = isExclusion && pattern === '*';
+    return [
+      {
+        text: isClusterExclusion ? alias + ':*' : `${named}:${isExclusion ? '-' : ''}${pattern}`,
+        isRead: !isExclusion,
+      },
+    ];
   });
-  return onIt.every((pattern) => pattern.startsWith('-'))
-    ? ''
-    : onIt.map((pattern) => `${cluster}:${pattern}`).join(',');
+  return onIt.some(({ isRead }) => isRead) ? onIt.map(({ text }) => text).join(',') : '';
 };
