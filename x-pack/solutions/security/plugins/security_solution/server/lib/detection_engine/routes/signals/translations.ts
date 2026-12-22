@@ -41,6 +41,12 @@ export const ALERT_ASSIGNEES_COUNT_VALIDATION_ERROR = (maxAssignees: number) =>
     defaultMessage: 'A request can add or remove at most { maxAssignees } assignees.',
   });
 
+export const ALERT_SELECTION_OVER_LIMIT_ERROR = (maxAlerts: number) =>
+  i18n.translate('xpack.securitySolution.api.alertAssignees.selectionOverLimitError', {
+    values: { maxAlerts },
+    defaultMessage: 'The query matches more than { maxAlerts } alerts. Make the selection smaller.',
+  });
+
 export const ALERT_RUNTIME_FIELDS_COUNT_VALIDATION_ERROR = (maxFields: number) =>
   i18n.translate('xpack.securitySolution.api.alertQuery.runtimeFieldsCountValidationError', {
     values: { maxFields },

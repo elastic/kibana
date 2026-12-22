@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { getSuccessfulSignalUpdateResponse } from '../../__mocks__/request_responses';
 import type { SecuritySolutionRequestHandlerContextMock } from '../../__mocks__/request_context';
 import { requestContextMock } from '../../__mocks__';
@@ -263,6 +265,46 @@ describe('updateAlertsAssignees', () => {
           event: expect.objectContaining({ action: 'alert_update', outcome: 'failure' }),
           error: expect.objectContaining({ message: 'Alert update had 1 document failure(s)' }),
         })
+      );
+    });
+
+    it('logs a bulk failure, not a failure per id, when Elasticsearch throws for a partial update', async () => {
+      // Elasticsearch answers an update that has failures with an error status. A part of the
+      // alerts did change, so a failure event for each id is not true.
+      const auditLogger = context.securitySolution.getAuditLogger();
+      const body = {
+        ...getSuccessfulSignalUpdateResponse(),
+        total: 2,
+        updated: 1,
+        failures: [
+          {
+            id: 'somefakeid2',
+            index: '.alerts-security.alerts-default',
+            cause: { type: 'cluster_block_exception', reason: 'index blocked' },
+            status: 403,
+          },
+        ],
+      };
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockRejectedValue(
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({ statusCode: 403, body })
+        )
+      );
+
+      await expect(
+        updateAlertsAssignees({
+          ...defaultArgs,
+          context: requestContextMock.convertContext(context),
+        })
+      ).rejects.toThrow();
+
+      expect(auditLogger?.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error: expect.objectContaining({ message: 'Alert update had 1 document failure(s)' }),
+        })
+      );
+      expect(auditLogger?.log).not.toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Failed attempt to update alert [id=somefakeid1]' })
       );
     });
 
