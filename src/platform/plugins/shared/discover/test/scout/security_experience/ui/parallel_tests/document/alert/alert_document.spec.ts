@@ -68,9 +68,6 @@ spaceTest.describe(
         expect(await discover.getDocHeader()).toContain(field);
 
         await securityDiscoverFlyout.hoverHighlightedFieldValue(field);
-        // Wait for the popover button to settle (enabled) before clicking, so Playwright's
-        // actionability check has a stable target instead of bypassing it with `force`.
-        await expect(securityDiscoverFlyout.cellActionToggleColumn).toBeEnabled();
         await securityDiscoverFlyout.cellActionToggleColumn.click();
 
         // The column is removed from the grid behind the flyout; close it and assert the header.

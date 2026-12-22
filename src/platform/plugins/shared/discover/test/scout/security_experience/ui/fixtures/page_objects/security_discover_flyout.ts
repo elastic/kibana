@@ -40,6 +40,8 @@ export class SecurityDiscoverFlyout {
   public readonly alertTitle: Locator;
   /** Highlighted fields table in the Investigation section. */
   public readonly highlightedFieldsTable: Locator;
+  /** Investigation guide skeleton rendered above the highlighted fields while the rule loads. */
+  public readonly investigationGuideLoading: Locator;
   /** "Filter for" cell action in the highlighted-field hover popover. */
   public readonly cellActionFilterIn: Locator;
   /** "Toggle column" cell action in the highlighted-field hover popover. */
@@ -104,6 +106,7 @@ export class SecurityDiscoverFlyout {
     this.docViewer = page.testSubj.locator(TS.DOC_VIEWER);
     this.alertTitle = page.testSubj.locator(TS.ALERT_TITLE);
     this.highlightedFieldsTable = page.testSubj.locator(TS.HIGHLIGHTED_FIELDS_TABLE);
+    this.investigationGuideLoading = page.testSubj.locator(TS.INVESTIGATION_GUIDE_LOADING);
     this.cellActionFilterIn = page.testSubj.locator(TS.CELL_ACTION_FILTER_IN);
     this.cellActionToggleColumn = page.testSubj.locator(TS.CELL_ACTION_TOGGLE_COLUMN);
     this.takeActionButton = page.testSubj.locator(TS.TAKE_ACTION_BUTTON);
@@ -238,6 +241,8 @@ export class SecurityDiscoverFlyout {
     // The flyout is already open (header awaited); the highlighted fields table is part of the
     // overview content, so the default timeout is sufficient.
     await this.highlightedFieldsTable.waitFor({ state: 'visible' });
+    // The investigation guide skeleton above the table shifts it when the rule finishes loading.
+    await expect(this.investigationGuideLoading).toBeHidden();
     // Each highlighted-field row wraps its (single) value in the cell-actions popover anchor.
     const anchor = this.highlightedFieldsTable
       .locator('tr')

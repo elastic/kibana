@@ -101,6 +101,7 @@ export const SECURITY_FLYOUT_TEST_SUBJECTS = {
   // Alert / event header
   ALERT_TITLE: 'securitySolutionFlyoutAlertTitleText',
   HIGHLIGHTED_FIELDS_TABLE: 'securitySolutionFlyoutHighlightedFieldsDetails',
+  INVESTIGATION_GUIDE_LOADING: 'securitySolutionFlyoutInvestigationGuideLoading',
   // Attack profile content
   ATTACK_HEADER_TITLE: 'attack-flyout-v2-header-titleText',
   ATTACK_OVERVIEW: 'attack-flyout-overview-tab',
