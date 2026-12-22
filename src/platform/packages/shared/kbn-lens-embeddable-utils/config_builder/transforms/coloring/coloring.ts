@@ -73,8 +73,8 @@ export function getContinuity(
 
 /**
  * Merges a trailing same-color continuation step that was added by
- * `fromColorByValueLensStateToAPI` to encode an open upper bound for
- * single-stop palettes (continuity 'all' or 'above').
+ * `fromColorByValueLensStateToAPI` to split a single band open at both ends (continuity 'all').
+ * Older exports also wrote it for a single band open above.
  *
  * This only applies to the exact two-step shape produced for a single logical
  * stop. Genuine multi-stop palettes whose last two bands happen to share a color
@@ -189,11 +189,14 @@ export function fromColorByValueAPIToLensState(
   const rangeMax = rawLast?.lt ?? rawLast?.lte ?? null;
 
   const effectiveSteps = mergeTrailingSameColorStep(config.steps);
+  const isSingleBand = effectiveSteps.length === 1;
 
-  const stops = effectiveSteps.map(({ lt, lte, color }): ColorStop => ({
+  const stops = effectiveSteps.map(({ gte, lt, lte, color }): ColorStop => ({
     color,
+    // A single band with no upper bound stores its lower bound: a `null` stop renders as 0, which
+    // the gauge draws as a band edge. State -> API reads a single band's bounds from the range.
     // @ts-expect-error - This can be null
-    stop: lt ?? lte ?? null,
+    stop: lt ?? lte ?? (isSingleBand ? gte : null) ?? null,
   }));
 
   const colorStops = effectiveSteps.map(({ gte, color }): ColorStop => ({
@@ -226,13 +229,48 @@ export function getRangeValue(value?: number | null): number | null {
 }
 
 /**
+ * State -> API steps for a custom palette with a single band. Its bounds are `rangeMin` and
+ * `rangeMax`, never its stop: the editor stores the data max at edit time there. 
+ * A band open at both ends has no bound to write, so it is split at its stop into two steps 
+ * of the same color, which API -> state merges back.
+ */
+function getSingleBandSteps(
+  { stop, color }: ColorStop,
+  {
+    rangeMin,
+    rangeMax,
+    isOpenBelow,
+    isOpenAbove,
+  }: {
+    rangeMin: number | null;
+    rangeMax: number | null;
+    isOpenBelow: boolean;
+    isOpenAbove: boolean;
+  }
+): ColorByValueStep[] {
+  const gte = isOpenBelow ? null : rangeMin;
+  // A closed upper bound falls back to the stop for older states that do not store `rangeMax`
+  const lt = isOpenAbove ? null : (rangeMax ?? getRangeValue(stop));
+
+  if (gte === null && lt === null) {
+    return [
+      { lt: stop, color },
+      { gte: stop, color },
+    ];
+  }
+
+  return [{ ...(gte !== null && { gte }), ...(lt !== null && { lt }), color }];
+}
+
+/**
  * Lens state -> API for color by value; inverse of {@link fromColorByValueAPIToLensState}.
  * - A named (non-custom) palette becomes a `distributed_palette`: per-band stops are dropped
  *   since the palette service owns the band distribution. Its band count (`steps`) is kept
  *   unless it equals `defaultBandCount`, the chart's default that API -> state applies.
  * - A custom palette becomes a `dynamic` config, rematerializing each stop as a
  *   `{ gte, lt | lte, color }` step. The stored stops already own the color order, so the
- *   historical `reverse` flag is ignored.
+ *   historical `reverse` flag is ignored. A single band takes its bounds from the range, see
+ *   {@link getSingleBandSteps}.
  */
 export function fromColorByValueLensStateToAPI(
   config: PaletteOutput<CustomPaletteParams> | undefined,
@@ -281,7 +319,16 @@ export function fromColorByValueLensStateToAPI(
   const isOpenAbove = continuity === 'above' || continuity === 'all';
 
   const range = paletteRangeCompat.toAPI(rangeType) ?? LENS_DEFAULT_COLOR_BY_VALUE_RANGE_TYPE;
-  const mappedSteps = stops.map((step, i): ColorByValueStep => {
+
+  if (stops.length === 1) {
+    return {
+      type: 'dynamic',
+      range,
+      steps: getSingleBandSteps(stops[0], { rangeMin, rangeMax, isOpenBelow, isOpenAbove }),
+    };
+  }
+
+  const steps = stops.map((step, i): ColorByValueStep => {
     const { stop: currentStop, color } = step;
     if (i === 0) {
       return {
@@ -307,22 +354,6 @@ export function fromColorByValueLensStateToAPI(
       color,
     };
   });
-
-  // For single-stop palettes the i===0 branch always emits a closed `lt`, which prevents
-  // the last-step branch from running. When the upper bound is open (continuity 'all'/'above')
-  // append a trailing open step (`gte` with no upper bound) to encode that openness;
-  // the reverse transform merges it back into the single stop. For a closed upper bound
-  // ('none'/'below') the single `lt` step already fully describes the range.
-  const steps: ColorByValueStep[] =
-    stops.length === 1 && isOpenAbove
-      ? [
-          ...mappedSteps,
-          {
-            gte: stops[0].stop,
-            color: stops[0].color,
-          },
-        ]
-      : mappedSteps;
 
   return {
     type: 'dynamic',
