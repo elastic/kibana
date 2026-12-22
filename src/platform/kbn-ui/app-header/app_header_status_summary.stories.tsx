@@ -80,7 +80,7 @@ const meta: Meta<AppHeaderStatusSummaryStoryProps> = {
   component: HeaderWithStatusSummary,
   decorators: [
     (Story) => (
-      <EuiPageTemplate>
+      <EuiPageTemplate minHeight={0}>
         <Story />
       </EuiPageTemplate>
     ),
@@ -102,7 +102,7 @@ type Story = StoryObj<AppHeaderStatusSummaryStoryProps>;
 
 export const Default: Story = {
   tags: ['embeddable'],
-  parameters: { embeddable: { height: 112 } },
+  parameters: { embeddable: { height: 88 } },
   args: {
     title: 'Agent policy 1',
     statusSummary: AGENT_STATUS,

@@ -187,7 +187,7 @@ const meta: Meta<ComposedHeaderStoryProps> = {
   component: ComposedHeader,
   decorators: [
     (Story) => (
-      <EuiPageTemplate>
+      <EuiPageTemplate minHeight={0}>
         <Story />
       </EuiPageTemplate>
     ),
@@ -348,7 +348,7 @@ export const Loading: Story = {
   tags: ['embeddable'],
   render: () => <LoadingHeader />,
   parameters: {
-    embeddable: { height: 80 },
+    embeddable: { height: 64 },
     docs: {
       description: {
         story:

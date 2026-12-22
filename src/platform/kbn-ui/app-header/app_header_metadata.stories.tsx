@@ -38,7 +38,7 @@ const meta: Meta<AppHeaderMetadataStoryProps> = {
   component: HeaderWithMetadata,
   decorators: [
     (Story) => (
-      <EuiPageTemplate>
+      <EuiPageTemplate minHeight={0}>
         <Story />
       </EuiPageTemplate>
     ),
@@ -60,7 +60,7 @@ type Story = StoryObj<AppHeaderMetadataStoryProps>;
 
 export const Metadata: Story = {
   tags: ['embeddable'],
-  parameters: { embeddable: { height: 112 } },
+  parameters: { embeddable: { height: 88 } },
   args: {
     title: '[Elastic Agent] CPU usage spike',
     metadata: [

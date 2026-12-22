@@ -88,7 +88,7 @@ const meta: Meta<AppHeaderEditableTitleStoryProps> = {
   component: HeaderWithTitle,
   decorators: [
     (Story) => (
-      <EuiPageTemplate>
+      <EuiPageTemplate minHeight={0}>
         <Story />
       </EuiPageTemplate>
     ),
@@ -114,7 +114,7 @@ type Story = StoryObj<AppHeaderEditableTitleStoryProps>;
 
 export const Default: Story = {
   tags: ['embeddable'],
-  parameters: { embeddable: { height: 112 } },
+  parameters: { embeddable: { height: 64 } },
   args: {
     initialTitle: 'System Shells via Services',
   },
