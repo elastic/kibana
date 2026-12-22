@@ -215,16 +215,17 @@ describe('DateRangePicker', () => {
   describe('custom dateFormat', () => {
     const start = new Date(2020, 9, 19, 14, 30, 15, 123).toISOString();
     const end = new Date(2020, 9, 21, 9, 5, 7, 456).toISOString();
-    const renderWithDateFormat = () =>
+    const renderWithDateFormat = (onChange: DateRangePickerProps['onChange'] = () => {}) =>
       renderWithEuiTheme(
         <DateRangePicker
           {...defaultProps}
           defaultValue={`${start} to ${end}`}
           dateFormat="DD.MM.YYYY HH:mm"
+          onChange={onChange}
         />
       );
 
-    it('shows the format as written on the button and extends it in the inputs', async () => {
+    it('shows the format as written, extended only in the main input', async () => {
       const user = userEvent.setup();
       renderWithDateFormat();
 
@@ -239,7 +240,7 @@ describe('DateRangePicker', () => {
 
       await user.click(getNavItemButton('dateRangePickerCustomRangeNavItem'));
       expect(screen.getByTestId('dateRangePickerStartAbsoluteInput')).toHaveValue(
-        '19.10.2020 14:30:15.123'
+        '19.10.2020 14:30'
       );
 
       await closeDialog(user);
@@ -248,19 +249,32 @@ describe('DateRangePicker', () => {
     it('keeps the exact range when it is applied again from the input', async () => {
       const user = userEvent.setup();
       const onChange = jest.fn();
-      renderWithEuiTheme(
-        <DateRangePicker
-          {...defaultProps}
-          defaultValue={`${start} to ${end}`}
-          dateFormat="DD.MM.YYYY HH:mm"
-          onChange={onChange}
-        />
-      );
+      renderWithDateFormat(onChange);
 
       await openDialog(user);
       await user.keyboard('{Enter}');
 
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ start, end }));
+    });
+
+    it('applies the Custom range fields as written', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderWithDateFormat(onChange);
+
+      await openDialog(user);
+      await user.click(getNavItemButton('dateRangePickerCustomRangeNavItem'));
+      const startInput = screen.getByTestId('dateRangePickerStartAbsoluteInput');
+      await user.clear(startInput);
+      await user.type(startInput, '18.10.2020 08:00');
+      await user.click(screen.getByTestId('dateRangePickerCustomRangeApplyButton'));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          startDate: new Date(2020, 9, 18, 8, 0),
+          endDate: new Date(2020, 9, 21, 9, 5),
+        })
+      );
     });
   });
 });

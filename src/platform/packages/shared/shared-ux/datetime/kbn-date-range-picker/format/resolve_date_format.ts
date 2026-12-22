@@ -11,9 +11,9 @@ import moment from 'moment';
 
 /** Formats derived from a custom `dateFormat`, see {@link resolveDateFormat}. */
 export interface ResolvedDateFormat {
-  /** The format as written, shown on the button and in list labels. */
+  /** The format as written, shown on the button, in list labels and in the Custom range Absolute field. */
   display: string;
-  /** `display` extended to millisecond precision, written into inputs and the tooltip. */
+  /** `display` extended to millisecond precision, written into the main input and the tooltip. */
   input: string;
   /** Formats accepted when parsing typed dates, most precise first. */
   parseFormats: string[];

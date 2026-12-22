@@ -84,6 +84,19 @@ describe('resolveDateFormat', () => {
     expect(resolveDateFormat(dateFormat)?.parseFormats).toEqual(parseFormats);
   });
 
+  it.each([
+    ['DD.MM.YYYY', new Date(2026, 9, 19)],
+    ['DD.MM.YY HH:mm', new Date(2026, 9, 19, 14, 30)],
+    ['D/M/YYYY h:mm A', new Date(2026, 9, 19, 14, 30)],
+    ['DD.MM.YYYY [um] HH:mm [Uhr]', new Date(2026, 9, 19, 14, 30)],
+    ['LLL', new Date(2026, 9, 19, 14, 30)],
+  ])('parses a date written in %s as written', (dateFormat, expected) => {
+    const resolved = resolveDateFormat(dateFormat);
+    const text = moment(new Date(2026, 9, 19, 14, 30, 15, 123)).format(resolved?.display ?? '');
+
+    expect(moment(text, resolved?.parseFormats, true).toDate()).toEqual(expected);
+  });
+
   it('writes input text that reads back to the same instant', () => {
     const date = new Date(2026, 9, 19, 23, 59, 59, 999);
     const input = resolveDateFormat('DD.MM.YYYY')?.input ?? '';

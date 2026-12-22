@@ -85,9 +85,10 @@ export interface TimeRangeTransformOptions {
   inputDateFormats?: string[];
   /**
    * Moment format used for absolute dates instead of the picker's own, e.g. a
-   * customized Kibana `dateFormat` setting. The button and list labels show it
-   * as written. Inputs and the tooltip add the time, seconds or milliseconds it
-   * lacks, so a range is never shortened. Dates typed in it also parse.
+   * customized Kibana `dateFormat` setting. The button, list labels and the
+   * Custom range Absolute field show it as written. The main input and the
+   * tooltip add the time, seconds or milliseconds it lacks, so re-applying a
+   * range doesn't shorten it. Dates typed in it also parse.
    *
    * Ignored when a date written with it can't be read back exactly, e.g. a
    * format without a year.
