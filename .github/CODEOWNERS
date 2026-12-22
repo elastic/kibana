@@ -1608,6 +1608,7 @@ x-pack/platform/test/serverless/api_integration/test_suites/platform_security @e
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-configure @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-field-definition @elastic/security-investigations
+/packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-observables @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-user-actions @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/config @elastic/appex-sharedux
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/connector_ingress_credential @elastic/response-ops
@@ -1896,6 +1897,8 @@ x-pack/solutions/observability/plugins/observability/server/lib/esql_extensions 
 /x-pack/solutions/observability/plugins/observability/server/saved_objects/threshold.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/server/services @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout/api @elastic/nightshift-sre-agent-team
+/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/ @elastic/security-investigations
+/x-pack/solutions/observability/plugins/observability/test/scout/api/fixtures/cases_roles.ts @elastic/security-investigations
 /x-pack/solutions/observability/plugins/observability/test/scout/ui/fixtures/page_objects/rule_details_page.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout/ui/fixtures/page_objects/rules_page.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout_nightshift_investigations @elastic/nightshift
@@ -2955,11 +2958,9 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 /x-pack/platform/plugins/shared/stack_connectors/server/connector_types/xsoar @elastic/security-investigations
 /src/platform/packages/shared/kbn-connector-schemas/xsoar @elastic/security-investigations
 
-/x-pack/solutions/observability/test/api_integration/apis/cases/ @elastic/security-investigations
 /x-pack/solutions/observability/test/serverless/api_integration/test_suites/cases/ @elastic/security-investigations
 /x-pack/solutions/observability/test/serverless/functional/test_suites/cases @elastic/security-investigations
 
-/x-pack/platform/test/api_integration/apis/cases/ @elastic/security-investigations
 /x-pack/platform/test/cases_api_integration/ @elastic/security-investigations
 /x-pack/platform/test/fixtures/es_archives/cases @elastic/security-investigations
 /x-pack/platform/test/functional/fixtures/kbn_archives/cases @elastic/security-investigations
@@ -2970,7 +2971,6 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 
 /x-pack/solutions/search/test/serverless/functional/test_suites/cases/ @elastic/security-investigations
 
-/x-pack/solutions/security/test/api_integration/apis/cases/ @elastic/security-investigations
 /x-pack/solutions/security/test/api_integration_basic/apis/security_solution/index.ts @elastic/security-investigations
 /x-pack/solutions/security/test/api_integration_basic/apis/security_solution/cases_privileges.ts @elastic/security-investigations
 /x-pack/solutions/security/test/cases_api_integration/ @elastic/security-investigations
@@ -3139,6 +3139,7 @@ x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_su
 /x-pack/solutions/security/plugins/security_solution/public/common/components/navigation @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/onboarding @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/reports @elastic/security-investigations
+/x-pack/solutions/security/plugins/security_solution/test/scout/cases/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout/reports/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout_ai_value_report/ @elastic/security-investigations
 x-pack/solutions/security/plugins/security_solution/common/trial_companion/ @elastic/security-investigations
@@ -3373,18 +3374,14 @@ x-pack/solutions/security/plugins/security_solution/common/workflows/alert_analy
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/ip_ranges.ts @elastic/alertzero-common-layer @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/ip_ranges.test.ts @elastic/alertzero-common-layer @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/hunt @elastic/security-investigations
-/x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/components/hunt.schema.yaml @elastic/security-investigations
-/x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/components/hunt.gen.ts @elastic/security-investigations
+/x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/components/hunt.* @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/continuous_threat_hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/common/hunt_coordinator_result_attachment_schema.ts @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/common/step_types/package_report.ts @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/common/step_types/package_report.test.ts @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/common/step_types/package_report.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/common/workers/continuous_threat_hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/public/hooks/hunt @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/components/threat_intel_supply_section.tsx @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/components/threat_intel_supply_section.test.tsx @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/server/agent_builder/attachments/hunt_coordinator_result.ts @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/server/agent_builder/attachments/hunt_coordinator_result.test.ts @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/public/pages/watches/components/threat_intel_supply_section.* @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/server/agent_builder/attachments/hunt_coordinator_result.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/managed_workflows/hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/routes/hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/services/threat_intel_supply @elastic/security-investigations
@@ -3401,8 +3398,7 @@ x-pack/solutions/security/plugins/security_solution/server/workflows/alert_analy
 /src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_tuning @elastic/security-detection-engineering
-/x-pack/solutions/security/plugins/alertzero/common/telemetry/to_detection_rule_type.ts @elastic/security-detection-engineering
-/x-pack/solutions/security/plugins/alertzero/common/telemetry/to_detection_rule_type.test.ts @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/alertzero/common/telemetry/to_detection_rule_type.* @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/public/pages/watches/custom_settings/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/public/pages/watches/custom_settings/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/server/managed_workflows/detection_rule_workflows.test.ts @elastic/security-detection-engineering
@@ -3411,10 +3407,13 @@ x-pack/solutions/security/plugins/security_solution/server/workflows/alert_analy
 /x-pack/solutions/security/plugins/alertzero/server/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/server/workers/rule_tuning @elastic/security-detection-engineering
 
-# AlertZero Triage Watch
+# AlertZero Alert Triage Worker
 /src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/alert_triage @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/server/alert_triage @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/server/step_types/alert_triage @elastic/security-investigations
+/x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/alert_triage @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/common/workers/alert_triage @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/public/workers/alert_triage @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/scripts/alert_triage @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/server/workers/alert_triage @elastic/security-investigations
 
 # AlertZero Worker settings contract
 # Keep this section below every AlertZero Worker section: CODEOWNERS uses the last match.
@@ -3654,6 +3653,7 @@ x-pack/platform/plugins/shared/actions/server/lib/token_tracking @elastic/securi
 /x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/create_rule_step.spec.ts @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/patch_rule_step.spec.ts @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes @elastic/security-investigations
 
 /x-pack/solutions/security/plugins/security_solution/scripts/openapi @elastic/security-detection-engineering
 
@@ -3775,6 +3775,7 @@ x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document/to
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/secrets @elastic/workflows-eng
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml @elastic/kibana-security
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml_http @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/anonymous_credentials @elastic/kibana-security
 # /security_solution/common/endpoint/ and /security_solution/server/endpoint/ children overrides
 /x-pack/solutions/security/plugins/security_solution/common/endpoint/schema/resolver.ts @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/server/endpoint/routes/resolver.ts @elastic/security-investigations

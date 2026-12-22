@@ -12,7 +12,7 @@ import { useGetCases } from './use_get_cases';
 import * as api from './api';
 import { TestProviders, allCasesCapabilities } from '../common/mock';
 import { useToasts } from '../common/lib/kibana/hooks';
-import { OWNERS } from '../../common/constants';
+import { CASE_OBSERVABLE_VALUE_SEARCH_FIELD, OWNERS } from '../../common/constants';
 import { coreMock } from '@kbn/core/public/mocks';
 
 jest.mock('./api');
@@ -193,6 +193,72 @@ describe('useGetCases', () => {
       queryParams: DEFAULT_QUERY_PARAMS,
       signal: abortCtrl.signal,
     });
+  });
+
+  it('does not search the observable values for a one-character search', async () => {
+    const spyOnGetCases = jest.spyOn(api, 'getCases');
+
+    renderHook(() => useGetCases({ filterOptions: { search: 'a' } }), {
+      wrapper: (props) => <TestProviders {...props} />,
+    });
+
+    await waitFor(() => {
+      expect(spyOnGetCases).toHaveBeenCalled();
+    });
+
+    expect(spyOnGetCases).toHaveBeenCalledWith({
+      filterOptions: {
+        ...DEFAULT_FILTER_OPTIONS,
+        search: 'a',
+        searchFields: DEFAULT_FILTER_OPTIONS.searchFields.filter(
+          (field) => field !== CASE_OBSERVABLE_VALUE_SEARCH_FIELD
+        ),
+        owner: ['securitySolution'],
+      },
+      queryParams: DEFAULT_QUERY_PARAMS,
+      signal: abortCtrl.signal,
+    });
+  });
+
+  it('searches the observable values for a two-character search', async () => {
+    const spyOnGetCases = jest.spyOn(api, 'getCases');
+
+    renderHook(() => useGetCases({ filterOptions: { search: 'ab' } }), {
+      wrapper: (props) => <TestProviders {...props} />,
+    });
+
+    await waitFor(() => {
+      expect(spyOnGetCases).toHaveBeenCalled();
+    });
+
+    expect(spyOnGetCases).toHaveBeenCalledWith({
+      filterOptions: { ...DEFAULT_FILTER_OPTIONS, search: 'ab', owner: ['securitySolution'] },
+      queryParams: DEFAULT_QUERY_PARAMS,
+      signal: abortCtrl.signal,
+    });
+  });
+
+  it('does not search the observable values when one character is left after the field filters', async () => {
+    const spyOnGetCases = jest.spyOn(api, 'getCases');
+
+    renderHook(() => useGetCases({ filterOptions: { search: 'priority:high a' } }), {
+      wrapper: (props) => <TestProviders {...props} />,
+    });
+
+    await waitFor(() => {
+      expect(spyOnGetCases).toHaveBeenCalled();
+    });
+
+    expect(spyOnGetCases).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filterOptions: expect.objectContaining({
+          search: 'a',
+          searchFields: DEFAULT_FILTER_OPTIONS.searchFields.filter(
+            (field) => field !== CASE_OBSERVABLE_VALUE_SEARCH_FIELD
+          ),
+        }),
+      })
+    );
   });
 
   it('merges search-bar extendedFieldFilters with picker filters and strips matched tokens from search', async () => {
