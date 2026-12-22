@@ -12,7 +12,7 @@ export interface GenerateConnectorNamesApiArgs {
   connectorName?: string;
   connectorType?: string;
   isManagedConnector?: boolean;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface GenerateConnectorNamesApiResponse {
@@ -21,16 +21,17 @@ export interface GenerateConnectorNamesApiResponse {
   indexName: string;
 }
 
-export const generateConnectorNames = async (
-  { connectorType, connectorName, isManagedConnector, http }: GenerateConnectorNamesApiArgs = {
-    connectorType: 'custom',
-  }
-) => {
+export const generateConnectorNames = async ({
+  connectorType,
+  connectorName,
+  isManagedConnector,
+  http,
+}: GenerateConnectorNamesApiArgs) => {
   if (connectorType === '') {
     connectorType = 'custom';
   }
   const route = `/internal/content_connectors/connectors/generate_connector_name`;
-  return await http?.post(route, {
+  return await http.post(route, {
     body: JSON.stringify({ connectorName, connectorType, isManagedConnector }),
   });
 };

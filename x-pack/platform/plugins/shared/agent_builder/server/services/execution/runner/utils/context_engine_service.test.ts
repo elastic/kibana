@@ -17,7 +17,7 @@ import {
   SessionMemoryNotFoundError,
   type ContextEnginePluginStart,
 } from '@kbn/context-engine-plugin/server';
-import { MAX_RECALL_TOKEN_BUDGET } from '@kbn/context-engine-common';
+import { DEFAULT_RECALL_TOKEN_BUDGET } from '@kbn/context-engine-common';
 import { createContextEngineService, UNEXPECTED_ERROR_MESSAGE } from './context_engine_service';
 
 describe('createContextEngineService', () => {
@@ -59,7 +59,7 @@ describe('createContextEngineService', () => {
       expect(service.isAvailable()).toBe(true);
     });
 
-    it("recalls as the user of the request, from the given AI Indices and the user's saved memories, up to the largest token budget", async () => {
+    it('recalls as the user of the request, from the given AI Indices only by default, within the default token budget', async () => {
       const { service, getRecallClient, recall } = setup();
 
       await service.recall({ query: 'who is on call?', aiIndexIds: ['runbooks', 'elastic'] });
@@ -67,8 +67,42 @@ describe('createContextEngineService', () => {
       expect(getRecallClient).toHaveBeenCalledWith(request);
       expect(recall).toHaveBeenCalledWith({
         query: 'who is on call?',
-        include: ['ai_index:runbooks', 'ai_index:elastic', 'session_memory'],
-        tokenBudget: MAX_RECALL_TOKEN_BUDGET,
+        include: ['ai_index:runbooks', 'ai_index:elastic'],
+        tokenBudget: DEFAULT_RECALL_TOKEN_BUDGET,
+      });
+    });
+
+    it("recalls from the user's session stores when they are included, alongside the AI Indices", async () => {
+      const { service, recall } = setup();
+
+      await service.recall({
+        query: 'staging cluster',
+        aiIndexIds: ['runbooks', 'elastic'],
+        include: ['ai_indices', 'session_events', 'session_memory'],
+      });
+
+      expect(recall).toHaveBeenCalledWith({
+        query: 'staging cluster',
+        include: ['ai_index:runbooks', 'ai_index:elastic', 'session_events', 'session_memory'],
+        tokenBudget: DEFAULT_RECALL_TOKEN_BUDGET,
+      });
+    });
+
+    it('recalls from the session events of the given conversations only, when the AI Indices are left out', async () => {
+      const { service, recall } = setup();
+
+      await service.recall({
+        query: 'staging cluster',
+        aiIndexIds: ['runbooks'],
+        include: ['session_events'],
+        sessionIds: ['conversation-1'],
+      });
+
+      expect(recall).toHaveBeenCalledWith({
+        query: 'staging cluster',
+        include: ['session_events'],
+        sessionIds: ['conversation-1'],
+        tokenBudget: DEFAULT_RECALL_TOKEN_BUDGET,
       });
     });
 
