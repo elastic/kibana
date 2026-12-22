@@ -26,9 +26,13 @@ Severity: use the general skill's `blocker` / `major` / `minor` / `nit`. Suggest
 
 ## Security-specific checklist
 
-### Page objects — Security-specific placement  [minor]
+### Page objects — use and placement  [see severities below]
 
 New page objects belong in `kbn-scout-security/src/playwright/fixtures/test/page_objects/`, registered via the `pageObjects` fixture so specs access them as `pageObjects.myPage`. Before accepting a new one, check the script output for an existing page object covering the same screen (apply general **Critical check 7**).
+
+- **`blocker`** — a new page object is not registered in the `pageObjects` fixture, or a PR renames or removes an existing `pageObjects.<key>` (breaks every consumer; ask for the key to stay).
+- **`major`** — a **new or edited test** does not use `pageObjects` where it should: the interaction is multi-step or repeated across specs, or a page object already covers that screen (see the script output), yet the spec drives raw locators or re-implements the steps. Short inline locator calls for a simple one-off assertion are fine (see the general skill's **Page objects** checklist item). Also `major`: a new page object duplicates an existing one or a class name that already exists in another Scout location.
+- **`minor`** — a page object sits in the wrong package but works (plugin-specific code in `kbn-scout-security`, or code several plugins use kept in one plugin).
 
 ### Data cleanup — Security Solution resources  [`major` by default; `blocker` when a collision is shown]
 
@@ -67,13 +71,17 @@ Verify the test is tagged for the deployment targets it actually covers — stat
 
 Serverless Security tiers are `tags.serverless.security.complete`, `.essentials`, `.ease`, and `.all` (an aggregate of the other three — don't combine it with individual tiers). **Default to `security.complete`** for functionality available across tiers. Use `essentials` / `ease` only when the test covers behaviour specific to that tier (a feature that is or isn't available, or behaves differently). Don't blanket-tag every tier "to be safe". Note: CI target discovery (`getServerRunFlagsFromTags` in `kbn-scout/src/tests_discovery/tag_utils.ts`) currently runs only `security_complete`; the `essentials` and `ease` targets are commented out, so tier-specific tags are not yet executed in CI — mention this when a PR relies on them for coverage. See `docs/extend/testing/deployment-tags.md`.
 
-### API services reuse  [minor]
+### API services reuse  [see severities below]
 
 Before suggesting or accepting a new API service, check the script output: the service may already exist. If a new API service is added, verify it:
 1. Lives in `kbn-scout-security/src/playwright/fixtures/worker/apis/`
 2. Exports from the `apis/index.ts` barrel
 3. Registers in `SecurityApiServicesFixture` (types), `parallel_run_fixtures.ts`, and `single_thread_fixtures.ts`
 4. Resolves the space from `scoutSpace` (`/s/<id>` base path or space-suffixed index) so it is parallel-safe, and offers an idempotent cleanup method where it creates state
+
+- **`blocker`** — missing export or registration (steps 2–3), or a rename/removal of an existing `apiServices.<key>`.
+- **`major`** — a new service duplicates an existing one, or a new or edited test calls the endpoint with raw `kbnClient` / `esClient` where a service already covers it; or a service that is not parallel-safe (step 4).
+- **`minor`** — a service sits in the wrong place but works.
 
 ### Test placement  [minor; `major` if the spec lands where selective testing won't run it]
 
