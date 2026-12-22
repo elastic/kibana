@@ -39,7 +39,7 @@ import {
 import { privateChannelLabels } from '../../../../components/ui/channel_label';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 
-const failureCopy = ({ reason, message }: BindFailure): string => {
+const failureCopy = ({ reason, message }: BindFailure, count = 1): string => {
   switch (reason) {
     case 'not_a_member':
       return i18n.translate('xpack.nightshift.settings.apps.bindNotMember', {
@@ -59,7 +59,8 @@ const failureCopy = ({ reason, message }: BindFailure): string => {
     case 'channel_not_joinable':
       return i18n.translate('xpack.nightshift.settings.apps.bindNotJoinable', {
         defaultMessage:
-          '@Elastic can only join active public channels in your workspace. Invite it to this channel in Slack, then try again. If the channel is private, the workspace also needs private channel access. To allow it, disconnect the workspace and connect it again. A Slack admin may need to approve it, and you will need to reconnect your channels.',
+          'Invite @Elastic to {count, plural, one {this channel} other {these channels}} in Slack, then try again.',
+        values: { count },
       });
     case 'join_permission_required':
       return i18n.translate('xpack.nightshift.settings.apps.bindJoinPermissionRequired', {
@@ -75,7 +76,7 @@ const BindFailures = ({ failures }: { failures: ChannelBindFailure[] }) => {
   const reasons = [...new Set(failures.map(({ failure }) => failureCopy(failure)))];
   const title =
     reasons.length === 1
-      ? reasons[0]
+      ? failureCopy(failures[0].failure, failures.length)
       : i18n.translate('xpack.nightshift.settings.apps.slackBindChannelsFailureTitle', {
           defaultMessage: '{count} channels couldn’t be connected',
           values: { count: failures.length },

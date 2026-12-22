@@ -442,14 +442,15 @@ describe('SlackChannelsSection', () => {
     expect(screen.getByTestId('streamsSlackAppBindChannelButton')).toBeDisabled();
   });
 
-  it('explains join failures, with private channel access only where it can help', async () => {
+  it('explains join failures per channel, or once when they share a reason', async () => {
     availableChannels([]);
+    const notJoinableFailure = {
+      channelId: 'C0OPEN0001',
+      label: '#open',
+      failure: { reason: 'channel_not_joinable' as const, message: 'ignored' },
+    };
     bindChannels.mockResolvedValueOnce([
-      {
-        channelId: 'C0OPEN0001',
-        label: '#open',
-        failure: { reason: 'channel_not_joinable', message: 'ignored' },
-      },
+      notJoinableFailure,
       {
         channelId: 'C0OPEN0002',
         label: '#other',
@@ -465,10 +466,17 @@ describe('SlackChannelsSection', () => {
 
     const failure = await screen.findByTestId('streamsSlackAppBindFailure');
     const [notJoinable, notAllowed] = within(failure).getAllByRole('listitem');
-    expect(notJoinable).toHaveTextContent('#open: @Elastic can only join active public channels');
-    expect(notJoinable).toHaveTextContent('the workspace also needs private channel access');
+    expect(notJoinable).toHaveTextContent('#open: Invite @Elastic to this channel in Slack');
     expect(notAllowed).toHaveTextContent('#other: @Elastic isn’t allowed to join channels');
-    expect(notAllowed).not.toHaveTextContent(/disconnect|reconnect/i);
+
+    bindChannels.mockResolvedValueOnce([
+      notJoinableFailure,
+      { ...notJoinableFailure, channelId: 'C0OPEN0002', label: '#other' },
+    ]);
+    fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
+    expect(
+      await screen.findByText('Invite @Elastic to these channels in Slack, then try again.')
+    ).toBeInTheDocument();
   });
 
   it('tells the user to contact the owner of the project a channel is connected to', async () => {
