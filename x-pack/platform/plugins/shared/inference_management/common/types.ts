@@ -51,7 +51,7 @@ export interface InferenceConnectorsResponse {
   connectors: InferenceConnector[];
 }
 
-export interface SearchInferenceEndpointsConfigType {
+export interface InferenceManagementConfigType {
   ui: {
     enabled: boolean;
   };

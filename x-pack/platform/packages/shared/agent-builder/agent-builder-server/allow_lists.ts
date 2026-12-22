@@ -474,6 +474,8 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
 
   // Observability – Nightshift
   'nightshift.notification_routing',
+  // gated behind xpack.nightshiftDetection.enabled
+  'platform.nightshift_detection_case',
 ] as const;
 
 export type AgentBuilderBuiltinAttachment = (typeof AGENT_BUILDER_BUILTIN_ATTACHMENTS)[number];
