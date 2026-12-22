@@ -139,7 +139,7 @@ describe('validateHuntMatch prompt', () => {
     expect(prompt).toContain('25 rows shown.');
   });
 
-  it('cuts a field value at 1,024 characters and a list at 10 items', async () => {
+  it('cuts a field value at 1,024 characters and a list at 10 items, and says how much is missing', async () => {
     const prompt = await promptSentFor(
       withRow({
         'process.command_line': 'a'.repeat(5000),
@@ -147,10 +147,19 @@ describe('validateHuntMatch prompt', () => {
       })
     );
 
-    expect(prompt).toContain('a'.repeat(1024));
-    expect(prompt).not.toContain('a'.repeat(1025));
-    expect(prompt).toContain('"arg10"]');
+    expect(prompt).toContain(`"${'a'.repeat(1024)} [cut: 3976 more characters]"`);
+    expect(prompt).toContain('"arg10","[cut: 2 more items]"]');
     expect(prompt).not.toContain('arg11');
+  });
+
+  it('marks nothing on a value and a list exactly at the limit', async () => {
+    const args = Array.from({ length: 10 }, (_, index) => `arg${index + 1}`);
+    const prompt = await promptSentFor(
+      withRow({ 'process.command_line': 'a'.repeat(1024), 'process.args': args })
+    );
+
+    expect(prompt).toContain(`"process.command_line":"${'a'.repeat(1024)}"`);
+    expect(prompt).toContain(`"process.args":${JSON.stringify(args)}`);
   });
 
   it('cuts the report at 200,000 characters and the query at 4,000', async () => {

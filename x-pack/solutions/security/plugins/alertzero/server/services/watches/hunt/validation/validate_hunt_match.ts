@@ -67,6 +67,7 @@ How to decide:
 - Activity that does not match the report's actor can still need more work when it is suspicious on its own. Say so in the reason.
 - Check every row. One suspicious row among many routine rows still needs more work. Volume does not make a row benign.
 - When the row limit was reached you are reading a sample, and rows you cannot see may differ.
+- A value that ends in "[cut: N more characters]", or a list that ends in "[cut: N more items]", was too long to show in full. What was cut may differ from what you see, so do not call a row routine when that depends on the missing part.
 - When the rows do not carry enough detail to tell, answer inconclusive. Do not guess.
 
 Verdicts:
@@ -88,9 +89,18 @@ In row_ids return the ids of the rows your verdict relies on, at most 10.`;
 const escapeTagBrackets = (text: string): string =>
   text.replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
 
+/** Cuts a long value and says how much is missing, so the model does not read a part as the whole. */
 const clampValue = (value: unknown): unknown => {
-  if (typeof value === 'string') return clampHuntTemplateString(value, MAX_FIELD_CHARS);
-  if (Array.isArray(value)) return value.slice(0, MAX_LIST_ITEMS).map(clampValue);
+  if (typeof value === 'string') {
+    const cut = value.length - MAX_FIELD_CHARS;
+    const shown = clampHuntTemplateString(value, MAX_FIELD_CHARS);
+    return cut > 0 ? `${shown} [cut: ${cut} more characters]` : shown;
+  }
+  if (Array.isArray(value)) {
+    const cut = value.length - MAX_LIST_ITEMS;
+    const shown = value.slice(0, MAX_LIST_ITEMS).map(clampValue);
+    return cut > 0 ? [...shown, `[cut: ${cut} more items]`] : shown;
+  }
   return value;
 };
 
