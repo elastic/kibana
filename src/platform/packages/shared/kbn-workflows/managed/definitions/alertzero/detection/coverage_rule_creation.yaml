@@ -64,6 +64,8 @@ outputs:
     type: boolean
   - name: decision
     type: string
+  - name: proposal_id
+    type: string
   - name: rule_name
     type: string
   - name: skip_reason
@@ -405,6 +407,8 @@ steps:
         ${{ steps.propose_creation.output.decision == 'approved'
           or steps.propose_creation.output.decision == 'dismissed' }}
       decision: "{{ steps.propose_creation.output.decision }}"
+      # The review that called this workflow sends the id in its telemetry event.
+      proposal_id: "{{ steps.propose_creation.output.proposalId }}"
       rule_name: "{{ steps.draft_creation.output.structured_output.rule.name }}"
       # The tool rejected the request for a reason a retry would not change, for example
       # because no data source exists for the gap, so the caller stops asking about the
