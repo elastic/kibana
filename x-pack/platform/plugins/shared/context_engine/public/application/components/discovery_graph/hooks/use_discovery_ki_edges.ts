@@ -11,7 +11,7 @@ import { useKiConnections } from '../../../hooks/use_ki_connections';
 import { getErrorMessage } from '../../../utils/get_error_message';
 import { getKiEdges } from '../graph/edges/get_ki_edges';
 import type { DiscoveryEdge, DiscoveryFocus, DiscoveryLayout, KiNode } from '../types';
-import type { DiscoveryGraphNotice } from './discovery_graph_notices';
+import type { DiscoveryGraphNotice } from '../graph/canvas/discovery_graph_notices';
 
 const EMPTY_EDGES: DiscoveryEdge[] = [];
 const EMPTY_NOTICES: DiscoveryGraphNotice[] = [];
