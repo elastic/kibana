@@ -29,12 +29,14 @@ describe('getEsqlUnknownColumnNames', () => {
       'Found 1 problem\nline 1:63: Unknown column [Carier], did you mean [Carrier]?',
       ['Carier'],
     ],
-    [
-      'a missing column next to another problem',
-      'Found 2 problems\nline 1:56: Unknown column [nope_a]\nline 1:72: argument of [ABS(Carrier)] must be [numeric], found value [Carrier] type [keyword]',
-      ['nope_a'],
-    ],
   ])('returns the name of %s', (_, reason, expectedNames) => {
     expect(getEsqlUnknownColumnNames(verificationError(reason))).toEqual(expectedNames);
+  });
+
+  it('returns an empty list when there is also another problem', () => {
+    const reason =
+      'Found 2 problems\nline 1:56: Unknown column [nope_a]\nline 1:72: argument of [ABS(Carrier)] must be [numeric], found value [Carrier] type [keyword]';
+
+    expect(getEsqlUnknownColumnNames(verificationError(reason))).toEqual([]);
   });
 });

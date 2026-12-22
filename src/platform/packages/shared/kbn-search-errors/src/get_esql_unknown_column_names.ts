@@ -17,10 +17,16 @@ import type { IEsError } from './types';
 const UNKNOWN_COLUMN_PATTERN =
   /^(?:line \d+:\d+(?: \(in view \[[^\]\n]+\]\))?: )?Unknown column \[(.+?)\](?=$|, did you mean )/gm;
 
-/** Returns the columns named in ES|QL "Unknown column" problems, or an empty list for any other error. */
+const PROBLEM_COUNT_PATTERN = /^Found (\d+) problems?\n/;
+
+/** Returns the missing columns when every problem in an ES|QL error is an "Unknown column", or an empty list otherwise. */
 export const getEsqlUnknownColumnNames = (err: IEsError): readonly string[] => {
   const { type, reason } = err.attributes?.error ?? {};
   if (type !== 'verification_exception' || !reason) return [];
 
-  return [...new Set(Array.from(reason.matchAll(UNKNOWN_COLUMN_PATTERN), ([, name]) => name))];
+  const names = Array.from(reason.matchAll(UNKNOWN_COLUMN_PATTERN), ([, name]) => name);
+  const problemCount = Number(reason.match(PROBLEM_COUNT_PATTERN)?.[1]);
+
+  // A message about missing columns would hide any other problem.
+  return names.length === problemCount ? [...new Set(names)] : [];
 };
