@@ -119,28 +119,19 @@ apiTest.describe(
       );
 
     /** What Create does first: retires the record so a late report cannot make an identity. */
-    const retire = (
-      apiClient: ApiClientFixture,
-      callbackId: string
-    ) =>
+    const retire = (apiClient: ApiClientFixture, callbackId: string) =>
       apiClient.delete<{ item: CallbackItem }>(
         `internal/fleet/iac_provisioner/callbacks/${callbackId}`,
         { headers: internalHeaders(), responseType: 'json' }
       );
 
-    const getRecord = (
-      apiClient: ApiClientFixture,
-      callbackId: string
-    ) =>
+    const getRecord = (apiClient: ApiClientFixture, callbackId: string) =>
       apiClient.get<{ item: CallbackItem }>(
         `internal/fleet/iac_provisioner/callbacks/${callbackId}`,
         { headers: internalHeaders(), responseType: 'json' }
       );
 
-    const listConnectorsNamed = async (
-      apiClient: ApiClientFixture,
-      name: string
-    ) => {
+    const listConnectorsNamed = async (apiClient: ApiClientFixture, name: string) => {
       const listed = await apiClient.get<{
         items: Array<{ id: string; name: string; vars: Record<string, { value: string }> }>;
       }>('api/fleet/cloud_connectors?perPage=1000', {
