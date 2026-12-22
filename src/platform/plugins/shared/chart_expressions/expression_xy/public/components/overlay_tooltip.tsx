@@ -28,13 +28,31 @@ type OverlayPointTooltipProps = CustomSeriesTooltipProps<
   overlay: XYOverlay;
 };
 
+/**
+ * The rows the overlay describes its point with, or nothing when it fails. Charts renders the tooltip
+ * inside the chart, so an error thrown here would replace the whole chart with an error message.
+ */
+const getTooltipRows = ({ overlay, hoveredValue }: OverlayPointTooltipProps) => {
+  try {
+    return (
+      overlay.getPointTooltip?.({
+        datum: hoveredValue.datum ?? {},
+        formattedValue: hoveredValue.formattedValue,
+      }) ?? []
+    );
+  } catch {
+    return undefined;
+  }
+};
+
 /** The tooltip of an overlay point, shown by charts in place of the chart tooltip while it is hovered. */
-export const OverlayPointTooltip = ({ overlay, hoveredValue }: OverlayPointTooltipProps) => {
-  const rows =
-    overlay.getPointTooltip?.({
-      datum: hoveredValue.datum ?? {},
-      formattedValue: hoveredValue.formattedValue,
-    }) ?? [];
+export const OverlayPointTooltip = (props: OverlayPointTooltipProps) => {
+  const { overlay } = props;
+  const rows = getTooltipRows(props);
+
+  if (!rows) {
+    return null;
+  }
 
   return (
     <TooltipContainer>

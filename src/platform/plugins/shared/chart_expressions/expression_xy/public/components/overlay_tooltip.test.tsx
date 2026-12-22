@@ -57,4 +57,14 @@ describe('OverlayPointTooltip', () => {
 
     expect(getPointTooltip).toHaveBeenCalledWith({ datum, formattedValue: '25.0B' });
   });
+
+  it('draws no tooltip when the overlay throws', () => {
+    const overlay = makeOverlay(() => {
+      throw new Error('the provider is broken');
+    });
+
+    expect(() => renderTooltip(overlay)).not.toThrow();
+
+    expect(screen.queryByText('Points')).not.toBeInTheDocument();
+  });
 });
