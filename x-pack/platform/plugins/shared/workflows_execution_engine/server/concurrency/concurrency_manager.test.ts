@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ConcurrencySettings, EsWorkflowExecution, WorkflowContext } from '@kbn/workflows';
+import type { ConcurrencySettings, WorkflowContext } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import { ConcurrencyManager } from './concurrency_manager';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
@@ -32,7 +32,6 @@ describe('ConcurrencyManager', () => {
     mockWorkflowExecutionRepository = {
       getRunningExecutionsByConcurrencyGroup: jest.fn(),
       getWorkflowExecutionStatusesByIds: jest.fn(),
-      getWorkflowExecutionsByIds: jest.fn().mockResolvedValue(new Map()),
       getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
       countExecutionsByConcurrencyGroupAndStatuses: jest.fn(),
       bulkUpdateWorkflowExecutions: jest.fn().mockResolvedValue(undefined),
@@ -522,39 +521,70 @@ describe('ConcurrencyManager', () => {
       expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-2');
     });
 
-    it('cancels a run again only when its last cancellation is no longer recent', async () => {
-      const cancelledAgo = (id: string, ms: number) => [
-        id,
-        { id, cancelRequested: true, cancelledAt: new Date(Date.now() - ms).toISOString() },
-      ];
-      mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup.mockResolvedValue([
-        'stale-cancel',
-        'recent-cancel',
-        'running',
-      ]);
-      mockWorkflowExecutionRepository.getWorkflowExecutionsByIds.mockResolvedValue(
-        new Map([
-          cancelledAgo('stale-cancel', 60_000),
-          cancelledAgo('recent-cancel', 1_000),
-          ['running', { id: 'running' }],
-        ] as Array<[string, EsWorkflowExecution]>)
-      );
-
-      await expect(
+    describe('when the next admission finds a cancelled run still in its slot', () => {
+      const admit = () =>
         concurrencyManager.checkConcurrency(
           { key: 'server-1', strategy: 'cancel-in-progress', max: 1 },
           'server-1',
           'new-run',
           'default'
-        )
-      ).resolves.toBe(true);
+        );
 
-      const [updates] = mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions.mock.calls[0];
-      expect(updates.map(({ id }) => id)).toEqual(['stale-cancel', 'running']);
-      expect(mockWorkflowTaskManager.forceRunIdleTasks.mock.calls).toEqual([
-        ['stale-cancel'],
-        ['running'],
-      ]);
+      beforeEach(() => {
+        jest.useFakeTimers();
+        mockWorkflowTaskManager.forceRunIdleTasks.mockResolvedValue(true);
+        mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup.mockResolvedValue([
+          'cancelled-run',
+        ]);
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it('leaves a run it just woke alone for five seconds', async () => {
+        await admit();
+        await admit();
+        expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledTimes(1);
+
+        jest.advanceTimersByTime(5_000);
+        await admit();
+        expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledTimes(2);
+      });
+
+      it.each([
+        [
+          'the wake failed',
+          () =>
+            mockWorkflowTaskManager.forceRunIdleTasks.mockRejectedValueOnce(
+              new Error('TM unavailable')
+            ),
+        ],
+        [
+          'the run was still active',
+          () => mockWorkflowTaskManager.forceRunIdleTasks.mockResolvedValueOnce(false),
+        ],
+        [
+          'the bulk cancel failed for some runs',
+          () =>
+            mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions.mockRejectedValueOnce(
+              new Error('Bulk update failed for 1 of 2 workflow executions')
+            ),
+        ],
+      ])('cancels and wakes it again right away when %s', async (_, failFirstCancel) => {
+        failFirstCancel();
+        await admit().catch(() => undefined);
+        mockWorkflowTaskManager.forceRunIdleTasks.mockClear();
+
+        await admit();
+
+        expect(
+          mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions
+        ).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'cancelled-run' })], {
+          refresh: false,
+        });
+        expect(mockWorkflowTaskManager.forceRunIdleTasks.mock.calls).toEqual([['cancelled-run']]);
+      });
     });
 
     it('keeps two slots when cancel-in-progress admissions run one after another', async () => {

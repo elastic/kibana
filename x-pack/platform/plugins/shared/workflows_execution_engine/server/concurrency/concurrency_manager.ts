@@ -47,6 +47,8 @@ const skippedByConcurrency = (cancellationReason: string): Partial<EsWorkflowExe
 export class ConcurrencyManager {
   private readonly workflowTaskManager: WorkflowTaskManager;
   private readonly workflowExecutionRepository: WorkflowExecutionRepository;
+  /** When this Kibana node last woke each run it cancelled. */
+  private readonly cancelWokenAt = new Map<string, number>();
 
   constructor(
     workflowTaskManager: WorkflowTaskManager,
@@ -267,9 +269,8 @@ export class ConcurrencyManager {
       // Leave the status alone. runWorkflow returns before the loop once the document
       // is already cancelled, so the loop would never publish. The slot stays taken
       // until that loop writes cancelled.
-      const executionIdsToCancel = await this.withoutRecentlyCancelled(
-        runningExecutionIds.slice(0, executionsToCancel),
-        spaceId
+      const executionIdsToCancel = this.withoutRecentlyWoken(
+        runningExecutionIds.slice(0, executionsToCancel)
       );
 
       const cancellationTimestamp = new Date().toISOString();
@@ -288,7 +289,11 @@ export class ConcurrencyManager {
 
       // Propagate cancellation to running tasks (can be done in parallel)
       await Promise.all(
-        executionIdsToCancel.map((id) => this.workflowTaskManager.forceRunIdleTasks(id))
+        executionIdsToCancel.map(async (id) => {
+          if (await this.workflowTaskManager.forceRunIdleTasks(id)) {
+            this.cancelWokenAt.set(id, Date.now());
+          }
+        })
       );
 
       return true; // Execution can proceed after cancelling old ones
@@ -299,22 +304,16 @@ export class ConcurrencyManager {
 
   /**
    * A cancelled run keeps its slot until its loop ends, so every admission in a burst finds the
-   * earlier ones again. Cancelling each once per interval keeps the retry for a missed wake
-   * without repeating the whole backlog for every new run.
+   * earlier ones again. Only a confirmed wake is left alone for an interval: a run whose wake
+   * failed, or that was still active and may be going to sleep, is tried again on the next one.
    */
-  private async withoutRecentlyCancelled(
-    executionIds: string[],
-    spaceId: string
-  ): Promise<string[]> {
-    const executions = await this.workflowExecutionRepository.getWorkflowExecutionsByIds(
-      executionIds,
-      spaceId,
-      { sourceIncludes: ['spaceId', 'cancelRequested', 'cancelledAt'] }
-    );
+  private withoutRecentlyWoken(executionIds: string[]): string[] {
     const retryBefore = Date.now() - CANCEL_RETRY_INTERVAL_MS;
-    return executionIds.filter((id) => {
-      const { cancelRequested, cancelledAt } = executions.get(id) ?? {};
-      return !cancelRequested || !cancelledAt || Date.parse(cancelledAt) <= retryBefore;
-    });
+    for (const [id, wokenAt] of this.cancelWokenAt) {
+      if (wokenAt <= retryBefore) {
+        this.cancelWokenAt.delete(id);
+      }
+    }
+    return executionIds.filter((id) => !this.cancelWokenAt.has(id));
   }
 }
