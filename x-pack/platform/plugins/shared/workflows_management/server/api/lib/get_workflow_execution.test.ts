@@ -29,6 +29,7 @@ describe('getWorkflowExecution', () => {
   let mockLogger: ReturnType<typeof loggerMock.create>;
   const mockExecutionsIoDataClient = {
     getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
+    bulk: jest.fn().mockResolvedValue({ errors: false, items: [], took: 0 }),
     bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
   };
 

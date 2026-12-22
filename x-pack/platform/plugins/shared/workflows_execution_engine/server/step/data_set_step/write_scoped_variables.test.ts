@@ -249,7 +249,7 @@ describe('writeScopedVariables', () => {
           state: {
             branches: [{ index: 0, syntheticStepExecutionId: syntheticId }],
           },
-        } as ReturnType<WorkflowExecutionState['getLatestStepExecution']>;
+        } as unknown as ReturnType<WorkflowExecutionState['getLatestStepExecution']>;
       }
       return undefined;
     });
@@ -337,12 +337,12 @@ describe('writeScopedVariables', () => {
       state: {
         branches: [{ index: 0 }, { index: 1, syntheticStepExecutionId: syntheticId }],
       },
-    } as ReturnType<WorkflowExecutionState['getLatestStepExecution']>);
+    } as unknown as ReturnType<WorkflowExecutionState['getLatestStepExecution']>);
     workflowExecutionState.getStepExecution.mockReturnValue({
       id: syntheticId,
       stepId: 'branch-1',
       state: { variables: {} },
-    } as ReturnType<WorkflowExecutionState['getStepExecution']>);
+    } as unknown as ReturnType<WorkflowExecutionState['getStepExecution']>);
 
     publish({ onlyInBranch: true }, branchFrames);
 

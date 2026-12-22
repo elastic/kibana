@@ -77,8 +77,9 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
     if (typeof output !== 'object' || output === null || Array.isArray(output)) {
       return;
     }
+    const variables = output as Record<string, unknown>;
     writeScopedVariables({
-      variables: this.scrubSavedVariables(output),
+      variables: this.scrubSavedVariables(variables),
       stackFrames: this.stepExecutionRuntime.scopeStack.stackFrames,
       ...this.variableWriteState,
     });

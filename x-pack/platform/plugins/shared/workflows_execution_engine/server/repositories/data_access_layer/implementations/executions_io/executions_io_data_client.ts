@@ -111,13 +111,14 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
     sourceIncludes?: string[]
   ): Promise<Map<string, IoHit>> {
     const byId = new Map<string, IoHit>();
-    const parsed = ioIds.flatMap((id) => {
-      const parts = parseExecutionIoId(id);
-      if (!parts || parts.type === 'variable') {
-        return [];
-      }
-      return [{ id, ...parts }];
-    });
+    const parsed: Array<{ id: string; type: 'input' | 'output'; executionId: string }> =
+      ioIds.flatMap((id) => {
+        const parts = parseExecutionIoId(id);
+        if (!parts || (parts.type !== 'input' && parts.type !== 'output')) {
+          return [];
+        }
+        return [{ id, type: parts.type, executionId: parts.executionId }];
+      });
     if (parsed.length === 0) {
       return byId;
     }

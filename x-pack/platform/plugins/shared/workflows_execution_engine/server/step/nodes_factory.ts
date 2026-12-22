@@ -114,7 +114,13 @@ export class NodesFactory {
     private stepIoService: StepIoService,
     private workflowExecutionState: Pick<
       WorkflowExecutionState,
-      'getStepExecutionsByStepId' | 'getAllStepExecutions' | 'getStepExecution'
+      | 'getStepExecutionsByStepId'
+      | 'getAllStepExecutions'
+      | 'getStepExecution'
+      | 'getWorkflowExecution'
+      | 'updateWorkflowExecution'
+      | 'getLatestStepExecution'
+      | 'upsertStep'
     >
   ) {}
 

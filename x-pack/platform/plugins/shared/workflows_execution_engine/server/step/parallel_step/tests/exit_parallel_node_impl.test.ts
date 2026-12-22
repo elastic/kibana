@@ -121,7 +121,7 @@ describe('ExitParallelNodeImpl', () => {
       id: 'empty-synth',
       stepId: 'branch-0',
       state: {},
-    } as ReturnType<WorkflowExecutionState['getStepExecution']>);
+    } as unknown as ReturnType<WorkflowExecutionState['getStepExecution']>);
 
     await underTest.run();
 
@@ -200,14 +200,14 @@ describe('ExitParallelNodeImpl', () => {
           id,
           stepId: 'branch-0',
           state: { variables: { who: who0, onlyA: only0 } },
-        } as ReturnType<WorkflowExecutionState['getStepExecution']>;
+        } as unknown as ReturnType<WorkflowExecutionState['getStepExecution']>;
       }
       if (id === 'synth-1') {
         return {
           id,
           stepId: 'branch-1',
           state: { variables: { who: who1 } },
-        } as ReturnType<WorkflowExecutionState['getStepExecution']>;
+        } as unknown as ReturnType<WorkflowExecutionState['getStepExecution']>;
       }
       return undefined;
     });
