@@ -29,6 +29,8 @@ By default, Cases writes new observables to the case field and allows 50 per cas
 
 The setting takes effect when Kibana starts. Enable it only after every node supports the new writer. To roll back, remove the setting and restart all nodes on the writer-capable version before downgrading. Older versions do not recognize the key, even if it is set to `false`.
 
+A case export includes every observable, attachment and user action of its cases as a separate object, and can hold more objects than an import accepts. Import rejects a file with more than `savedObjects.maxImportExportSize` objects (10,000 by default), so a case near the observable limit, or several large cases exported together, can export but fail to import. Exporting fewer cases at a time helps unless a single case is over the limit. That case needs a higher setting, which Elastic Cloud Hosted does not support.
+
 ## Cases UI
 
 ### Embed Cases UI components in any Kibana plugin
