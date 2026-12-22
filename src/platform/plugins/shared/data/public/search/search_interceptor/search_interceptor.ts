@@ -122,7 +122,7 @@ export class SearchInterceptor {
   private protocolSupportsMultiplexing: boolean = false;
   private performanceObserver?: PerformanceObserver;
   private readonly activeAsyncSearches = new Map<string, string>(); // id -> strategy
-  private boundPageHideHandler: ((event: PageTransitionEvent) => void) | null = null;
+  private boundPageHideHandler: (() => void) | null = null;
 
   /**
    * Observable that emits when the number of pending requests changes.
@@ -216,7 +216,7 @@ export class SearchInterceptor {
     this.activeAsyncSearches.clear();
   }
 
-  private handlePageHide(event: PageTransitionEvent): void {
+  private handlePageHide(): void {
     this.cancelAllActiveSearches();
   }
 

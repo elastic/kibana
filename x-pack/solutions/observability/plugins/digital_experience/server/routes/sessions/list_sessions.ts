@@ -40,6 +40,7 @@ import { environmentFilter, sortEnvironments } from '../../lib/helpers/environme
 import { webExperienceQuery } from '../../lib/helpers/experience_rating';
 import { numberOr, stringOrNull, totalHitsOf } from '../../lib/helpers/values';
 import { sessionOverlapFilters } from '../../lib/helpers/session_overlap';
+import { summarySearchQuery } from '../../lib/helpers/wildcard';
 import type { SessionDocument } from '../../services/sessions/sessions_index';
 
 /** Elasticsearch `index.max_result_window` default. */
@@ -50,6 +51,7 @@ const ENVIRONMENT_FIELD = 'environment';
 export const SESSION_FACET_FIELDS = {
   browsers: 'user_agent.browser',
   os: 'user_agent.os',
+  devices: 'user_agent.device',
   countries: 'geo.country_iso',
   appVersions: 'service.version',
   entryPages: 'entry_page',
@@ -113,8 +115,6 @@ export interface ListSessionsParams {
 /** A summary as read back; written by the summaries task, so missing fields are defensive. */
 export type StoredSessionDocument = Partial<SessionDocument>;
 
-const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
-
 /** Sessions of `serviceName` and the environment that overlap the [start, end] range. */
 export const sessionScopeFilters = ({
   serviceName,
@@ -143,9 +143,7 @@ const WITHOUT_USER: QueryDslQueryContainer = {
 const searchFilter = (query: string | undefined): QueryDslQueryContainer[] => {
   const term = query?.trim().toLowerCase();
   if (!term) return [];
-  const matchesValues: QueryDslQueryContainer = {
-    wildcard: { search: { value: `*${escapeWildcard(term)}*` } },
-  };
+  const matchesValues = summarySearchQuery(term);
   if (term !== ANONYMOUS_SEARCH_TERM) return [matchesValues];
   return [
     {
@@ -513,6 +511,7 @@ export const parseListSessionsResponse = (
     facets: {
       browsers: selectableBuckets(aggs?.browsers, 'browser'),
       os: selectableBuckets(aggs?.os, 'os'),
+      devices: selectableBuckets(aggs?.devices, 'device'),
       countries: selectableBuckets(aggs?.countries, 'country'),
       appVersions: selectableBuckets(aggs?.appVersions, 'appVersion'),
       entryPages: selectableBuckets(aggs?.entryPages, 'entryPage'),
