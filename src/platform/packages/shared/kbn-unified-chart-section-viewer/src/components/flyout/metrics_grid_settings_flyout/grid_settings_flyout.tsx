@@ -37,8 +37,10 @@ import {
   type HistogramVisualization,
   type MetricsGridSettings,
 } from '@kbn/discover-utils';
+import { EXEMPLARS_SOLUTION_IDS } from '@kbn/metrics-exemplars-common';
 import { FEATURE_FLAG_DEFAULTS, FEATURE_FLAGS } from '../../../common/constants';
 import { useTelemetry } from '../../../context/ebt_telemetry_context';
+import { useExternalServices } from '../../../context/external_services';
 import { useFeatureFlag } from '../../../hooks/use_feature_flag';
 import {
   COUNTER_OPTIONS,
@@ -127,10 +129,14 @@ export const GridSettingsFlyout = ({
     FEATURE_FLAGS.IS_HEATMAPS_ENABLED,
     FEATURE_FLAG_DEFAULTS[FEATURE_FLAGS.IS_HEATMAPS_ENABLED]
   );
-  const isExemplarsEnabled = useFeatureFlag(
-    FEATURE_FLAGS.IS_EXEMPLARS_ENABLED,
-    FEATURE_FLAG_DEFAULTS[FEATURE_FLAGS.IS_EXEMPLARS_ENABLED]
-  );
+  const solutionNavId = useExternalServices()?.chrome?.getActiveSolutionNavId();
+  // The metricsExemplars plugin draws nothing outside the solutions it supports, so the
+  // setting isn't offered there either.
+  const isExemplarsEnabled =
+    useFeatureFlag(
+      FEATURE_FLAGS.IS_EXEMPLARS_ENABLED,
+      FEATURE_FLAG_DEFAULTS[FEATURE_FLAGS.IS_EXEMPLARS_ENABLED]
+    ) && EXEMPLARS_SOLUTION_IDS.includes(solutionNavId ?? '');
   const [draftSettings, setDraftSettings] = useState<MetricsGridSettings>(gridSettings);
   const histogramLabel = isHeatmapsEnabled
     ? i18n.translate('metricsExperience.gridSettingsFlyout.percentileTypeLabel', {

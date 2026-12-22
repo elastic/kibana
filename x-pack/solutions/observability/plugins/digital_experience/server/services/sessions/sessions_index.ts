@@ -124,6 +124,19 @@ export interface SessionDocument {
   entry_page: string | null;
   exit_page: string | null;
   journey: string[];
+  /**
+   * The entry and exit page and the journey named as Top pages groups pages: by the route the app
+   * reports (`/products/{slug}`), or by the path of the URL for a page without one. Mapped without
+   * a `SESSIONS_VERSION` bump, like the frustration counts: a summary written before them has
+   * none, and an index created before them doesn't map them until it is deleted for the task to
+   * rebuild it (only pre-release setups have one).
+   */
+  entry_route?: string | null;
+  exit_route?: string | null;
+  journey_routes?: string[];
+  /** The routes of the journey pages where a JS error, or a failed request, happened. */
+  js_error_routes?: string[];
+  failed_request_routes?: string[];
   environment: string | null;
   /**
    * The public base URL of the Kibana that built the summary, when it has one: where the session is
@@ -189,6 +202,11 @@ export const sessionsIndexMappings = {
     entry_page: keyword,
     exit_page: keyword,
     journey: keyword,
+    entry_route: keyword,
+    exit_route: keyword,
+    journey_routes: keyword,
+    js_error_routes: keyword,
+    failed_request_routes: keyword,
     environment: keyword,
     kibana_url: keyword,
     user: { properties: { key: keyword } },

@@ -63,15 +63,35 @@
     "relationships": [
       {
         "type": "affects",
-        "description": "An issue hits a product area, platform or plan."
+        "description": "An issue hits a product area, platform or plan.",
+        "from": [
+          "issue"
+        ],
+        "to": [
+          "product_area",
+          "platform",
+          "plan"
+        ]
       },
       {
         "type": "happens_on",
-        "description": "An issue happens on a platform."
+        "description": "An issue happens on a platform.",
+        "from": [
+          "issue"
+        ],
+        "to": [
+          "platform"
+        ]
       },
       {
         "type": "repeats",
-        "description": "An issue repeats an earlier one."
+        "description": "An issue repeats an earlier one.",
+        "from": [
+          "issue"
+        ],
+        "to": [
+          "issue"
+        ]
       }
     ]
   }

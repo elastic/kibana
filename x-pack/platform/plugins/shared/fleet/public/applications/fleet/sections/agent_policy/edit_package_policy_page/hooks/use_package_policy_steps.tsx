@@ -22,7 +22,7 @@ import {
 } from '../../create_package_policy_page/single_page_layout/hooks';
 import { agentPolicyFormValidation } from '../../components';
 import { useIsOtlpDataOutput } from '../../../../hooks';
-import { createAgentPolicyIfNeeded } from '../../create_package_policy_page/single_page_layout/hooks/form';
+import { createAgentPolicyIfNeeded } from '../../create_package_policy_page/services/create_package_policy';
 import { StepEditHosts } from '../components/step_edit_hosts';
 
 interface Params {

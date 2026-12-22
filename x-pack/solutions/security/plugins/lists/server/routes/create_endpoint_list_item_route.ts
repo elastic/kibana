@@ -34,6 +34,7 @@ export const createEndpointListItemRoute = (router: ListsPluginRouter): void => 
           requiredPrivileges: [LISTS_API_ALL],
         },
       },
+      spaceIsolated: false,
     })
     .addVersion(
       {

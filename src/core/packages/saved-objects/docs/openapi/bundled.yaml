@@ -13,6 +13,7 @@ servers:
 paths:
   /api/encrypted_saved_objects/_rotate_key:
     post:
+      x-space-isolated: false
       summary: Rotate a key for encrypted saved objects
       operationId: rotateEncryptionKey
       description: |

@@ -66,37 +66,21 @@ describe('backendSpansSearch', () => {
             {
               bool: {
                 should: [
-                  { terms: { 'telemetry.sdk.name': ['android', 'iOS'] } },
+                  { terms: { 'resource.attributes.telemetry.distro.name': ['elastic'] } },
+                  { terms: { 'telemetry.distro.name': ['elastic'] } },
+                ],
+                minimum_should_match: 1,
+              },
+            },
+            {
+              bool: {
+                should: [
                   {
-                    bool: {
-                      filter: [
-                        {
-                          bool: {
-                            should: [
-                              {
-                                terms: { 'resource.attributes.telemetry.distro.name': ['elastic'] },
-                              },
-                              { terms: { 'telemetry.distro.name': ['elastic'] } },
-                            ],
-                            minimum_should_match: 1,
-                          },
-                        },
-                        {
-                          bool: {
-                            should: [
-                              {
-                                terms: {
-                                  'resource.attributes.os.name': ['Android', 'iOS', 'iPadOS'],
-                                },
-                              },
-                              { terms: { 'os.name': ['Android', 'iOS', 'iPadOS'] } },
-                            ],
-                            minimum_should_match: 1,
-                          },
-                        },
-                      ],
+                    terms: {
+                      'resource.attributes.os.name': ['Android', 'iOS', 'iPadOS'],
                     },
                   },
+                  { terms: { 'os.name': ['Android', 'iOS', 'iPadOS'] } },
                 ],
                 minimum_should_match: 1,
               },

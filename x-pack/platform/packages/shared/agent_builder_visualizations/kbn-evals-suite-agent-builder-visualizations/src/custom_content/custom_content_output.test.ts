@@ -6,9 +6,11 @@
  */
 
 import type { Conversation } from '@kbn/agent-builder-common';
+import { CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE } from '@kbn/custom-content-common';
 import { DASHBOARD_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common';
 import {
   getLastCustomContentAttachmentId,
+  getLastUpdatedPanelContextId,
   getLastWrittenDashboardId,
   findStoredPanel,
   getCustomContentToolArgs,
@@ -362,6 +364,122 @@ describe('findStoredPanel', () => {
       storedIn: 'visualization',
       versionCount: 2,
       content: { esql: 'FROM logs', template: '<p>new</p>' },
+    });
+  });
+
+  describe('a conversation that stored panels with several tools', () => {
+    const dashboardStep = {
+      type: 'tool_call',
+      tool_id: 'platform.dashboard.generate_dashboard',
+      results: [{ type: 'other', data: { attachment_id: 'dash-1' } }],
+    };
+    const conversation = {
+      attachments: [
+        {
+          id: 'att-1',
+          type: 'visualization',
+          current_version: 1,
+          versions: [
+            { version: 1, data: customContentData({ visualization: { template: '<p>viz</p>' } }) },
+          ],
+        },
+        {
+          id: 'dash-1',
+          type: DASHBOARD_ATTACHMENT_TYPE,
+          current_version: 1,
+          versions: [
+            {
+              version: 1,
+              data: { title: 'd', panels: [customContentPanel('p1', 'FROM logs', '<p>dash</p>')] },
+            },
+          ],
+        },
+      ],
+    } as unknown as Conversation;
+
+    it('reads the panel of the tool that stored one last', () => {
+      expect(findStoredPanel([vizStep('att-1'), dashboardStep], conversation)).toMatchObject({
+        storedIn: 'dashboard',
+        content: { template: '<p>dash</p>' },
+      });
+      expect(findStoredPanel([dashboardStep, vizStep('att-1')], conversation)).toMatchObject({
+        storedIn: 'visualization',
+        content: { template: '<p>viz</p>' },
+      });
+    });
+  });
+
+  describe('a panel refined with chat', () => {
+    const updateStep = (attachmentId?: string) => ({
+      type: 'tool_call',
+      tool_id: 'custom_content_update_panel',
+      results: [
+        attachmentId
+          ? {
+              type: 'other',
+              data: { message: 'Panel updated successfully.', attachment_id: attachmentId },
+            }
+          : { type: 'error', data: { message: 'No custom content panel is attached.' } },
+      ],
+    });
+    const panelContext = (versions: Array<Record<string, unknown>>): Conversation =>
+      ({
+        attachments: [
+          {
+            id: 'ctx-1',
+            type: CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
+            current_version: versions.length,
+            versions: versions.map((data, index) => ({ version: index + 1, data })),
+          },
+        ],
+      }) as unknown as Conversation;
+
+    it('reads the panel context the update tool wrote back, every query included', () => {
+      const conversation = panelContext([
+        { embeddable_id: 'p', panel_template: '<p>old</p>', esql_query: 'FROM logs' },
+        {
+          embeddable_id: 'p',
+          panel_template: '<p>new</p>',
+          esql_query: 'FROM logs | STATS c = COUNT(*) BY host.keyword',
+          additional_esql_queries: ['FROM logs | STATS c = COUNT(*)'],
+        },
+      ]);
+
+      expect(findStoredPanel([updateStep('ctx-1')], conversation)).toEqual({
+        attachmentId: 'ctx-1',
+        storedIn: 'panel_context',
+        versionCount: 2,
+        content: {
+          esql: 'FROM logs | STATS c = COUNT(*) BY host.keyword',
+          esqls: [
+            'FROM logs | STATS c = COUNT(*) BY host.keyword',
+            'FROM logs | STATS c = COUNT(*)',
+          ],
+          template: '<p>new</p>',
+        },
+      });
+    });
+
+    it('reports nothing when the agent never updated the panel it was given', () => {
+      const conversation = panelContext([
+        { embeddable_id: 'p', panel_template: '<p>old</p>', esql_query: 'FROM logs' },
+      ]);
+
+      expect(findStoredPanel([updateStep()], conversation)).toEqual({
+        versionCount: 0,
+        storedIn: 'none',
+      });
+    });
+
+    it('takes the last successful update, and no other tool', () => {
+      expect(
+        getLastUpdatedPanelContextId([
+          updateStep('first'),
+          updateStep('second'),
+          updateStep(),
+          { type: 'tool_call', tool_id: 'platform.core.create_visualization', results: [] },
+        ])
+      ).toBe('second');
     });
   });
 

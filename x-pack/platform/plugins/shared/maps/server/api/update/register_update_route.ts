@@ -12,7 +12,7 @@ import { MAX_SAVED_OBJECT_ID_LENGTH } from '@kbn/core-saved-objects-server';
 import { z } from '@kbn/zod';
 import { MAP_API_VERSION, MAPS_API_PATH } from '../../../common/constants';
 import { update } from './update';
-import { updateRequestBodySchema, updateResponseBodySchema } from './schemas';
+import { getUpdateRequestBodySchema, getUpdateResponseBodySchema } from './schemas';
 
 export function registerUpdateRoute(
   router: { versioned: VersionedRouter<RequestHandlerContext> },
@@ -33,7 +33,7 @@ export function registerUpdateRoute(
     .addVersion(
       {
         version: MAP_API_VERSION,
-        validate: {
+        validate: () => ({
           request: {
             params: z
               .object({
@@ -42,16 +42,16 @@ export function registerUpdateRoute(
                 }),
               })
               .strict(),
-            body: updateRequestBodySchema,
+            body: getUpdateRequestBodySchema(),
           },
           response: {
-            200: { body: () => updateResponseBodySchema, description: 'updated' },
+            200: { body: () => getUpdateResponseBodySchema(), description: 'updated' },
             400: { description: 'invalid request' },
             403: { description: 'forbidden' },
             404: { description: 'not found' },
             500: { description: 'internal server error' },
           },
-        },
+        }),
       },
       async (ctx, req, res) => {
         try {

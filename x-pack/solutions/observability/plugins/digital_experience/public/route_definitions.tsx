@@ -16,6 +16,7 @@ import {
   mobilePlatformRt,
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
+import { REMOTE_CLUSTER_NAME_MAX_LENGTH, REMOTE_CLUSTER_NAME_PATTERN } from '../common/indices';
 import { MAX_SCHEDULE_ID_LENGTH } from '../common/types/scheduled_reports';
 import { decodeTabFacets, type FilterTab } from '../common/tab_facets';
 import { mobileFiltersParam } from '../common/mobile/mobile_filters';
@@ -28,11 +29,22 @@ import { MAX_ENVIRONMENT_LENGTH } from '../common/filter_lengths';
 const tabFacetsParam = (tab: FilterTab) =>
   t.refinement(t.string, (value) => decodeTabFacets(tab, value) !== undefined);
 
+/**
+ * A remote cluster alias as the routes accept it, so the router drops a value that would add
+ * sources to an index expression, such as `a,some-index`, before a page reads it.
+ */
+const remoteClusterNameRt = t.refinement(
+  boundedParamRt(REMOTE_CLUSTER_NAME_MAX_LENGTH),
+  (name) => REMOTE_CLUSTER_NAME_PATTERN.test(name),
+  'RemoteClusterName'
+);
+
 export interface DigitalExperienceRouteElements {
   layout: ReactElement;
   applicationOutlet: ReactElement;
   sessionDetail: ReactElement;
   frustration: ReactElement;
+  versions: ReactElement;
   sessions: ReactElement;
   errors: ReactElement;
   network: ReactElement;
@@ -50,6 +62,7 @@ const emptyElements: DigitalExperienceRouteElements = {
   applicationOutlet: emptyElement,
   sessionDetail: emptyElement,
   frustration: emptyElement,
+  versions: emptyElement,
   sessions: emptyElement,
   errors: emptyElement,
   network: emptyElement,
@@ -107,8 +120,13 @@ export const createDigitalExperienceRoutes = (
                 // What the Crashes tab groups: freezes, or crashes when unset. Here rather than on
                 // the tab, so the page's Discover link lists what the tab does.
                 crashKind: t.literal('freezes'),
+                // The Sessions tab's KQL query, apart from the Overview's: a term with no field
+                // matches a part of a session's ID, user, install ID or device there.
+                sessionsKuery: overviewQueryProps.kuery,
                 // The Crashes tab's KQL query, apart from the Overview's: other fields.
                 crashesKuery: overviewQueryProps.kuery,
+                // The Network tab's KQL query, apart from the Overview's: the request spans' fields.
+                networkKuery: overviewQueryProps.kuery,
               }),
             ]),
           }),
@@ -122,12 +140,20 @@ export const createDigitalExperienceRoutes = (
                 path: t.type({ sessionId: t.string }),
                 query: t.intersection([
                   sessionsListQueryRt,
-                  t.partial({ focus: sessionDetailFocusRt }),
+                  t.partial({
+                    focus: sessionDetailFocusRt,
+                    // Crash group fingerprint when opened from the mobile Crashes flyout.
+                    fromCrash: boundedParamRt(MAX_CRASH_FINGERPRINT_LENGTH),
+                    cluster: remoteClusterNameRt,
+                  }),
                 ]),
               }),
             },
             '/{serviceName}/frustration': {
               element: elements.frustration,
+            },
+            '/{serviceName}/versions': {
+              element: elements.versions,
             },
             [SESSIONS_ROUTE]: {
               element: elements.sessions,

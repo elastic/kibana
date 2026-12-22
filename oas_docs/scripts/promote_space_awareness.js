@@ -34,7 +34,8 @@ const NON_SPACE_PATH_PREFIXES = [
 const SPACE_PREFIX = '/s/';
 
 /**
- * Takes a method and path, and returns a formatted HTML string for being displayed on our bump.sh site.
+ * Takes a method and path, and returns a formatted HTML string for being displayed in the API Explorer on elastic.co/docs/api.
+ * docs-builder styles the `operation-verb` and `operation-path` classes, and reads the path text from them.
  * @param {string} method
  * @param {string} path
  * @returns string
