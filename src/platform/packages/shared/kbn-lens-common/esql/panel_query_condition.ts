@@ -132,14 +132,11 @@ export const getPanelQueryCondition = ({
   const conditions = [queryResult.condition, filtersResult.condition].filter(
     (condition): condition is string => Boolean(condition)
   );
-  if (conditions.length === 0) {
-    return { success: true };
-  }
-  if (conditions.length === 1) {
-    return { success: true, condition: conditions[0] };
-  }
   return {
     success: true,
-    condition: conditions.map((condition) => `(${condition})`).join(' AND '),
+    condition:
+      conditions.length > 1
+        ? conditions.map((condition) => `(${condition})`).join(' AND ')
+        : conditions[0],
   };
 };
