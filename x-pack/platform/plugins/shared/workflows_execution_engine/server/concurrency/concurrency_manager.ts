@@ -104,27 +104,41 @@ export class ConcurrencyManager {
     }
 
     const maxConcurrency = concurrencySettings.max ?? 1;
-    const occupiedSlots =
-      await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
+    const slotExecutionIds =
+      await this.workflowExecutionRepository.getRunningExecutionsByConcurrencyGroup(
         concurrencyGroupKey,
         spaceId,
-        ConcurrencySlotOccupyingExecutionStatuses
+        undefined,
+        maxConcurrency
       );
-    if (occupiedSlots < maxConcurrency) {
+    if (slotExecutionIds.length < maxConcurrency) {
       return undefined;
     }
-    if (strategy === 'drop') {
-      return skippedByConcurrency(droppedReason(maxConcurrency));
+
+    let reason = droppedReason(maxConcurrency);
+    if (strategy === 'queue') {
+      const queueSize = concurrencySettings['queue-size'] ?? DEFAULT_CONCURRENCY_QUEUE_SIZE;
+      const queuedCount =
+        await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
+          concurrencyGroupKey,
+          spaceId,
+          [ExecutionStatus.QUEUED]
+        );
+      if (queuedCount < queueSize) {
+        return undefined;
+      }
+      reason = queueFullReason(queueSize);
     }
 
-    const queueSize = concurrencySettings['queue-size'] ?? DEFAULT_CONCURRENCY_QUEUE_SIZE;
-    const queuedCount =
-      await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
-        concurrencyGroupKey,
-        spaceId,
-        [ExecutionStatus.QUEUED]
-      );
-    return queuedCount >= queueSize ? skippedByConcurrency(queueFullReason(queueSize)) : undefined;
+    // Search lists a finished run until the next refresh, so confirm the slots with a real-time read.
+    const statuses = await this.workflowExecutionRepository.getWorkflowExecutionStatusesByIds(
+      slotExecutionIds,
+      spaceId
+    );
+    const occupiedSlots = [...statuses.values()].filter((status) =>
+      ConcurrencySlotOccupyingExecutionStatuses.includes(status)
+    ).length;
+    return occupiedSlots < maxConcurrency ? undefined : skippedByConcurrency(reason);
   }
 
   /**

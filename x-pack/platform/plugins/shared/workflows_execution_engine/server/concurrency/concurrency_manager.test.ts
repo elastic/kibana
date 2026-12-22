@@ -31,6 +31,7 @@ describe('ConcurrencyManager', () => {
     jest.mocked(publishFinishedWorkflowExecution).mockClear();
     mockWorkflowExecutionRepository = {
       getRunningExecutionsByConcurrencyGroup: jest.fn(),
+      getWorkflowExecutionStatusesByIds: jest.fn(),
       getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
       countExecutionsByConcurrencyGroupAndStatuses: jest.fn(),
       bulkUpdateWorkflowExecutions: jest.fn().mockResolvedValue(undefined),
@@ -287,9 +288,19 @@ describe('ConcurrencyManager', () => {
   describe('getOverflowSkip', () => {
     const countMock = () =>
       mockWorkflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses;
+    /** Runs that search lists as holding a slot, with their real-time statuses. */
+    const mockSlots = (statuses: Record<string, ExecutionStatus>) => {
+      mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup.mockResolvedValue(
+        Object.keys(statuses)
+      );
+      mockWorkflowExecutionRepository.getWorkflowExecutionStatusesByIds.mockResolvedValue(
+        new Map(Object.entries(statuses))
+      );
+    };
 
     it('skips a queue run when the slots and the queue are full', async () => {
-      countMock().mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+      mockSlots({ 'run-1': ExecutionStatus.RUNNING });
+      countMock().mockResolvedValue(2);
 
       const skip = await concurrencyManager.getOverflowSkip(
         { key: 'g', strategy: 'queue', max: 1, 'queue-size': 2 },
@@ -306,8 +317,9 @@ describe('ConcurrencyManager', () => {
       );
     });
 
-    it('admits a queue run while the queue has room', async () => {
-      countMock().mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+    it('admits a queue run while the queue has room, without the real-time read', async () => {
+      mockSlots({ 'run-1': ExecutionStatus.RUNNING });
+      countMock().mockResolvedValue(1);
 
       await expect(
         concurrencyManager.getOverflowSkip(
@@ -316,10 +328,30 @@ describe('ConcurrencyManager', () => {
           'default'
         )
       ).resolves.toBeUndefined();
+      expect(
+        mockWorkflowExecutionRepository.getWorkflowExecutionStatusesByIds
+      ).not.toHaveBeenCalled();
     });
 
+    it.each(['drop', 'queue'] as const)(
+      'does not skip a %s run when search still lists a finished run',
+      async (strategy) => {
+        mockSlots({ 'run-1': ExecutionStatus.COMPLETED, 'run-2': ExecutionStatus.RUNNING });
+        countMock().mockResolvedValue(2);
+
+        await expect(
+          concurrencyManager.getOverflowSkip(
+            { key: 'g', strategy, max: 2, 'queue-size': 2 },
+            'g',
+            'default'
+          )
+        ).resolves.toBeUndefined();
+      }
+    );
+
     it('skips a drop run when the slots are full, without counting the queue', async () => {
-      countMock().mockResolvedValueOnce(2);
+      mockSlots({ 'run-1': ExecutionStatus.RUNNING, 'run-2': ExecutionStatus.WAITING });
+      countMock().mockResolvedValue(2);
 
       const skip = await concurrencyManager.getOverflowSkip(
         { key: 'g', strategy: 'drop', max: 2 },
@@ -328,7 +360,7 @@ describe('ConcurrencyManager', () => {
       );
 
       expect(skip?.cancellationReason).toBe('Dropped due to concurrency limit (max: 2)');
-      expect(countMock()).toHaveBeenCalledTimes(1);
+      expect(countMock()).not.toHaveBeenCalled();
     });
 
     it('never skips cancel-in-progress runs', async () => {
@@ -339,7 +371,9 @@ describe('ConcurrencyManager', () => {
           'default'
         )
       ).resolves.toBeUndefined();
-      expect(countMock()).not.toHaveBeenCalled();
+      expect(
+        mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup
+      ).not.toHaveBeenCalled();
     });
   });
 
