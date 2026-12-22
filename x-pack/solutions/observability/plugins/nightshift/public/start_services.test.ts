@@ -57,6 +57,7 @@ const getDeepLinkIds = async ({
       { id: 'detections', title: 'Detections', path: '/detections' },
       { id: 'knowledge', title: 'Knowledge', path: '/knowledge' },
       { id: 'settings', title: 'Settings', path: '/settings' },
+      { id: 'rules', title: 'Rules', path: '/rules' },
     ],
   };
   return appUpdater$
@@ -131,18 +132,24 @@ describe('startNightshiftServices', () => {
   });
 
   it('shows the Automations deep link only when Nightshift investigations is loaded', async () => {
-    expect(await getDeepLinkIds({})).toEqual(['overview', 'detections', 'knowledge', 'settings']);
+    expect(await getDeepLinkIds({})).toEqual([
+      'overview',
+      'detections',
+      'knowledge',
+      'settings',
+      'rules',
+    ]);
     expect(
       await getDeepLinkIds({ nightshiftInvestigations: { investigationsClient: {} } })
-    ).toEqual(['overview', 'automations', 'detections', 'knowledge', 'settings']);
+    ).toEqual(['overview', 'automations', 'detections', 'knowledge', 'settings', 'rules']);
   });
 
-  it('shows only Overview and Settings while the space sets up or onboards', async () => {
+  it('hides the Nightshift section links while the space sets up or onboards', async () => {
     expect(
       await getDeepLinkIds({
         nightshiftInvestigations: { investigationsClient: {} },
         hidesSectionLinks: true,
       })
-    ).toEqual(['overview', 'settings']);
+    ).toEqual(['overview', 'settings', 'rules']);
   });
 });

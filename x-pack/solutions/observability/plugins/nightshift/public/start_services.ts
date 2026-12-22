@@ -34,6 +34,8 @@ const LazySlackDeliveryFailureCallout = React.lazy(async () => {
 });
 
 /** Starts focused-event auto-attach and updates app visibility from the detection availability API. */
+const SECTION_LINK_IDS = ['automations', 'detections', 'knowledge'];
+
 export const startNightshiftServices = ({
   pluginsStart,
   appUpdater$,
@@ -101,7 +103,7 @@ export const startNightshiftServices = ({
           deepLinks: (app.deepLinks ?? [])
             .filter(({ id }) => id !== 'settings' || canManageAndConfigure)
             .filter(({ id }) => id !== 'automations' || nightshiftInvestigations)
-            .filter(({ id }) => !hidesSectionLinks || id === 'overview' || id === 'settings')
+            .filter(({ id }) => !hidesSectionLinks || !SECTION_LINK_IDS.includes(id))
             .map((link) => ({
               ...link,
               visibleIn: isAvailable ? ['globalSearch', 'projectSideNav'] : [],
