@@ -947,6 +947,25 @@ describe('useFetchMetricsData', () => {
           total_number_of_metrics: 1,
         })
       );
+      expect(result.current.timeRangeLimited).toBe(false);
+    });
+
+    it('marks the lookup as limited only for the METRICS_INFO time-range warning', async () => {
+      mockExecuteEsqlQuery.mockResolvedValue({
+        documents: [],
+        rawResponse: { columns: [], values: [] },
+        warning:
+          '299 Elasticsearch-9.3.0 "No limit defined, adding default limit of [1000]", "METRICS_INFO and TS_INFO are limited to the most recent [1d]"',
+      });
+
+      const params = createDefaultParams();
+      const { result } = renderHook(() => useFetchMetricsData(params));
+
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      expect(result.current.timeRangeLimited).toBe(true);
     });
 
     it('forwards profileId to executeEsqlQuery so the request executionContext carries it as meta', async () => {

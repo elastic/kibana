@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import type { MetricsExperienceGridContentProps } from './metrics_experience_grid_content';
 import { MetricsExperienceGridContent } from './metrics_experience_grid_content';
 import * as hooks from './hooks';
@@ -22,12 +22,32 @@ import { METRICS_GRID_SETTINGS_DEFAULTS, METRICS_GRID_SORT_DEFAULTS } from '@kbn
 import { ES_FIELD_TYPES } from '@kbn/field-types';
 import * as metricsExperienceStateProvider from './context/metrics_experience_state_provider';
 import { getFetch$Mock, getFetchParamsMock } from '@kbn/unified-histogram/__mocks__/fetch_params';
+const mockLearnMoreHref =
+  'https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/esql-settings#esql-query-metrics-info-max-time-range';
+jest.mock('../../../context/external_services', () => ({
+  useExternalServices: () => ({
+    docLinks: {
+      links: {
+        query: {
+          queryESQLMetricsInfoMaxTimeRange: mockLearnMoreHref,
+        },
+      },
+    },
+  }),
+}));
 import type { MappingTimeSeriesMetricType } from '@elastic/elasticsearch/lib/api/types';
 
 jest.mock('./context/metrics_experience_state_provider');
 jest.mock('./hooks');
 jest.mock('../../chart', () => ({
   Chart: jest.fn(() => <div data-test-subj="metric-chart" />),
+}));
+
+const mockTrackTimeRangeLimit = jest.fn();
+jest.mock('../../../context/ebt_telemetry_context', () => ({
+  useTelemetry: () => ({
+    trackTimeRangeLimit: mockTrackTimeRangeLimit,
+  }),
 }));
 
 jest.mock('./metrics_grid', () => ({
@@ -408,6 +428,81 @@ describe('MetricsExperienceGridContent', () => {
 
     expect(useFetchHistogramBoundsMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ enabled: false })
+    );
+  });
+
+  it('shows the coverage sentence and an info icon when metrics were returned within a limited range', () => {
+    const { getByTestId, queryByTestId } = render(
+      <MetricsExperienceGridContent {...defaultProps} timeRangeLimited />,
+      { wrapper: IntlProvider }
+    );
+
+    expect(getByTestId('metricsExperienceRendered')).toHaveTextContent(
+      '1 metric ingesting data in the last 1 day of the selected time range'
+    );
+    expect(getByTestId('metricsExperienceTimeRangeLimitInfo')).toBeInTheDocument();
+    expect(queryByTestId('metricsExperienceTimeRangeLimitEmpty')).not.toBeInTheDocument();
+    expect(mockTrackTimeRangeLimit).toHaveBeenCalledWith({ notice: 'icon', action: 'shown' });
+
+    fireEvent.mouseEnter(getByTestId('metricsExperienceTimeRangeLimitInfo'));
+    fireEvent.click(getByTestId('metricsExperienceTimeRangeLimitLearnMore'));
+
+    expect(getByTestId('metricsExperienceTimeRangeLimitLearnMore')).toHaveAttribute(
+      'href',
+      mockLearnMoreHref
+    );
+    expect(mockTrackTimeRangeLimit).toHaveBeenCalledWith({ notice: 'icon', action: 'learn_more' });
+  });
+
+  it('shows a centered message when no metrics were returned and the search has rows', () => {
+    usePaginationMock.mockReturnValue({ currentPageItems: [], totalPages: 0, totalCount: 0 });
+
+    const { getByTestId, queryByTestId, getByText } = render(
+      <MetricsExperienceGridContent
+        {...defaultProps}
+        metricItems={[]}
+        timeRangeLimited
+        hasSearchResults
+      />,
+      { wrapper: IntlProvider }
+    );
+
+    expect(getByTestId('metricsExperienceTimeRangeLimitEmptyIcon')).toBeInTheDocument();
+    expect(
+      getByText('No metrics ingesting data in the last 1 day of the selected time range.')
+    ).toBeInTheDocument();
+    expect(getByTestId('metricsExperienceTimeRangeLimitLearnMore')).toHaveAttribute(
+      'href',
+      mockLearnMoreHref
+    );
+    expect(queryByTestId('unifiedMetricsExperienceGrid')).not.toBeInTheDocument();
+    expect(mockTrackTimeRangeLimit).toHaveBeenCalledWith({ notice: 'message', action: 'shown' });
+  });
+
+  it('keeps the current empty grid when the limit warning arrives but the search has no rows', () => {
+    usePaginationMock.mockReturnValue({ currentPageItems: [], totalPages: 0, totalCount: 0 });
+
+    const { getByTestId, queryByTestId } = render(
+      <MetricsExperienceGridContent {...defaultProps} metricItems={[]} timeRangeLimited />,
+      { wrapper: IntlProvider }
+    );
+
+    expect(getByTestId('metricsExperienceNoData')).toBeInTheDocument();
+    expect(queryByTestId('metricsExperienceTimeRangeLimitEmpty')).not.toBeInTheDocument();
+    expect(mockTrackTimeRangeLimit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the icon notice when a toolbar filter leaves nothing but Elasticsearch returned metrics', () => {
+    usePaginationMock.mockReturnValue({ currentPageItems: [], totalPages: 0, totalCount: 0 });
+
+    const { getByTestId, queryByTestId } = render(
+      <MetricsExperienceGridContent {...defaultProps} timeRangeLimited hasSearchResults />,
+      { wrapper: IntlProvider }
+    );
+
+    expect(queryByTestId('metricsExperienceTimeRangeLimitEmpty')).not.toBeInTheDocument();
+    expect(getByTestId('metricsExperienceRendered')).toHaveTextContent(
+      '0 metrics ingesting data in the last 1 day of the selected time range'
     );
   });
 

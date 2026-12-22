@@ -45,6 +45,7 @@ export const MetricsExperienceGrid = ({
   fetchParams,
   isComponentVisible,
   isTabSelected,
+  hasSearchResults = false,
   breakdownField,
   onBreakdownFieldChange,
   setBreakdownFieldNames,
@@ -82,6 +83,7 @@ export const MetricsExperienceGrid = ({
     loading: isDiscoverLoading,
     error: metricsInfoError,
     loadedFetchParams,
+    timeRangeLimited,
   } = useFetchMetricsData({
     fetchParams,
     services,
@@ -234,6 +236,8 @@ export const MetricsExperienceGrid = ({
           isDiscoverLoading={isDiscoverLoading}
           isTabSelected={isTabSelected}
           isComponentVisible={isComponentVisible}
+          timeRangeLimited={timeRangeLimited}
+          hasSearchResults={hasSearchResults}
         />
       </ChartsGrid>
       {isGridSettingsFlyoutOpen && (

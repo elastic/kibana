@@ -1,0 +1,57 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { useCallback, useEffect } from 'react';
+import { useExternalServices } from '../../../../context/external_services';
+import { useTelemetry } from '../../../../context/ebt_telemetry_context';
+import type { UnifiedMetricsGridProps } from '../../../../types';
+import type { MetricsTimeRangeLimitEvent } from '../telemetry';
+
+export const useTimeRangeLimitNotice = ({
+  timeRangeLimited,
+  hasMetrics,
+  hasSearchResults,
+  isComponentVisible,
+  isTabSelected,
+  loadedFetchParams,
+}: {
+  timeRangeLimited: boolean;
+  hasMetrics: boolean;
+  hasSearchResults: boolean;
+  isComponentVisible: boolean;
+  isTabSelected: boolean;
+  loadedFetchParams?: UnifiedMetricsGridProps['fetchParams'];
+}) => {
+  const notice: MetricsTimeRangeLimitEvent['notice'] | undefined = !timeRangeLimited
+    ? undefined
+    : hasMetrics
+      ? 'icon'
+      : hasSearchResults
+        ? 'message'
+        : undefined;
+  const { trackTimeRangeLimit } = useTelemetry();
+  const learnMoreHref =
+    useExternalServices()?.docLinks?.links.query.queryESQLMetricsInfoMaxTimeRange;
+
+  useEffect(() => {
+    if (!isComponentVisible || !isTabSelected || !notice) {
+      return;
+    }
+    trackTimeRangeLimit({ notice, action: 'shown' });
+  }, [isComponentVisible, isTabSelected, notice, loadedFetchParams, trackTimeRangeLimit]);
+
+  const onLearnMoreClick = useCallback(() => {
+    if (!notice) {
+      return;
+    }
+    trackTimeRangeLimit({ notice, action: 'learn_more' });
+  }, [notice, trackTimeRangeLimit]);
+
+  return { notice, learnMoreHref, onLearnMoreClick };
+};

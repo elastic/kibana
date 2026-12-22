@@ -150,6 +150,10 @@ describe('executeEsqlQuery', () => {
   });
 
   it('returns the search response', async () => {
+    const warning =
+      '299 Elasticsearch-9.3.0 "METRICS_INFO and TS_INFO are limited to the most recent [1d]"';
+    mockSearch.mockResolvedValue({ rawResponse: mockResponse, warning });
+
     const result = await executeEsqlQuery({
       esqlQuery: 'TS metrics-* | METRICS_INFO',
       search: { esql: mockSearch },
@@ -158,6 +162,7 @@ describe('executeEsqlQuery', () => {
       profileId: 'metrics-data-source-profile',
     });
 
+    expect(result.warning).toBe(warning);
     expect(result.documents).toStrictEqual([
       {
         metric_name: 'metric.name',

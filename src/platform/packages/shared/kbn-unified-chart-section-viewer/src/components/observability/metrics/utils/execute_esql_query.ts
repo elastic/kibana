@@ -53,6 +53,8 @@ export interface ExecuteEsqlParams {
 export interface ExecuteEsqlResult<TDocument> {
   documents: TDocument[];
   rawResponse: ESQLSearchResponse;
+  /** Elasticsearch `Warning` header, when the response included one. */
+  warning?: string;
 }
 
 /**
@@ -84,7 +86,7 @@ export async function executeEsqlQuery<TDocument extends object = Record<string,
       ? buildEsQuery(undefined, [], filtersWithTime, esQueryConfig)
       : undefined;
 
-  const { rawResponse } = await search.esql(
+  const { rawResponse, warning } = await search.esql(
     {
       query: esqlQuery,
       filter: filter as IEsqlSearchParams['filter'],
@@ -107,5 +109,6 @@ export async function executeEsqlQuery<TDocument extends object = Record<string,
   return {
     documents: esqlResultToPlainObjects<TDocument>(rawResponse),
     rawResponse,
+    warning,
   };
 }

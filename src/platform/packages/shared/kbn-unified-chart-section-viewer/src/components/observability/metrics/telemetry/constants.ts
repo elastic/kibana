@@ -12,6 +12,7 @@ export const MAX_DIMENSIONS_REACHED_EVENT_TYPE = 'discover_metrics_max_dimension
 export const METRIC_AGGREGATION_CONFIG_CHANGED_EVENT_TYPE =
   'discover_metrics_aggregation_config_changed';
 export const METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE = 'discover_metrics_esql_query_failure';
+export const METRICS_TIME_RANGE_LIMIT_EVENT_TYPE = 'discover_metrics_time_range_limit';
 
 /**
  * Value of the `profile` field on {@link METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE}.
