@@ -16,11 +16,16 @@ import {
 } from '@kbn/lens-test-helpers';
 import type { DateRange, IndexPattern } from '../types';
 import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
+import type { Filter } from '@kbn/es-query';
 import { generateEsqlQuery } from './generate_esql_query';
+import { getPanelQueryCondition } from './panel_query_condition';
 
 const PANEL_CONDITION = 'KQL("extension : css")';
 
-const generateWithPanelCondition = (conversionCase: SuccessfulEsqlConversionCase) => {
+const generateWithPanelCondition = (
+  conversionCase: SuccessfulEsqlConversionCase,
+  panelCondition: string = PANEL_CONDITION
+) => {
   const { esAggEntries, layer, indexPattern, uiSettings, dateRange, now, columnRoles } =
     createEsqlConversionInput(conversionCase);
 
@@ -32,7 +37,7 @@ const generateWithPanelCondition = (conversionCase: SuccessfulEsqlConversionCase
     dateRange as unknown as DateRange,
     now,
     columnRoles,
-    PANEL_CONDITION
+    panelCondition
   );
 };
 
@@ -42,11 +47,13 @@ const casesWithSubquery = Object.values(buildEsqlConversionCasesByGroup())
   .filter(isSuccessfulEsqlConversionCase)
   .filter(({ expected }) => expected.esql.includes('IN ('));
 
-const everySourceHasPanelCondition = (esql: string): boolean => {
+const everySourceHasPanelCondition = (
+  esql: string,
+  panelCondition: string = PANEL_CONDITION
+): boolean => {
   const sources = esql.match(/\bFROM\b/g)?.length ?? 0;
   const filteredSources =
-    esql.match(new RegExp(`FROM [^|]+\\| WHERE ${escapeRegExp(PANEL_CONDITION)}`, 'g'))?.length ??
-    0;
+    esql.match(new RegExp(`FROM [^|]+\\| WHERE ${escapeRegExp(panelCondition)}`, 'g'))?.length ?? 0;
   return sources > 1 && filteredSources === sources;
 };
 
@@ -61,5 +68,34 @@ describe('generateEsqlQuery with a panel query condition', () => {
 
     expect(casesWithSubquery.length).toBeGreaterThan(0);
     expect(unfiltered).toEqual([]);
+  });
+
+  it('applies the panel query and pills condition to every source, including the Top values subqueries', () => {
+    const conversionCase = casesWithSubquery.find(({ dataset }) => dataset.fieldTypes.bytes);
+    if (!conversionCase) {
+      throw new Error('Expected a Top values case with a bytes field');
+    }
+    const { indexPattern } = createEsqlConversionInput(conversionCase);
+    const bytesExistsPill: Filter = {
+      meta: { key: 'bytes' },
+      query: { exists: { field: 'bytes' } },
+    };
+    const panelCondition = getPanelQueryCondition({
+      panelQuery: { query: 'extension : css', language: 'kuery' },
+      panelFilters: [bytesExistsPill],
+      // The conversion fixtures have no data view only fields
+      indexPattern: { ...indexPattern, fields: [] } as unknown as IndexPattern,
+    });
+    if (!panelCondition.success || !panelCondition.condition) {
+      throw new Error('Expected a panel condition');
+    }
+
+    const result = generateWithPanelCondition(conversionCase, panelCondition.condition);
+
+    // The query is printed from its AST, which drops the parentheses that the precedence makes redundant
+    expect(
+      result.success &&
+        everySourceHasPanelCondition(result.esql, 'KQL("extension : css") AND bytes IS NOT NULL')
+    ).toBe(true);
   });
 });
