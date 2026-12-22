@@ -61,19 +61,18 @@ describe('mapUnknownColumn', () => {
     );
   });
 
-  it('uses the plural title and body for several missing fields', () => {
+  it('keeps the title and uses the plural body for several missing fields', () => {
     renderMessage(createUnknownColumnError(['host.name', 'host.ip']));
 
-    expect(screen.getByRole('heading', { name: '2 fields not found' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Field not found' })).toBeInTheDocument();
     expect(screen.getByTestId('fieldNotFoundMessage-body')).toHaveTextContent(
       "Elasticsearch couldn't find host.name, host.ip. Check that your data includes them and that the query uses the right names."
     );
   });
 
-  it('counts every missing field in the title, and hides the names after the second one behind a tooltip', async () => {
+  it('hides the names after the second one behind a tooltip', async () => {
     renderMessage(createUnknownColumnError(['field-a', 'field-b', 'field-c', 'field-d']));
 
-    expect(screen.getByRole('heading', { name: '4 fields not found' })).toBeInTheDocument();
     expect(screen.getByTestId('fieldNotFoundMessage-body')).toHaveTextContent(
       "Elasticsearch couldn't find field-a, field-b, and 2 more."
     );

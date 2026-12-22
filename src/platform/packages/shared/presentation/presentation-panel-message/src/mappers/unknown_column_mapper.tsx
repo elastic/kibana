@@ -22,8 +22,7 @@ export const mapUnknownColumn: PanelMessageMapper = (error, context) => {
   return {
     severity: 'warning',
     title: i18n.translate('presentationPanelMessage.fieldNotFound.title', {
-      defaultMessage: '{count, plural, one {Field not found} other {# fields not found}}',
-      values: { count: names.length },
+      defaultMessage: 'Field not found',
     }),
     body: (
       <FormattedMessage
