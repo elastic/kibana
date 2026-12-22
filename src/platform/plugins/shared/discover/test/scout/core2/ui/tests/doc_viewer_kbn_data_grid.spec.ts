@@ -195,7 +195,8 @@ test.describe(
       await valueCell.click();
 
       await page.keyboard.press('Enter');
-      await expect(details).toBeFocused();
+      // Focus starts on the details' body, which scrolls their content.
+      await expect(page.testSubj.locator('discoverDataGridCellDetailsBody')).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(details.getByRole('button', { name: 'Close cell details' })).toBeFocused();
       await page.keyboard.press('Tab');
@@ -216,7 +217,7 @@ test.describe(
 
       await page.keyboard.press('Enter');
 
-      await expect(details).toBeFocused();
+      await expect(page.testSubj.locator('discoverDataGridCellDetailsBody')).toBeFocused();
       // A trial click fails if anything, such as the flyout, covers the details.
       await details.getByRole('button', { name: 'Filter for value' }).click({ trial: true });
       const { violations } = await page.checkA11y({

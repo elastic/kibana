@@ -11,6 +11,7 @@ import {
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLink,
   EuiModal,
   EuiModalBody,
   EuiModalHeader,
@@ -21,60 +22,45 @@ import {
   EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { useConfigureCasesNavigation } from '../../common/navigation/hooks';
+import { useGetCaseConfiguration } from '../../containers/configure/use_get_case_configuration';
+import { useCasesContext } from '../cases_context/use_cases_context';
 import { EXTRACT_OBSERVABLES_LABEL } from '../create/translations';
+import { toObservableTypeRows } from '../observable_types/observable_type_rows';
 import * as i18n from './translations';
 
-const HASH_FIELDS = [
-  'cdhash',
-  'md5',
-  'sha1',
-  'sha256',
-  'sha384',
-  'sha512',
-  'ssdeep',
-  'tlsh',
-] as const;
-
-// https://www.elastic.co/docs/reference/ecs/ecs-hash
-// TODO - support 'email.attachments.file'
-const HASH_PARENTS = ['dll', 'file', 'process'] as const;
-
-const defaultObservableTypes = [
-  {
-    label: i18n.AGENT_ID,
-    value: ['agent.id'],
-  },
-  {
-    label: i18n.HOST_NAME,
-    value: ['host.name'],
-  },
-  {
-    label: i18n.IP,
-    value: ['source.ip', 'destination.ip'],
-  },
-  {
-    label: i18n.FILE_PATH,
-    value: ['file.path'],
-  },
-  {
-    label: i18n.DOMAIN,
-    value: ['dns.question.name'],
-  },
-  {
-    label: i18n.FILE_HASH,
-    value: HASH_PARENTS.map((parent) =>
-      HASH_FIELDS.map((field) => `${parent}.hash.${field}`)
-    ).flat(),
-  },
-];
-
 /**
- * Renders a gear icon that opens a modal with the default observable types.
+ * Renders a gear icon that opens a modal with the fields that auto-extraction reads for each observable type.
  */
 export const DefaultObservableTypesModal = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const onButtonClick = () => setIsModalOpen((isOpen) => !isOpen);
   const onCancel = useCallback(() => setIsModalOpen(false), []);
+
+  const { permissions } = useCasesContext();
+  const { data: configuration } = useGetCaseConfiguration();
+  const { getConfigureCasesUrl, navigateToConfigureCases } = useConfigureCasesNavigation();
+
+  const onManageClick = useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+      navigateToConfigureCases();
+    },
+    [navigateToConfigureCases]
+  );
+
+  const extractedTypes = useMemo(
+    () =>
+      toObservableTypeRows({
+        observableTypes: configuration.observableTypes,
+        observableTypeSettings: configuration.observableTypeSettings ?? [],
+      }).map(({ key, label, paths }) => ({
+        key,
+        label,
+        fields: paths.filter(({ enabled }) => enabled).map(({ path }) => path),
+      })),
+    [configuration.observableTypes, configuration.observableTypeSettings]
+  );
 
   const modalTitleId = useGeneratedHtmlId();
   const modal = useMemo(
@@ -98,27 +84,54 @@ export const DefaultObservableTypesModal = () => {
           <EuiText size="s">{i18n.DEFAULT_OBSERVABLE_TYPES_MODAL_DESCRIPTION}</EuiText>
           <EuiSpacer size="s" />
           <EuiFlexGroup direction="column" gutterSize="s">
-            {defaultObservableTypes.map((observableType) => (
-              <EuiFlexItem grow={false}>
+            {extractedTypes.map(({ key, label, fields }) => (
+              <EuiFlexItem grow={false} key={key} data-test-subj={`default-observable-type-${key}`}>
                 <EuiTitle size="xxs">
-                  <strong>{observableType.label}</strong>
+                  <strong>{label}</strong>
                 </EuiTitle>
                 <EuiSpacer size="xs" />
 
-                <EuiFlexGroup gutterSize="xs" wrap>
-                  {observableType.value.map((value) => (
-                    <EuiFlexItem grow={false}>
-                      <EuiBadge color="hollow">{value}</EuiBadge>
-                    </EuiFlexItem>
-                  ))}
-                </EuiFlexGroup>
+                {fields.length > 0 ? (
+                  <EuiFlexGroup gutterSize="xs" wrap>
+                    {fields.map((field) => (
+                      <EuiFlexItem grow={false} key={field}>
+                        <EuiBadge color="hollow">{field}</EuiBadge>
+                      </EuiFlexItem>
+                    ))}
+                  </EuiFlexGroup>
+                ) : (
+                  <EuiText size="s" color="subdued">
+                    {i18n.NOT_AUTO_EXTRACTED}
+                  </EuiText>
+                )}
               </EuiFlexItem>
             ))}
           </EuiFlexGroup>
+          {permissions.settings ? (
+            <>
+              <EuiSpacer size="m" />
+              <EuiText size="s">
+                <EuiLink
+                  href={getConfigureCasesUrl()}
+                  onClick={onManageClick}
+                  data-test-subj="default-observable-types-modal-manage-link"
+                >
+                  {i18n.MANAGE_IN_CASE_SETTINGS}
+                </EuiLink>
+              </EuiText>
+            </>
+          ) : null}
         </EuiModalBody>
       </EuiModal>
     ),
-    [onCancel, modalTitleId]
+    [
+      extractedTypes,
+      getConfigureCasesUrl,
+      onCancel,
+      onManageClick,
+      modalTitleId,
+      permissions.settings,
+    ]
   );
 
   return (
