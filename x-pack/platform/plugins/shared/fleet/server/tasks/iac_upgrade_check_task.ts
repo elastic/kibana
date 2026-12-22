@@ -85,10 +85,9 @@ export const scheduleIacUpgradeCheckTask = async (
 };
 
 /**
- * For AWS connectors without a legacy external ID, ask IaCP whether the stored `iac_key` still
- * describes what it would render for the live integration set. An absent key on a federated
- * identity means the static template is deployed. IaCP unreachable leaves the stored status
- * untouched (fail open).
+ * For every AWS connector, ask IaCP whether the stored `iac_key` still describes what it would
+ * render for the live integration set. Integrations outside IaCP coverage are skipped by the
+ * key check. IaCP unreachable leaves the stored status untouched (fail open).
  */
 export const runIacUpgradeCheckTask = async (
   signal: AbortSignal
@@ -108,7 +107,7 @@ export const runIacUpgradeCheckTask = async (
     type: CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
     filter: `${CLOUD_CONNECTOR_SAVED_OBJECT_TYPE}.attributes.cloudProvider: "${AWS_CLOUD_PROVIDER}"`,
     perPage: CONNECTORS_PER_PAGE,
-    fields: ['cloudProvider', 'iac_key', 'iac_upgrade_status', 'vars'],
+    fields: ['cloudProvider', 'iac_key', 'iac_upgrade_status'],
   });
 
   try {
@@ -161,12 +160,6 @@ const checkConnector = async (
   logger: Logger,
   signal: AbortSignal
 ): Promise<ConnectorOutcome> => {
-  // AWS role connectors using an external ID predate federated identity. An absent IaC key is
-  // not a legacy signal: federated identities created from a static template have no key too.
-  if (attributes.vars && 'external_id' in attributes.vars && attributes.vars.external_id) {
-    logger.debug(`${IAC_UPGRADE_CHECK_TASK} Connector ${id} uses an external ID, skipping`);
-    return 'skipped';
-  }
   const { integrations: selections, exceedsCap } = await getCloudConnectorIntegrationSelections(
     soClient,
     id,

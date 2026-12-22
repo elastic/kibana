@@ -49,8 +49,8 @@ import {
   type IacIntegrationSelection,
 } from './iac_integrations';
 
-// The AWS workload identity blueprint does not cover these cloud security packages. Keep them
-// in the connector's integration set for callers, but exclude them from key comparisons.
+// These cloud security packages are currently outside IaCP blueprint coverage. Keep them in the
+// connector's integration set for callers, but exclude them from key comparisons.
 const UNSUPPORTED_KEY_CHECK_PACKAGES = new Set([
   FLEET_CLOUD_SECURITY_POSTURE_PACKAGE,
   FLEET_CLOUD_SECURITY_ASSET_PACKAGE,

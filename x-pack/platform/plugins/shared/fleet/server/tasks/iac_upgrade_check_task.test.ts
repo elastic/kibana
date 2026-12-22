@@ -260,39 +260,35 @@ describe('iac_upgrade_check_task', () => {
     expect(mockLogger.warn).not.toHaveBeenCalled();
   });
 
-  it('skips a legacy AWS connector with an external ID before looking up integrations', async () => {
+  it('uses integration coverage even when an AWS connector has an external ID', async () => {
     mockSoClient.createPointInTimeFinder.mockReturnValue(
       finderFor([
         [
-          makeConnector('legacy', {
+          makeConnector('with-external-id', {
             vars: {
               role_arn: { value: 'arn:aws:iam::123456789012:role/legacy' },
               external_id: { value: { isSecretRef: true, id: 'secret-id' } },
             },
-            iac_upgrade_status: 'up_to_date',
-          }),
-          makeConnector('federated', {
-            vars: { role_arn: { value: 'arn:aws:iam::123456789012:role/federated' } },
           }),
         ],
       ])
     );
-    mockedGetIacKeyOutcome.mockResolvedValue('no_key');
+    mockedGetIacKeyOutcome.mockResolvedValue('matches');
     mockSoClient.update.mockResolvedValue({});
 
     expect(await runIacUpgradeCheckTask(signal)).toEqual({
-      upToDate: 0,
-      upgradeAvailable: 1,
-      skipped: 1,
+      upToDate: 1,
+      upgradeAvailable: 0,
+      skipped: 0,
     });
     expect(mockedSelections).toHaveBeenCalledTimes(1);
-    expect(mockedSelections).toHaveBeenCalledWith(mockSoClient, 'federated', {
+    expect(mockedSelections).toHaveBeenCalledWith(mockSoClient, 'with-external-id', {
       maxPackages: MAX_IAC_RENDER_INTEGRATIONS,
     });
     expect(mockSoClient.update).toHaveBeenCalledTimes(1);
     expect(mockSoClient.update).toHaveBeenCalledWith(
       CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
-      'federated',
+      'with-external-id',
       expect.anything()
     );
     expect(mockLogger.error).not.toHaveBeenCalled();
@@ -329,7 +325,7 @@ describe('iac_upgrade_check_task', () => {
       expect.objectContaining({
         type: CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
         filter: `${CLOUD_CONNECTOR_SAVED_OBJECT_TYPE}.attributes.cloudProvider: "aws"`,
-        fields: ['cloudProvider', 'iac_key', 'iac_upgrade_status', 'vars'],
+        fields: ['cloudProvider', 'iac_key', 'iac_upgrade_status'],
       })
     );
     expect(finder.close).toHaveBeenCalled();
