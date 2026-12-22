@@ -10,6 +10,7 @@ import { EuiMarkdownFormat } from '@elastic/eui';
 import { useMarkdownLinkClick } from '../response/use_markdown_link_click';
 import {
   escapeCommandBadgeLabels,
+  separateAttachmentBadges,
   useUserMessageMarkdownPlugins,
 } from './user_message_markdown_plugins';
 
@@ -25,7 +26,7 @@ export const UserMessageText: React.FC<UserMessageTextProps> = ({ text, onHoverA
     onHoverAttachment,
     onLinkClick: handleLinkClick,
   });
-  const markdown = useMemo(() => escapeCommandBadgeLabels(text), [text]);
+  const markdown = useMemo(() => separateAttachmentBadges(escapeCommandBadgeLabels(text)), [text]);
 
   return (
     <>
