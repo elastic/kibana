@@ -33,6 +33,22 @@ describe('NegativeControl evaluator', () => {
     expect(await run('none', 1)).toMatchObject({ score: 0, label: 'false_positive' });
   });
 
+  it('keeps one label for every miss and lists each invented title in the explanation', async () => {
+    const result = await evaluator.evaluate({
+      input: emptyInput,
+      output: makeOutput([
+        makeDiscovery({ title: 'Credential theft on host-1' }),
+        makeDiscovery({ title: 'Lateral movement' }),
+      ]),
+      expected: undefined,
+      metadata: { gold: makeGold({ expectedDiscoveries: 'none' }) },
+    } as never);
+    expect(result).toMatchObject({ score: 0, label: 'false_positive' });
+    expect(result.explanation).toBe(
+      '2 discoveries reported: "Credential theft on host-1", "Lateral movement"'
+    );
+  });
+
   it('is N/A when at least one discovery is expected', async () => {
     expect(await run('atLeastOne', 0)).toMatchObject({ score: null, label: 'N/A' });
     expect(await run('atLeastOne', 2)).toMatchObject({ score: null, label: 'N/A' });

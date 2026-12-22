@@ -144,6 +144,14 @@ export const CreateWithRatioLimit: Story = {
   args: { limits: { ...BOOST_LIMITS, indices: { ...BOOST_LIMITS.indices, maxRatio: 4 } } },
 };
 
+/** Data streams boost is fixed at 1, so the boost fields are read-only. */
+export const CreateWithFixedBoost: Story = {
+  args: {
+    type: 'data_streams',
+    limits: { ...BOOST_LIMITS, data_streams: { minBoost: 1, maxBoost: 1, integersOnly: true } },
+  },
+};
+
 /** From the rule flyout's "Create profile" link, with the type of the rule's selected profile. */
 export const CreateForNewRule: Story = {
   render: (args) => <InRuleFlyout {...args} />,
@@ -208,6 +216,22 @@ export const EditDataStreams: Story = {
     saveButtons: EDIT_BUTTONS,
     matches: DATA_STREAMS_MATCHES,
     storageSizeInBytes: 231 * GIB,
+  },
+};
+
+/** Only the recent max boost is outside the fixed limit, so only that period stays editable. */
+export const EditWithBoostOutsideFixedLimit: Story = {
+  args: {
+    ...EditDataStreams.args,
+    title: getEditTitle('clickstream-fixed'),
+    profile: {
+      ...DATA_STREAMS_PROFILE,
+      name: 'clickstream-fixed',
+      recent: { min_boost: 1, max_boost: 2, max_age: '12h' },
+      standard: { min_boost: 1, max_boost: 1, max_age: '3d' },
+      background: { min_boost: 1, max_boost: 1 },
+    },
+    limits: { ...BOOST_LIMITS, data_streams: { minBoost: 1, maxBoost: 1, integersOnly: true } },
   },
 };
 

@@ -13,6 +13,7 @@ import {
   NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
   NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
+import { NonTerminalExecutionStatuses } from '@kbn/workflows';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
@@ -106,8 +107,9 @@ const setup = ({
       return {};
     }
   );
+  const getWorkflowExecutions = jest.fn().mockResolvedValue({ total: 0, results: [] });
   const workflowsManagement = {
-    management: { getWorkflow, updateWorkflow },
+    management: { getWorkflow, updateWorkflow, getWorkflowExecutions },
   } as unknown as WorkflowsServerPluginSetup;
   const getInstalledWorkflowState = jest.fn(async () => ({
     workflowId: ENTRY_POINT_ID,
@@ -189,6 +191,7 @@ const setup = ({
     serviceAccounts,
     managedWorkflows,
     getWorkflow,
+    getWorkflowExecutions,
     updateWorkflow,
     listInstalledWorkflowStates,
     scheduleSourceVolumeTask,
@@ -483,6 +486,43 @@ describe('createInvestigatorServiceAccountService', () => {
     expect(setServiceAccount.mock.invocationCallOrder[0]).toBeLessThan(
       managedWorkflows.uninstall.mock.invocationCallOrder[0]
     );
+  });
+
+  it.each([0, BOUND_WORKFLOW_IDS.length - 1])(
+    'rejects disable without changing anything when bound workflow %i has an active execution',
+    async (activeIndex) => {
+      const { service, getWorkflowExecutions, setServiceAccount, managedWorkflows } = setup();
+      for (let index = 0; index < activeIndex; index++) {
+        getWorkflowExecutions.mockResolvedValueOnce({ total: 0, results: [] });
+      }
+      getWorkflowExecutions.mockResolvedValueOnce({ total: 1, results: [{ id: 'execution' }] });
+
+      await expect(service.disable(request, SPACE_ID)).rejects.toMatchObject({
+        message: expect.stringContaining('while investigations or related workflows are running'),
+        output: { statusCode: 400 },
+      });
+      expect(getWorkflowExecutions).toHaveBeenCalledWith(
+        {
+          workflowId: `${BOUND_WORKFLOW_IDS[activeIndex]}-${SPACE_ID}`,
+          statuses: [...NonTerminalExecutionStatuses],
+          size: 1,
+          request,
+        },
+        SPACE_ID
+      );
+      expect(setServiceAccount).not.toHaveBeenCalled();
+      expect(managedWorkflows.uninstall).not.toHaveBeenCalled();
+      await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({ bound: true });
+    }
+  );
+
+  it('leaves the setup unchanged when checking executions fails', async () => {
+    const { service, getWorkflowExecutions, setServiceAccount, managedWorkflows } = setup();
+    getWorkflowExecutions.mockRejectedValue(new Error('execution search failed'));
+
+    await expect(service.disable(request, SPACE_ID)).rejects.toThrow('execution search failed');
+    expect(setServiceAccount).not.toHaveBeenCalled();
+    expect(managedWorkflows.uninstall).not.toHaveBeenCalled();
   });
 
   it('unbinds the assistant agent too on disable when it is enabled', async () => {

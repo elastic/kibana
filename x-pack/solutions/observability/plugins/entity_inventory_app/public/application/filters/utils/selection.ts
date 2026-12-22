@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
 import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
 import { getAttributeNamesInScope, getCategories, getTypesOfCategory } from './get_filter_controls';
 
@@ -52,9 +53,9 @@ export const normalizeSelection = ({
     category: pageCategory ? undefined : category,
     type,
     attributes: Object.fromEntries(
-      Object.entries(selection.attributes).filter(
-        ([name, values]) => attributeNames.includes(name) && values.length > 0
-      )
+      Object.entries(selection.attributes)
+        .filter(([name, values]) => attributeNames.includes(name) && values.length > 0)
+        .map(([name, values]) => [name, values.slice(0, MAX_FILTER_VALUES)])
     ),
   };
 };

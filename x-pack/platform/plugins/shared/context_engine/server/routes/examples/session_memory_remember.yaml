@@ -10,17 +10,19 @@ requestBody:
             ai_index_ids:
               - ops-memory
             content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+            occurred_at: "2026-11-16T09:58:00.000Z"
             attributes:
               incident: INC-4211
         reviseRequestExample:
           summary: "Revise an existing session memory"
-          description: "Example request that replaces an existing session memory by passing its `id`"
+          description: "Example request that replaces an existing session memory by passing its `id`. Pass `occurred_at` again to set the date, or omit it to keep the date of the memory it revises"
           value:
             id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
             session_id: 8f3c2a1e
             ai_index_ids:
               - ops-memory
             content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy; mitigated by raising max_connections to 200.
+            occurred_at: "2026-11-16T09:58:00.000Z"
             attributes:
               incident: INC-4211
 responses:
@@ -119,7 +121,8 @@ x-codeSamples:
           "session_id": "8f3c2a1e",
           "ai_index_ids": ["ops-memory"],
           "content": "checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.",
-          "attributes": { "incident": "INC-4211" }
+          "attributes": { "incident": "INC-4211" },
+          "occurred_at": "2026-11-16T09:58:00.000Z"
         }'
   - lang: Console
     source: |
@@ -128,5 +131,6 @@ x-codeSamples:
         "session_id": "8f3c2a1e",
         "ai_index_ids": ["ops-memory"],
         "content": "checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.",
-        "attributes": { "incident": "INC-4211" }
+        "attributes": { "incident": "INC-4211" },
+        "occurred_at": "2026-11-16T09:58:00.000Z"
       }

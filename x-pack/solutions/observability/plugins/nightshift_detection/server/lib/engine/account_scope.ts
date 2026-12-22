@@ -21,6 +21,7 @@ import { DependencyMap } from '../dependency_map/tokens';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { getTooManySourcesMessage } from '../error_messages';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
+import { RuleEventsWriter } from '../rules/rule_events_writer';
 import { getErrorMessage } from '../errors/get_error_message';
 import { DetectionRulesClient } from '../rules/tokens';
 import {
@@ -35,7 +36,7 @@ import {
 const MAX_LISTED_SOURCES = 10_000;
 
 /** A container forked for one piece of work done as the space's detection service account. */
-type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
+export type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
 
 /**
  * Runs work done as the space's account, such as a tick, a rule reconciliation or a read of its
@@ -162,6 +163,8 @@ export class AccountScope {
     }
     // Reads that rules client, so it lives and dies with the scope.
     scope.bind(ManagedRuleReader).toSelf();
+    // Writes with the account's request, bound above.
+    scope.bind(RuleEventsWriter).toSelf();
 
     return scope;
   }

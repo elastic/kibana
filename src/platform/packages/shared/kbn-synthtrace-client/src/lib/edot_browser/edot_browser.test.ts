@@ -705,6 +705,48 @@ describe('edotBrowser', () => {
         )
       );
     });
+
+    it('stamps the OTel names on the resource, as the geoip processor does by default', () => {
+      const geo = {
+        countryIsoCode: 'DE',
+        countryName: 'Germany',
+        continentCode: 'EU',
+        continentName: 'Europe',
+        regionName: 'Bavaria',
+        regionIsoCode: 'DE-BY',
+        cityName: 'Munich',
+        timezone: 'Europe/Berlin',
+        location: { lat: 48.2, lon: 11.5 },
+      };
+      const located = edotBrowser
+        .app({ serviceName: 'storefront-web' })
+        .client(BROWSER_PROFILES.chromeMacos, {
+          sessionId: 'session-1',
+          geo,
+          geoFieldNames: 'otel',
+        });
+      const docs = [
+        ...located.exception({ type: 'Error', message: 'boom', stacktrace: '' }).serialize(),
+        ...located
+          .httpRequest({ method: 'GET', url: 'https://api.example.com/', statusCode: 200 })
+          .serialize(),
+      ];
+
+      expect(docs).not.toHaveLength(0);
+      docs.forEach((doc) => {
+        expect(isSpan(doc) ? doc.resource.attributes : doc.resource?.attributes).toMatchObject({
+          'geo.country.iso_code': 'DE',
+          'geo.country_name': 'Germany',
+          'geo.continent.code': 'EU',
+          'geo.region.iso_code': 'DE-BY',
+          'geo.region_name': 'Bavaria',
+          'geo.city_name': 'Munich',
+          'geo.location.lat': 48.2,
+          'geo.location.lon': 11.5,
+        });
+        expect(Object.keys(doc.attributes ?? {}).some((key) => key.includes('geo'))).toBe(false);
+      });
+    });
   });
 
   describe('planDocuments', () => {
@@ -731,6 +773,8 @@ describe('edotBrowser', () => {
           backendSpans: false,
           impatience: 1,
           persistentHits: new Map(),
+          featureFlags: [],
+          clicks: true,
         },
         { pageViews, dwell: DWELL, hardNavigationRate }
       );

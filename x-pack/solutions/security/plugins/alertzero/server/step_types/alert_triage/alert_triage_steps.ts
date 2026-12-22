@@ -9,6 +9,7 @@ import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { AlertDocumentsTooLargeError } from '@kbn/workflows-management-plugin/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
+import { ESQL_COLUMNS_FIELD } from '@kbn/workflows/managed';
 import { ExecutionError } from '@kbn/workflows/server';
 import {
   triageHeadroomStepCommonDefinition,
@@ -169,18 +170,36 @@ export const getTriageLoadAlertsStepDefinition = ({
 }: LoadAlertsStepDependencies) =>
   createServerStepDefinition({
     ...triageLoadAlertsStepCommonDefinition,
-    handler: async ({ input, contextManager }) => {
+    handler: async ({ input, contextManager, logger }) => {
       try {
         // The loader reads the index as the user and checks no space access, so the space is the
         // execution's own and never comes from the input.
         const { spaceId } = contextManager.getContext().workflow;
-        const { alerts, missingIds } = await getWorkflowsManagement().loadAlertDocuments({
-          request: contextManager.getFakeRequest(),
-          alerts: { ids: input.alert_ids, index: `.alerts-security.alerts-${spaceId}` },
-          sourceIncludes: LOADED_ALERT_FIELDS,
-          maxBytes: MAX_LOADED_ALERT_BYTES,
-        });
-        return { output: { alerts, missing_alert_ids: missingIds } };
+        const load = (sourceIncludes: readonly string[]) =>
+          getWorkflowsManagement().loadAlertDocuments({
+            request: contextManager.getFakeRequest(),
+            alerts: { ids: input.alert_ids, index: `.alerts-security.alerts-${spaceId}` },
+            sourceIncludes,
+            maxBytes: MAX_LOADED_ALERT_BYTES,
+          });
+        // The ES|QL columns are the only unbounded part of the load, so a batch over the budget
+        // is retried without them rather than failed and tagged for good.
+        const loadWithEsqlFallback = async () => {
+          try {
+            return {
+              ...(await load([...LOADED_ALERT_FIELDS, ESQL_COLUMNS_FIELD])),
+              esqlOmitted: false,
+            };
+          } catch (error) {
+            if (!(error instanceof AlertDocumentsTooLargeError)) throw error;
+            logger.warn(
+              `Loaded ${input.alert_ids.length} triage alerts over the ${error.limitBytes} byte limit; loading them again without their ES|QL columns`
+            );
+          }
+          return { ...(await load(LOADED_ALERT_FIELDS)), esqlOmitted: true };
+        };
+        const { alerts, missingIds, esqlOmitted } = await loadWithEsqlFallback();
+        return { output: { alerts, missing_alert_ids: missingIds, esql_omitted: esqlOmitted } };
       } catch (error) {
         if (error instanceof AlertDocumentsTooLargeError) {
           throw new ExecutionError({ type: 'StepSizeLimitExceeded', message: error.message });
