@@ -59,7 +59,13 @@ const ROUTING_SEPARATOR_WIDTH = '1.5px';
 const getRoutingRowStyle = (euiTheme: UseEuiTheme['euiTheme'], rule: RoutingNodeRule) => css`
   padding-left: ${euiTheme.size.xs};
   border-top: ${ROUTING_SEPARATOR_WIDTH} solid ${euiTheme.border.color};
-  ${rule.diagnostics ? `color: ${euiTheme.colors.textDanger};` : ''}
+  ${
+    rule.diagnostics
+      ? `
+  color: ${euiTheme.colors.textDanger};
+  border-left: ${euiTheme.border.width.thick} solid ${euiTheme.colors.borderStrongDanger};`
+      : ''
+  }
   &:first-child {
     border-top: 0;
   }
