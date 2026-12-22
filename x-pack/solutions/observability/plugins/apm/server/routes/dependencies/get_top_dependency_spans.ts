@@ -34,10 +34,6 @@ import { compactMap } from '../../utils/compact_map';
 import { createApmEventFieldsAccessor } from '../../utils/create_apm_event_fields_accessor';
 
 const MAX_NUM_SPANS = 1000;
-// Safety limits mirroring the service-map trace-id lookups (see fetch_exit_span_samples.ts) so a
-// pathological query degrades to partial results instead of a hard 500 on the ES client timeout.
-const TERMINATE_AFTER = 1_000_000;
-const QUERY_TIMEOUT = '60s';
 // A parent transaction can start slightly before the child span that falls inside the selected
 // window, so the transaction lookup extends the range backwards to avoid dropping legitimate
 // parents while still bounding the scan.
@@ -84,8 +80,6 @@ export async function getTopDependencySpans({
         events: [ProcessorEvent.span, ProcessorEvent.transaction],
       },
       track_total_hits: false,
-      terminate_after: TERMINATE_AFTER,
-      timeout: QUERY_TIMEOUT,
       size: MAX_NUM_SPANS,
       query: {
         bool: {
@@ -140,8 +134,6 @@ export async function getTopDependencySpans({
             events: [ProcessorEvent.transaction],
           },
           track_total_hits: false,
-          terminate_after: TERMINATE_AFTER,
-          timeout: QUERY_TIMEOUT,
           size: traceIds.length,
           query: {
             bool: {
