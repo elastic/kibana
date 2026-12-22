@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+type CapabilityValue = boolean | Record<string, boolean>;
+
 interface RunPermissions {
-  runSavedQueries?: unknown;
-  writeLiveQueries?: unknown;
+  runSavedQueries?: CapabilityValue;
+  writeLiveQueries?: CapabilityValue;
 }
 
 /**

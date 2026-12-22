@@ -350,6 +350,33 @@ describe('UnifiedHistoryTable', () => {
     expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
   });
 
+  describe('single query re-run action', () => {
+    const singleQueryPermissions = (overrides: Record<string, boolean>) => ({
+      ...noRunPermissions,
+      ...overrides,
+    });
+
+    it('hides re-run for runSavedQueries without readSavedQueries', () => {
+      mockKibana(
+        singleQueryPermissions({ runSavedQueries: true, readSavedQueries: false, readPacks: true })
+      );
+      mockHistory({ data: [createMockLiveRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+    });
+
+    it('shows re-run for runSavedQueries with readSavedQueries', () => {
+      mockKibana(singleQueryPermissions({ runSavedQueries: true, readSavedQueries: true }));
+      mockHistory({ data: [createMockLiveRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.getAllByLabelText('Run query')).toHaveLength(1);
+    });
+  });
+
   describe('pack row re-run action', () => {
     const packRow = () => createMockPackLiveRow({ packId: 'pack-1' });
     const existingPack = [{ id: 'pack-1', saved_object_id: 'pack-1' }];

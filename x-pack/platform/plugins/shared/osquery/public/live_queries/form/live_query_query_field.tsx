@@ -43,7 +43,7 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
   disabled,
   handleSubmitForm,
 }) => {
-  const { formState, watch, resetField, setValue } = useFormContext<LiveQueryFormFields>();
+  const { formState, watch, resetField, setValue, getValues } = useFormContext<LiveQueryFormFields>();
   const [advancedContentState, setAdvancedContentState] = useState<EuiAccordionProps['forceState']>(
     () => (isEmpty(formState.defaultValues?.ecs_mapping) ? 'closed' : 'open')
   );
@@ -109,13 +109,18 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
       } else {
         // The bind branch registered these as field defaults, so a bare resetField() would restore
         // the cleared saved query's id, mapping and timeout and the server would run its stored SQL.
-        setValue('savedQueryId', undefined);
+        // The SQL stays editable, so keep the current text but drop it (and the id) as defaults;
+        // otherwise a later resetField() from the parent (mode switch) would resurrect them.
+        const currentQuery = getValues('query');
+        resetField('savedQueryId', { defaultValue: null });
+        resetField('query', { defaultValue: '' });
+        setValue('query', currentQuery);
         resetField('ecs_mapping', { defaultValue: {} });
         resetField('timeout', { defaultValue: QUERY_TIMEOUT.DEFAULT });
         boundSqlRef.current = null;
       }
     },
-    [resetField, setValue]
+    [getValues, resetField, setValue]
   );
 
   const handleToggle = useCallback((isOpen: any) => {

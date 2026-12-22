@@ -135,7 +135,7 @@ const LiveQueryFormComponent: React.FC<LiveQueryFormProps> = ({
             // Single-query fields must not ride along in pack mode. `defaultValue` suppresses
             // the reset effect below, so a saved query picked before switching to Pack would
             // otherwise still be posted and get compared against the pack's queries server-side.
-            saved_query_id: !isPackMode ? values.savedQueryId : undefined,
+            saved_query_id: !isPackMode ? values.savedQueryId || undefined : undefined,
             query: !isPackMode ? query : undefined,
             alert_ids: values.alertIds,
             pack_id: isPackMode && values?.packId?.length ? values?.packId[0] : undefined,

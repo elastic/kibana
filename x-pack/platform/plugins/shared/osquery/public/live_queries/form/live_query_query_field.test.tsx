@@ -6,13 +6,14 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { EuiProvider } from '@elastic/eui';
 import type { UseFormReturn } from 'react-hook-form';
 import { useForm, FormProvider } from 'react-hook-form';
 
 import type { LiveQueryFormFields } from '.';
+import { QUERY_TIMEOUT } from '../../../common/constants';
 import type { OsqueryCapabilities } from '../../__test_helpers__/create_mock_kibana_services';
 import { ROLE_CAPABILITIES } from '../../__test_helpers__/create_mock_kibana_services';
 
@@ -106,6 +107,7 @@ const FormWrapper: React.FC<{
   // The real form registers these fields without an input (live_queries/form/index.tsx)
   methods.register('savedQueryId');
   methods.register('timeout');
+  methods.register('ecs_mapping');
 
   return (
     <EuiProvider>
@@ -296,13 +298,34 @@ describe('LiveQueryQueryField', () => {
       renderWithProbe();
 
       fireEvent.click(screen.getByTestId('selectSavedQuery'));
+      expect(readFormValues().ecs_mapping).toEqual({ 'host.name': { field: 'name' } });
+      expect(readFormValues().savedQueryId).toBe('saved-query-b');
 
       fireEvent.click(screen.getByTestId('clearSavedQuery'));
 
       const values = readFormValues();
-      expect(values.savedQueryId).toBeUndefined();
+      expect(values.savedQueryId).toBeFalsy();
       expect(values.ecs_mapping).toEqual({});
-      expect(values.timeout).not.toBe(120);
+      expect(values.timeout).toBe(QUERY_TIMEOUT.DEFAULT);
+    });
+
+    it('should not restore the cleared saved query when the parent resets the fields', () => {
+      renderWithProbe();
+
+      fireEvent.click(screen.getByTestId('selectSavedQuery'));
+      fireEvent.click(screen.getByTestId('clearSavedQuery'));
+
+      // The parent form does this when switching between single query and pack mode
+      act(() => {
+        formMethods.resetField('query');
+        formMethods.resetField('savedQueryId');
+        formMethods.resetField('ecs_mapping');
+      });
+
+      const values = readFormValues();
+      expect(values.savedQueryId).toBeFalsy();
+      expect(values.query).not.toBe('SELECT 1');
+      expect(values.ecs_mapping).toEqual({});
     });
 
     it('should not re-bind the old saved query id when the SQL is edited after clearing', () => {
@@ -313,7 +336,7 @@ describe('LiveQueryQueryField', () => {
       fireEvent.click(screen.getByTestId('pasteSql'));
 
       const values = readFormValues();
-      expect(values.savedQueryId).toBeUndefined();
+      expect(values.savedQueryId).toBeFalsy();
       expect(values.query).toBe('SELECT 2');
     });
   });

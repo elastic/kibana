@@ -536,7 +536,10 @@ const UnifiedHistoryTableComponent = () => {
         );
       }
 
-      return canRunStoredQueries(permissions);
+      return (
+        canRunStoredQueries(permissions) &&
+        !!(permissions.writeLiveQueries || permissions.readSavedQueries)
+      );
     },
     [permissions, existingPackIds]
   );
