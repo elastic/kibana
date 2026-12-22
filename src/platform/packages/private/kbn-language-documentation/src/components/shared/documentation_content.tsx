@@ -11,14 +11,11 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { useEuiTheme, euiScrollBarStyles } from '@elastic/eui';
 import { EuiFlexGroup, EuiFlexItem, EuiText, EuiBetaBadge } from '@elastic/eui';
-import type {
-  DocumentationGroupItem,
-  LanguageDocumentationSections,
-  LicenseInfo,
-  MultipleLicenseInfo,
-} from '../../types';
+import type { DocumentationGroup, LanguageDocumentationSections, LicenseInfo } from '../../types';
 import { getLicensesArray } from '../../utils/get_license_array';
+import { highlightMatches } from '../../utils/highlight_matches';
 import { MarkdownWithHighlight } from './markdown_with_highlight';
+import { getItemScrollTargetKey } from './scroll_target_key';
 
 function toTitleCase(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
@@ -51,21 +48,15 @@ function createLicenseTooltip(license: LicenseInfo): string {
 interface DocumentationContentProps {
   searchText: string;
   scrollTargets: React.MutableRefObject<{ [key: string]: HTMLElement }>;
-  filteredGroups?: Array<{
-    label: string;
-    description?: string;
-    items: Array<
-      DocumentationGroupItem & { preview?: boolean; license?: MultipleLicenseInfo | undefined }
-    >;
-  }>;
-  sections?: LanguageDocumentationSections;
+  filteredGroups: DocumentationGroup[];
+  initialSection?: LanguageDocumentationSections['initialSection'];
 }
 
 function DocumentationContent({
   searchText,
   scrollTargets,
   filteredGroups,
-  sections,
+  initialSection,
 }: DocumentationContentProps) {
   const theme = useEuiTheme();
   const scrollBarStyles = euiScrollBarStyles(theme);
@@ -82,18 +73,8 @@ function DocumentationContent({
         `}
       >
         <EuiText size="s">
-          {!searchText && (
-            <section
-              ref={(el) => {
-                if (el && sections?.groups?.length) {
-                  scrollTargets.current[sections.groups[0].label] = el;
-                }
-              }}
-            >
-              {sections?.initialSection}
-            </section>
-          )}
-          {filteredGroups?.map((helpGroup, index) => {
+          {!searchText && <section>{initialSection}</section>}
+          {filteredGroups.map((helpGroup) => {
             return (
               <section
                 key={helpGroup.label}
@@ -110,13 +91,19 @@ function DocumentationContent({
                   }
                 }}
               >
-                <h2>{<MarkdownWithHighlight markdownContent={helpGroup.label} />}</h2>
+                <h2>
+                  <MarkdownWithHighlight
+                    markdownContent={highlightMatches(helpGroup.label, searchText)}
+                  />
+                </h2>
 
                 {helpGroup.description !== undefined ? (
-                  <MarkdownWithHighlight markdownContent={helpGroup.description} />
+                  <MarkdownWithHighlight
+                    markdownContent={highlightMatches(helpGroup.description, searchText)}
+                  />
                 ) : null}
 
-                {filteredGroups?.[index].items.map((helpItem) => {
+                {helpGroup.items.map((helpItem) => {
                   return (
                     <article
                       css={css`
@@ -125,7 +112,9 @@ function DocumentationContent({
                       key={helpItem.label}
                       ref={(el) => {
                         if (el) {
-                          scrollTargets.current[helpItem.label] = el;
+                          scrollTargets.current[
+                            getItemScrollTargetKey(helpGroup.label, helpItem.label)
+                          ] = el;
                         }
                       }}
                     >
@@ -170,8 +159,11 @@ function DocumentationContent({
                         </EuiFlexGroup>
                       )}
                       <MarkdownWithHighlight
-                        markdownContent={helpItem.description?.markdownContent ?? ''}
-                        openLinksInNewTab={helpItem.description?.openLinksInNewTab}
+                        markdownContent={highlightMatches(
+                          helpItem.description.markdownContent,
+                          searchText
+                        )}
+                        openLinksInNewTab={helpItem.description.openLinksInNewTab}
                       />
                     </article>
                   );
