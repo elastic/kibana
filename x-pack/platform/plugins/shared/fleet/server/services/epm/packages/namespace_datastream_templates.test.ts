@@ -229,6 +229,27 @@ function makeEsClientWithTemplate(composedOf: string[] = BASE_COMPOSED_OF) {
 // ---------------------------------------------------------------------------
 
 describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
+  it('fails the columnar change on a namespace read error', async () => {
+    mockedGetInstallation.mockRejectedValueOnce(new Error('read unavailable'));
+    const esClient = makeEsClientWithTemplate();
+    await expect(
+      handleNamespaceTemplateRestoreAfterPackageInstall({
+        soClient,
+        esClient,
+        packageName: 'nginx',
+        packageInfo,
+        dataStreams,
+        columnarChange: true,
+        strict: true,
+      })
+    ).rejects.toThrow('read unavailable');
+    expect(mockedGetInstallation).toHaveBeenCalledWith(
+      expect.objectContaining({ failOnUnexpectedError: true })
+    );
+    expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+    expect(mockedUpdateCurrentWriteIndices).not.toHaveBeenCalled();
+  });
+
   const soClient = savedObjectsClientMock.create();
   const dataStreams = [{ dataset: 'nginx.access', type: 'logs' }] as any[];
 

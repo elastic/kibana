@@ -19,14 +19,18 @@ import {
   isLogsdbDataStream,
 } from '../../../../common/services';
 import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../constants';
-import { FleetErrorWithStatusCode, PackageNotFoundError } from '../../../errors';
+import {
+  FleetErrorWithStatusCode,
+  PackageNotFoundError,
+  PackageReinstallRequiredError,
+} from '../../../errors';
 import type { IndexTemplateEntry, Installation } from '../../../types';
 import { ElasticsearchAssetType } from '../../../types';
 import { auditLoggingService } from '../../audit_logging';
 import { retryTransientEsErrors } from '../elasticsearch/retry';
 import { updateCurrentWriteIndices } from '../elasticsearch/template/template';
 
-import { getInstallationObject, getPackageInfo } from './get';
+import { getInstallationObject, getInstalledPackageInfoForRecovery, getPackageInfo } from './get';
 import { isInstallationInProgress } from './install_state_machine/steps/step_create_restart_installation';
 import { handleNamespaceTemplateRestoreAfterPackageInstall } from './namespace_datastream_templates';
 import { fetchIndexTemplate, isOtelDataStream } from './namespace_template_utils';
@@ -106,11 +110,17 @@ export async function setLogsdbColumnarChoice({
     );
   }
 
-  const packageInfo = await getPackageInfo({
-    savedObjectsClient,
-    pkgName,
-    pkgVersion: installedPackage.attributes.version,
-  });
+  const packageInfo = reconcileOnly
+    ? await getInstalledPackageInfoForRecovery(
+        savedObjectsClient,
+        installedPackage.attributes,
+        signal
+      )
+    : await getPackageInfo({
+        savedObjectsClient,
+        pkgName,
+        pkgVersion: installedPackage.attributes.version,
+      });
   const logsDataStreams = (packageInfo.data_streams ?? []).filter(isLogsdbDataStream);
   const notReady = getLogsdbColumnarNotReadyDataStreams(packageInfo, logsDataStreams);
   const ready = logsDataStreams.length > 0 && notReady.length === 0;
@@ -157,7 +167,7 @@ export async function setLogsdbColumnarChoice({
   }
   // Storing the choice with a template missing would leave its data stream on the other mode.
   if (missing.length > 0) {
-    throw new FleetErrorWithStatusCode(
+    throw new PackageReinstallRequiredError(
       `Could not change the ${LOGSDB_COLUMNAR_INDEX_MODE} index mode of ${pkgName}: missing index templates ${missing.join(
         ', '
       )}. Reinstall the package to restore them, then try again.`,

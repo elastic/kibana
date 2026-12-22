@@ -14,7 +14,7 @@ import type { PackageInfo } from '../../../types';
 import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../constants';
 import * as templateModule from '../elasticsearch/template/template';
 
-import { getInstallationObject, getPackageInfo } from './get';
+import { getInstallationObject, getInstalledPackageInfoForRecovery, getPackageInfo } from './get';
 import { handleNamespaceTemplateRestoreAfterPackageInstall } from './namespace_datastream_templates';
 import { fetchIndexTemplate, isOtelDataStream } from './namespace_template_utils';
 import { setLogsdbColumnarChoice } from './update_logsdb_columnar';
@@ -351,6 +351,7 @@ describe('setLogsdbColumnarChoice', () => {
   });
 
   it('repairs drift without persisting the worker snapshot', async () => {
+    jest.mocked(getInstalledPackageInfoForRecovery).mockResolvedValue(packageInfo());
     await setLogsdbColumnarChoice({
       savedObjectsClient,
       esClient,
@@ -360,12 +361,13 @@ describe('setLogsdbColumnarChoice', () => {
       installation: installation({ logsdb_columnar_enabled: true }),
       reconcileOnly: true,
     });
+    expect(getPackageInfo).not.toHaveBeenCalled();
     expect(writtenModes()).toHaveLength(3);
     expect(savedObjectsClient.update).not.toHaveBeenCalled();
   });
 
   it('keeps a saved opt-in but restores fallback when a sibling is unsupported', async () => {
-    jest.mocked(getPackageInfo).mockResolvedValue(packageInfo('unsupported'));
+    jest.mocked(getInstalledPackageInfoForRecovery).mockResolvedValue(packageInfo('unsupported'));
     jest.mocked(fetchIndexTemplate).mockResolvedValue({
       index_patterns: ['logs-pkg.*-*'],
       priority: 200,

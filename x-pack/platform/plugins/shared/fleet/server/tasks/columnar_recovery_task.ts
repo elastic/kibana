@@ -10,13 +10,17 @@ import {
   type TaskManagerSetupContract,
   type TaskManagerStartContract,
   TaskCost,
-  TaskPriority,
   throwRetryableError,
+  throwUnrecoverableError,
 } from '@kbn/task-manager-plugin/server';
 import { LockAcquisitionError } from '@kbn/lock-manager';
 import { v4 as uuidv4 } from 'uuid';
 
-import { FleetErrorWithStatusCode } from '../errors';
+import {
+  FleetErrorWithStatusCode,
+  PackageReinstallRequiredError,
+  PackageInvalidArchiveError,
+} from '../errors';
 import { appContextService } from '../services/app_context';
 import { getInstallationObject } from '../services/epm/packages/get';
 import { setLogsdbColumnarChoice } from '../services/epm/packages/update_logsdb_columnar';
@@ -71,7 +75,6 @@ export function registerColumnarRecovery(manager: TaskManagerSetupContract): voi
       timeout: '15m',
       maxAttempts: 10,
       cost: TaskCost.Large,
-      priority: TaskPriority.Standard,
       paramsSchema: schema.object({
         pkgName: schema.string(),
         spaceId: schema.string(),
@@ -86,6 +89,12 @@ export function registerColumnarRecovery(manager: TaskManagerSetupContract): voi
             await withColumnarLock(params.pkgName, () => reconcileWriters(params, signal));
           } catch (error) {
             signal.throwIfAborted();
+            if (
+              error instanceof PackageReinstallRequiredError ||
+              error instanceof PackageInvalidArchiveError
+            ) {
+              throwUnrecoverableError(error);
+            }
             // A busy package, a changed preference or an outage requires a fresh installation read.
             throwRetryableError(error, true);
           }
@@ -109,6 +118,12 @@ async function reconcileWriters(params: RecoveryParams, signal: AbortSignal): Pr
   const attrs = installation.attributes;
   // Skip uninstall/reinstall and version transitions. The install path owns those assets.
   if (attrs.version !== version || attrs.install_started_at !== startedAt) return;
+  if (attrs.install_status === 'install_failed') {
+    throw new PackageReinstallRequiredError(
+      `Installation failed for ${pkgName}. Reinstall the package.`,
+      409
+    );
+  }
   if (attrs.install_status !== 'installed') {
     throw new Error(`Installation is not settled for ${pkgName}`);
   }

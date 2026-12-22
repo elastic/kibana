@@ -224,6 +224,7 @@ async function trackAndRolloverIlmComponentTemplates({
   const freshInstallation = await getInstallation({
     savedObjectsClient: soClient,
     pkgName: packageName,
+    ...(skipWriterUpdate && { failOnUnexpectedError: true }),
   });
   const assetsToAdd = createdComponentTemplates.map((id) => ({
     id,

@@ -269,6 +269,7 @@ async function createNamespaceTemplatesForPackage({
   const freshInstallation = await getInstallation({
     savedObjectsClient: soClient,
     pkgName: packageName,
+    ...(columnarChange && { failOnUnexpectedError: true }),
   });
   const assetsToAdd = updatedIndexTemplates.map(({ templateName }) => ({
     id: templateName,
@@ -414,6 +415,7 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   const installation = await getInstallation({
     savedObjectsClient: soClient,
     pkgName: packageName,
+    ...(columnarChange && { failOnUnexpectedError: true }),
   });
   const namespaces = installation?.namespace_customization_enabled_for ?? [];
   if (namespaces.length === 0) {

@@ -134,6 +134,7 @@ export async function handleIlmSettingsRestoreAfterPackageInstall({
   const installation = await getInstallation({
     savedObjectsClient: soClient,
     pkgName: packageName,
+    ...(!!columnarStreams && { failOnUnexpectedError: true }),
   });
   const settings = installation?.namespace_customization_settings ?? {};
   const namespaceIlmPolicies = Object.entries(settings)
@@ -146,8 +147,10 @@ export async function handleIlmSettingsRestoreAfterPackageInstall({
   const installedPkg = await getInstalledPackageWithAssets({
     savedObjectsClient: soClient,
     pkgName: packageName,
+    ...(!!columnarStreams && { failOnUnexpectedError: true }),
   });
   if (!installedPkg) {
+    if (columnarStreams) throw new Error(`Could not load ${packageName} for namespace ILM restore`);
     appContextService
       .getLogger()
       .debug(`[syncIlmPolicy] Package ${packageName} not installed, skipping ILM restore`);

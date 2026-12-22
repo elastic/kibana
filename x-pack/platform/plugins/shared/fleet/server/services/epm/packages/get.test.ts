@@ -41,6 +41,7 @@ import {
   getPackageDependencies,
   getPackageFromSource,
   getPackageInfo,
+  getInstalledPackageInfoForRecovery,
   getPackages,
   getPackageUsageStats,
   getPackageKnowledgeBase,
@@ -1088,6 +1089,68 @@ owner: elastic`,
         title: 'Test',
         description: 'Test package',
       });
+    });
+  });
+
+  describe('getInstalledPackageInfoForRecovery', () => {
+    const installation = {
+      name: 'pkg',
+      version: '1.0.0',
+      package_assets: [{ id: 'manifest' }],
+    } as Parameters<typeof getInstalledPackageInfoForRecovery>[1];
+    beforeEach(() => {
+      appContextService.start(createAppContextStartContractMock());
+      jest.clearAllMocks();
+    });
+
+    it('reads the installed archive without contacting the registry', async () => {
+      const soClient = savedObjectsClientMock.create();
+      jest.mocked(getEsPackage).mockResolvedValueOnce({
+        paths: [],
+        assetsMap: new Map(),
+        packageInfo: {
+          name: 'pkg',
+          version: '1.0.0',
+          title: 'Package',
+          owner: { github: 'elastic/fleet' },
+          data_streams: [],
+          policy_templates: [],
+        },
+      });
+      await expect(
+        getInstalledPackageInfoForRecovery(soClient, installation)
+      ).resolves.toMatchObject({ name: 'pkg', version: '1.0.0' });
+      expect(getEsPackage).toHaveBeenCalledWith(
+        'pkg',
+        '1.0.0',
+        installation.package_assets,
+        soClient
+      );
+      expect(MockRegistry.fetchFindLatestPackageOrUndefined).not.toHaveBeenCalled();
+      expect(MockRegistry.fetchInfo).not.toHaveBeenCalled();
+      expect(MockRegistry.getPackage).not.toHaveBeenCalled();
+    });
+
+    it('checks cancellation again after reading the assets', async () => {
+      const ctl = new AbortController();
+      jest.mocked(getEsPackage).mockImplementationOnce(async () => {
+        ctl.abort(new Error('task cancelled'));
+        return undefined;
+      });
+      await expect(
+        getInstalledPackageInfoForRecovery(
+          savedObjectsClientMock.create(),
+          installation,
+          ctl.signal
+        )
+      ).rejects.toThrow('task cancelled');
+    });
+    it('does not interpret a failed asset read as an empty package', async () => {
+      jest.mocked(getEsPackage).mockResolvedValueOnce(undefined);
+      await expect(
+        getInstalledPackageInfoForRecovery(savedObjectsClientMock.create(), installation)
+      ).rejects.toThrow('Could not read installed assets');
+      expect(MockRegistry.getPackage).not.toHaveBeenCalled();
     });
   });
 

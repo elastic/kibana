@@ -6,8 +6,10 @@
  */
 
 import { LockAcquisitionError, type LockManagerService } from '@kbn/lock-manager';
+import { isUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 
+import { PackageReinstallRequiredError } from '../errors';
 import { appContextService } from '../services/app_context';
 import { getInstallationObject } from '../services/epm/packages/get';
 import { setLogsdbColumnarChoice } from '../services/epm/packages/update_logsdb_columnar';
@@ -99,9 +101,28 @@ it('propagates a read failure to Task Manager', async () => {
   await expect(runner().run()).rejects.toThrow('unavailable');
   expect(setLogsdbColumnarChoice).not.toHaveBeenCalled();
 });
+it('does not retry an installation that already failed', async () => {
+  read.mockResolvedValue(record({ install_status: 'install_failed' }));
+  const failure = await runner()
+    .run()
+    .catch((err) => err);
+  expect(failure).toBeInstanceOf(PackageReinstallRequiredError);
+  expect(isUnrecoverableError(failure)).toBe(true);
+  expect(setLogsdbColumnarChoice).not.toHaveBeenCalled();
+});
+
+it('does not retry a missing template that requires reinstalling', async () => {
+  const failure = new PackageReinstallRequiredError('missing template', 409);
+  jest.mocked(setLogsdbColumnarChoice).mockRejectedValueOnce(failure);
+  await expect(runner().run()).rejects.toBe(failure);
+  expect(isUnrecoverableError(failure)).toBe(true);
+});
+
 it('propagates failed repairs for retry', async () => {
-  jest.mocked(setLogsdbColumnarChoice).mockRejectedValueOnce(new Error('repair failed'));
-  await expect(runner().run()).rejects.toThrow('repair failed');
+  const failure = new Error('repair failed');
+  jest.mocked(setLogsdbColumnarChoice).mockRejectedValueOnce(failure);
+  await expect(runner().run()).rejects.toBe(failure);
+  expect(isUnrecoverableError(failure)).toBe(false);
 });
 it('stops before repair when cancelled', async () => {
   const ctl = new AbortController();

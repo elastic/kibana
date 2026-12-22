@@ -952,7 +952,7 @@ export const UpdatePackageRequestSchema = {
         schema.boolean({
           meta: {
             description:
-              'Store the logs data streams of this integration in the logsdb_columnar index mode. Turning it on is only accepted when every logs data stream of the installed package declares columnar readiness; turning it off does not require columnar readiness, provided the managed index templates of the package exist in Elasticsearch (409 otherwise until the package is reinstalled). Takes effect on the next rollover.',
+              'Use logsdb_columnar for eligible logs data streams on the next rollover. Enabling it requires columnar readiness on every logs data stream without a fixed index mode. Disabling it skips this readiness check. Both operations require the managed index templates. If a template is missing, reinstall the package and retry.',
           },
         })
       ),
