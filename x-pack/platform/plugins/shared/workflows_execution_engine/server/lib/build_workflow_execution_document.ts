@@ -31,6 +31,8 @@ export interface BuildWorkflowExecutionDocumentParams {
   context: Record<string, unknown>;
   defaultTriggeredBy: string;
   authenticatedUser: ResolvedExecutionIdentity | undefined;
+  /** The profile that passed the start-time access check, for a private workflow. */
+  admittedProfileUid?: string;
   now: Date;
   maxEventChainDepth: number;
   getConcurrencyGroupKey: (workflowExecution: WorkflowExecutionForInputRendering) => string | null;
@@ -57,6 +59,7 @@ export const buildWorkflowExecutionDocument = (
     context,
     defaultTriggeredBy,
     authenticatedUser,
+    admittedProfileUid,
     now,
     maxEventChainDepth,
     getConcurrencyGroupKey,
@@ -92,8 +95,13 @@ export const buildWorkflowExecutionDocument = (
   const dispatchEventId =
     typeof metadata?.eventId === 'string' ? metadata.eventId.trim() || undefined : undefined;
   const missingIdentity = authenticatedUser == null;
+  const serviceAccountId = workflow.definition?.settings?.run_as;
+  const effectiveIdentity: EsWorkflowExecution['effectiveIdentity'] =
+    inheritedIdentity ??
+    (serviceAccountId ? { type: 'service_account', id: serviceAccountId } : undefined);
+  const id = generateUuid();
   const workflowExecution: WorkflowExecutionForInputRendering = {
-    id: generateUuid(),
+    id,
     spaceId,
     workflowId: workflow.id,
     ...(workflow.workflowUid ? { workflowUid: workflow.workflowUid } : {}),
@@ -108,16 +116,8 @@ export const buildWorkflowExecutionDocument = (
     createdAt: now.toISOString(),
     executedBy: authenticatedUser?.executedBy ?? UNKNOWN_EXECUTION_IDENTITY,
     ...(authenticatedUser ? { executedByUser: authenticatedUser.user } : {}),
-    ...(inheritedIdentity
-      ? { effectiveIdentity: inheritedIdentity }
-      : workflow.definition?.settings?.run_as
-        ? {
-            effectiveIdentity: {
-              type: 'service_account' as const,
-              id: workflow.definition.settings.run_as,
-            },
-          }
-        : {}),
+    ...(effectiveIdentity ? { effectiveIdentity } : {}),
+    ...(admittedProfileUid ? { admittedProfileUid } : {}),
     triggeredBy,
     ...(missingIdentity
       ? {

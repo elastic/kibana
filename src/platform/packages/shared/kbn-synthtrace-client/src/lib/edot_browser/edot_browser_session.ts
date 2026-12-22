@@ -8,6 +8,7 @@
  */
 
 import { EdotLog } from '../edot_shared/edot_log';
+import type { FeatureFlagEvaluation } from '../edot_shared/feature_flags';
 import type { OtelLogDocument } from '../otel_logs';
 import type { Serializable } from '../serializable';
 import type {
@@ -17,6 +18,7 @@ import type {
   NavigationTimingType,
   ResourceTimingValues,
 } from './edot_browser_client';
+import type { EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpanDocument } from './edot_browser_span';
 import { sample, type Distribution, type HealthProfile } from './health_profiles';
 import { between, pick, pickWeighted, randomHex } from '../edot_shared/random';
@@ -45,6 +47,16 @@ export interface EdotBrowserOutage {
   failureRate: number;
   /** The endpoint's status codes when unset. */
   failureStatusCodes?: readonly number[];
+}
+
+/**
+ * A time when the network is slower than usual for the visitor, like a CDN edge or a carrier with a
+ * bad hour: page loads and requests that happen during it take `networkFactor` times as long.
+ */
+export interface EdotBrowserNetworkSlowdown {
+  start: number;
+  end: number;
+  networkFactor: number;
 }
 
 export interface EdotBrowserRequest {
@@ -98,6 +110,22 @@ export interface EdotBrowserClickTarget {
   deadClickRate?: number;
   /** Uncaught exceptions that clicking the element throws. */
   exceptions?: readonly EdotBrowserRatedException[];
+  /**
+   * How much longer than the page's usual interaction the element's handler takes to paint, 1 when
+   * unset: an element with a heavy handler (a rich text editor, a filter that re-renders a long
+   * list) makes the INP of the documents it is clicked in that many times worse.
+   */
+  inpFactor?: number;
+  /**
+   * How the element's interactions split their time between input delay, processing and
+   * presentation delay, as relative weights. A share of the default split when unset.
+   */
+  inpPhases?: { inputDelay: number; processing: number; presentation: number };
+  /**
+   * Share of the sessions (0 to 1) that leave the site when clicking the element failed and the user
+   * gave up retrying, like a shopper whose add to cart keeps failing. Needs `abandonRandom`.
+   */
+  abandonRate?: number;
 }
 
 /**
@@ -153,6 +181,25 @@ export type EdotBrowserRatedException = EdotBrowserExceptionTemplate & {
   persistent?: boolean;
 };
 
+/** The element that web-vitals reports as the largest contentful paint of a page. */
+export interface EdotBrowserLcpElement {
+  /** The element, as web-vitals writes its `target`. */
+  selector: string;
+  /**
+   * The image the element paints: the path of one of the page's resources, as `resources` writes
+   * it. A text element when unset. On a page load that doesn't load the image, the largest paint is
+   * the page's heading.
+   */
+  resource?: string;
+  /**
+   * When the browser finds the image: `early` when the HTML names it (an `<img>` or a preload), right
+   * after the document arrives, or `late` when only the page's script or a stylesheet does (a
+   * client-rendered image or a CSS background), once the scripts have run. A late image shows as a
+   * long resource load delay, the first thing to fix in an LCP breakdown. `early` when unset.
+   */
+  discovery?: 'early' | 'late';
+}
+
 export interface EdotBrowserPage {
   path: string;
   /**
@@ -169,6 +216,18 @@ export interface EdotBrowserPage {
   clickTargets?: readonly EdotBrowserClickTarget[];
   /** Uncaught exceptions of the page itself, on top of the site's, each on a share of its views. */
   exceptions?: readonly EdotBrowserRatedException[];
+  /**
+   * The largest contentful paint of the page. Without it, the first image of the page's own
+   * resources, or the heading of a page without one.
+   */
+  lcpElement?: EdotBrowserLcpElement;
+  /** The element that shifts the most, written as CLS attribution's `largestShiftTarget`. */
+  layoutShiftTarget?: string;
+  /**
+   * On a step of the site's `journey`: the CSS selector of the click target that moves on to the
+   * next step. The user clicks it before leaving the page, and stops there when it keeps failing.
+   */
+  exitTarget?: string;
 }
 
 export interface EdotBrowserSite {
@@ -178,6 +237,12 @@ export interface EdotBrowserSite {
   resources?: readonly EdotBrowserResource[];
   /** Uncaught exceptions specific to this app, on top of common ones. */
   exceptions?: readonly EdotBrowserExceptionTemplate[];
+  /**
+   * The paths of the pages of a flow that users go through in order, like the steps of a checkout:
+   * a session shows them one after the other and ends on the last one, unless it stops on a step
+   * whose `exitTarget` fails. Sessions of a site without one pick their pages by weight.
+   */
+  journey?: readonly string[];
 }
 
 /** When the session takes place: from `start` on, or ending at `end`. */
@@ -206,6 +271,14 @@ export type EdotBrowserSessionOptions = SessionAnchor & {
    */
   reportResourceTimings?: boolean;
   /**
+   * Whether the app has a backend that continues the trace of its own requests, false when unset:
+   * most requests to the app's origin then get a server span of `<app>-api` in their trace, and a
+   * few don't, as when the browser did not send the trace context to the service (see
+   * `BACKEND_PROPAGATION_RATE`). Requests to other origins never do, and neither do failures
+   * without a response.
+   */
+  backendSpans?: boolean;
+  /**
    * Whether the logs carry the route of the page as `url.template`, true when unset. Turn it off to
    * simulate an SDK that doesn't add page routes, or an app that sets `pageRoute: false`.
    */
@@ -221,10 +294,33 @@ export type EdotBrowserSessionOptions = SessionAnchor & {
    * this source of its own so that the rest of the session stays as it is. None when unset.
    */
   frustrationRandom?: () => number;
+  /**
+   * Times when the network is slower for this visitor, applied at the time of every page load and
+   * request. A session that ends at `end` is planned twice when one may overlap it, to find where it
+   * starts first, drawing as many random numbers as it would once.
+   */
+  networkSlowdowns?: readonly EdotBrowserNetworkSlowdown[];
+  /**
+   * The feature flags the app evaluates when a page loads, written as `feature_flag.evaluation`
+   * events of every full page load once its scripts have run. None when unset.
+   */
+  featureFlags?: readonly FeatureFlagEvaluation[];
+  /**
+   * Decides whether a user leaves after a click failed, for click targets with an `abandonRate`,
+   * drawing from this source of its own so that sessions that don't leave stay as they are. Nobody
+   * leaves early when unset.
+   */
+  abandonRandom?: () => number;
+  /** Whether the visitor clicks, true when unset. Crawlers don't. */
+  clicks?: boolean;
   random?: () => number;
 };
 
-export type EdotBrowserDocument = OtelLogDocument | EdotBrowserSpanDocument;
+export type EdotBrowserDocument =
+  | OtelLogDocument
+  | EdotBrowserSpanDocument
+  // The server side of a browser request's trace, when the app has a backend
+  | EdotBackendSpanDocument;
 export type EdotBrowserEvent = Serializable<EdotBrowserDocument>;
 
 const MIN_RESOURCES = 3;
@@ -426,9 +522,11 @@ interface SessionContext {
   random: () => number;
   /** Mobile devices are slower at everything. */
   slowdown: number;
+  networkSlowdowns: readonly EdotBrowserNetworkSlowdown[];
   reportExceptions: boolean;
   reportResourceTimings: boolean;
   reportPageRoutes: boolean;
+  backendSpans: boolean;
   frustrationRandom?: () => number;
   /**
    * Multiplies how often the user rage-clicks, drawn from `frustrationRandom` once per session:
@@ -437,6 +535,9 @@ interface SessionContext {
   impatience: number;
   /** Whether each persistent exception hits the session, drawn the first time it could. */
   persistentHits: Map<EdotBrowserRatedException, boolean>;
+  featureFlags: readonly FeatureFlagEvaluation[];
+  abandonRandom?: () => number;
+  clicks: boolean;
 }
 
 /** One page shown during the session. Its events stay within `[start, end]`. */
@@ -472,6 +573,8 @@ interface PageLoadPlan {
   /** Unset when nothing shifted. */
   largestShiftTime?: number;
   inpValue: number;
+  /** The image of the largest contentful paint, when the page load loaded it. */
+  lcpResource?: { path: string; timings: ResourceTimingValues };
 }
 
 /** A full page load and its SPA route changes, until the next full load or the session end. */
@@ -492,6 +595,17 @@ interface DocumentState {
   /** Time of the largest layout shift, unset when nothing shifted. */
   largestShiftTime?: number;
   inpValue: number;
+  /** The page the document loaded, route changes aside. */
+  page: EdotBrowserPage;
+  /** When DOMContentLoaded and the load event ended, for the load state of the vitals. */
+  domContentLoadedAt: number;
+  loadedAt: number;
+}
+
+/** A click of the document, which web-vitals may report as its interaction to next paint. */
+interface Interaction {
+  time: number;
+  target: Pick<EdotBrowserClickTarget, 'tagName' | 'cssSelector' | 'inpFactor' | 'inpPhases'>;
 }
 
 /** Any scheme, not only http(s): an extension script is `chrome-extension://` on no site's origin. */
@@ -499,6 +613,104 @@ const isAbsoluteUrl = (path: string) => /^[a-z][a-z\d+.-]*:\/\//i.test(path);
 
 const toUrl = ({ origin }: EdotBrowserSite, path: string) =>
   isAbsoluteUrl(path) ? path : `${origin}${path}`;
+
+// A frame at 60 Hz: the earliest an image that has arrived can be painted
+const FRAME_MS = 16;
+const TEXT_LCP_ELEMENT: EdotBrowserLcpElement = { selector: 'main > h1' };
+
+/** The page's largest contentful paint: its own, or its first image, or its heading. */
+const lcpElementOf = (page: EdotBrowserPage): EdotBrowserLcpElement => {
+  if (page.lcpElement) {
+    return page.lcpElement;
+  }
+  const image = page.resources?.find(({ initiatorType }) => initiatorType === 'img');
+  return image ? { selector: 'main img', resource: image.path } : TEXT_LCP_ELEMENT;
+};
+
+/**
+ * The LCP attribution of web-vitals: the time to first byte, how long the image waited to be
+ * requested and took to load, and how long it took to render once it had arrived. The four add up
+ * to the LCP. A page load that didn't load the image paints its heading instead, as text.
+ */
+const lcpAttribution = (
+  site: EdotBrowserSite,
+  page: EdotBrowserPage,
+  { responseStart, lcp, lcpResource }: Pick<PageLoadPlan, 'responseStart' | 'lcp' | 'lcpResource'>
+): Record<string, unknown> => {
+  const element = lcpElementOf(page);
+  if (!lcpResource) {
+    return {
+      target: element.resource ? TEXT_LCP_ELEMENT.selector : element.selector,
+      timeToFirstByte: responseStart,
+      resourceLoadDelay: 0,
+      resourceLoadDuration: 0,
+      elementRenderDelay: lcp - responseStart,
+    };
+  }
+  const { timings } = lcpResource;
+  const loadStart = Math.max(responseStart, timings.requestStart || timings.fetchStart);
+  const loadEnd = Math.min(Math.max(timings.responseEnd, loadStart), lcp);
+  return {
+    target: element.selector,
+    url: toUrl(site, lcpResource.path),
+    timeToFirstByte: responseStart,
+    resourceLoadDelay: loadStart - responseStart,
+    resourceLoadDuration: loadEnd - loadStart,
+    elementRenderDelay: lcp - loadEnd,
+  };
+};
+
+/** Where the document was in its load when something happened, as web-vitals reports it. */
+const loadStateAt = (
+  { domContentLoadedAt, loadedAt }: Pick<DocumentState, 'domContentLoadedAt' | 'loadedAt'>,
+  time: number
+): string =>
+  time < domContentLoadedAt
+    ? 'dom-interactive'
+    : time < loadedAt
+      ? 'dom-content-loaded'
+      : 'complete';
+
+// How an interaction usually splits its time, by input: event handlers dominate clicks, while
+// typing waits longer for a busy main thread
+const DEFAULT_INP_PHASES = {
+  pointer: { inputDelay: 0.2, processing: 0.5, presentation: 0.3 },
+  keyboard: { inputDelay: 0.35, processing: 0.35, presentation: 0.3 },
+} as const;
+const KEYBOARD_TAGS: ReadonlySet<string> = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+// What is left of the INP before the element's heavy handler multiplies it
+const FACTOR_FREE_INP_SHARE = 0.5;
+
+/**
+ * The INP attribution of web-vitals for the interaction, with its phases split by the element's
+ * weights. The split varies a little between interactions, from a source of its own derived from
+ * the interaction, so that it draws nothing from the session's.
+ */
+const inpAttribution = (
+  document: DocumentState,
+  { time, target }: Interaction,
+  value: number
+): Record<string, unknown> => {
+  const interactionType = KEYBOARD_TAGS.has(target.tagName) ? 'keyboard' : 'pointer';
+  const weights = target.inpPhases ?? DEFAULT_INP_PHASES[interactionType];
+  const jitter = createSeededRandom(`${time}:${target.cssSelector ?? target.tagName}:inp`);
+  const [inputDelay, processing, presentation] = [
+    weights.inputDelay,
+    weights.processing,
+    weights.presentation,
+  ].map((weight) => weight * between(jitter, 0.7, 1.3));
+  const total = inputDelay + processing + presentation;
+  return {
+    interactionTarget: target.cssSelector ?? target.tagName.toLowerCase(),
+    interactionType,
+    interactionTime: time - document.timeOrigin,
+    nextPaintTime: time - document.timeOrigin + value,
+    inputDelay: (value * inputDelay) / total,
+    processingDuration: (value * processing) / total,
+    presentationDelay: (value * presentation) / total,
+    loadState: loadStateAt(document, time),
+  };
+};
 
 const vitalId = (random: () => number, time: number) =>
   `v5-${time}-${Math.floor(between(random, 1e12, 1e13 - 1))}`;
@@ -570,11 +782,14 @@ const exceptionEvent = (ctx: SessionContext, template: EdotBrowserExceptionTempl
  */
 const hideDocument = (
   { client, random }: SessionContext,
-  { timeOrigin, navigationType, clsValue, largestShiftTime, inpValue }: DocumentState,
-  /** Times of the clicks on the document; INP is reported for one of them. */
-  interactionTimes: number[],
+  document: DocumentState,
+  /** The clicks on the document; INP is reported for one of them. */
+  interactions: Interaction[],
   time: number
 ): EdotBrowserEvent[] => {
+  const { timeOrigin, navigationType, clsValue, largestShiftTime, inpValue, page } = document;
+  // The largest shift is one of the shifts that add up to the CLS, most of it on most pages
+  const largestShare = between(createSeededRandom(`${timeOrigin}:cls`), 0.45, 1);
   const events: EdotBrowserEvent[] = [
     client
       .webVital({
@@ -583,33 +798,40 @@ const hideDocument = (
         id: vitalId(random, time),
         navigationType,
         attribution: {
-          largestShiftTarget: largestShiftTime !== undefined ? 'main > div.banner' : undefined,
+          largestShiftTarget:
+            largestShiftTime !== undefined
+              ? (page.layoutShiftTarget ?? 'main > div.banner')
+              : undefined,
           largestShiftTime:
             largestShiftTime !== undefined ? largestShiftTime - timeOrigin : undefined,
-          largestShiftValue: clsValue,
-          loadState: 'complete',
+          largestShiftValue: clsValue * largestShare,
+          loadState:
+            largestShiftTime !== undefined ? loadStateAt(document, largestShiftTime) : 'complete',
         },
       })
       .timestamp(largestShiftTime ?? time),
   ];
-  if (interactionTimes.length > 0) {
-    const interactionTime = pick(random, interactionTimes);
+  if (interactions.length > 0) {
+    // INP is the slowest interaction: one with a heavy handler when the user clicked one
+    const picked = pick(random, interactions);
+    const factorOf = ({ target }: Interaction) => target.inpFactor ?? 1;
+    const interaction = interactions.reduce(
+      (slowest, candidate) => (factorOf(candidate) > factorOf(slowest) ? candidate : slowest),
+      picked
+    );
+    // The handler's own time is what the factor multiplies, not the input delay
+    const value =
+      inpValue * (FACTOR_FREE_INP_SHARE + (1 - FACTOR_FREE_INP_SHARE) * factorOf(interaction));
     events.push(
       client
         .webVital({
           name: 'inp',
-          value: inpValue,
+          value,
           id: vitalId(random, time),
           navigationType,
-          attribution: {
-            interactionType: 'pointer',
-            interactionTime: interactionTime - timeOrigin,
-            inputDelay: inpValue * 0.2,
-            processingDuration: inpValue * 0.5,
-            presentationDelay: inpValue * 0.3,
-          },
+          attribution: inpAttribution(document, interaction, value),
         })
-        .timestamp(interactionTime)
+        .timestamp(interaction.time)
     );
   }
   return events;
@@ -636,6 +858,37 @@ interface SentRequest {
   failed: boolean;
 }
 
+/** How much slower the network is at `time`, 1 when it is as usual. */
+const networkFactorAt = (
+  { networkSlowdowns }: Pick<SessionContext, 'networkSlowdowns'>,
+  time: number
+): number =>
+  networkSlowdowns.reduce(
+    (factor, { start, end, networkFactor }) =>
+      time >= start && time < end ? factor * networkFactor : factor,
+    1
+  );
+
+/**
+ * The share of the requests to the app's own origin that carry the trace context to its backend. The
+ * rest, as when a proxy or a CORS policy drops the `traceparent` header, leave a trace with no
+ * backend span.
+ */
+export const BACKEND_PROPAGATION_RATE = 0.8;
+
+/** The latency the backend adds to the first part of a request, as shares of the request's duration. */
+const BACKEND_START_SHARE = 0.1;
+const BACKEND_DURATION_SHARE = 0.6;
+
+/**
+ * Whether the backend of the app continues the trace of a request: the request is to the app's own
+ * origin and the browser sent it the trace context. Decided by the trace ID, which is random, so
+ * that a seed gives the same traces with and without backend spans, and no draw is added.
+ */
+const hasBackendSpan = (url: string, site: EdotBrowserSite, traceId: string): boolean =>
+  new URL(url).origin === new URL(site.origin).origin &&
+  Number.parseInt(traceId.slice(0, 8), 16) / 0x1_0000_0000 < BACKEND_PROPAGATION_RATE;
+
 /**
  * A fetch/XHR span, its resource timing entry, which the instrumentation links to the span, and,
  * for some failures, an uncaught exception.
@@ -651,7 +904,16 @@ const sendRequest = (
 ): SentRequest => {
   // The request, and with it its 1ms minimum duration, must end within the page view
   const time = Math.min(requestedTime, latestEnd - 1);
-  const { client, site, health, random, slowdown, reportExceptions, reportResourceTimings } = ctx;
+  const {
+    client,
+    site,
+    health,
+    random,
+    slowdown,
+    reportExceptions,
+    reportResourceTimings,
+    backendSpans,
+  } = ctx;
   const {
     method,
     instrumentation = 'fetch',
@@ -667,7 +929,11 @@ const sendRequest = (
   const url = toUrl(site, requestPath(request, random));
   const tailFactor = slowTail && random() < slowTail.rate ? slowTail.factor : 1;
   const duration = Math.min(
-    sample(health.httpLatency, random) * latencyFactor * tailFactor * slowdown,
+    sample(health.httpLatency, random) *
+      latencyFactor *
+      tailFactor *
+      slowdown *
+      networkFactorAt(ctx, time),
     latestEnd - time
   );
   const isNetworkError = random() < health.networkErrorRate;
@@ -699,6 +965,21 @@ const sendRequest = (
       .timestamp(time)
       .duration(duration),
   ];
+
+  if (backendSpans && statusCode !== undefined && hasBackendSpan(url, site, traceContext.traceId)) {
+    events.push(
+      client
+        .backendSpan({
+          method,
+          route: request.url.startsWith('/') ? request.url.split('?')[0] : new URL(url).pathname,
+          statusCode,
+          traceId: traceContext.traceId,
+          parentSpanId: traceContext.spanId,
+        })
+        .timestamp(time + duration * BACKEND_START_SHARE)
+        .duration(duration * BACKEND_DURATION_SHARE)
+    );
+  }
 
   const endTime = Math.floor(time + duration);
   if (statusCode !== undefined) {
@@ -742,9 +1023,12 @@ const sendRequest = (
 
 /** Samples the timings of a full page load. */
 const planPageLoad = (
-  { site, health, random, slowdown }: SessionContext,
-  page: EdotBrowserPage
+  { site, health, random, slowdown: deviceSlowdown }: SessionContext,
+  page: EdotBrowserPage,
+  networkFactor = 1
 ): PageLoadPlan => {
+  // The device slows everything down, the network what is loaded through it
+  const slowdown = deviceSlowdown * networkFactor;
   // Document request
   const fetchStart = between(random, 1, 5);
   const documentTimings = resourceTimings(random, fetchStart, 0, 30_000, { newConnection: true });
@@ -757,7 +1041,10 @@ const planPageLoad = (
     sample(health.fcp, random) * slowdown,
     responseEnd + between(random, 30, 100)
   );
-  const lcp = Math.max(sample(health.lcp, random) * slowdown, fcp);
+  const sampledLcp = Math.max(sample(health.lcp, random) * slowdown, fcp);
+  const lcpElement = lcpElementOf(page);
+  // Scripts run once the document is parsed, and only then find a late image
+  const scriptsRunAt = responseEnd + (fcp - responseEnd) * 0.8;
 
   // Sub-resources: the site's and page's own, padded with common filler up to 3-8 entries
   const ownResources = [...(site.resources ?? []), ...(page.resources ?? [])].filter(
@@ -771,9 +1058,15 @@ const planPageLoad = (
     .slice(0, resourceCount)
     .map((resource) => {
       const { path, sizeBytes, renderBlocking, durationFactor = 1 } = resource;
+      const isLcpImage = path === lcpElement.resource;
+      // One draw for the start, whatever the resource, so the LCP image changes no other draw
       const resourceStart = renderBlocking
         ? responseEnd + between(random, 1, 20)
-        : responseEnd + between(random, 0, Math.max(lcp - responseEnd, 1) * 0.8);
+        : isLcpImage
+          ? lcpElement.discovery === 'late'
+            ? scriptsRunAt + between(random, 20, 250)
+            : responseEnd + between(random, 1, 30)
+          : responseEnd + between(random, 0, Math.max(sampledLcp - responseEnd, 1) * 0.8);
       const duration = sample(health.resourceDuration, random) * durationFactor * slowdown;
       const cached = random() < 0.3;
       const timings = resourceTimings(random, resourceStart, duration, sizeBytes, {
@@ -786,6 +1079,9 @@ const planPageLoad = (
     responseEnd,
     ...resources.map(({ timings }) => timings.responseEnd)
   );
+  // The image is painted once it has arrived, at the next frame at the earliest
+  const lcpLoad = resources.find(({ resource }) => resource.path === lcpElement.resource);
+  const lcp = lcpLoad ? Math.max(sampledLcp, lcpLoad.timings.responseEnd + FRAME_MS) : sampledLcp;
 
   const domInteractive = responseEnd + (fcp - responseEnd) * 0.8;
   const domContentLoadedEventStart = domInteractive + between(random, 1, 10);
@@ -811,16 +1107,19 @@ const planPageLoad = (
     clsValue,
     // Layout shifts happen while the page renders
     largestShiftTime: clsValue > 0 ? between(random, fcp, Math.max(lcp, loadEventEnd)) : undefined,
-    inpValue: sample(health.inp, random) * slowdown,
+    inpValue: sample(health.inp, random) * deviceSlowdown,
+    ...(lcpLoad ? { lcpResource: { path: lcpLoad.resource.path, timings: lcpLoad.timings } } : {}),
   };
 };
 
 /** The events of a full page load: navigation, sub-resources, navigation timing and web vitals. */
 const loadDocument = (
-  { client, site, random, reportResourceTimings }: SessionContext,
+  { client, site, random, reportResourceTimings, featureFlags }: SessionContext,
   { page, start: pageStart, end }: PageView,
   navigationType: NavigationTimingType,
-  {
+  plan: PageLoadPlan
+): { events: EdotBrowserEvent[]; document: DocumentState } => {
+  const {
     fetchStart,
     documentTimings,
     responseStart,
@@ -837,8 +1136,7 @@ const loadDocument = (
     clsValue,
     largestShiftTime,
     inpValue,
-  }: PageLoadPlan
-): { events: EdotBrowserEvent[]; document: DocumentState } => {
+  } = plan;
   const url = toUrl(site, page.path);
   const at = (offset: number) => Math.min(Math.floor(pageStart + offset), end);
   const vitalNavigationType = navigationType === 'back_forward' ? 'back-forward' : navigationType;
@@ -914,15 +1212,13 @@ const loadDocument = (
         value: lcp,
         id: vitalId(random, pageStart),
         navigationType: vitalNavigationType,
-        attribution: {
-          target: page.resources?.find(({ initiatorType }) => initiatorType === 'img')
-            ? 'img.hero'
-            : 'main h1',
-          timeToFirstByte: responseStart,
-          elementRenderDelay: lcp - fcp,
-        },
+        attribution: lcpAttribution(site, page, plan),
       })
       .timestamp(at(lcp)),
+    // The app evaluates its flags once its scripts run, on every full page load
+    ...featureFlags.map((evaluation) =>
+      client.featureFlagEvaluation(evaluation).timestamp(at(domInteractive))
+    ),
   ];
 
   return {
@@ -933,6 +1229,9 @@ const loadDocument = (
       clsValue,
       largestShiftTime: largestShiftTime !== undefined ? at(largestShiftTime) : undefined,
       inpValue,
+      page,
+      domContentLoadedAt: at(domContentLoadedEventEnd),
+      loadedAt: at(loadEventEnd),
     },
   };
 };
@@ -941,16 +1240,22 @@ const loadDocument = (
 const interactWithPage = (
   ctx: SessionContext,
   document: DocumentState,
-  { page, from, end: slotEnd }: PageView
+  { page, from, end: slotEnd }: PageView,
+  /** Whether the session goes on to another page view after this one. */
+  continues: boolean
 ): {
   events: EdotBrowserEvent[];
   clickTimes: number[];
+  interactions: Interaction[];
   repeatedClickTimes: number[];
   exceptionTimes: number[];
+  /** The user left the site after a click failed, or a step of the journey kept failing. */
+  leaves: boolean;
 } => {
-  const { client, site, health, random, reportExceptions, frustrationRandom } = ctx;
+  const { client, site, health, random, reportExceptions, frustrationRandom, abandonRandom } = ctx;
   const events: EdotBrowserEvent[] = [];
   const clickTimes: number[] = [];
+  const interactions: Interaction[] = [];
   const repeatedClickTimes: number[] = [];
   // Uncaught exceptions come from failed requests and clicks as well as from the page itself
   const exceptions: PageException[] = [];
@@ -1026,6 +1331,7 @@ const interactWithPage = (
       ? rageBurst(frustrationRandom, rageRate * ctx.impatience, clickTime, slotEnd)
       : [clickTime];
     clickTimes.push(...burst);
+    interactions.push(...burst.map((time) => ({ time, target })));
     repeatedClickTimes.push(...burst.slice(1));
     events.push(...burst.map((time) => client.click({ ...target, pageX, pageY }).timestamp(time)));
     clicks.push({ time: clickTime, target, pageX, pageY, count: burst.length, dead });
@@ -1037,11 +1343,12 @@ const interactWithPage = (
     };
   };
 
-  const clickCount = Math.floor(between(random, 0, 4));
-  const clickTargets = page.clickTargets?.length ? page.clickTargets : DEFAULT_CLICK_TARGETS;
-  for (let c = 0; c < clickCount; c++) {
-    let clickTime = Math.floor(between(random, from, slotEnd));
-    const target = pickWeighted(random, clickTargets, ({ weight = 1 }) => weight);
+  /** Clicks the element until it works or the user gives up, and tells how it ended. */
+  const clickUntilDone = (
+    target: EdotBrowserClickTarget,
+    firstClickTime: number
+  ): 'worked' | 'failed' | 'nothing' => {
+    let clickTime = firstClickTime;
     const pageX = between(random, 0, client.isMobile ? 390 : 1440);
     const pageY = between(random, 0, 2400);
     // A user who didn't get what they clicked for tries again a few times, until they give up
@@ -1049,13 +1356,46 @@ const interactWithPage = (
       const { settledAt, outcome } = clickOn(target, clickTime, pageX, pageY);
       const retryRate = outcome === 'failed' ? RETRY_AFTER_FAILURE_RATE : RETRY_AFTER_NOTHING_RATE;
       if (outcome === 'worked' || attempt >= MAX_CLICK_ATTEMPTS || random() >= retryRate) {
-        break;
+        return outcome;
       }
       clickTime = Math.floor(settledAt + between(random, 600, 2_500));
       if (clickTime >= slotEnd) {
-        break;
+        return outcome;
       }
     }
+  };
+  /** Whether the user leaves the site after giving up on a click that failed. */
+  const abandons = (target: EdotBrowserClickTarget, outcome: string): boolean =>
+    outcome === 'failed' &&
+    abandonRandom !== undefined &&
+    abandonRandom() < (target.abandonRate ?? 0);
+
+  let leaves = false;
+  // Drawn even for a visitor who doesn't click, so that the rest of the session stays the same
+  const drawnClickCount = Math.floor(between(random, 0, 4));
+  const clickCount = ctx.clicks ? drawnClickCount : 0;
+  const clickTargets = page.clickTargets?.length ? page.clickTargets : DEFAULT_CLICK_TARGETS;
+  for (let c = 0; c < clickCount && !leaves; c++) {
+    const clickTime = Math.floor(between(random, from, slotEnd));
+    const target = pickWeighted(random, clickTargets, ({ weight = 1 }) => weight);
+    leaves = abandons(target, clickUntilDone(target, clickTime));
+  }
+
+  // A step of a journey ends with a click on what leads to the next step, which only moves on once
+  // it works
+  const exitTarget =
+    page.exitTarget !== undefined
+      ? page.clickTargets?.find(({ cssSelector }) => cssSelector === page.exitTarget)
+      : undefined;
+  if (page.exitTarget !== undefined && !exitTarget) {
+    throw new Error(
+      `Page ${page.path}: exitTarget ${page.exitTarget} is not one of its click targets`
+    );
+  }
+  if (exitTarget && continues && !leaves && ctx.clicks) {
+    const clickTime = Math.max(from, slotEnd - Math.floor(between(random, 300, 3_000)));
+    const outcome = clickUntilDone(exitTarget, clickTime);
+    leaves = outcome !== 'worked' || abandons(exitTarget, outcome);
   }
 
   if (random() < health.jsErrorRate && reportExceptions) {
@@ -1076,8 +1416,10 @@ const interactWithPage = (
   return {
     events,
     clickTimes,
+    interactions,
     repeatedClickTimes,
     exceptionTimes: exceptions.map(({ time }) => time),
+    leaves,
   };
 };
 
@@ -1225,7 +1567,9 @@ export const planDocuments = (
     pageViews,
     dwell,
     hardNavigationRate,
-  }: { pageViews: number; dwell: Distribution; hardNavigationRate: number }
+  }: { pageViews: number; dwell: Distribution; hardNavigationRate: number },
+  /** Where time 0 is, to apply the network slowdowns when each page loads. */
+  origin?: number
 ): DocumentPlan[] => {
   const { site, random } = ctx;
   const documents: Array<Omit<DocumentPlan, 'hiddenAt'>> = [];
@@ -1241,14 +1585,25 @@ export const planDocuments = (
     return view;
   };
 
+  const { journey } = site;
   for (let i = 0; i < pageViews; i++) {
-    const page = pickWeighted(random, site.pages, ({ weight = 1 }) => weight);
+    // Drawn on a journey too, where the step decides the page
+    const picked = pickWeighted(random, site.pages, ({ weight = 1 }) => weight);
+    if (journey && i >= journey.length) {
+      // The journey ends on its last step
+      break;
+    }
+    const page = journey ? journeyPage(site, journey[i]) : picked;
     const current = documents[documents.length - 1];
     if (current && random() >= hardNavigationRate) {
       current.pageViews.push(pageView(page, time));
     } else {
       const navigationType = current && random() < RELOAD_RATE ? 'reload' : 'navigate';
-      const load = planPageLoad(ctx, page);
+      const load = planPageLoad(
+        ctx,
+        page,
+        origin === undefined ? 1 : networkFactorAt(ctx, origin + time)
+      );
       documents.push({
         navigationType,
         load,
@@ -1262,6 +1617,14 @@ export const planDocuments = (
     ...document,
     hiddenAt: index + 1 < documents.length ? documents[index + 1].pageViews[0].start - 1 : time - 1,
   }));
+};
+
+const journeyPage = (site: EdotBrowserSite, path: string): EdotBrowserPage => {
+  const page = site.pages.find((candidate) => candidate.path === path);
+  if (!page) {
+    throw new Error(`Site ${site.origin}: the journey step ${path} is not one of its pages`);
+  }
+  return page;
 };
 
 const shiftPageView = (view: PageView, offset: number): PageView => ({
@@ -1284,12 +1647,32 @@ const shiftDocument = (
 /** Everything that happens to one document, from its load until it is hidden. */
 const simulateDocument = (
   ctx: SessionContext,
-  { navigationType, load, pageViews, hiddenAt }: DocumentPlan
-): { events: EdotBrowserEvent[]; info: EdotBrowserSessionDocument } => {
-  const [loadView, ...routeChanges] = pageViews;
+  { navigationType, load, pageViews: plannedViews, hiddenAt: plannedHiddenAt }: DocumentPlan,
+  /** Whether another document follows this one in the session. */
+  followed: boolean
+): { events: EdotBrowserEvent[]; info: EdotBrowserSessionDocument; leaves: boolean } => {
+  const [loadView] = plannedViews;
   const { events, document } = loadDocument(ctx, loadView, navigationType, load);
-  const visits = pageViews.map((view) => interactWithPage(ctx, document, view));
+  // Page views one after the other, until the user leaves the site
+  const visits: Array<ReturnType<typeof interactWithPage>> = [];
+  for (const [index, view] of plannedViews.entries()) {
+    const visit = interactWithPage(
+      ctx,
+      document,
+      view,
+      followed || index < plannedViews.length - 1
+    );
+    visits.push(visit);
+    if (visit.leaves) {
+      break;
+    }
+  }
+  const pageViews = plannedViews.slice(0, visits.length);
+  const leaves = visits[visits.length - 1].leaves;
+  // A user who leaves closes the tab once done with the page they left on
+  const hiddenAt = leaves ? pageViews[pageViews.length - 1].end : plannedHiddenAt;
   const clickTimes = visits.flatMap((visit) => visit.clickTimes);
+  const interactions = visits.flatMap((visit) => visit.interactions);
 
   // The document is hidden on the page the user left it on
   const { page: lastPage } = pageViews[pageViews.length - 1];
@@ -1297,10 +1680,13 @@ const simulateDocument = (
   return {
     events: [
       ...withPageRoute(ctx, loadView.page, events),
-      ...routeChanges.flatMap((view) => withPageRoute(ctx, view.page, [routeChange(ctx, view)])),
+      ...pageViews
+        .slice(1)
+        .flatMap((view) => withPageRoute(ctx, view.page, [routeChange(ctx, view)])),
       ...visits.flatMap((visit, index) => withPageRoute(ctx, pageViews[index].page, visit.events)),
-      ...withPageRoute(ctx, lastPage, hideDocument(ctx, document, clickTimes, hiddenAt)),
+      ...withPageRoute(ctx, lastPage, hideDocument(ctx, document, interactions, hiddenAt)),
     ],
+    leaves,
     info: {
       url: toUrl(ctx.site, loadView.page.path),
       path: loadView.page.path,
@@ -1350,8 +1736,13 @@ export const sessionWithDocuments = (
     reportExceptions = true,
     reportResourceTimings = true,
     reportPageRoutes = true,
+    backendSpans = false,
     signIn,
     frustrationRandom,
+    networkSlowdowns = [],
+    featureFlags = [],
+    abandonRandom,
+    clicks = true,
     random = Math.random,
   } = options;
   if (site.pages.length === 0) {
@@ -1363,42 +1754,78 @@ export const sessionWithDocuments = (
     health,
     random,
     slowdown: client.isMobile ? MOBILE_SLOWDOWN : 1,
+    networkSlowdowns,
     reportExceptions,
     reportResourceTimings,
     reportPageRoutes,
+    backendSpans,
     frustrationRandom,
     impatience: frustrationRandom
       ? MIN_IMPATIENCE + IMPATIENCE_SPREAD * frustrationRandom() ** 3
       : 1,
     persistentHits: new Map(),
+    featureFlags,
+    abandonRandom,
+    clicks,
   };
-  const documents = planDocuments(ctx, { pageViews, dwell, hardNavigationRate });
-  const duration = documents.length ? documents[documents.length - 1].hiddenAt : 0;
-  const start = options.start !== undefined ? options.start : options.end - duration;
+  const planning = { pageViews, dwell, hardNavigationRate };
+  const durationOf = (plan: DocumentPlan[]) => (plan.length ? plan[plan.length - 1].hiddenAt : 0);
+  let documents: DocumentPlan[];
+  let start: number;
+  if (options.start !== undefined || networkSlowdowns.length === 0) {
+    documents = planDocuments(ctx, planning, options.start);
+    start = options.start !== undefined ? options.start : options.end - durationOf(documents);
+  } else {
+    // The session ends at `end`, so where it starts is only known once it is planned: plan it
+    // without the slowdowns, recording what it draws, and plan it again from where it starts
+    // only if a slowdown may reach it. Both plans draw the same numbers, one after the other.
+    const recorded: number[] = [];
+    const recording = () => {
+      const value = random();
+      recorded.push(value);
+      return value;
+    };
+    documents = planDocuments({ ...ctx, random: recording, networkSlowdowns: [] }, planning);
+    start = options.end - durationOf(documents);
+    if (networkSlowdowns.some((slowdown) => slowdown.start < options.end && slowdown.end > start)) {
+      let replayed = 0;
+      const replay = () => (replayed < recorded.length ? recorded[replayed++] : random());
+      documents = planDocuments({ ...ctx, random: replay }, planning, start);
+      // The page loads are slower, so the session starts a little earlier than it was planned from:
+      // seconds, against slowdowns of minutes
+      start = options.end - durationOf(documents);
+    }
+  }
 
   const signedIn: SessionContext | undefined = signIn && {
     ...ctx,
     client: client.withUser(signIn.user),
   };
   const signInDocument = signIn ? Math.min(signIn.atDocument, documents.length - 1) : Infinity;
-  const simulated = documents
-    .map((document) => shiftDocument(document, start))
-    .map((document, index) =>
-      simulateDocument(signedIn && index >= signInDocument ? signedIn : ctx, document)
+  // Documents one after the other, until the user leaves the site
+  const simulated: Array<ReturnType<typeof simulateDocument>> = [];
+  for (const [index, plan] of documents.entries()) {
+    const document = simulateDocument(
+      signedIn && index >= signInDocument ? signedIn : ctx,
+      shiftDocument(plan, start),
+      index < documents.length - 1
     );
+    simulated.push(document);
+    if (document.leaves) {
+      break;
+    }
+  }
 
-  return {
-    events: [
-      // The distro announces a new session when the page loads
-      ...(client.hasSession && !resumed && documents.length > 0
-        ? withPageRoute(ctx, documents[0].pageViews[0].page, [
-            client.sessionStart().timestamp(start),
-          ])
-        : []),
-      ...simulated.flatMap(({ events }) => events),
-    ],
-    documents: simulated.map(({ info }) => info),
-  };
+  const events = [
+    // The distro announces a new session when the page loads
+    ...(client.hasSession && !resumed && documents.length > 0
+      ? withPageRoute(ctx, documents[0].pageViews[0].page, [client.sessionStart().timestamp(start)])
+      : []),
+    ...simulated.flatMap(({ events: documentEvents }) => documentEvents),
+  ];
+  // A user who leaves early ends the session before the end it was planned to, from the same start,
+  // so that what comes before it in the tab stays where it was
+  return { events, documents: simulated.map(({ info }) => info) };
 };
 
 const IDLE_REQUEST_INTERVAL_MS = 30_000;
@@ -1416,6 +1843,7 @@ export const idleTab = ({
   intervalMs = IDLE_REQUEST_INTERVAL_MS,
   reportExceptions = true,
   reportResourceTimings = true,
+  networkSlowdowns = [],
   random = Math.random,
 }: {
   client: EdotBrowserClient;
@@ -1427,6 +1855,7 @@ export const idleTab = ({
   intervalMs?: number;
   reportExceptions?: boolean;
   reportResourceTimings?: boolean;
+  networkSlowdowns?: readonly EdotBrowserNetworkSlowdown[];
   random?: () => number;
 }): EdotBrowserEvent[] => {
   // Background requests are polls and prefetches, never what the user does
@@ -1442,12 +1871,16 @@ export const idleTab = ({
     health,
     random,
     slowdown: client.isMobile ? MOBILE_SLOWDOWN : 1,
+    networkSlowdowns,
     reportExceptions,
     reportResourceTimings,
     // The page the tab shows is not known
     reportPageRoutes: false,
+    backendSpans: false,
     impatience: 1,
     persistentHits: new Map(),
+    featureFlags: [],
+    clicks: false,
   };
   return Array.from({ length: requestCount }, (_, i) => {
     const time = start + i * intervalMs;

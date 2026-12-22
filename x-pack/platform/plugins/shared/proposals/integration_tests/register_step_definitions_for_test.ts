@@ -9,6 +9,7 @@ import type { WorkflowRunFixture } from '@kbn/workflows-execution-engine/test_he
 import type { ProposalsService } from '../server/services/proposals_service';
 import type { ProposalPrivilegesChecker } from '../server/services/check_proposal_privileges';
 import type { ResolveProposalUser } from '../server/services/resolve_proposal_user';
+import { getAbortProposalStepDefinition } from '../server/step_types/abort_proposal_step';
 import { getCheckDecidePrivilegesStepDefinition } from '../server/step_types/check_decide_privileges_step';
 import { getCloneProposalStepDefinition } from '../server/step_types/clone_proposal_step';
 import { getCreateProposalStepDefinition } from '../server/step_types/create_proposal_step';
@@ -40,25 +41,31 @@ export const registerStepDefinitionsForTest = ({
   resolveUser?: ResolveProposalUser;
 }) => {
   const resolveWorkerUser = async () => undefined;
+  // The fixture's fake request carries no space, so stand in for the spaces
+  // plugin reading the one the execution was scheduled in.
+  const getSpaceId = () => engine.spaceId;
 
   const definitions = [
     getCreateProposalStepDefinition({
       getProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
     }),
     getUpdateProposalStepDefinition({
       getProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
     }),
-    getSettleIncompleteProposalStepDefinition({ getProposalsService }),
+    getAbortProposalStepDefinition({ getProposalsService, getSpaceId, privileges }),
+    getSettleIncompleteProposalStepDefinition({ getProposalsService, getSpaceId }),
     getCheckDecidePrivilegesStepDefinition({ privileges }),
-    getGetProposalStepDefinition({ getProposalsService, privileges }),
-    getCloneProposalStepDefinition({ getProposalsService, privileges }),
-    getGetLatestRevisionStepDefinition({ getProposalsService, privileges }),
+    getGetProposalStepDefinition({ getProposalsService, getSpaceId, privileges }),
+    getCloneProposalStepDefinition({ getProposalsService, getSpaceId, privileges }),
+    getGetLatestRevisionStepDefinition({ getProposalsService, getSpaceId, privileges }),
   ];
 
   const byId = new Map(definitions.map((definition) => [definition.id, definition]));

@@ -17,7 +17,9 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
+import type { InventoryType, UnsupportedMetric } from '@kbn/entity-inventory-plugin/common';
+import type { OnMissingAlertCountsChange } from '../../hooks/use_alert_counts_toast';
+import { hasMissingAlertCounts } from '../../hooks/use_alert_counts_toast';
 import { useEntityList } from '../../hooks/use_entity_list';
 import { useIsNearViewport } from '../../hooks/use_is_near_viewport';
 import type { SourceProblem } from '../../utils/list_source_problems';
@@ -25,36 +27,58 @@ import { listSourceProblems } from '../../utils/list_source_problems';
 import { EntityTable } from '../entity_table/entity_table';
 import {
   ENTITY_COUNT_LABEL,
-  SOURCE_ERRORS_TITLE,
   getEntityCountValue,
+  getListWarningsTitle,
   getSourceProblemText,
+  getUnsupportedMetricText,
 } from './translations';
 
-/** A warning icon whose tooltip lists each problem with a source. */
-const SourceErrorsIndicator = ({ problems }: { problems: readonly SourceProblem[] }) => (
-  <EuiIconTip
-    type="warning"
-    color="warning"
-    title={SOURCE_ERRORS_TITLE}
-    aria-label={SOURCE_ERRORS_TITLE}
-    content={
-      <ul>
-        {/* Both plans of one source can fail, so an index pattern can appear twice. */}
-        {problems.map((problem, index) => (
-          <li key={index}>{getSourceProblemText(problem)}</li>
-        ))}
-      </ul>
-    }
-    iconProps={{ 'data-test-subj': 'entityInventorySourceErrorsIndicator' }}
-  />
-);
+/** Warning icon whose tooltip lists each problem with a source, then the metrics the plan engine could not compute. */
+const ListWarningsIndicator = ({
+  problems,
+  unsupportedMetrics,
+}: {
+  problems: readonly SourceProblem[];
+  unsupportedMetrics: readonly UnsupportedMetric[];
+}) => {
+  const title = getListWarningsTitle({
+    hasProblems: problems.length > 0,
+    hasUnsupportedMetrics: unsupportedMetrics.length > 0,
+  });
+  return (
+    <EuiIconTip
+      type="warning"
+      color="warning"
+      title={title}
+      aria-label={title}
+      content={
+        <ul>
+          {/* Both plans of one source can fail, so an index pattern can appear twice. */}
+          {problems.map((problem, index) => (
+            <li key={`problem-${index}`}>{getSourceProblemText(problem)}</li>
+          ))}
+          {unsupportedMetrics.map((metric, index) => (
+            <li key={`unsupported-${index}`}>{getUnsupportedMetricText(metric)}</li>
+          ))}
+        </ul>
+      }
+      iconProps={{ 'data-test-subj': 'entityInventoryListWarningsIndicator' }}
+    />
+  );
+};
 
 export interface EntitySectionProps {
   entityType: InventoryType;
   onTruncatedChange: (truncated: boolean) => void;
+  /** Called with the section's type id while its list misses alert counts, and when it no longer does. */
+  onMissingAlertCountsChange: OnMissingAlertCountsChange;
 }
 
-export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionProps) => {
+export const EntitySection = ({
+  entityType,
+  onTruncatedChange,
+  onMissingAlertCountsChange,
+}: EntitySectionProps) => {
   const { type, name } = entityType;
   const accordionId = useGeneratedHtmlId({ prefix: 'entityInventoryTypeSection' });
   const [panelElement, setPanelElement] = useState<HTMLDivElement | null>(null);
@@ -64,8 +88,11 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
   const listResult = useEntityList(type, { enabled: isNearViewport });
   const { data: list, loading, error } = listResult;
   const { truncated } = list;
-  const sourceProblems = listSourceProblems(list);
+  const [detailsSourceProblems, setDetailsSourceProblems] = useState<SourceProblem[]>([]);
+  const sourceProblems = [...listSourceProblems(list), ...detailsSourceProblems];
   const showEntityCount = !error && (!loading || list.rows.length > 0);
+  const showWarnings = sourceProblems.length > 0 || list.unsupportedMetrics.length > 0;
+  const isMissingAlertCounts = hasMissingAlertCounts(list);
 
   useEffect(() => {
     if (!truncated) {
@@ -74,6 +101,14 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
     onTruncatedChange(true);
     return () => onTruncatedChange(false);
   }, [truncated, onTruncatedChange]);
+
+  useEffect(() => {
+    if (!isMissingAlertCounts) {
+      return;
+    }
+    onMissingAlertCountsChange(type, true);
+    return () => onMissingAlertCountsChange(type, false);
+  }, [isMissingAlertCounts, type, onMissingAlertCountsChange]);
 
   return (
     <EuiPanel
@@ -95,9 +130,12 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
         extraAction={
           showEntityCount && (
             <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-              {sourceProblems.length > 0 && (
+              {showWarnings && (
                 <EuiFlexItem grow={false}>
-                  <SourceErrorsIndicator problems={sourceProblems} />
+                  <ListWarningsIndicator
+                    problems={sourceProblems}
+                    unsupportedMetrics={list.unsupportedMetrics}
+                  />
                 </EuiFlexItem>
               )}
               <EuiFlexItem grow={false}>
@@ -113,7 +151,11 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
         }
         paddingSize="s"
       >
-        <EntityTable entityType={entityType} listResult={listResult} />
+        <EntityTable
+          entityType={entityType}
+          listResult={listResult}
+          onDetailsSourceProblemsChange={setDetailsSourceProblems}
+        />
       </EuiAccordion>
     </EuiPanel>
   );

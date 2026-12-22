@@ -6,7 +6,7 @@
  */
 import type { RulesClientApi } from '@kbn/alerting-plugin/server/types';
 import type {
-  CoreSetup,
+  IBasePath,
   IScopedClusterClient,
   KibanaRequest,
   Logger,
@@ -18,13 +18,19 @@ import type { DefaultRouteHandlerResources } from '@kbn/server-route-repository'
 import type {
   ResourceInstallState,
   SLODefinitionRepository,
-  TransformManager,
+  ITransformManager,
 } from '../../services';
 import type { CompositeSLORepository } from '../../services/composites/composite_slo_repository';
-import type { SLOPluginSetupDependencies, SLOPluginStartDependencies } from '../../types';
+import type {
+  SLOConfig,
+  SLOPluginSetupDependencies,
+  SLOPluginStartDependencies,
+} from '../../types';
+import type { SLOGlobalSettingsRepository } from '../../services/global_settings';
 import type { SLOSettingsRepository } from '../../services/slo_settings_repository';
 import type { SLOTemplateRepository } from '../../services/slo_template_repository';
 import type { SloTelemetryReporter } from '../../lib/telemetry';
+import type { SloClientFactory } from '../../client';
 
 export type GetScopedClients = ({
   request,
@@ -40,16 +46,19 @@ export interface RouteHandlerScopedClients {
   internalSoClient: SavedObjectsClientContract;
   spaceId: string;
   isCpsAvailable: boolean;
-  dataViewsService: DataViewsService;
-  rulesClient: RulesClientApi;
-  racClient: AlertsClient;
+  getDataViewsService: () => Promise<DataViewsService>;
+  getRulesClient: () => Promise<RulesClientApi>;
+  getRacClient: () => Promise<AlertsClient>;
   repository: SLODefinitionRepository;
   compositeRepository: CompositeSLORepository;
   settingsRepository: SLOSettingsRepository;
+  globalSettingsRepository: SLOGlobalSettingsRepository;
   templateRepository: SLOTemplateRepository;
-  transformManager: TransformManager;
-  summaryTransformManager: TransformManager;
+  transformManager: ITransformManager;
+  summaryTransformManager: ITransformManager;
   telemetry: SloTelemetryReporter;
+  username: string | undefined;
+  basePath: IBasePath;
 }
 
 export interface SLORoutesDependencies {
@@ -62,13 +71,14 @@ export interface SLORoutesDependencies {
       start: () => Promise<Required<SLOPluginStartDependencies>[key]>;
     };
   };
-  corePlugins: CoreSetup;
   getScopedClients: GetScopedClients;
+  getSloClient: SloClientFactory;
   resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
   config: {
     isServerless: boolean;
     isCpsEnabled: boolean;
     compositeSloSummaryTaskEnabled: boolean;
+    sliRetention?: SLOConfig['sliRetention'];
   };
 }
 

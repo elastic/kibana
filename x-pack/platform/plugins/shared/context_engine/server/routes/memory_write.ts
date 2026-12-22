@@ -31,7 +31,7 @@ export const MEMORY_WRITE_SECURITY: RouteSecurity = {
 };
 
 /** Maps a session memory client error to its response, and rethrows any other error. */
-export const toMemoryWriteErrorResponse = (
+export const toMemoryErrorResponse = (
   error: unknown,
   response: KibanaResponseFactory
 ): IKibanaResponse => {

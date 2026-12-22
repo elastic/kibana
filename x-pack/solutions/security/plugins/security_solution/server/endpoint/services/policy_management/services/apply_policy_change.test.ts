@@ -12,15 +12,19 @@ import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
 import type { NewPolicyData, PolicyConfig } from '../../../../../common/endpoint/types';
 import { ProtectionModes } from '../../../../../common/endpoint/types';
+import type { PolicyChangeOperation } from '../../../../../common/workflows/step_types/endpoint/policies/policy_change_operation';
 import { createMockEndpointAppContextService } from '../../../mocks';
 import { applyPolicyChange, previewApplyPolicyChange } from './apply_policy_change';
 import type { ApplyPolicyChangeDependencies } from './apply_policy_change';
 import * as countEndpointsModule from './count_endpoints';
 import * as policyLookup from './policy_lookup';
+import * as applicability from './policy_change_applicability';
+import { createEndpointPolicyManagementService } from './endpoint_policy_management_service';
 import {
   InvalidEndpointPolicyError,
   POLICY_ERROR_MESSAGES,
   PolicyBlockedChangeError,
+  PolicyChangedSinceApprovalError,
   PolicyNoChangeError,
   PolicyVersionConflictError,
   PolicyWriteRejectedError,
@@ -151,17 +155,6 @@ describe('apply policy change', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('rejects a non-agent apply source before authorization', async () => {
-    const { deps, endpointAppContextService, getById, update } = createWriteDeps();
-
-    await expect(
-      applyPolicyChange(deps, rawParams(), { callSource: 'user' })
-    ).rejects.toBeInstanceOf(PolicyWriteRejectedError);
-    expect(endpointAppContextService.getEndpointAuthz).not.toHaveBeenCalled();
-    expect(getById).not.toHaveBeenCalled();
-    expect(update).not.toHaveBeenCalled();
-  });
-
   it('rejects a null user after write authz and before policy reads', async () => {
     const { deps, endpointAppContextService, getById, update } = createWriteDeps();
     (
@@ -184,9 +177,13 @@ describe('apply policy change', () => {
     const countSpy = jest.spyOn(countEndpointsModule, 'countEndpoints');
 
     await expect(
-      applyPolicyChange(deps, rawParams({ expectedVersion: `  ${EXPECTED_VERSION}  ` }), {
-        callSource: 'agent',
-      })
+      applyPolicyChange(
+        deps,
+        rawParams({
+          expectedVersion: `  ${EXPECTED_VERSION}  `,
+          expectedProposalDigest: '0'.repeat(64),
+        })
+      )
     ).rejects.toBeInstanceOf(PolicyVersionConflictError);
     expect(update).not.toHaveBeenCalled();
     expect(countSpy).not.toHaveBeenCalled();
@@ -203,12 +200,12 @@ describe('apply policy change', () => {
       applyPolicyChange(
         deps,
         rawParams({
+          expectedProposalDigest: '0'.repeat(64),
           changes: [
             malwareChange(ProtectionModes.detect),
             { op: 'set_field', path: 'global_manifest_version', value: '2020-01-01' },
           ],
-        }),
-        { callSource: 'agent' }
+        })
       )
     ).rejects.toBeInstanceOf(PolicyBlockedChangeError);
     expect(update).not.toHaveBeenCalled();
@@ -223,7 +220,7 @@ describe('apply policy change', () => {
     const countSpy = jest.spyOn(countEndpointsModule, 'countEndpoints');
 
     await expect(
-      applyPolicyChange(deps, rawParams(), { callSource: 'agent' })
+      applyPolicyChange(deps, rawParams({ expectedProposalDigest: '0'.repeat(64) }))
     ).rejects.toBeInstanceOf(PolicyNoChangeError);
     expect(update).not.toHaveBeenCalled();
     expect(countSpy).not.toHaveBeenCalled();
@@ -236,9 +233,9 @@ describe('apply policy change', () => {
     getById.mockResolvedValue(policy);
     const countSpy = jest.spyOn(countEndpointsModule, 'countEndpoints');
 
-    await expect(
-      applyPolicyChange(deps, rawParams(), { callSource: 'agent' })
-    ).rejects.toBeInstanceOf(PolicyBlockedChangeError);
+    await expect(applyPolicyChange(deps, rawParams())).rejects.toBeInstanceOf(
+      PolicyBlockedChangeError
+    );
     expect(update).not.toHaveBeenCalled();
     expect(countSpy).not.toHaveBeenCalled();
   });
@@ -261,8 +258,19 @@ describe('apply policy change', () => {
     });
 
     const preview = await previewApplyPolicyChange(deps, rawParams());
-    const result = await applyPolicyChange(deps, rawParams(), { callSource: 'agent' });
+    const expectedProposalDigest = applicability.getPolicyChangeProposalDigest(preview.assessment);
+    Object.assign(deps.endpointAppContextService.experimentalFeatures, { trustedDevices: false });
+    jest.spyOn(countEndpointsModule, 'countEndpoints').mockResolvedValue(emptyEnrollment);
+    const digestSpy = jest.spyOn(applicability, 'getPolicyChangeProposalDigest');
+    const result = await applyPolicyChange(deps, rawParams({ expectedProposalDigest }));
+    const comparedAssessment = digestSpy.mock.calls[0][0];
     const payload = update.mock.calls[0][3];
+
+    expect(digestSpy).toHaveBeenCalledTimes(1);
+    expect(digestSpy.mock.results[0].value).toBe(expectedProposalDigest);
+    expect(getById).toHaveBeenCalledTimes(2);
+    expect(payload.inputs[0].config?.policy?.value).toEqual(comparedAssessment.proposedConfig);
+    expect(result.enrollment).toEqual(emptyEnrollment);
 
     expect(preview.assessment.proposedConfig).toBeDefined();
     expect(preview.agentPolicyCount).toBe(1);
@@ -291,6 +299,66 @@ describe('apply policy change', () => {
     expect(result.residual).toEqual([]);
   });
 
+  it('refuses a same-version eligible four-to-eight-row proposal after Linux ransomware capability drift', async () => {
+    const { deps, getById, update } = createWriteDeps();
+    const policy = createEndpointPolicy();
+    const stored = requireStoredPolicy(policy);
+    delete stored.linux.ransomware;
+    delete stored.linux.popup.ransomware;
+    stored.windows.ransomware.mode = ProtectionModes.off;
+    stored.mac.ransomware.mode = ProtectionModes.off;
+    stored.windows.popup.ransomware.enabled = false;
+    stored.mac.popup.ransomware.enabled = false;
+    getById.mockResolvedValue(policy);
+    jest.spyOn(countEndpointsModule, 'countEndpoints').mockResolvedValue(emptyEnrollment);
+    Object.assign(deps.endpointAppContextService.experimentalFeatures, {
+      linuxRansomwareProtection: false,
+    });
+    const changes: PolicyChangeOperation[] = [
+      {
+        op: 'set_protection_level',
+        protection: 'ransomware',
+        mode: ProtectionModes.prevent,
+      },
+    ];
+    const dto = await createEndpointPolicyManagementService(deps).assessPolicyChange({
+      idOrName: POLICY_ID,
+      changes,
+    });
+    applicability.assertEligibleAssessment(dto.assessment);
+    expect(dto.assessment.changes).toHaveLength(4);
+    const expectedProposalDigest = applicability.getPolicyChangeProposalDigest(dto.assessment);
+    const originalPolicy = structuredClone(policy);
+
+    Object.assign(deps.endpointAppContextService.experimentalFeatures, {
+      linuxRansomwareProtection: true,
+    });
+    const digestSpy = jest.spyOn(applicability, 'getPolicyChangeProposalDigest');
+    await expect(
+      applyPolicyChange(deps, rawParams({ changes, expectedProposalDigest }))
+    ).rejects.toEqual(new PolicyChangedSinceApprovalError());
+    expect(digestSpy).toHaveBeenCalledTimes(1);
+    const rebuilt = digestSpy.mock.calls[0][0];
+    applicability.assertEligibleAssessment(rebuilt);
+    expect(rebuilt.changes).toHaveLength(8);
+    expect(rebuilt.policy.snapshot.identity.version).toBe(
+      dto.assessment.policy.snapshot.identity.version
+    );
+    expect(
+      rebuilt.changes.filter(({ path }) => path.startsWith('linux.')).map(({ path }) => path)
+    ).toEqual(
+      expect.arrayContaining([
+        'linux.ransomware.mode',
+        'linux.ransomware.supported',
+        'linux.popup.ransomware.enabled',
+        'linux.popup.ransomware.message',
+      ])
+    );
+    expect(policy).toEqual(originalPolicy);
+    expect(getById).toHaveBeenCalledTimes(2);
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('derives residual from the Fleet-returned normalized config, including concurrent differences', async () => {
     const { deps, getById, update } = createWriteDeps();
     const policy = createEndpointPolicy();
@@ -304,7 +372,7 @@ describe('apply policy change', () => {
     update.mockResolvedValue(returned);
     jest.spyOn(countEndpointsModule, 'countEndpoints').mockResolvedValue(emptyEnrollment);
 
-    const result = await applyPolicyChange(deps, rawParams(), { callSource: 'agent' });
+    const result = await applyPolicyChange(deps, rawParams());
 
     expect(result.residual).toEqual(
       expect.arrayContaining([
@@ -328,9 +396,7 @@ describe('apply policy change', () => {
     jest.spyOn(countEndpointsModule, 'countEndpoints').mockResolvedValue(emptyEnrollment);
     const getByIdHelper = jest.spyOn(policyLookup, 'getPackagePolicyById');
 
-    await expect(
-      applyPolicyChange(deps, rawParams(), { callSource: 'agent' })
-    ).rejects.toMatchObject({
+    await expect(applyPolicyChange(deps, rawParams())).rejects.toMatchObject({
       name: 'PolicyWriteUnverifiedError',
       message: POLICY_ERROR_MESSAGES.write_unverified,
       before: expect.objectContaining({ id: POLICY_ID, version: EXPECTED_VERSION }),
@@ -353,9 +419,7 @@ describe('apply policy change', () => {
     update.mockResolvedValue({ ...createEndpointPolicy(), package: undefined });
     jest.spyOn(countEndpointsModule, 'countEndpoints').mockResolvedValue(emptyEnrollment);
 
-    const error = await applyPolicyChange(deps, rawParams(), { callSource: 'agent' }).catch(
-      (caught) => caught
-    );
+    const error = await applyPolicyChange(deps, rawParams()).catch((caught) => caught);
 
     expect(error).toBeInstanceOf(PolicyWriteUnverifiedError);
     expect((error as PolicyWriteUnverifiedError).before.id).toBe(POLICY_ID);
@@ -381,7 +445,7 @@ describe('apply policy change', () => {
     });
     jest.spyOn(countEndpointsModule, 'countEndpoints').mockResolvedValue(emptyEnrollment);
 
-    const result = await applyPolicyChange(deps, rawParams(), { callSource: 'agent' });
+    const result = await applyPolicyChange(deps, rawParams());
 
     expect(update).toHaveBeenCalledTimes(1);
     expect(result.residual).toEqual(
@@ -403,9 +467,9 @@ describe('apply policy change', () => {
       .mockResolvedValue(emptyEnrollment);
     const getByIdHelper = jest.spyOn(policyLookup, 'getPackagePolicyById');
 
-    await expect(
-      applyPolicyChange(deps, rawParams(), { callSource: 'agent' })
-    ).rejects.toBeInstanceOf(InvalidEndpointPolicyError);
+    await expect(applyPolicyChange(deps, rawParams())).rejects.toBeInstanceOf(
+      InvalidEndpointPolicyError
+    );
 
     expect(countSpy).toHaveBeenCalledTimes(1);
     expect(update).not.toHaveBeenCalled();

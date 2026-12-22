@@ -12,8 +12,10 @@ import type { AiIndexDataReadServiceApi, AiIndexToolDeps } from './ai_index_read
 export const createAiIndexDataReadServiceMock = (): jest.Mocked<AiIndexDataReadServiceApi> => ({
   query: jest.fn(),
   describe: jest.fn(),
+  listByIds: jest.fn(),
   list: jest.fn(),
   search: jest.fn(),
+  export: jest.fn(),
 });
 
 export const createAiIndexToolDepsMock = ({

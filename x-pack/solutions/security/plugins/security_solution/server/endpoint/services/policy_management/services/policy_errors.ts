@@ -19,10 +19,14 @@ export const POLICY_ERROR_MESSAGES = {
   baseline_unavailable:
     'Endpoint policy baseline is unavailable because the license is missing or not available',
   version_conflict: 'Policy changed since it was assessed; assess again before applying',
+  changed_since_approval:
+    'Proposed policy changes differ from the approved changes; request a new assessment and approval',
   blocked_change:
     'Requested change is blocked by the current policy state, license, or product features',
   no_change: 'Requested change would not modify the policy',
-  write_rejected: 'Write not attempted: an authenticated agent-sourced request is required',
+  approval_content_too_large:
+    'Proposed policy changes are too large to show for approval; request fewer changes, or check the policy for unusually large current values.',
+  write_rejected: 'Write not attempted: this request is not eligible to apply policy changes.',
   write_unverified:
     'The update may have persisted; its outcome is unknown. Do not retry automatically. Read and reassess current state before requesting a newly confirmed write',
 } as const;
@@ -83,6 +87,13 @@ export class PolicyVersionConflictError extends EndpointError {
   }
 }
 
+export class PolicyChangedSinceApprovalError extends EndpointError {
+  constructor() {
+    super(POLICY_ERROR_MESSAGES.changed_since_approval);
+    this.name = 'PolicyChangedSinceApprovalError';
+  }
+}
+
 export class PolicyBlockedChangeError extends EndpointError {
   constructor() {
     super(POLICY_ERROR_MESSAGES.blocked_change);
@@ -94,6 +105,13 @@ export class PolicyNoChangeError extends EndpointError {
   constructor() {
     super(POLICY_ERROR_MESSAGES.no_change);
     this.name = 'PolicyNoChangeError';
+  }
+}
+
+export class PolicyApprovalContentTooLargeError extends EndpointError {
+  constructor() {
+    super(POLICY_ERROR_MESSAGES.approval_content_too_large);
+    this.name = 'PolicyApprovalContentTooLargeError';
   }
 }
 

@@ -1,0 +1,20 @@
+{
+  "10.1.0": [
+    {
+      "name": "Safari page loads",
+      "filters": "!((meta:(key:browser,negate:!f,params:(query:Safari),type:phrase)))",
+      "percentile": "75",
+      "rangeFrom": "now-24h",
+      "rangeTo": "now"
+    }
+  ],
+  "10.2.0": [
+    {
+      "name": "Safari page loads",
+      "filters": "!((meta:(key:browser,negate:!f,params:(query:Safari),type:phrase)))",
+      "percentile": "75",
+      "rangeFrom": "now-24h",
+      "rangeTo": "now"
+    }
+  ]
+}

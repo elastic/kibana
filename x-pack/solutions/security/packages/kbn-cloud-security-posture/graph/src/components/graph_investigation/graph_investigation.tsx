@@ -46,6 +46,7 @@ import {
 } from '../../common/constants';
 import { Actions } from '../controls/actions';
 import { AnimatedSearchBarContainer, useBorder } from './styles';
+import { GraphCallouts } from './graph_callouts';
 import {
   CONTROLLED_BY_GRAPH_INVESTIGATION_FILTER,
   CONTROLLED_BY_GRAPH_INVESTIGATION_DEFAULT_FILTER,
@@ -117,13 +118,13 @@ const useGraphPopovers = ({
     onOpenEventPreview,
     onTelemetryEvent
   );
-  // Pass onOpenNetworkPreview so popover items call it directly instead of relying on PreviewLink.
+  // Pass onOpenNetworkPreview so popover items open the network preview directly.
   const onNetworkPreviewForPopover = useMemo(
     () =>
       onOpenNetworkPreview ? (ip: string) => onOpenNetworkPreview(ip, GRAPH_SCOPE_ID) : undefined,
     [onOpenNetworkPreview]
   );
-  const ipPopover = useIpPopover(currentIps, GRAPH_SCOPE_ID, onNetworkPreviewForPopover);
+  const ipPopover = useIpPopover(currentIps, onNetworkPreviewForPopover);
   const countryFlagsPopover = useCountryFlagsPopover(currentCountryCodes);
   const eventPopover = useEventDetailsPopover(currentEventAnalysis, currentEventText);
 
@@ -1021,6 +1022,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
             `}
           >
             {isFetching && <EuiProgress size="xs" color="accent" position="absolute" />}
+            <GraphCallouts nodes={data?.nodes} isFetching={isFetching} />
             <Graph
               css={css`
                 height: 100%;
@@ -1031,6 +1033,9 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
               interactive={true}
               isLocked={isPopoverOpen}
               showMinimap={true}
+              onToggleSearch={
+                dataView && showToggleSearch ? () => setSearchToggled(!searchToggled) : undefined
+              }
             >
               <Panel position="top-right">
                 <Actions

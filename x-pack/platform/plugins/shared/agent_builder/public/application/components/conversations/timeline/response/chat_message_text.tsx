@@ -43,6 +43,7 @@ import { useMarkdownContainerStyles } from './use_markdown_container_styles';
 import { useStepsFromSavedTurns } from '../../../../hooks/use_steps_from_saved_turns';
 import { useConversationContext } from '../../../../context/conversation/conversation_context';
 import { useMarkdownLinkClick } from './use_markdown_link_click';
+import { ensureBlankLineBeforeTables } from './ensure_blank_line_before_tables';
 
 interface Props {
   content: string;
@@ -51,6 +52,7 @@ interface Props {
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
   isStreaming?: boolean;
+  readOnly?: boolean;
 }
 
 const { tagName, attributes } = renderAttachmentElement;
@@ -63,13 +65,15 @@ const COMPLETE_RENDER_ATTACHMENT_TAG = new RegExp(`<${tagName}\\b[^>]*\\/?>`, 'i
  * Also handles "loading" state by appending the blinking cursor.
  */
 export function ChatMessageText({
-  content,
+  content: rawContent,
   steps: stepsFromCurrentTurn,
   conversationAttachments,
   attachmentRefs,
   conversationId,
   isStreaming = false,
+  readOnly = false,
 }: Props) {
+  const content = useMemo(() => ensureBlankLineBeforeTables(rawContent), [rawContent]);
   const { euiTheme } = useEuiTheme();
   const markdownContainerStyles = useMarkdownContainerStyles();
   const splitMessageStyles = useMemo(
@@ -86,7 +90,7 @@ export function ChatMessageText({
   const stepsFromPreviousTurns = useStepsFromSavedTurns();
   const { isEmbeddedContext: isSidebar } = useConversationContext();
   const {
-    services: { http, application, uiSettings },
+    services: { http, application },
   } = useKibana();
 
   const { handleLinkClick, externalLinkModal } = useMarkdownLinkClick();
@@ -96,12 +100,11 @@ export function ChatMessageText({
       createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies,
         stepsFromCurrentTurn,
         stepsFromPreviousTurns,
       }),
-    [application, http, uiSettings, startDependencies, stepsFromCurrentTurn, stepsFromPreviousTurns]
+    [application, http, startDependencies, stepsFromCurrentTurn, stepsFromPreviousTurns]
   );
 
   const renderAttachmentRenderer = useMemo(
@@ -113,6 +116,7 @@ export function ChatMessageText({
         isSidebar,
         attachmentsService,
         isStreaming,
+        readOnly,
       }),
     [
       conversationAttachments,
@@ -121,6 +125,7 @@ export function ChatMessageText({
       isSidebar,
       attachmentsService,
       isStreaming,
+      readOnly,
     ]
   );
 

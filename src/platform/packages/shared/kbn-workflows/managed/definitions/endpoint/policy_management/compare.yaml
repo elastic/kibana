@@ -1,0 +1,55 @@
+version: '1'
+name: 'Elastic Defend: policy management compare'
+description: >-
+  Compare Elastic Defend policies or baselines. Internal: reached only by id through execute_workflow.
+enabled: true
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        from:
+          description: Policy or baseline to compare from.
+          oneOf:
+            - type: object
+              properties:
+                idOrName:
+                  description: Policy ID or exact stored name in the execution space.
+                  type: string
+                  minLength: 1
+              required: [idOrName]
+              additionalProperties: false
+            - type: object
+              properties:
+                preset:
+                  description: Supported deployment baseline.
+                  type: string
+                  enum: [EDRComplete, NGAV, EDREssential, DataCollection]
+              required: [preset]
+              additionalProperties: false
+        to:
+          description: Policy or baseline to compare to.
+          oneOf:
+            - type: object
+              properties:
+                idOrName:
+                  description: Policy ID or exact stored name in the execution space.
+                  type: string
+                  minLength: 1
+              required: [idOrName]
+              additionalProperties: false
+            - type: object
+              properties:
+                preset:
+                  description: Supported deployment baseline.
+                  type: string
+                  enum: [EDRComplete, NGAV, EDREssential, DataCollection]
+              required: [preset]
+              additionalProperties: false
+      required: [from, to]
+      additionalProperties: false
+steps:
+  - name: compare
+    type: security.compareEndpointPolicies
+    with:
+      from: "${{ inputs.from }}"
+      to: "${{ inputs.to }}"

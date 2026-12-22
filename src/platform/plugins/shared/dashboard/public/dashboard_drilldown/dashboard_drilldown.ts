@@ -8,7 +8,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { ApplyGlobalFilterActionContext } from '@kbn/unified-search-plugin/public';
 import { isFilterPinned } from '@kbn/es-query';
 import type { DrilldownDefinition } from '@kbn/embeddable-plugin/public/drilldowns/types';

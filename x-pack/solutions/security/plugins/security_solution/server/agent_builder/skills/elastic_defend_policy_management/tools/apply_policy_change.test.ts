@@ -27,7 +27,7 @@ import type { EndpointCountResult } from '../../../../endpoint/services/policy_m
 import type { EndpointPolicyManagementService } from '../../../../endpoint/services/policy_management/services/endpoint_policy_management_service';
 import { createEndpointPolicyManagementService } from '../../../../endpoint/services/policy_management/services/endpoint_policy_management_service';
 import { POLICY_TOOL_ERROR_MESSAGES } from '../../../../endpoint/services/policy_management/presentation/present_policy_error';
-import { renderApplyPolicyChangeConfirmation } from './apply_policy_change_confirmation';
+import { renderApplyPolicyChangeConfirmation } from '../../../../endpoint/services/policy_management/presentation/apply_policy_change_confirmation';
 import { presentApplyPolicyChangeResult } from '../../../../endpoint/services/policy_management/presentation/present_apply_policy_change_result';
 import {
   APPLY_POLICY_CHANGE_TOOL_ID,
@@ -47,13 +47,18 @@ jest.mock(
   })
 );
 
-jest.mock('./apply_policy_change_confirmation', () => {
-  const actual = jest.requireActual('./apply_policy_change_confirmation');
-  return {
-    ...actual,
-    renderApplyPolicyChangeConfirmation: jest.fn(actual.renderApplyPolicyChangeConfirmation),
-  };
-});
+jest.mock(
+  '../../../../endpoint/services/policy_management/presentation/apply_policy_change_confirmation',
+  () => {
+    const actual = jest.requireActual(
+      '../../../../endpoint/services/policy_management/presentation/apply_policy_change_confirmation'
+    );
+    return {
+      ...actual,
+      renderApplyPolicyChangeConfirmation: jest.fn(actual.renderApplyPolicyChangeConfirmation),
+    };
+  }
+);
 
 const mockedCreateEndpointPolicyManagementService = jest.mocked(
   createEndpointPolicyManagementService
@@ -306,7 +311,7 @@ describe('createApplyPolicyChangeTool', () => {
         const params = applyParams();
         const result = await getStandardResult(tool, params, ctx);
 
-        expect(service.applyPolicyChange).toHaveBeenCalledWith(params, { callSource: 'agent' });
+        expect(service.applyPolicyChange).toHaveBeenCalledWith(params);
         expect(result.type).toBe(ToolResultType.other);
         expect(result.data).toEqual(presentApplyPolicyChangeResult(applyResult));
       });

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { HttpStart } from '@kbn/core-http-browser';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
@@ -24,7 +24,12 @@ import { createResolveAction } from '../actions/resolve';
 import { createSnoozeAction } from '../actions/snooze';
 import { createUnresolveAction } from '../actions/unresolve';
 import { createUnsnoozeAction } from '../actions/unsnooze';
-import { ClassicAlertDetailsFlyout } from './classic_alert_details_flyout';
+import { AlertDetailsFrame, useAlertDetailsFrame } from './details/alert_details_frame';
+import type { AlertDetailsTabId } from './details/alert_details_frame';
+import {
+  ClassicAlertDetailsFlyout,
+  ClassicAlertDetailsFlyoutContent,
+} from './classic_alert_details_flyout';
 
 jest.mock('../classic_alerts/apis/fetch_classic_alert_by_id');
 
@@ -148,6 +153,12 @@ const renderFlyout = (props?: Partial<React.ComponentProps<typeof ClassicAlertDe
     { wrapper: createWrapper() }
   );
 
+/** The tabs show while loading too, so the loaded state is the loading skeleton going away. */
+const waitForLoadedAlert = () =>
+  waitFor(() => {
+    expect(screen.queryByTestId('classicAlertEpisodeDetailsLoading')).not.toBeInTheDocument();
+  });
+
 describe('ClassicAlertDetailsFlyout', () => {
   beforeEach(() => {
     mockHttpPost.mockResolvedValue({ data: [] });
@@ -166,6 +177,17 @@ describe('ClassicAlertDetailsFlyout', () => {
       type: 'overlay',
       ownFocus: false,
       resizable: true,
+    });
+  });
+
+  it('opens standalone in the shared alert details frame without pagination', () => {
+    mockFetchClassicAlertById.mockReturnValue(new Promise(() => {}));
+
+    renderFlyout();
+
+    expect(forwardedFlyoutProps()).toMatchObject({
+      'data-test-subj': 'classicAlertEpisodeDetailsFlyout',
+      flyoutMenuProps: { title: 'Alert details', pagination: undefined },
     });
   });
 
@@ -188,7 +210,7 @@ describe('ClassicAlertDetailsFlyout', () => {
 
     mockFetchClassicAlertById.mockResolvedValue(activeClassicAlert);
     renderFlyout({ onClose });
-    await screen.findByTestId('classicAlertEpisodeDetailsTabs');
+    await waitForLoadedAlert();
 
     fireEvent.click(screen.getByTestId('classicAlertEpisodeDetailsCloseButton'));
     expect(onClose).toHaveBeenCalledTimes(3);
@@ -201,6 +223,77 @@ describe('ClassicAlertDetailsFlyout', () => {
 
     expect(screen.getByTestId('classicAlertEpisodeDetailsLoading')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Loading classic alert' })).toBeInTheDocument();
+    // The title and tab bar hold their place, so the layout does not shift when the alert loads.
+    expect(screen.getByTestId('alertDetailsTitleSkeleton')).toBeInTheDocument();
+    expect(screen.queryByText('Classic rule alert')).not.toBeInTheDocument();
+    expect(screen.getByTestId('classicAlertEpisodeDetailsTabs')).toBeInTheDocument();
+  });
+
+  it('announces the loading skeleton once, not once per placeholder row', () => {
+    mockFetchClassicAlertById.mockReturnValue(new Promise(() => {}));
+
+    renderFlyout();
+
+    const skeleton = screen.getByTestId('classicAlertEpisodeDetailsLoading');
+    expect(within(skeleton).queryAllByRole('progressbar')).toHaveLength(0);
+  });
+
+  it('shows the loading skeleton on the Fields tab while the classic alert is being fetched', () => {
+    mockFetchClassicAlertById.mockReturnValue(new Promise(() => {}));
+
+    renderFlyout();
+    fireEvent.click(screen.getByTestId('classicAlertEpisodeFieldsTab'));
+
+    expect(screen.getByTestId('classicAlertEpisodeFieldsTabPanel')).toBeInTheDocument();
+    expect(screen.getByTestId('classicAlertEpisodeDetailsLoading')).toBeInTheDocument();
+  });
+
+  describe('inside a frame that holds the selected tab', () => {
+    /** Selects a tab in the frame, as Universal details would before the table pages to a Classic row. */
+    const SelectTab = ({ tabId }: { tabId: AlertDetailsTabId }) => {
+      const { setSelectedTabId } = useAlertDetailsFrame();
+      React.useEffect(() => setSelectedTabId(tabId), [setSelectedTabId, tabId]);
+      return null;
+    };
+
+    const renderInFrame = (tabId: AlertDetailsTabId) =>
+      render(
+        <AlertDetailsFrame alertId="alert-1" onClose={jest.fn()}>
+          <SelectTab tabId={tabId} />
+          <ClassicAlertDetailsFlyoutContent
+            alertId="alert-1"
+            onClose={jest.fn()}
+            services={services}
+          />
+        </AlertDetailsFrame>,
+        { wrapper: createWrapper() }
+      );
+
+    it('shows the Fields tab when the Universal Data container tab is selected', async () => {
+      mockFetchClassicAlertById.mockResolvedValue(activeClassicAlert);
+
+      renderInFrame('metadata');
+      await waitForLoadedAlert();
+
+      expect(screen.getByTestId('classicAlertEpisodeFieldsTab')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.getByTestId('classicAlertEpisodeFieldsTabPanel')).toBeInTheDocument();
+    });
+
+    it('shows the Overview tab for a tab only Universal alerts have', async () => {
+      mockFetchClassicAlertById.mockResolvedValue(activeClassicAlert);
+
+      renderInFrame('timeline');
+      await waitForLoadedAlert();
+
+      expect(screen.getByTestId('classicAlertEpisodeOverviewTab')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.getByTestId('classicAlertEpisodeOverviewTabPanel')).toBeInTheDocument();
+    });
   });
 
   it('renders the overview and fields tabs when the alert loads', async () => {
@@ -218,9 +311,7 @@ describe('ClassicAlertDetailsFlyout', () => {
 
     renderFlyout();
 
-    await waitFor(() => {
-      expect(screen.getByTestId('classicAlertEpisodeDetailsTabs')).toBeInTheDocument();
-    });
+    await waitForLoadedAlert();
 
     expect(screen.getByRole('heading', { name: 'CPU usage' })).toBeInTheDocument();
     expect(screen.getByText('active')).toBeInTheDocument();
@@ -249,9 +340,7 @@ describe('ClassicAlertDetailsFlyout', () => {
 
     renderFlyout();
 
-    await waitFor(() => {
-      expect(screen.getByTestId('classicAlertEpisodeDetailsTabs')).toBeInTheDocument();
-    });
+    await waitForLoadedAlert();
 
     expect(screen.queryByTestId('alertingV2EpisodeFlyoutTakeActionButton')).not.toBeInTheDocument();
   });
@@ -322,9 +411,7 @@ describe('ClassicAlertDetailsFlyout', () => {
 
     renderFlyout({ actions: [mockAction] });
 
-    await waitFor(() => {
-      expect(screen.getByTestId('classicAlertEpisodeDetailsTabs')).toBeInTheDocument();
-    });
+    await waitForLoadedAlert();
 
     fireEvent.click(screen.getByTestId('alertingV2EpisodeFlyoutTakeActionButton'));
     expect(

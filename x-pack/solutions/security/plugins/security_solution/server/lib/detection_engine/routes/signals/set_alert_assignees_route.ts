@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { RouteValidationFunction } from '@kbn/core/server';
+import type { estypes } from '@elastic/elasticsearch';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import {
   ALERTS_API_ALL,
@@ -12,14 +14,30 @@ import {
 } from '@kbn/security-solution-features/constants';
 import { ALERT_WORKFLOW_ASSIGNEE_IDS } from '@kbn/rule-data-utils';
 import { SetAlertAssigneesRequestBody } from '../../../../../common/api/detection_engine/alert_assignees';
+import {
+  SetAlertAssigneesByIds,
+  SetAlertAssigneesByQuery,
+} from '../../../../../common/api/detection_engine/model';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import {
   DEFAULT_ALERTS_INDEX,
   DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
 } from '../../../../../common/constants';
 import { buildSiemResponse } from '../utils';
-import { validateAlertAssigneesArrays } from '../common/validators/validate_alert_arrays';
-import { updateAlertsAssignees } from '../common/operations/update_alerts_assignees';
+import {
+  validateAlertAssigneesArrays,
+  validateAlertAssigneesCount,
+} from '../common/validators/validate_alert_arrays';
+import { hasExactlyOneAlertSelector } from '../common/validators/validate_alert_selector';
+import { ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
+import {
+  buildRuntimeMappingsFromPassthrough,
+  validateRuntimeFieldsCount,
+} from './alert_query_runtime_mappings';
+import {
+  updateAlertsAssignees,
+  type AlertsAssigneesSelector,
+} from '../common/operations/update_alerts_assignees';
 import { withSiemErrorHandling } from '../with_siem_error_handling';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import {
@@ -27,7 +45,27 @@ import {
   MAX_ASSIGNEE_UID_LENGTH,
   MAX_ASSIGNEES_PER_OPERATION,
 } from '../../../../../common/workflows/triggers';
-import { prefetchChangedListFieldIds } from '../common/operations/prefetch_previous_statuses';
+import {
+  prefetchChangedListFieldIds,
+  prefetchChangedListFieldIdsByQuery,
+} from '../common/operations/prefetch_changed_list_fields';
+
+const validateByIds = buildRouteValidationWithZod(SetAlertAssigneesByIds);
+const validateByQuery = buildRouteValidationWithZod(SetAlertAssigneesByQuery);
+
+// The generated union would accept a body with both keys and silently drop one of them. It also
+// reports the errors of both branches, so a caller who sends a `query` reads that `ids` is
+// missing. The selector check picks the branch, and the message names only the keys they sent.
+const validateBody: RouteValidationFunction<SetAlertAssigneesRequestBody> = (body, validation) => {
+  if (typeof body !== 'object' || body === null || !hasExactlyOneAlertSelector(body)) {
+    return validation.badRequest(ALERT_SELECTOR_VALIDATION_ERROR);
+  }
+  return 'ids' in body ? validateByIds(body, validation) : validateByQuery(body, validation);
+};
+
+// The OpenAPI generator recovers the Zod schema from `_sourceSchema` on the validator.
+// The wrapper must carry the property, or the route documents an empty request body.
+Object.assign(validateBody, { _sourceSchema: SetAlertAssigneesRequestBody });
 
 export const setAlertAssigneesRoute = (
   router: SecuritySolutionPluginRouter,
@@ -50,18 +88,46 @@ export const setAlertAssigneesRoute = (
         version: '2023-10-31',
         validate: {
           request: {
-            body: buildRouteValidationWithZod(SetAlertAssigneesRequestBody),
+            body: validateBody,
           },
         },
       },
       async (context, request, response) => {
         const siemResponse = buildSiemResponse(response);
-        const { ids, assignees } = request.body;
+        const { body } = request;
+        const { assignees } = body;
 
         const validationErrors = validateAlertAssigneesArrays(assignees);
         if (validationErrors.length) {
           return siemResponse.error({ statusCode: 400, body: validationErrors });
         }
+
+        if ('query' in body) {
+          // Only the `query` path is restrained. The `ids` path is already public, and a limit
+          // there would reject requests that work today.
+          // The schema has `maxProperties: 100` on `runtime_mappings`. The generated Zod schema
+          // does not keep the limit, so the route checks the count. Each entry runs a script on
+          // every alert.
+          const countError =
+            validateAlertAssigneesCount(assignees) ??
+            validateRuntimeFieldsCount(body.runtime_mappings);
+          if (countError) {
+            return siemResponse.error({ statusCode: 400, body: countError });
+          }
+        }
+
+        // The prefetch and the update read this one selector, so the two requests match the
+        // same alerts.
+        const selector: AlertsAssigneesSelector =
+          'ids' in body
+            ? { ids: body.ids }
+            : {
+                query: body.query as estypes.QueryDslQueryContainer,
+                conflicts: body.conflicts,
+                // The converter sets `on_script_error` to `continue`. It sends only `type`,
+                // `script.source` and `format` to Elasticsearch.
+                runtimeMappings: buildRuntimeMappingsFromPassthrough(body.runtime_mappings),
+              };
 
         const securitySolution = await context.securitySolution;
         const spaceId = securitySolution?.getSpaceId() ?? 'default';
@@ -88,36 +154,57 @@ export const setAlertAssigneesRoute = (
         let changedAlertIds: string[] = [];
         let assigneesActuallyAdded = cappedAssigneesToAdd;
         let assigneesActuallyRemoved = cappedAssigneesToRemove;
+        let prefetchTruncated = false;
         if (eventBus) {
           try {
             const esClient = (await context.core).elasticsearch.client.asCurrentUser;
-            ({
-              changedIds: changedAlertIds,
-              actualAdded: assigneesActuallyAdded,
-              actualRemoved: assigneesActuallyRemoved,
-            } = await prefetchChangedListFieldIds(
-              esClient,
-              index,
-              ids,
+            const prefetchArgs = [
               ALERT_WORKFLOW_ASSIGNEE_IDS,
               assignees.add,
               assignees.remove,
               cappedAssigneesToAdd,
-              cappedAssigneesToRemove
-            ));
+              cappedAssigneesToRemove,
+            ] as const;
+            const prefetched =
+              'ids' in selector
+                ? {
+                    ...(await prefetchChangedListFieldIds(
+                      esClient,
+                      index,
+                      selector.ids,
+                      ...prefetchArgs
+                    )),
+                    truncated: false,
+                  }
+                : await prefetchChangedListFieldIdsByQuery(
+                    esClient,
+                    index,
+                    selector,
+                    ...prefetchArgs
+                  );
+            changedAlertIds = prefetched.changedIds;
+            assigneesActuallyAdded = prefetched.actualAdded;
+            assigneesActuallyRemoved = prefetched.actualRemoved;
+            prefetchTruncated = prefetched.truncated;
           } catch {
             // prefetch failure is non-blocking; changedAlertIds stays empty, suppressing the event
           }
         }
 
         return withSiemErrorHandling(response, async () => {
-          const result = await updateAlertsAssignees({ context, index, ids, assignees });
-          if (eventBus && changedAlertIds.length > 0) {
+          const result = await updateAlertsAssignees({ context, index, assignees, ...selector });
+          // Elasticsearch can skip every matched alert on a version conflict and still answer
+          // with a success. The prefetch list then names alerts that did not change.
+          if (eventBus && changedAlertIds.length > 0 && result.updated) {
             void eventBus.emitAlertAssigneesChanged(request, {
               alertIds: changedAlertIds.slice(0, MAX_ALERTS_PER_TRIGGER),
               assigneesAdded: assigneesActuallyAdded,
               assigneesRemoved: assigneesActuallyRemoved,
-              truncated: changedAlertIds.length > MAX_ALERTS_PER_TRIGGER || operationTruncated,
+              truncated:
+                changedAlertIds.length > MAX_ALERTS_PER_TRIGGER ||
+                operationTruncated ||
+                prefetchTruncated,
+              versionConflicts: result.version_conflicts,
             });
           }
           return result;

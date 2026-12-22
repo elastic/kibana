@@ -7,17 +7,19 @@
 
 import Boom from '@hapi/boom';
 import {
-  isNightshiftSupportedSpace,
+  createNightshiftSpaceGate,
   NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
 } from '@kbn/nightshift-shared';
 
 /**
- * Refuses work in a space Nightshift does not run in. Nightshift lives in the default space only:
- * its service accounts, bound workflows and agents are deployment-wide identities, so setting a
- * second space up would rebind them and take Nightshift away from the space already using it.
+ * The spaces Nightshift runs in: the default space, or every space once
+ * `nightshift.multiSpace.enabled` is on. The plugin's start follows the flag.
  */
-export const assertNightshiftSpace = (spaceId: string): void => {
-  if (!isNightshiftSupportedSpace(spaceId)) {
+export const nightshiftSpaceGate = createNightshiftSpaceGate();
+
+/** Refuses work in a space Nightshift does not run in. */
+export const assertNightshiftSpace = async (spaceId: string): Promise<void> => {
+  if (!(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
     throw Boom.badRequest(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE);
   }
 };

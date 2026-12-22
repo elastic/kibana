@@ -36,6 +36,8 @@ import { getAgentTemplateAssetsMap } from '../epm/packages/get';
 import { appContextService } from '../app_context';
 import { PackagePolicyValidationError } from '../../errors';
 import {
+  dataStreamDeclaresTypeVar,
+  getNormalizedDataStreams,
   packagePolicyInputAllowsUndefinedDataStreamType,
   getInputEffectiveName,
 } from '../../../common/services';
@@ -104,6 +106,7 @@ export const storedPackagePolicyToAgentInputs = (
 
     const inputStreams = getFullInputStreams(input, {
       userIntegrationCondition: integrationLevelCondition,
+      packageInfo,
     });
 
     const fullInput: FullAgentPolicyInput = {
@@ -199,6 +202,11 @@ export interface GetFullInputStreamsOptions {
   streamsOriginalIdsMap?: Map<string, string>;
   /** Pre-gated by the caller; layered onto the input-level condition. */
   userIntegrationCondition?: string | null;
+  /**
+   * When set, the data_stream.type var is only applied to streams whose package data stream
+   * declares it, matching how agent output permissions resolve the type.
+   */
+  packageInfo?: PackageInfo;
 }
 
 export const getFullInputStreams = (
@@ -207,8 +215,15 @@ export const getFullInputStreams = (
     allStreamEnabled = false,
     streamsOriginalIdsMap,
     userIntegrationCondition,
+    packageInfo,
   }: GetFullInputStreamsOptions = {}
 ): FullAgentPolicyInputStream => {
+  // Dynamic signal type inputs resolve their permissions from OTel pipelines rather than from the
+  // stream type, so the var keeps its current handling there.
+  const packageDataStreams =
+    packageInfo && !packagePolicyInputAllowsUndefinedDataStreamType(packageInfo, input)
+      ? getNormalizedDataStreams(packageInfo)
+      : undefined;
   const { condition: compiledInputCondition, ...compiledInputRest } = input.compiled_input || {};
   const inputCondition = combineConditions([
     userIntegrationCondition,
@@ -251,7 +266,13 @@ export const getFullInputStreams = (
                 ),
               };
               const dsTypeVar = stream.vars?.[DATA_STREAM_TYPE_VAR_NAME]?.value;
-              if (dsTypeVar) {
+              const packageDataStream = packageDataStreams?.find(
+                (dataStream) => dataStream.dataset === stream.data_stream.dataset
+              );
+              const typeVarDeclared =
+                !packageDataStreams ||
+                (packageDataStream !== undefined && dataStreamDeclaresTypeVar(packageDataStream));
+              if (dsTypeVar && typeVarDeclared) {
                 fullStream.data_stream = {
                   ...fullStream.data_stream,
                   type: dsTypeVar,

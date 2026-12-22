@@ -7,7 +7,11 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { CoreStart, Logger } from '@kbn/core/server';
-import { evaluatesProvidedInputExpressions, ExecutionStatus } from '@kbn/workflows';
+import {
+  evaluatesProvidedInputExpressions,
+  ExecutionStatus,
+  FORM_TRIGGER_SOURCE,
+} from '@kbn/workflows';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   applyInputDefaults,
@@ -40,7 +44,12 @@ export const validateWorkflowInputs = async (
   coreStart?: CoreStart,
   dependencies?: ContextDependencies
 ): Promise<boolean> => {
-  if (!workflowExecution.workflowDefinition) {
+  // A form run provides `form.inputs`, not `inputs`. The form route validated them against the
+  // form trigger's schema, so the workflow inputs do not apply.
+  if (
+    !workflowExecution.workflowDefinition ||
+    workflowExecution.triggeredBy === FORM_TRIGGER_SOURCE
+  ) {
     return true;
   }
   const normalizedSchema = getInputsFromDefinition(workflowExecution.workflowDefinition);

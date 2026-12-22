@@ -11,6 +11,7 @@ import {
   VISUALIZATION_ATTACHMENT_TYPE,
   getEffectiveRenderer,
   isCustomContentVisualization,
+  isEmbeddableVisualization,
   readAttachmentQueries,
   type VegaConfig,
   type VisualizationAttachmentData,
@@ -22,8 +23,11 @@ import {
   type PanelContentAttempt,
   type RequestPanelType,
 } from '@kbn/dashboard-agent-authoring';
+import { toHjsonSpec } from '@kbn/vega-utils';
 
-const PANEL_TYPE_BY_RENDERER: Readonly<Record<VisualizationRenderer, RequestPanelType>> = {
+const PANEL_TYPE_BY_RENDERER: Readonly<
+  Record<Exclude<VisualizationRenderer, 'embeddable'>, RequestPanelType>
+> = {
   lens: 'vis',
   vega: 'vega',
   custom_content: 'custom_content',
@@ -31,6 +35,10 @@ const PANEL_TYPE_BY_RENDERER: Readonly<Record<VisualizationRenderer, RequestPane
 
 /** Maps a stored visualization payload onto the embeddable that renders it. */
 const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
+  if (isEmbeddableVisualization(data)) {
+    return { type: data.visualization.type, config: data.visualization.config };
+  }
+
   const renderer = getEffectiveRenderer(data);
   const type = getRequestPanelEmbeddableType(PANEL_TYPE_BY_RENDERER[renderer]);
 
@@ -49,10 +57,19 @@ const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
   // Vega attachments store the spec as text; the native `vega` panel takes `{ format, value }`.
   if (renderer === 'vega') {
     const { spec, ...vegaConfig } = data.visualization as VegaConfig;
-    return { type, config: { ...vegaConfig, spec: { format: 'hjson', value: spec } } };
+    return { type, config: { ...vegaConfig, spec: toHjsonSpec(spec) } };
   }
 
-  return { type, config: data.visualization };
+  // a copy of a panel with its own time range keeps one, following the copy's current range
+  const { time_range: ownTimeRange, ...panelSettings } = data.panel_settings ?? {};
+  return {
+    type,
+    config: {
+      ...data.visualization,
+      ...panelSettings,
+      ...(ownTimeRange !== undefined && data.time_range && { time_range: data.time_range }),
+    },
+  };
 };
 
 /**

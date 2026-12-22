@@ -8,5 +8,6 @@
  */
 
 export { EmptyPrompt } from './empty_prompt';
+export { FilesContentList } from './files_content_list';
 export { DiagnosticsFlyout } from './diagnostics_flyout';
 export { FileFlyout } from './file_flyout';

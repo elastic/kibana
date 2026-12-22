@@ -7,20 +7,11 @@
 
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 
-/** Loaders keep the YAML-editor schemas out of the page-load bundle. */
+/** Registers every AlertZero workflow step with one loader, which keeps the step schemas out of the page-load bundle. */
 export const registerAlertZeroPublicStepDefinitions = (
   workflowsExtensions: WorkflowsExtensionsPublicPluginSetup
-) => {
-  workflowsExtensions.registerStepDefinition(() =>
-    import('./report_worker_outcome_step').then((m) => m.reportWorkerOutcomePublicStepDefinition)
-  );
-  workflowsExtensions.registerStepDefinition(() =>
-    import('./triage_decision_steps').then((m) => m.triageStoreFpDecisionsPublicStepDefinition)
-  );
-  workflowsExtensions.registerStepDefinition(() =>
-    import('./triage_decision_steps').then((m) => m.triageMatchFpDecisionsPublicStepDefinition)
-  );
-  workflowsExtensions.registerStepDefinition(() =>
-    import('./triage_decision_steps').then((m) => m.triageRevokeFpDecisionPublicStepDefinition)
+): void => {
+  workflowsExtensions.registerStepDefinitions(() =>
+    import('./step_definitions').then(({ alertZeroStepDefinitions }) => alertZeroStepDefinitions)
   );
 };

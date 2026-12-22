@@ -6,6 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { proposalDigestInputSchema } from './input_schemas';
 import { ProtectionModes } from '../../../../endpoint/types';
 import {
   POLICY_TRUNCATION_REASONS,
@@ -485,6 +486,21 @@ const changeFact = lazySchema(() =>
 export const assessPolicyChangeOutputSchema = lazySchema(() =>
   z
     .object({
+      approvedProposalDigest: proposalDigestInputSchema
+        .optional()
+        .describe('Proposal digest from the complete approval assessment.'),
+      confirmationMarkdown: z
+        .string()
+        .optional()
+        .describe(
+          'Complete bounded server-rendered approval content with disclosed value and name trimming; present only when includeApprovalContent is true.'
+        ),
+      approvable: z
+        .boolean()
+        .optional()
+        .describe(
+          'Raw assessment approval readiness, independent of projection trimming; not write authorization.'
+        ),
       policy: policyIdentityOutputSchema,
       spaceId: text,
       requestedOperations: z
@@ -596,6 +612,42 @@ export const assessPolicyChangeOutputSchema = lazySchema(() =>
       'Simulation only; does not write. from is live and to is proposed, not saved state or rollout readiness. Sections have independent partiality.'
     )
 );
+
+export const applyPolicyChangeOutputSchema = lazySchema(() => {
+  const identity = policyIdentityOutputSchema
+    .pick({
+      id: true,
+      name: true,
+      revision: true,
+      version: true,
+      id_string_truncated: true,
+      name_string_truncated: true,
+      version_string_truncated: true,
+    })
+    .required({ revision: true, version: true });
+  return z.object({
+    before: identity.describe('Policy identity before the write attempt.'),
+    after: identity.describe('Policy identity returned by Fleet, not host rollout evidence.'),
+    requestedChanges: z
+      .array(changeFact.omit({ registry: true }))
+      .describe('Submitted proposal facts, not proof of saved state.'),
+    sideEffects: assessPolicyChangeOutputSchema.shape.sideEffects,
+    residual: assessPolicyChangeOutputSchema.shape.normalizedDiff.describe(
+      'Proposal-to-returned-policy differences, not rollout verification.'
+    ),
+    enrollment: assessPolicyChangeOutputSchema.shape.blastRadius.describe(
+      'Enrolled agents observed before the write, not after it; buckets overlap and must not be summed.'
+    ),
+    side_effects_value_truncated: flag,
+    side_effects_value_total: count.optional().describe('Side-effect row count before trimming.'),
+    requested_changes_value_truncated: flag,
+    requested_changes_value_total: count
+      .optional()
+      .describe('Requested change row count before trimming.'),
+    residual_value_truncated: flag,
+    residual_value_total: count.optional().describe('Residual row count before trimming.'),
+  });
+});
 
 const policyStepErrorShape = {
   error: lazySchema(() =>

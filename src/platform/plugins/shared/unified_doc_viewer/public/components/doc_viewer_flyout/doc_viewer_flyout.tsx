@@ -176,8 +176,8 @@ export function UnifiedDocViewerFlyout({
 
   const onKeyDown = useCallback(
     (ev: React.KeyboardEvent) => {
-      if (ev.target instanceof HTMLElement && ev.target.closest('.euiDataGrid__content')) {
-        // ignore events triggered from the data grid
+      if (ev.target instanceof HTMLElement && ev.target.closest('[role="grid"]')) {
+        // ignore events triggered from a data grid, which uses the arrow keys to move between cells
         return;
       }
 
@@ -265,7 +265,7 @@ export function UnifiedDocViewerFlyout({
   const historyKey = DOC_VIEWER_FLYOUT_HISTORY_KEY;
   const flyoutId = useGeneratedHtmlId({ prefix: 'docViewerFlyout' });
 
-  useDocViewerFlyoutSession({ flyoutId, historyKey, hitId: actualHit?.id, onClose });
+  useDocViewerFlyoutSession({ flyoutId, historyKey, hitId: actualHit?.id });
 
   return (
     <FlyoutHistoryKeyContext.Provider value={historyKey}>

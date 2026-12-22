@@ -68,7 +68,7 @@ import type { SettingsStart } from '@kbn/core-ui-settings-browser';
 import type { DataViewEditorStart } from '@kbn/data-view-editor-plugin/public';
 import type { IndexPatternFieldEditorStart } from '@kbn/data-view-field-editor-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { NavigationPublicPluginStart, TopNavMenuData } from '@kbn/navigation-plugin/public';
 import type { ServerlessPluginStart } from '@kbn/serverless/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -363,6 +363,8 @@ export interface UserMessage {
   longMessage: string | React.ReactNode | ((closePopover?: () => void) => React.ReactNode);
   fixableInEditor: boolean;
   displayLocations: UserMessageDisplayLocation[];
+  /** The error behind the message: a blocking message publishes it as is, to keep its type and details */
+  error?: Error;
 }
 
 export interface UserMessageFilters {
@@ -1113,6 +1115,10 @@ export type VisualizationDimensionEditorProps<T = unknown> = VisualizationConfig
   removeLayer: (layerId: string) => void;
   panelRef: MutableRefObject<HTMLDivElement | null>;
   isInlineEditing?: boolean;
+  /** Dashboard ES|QL control variables, for dimension editors that run ES|QL queries. */
+  esqlVariables?: ESQLControlVariable[];
+  /** Whether the panel's ES|QL queries run in approximation mode. */
+  isApproximate?: boolean;
 };
 
 export type VisualizationDimensionGroupConfig = SharedDimensionProps & {

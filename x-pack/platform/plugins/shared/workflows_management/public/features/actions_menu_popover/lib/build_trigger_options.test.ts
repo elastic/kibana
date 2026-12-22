@@ -80,6 +80,13 @@ describe('build_trigger_options', () => {
 
       expect(result.map((option) => option.id)).toEqual(['manual', 'alert', 'scheduled']);
     });
+
+    it('adds the form trigger with includeFormTrigger', () => {
+      const result = buildBuiltInTriggerOptions(mockEuiTheme, { includeFormTrigger: true });
+
+      expect(result.map((option) => option.id)).toEqual(['manual', 'alert', 'scheduled', 'form']);
+      expect(result[3]).toMatchObject({ label: 'Form', iconType: 'link' });
+    });
   });
 
   describe('buildRegisteredTriggerOptions', () => {

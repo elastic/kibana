@@ -5,13 +5,13 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
 import { isIndexPattern } from '../../common/ai_index_dest';
 import { MAX_AI_INDEX_QUERY_LIMIT } from '../../common/constants';
 import type { AiIndexItem, QueryAiIndicesResponse } from '../../common/http_api/ai_indices';
-import type { KiJsonValue } from '../../common/http_api/knowledge_indicators';
 import { isKiJsonObject } from '../../common/ki_lifecycle_status';
 import { AiIndexThrottledError } from './errors';
 import { probeAiIndices, type ProbedAiIndex } from './filter_readable_ai_indices';
@@ -28,7 +28,7 @@ export interface SearchAiIndicesRequest {
 
 export interface SearchAiIndicesParams extends SearchAiIndicesRequest {
   readonly esClient: ElasticsearchClient;
-  readonly aiIndexService: Pick<AiIndexService, 'list'>;
+  readonly aiIndexService: Pick<AiIndexService, 'list' | 'listByIds'>;
   readonly logger: Logger;
   readonly spaceId: string;
 }
@@ -124,11 +124,11 @@ export const searchAiIndices = async ({
     return [];
   }
 
-  const registry = await aiIndexService.list(spaceId);
-  const requested = aiIndexIds === undefined ? undefined : new Set(aiIndexIds);
-  const selected = registry.filter(
-    ({ id, dest }) => (requested === undefined || requested.has(id)) && !isIndexPattern(dest.value)
-  );
+  const registry =
+    aiIndexIds === undefined
+      ? await aiIndexService.list(spaceId)
+      : await aiIndexService.listByIds(aiIndexIds, spaceId);
+  const selected = registry.filter(({ dest }) => !isIndexPattern(dest.value));
   if (selected.length === 0) {
     return [];
   }

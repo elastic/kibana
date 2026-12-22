@@ -9,7 +9,11 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
-import { policyIdentifierInputSchema } from './input_schemas';
+import {
+  expectedVersionInputSchema,
+  policyIdentifierInputSchema,
+  proposalDigestInputSchema,
+} from './input_schemas';
 import {
   createPolicyFieldReferenceSelectorSchema,
   policyFieldKeywordsInputSchema,
@@ -29,6 +33,7 @@ import {
   comparePoliciesOutputSchema,
   policyRolloutStatusOutputSchema,
   assessPolicyChangeOutputSchema,
+  applyPolicyChangeOutputSchema,
 } from './output_schemas';
 
 const stepPolicyIdentifierInputSchema = lazySchema(() =>
@@ -75,12 +80,36 @@ const assessEndpointPolicyChangeInputSchema = lazySchema(() => {
     }
   );
   return paramsSchema.extend({
+    includeApprovalContent: z
+      .boolean()
+      .optional()
+      .default(false)
+      .describe(
+        'Include complete bounded approval Markdown and raw approval readiness for a workflow approval gate.'
+      ),
     idOrName: stepPolicyIdentifierInputSchema,
     changes: paramsSchema.shape.changes.describe(
       'Bounded setting operations to simulate against one live policy.'
     ),
   });
 });
+
+const applyEndpointPolicyChangeInputSchema = lazySchema(() =>
+  assessEndpointPolicyChangeInputSchema.omit({ includeApprovalContent: true }).extend({
+    idOrName: policyIdentifierInputSchema.describe(
+      'Policy ID or exact stored name in the execution space. Use an untruncated ID from the assessment.'
+    ),
+    changes: assessEndpointPolicyChangeInputSchema.shape.changes.describe(
+      'The setting operations assessed for this policy.'
+    ),
+    expectedProposalDigest: proposalDigestInputSchema.describe(
+      'Proposal digest from the matching approval assessment.'
+    ),
+    expectedVersion: expectedVersionInputSchema.describe(
+      'Opaque policy version from the matching assessment, not a revision or a later read.'
+    ),
+  })
+);
 
 const definePolicyStep = <Input extends z.ZodObject, Result extends z.ZodType>(
   id: string,
@@ -188,4 +217,16 @@ export const assessEndpointPolicyChangeStepCommonDefinition = definePolicyStep(
   }),
   assessEndpointPolicyChangeInputSchema,
   assessPolicyChangeOutputSchema
+);
+export const applyEndpointPolicyChangeStepCommonDefinition = definePolicyStep(
+  'security.applyEndpointPolicyChange',
+  i18n.translate('xpack.securitySolution.workflows.steps.applyEndpointPolicyChange.label', {
+    defaultMessage: 'Apply endpoint policy change',
+  }),
+  i18n.translate('xpack.securitySolution.workflows.steps.applyEndpointPolicyChange.description', {
+    defaultMessage:
+      'Applies assessed setting changes to one Elastic Defend policy. The caller must first confirm the matching assessment with the user. Do not retry automatically. Tech preview; contract can change.',
+  }),
+  applyEndpointPolicyChangeInputSchema,
+  applyPolicyChangeOutputSchema
 );

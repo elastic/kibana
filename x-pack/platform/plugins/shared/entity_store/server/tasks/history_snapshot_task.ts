@@ -19,6 +19,7 @@ import { EntityStoreTaskType } from './constants';
 import type { EntityStoreCoreSetup } from '../types';
 import { EntityStoreGlobalStateClient } from '../domain/saved_objects';
 import { HistorySnapshotClient } from '../domain/history_snapshot';
+import { SystemEventsWriter } from '../domain/system_events';
 import type { HistorySnapshotRun } from '../domain/history_snapshot';
 import { cancelTask } from '../infra/elasticsearch';
 import { getErrorMessage } from '../../common';
@@ -51,6 +52,7 @@ interface RunHistorySnapshotTaskParams {
     schedule?: { interval?: string };
   };
   signal: AbortSignal;
+  executionUuid?: string;
   core: EntityStoreCoreSetup;
   logger: Logger;
 }
@@ -58,6 +60,7 @@ interface RunHistorySnapshotTaskParams {
 async function runHistorySnapshotTask({
   taskInstance,
   signal,
+  executionUuid,
   core,
   logger,
 }: RunHistorySnapshotTaskParams): Promise<
@@ -95,11 +98,14 @@ async function runHistorySnapshotTask({
     namespace,
     globalStateClient,
     taskManager: plugins.taskManager,
+    systemEventsWriter: new SystemEventsWriter({ esClient, logger: taskLogger, namespace }),
   });
 
   const previousRun = taskInstance.state.run as HistorySnapshotRun | undefined;
   const result = await historySnapshotClient.runHistorySnapshot({
     abortSignal: signal,
+    trigger: 'task',
+    executionUuid,
     run: previousRun,
     deadline: Date.now() + RUN_DEADLINE_MS,
   });
@@ -172,7 +178,7 @@ export function registerHistorySnapshotTask({
           }),
         },
       },
-      createTaskRunner: ({ taskInstance, signal }) => ({
+      createTaskRunner: ({ taskInstance, signal, executionUuid }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();
           return coreStart.executionContext.withContext(
@@ -192,6 +198,7 @@ export function registerHistorySnapshotTask({
                   runHistorySnapshotTask({
                     taskInstance,
                     signal,
+                    executionUuid,
                     core,
                     logger,
                   }),

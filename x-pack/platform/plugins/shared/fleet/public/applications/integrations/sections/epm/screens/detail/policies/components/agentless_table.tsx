@@ -27,10 +27,7 @@ import type {
   PackagePolicy,
 } from '../../../../../../types';
 import type { AgentlessPolicyThroughput } from '../../../../../../../../../common/types/rest_spec/agentless_policy';
-import {
-  FLEET_CONNECTORS_PACKAGE,
-  IS_AGENTLESS_QUERY_PARAM,
-} from '../../../../../../../../../common/constants';
+import { FLEET_CONNECTORS_PACKAGE } from '../../../../../../../../../common/constants';
 import type { usePagination } from '../../../../../../hooks';
 import {
   useLink,
@@ -56,6 +53,11 @@ import { Persona } from '../persona';
 import { PackagePolicyUpgradeCell } from './package_policy_upgrade_cell';
 import { ThroughputCell } from './throughput_cell';
 import { getConnectorsFromPackagePolicy, getSelectedInput } from './agentless_table_adapters';
+import {
+  getPackagePolicyFormHref,
+  getReturnTargetQuery,
+  type PackagePolicyReturnTarget,
+} from '../../../../../../../../services/package_policy_return_target';
 
 const REFRESH_INTERVAL_MS = 30000;
 
@@ -69,7 +71,7 @@ export const AgentlessPackagePoliciesTable = ({
   packagePoliciesTotal,
   refreshPackagePolicies,
   pagination,
-  from,
+  returnTarget,
 }: {
   isLoading: boolean;
   error?: Error | null;
@@ -81,7 +83,8 @@ export const AgentlessPackagePoliciesTable = ({
   packagePoliciesTotal: number;
   refreshPackagePolicies: () => void;
   pagination: ReturnType<typeof usePagination>;
-  from?: 'installed-integrations';
+  /** The page the edit, copy and upgrade pages return to. */
+  returnTarget: PackagePolicyReturnTarget;
 }) => {
   const core = useStartServices();
   const { notifications } = core;
@@ -227,21 +230,18 @@ export const AgentlessPackagePoliciesTable = ({
               defaultMessage: 'Integration policy',
             }),
             render(_, { agentPolicies, packagePolicy }) {
-              const editHref = getHref('integration_policy_edit', {
-                packagePolicyId: packagePolicy.id,
-              });
-              const editParams = new URLSearchParams();
-              if (from) {
-                editParams.set('from', from);
-              }
               // Hint that this is an agentless policy so the edit page reads/writes through the
               // agentless API rather than the package-policy API (detect-before-read). Suppressed
               // when the agentless policies UI kill switch is off: rows then come from the legacy
               // list source and edits must route through the legacy APIs too.
-              if (isAgentlessPoliciesUIEnabled()) {
-                editParams.set(IS_AGENTLESS_QUERY_PARAM, 'true');
-              }
-              const editQueryString = editParams.toString();
+              const editHref = getPackagePolicyFormHref({
+                getHref,
+                action: 'edit',
+                packagePolicyId: packagePolicy.id,
+                returnTarget,
+                isAgentless: isAgentlessPoliciesUIEnabled(),
+                useIntegrationsRoute: true,
+              });
               // A policy managed by a cloud onboarding instance is edited in the onboarding flow.
               const onboardingInstanceUrl =
                 packagePolicy.onboarding_deployment_id &&
@@ -250,10 +250,7 @@ export const AgentlessPackagePoliciesTable = ({
                 <EuiLink
                   className="eui-textTruncate"
                   data-test-subj="agentlessIntegrationNameLink"
-                  href={
-                    onboardingInstanceUrl ||
-                    `${editHref}${editQueryString ? `?${editQueryString}` : ''}`
-                  }
+                  href={onboardingInstanceUrl || editHref}
                 >
                   {packagePolicy.name}
                 </EuiLink>
@@ -285,7 +282,7 @@ export const AgentlessPackagePoliciesTable = ({
                   <PackagePolicyUpgradeCell
                     packagePolicy={packagePolicy}
                     agentPolicies={agentPolicies}
-                    from={from || 'integrations-policy-list'}
+                    returnTarget={returnTarget}
                     onUpgraded={refreshPackagePolicies}
                   />
                 </EuiFlexGroup>
@@ -396,7 +393,6 @@ export const AgentlessPackagePoliciesTable = ({
               packagePolicy: InMemoryPackagePolicy;
             }) {
               const agentPolicy = agentPolicies[0]; // TODO: handle multiple agent policies
-              const upgradeFrom = from || 'integrations-policy-list';
               return (
                 <PackagePolicyActionsMenu
                   agentPolicies={agentPolicies}
@@ -408,11 +404,11 @@ export const AgentlessPackagePoliciesTable = ({
                       ? `${getHref('upgrade_package_policy', {
                           policyId: agentPolicy.id,
                           packagePolicyId: packagePolicy.id,
-                        })}?from=${upgradeFrom}`
+                        })}?${getReturnTargetQuery(returnTarget)}`
                       : undefined
                   }
                   onUpgraded={refreshPackagePolicies}
-                  from={from}
+                  returnTarget={returnTarget}
                 />
               );
             },

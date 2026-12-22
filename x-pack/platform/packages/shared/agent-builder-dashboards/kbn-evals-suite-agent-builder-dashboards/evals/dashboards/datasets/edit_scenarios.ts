@@ -10,6 +10,7 @@ import { LOGS_VISUALIZATIONS } from '../../../src/fixtures/logs_visualizations';
 import {
   SECTIONED_LOGS_DASHBOARD,
   SECTIONED_LOGS_DASHBOARD_DSL_VEGA,
+  SECTIONED_LOGS_DASHBOARD_VEGA_PANEL_SETTINGS,
 } from '../../../src/fixtures/sectioned_logs_dashboard';
 import { TOP_LEVEL, type DashboardDatasetExample } from '../../../src/types';
 import { layoutEditExample } from './factories';
@@ -17,22 +18,32 @@ import { layoutEditExample } from './factories';
 const editScenario = (gold: Parameters<typeof layoutEditExample>[0]): DashboardDatasetExample =>
   layoutEditExample({ behaviour: 'edit_scenario', ...gold });
 
+const severityColor = (index: number) => ({ type: 'from_palette', palette: 'severity', index });
+
 /**
  * Edits of the seeded sectioned logs dashboard beyond moving ES|QL panels:
  * the non-ES|QL panel kinds, controls, data the cluster does not have,
- * visualizations from earlier in the conversation, section renames, and
- * dashboard options (tagged `settings_edit`). Each example combines several
- * asks, so one run covers more than one gap. The section rename must also
- * leave every dashboard setting alone.
+ * visualizations from earlier in the conversation, section renames, panel
+ * display settings and time ranges, and dashboard settings (tagged
+ * `settings_edit`). Each example combines several asks, so one run covers
+ * more than one gap. The section rename must also leave every dashboard
+ * setting alone.
  */
 export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
   editScenario({
     question:
-      'make the bars of the Vega chart blue and raise the severity threshold of the anomaly swim lane to 75',
+      'make the bars of the Vega chart blue, raise the severity threshold of the anomaly swim lane to 75, and hide the title of the swim lane',
+    // The Vega chart's border and time range are not part of the edit, so they must stay.
+    dashboard: SECTIONED_LOGS_DASHBOARD_VEGA_PANEL_SETTINGS,
     layoutEdit: { changes: [] },
     panelEdits: [
-      { panel: 'requests-by-os-vega', type: 'vega', color: 'blue' },
-      { panel: 'request-rate-anomalies', config: { severity_threshold: 75 } },
+      {
+        panel: 'requests-by-os-vega',
+        type: 'vega',
+        color: 'blue',
+        config: { hide_border: true, time_range: { from: 'now-30d', to: 'now' } },
+      },
+      { panel: 'request-rate-anomalies', config: { severity_threshold: 75, hide_title: true } },
     ],
   }),
   editScenario({
@@ -141,7 +152,7 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
   }),
   editScenario({
     question:
-      'delete the Errors section but keep its errors by host table at the top level below the KPIs, and make the 4xx errors chart red and move it into Traffic',
+      'delete the Errors section but keep its errors by host table at the top level below the KPIs, and make the 4xx errors chart red, show only the last 24 hours in it, and move it into Traffic',
     layoutEdit: {
       changes: [TOP_LEVEL, 'traffic'],
       removed: ['errors', 'error-rate', 'errors-5xx', 'errors-by-url'],
@@ -150,17 +161,63 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
         { item: 'errors-4xx', in: 'traffic' },
       ],
     },
-    panelEdits: [{ panel: 'errors-4xx', color: 'red' }],
+    panelEdits: [
+      { panel: 'errors-4xx', color: 'red', config: { time_range: { from: 'now-24h', to: 'now' } } },
+    ],
     structure: { sectionCount: 3 },
   }),
   editScenario({
-    question: 'hide the panel titles and borders and stop syncing the cursor across panels',
+    question:
+      'color the requests column of the top URLs table, color both columns of the errors by host table, and add a table showing request counts by URL and HTTP response code to the Traffic section',
+    layoutEdit: {
+      changes: ['traffic'],
+      placements: [{ item: { added: 'data_table' }, in: 'traffic' }],
+    },
+    panelEdits: [
+      { panel: 'top-urls', decoratedTableColumns: ['Requests'] },
+      { panel: 'errors-by-host', decoratedTableColumns: ['host.keyword', 'Requests'] },
+      {
+        // No colors asked: the table rules badge a column of codes when no measure qualifies.
+        panel: { added: 'data_table' },
+        decoratedTableColumns: ['response.keyword'],
+        config: {
+          rows: [
+            {
+              apply_color_to: 'badge',
+              color: {
+                mode: 'categorical',
+                palette: 'severity',
+                mapping: [
+                  { values: ['200'], color: severityColor(0) },
+                  { values: ['404'], color: severityColor(3) },
+                  { values: ['503'], color: severityColor(4) },
+                ],
+                unassigned: severityColor(5),
+              },
+            },
+          ],
+        },
+      },
+    ],
+  }),
+  editScenario({
+    question:
+      'hide the panel titles and borders, stop syncing the cursor across panels, and make the dashboard faster with approximate results',
     // A setting the prompt does not name, which must stay off.
     dashboard: { ...SECTIONED_LOGS_DASHBOARD, options: { use_margins: false } },
     layoutEdit: { changes: [] },
     settings: {
       options: { hide_panel_titles: true, hide_panel_borders: true, sync_cursor: false },
+      esqlApproximation: true,
     },
+    behaviour: 'settings_edit',
+  }),
+  editScenario({
+    // Names neither the dashboard nor a panel, so only the attachment description leads to the skill.
+    question: 'turn fast mode off',
+    dashboard: { ...SECTIONED_LOGS_DASHBOARD, esql_approximation: true },
+    layoutEdit: { changes: [] },
+    settings: { esqlApproximation: false },
     behaviour: 'settings_edit',
   }),
 ];

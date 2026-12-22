@@ -34,7 +34,6 @@ dependsOn:
   - '@kbn/share-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/saved-objects-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/embeddable-plugin'
   - '@kbn/presentation-util-plugin'
@@ -55,6 +54,7 @@ dependsOn:
   - '@kbn/field-types'
   - '@kbn/utility-types'
   - '@kbn/es-query'
+  - '@kbn/es-date-rounding'
   - '@kbn/coloring'
   - '@kbn/inspector-plugin'
   - '@kbn/interpreter'
@@ -119,7 +119,6 @@ dependsOn:
   - '@kbn/core-chrome-browser-mocks'
   - '@kbn/sort-predicates'
   - '@kbn/presentation-publishing'
-  - '@kbn/saved-objects-finder-plugin'
   - '@kbn/unified-data-table'
   - '@kbn/shared-ux-markdown'
   - '@kbn/licensing-plugin'
@@ -131,6 +130,7 @@ dependsOn:
   - '@kbn/palettes'
   - '@kbn/core-application-browser'
   - '@kbn/core-chrome-browser'
+  - '@kbn/core-chrome-browser-hooks'
   - '@kbn/core-capabilities-common'
   - '@kbn/managed-content-badge'
   - '@kbn/esql-types'
@@ -170,6 +170,8 @@ dependsOn:
   - '@kbn/core-chrome-browser-context-mocks'
   - '@kbn/coloring-components'
   - '@kbn/palettes-components'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

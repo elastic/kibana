@@ -34,6 +34,7 @@ export function registerPipelinesListRoute(router: LogstashPluginRouter) {
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: `Get all managed Logstash pipelines`,
       },
