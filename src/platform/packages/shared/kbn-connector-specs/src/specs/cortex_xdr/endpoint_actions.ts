@@ -7,20 +7,28 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorSpec } from '../../connector_spec';
-import { pushFilter, readPage, xdrPost } from './client';
+import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { endpointIdFilter, expectTrue, pushFilter, readPage, xdrPost } from './client';
 import type { Filter } from './client';
 import {
+  EndpointTagInputSchema,
+  GetActionStatusInputSchema,
   GetDeviceControlViolationsInputSchema,
   GetEndpointsInputSchema,
   GetPolicyInputSchema,
   GetQuarantineStatusInputSchema,
+  IsolationInputSchema,
+  ScanInputSchema,
 } from './types';
 import type {
+  EndpointTagInput,
+  GetActionStatusInput,
   GetDeviceControlViolationsInput,
   GetEndpointsInput,
   GetPolicyInput,
   GetQuarantineStatusInput,
+  IsolationInput,
+  ScanInput,
 } from './types';
 
 interface EndpointsBody {
@@ -30,6 +38,24 @@ interface EndpointsBody {
 interface ViolationsBody {
   reply?: { total_count?: number; result_count?: number; violations?: unknown[] };
 }
+
+/** Isolate, unisolate, scan and cancel scan: one request for exactly the given endpoint ids. */
+const endpointAction =
+  (path: string) => async (ctx: ActionContext, input: IsolationInput | ScanInput) =>
+    xdrPost(ctx, path, {
+      filters: endpointIdFilter(input.endpointIds),
+      ...(input.caseId ? { incident_id: input.caseId } : {}),
+    });
+
+const changeTag =
+  (action: string, path: string) => async (ctx: ActionContext, input: EndpointTagInput) => {
+    const body = await xdrPost(ctx, path, {
+      filters: endpointIdFilter(input.endpointIds),
+      tag: input.tag,
+    });
+    expectTrue(body, action);
+    return { success: true, tag: input.tag, endpointIds: input.endpointIds };
+  };
 
 export const endpointActions: ConnectorSpec['actions'] = {
   getEndpoints: {
@@ -127,5 +153,65 @@ export const endpointActions: ConnectorSpec['actions'] = {
         },
       };
     },
+  },
+  isolateEndpoint: {
+    isTool: false,
+    scope: 'destroy',
+    description:
+      'Network-isolate endpoints by id (1 to 1000). Returns reply.action_id for getActionStatus (HTTP 200 only means the request was dispatched). Undo with unisolateEndpoint.',
+    input: IsolationInputSchema,
+    handler: endpointAction('/endpoints/isolate'),
+  },
+  unisolateEndpoint: {
+    isTool: false,
+    scope: 'destroy',
+    description:
+      'Release the network isolation of endpoints by id (1 to 1000). Returns reply.action_id for getActionStatus. Undo with isolateEndpoint.',
+    input: IsolationInputSchema,
+    handler: endpointAction('/endpoints/unisolate'),
+  },
+  getActionStatus: {
+    isTool: true,
+    scope: 'read',
+    description:
+      'Get the per-endpoint state of an asynchronous response action from its action id. reply.data maps each endpoint id to PENDING, IN_PROGRESS, CANCELLED, PENDING_ABORT, ABORTED, EXPIRED, COMPLETED_PARTIAL, COMPLETED_SUCCESSFULLY, FAILED or TIMEOUT. Call it again to poll.',
+    input: GetActionStatusInputSchema,
+    handler: async (ctx, input: GetActionStatusInput) =>
+      // The vendor types group_action_id as an integer; the schema caps the id at 2^53 - 1.
+      xdrPost(ctx, '/actions/get_action_status', {
+        group_action_id: Number(String(input.actionId)),
+      }),
+  },
+  scanEndpoint: {
+    isTool: true,
+    scope: 'write',
+    description:
+      'Start a malware scan on specific endpoints (1 to 1000 ids; never all endpoints). Returns reply.action_id for getActionStatus. Cancel with cancelScan.',
+    input: ScanInputSchema,
+    handler: endpointAction('/endpoints/scan'),
+  },
+  cancelScan: {
+    isTool: true,
+    scope: 'destroy',
+    description:
+      'Cancel a pending or running malware scan on specific endpoints (1 to 1000 ids). Returns reply.action_id for getActionStatus.',
+    input: ScanInputSchema,
+    handler: endpointAction('/endpoints/abort_scan'),
+  },
+  addEndpointTag: {
+    isTool: true,
+    scope: 'write',
+    description:
+      'Add one tag to endpoints (1 to 1000 ids). Returns success true when Cortex XDR confirms. Undo with removeEndpointTag.',
+    input: EndpointTagInputSchema,
+    handler: changeTag('addEndpointTag', '/tags/agents/assign'),
+  },
+  removeEndpointTag: {
+    isTool: true,
+    scope: 'destroy',
+    description:
+      'Remove one tag from endpoints (1 to 1000 ids). Returns success true when Cortex XDR confirms. Undo with addEndpointTag.',
+    input: EndpointTagInputSchema,
+    handler: changeTag('removeEndpointTag', '/tags/agents/remove'),
   },
 };

@@ -9,5 +9,4 @@
 
 export { DocumentationNavigation } from './documentation_navigation';
 export { DocumentationMainContent } from './documentation_content';
-
-export const SEARCH_DEBOUNCE_TIME = 250;
+export { SEARCH_DEBOUNCE_TIME, useDocumentationBrowser } from './use_documentation_browser';
