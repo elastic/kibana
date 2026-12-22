@@ -175,14 +175,11 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
         title: 'Customer 825464 lives in Montreal',
         description: 'The customer moved to Montreal.',
         attributes: {
+          'relationship.from': customer.id,
           'relationship.relation': 'lives_in',
-          'memory.key': `${customer.id}|lives_in|${montreal.id}`,
+          'relationship.to': montreal.id,
         },
-        references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to' },
-          { uri: 'ki://mem-1', relation: 'derived_from' },
-        ],
+        references: [{ uri: 'ki://mem-1', relation: 'derived_from' }],
       })
     );
   });
@@ -266,8 +263,6 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
       expect.objectContaining({
         permissions: team,
         references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to' },
           {
             uri: 'session://round-1',
             relation: 'derived_from',
@@ -315,9 +310,12 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
       expect.objectContaining({
         type: 'memory.relationship',
         permissions: team,
+        attributes: {
+          'relationship.from': olderFact.id,
+          'relationship.relation': 'about',
+          'relationship.to': customer.id,
+        },
         references: [
-          { uri: `ki://${olderFact.id}`, relation: 'relates_to' },
-          { uri: `ki://${customer.id}`, relation: 'relates_to' },
           { uri: 'ki://mem-2', relation: 'derived_from' },
           { uri: 'ki://mem-1', relation: 'derived_from' },
         ],

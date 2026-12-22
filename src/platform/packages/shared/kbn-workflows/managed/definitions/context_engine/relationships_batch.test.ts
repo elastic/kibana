@@ -302,14 +302,21 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
 
   it('reads the relationships of the batch items', () => {
     const read = findStep(batchSteps(), 'read_relationships').with;
-    const [type, uris] = (read?.query?.bool?.filter ?? []) as Array<{
-      terms?: Record<string, unknown>;
+    const [type, ends] = (read?.query?.bool?.filter ?? []) as Array<{
+      bool?: { should: Array<{ terms: Record<string, unknown> }>; minimum_should_match: number };
     }>;
+    const ids = [bob.id, lyon.id];
 
     expect(type).toEqual({ term: { type: 'memory.relationship' } });
-    expect(evaluate(uris.terms?.['references.uri'], { variables: { items: [bob, lyon] } })).toEqual(
-      ['ki://entity-customer--bob', 'ki://entity-city--lyon']
-    );
+    expect(ends.bool?.minimum_should_match).toBe(1);
+    expect(
+      ends.bool?.should.map(({ terms }) =>
+        Object.entries(terms).map(([field, value]) => [
+          field,
+          evaluate(value, { variables: { items: [bob, lyon] } }),
+        ])
+      )
+    ).toEqual([[['attributes.relationship.from', ids]], [['attributes.relationship.to', ids]]]);
     expect(read?.collapse).toEqual({ field: 'id' });
   });
 
@@ -490,8 +497,9 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
       id: 'relationship-1',
       description: 'Bob moved to Lyon in 2024.',
       attributes: {
+        'relationship.from': bob.id,
         'relationship.relation': 'lives_in',
-        'memory.key': `${bob.id}|lives_in|${lyon.id}`,
+        'relationship.to': lyon.id,
       },
       permissions: audience,
     };

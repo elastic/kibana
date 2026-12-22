@@ -53,7 +53,15 @@ describe('findLinkingRelationshipIds', () => {
           bool: {
             filter: [
               { term: { type: 'memory.relationship' } },
-              { term: { 'references.uri': 'ki://customer' } },
+              {
+                bool: {
+                  should: [
+                    { terms: { 'attributes.relationship.from': ['customer'] } },
+                    { terms: { 'attributes.relationship.to': ['customer'] } },
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
             ],
           },
         },

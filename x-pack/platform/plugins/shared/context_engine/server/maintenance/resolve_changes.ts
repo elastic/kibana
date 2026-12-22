@@ -11,8 +11,9 @@ import {
   EDITED_AT_ATTRIBUTE,
   LAST_SEEN_AT_ATTRIBUTE,
   OCCURRENCES_ATTRIBUTE,
-  RELATIONSHIP_KEY_ATTRIBUTE,
+  RELATIONSHIP_FROM_ATTRIBUTE,
   RELATIONSHIP_KI_TYPE,
+  RELATIONSHIP_TO_ATTRIBUTE,
   type MaintenanceConfidence,
   type ResolvedMaintenanceConflictSettings,
 } from '../../common/dreaming';
@@ -38,7 +39,6 @@ import {
 import {
   addReferences,
   relationshipContent,
-  relationshipReferences,
   relationshipTitle,
   type BuildDocument,
 } from '../dreaming/apply';
@@ -338,8 +338,7 @@ export const resolveMaintenanceChanges = (
       const toId = absorbedInto.get(parsed.to) ?? parsed.to;
       const from = keptKiOf(fromId);
       const to = keptKiOf(toId);
-      const key = relationshipKey(fromId, parsed.relation, toId);
-      const id = relationshipId(key);
+      const id = relationshipId(relationshipKey(fromId, parsed.relation, toId));
       if (
         fromId === toId ||
         !from ||
@@ -364,12 +363,12 @@ export const resolveMaintenanceChanges = (
         title,
         ...(link.description !== undefined && { description: link.description }),
         content: relationshipContent(title, link.description),
-        attributes: { ...link.attributes, [RELATIONSHIP_KEY_ATTRIBUTE]: key },
-        references: relationshipReferences(
-          from,
-          to,
-          (link.references ?? []).filter(({ relation }) => relation === 'derived_from')
-        ),
+        attributes: {
+          ...link.attributes,
+          [RELATIONSHIP_FROM_ATTRIBUTE]: fromId,
+          [RELATIONSHIP_TO_ATTRIBUTE]: toId,
+        },
+        references: (link.references ?? []).filter(({ relation }) => relation === 'derived_from'),
         ...(permissions && { permissions }),
       });
     }

@@ -54,7 +54,7 @@ export const runFactId = (
   audience?: string
 ): string => `fact-${shortHash(executionId, audience ?? '', type, identityOf(title))}`;
 
-/** A relationship's `memory.key`: `<from id>|<relationship type>|<to id>`. */
+/** What a relationship's id is derived from: `<from id>|<relationship type>|<to id>`. */
 export const relationshipKey = (from: string, relation: string, to: string): string =>
   `${from}|${relation}|${to}`;
 

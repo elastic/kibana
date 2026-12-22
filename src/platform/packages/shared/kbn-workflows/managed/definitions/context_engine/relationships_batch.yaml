@@ -217,8 +217,13 @@ steps:
               filter:
                 - term:
                     type: memory.relationship
-                - terms:
-                    references.uri: '${{ variables.items | map: "id" | join: "|ki://" | prepend: "ki://" | split: "|" }}'
+                - bool:
+                    should:
+                      - terms:
+                          attributes.relationship.from: '${{ variables.items | map: "id" }}'
+                      - terms:
+                          attributes.relationship.to: '${{ variables.items | map: "id" }}'
+                    minimum_should_match: 1
                 - bool:
                     should:
                       - bool:
@@ -408,8 +413,8 @@ steps:
             {%- for hit in steps.read_relationships.output.hits.hits %}
             {%- assign relationship_audience = hit._source.permissions | json %}
             {%- unless hit._source.governance.lifecycle.status == 'deleted' or relationship_audience != audience %}
-            {%- assign key = hit._source.attributes["memory.key"] | split: "|" %}
-            {"from": {{ key[0] | json }}, "relation": {{ key[1] | json }}, "to": {{ key[2] | json }}, "description": {{ hit._source.description | json }}}
+            {%- assign attributes = hit._source.attributes %}
+            {"from": {{ attributes["relationship.from"] | json }}, "relation": {{ attributes["relationship.relation"] | json }}, "to": {{ attributes["relationship.to"] | json }}, "description": {{ hit._source.description | json }}}
             {%- endunless %}
             {%- endfor %}
           schema:

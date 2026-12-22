@@ -20,8 +20,6 @@ import type { DeleteOperation, ResolvedChangeSet } from './resolve_change_set';
 export interface UpsertRelationshipOperation {
   op: 'upsert_relationship';
   id: string;
-  /** `<from id>|<relationship type>|<to id>`. */
-  key: string;
   relation: string;
   from: Pick<DreamedKi, 'id' | 'title'>;
   to: Pick<DreamedKi, 'id' | 'title'>;
@@ -180,7 +178,6 @@ export const resolveRelationships = (
       operations.push({
         op: 'upsert_relationship',
         id,
-        key: relationshipKey(fromRef, relation, toRef),
         relation,
         from: { id: from.id, title: from.title },
         to: { id: to.id, title: to.title },

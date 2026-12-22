@@ -61,9 +61,8 @@ const reviews: DreamedKi = {
   references: [{ uri: 'ki://m-2', relation: 'derived_from' }],
 };
 
-const managesKey = relationshipKey(priya.id, 'manages', alex.id);
 const existingManages: DreamedKi = {
-  id: relationshipId(managesKey),
+  id: relationshipId(relationshipKey(priya.id, 'manages', alex.id)),
   type: 'memory.relationship',
   title: 'Priya manages Alex',
   description: 'Priya is the team lead Alex reports to.',
@@ -126,7 +125,6 @@ describe('resolveRelationships', () => {
         {
           op: 'upsert_relationship',
           id: existingManages.id,
-          key: managesKey,
           relation: 'manages',
           from: { id: priya.id, title: 'Priya' },
           to: { id: alex.id, title: 'Alex' },
@@ -156,8 +154,10 @@ describe('resolveRelationships', () => {
     expect(rejected).toEqual([]);
     expect(operations).toEqual([
       expect.objectContaining({
+        id: relationshipId(relationshipKey(reviews.id, 'about', alex.id)),
         relation: 'about',
-        key: relationshipKey(reviews.id, 'about', alex.id),
+        from: { id: reviews.id, title: reviews.title },
+        to: { id: alex.id, title: alex.title },
         sourceMemoryIds: ['m-2'],
       }),
     ]);

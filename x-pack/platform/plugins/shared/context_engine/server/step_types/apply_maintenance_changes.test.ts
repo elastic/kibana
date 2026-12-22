@@ -102,6 +102,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       latestByIds: async (ids) =>
         new Map(ids.flatMap((id) => (stored.has(id) ? [[id, stored.get(id)!] as const] : []))),
       citing: async () => [],
+      linking: async () => [],
     };
     jest.mocked(createMaintenanceReader).mockReturnValue(reader as MaintenanceReader);
     jest.mocked(findKiRevision).mockImplementation(async ({ kiId }) => {
@@ -387,6 +388,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       latestByIds: async (ids) =>
         new Map(ids.flatMap((id) => (latest.has(id) ? [[id, latest.get(id)!] as const] : []))),
       citing: async () => [],
+      linking: async () => [],
     };
     jest.mocked(createMaintenanceReader).mockReturnValue(reader as MaintenanceReader);
     const context = createMockStepContext({
