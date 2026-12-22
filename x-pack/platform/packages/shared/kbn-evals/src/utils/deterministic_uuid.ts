@@ -23,8 +23,8 @@ export function deterministicUuid(name: string, namespace: string): string {
     .update(Buffer.from(name, 'utf8'))
     .digest();
   const bytes = Buffer.from(hash.subarray(0, 16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x80;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  bytes[6] = 0x80 + (bytes[6] % 16);
+  bytes[8] = 0x80 + (bytes[8] % 64);
 
   const hex = bytes.toString('hex');
   return [
