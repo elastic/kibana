@@ -5,11 +5,14 @@
  * 2.0.
  */
 
-import type { AuthenticatedUser } from '@kbn/core/server';
+import type { FileUploaderCandidate } from './is_file_uploader';
 import { isFileUploader } from './is_file_uploader';
 
-const createUser = (fields: Partial<AuthenticatedUser>): AuthenticatedUser =>
-  ({ username: 'alice', profile_uid: 'u_alice', ...fields }) as AuthenticatedUser;
+const createUser = (fields: Partial<FileUploaderCandidate>): FileUploaderCandidate => ({
+  username: 'alice',
+  profile_uid: 'u_alice',
+  ...fields,
+});
 
 describe('isFileUploader', () => {
   it('matches by profile id', () => {

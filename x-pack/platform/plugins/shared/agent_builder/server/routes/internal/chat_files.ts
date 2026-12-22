@@ -1,0 +1,66 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { schema } from '@kbn/config-schema';
+import { CONVERSATION_ID_MAX_LENGTH } from '@kbn/agent-builder-common';
+import type { RouteDependencies } from '../types';
+import { getHandlerWrapper } from '../wrap_handler';
+import { apiPrivileges } from '../../../common/features';
+import { chatFileRoutePath } from '../../../common/chat_files';
+import { getReadableChatFile } from '../../services/attachments/get_readable_chat_file';
+
+export function registerChatFileRoutes({
+  router,
+  coreSetup,
+  getInternalServices,
+  logger,
+}: RouteDependencies) {
+  const wrapHandler = getHandlerWrapper({ logger });
+
+  router.get(
+    {
+      path: chatFileRoutePath,
+      validate: {
+        params: schema.object({
+          file_id: schema.savedObjectId(),
+        }),
+        query: schema.object({
+          conversation_id: schema.maybe(schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH })),
+        }),
+      },
+      options: { access: 'internal' },
+      security: {
+        authz: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+      },
+    },
+    wrapHandler(async (ctx, request, response) => {
+      const [coreStart, { files }] = await coreSetup.getStartServices();
+      const { conversations } = getInternalServices();
+
+      const file = await getReadableChatFile({
+        fileId: request.params.file_id,
+        conversationId: request.query.conversation_id,
+        fileService: files.fileServiceFactory.asScoped(request),
+        getConversationClient: () => conversations.getScopedClient({ request }),
+        user: coreStart.security.authc.getCurrentUser(request),
+      });
+
+      // The same answer for "missing" and "not allowed", so a denied user can't tell it exists.
+      if (!file) {
+        return response.notFound({ body: { message: 'File not found' } });
+      }
+
+      return response.file({
+        body: await file.downloadContent(),
+        filename: file.data.name,
+        fileContentType: file.data.mimeType ?? 'application/octet-stream',
+        // Access can change, so a browser must not keep the file.
+        headers: { 'cache-control': 'private, no-store' },
+      });
+    })
+  );
+}

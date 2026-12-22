@@ -5,12 +5,16 @@
  * 2.0.
  */
 
-import type { AuthenticatedUser } from '@kbn/core/server';
-
 /** The uploader the Files plugin stores on a file. */
 export interface FileUploader {
   id?: string;
   name?: string;
+}
+
+/** The fields of the current user that identify them. */
+export interface FileUploaderCandidate {
+  username: string;
+  profile_uid?: string;
 }
 
 /** True when `user` is the user who uploaded the file. */
@@ -19,7 +23,7 @@ export const isFileUploader = ({
   user,
 }: {
   uploader: FileUploader | undefined;
-  user: AuthenticatedUser | null;
+  user: FileUploaderCandidate | null;
 }): boolean => {
   if (!uploader || !user) {
     return false;
