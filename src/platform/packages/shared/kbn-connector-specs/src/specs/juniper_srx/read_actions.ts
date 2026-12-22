@@ -8,24 +8,9 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import {
-  answerRoot,
-  buildXml,
-  capItems,
-  junosText,
-  rpcRequest,
-  toArray,
-  type XmlNode,
-} from './client';
+import { buildRpc, capItems, list, rpcRequest, text, texts, type XmlElement } from './client';
 import { HIERARCHY_PATHS, RPC } from './constants';
-import {
-  configurationRoot,
-  getConfigurationBody,
-  junosTextList,
-  readPolicies,
-  subtreePath,
-  type PolicyView,
-} from './junos_config';
+import { getConfigurationBody, readPolicies, subtreePath } from './junos_config';
 import {
   ExecuteRpcInputSchema,
   GetSystemInformationInputSchema,
@@ -36,50 +21,33 @@ import {
   type ListSecurityPoliciesInput,
 } from './types';
 
-/** The zone-pair and name filter of a policy read, as the elements below the policies element. */
-const policiesFilter = (input: ListSecurityPoliciesInput): XmlNode[] => {
-  const parts: XmlNode[] = [
-    ...(input.fromZone === undefined ? [] : [{ name: 'from-zone-name', text: input.fromZone }]),
-    ...(input.toZone === undefined ? [] : [{ name: 'to-zone-name', text: input.toZone }]),
-    ...(input.policyName === undefined
-      ? []
-      : [{ name: 'policy', children: [{ name: 'name', text: input.policyName }] }]),
-  ];
-  return parts.length === 0 ? [] : [{ name: 'policy', children: parts }];
+/** The zone-pair and name filter of a policy read, as the content of the zone-pair element. */
+const policiesFilter = (input: ListSecurityPoliciesInput): object | string => {
+  const filter = {
+    ...(input.fromZone === undefined ? {} : { 'from-zone-name': input.fromZone }),
+    ...(input.toZone === undefined ? {} : { 'to-zone-name': input.toZone }),
+    ...(input.policyName === undefined ? {} : { policy: { name: input.policyName } }),
+  };
+  return Object.keys(filter).length === 0 ? '' : { policy: filter };
 };
-
-const toPolicyOutput = (policy: PolicyView) => ({
-  name: policy.name,
-  fromZone: policy.fromZone,
-  toZone: policy.toZone,
-  inactive: policy.inactive,
-  action: policy.action,
-  match: {
-    sourceAddresses: junosTextList(policy.match?.['source-address']),
-    destinationAddresses: junosTextList(policy.match?.['destination-address']),
-    applications: policy.applications,
-  },
-});
 
 export const readActions: ConnectorSpec['actions'] = {
   listSecurityPolicies: {
     isTool: true,
     scope: 'read',
     description:
-      'List the zone-pair security policies on the SRX, those configured under a from-zone and to-zone pair. Global policies, which the device keeps under security policies global, are not read and are not supported by this connector. Reads the configuration, so a suspended policy is still listed and carries an inactive flag, and the candidate database also shows edits that are staged but not yet committed. Use the committed database to see what the device enforces right now. The zone and name filters narrow the subtree the device reads. Returns each policy with its zones, its match, its action and whether it is inactive, plus the count and whether the answer was cut at the limit. Sends one request.',
+      'List the zone-pair security policies on the SRX, those configured under a from-zone and to-zone pair. Global policies are not read. Reads the configuration, so a suspended policy is still listed with an inactive flag, and the candidate database also shows staged edits that are not committed yet; read the committed database to see what the device enforces now. Returns each policy with its zones, its match, its action and whether it is inactive, plus the count and whether the answer was cut at the limit. Sends one request.',
     input: ListSecurityPoliciesInputSchema,
     handler: async (ctx, input: ListSecurityPoliciesInput) => {
-      const answer = await rpcRequest(ctx, {
-        action: 'listSecurityPolicies',
-        json: true,
-        body: getConfigurationBody({
+      const reply = await rpcRequest(
+        ctx,
+        'listSecurityPolicies',
+        getConfigurationBody({
           database: input.database,
-          format: 'json',
           subtree: subtreePath(['security', RPC.policiesSubtree], policiesFilter(input)),
-        }),
-      });
-      const policies = readPolicies(answer).map((policy) => toPolicyOutput(policy));
-      const page = capItems(policies, input.limit);
+        })
+      );
+      const page = capItems(readPolicies(reply.root), input.limit);
       return {
         database: input.database,
         count: page.items.length,
@@ -93,47 +61,48 @@ export const readActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      "List the applications and application sets the SRX knows, so a block can name one that exists. The applications that come with Junos OS live in a hidden group and are only returned when inherited defaults are requested, which is the default here. The device has no name filter for a configuration read, so nameContains, trimmed, is applied by the connector to the answer; an empty value means no filter. Returns each entry's name, type, protocol, destination port and set members, plus the count and whether the answer was cut at the limit. Sends one request.",
+      'List the applications and application sets the SRX knows, so a block can name one that exists. The applications that come with Junos OS are included by default. nameContains is applied by the connector to the answer, because the device has no name filter for this read. Returns each entry with its name, type, protocol, destination port and set members, plus the count and whether the answer was cut at the limit. Sends one request.',
     input: ListApplicationsInputSchema,
     handler: async (ctx, input: ListApplicationsInput) => {
-      const answer = await rpcRequest(ctx, {
-        action: 'listApplications',
-        json: true,
-        body: getConfigurationBody({
+      const reply = await rpcRequest(
+        ctx,
+        'listApplications',
+        getConfigurationBody({
           database: 'committed',
-          format: 'json',
           inheritDefaults: input.includePredefined,
           subtree: subtreePath(['applications']),
+        })
+      );
+      const section = reply.root.applications as XmlElement | undefined;
+      const entries = [
+        ...list(section?.application).map((element) => {
+          const entry = element as XmlElement;
+          return {
+            name: text(entry.name),
+            type: 'application',
+            protocol: text(entry.protocol),
+            destinationPort: text(entry['destination-port']),
+            members: [] as string[],
+          };
         }),
-      });
-      const [section] = toArray(configurationRoot(answer).applications);
-      const applications = [
-        ...toArray(section?.application).map((entry) => ({
-          name: junosText(entry.name),
-          type: 'application',
-          protocol: junosText(entry.protocol),
-          destinationPort: junosText(entry['destination-port']),
-          members: [] as string[],
-        })),
-        ...toArray(section?.['application-set']).map((entry) => ({
-          name: junosText(entry.name),
-          type: 'application-set',
-          protocol: undefined,
-          destinationPort: undefined,
-          // A Junos application set can hold other application sets as well as applications. Reading
-          // only `application` returns an empty member list for a set built from nested sets, which
-          // understates what blocking that set would affect.
-          members: [...toArray(entry.application), ...toArray(entry['application-set'])]
-            .map((member) => junosText(member.name))
-            .filter((member): member is string => member !== undefined),
-        })),
+        ...list(section?.['application-set']).map((element) => {
+          const entry = element as XmlElement;
+          return {
+            name: text(entry.name),
+            type: 'application-set',
+            protocol: undefined,
+            destinationPort: undefined,
+            // A set can hold applications and other application sets.
+            members: [...list(entry.application), ...list(entry['application-set'])].flatMap(
+              (member) => texts((member as XmlElement).name)
+            ),
+          };
+        }),
       ];
-      // The schema trims the text, so a value that was only spaces arrives empty and is no filter.
       const { nameContains } = input;
-      const matching =
-        nameContains === undefined || nameContains === ''
-          ? applications
-          : applications.filter((entry) => entry.name?.includes(nameContains));
+      const matching = nameContains
+        ? entries.filter((entry) => entry.name?.includes(nameContains))
+        : entries;
       const page = capItems(matching, input.limit);
       return { count: page.items.length, truncated: page.truncated, applications: page.items };
     },
@@ -143,62 +112,46 @@ export const readActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Read high-level information about the SRX: host name, hardware model, operating system family and Junos OS release. Use it to confirm which device a run is talking to before anything is changed. Sends one request.',
+      'Read the host name, hardware model, operating system family and Junos OS release of the SRX. Use it to confirm which device a run is talking to before anything is changed. Sends one request.',
     input: GetSystemInformationInputSchema,
     handler: async (ctx) => {
-      const answer = await rpcRequest(ctx, {
-        action: 'getSystemInformation',
-        json: true,
-        body: buildXml({ name: RPC.systemInformation }),
-      });
-      // Read by name: the order of these fields in the device's own output changed in a recent release.
-      const [information] = answerRoot(answer);
+      const { root } = await rpcRequest(
+        ctx,
+        'getSystemInformation',
+        buildRpc(RPC.systemInformation)
+      );
       return {
-        hostName: junosText(information?.['host-name']),
-        model: junosText(information?.['hardware-model']),
-        family: junosText(information?.['os-name']),
-        osRelease: junosText(information?.['os-version']),
+        hostName: text(root['host-name']),
+        model: text(root['hardware-model']),
+        family: text(root['os-name']),
+        osRelease: text(root['os-version']),
       };
     },
   },
 
   executeRpc: {
-    // Not an agent tool: the list below is the only thing that keeps this read-only, and a change
-    // to it would widen what an autonomous caller can reach on the device.
+    // Not an agent tool: the allow list below is the only thing that keeps this read-only.
     isTool: false,
     scope: 'read',
     description:
-      'Run one read-only device request by name. Only the names on the connector list are accepted, and that list holds explicit names, never a name pattern: the device has no read-only mode of its own and its REST service will run any request it is given, so the list is the only control. Raw request text is never accepted; the connector builds the request document itself from the chosen name and plain name-and-value parameters. The configuration read is offered only for a small set of allowed subtrees, because a configuration read can expose secrets. Returns the device answer together with the form it arrived in.',
+      'Run one read-only device request by name. Only the names on the connector list are accepted: the device has no read-only mode of its own, so the list is the only control. The connector builds the request from the name and plain name-and-value parameters; raw request text is never accepted. get-configuration is offered only for a small set of subtrees, because a configuration read can expose secrets, and with compare it returns the text difference against an earlier committed configuration. Returns the device reply.',
     input: ExecuteRpcInputSchema,
     handler: async (ctx, input: ExecuteRpcInput) => {
-      const action = 'executeRpc';
-      if (input.rpc === 'get-configuration' && input.hierarchy !== undefined) {
-        const answer = await rpcRequest(ctx, {
-          action,
-          json: input.compare === undefined,
-          body: getConfigurationBody({
-            database: input.database,
-            format: input.compare === undefined ? 'json' : 'text',
-            compare: input.compare,
-            rollbackIndex: input.rollbackIndex,
-            subtree: subtreePath(HIERARCHY_PATHS[input.hierarchy]),
-          }),
-        });
-        return { rpc: input.rpc, format: answer.format, result: answer.body };
-      }
-
-      const answer = await rpcRequest(ctx, {
-        action,
-        json: true,
-        body: buildXml({
-          name: input.rpc,
-          children: (input.parameters ?? []).map((parameter) => ({
-            name: parameter.name,
-            text: parameter.value,
-          })),
-        }),
-      });
-      return { rpc: input.rpc, format: answer.format, result: answer.body };
+      const body =
+        input.rpc === 'get-configuration' && input.hierarchy !== undefined
+          ? getConfigurationBody({
+              database: input.database,
+              compareRollback: input.compare === undefined ? undefined : (input.rollbackIndex ?? 0),
+              subtree: subtreePath(HIERARCHY_PATHS[input.hierarchy]),
+            })
+          : buildRpc(
+              input.rpc,
+              Object.fromEntries(
+                (input.parameters ?? []).map((parameter) => [parameter.name, parameter.value])
+              )
+            );
+      const { root } = await rpcRequest(ctx, 'executeRpc', body);
+      return { rpc: input.rpc, result: root };
     },
   },
 };

@@ -10,21 +10,17 @@
 /**
  * Juniper SRX Firewall connector.
  *
- * Talks to the REST service of a customer-hosted SRX device, which listens on port 3443 for HTTPS
- * by default. Every action sends one POST to the single `/rpc` path with a request document the
- * connector builds: a subtree filter has to travel in a body, and a prefix carries a slash, which
- * the device's simpler read address uses as its own separator.
- *
- * Changes to the configuration are staged in the device's candidate configuration and are enforced
- * only once `commitConfig` runs, and that commit publishes the whole candidate, including edits
- * staged by anybody else. Every call is sent exactly once and nothing is retried.
+ * Talks to the REST service of a customer-hosted SRX device (HTTPS, port 3443 by default). Every
+ * action sends one POST to `/rpc` with an XML request document. Configuration changes are staged in
+ * the device's candidate configuration and are enforced only once `commitConfig` runs; chaining
+ * reads, commits and rollbacks is left to workflows.
  */
 
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { addressActions } from './address_actions';
-import { buildXml, hasElement, rpcRequest } from './client';
+import { buildRpc, rpcRequest } from './client';
 import { commitActions } from './commit_actions';
 import { DEFAULT_ADDRESS_BOOK, RPC } from './constants';
 import { policyActions } from './policy_actions';
@@ -144,7 +140,7 @@ export const JuniperSrx: ConnectorSpec = {
             }),
             i18n.translate('connectorSpecs.juniperSrx.config.addressSetName.helpText', {
               defaultMessage:
-                'The address set that your deny security policy already references on its source side. The connector adds addresses to this set and removes them from it; it never creates it.',
+                'The address set that your deny security policy already references on its source side. The connector adds addresses to this set and removes them from it. Enter the exact name: the device creates a set that does not exist, and such a set blocks nothing.',
             })
           )
         ),
@@ -243,28 +239,24 @@ export const JuniperSrx: ConnectorSpec = {
     'so nobody believes the change is already live.',
     '',
     '### Containing an address',
-    '- `blockIp` adds the address to the containment address set an existing deny policy already references; it becomes live when the candidate is committed. `unblockIp` reverses it.',
-    '- The connector never creates the address set, the address book or the deny policy. A missing one is reported as an error by the lookup each action makes first, so fix it on the device rather than retrying.',
-    '- `direction` destination or both also needs a destination-side address set in the connector settings, and the call is refused before any request when it is not set.',
+    '- `blockIp` adds the address to the containment address set an existing deny policy references. `unblockIp` removes it from the set.',
+    '- The connector does not check that the address set, the address book or the deny policy exist. Each action sends one request and reports the warnings the device returns, such as `statement not found`.',
     '',
     '### Containing an application',
-    '- `listApplications` gives the names `blockApplication` accepts, including the junos- entries that ship with the device.',
-    '- `blockApplication` is refused when the policy already matches every application, and `unblockApplication` is refused when the named application is the only one the policy matches.',
+    '- `listApplications` gives the names `blockApplication` accepts, including the junos- entries that ship with the device. An unknown name fails the next commit.',
+    '- Only name a deny policy: adding an application to a permit policy widens what it permits.',
     '',
     '### Suspending a policy',
-    '- `disableSecurityPolicy` marks a policy inactive and `enableSecurityPolicy` restores it unchanged. Both need the policy name and both zones; neither falls back to the connector settings.',
+    '- `disableSecurityPolicy` marks a policy inactive and `enableSecurityPolicy` restores it unchanged. Both need the policy name and both zones.',
     '- `listSecurityPolicies` marks a suspended policy with an inactive flag. Read the candidate database to see staged edits and the committed database to see what the device enforces now.',
     '',
     '### What you cannot do',
-    '- You cannot commit or discard the candidate, roll the device back, cut live connections, or run a device request by name. Those change the whole device or cannot be undone, so they are left to workflows and to operators.',
+    '- You cannot commit or roll back the candidate, cut live connections, or run a device request by name. Those change the whole device or cannot be undone, so they are left to workflows and to operators.',
     '- The candidate is shared. It can already hold edits staged by other people, and whoever commits publishes all of them together, so stage only what you were asked for and report exactly what you staged.',
     '',
-    '### Reading',
-    '- `listActiveSessions` needs at least one of `sourceIp` and `destinationIp`.',
-    '',
     '### Gotchas',
+    '- `listActiveSessions` needs at least one of `sourceIp` and `destinationIp`.',
     '- The three list actions cut their answer at `limit` and set `truncated` when they did. Narrow the filter rather than raising the limit.',
-    '- Nothing is retried. A refused call is reported with the status and the message the device gave.',
   ].join('\n'),
 
   test: {
@@ -274,18 +266,7 @@ export const JuniperSrx: ConnectorSpec = {
         'Reads the software information of the device, which checks the address, the HTTPS port, the certificate settings and the device account.',
     }),
     handler: async (ctx) => {
-      const answer = await rpcRequest(ctx, {
-        action: 'connection test',
-        json: true,
-        body: buildXml({ name: RPC.softwareInformation }),
-      });
-      // The device answers a refused request with HTTP 200, and a captive login page answers 200
-      // too, so the connection counts as working only when the expected element came back.
-      if (!hasElement(answer.body, 'software-information')) {
-        throw new Error(
-          'Juniper SRX did not answer with software information. Check that the address is the device REST service and that the service is switched on for HTTPS.'
-        );
-      }
+      await rpcRequest(ctx, 'connection test', buildRpc(RPC.softwareInformation));
       return { answered: true };
     },
   },

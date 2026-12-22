@@ -7,252 +7,104 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { buildRpc, getOrigin, loadConfigurationBody, rpcRequest } from './client';
+import { canonicalPrefix } from './shared_types';
 import {
-  buildXml,
-  capItems,
-  deviceWarnings,
-  escapeXml,
-  getBaseUrl,
-  hasElement,
-  isInactive,
-  junosText,
-  loadConfigurationBody,
-  multipartPayload,
-  readAnswer,
-  rpcRequest,
-  throwOnDeviceError,
-  toArray,
-} from './client';
-import type { ActionContext } from '../../connector_spec';
-import {
-  COMMIT_SUCCESS,
-  LOAD_SUCCESS,
+  httpError,
+  loadReply,
   mockCtx,
-  multipart,
   RPC_URL,
   xmlReply,
   xnmError,
+  xnmWarning,
 } from './test_helpers';
 
-const ctxWithUrl = (url: string) => ({ config: { url } }) as unknown as ActionContext;
-
-describe('Juniper SRX device address', () => {
-  it('accepts an https address with a port and returns only its origin', () => {
-    expect(getBaseUrl(ctxWithUrl('https://srx.example.com:3443'))).toBe(
+describe('getOrigin', () => {
+  it('uses only the origin of the device address', () => {
+    expect(getOrigin(mockCtx({ config: { url: 'https://srx.example.com:3443/' } }))).toBe(
       'https://srx.example.com:3443'
     );
-  });
-
-  it.each([
-    ['http://srx.example.com:3443', 'must use https'],
-    ['http://127.0.0.1:3443', 'must use https'],
-    ['https://user:secret@srx.example.com:3443', 'must not carry a user name'],
-    ['https://srx.example.com:3443/?a=1', 'must not carry a query string'],
-    ['https://srx.example.com:3443/#part', 'must not carry a query string'],
-    // Only the origin is used, so a path would be dropped and the request would go elsewhere.
-    ['https://proxy.example.com:443/srx', 'must not carry a path'],
-    ['https://srx.example.com:3443/rpc', 'must not carry a path'],
-  ])('refuses %s', (url, reason) => {
-    expect(() => getBaseUrl(ctxWithUrl(url))).toThrow(reason);
   });
 });
 
 describe('request documents', () => {
-  it('escapes every character that would change the document', () => {
-    expect(escapeXml(`a&b<c>d"e'f`)).toBe('a&amp;b&lt;c&gt;d&quot;e&apos;f');
-  });
-
-  it('writes the set action out in full, because the device default is a merge', () => {
-    expect(loadConfigurationBody(['set security address-book global address A 1.2.3.4/32'])).toBe(
-      '<load-configuration action="set" format="text"><configuration-set>' +
-        'set security address-book global address A 1.2.3.4/32' +
-        '</configuration-set></load-configuration>'
+  it('escapes caller text with the xml2js builder', () => {
+    expect(buildRpc('get-flow-session-information', { 'source-prefix': 'a<b&"c' })).toBe(
+      '<get-flow-session-information><source-prefix>a&lt;b&amp;"c</source-prefix></get-flow-session-information>'
     );
   });
 
-  it('joins several statements with one newline each and escapes the whole block', () => {
-    expect(loadConfigurationBody(['delete x <y>', 'delete z'])).toContain(
-      '<configuration-set>delete x &lt;y&gt;\ndelete z</configuration-set>'
-    );
-  });
-
-  it('builds an empty element, attributes and nested children', () => {
-    expect(buildXml({ name: 'commit-configuration' })).toBe('<commit-configuration/>');
-    expect(
-      buildXml({
-        name: 'get-configuration',
-        attributes: { database: 'candidate', format: undefined },
-        children: [{ name: 'configuration', children: [{ name: 'applications' }] }],
-      })
-    ).toBe(
-      '<get-configuration database="candidate"><configuration><applications/></configuration></get-configuration>'
+  it('loads statements as a set-format text load', () => {
+    expect(loadConfigurationBody(['set a', 'delete b'])).toBe(
+      '<load-configuration action="set" format="text"><configuration-set>set a\ndelete b</configuration-set></load-configuration>'
     );
   });
 });
 
-describe('reading an answer', () => {
-  it('strips the multipart envelope the device wraps every reply in', async () => {
-    const answer = await readAnswer(multipart('<a><b>1</b></a>'));
-    expect(answer).toEqual({ format: 'xml', body: { a: { b: '1' } } });
+describe('rpcRequest', () => {
+  it('posts the document to the RPC path and returns the reply root and warnings', async () => {
+    const ctx = mockCtx({
+      request: jest.fn().mockResolvedValue(loadReply(xnmWarning('statement not found'))),
+    });
+    await expect(rpcRequest(ctx, 'unblockIp', '<x/>')).resolves.toEqual({
+      root: expect.objectContaining({ 'load-success': '' }),
+      warnings: ['statement not found'],
+    });
+    expect(ctx.client.request).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'POST', url: RPC_URL, data: '<x/>' })
+    );
   });
 
-  it('ignores the part content type, because load-configuration announces text/plain for XML', async () => {
-    const answer = await readAnswer(multipart(LOAD_SUCCESS, 'text/plain; charset=utf-8'));
-    expect(answer.format).toBe('xml');
-    expect(hasElement(answer.body, 'load-success')).toBe(true);
+  it('throws the device errors that come back with HTTP 200, with their place', async () => {
+    const ctx = mockCtx({
+      request: jest
+        .fn()
+        .mockResolvedValue(
+          xmlReply(
+            `<commit-results>${xnmError(
+              'application or application-set must be defined',
+              '<edit-path>[edit security policies]</edit-path><statement>NOPE</statement>'
+            )}${xnmError('configuration check-out failed')}</commit-results>`
+          )
+        ),
+    });
+    await expect(rpcRequest(ctx, 'commitConfig', '<x/>')).rejects.toThrow(
+      'Juniper SRX commitConfig was refused by the device: application or application-set must be defined ([edit security policies] NOPE); configuration check-out failed'
+    );
   });
 
-  it('reads a multipart JSON part', async () => {
-    const answer = await readAnswer(multipart('{"configuration":{}}', 'application/json'));
-    expect(answer).toEqual({ format: 'json', body: { configuration: {} } });
+  it('throws an error that is the reply root, such as an unknown request', async () => {
+    const ctx = mockCtx({
+      request: jest.fn().mockResolvedValue(xmlReply(xnmError('syntax error', '<token>x</token>'))),
+    });
+    await expect(rpcRequest(ctx, 'executeRpc', '<x/>')).rejects.toThrow('syntax error (x)');
   });
 
-  it('returns a body with no boundary line whole, so a bare 401 text does not crash it', async () => {
-    expect(await readAnswer('Failed to open session to execute RPC')).toEqual({
-      format: 'text',
-      body: 'Failed to open session to execute RPC',
+  it('keeps the axios error and puts the device answer in front of its message', async () => {
+    const error = httpError(401, 'Failed to open session to execute RPC');
+    const ctx = mockCtx({ request: jest.fn().mockRejectedValue(error) });
+    const thrown = await rpcRequest(ctx, 'blockIp', '<x/>').catch((caught) => caught);
+    expect(thrown).toBe(error);
+    expect(thrown.message).toBe(
+      'Failed to open session to execute RPC: Request failed with status code 401'
+    );
+    expect(thrown.response.status).toBe(401);
+  });
+
+  it('reads an empty body as an empty reply', async () => {
+    const ctx = mockCtx({ request: jest.fn().mockResolvedValue({ status: 200, data: '' }) });
+    await expect(rpcRequest(ctx, 'getSystemInformation', '<x/>')).resolves.toEqual({
+      root: {},
+      warnings: [],
     });
   });
-
-  it('reads an empty body without splitting on a boundary that is not there', async () => {
-    expect(await readAnswer('')).toEqual({ format: 'text', body: '' });
-  });
-
-  it('throws on a body that starts as JSON and does not parse, instead of reading it as text', async () => {
-    await expect(readAnswer('{"configuration": {"security": ')).rejects.toThrow(
-      'Juniper SRX: the device answered with JSON that could not be parsed'
-    );
-    await expect(readAnswer(multipart('[{"name": "a"', 'application/json'))).rejects.toThrow(
-      'Start of the answer: [{"name": "a"'
-    );
-  });
-
-  it('cuts the body it quotes when a damaged JSON answer is long', async () => {
-    await expect(readAnswer(`{"a": "${'x'.repeat(1000)}`)).rejects.toThrow(/x{250}\.\.\.$/);
-  });
-
-  it('keeps a payload that is already parsed JSON', async () => {
-    expect(await readAnswer({ configuration: {} })).toEqual({
-      format: 'json',
-      body: { configuration: {} },
-    });
-  });
-
-  it('returns the payload of a multipart body and the body itself otherwise', () => {
-    expect(multipartPayload(multipart('<a/>'))).toBe('<a/>');
-    expect(multipartPayload('<a/>')).toBe('<a/>');
-  });
 });
 
-describe('deciding success from the body, never from the status', () => {
-  it('fails on an error element even though the device answered HTTP 200', async () => {
-    const answer = await readAnswer(multipart(xnmError('no-such-rpc-at-all', 'syntax error')));
-    expect(() => throwOnDeviceError('executeRpc', answer)).toThrow(
-      'Juniper SRX executeRpc was refused by the device: syntax error (element no-such-rpc-at-all)'
-    );
-  });
-
-  it('reports every error element of a reply that carries several', async () => {
-    const answer = await readAnswer(
-      multipart(
-        '<rpc-reply xmlns:xnm="x"><xnm:error><message>first</message></xnm:error>' +
-          '<xnm:error><message>second</message></xnm:error></rpc-reply>'
-      )
-    );
-    expect(() => throwOnDeviceError('blockIp', answer)).toThrow('first; second');
-  });
-
-  it('treats a warning beside a success as a success, so a commit is not failed by it', async () => {
-    const answer = await readAnswer(multipart(COMMIT_SUCCESS));
-    expect(() => throwOnDeviceError('commitConfig', answer)).not.toThrow();
-    expect(deviceWarnings(answer)).toEqual([
-      "Policy 'default-permit' is placed below policies that use dynamic-applications",
-    ]);
-    expect(hasElement(answer.body, 'commit-success')).toBe(true);
-  });
-
-  it('passes a plain success through', async () => {
-    const answer = await readAnswer(multipart(LOAD_SUCCESS));
-    expect(() => throwOnDeviceError('blockIp', answer)).not.toThrow();
-    expect(deviceWarnings(answer)).toEqual([]);
-  });
-});
-
-describe('reading values out of the two JSON shapes', () => {
-  it('reads an operational leaf, which sits under a data key inside an array', () => {
-    expect(junosText([{ data: 'vSRX' }])).toBe('vSRX');
-  });
-
-  it('reads a configuration leaf, which is a direct value', () => {
-    expect(junosText('SOAR-CONTAINMENT')).toBe('SOAR-CONTAINMENT');
-    expect(junosText(['junos-ping'])).toBe('junos-ping');
-    expect(junosText(7)).toBe('7');
-  });
-
-  it('reads an XML value that sits beside attributes', () => {
-    expect(junosText({ _: 're0', $: { 'junos:style': 'normal' } })).toBe('re0');
-  });
-
-  it('gives nothing for an empty or valueless leaf', () => {
-    expect(junosText(undefined)).toBeUndefined();
-    expect(junosText([null])).toBeUndefined();
-    expect(junosText('   ')).toBeUndefined();
-  });
-
-  it('drops the valueless members of a list and keeps a single item as a list', () => {
-    expect(toArray([null, { name: 'a' }])).toEqual([{ name: 'a' }]);
-    expect(toArray({ name: 'a' })).toEqual([{ name: 'a' }]);
-    expect(toArray(undefined)).toEqual([]);
-  });
-
-  it('finds the inactive marker in both the JSON and the XML form', () => {
-    expect(isInactive({ '@': { inactive: true }, name: 'p' })).toBe(true);
-    expect(isInactive({ $: { inactive: 'inactive' }, name: 'p' })).toBe(true);
-    expect(isInactive({ name: 'p' })).toBe(false);
-  });
-});
-
-describe('the connector cap on a list answer', () => {
-  it('cuts at the limit and says so', () => {
-    expect(capItems([1, 2, 3], 2)).toEqual({ items: [1, 2], truncated: true });
-  });
-
-  it('leaves a list at the limit whole', () => {
-    expect(capItems([1, 2], 2)).toEqual({ items: [1, 2], truncated: false });
-  });
-});
-
-describe('sending a request', () => {
-  it('posts the document to the one REST path and asks for XML by default', async () => {
-    const request = jest.fn().mockResolvedValue(xmlReply(LOAD_SUCCESS));
-    await rpcRequest(mockCtx({ request }), { action: 'blockIp', body: '<a/>' });
-    expect(request).toHaveBeenCalledWith({
-      method: 'POST',
-      url: RPC_URL,
-      headers: { 'Content-Type': 'application/xml', Accept: 'application/xml' },
-      data: '<a/>',
-    });
-  });
-
-  it('asks for JSON only when the action reads', async () => {
-    const request = jest.fn().mockResolvedValue(xmlReply(LOAD_SUCCESS));
-    await rpcRequest(mockCtx({ request }), {
-      action: 'listApplications',
-      body: '<a/>',
-      json: true,
-    });
-    expect(request.mock.calls[0][0].headers.Accept).toBe('application/json');
-  });
-
-  it('sets no timeout, no redirect handling and sends the request exactly once', async () => {
-    const request = jest.fn().mockResolvedValue(xmlReply(LOAD_SUCCESS));
-    await rpcRequest(mockCtx({ request }), { action: 'blockIp', body: '<a/>' });
-    expect(Object.keys(request.mock.calls[0][0]).sort()).toEqual([
-      'data',
-      'headers',
-      'method',
-      'url',
-    ]);
-    expect(request).toHaveBeenCalledTimes(1);
+describe('canonicalPrefix', () => {
+  it('gives a single address its host prefix and IPv6 its RFC 5952 form', () => {
+    expect(canonicalPrefix('192.0.2.1')).toBe('192.0.2.1/32');
+    expect(canonicalPrefix('198.51.100.0/24')).toBe('198.51.100.0/24');
+    expect(canonicalPrefix('2001:DB8:0:0:0:0:0:1')).toBe('2001:db8::1/128');
+    expect(canonicalPrefix('2001:db8:0:0::/64')).toBe('2001:db8::/64');
   });
 });

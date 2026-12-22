@@ -29,12 +29,6 @@ export const RPC = {
   flowSessionRead: 'get-flow-session-information',
   /** `clear security flow session`; answers `<clear-flow-session-information>`. */
   flowSessionClear: 'clear-flow-session',
-  /**
-   * `show security policies`, the operational view. The connector does not use it: it hides a
-   * suspended policy, so the policy actions read the configuration instead. Recorded here because
-   * the name is not the one the command suggests.
-   */
-  firewallPolicies: 'get-firewall-policies',
   /** The security policies subtree element inside `get-configuration`. */
   policiesSubtree: 'policies',
 } as const;

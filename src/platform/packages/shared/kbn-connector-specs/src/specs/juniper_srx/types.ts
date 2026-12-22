@@ -45,6 +45,7 @@ export {
 } from './shared_types';
 
 export const DIRECTIONS = ['source', 'destination', 'both'] as const;
+export const SESSION_DIRECTIONS = ['source', 'destination'] as const;
 export const DATABASES = ['candidate', 'committed'] as const;
 
 const limitField = (what: string) =>
@@ -55,7 +56,7 @@ const limitField = (what: string) =>
     .max(MAX_ITEMS)
     .default(DEFAULT_ITEMS)
     .describe(
-      `Largest number of ${what} to return, 1 to ${MAX_ITEMS}. The default is ${DEFAULT_ITEMS}, because a larger answer does not fit an agent tool result and would be cut outside the connector, where truncated could not report it. This cap is the connector's own: Juniper documents no paging and no response size limit for this read. When the device returns more, the answer is cut and truncated is true.`
+      `Largest number of ${what} to return, 1 to ${MAX_ITEMS}, default ${DEFAULT_ITEMS}. The device has no paging for this read, so the connector cuts the answer and sets truncated when it did.`
     );
 
 const DESTINATION_SET_MESSAGE =
@@ -102,7 +103,7 @@ export const BlockIpInputSchema = lazySchema(() =>
         .enum(DIRECTIONS)
         .default('source')
         .describe(
-          'Which side of the deny policy the address is added to. source uses the containment address set from the connector settings. destination and both also need the destination address set from the connector settings and are refused before any request when it is not set. The connector never changes which side the policy matches on.'
+          'Which containment address set the address is added to. source uses the source-side set (addressSetName, from the call or the connector settings). destination uses the destination-side set from the connector settings, and both uses the two. Both sides are staged in one request.'
         ),
       ...addressBookFields(),
     })
@@ -119,7 +120,7 @@ export const UnblockIpInputSchema = lazySchema(() =>
         .enum(DIRECTIONS)
         .default('source')
         .describe(
-          'Which side of the deny policy the address is removed from, so a block made in the destination direction can be undone. destination and both need the destination address set in the connector settings.'
+          'Which containment address set the address is removed from, so a block made in the destination direction can be undone. destination and both need the destination-side set in the connector settings.'
         ),
       ...addressBookFields(),
     })
@@ -208,12 +209,6 @@ export const CommitConfigInputSchema = lazySchema(() =>
         .describe(
           `Minutes before a confirmed commit rolls itself back. Only sent together with confirmed. The device's own default is ${DEFAULT_CONFIRM_TIMEOUT_MINUTES} minutes.`
         ),
-      allowForeignChanges: z
-        .boolean()
-        .default(false)
-        .describe(
-          'Commit even when the candidate removes or suspends configuration outside the address book and the security policies this connector edits. The commit is refused by default, because the candidate is shared and such a removal was staged by somebody else. Read preCommitDiff, or run this action with check true, before setting this.'
-        ),
     })
     .strict()
 );
@@ -229,7 +224,7 @@ export const RollbackConfigInputSchema = lazySchema(() =>
         .max(MAX_ROLLBACK_INDEX)
         .default(0)
         .describe(
-          `0 discards every uncommitted edit on the device and does not commit. 1 to ${MAX_ROLLBACK_INDEX} selects an earlier committed configuration, loads it and then commits it. The device stores at most ${MAX_ROLLBACK_INDEX} earlier configurations, and fewer on some models.`
+          `0 loads the running configuration, which discards every uncommitted edit on the device. 1 to ${MAX_ROLLBACK_INDEX} loads that earlier committed configuration into the candidate. Nothing is committed. The device stores at most ${MAX_ROLLBACK_INDEX} earlier configurations, and fewer on some models.`
         ),
     })
     .strict()
@@ -310,7 +305,7 @@ export const ListApplicationsInputSchema = lazySchema(() =>
         .max(MAX_NAME_LENGTH)
         .optional()
         .describe(
-          'Only applications whose name contains this text. The text is trimmed, and an empty value means no filter. The device has no such filter for a configuration read, so the connector applies it to the answer.'
+          'Only applications whose name contains this text. The text is trimmed, and an empty value means no filter. The connector applies it to the answer, because the device has no name filter for this read.'
         ),
       limit: limitField('applications'),
     })
@@ -330,10 +325,10 @@ export const ClearSessionInputSchema = lazySchema(() =>
     .object({
       ipAddress: IpOrPrefixSchema.describe('The address or prefix whose sessions are cleared.'),
       direction: z
-        .enum(DIRECTIONS)
+        .enum(SESSION_DIRECTIONS)
         .default('source')
         .describe(
-          'Which side of a session the address is matched on. source is one request. both clears the source side and then the destination side as two separate requests: it is not atomic, a session can establish between them, and a partial failure is reported as an error naming both outcomes.'
+          'Which side of a session the address is matched on. To clear both sides, call the action once per direction.'
         ),
     })
     .strict()

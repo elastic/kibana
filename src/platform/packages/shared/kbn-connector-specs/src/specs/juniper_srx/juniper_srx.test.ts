@@ -8,7 +8,7 @@
  */
 
 import { JuniperSrx } from './juniper_srx';
-import { jsonReply, mockCtx, RPC_URL, xmlReply, xnmError } from './test_helpers';
+import { mockCtx, RPC_URL, xmlReply, xnmError } from './test_helpers';
 
 const ACTION_NAMES = Object.keys(JuniperSrx.actions);
 
@@ -191,7 +191,11 @@ describe('the connection test', () => {
   });
 
   it('reads the software information of the device', async () => {
-    const request = jest.fn().mockResolvedValue(jsonReply({ 'software-information': [{}] }));
+    const request = jest
+      .fn()
+      .mockResolvedValue(
+        xmlReply('<software-information><host-name>srx</host-name></software-information>')
+      );
     await expect(JuniperSrx.test.handler(mockCtx({ request }))).resolves.toEqual({
       answered: true,
     });
@@ -202,17 +206,8 @@ describe('the connection test', () => {
     });
   });
 
-  it('fails when the answer is not software information, such as a login page', async () => {
-    const request = jest
-      .fn()
-      .mockResolvedValue({ status: 200, data: '<html><body>Sign in</body></html>' });
-    await expect(JuniperSrx.test.handler(mockCtx({ request }))).rejects.toThrow(
-      'did not answer with software information'
-    );
-  });
-
   it('fails when the device refuses the request with HTTP 200 and an error element', async () => {
-    const request = jest.fn().mockResolvedValue(xmlReply(xnmError('x', 'permission denied')));
+    const request = jest.fn().mockResolvedValue(xmlReply(xnmError('permission denied')));
     await expect(JuniperSrx.test.handler(mockCtx({ request }))).rejects.toThrow(
       'permission denied'
     );

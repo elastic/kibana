@@ -34,7 +34,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**,
 1. Sign in to the SRX command line as an administrator.
 2. Turn the REST service on for HTTPS. The service listens on port 3443 by default.
 3. Create a Junos login user for {{kib}}. Give its login class the rights the actions need: enter configuration mode and commit, change the security hierarchy, roll back, clear sessions, and view operational data and the configuration. Do not give it the right to view secrets.
-4. Create the security objects this connector edits but never creates:
+4. Create the security objects this connector edits. The connector doesn't create them for you:
     * a security address set that an existing deny security policy already references on its source side
     * optionally, a second address set that a deny policy references on its destination side
     * optionally, a deny security policy whose application match is a named application rather than `any`
@@ -80,27 +80,27 @@ You can test connectors as you're creating or editing the connector in {{kib}}. 
 
 ## Connector actions [juniper-srx-connector-actions]
 
-The connector never creates the address set, the address book or the deny security policy. Each action that changes the configuration reads the object first, so a missing one is reported as an error instead of being created silently. Those actions therefore need the right to view the configuration as well as the right to change it.
+Each action sends one request to the device. The actions that change the configuration don't read it first: they send the change, and the device's own errors and warnings come back in the result. A `delete` of something that isn't there returns the warning `statement not found`. To check the device state before or after a change, chain a read action in a workflow.
 
 ### Block and unblock an address [juniper-srx-block-address]
 
-Both actions take a `direction` input. `source`, the default, uses the source-side address set. `destination` and `both` also need the destination-side address set in the connector configuration, and the call is refused when it isn't set. The connector doesn't change which side a policy matches on. Both address sets must already be referenced by a policy you created.
+Both actions take a `direction` input. `source`, the default, uses the source-side address set. `destination` uses the destination-side address set in the connector configuration, and `both` uses the two in the same request. The call is refused when a set it needs isn't set. Both address sets must already be referenced by a deny policy you created. The device creates an address set that doesn't exist, and such a set blocks nothing.
 
 `blockIp`
-:   Stage a block for an IP address or prefix by adding an address entry to the security address book and making it a member of the containment address set that an existing deny security policy references. Returns the derived address entry name, the address sets, and the statements staged. When the address is already a member, the outcome is `alreadyPresent` and nothing is staged.
+:   Stage a block for an IP address or prefix by adding an address entry to the security address book and making it a member of the containment address set that an existing deny security policy references. Returns the derived address entry name, the address sets, the statements staged, and any warnings from the device.
 
 `unblockIp`
-:   Stage the removal of an IP address or prefix from the containment address set, with the same `direction` input as `blockIp`. Removes the set membership and leaves the address entry on the device, because a policy or a NAT rule can reference that entry. Returns which sets still reference it. When the address is not a member, the outcome is `alreadyAbsent` and nothing is staged.
+:   Stage the removal of an IP address or prefix from the containment address set, with the same `direction` input as `blockIp`. Removes the set membership and leaves the address entry on the device, because a policy or a NAT rule can reference that entry. When the address isn't a member, the device returns the warning `statement not found`.
 
 ### Block and unblock an application [juniper-srx-block-application]
 
-Both actions return the policy and the applications it matches afterwards.
+Both actions return the policy, the statement staged, and any warnings from the device.
 
 `blockApplication`
-:   Stage a block for an application by adding it to the match of an existing deny security policy. Use `listApplications` to find the names the device accepts, including the `junos-` entries that ship with Junos OS. Refused when the policy already matches every application, because adding a named application there would change what the policy matches.
+:   Stage a block for an application by adding it to the match of an existing deny security policy. Use `listApplications` to find the names the device accepts, including the `junos-` entries that ship with Junos OS. An application the device doesn't know fails the next commit. Name a deny policy: adding an application to a permit policy widens what it permits.
 
 `unblockApplication`
-:   Stage the removal of an application from the match of a deny security policy. Refused when the named application is the only one the policy matches, because a policy with no application match fails the commit of everything staged on the device.
+:   Stage the removal of an application from the match of a deny security policy. Don't remove the only application a policy matches: a policy with no application match fails the next commit.
 
 ### Suspend and restore a policy [juniper-srx-policy-state]
 
@@ -116,46 +116,42 @@ Agents can call `disableSecurityPolicy`. The change is only staged until `commit
 
 ### Commit and roll back [juniper-srx-commit]
 
-`commitConfig` makes the whole candidate configuration the running configuration, including edits staged by any other user or session, not only the edits made through this connector. The device does not record who staged a candidate edit, so no check inside the connector can separate them.
+`commitConfig` makes the whole candidate configuration the running configuration, including edits staged by any other user or session, not only the edits made through this connector. The device does not record who staged a candidate edit. To see what a commit would publish, read the difference first with `executeRpc` (`get-configuration` with `compare`), or run `commitConfig` with `check`. The `comment` input is limited to 512 characters.
 
-The `commitConfig` result carries `preCommitDiff`, the difference between the candidate and the running configuration taken immediately before the commit. Use it to see exactly what went live. The `comment` input is limited to 512 characters.
-
-When `rollbackConfig` loads an earlier configuration and the commit then fails, the connector rolls the candidate back to index 0 and reports both outcomes.
+`rollbackConfig` only loads a configuration into the candidate and never commits. To put a rolled-back configuration in force, run `commitConfig` after it in the same workflow.
 
 `commitConfig`
-:   Commit the candidate configuration of the device. Not available to agents. `check` validates the candidate without committing it. `confirmed` commits and lets the device roll the commit back automatically. To keep the commit, call `commitConfig` again before the deadline, without `confirmed` and without `confirmTimeoutMinutes`.
-
-    `commitConfig` refuses to commit when the candidate removes or suspends configuration outside the address book and the security policies this connector edits, because another session staged that change. The commit would publish it on the whole device, and the error names the places. To commit it anyway, set `allowForeignChanges` to `true`, but only after you have read the difference with `check` and the removal is meant to go live.
+:   Commit the candidate configuration of the device. Not available to agents. `check` validates the candidate without committing it. `confirmed` commits and lets the device roll the commit back automatically. To keep the commit, call `commitConfig` again before the deadline, without `confirmed` and without `confirmTimeoutMinutes`. Returns whether the device committed or passed the check, the new revision, and any warnings.
 
 `rollbackConfig`
-:   Roll the device configuration back. Not available to agents.
+:   Load an earlier configuration into the candidate configuration. Not available to agents.
 
-    Index 0 replaces the candidate configuration with the running configuration. This discards every uncommitted edit on the device, including edits staged by other users, and doesn't commit.
+    Index 0 loads the running configuration. This discards every uncommitted edit on the device, including edits staged by other users.
 
-    An index from 1 to 49 loads that earlier committed configuration and then commits it. This reverts every change made since that commit, by anyone.
+    An index from 1 to 49 loads that earlier committed configuration. Committing it afterwards reverts every change made since that commit, by anyone.
 
 ### Read policies, applications and the device [juniper-srx-reads]
 
 `listSecurityPolicies`
 :   List the zone-pair security policies on the device, including suspended ones, which carry an inactive flag. The `database` input chooses between the candidate configuration (the default, which includes staged edits) and the committed configuration (what the device enforces now). The zone and name inputs narrow the answer.
 
-    Global policies, which the device keeps under `security policies global`, aren't read. The actions in this connector all identify a policy by its zone pair, so a global policy is reported as not found.
+    Global policies, which the device keeps under `security policies global`, aren't read. The actions in this connector all identify a policy by its zone pair.
 
 `listApplications`
 :   List the applications and application sets the device knows, including the `junos-` entries that ship with Junos OS. Set `includePredefined` to `false` to leave those entries out. `nameContains` narrows the answer by name.
 
 `listActiveSessions`
-:   List the live firewall sessions that match an address or prefix. At least one of `sourceIp` and `destinationIp` is required, because without a filter the device lists every session on the box and Juniper documents no paging or size limit for that answer. Returns the session identifier, the policy that admitted the session and both endpoints.
+:   List the live firewall sessions that match an address or prefix. At least one of `sourceIp` and `destinationIp` is required, because without a filter the device lists every session on the box. Returns the session identifier, the policy that admitted the session and both endpoints.
 
 `getSystemInformation`
 :   Read the host name, hardware model, operating system family and Junos OS release. Use it to confirm which device a run is talking to before anything is changed.
 
 ### Clear live sessions [juniper-srx-sessions]
 
-For `clearSession`, the default `direction`, `source`, clears one side. The `both` direction clears the source side and then the destination side as two separate steps that aren't atomic. One side can succeed while the other fails. A failure on the destination side after the source side succeeded is reported as an error naming both outcomes, and running the action again is safe.
+`clearSession` matches the address on one side of a session: `source`, the default, or `destination`. To clear both sides, call it once per direction, for example as two steps in a workflow.
 
 `clearSession`
-:   Terminate the live sessions of an address or prefix. Not available to agents. Takes effect immediately and can't be undone. Matching connections are cut, and clients have to reconnect. A prefix length of 0, such as `0.0.0.0/0` or `::/0`, is always refused, and no setting can allow it. A prefix broader than a `/24`, or a `/120` for IPv6, is refused unless **Clearing sessions for a broad prefix** is set to allow.
+:   Terminate the live sessions of an address or prefix. Returns the number of sessions the device cleared. Not available to agents. Takes effect immediately and can't be undone. Matching connections are cut, and clients have to reconnect. A prefix length of 0, such as `0.0.0.0/0` or `::/0`, is always refused, and no setting can allow it. A prefix broader than a `/24`, or a `/120` for IPv6, is refused unless **Clearing sessions for a broad prefix** is set to allow.
 
 ### Run a read-only device request [juniper-srx-execute-rpc]
 
