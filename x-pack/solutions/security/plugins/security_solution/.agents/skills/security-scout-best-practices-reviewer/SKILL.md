@@ -2,9 +2,8 @@
 name: security-scout-best-practices-reviewer
 description: >
   Security Solution add-on for the general reviewer, run after it. Use when reviewing Scout tests or
-  helpers in x-pack/solutions/security/ (security_solution, kbn-scout-security, discoveries,
-  security_solution_serverless), running a pre-PR check on Security Solution Scout code, or
-  reviewing a Cypress-to-Scout migration in that area.
+  helpers under x-pack/solutions/security/, running a pre-PR check on Security Solution Scout code,
+  or reviewing a Cypress-to-Scout migration in that area.
 ---
 
 # Security Solution — Scout Best Practices Reviewer (Additive)
@@ -31,9 +30,9 @@ Severity: use the general skill's `blocker` / `major` / `minor` / `nit`. Suggest
 
 New page objects belong in `kbn-scout-security/src/playwright/fixtures/test/page_objects/`, registered via the `pageObjects` fixture so specs access them as `pageObjects.myPage`. Before accepting a new one, check the script output for an existing page object covering the same screen (apply general **Critical check 7**).
 
-### Data cleanup — Security Solution resources  [major when missing]
+### Data cleanup — Security Solution resources  [`major` by default; `blocker` when a collision is shown]
 
-Flag missing cleanup — leaked state breaks parallel tests. Apply general **Critical checks 5 and 6**; this section only says where to find the cleanup helper.
+Flag missing cleanup — leaked state breaks parallel tests. Severity: `major` when cleanup is missing or incomplete but you cannot show it hurting another suite; `blocker` when you can point to a concrete collision — a fixed literal name another suite also uses, a broad `deleteAll()` / `deleteByQuery` in the default space of a sequential suite, or settings, feature flags, or index templates changed and never reverted. Apply general **Critical checks 5 and 6**; this section only says where to find the cleanup helper.
 
 For every resource the suite creates, look in the script output for the matching `apiServices.*` method (`delete*`, `deleteAll`, `cleanup*Fixture`) and expect the suite to use it in `afterAll` / `afterEach`. If the service for that resource has no cleanup method, or no service exists, expect `kbnClient` / `esClient` with id/name-based deletes. Do not flag a missing helper as the author's omission when the output shows none exists. Typical Security resources: detection rules and alerts, timelines and templates, exception lists and items, Entity Store and watchlists, cloud connectors and package policies, cases, Risk Engine, Asset Criticality, endpoint policies, Fleet agents.
 
