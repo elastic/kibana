@@ -55,4 +55,25 @@ const breadCrumbClickedEvent: AppTelemetryEvent = {
   },
 };
 
-export const appTelemetryEvents = [cellActionClickedEvent, breadCrumbClickedEvent];
+const investigateActionClickedEvent: AppTelemetryEvent = {
+  eventType: AppEventTypes.InvestigateActionClicked,
+  schema: {
+    entryPoint: {
+      type: 'keyword',
+      _meta: {
+        description: 'The "Investigate in timeline" button that was clicked',
+        optional: false,
+      },
+    },
+    scopeId: {
+      type: 'keyword',
+      _meta: { description: 'Id of the table the button belongs to', optional: true },
+    },
+  },
+};
+
+export const appTelemetryEvents = [
+  cellActionClickedEvent,
+  breadCrumbClickedEvent,
+  investigateActionClickedEvent,
+];

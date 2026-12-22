@@ -157,6 +157,7 @@ const AttackDiscoveryTabComponent: React.FC<Props> = ({
         <EuiFlexItem grow={false}>
           <InvestigateInTimelineButton
             asEmptyButton={true}
+            entryPoint="attack_discovery_tab"
             data-test-subj="investigateInTimelineButton"
             dataProviders={null}
             filters={filters}

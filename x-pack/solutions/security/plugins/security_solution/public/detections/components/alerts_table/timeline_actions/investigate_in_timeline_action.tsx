@@ -9,6 +9,7 @@ import React from 'react';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
 import { ActionIconItem } from '../../../../common/components/header_actions/action_icon_item';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
+import type { InvestigateActionEntryPoint } from '../../../../common/lib/telemetry';
 
 import {
   ACTION_INVESTIGATE_IN_TIMELINE,
@@ -21,6 +22,10 @@ interface InvestigateInTimelineActionProps {
   ariaLabel?: string;
   buttonType?: 'text' | 'icon' | 'emptyButton';
   onInvestigateInTimelineAlertClick?: () => void;
+  /** The place that renders this button, reported in telemetry */
+  entryPoint: InvestigateActionEntryPoint;
+  /** Id of the table the button belongs to, reported in telemetry */
+  scopeId?: string;
 }
 
 const InvestigateInTimelineActionComponent: React.FC<InvestigateInTimelineActionProps> = ({
@@ -28,10 +33,14 @@ const InvestigateInTimelineActionComponent: React.FC<InvestigateInTimelineAction
   ecsRowData,
   buttonType,
   onInvestigateInTimelineAlertClick,
+  entryPoint,
+  scopeId,
 }) => {
   const { investigateInTimelineAlertClick } = useInvestigateInTimeline({
     ecsRowData,
     onInvestigateInTimelineAlertClick,
+    entryPoint,
+    scopeId,
   });
   const {
     timelinePrivileges: { read },

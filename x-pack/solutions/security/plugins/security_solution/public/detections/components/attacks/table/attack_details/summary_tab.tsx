@@ -89,6 +89,7 @@ export const SummaryTab = React.memo<SummaryTabProps>(({ attack, showAnonymized 
         <EuiFlexItem grow={false}>
           <InvestigateInTimelineButton
             asEmptyButton={true}
+            entryPoint="attack_details_summary_tab"
             data-test-subj={INVESTIGATE_IN_TIMELINE_BUTTON_TEST_ID}
             dataProviders={null}
             filters={investigateInTimelineFilters}

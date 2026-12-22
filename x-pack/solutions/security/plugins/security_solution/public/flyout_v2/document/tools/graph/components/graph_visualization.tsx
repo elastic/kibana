@@ -257,7 +257,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = memo((props
     ]
   );
 
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { investigateInTimeline } = useInvestigateInTimeline({ entryPoint: null });
   const openTimelineCallback = useCallback(
     (query: Query | undefined, filters: Filter[], timeRange: TimeRange) => {
       const from = dateMath.parse(timeRange.from);

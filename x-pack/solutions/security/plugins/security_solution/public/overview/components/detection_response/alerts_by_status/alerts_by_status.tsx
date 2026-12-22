@@ -140,7 +140,7 @@ export const AlertsByStatus = ({
   }, [euidApi, entityType, entityRecord, entityIdentifiersResolved, entityStoreV2Enabled]);
 
   const { toggleStatus, setToggleStatus } = useQueryToggle(DETECTION_RESPONSE_ALERTS_BY_STATUS_ID);
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { investigateInTimeline } = useInvestigateInTimeline({ entryPoint: 'alerts_by_status' });
 
   const openTimelineCallback = useCallback(async () => {
     investigateInTimeline({

@@ -25,6 +25,9 @@ import { APP_UI_ID } from '../../../common/constants';
 import { TimelineId } from '../../../common/types/timeline';
 import { TimelineTypeEnum } from '../../../common/api/timeline';
 import { useStartTransaction } from '../../common/lib/apm/use_start_transaction';
+import { useKibana } from '../../common/lib/kibana';
+import { AppEventTypes } from '../../common/lib/telemetry';
+import type { InvestigateActionEntryPoint } from '../../common/lib/telemetry';
 import { useCreateTimeline } from '../../timelines/hooks/use_create_timeline';
 import type { CreateTimelineProps } from '../../detections/components/alerts_table/types';
 import { useUpdateTimeline } from '../../timelines/components/open_timeline/use_update_timeline';
@@ -43,6 +46,10 @@ interface UseInvestigateInTimelineActionProps {
    * End date used in the createTimeline method.
    */
   to: string;
+  /**
+   * The button that uses this hook, reported in telemetry.
+   */
+  entryPoint: InvestigateActionEntryPoint;
 }
 
 /**
@@ -55,8 +62,10 @@ const useInvestigateInTimelineInternal = ({
   dataProviders,
   from,
   to,
+  entryPoint,
 }: UseInvestigateInTimelineActionProps) => {
   const { startTransaction } = useStartTransaction();
+  const { telemetry } = useKibana().services;
 
   const clearActiveTimeline = useCreateTimeline({
     timelineId: TimelineId.active,
@@ -86,6 +95,7 @@ const useInvestigateInTimelineInternal = ({
   );
 
   const investigateInTimelineClick = useCallback(async () => {
+    telemetry.reportEvent(AppEventTypes.InvestigateActionClicked, { entryPoint });
     startTransaction({ name: `${APP_UI_ID} threat indicator investigateInTimeline` });
     createTimeline({
       from,
@@ -114,7 +124,7 @@ const useInvestigateInTimelineInternal = ({
       to,
       ruleNote: '',
     });
-  }, [startTransaction, createTimeline, dataProviders, from, to]);
+  }, [telemetry, entryPoint, startTransaction, createTimeline, dataProviders, from, to]);
 
   return investigateInTimelineClick;
 };
@@ -124,6 +134,10 @@ export interface UseInvestigateInTimelineParam {
    * Indicator used to retrieve the field and value then passed to the Investigate in Timeline logic
    */
   indicator: Indicator;
+  /**
+   * The button that uses this hook, reported in telemetry.
+   */
+  entryPoint: InvestigateActionEntryPoint;
 }
 
 export interface UseInvestigateInTimelineValue {
@@ -140,6 +154,7 @@ export interface UseInvestigateInTimelineValue {
  */
 export const useInvestigateInTimeline = ({
   indicator,
+  entryPoint,
 }: UseInvestigateInTimelineParam): UseInvestigateInTimelineValue => {
   const { key, value } = getIndicatorFieldAndValue(indicator, RawIndicatorFieldId.Name);
   const sourceEventField = IndicatorFieldEventEnrichmentMap[key] ?? [];
@@ -160,6 +175,7 @@ export const useInvestigateInTimeline = ({
     dataProviders,
     from,
     to,
+    entryPoint,
   });
 
   if (!to || !from) {
