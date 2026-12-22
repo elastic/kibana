@@ -1344,6 +1344,35 @@ describe('Color util transforms', () => {
         }
       );
 
+      it.each([-Infinity, Infinity])(
+        'should round-trip a fully open band when the data max is %s',
+        (stop) => {
+          const palette = getSingleBandPalette({
+            continuity: 'all',
+            rangeMin: -Infinity,
+            rangeMax: Infinity,
+            stops: [{ color: 'red', stop }],
+            colorStops: [{ color: 'red', stop: -Infinity }],
+          });
+
+          for (const config of [palette, toStored(palette)]) {
+            const api = fromColorByValueLensStateToAPI(config);
+            expect(api).toEqual({
+              type: 'dynamic',
+              range: 'absolute',
+              steps: [
+                { lt: 0, color: 'red' },
+                { gte: 0, color: 'red' },
+              ],
+            } satisfies ColorByValueType);
+            expect(fromColorByValueAPIToLensState(api)?.params).toMatchObject({
+              continuity: 'all',
+              stops: [{ color: 'red', stop: 0 }],
+            });
+          }
+        }
+      );
+
       it('should give a band saved through the API with a null stop a finite stop', () => {
         const savedThroughApi = toStored(
           getSingleBandPalette({

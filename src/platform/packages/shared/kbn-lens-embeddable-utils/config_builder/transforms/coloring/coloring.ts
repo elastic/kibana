@@ -228,8 +228,8 @@ export function getRangeValue(value?: number | null): number | null {
 /**
  * State -> API steps for a custom palette with a single band. Its bounds are `rangeMin` and
  * `rangeMax`, not the data max the editor stores in the stop at edit time.
- * A band open at both ends has no bound to write, so it is split at its stop into two steps
- * of the same color, which API -> state merges back.
+ * A band open at both ends has no bound to write, so it is split at its stop (or 0 if there
+ * was no data) into two steps of the same color, which API -> state merges back.
  */
 function getSingleBandSteps(
   { stop, color }: ColorStop,
@@ -250,9 +250,10 @@ function getSingleBandSteps(
   const lte = isOpenAbove ? null : (rangeMax ?? getRangeValue(stop));
 
   if (gte === null && lte === null) {
+    const split = getRangeValue(stop) ?? 0;
     return [
-      { lt: stop, color },
-      { gte: stop, color },
+      { lt: split, color },
+      { gte: split, color },
     ];
   }
 
