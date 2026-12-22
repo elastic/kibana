@@ -217,40 +217,31 @@ export const ServiceAccountsTable = ({
     [roleOptions]
   );
 
-  // A UIAM account has no name, so its one name column reads the full name.
-  const nameField = isServerless ? 'fullName' : 'name';
+  // The ID column. An Elasticsearch account's ID is its namespace and its name, and the namespace is
+  // the same for every account Kibana creates, so that column shows the name. A UIAM account has no
+  // name, so its column shows the ID that UIAM assigned.
+  const idField = isServerless ? 'id' : 'name';
+  // The column that heads each row, and the one the table sorts by first.
+  const rowHeaderField = isServerless ? 'fullName' : 'name';
 
   const columns = useMemo<Array<EuiBasicTableColumn<ServiceAccountTableItem>>>(
     () => [
-      // Elasticsearch accounts have a full name and a name. A UIAM account has one name, which the
-      // directory reports as its label.
-      ...(isServerless
-        ? []
-        : [
-            {
-              field: 'fullName',
-              name: i18n.translate(
-                'xpack.security.management.serviceAccounts.table.fullNameColumn',
-                { defaultMessage: 'Name' }
-              ),
-              sortable: true,
-              render: (fullName?: string) => fullName || unavailableValue(),
-            } satisfies EuiBasicTableColumn<ServiceAccountTableItem>,
-          ]),
       {
-        field: nameField,
-        name: isServerless
-          ? i18n.translate('xpack.security.management.serviceAccounts.table.nameColumn', {
-              defaultMessage: 'Name',
-            })
-          : i18n.translate('xpack.security.management.serviceAccounts.table.idColumn', {
-              defaultMessage: 'ID',
-            }),
+        field: 'fullName',
+        name: i18n.translate('xpack.security.management.serviceAccounts.table.nameColumn', {
+          defaultMessage: 'Name',
+        }),
         sortable: true,
-        render: (_name: string | undefined, serviceAccount: ServiceAccountTableItem) => {
-          const label = isServerless
-            ? getServiceAccountLabel(serviceAccount)
-            : (serviceAccount.name ?? '');
+        render: (fullName?: string) => fullName || unavailableValue(),
+      },
+      {
+        field: idField,
+        name: i18n.translate('xpack.security.management.serviceAccounts.table.idColumn', {
+          defaultMessage: 'ID',
+        }),
+        sortable: true,
+        render: (_id: string | undefined, serviceAccount: ServiceAccountTableItem) => {
+          const label = serviceAccount[idField] ?? '';
           return serviceAccount.enabled ? (
             label
           ) : (
@@ -368,7 +359,7 @@ export const ServiceAccountsTable = ({
         },
       },
     ],
-    [isServerless, nameField, onViewWorkloads]
+    [idField, onViewWorkloads]
   );
 
   const columnsWithActions = useMemo(() => {
@@ -410,7 +401,7 @@ export const ServiceAccountsTable = ({
             defaultMessage: 'Service accounts',
           }
         )}
-        rowHeader={nameField}
+        rowHeader={rowHeaderField}
         columns={columnsWithActions}
         items={serviceAccounts}
         pagination={{ pageIndex, initialPageSize: 10, pageSizeOptions: [10, 25, 50] }}
@@ -418,7 +409,7 @@ export const ServiceAccountsTable = ({
           setPageIndex(page.index)
         }
         search={search}
-        sorting={{ sort: { field: nameField, direction: 'asc' } }}
+        sorting={{ sort: { field: rowHeaderField, direction: 'asc' } }}
         data-test-subj="serviceAccountsTable"
       />
       {(hasMore || hasLoadMoreError) && (

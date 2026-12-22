@@ -183,20 +183,26 @@ describe('ServiceAccountsTable', () => {
       expect(screen.queryByText('incident-responder')).not.toBeInTheDocument();
     });
 
-    it('has one Name column and no ID column on serverless', () => {
+    it('shows a Name column before an ID column on serverless too', () => {
       renderTable({ isServerless: true, serviceAccounts: [named, unnamed] });
 
-      expect(screen.queryByRole('columnheader', { name: /^ID/ })).not.toBeInTheDocument();
-      expect(columnHeaders().filter((header) => header?.startsWith('Name'))).toHaveLength(1);
+      expect(columnHeaders().slice(0, 2)).toEqual([
+        expect.stringContaining('Name'),
+        expect.stringContaining('ID'),
+      ]);
     });
 
-    it('shows the label of the account in the serverless Name column', () => {
+    it('shows the full name and the ID that was assigned on serverless, never a name', () => {
       renderTable({ isServerless: true, serviceAccounts: [named, unnamed] });
 
-      expect(screen.getByText('Alpha Relay')).toBeVisible();
+      const namedRow = screen.getByText('Alpha Relay').closest('tr')!;
+      expect(within(namedRow).getByRole('rowheader')).toHaveTextContent('Alpha Relay');
+      expect(within(namedRow).getAllByRole('cell')[0]).toHaveTextContent('first-id');
+
+      const unnamedRow = screen.getByText('second-id').closest('tr')!;
+      expect(within(unnamedRow).getByRole('rowheader')).toHaveTextContent('—');
       expect(screen.queryByText('nightshift-relay')).not.toBeInTheDocument();
-      // An account with no full name still shows its name.
-      expect(screen.getByText('incident-responder')).toBeVisible();
+      expect(screen.queryByText('incident-responder')).not.toBeInTheDocument();
     });
 
     it('lists UIAM accounts, which have no name, by their full name in ascending order', () => {
@@ -209,6 +215,35 @@ describe('ServiceAccountsTable', () => {
         ],
       });
 
+      expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual([
+        'Alpha Relay',
+        'Zulu Responder',
+      ]);
+      expect(
+        screen.getAllByRole('row').map((row) => within(row).queryAllByRole('cell')[0]?.textContent)
+      ).toEqual([undefined, 'uiam-alpha', 'uiam-zulu']);
+    });
+
+    it('sorts UIAM accounts by their ID in both directions', () => {
+      const uiamAccount = { roles: ['viewer'], enabled: true, assumable: true };
+      renderTable({
+        isServerless: true,
+        serviceAccounts: [
+          { ...uiamAccount, id: 'uiam-b', fullName: 'Alpha Relay' },
+          { ...uiamAccount, id: 'uiam-a', fullName: 'Zulu Responder' },
+        ],
+      });
+      const sortButton = within(screen.getByRole('columnheader', { name: /^ID/ })).getByRole(
+        'button'
+      );
+
+      fireEvent.click(sortButton);
+      expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual([
+        'Zulu Responder',
+        'Alpha Relay',
+      ]);
+
+      fireEvent.click(sortButton);
       expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual([
         'Alpha Relay',
         'Zulu Responder',
