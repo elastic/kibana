@@ -2,6 +2,30 @@
 
 Runs a labelled alert corpus (from `@kbn/alert-triage-testbed`) through the first-line alert filters Jina (`.jina-decision-v1_decision`) and Jev (`.typesafe-jev-1.14_decision`) and scores the answers. Dev only. The testbed package makes no model calls; this package does, and only when `--send` is given.
 
+## Quick start
+
+You need a corpus (see `@kbn/alert-triage-testbed`; `render-pack ./corpus` writes one) and an Elasticsearch cluster that has the inference endpoint you want to test, for example `.jina-decision-v1_decision` or `.typesafe-jev-1.14_decision`. The cluster can be local or hosted. All commands run from the Kibana root.
+
+```bash
+E=x-pack/solutions/security/packages/kbn-alert-triage-eval-runner/scripts/eval.js
+
+# 1. Dry run. Prints the number of calls and tokens. Nothing is sent.
+node $E plan ./corpus ./out --fields analysis_extended --definition choices --repeats 3 --limit 100
+
+# 2. Send. Credentials come from the environment, never from a flag.
+export ES_API_KEY=...            # or ES_USER and ES_PASSWORD
+node $E run ./corpus ./out --fields analysis_extended --definition choices --repeats 3 --limit 100 \
+  --send --es https://my-cluster:9243 --endpoint .jina-decision-v1_decision \
+  --confirm-calls 300 --max-calls 300
+
+# 3. Score. Reads <out>/results.jsonl.
+node $E summarize ./corpus ./out
+```
+
+Use the same options for `plan` and `run`. `--confirm-calls` must equal the planned count, so you see what you are about to spend. A rerun skips calls that are already in `results.jsonl`, so an interrupted run can continue.
+
+How to read `summarize`: per slice (all alerts, each kind, each provenance) it prints the attacks and the harmless alerts that land in the benign lane. An attack in the benign lane is hidden from further analysis, which is the costly error. A harmless alert in the benign lane is removed, which is the gain. It also prints the largest spread between repeats of one request, how often the answer changes lane, the result under the every-repeat rule, and the pair ranking: the share of attack-against-own-twin pairs where the attack scores higher (50% is a coin flip).
+
 ## CLI
 
 `node x-pack/solutions/security/packages/kbn-alert-triage-eval-runner/scripts/eval.js <command>`
