@@ -22,7 +22,7 @@ import type { UseEuiTheme } from '@elastic/eui';
 import type { ErrorSchema } from '@rjsf/utils';
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
-import type { CoreStart, HttpSetup, IHttpFetchError } from '@kbn/core/public';
+import type { ChromeDocTitle, CoreStart, HttpSetup, IHttpFetchError } from '@kbn/core/public';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
@@ -91,9 +91,11 @@ const componentStyles = {
 /** The form heading, form, and the outcome of a submit. */
 export const FormApp = ({
   http,
+  docTitle,
   formLinkId,
 }: {
   http: HttpSetup;
+  docTitle: ChromeDocTitle;
   formLinkId: string | undefined;
 }) => {
   const styles = useMemoCss(componentStyles);
@@ -121,6 +123,16 @@ export const FormApp = ({
       isMounted = false;
     };
   }, [http, formLinkId, loadAttempt]);
+
+  // The receipt belongs to the form, so the title stays after a submit.
+  const tabTitle = loadState.status === 'ready' ? loadState.definition.title : undefined;
+  useEffect(() => {
+    if (tabTitle) {
+      docTitle.change(tabTitle);
+    } else {
+      docTitle.reset();
+    }
+  }, [docTitle, tabTitle]);
 
   const onSubmit = useCallback(
     async (submitted: WorkflowFormData) => {
@@ -310,7 +322,9 @@ export const renderFormApp = (coreStart: CoreStart, element: HTMLElement): (() =
     coreStart.http.basePath.remove(window.location.pathname)
   );
   ReactDOM.render(
-    coreStart.rendering.addContext(<FormApp http={coreStart.http} formLinkId={formLinkId} />),
+    coreStart.rendering.addContext(
+      <FormApp http={coreStart.http} docTitle={coreStart.chrome.docTitle} formLinkId={formLinkId} />
+    ),
     element
   );
   return () => ReactDOM.unmountComponentAtNode(element);

@@ -46,6 +46,15 @@ const MOBILE_KUERY_PLACEHOLDER = i18n.translate(
   }
 );
 
+// A term with no field searches the session's ID, user, install ID and device, so the one bar
+// serves both the lookup of a session from a ticket and the filtering by any field.
+const MOBILE_SESSIONS_KUERY_PLACEHOLDER = i18n.translate(
+  'xpack.digitalExperience.mobile.sessions.kuery.placeholder',
+  {
+    defaultMessage: 'Session ID, user, device or KQL',
+  }
+);
+
 const MOBILE_NETWORK_KUERY_PLACEHOLDER = i18n.translate(
   'xpack.digitalExperience.mobile.network.kuery.placeholder',
   {
@@ -65,6 +74,11 @@ export const MOBILE_KUERY_SOURCES: Readonly<Record<MobileToolbarTab, KuerySource
     indexPattern: ({ mobileSessions }) => mobileSessions,
     timeFieldName: 'start_time',
     placeholder: MOBILE_KUERY_PLACEHOLDER,
+  },
+  sessions: {
+    indexPattern: ({ mobileSessions }) => mobileSessions,
+    timeFieldName: 'start_time',
+    placeholder: MOBILE_SESSIONS_KUERY_PLACEHOLDER,
   },
   crashes: {
     indexPattern: ({ mobileCrashGroups }) => mobileCrashGroups,
@@ -194,6 +208,7 @@ export const useMobileFilterState = (
 /** Each tab's saved views and filter panel; the Network tab has no saved views yet. */
 const TOOLBAR_TABS = {
   overview: 'mobileOverview',
+  sessions: 'mobileSessions',
   crashes: 'mobileCrashes',
   network: 'mobileNetwork',
 } as const satisfies Record<MobileToolbarTab, MobileViewTab | UnsavedViewTab>;
