@@ -199,7 +199,7 @@ export class WorkflowExecutionRuntimeManager {
   /**
    * Writes each root key as a scoped variable IO document and updates the
    * matching directory (workflow main, or the active parallel-branch synthetic).
-   * Used by `data.set` (not a step-runtime concern).
+   * Values are scrubbed before anything is stored. Used by `data.set`.
    *
    * Callers must pass the step's own stack frames — under concurrent parallel
    * fan-out the shared workflow cursor is not a reliable branch scope source.
@@ -208,11 +208,13 @@ export class WorkflowExecutionRuntimeManager {
     variables: Record<string, unknown>,
     stackFrames: readonly StackFrame[]
   ): void {
+    // A value that cannot be checked throws before any document or directory entry is written.
+    const saved = this.scrubSavedVariables(variables);
     const workflowExecution = this.getWorkflowExecution();
     const scope = buildVariableScopeToken(stackFrames);
     const entries: Array<{ name: string; ioId: string }> = [];
 
-    for (const [name, value] of Object.entries(variables)) {
+    for (const [name, value] of Object.entries(saved)) {
       const storageId = buildVariableStorageId({
         workflowExecutionId: workflowExecution.id,
         scope,
@@ -240,6 +242,12 @@ export class WorkflowExecutionRuntimeManager {
     }
 
     this.writeBranchScopeVariableDirectory(stackFrames, entries);
+  }
+
+  /** Saved variable values, with this run's secrets removed. Throws when a value cannot be checked. */
+  private scrubSavedVariables(variables: Record<string, unknown>): Record<string, unknown> {
+    const scrubber = this.dependencies?.workflowSecrets?.scrubber;
+    return scrubber ? scrubber.scrubRecord(variables) : variables;
   }
 
   /**
