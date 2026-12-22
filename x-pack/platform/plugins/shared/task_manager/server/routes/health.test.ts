@@ -126,6 +126,13 @@ describe('healthRoute', () => {
     const [config] = router.get.mock.calls[0];
 
     expect(config.path).toMatchInlineSnapshot(`"/api/task_manager/_health"`);
+    expect(config.options?.deprecated).toEqual({
+      documentationUrl: docLinks.links.taskManager.healthMonitoring,
+      severity: 'warning',
+      message:
+        'Starting in 10.0, this API will return 403 to callers without the manage_taskManager Kibana privilege or the monitor cluster privilege. Callers with either privilege are not affected.',
+      reason: { type: 'deprecate' },
+    });
   });
 
   it('checks user privileges and increments usage counter when API is accessed', async () => {

@@ -47,6 +47,10 @@ An empty value in these fields can therefore mean the response was redacted, not
 
 To keep per-task-type data and counter resets for an existing collector, grant its user the `monitor` cluster privilege.
 
+Starting in 10.0, users with neither privilege will get an HTTP `403` from `/api/task_manager/_health`, `/api/task_manager/metrics` and `/api/task_manager/_background_task_utilization` instead of a redacted `200`. Until then, these routes are marked as deprecated: every response includes a `299` `Warning` header, and the routes appear in Upgrade Assistant once called. This applies to all callers, but callers with either privilege don't need to change anything.
+
+When calling `/api/task_manager/metrics` ad hoc, for example while debugging, pass `?reset=false`. With the default `reset=true`, a privileged call resets the counters and distorts the data that monitoring collectors read, including the serverless SLO and alerting pipeline.
+
 ### Understanding the Exposed Stats
 
 As mentioned above, the `health` api exposes three sections: `configuration`, `workload` and `runtime`.

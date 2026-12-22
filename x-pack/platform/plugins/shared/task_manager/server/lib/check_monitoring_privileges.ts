@@ -5,11 +5,25 @@
  * 2.0.
  */
 
-import type { IClusterClient, KibanaRequest, Logger } from '@kbn/core/server';
+import type { DocLinksServiceSetup, IClusterClient, KibanaRequest, Logger } from '@kbn/core/server';
+import type { RouteDeprecationInfo } from '@kbn/core-http-server';
 import { ApiPrivileges } from '@kbn/core-security-server';
 import { isResponseError } from '@kbn/es-errors';
 
 export const MANAGE_TASK_MANAGER_API_PRIVILEGE = `api:${ApiPrivileges.manage('taskManager')}`;
+
+/**
+ * Deprecation info for the public monitoring routes, which will return 403 to unprivileged callers in 10.0.
+ */
+export const getMonitoringRouteDeprecation = (
+  docLinks: DocLinksServiceSetup
+): RouteDeprecationInfo => ({
+  documentationUrl: docLinks.links.taskManager.healthMonitoring,
+  severity: 'warning',
+  message:
+    'Starting in 10.0, this API will return 403 to callers without the manage_taskManager Kibana privilege or the monitor cluster privilege. Callers with either privilege are not affected.',
+  reason: { type: 'deprecate' },
+});
 
 const MONITOR_CLUSTER_PRIVILEGE = 'monitor';
 
