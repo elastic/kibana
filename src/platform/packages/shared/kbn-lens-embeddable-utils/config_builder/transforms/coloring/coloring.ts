@@ -76,26 +76,24 @@ export function getContinuity(
  * `fromColorByValueLensStateToAPI` to split a single band open at both ends (continuity 'all').
  *
  * This only applies to the exact two-step shape produced for a single logical
- * stop. Genuine multi-stop palettes whose last two bands happen to share a color
- * and have an open upper bound must be preserved as-is.
+ * stop. When the first step has an explicit lower bound, preserve both steps
+ * even if they share a color: the boundary can mark a gauge tick.
  *
  * The trailing step is identified as: same color as the previous step,
  * contiguous boundary (`gte` === prev `lt`/`lte`), and no upper bound.
  */
 function mergeTrailingSameColorStep(steps: ColorByValueStep[]): ColorByValueStep[] {
-  if (steps.length !== 2) return steps;
+  if (steps.length !== 2 || steps[0].gte != null) return steps;
 
-  const last = steps.at(-1)!;
-  const prev = steps.at(-2)!;
-
+  const [first, last] = steps;
   const isTrailingContinuation =
     last.lt == null &&
     last.lte == null &&
-    last.color === prev.color &&
+    last.color === first.color &&
     last.gte != null &&
-    last.gte === (prev.lt ?? prev.lte);
+    last.gte === (first.lt ?? first.lte);
 
-  return isTrailingContinuation ? steps.slice(0, -1) : steps;
+  return isTrailingContinuation ? [first] : steps;
 }
 
 /**
@@ -229,8 +227,8 @@ export function getRangeValue(value?: number | null): number | null {
 
 /**
  * State -> API steps for a custom palette with a single band. Its bounds are `rangeMin` and
- * `rangeMax`, never its stop: the editor stores the data max at edit time there. 
- * A band open at both ends has no bound to write, so it is split at its stop into two steps 
+ * `rangeMax`, not the data max the editor stores in the stop at edit time.
+ * A band open at both ends has no bound to write, so it is split at its stop into two steps
  * of the same color, which API -> state merges back.
  */
 function getSingleBandSteps(
@@ -249,16 +247,16 @@ function getSingleBandSteps(
 ): ColorByValueStep[] {
   const gte = isOpenBelow ? null : rangeMin;
   // A closed upper bound falls back to the stop for older states that do not store `rangeMax`
-  const lt = isOpenAbove ? null : (rangeMax ?? getRangeValue(stop));
+  const lte = isOpenAbove ? null : (rangeMax ?? getRangeValue(stop));
 
-  if (gte === null && lt === null) {
+  if (gte === null && lte === null) {
     return [
       { lt: stop, color },
       { gte: stop, color },
     ];
   }
 
-  return [{ ...(gte !== null && { gte }), ...(lt !== null && { lt }), color }];
+  return [{ ...(gte !== null && { gte }), ...(lte !== null && { lte }), color }];
 }
 
 /**

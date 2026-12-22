@@ -736,8 +736,8 @@ describe('Metric', () => {
 
     it.each([
       ['above', singleBandMetricAttributes, [{ gte: 2000 }]],
-      ['none', withPalette(singleBandMetricPalettes.none), [{ gte: 2000, lt: 3000 }]],
-      ['below', withPalette(singleBandMetricPalettes.below), [{ lt: 3000 }]],
+      ['none', withPalette(singleBandMetricPalettes.none), [{ gte: 2000, lte: 3000 }]],
+      ['below', withPalette(singleBandMetricPalettes.below), [{ lte: 3000 }]],
     ])(
       '(SO -> API) exports a band made in the editor with continuity %s as one step',
       (_continuity, attributes, steps) => {

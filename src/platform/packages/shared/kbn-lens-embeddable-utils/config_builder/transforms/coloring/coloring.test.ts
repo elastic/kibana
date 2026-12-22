@@ -652,12 +652,12 @@ describe('Color util transforms', () => {
         [
           'none',
           { rangeMin: 2000, rangeMax: 3000, colorStops: [{ color: 'red', stop: 2000 }] },
-          [{ gte: 2000, lt: 3000, color: 'red' }],
+          [{ gte: 2000, lte: 3000, color: 'red' }],
         ],
         [
           'below',
           { rangeMin: -Infinity, rangeMax: 3000, colorStops: [{ color: 'red', stop: -Infinity }] },
-          [{ lt: 3000, color: 'red' }],
+          [{ lte: 3000, color: 'red' }],
         ],
         [
           'all',
@@ -714,7 +714,7 @@ describe('Color util transforms', () => {
         expect(fromColorByValueLensStateToAPI(palette)).toEqual({
           type: 'dynamic',
           range: 'absolute',
-          steps: [{ gte: 0, lt: 50, color: 'red' }],
+          steps: [{ gte: 0, lte: 50, color: 'red' }],
         } satisfies ColorByValueType);
       });
     });
@@ -1257,6 +1257,24 @@ describe('Color util transforms', () => {
       expect(returnedPaletteState).toEqual(palette);
     });
 
+    it.each([0, 2000])(
+      'should preserve two same-color steps with an explicit lower bound of %i',
+      (gte) => {
+        const config = {
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [
+            { gte, lt: 3439, color: 'red' },
+            { gte: 3439, color: 'red' },
+          ],
+        } satisfies ColorByValueType;
+
+        expect(fromColorByValueLensStateToAPI(fromColorByValueAPIToLensState(config))).toEqual(
+          config
+        );
+      }
+    );
+
     describe('single band', () => {
       it.each<[string, ColorByValueType]>([
         [
@@ -1269,11 +1287,11 @@ describe('Color util transforms', () => {
         ],
         [
           'both bounds',
-          { type: 'dynamic', range: 'absolute', steps: [{ gte: 30, lt: 80, color: 'red' }] },
+          { type: 'dynamic', range: 'absolute', steps: [{ gte: 30, lte: 80, color: 'red' }] },
         ],
         [
           'no lower bound',
-          { type: 'dynamic', range: 'absolute', steps: [{ lt: 30, color: 'red' }] },
+          { type: 'dynamic', range: 'absolute', steps: [{ lte: 30, color: 'red' }] },
         ],
       ])(
         'should round-trip a single step with %s from API to state and back',
@@ -1284,23 +1302,18 @@ describe('Color util transforms', () => {
         }
       );
 
-      it('should read the two steps older versions exported for a band open above as one band', () => {
-        const olderExport: ColorByValueType = {
+      it('should normalize a single lt step to the inclusive upper bound stored by Lens', () => {
+        const palette = fromColorByValueAPIToLensState({
           type: 'dynamic',
           range: 'absolute',
-          steps: [
-            { gte: 2000, lt: 3439, color: 'red' },
-            { gte: 3439, color: 'red' },
-          ],
-        };
+          steps: [{ lt: 0, color: 'red' }],
+        });
 
-        expect(fromColorByValueLensStateToAPI(fromColorByValueAPIToLensState(olderExport))).toEqual(
-          {
-            type: 'dynamic',
-            range: 'absolute',
-            steps: [{ gte: 2000, color: 'red' }],
-          } satisfies ColorByValueType
-        );
+        expect(fromColorByValueLensStateToAPI(palette)).toEqual({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [{ lte: 0, color: 'red' }],
+        } satisfies ColorByValueType);
       });
 
       it.each<[PaletteContinuity, Partial<CustomPaletteParams>, Partial<CustomPaletteParams>]>([
