@@ -89,6 +89,7 @@ describe('AgentlessPackagePoliciesTable', () => {
   });
 
   const defaultProps = {
+    returnTarget: 'integration-policies' as const,
     isLoading: false,
     packagePolicies: [
       {

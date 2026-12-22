@@ -73,9 +73,9 @@ export interface OverviewSearchParams {
 export const OVERVIEW_FILTER_MAX_LENGTHS = {
   browser: SESSIONS_LIST_MAX_FACET_LENGTHS.browser,
   os: SESSIONS_LIST_MAX_FACET_LENGTHS.os,
-  device: 256,
+  device: SESSIONS_LIST_MAX_FACET_LENGTHS.device,
   country: SESSIONS_LIST_MAX_FACET_LENGTHS.country,
-  appVersion: 256,
+  appVersion: SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion,
   pageUrl: 1024,
   pageContains: 256,
 } as const satisfies Record<OverviewFilterName, number>;

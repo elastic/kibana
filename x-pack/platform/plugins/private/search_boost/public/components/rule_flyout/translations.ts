@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 
-import type { BoostProfileType } from '../../../common/types';
+import type { BoostProfileType, BoostRule } from '../../../common/types';
 
 export const CREATE_TITLE = i18n.translate('xpack.searchBoost.ruleFlyout.createTitle', {
   defaultMessage: 'Create boost rule',
@@ -18,6 +18,19 @@ export const getEditTitle = (ruleName: string): string =>
     defaultMessage: 'Edit boost rule "{ruleName}"',
     values: { ruleName },
   });
+
+const getDuplicateTitle = (ruleName: string): string =>
+  i18n.translate('xpack.searchBoost.ruleFlyout.duplicateTitle', {
+    defaultMessage: 'Duplicate boost rule "{ruleName}"',
+    values: { ruleName },
+  });
+
+export const getTitle = (rule?: BoostRule, duplicateOf?: BoostRule): string => {
+  if (rule) {
+    return getEditTitle(rule.name);
+  }
+  return duplicateOf ? getDuplicateTitle(duplicateOf.name) : CREATE_TITLE;
+};
 
 export const DESCRIPTION = i18n.translate('xpack.searchBoost.ruleFlyout.description', {
   defaultMessage:
@@ -49,6 +62,15 @@ export const PROFILE_HELP_TEXT = i18n.translate('xpack.searchBoost.ruleFlyout.pr
   defaultMessage:
     'Profile selection determines whether this rule applies to indices or data streams.',
 });
+
+export const DUPLICATE_PROFILE_HELP_TEXTS: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.ruleFlyout.duplicateIndicesProfileHelpText', {
+    defaultMessage: "Lists only indices profiles, since a duplicate keeps the rule's type.",
+  }),
+  data_streams: i18n.translate('xpack.searchBoost.ruleFlyout.duplicateDataStreamsProfileHelpText', {
+    defaultMessage: "Lists only data stream profiles, since a duplicate keeps the rule's type.",
+  }),
+};
 
 export const LOCKED_PROFILE_HELP_TEXTS: Readonly<Record<BoostProfileType, string>> = {
   indices: i18n.translate('xpack.searchBoost.ruleFlyout.lockedIndicesProfileHelpText', {

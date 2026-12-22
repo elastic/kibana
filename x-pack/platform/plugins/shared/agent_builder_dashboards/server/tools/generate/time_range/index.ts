@@ -6,4 +6,3 @@
  */
 
 export { applyDefaultDashboardTimeRange } from './apply_default_time_range';
-export type { ApplyDefaultTimeRangeParams } from './apply_default_time_range';

@@ -18,6 +18,7 @@ import type { GetProvisioningCallbackAvailabilityResponse } from '../../../../co
 
 import {
   PROVISIONING_CALLBACK_POLL_INTERVAL_MS,
+  PROVISIONING_CALLBACK_POLL_TIMEOUT_MS,
   PROVISIONING_CALLBACK_RECEIVING_GRACE_MS,
   useProvisioningCallback,
 } from './use_provisioning_callback';
@@ -179,6 +180,28 @@ describe('useProvisioningCallback', () => {
       ElasticCallbackToken: 'tok-1',
     });
     expect(result.current.status).toBe('pending');
+  });
+
+  it('start() names the identity a stack update belongs to on the record', async () => {
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
+    await act(async () => {
+      await result.current.start({
+        cloudConnectorId: 'cc-1',
+        iacKey: 'sha256:new',
+        iacBlueprintId: 'federated-identity',
+        iacBlueprintVersion: '1.1.0',
+      });
+    });
+
+    expect(mockedCreate).toHaveBeenCalledWith({
+      provider: 'aws',
+      cloud_connector_id: 'cc-1',
+      iac_key: 'sha256:new',
+      iac_blueprint_id: 'federated-identity',
+      iac_blueprint_version: '1.1.0',
+    });
   });
 
   it('leaves out a blank name and unset details', async () => {
@@ -399,6 +422,110 @@ describe('useProvisioningCallback', () => {
       await poll();
       expect(mockedGet).not.toHaveBeenCalled();
       expect(mockedDelete).toHaveBeenCalledTimes(2);
+    });
+
+    describe('with the record left live (retireAtDeadline false)', () => {
+      const startUnretired = async () => {
+        const { result } = renderHook(() =>
+          useProvisioningCallback({ enabled: true, provider: 'aws', retireAtDeadline: false })
+        );
+        await act(async () => {
+          await result.current.start({ cloudConnectorId: 'cc-1' });
+        });
+        return result;
+      };
+
+      it('stops polling at the deadline as unwatched, without retiring the record', async () => {
+        const result = await startUnretired();
+        await poll();
+        expect(mockedGet).toHaveBeenCalledTimes(1);
+
+        jest.setSystemTime(Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS + 1);
+        await poll();
+
+        expect(result.current.status).toBe('unwatched');
+        expect(mockedDelete).not.toHaveBeenCalled();
+        // The browser's wait is over, even though the record is not.
+        expect(mockReportEvent).toHaveBeenCalledWith(
+          'iac_provisioner_callback_wait_ended',
+          expect.objectContaining({ callbackId: 'cb-1', outcome: 'unwatched' })
+        );
+        // Nothing is polled any more; the server applies a late report on its own.
+        await poll();
+        expect(mockedGet).toHaveBeenCalledTimes(1);
+      });
+
+      it('ignores a poll answer that lands after it stopped watching', async () => {
+        let answerPoll: (value: unknown) => void = () => {};
+        mockedGet.mockReturnValueOnce(new Promise((resolve) => (answerPoll = resolve)) as any);
+        const result = await startUnretired();
+        // A poll is in flight when the deadline passes.
+        await poll();
+        expect(mockedGet).toHaveBeenCalledTimes(1);
+        jest.setSystemTime(Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS + 1);
+        await poll();
+        expect(result.current.status).toBe('unwatched');
+
+        // Its answer must not bring the wait, and the host's lock, back.
+        await act(async () => {
+          answerPoll({ data: { item: pendingItem('cb-1', { status: 'receiving' }) }, error: null });
+        });
+
+        expect(result.current.status).toBe('unwatched');
+      });
+
+      it('still ends as expired when the record itself expires first', async () => {
+        // One poll before the browser's own deadline, whatever that deadline is.
+        const expiresAt =
+          NOW.getTime() +
+          PROVISIONING_CALLBACK_POLL_TIMEOUT_MS -
+          PROVISIONING_CALLBACK_POLL_INTERVAL_MS;
+        mockedCreate.mockResolvedValue({
+          data: {
+            item: pendingItem('cb-1', { expires_at: new Date(expiresAt).toISOString() }),
+            token: 'tok-1',
+          },
+          error: null,
+        } as any);
+        const result = await startUnretired();
+
+        jest.setSystemTime(expiresAt + 1);
+        await poll();
+
+        expect(result.current.status).toBe('expired');
+        expect(mockedDelete).toHaveBeenCalledWith('cb-1');
+      });
+
+      it('cancel() still retires an unwatched record', async () => {
+        const result = await startUnretired();
+        jest.setSystemTime(Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS + 1);
+        await poll();
+        expect(result.current.status).toBe('unwatched');
+
+        await act(async () => {
+          await result.current.cancel();
+        });
+
+        expect(mockedDelete).toHaveBeenCalledWith('cb-1');
+        expect(result.current.status).toBe('idle');
+      });
+
+      it('a later start() retires the unwatched record', async () => {
+        const result = await startUnretired();
+        jest.setSystemTime(Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS + 1);
+        await poll();
+        mockedCreate.mockResolvedValue({
+          data: { item: pendingItem('cb-2'), token: 'tok-2' },
+          error: null,
+        } as any);
+
+        await act(async () => {
+          await result.current.start({ cloudConnectorId: 'cc-1' });
+        });
+
+        expect(mockedDelete).toHaveBeenCalledWith('cb-1');
+        expect(result.current.status).toBe('pending');
+      });
     });
 
     it('leaves a newer launch alone when its cancel settles after that launch', async () => {

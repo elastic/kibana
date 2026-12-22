@@ -149,7 +149,7 @@ export function JoinEditor({ joins, layer, onChange, leftJoinFields, layerDispla
             })}
             onClick={() => {
               addJoin({
-                leftField: '_id',
+                left_field: '_id',
                 right: {
                   type: SOURCE_TYPES.ES_DISTANCE_SOURCE,
                   id: uuidv4(),

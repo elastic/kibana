@@ -17,6 +17,7 @@ project:
   owner: '@elastic/obs-signals-metrics-team'
   sourceRoot: x-pack/solutions/observability/plugins/entity_inventory
 dependsOn:
+  - '@kbn/alerting-v2-plugin'
   - '@kbn/core'
   - '@kbn/core-security-server'
   - '@kbn/core-test-helpers-kbn-server'

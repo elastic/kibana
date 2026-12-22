@@ -10,10 +10,13 @@
 import type { Client as ESClient } from '@elastic/elasticsearch';
 import {
   fetchRecentRuns,
+  fetchRunErrors,
   findConsistentFailure,
   verdictOf,
   type BuildRun,
+  type BuildVerdict,
   type ConsistentFailure,
+  type RunError,
   type TestFramework,
   type TestSetup,
 } from '@kbn/scout-reporting';
@@ -44,11 +47,12 @@ import {
   postedAtKey,
   renderFailingSuiteComment,
   renderFailingSuiteIssueBody,
+  type FailingError,
   type FailingSuite,
   type FailingTarget,
   type FailingTest,
+  type TargetFailures,
 } from './failing_suite_issue';
-import { extractErrorMessage } from './failure_text';
 import type { TestFailure } from './get_failures';
 import type { GithubApi, GithubIssue } from './github_api';
 import { updateIssueMetadata } from './issue_metadata';
@@ -169,15 +173,108 @@ const ownersOf = (failure: TestFailure): string[] =>
     .map((owner) => owner.trim())
     .filter(Boolean);
 
-const errorMessageOf = (failure: TestFailure): string | undefined =>
-  isScoutFailure(failure) ? failure.errorMessage : extractErrorMessage(failure.failure);
+/** The Scout target of a setup; none for a framework that records no target. */
+const targetOf = ({ targetMode: mode, targetType: type }: TestSetup): FailingTarget | undefined =>
+  mode !== undefined && mode !== UNKNOWN_TARGET_MODE && type !== undefined
+    ? { mode, type }
+    : undefined;
+
+/** What a failing build's attempts did, the worst first. */
+const WORST_FIRST: readonly BuildVerdict[] = ['failed', 'pending', 'recovered'];
+
+/** Of a build as two tests saw it, the one that did worse, with the job either failed in. */
+const worseOf = (a: BuildRun, b: BuildRun): BuildRun => {
+  const [worse, other] =
+    WORST_FIRST.indexOf(verdictOf(a)) <= WORST_FIRST.indexOf(verdictOf(b)) ? [a, b] : [b, a];
+  return { ...worse, jobId: worse.jobId ?? other.jobId };
+};
+
+/**
+ * The failing builds of the broken tests per Scout target, the targets in order of mode. A build
+ * that several tests failed in on a target is the one of the test that did worst.
+ */
+const failuresByTarget = (group: readonly Break[]): TargetFailures[] => {
+  const byMode = new Map<string, { target?: FailingTarget; builds: Map<number, BuildRun> }>();
+  for (const { setup, failingBuilds } of group) {
+    const target = targetOf(setup);
+    const entry = byMode.get(target?.mode ?? '') ?? { target, builds: new Map() };
+    for (const run of failingBuilds) {
+      const seen = entry.builds.get(run.build);
+      entry.builds.set(run.build, seen ? worseOf(seen, run) : run);
+    }
+    byMode.set(target?.mode ?? '', entry);
+  }
+  return [...byMode.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, { target, builds }]) => ({
+      ...(target ? { target } : {}),
+      builds: [...builds.values()].sort((a, b) => a.build - b.build),
+    }));
+};
+
+/** A run of a test: in one build, on one target. */
+const runKey = (testId: string, targetMode: string | undefined, build: number): string =>
+  [testId, targetMode ?? '', build].join('\n');
+
+/**
+ * The errors of the failing builds of the broken tests, the one with the most failed runs first,
+ * and how many failed runs have an error on record. A run that failed with two errors, the first
+ * try with one and the retry with another, counts for both.
+ */
+const errorsOf = (
+  group: readonly Break[],
+  runErrors: readonly RunError[]
+): Pick<FailingSuite, 'errors' | 'erroredRuns'> => {
+  const failedRuns = new Set(
+    group.flatMap(({ candidate, setup, failingBuilds }) =>
+      failingBuilds.map((run) => runKey(candidate.testId, setup.targetMode, run.build))
+    )
+  );
+  const errored = new Set<string>();
+  const byKey = new Map<string, { runs: Set<string>; newest: RunError; all: RunError[] }>();
+  for (const error of runErrors) {
+    const run = runKey(error.testId, error.targetMode, error.build);
+    if (!failedRuns.has(run)) {
+      continue;
+    }
+    errored.add(run);
+    const entry = byKey.get(error.key) ?? { runs: new Set(), newest: error, all: [] };
+    entry.runs.add(run);
+    entry.all.push(error);
+    // the errors come oldest build first: of two at the same time, the later build's is the newest
+    if (error.lastAt >= entry.newest.lastAt) {
+      entry.newest = error;
+    }
+    byKey.set(error.key, entry);
+  }
+  const errors = [...byKey.entries()]
+    .sort(([keyA, a], [keyB, b]) => b.runs.size - a.runs.size || keyA.localeCompare(keyB))
+    .map(([, { runs, newest, all }]): FailingError => {
+      const { message, build, buildUrl, jobId, lastAt } = newest;
+      return {
+        message,
+        runs: runs.size,
+        testIds: unique(all.map(({ testId }) => testId)),
+        targetModes: unique(
+          all.flatMap(({ targetMode }) =>
+            targetMode !== undefined && targetMode !== UNKNOWN_TARGET_MODE ? [targetMode] : []
+          )
+        ).sort((a, b) => a.localeCompare(b)),
+        latest: { build, buildUrl, jobId, lastAt },
+      };
+    });
+  return { errors, erroredRuns: errored.size };
+};
 
 /**
  * One suite per file and framework, as a break takes a file or a block of it: the title is the
  * describe block when every broken test is in the same one, and the builds are those of the
  * test that broke first. Files with the most broken tests first.
  */
-const groupIntoSuites = (breaks: readonly Break[]): FailingSuite[] => {
+const groupIntoSuites = (
+  breaks: readonly Break[],
+  runErrors: readonly RunError[]
+): FailingSuite[] => {
   const byFile = new Map<string, Break[]>();
   for (const item of breaks) {
     const key = `${item.candidate.framework}\n${item.candidate.filePath}`;
@@ -189,31 +286,24 @@ const groupIntoSuites = (breaks: readonly Break[]): FailingSuite[] => {
         item.failingBuilds[0].build < earliest.failingBuilds[0].build ? item : earliest
       );
       const titles = unique(group.map((item) => item.suiteTitle));
-      const tests = new Map<string, FailingTest>();
-      for (const { candidate } of group) {
-        tests.set(candidate.testId, {
-          testId: candidate.testId,
-          title: testLabel(candidate.failure),
-          errorMessage: errorMessageOf(candidate.failure),
-        });
-      }
-      const targets = new Map<string, FailingTarget>();
-      for (const { setup } of group) {
-        if (setup.targetMode && setup.targetMode !== UNKNOWN_TARGET_MODE && setup.targetType) {
-          targets.set(setup.targetMode, { mode: setup.targetMode, type: setup.targetType });
-        }
-      }
+      const tests = new Map<string, FailingTest>(
+        group.map(({ candidate }) => [
+          candidate.testId,
+          { testId: candidate.testId, title: testLabel(candidate.failure) },
+        ])
+      );
       return {
         filePath: lead.candidate.filePath,
         framework: lead.candidate.framework,
         suiteTitle: titles.length === 1 ? titles[0] : undefined,
         configPath: lead.setup.configPath,
         configCategory: lead.setup.configCategory,
-        targets: [...targets.values()],
         owners: unique(group.flatMap(({ candidate }) => ownersOf(candidate.failure))),
         tests: [...tests.values()].sort((a, b) => a.title.localeCompare(b.title)),
         failingBuilds: lead.failingBuilds,
         lastPassingBuild: lead.lastPassingBuild,
+        failures: failuresByTarget(group),
+        ...errorsOf(group, runErrors),
       };
     })
     .sort((a, b) => b.tests.length - a.tests.length || a.filePath.localeCompare(b.filePath));
@@ -360,6 +450,15 @@ export const reportConsistentFailureIssues = async (
   if (breaks.length === 0) {
     return summary;
   }
+  // What the failing builds failed with, for the issues to show whether every failure is the same
+  const runErrors = await fetchRunErrors(
+    es,
+    { pipeline: build.pipeline, branch: build.branch, runScope: build.runScope, since },
+    unique(breaks.map(({ candidate }) => candidate)).map(({ testId, framework }) => ({
+      testId,
+      framework,
+    }))
+  );
 
   const issues = await listFailedTestIssues(github, now);
   const index = indexIssues(issues.map(describeIssue));
@@ -440,7 +539,7 @@ export const reportConsistentFailureIssues = async (
     summary.replaced.push(...replaced.map(({ html_url: url }) => url));
   };
 
-  for (const suite of groupIntoSuites(breaks)) {
+  for (const suite of groupIntoSuites(breaks, runErrors)) {
     const perTest = perTestIssuesOf(suite);
     const replacing = distinctIssues([...perTest.values()].flat());
     const tracked = trackingIssue(suite, index, replacePerTestIssues);

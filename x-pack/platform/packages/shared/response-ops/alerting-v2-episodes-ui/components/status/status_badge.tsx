@@ -44,12 +44,16 @@ const STATUS_LABELS: Record<AlertEpisodeStatus, string> = {
   ),
 };
 
+export const UNKNOWN_ALERT_STATUS_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.unknownStatusBadgeLabel',
+  {
+    defaultMessage: 'Unknown',
+  }
+);
+
 /** Returns the display label for a given episode status, reusing the same i18n strings as the badge component. */
 export const getEpisodeStatusBadgeLabel = (status: AlertEpisodeStatus): string =>
-  STATUS_LABELS[status] ??
-  i18n.translate('xpack.alertingV2EpisodesUi.unknownStatusBadgeLabel', {
-    defaultMessage: 'Unknown',
-  });
+  STATUS_LABELS[status] ?? UNKNOWN_ALERT_STATUS_LABEL;
 
 /**
  * Lifecycle-colored dot and status label, for hosts that already own the hollow badge chrome.

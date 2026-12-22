@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { useSelector } from 'react-redux-v7';
 import type { Document, Pair, Scalar, YAMLMap } from 'yaml';
 import { isMap, isPair, isScalar } from 'yaml';
+import { i18n } from '@kbn/i18n';
 import { monaco } from '@kbn/monaco';
 import { getStepNodesWithType } from '@kbn/workflows-yaml';
 import { selectWorkflows } from '../../../../entities/workflows/store/workflow_detail/selectors';
@@ -19,6 +20,10 @@ interface UseWorkflowIdDecorationsProps {
   yamlDocument: Document | null;
   isEditorMounted: boolean;
 }
+
+const managedWorkflowLabel = i18n.translate('workflows.managedWorkflowBadge.label', {
+  defaultMessage: 'Managed',
+});
 
 /**
  * Find the workflow-id pair from a step node
@@ -77,6 +82,33 @@ function createWorkflowIdDecoration(
 }
 
 /**
+ * Create a decoration marking a workflow-id value that references a managed workflow.
+ * Anchored at the end of the value itself, since the node's range also covers a trailing comment.
+ */
+function createManagedWorkflowDecoration(
+  model: monaco.editor.ITextModel,
+  workflowIdPair: Pair<Scalar, Scalar>
+): monaco.editor.IModelDeltaDecoration | null {
+  const valueEnd = workflowIdPair.value?.range?.[1];
+  if (valueEnd === undefined) {
+    return null;
+  }
+  const { lineNumber, column } = model.getPositionAt(valueEnd);
+
+  return {
+    range: new monaco.Range(lineNumber, column - 1, lineNumber, column),
+    options: {
+      stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+      after: {
+        content: managedWorkflowLabel,
+        cursorStops: monaco.editor.InjectedTextCursorStops.None,
+        inlineClassName: 'workflow-managed-badge',
+      },
+    },
+  };
+}
+
+/**
  * Hook to add decorations showing workflow names after workflow-id values
  * Similar to how connectors show their names
  * Uses pre-loaded workflows from Redux store (like connectors)
@@ -129,6 +161,12 @@ export const useWorkflowIdDecorations = ({
                 const decoration = createWorkflowIdDecoration(model, workflowIdPair, workflow.name);
                 if (decoration) {
                   decorations.push(decoration);
+                }
+                const managedDecoration = workflow.managed
+                  ? createManagedWorkflowDecoration(model, workflowIdPair)
+                  : null;
+                if (managedDecoration) {
+                  decorations.push(managedDecoration);
                 }
               }
             }

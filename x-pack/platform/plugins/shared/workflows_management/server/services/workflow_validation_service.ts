@@ -140,12 +140,13 @@ export class WorkflowValidationService {
     const zodSchema = getWorkflowZodSchemaFromConnectors(
       allConnectors,
       toCustomTriggerSchemaConfigs(triggerDefinitions),
-      { includePageTrigger: this.deps.pagesEnabled }
+      { includeFormTrigger: this.deps.formsEnabled }
     );
     const esql = includeEsqlRules ? this.createEsqlCallbacks(request) : undefined;
     const result = await validateWorkflowYaml(yaml, zodSchema, {
       triggerDefinitions,
       isManaged,
+      checkRunAsModeAvailability: true,
       ...(includeVariableRules && {
         variableValidationRegistry: this.createContextRegistry(allConnectors),
         loadCalledWorkflowOutputs: (workflowIds: string[]) =>
@@ -179,7 +180,7 @@ export class WorkflowValidationService {
     return getWorkflowZodSchemaFromConnectors(
       await this.resolveConnectors(spaceId, request),
       toCustomTriggerSchemaConfigs(this.getRegisteredCustomTriggerDefinitions()),
-      { includePageTrigger: this.deps.pagesEnabled }
+      { includeFormTrigger: this.deps.formsEnabled }
     );
   }
 
