@@ -256,15 +256,17 @@ export const registerInternalTools = async ({
     );
   }
 
+  // The conversation of this run, not of a parent run. A transient sub-agent has none.
+  const conversationId = parentConversationId;
+
   // recall — searches the AI indices the prompt lists (the agent's own that resolved for the
   // caller), and on request the user's past conversations and saved memories.
   const recallAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? []).map(({ id }) => id);
   if (memoryToolsEnabled && recallAiIndexIds.length > 0) {
-    tools.push(createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds }));
+    tools.push(
+      createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds, sessionId: conversationId })
+    );
   }
-
-  // The conversation of this run, not of a parent run. A transient sub-agent has none.
-  const conversationId = parentConversationId;
 
   // remember and forget — always offered together, for the resolved AI indices the caller can write
   // memories to. A memory belongs to a conversation.

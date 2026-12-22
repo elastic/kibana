@@ -49,6 +49,8 @@ describe('recall tool', () => {
     ['an empty include', { include: [] }],
     ['an unknown source', { include: ['ai_index:runbooks'] }],
     ['an empty session_ids', { include: ['session_events'], session_ids: [] }],
+    ['an empty session id', { include: ['session_events'], session_ids: [''] }],
+    ['a blank session id', { include: ['session_events'], session_ids: [' '] }],
     [
       'more session ids than the recall route allows',
       {
@@ -106,6 +108,24 @@ describe('recall tool', () => {
       query: 'who is on call?',
       aiIndexIds: ['runbooks', 'elastic'],
     });
+  });
+
+  it('tells the model the session_id of the conversation it runs in', () => {
+    const tool = createRecallTool({
+      contextEngine: createContextEngineServiceMock(),
+      aiIndexIds: ['runbooks'],
+      sessionId: 'conversation-1',
+    });
+
+    expect(tool.description).toContain(
+      "This conversation's session_id is conversation-1. session_events results with that session_id are earlier messages of this conversation"
+    );
+  });
+
+  it('names no session_id when the run has no conversation', () => {
+    const { tool } = setup();
+
+    expect(tool.description).not.toContain("This conversation's session_id");
   });
 
   it('searches the sources and conversations the model chose', async () => {

@@ -26,20 +26,24 @@ const RECALL_SOURCES = [
   'session_memory',
 ] as const satisfies readonly RecallSource[];
 
+const nonBlankString = (maxLength: number) =>
+  z
+    .string()
+    .min(1)
+    .max(maxLength)
+    .superRefine((value, ctx) => {
+      const validationError = validateNonBlank(value);
+      if (validationError) {
+        ctx.addIssue({ code: 'custom', message: validationError });
+      }
+    });
+
 const schema = lazySchema(() =>
   z.object({
     // The same bounds as Context Engine's recall route: the tool calls the client, which has none.
-    query: z
-      .string()
-      .min(1)
-      .max(MAX_RECALL_QUERY_LENGTH)
-      .superRefine((value, ctx) => {
-        const validationError = validateNonBlank(value);
-        if (validationError) {
-          ctx.addIssue({ code: 'custom', message: validationError });
-        }
-      })
-      .describe('What you are looking for, in plain language.'),
+    query: nonBlankString(MAX_RECALL_QUERY_LENGTH).describe(
+      'What you are looking for, in plain language.'
+    ),
     include: z
       .array(z.enum(RECALL_SOURCES))
       .min(1)
@@ -47,7 +51,7 @@ const schema = lazySchema(() =>
       .optional()
       .describe('Where to search. Defaults to ["ai_indices"].'),
     session_ids: z
-      .array(z.string().min(1).max(MAX_MEMORY_ID_LENGTH))
+      .array(nonBlankString(MAX_MEMORY_ID_LENGTH))
       .min(1)
       .max(MAX_RECALL_SESSION_IDS)
       .optional()
@@ -72,15 +76,22 @@ Add session_events or session_memory only when the request needs earlier convers
 
 Results from all included sources are ranked together, most relevant first. Each result's source names where it came from.`;
 
+const getCurrentConversationNote = (sessionId: string): string =>
+  `This conversation's session_id is ${sessionId}. session_events results with that session_id are earlier messages of this conversation, which you may already have.`;
+
 export const createRecallTool = ({
   contextEngine,
   aiIndexIds,
+  sessionId,
 }: {
   contextEngine: Pick<ContextEngineService, 'recall'>;
   aiIndexIds: string[];
+  sessionId?: string;
 }): InternalBuiltinToolDefinition<typeof schema> => ({
   id: internalTools.recall,
-  description,
+  description: sessionId
+    ? `${description}\n\n${getCurrentConversationNote(sessionId)}`
+    : description,
   type: ToolType.builtin,
   schema,
   tags: ['memory'],
