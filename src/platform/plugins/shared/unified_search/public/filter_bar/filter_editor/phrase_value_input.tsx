@@ -19,6 +19,7 @@ import type { PhraseSuggestorProps } from './phrase_suggestor';
 import { PhraseSuggestorUI } from './phrase_suggestor';
 import { ValueInputType } from './value_input_type';
 import { MIDDLE_TRUNCATION_PROPS, SINGLE_SELECTION_AS_TEXT_PROPS } from './lib/helpers';
+import { getValueDisplayLabel } from './value_display_label';
 
 interface PhraseValueInputProps extends PhraseSuggestorProps {
   value?: string;
@@ -64,8 +65,8 @@ class PhraseValueInputUI extends PhraseSuggestorUI<PhraseValueInputProps> {
     const { value, intl, onChange, fullWidth } = this.props;
     // there are cases when the value is a number, this would cause an exception
     const valueAsStr = String(value);
-    const options = value ? uniq([valueAsStr, ...suggestions]) : suggestions;
-    const panelMinWidth = calculateWidthFromEntries(options);
+    const options = value !== undefined ? uniq([valueAsStr, ...suggestions]) : suggestions;
+    const panelMinWidth = calculateWidthFromEntries(options.map(getValueDisplayLabel));
     return (
       <StringComboBox
         async
@@ -86,7 +87,8 @@ class PhraseValueInputUI extends PhraseSuggestorUI<PhraseValueInputProps> {
         })}
         options={options}
         getLabel={(option) => option}
-        selectedOptions={value ? [valueAsStr] : []}
+        getDisplayLabel={getValueDisplayLabel}
+        selectedOptions={value !== undefined ? [valueAsStr] : []}
         onChange={([newValue = '']) => {
           onChange(newValue);
         }}

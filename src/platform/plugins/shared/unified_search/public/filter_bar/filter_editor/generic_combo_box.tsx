@@ -16,6 +16,8 @@ export interface GenericComboBoxProps<T> {
   options: T[];
   selectedOptions: T[];
   getLabel: (value: T) => string;
+  /** Display text when it differs from the value's identifying label. */
+  getDisplayLabel?: (value: T) => string;
   /**
    * Returns a stable `data-test-subj` for each option.
    *
@@ -42,12 +44,24 @@ export interface GenericComboBoxProps<T> {
  * selected objects, rather than an option object.
  */
 export function GenericComboBox<T>(props: GenericComboBoxProps<T>) {
-  const { options, selectedOptions, getLabel, getOptionTestSubj, onChange, ...otherProps } = props;
+  const {
+    options,
+    selectedOptions,
+    getLabel,
+    getDisplayLabel,
+    getOptionTestSubj,
+    onChange,
+    ...otherProps
+  } = props;
   const { euiTheme } = useEuiTheme();
   const labels = options.map(getLabel);
   const euiOptions: EuiComboBoxOptionOption[] = options.map((option, idx) => {
     const testSubj = getOptionTestSubj?.(option);
-    return testSubj ? { label: labels[idx], 'data-test-subj': testSubj } : { label: labels[idx] };
+    return {
+      label: getDisplayLabel ? getDisplayLabel(option) : labels[idx],
+      ...(getDisplayLabel ? { key: `option-${labels[idx]}` } : {}),
+      ...(testSubj ? { 'data-test-subj': testSubj } : {}),
+    };
   });
   const selectedEuiOptions = selectedOptions
     .filter((option) => {
@@ -58,8 +72,12 @@ export function GenericComboBox<T>(props: GenericComboBoxProps<T>) {
     });
 
   const onComboBoxChange = (newOptions: EuiComboBoxOptionOption[]) => {
-    const newValues = newOptions.map(({ label }) => {
-      return options[labels.indexOf(label)];
+    const newValues = newOptions.map(({ key, label }) => {
+      return options[
+        getDisplayLabel
+          ? euiOptions.findIndex((option) => option.key === key)
+          : labels.indexOf(label)
+      ];
     });
     onChange(newValues);
   };

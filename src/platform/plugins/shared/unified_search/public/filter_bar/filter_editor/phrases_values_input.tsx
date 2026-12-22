@@ -21,6 +21,7 @@ import type { PhraseSuggestorProps } from './phrase_suggestor';
 import { PhraseSuggestorUI } from './phrase_suggestor';
 import { phrasesValuesComboboxCss } from './phrases_values_input.styles';
 import { MIDDLE_TRUNCATION_PROPS } from './lib/helpers';
+import { getValueDisplayLabel } from './value_display_label';
 
 interface Props {
   values?: string[];
@@ -38,7 +39,7 @@ class PhrasesValuesInputUI extends PhraseSuggestorUI<PhrasesValuesInputProps> {
     const { suggestions, isLoading } = this.state;
     const { values, intl, onChange, fullWidth, onParamsUpdate, compressed, disabled } = this.props;
     const options = values ? uniq([...values, ...suggestions]) : suggestions;
-    const panelMinWidth = calculateWidthFromEntries(options);
+    const panelMinWidth = calculateWidthFromEntries(options.map(getValueDisplayLabel));
     return (
       <StringComboBox
         async
@@ -57,6 +58,7 @@ class PhrasesValuesInputUI extends PhraseSuggestorUI<PhrasesValuesInputProps> {
         isCaseSensitive={true}
         options={options}
         getLabel={(option) => option}
+        getDisplayLabel={getValueDisplayLabel}
         selectedOptions={values || []}
         onSearchChange={this.onSearchChange}
         onCreateOption={(option: string) => {
