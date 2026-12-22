@@ -84,7 +84,7 @@ describe('MetricsExemplarsPlugin', () => {
   it('opens the flyout with the clicked exemplar', async () => {
     const { core, provider } = startPlugin();
 
-    provider.onPointClick?.({ providerId: provider.id, layerId: 'layer1', datum });
+    provider.pointInteraction?.onClick({ providerId: provider.id, layerId: 'layer1', datum });
 
     await waitFor(() =>
       expect(openExemplarFlyout).toHaveBeenCalledWith(
@@ -104,7 +104,7 @@ describe('MetricsExemplarsPlugin', () => {
     } as unknown as LogsDataAccessPluginStart;
     const { provider } = startPlugin({ deps: { logsDataAccess } });
 
-    provider.onPointClick?.({ providerId: provider.id, layerId: 'layer1', datum });
+    provider.pointInteraction?.onClick({ providerId: provider.id, layerId: 'layer1', datum });
 
     await waitFor(() =>
       expect(openExemplarFlyout).toHaveBeenCalledWith(

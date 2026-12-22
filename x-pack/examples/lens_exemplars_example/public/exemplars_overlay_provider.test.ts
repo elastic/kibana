@@ -197,7 +197,7 @@ describe('exemplars overlay provider', () => {
     const onExemplarClick = jest.fn();
     const provider = createExemplarsOverlayProvider({ onExemplarClick, isEnabled: () => true });
 
-    provider.onPointClick?.({
+    provider.pointInteraction?.onClick({
       providerId: provider.id,
       layerId: 'layer1',
       datum: { value: 1200, request: '/a', simulated_exemplar: true },
@@ -213,7 +213,11 @@ describe('exemplars overlay provider', () => {
     const onExemplarClick = jest.fn();
     const provider = createExemplarsOverlayProvider({ onExemplarClick, isEnabled: () => true });
 
-    provider.onPointClick?.({ providerId: provider.id, layerId: 'layer1', datum: { value: 42 } });
+    provider.pointInteraction?.onClick({
+      providerId: provider.id,
+      layerId: 'layer1',
+      datum: { value: 42 },
+    });
 
     expect(onExemplarClick).toHaveBeenCalledWith({ simulated: false, fields: { value: 42 } });
   });

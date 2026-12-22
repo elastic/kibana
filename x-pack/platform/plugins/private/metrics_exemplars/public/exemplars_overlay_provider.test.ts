@@ -129,7 +129,7 @@ describe('createExemplarsOverlayProvider', () => {
       Date.parse('2026-11-06T11:24:00.890Z')
     );
 
-    clickableProvider.onPointClick?.({
+    clickableProvider.pointInteraction?.onClick({
       providerId: clickableProvider.id,
       layerId: 'layer1',
       datum: data[0],
@@ -144,7 +144,7 @@ describe('createExemplarsOverlayProvider', () => {
 
   it('describes an exemplar in its tooltip with the date format it is given', () => {
     expect(
-      provider.getPointTooltip?.({ datum: table.rows[0], formattedValue: '3 ms' })
+      provider.pointInteraction?.getTooltip?.({ datum: table.rows[0], formattedValue: '3 ms' })
     ).toContainEqual({ label: 'timestamp', value: '2026' });
   });
 });

@@ -58,13 +58,15 @@ export const createExemplarsOverlayProvider = ({
     };
   },
 
-  getPointTooltip: (point) => getExemplarTooltipRows(point, getDateFormat()),
+  pointInteraction: {
+    onClick: ({ datum }) => {
+      onExemplarClick({
+        timestamp: String(datum[TIMESTAMP_COLUMN]),
+        value: getValue(datum),
+        fields: datum,
+      });
+    },
 
-  onPointClick: ({ datum }) => {
-    onExemplarClick({
-      timestamp: String(datum[TIMESTAMP_COLUMN]),
-      value: getValue(datum),
-      fields: datum,
-    });
+    getTooltip: (point) => getExemplarTooltipRows(point, getDateFormat()),
   },
 });

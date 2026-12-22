@@ -98,8 +98,8 @@ export const runActiveProviders = async ({
       data: data.slice(0, MAX_XY_OVERLAY_POINTS),
       providerId: provider.id,
       layerId: layer.layerId,
-      getPointTooltip: provider.getPointTooltip,
-      clickable: provider.onPointClick !== undefined,
+      getPointTooltip: provider.pointInteraction?.getTooltip,
+      clickable: provider.pointInteraction?.onClick !== undefined,
     });
   });
 
@@ -111,5 +111,5 @@ export const dispatchOverlayPointClick = (
   registry: XYOverlayProviderRegistry,
   event: LensXYOverlayPointClickEvent
 ): void => {
-  registry.get(event.providerId)?.onPointClick?.(event);
+  registry.get(event.providerId)?.pointInteraction?.onClick?.(event);
 };

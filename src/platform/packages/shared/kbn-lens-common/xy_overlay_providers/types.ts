@@ -80,6 +80,14 @@ export interface LensXYOverlayTooltipRow {
 }
 
 /**
+ * Gives each point its own tooltip: these rows, under the overlay title,
+ * replace the chart default tooltip while the point is hovered.
+ */
+export type LensXYOverlayGetTooltip = (
+  point: LensXYOverlayTooltipPoint
+) => readonly LensXYOverlayTooltipRow[];
+
+/**
  * Points drawn over an XY chart, bound to the Y axis of the layer they belong to.
  */
 export interface LensXYPointsOverlay {
@@ -91,8 +99,8 @@ export interface LensXYPointsOverlay {
   /** On time charts, must read a timestamp in milliseconds. */
   readonly xAccessor: LensXYOverlayAccessor;
   readonly yAccessor: LensXYOverlayAccessor;
-  readonly getPointTooltip?: LensXYOverlayProvider['getPointTooltip'];
-  /** True when the owning provider has an `onPointClick` callback. */
+  readonly getPointTooltip?: LensXYOverlayGetTooltip;
+  /** True when the owning provider handles point clicks. */
   readonly clickable: boolean;
 }
 
@@ -128,14 +136,14 @@ export interface LensXYOverlayProvider {
   readonly fetchOverlay: (
     context: LensXYOverlayFetchContext
   ) => Promise<LensXYOverlayData | undefined>;
-  readonly onPointClick?: (event: LensXYOverlayPointClickEvent) => void;
   /**
-   * Gives each point its own tooltip: these rows, under the overlay title,
-   * replace the chart default tooltip while the point is hovered.
+   * Makes the overlay points interactive. The tooltip sits next to the click handler and needs it,
+   * so a point that shows details on hover always does something when it is clicked.
    */
-  readonly getPointTooltip?: (
-    point: LensXYOverlayTooltipPoint
-  ) => readonly LensXYOverlayTooltipRow[];
+  readonly pointInteraction?: {
+    readonly onClick: (event: LensXYOverlayPointClickEvent) => void;
+    readonly getTooltip?: LensXYOverlayGetTooltip;
+  };
 }
 
 /**
