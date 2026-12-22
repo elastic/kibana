@@ -117,10 +117,7 @@ const PIPELINE_ENVIRONMENTS: Readonly<Record<string, string>> = {
   'kibana-fips': 'FIPS',
 };
 
-/**
- * The Elasticsearch of a pipeline that tests a Kibana branch against a newer one than its other
- * pipelines run: later versions, or the branch's snapshot before it is promoted.
- */
+/** The Elasticsearch of a pipeline that tests a Kibana branch against a newer one. */
 const PIPELINE_ES_VERSIONS: Readonly<Record<string, string>> = {
   'kibana-es-forward-compatibility-testing-9-dot-x': 'Elasticsearch 9.x',
   'kibana-elasticsearch-snapshot-verify': 'the latest Elasticsearch snapshot',

@@ -56,9 +56,8 @@ next to `REPORT_FAILED_TESTS_TO_GITHUB`, only on pipelines the daily flaky repor
 (`FLAKY_TESTS_PIPELINES` of `kibana-report-flaky-tests`) and together with `REPORT_FAILING_SUITES`,
 anywhere else a new failure would never get an issue. Flip it back to fall back to the legacy
 reporting at any time.
-`kibana-elasticsearch-snapshot-verify` sets it without being read by the daily report, on purpose:
-a suite whose tests break with the new Elasticsearch snapshot gets its `Failing … suite` issue, and
-a test that fails there and passes on retry gets none, as it doesn't block the snapshot's promotion.
+`kibana-elasticsearch-snapshot-verify` is the exception: a test that passes on retry there doesn't
+block the snapshot's promotion, so only suites that break get an issue.
 
 Issues for FTR, Jest (unit and integration), Cypress and Scout tests link to the
 [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)

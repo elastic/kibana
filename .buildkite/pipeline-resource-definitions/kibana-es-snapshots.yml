@@ -153,8 +153,7 @@ spec:
         SLACK_NOTIFICATIONS_CHANNEL: '#kibana-operations-alerts'
         ELASTIC_SLACK_NOTIFICATIONS_ENABLED: 'true'
         SLACK_NOTIFICATIONS_SKIP_FOR_RETRIES: 'true'
-        # One issue per suite whose tests break with the new snapshot, and none per failing test:
-        # a test that passes on retry doesn't block the promotion and gets no issue here
+        # Suite issues only: a test that passes on retry doesn't block the promotion
         REPORT_FAILED_TESTS_TO_GITHUB: 'true'
         REPORT_FAILED_TESTS_PER_TEST_ISSUES: 'false'
         REPORT_FAILING_SUITES: 'true'
