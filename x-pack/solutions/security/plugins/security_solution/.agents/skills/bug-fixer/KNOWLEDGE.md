@@ -50,3 +50,18 @@ Generic rules extracted from these incidents live in `SKILL.md` (Phase 3 self-ch
 - **Date**: 2026-05-19
 - **Incident**: Fixing a `stale_data_after_mutation` bug, the agent called `initializeList` inside the mutation's `onSuccess` callback. The reviewer (denar50) pointed out that `initializeList` does more than refetch — it has setup side effects. The correct fix was to make `updateList` (in `public/exceptions/api/list_api.ts`) return the updated list object, then call `setList(updated)` directly in `onSuccess`. The agent chose a function that seemed to refresh state without reading its implementation.
 - **Generic rule**: → classification-guide.md Fix Strategies `stale_data_after_mutation`; fix-workflow.md SELF-CHECK #3 question 7
+
+### Attack flyout raw 403 for users without Attack discovery (#302355, PR #310732)
+- **Date**: 2026-12-11
+- **Incident**: The attack flyout (`flyout_v2/attack`) can be opened from entry points that never check the Attack discovery privilege: case attack attachments, timeline, notes, the alert flyout's insights section, and flyout URL restore. Only the Attacks page route checks `securitySolutionAttackDiscovery.attack-discovery`. `useGetMissingIndexPrivileges` called an internal route that requires `attackDiscoveryAll` for every user, so users without the privilege got a raw 403 toast. `useAttacksPrivileges` defaulted the result to `[]`, which fails open: a failed check enabled the write actions. The fix gates the query on the capability and denies write access unless the check succeeds. With react-query v4, a disabled query keeps `isLoading: true` forever; consumers must read `isInitialLoading`, or loading state hangs.
+- **Generic rule**: → none (incident-specific)
+
+### Attack/case repro data — generator `--cases` attaches alerts only
+- **Date**: 2026-12-11
+- **Incident**: `generate_cli.js --cases` creates cases with alert attachments but no `security.attack` attachment, so the first repro attempt had no attack entry to open. Building the attachment through the API needs the full snapshot payload (`buildAttackAttachment`). The working approach: as `elastic`, go to Attacks → Take actions → Add to case and select an existing generated case. Check the case's user actions for `security.attack` afterwards.
+- **Generic rule**: → none (incident-specific)
+
+### Browser repro on a `--dev` Kibana — reloads after source edits, basic login race
+- **Date**: 2026-12-11
+- **Incident**: Verifying on the user's running `--dev` Kibana (not Scout), the page reloaded several times after the fix and after lint/format rewrites: the optimizer rebuilt bundles, and a concurrent `type_check` slowed it further. Clicks landed on a page that was about to reload, so the flyout did not open and several attempts were wasted. Wait until the target element has been present across two snapshots a few seconds apart before clicking. Separately, navigating immediately after submitting the basic login form redirected to the mock SAML IdP. Wait for `/internal/security/login` to return 200, or for the post-login URL, before navigating.
+- **Generic rule**: → none (incident-specific)
