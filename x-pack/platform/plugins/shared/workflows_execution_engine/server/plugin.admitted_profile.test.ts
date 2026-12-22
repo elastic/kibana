@@ -10,6 +10,7 @@ import { coreMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { WorkflowExecutionEngineModel } from '@kbn/workflows';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
 
 jest.mock('./repositories/data_access_layer', () => {
@@ -92,7 +93,7 @@ describe('admitted profile', () => {
     plugin.setup(coreMock.createSetup() as never, {
       taskManager: taskManagerMock.createSetup(),
       cloud: {} as never,
-      workflowsExtensions: { registerConnectorAdapter: jest.fn() } as never,
+      workflowsExtensions: workflowsExtensionsMock.createSetup(),
     });
 
     coreStart = coreMock.createStart();
@@ -102,7 +103,7 @@ describe('admitted profile', () => {
       taskManager,
       actions: {} as never,
       cloud: {} as never,
-      workflowsExtensions: {} as never,
+      workflowsExtensions: workflowsExtensionsMock.createStart(),
       licensing: licensingMock.createStart(),
     });
   });
