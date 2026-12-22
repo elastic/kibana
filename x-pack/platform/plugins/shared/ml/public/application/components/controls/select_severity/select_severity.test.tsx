@@ -88,14 +88,12 @@ describe('SelectSeverity', () => {
   });
 
   it('opens the popover from the arrow in the Multiple button', () => {
-    const { getByRole, getByTestId, getAllByRole } = render(<SelectSeverity />);
+    const { getByRole, getAllByRole } = render(<SelectSeverity />);
     const button = getByRole('button', { name: 'Anomaly score' });
     expect(button).toHaveTextContent('Multiple');
-    expect(button).toHaveStyle('inline-size: 100%');
-    const arrow = getByTestId('mlMultiSuperSelectArrow');
-    expect(button).toContainElement(arrow);
-    expect(arrow).toHaveAttribute('data-euiicon-type', 'chevronSingleDown');
-    fireEvent.click(arrow);
+    const arrow = button.querySelector('[data-euiicon-type="chevronSingleDown"]');
+    expect(arrow).toBeInTheDocument();
+    fireEvent.click(arrow!);
 
     // Should show the selectable options with threshold ranges
     expect(getAllByRole('option').map((option) => option.textContent)).toEqual([

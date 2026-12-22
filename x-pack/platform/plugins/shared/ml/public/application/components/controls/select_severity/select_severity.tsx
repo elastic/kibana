@@ -286,7 +286,12 @@ export const SelectSeverityUI: FC<
   });
 
   return (
-    <div data-test-subj={'mlAnomalySeverityThresholdControls'} className={classNames}>
+    <div
+      data-test-subj={'mlAnomalySeverityThresholdControls'}
+      className={classNames}
+      // EUI caps the prepend label at half the field width, so keep the field at least twice the label's width
+      css={{ minInlineSize: euiTheme.base * 14 }}
+    >
       <MultiSuperSelect
         prepend={anomalyScoreLabel}
         aria-label={anomalyScoreLabel}
