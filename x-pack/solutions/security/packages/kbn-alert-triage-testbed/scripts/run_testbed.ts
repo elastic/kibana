@@ -25,6 +25,7 @@ import {
   reviewItemIds,
   majorityFloor,
   shortcutBaselines,
+  assertStackAllowed,
   connectStack,
   renderPack,
   renderReplay,
@@ -43,9 +44,9 @@ const USAGE = `usage:
   testbed validate <corpus dir>
   testbed report <corpus dir> [--reviews <ndjson of {id, verdict}>] [--leaks <file of record ids, one per line>] [--family <variant kind>]
   testbed review-sample <corpus dir> <out dir> [--leaks <file of record ids, one per line>]
-  testbed render-replay <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>]
+  testbed render-replay <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--allow-remote]
   testbed merge <out dir> <corpus dir> <corpus dir> [...] [--seed <seed>]
-  testbed render-pack <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty] [--enrich]`;
+  testbed render-pack <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty] [--enrich] [--allow-remote] [--allow-remote-reset]`;
 
 const DEFAULT_SEED = 'alert-triage-testbed-v1';
 
@@ -57,6 +58,22 @@ const flagFrom = (args: string[], name: string, fallback: string): string => {
 };
 
 const seedFrom = (args: string[]): string => flagFrom(args, '--seed', DEFAULT_SEED);
+
+const stackFrom = (args: string[]): ReturnType<typeof connectStack> => {
+  const config = {
+    esUrl: flagFrom(args, '--es', 'http://localhost:9200'),
+    kibanaUrl: flagFrom(args, '--kibana', 'http://localhost:5601'),
+    user: flagFrom(args, '--user', 'elastic'),
+    password: flagFrom(args, '--password', 'changeme'),
+    apiKey: process.env.ES_API_KEY ?? process.env.ELASTIC_API_KEY,
+  };
+  assertStackAllowed(config, {
+    allowRemote: args.includes('--allow-remote'),
+    allowRemoteReset: args.includes('--allow-remote-reset'),
+    reset: args.includes('--reset-streams'),
+  });
+  return connectStack(config);
+};
 
 const leaksFrom = (args: string[]): string[] => {
   const file = flagFrom(args, '--leaks', '');
@@ -162,12 +179,7 @@ const legacyCommand = (
 
 const renderCloudPack = async (corpusDir: string, args: string[]): Promise<number> => {
   const seed = seedFrom(args);
-  const stack = connectStack({
-    esUrl: flagFrom(args, '--es', 'http://localhost:9200'),
-    kibanaUrl: flagFrom(args, '--kibana', 'http://localhost:5601'),
-    user: flagFrom(args, '--user', 'elastic'),
-    password: flagFrom(args, '--password', 'changeme'),
-  });
+  const stack = stackFrom(args);
   const novelty = packNameOf(flagFrom(args, '--pack', 'main')) === 'novelty';
   const result = await renderPack(
     stack,
@@ -196,12 +208,7 @@ const renderCloudPack = async (corpusDir: string, args: string[]): Promise<numbe
 
 const renderReplayCommand = async (corpusDir: string, args: string[]): Promise<number> => {
   const seed = seedFrom(args);
-  const stack = connectStack({
-    esUrl: flagFrom(args, '--es', 'http://localhost:9200'),
-    kibanaUrl: flagFrom(args, '--kibana', 'http://localhost:5601'),
-    user: flagFrom(args, '--user', 'elastic'),
-    password: flagFrom(args, '--password', 'changeme'),
-  });
+  const stack = stackFrom(args);
   const result = await renderReplay(stack, seed, (message) => process.stdout.write(`${message}\n`));
   const manifest = writeCorpus(result.records, corpusDir, seed);
   process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);

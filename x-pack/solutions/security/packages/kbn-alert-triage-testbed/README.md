@@ -16,7 +16,9 @@ Events are generated from rule definitions, indexed, and turned into alerts by r
 | `report <corpus dir>` | Print the acceptance criteria and the shortcut gates (exact-value and field-presence giveaways), plus a crude no-model indicator rule for reference. `--family <variant kind>` scopes the gates to one twin family. |
 | `merge`, `review-sample`, `import-legacy`, `export-legacy` | Combine corpora, draw a sample for label review, and convert the earlier sample format. |
 
-Connection flags default to a local stack (`--es`, `--kibana`, `--user`, `--password`). The user is `elastic` and the default password is the local dev one.
+Connection flags default to a local stack (`--es`, `--kibana`, `--user`, `--password`). The user is `elastic` and the default password is the local dev one. To use an API key instead, set `ES_API_KEY` (or `ELASTIC_API_KEY`) in the environment; it replaces the user and password and is never taken from a flag.
+
+A command that writes to a stack (`render-pack`, `render-replay`) refuses a non-local `--es` or `--kibana` address unless `--allow-remote` is given. `render-pack --reset-streams` on a non-local address also needs `--allow-remote-reset`, because it deletes whole data streams. Whether the commands work against a hosted deployment (Rule Preview, the internal prebuilt-rules API) has not been verified.
 
 This is a separate tool from the data generator in `security_solution/scripts/data`, which has its own `--packs` concept (technology-watch packs); the two are unrelated.
 

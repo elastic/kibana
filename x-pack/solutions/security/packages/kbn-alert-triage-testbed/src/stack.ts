@@ -10,12 +10,43 @@ export interface StackConfig {
   kibanaUrl: string;
   user: string;
   password: string;
+  apiKey?: string;
 }
+
+export interface RemoteAccess {
+  allowRemote: boolean;
+  allowRemoteReset: boolean;
+  reset: boolean;
+}
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export const isLocalUrl = (url: string): boolean => LOCAL_HOSTS.has(new URL(url).hostname);
+
+export const assertStackAllowed = (
+  config: Pick<StackConfig, 'esUrl' | 'kibanaUrl'>,
+  access: RemoteAccess
+): void => {
+  const remote = [...new Set([config.esUrl, config.kibanaUrl])].filter((url) => !isLocalUrl(url));
+  if (!remote.length) return;
+  if (!access.allowRemote) {
+    throw new Error(
+      `${remote.join(' and ')} is not a local address. This command writes events and preview alerts to the stack, so it needs --allow-remote.`
+    );
+  }
+  if (access.reset && !access.allowRemoteReset) {
+    throw new Error(
+      `--reset-streams deletes whole data streams, and ${remote.join(' and ')} is not a local address. Add --allow-remote-reset only if nothing on that stack needs to survive.`
+    );
+  }
+};
 
 type Json = Record<string, unknown>;
 
-const authHeader = ({ user, password }: StackConfig): string =>
-  `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
+export const authHeader = ({ user, password, apiKey }: StackConfig): string =>
+  apiKey
+    ? `ApiKey ${apiKey.trim().replace(/^ApiKey\s+/i, '')}`
+    : `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
 
 const request = async (
   config: StackConfig,

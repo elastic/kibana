@@ -49,5 +49,5 @@ export { packNameOf, renderPack } from './src/render_pack';
 export { renderReplay } from './src/render_replay';
 export type { RenderResult } from './src/render_pack';
 export { planRecords, normalizeAlert, toRecord } from './src/render';
-export { connectStack } from './src/stack';
+export { assertStackAllowed, connectStack } from './src/stack';
 export type { PackScenario } from './src/pack';
