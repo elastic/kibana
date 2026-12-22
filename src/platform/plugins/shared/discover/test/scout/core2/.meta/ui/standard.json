@@ -1,5 +1,5 @@
 {
-  "sha1": "9d28f1dab4bc77aa58584141f21ef398deaa184b",
+  "sha1": "5706c8d8818d0a2292683e9a4eee26d7456b4b17",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -55,8 +55,8 @@
       }
     },
     {
-      "id": "822742ab343a479-392910acf1cb6dd",
-      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation filters for a value from its cell's details with the keyboard",
+      "id": "822742ab343a479-c310530c4bb4bc1",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation pins a field with the keyboard, which moves it to the first row with focus on its pin cell",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
@@ -68,6 +68,19 @@
       }
     },
     {
+      "id": "822742ab343a479-392910acf1cb6dd",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation filters for a value from its cell's details with the keyboard",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 151,
+        "column": 29
+      }
+    },
+    {
       "id": "822742ab343a479-2d40b6c852e66be",
       "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation opens a cell's details over the flyout with Enter and closes them with Escape, back to the cell",
       "expectedStatus": "passed",
@@ -76,8 +89,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
-        "line": 145,
-        "column": 75
+        "line": 171,
+        "column": 26
       }
     },
     {
@@ -89,8 +102,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
-        "line": 172,
-        "column": 26
+        "line": 195,
+        "column": 23
       }
     },
     {

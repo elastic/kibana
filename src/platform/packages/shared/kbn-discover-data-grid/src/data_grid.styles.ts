@@ -43,7 +43,9 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     padding: cellPadding,
     overflowWrap: 'break-word',
     whiteSpace: 'pre-wrap',
-    outline: 'none',
+    '&:focus': {
+      outline: 'none',
+    },
     '&:focus-within': {
       [REVEAL_PROPERTY]: '1',
     },
@@ -162,6 +164,7 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       position: 'relative',
       inlineSize: '100%',
       minInlineSize: `var(${DATA_GRID_INLINE_SIZE_PROPERTY})`,
+      overflowY: 'clip',
     }),
     // The virtualizer moves each row from the top of the canvas with a transform.
     row: css({

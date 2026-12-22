@@ -12,7 +12,6 @@ import { KnowledgeIndicatorSelectableFilter } from '../knowledge_indicator_selec
 import {
   getKnowledgeIndicatorType,
   MATCH_QUERY_TYPE,
-  STATS_QUERY_TYPE,
 } from '../../utils/get_knowledge_indicator_type';
 import { getFeatureTypeLabel } from '../../utils/get_feature_type_label';
 
@@ -76,12 +75,6 @@ function getTypeLabel(type: string): string {
     return i18n.translate(
       'xpack.nightshift.knowledge.significantEventsTable.knowledgeIndicatorType.matchQuery',
       { defaultMessage: 'Match query' }
-    );
-  }
-  if (type === STATS_QUERY_TYPE) {
-    return i18n.translate(
-      'xpack.nightshift.knowledge.significantEventsTable.knowledgeIndicatorType.statsQuery',
-      { defaultMessage: 'Stats query' }
     );
   }
   return getFeatureTypeLabel(type);
