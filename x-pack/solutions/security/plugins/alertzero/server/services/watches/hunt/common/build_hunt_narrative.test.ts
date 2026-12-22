@@ -742,7 +742,11 @@ describe('buildHuntNarrative', () => {
   describe('a match the model checked', () => {
     const REASON = 'synthetic-model-reason-sentinel';
     type Validation = NonNullable<NonNullable<ValidatedBehavior['unlinked_match']>['validation']>;
-    const checked = (validation: Validation, overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+    const checked = (
+      validation: Validation | undefined,
+      overrides: Partial<HuntCoordinatorCoreResult> = {},
+      rowLimitReached = false
+    ) =>
       result({
         completeness: 'incomplete_final',
         completed_successfully: false,
@@ -754,6 +758,7 @@ describe('buildHuntNarrative', () => {
               execution: {
                 executed: true,
                 row_count: 2,
+                row_limit_reached: rowLimitReached,
                 hit: false,
                 inconclusive_reason: 'unlinked_to_report',
               },
@@ -770,7 +775,7 @@ describe('buildHuntNarrative', () => {
                 detail: unlinkedMatchGapDetail({
                   techniqueId: 'T1543.002',
                   rowCount: 2,
-                  rowLimitReached: false,
+                  rowLimitReached,
                   validation,
                 }),
               },
@@ -801,6 +806,14 @@ describe('buildHuntNarrative', () => {
         },
         overrides
       );
+    const overRowLimit = (overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+      checked(
+        { outcome: 'needs_review', severity: 'low', reason_code: 'row_limit' },
+        overrides,
+        true
+      );
+    const unchecked = (overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+      checked(undefined, overrides);
     const lineOf = (narrative: string) =>
       narrative.split('\n').find((line) => line.startsWith('- **T1543.002'));
 
@@ -870,6 +883,40 @@ describe('buildHuntNarrative', () => {
         hit: false,
       });
     });
+
+    it.each([
+      ['a match read as a Suspected hit', suspected, '2 rows'],
+      ['a match read as routine', routine, '2 rows'],
+      ['a match over the row limit', overRowLimit, 'at least 2 rows'],
+      ['a match no model checked', unchecked, '2 rows'],
+    ])(
+      'says only that %s needs review in the whole narrative of a run a later sweep retries',
+      (_, runWithMatch, matched) => {
+        const narrative = buildHuntNarrative(
+          runWithMatch({
+            completeness: 'incomplete_retryable',
+            incomplete: [
+              { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
+            ],
+          }),
+          ctx
+        );
+
+        expect({
+          suspected: narrative.includes('Suspected'),
+          checkText: /The model|model check/.test(narrative),
+          reviewList: narrative.includes(
+            `- Needs review: the query for T1543.002 matched ${matched} in the hunt window.`
+          ),
+          line: lineOf(narrative),
+        }).toEqual({
+          suspected: false,
+          checkText: false,
+          reviewList: true,
+          line: `- **T1543.002 Systemd Service** ("AssumeRole into escalated-role"): needs review. Its query matched ${matched}, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).`,
+        });
+      }
+    );
 
     it('labels a match the model did not read as an attack with its outcome and no Suspected hit', () => {
       const narrative = buildHuntNarrative(routine(), ctx);

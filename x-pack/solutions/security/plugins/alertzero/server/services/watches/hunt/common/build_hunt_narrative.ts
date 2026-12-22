@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { partition } from 'lodash';
+import { omit, partition } from 'lodash';
 import {
   isUnlinkedExecution,
   type HuntForThreatResult,
@@ -24,7 +24,7 @@ import { tier1SearchedEnvironment } from './searched_environment';
 import { TIER2_MODEL_TIERS, describeModelTiers } from './hunt_model_tiers';
 import { MAX_LISTED, code, codeList, listOf, plural } from './text_lists';
 import type { Tier2TargetSource } from './resolve_tier2_targets';
-import { matchOutcomeLabel } from '../validation/unlinked_match_text';
+import { matchOutcomeLabel, unlinkedMatchGapDetail } from '../validation/unlinked_match_text';
 
 /**
  * Report facts the coordinator learns while it runs, which the result payload
@@ -114,9 +114,36 @@ const describeTier2Skip = (
 const matchesNeedReview = (count: number): string =>
   `${plural(count, 'match', 'matches')} ${count === 1 ? 'needs' : 'need'} review`;
 
+/**
+ * A run a later sweep retries attaches no finding, and the retry can read the match differently,
+ * so its narrative describes each match as if no model had checked it.
+ */
+const withoutChecksToRepeat = (result: HuntCoordinatorCoreResult): HuntCoordinatorCoreResult => {
+  const { completeness, tier2 } = result;
+  if (completeness !== 'incomplete_retryable' || !tier2) return result;
+  const checked = tier2.behaviors.filter(({ unlinked_match: match }) => match?.validation);
+  if (checked.length === 0) return result;
+  const behaviors = tier2.behaviors.map((behavior) =>
+    behavior.unlinked_match?.validation
+      ? { ...behavior, unlinked_match: omit(behavior.unlinked_match, 'validation') }
+      : behavior
+  );
+  const incomplete = tier2.incomplete?.map((gap) => {
+    const match = checked.find(({ technique_id: techniqueId }) => techniqueId === gap.technique_id);
+    if (!match?.execution || !isUnlinkedMatch(gap.reason)) return gap;
+    return {
+      ...gap,
+      detail: unlinkedMatchGapDetail({
+        techniqueId: match.technique_id,
+        rowCount: match.execution.row_count,
+        rowLimitReached: match.execution.row_limit_reached,
+      }),
+    };
+  });
+  return { ...result, tier2: { ...tier2, behaviors, ...(incomplete ? { incomplete } : {}) } };
+};
+
 const describeSuspectedHits = (result: HuntCoordinatorCoreResult): string => {
-  // A run a later sweep retries attaches no finding, and the retry can read the match differently.
-  if (result.completeness === 'incomplete_retryable') return '';
   const severities = (result.tier2?.behaviors ?? []).flatMap(({ unlinked_match: match }) =>
     match?.validation?.outcome === 'suspected' ? [match.validation.severity] : []
   );
@@ -739,9 +766,10 @@ const hasNoQueryExecuted = (
  * not render in every UI yet.
  */
 export const buildHuntNarrative = (
-  result: HuntCoordinatorCoreResult,
+  huntResult: HuntCoordinatorCoreResult,
   ctx: HuntNarrativeContext = {}
 ): string => {
+  const result = withoutChecksToRepeat(huntResult);
   const terminal = isTerminalResult(result);
   const gaps = readGaps(result);
   if (hasNoQueryExecuted(result, ctx, gaps)) {
