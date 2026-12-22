@@ -589,17 +589,17 @@ describe('SamplePreviewPane', () => {
 
     it('keeps the samples and stops simulating when the service cannot simulate yet', async () => {
       const { sample, simulate } = renderPane(
-        { logs: 'records', docs: 'noData' },
+        { logs: 'budget', docs: 'noData', traces: 'budget' },
         {},
         'notAvailable'
       );
 
       expect(await screen.findByTestId('streamsSimulatePreviewNotAvailable')).toBeInTheDocument();
-      expect(screen.getByRole('columnheader', { name: /log\.body/ })).toBeInTheDocument();
+      expect(screen.getByTestId('dataGridHeaderCell-log.body')).toBeInTheDocument();
 
       // Traces have records to simulate as well, and nothing is asked for them.
       fireEvent.click(screen.getByTestId('streamsSamplePreviewSignal-traces'));
-      expect(await screen.findByRole('columnheader', { name: /span\.name/ })).toBeInTheDocument();
+      expect(await screen.findByTestId('dataGridHeaderCell-span.name')).toBeInTheDocument();
       expect(screen.getByTestId('streamsSimulatePreviewNotAvailable')).toBeInTheDocument();
       expect(simulate).toHaveBeenCalledTimes(1);
 
