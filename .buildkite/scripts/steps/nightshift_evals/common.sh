@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 # Shared helpers for the nightshift-evals steps. Source it, do not run it.
+# Test line for the PR pipeline, to be dropped with this PR.
 
 NIGHTSHIFT_EVALS_REPO="${NIGHTSHIFT_EVALS_REPO:-elastic/nightshift-evals}"
 NIGHTSHIFT_EVALS_REF="${NIGHTSHIFT_EVALS_REF:-main}"
