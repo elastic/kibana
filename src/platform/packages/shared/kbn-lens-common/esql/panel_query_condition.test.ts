@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Query } from '@kbn/es-query';
+import {
+  BooleanRelation,
+  FILTERS,
+  type CombinedFilter,
+  type Filter,
+  type Query,
+} from '@kbn/es-query';
 import type { IndexPattern, IndexPatternField } from '../types';
 import { getPanelQueryCondition } from './panel_query_condition';
 
@@ -130,5 +136,209 @@ describe('getPanelQueryCondition', () => {
     expect(
       getPanelQueryCondition({ panelQuery, indexPattern: createIndexPattern({ fields: [field] }) })
     ).toEqual({ success: false, reason: 'panel_query_data_view_only_field_not_supported' });
+  });
+
+  describe('panel filter pills', () => {
+    const indexPattern = createIndexPattern({
+      fields: [
+        { name: 'extension.keyword', type: 'string' } as IndexPatternField,
+        { name: 'bytes', type: 'number' } as IndexPatternField,
+        { name: 'host', type: 'string' } as IndexPatternField,
+        { name: 'location', type: 'geo_point' } as IndexPatternField,
+        runtimeField,
+        scriptedField,
+      ],
+    });
+
+    const phrase = (key: string, value: string, meta: Partial<Filter['meta']> = {}): Filter => ({
+      meta: { key, ...meta },
+      query: { match_phrase: { [key]: value } },
+    });
+    const cssPill = phrase('extension.keyword', 'css');
+    const bytesRangePill: Filter = {
+      meta: { key: 'bytes', type: 'range' },
+      query: { range: { bytes: { gte: 1000, lt: 5000 } } },
+    };
+    const hostExistsPill: Filter = {
+      meta: { key: 'host' },
+      query: { exists: { field: 'host' } },
+    };
+    const phrasesPill: Filter = {
+      meta: { key: 'extension.keyword', type: 'phrases', params: ['css', 'png'] },
+      query: {
+        bool: {
+          should: [
+            { match_phrase: { 'extension.keyword': 'css' } },
+            { match_phrase: { 'extension.keyword': 'png' } },
+          ],
+          minimum_should_match: 1,
+        },
+      },
+    };
+    const combinedPill = (params: Filter[]): CombinedFilter => ({
+      meta: { type: FILTERS.COMBINED, relation: BooleanRelation.OR, params },
+    });
+    const queryStringPill = (query: string): Filter => ({
+      meta: {},
+      query: { query_string: { query } },
+    });
+
+    it.each<[string, Filter, string]>([
+      ['phrase', cssPill, '`extension.keyword` : "css"'],
+      [
+        'negated phrase',
+        phrase('extension.keyword', 'css', { negate: true }),
+        'NOT (`extension.keyword` : "css")',
+      ],
+      ['phrases', phrasesPill, '(`extension.keyword` : "css" OR `extension.keyword` : "png")'],
+      ['range', bytesRangePill, '`bytes` >= 1000 AND `bytes` < 5000'],
+      ['exists', hostExistsPill, '`host` IS NOT NULL'],
+      [
+        'negated exists',
+        { ...hostExistsPill, meta: { ...hostExistsPill.meta, negate: true } },
+        '`host` IS NULL',
+      ],
+      [
+        'combined',
+        combinedPill([cssPill, hostExistsPill]),
+        '(`extension.keyword` : "css" OR `host` IS NOT NULL)',
+      ],
+      ['query string', queryStringPill('extension:css'), 'QSTR("extension:css")'],
+    ])('returns the condition of a %s pill', (_, pill, condition) => {
+      expect(
+        getPanelQueryCondition({ panelQuery: undefined, panelFilters: [pill], indexPattern })
+      ).toEqual({
+        success: true,
+        condition,
+      });
+    });
+
+    it('joins several pills with AND', () => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: undefined,
+          panelFilters: [cssPill, bytesRangePill],
+          indexPattern,
+        })
+      ).toEqual({
+        success: true,
+        condition: '`extension.keyword` : "css" AND `bytes` >= 1000 AND `bytes` < 5000',
+      });
+    });
+
+    it('combines the panel query and the pills, each in parentheses', () => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: { query: 'host : "web-1"', language: 'kuery' },
+          panelFilters: [cssPill],
+          indexPattern,
+        })
+      ).toEqual({
+        success: true,
+        condition: '(KQL("""host : "web-1"""")) AND (`extension.keyword` : "css")',
+      });
+    });
+
+    it.each<[string, Filter]>([
+      ['disabled', phrase('runtime_host', 'web-1', { disabled: true })],
+      ['ES|QL', phrase('runtime_host', 'web-1', { kind: 'esql' })],
+    ])(
+      'skips %s pills, which never applied to the chart, even when they would block',
+      (_, pill) => {
+        expect(
+          getPanelQueryCondition({
+            panelQuery: undefined,
+            panelFilters: [pill, cssPill],
+            indexPattern,
+          })
+        ).toEqual({ success: true, condition: '`extension.keyword` : "css"' });
+      }
+    );
+
+    it('returns no condition when every pill is inactive', () => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: undefined,
+          panelFilters: [phrase('extension.keyword', 'css', { disabled: true })],
+          indexPattern,
+        })
+      ).toEqual({ success: true });
+    });
+
+    it('skips the pills of a layer that ignores global filters', () => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: undefined,
+          panelFilters: [phrase('runtime_host', 'web-1')],
+          indexPattern,
+          ignoreGlobalFilters: true,
+        })
+      ).toEqual({ success: true });
+    });
+
+    it.each<[string, Filter]>([
+      ['a runtime field', phrase('runtime_host', 'web-1')],
+      ['a scripted field', phrase('scripted_host', 'web-1')],
+      [
+        'a runtime field inside a combined pill',
+        combinedPill([cssPill, phrase('runtime_host', 'web-1')]),
+      ],
+      ['a runtime field in a query string pill', queryStringPill('runtime_host:web-1')],
+    ])('rejects a pill on %s', (_, pill) => {
+      expect(
+        getPanelQueryCondition({ panelQuery: undefined, panelFilters: [pill], indexPattern })
+      ).toEqual({
+        success: false,
+        reason: 'panel_filter_data_view_only_field_not_supported',
+      });
+    });
+
+    it('rejects a pill on a field that is not in the data view', () => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: undefined,
+          panelFilters: [phrase('missing_field', 'x')],
+          indexPattern,
+        })
+      ).toEqual({ success: false, reason: 'panel_filter_field_not_found' });
+    });
+
+    it.each<[string, Filter]>([
+      [
+        'custom DSL',
+        { meta: { type: 'custom' }, query: { bool: { must: [{ term: { host: 'web-1' } }] } } },
+      ],
+      [
+        'spatial',
+        {
+          meta: { type: 'spatial_filter', key: 'location' },
+          query: { geo_bounding_box: { location: { top_left: {}, bottom_right: {} } } },
+        },
+      ],
+      [
+        'combined with a custom DSL part',
+        combinedPill([
+          cssPill,
+          { meta: { type: 'custom' }, query: { bool: { must: [{ term: { host: 'web-1' } }] } } },
+        ]),
+      ],
+    ])('rejects a %s pill that ES|QL cannot express', (_, pill) => {
+      expect(
+        getPanelQueryCondition({ panelQuery: undefined, panelFilters: [pill], indexPattern })
+      ).toEqual({
+        success: false,
+        reason: 'panel_filter_not_convertible',
+      });
+    });
+
+    it('reports a panel query failure before a pill failure', () => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: { query: 'runtime_host : "web-1"', language: 'kuery' },
+          panelFilters: [phrase('missing_field', 'x')],
+          indexPattern,
+        })
+      ).toEqual({ success: false, reason: 'panel_query_data_view_only_field_not_supported' });
+    });
   });
 });
