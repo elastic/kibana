@@ -8,9 +8,9 @@
  */
 
 import {
-  MAIN_VARIABLE_SCOPE,
   buildVariableStorageId,
   executionIoId,
+  MAIN_VARIABLE_SCOPE,
   parseExecutionIoId,
   parseVariableStorageId,
   variableExecutionIoId,
