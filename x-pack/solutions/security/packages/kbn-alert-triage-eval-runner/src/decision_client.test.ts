@@ -112,7 +112,7 @@ describe('parseDecision', () => {
               { value: 1, label: 'unusual', probability: 0.54 },
               { value: 2, label: 'suspicious', probability: 0.39 },
               { value: 3, label: 'malicious', probability: 0.01 },
-            ].map(({ label, probability }) => ({ value: label, probability })),
+            ],
             confidence: 0.53,
           },
         },

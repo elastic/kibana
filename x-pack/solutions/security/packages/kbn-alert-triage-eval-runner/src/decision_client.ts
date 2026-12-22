@@ -21,7 +21,9 @@ export interface DecisionEndpoint {
   authorization: string;
 }
 
-type RawProbabilities = Record<string, number> | Array<{ value?: string; probability?: number }>;
+type RawProbabilities =
+  | Record<string, number>
+  | Array<{ value?: string | number; label?: string; probability?: number }>;
 
 interface RawAnswer {
   probabilities?: RawProbabilities;
@@ -65,7 +67,7 @@ const verdictOf = (answer: RawAnswer | undefined, type: VerdictType, number: num
 const probabilitiesOf = (raw: RawProbabilities | undefined): Record<string, number> | undefined => {
   if (!raw) return undefined;
   const entries: Array<[string, unknown]> = Array.isArray(raw)
-    ? raw.map((entry) => [entry.value ?? '', entry.probability])
+    ? raw.map((entry) => [String(entry.label ?? entry.value ?? ''), entry.probability])
     : Object.entries(raw);
   const numeric = entries.filter(
     (entry): entry is [string, number] => entry[0] !== '' && typeof entry[1] === 'number'
