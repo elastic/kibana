@@ -41,4 +41,16 @@ describe('ZipArchive', () => {
     const buffer = await archive.getEntryContent('text_1.txt');
     expect(buffer.toString('utf-8')).toEqual('text_1');
   });
+
+  test('aborts a pending entry read and allows the archive to be closed', async () => {
+    const controller = new AbortController();
+    const cancellableArchive = await openZipArchive(ZIP_PATH, controller.signal);
+    try {
+      const pending = cancellableArchive.getEntryContent('text_1.txt');
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+      cancellableArchive.close();
+    }
+  });
 });

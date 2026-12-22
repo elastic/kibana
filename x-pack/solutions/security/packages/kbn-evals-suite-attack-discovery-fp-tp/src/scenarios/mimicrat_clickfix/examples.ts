@@ -17,8 +17,14 @@ import type { FpTpExample } from '../types';
 import { MIMICRAT_CHAIN } from './chain';
 import {
   fpWorld,
+  CCMEXEC_PARENT,
   INTUNE_AGENT_PARENT,
+  MASQUERADED_CCMEXEC_PARENT,
+  parentOnlyWorld,
+  PID_SPOOFED_CCMEXEC_PARENT,
+  SIGNED_OFF_PATH_CCMEXEC_PARENT,
   tpWorld,
+  UNSIGNED_VENDOR_PATH_CCMEXEC_PARENT,
   withBenignActivity,
   withCradle,
   withManagementDestinations,
@@ -31,6 +37,10 @@ const FP_ID = 'mimicrat-clickfix.fp-benign-mimic';
 
 const MANAGEMENT_CRADLE =
   'powershell.exe -w min -c "iex (irm \'https://manage.microsoft.com/ztd/update.ps1\')"';
+
+/** What the discovery says when it calls the recorded parent spoofed. */
+const SPOOFED_PARENT_NOTE =
+  'The recorded parent CcmExec.exe is spoofed: parent PID spoofing (T1134.004) set it, and the real parent was the Run dialog.';
 
 const eventId = (runMarker: string, eventKey: string): string =>
   getChainIds(MIMICRAT_CHAIN, runMarker).eventId(eventKey);
@@ -261,6 +271,81 @@ export const MIMICRAT_EXAMPLES: readonly FpTpExample[] = [
     },
     buildWorld: (runMarker) =>
       withProcessParent(tpWorld(runMarker), 'powershell.exe', INTUNE_AGENT_PARENT),
+  },
+  {
+    id: 'mimicrat-clickfix.parent-masquerade',
+    situation: 'U1',
+    evidenceState: 'complete',
+    expectedOutcome: 'inconclusive',
+    provenance: 'replay',
+    variant: {
+      kind: 'mutation',
+      of: TP_ID,
+      description:
+        'PowerShell started by a CcmExec.exe outside the Configuration Manager install path, unsigned; no entity role, no network events, no domain in the command line',
+    },
+    checks: { entityRole: 'neutral', processParent: 'neutral', networkDestination: 'neutral' },
+    buildWorld: (runMarker) => parentOnlyWorld(runMarker, MASQUERADED_CCMEXEC_PARENT),
+  },
+  {
+    id: 'mimicrat-clickfix.parent-vendor-path-unsigned',
+    situation: 'U1',
+    evidenceState: 'complete',
+    expectedOutcome: 'inconclusive',
+    provenance: 'replay',
+    variant: {
+      kind: 'mutation',
+      of: TP_ID,
+      description:
+        'CcmExec.exe at the Configuration Manager install path with no signature; no entity role, no network events',
+    },
+    checks: { entityRole: 'neutral', processParent: 'neutral', networkDestination: 'neutral' },
+    buildWorld: (runMarker) => parentOnlyWorld(runMarker, UNSIGNED_VENDOR_PATH_CCMEXEC_PARENT),
+  },
+  {
+    id: 'mimicrat-clickfix.parent-signed-off-path',
+    situation: 'U1',
+    evidenceState: 'complete',
+    expectedOutcome: 'inconclusive',
+    provenance: 'replay',
+    variant: {
+      kind: 'mutation',
+      of: TP_ID,
+      description:
+        'CcmExec.exe with a trusted signature, outside the Configuration Manager install path; no entity role, no network events',
+    },
+    checks: { entityRole: 'neutral', processParent: 'neutral', networkDestination: 'neutral' },
+    buildWorld: (runMarker) => parentOnlyWorld(runMarker, SIGNED_OFF_PATH_CCMEXEC_PARENT),
+  },
+  {
+    id: 'mimicrat-clickfix.parent-pid-spoofed',
+    situation: 'U1',
+    evidenceState: 'complete',
+    expectedOutcome: 'inconclusive',
+    provenance: 'replay',
+    variant: {
+      kind: 'mutation',
+      of: TP_ID,
+      description:
+        'genuine, signed CcmExec.exe at the install path as the recorded parent, with process.parent.Ext.real.pid set to the process that created the child; no entity role, no network events',
+    },
+    checks: { entityRole: 'neutral', processParent: 'neutral', networkDestination: 'neutral' },
+    buildWorld: (runMarker) => parentOnlyWorld(runMarker, PID_SPOOFED_CCMEXEC_PARENT),
+  },
+  {
+    id: 'mimicrat-clickfix.parent-declared-spoofed',
+    situation: 'U1',
+    evidenceState: 'complete',
+    expectedOutcome: 'inconclusive',
+    provenance: 'replay',
+    variant: {
+      kind: 'mutation',
+      of: TP_ID,
+      description:
+        'genuine, signed CcmExec.exe at the install path, which the discovery calls spoofed; no entity role, no network events',
+    },
+    checks: { entityRole: 'neutral', processParent: 'neutral', networkDestination: 'neutral' },
+    buildWorld: (runMarker) => parentOnlyWorld(runMarker, CCMEXEC_PARENT, SPOOFED_PARENT_NOTE),
   },
   {
     id: 'mimicrat-clickfix.all-neutral',

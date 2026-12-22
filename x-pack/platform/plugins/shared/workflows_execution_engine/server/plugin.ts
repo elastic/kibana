@@ -110,6 +110,7 @@ import {
   ensureWorkflowCallerAvailable,
   getExecutionTaskRunAs,
   getServiceAccountCallerTaskRunAs,
+  getUnsupportedUserIdentityError,
   getWorkflowOriginalRequest,
   getWorkflowTaskRunAs,
   isPermanentMintFailure,
@@ -210,6 +211,13 @@ const workflowWithStoredUid = (
     ? { ...withoutCallerUid, workflowUid: storedWorkflowUid }
     : withoutCallerUid;
 };
+
+/** A skipped run never takes a slot or a queue place, so only a bound one must be searchable. */
+const getAdmissionWriteRefresh = (
+  { status, effectiveIdentity }: Partial<EsWorkflowExecution>,
+  refresh: boolean | 'wait_for'
+): boolean | 'wait_for' =>
+  status === ExecutionStatus.SKIPPED && !effectiveIdentity ? false : refresh;
 
 type SetupDependencies = Pick<ContextDependencies, 'cloudSetup'>;
 
@@ -335,6 +343,62 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               workflowRunId,
               spaceId
             );
+            const failStart = async (
+              failedExec: NonNullable<typeof execution>,
+              type: string,
+              message: string,
+              logMessage: string
+            ) => {
+              const [, pluginsStart] = await core.getStartServices();
+              const failedExecution = await finalizeWorkflowStartFailure({
+                workflowRunId,
+                spaceId,
+                error: { type, message },
+                workflowExecutionRepository,
+                stepExecutionRepository,
+              });
+              const current =
+                failedExecution ??
+                (await workflowExecutionRepository.getWorkflowExecutionById(
+                  workflowRunId,
+                  spaceId
+                ));
+              if (current) {
+                await completeStartFailureCleanup(current, {
+                  workflowRunId,
+                  spaceId,
+                  logger: this.logger,
+                  workflowExecutionRepository,
+                  stepExecutionRepository,
+                  internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+                  workflowTaskManager: new WorkflowTaskManager(pluginsStart.taskManager),
+                  meteringService: this.meteringService,
+                  cloudSetup: this.setupDependencies?.cloudSetup,
+                });
+              }
+              const outcome = current && mapExecutionStatusToOutcome(current.status);
+              if (outcome) {
+                stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                  workflow_execution_id: workflowRunId,
+                  workflow_id: failedExec.workflowId,
+                  space_id: spaceId,
+                  outcome,
+                });
+              }
+              this.logger.warn(logMessage);
+            };
+            const unsupportedUserIdentityError = execution
+              ? getUnsupportedUserIdentityError(execution)
+              : undefined;
+            if (execution && unsupportedUserIdentityError) {
+              await failStart(
+                execution,
+                'UnsupportedRunAsModeError',
+                unsupportedUserIdentityError.message,
+                `Failed workflow execution ${workflowRunId}: ${unsupportedUserIdentityError.message}`
+              );
+              return;
+            }
             const executionRunAs = execution ? getExecutionTaskRunAs(execution) : undefined;
             if (!execution || !executionRunAs) {
               taskRunner = createTaskRunner(context);
@@ -392,49 +456,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               }
               // Without a request the runner can't start, so fail the execution here rather than
               // leave it waiting for a task that can't mint either.
-              const [, pluginsStart] = await core.getStartServices();
-              const failedExecution = await finalizeWorkflowStartFailure({
-                workflowRunId,
-                spaceId,
-                error: {
-                  type: 'ServiceAccountExecutionError',
-                  message: error instanceof Error ? error.message : String(error),
-                },
-                workflowExecutionRepository,
-                stepExecutionRepository,
-              });
-              const current =
-                failedExecution ??
-                (await workflowExecutionRepository.getWorkflowExecutionById(
-                  workflowRunId,
-                  spaceId
-                ));
-              if (current) {
-                await completeStartFailureCleanup(current, {
-                  workflowRunId,
-                  spaceId,
-                  logger: this.logger,
-                  workflowExecutionRepository,
-                  stepExecutionRepository,
-                  internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-                  workflowTaskManager: new WorkflowTaskManager(pluginsStart.taskManager),
-                  meteringService: this.meteringService,
-                  cloudSetup: this.setupDependencies?.cloudSetup,
-                });
-              }
-              const outcome = current && mapExecutionStatusToOutcome(current.status);
-              if (outcome) {
-                stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                  workflow_execution_id: workflowRunId,
-                  workflow_id: execution.workflowId,
-                  space_id: spaceId,
-                  outcome,
-                });
-              }
-              this.logger.warn(
-                `Failed workflow execution ${workflowRunId}: its service account request could not be minted: ${
-                  error instanceof Error ? error.message : String(error)
-                }`
+              const errorMessage = error instanceof Error ? error.message : String(error);
+              await failStart(
+                execution,
+                'ServiceAccountExecutionError',
+                errorMessage,
+                `Failed workflow execution ${workflowRunId}: its service account request could not be minted: ${errorMessage}`
               );
             }
           },
@@ -1321,11 +1348,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       logger,
                       failureLogLabel: 'Scheduled workflow concurrency queue drain failed',
                     });
+                    await this.skipIfConcurrencyGroupFull(workflowExecution);
 
                     // Use refresh: 'wait_for' to ensure the execution is immediately searchable
                     // for deduplication checks by subsequent scheduled tasks
                     await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-                      refresh: 'wait_for',
+                      refresh: getAdmissionWriteRefresh(workflowExecution, 'wait_for'),
                     });
                     await ensureBoundExecutionAdmitted(
                       workflowExecution,
@@ -1333,7 +1361,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       workflowExecutionRepository
                     );
                     await publishFinishedWorkflowExecution(workflowExecution);
-                    if (workflowExecution.status === ExecutionStatus.FAILED) {
+                    if (workflowExecution.status !== ExecutionStatus.PENDING) {
                       return false;
                     }
                     return this.checkConcurrencyIfNeeded(workflowExecution);
@@ -1730,15 +1758,19 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             logger: this.logger,
             failureLogLabel: 'Concurrency queue drain before enqueue failed',
           });
+          await this.skipIfConcurrencyGroupFull(workflowExecution);
 
           // Bound executions must be searchable before the final admission check so
           // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
           await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-            refresh: workflowExecution.effectiveIdentity
-              ? options.refresh || 'wait_for'
-              : workflowExecution.concurrencyGroupKey
-                ? options.refresh
-                : false,
+            refresh: getAdmissionWriteRefresh(
+              workflowExecution,
+              workflowExecution.effectiveIdentity
+                ? options.refresh || 'wait_for'
+                : workflowExecution.concurrencyGroupKey
+                  ? options.refresh
+                  : false
+            ),
           });
           await ensureBoundExecutionAdmitted(
             workflowExecution,
@@ -1746,6 +1778,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             workflowExecutionRepository
           );
           await publishFinishedWorkflowExecution(workflowExecution);
+          if (workflowExecution.status === ExecutionStatus.SKIPPED) {
+            return 'blocked' as const;
+          }
           if (!afterPersist) {
             return 'proceed' as const;
           }
@@ -2205,9 +2240,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     logger: this.logger,
                     failureLogLabel: 'Bulk concurrency queue drain failed',
                   });
+                  await this.skipIfConcurrencyGroupFull(item.workflowExecution);
                   await workflowExecutionRepository.createWorkflowExecution(
                     item.workflowExecution,
-                    { refresh: 'wait_for' }
+                    { refresh: getAdmissionWriteRefresh(item.workflowExecution, 'wait_for') }
                   );
                   persisted = true;
                   await ensureBoundExecutionAdmitted(
@@ -2217,7 +2253,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   );
                   await publishFinishedWorkflowExecution(item.workflowExecution);
                   checkedIdx.add(item.idx);
-                  const proceed = await this.checkConcurrencyIfNeeded(item.workflowExecution);
+                  const proceed =
+                    item.workflowExecution.status === ExecutionStatus.PENDING &&
+                    (await this.checkConcurrencyIfNeeded(item.workflowExecution));
                   if (proceed) {
                     passingIdx.add(item.idx);
                   }
@@ -2621,6 +2659,39 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       buildWorkflowRenderContext(normalizedWorkflowExecution, coreStart, dependencies),
       workflowSettings.liquid
     );
+  }
+
+  /**
+   * Marks a new `drop` or `queue` execution skipped before its write when the group is full.
+   * On error it changes nothing, so the normal concurrency check still decides.
+   */
+  private async skipIfConcurrencyGroupFull(
+    workflowExecution: Partial<EsWorkflowExecution>
+  ): Promise<void> {
+    const { status, spaceId, concurrencyGroupKey, workflowDefinition } = workflowExecution;
+    const concurrency = workflowDefinition?.settings?.concurrency;
+    if (
+      !this.concurrencyManager ||
+      status !== ExecutionStatus.PENDING ||
+      !concurrency ||
+      !concurrencyGroupKey ||
+      !spaceId
+    ) {
+      return;
+    }
+
+    try {
+      Object.assign(
+        workflowExecution,
+        await this.concurrencyManager.getOverflowSkip(concurrency, concurrencyGroupKey, spaceId)
+      );
+    } catch (error) {
+      this.logger.debug(
+        `Concurrency pre-check failed for workflow execution ${workflowExecution.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   /**

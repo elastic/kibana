@@ -17,6 +17,13 @@ describe('buildUpgradeReviewKqlFilter', () => {
     expect(buildUpgradeReviewKqlFilter({})).toBeUndefined();
   });
 
+  it.each([true, false])('filters the installed enabled state %s', (enabled) => {
+    expect(buildUpgradeReviewKqlFilter({ enabled })).toEqual({
+      term: `(alert.attributes.enabled: ${enabled})`,
+      mode: 'KQL',
+    });
+  });
+
   it('builds a tags-only clause wrapped in parentheses (alert field path)', () => {
     expect(buildUpgradeReviewKqlFilter({ tags: ['tag-a', 'tag-b'] })).toEqual({
       term: '(alert.attributes.tags:("tag-a" AND "tag-b"))',

@@ -62,6 +62,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
 
+const ALERT_DATA_FENCE = /<\s*\/?\s*alert_data\s*\/?\s*>/gi;
+
 /**
  * Rule names, reasons, tags and parameters are written by whoever authored the rule, and this
  * string is handed to an agent as its brief. A newline in any of them ends the line it was
@@ -74,9 +76,18 @@ function sanitize(value: string): string {
       // JS `\s` covers neither NEL nor the zero-width and bidi characters, all of which can hide a
       // line break or an instruction from a reader while the model still sees it.
       .replace(/[\s\u0085\u200b-\u200f\u2028\u2029\ufeff]+/g, ' ')
-      .replace(/<\s*\/?\s*alert_data\s*\/?\s*>/gi, '[alert_data]')
+      .replace(ALERT_DATA_FENCE, '[alert_data]')
       .trim()
   );
+}
+
+function sanitizeBlock(value: string): string {
+  return value
+    .replace(/[\u0085\u2028\u2029]/g, '\n')
+    .replace(/[\r\u200b-\u200f\ufeff]/g, '')
+    .replace(/\t/g, ' ')
+    .replace(ALERT_DATA_FENCE, '[alert_data]')
+    .trim();
 }
 
 function isString(value: unknown): value is string {
@@ -236,6 +247,10 @@ function describeAlert(alert: InvestigationAlertSnapshot): string {
 
   if (alert.rule_parameters) {
     lines.push(`Rule parameters: ${sanitize(JSON.stringify(bounded(alert.rule_parameters)))}`);
+  }
+
+  if (alert.rule_type_context) {
+    lines.push(`Rule type context:\n${sanitizeBlock(alert.rule_type_context)}`);
   }
 
   return lines.join('\n');

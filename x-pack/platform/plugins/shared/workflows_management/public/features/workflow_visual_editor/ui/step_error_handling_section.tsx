@@ -45,6 +45,7 @@ const readOnFailure = (
   retryEnabled: boolean;
   maxAttempts: number;
   delay: string;
+  retryCondition: string;
   continueOnFailure: boolean;
   fallbacks: FallbackStepChip[];
   configured: boolean;
@@ -55,6 +56,7 @@ const readOnFailure = (
       retryEnabled: false,
       maxAttempts: DEFAULT_MAX_ATTEMPTS,
       delay: '',
+      retryCondition: '',
       continueOnFailure: false,
       fallbacks: [],
       configured: false,
@@ -81,6 +83,7 @@ const readOnFailure = (
         ? retry['max-attempts']
         : DEFAULT_MAX_ATTEMPTS,
     delay: typeof retry?.delay === 'string' ? retry.delay : '',
+    retryCondition: typeof retry?.condition === 'string' ? retry.condition : '',
     continueOnFailure: js.continue === true,
     fallbacks,
     configured: true,
@@ -137,6 +140,7 @@ export function StepErrorHandlingSection({
   const maxAttemptsText = useTypedText(String(state.maxAttempts));
   const delayText = useTypedText(state.delay);
   const delayInvalid = delayText.typed.trim() !== '' && !isValidDuration(delayText.typed.trim());
+  const conditionText = useTypedText(state.retryCondition);
 
   const setRetryEnabled = useCallback(
     (enabled: boolean) => {
@@ -184,6 +188,21 @@ export function StepErrorHandlingSection({
           if (!isMap(retry)) return;
           if (value === undefined) retry.delete('delay');
           else retry.set('delay', value);
+        })
+      );
+    },
+    [fragment, indent, onFragmentChange]
+  );
+
+  const setRetryCondition = useCallback(
+    (value: string) => {
+      onFragmentChange(
+        mutateOnFailure(fragment, indent, (onFailure) => {
+          if (!isMap(onFailure)) return;
+          const retry = onFailure.get('retry');
+          if (!isMap(retry)) return;
+          if (value.trim() === '') retry.delete('condition');
+          else retry.set('condition', value);
         })
       );
     },
@@ -317,6 +336,34 @@ export function StepErrorHandlingSection({
                   }}
                   onBlur={delayText.restore}
                   data-test-subj="workflowStepConfigErrorDelay"
+                />
+              </EuiFormRow>
+            </div>
+            <div css={{ gridColumn: '1 / -1' }}>
+              <EuiFormRow
+                label={i18n.translate('workflows.stepConfigPanel.errorHandling.retryCondition', {
+                  defaultMessage: 'Retry condition',
+                })}
+                helpText={i18n.translate(
+                  'workflows.stepConfigPanel.errorHandling.retryConditionHelp',
+                  {
+                    defaultMessage:
+                      'Retry only when this is true, for example {example}. Leave empty to retry every error that can be retried.',
+                    values: { example: "${{ error.type == 'TimeoutError' }}" },
+                  }
+                )}
+                display="rowCompressed"
+                fullWidth
+              >
+                <EuiFieldText
+                  compressed
+                  fullWidth
+                  value={conditionText.typed}
+                  onChange={(e) => {
+                    conditionText.setTyped(e.target.value);
+                    setRetryCondition(e.target.value);
+                  }}
+                  data-test-subj="workflowStepConfigErrorRetryCondition"
                 />
               </EuiFormRow>
             </div>
