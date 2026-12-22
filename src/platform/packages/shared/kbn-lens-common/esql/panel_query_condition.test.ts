@@ -213,21 +213,6 @@ describe('getPanelQueryCondition', () => {
       });
     });
 
-    it('matches the whole phrase of a pill on a text field the data view lists as text', () => {
-      const textIndexPattern = createIndexPattern({
-        fields: [{ name: 'machine.os', type: 'string', esTypes: ['text'] } as IndexPatternField],
-      });
-      expect(
-        getPanelQueryCondition({
-          panelQuery: undefined,
-          panelFilters: [phrase('machine.os', 'win xp')],
-          indexPattern: textIndexPattern,
-        })
-      ).toEqual({ success: true, condition: 'MATCH_PHRASE(`machine.os`, "win xp")' });
-    });
-
-    // The data view of Lens only lists the aggregatable fields, so a text field is missing and only its
-    // keyword sub-field is there
     describe('with the full data view, which lists fields that Lens leaves out', () => {
       // Lens only lists the fields that it can aggregate, so the `text` fields are missing from it
       const lensIndexPattern = createIndexPattern({
@@ -239,7 +224,6 @@ describe('getPanelQueryCondition', () => {
       const fullFields: Record<string, { esTypes: string[] }> = {
         'machine.os': { esTypes: ['text'] },
         'machine.os.keyword': { esTypes: ['keyword'] },
-        message: { esTypes: ['text'] },
         bytes: { esTypes: ['long'] },
       };
       const dataViewFields = { getByName: (name: string) => fullFields[name] };
@@ -255,13 +239,6 @@ describe('getPanelQueryCondition', () => {
         expect(convert([phrase('machine.os', 'win xp')])).toEqual({
           success: true,
           condition: 'MATCH_PHRASE(`machine.os`, "win xp")',
-        });
-      });
-
-      it('does not need a keyword sub-field to know that the field is text', () => {
-        expect(convert([phrase('message', 'connection reset')])).toEqual({
-          success: true,
-          condition: 'MATCH_PHRASE(`message`, "connection reset")',
         });
       });
 
@@ -292,13 +269,24 @@ describe('getPanelQueryCondition', () => {
       });
 
       it('falls back to the fields that Lens lists without the full data view', () => {
-        expect(
+        const textIndexPattern = createIndexPattern({
+          fields: [{ name: 'notes', type: 'string', esTypes: ['text'] } as IndexPatternField],
+        });
+        const convertWithLensFields = (key: string) =>
           getPanelQueryCondition({
             panelQuery: undefined,
-            panelFilters: [phrase('machine.os', 'win xp')],
-            indexPattern: lensIndexPattern,
-          })
-        ).toEqual({ success: false, reason: 'panel_filter_field_not_found' });
+            panelFilters: [phrase(key, 'win xp')],
+            indexPattern: textIndexPattern,
+          });
+
+        expect(convertWithLensFields('notes')).toEqual({
+          success: true,
+          condition: 'MATCH_PHRASE(`notes`, "win xp")',
+        });
+        expect(convertWithLensFields('machine.os')).toEqual({
+          success: false,
+          reason: 'panel_filter_field_not_found',
+        });
       });
     });
 

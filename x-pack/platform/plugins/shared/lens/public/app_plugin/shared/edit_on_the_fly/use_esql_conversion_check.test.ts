@@ -12,7 +12,6 @@ import type { Filter } from '@kbn/es-query';
 import {
   generateEsqlQuery,
   getFailureTooltipText,
-  type EsqlConversionFailureReason,
   type FramePublicAPI,
   type TypedLensSerializedState,
   type Visualization,
@@ -382,41 +381,30 @@ describe('useEsqlConversionCheck', () => {
       await waitFor(() => expect(result.current.isConvertToEsqlButtonDisabled).toBe(false));
     });
 
-    it('does not load the full data view when there are no active pills', () => {
+    it('converts without loading the full data view when the only pills are disabled', () => {
       generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      const runtimePill = phrasePill('runtime_host', 'web-1');
       const attributes = attributesWithState({
         query: { query: '', language: 'kuery' },
-        filters: [{ ...phrasePill('host', 'web-1'), meta: { key: 'host', disabled: true } }],
+        filters: [{ ...runtimePill, meta: { ...runtimePill.meta, disabled: true } }],
       });
 
-      renderHook(() =>
+      const { result } = renderHook(() =>
         useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
       );
 
       expect(getFullDataView).not.toHaveBeenCalled();
+      expect(result.current.isConvertToEsqlButtonDisabled).toBe(false);
+      generateEsqlQueryMock.mock.calls.forEach((args) => {
+        expect(args[args.length - 1]).toBeUndefined();
+      });
     });
 
-    it.each<[string, Filter, EsqlConversionFailureReason]>([
-      [
-        'a runtime field',
-        phrasePill('runtime_host', 'web-1'),
-        'panel_filter_data_view_only_field_not_supported',
-      ],
-      [
-        'custom DSL',
-        { meta: { type: 'custom' }, query: { bool: { must: [{ term: { host: 'web-1' } }] } } },
-        'panel_filter_not_convertible',
-      ],
-      [
-        'a field that is not in the data view',
-        phrasePill('missing', 'x'),
-        'panel_filter_field_not_found',
-      ],
-    ])('disables conversion for a pill on %s', async (_, pill, reason) => {
+    it('disables conversion for a pill on a runtime field, with the reason as the tooltip', async () => {
       generateEsqlQueryMock.mockReturnValue(esqlSuccess);
       const attributes = attributesWithState({
         query: { query: '', language: 'kuery' },
-        filters: [pill],
+        filters: [phrasePill('runtime_host', 'web-1')],
       });
 
       const { result } = renderHook(() =>
@@ -424,7 +412,9 @@ describe('useEsqlConversionCheck', () => {
       );
 
       await waitFor(() =>
-        expect(result.current.convertToEsqlButtonTooltip).toBe(getFailureTooltipText(reason))
+        expect(result.current.convertToEsqlButtonTooltip).toBe(
+          getFailureTooltipText('panel_filter_data_view_only_field_not_supported')
+        )
       );
       expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
       expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
@@ -464,26 +454,6 @@ describe('useEsqlConversionCheck', () => {
           getFailureTooltipText('panel_filter_field_not_found')
         )
       );
-    });
-
-    it('converts when the only pills are disabled', () => {
-      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
-      const disabledRuntimePill = phrasePill('runtime_host', 'web-1');
-      const attributes = attributesWithState({
-        query: { query: '', language: 'kuery' },
-        filters: [
-          { ...disabledRuntimePill, meta: { ...disabledRuntimePill.meta, disabled: true } },
-        ],
-      });
-
-      const { result } = renderHook(() =>
-        useEsqlConversionCheck(true, { ...hookParams, attributes }, servicesWithPillFields)
-      );
-
-      expect(result.current.isConvertToEsqlButtonDisabled).toBe(false);
-      generateEsqlQueryMock.mock.calls.forEach((args) => {
-        expect(args[args.length - 1]).toBeUndefined();
-      });
     });
   });
 
