@@ -308,6 +308,18 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
         })
       ).toEqual({ from: '2026-10-03T00:00:00.000Z', after });
     });
+
+    it('ignores a time for transcripts alone, so the cursor it saves stays where the read stopped', () => {
+      expect(
+        cursor({
+          inputs: {
+            transcripts_since: '2026-12-01T00:00:00.000Z',
+            transcripts_after: JSON.stringify(['session-2', 'e-2']),
+          },
+          steps: { saved_transcripts_cursor: saved },
+        })
+      ).toEqual({ from: '2026-11-05T00:00:00.000Z', after });
+    });
   });
 
   it('reads history only when it is given no time and a store has no saved cursor', () => {
@@ -570,7 +582,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     });
 
     it('reads both stores in the first pass, then a store only while its last read was capped and moved', () => {
-      const { with: start } = findStep(render().steps, 'cursor');
+      const { with: start } = findStep(render().steps, 'init');
       const { with: pass } = findStep(drain().steps ?? [], 'pass');
       const reads = (name: string, variables: Record<string, unknown>) =>
         evaluate(findStep(drain().steps ?? [], name).condition, { variables });
@@ -699,36 +711,18 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       );
     });
 
-    it('keeps where the run started and where each pass stopped, in one cursor', () => {
-      const { with: start } = findStep(render().steps, 'cursor');
-      const { with: pass } = findStep(drain().steps ?? [], 'pass');
-      const variables = {
-        resume_from: 't1',
-        resume_after_id: 'm-9',
-        transcripts_resume_from: 't2',
-        transcripts_resume_after: '["s","e"]',
-      };
-
-      expect(engine.parseAndRenderSync(String(start?.cursor), { variables })).toBe(
-        't1|m-9|t2|["s","e"]'
-      );
-      expect(start?.start_cursor).toBe(start?.cursor);
-      expect(pass?.cursor).toBe(start?.cursor);
-    });
-
     it('queues the next run of the same workflow when a read stopped at a cap, not on a dry run or a test run', () => {
       const more = findStep(render().steps, 'more_to_read');
-      const moved = { cursor: 't|9', start_cursor: 't|1' };
       const [queue] = more.steps ?? [];
       const queues = (variables: Record<string, unknown>, scope: Record<string, unknown> = {}) =>
-        evaluate(more.condition, { variables: { ...moved, ...variables }, inputs: {}, ...scope });
+        evaluate(more.condition, { variables, inputs: {}, ...scope });
+      const memoriesLeft = { memories_left: true, transcripts_left: false };
 
-      expect(queues({ resume_after_id: 'm-9', transcripts_resume_after: '' })).toBe(true);
-      expect(queues({ resume_after_id: '', transcripts_resume_after: '["s","e"]' })).toBe(true);
-      expect(queues({ resume_after_id: '', transcripts_resume_after: '' })).toBe(false);
-      expect(queues({ resume_after_id: 'm-9' }, { inputs: { dry_run: true } })).toBe(false);
-      expect(queues({ resume_after_id: 'm-9', cursor: 't|1' })).toBe(false);
-      expect(queues({ resume_after_id: 'm-9' }, { execution: { isTestRun: true } })).toBe(false);
+      expect(queues(memoriesLeft)).toBe(true);
+      expect(queues({ memories_left: false, transcripts_left: true })).toBe(true);
+      expect(queues({ memories_left: false, transcripts_left: false })).toBe(false);
+      expect(queues(memoriesLeft, { inputs: { dry_run: true } })).toBe(false);
+      expect(queues(memoriesLeft, { execution: { isTestRun: true } })).toBe(false);
       expect(queue).toEqual(
         expect.objectContaining({
           type: 'kibana.request',
@@ -739,6 +733,27 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
           }),
         })
       );
+    });
+
+    it('queues no run when the transcript read is stuck at a cap and the memories are read', () => {
+      const { with: pass } = findStep(drain().steps ?? [], 'pass');
+      const variables = {
+        resume_after_id: '',
+        memories_moved: true,
+        transcripts_resume_after: '["s","e"]',
+        transcripts_moved: false,
+      };
+      const left = {
+        memories_left: evaluate(pass?.memories_left, { variables }),
+        transcripts_left: evaluate(pass?.transcripts_left, { variables }),
+      };
+
+      expect(
+        evaluate(findStep(render().steps, 'more_to_read').condition, {
+          variables: { ...variables, ...left },
+          inputs: {},
+        })
+      ).toBe(false);
     });
 
     it('gives the run it queues where each read stopped only when it was given a time itself', () => {
@@ -944,7 +959,6 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       'saved_transcripts_cursor',
       'history',
       'init',
-      'cursor',
       'drain',
       'more_to_read',
       'dry_run_result',

@@ -649,8 +649,8 @@ returned by the AI index API.
   `transcripts_since` is given. For transcripts, pass the `transcripts_resume_from` and
   `transcripts_resume_after` of the same read. A malformed `transcripts_after` fails the run, but a
   well-formed pair from another read is not detected and can skip events saved at that time.
-- History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
-  nor a saved cursor.
+- History (`workflow.getLastRun` and the last output) is read only when there is no `since` and a
+  store has no saved cursor.
 - Relationships and maintenance runs still start from the last successful run, or from
   `first_run_since` on a first run.
 

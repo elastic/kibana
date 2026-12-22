@@ -139,7 +139,7 @@ steps:
       resume_after_id: '{% if inputs.since != blank %}{{ inputs.after }}{% else %}{% if steps.saved_cursor.output.found %}{{ steps.saved_cursor.output.after }}{% else %}{{ steps.last_output.output.context.output.resume_after_id }}{% endif %}{% endif %}'
       # A last run from before dreaming read transcripts says nothing about them: with no cursor,
       # the first transcript read starts where a first run does.
-      transcripts_resume_from: '{{ inputs.transcripts_since | default: inputs.since | default: steps.saved_transcripts_cursor.output.from | default: steps.last_output.output.context.output.transcripts_resume_from | default: consts.first_run_since }}'
+      transcripts_resume_from: '{% if inputs.since != blank %}{{ inputs.transcripts_since | default: inputs.since }}{% else %}{{ steps.saved_transcripts_cursor.output.from | default: steps.last_output.output.context.output.transcripts_resume_from | default: consts.first_run_since }}{% endif %}'
       transcripts_resume_after: '{% if inputs.since != blank %}{{ inputs.transcripts_after }}{% else %}{% if steps.saved_transcripts_cursor.output.found %}{{ steps.saved_transcripts_cursor.output.after }}{% else %}{{ steps.last_output.output.context.output.transcripts_resume_after }}{% endif %}{% endif %}'
       started_at: '${{ execution.startedAt | date: "%s" }}'
       elapsed_s: 0
@@ -154,14 +154,7 @@ steps:
       deleted: 0
       rejected: 0
       would_write: []
-
-  # The cursors a run reads from, to tell whether it read anything. A store is read again only
-  # while its last read stopped at a cap and moved its cursor.
-  - name: cursor
-    type: data.set
-    with:
-      start_cursor: '{{ variables.resume_from }}|{{ variables.resume_after_id }}|{{ variables.transcripts_resume_from }}|{{ variables.transcripts_resume_after }}'
-      cursor: '{{ variables.resume_from }}|{{ variables.resume_after_id }}|{{ variables.transcripts_resume_from }}|{{ variables.transcripts_resume_after }}'
+      # A store is read again only while its last read stopped at a cap and moved its cursor.
       memories_left: true
       transcripts_left: true
 
@@ -348,7 +341,6 @@ steps:
       - name: pass
         type: data.set
         with:
-          cursor: '{{ variables.resume_from }}|{{ variables.resume_after_id }}|{{ variables.transcripts_resume_from }}|{{ variables.transcripts_resume_after }}'
           memories_left: '${{ variables.resume_after_id != blank and variables.memories_moved == true }}'
           transcripts_left: '${{ variables.transcripts_resume_after != blank and variables.transcripts_moved == true }}'
 
@@ -369,7 +361,7 @@ steps:
   # read everything, the time it read up to.
   - name: more_to_read
     type: if
-    condition: '${{ (variables.resume_after_id != blank or variables.transcripts_resume_after != blank) and variables.cursor != variables.start_cursor and inputs.dry_run != true and execution.isTestRun != true }}'
+    condition: '${{ (variables.memories_left == true or variables.transcripts_left == true) and inputs.dry_run != true and execution.isTestRun != true }}'
     steps:
       - name: queue_next_run
         type: kibana.request
