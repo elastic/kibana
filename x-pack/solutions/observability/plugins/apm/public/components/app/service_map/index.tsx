@@ -51,7 +51,13 @@ function PromptContainer({ children }: { children: ReactNode }) {
 }
 
 function LoadingSpinner() {
-  return <EuiLoadingSpinner size="xl" style={{ position: 'absolute', top: '50%', left: '50%' }} />;
+  return (
+    <EuiLoadingSpinner
+      data-test-subj="serviceMapLoadingSpinner"
+      size="xl"
+      style={{ position: 'absolute', top: '50%', left: '50%' }}
+    />
+  );
 }
 
 export function ServiceMapHome() {

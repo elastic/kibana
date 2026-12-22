@@ -117,7 +117,7 @@ export class ServiceMapPage {
     if (options?.kuery) {
       params.set('kuery', options.kuery);
     }
-    await this.page.goto(`${this.kbnUrl.app('apm')}/service-map?${params.toString()}`);
+    await this.page.goto(`${this.kbnUrl.app('apm')}/service-map?${params.toString()}`, { timeout: EXTENDED_TIMEOUT });
     return await waitForApmAppMenuReady(this.page);
   }
 
@@ -267,6 +267,9 @@ export class ServiceMapPage {
    * Opens the flyout of one edge that touches a closed service group, and returns that group's name.
    */
   async openClosedGroupEdgeFlyout(): Promise<string> {
+    await this.page.testSubj
+      .locator('serviceMapLoadingSpinner')
+      .waitFor({ state: 'hidden', timeout: EXTENDED_TIMEOUT });
     await this.settleServiceMapLayout();
     await this.page.waitForFunction(
       () => document.querySelector('[data-test-subj^="serviceMapNode-serviceGroup-"]') !== null,
