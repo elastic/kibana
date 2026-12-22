@@ -268,6 +268,60 @@ describe('buildWorkflowExecutionDocument', () => {
     expect(workflowExecution.id).toBeDefined();
   });
 
+  describe('identity', () => {
+    it('stores the profile that passed the start-time access check', () => {
+      const execution = buildWorkflowExecutionDocument({
+        ...baseParams,
+        authenticatedUser: {
+          executedBy: 'api-key-user',
+          user: { name: 'api-key-user', username: 'api-key-user' },
+        },
+        admittedProfileUid: 'u_alice',
+      });
+
+      expect(execution.admittedProfileUid).toBe('u_alice');
+      expect(execution.executedByUser).not.toHaveProperty('profileUid');
+    });
+
+    it('omits the admitted profile when the check resolved none', () => {
+      expect(buildWorkflowExecutionDocument(baseParams)).not.toHaveProperty('admittedProfileUid');
+    });
+
+    it('runs as the service account named by settings.run_as', () => {
+      const execution = buildWorkflowExecutionDocument({
+        ...baseParams,
+        workflow: {
+          ...baseWorkflow,
+          definition: { ...baseWorkflow.definition, settings: { run_as: 'kibana/runner' } },
+        },
+      });
+
+      expect(execution.effectiveIdentity).toEqual({ type: 'service_account', id: 'kibana/runner' });
+    });
+
+    it('prefers the inherited parent identity over settings.run_as', () => {
+      const inheritedIdentity = {
+        type: 'service_account' as const,
+        id: 'kibana/parent',
+        inheritedFrom: { workloadId: 'parent-workflow' },
+      };
+      const execution = buildWorkflowExecutionDocument({
+        ...baseParams,
+        inheritedIdentity,
+        workflow: {
+          ...baseWorkflow,
+          definition: { ...baseWorkflow.definition, settings: { run_as: 'kibana/runner' } },
+        },
+      });
+
+      expect(execution.effectiveIdentity).toEqual(inheritedIdentity);
+    });
+
+    it('records no identity for a workflow without settings.run_as', () => {
+      expect(buildWorkflowExecutionDocument(baseParams)).not.toHaveProperty('effectiveIdentity');
+    });
+  });
+
   it('fails the execution immediately when no identity is attached', () => {
     const workflowExecution = buildWorkflowExecutionDocument({
       ...baseParams,

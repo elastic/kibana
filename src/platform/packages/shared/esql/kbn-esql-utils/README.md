@@ -33,6 +33,7 @@ not full ES|QL parsing.
 ### Callbacks (editor integrations)
 - `getESQLSources` - Fetch sources for the editor.
 - `getESQLSourcesByName` - Fetch only the sources that exist among the given names, for validation.
+- `getESQLSourcesByLocation` - Fetch the local and the remote sources with separate requests, so the local ones can be used before the remote clusters answer. Only the local sources are enriched.
 - `getEsqlColumns` - Fetch columns for a query.
 - `getEditorExtensions` - Provide editor extensions for ES|QL.
 
