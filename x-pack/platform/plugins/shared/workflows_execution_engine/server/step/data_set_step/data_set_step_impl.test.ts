@@ -8,6 +8,11 @@
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { DataSetGraphNode } from '@kbn/workflows/graph';
 import { DataSetStepImpl } from './data_set_step_impl';
+import { type VariableWriteState, writeScopedVariables } from './write_scoped_variables';
+
+jest.mock('./write_scoped_variables', () => ({
+  writeScopedVariables: jest.fn(),
+}));
 import { createSecretScrubber } from '../../secrets/secret_scrubber';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
 import type { WorkflowContextManager } from '../../workflow_context_manager/workflow_context_manager';
@@ -19,6 +24,7 @@ describe('DataSetStepImpl', () => {
   let mockStepExecutionRuntime: jest.Mocked<StepExecutionRuntime>;
   let mockWorkflowRuntime: jest.Mocked<WorkflowExecutionRuntimeManager>;
   let mockWorkflowLogger: jest.Mocked<IWorkflowEventLogger>;
+  let variableWriteState: VariableWriteState;
   let mockNode: DataSetGraphNode;
 
   let stepContextAbortController: AbortController;
@@ -58,8 +64,17 @@ describe('DataSetStepImpl', () => {
 
     mockWorkflowRuntime = {
       navigateToNextNode: jest.fn(),
-      writeScopedVariables: jest.fn(),
     } as any;
+    variableWriteState = {
+      workflowExecutionState: {
+        getWorkflowExecution: jest.fn(),
+        updateWorkflowExecution: jest.fn(),
+        getStepExecution: jest.fn(),
+        upsertStep: jest.fn(),
+        getLatestStepExecution: jest.fn(),
+      },
+      stepIoService: { write: jest.fn() },
+    };
 
     mockWorkflowLogger = {
       logInfo: jest.fn(),
@@ -87,7 +102,8 @@ describe('DataSetStepImpl', () => {
       mockNode,
       mockStepExecutionRuntime,
       mockWorkflowRuntime,
-      mockWorkflowLogger
+      mockWorkflowLogger,
+      variableWriteState
     );
   });
 
@@ -117,7 +133,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       const input = await dataSetStep.getInput();
@@ -135,7 +152,11 @@ describe('DataSetStepImpl', () => {
         email: 'user@example.com',
         is_active: true,
       };
-      expect(mockWorkflowRuntime.writeScopedVariables).toHaveBeenCalledWith(expected, []);
+      expect(writeScopedVariables).toHaveBeenCalledWith({
+        variables: expected,
+        stackFrames: [],
+        ...variableWriteState,
+      });
       // Dual write: step output remains for history/UI.
       expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
         expected,
@@ -153,7 +174,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -177,7 +199,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -201,7 +224,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -230,7 +254,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -260,7 +285,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -281,7 +307,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -301,7 +328,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -322,7 +350,7 @@ describe('DataSetStepImpl', () => {
 
       await dataSetStep.run();
 
-      expect(mockWorkflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
+      expect(writeScopedVariables).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
       expect(mockWorkflowLogger.logError).toHaveBeenCalledWith(
         'Failed to set variables: invalid input type',
@@ -335,7 +363,7 @@ describe('DataSetStepImpl', () => {
 
       await dataSetStep.run();
 
-      expect(mockWorkflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
+      expect(writeScopedVariables).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
       expect(mockWorkflowLogger.logError).toHaveBeenCalledWith(
         'Failed to set variables: invalid input type',
@@ -348,7 +376,7 @@ describe('DataSetStepImpl', () => {
 
       await dataSetStep.run();
 
-      expect(mockWorkflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
+      expect(writeScopedVariables).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
     });
 
@@ -367,10 +395,11 @@ describe('DataSetStepImpl', () => {
 
       await dataSetStep.run();
 
-      expect(mockWorkflowRuntime.writeScopedVariables).toHaveBeenCalledWith(
-        { token: 'Bearer [secrets.api_key]', count: 2 },
-        []
-      );
+      expect(writeScopedVariables).toHaveBeenCalledWith({
+        variables: { token: 'Bearer [secrets.api_key]', count: 2 },
+        stackFrames: [],
+        ...variableWriteState,
+      });
     });
 
     it('writes nothing when the output is over the size limit', async () => {
@@ -383,7 +412,7 @@ describe('DataSetStepImpl', () => {
 
       await dataSetStep.run();
 
-      expect(mockWorkflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
+      expect(writeScopedVariables).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
       expect(mockStepExecutionRuntime.finishStep).not.toHaveBeenCalled();
     });
@@ -400,7 +429,7 @@ describe('DataSetStepImpl', () => {
 
       await dataSetStep.run();
 
-      expect(mockWorkflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
+      expect(writeScopedVariables).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
       expect(mockStepExecutionRuntime.finishStep).not.toHaveBeenCalled();
     });

@@ -164,7 +164,11 @@ export class NodesFactory {
         node,
         stepExecutionRuntime,
         this.workflowRuntime,
-        stepExecutionRuntime.stepLogger
+        stepExecutionRuntime.stepLogger,
+        {
+          workflowExecutionState: this.workflowExecutionState,
+          stepIoService: this.stepIoService,
+        }
       );
     }
 

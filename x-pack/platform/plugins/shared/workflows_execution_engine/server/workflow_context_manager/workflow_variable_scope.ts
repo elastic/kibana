@@ -55,7 +55,7 @@ export function buildVariableScopeToken(stackFrames: readonly StackFrame[]): str
 
 /** Reads `syntheticStepExecutionId` for one parallel branch from the parallel step state. */
 export function resolveBranchSyntheticStepExecutionId(
-  state: WorkflowExecutionState,
+  state: Pick<WorkflowExecutionState, 'getLatestStepExecution'>,
   stackFrames: readonly StackFrame[],
   enter: ParallelEnterScopeRef
 ): string | undefined {

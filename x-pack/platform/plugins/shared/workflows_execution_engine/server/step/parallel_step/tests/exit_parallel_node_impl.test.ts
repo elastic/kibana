@@ -19,8 +19,13 @@ import type {
 } from '../../../workflow_context_manager/step_io_service';
 import type { WorkflowExecutionRuntimeManager } from '../../../workflow_context_manager/workflow_execution_runtime_manager';
 import type { WorkflowExecutionState } from '../../../workflow_context_manager/workflow_execution_state';
+import { writeScopedVariables } from '../../data_set_step/write_scoped_variables';
 import { ExitParallelNodeImpl } from '../exit_parallel_node_impl';
 import type { ParallelStepState } from '../types';
+
+jest.mock('../../data_set_step/write_scoped_variables', () => ({
+  writeScopedVariables: jest.fn(),
+}));
 
 function createVariableAwareStepIoService(): StepIoService {
   const variables = new Map<string, JsonValue | null>();
@@ -55,10 +60,17 @@ describe('ExitParallelNodeImpl', () => {
   const branchScope = (index: number) => `enterParallel_fanOut:${index}`;
 
   let stepRuntime: jest.Mocked<Pick<StepExecutionRuntime, 'getCurrentStepState'>>;
-  let workflowRuntime: jest.Mocked<
-    Pick<WorkflowExecutionRuntimeManager, 'navigateToNextNode' | 'writeScopedVariables'>
+  let workflowRuntime: jest.Mocked<Pick<WorkflowExecutionRuntimeManager, 'navigateToNextNode'>>;
+  let workflowExecutionState: jest.Mocked<
+    Pick<
+      WorkflowExecutionState,
+      | 'getStepExecution'
+      | 'getWorkflowExecution'
+      | 'updateWorkflowExecution'
+      | 'upsertStep'
+      | 'getLatestStepExecution'
+    >
   >;
-  let workflowExecutionState: jest.Mocked<Pick<WorkflowExecutionState, 'getStepExecution'>>;
   let stepIoService: StepIoService;
   let underTest: ExitParallelNodeImpl;
 
@@ -68,10 +80,14 @@ describe('ExitParallelNodeImpl', () => {
     };
     workflowRuntime = {
       navigateToNextNode: jest.fn(),
-      writeScopedVariables: jest.fn(),
     };
+    jest.mocked(writeScopedVariables).mockClear();
     workflowExecutionState = {
       getStepExecution: jest.fn(),
+      getWorkflowExecution: jest.fn(),
+      updateWorkflowExecution: jest.fn(),
+      upsertStep: jest.fn(),
+      getLatestStepExecution: jest.fn(),
     };
     stepIoService = createVariableAwareStepIoService();
     underTest = new ExitParallelNodeImpl(
@@ -87,7 +103,7 @@ describe('ExitParallelNodeImpl', () => {
 
     await underTest.run();
 
-    expect(workflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
+    expect(writeScopedVariables).not.toHaveBeenCalled();
     expect(workflowRuntime.navigateToNextNode).toHaveBeenCalledTimes(1);
   });
 
@@ -109,7 +125,7 @@ describe('ExitParallelNodeImpl', () => {
 
     await underTest.run();
 
-    expect(workflowRuntime.writeScopedVariables).not.toHaveBeenCalled();
+    expect(writeScopedVariables).not.toHaveBeenCalled();
     expect(stepIoService.readBatch).not.toHaveBeenCalled();
     expect(workflowRuntime.navigateToNextNode).toHaveBeenCalledTimes(1);
   });
@@ -199,9 +215,11 @@ describe('ExitParallelNodeImpl', () => {
     await underTest.run();
 
     // Index 1 wins for `who`; onlyA comes only from branch 0.
-    expect(workflowRuntime.writeScopedVariables).toHaveBeenCalledWith(
-      { who: 'B', onlyA: true },
-      []
+    expect(writeScopedVariables).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variables: { who: 'B', onlyA: true },
+        stackFrames: [],
+      })
     );
     expect(workflowRuntime.navigateToNextNode).toHaveBeenCalledTimes(1);
   });

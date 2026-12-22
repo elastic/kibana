@@ -7,6 +7,7 @@
 
 import type { DataSetGraphNode } from '@kbn/workflows/graph';
 import { ExecutionError } from '@kbn/workflows/server';
+import { type VariableWriteState, writeScopedVariables } from './write_scoped_variables';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger';
@@ -22,7 +23,8 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
     private node: DataSetGraphNode,
     stepExecutionRuntime: StepExecutionRuntime,
     workflowRuntime: WorkflowExecutionRuntimeManager,
-    private workflowLogger: IWorkflowEventLogger
+    private workflowLogger: IWorkflowEventLogger,
+    private variableWriteState: VariableWriteState
   ) {
     const dataSetStep: DataSetStep = {
       name: node.stepId,
@@ -75,10 +77,11 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
     if (typeof output !== 'object' || output === null || Array.isArray(output)) {
       return;
     }
-    this.workflowExecutionRuntime.writeScopedVariables(
-      this.scrubSavedVariables(output),
-      this.stepExecutionRuntime.scopeStack.stackFrames
-    );
+    writeScopedVariables({
+      variables: this.scrubSavedVariables(output),
+      stackFrames: this.stepExecutionRuntime.scopeStack.stackFrames,
+      ...this.variableWriteState,
+    });
   }
 
   /** Saved variable values, with this run's secrets removed. Throws when a value cannot be checked. */

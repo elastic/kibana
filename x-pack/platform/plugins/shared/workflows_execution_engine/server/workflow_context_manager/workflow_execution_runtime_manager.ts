@@ -6,10 +6,8 @@
  */
 
 import agent from 'elastic-apm-node';
-import { v4 } from 'uuid';
 import { addTransactionLabels } from '@kbn/apm-utils';
 import type { CoreStart } from '@kbn/core/server';
-import type { JsonValue } from '@kbn/utility-types';
 import type { EsWorkflowExecution, SerializedError, StackFrame } from '@kbn/workflows';
 import {
   ExecutionStatus,
@@ -17,7 +15,7 @@ import {
   isTerminalStatus,
 } from '@kbn/workflows';
 import type { GraphNodeUnion } from '@kbn/workflows/graph';
-import { buildVariableStorageId, ExecutionError, MAIN_VARIABLE_SCOPE } from '@kbn/workflows/server';
+import { ExecutionError } from '@kbn/workflows/server';
 import {
   getActiveOtelSpanId,
   getActiveOtelTraceId,
@@ -33,18 +31,7 @@ import type { WorkflowExecutionCursor } from './workflow_execution_cursor';
 import type { WorkflowExecutionState } from './workflow_execution_state';
 import type { ScopeData } from './workflow_scope_stack';
 import { WorkflowScopeStack } from './workflow_scope_stack';
-import {
-  hasVariableDirectory,
-  upsertVariableDirectoryEntries,
-  type WorkflowVariableDirectory,
-} from './workflow_variable_directory';
-import {
-  buildVariableScopeToken,
-  listParallelEnterScopes,
-  resolveBranchSyntheticStepExecutionId,
-} from './workflow_variable_scope';
 import type { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_execution_telemetry_client';
-import { safeOutputSize } from '../step/errors';
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
 
 interface WorkflowExecutionRuntimeManagerInit {
@@ -194,105 +181,6 @@ export class WorkflowExecutionRuntimeManager {
         output: outputs,
       },
     });
-  }
-
-  /**
-   * Writes each root key as a scoped variable IO document and updates the
-   * matching directory (workflow main, or the active parallel-branch synthetic).
-   *
-   * Callers must pass the step's own stack frames — under concurrent parallel
-   * fan-out the shared workflow cursor is not a reliable branch scope source.
-   */
-  public writeScopedVariables(
-    variables: Record<string, unknown>,
-    stackFrames: readonly StackFrame[]
-  ): void {
-    const workflowExecution = this.getWorkflowExecution();
-    const scope = buildVariableScopeToken(stackFrames);
-    const entries: Array<{ name: string; ioId: string }> = [];
-
-    for (const [name, value] of Object.entries(variables)) {
-      const storageId = buildVariableStorageId({
-        workflowExecutionId: workflowExecution.id,
-        scope,
-        name,
-      });
-      const doc = this.stepIoService.write({
-        ioId: v4(),
-        executionId: storageId,
-        contextId: `${scope}:${name}`,
-        type: 'variable',
-        value: value as JsonValue,
-        sizeBytes: safeOutputSize(value) ?? undefined,
-      });
-      entries.push({ name, ioId: doc.id });
-    }
-
-    if (scope === MAIN_VARIABLE_SCOPE) {
-      this.workflowExecutionState.updateWorkflowExecution({
-        state: {
-          ...workflowExecution.state,
-          variables: upsertVariableDirectoryEntries(workflowExecution.state?.variables, entries),
-        },
-      });
-      return;
-    }
-
-    this.writeBranchScopeVariableDirectory(stackFrames, entries);
-  }
-
-  /**
-   * Updates the innermost parallel-branch synthetic `state.variables`.
-   * Ensures the workflow carries an (possibly empty) main directory so the run
-   * stays on the new-path read planner after a branch-only first `data.set`.
-   */
-  private writeBranchScopeVariableDirectory(
-    stackFrames: readonly StackFrame[],
-    entries: ReadonlyArray<{ name: string; ioId: string }>
-  ): void {
-    const enters = listParallelEnterScopes(stackFrames);
-    const innermost = enters[enters.length - 1];
-    if (!innermost) {
-      throw new Error('Branch-scoped variable write requires an enter-parallel scope');
-    }
-
-    const syntheticId = resolveBranchSyntheticStepExecutionId(
-      this.workflowExecutionState,
-      stackFrames,
-      innermost
-    );
-    if (!syntheticId) {
-      throw new Error(
-        `Missing synthetic parallel-branch step execution for ${innermost.stepId} branch ${innermost.scopeId}`
-      );
-    }
-
-    const synthetic = this.workflowExecutionState.getStepExecution(syntheticId);
-    if (!synthetic) {
-      throw new Error(`Synthetic parallel-branch step execution not found: ${syntheticId}`);
-    }
-
-    const previousDirectory = (
-      synthetic.state as { variables?: WorkflowVariableDirectory } | undefined
-    )?.variables;
-    this.workflowExecutionState.upsertStep({
-      id: syntheticId,
-      stepId: synthetic.stepId,
-      state: {
-        ...synthetic.state,
-        variables: upsertVariableDirectoryEntries(previousDirectory, entries),
-      },
-    });
-
-    const workflowExecution = this.getWorkflowExecution();
-    if (!hasVariableDirectory(workflowExecution.state)) {
-      this.workflowExecutionState.updateWorkflowExecution({
-        state: {
-          ...workflowExecution.state,
-          variables: {},
-        },
-      });
-    }
   }
 
   public setWorkflowStatus(status: ExecutionStatus): void {

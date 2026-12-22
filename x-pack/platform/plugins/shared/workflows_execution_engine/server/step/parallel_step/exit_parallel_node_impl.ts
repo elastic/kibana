@@ -9,9 +9,12 @@ import type { ParallelBranchState, ParallelStepState } from './types';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
 import type { StepIoRef, StepIoService } from '../../workflow_context_manager/step_io_service';
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
-import type { WorkflowExecutionState } from '../../workflow_context_manager/workflow_execution_state';
 import type { WorkflowVariableDirectory } from '../../workflow_context_manager/workflow_variable_directory';
 import { buildVariableScopeToken } from '../../workflow_context_manager/workflow_variable_scope';
+import {
+  type VariableWriteState,
+  writeScopedVariables,
+} from '../data_set_step/write_scoped_variables';
 import type { NodeImplementation } from '../node_implementation';
 
 /**
@@ -23,8 +26,8 @@ export class ExitParallelNodeImpl implements NodeImplementation {
   constructor(
     private stepExecutionRuntime: StepExecutionRuntime,
     private wfExecutionRuntimeManager: WorkflowExecutionRuntimeManager,
-    private workflowExecutionState: Pick<WorkflowExecutionState, 'getStepExecution'>,
-    private stepIoService: Pick<StepIoService, 'readBatch'>
+    private workflowExecutionState: VariableWriteState['workflowExecutionState'],
+    private stepIoService: VariableWriteState['stepIoService'] & Pick<StepIoService, 'readBatch'>
   ) {}
 
   public async run(): Promise<void> {
@@ -79,6 +82,11 @@ export class ExitParallelNodeImpl implements NodeImplementation {
       return;
     }
 
-    this.wfExecutionRuntimeManager.writeScopedVariables(promoted, []);
+    writeScopedVariables({
+      variables: promoted,
+      stackFrames: [],
+      workflowExecutionState: this.workflowExecutionState,
+      stepIoService: this.stepIoService,
+    });
   }
 }
