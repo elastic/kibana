@@ -10,8 +10,8 @@ import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
-import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
-import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
+import { MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { toIsoDate } from '../../common/validation';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
