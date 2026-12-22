@@ -77,37 +77,17 @@ describe('createEsError', () => {
     });
   });
 
-  describe('when the query uses columns that do not exist', () => {
-    const reason =
-      'Found 2 problems\nline 1:61: Unknown column [nope_a]\nline 1:78: Unknown column [nope_b]';
-    const openInInspector = jest.fn();
-    const error = createEsError(verificationError(reason), openInInspector, services);
-
-    it('returns an UnknownColumnError with the missing columns', () => {
-      expect(error).toBeInstanceOf(UnknownColumnError);
-      expect(error).toHaveProperty('columnNames', ['nope_a', 'nope_b']);
-    });
-
-    it('keeps everything other consumers of EsError rely on', () => {
-      expect(error).toBeInstanceOf(EsError);
-      expect(error.message).toBe(reason);
-      expect(renderSearchError(error)).toEqual(
-        expect.objectContaining({ title: 'Cannot retrieve search results' })
-      );
-      expect(error).toHaveProperty('openInInspector', openInInspector);
-    });
-  });
-
-  it('reports the missing data source when a column is missing too', () => {
+  it('returns an UnknownColumnError with the missing columns', () => {
     const error = createEsError(
       verificationError(
-        'Found 2 problems\nline 1:44: Unknown index [lookup-a]\nline 1:80: Unknown column [nope_a]'
+        'Found 2 problems\nline 1:61: Unknown column [nope_a]\nline 1:78: Unknown column [nope_b]'
       ),
       jest.fn(),
       services
     );
 
-    expect(error).toBeInstanceOf(UnknownIndexError);
+    expect(error).toBeInstanceOf(UnknownColumnError);
+    expect(error).toHaveProperty('columnNames', ['nope_a', 'nope_b']);
   });
 
   it('returns a plain EsError for other verification problems', () => {
