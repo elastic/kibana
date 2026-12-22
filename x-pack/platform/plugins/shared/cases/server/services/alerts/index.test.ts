@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import {
   elasticsearchServiceMock,
   loggingSystemMock,
@@ -17,6 +18,7 @@ import { CasesEventBus } from '../../events/event_bus';
 
 describe('updateAlertsStatus', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  const internalEsClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.create().get('case');
   const alertsClient = alertsClientMock.create();
   let alertService: AlertService;
@@ -25,7 +27,7 @@ describe('updateAlertsStatus', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2022-02-21T17:35:00Z'));
 
-    alertService = new AlertService(esClient, logger, alertsClient);
+    alertService = new AlertService(esClient, internalEsClient, logger, alertsClient);
     jest.clearAllMocks();
   });
 
@@ -710,28 +712,515 @@ describe('updateAlertsStatus', () => {
       },
     ];
 
+    beforeEach(() => {
+      // `jest.clearAllMocks()` keeps queued `mockResolvedValueOnce` values from a previous test.
+      internalEsClient.mget.mockReset();
+      internalEsClient.search.mockReset();
+      alertsClient.ensureAllAlertsAuthorizedRead.mockReset();
+    });
+
+    const mgetDocs = (
+      docs: Array<{
+        _id: string;
+        _index?: string;
+        found?: boolean;
+        _source?: Record<string, unknown>;
+        error?: { type: string; reason?: string };
+      }>
+    ) =>
+      ({
+        docs: docs.map((doc) => ({
+          _index: '.internal.alerts-security.alerts-default-000001',
+          found: doc.error ? undefined : true,
+          ...doc,
+        })),
+      }) as never;
+
+    const concreteIndex = '.internal.alerts-security.alerts-default-000001';
+
+    const fallbackHits = (
+      hits: Array<{ _id: string; _index?: string; spaceIds?: string | string[] }>
+    ) =>
+      ({
+        hits: {
+          hits: hits.map(({ _id, _index = concreteIndex, spaceIds }) => ({
+            _id,
+            _index,
+            _source: spaceIds === undefined ? {} : { 'kibana.space_ids': spaceIds },
+          })),
+        },
+      }) as never;
+
     it('authorizes local alerts', async () => {
       alertsClient.ensureAllAlertsAuthorizedRead.mockResolvedValueOnce(undefined);
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': ['default'] } }])
+      );
 
-      await expect(alertService.ensureAlertsAuthorized({ alerts })).resolves.not.toThrow();
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'default' })
+      ).resolves.not.toThrow();
 
       expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledWith({ alerts });
+    });
+
+    it('reads the space ids with a realtime mget of the exact pairs through the internal client', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': ['default'] } }])
+      );
+
+      await alertService.ensureAlertsAuthorized({ alerts, spaceId: 'default' });
+
+      expect(internalEsClient.mget).toHaveBeenCalledWith({
+        docs: [{ _id: 'alert-1', _index: '.alerts-security.alerts-default' }],
+        _source: ['kibana.space_ids'],
+      });
+      expect(internalEsClient.search).not.toHaveBeenCalled();
+      expect(esClient.search).not.toHaveBeenCalled();
+      expect(esClient.mget).not.toHaveBeenCalled();
+    });
+
+    it('dedupes the mget pairs', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(mgetDocs([]));
+
+      await alertService.ensureAlertsAuthorized({
+        alerts: [...alerts, ...alerts, { id: 'alert-1', index: 'index-b' }],
+        spaceId: 'default',
+      });
+
+      expect(internalEsClient.mget).toHaveBeenCalledWith({
+        docs: [
+          { _id: 'alert-1', _index: '.alerts-security.alerts-default' },
+          { _id: 'alert-1', _index: 'index-b' },
+        ],
+        _source: ['kibana.space_ids'],
+      });
+    });
+
+    it('rejects a cross-space alert when the caller cannot read the index', async () => {
+      // The scoped client answers 403 here, so the check must not depend on it.
+      const forbidden = { statusCode: 403, body: { error: { type: 'security_exception' } } };
+      const scopedMget = esClient.mget.getMockImplementation();
+      const scopedSearch = esClient.search.getMockImplementation();
+      esClient.mget.mockRejectedValue(forbidden);
+      esClient.search.mockRejectedValue(forbidden);
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': ['default'] } }])
+      );
+
+      try {
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).rejects.toThrow(/Referenced alert\(s\) do not belong to space space1: alert-1/);
+        expect(esClient.mget).not.toHaveBeenCalled();
+        expect(esClient.search).not.toHaveBeenCalled();
+      } finally {
+        esClient.mget.mockImplementation(scopedMget);
+        esClient.search.mockImplementation(scopedSearch);
+      }
+    });
+
+    it('rejects alerts that belong to another space', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': ['default'] } }])
+      );
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+      ).rejects.toThrow(/Referenced alert\(s\) do not belong to space space1: alert-1/);
+    });
+
+    it('rejects with a 400', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': ['default'] } }])
+      );
+
+      const error = await alertService
+        .ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        .catch((e) => e);
+
+      expect(error.boomify().output.statusCode).toBe(400);
+    });
+
+    it('rejects a scalar space id that excludes the case space', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': 'default' } }])
+      );
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+      ).rejects.toThrow(/do not belong to space space1: alert-1/);
+    });
+
+    it('accepts a scalar space id that matches the case space', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': 'space1' } }])
+      );
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+      ).resolves.not.toThrow();
+    });
+
+    it('lists only the alerts outside the space', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([
+          { _id: 'alert-1', _source: { 'kibana.space_ids': ['space1'] } },
+          { _id: 'alert-2', _source: { 'kibana.space_ids': ['default'] } },
+        ])
+      );
+
+      await expect(
+        alertService.ensureAlertsAuthorized({
+          alerts: [
+            { id: 'alert-1', index: '.alerts-security.alerts-space1' },
+            { id: 'alert-2', index: '.alerts-security.alerts-space1' },
+          ],
+          spaceId: 'space1',
+        })
+      ).rejects.toThrow(/do not belong to space space1: alert-2$/);
+    });
+
+    it('accepts alerts that are visible in every space', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': ['*'] } }])
+      );
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+      ).resolves.not.toThrow();
+    });
+
+    it('accepts alerts shared with the case space', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': ['default', 'space1'] } }])
+      );
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+      ).resolves.not.toThrow();
+    });
+
+    it('accepts alerts without space ids', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(mgetDocs([{ _id: 'alert-1', _source: {} }]));
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+      ).resolves.not.toThrow();
+    });
+
+    it('accepts alerts with empty space ids', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(
+        mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': [] } }])
+      );
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+      ).resolves.not.toThrow();
+    });
+
+    it('accepts alerts that are not found', async () => {
+      internalEsClient.mget.mockResolvedValueOnce(mgetDocs([{ _id: 'alert-1', found: false }]));
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+      ).resolves.not.toThrow();
+      expect(internalEsClient.search).not.toHaveBeenCalled();
+    });
+
+    it('wraps and rethrows a failing mget instead of skipping the check', async () => {
+      internalEsClient.mget.mockRejectedValueOnce(new Error('mget failed'));
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'default' })
+      ).rejects.toThrow(/Failed to authorize alerts: Error: mget failed/);
+    });
+
+    describe('references mget cannot resolve', () => {
+      const aliasError = { type: 'illegal_argument_exception' };
+
+      const mgetFails = () =>
+        internalEsClient.mget.mockResolvedValueOnce(
+          mgetDocs([{ _id: 'alert-1', error: aliasError }])
+        );
+
+      it('falls back to an internal search that reads only the space ids of the referenced ids', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce(fallbackHits([]));
+
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).resolves.not.toThrow();
+
+        expect(internalEsClient.search).toHaveBeenCalledWith(
+          expect.objectContaining({
+            index: '.alerts-security.alerts-default',
+            size: 10000,
+            _source: ['kibana.space_ids'],
+            query: { bool: { filter: [{ ids: { values: ['alert-1'] } }] } },
+          })
+        );
+        expect(esClient.search).not.toHaveBeenCalled();
+      });
+
+      it('does not authorize again when the fallback finds no hit', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce(fallbackHits([]));
+
+        await alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' });
+
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(1);
+      });
+
+      it('authorizes a same-space hit too, so the outcome does not reveal its space', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce(
+          fallbackHits([{ _id: 'alert-1', spaceIds: ['space1'] }])
+        );
+
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).resolves.not.toThrow();
+
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(2);
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenLastCalledWith({
+          alerts: [{ id: 'alert-1', index: concreteIndex }],
+        });
+      });
+
+      it('authorizes a hit without space ids too', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce(fallbackHits([{ _id: 'alert-1' }]));
+
+        await alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' });
+
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(2);
+      });
+
+      it('returns the RBAC error for an unreadable same-space hit', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce(
+          fallbackHits([{ _id: 'alert-1', spaceIds: ['space1'] }])
+        );
+        alertsClient.ensureAllAlertsAuthorizedRead
+          .mockResolvedValueOnce(undefined)
+          .mockRejectedValueOnce(Boom.forbidden('Unauthorized to get alert-1'));
+
+        const error = await alertService
+          .ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+          .catch((e) => e);
+
+        expect(error.boomify().output.statusCode).toBe(403);
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(2);
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenLastCalledWith({
+          alerts: [{ id: 'alert-1', index: concreteIndex }],
+        });
+      });
+
+      it('authorizes the violating hits before rejecting them, so an unreadable alert gets the RBAC error', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce(
+          fallbackHits([{ _id: 'alert-1', spaceIds: ['default'] }])
+        );
+        alertsClient.ensureAllAlertsAuthorizedRead
+          .mockResolvedValueOnce(undefined)
+          .mockRejectedValueOnce(Boom.forbidden('Unauthorized to get alert-1'));
+
+        const error = await alertService
+          .ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+          .catch((e) => e);
+
+        expect(error.message).toMatch(/Failed to authorize alerts/);
+        expect(error.message).not.toMatch(/do not belong to space/);
+        expect(error.boomify().output.statusCode).toBe(403);
+      });
+
+      it('rejects with the space 400 once every hit is authorized, using the concrete index', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce(
+          fallbackHits([
+            { _id: 'alert-1', spaceIds: ['default'] },
+            { _id: 'alert-1', spaceIds: ['default'] },
+          ])
+        );
+
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).rejects.toThrow(/Referenced alert\(s\) do not belong to space space1: alert-1$/);
+
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(2);
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenLastCalledWith({
+          alerts: [{ id: 'alert-1', index: concreteIndex }],
+        });
+        expect(esClient.search).not.toHaveBeenCalled();
+      });
+
+      it('checks every copy of an id that lives in two backing indices, plus a second id', async () => {
+        const indexA = '.internal.alerts-security.alerts-default-000001';
+        const indexB = '.internal.alerts-security.alerts-default-000002';
+        internalEsClient.mget.mockResolvedValueOnce(
+          mgetDocs([
+            { _id: 'alert-1', error: aliasError },
+            { _id: 'alert-2', error: aliasError },
+          ])
+        );
+        internalEsClient.search.mockResolvedValueOnce(
+          fallbackHits([
+            { _id: 'alert-1', _index: indexA, spaceIds: ['space1'] },
+            { _id: 'alert-1', _index: indexB, spaceIds: ['space1'] },
+            { _id: 'alert-2', _index: indexB, spaceIds: ['default'] },
+          ])
+        );
+
+        await expect(
+          alertService.ensureAlertsAuthorized({
+            alerts: [
+              { id: 'alert-1', index: '.alerts-security.alerts-default' },
+              { id: 'alert-2', index: '.alerts-security.alerts-default' },
+            ],
+            spaceId: 'space1',
+          })
+        ).rejects.toThrow(/do not belong to space space1: alert-2$/);
+
+        expect(internalEsClient.search).toHaveBeenCalledWith(
+          expect.objectContaining({ size: 10000 })
+        );
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(2);
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenLastCalledWith({
+          alerts: [
+            { id: 'alert-1', index: indexA },
+            { id: 'alert-1', index: indexB },
+            { id: 'alert-2', index: indexB },
+          ],
+        });
+      });
+
+      it('rejects a scalar space id of a fallback hit that excludes the case space', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce(
+          fallbackHits([{ _id: 'alert-1', spaceIds: 'default' }])
+        );
+
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).rejects.toThrow(/do not belong to space space1: alert-1$/);
+      });
+
+      it('only searches the indices of the unresolved documents', async () => {
+        internalEsClient.mget.mockResolvedValueOnce(
+          mgetDocs([
+            {
+              _id: 'alert-1',
+              _index: 'index-a',
+              _source: { 'kibana.space_ids': ['space1'] },
+            },
+            { _id: 'alert-2', _index: 'index-b', error: aliasError },
+          ])
+        );
+        internalEsClient.search.mockResolvedValueOnce(fallbackHits([]));
+
+        await alertService.ensureAlertsAuthorized({
+          alerts: [
+            { id: 'alert-1', index: 'index-a' },
+            { id: 'alert-2', index: 'index-b' },
+          ],
+          spaceId: 'space1',
+        });
+
+        expect(internalEsClient.search).toHaveBeenCalledTimes(1);
+        expect(internalEsClient.search).toHaveBeenCalledWith(
+          expect.objectContaining({ index: 'index-b' })
+        );
+      });
+
+      it('skips the check when Elasticsearch rejects the index name', async () => {
+        internalEsClient.mget.mockResolvedValueOnce(
+          mgetDocs([{ _id: 'alert-1', error: { type: 'invalid_index_name_exception' } }])
+        );
+        internalEsClient.search.mockRejectedValueOnce({
+          statusCode: 400,
+          body: { error: { type: 'invalid_index_name_exception' } },
+        });
+
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).resolves.not.toThrow();
+        expect(esClient.search).not.toHaveBeenCalled();
+      });
+
+      it.each(['.alerts-security.alerts-*', '*', '.alerts-a,.alerts-b', '_all'])(
+        'rejects the index pattern %s before reading anything',
+        async (index) => {
+          await expect(
+            alertService.ensureAlertsAuthorized({
+              alerts: [{ id: 'alert-1', index }],
+              spaceId: 'space1',
+            })
+          ).rejects.toThrow(/Cannot attach an alert through an index pattern/);
+
+          expect(alertsClient.ensureAllAlertsAuthorizedRead).not.toHaveBeenCalled();
+          expect(internalEsClient.mget).not.toHaveBeenCalled();
+          expect(internalEsClient.search).not.toHaveBeenCalled();
+        }
+      );
+
+      it('rejects when a shard of the fallback search fails, instead of skipping the check', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce({
+          _shards: { total: 2, successful: 1, failed: 1 },
+          hits: { hits: [] },
+        } as never);
+
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).rejects.toThrow(/Failed to authorize alerts/);
+
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(1);
+      });
+
+      it('wraps and rethrows other fallback search errors, including 403', async () => {
+        mgetFails();
+        internalEsClient.search.mockRejectedValueOnce({
+          statusCode: 403,
+          body: { error: { type: 'security_exception' } },
+        });
+
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).rejects.toThrow(/Failed to authorize alerts/);
+      });
+    });
+
+    it('does not check spaces when authorization fails', async () => {
+      alertsClient.ensureAllAlertsAuthorizedRead.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'default' })
+      ).rejects.toThrow(/Failed to authorize alerts/);
+
+      expect(internalEsClient.mget).not.toHaveBeenCalled();
+      expect(internalEsClient.search).not.toHaveBeenCalled();
+      expect(esClient.search).not.toHaveBeenCalled();
     });
 
     it('throws without calling ensureAllAlertsAuthorizedRead when the index belongs to a linked project (CPS)', async () => {
       await expect(
         alertService.ensureAlertsAuthorized({
           alerts: [{ id: 'alert-1', index: 'my-linked-project:.alerts-security.alerts-default' }],
+          spaceId: 'default',
         })
       ).rejects.toThrow(/linked project or remote cluster/);
 
       expect(alertsClient.ensureAllAlertsAuthorizedRead).not.toHaveBeenCalled();
+      expect(internalEsClient.mget).not.toHaveBeenCalled();
+      expect(internalEsClient.search).not.toHaveBeenCalled();
     });
 
     it('throws without calling ensureAllAlertsAuthorizedRead when the index is a remote-cluster (CCS) reference', async () => {
       await expect(
         alertService.ensureAlertsAuthorized({
           alerts: [{ id: 'alert-1', index: 'my-remote-cluster:.alerts-security.alerts-default' }],
+          spaceId: 'default',
         })
       ).rejects.toThrow(/linked project or remote cluster/);
 
@@ -740,18 +1229,20 @@ describe('updateAlertsStatus', () => {
 
     it('does not call ensureAllAlertsAuthorizedRead when there are no non-empty alerts', async () => {
       await expect(
-        alertService.ensureAlertsAuthorized({ alerts: [{ id: '', index: '' }] })
+        alertService.ensureAlertsAuthorized({ alerts: [{ id: '', index: '' }], spaceId: 'default' })
       ).resolves.not.toThrow();
 
       expect(alertsClient.ensureAllAlertsAuthorizedRead).not.toHaveBeenCalled();
+      expect(internalEsClient.mget).not.toHaveBeenCalled();
+      expect(internalEsClient.search).not.toHaveBeenCalled();
     });
 
     it('wraps and rethrows authorization errors', async () => {
       alertsClient.ensureAllAlertsAuthorizedRead.mockRejectedValueOnce(new Error('boom'));
 
-      await expect(alertService.ensureAlertsAuthorized({ alerts })).rejects.toThrow(
-        /Failed to authorize alerts/
-      );
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'default' })
+      ).rejects.toThrow(/Failed to authorize alerts/);
     });
   });
 
@@ -1412,6 +1903,7 @@ describe('updateAlertsStatus', () => {
 
 describe('updateAlertsStatus — event bus', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  const internalEsClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.create().get('case');
   const alertsClient = alertsClientMock.create();
   const request = httpServerMock.createKibanaRequest();
@@ -1443,7 +1935,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
     ]);
@@ -1483,7 +1982,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
       { id: 'a2', index: '.siem-signals', status: CaseStatuses.open },
@@ -1518,7 +2024,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
       { id: 'a2', index: '.siem-signals', status: CaseStatuses.closed },
@@ -1536,7 +2049,14 @@ describe('updateAlertsStatus — event bus', () => {
     // Neither alert found by mget
     esClient.mget.mockResolvedValueOnce({ docs: [] } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
     ]);
@@ -1551,7 +2071,14 @@ describe('updateAlertsStatus — event bus', () => {
     bus.onAlertStatusChanged(jest.fn());
     esClient.mget.mockRejectedValue(new Error('mget failure'));
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     const updatePromise = alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
     ]);
@@ -1582,7 +2109,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
       { id: 'a2', index: '.siem-signals', status: CaseStatuses.closed },
@@ -1612,7 +2146,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
     ]);
@@ -1651,7 +2192,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
       { id: 'a2', index: '.siem-signals', status: CaseStatuses.closed },
@@ -1673,7 +2221,14 @@ describe('updateAlertsStatus — event bus', () => {
       docs: [{ found: true, _id: 'a1', _index: '.siem-signals', _source: {} }],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
     ]);
@@ -1700,7 +2255,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
     ]);
@@ -1732,7 +2294,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
     ]);
@@ -1770,7 +2339,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.alerts-security.alerts-default', status: CaseStatuses.closed },
       { id: 'a1', index: '.alerts-observability.apm.alerts-default', status: CaseStatuses.closed },
@@ -1802,7 +2378,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await expect(
       alertService.updateAlertsStatus([
         { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
@@ -1813,7 +2396,7 @@ describe('updateAlertsStatus — event bus', () => {
   });
 
   it('does not call mget when no event bus is provided', async () => {
-    const alertService = new AlertService(esClient, logger, alertsClient);
+    const alertService = new AlertService(esClient, internalEsClient, logger, alertsClient);
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
     ]);
@@ -1823,7 +2406,14 @@ describe('updateAlertsStatus — event bus', () => {
 
   it('does not call mget when event bus has no alertStatusChanged listeners', async () => {
     const bus = new CasesEventBus(); // no listener registered
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await alertService.updateAlertsStatus([
       { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },
     ]);
@@ -1849,7 +2439,14 @@ describe('updateAlertsStatus — event bus', () => {
       ],
     } as never);
 
-    const alertService = new AlertService(esClient, logger, alertsClient, bus, request);
+    const alertService = new AlertService(
+      esClient,
+      internalEsClient,
+      logger,
+      alertsClient,
+      bus,
+      request
+    );
     await expect(
       alertService.updateAlertsStatus([
         { id: 'a1', index: '.siem-signals', status: CaseStatuses.closed },

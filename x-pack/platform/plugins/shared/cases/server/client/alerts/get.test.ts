@@ -13,12 +13,13 @@ import { getAlerts } from './get';
 
 describe('getAlerts', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  const internalEsClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.create().get('case');
   const alertsClient = alertsClientMock.create();
   let alertsService: AlertService;
 
   beforeEach(async () => {
-    alertsService = new AlertService(esClient, logger, alertsClient);
+    alertsService = new AlertService(esClient, internalEsClient, logger, alertsClient);
     jest.clearAllMocks();
   });
 
