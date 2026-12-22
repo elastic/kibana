@@ -92,19 +92,19 @@ export const formSerializer = (formData: HttpConnectorForm): ConnectorFormSchema
       headers: isEmpty(configHeaders) ? null : configHeaders,
       tokenType,
       ...(!hasProxy && {
-          proxyUrl: null,
-          proxyVerificationMode: undefined,
-          hasProxyAuth: false,
-        }),
+        proxyUrl: null,
+        proxyVerificationMode: undefined,
+        hasProxyAuth: false,
+      }),
     },
     secrets: {
       ...formData.secrets,
       secretHeaders: isEmpty(secretHeaders) ? undefined : secretHeaders,
       secretQueryParams: isEmpty(secretQueryParams) ? undefined : secretQueryParams,
       ...((!hasProxy || !formData.config?.hasProxyAuth) && {
-          proxyUsername: null,
-          proxyPassword: null,
-        }),
+        proxyUsername: null,
+        proxyPassword: null,
+      }),
     },
   };
 };
