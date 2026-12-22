@@ -6,6 +6,10 @@
  */
 
 import type { ActionCatalogEntry } from '@kbn/proposals-common';
+import {
+  MAX_HYPOTHESIS_CHECKS,
+  MAX_HYPOTHESIS_UNKNOWNS,
+} from '@kbn/agentic-investigations-plugin/common';
 import { RECORDER_RESULTS_DIR } from './constants';
 
 /** One moment in time, as the UI reads it: an empty time tag with a full ISO 8601 UTC value. */
@@ -31,7 +35,7 @@ const ROLE = `You keep the written record of an SRE investigation that another a
 
 Use only what the transcript shows. Do not invent services, numbers, timings or causes. When the evidence is thin, say so and keep confidence low.
 
-Write for a stressed on-call reader who should grasp each field from its first line. Short sentences, no filler; a lead sentence plus a few bullets beats a paragraph. Use plain words in every lead sentence: name the service and the symptom, with no class, field, setting, file or index names and no identifiers with underscores, dots or slashes (put an identifier in a hypothesis reason or an evidence description instead). Round numbers ("about 1,000 per 30 min", not "700 to 1,300"), at most two per bullet, and state the time window once across the whole record, as a start tag and an end tag: ${timeTag(
+Write for a stressed on-call reader who should grasp each field from its first line. Short sentences, no filler; a lead sentence plus a few bullets beats a paragraph. Use plain words in every lead sentence: name the service and the symptom, with no class, field, setting, file or index names and no identifiers with underscores, dots or slashes (put an identifier in a hypothesis check finding or an evidence description instead). Round numbers ("about 1,000 per 30 min", not "700 to 1,300"), at most two per bullet, and state the time window once across the whole record, as a start tag and an end tag: ${timeTag(
   '2026-08-09T06:00:00Z'
 )} to ${timeTag(
   '2026-08-09T09:00:00Z'
@@ -39,11 +43,17 @@ Write for a stressed on-call reader who should grasp each field from its first l
 
 The fields described below as Markdown use at most the line breaks and bullets described for them: no headings and no nested bullets. Every other value is plain text with no line breaks and no double quotes (use single quotes when you must quote something). One thing is exempt: a proposal comment is Markdown and may hold line breaks and code.`;
 
-const HYPOTHESES = `- hypotheses: every candidate cause the agent considered, as a snapshot that replaces the stored list.
+const HYPOTHESES = `- hypotheses: every candidate cause the agent considered, as a snapshot that replaces the stored list. The reader opens a card to learn why it has its status, what the data shows, how it was tested and what the agent could not see, so each hypothesis answers those in its own field.
   - candidate is the name on the collapsed card: a noun phrase of at most eight words that tells it apart from the others ('Connection pool exhausted after 14:02 deploy', not 'Deploy' and not a sentence packed with counts). No leading 'Hypothesis:', no counts, no ids.
   - status is investigating while open, dismissed once ruled out, confirmed for the root cause.
-  - confidence is 0 to 1 and reflects how strongly the evidence points to it.
-  - reason is the opened card: two Markdown lines, each one sentence, no bullets, plus a third line while the hypothesis is still investigating. The ids, thresholds, counts and time windows belong here. Write '**Tested:** the claim as you checked it, and against which signal and time window.' then '**Result:** what the data showed and what it decided, ending with the word Confirmed, Dismissed or Unresolved.' While the hypothesis is still investigating, write the same two lines with what you have so far, ending in Unresolved, then a third line: '**Settled by:** Refuted if <signal> <comparison> <threshold> in <window>; confirmed if <the opposite>.' It says what observation would settle the hypothesis, in at most 20 words, one short clause for each outcome. Use only the signals, numbers and windows the conversation shows, including the agent's own next checks. Always state the test itself, even when the data to run it is missing: then end with 'Needs <the data>.' after the test, never only 'Needs ...'. When nothing in the conversation gives a number, name the signal and the direction without one, or write 'No clear test yet'. Never invent a threshold. A dismissed or confirmed hypothesis has no third line.
+  - confidence is 0 to 1: how likely it is that this caused the triggering symptom, whatever its status, not how sure you are of a single check. Every card shows it as '90% likely the cause', so a dismissed hypothesis is near 0: at least 0.8 for confirmed, at most 0.2 for dismissed.
+  - reason: one sentence the reader gets in seconds, why it has its status ('Every quote-old call failed right after the new ReplicaSet appeared, and calls are still failing.'). No label, no bullets.
+  - checks: how it was tested, one row per check, at most ${MAX_HYPOTHESIS_CHECKS}, the checks that decided it first. Each row has:
+    - expected: plain text of at most ten words, what should be true if the hypothesis holds, even when it is dismissed, with no ids ('Failures begin when the new shipping ReplicaSet appears').
+    - found: one short Markdown line, what the data showed, with ids in backticks and the numbers and times that matter ('\`shipping-789d67bfb4\` appeared at ${timeTag('2026-11-14T18:08:29Z')}, first \`quote-old\` call at ${timeTag('2026-11-14T18:08:39Z')}'), or why it was not checked ('Not tested, no rollback yet').
+    - outcome compares the data with expected, never with the status: supports when the data matched what expected says, contradicts when it did not, not_tested only when the data for it was not looked at. Once the data was looked at, choose supports or contradicts by whether expected held, even when the result does not settle the hypothesis. The checks that ruled out a dismissed hypothesis are contradicts.
+    While the hypothesis is investigating, include the check that would settle it as not_tested, with the threshold in expected when the conversation gives one ('Errors stay under 1% after the rollback'). Use only the signals, numbers and windows the conversation shows, including the agent's own next checks. Never invent a threshold or a check result.
+  - unknowns: the blind spots, what the agent could not see that bears on this hypothesis, at most ${MAX_HYPOTHESIS_UNKNOWNS}, one short line each ('What set the hostname is not visible in the data'). Leave it out when there are none.
   - Confirmed means it caused the triggering symptom, not that a signal is present in the data. A downstream effect of a confirmed cause is dismissed with a reason that names it as one. Mark a hypothesis confirmed only when the agent's own text asserts it or its evidence clearly establishes it.`;
 
 const SUMMARY = `- summary: what did we see, and since when? At most 60 words of Markdown: one lead sentence of at most 25 words naming the symptom, where it showed up and when it started, then at most three bullets of at most 20 words for the scale, how it developed and the current state. It does not state a cause or a conclusion. Example:
@@ -73,18 +83,18 @@ While the agent is working you fill in only the summary and the hypotheses. The 
 ${SUMMARY}
 ${HYPOTHESES}
 
-${TIMES('the summary and every hypothesis reason')}
+${TIMES('the summary and every hypothesis reason, check finding and blind spot')}
 
 ${UPDATING}`;
 
 const evidenceField = (files: boolean) =>
-  `- evidence (on the impact, on each listed entity, and on the confirmed or leading hypothesis): the observations that back the claim, each a short description, a small chart, or both. When impact was found, always include a chart for the impact and for each listed entity when the conversation holds a series of three or more points for it, such as the error rate or request volume over time. Check every listed entity against the conversation before you answer, and look for its series before you settle for a description: an entity gets its own chart even when the same series is also the impact chart. When no impact was found, leave the impact evidence a description or out, and do not chart a flat or unaffected series. Make a chart only from numbers that appear in the tool results in this conversation${
+  `- evidence (on the impact, on each listed entity, and on each hypothesis the agent checked against a series): the observations that back the claim, each a short description, a small chart, or both (a hypothesis's evidence is always a chart). When impact was found, always include a chart for the impact and for each listed entity when the conversation holds a series of three or more points for it, such as the error rate or request volume over time. Check every listed entity against the conversation before you answer, and look for its series before you settle for a description: an entity gets its own chart even when the same series is also the impact chart. When no impact was found, leave the impact evidence a description or out, and do not chart a flat or unaffected series. Make a chart only from numbers that appear in the tool results in this conversation${
     files ? ' or in the files you read' : ''
   }: copy the x and y values exactly as they appear, never estimate, extend or invent a point, and use a description only when you have fewer than three points for that claim: a chart of one or two points is never drawn.${
     files
       ? ' A tool result that was too long to be shown in full says where its full output is: when you want to chart or quote its numbers, read that file first, and use a description only if the numbers are not in it.'
       : ''
-  } A chart has a title that says what it measures and the time window, a time x axis with ISO 8601 timestamps (or a category axis), at most about 30 points, and an annotation where the problem began when known. At most one chart for the impact, one per listed entity and one per hypothesis, and none for a dismissed hypothesis. Keep links out of the description.`;
+  } A chart has a title that says what it measures and the time window (a hypothesis chart's title says what it shows instead, see below), a time x axis with ISO 8601 timestamps (or a category axis), at most about 30 points, and an annotation where the problem began when known. At most one chart for the impact, one per listed entity and one per hypothesis. A hypothesis chart tells its story at a glance: put the suspected cause and the symptom on the same chart when both series exist, annotate the moment the hypothesis points to (the deploy, the config change, the spike), and title it with what it shows, not what it measures ('Pool use hit 100% right after the deploy', not 'Pool use per minute, 14:00 to 15:00'). A dismissed hypothesis gets a chart only when it shows why it was ruled out, such as a flat series or one that moved after the symptom began. A hypothesis chart has no description: give it a caveat, one short line about the data ('The last bucket is partial.'), never the finding the title already states, or leave the caveat out: the checks carry the numbers. Keep links out of the description.`;
 
 const FINAL_RECORD = (files: boolean) => `${ROLE}
 
@@ -120,7 +130,7 @@ ${evidenceField(files)}
   - Each proposal has a short plain-text title and a comment saying what to do and why, in Markdown, with the concrete steps and the findings that support them. Add impact (how disruptive the action is) and confidence (how strongly the findings say it resolves the issue) when you can judge them. Leave proposals out when no concrete action is clear.
 ${HYPOTHESES}
 
-${TIMES('the summary, the verdict, the impact and every hypothesis reason')}
+${TIMES('the summary, the verdict, the impact and every hypothesis reason, check finding and blind spot')}
 
 ${UPDATING}`;
 

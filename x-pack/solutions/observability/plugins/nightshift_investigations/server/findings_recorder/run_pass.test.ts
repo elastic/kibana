@@ -272,7 +272,13 @@ describe('runFindingsPass', () => {
         answerWith({
           ...output,
           impact_evidence: evidence,
-          hypotheses: [{ ...output.hypotheses[0], evidence: [evidence] }, output.hypotheses[1]],
+          hypotheses: [
+            {
+              ...output.hypotheses[0],
+              evidence: [{ chart: evidence.chart, caveat: evidence.description }],
+            },
+            output.hypotheses[1],
+          ],
         }),
       ],
     });
@@ -287,6 +293,13 @@ describe('runFindingsPass', () => {
   });
 
   it('starts a follow-up round with the evidence already stored', async () => {
+    const chart = {
+      type: 'line' as const,
+      title: 'Pool hit 100% after the deploy',
+      x_axis: { type: 'time' as const },
+      y_axis: { unit: 'percent' as const },
+      series: [{ name: 'pool', points: [{ x: '2026-08-09T01:10:00Z', y: 100 }] }],
+    };
     const { deps, writer, memory } = setup();
     writer.getFindings.mockResolvedValue({
       impactEntities: [],
@@ -295,7 +308,7 @@ describe('runFindingsPass', () => {
           candidate: 'Pool leak',
           confidence: 0.4,
           status: 'investigating',
-          evidence: [{ description: 'Pool at 100%.' }],
+          evidence: [{ description: 'The last bucket is partial.', chart }, { description: 'x' }],
         },
       ],
       impactSummary: 'Checkout is slow',
@@ -308,7 +321,12 @@ describe('runFindingsPass', () => {
       expect.objectContaining({
         answer: expect.objectContaining({
           impact_evidence: { description: 'Latency doubled.' },
-          hypotheses: [expect.objectContaining({ evidence: [{ description: 'Pool at 100%.' }] })],
+          // A hypothesis chart's description is replayed as the caveat the model writes.
+          hypotheses: [
+            expect.objectContaining({
+              evidence: [{ chart, caveat: 'The last bucket is partial.' }],
+            }),
+          ],
         }),
       })
     );
@@ -1605,9 +1623,15 @@ describe('runFindingsPass with workspace files', () => {
     for (const prompt of [live, final]) {
       expect(prompt).toContain('At most 60 words of Markdown');
       expect(prompt).toContain('noun phrase of at most eight words');
-      expect(prompt).toContain('**Tested:**');
-      expect(prompt).toContain('**Result:**');
-      expect(prompt).toContain('**Settled by:**');
+      expect(prompt).toContain('  - checks: how it was tested, one row per check, at most 5');
+      expect(prompt).toContain('    - expected: plain text of at most ten words');
+      expect(prompt).toContain('    - found: one short Markdown line');
+      expect(prompt).toContain('include the check that would settle it as not_tested');
+      expect(prompt).toContain('outcome compares the data with expected, never with the status');
+      expect(prompt).toContain('The checks that ruled out a dismissed hypothesis are contradicts.');
+      expect(prompt).toContain('not_tested only when the data for it was not looked at');
+      expect(prompt).toContain('  - unknowns: the blind spots');
+      expect(prompt).toContain("Every card shows it as '90% likely the cause'");
       expect(prompt).toContain('never "I checked..."');
     }
     expect(final).toContain('At most 70 words of Markdown');
@@ -1615,6 +1639,18 @@ describe('runFindingsPass with workspace files', () => {
     expect(final).toContain('at most 45 words in all');
     expect(live).not.toContain('Cause not confirmed:');
     expect(live).not.toContain('45 words');
+  });
+
+  it('asks for hypothesis charts that show why a hypothesis is or is not the cause', () => {
+    const final = buildRecorderSystemPrompt({ final: true });
+
+    expect(final).toContain('on each hypothesis the agent checked against a series');
+    expect(final).toContain('put the suspected cause and the symptom on the same chart');
+    expect(final).toContain('A dismissed hypothesis gets a chart only when it shows why');
+    expect(final).not.toContain('none for a dismissed hypothesis');
+    expect(final).toContain('A hypothesis chart has no description: give it a caveat');
+    expect(final).toContain("a hypothesis chart's title says what it shows instead");
+    expect(final).toContain('never the finding the title already states');
   });
 
   it('asks for a chart on the impact and on each entity whenever the conversation holds a series', () => {

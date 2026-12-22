@@ -141,7 +141,11 @@ describe('evidence', () => {
           candidate: 'Bad deploy',
           confidence: 0.8,
           status: 'confirmed',
-          evidence: [{ description: 'a' }, { description: 'b' }, { description: 'c' }],
+          evidence: [
+            { chart: chart(points), caveat: 'The last bucket is partial.' },
+            { chart: chart(points) },
+            { chart: chart(points), caveat: 'c' },
+          ],
         },
       ],
     });
@@ -150,6 +154,93 @@ describe('evidence', () => {
     const record = limitFindings(parsed.data);
     expect(record.impact_evidence?.chart?.series[0].points).toHaveLength(3);
     expect(record.hypotheses[0].evidence).toHaveLength(2);
+    expect(record.hypotheses[0].evidence?.[0].description).toBe('The last bucket is partial.');
+    expect(record.hypotheses[0].evidence?.[1].description).toBeUndefined();
+  });
+
+  it('keeps only charts as hypothesis evidence, never a description the model adds', () => {
+    const parsed = findingsOutputSchema.safeParse({
+      summary: 's',
+      hypotheses: [
+        {
+          candidate: 'Bad deploy',
+          confidence: 0.8,
+          status: 'confirmed',
+          evidence: [
+            { caveat: 'No chart to qualify.' },
+            { chart: chart(points), description: 'Errors rose after the deploy.' },
+          ],
+        },
+      ],
+    });
+    if (!parsed.success) throw new Error('expected a valid record');
+    expect(limitFindings(parsed.data).hypotheses[0].evidence).toEqual([
+      { chart: expect.objectContaining({ title: expect.any(String) }) },
+    ]);
+  });
+
+  it('carries the checks and blind spots of a hypothesis, trimmed to the store', () => {
+    const check = (expected: string, outcome = 'supports') => ({ expected, found: 'f', outcome });
+    const parsed = findingsOutputSchema.safeParse({
+      summary: 's',
+      hypotheses: [
+        {
+          candidate: 'Bad deploy',
+          confidence: 0.5,
+          status: 'investigating',
+          checks: [
+            {
+              expected: ' Errors start with the deploy ',
+              found: 'r'.repeat(12_000),
+              outcome: 'supports',
+            },
+            check('  '),
+            check('Errors stop after the rollback', 'not_tested'),
+            check('Three'),
+            check('Four'),
+            check('Five'),
+            check('Six'),
+          ],
+          unknowns: [' Deploy logs were not available. ', '', 'Two.', 'Three.', 'Four.'],
+        },
+        {
+          candidate: 'Network',
+          confidence: 0.1,
+          status: 'dismissed',
+          checks: [],
+          unknowns: ['  '],
+        },
+      ],
+    });
+    if (!parsed.success) throw new Error(parsed.error.message);
+    const [open, dismissed] = limitFindings(parsed.data).hypotheses;
+    expect(open.checks?.map(({ expected }) => expected)).toEqual([
+      'Errors start with the deploy',
+      'Errors stop after the rollback',
+      'Three',
+      'Four',
+      'Five',
+    ]);
+    expect(open.checks?.[0].found).toHaveLength(10_000);
+    expect(open.checks?.[1].outcome).toBe('not_tested');
+    expect(open.unknowns).toEqual(['Deploy logs were not available.', 'Two.', 'Three.']);
+    expect(dismissed).not.toHaveProperty('checks');
+    expect(dismissed).not.toHaveProperty('unknowns');
+  });
+
+  it('rejects a check outcome it does not know', () => {
+    const parsed = findingsOutputSchema.safeParse({
+      summary: 's',
+      hypotheses: [
+        {
+          candidate: 'Bad deploy',
+          confidence: 0.5,
+          status: 'investigating',
+          checks: [{ expected: 'e', found: 'f', outcome: 'maybe' }],
+        },
+      ],
+    });
+    expect(parsed.success).toBe(false);
   });
 });
 
