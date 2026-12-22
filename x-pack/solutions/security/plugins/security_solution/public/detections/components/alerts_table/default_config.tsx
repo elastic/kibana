@@ -9,6 +9,7 @@ import {
   ALERT_BUILDING_BLOCK_TYPE,
   ALERT_WORKFLOW_STATUS,
   ALERT_RULE_RULE_ID,
+  ALERT_RULE_TYPE_ID,
   ALERT_WORKFLOW_ASSIGNEE_IDS,
 } from '@kbn/rule-data-utils';
 
@@ -149,6 +150,18 @@ export const buildAlertsFilterByRuleIds = (ruleIds: string[] | null): Filter[] =
     },
   ];
 };
+
+/** The alerts that a rule type generated. */
+export const buildAlertsFilterByRuleTypeId = (ruleTypeId: string): Filter[] => [
+  {
+    meta: {
+      alias: null,
+      negate: false,
+      disabled: false,
+    },
+    query: { term: { [ALERT_RULE_TYPE_ID]: ruleTypeId } },
+  },
+];
 
 export const buildShowBuildingBlockFilter = (showBuildingBlockAlerts: boolean): Filter[] =>
   showBuildingBlockAlerts

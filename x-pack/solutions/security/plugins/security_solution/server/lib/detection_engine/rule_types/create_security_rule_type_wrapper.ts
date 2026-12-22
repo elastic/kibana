@@ -26,6 +26,8 @@ import {
   isEsqlParams,
   getDisabledActionsWarningText,
 } from './utils/utils';
+import { buildIgnoredExceptionItemsWarning } from './utils/build_ignored_exception_items_warning';
+import { getExceptionItemsForRule } from './utils/get_exception_items_for_rule';
 import { runExecutionValidation } from './validation';
 import { DEFAULT_MAX_SIGNALS, DEFAULT_SEARCH_AFTER_PAGE_SIZE } from '../../../../common/constants';
 import type { CreateSecurityRuleTypeWrapper } from './types';
@@ -381,11 +383,17 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
               savedObjectClient: options.services.savedObjectsClient,
             });
 
+            const shouldFilterOutEndpointExceptions =
+              await endpointAppContextService.isEndpointExceptionsPerPolicyEnabled();
             const exceptionItems = await getExceptions({
               client: exceptionsClient,
               lists: params.exceptionsList,
-              shouldFilterOutEndpointExceptions:
-                await endpointAppContextService.isEndpointExceptionsPerPolicyEnabled(),
+              shouldFilterOutEndpointExceptions,
+            });
+            const { sourceItems, outputColumnItems, ignoredItems } = getExceptionItemsForRule({
+              items: exceptionItems,
+              isEsqlRule: isEsqlParams(params),
+              startedAt,
             });
 
             const alertTimestampOverride = isPreview ? startedAt : undefined;
@@ -412,11 +420,17 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
               alias: null,
               excludeExceptions: true,
               chunkSize: 10,
-              lists: exceptionItems,
+              lists: sourceItems,
               listClient,
             });
 
             if (!skipExecution) {
+              // One warning for the whole execution, before the runs of the time ranges add theirs.
+              const ignoredItemsWarning = buildIgnoredExceptionItemsWarning(ignoredItems);
+              if (ignoredItemsWarning !== undefined) {
+                ruleExecutionLogger.warn(ignoredItemsWarning);
+                result = { ...result, warning: true, warningMessages: [ignoredItemsWarning] };
+              }
               for (const tuple of tuples) {
                 const runResult = await type.executor({
                   ...options,
@@ -429,6 +443,8 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
                     inputIndex,
                     exceptionFilter,
                     unprocessedExceptions,
+                    outputColumnExceptionItems: outputColumnItems,
+                    startedAt,
                     runtimeMappings: {
                       ...runtimeMappings,
                       ...timestampRuntimeMappings,

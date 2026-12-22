@@ -6,6 +6,7 @@
  */
 
 import type { ExceptionListSchema, OsTypeArray } from '@kbn/securitysolution-io-ts-list-types';
+import type { ExceptionAppliesTo } from '@kbn/securitysolution-exceptions-common/rule_result_fields';
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import type {
   ExceptionsBuilderExceptionItem,
@@ -17,6 +18,7 @@ import type { AlertClosingReason } from '../../../../../common/types';
 import type { Rule } from '../../../rule_management/logic/types';
 
 export interface State {
+  appliesTo: ExceptionAppliesTo | undefined;
   exceptionItemMeta: { name: string };
   listType: ExceptionListTypeEnum;
   initialItems: ExceptionsBuilderExceptionItem[];
@@ -43,6 +45,7 @@ export interface State {
 }
 
 export const initialState: State = {
+  appliesTo: undefined,
   initialItems: [],
   exceptionItems: [],
   exceptionItemMeta: { name: '' },
@@ -69,6 +72,10 @@ export const initialState: State = {
 };
 
 export type Action =
+  | {
+      type: 'setAppliesTo';
+      appliesTo: ExceptionAppliesTo | undefined;
+    }
   | {
       type: 'setExceptionItemMeta';
       value: [string, string];
@@ -157,6 +164,30 @@ export type Action =
       type: 'setMalformedMatchesValue';
       fields: string[];
     };
+
+/** The actions that set one option of the item, kept apart from the main reducer to bound its complexity. */
+const reduceItemOptions = (state: State, action: Action): State => {
+  switch (action.type) {
+    case 'setAppliesTo': {
+      const { appliesTo } = action;
+
+      return {
+        ...state,
+        appliesTo,
+      };
+    }
+    case 'setListType': {
+      const { listType } = action;
+
+      return {
+        ...state,
+        listType,
+      };
+    }
+    default:
+      return state;
+  }
+};
 
 export const createExceptionItemsReducer =
   () =>
@@ -304,13 +335,6 @@ export const createExceptionItemsReducer =
           selectedRulesToAddTo: rules,
         };
       }
-      case 'setListType': {
-        const { listType } = action;
-        return {
-          ...state,
-          listType,
-        };
-      }
       case 'setDisableBulkCloseAlerts': {
         const { disableBulkCloseAlerts } = action;
 
@@ -344,6 +368,6 @@ export const createExceptionItemsReducer =
         };
       }
       default:
-        return state;
+        return reduceItemOptions(state, action);
     }
   };

@@ -14,6 +14,8 @@ import type {
 } from '@kbn/core/server';
 import type { ExceptionListItemEntryArray } from '@kbn/securitysolution-exceptions-common/api';
 import type {
+  AppliesTo,
+  AppliesToOrNull,
   CreateCommentsArray,
   Description,
   DescriptionOrUndefined,
@@ -265,6 +267,8 @@ export interface GetEndpointListItemOptions {
  * {@link ExceptionListClient.createExceptionListItem}
  */
 export interface CreateExceptionListItemOptions {
+  /** what the item applies to, `rule_result_fields` or not set, which means the source document fields */
+  appliesTo?: AppliesTo;
   /** User comments for the exception list item */
   comments: CreateCommentsArray;
   /** an array with the exception list item entries */
@@ -336,6 +340,8 @@ export interface DuplicateExceptionListOptions {
 export interface UpdateExceptionListItemOptions {
   /** document version */
   _version: _VersionOrUndefined;
+  /** what the item applies to: `rule_result_fields`, or `null` for the source document fields. The update that replaces the item needs it for an item that applies to `rule_result_fields` */
+  appliesTo?: AppliesToOrNull;
   /** user comments attached to item */
   comments: UpdateCommentsArray;
   /** item exception entries logic */

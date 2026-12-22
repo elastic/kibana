@@ -33,6 +33,10 @@ import type { estypes } from '@elastic/elasticsearch';
 import { partition } from 'lodash';
 import { hasLargeValueList } from '@kbn/securitysolution-list-utils';
 import {
+  inferRuntimeType,
+  isRuleResultFieldsItem,
+} from '@kbn/securitysolution-exceptions-common/rule_result_fields';
+import {
   MAXIMUM_SMALL_IP_RANGE_VALUE_LIST_DASH_SIZE,
   MAXIMUM_SMALL_VALUE_LIST_SIZE,
 } from '@kbn/securitysolution-list-constants';
@@ -143,12 +147,14 @@ export const buildExceptionItemFilter = async <
   listClient: ListClient
 ): Promise<Array<BooleanFilter | NestedFilter> | undefined> => {
   const { entries, os_types: osTypes } = exceptionItem;
+  const isEsqlOutputColumn = isRuleResultFieldsItem(exceptionItem);
   if (osTypes != null && osTypes.length > 0) {
     return buildExceptionItemFilterWithOsType(osTypes, entries, listClient);
   } else {
     if (entries.length === 1) {
       const filter = await createInnerAndClauses({
         entry: entries[0],
+        isEsqlOutputColumn,
         listClient,
       });
       if (!filter) {
@@ -161,6 +167,7 @@ export const buildExceptionItemFilter = async <
       for (const entry of entries) {
         const filter = await createInnerAndClauses({
           entry,
+          isEsqlOutputColumn,
           listClient,
         });
         if (!filter) {
@@ -376,20 +383,34 @@ export const buildExclusionClause = (booleanFilter: BooleanFilter): BooleanFilte
   };
 };
 
-export const buildMatchClause = (entry: EntryMatch): BooleanFilter => {
+/**
+ * The clause that tests one value of an entry. A value on a computed column of an ES|QL rule that is read as a date is a range from the
+ * value to itself. A date that names a unit (`2026-09-30`) then covers the unit, as a term query on a mapped date field does. The
+ * values of the other entries use `match_phrase`.
+ */
+const buildValueClause = (field: string, value: string, isDateColumn: boolean): BooleanFilter => ({
+  bool: {
+    minimum_should_match: 1,
+    should: [
+      isDateColumn
+        ? { range: { [field]: { gte: value, lte: value } } }
+        : { match_phrase: { [field]: value } },
+    ],
+  },
+});
+
+/** What the builders of the clauses of an entry know about its column. */
+export interface ValueClauseOptions {
+  /** The entry is on a computed column of an ES|QL rule, and its values are dates. */
+  isDateColumn?: boolean;
+}
+
+export const buildMatchClause = (
+  entry: EntryMatch,
+  { isDateColumn = false }: ValueClauseOptions = {}
+): BooleanFilter => {
   const { field, operator, value } = entry;
-  const matchClause = {
-    bool: {
-      minimum_should_match: 1,
-      should: [
-        {
-          match_phrase: {
-            [field]: value,
-          },
-        },
-      ],
-    },
-  };
+  const matchClause = buildValueClause(field, value, isDateColumn);
 
   if (operator === 'excluded') {
     return buildExclusionClause(matchClause);
@@ -398,48 +419,30 @@ export const buildMatchClause = (entry: EntryMatch): BooleanFilter => {
   }
 };
 
-export const getBaseMatchAnyClause = (entry: EntryMatchAny): BooleanFilter => {
+export const getBaseMatchAnyClause = (
+  entry: EntryMatchAny,
+  { isDateColumn = false }: ValueClauseOptions = {}
+): BooleanFilter => {
   const { field, value } = entry;
 
   if (value.length === 1) {
-    return {
-      bool: {
-        minimum_should_match: 1,
-        should: [
-          {
-            match_phrase: {
-              [field]: value[0],
-            },
-          },
-        ],
-      },
-    };
+    return buildValueClause(field, value[0], isDateColumn);
   }
 
   return {
     bool: {
       minimum_should_match: 1,
-      should: value.map((val) => {
-        return {
-          bool: {
-            minimum_should_match: 1,
-            should: [
-              {
-                match_phrase: {
-                  [field]: val,
-                },
-              },
-            ],
-          },
-        };
-      }),
+      should: value.map((val) => buildValueClause(field, val, isDateColumn)),
     },
   };
 };
 
-export const buildMatchAnyClause = (entry: EntryMatchAny): BooleanFilter => {
+export const buildMatchAnyClause = (
+  entry: EntryMatchAny,
+  options: ValueClauseOptions = {}
+): BooleanFilter => {
   const { operator } = entry;
-  const matchAnyClause = getBaseMatchAnyClause(entry);
+  const matchAnyClause = getBaseMatchAnyClause(entry, options);
 
   if (operator === 'excluded') {
     return buildExclusionClause(matchAnyClause);
@@ -629,22 +632,40 @@ export const buildNestedClause = async (
   };
 };
 
+/** An entry on an output column of an ES|QL rule that holds dates, which the alerts index does not map, so the type comes from the values. */
+const isDateColumnEntry = ({
+  entry,
+  isEsqlOutputColumn,
+}: {
+  entry: ExceptionEntry;
+  isEsqlOutputColumn: boolean;
+}): boolean => isEsqlOutputColumn && inferRuntimeType(entry) === 'date';
+
 export const createInnerAndClauses = async ({
   entry,
   parent,
   listClient,
+  isEsqlOutputColumn = false,
 }: {
   entry: ExceptionEntry;
   parent?: string;
   listClient: ListClient;
+  /** The entry is in an item on the output columns of an ES|QL rule, which the alerts index does not map. */
+  isEsqlOutputColumn?: boolean;
 }): Promise<BooleanFilter | NestedFilter | undefined> => {
   const field = parent != null ? `${parent}.${entry.field}` : entry.field;
   if (entriesExists.is(entry)) {
     return buildExistsClause({ ...entry, field });
   } else if (entriesMatch.is(entry)) {
-    return buildMatchClause({ ...entry, field });
+    return buildMatchClause(
+      { ...entry, field },
+      { isDateColumn: isDateColumnEntry({ entry, isEsqlOutputColumn }) }
+    );
   } else if (entriesMatchAny.is(entry)) {
-    return buildMatchAnyClause({ ...entry, field });
+    return buildMatchAnyClause(
+      { ...entry, field },
+      { isDateColumn: isDateColumnEntry({ entry, isEsqlOutputColumn }) }
+    );
   } else if (entriesMatchWildcard.is(entry)) {
     return buildMatchWildcardClause({ ...entry, field });
   } else if (entriesList.is(entry)) {

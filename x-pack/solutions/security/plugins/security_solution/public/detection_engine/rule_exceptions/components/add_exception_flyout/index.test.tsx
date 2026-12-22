@@ -11,7 +11,11 @@ import { mount, shallow } from 'enzyme';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { getExceptionBuilderComponentLazy } from '@kbn/lists-plugin/public';
-import type { EntriesArray, EntryMatch } from '@kbn/securitysolution-io-ts-list-types';
+import type {
+  EntriesArray,
+  EntryMatch,
+  ExceptionListSchema,
+} from '@kbn/securitysolution-io-ts-list-types';
 import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_item_schema.mock';
 import { createStubIndexPattern, stubIndexPattern } from '@kbn/data-plugin/common/stubs';
 
@@ -26,6 +30,7 @@ import * as helpers from '../../utils/helpers';
 import type { Rule } from '../../../rule_management/logic/types';
 
 import { TestProviders } from '../../../../common/mock';
+import { useEsqlOutputColumnOptions } from '../../logic/use_esql_output_column_options';
 
 import {
   getRulesEqlSchemaMock,
@@ -39,6 +44,9 @@ jest.mock('../../../../common/containers/source');
 jest.mock('../../logic/use_create_update_exception');
 jest.mock('../../logic/use_exception_flyout_data');
 jest.mock('@kbn/lists-plugin/public');
+jest.mock('../../logic/use_esql_output_column_options', () => ({
+  useEsqlOutputColumnOptions: jest.fn(() => ({ options: undefined, isLoading: false })),
+}));
 jest.mock('../../../../detections/containers/detection_engine/alerts/use_alerts_privileges');
 jest.mock('../../../rule_management/api/hooks/use_fetch_rule_by_id_query');
 
@@ -54,6 +62,7 @@ const mockFetchIndexPatterns = useFetchIndexPatterns as jest.Mock<
 const mockUseSignalIndex = useSignalIndex as jest.Mock<Partial<ReturnType<typeof useSignalIndex>>>;
 const mockUseFetchIndex = useFetchIndex as jest.Mock;
 const mockUseAlertsPrivileges = useAlertsPrivileges as jest.Mock;
+const mockUseEsqlOutputColumnOptions = useEsqlOutputColumnOptions as jest.Mock;
 
 const alertDataMock: AlertData = {
   '@timestamp': '1234567890',
@@ -1196,6 +1205,170 @@ describe('When the add exception modal is opened', () => {
       fireEvent.click(await screen.findByRole('option', { name: 'Duplicate' }));
 
       expect(screen.getByTestId('exceptionFlyoutCloseReasonSelect')).toHaveTextContent('Duplicate');
+    });
+  });
+
+  describe('items that apply to the computed columns of an ES|QL rule', () => {
+    const esqlRule = {
+      ...getRulesSchemaMock(),
+      type: 'esql',
+      language: 'esql',
+      exceptions_list: [],
+    } as unknown as Rule;
+
+    const renderFlyout = (props: Partial<React.ComponentProps<typeof AddExceptionFlyout>> = {}) =>
+      render(
+        <TestProviders>
+          <AddExceptionFlyout
+            rules={[esqlRule]}
+            isBulkAction={false}
+            alertData={alertDataMock}
+            isAlertDataLoading={false}
+            alertStatus="open"
+            isEndpointItem={false}
+            showAlertCloseOptions
+            onCancel={jest.fn()}
+            onConfirm={jest.fn()}
+            {...props}
+          />
+        </TestProviders>
+      );
+
+    const lastBuilderProps = () => {
+      const { calls } = mockGetExceptionBuilderComponentLazy.mock;
+      return calls[calls.length - 1][0];
+    };
+
+    beforeEach(() => {
+      mockFetchIndexPatterns.mockImplementation(() => ({
+        isLoading: false,
+        indexPatterns: stubIndexPattern,
+        getExtendedFields: () => Promise.resolve([]),
+      }));
+    });
+
+    it('offers the choice when adding an item to one ES|QL rule, with the source fields selected', () => {
+      renderFlyout();
+
+      expect(screen.getByTestId('exceptionAppliesTo')).toBeInTheDocument();
+      expect(screen.queryByTestId('exceptionComputedColumnsWarning')).toBeNull();
+      expect(lastBuilderProps().appliesTo).toBeUndefined();
+    });
+
+    it.each([
+      ['a query rule', { rules: [{ ...getRulesSchemaMock(), exceptions_list: [] } as Rule] }],
+      ['a rule that is not known yet', { rules: null }],
+      ['several rules', { rules: [esqlRule, esqlRule], isBulkAction: true }],
+      [
+        'a shared list',
+        {
+          sharedListToAddTo: [
+            {
+              id: '1',
+              list_id: 'shared-list',
+              namespace_type: 'single',
+              type: 'detection',
+            } as ExceptionListSchema,
+          ],
+        },
+      ],
+    ])('offers the choice for %s', (_, props) => {
+      renderFlyout(props);
+
+      expect(screen.getByTestId('exceptionAppliesTo')).toBeInTheDocument();
+    });
+
+    it('does not offer the choice for an Endpoint exception', () => {
+      renderFlyout({ isEndpointItem: true });
+
+      expect(screen.queryByTestId('exceptionAppliesTo')).toBeNull();
+    });
+
+    it('disables the computed columns when none of the rules is an ES|QL rule', () => {
+      renderFlyout({
+        rules: [{ ...getRulesSchemaMock(), exceptions_list: [] } as Rule],
+      });
+
+      expect(screen.getByTestId('exceptionAppliesToComputedColumns')).toBeDisabled();
+      expect(screen.getByTestId('exceptionAppliesToSourceDocuments')).toBeEnabled();
+    });
+
+    it('reads the columns of the query of the rule to match the alerts, for an item on the computed columns', () => {
+      renderFlyout({ rules: [esqlRule] });
+      mockUseEsqlOutputColumnOptions.mockClear();
+
+      fireEvent.click(screen.getByTestId('exceptionAppliesToComputedColumns'));
+
+      expect(mockUseEsqlOutputColumnOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ appliesTo: 'rule_result_fields' })
+      );
+    });
+
+    it('keeps the generic warning when one of the rules is an ES|QL rule', () => {
+      renderFlyout({
+        rules: [{ ...getRulesSchemaMock(), exceptions_list: [] } as Rule, esqlRule],
+        isBulkAction: true,
+      });
+
+      expect(screen.getByTestId('exceptionAppliesToComputedColumns')).toBeEnabled();
+      fireEvent.click(screen.getByTestId('exceptionAppliesToComputedColumns'));
+
+      expect(screen.getByTestId('exceptionComputedColumnsWarning')).toHaveTextContent(
+        'This exception only applies to ES|QL rules'
+      );
+    });
+
+    it('warns that the exception only applies to ES|QL rules once the user picks the computed columns', () => {
+      renderFlyout();
+
+      fireEvent.click(screen.getByTestId('exceptionAppliesToComputedColumns'));
+
+      expect(screen.getByTestId('exceptionComputedColumnsWarning')).toBeInTheDocument();
+      expect(lastBuilderProps().appliesTo).toBe('rule_result_fields');
+    });
+
+    it('still offers to add the item to other rules or to shared lists', () => {
+      renderFlyout();
+
+      fireEvent.click(screen.getByTestId('exceptionAppliesToComputedColumns'));
+
+      expect(screen.getByTestId('exceptionItemAddToRuleOrListSection')).toBeInTheDocument();
+    });
+
+    it('still offers to close alerts, because the alerts hold the values of the computed columns', () => {
+      renderFlyout();
+
+      fireEvent.click(screen.getByTestId('exceptionAppliesToComputedColumns'));
+
+      expect(screen.getByTestId('closeAlertOnAddExceptionCheckbox')).toBeInTheDocument();
+      expect(screen.getByTestId('bulkCloseAlertOnAddExceptionCheckbox')).toBeInTheDocument();
+    });
+
+    it('goes back to the source fields, with the options of before', () => {
+      renderFlyout();
+      fireEvent.click(screen.getByTestId('exceptionAppliesToComputedColumns'));
+
+      fireEvent.click(screen.getByTestId('exceptionAppliesToSourceDocuments'));
+
+      expect(screen.queryByTestId('exceptionComputedColumnsWarning')).toBeNull();
+      expect(screen.getByTestId('exceptionItemAddToRuleOrListSection')).toBeInTheDocument();
+      expect(screen.getByTestId('closeAlertOnAddExceptionCheckbox')).toBeInTheDocument();
+      expect(lastBuilderProps().appliesTo).toBeUndefined();
+    });
+  });
+
+  describe('the reducer, for what an item applies to', () => {
+    it('starts with the source documents', () => {
+      expect(exceptionItemsInitialState.appliesTo).toBeUndefined();
+    });
+
+    it('sets what the item applies to', () => {
+      expect(
+        createExceptionItemsReducer()(exceptionItemsInitialState, {
+          type: 'setAppliesTo',
+          appliesTo: 'rule_result_fields',
+        })
+      ).toEqual({ ...exceptionItemsInitialState, appliesTo: 'rule_result_fields' });
     });
   });
 
