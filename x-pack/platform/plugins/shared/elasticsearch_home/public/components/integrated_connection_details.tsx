@@ -7,12 +7,15 @@
 
 import React, { useState } from 'react';
 import {
+  EuiButtonIcon,
   EuiContextMenuItem,
   EuiContextMenuPanel,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSplitButton,
+  EuiToolTip,
   useEuiTheme,
+  useIsWithinMaxBreakpoint,
 } from '@elastic/eui';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { i18n } from '@kbn/i18n';
@@ -115,10 +118,34 @@ const GenerateApiKeyButton = ({
   );
 };
 
+const ConnectionDetailsButton = ({ telemetryId }: { telemetryId: string }) => (
+  <EuiToolTip
+    content={i18n.translate('xpack.elasticsearchHome.integratedHome.connectionDetails.tooltip', {
+      defaultMessage: 'Connection details',
+    })}
+  >
+    <EuiButtonIcon
+      display="base"
+      size="m"
+      iconType="plugs"
+      color="text"
+      onClick={() => openWiredConnectionDetails()}
+      data-test-subj="elasticsearchHomeEndpointUrlConnectionDetailsButton"
+      data-telemetry-id={telemetryId}
+      aria-label={i18n.translate(
+        'xpack.elasticsearchHome.integratedHome.connectionDetails.connectionDetailsAriaLabel',
+        { defaultMessage: 'Show connection details for connecting to the Elasticsearch API' }
+      )}
+    />
+  </EuiToolTip>
+);
+
 export const IntegratedConnectionDetails = () => {
   const { url, isLoading } = useElasticsearchUrl();
   const getTelemetryId = useTelemetryId();
   const theme = useEuiTheme();
+  // The split button doesn't fit beside the url on phones, so it collapses to the flyout's icon button.
+  const isMobile = useIsWithinMaxBreakpoint('s');
 
   return (
     <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
@@ -143,10 +170,14 @@ export const IntegratedConnectionDetails = () => {
         </EuiFlexItem>
       )}
       <EuiFlexItem grow={false}>
-        <GenerateApiKeyButton
-          testSubj="elasticsearchHomeEndpointUrlGenerateApiKeyButton"
-          telemetryId={getTelemetryId('connectionDetails-apiKeys')}
-        />
+        {isMobile ? (
+          <ConnectionDetailsButton telemetryId={getTelemetryId('connectionDetails')} />
+        ) : (
+          <GenerateApiKeyButton
+            testSubj="elasticsearchHomeEndpointUrlGenerateApiKeyButton"
+            telemetryId={getTelemetryId('connectionDetails-apiKeys')}
+          />
+        )}
       </EuiFlexItem>
     </EuiFlexGroup>
   );

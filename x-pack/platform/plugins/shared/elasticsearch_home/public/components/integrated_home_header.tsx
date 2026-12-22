@@ -17,15 +17,21 @@ import {
   EuiText,
   EuiTitle,
   useEuiTheme,
+  useIsWithinMaxBreakpoint,
+  useIsWithinMinBreakpoint,
 } from '@elastic/eui';
 
 import { anthropicIcon, cursorIcon, openaiIcon } from '@kbn/custom-icons';
 import { i18n } from '@kbn/i18n';
 import { useHomeConfig, useHomeServices, useTelemetryId } from '../context';
-import { AgentIllustration } from './agent_illustration';
+import agentIllustrationDark from './assets/agent_illustration_dark.svg';
+import agentIllustrationDarkStatic from './assets/agent_illustration_dark_static.svg';
+import agentIllustrationLight from './assets/agent_illustration_light.svg';
+import agentIllustrationLightStatic from './assets/agent_illustration_light_static.svg';
 import { brandIcon } from './chat_with_data_section_styles';
 import { IntegratedConnectionDetails } from './integrated_connection_details';
 import {
+  agentIllustration,
   headerCard,
   headerContainer,
   headerDotField,
@@ -57,6 +63,12 @@ const PROMPT_AGENT_ICONS = [
   },
 ];
 
+// An animated SVG in an `<img>` can't be paused, so reduced motion swaps in a still copy.
+const AGENT_ILLUSTRATIONS = {
+  LIGHT: { animated: agentIllustrationLight, still: agentIllustrationLightStatic },
+  DARK: { animated: agentIllustrationDark, still: agentIllustrationDarkStatic },
+} as const;
+
 export const IntegratedHomeHeader = () => {
   const { cloud, docLinks } = useHomeServices();
   const { ideSetup } = useHomeConfig();
@@ -64,6 +76,9 @@ export const IntegratedHomeHeader = () => {
   const [isPromptModalOpen, setIsPromptModalOpen] = useState(false);
   const isServerless = cloud?.isServerlessEnabled === true;
   const theme = useEuiTheme();
+  const illustration = AGENT_ILLUSTRATIONS[theme.colorMode];
+  const isSideBySide = useIsWithinMinBreakpoint('l');
+  const isMobile = useIsWithinMaxBreakpoint('s');
 
   return (
     <div css={headerContainer}>
@@ -79,7 +94,12 @@ export const IntegratedHomeHeader = () => {
         hasShadow={true}
         hasBorder={false}
       >
-        <EuiFlexGroup alignItems="center" gutterSize="xl" responsive={false}>
+        <EuiFlexGroup
+          direction={isSideBySide ? 'row' : 'columnReverse'}
+          alignItems={isSideBySide ? 'center' : 'stretch'}
+          gutterSize="xl"
+          responsive={false}
+        >
           <EuiFlexItem grow={2}>
             <EuiPanel
               color="transparent"
@@ -127,37 +147,53 @@ export const IntegratedHomeHeader = () => {
                   </EuiButton>
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    color="primary"
-                    href={docLinks.links.agentBuilder.mcpServer}
-                    target="_blank"
-                    data-test-subj="elasticsearchHomeHeaderInstallMcpButton"
-                    data-telemetry-id={getTelemetryId('header-installMcp')}
-                  >
-                    {i18n.translate('xpack.elasticsearchHome.integratedHome.header.installMcp', {
-                      defaultMessage: 'Install the MCP',
-                    })}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                    {PROMPT_AGENT_ICONS.map(({ icon, testSubj, title }) => (
-                      <EuiFlexItem grow={false} key={testSubj}>
-                        <span
-                          role="img"
-                          aria-label={title}
-                          data-test-subj={testSubj}
-                          css={brandIcon(icon, 'textSubdued')}
-                        />
-                      </EuiFlexItem>
-                    ))}
+                  <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
+                    <EuiFlexItem grow={false}>
+                      <EuiButtonEmpty
+                        color="primary"
+                        flush={isMobile ? 'both' : undefined}
+                        href={docLinks.links.agentBuilder.mcpServer}
+                        target="_blank"
+                        data-test-subj="elasticsearchHomeHeaderInstallMcpButton"
+                        data-telemetry-id={getTelemetryId('header-installMcp')}
+                      >
+                        {i18n.translate(
+                          'xpack.elasticsearchHome.integratedHome.header.installMcp',
+                          { defaultMessage: 'Install the MCP' }
+                        )}
+                      </EuiButtonEmpty>
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false}>
+                      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                        {PROMPT_AGENT_ICONS.map(({ icon, testSubj, title }) => (
+                          <EuiFlexItem grow={false} key={testSubj}>
+                            <span
+                              role="img"
+                              aria-label={title}
+                              data-test-subj={testSubj}
+                              css={brandIcon(icon, 'textSubdued')}
+                            />
+                          </EuiFlexItem>
+                        ))}
+                      </EuiFlexGroup>
+                    </EuiFlexItem>
                   </EuiFlexGroup>
                 </EuiFlexItem>
               </EuiFlexGroup>
             </EuiPanel>
           </EuiFlexItem>
-          <EuiFlexItem grow={1} css={headerIllustration(theme)}>
-            <AgentIllustration />
+          <EuiFlexItem grow={1} css={headerIllustration(theme, isSideBySide)}>
+            <picture>
+              <source media="(prefers-reduced-motion: reduce)" srcSet={illustration.still} />
+              <img
+                src={illustration.animated}
+                alt=""
+                width={390}
+                height={271}
+                css={agentIllustration}
+                data-test-subj="elasticsearchHomeAgentIllustration"
+              />
+            </picture>
           </EuiFlexItem>
         </EuiFlexGroup>
         {isPromptModalOpen && (

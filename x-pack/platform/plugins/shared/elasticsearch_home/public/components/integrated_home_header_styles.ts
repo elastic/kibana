@@ -41,15 +41,18 @@ export const headerDotField = ({ euiTheme }: UseEuiTheme) => css`
   mask-size: 100% 100%;
 `;
 
-// Right side of the header panel. Hidden once the card is too narrow to keep the copy readable.
-export const headerIllustration = ({ euiTheme }: UseEuiTheme) => css`
-  display: none;
+// Right side of the header panel on wide cards, and centered above the copy on narrow ones.
+export const headerIllustration = ({ euiTheme }: UseEuiTheme, isSideBySide: boolean) => css`
+  align-self: center;
+  width: 340px;
+  max-width: 100%;
+  flex-shrink: 0;
+  padding-block: ${euiTheme.size.l} ${isSideBySide ? euiTheme.size.l : 0};
+  padding-inline: ${isSideBySide ? 0 : euiTheme.size.l} ${euiTheme.size.l};
+`;
 
-  @media (min-width: ${euiTheme.breakpoint.l}px) {
-    display: block;
-    width: 340px;
-    flex-shrink: 0;
-    padding-block: ${euiTheme.size.l};
-    padding-inline-end: ${euiTheme.size.l};
-  }
+export const agentIllustration = css`
+  display: block;
+  width: 100%;
+  height: auto;
 `;
