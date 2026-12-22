@@ -758,37 +758,6 @@
   "/api/endpoint/scripts_library/{script_id}/download": {
     "get": "EndpointScriptLibraryDownloadScript"
   },
-  "/api/entity_analytics/monitoring/engine/delete": {
-    "delete": "DeleteMonitoringEngine"
-  },
-  "/api/entity_analytics/monitoring/engine/disable": {
-    "post": "DisableMonitoringEngine"
-  },
-  "/api/entity_analytics/monitoring/engine/init": {
-    "post": "InitMonitoringEngine"
-  },
-  "/api/entity_analytics/monitoring/engine/schedule_now": {
-    "post": "ScheduleMonitoringEngine"
-  },
-  "/api/entity_analytics/monitoring/privileges/health": {
-    "get": "PrivMonHealth"
-  },
-  "/api/entity_analytics/monitoring/privileges/privileges": {
-    "get": "PrivMonPrivileges"
-  },
-  "/api/entity_analytics/monitoring/users": {
-    "post": "CreatePrivMonUser"
-  },
-  "/api/entity_analytics/monitoring/users/_csv": {
-    "post": "PrivmonBulkUploadUsersCSV"
-  },
-  "/api/entity_analytics/monitoring/users/{id}": {
-    "put": "UpdatePrivMonUser",
-    "delete": "DeletePrivMonUser"
-  },
-  "/api/entity_analytics/monitoring/users/list": {
-    "get": "ListPrivMonUsers"
-  },
   "/api/entity_analytics/watchlists": {
     "post": "CreateWatchlist"
   },

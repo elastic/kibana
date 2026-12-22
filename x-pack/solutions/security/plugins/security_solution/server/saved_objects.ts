@@ -27,10 +27,6 @@ import { type as signalsMigrationType } from './lib/detection_engine/migrations/
 import { manifestType, unifiedManifestType } from './endpoint/lib/artifacts/saved_object_mappings';
 import { riskEngineConfigurationType } from './lib/entity_analytics/risk_score/saved_object';
 import { v1EntityEngineDescriptorType } from './lib/entity_analytics/entity_store/v1_entity_engine_descriptor_type';
-import {
-  privilegeMonitoringType,
-  monitoringEntitySourceType,
-} from './lib/entity_analytics/privilege_monitoring/saved_objects';
 import { watchlistConfigType } from './lib/entity_analytics/watchlists/management/saved_object/watchlist_config_type';
 import {
   watchlistEntitySourceType,
@@ -65,10 +61,8 @@ const types = [
   signalsMigrationType,
   riskEngineConfigurationType,
   v1EntityEngineDescriptorType,
-  privilegeMonitoringType,
   watchlistConfigType,
   PrivilegeMonitoringApiKeyType,
-  monitoringEntitySourceType,
   watchlistEntitySourceType,
   leadGenerationConfigType,
   protectionUpdatesNoteType,

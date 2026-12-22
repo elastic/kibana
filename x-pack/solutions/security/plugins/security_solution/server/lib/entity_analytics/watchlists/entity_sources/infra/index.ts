@@ -13,6 +13,8 @@ export {
   type EntitySourceApiKeyFields,
 } from './entity_source_type';
 
+export { getEntitySourceApiKeyIds } from './get_entity_source_api_key_ids';
+
 export {
   WatchlistEntitySourceClient,
   type WatchlistEntitySourceClientDependencies,

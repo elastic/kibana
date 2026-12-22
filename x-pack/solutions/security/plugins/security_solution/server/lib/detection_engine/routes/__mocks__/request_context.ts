@@ -46,7 +46,6 @@ import type { EndpointInternalFleetServicesInterface } from '../../../../endpoin
 import { siemMigrationsServiceMock } from '../../../siem_migrations/__mocks__/mocks';
 import { createProductFeaturesServiceMock } from '../../../product_features_service/mocks';
 import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
-import { privilegeMonitorDataClientMock } from '../../../entity_analytics/privilege_monitoring/engine/data_client.mock';
 import { getMockRulesAuthz } from '../../rule_management/__mocks__/authz';
 
 export const createMockClients = () => {
@@ -78,7 +77,6 @@ export const createMockClients = () => {
     ruleExecutionLog: ruleExecutionLogMock.forRoutes.create(),
     riskScoreDataClient: riskScoreDataClientMock.create(),
     assetCriticalityDataClient: assetCriticalityDataClientMock.create(),
-    privilegeMonitorDataClient: privilegeMonitorDataClientMock.create(),
 
     internalFleetServices: {
       packages: packageServiceMock.createClient(),
@@ -193,10 +191,7 @@ const createSecuritySolutionRequestContextMock = (
     getDataViewsService: jest.fn(),
     getInternalDataViewsService: jest.fn(async () => dataViewsService),
     getInternalUiSettingsClient: jest.fn(() => core.uiSettings.client),
-    getPrivilegedUserMonitoringApiKeyManager: jest.fn(),
     getEntityStoreUpdateClient: jest.fn(),
-    getPrivilegeMonitoringDataClient: jest.fn(() => clients.privilegeMonitorDataClient),
-    getMonitoringEntitySourceDataClient: jest.fn(),
     siemMigrations: {
       getRulesClient: jest.fn(() => clients.siemRuleMigrationsClient),
       getDashboardsClient: jest.fn(() => clients.siemDashboardMigrationsClient),
