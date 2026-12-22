@@ -6,7 +6,7 @@
  */
 
 import { SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID } from '@kbn/alertzero-common';
-import { TRIAGE_GROUPING_KILL_SWITCH } from '../alert_triage/worker_server';
+import { TRIAGE_GROUPING_KILL_SWITCH } from './alert_triage/worker_server';
 import { MATCH_VALIDATION_FEATURE_FLAG } from '../services/watches/hunt/validation/validate_unlinked_matches';
 import { createWorkerFeatureFlagValues, WORKER_SERVER_DEFINITIONS } from '.';
 
