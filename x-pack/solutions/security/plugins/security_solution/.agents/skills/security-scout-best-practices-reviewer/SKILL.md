@@ -89,12 +89,12 @@ Before suggesting or accepting a new API service, check the script output: the s
 - **`major`** — a new service duplicates an existing one, or a new or edited test calls the endpoint with raw `kbnClient` / `esClient` where a service already covers it; or a service that is not parallel-safe (step 4).
 - **`minor`** — a service sits in the wrong place but works.
 
-### Test placement  [minor; `major` if the spec lands where selective testing won't run it]
+### Test placement  [`minor` for a wrong namespace; `major` when selective testing skips it on relevant PRs; `blocker` when no config picks the spec up]
 
 Main Security Solution Scout specs live under `x-pack/solutions/security/plugins/security_solution/test/scout/<namespace>/`. List the namespaces with the script rather than assuming a set (there are currently 17, including `detection_engine`, the `edr_*` family, `entity_analytics`, `flyout`, `onboarding`, `overview`, and `security_integrations`).
 
 - Layout inside a namespace: `ui/parallel_tests/` (parallel, `spaceTest`), `ui/tests/` (sequential), `api/tests/`; shared helpers go in `common/` where a namespace has one
-- Each `ui`/`api` dir has its own `playwright.config.ts`; a new spec must be picked up by it (general **Critical check 4**, "verify wiring")
+- Each `ui`/`api` dir has its own `playwright.config.ts`; a new spec must be picked up by it (general **Critical check 4**, "verify wiring"). A spec no config picks up never runs — `blocker`. A spec that runs but sits in a package that doesn't own or depend on the code under test, so selective testing skips it on the PRs that change that code, is general **Critical check 2** — `major`. A spec in a namespace that doesn't match its source scope is `minor`.
 - There is no root-level `test/scout/ui/` or `test/scout/api/` in `security_solution` — don't add one
 - Other Scout config dirs exist beside it for special server configs or plugins (`test/scout_alertzero`, `test/scout_edr_real_fleet`, `test/scout_cps_local`, …, plus `discoveries/test/scout`, `security_solution_serverless/test/scout`, `cloud_security_posture/test/scout_cspm_agentless`). A new `test/scout_<name>/` dir is general **Critical check 1** (custom server config) — ask whether an existing set fits
 - Timeline UI tests belong in `security_solution/test/scout/timelines/ui/` — the `timelines` plugin only has server-side saved object definitions and APIs
