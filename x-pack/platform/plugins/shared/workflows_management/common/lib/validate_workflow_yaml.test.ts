@@ -985,6 +985,7 @@ triggers:
 steps:
   - name: log
     type: console
+    foreach: "{{ secrets.list }}"
     with:
       message: "{{ secrets.token }}"
 `;
@@ -999,6 +1000,7 @@ steps:
 
       expect(valid).toBe(false);
       expect(diagnostics).toEqual([
+        expect.objectContaining({ ruleId: 'secretMisplaced', path: ['steps', 0, 'foreach'] }),
         {
           severity: 'error',
           source: 'secrets',
@@ -1013,6 +1015,7 @@ steps:
       const { diagnostics } = await validate(false);
 
       expect(diagnostics).toEqual([
+        expect.objectContaining({ source: 'variable', ruleId: 'foreachItemRuntimeType' }),
         expect.objectContaining({ source: 'variable', ruleId: 'invalidVariableReference' }),
       ]);
     });

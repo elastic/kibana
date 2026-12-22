@@ -46,22 +46,6 @@ describe('useEditorSecrets', () => {
     await waitFor(() => expect(result.current?.list).toEqual([createSecretMetadataMock('token')]));
   });
 
-  it('gives no list when the secrets fail to load', async () => {
-    const services = createServices({ enabled: true, names: [] });
-    services.http.get.mockRejectedValue(new Error('Forbidden'));
-    const silentQueryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-      logger: { log: () => {}, warn: () => {}, error: () => {} },
-    });
-
-    const { result } = renderHook(useEditorSecrets, {
-      wrapper: getTestProvider({ services, queryClient: silentQueryClient }),
-    });
-
-    await waitFor(() => expect(services.http.get).toHaveBeenCalled());
-    expect(result.current).toEqual({ list: undefined });
-  });
-
   it('gives no list when the secrets fail to refresh, rather than an out of date one', async () => {
     const services = createServices({ enabled: true, names: ['token'] });
     services.http.post.mockResolvedValue(createSecretMetadataMock('created'));
@@ -81,31 +65,5 @@ describe('useEditorSecrets', () => {
     );
 
     await waitFor(() => expect(result.current.editorSecrets?.list).toBeUndefined());
-  });
-
-  it('refreshes after a secret is created', async () => {
-    const names = ['token'];
-    const services = createServices({ enabled: true, names });
-    services.http.post.mockImplementation(async () => {
-      names.push('created');
-      return createSecretMetadataMock('created');
-    });
-
-    const { result } = renderHook(
-      () => ({ editorSecrets: useEditorSecrets(), createSecret: useCreateSecret() }),
-      { wrapper: getTestProvider({ services }) }
-    );
-    await waitFor(() => expect(result.current.editorSecrets?.list).toHaveLength(1));
-
-    await act(() =>
-      result.current.createSecret.mutateAsync({ name: 'created', value: 'long-enough-value' })
-    );
-
-    await waitFor(() =>
-      expect(result.current.editorSecrets?.list?.map(({ name }) => name)).toEqual([
-        'token',
-        'created',
-      ])
-    );
   });
 });

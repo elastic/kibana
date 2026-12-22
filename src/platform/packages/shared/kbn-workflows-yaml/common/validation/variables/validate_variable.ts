@@ -83,6 +83,14 @@ export function validateVariable(
 
   const parsedPath = parseVariablePath(key);
 
+  if (
+    options?.secretsEnabled &&
+    parsedPath?.propertyPath &&
+    parsePath(parsedPath.propertyPath)?.[0] === 'secrets'
+  ) {
+    return null;
+  }
+
   if (type === 'foreach') {
     try {
       const itemSchema = getForeachItemSchema(context, key);
@@ -152,10 +160,6 @@ export function validateVariable(
       ruleId: 'variablePathParseError',
       hoverMessage: null,
     };
-  }
-
-  if (options?.secretsEnabled && parsePath(parsedPath.propertyPath)?.[0] === 'secrets') {
-    return null;
   }
 
   const { schema: resolvedSchema } = getSchemaAtPath(context, parsedPath.propertyPath);

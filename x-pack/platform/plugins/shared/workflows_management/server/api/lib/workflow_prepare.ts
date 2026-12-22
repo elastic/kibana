@@ -15,7 +15,11 @@ import {
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
 import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
-import { InvalidYamlSchemaError, parseYamlToJSONWithoutValidation, findSecretUses } from '@kbn/workflows-yaml';
+import {
+  findSecretUses,
+  InvalidYamlSchemaError,
+  parseYamlToJSONWithoutValidation,
+} from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 
 import { findSecretProblems } from '../../../common/lib/find_secret_problems';

@@ -8,7 +8,7 @@
 import { parseDocument } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import type { SecretMetadata } from '@kbn/secrets';
-import { getPathAtOffset } from '@kbn/workflows';
+import { getPathAtOffset } from '@kbn/workflows/common/utils/yaml';
 import type { LineParseResult } from '@kbn/workflows-yaml';
 import { isInSecretsInput, isVariableLineParseResult } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';

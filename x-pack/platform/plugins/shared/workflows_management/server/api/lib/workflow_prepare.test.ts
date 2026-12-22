@@ -112,6 +112,7 @@ describe('assertRunAsModeAvailable', () => {
         now: new Date(),
         spaceId: 'default',
         isManaged: false,
+        secretsEnabled: false,
       })
     ).rejects.toThrow(getRunAsModeUnavailableMessage('owner'));
   });
@@ -123,6 +124,7 @@ describe('assertRunAsModeAvailable', () => {
         zodSchema: getWorkflowZodSchema({}),
         triggerDefinitions: [],
         isManaged: false,
+        secretsEnabled: false,
       })
     ).resolves.toBeDefined();
   });

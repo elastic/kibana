@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { SECRET_NAME_MAX_LENGTH } from '@kbn/secrets';
+import { assertNever } from '@kbn/std';
 import type { SecretUsePlace, SecretUseProblem } from '@kbn/workflows-yaml';
 import { STEP_TYPES_THAT_CAN_USE_SECRETS } from '@kbn/workflows-yaml';
 
@@ -31,26 +32,30 @@ const getSecretUseProblemMessage = (problem: SecretUseProblem): string => {
           'Secrets can only be used as they are, without filters or other expressions, in a text with no {tag} tag.',
         values: { tag: '{% %}' },
       });
+    default:
+      return assertNever(problem);
   }
 };
 
-const describePlace = (place: SecretUsePlace): string => {
+const getFoundInMessage = (place: SecretUsePlace): string => {
   switch (place.kind) {
     case 'step-input':
-      return i18n.translate('workflows.secrets.stepInputPlaceLabel', {
-        defaultMessage: 'step "{stepName}" ({stepType})',
+      return i18n.translate('workflows.secrets.foundInStepInputErrorMessage', {
+        defaultMessage: 'Found in step "{stepName}" ({stepType}).',
         values: { stepName: place.stepName, stepType: place.stepType },
       });
     case 'step-field':
-      return i18n.translate('workflows.secrets.stepFieldPlaceLabel', {
-        defaultMessage: 'step "{stepName}", outside its inputs',
+      return i18n.translate('workflows.secrets.foundInStepFieldErrorMessage', {
+        defaultMessage: 'Found in step "{stepName}", outside its inputs.',
         values: { stepName: place.stepName },
       });
     case 'section':
-      return i18n.translate('workflows.secrets.sectionPlaceLabel', {
-        defaultMessage: '"{section}"',
+      return i18n.translate('workflows.secrets.foundInSectionErrorMessage', {
+        defaultMessage: 'Found in "{section}".',
         values: { section: place.section },
       });
+    default:
+      return assertNever(place);
   }
 };
 
@@ -61,11 +66,7 @@ export const describeSecretUseProblem = ({
 }: {
   problem: SecretUseProblem;
   place: SecretUsePlace;
-}): string =>
-  i18n.translate('workflows.secrets.problemFoundInErrorMessage', {
-    defaultMessage: '{problem} Found in {place}.',
-    values: { problem: getSecretUseProblemMessage(problem), place: describePlace(place) },
-  });
+}): string => `${getSecretUseProblemMessage(problem)} ${getFoundInMessage(place)}`;
 
 // A name comes from the workflow as written, so it can be of any length until it is validated.
 const shorten = (name: string): string =>
