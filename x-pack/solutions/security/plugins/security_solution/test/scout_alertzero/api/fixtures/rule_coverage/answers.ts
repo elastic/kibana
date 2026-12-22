@@ -79,15 +79,17 @@ export const coveredVerdict = ({
   verdict,
   ruleId,
   ruleName,
+  prebuiltVersion = 0,
 }: {
   verdict: string;
   ruleId: string;
   ruleName: string;
+  prebuiltVersion?: number;
 }): VerdictAnswer => ({
   verdict,
   rule_id: ruleId,
   rule_name: ruleName,
-  prebuilt_version: 0,
+  prebuilt_version: prebuiltVersion,
   rationale: `- Rule ${ruleName} matches ${GAP_PROCESS_NAME} processes.\n- It detects the gap.`,
   rationale_summary: `Rule ${ruleName} detects ${GAP_PROCESS_NAME} reverse shells.`,
   technique_matches: true,

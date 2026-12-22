@@ -7,6 +7,7 @@
 
 import { expect } from '@kbn/scout-security/api';
 import type { LlmProxy } from '@kbn/ftr-llm-proxy';
+import type { EsClient } from '@kbn/scout-security';
 import type { ExecutionStatus, WorkflowExecutionDto } from '@kbn/workflows';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -43,6 +44,7 @@ import {
   enableContextEngineInSpace,
   seedCoverageGap,
   seedCoveringRule,
+  seedPrebuiltRuleAsset,
   type CoveringRule,
 } from './seed';
 
@@ -65,10 +67,15 @@ export interface ScriptedCoverageCaseInput {
   proxy: LlmProxy;
   /** Installs a rule that covers the gap before the review starts, enabled or not. */
   installedRule?: { enabled: boolean };
+  /** Offers the covering rule as a prebuilt rule, not installed. */
+  prebuiltRule?: boolean;
   /** The `coverage_check` answer, given the covering rule's ids. Defaults to no coverage. */
   answerVerdict?: (rule: CoveringRule) => VerdictAnswer;
   /** Runs once the review's coverage proposal exists, before it is decided. */
-  beforeCoverageDecision?: (space: SpaceArgs, rule: CoveringRule) => Promise<void>;
+  beforeCoverageDecision?: (
+    space: SpaceArgs & { esClient: EsClient },
+    rule: CoveringRule
+  ) => Promise<void>;
   /** The `draft_creation` answer for the drafted rule. Defaults to a complete draft. */
   answerDraft?: (drafted: DraftedRule) => DraftAnswer;
   /** The status the review ends with. Defaults to completed. */
@@ -84,6 +91,7 @@ export const runScriptedCoverageCase = async (
     scenario,
     proxy,
     installedRule,
+    prebuiltRule,
     answerVerdict = () => NO_COVERAGE_VERDICT,
     beforeCoverageDecision,
     answerDraft = draftAnswer,
@@ -118,6 +126,9 @@ export const runScriptedCoverageCase = async (
         });
         if (installedRule) {
           await seedCoveringRule({ ...space, name: gapName, enabled: installedRule.enabled });
+        }
+        if (prebuiltRule) {
+          await seedPrebuiltRuleAsset(fixtures.esClient, rule);
         }
         return { indicatorId, drafted: draftedRule({ name: gapName, eventsIndex }) };
       },
@@ -155,7 +166,12 @@ export const runScriptedCoverageCase = async (
           return;
         }
         await beforeCoverageDecision?.(
-          { apiClient: fixtures.apiClient, headers: adminHeaders, spaceId },
+          {
+            apiClient: fixtures.apiClient,
+            headers: adminHeaders,
+            spaceId,
+            esClient: fixtures.esClient,
+          },
           rule
         );
       },
