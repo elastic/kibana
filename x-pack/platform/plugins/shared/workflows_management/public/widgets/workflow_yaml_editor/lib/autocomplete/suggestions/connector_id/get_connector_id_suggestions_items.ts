@@ -13,6 +13,7 @@ import type { LineColumnPosition } from '../../../../../../entities/workflows/st
 import {
   getActionTypeDisplayNameFromStepType,
   getActionTypeIdFromStepType,
+  getUnavailableConnectorAction,
 } from '../../../../../../shared/lib/action_type_utils';
 import {
   getConnectorTypesFromStepType,
@@ -32,7 +33,7 @@ export function getConnectorIdSuggestionsItems(
 ): monaco.languages.CompletionItem[] {
   const suggestions: monaco.languages.CompletionItem[] = [];
 
-  const instances = getConnectorInstancesForType(
+  const instances = getSelectableConnectorInstances(
     stepType,
     dynamicConnectorTypes,
     inferenceConnectorInstances
@@ -103,6 +104,22 @@ export function getConnectorInstancesForType(
 
     return [];
   });
+}
+
+/** Get the connector instances to offer for a step, without those that cannot run its action */
+export function getSelectableConnectorInstances(
+  stepType: string,
+  dynamicConnectorTypes?: Record<string, ConnectorTypeInfo>,
+  inferenceConnectorInstances?: ReadonlyMap<string, ConnectorInstance[]>
+): ConnectorInstance[] {
+  return getConnectorInstancesForType(
+    stepType,
+    dynamicConnectorTypes,
+    inferenceConnectorInstances
+  ).filter(
+    ({ id }) =>
+      !dynamicConnectorTypes || !getUnavailableConnectorAction(dynamicConnectorTypes, id, stepType)
+  );
 }
 
 /** A connector's name with its status indicators, e.g. `Name (deprecated)(preconfigured)`. */
