@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import React from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { act, renderHook } from '@testing-library/react';
 import { AgentAccessControlRole, AgentAccessControlMode } from '@kbn/agent-builder-common';
 import { useAgentEdit, type AgentEditState } from './use_agent_edit';
@@ -419,5 +422,53 @@ describe('useAgentEdit submit (create/clone branch)', () => {
       update_access_control: false,
     });
     expect(result.current.state).not.toHaveProperty('permissions');
+  });
+
+  it('derives cloned agent state synchronously on the commit that agent data arrives under createRoot', () => {
+    mockSearch = 'source_id=test_agent_2';
+    let observedState: AgentEditState | undefined;
+
+    const Probe = () => {
+      observedState = useAgentEdit({ onSaveSuccess: jest.fn(), onSaveError: jest.fn() }).state;
+      return null;
+    };
+
+    const prevActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      flushSync(() => {
+        root.render(React.createElement(Probe));
+      });
+      expect(observedState?.name).toBe('');
+
+      mockAgent = {
+        id: 'test_agent_2',
+        name: 'Test Agent 2',
+        description: 'Cloned description',
+        access_control: { access_mode: AgentAccessControlMode.Public, entries: [] },
+        labels: ['second'],
+        avatar_color: '',
+        avatar_symbol: '',
+        configuration: baseConfiguration,
+      };
+
+      // Flush render without draining passive useEffect callbacks.
+      flushSync(() => {
+        root.render(React.createElement(Probe));
+      });
+      expect(observedState?.name).toBe('Test Agent 2');
+      expect(observedState?.id).toBe('test_agent_3');
+    } finally {
+      flushSync(() => {
+        root.unmount();
+      });
+      container.remove();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = prevActEnv;
+    }
   });
 });

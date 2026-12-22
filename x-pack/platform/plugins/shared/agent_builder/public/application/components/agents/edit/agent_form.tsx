@@ -38,7 +38,7 @@ import {
 } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { defer } from 'lodash';
 import { useUnsavedChangesPrompt } from '@kbn/unsaved-changes-prompt';
@@ -91,32 +91,25 @@ type AgentFormProps = EditingAgentFormProps | CreateAgentFormProps;
 
 export type AgentFormData = Omit<AgentDefinition, 'type' | 'readonly'>;
 
-export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }) => {
-  const { euiTheme } = useEuiTheme();
-  const isMobile = useIsWithinBreakpoints(['xs', 's']);
-  const { services } = useKibana();
-  const isExperimentalFeaturesEnabled = useExperimentalFeatures();
-  const { manageAgents } = useUiPrivileges();
-  const { navigateToAgentBuilderUrl } = useNavigation();
-  const { docLinksService } = useAgentBuilderServices();
-  // Resolve state updates before navigation to avoid triggering unsaved changes prompt
-  const deferNavigateToAgentBuilderUrl = useCallback(
-    (...args: Parameters<typeof navigateToAgentBuilderUrl>) => {
-      defer(() => navigateToAgentBuilderUrl(...args));
-    },
-    [navigateToAgentBuilderUrl]
-  );
-  const {
-    notifications,
-    http,
-    overlays: { openConfirm },
-    application: { navigateToUrl },
-    appParams: { history },
-  } = services;
-  const agentFormId = useGeneratedHtmlId({
-    prefix: 'agentForm',
-  });
+type AgentEditResult = ReturnType<typeof useAgentEdit>;
 
+interface AgentFormContentProps {
+  editingAgentId?: string;
+  onDelete?: () => void;
+  agentState: AgentEditResult['state'];
+  agentType: AgentEditResult['agentType'];
+  isSubmitting: boolean;
+  submit: AgentEditResult['submit'];
+  tools: AgentEditResult['tools'];
+  skills: AgentEditResult['skills'];
+  plugins: AgentEditResult['plugins'];
+  permissions: AgentEditResult['permissions'];
+}
+
+export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }) => {
+  const { services } = useKibana();
+  const { navigateToAgentBuilderUrl } = useNavigation();
+  const { notifications } = services;
   const isCreateMode = !editingAgentId;
 
   const onSaveSuccess = () => {
@@ -145,6 +138,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
       text: formatAgentBuilderErrorMessage(err),
     });
   };
+
   const {
     state: agentState,
     agentType,
@@ -162,6 +156,106 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
     onSaveError,
   });
 
+  if (isLoading) {
+    return (
+      <EuiFlexGroup justifyContent="center" alignItems="center" style={{ minHeight: '200px' }}>
+        <EuiFlexItem grow={false}>
+          <EuiLoadingSpinner size="xl" />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    );
+  }
+
+  if (error) {
+    return (
+      <EuiCallOut
+        announceOnMount
+        title={i18n.translate('xpack.agentBuilder.agents.errorTitle', {
+          defaultMessage: 'Error loading agent',
+        })}
+        color="danger"
+        iconType="error"
+      >
+        <p>
+          {i18n.translate('xpack.agentBuilder.agents.errorMessage', {
+            defaultMessage: 'Unable to load the agent. {errorMessage}',
+            values: {
+              errorMessage: (error as Error)?.message || String(error),
+            },
+          })}
+        </p>
+        <EuiSpacer size="m" />
+        <EuiButton
+          onClick={() => navigateToAgentBuilderUrl(appPaths.agents.list)}
+          {...getEbtProps({
+            element: AGENT_BUILDER_UI_EBT.element.pageContent,
+            action: AGENT_BUILDER_UI_EBT.action.agentEdit.BACK_TO_LIST,
+            detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
+          })}
+        >
+          {i18n.translate('xpack.agentBuilder.agents.backToListButton', {
+            defaultMessage: 'Back to agents list',
+          })}
+        </EuiButton>
+      </EuiCallOut>
+    );
+  }
+
+  return (
+    <AgentFormContent
+      editingAgentId={editingAgentId}
+      onDelete={onDelete}
+      agentState={agentState}
+      agentType={agentType}
+      isSubmitting={isSubmitting}
+      submit={submit}
+      tools={tools}
+      skills={skills}
+      plugins={plugins}
+      permissions={permissions}
+    />
+  );
+};
+
+const AgentFormContent: React.FC<AgentFormContentProps> = ({
+  editingAgentId,
+  onDelete,
+  agentState,
+  agentType,
+  isSubmitting,
+  submit,
+  tools,
+  skills,
+  plugins,
+  permissions,
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const isMobile = useIsWithinBreakpoints(['xs', 's']);
+  const { services } = useKibana();
+  const isExperimentalFeaturesEnabled = useExperimentalFeatures();
+  const { manageAgents } = useUiPrivileges();
+  const { navigateToAgentBuilderUrl } = useNavigation();
+  const { docLinksService } = useAgentBuilderServices();
+  // Resolve state updates before navigation to avoid triggering unsaved changes prompt
+  const deferNavigateToAgentBuilderUrl = useCallback(
+    (...args: Parameters<typeof navigateToAgentBuilderUrl>) => {
+      defer(() => navigateToAgentBuilderUrl(...args));
+    },
+    [navigateToAgentBuilderUrl]
+  );
+  const {
+    http,
+    overlays: { openConfirm },
+    application: { navigateToUrl },
+    appParams: { history },
+  } = services;
+  const agentFormId = useGeneratedHtmlId({
+    prefix: 'agentForm',
+  });
+
+  const isCreateMode = !editingAgentId;
+  const isLoading = false;
+
   const canEditAgent = isCreateMode ? manageAgents : (permissions?.update_agent ?? false);
   // A bound agent is read-only without manage_security; binding itself is API-only for now.
   const isBoundReadOnly = !isCreateMode && Boolean(agentState?.service_account_id) && !canEditAgent;
@@ -177,11 +271,14 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
 
   const [isCancelling, setIsCancelling] = useState(false);
 
+  const lastResetStateRef = useRef(agentState);
   useEffect(() => {
-    if (agentState && !isLoading) {
-      reset(agentState);
+    if (lastResetStateRef.current === agentState) {
+      return;
     }
-  }, [agentState, isLoading, reset]);
+    lastResetStateRef.current = agentState;
+    reset(agentState);
+  }, [agentState, reset]);
 
   const handleCancel = useCallback(() => {
     setIsCancelling(true);
@@ -490,51 +587,6 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
       submittingButtonId,
     ]
   );
-
-  if (isLoading) {
-    return (
-      <EuiFlexGroup justifyContent="center" alignItems="center" style={{ minHeight: '200px' }}>
-        <EuiFlexItem grow={false}>
-          <EuiLoadingSpinner size="xl" />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    );
-  }
-
-  if (error) {
-    return (
-      <EuiCallOut
-        announceOnMount
-        title={i18n.translate('xpack.agentBuilder.agents.errorTitle', {
-          defaultMessage: 'Error loading agent',
-        })}
-        color="danger"
-        iconType="error"
-      >
-        <p>
-          {i18n.translate('xpack.agentBuilder.agents.errorMessage', {
-            defaultMessage: 'Unable to load the agent. {errorMessage}',
-            values: {
-              errorMessage: (error as Error)?.message || String(error),
-            },
-          })}
-        </p>
-        <EuiSpacer size="m" />
-        <EuiButton
-          onClick={() => navigateToAgentBuilderUrl(appPaths.agents.list)}
-          {...getEbtProps({
-            element: AGENT_BUILDER_UI_EBT.element.pageContent,
-            action: AGENT_BUILDER_UI_EBT.action.agentEdit.BACK_TO_LIST,
-            detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
-          })}
-        >
-          {i18n.translate('xpack.agentBuilder.agents.backToListButton', {
-            defaultMessage: 'Back to agents list',
-          })}
-        </EuiButton>
-      </EuiCallOut>
-    );
-  }
 
   const agentName = watch('name');
   const agentDescription = watch('description');
