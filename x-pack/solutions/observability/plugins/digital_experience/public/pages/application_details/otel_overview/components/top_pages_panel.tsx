@@ -50,6 +50,8 @@ import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button'
 import { PageSloCell } from '../../../slos/application_slo_chips';
 import type { DigitalExperienceSlo } from '../../../slos/slo_items';
 import { useSlos } from '../../../slos/slo_context';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { TOP_PAGES_URL_TEXT_NOTE, scopeNoteOf } from '../../../../utils/page_filter_notes';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', {
   defaultMessage: 'Top pages',
@@ -168,6 +170,7 @@ export function TopPagesPanel({
   /** The sessions that started on each page, from the session summaries, as two more columns. */
   entries?: PageEntries;
 }) {
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: TOP_PAGES_URL_TEXT_NOTE });
   // The page whose details are open, by URL: it stays open while the rows refresh, if still listed
   const [detailsUrl, setDetailsUrl] = useState<string>();
   // None at first: the rows come most viewed first, page loads and route changes together, which
@@ -392,6 +395,7 @@ export function TopPagesPanel({
   return (
     <DataPanel
       title={TITLE}
+      scopeNote={scopeNote}
       subtitle={hasNoRoutes ? `${SUBTITLE} ${NO_ROUTE_NOTE}` : SUBTITLE}
       isLoading={isLoading}
       isEmpty={pages.length === 0}
