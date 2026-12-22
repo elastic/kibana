@@ -7,8 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
+import {
+  AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+  AS_CODE_DATA_VIEW_SPEC_TYPE,
+} from '@kbn/as-code-data-views-schema';
 import type { MetricVisualizationState, TermsIndexPatternColumn } from '@kbn/lens-common';
+import type { CustomPaletteParams } from '@kbn/coloring';
 
 import { validator } from '../utils/validator';
 import { DEFAULT_LAYER_ID } from '../../constants';
@@ -16,6 +20,7 @@ import { metricConfigSchema, type MetricConfig } from '../../schema/charts/metri
 import { AUTO_COLOR, NO_COLOR } from '../../schema/color';
 import { getPalettes } from '@kbn/palettes';
 import { LensConfigBuilder } from '../../config_builder';
+import type { LensAttributes } from '../../types';
 import {
   simpleMetricAttributes,
   breakdownMetricAttributes,
@@ -24,6 +29,9 @@ import {
   selectorColorByValueAttributes,
   defaultColorByValueAttributes,
   dynamicColorsMetricAttributes,
+  singleBandMetricAttributes,
+  singleBandMetricPalettes,
+  tsvbSingleRuleMetricAttributes,
 } from './lens_state_config.mock';
 import {
   simpleMetricAPIAttributes,
@@ -714,6 +722,87 @@ describe('Metric', () => {
       expect(outViz.palette?.params?.continuity).toBe('all');
       expect(outViz.palette?.params?.stops).toBeUndefined();
       expect(outViz.palette?.params?.colorStops).toBeUndefined();
+    });
+  });
+
+  describe('single band color by value', () => {
+    // A metric built in the Lens editor stores the data max at edit time (3447) as the band stop
+    const withPalette = (params: CustomPaletteParams): LensAttributes => {
+      const attributes = structuredClone(singleBandMetricAttributes);
+      const visualization = attributes.state.visualization as MetricVisualizationState;
+      visualization.palette = { type: 'palette', name: 'custom', params };
+      return attributes;
+    };
+
+    it.each([
+      ['above', singleBandMetricAttributes, [{ gte: 2000 }]],
+      ['none', withPalette(singleBandMetricPalettes.none), [{ gte: 2000, lt: 3000 }]],
+      ['below', withPalette(singleBandMetricPalettes.below), [{ lt: 3000 }]],
+    ])(
+      '(SO -> API) exports a band made in the editor with continuity %s as one step',
+      (_continuity, attributes, steps) => {
+        validator.metric.fromState(attributes);
+        const apiOutput = new LensConfigBuilder().toAPIFormat(attributes) as MetricConfig;
+        expect(apiOutput.metrics[0].color).toEqual({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: steps.map((step) => ({ ...step, color: '#24c292' })),
+        });
+      }
+    );
+
+    it('(SO -> API -> SO) keeps the max typed in the editor, as a dashboard save does', () => {
+      const builder = new LensConfigBuilder();
+      const { state } = builder.fromAPIFormat(
+        builder.toAPIFormat(withPalette(singleBandMetricPalettes.none))
+      );
+
+      expect((state.visualization as MetricVisualizationState).palette?.params).toMatchObject({
+        continuity: 'none',
+        rangeMin: 2000,
+        rangeMax: 3000,
+      });
+    });
+
+    it('(SO -> API) exports a TSVB color rule converted to Lens as one step', () => {
+      validator.metric.fromState(tsvbSingleRuleMetricAttributes);
+      const apiOutput = new LensConfigBuilder().toAPIFormat(
+        tsvbSingleRuleMetricAttributes
+      ) as MetricConfig;
+      expect(apiOutput.metrics[0].color).toEqual({
+        type: 'dynamic',
+        range: 'absolute',
+        steps: [{ gte: 1000, color: '#24c292' }],
+      });
+    });
+
+    it('(API -> SO -> API) keeps a single step with no upper bound', () => {
+      // The panel from the issue, as the dashboards API parses it
+      const config = metricConfigSchema.parse({
+        type: 'metric',
+        data_source: {
+          type: AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+          ref_id: '90943e30-9a47-11e8-b64d-95841ca0b247',
+        },
+        metrics: [
+          {
+            empty_as_null: true,
+            operation: 'count',
+            type: 'primary',
+            color: { type: 'dynamic', range: 'absolute', steps: [{ gte: 11, color: '#24c292' }] },
+            apply_color_to: 'value',
+          },
+        ],
+        breakdown_by: {
+          operation: 'terms',
+          fields: ['agent.keyword'],
+          limit: 9,
+          rank_by: { type: 'metric', metric_index: 0, direction: 'desc' },
+          columns: 3,
+        },
+      });
+
+      validator.metric.fromApi(config);
     });
   });
 
