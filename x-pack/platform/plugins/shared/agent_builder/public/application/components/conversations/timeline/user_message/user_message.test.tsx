@@ -200,6 +200,39 @@ describe('UserMessage', () => {
     expect(layout).toHaveStyleRule('align-items', 'flex-start');
   });
 
+  it("reaches back for another person's steer, so its avatar lines up with the agent's", () => {
+    render(
+      <UserMessage
+        input="Make it shorter"
+        author={{ id: 'other-user', username: 'bob', full_name: 'Bob Stone' }}
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+        isSteer
+      />
+    );
+
+    expect(screen.getByTestId('agentBuilderUserMessageLayout')).toHaveStyleRule(
+      'margin-inline-start',
+      expect.stringContaining('calc(-1 *')
+    );
+  });
+
+  it("does not move another person's message that is not a steer", () => {
+    render(
+      <UserMessage
+        input="Seeing it too"
+        author={{ id: 'other-user', username: 'bob', full_name: 'Bob Stone' }}
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+      />
+    );
+
+    expect(screen.getByTestId('agentBuilderUserMessageLayout')).not.toHaveStyleRule(
+      'margin-inline-start',
+      expect.anything()
+    );
+  });
+
   it('shows the time in the footer row, not in the header', () => {
     render(
       <UserMessage

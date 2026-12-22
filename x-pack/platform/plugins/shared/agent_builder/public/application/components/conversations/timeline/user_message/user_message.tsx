@@ -55,6 +55,7 @@ interface UserMessageProps {
   attachmentRefs?: AttachmentVersionRef[];
   conversationAttachments?: VersionedAttachment[];
   fallbackAttachments?: Attachment[];
+  isSteer?: boolean;
 }
 /** A person's bubble is as wide as its text, up to this share of the conversation column. */
 const BUBBLE_MAX_WIDTH = '80%';
@@ -70,6 +71,7 @@ export const UserMessage = ({
   attachmentRefs: eventAttachmentRefs,
   conversationAttachments,
   fallbackAttachments,
+  isSteer = false,
 }: UserMessageProps) => {
   const { euiTheme } = useEuiTheme();
   const { isActive, handlers } = useHoverOrFocus();
@@ -125,6 +127,7 @@ export const UserMessage = ({
     align-items: flex-${side};
     row-gap: ${euiTheme.size.xxs};
     inline-size: 100%;
+    ${isSteer && !isCurrentUser ? `margin-inline-start: calc(-1 * ${textInset});` : ''}
   `;
 
   const headerStyles = css`
