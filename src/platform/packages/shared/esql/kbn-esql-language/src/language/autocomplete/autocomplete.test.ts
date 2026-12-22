@@ -247,6 +247,22 @@ describe('autocomplete', () => {
       expect(items[0].rangeToReplace).toEqual({ start: before.length, end: query.length });
     });
 
+    it('suggests a compatible key derived from an earlier EVAL assignment', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(
+        'ROW k = 1 | ' + mnemonic + ' (ROW id = 1 | EVAL a = id, k = a) ON /',
+        ['k ']
+      );
+    });
+
+    it('filters keys by the types inferred from earlier EVAL assignments in a LET target', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(
+        `LET deps = (ROW id = 1 | EVAL a = "x", k = a); ROW id = 1, k = 1 | ${mnemonic} deps ON /`,
+        ['id ']
+      );
+    });
+
     it('uses the projected right-hand fields', async () => {
       const { assertSuggestions } = await setup();
       await assertSuggestions(`FROM index | ${mnemonic} (FROM index | KEEP booleanField) ON /`, [
