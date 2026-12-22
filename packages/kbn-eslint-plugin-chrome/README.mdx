@@ -1,0 +1,21 @@
+---
+id: kibDevDocsSharedUxEslintPluginChrome
+slug: /kibana-dev-docs/shared-ux/kbn-eslint-plugin-chrome
+title: '@kbn/eslint-plugin-chrome'
+description: Custom Oxlint rules for Kibana Chrome and app-area layout conventions
+tags: ['kibana', 'dev', 'contributor', 'shared-ux', 'chrome', 'oxlint']
+---
+
+`@kbn/eslint-plugin-chrome` is a collection of custom lint rules for Kibana Chrome and app-area layout conventions.
+
+The rules run in Oxlint and are configured in `.oxlint/chrome.mts`. `.oxlint/index.mts` loads `oxlint_plugin.js`, which registers `@kbn/swc-register` so Oxlint can load this TypeScript package. Rules use Oxlint's `createOnce` API and are wrapped with `eslintCompatPlugin`.
+
+Rule test cases live in `rules/*.cases.ts` and run through Oxlint's `RuleTester` from `rules/oxlint_rules.test.ts`.
+
+## `@kbn/chrome/no_viewport_width_breakpoints`
+
+Warns on raw width `@media` queries (such as `@media (max-width: ...)` or `@media (width <= ...)`), `window.innerWidth` reads, and width-based `matchMedia()` calls in browser UI code. These measure the browser window rather than Kibana's app area (`#app-main-container`), which narrows when the side navigation, sidebars, or push flyouts are open.
+
+Use EUI breakpoint mixins (`euiBreakpoint`, `euiMinBreakpoint`, `euiMaxBreakpoint`, or their `useEui*` hook variants), EUI breakpoint hooks (`useCurrentEuiBreakpoint`, `useIsWithinBreakpoints`, `useIsWithinMinBreakpoint`, `useIsWithinMaxBreakpoint`), `<EuiShowFor>` / `<EuiHideFor>`, intrinsic flex/grid wrapping, or `ResizeObserver` on the target element. Non-width media queries (`print`, `prefers-reduced-motion`, `prefers-color-scheme`, `forced-colors`, `hover`, `max-height`) and chrome shell packages are allowed.
+
+See `docs-dev/chrome/responsive-breakpoints.md`.
