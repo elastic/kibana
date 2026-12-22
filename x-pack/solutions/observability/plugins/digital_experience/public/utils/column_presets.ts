@@ -52,6 +52,13 @@ export const badgeColumnPreset: ColumnPreset = () => ({
   className: 'eui-textNoWrap',
 });
 
+/** An experience rating badge, e.g. "Frustrated", with room for the info icon in the header. */
+export const ratingColumnPreset: ColumnPreset = () => ({
+  width: '9.5em',
+  minWidth: '9.5em',
+  className: 'eui-textNoWrap',
+});
+
 /** A relative time such as "5 minutes ago". */
 export const timeColumnPreset: ColumnPreset = () => ({
   width: '9em',

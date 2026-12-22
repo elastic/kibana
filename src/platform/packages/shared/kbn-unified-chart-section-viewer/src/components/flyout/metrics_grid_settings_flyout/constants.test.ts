@@ -25,7 +25,7 @@ describe('grid_settings constants', () => {
       gaugeAggregation: 'avg',
       histogramPercentile: 'p95',
       histogramVisualization: 'lnsHeatmap',
-      showExemplars: false,
+      showExemplars: true,
       dimensions: [],
       searchTerm: '',
     });

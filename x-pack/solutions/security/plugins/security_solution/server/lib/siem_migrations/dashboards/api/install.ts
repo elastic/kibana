@@ -59,7 +59,7 @@ export const registerSiemDashboardMigrationsInstallRoute = (
 
               const securitySolutionContext = ctx.securitySolution;
               const savedObjectsClient = ctx.core.savedObjects.client;
-              const spaceId = ctx.securitySolution.getSpaceId();
+              const dashboardClient = securitySolutionContext.getDashboardClient();
 
               await siemMigrationAuditLogger.logInstallDashboards({ ids, migrationId });
 
@@ -68,7 +68,8 @@ export const registerSiemDashboardMigrationsInstallRoute = (
                 ids,
                 securitySolutionContext,
                 savedObjectsClient,
-                spaceId,
+                request: req,
+                dashboardClient,
               });
 
               return res.ok({ body: { installed } });
