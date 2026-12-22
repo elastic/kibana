@@ -525,13 +525,19 @@ const fetchDeliveryConnectors = async (
     actions.inMemoryConnectors.map(({ id, config }) => [id, config] as const)
   );
 
+  // A Slack (v2) incoming webhook cannot upload the PDF and has a fixed channel.
+  const isSlackV2Webhook = ({ actionTypeId, authType, config }: (typeof connectors)[number]) =>
+    actionTypeId === SLACK_V2_CONNECTOR_TYPE_ID && (authType ?? config?.authType) === 'webhook';
+
   const forChannel = (channelTypeIds: readonly string[]): DeliveryChannelConnectors => ({
     enabled: channelTypeIds.some((typeId) => enabledTypeIds.has(typeId)),
     connectorTypeIds: channelTypeIds.filter((typeId) => enabledTypeIds.has(typeId)),
     connectors: connectors
       .filter(
-        ({ actionTypeId }) =>
-          channelTypeIds.includes(actionTypeId) && enabledTypeIds.has(actionTypeId)
+        (connector) =>
+          channelTypeIds.includes(connector.actionTypeId) &&
+          enabledTypeIds.has(connector.actionTypeId) &&
+          !isSlackV2Webhook(connector)
       )
       .map(({ id, name, actionTypeId, isPreconfigured, isDeprecated, config }) => {
         const connectorConfig = config ?? inMemoryConfigs.get(id);

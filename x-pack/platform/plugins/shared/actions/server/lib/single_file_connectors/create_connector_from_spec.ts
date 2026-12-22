@@ -15,7 +15,6 @@ import {
   getSandboxSupportedAuthTypeIds,
 } from '@kbn/connector-specs';
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
-import type { Logger } from '@kbn/core/server';
 import { lazyImmutableGCableObject, z as z4 } from '@kbn/zod/v4';
 
 import type {
@@ -34,8 +33,7 @@ import {
   createConnectorNetworkSettings,
   createPlatformServices,
 } from './create_connector_network_settings';
-import type { Escape } from '../mustache_renderer';
-import { renderMustacheObject } from '../mustache_renderer';
+import { renderMustacheObject, renderMustacheString } from '../mustache_renderer';
 
 const assertNoReservedConfigKeys = (spec: ConnectorSpec): void => {
   if (spec.schema && OUTBOUND_ENABLED_CONFIG_KEY in spec.schema.shape) {
@@ -68,13 +66,29 @@ const buildExecutableActions = (spec: ConnectorSpec): ConnectorSpec['actions'] =
   };
 };
 
-const getTemplateEscape = (spec: ConnectorSpec): Escape | undefined => {
-  const templates = spec.transformations?.templates;
-  if (!templates?.enabled) {
+const getRenderParameterTemplates = (
+  spec: ConnectorSpec
+): ActionType['renderParameterTemplates'] | undefined => {
+  const { enabled, escaping, escapingFields } = spec.transformations?.templates ?? {};
+  if (!enabled || !escaping || !escapingFields) {
     return undefined;
   }
 
-  return templates.escaping ?? 'none';
+  return (logger, params, variables) => {
+    const rendered = renderMustacheObject(logger, params, variables);
+    const { subActionParams } = params as { subActionParams?: Record<string, unknown> };
+    const escaped: Record<string, string> = {};
+    for (const field of escapingFields) {
+      const value = subActionParams?.[field];
+      if (typeof value === 'string') {
+        escaped[field] = renderMustacheString(logger, value, variables, escaping);
+      }
+    }
+    return {
+      ...rendered,
+      subActionParams: { ...(rendered.subActionParams as object), ...escaped },
+    };
+  };
 };
 
 export const createConnectorTypeFromSpec = (
@@ -104,7 +118,7 @@ export const createConnectorTypeFromSpec = (
   const { signingKey } = spec;
   const executableActions = buildExecutableActions(spec);
   const hasExecutableActions = hasActions || hasTest;
-  const templateEscape = getTemplateEscape(spec);
+  const renderParameterTemplates = getRenderParameterTemplates(spec);
   const schemaForConfig = spec.schema;
 
   const executor = hasExecutableActions
@@ -145,22 +159,7 @@ export const createConnectorTypeFromSpec = (
       ...(paramsValidator ? { params: paramsValidator } : {}),
     },
     ...(executor ? { executor } : {}),
-    ...(templateEscape
-      ? {
-          renderParameterTemplates: (
-            logger: Logger,
-            params: ActionTypeParams,
-            variables: Record<string, unknown>
-          ) =>
-            renderMustacheObject(
-              logger,
-              params,
-              variables,
-              templateEscape,
-              spec.transformations?.templates?.escapingFields
-            ),
-        }
-      : {}),
+    ...(renderParameterTemplates ? { renderParameterTemplates } : {}),
     globalAuthHeaders: spec.auth?.headers,
     source: ACTION_TYPE_SOURCES.spec,
     spec,

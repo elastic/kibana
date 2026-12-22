@@ -195,7 +195,7 @@ describe('createConnectorTypeFromSpec', () => {
     expect(connectorType.description).toBe('Connector description');
   });
 
-  it('applies Slack escaping only to configured fields', () => {
+  it('applies Slack escaping only to the configured params of the sub-action', () => {
     const spec = createMockSpec({
       transformations: {
         templates: {
@@ -216,6 +216,7 @@ describe('createConnectorTypeFromSpec', () => {
           subActionParams: {
             text: '{{bold}} -- {{html}}',
             url: 'https://example.com/?label={{bold}}&value={{html}}',
+            blocks: [{ type: 'header', text: { type: 'plain_text', text: '{{bold}}' } }],
           },
         },
         { bold: '*bold*', html: '<&>' },
@@ -226,6 +227,7 @@ describe('createConnectorTypeFromSpec', () => {
       subActionParams: {
         text: '`*bold*` -- &lt;&amp;&gt;',
         url: 'https://example.com/?label=*bold*&value=<&>',
+        blocks: [{ type: 'header', text: { type: 'plain_text', text: '*bold*' } }],
       },
     });
   });

@@ -1570,6 +1570,20 @@ describe('Slack', () => {
       ).rejects.toThrow('Slack incoming webhook returned an unsuccessful response');
     });
 
+    it('should include the reason that Slack gives for a rejected incoming webhook', async () => {
+      const error = Object.assign(new Error('Request failed with status code 400'), {
+        response: { status: 400, data: 'invalid_blocks' },
+      });
+      mockClient.post.mockRejectedValue(error);
+
+      await expect(
+        Slack.actions.sendMessage.handler(webhookContext, { text: 'Hello' })
+      ).rejects.toMatchObject({
+        message: 'Request failed with status code 400: invalid_blocks',
+        response: { status: 400 },
+      });
+    });
+
     it('should require a channel for token authentication', async () => {
       await expect(
         Slack.actions.sendMessage.handler(mockContext, { text: 'Hello' })

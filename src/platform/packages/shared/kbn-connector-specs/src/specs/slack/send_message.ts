@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { AxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 import type { SlackChatPostMessageResponse, SlackSendMessageInput } from './types';
 import {
@@ -48,6 +49,13 @@ export const sendMessageViaWebhook = async (
       ctx.client.post<string>(webhookUrl, payload, {
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       }),
+  }).catch((error: AxiosError<unknown>) => {
+    // Slack gives the reason as plain text, for example `invalid_blocks`.
+    const reason = error.response?.data;
+    if (typeof reason === 'string' && reason) {
+      error.message = `${error.message}: ${reason.slice(0, 500)}`;
+    }
+    throw error;
   });
   if (response.data !== 'ok') {
     throw new Error('Slack incoming webhook returned an unsuccessful response');

@@ -11,16 +11,22 @@ import { isEarsExperimentalAuthType } from '@kbn/connector-specs/src/lib/ears_ex
 import { getSchemaForAuthType } from '@kbn/connector-specs/src/lib/get_schema_for_auth_type';
 import type { ActionTypeSecrets, ValidatorType, ValidatorServices } from '../../types';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
-import { getAllowedHostsKeysFromShape, validateAllowedHostsKeys } from './allowed_hosts_validation';
+import {
+  getAllowedHostsFieldsFromShape,
+  validateAllowedHostsFields,
+} from './allowed_hosts_validation';
 
 const buildAllowedHostsFieldsByAuthType = (authSpec: ConnectorSpec['auth']) => {
-  const allowedHostsFieldsByAuthType = new Map<string, string[]>();
+  const allowedHostsFieldsByAuthType = new Map<
+    string,
+    ReturnType<typeof getAllowedHostsFieldsFromShape>
+  >();
 
   for (const authTypeDef of authSpec?.types ?? []) {
     const { schema: authTypeSchema, id: authTypeId } = getSchemaForAuthType(authTypeDef);
-    const keys = getAllowedHostsKeysFromShape(authTypeSchema.shape);
-    if (keys.length) {
-      allowedHostsFieldsByAuthType.set(authTypeId, keys);
+    const fields = getAllowedHostsFieldsFromShape(authTypeSchema.shape);
+    if (fields.length) {
+      allowedHostsFieldsByAuthType.set(authTypeId, fields);
     }
   }
 
@@ -79,7 +85,7 @@ export const generateSecretsSchema = (
       const allowedHostsFields = allowedHostsFieldsByAuthType.get(authType);
       if (!allowedHostsFields) return;
 
-      validateAllowedHostsKeys(secretsRecord, allowedHostsFields, configurationUtilities);
+      validateAllowedHostsFields(secretsRecord, allowedHostsFields, configurationUtilities);
     },
   };
 };

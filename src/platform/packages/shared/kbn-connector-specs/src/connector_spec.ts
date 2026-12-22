@@ -380,7 +380,7 @@ export interface TemplateRendering {
   enabled: boolean;
   format?: 'mustache';
   escaping?: 'html' | 'json' | 'markdown' | 'slack' | 'none';
-  /** When set, escaping applies only to values with one of these field names. */
+  /** The sub-action params that `escaping` applies to. All other values stay unescaped. */
   escapingFields?: readonly string[];
 }
 

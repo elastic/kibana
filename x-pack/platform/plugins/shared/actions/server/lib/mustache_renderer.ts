@@ -86,25 +86,14 @@ function renderMustacheStringWithAugmentedVariables(
 export function renderMustacheObject<Params>(
   logger: Logger,
   params: Params,
-  variables: Variables,
-  escape: Escape = 'none',
-  escapingFields?: readonly string[]
+  variables: Variables
 ): Params {
   const augmentedVariables = augmentObjectVariables(variables);
-  const escapingFieldSet = escapingFields ? new Set(escapingFields) : undefined;
-  const result = cloneDeepWith(params, (value: unknown, key: string | number | undefined) => {
+  const result = cloneDeepWith(params, (value: unknown) => {
     if (!isString(value)) return;
 
-    const fieldEscape =
-      escapingFieldSet === undefined || (typeof key === 'string' && escapingFieldSet.has(key))
-        ? escape
-        : 'none';
-    return renderMustacheStringWithAugmentedVariables(
-      logger,
-      value,
-      augmentedVariables,
-      fieldEscape
-    );
+    // since we're rendering a JS object, no escaping needed
+    return renderMustacheStringWithAugmentedVariables(logger, value, augmentedVariables, 'none');
   });
 
   // The return type signature for `cloneDeep()` ends up taking the return

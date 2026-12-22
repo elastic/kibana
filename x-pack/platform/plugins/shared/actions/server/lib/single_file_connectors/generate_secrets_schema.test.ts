@@ -286,6 +286,18 @@ describe('generateSecretsSchema', () => {
       );
     });
 
+    it('checks only the origin of a sensitive URL, so the error does not contain the secret', () => {
+      const validator = generateSecretsSchema({ types: ['webhook'] }, mockConfigUtils);
+
+      validator.customValidator!(
+        { authType: 'webhook', webhookUrl: 'https://hooks.slack.com/services/T0/B0/secret' },
+        validatorServices
+      );
+
+      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledTimes(1);
+      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith('https://hooks.slack.com');
+    });
+
     it('throws when tokenUrl is not in allowedHosts', () => {
       mockConfigUtils.ensureUriAllowed
         .mockImplementationOnce(() => {})
