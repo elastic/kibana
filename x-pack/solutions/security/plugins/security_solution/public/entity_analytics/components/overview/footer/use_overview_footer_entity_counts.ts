@@ -7,9 +7,7 @@
 
 import { useQuery } from '@kbn/react-query';
 import { lastValueFrom } from 'rxjs';
-import type {
-  AggregationsFilterAggregate,
-} from '@elastic/elasticsearch/lib/api/types';
+import type { AggregationsFilterAggregate } from '@elastic/elasticsearch/lib/api/types';
 import { getEntityAnalyticsEntityTypes } from '../../../../../common/entity_analytics/utils';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useOnResolutionGroupUpdatedToolEvent } from '../../../hooks/use_on_resolution_group_updated_tool_event';
@@ -32,8 +30,8 @@ export const useOverviewFooterEntityCounts = () => {
     queryFn: async ({ signal }) => {
       const { rawResponse } = await lastValueFrom(
         dataServices.search.search(
-          { params:
-            {
+          {
+            params: {
               index: [getEntitiesAlias(ENTITY_LATEST, spaceId as string)],
               size: 0,
               track_total_hits: true,
@@ -56,18 +54,18 @@ export const useOverviewFooterEntityCounts = () => {
                   },
                 },
               },
-            }
+            },
           },
           { abortSignal: signal }
         )
       );
-      
+
       const { hits, aggregations } = rawResponse;
       const entities = aggregations?.entities as AggregationsFilterAggregate | undefined;
       const scored = entities?.scored as AggregationsFilterAggregate | undefined;
 
       return {
-        individualRecords: typeof hits.total === 'number' ? hits.total : hits.total?.value ?? 0,
+        individualRecords: typeof hits.total === 'number' ? hits.total : (hits.total?.value ?? 0),
         resolvedEntities: entities?.doc_count ?? 0,
         scoredEntities: scored?.doc_count ?? 0,
       };

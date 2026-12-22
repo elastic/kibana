@@ -37,11 +37,10 @@ jest.mock('../../../../common/lib/kibana', () => ({
 jest.mock('@kbn/fleet-plugin/public', () => ({
   // Only the Okta package is found in Fleet; any other source has no package to take a logo from.
   useGetPackageInfoByKeyQuery: (name: string) => ({
-    data: name === 'entityanalytics_okta' ? { item: { name, version: '1.0.0', icons: [] } } : undefined,
+    data:
+      name === 'entityanalytics_okta' ? { item: { name, version: '1.0.0', icons: [] } } : undefined,
   }),
-  PackageIcon: ({ packageName }: { packageName: string }) => (
-    <span aria-label={packageName} />
-  ),
+  PackageIcon: ({ packageName }: { packageName: string }) => <span aria-label={packageName} />,
 }));
 const mockAgentBuilderAvailability = jest.fn();
 jest.mock('../../../../agent_builder/hooks/use_agent_builder_availability', () => ({

@@ -26,13 +26,13 @@ export const useOverviewFooterDataSources = () => {
     queryFn: async ({ signal }): Promise<string[]> => {
       const { rawResponse } = await lastValueFrom(
         dataServices.search.search(
-          { params: 
-            {
+          {
+            params: {
               index: [getEntitiesAlias(ENTITY_LATEST, spaceId as string)],
               size: 0,
               query: { terms: { [ENTITY_TYPE_FIELD]: getEntityAnalyticsEntityTypes() } },
               aggs: { sources: { terms: { field: 'entity.source', size: MAX_SOURCES } } },
-            }
+            },
           },
           { abortSignal: signal }
         )

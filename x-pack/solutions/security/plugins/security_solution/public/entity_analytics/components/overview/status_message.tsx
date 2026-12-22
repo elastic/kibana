@@ -8,7 +8,10 @@
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText, type EuiTextProps } from '@elastic/eui';
 
-export const StatusMessage: React.FC<{ children: React.ReactNode; color?: EuiTextProps['color'] }> = ({ children, color = 'subdued' }) => (
+export const StatusMessage: React.FC<{
+  children: React.ReactNode;
+  color?: EuiTextProps['color'];
+}> = ({ children, color = 'subdued' }) => (
   <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
     <EuiFlexItem grow={false}>
       <EuiIcon type="warning" color="warning" size="s" aria-hidden="true" />

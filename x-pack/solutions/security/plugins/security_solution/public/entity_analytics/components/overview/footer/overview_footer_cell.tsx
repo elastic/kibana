@@ -57,16 +57,21 @@ export const OverviewFooterCell: React.FC<OverviewFooterCellProps> = ({
       <EuiText size="xs" color="subdued">
         {title}
       </EuiText>
-      <div css={{ margin: `${euiTheme.size.xs} 0`, minHeight: euiTheme.size.l, display: 'flex', alignItems: 'center' }}>
+      <div
+        css={{
+          margin: `${euiTheme.size.xs} 0`,
+          minHeight: euiTheme.size.l,
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
         {isLoading ? (
           // the skeleton has no content of its own, so as a flex item it would collapse to no width
           <div css={{ width: '100%' }}>
             <EuiSkeletonText lines={1} size="s" />
           </div>
         ) : isError ? (
-          <StatusMessage color="warning">
-            {UNAVAILABLE}
-          </StatusMessage>
+          <StatusMessage color="warning">{UNAVAILABLE}</StatusMessage>
         ) : (
           children
         )}

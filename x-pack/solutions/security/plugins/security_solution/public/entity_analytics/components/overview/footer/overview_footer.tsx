@@ -40,7 +40,7 @@ export const OverviewFooter: React.FC = () => {
     iconType: 'gear',
     ...getLinkProps({ id: SecurityPageName.entityAnalyticsManagement, path: `/${tab}` }),
   });
-  
+
   // Risk scoring
   const riskEnginePrivileges = useMissingRiskEnginePrivileges();
   const canManageRiskEngine =
@@ -83,7 +83,7 @@ export const OverviewFooter: React.FC = () => {
       >
         {text}
       </EuiText>
-    )
+    );
   };
 
   // Data sources
@@ -114,10 +114,7 @@ export const OverviewFooter: React.FC = () => {
               : []
           }
         >
-          <EuiText
-            size="s"
-            css={{ fontWeight: euiTheme.font.weight.bold }}
-          >
+          <EuiText size="s" css={{ fontWeight: euiTheme.font.weight.bold }}>
             {counts.data && counts.data.resolvedEntities > 0
               ? i18n.scoredEntities(counts.data.scoredEntities, counts.data.resolvedEntities)
               : i18n.NO_ENTITIES}
@@ -143,12 +140,12 @@ export const OverviewFooter: React.FC = () => {
               settingsAction(TabId.EntityResolution, i18n.RESOLVE_IN_SETTINGS),
             ]}
           >
-            <EuiText
-              size="s"
-              css={{ fontWeight: euiTheme.font.weight.bold }}
-            >
+            <EuiText size="s" css={{ fontWeight: euiTheme.font.weight.bold }}>
               {counts.data && counts.data.individualRecords > 0
-                ? i18n.recordsToEntities(counts.data.individualRecords, counts.data.resolvedEntities)
+                ? i18n.recordsToEntities(
+                    counts.data.individualRecords,
+                    counts.data.resolvedEntities
+                  )
                 : i18n.NO_ENTITIES}
             </EuiText>
           </OverviewFooterCell>

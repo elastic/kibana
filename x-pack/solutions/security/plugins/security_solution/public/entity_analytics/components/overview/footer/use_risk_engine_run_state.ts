@@ -47,9 +47,7 @@ export const useRiskEngineRunState = () => {
 
   return {
     runState:
-      maintainer === undefined
-        ? undefined
-        : getRiskEngineRunState(maintainer ?? undefined, now),
+      maintainer === undefined ? undefined : getRiskEngineRunState(maintainer ?? undefined, now),
     isLoading,
     isError,
   };
