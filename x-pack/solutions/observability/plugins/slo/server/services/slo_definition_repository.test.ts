@@ -221,6 +221,24 @@ describe('DefaultSLODefinitionRepository', () => {
     });
   });
 
+  describe('search', () => {
+    it('quotes the tags so that tags with KQL syntax still match', async () => {
+      soClient.find.mockResolvedValueOnce({ saved_objects: [], total: 0, per_page: 25, page: 1 });
+
+      await repository.search({
+        search: '',
+        pagination: { page: 1, perPage: 25 },
+        filters: { includeOutdatedOnly: false, tags: ['team:checkout', 'say "hi"'] },
+      });
+
+      expect(soClient.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          filter: 'slo.attributes.tags: ("team:checkout" OR "say \\"hi\\"")',
+        })
+      );
+    });
+  });
+
   describe('tagCounts', () => {
     it('returns the tags of the SLOs with their count', async () => {
       soClient.find.mockResolvedValueOnce({

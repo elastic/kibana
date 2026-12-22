@@ -11,6 +11,7 @@ import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { i18n } from '@kbn/i18n';
 import { createSLOParamsSchema } from '@kbn/slo-schema';
 import { runSloTool } from '../run_slo_tool';
+import { escapeMarkdown } from '../confirmation_text';
 import { createSloToolAvailability } from '../slo_tool_availability';
 import type { SloToolDeps } from '../types';
 import { sloCreateWireSchema } from '../wire_schema';
@@ -21,7 +22,7 @@ export const createSloCreateTool = (
   id: observabilitySloTools.create,
   type: ToolType.builtin,
   description: `Create an SLO in the current space. Only call this tool when the user explicitly asks to create an SLO, never to explore or test a definition.
-The user is asked to confirm before the SLO is created. Creating an SLO starts transforms that compute its SLI and summary data.
+Creating an SLO starts transforms that compute its SLI and summary data.
 If the creation fails, the error message says which field is invalid: fix that field and try again once; if it still fails, report the error to the user.`,
   annotations: {
     title: 'Create SLO',
@@ -41,7 +42,7 @@ If the creation fails, the error message says which field is invalid: fix that f
       message: i18n.translate('xpack.slo.agentBuilder.tools.create.confirmation.message', {
         defaultMessage: 'Create the SLO "{name}" with a {indicatorType} indicator?',
         // Agent Builder builds the confirmation before it validates the tool params.
-        values: { name, indicatorType: indicator?.type },
+        values: { name: escapeMarkdown(name), indicatorType: escapeMarkdown(indicator?.type) },
       }),
       confirm_text: i18n.translate('xpack.slo.agentBuilder.tools.create.confirmation.confirm', {
         defaultMessage: 'Create',

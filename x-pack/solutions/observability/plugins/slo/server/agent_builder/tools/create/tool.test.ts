@@ -106,8 +106,19 @@ describe('SLO create tool', () => {
 
     expect(confirmation).toMatchObject({
       title: 'Create SLO',
-      message: 'Create the SLO "checkout availability" with a sli.kql.custom indicator?',
+      message: 'Create the SLO "checkout availability" with a sli\\.kql\\.custom indicator?',
     });
+  });
+
+  it('escapes the markdown in the SLO name of the confirmation', async () => {
+    const tool = createSloCreateTool(createSloToolDeps(createSloClientMock()));
+
+    const confirmation = await tool.confirmation?.getConfirmation?.({
+      toolParams: tool.schema.parse({ ...input, name: '[checkout](https://example.com)' }),
+      context: createToolHandlerContext(),
+    });
+
+    expect(confirmation?.message).toContain('"\\[checkout\\]\\(https://example\\.com\\)"');
   });
 
   it('builds the confirmation from params that are not validated yet', async () => {

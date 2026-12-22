@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { sloDefinitionResponseSchema } from '@kbn/slo-schema';
 import { SLONotFound } from '../../../errors';
+import { createSLO } from '../../../services/fixtures/slo';
 import { createSloClientMock, createSloToolDeps, createToolHandlerContext } from '../test_helpers';
 import { createSloDeleteTool } from './tool';
 
@@ -42,5 +44,21 @@ describe('SLO delete tool', () => {
 
     expect(tool.annotations.destructiveHint).toBe(true);
     expect(tool.confirmation?.askUser).toBe('always');
+  });
+
+  it('asks the user to confirm with the SLO name and id', async () => {
+    const sloClient = createSloClientMock();
+    sloClient.getDefinition.mockResolvedValue(
+      sloDefinitionResponseSchema.encode(createSLO({ id: 'my-slo-id', name: 'Checkout' }))
+    );
+    const tool = createSloDeleteTool(createSloToolDeps(sloClient));
+
+    expect(tool.confirmation?.askUser).toBe('always');
+    const confirmation = await tool.confirmation?.getConfirmation?.({
+      toolParams: { id: 'my-slo-id' },
+      context: createToolHandlerContext(),
+    });
+
+    expect(confirmation?.message).toContain('Delete the SLO "Checkout" (my\\-slo\\-id)?');
   });
 });

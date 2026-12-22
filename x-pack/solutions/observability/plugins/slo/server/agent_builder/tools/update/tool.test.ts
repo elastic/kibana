@@ -57,7 +57,7 @@ describe('SLO update tool', () => {
     });
 
     expect(confirmation).toMatchObject({
-      message: 'Update the name, tags of the SLO "my-slo-id"?',
+      message: 'Update the name, tags of the SLO "my\\-slo\\-id"?',
     });
   });
 
@@ -71,7 +71,24 @@ describe('SLO update tool', () => {
     });
 
     expect(confirmation).toMatchObject({
-      message: 'Update the  of the SLO "my-slo-id"?',
+      message: 'Update the  of the SLO "my\\-slo\\-id"?',
     });
+  });
+
+  it('names the SLO and warns that changing the objective resets its data', async () => {
+    const sloClient = createSloClientMock();
+    sloClient.getDefinition.mockResolvedValue(
+      sloDefinitionResponseSchema.encode(createSLO({ id: 'my-slo-id', name: 'Checkout' }))
+    );
+    const tool = createSloUpdateTool(createSloToolDeps(sloClient));
+
+    const confirmation = await tool.confirmation?.getConfirmation?.({
+      toolParams: { id: 'my-slo-id', changes: { objective: { target: 0.995 } } },
+      context: createToolHandlerContext(),
+    });
+
+    expect(confirmation?.message).toBe(
+      'Update the objective of the SLO "Checkout" (my\\-slo\\-id)? This change resets the SLO: its SLI and summary data are deleted and recomputed from the source data.'
+    );
   });
 });

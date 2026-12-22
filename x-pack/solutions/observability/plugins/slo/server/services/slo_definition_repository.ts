@@ -13,6 +13,7 @@ import type {
 import type { Logger } from '@kbn/core/server';
 import type { Paginated, Pagination } from '@kbn/slo-schema';
 import { ALL_VALUE, sloDefinitionSchema, storedSloDefinitionSchema } from '@kbn/slo-schema';
+import { escapeQuotes } from '@kbn/es-query';
 import { merge } from 'lodash';
 import { SLO_MODEL_VERSION } from '../../common/constants';
 import type { SLODefinition, StoredSLODefinition, TagCount } from '../domain/models';
@@ -107,7 +108,8 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
     const { includeOutdatedOnly, tags } = filters;
     const filter = [];
     if (tags.length > 0) {
-      filter.push(`slo.attributes.tags: (${tags.join(' OR ')})`);
+      const quotedTags = tags.map((tag) => `"${escapeQuotes(tag)}"`);
+      filter.push(`slo.attributes.tags: (${quotedTags.join(' OR ')})`);
     }
 
     if (!!includeOutdatedOnly) {
