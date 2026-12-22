@@ -29,6 +29,7 @@
     ".buildkite",
     ".cato",
     ".censys",
+    ".cisa_kev",
     ".cisco_duo",
     ".cisco_fmc",
     ".cisco_ftd",
@@ -513,6 +514,10 @@
     "censys.getWebProperty",
     "censys.rescan",
     "censys.scanStatus",
+    "cisa_kev.checkCve",
+    "cisa_kev.getCatalog",
+    "cisa_kev.queryByDateAdded",
+    "cisa_kev.queryByVendorProduct",
     "cisco_duo.addUserToGroup",
     "cisco_duo.authenticate",
     "cisco_duo.createBypassCode",
@@ -1594,6 +1599,7 @@
     "rootly.mitigateIncident",
     "rootly.resolveAlert",
     "rootly.resolveIncident",
+    "rootly.sendAlertEvent",
     "rootly.triageIncident",
     "rootly.updateIncident",
     "salesforce.describe",
@@ -2126,11 +2132,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "afc61f4244fbeba61dbf7630233509020fb79a8a11306b5b6fd264fcc9d129f1"
+      "sha256": "615cf13f1b04e2ad8cb65cfe7b9fd1c3f55841e3b60555ee42f8e3c542a6153a"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "ccf93c5574332e7892ffa1d5ec463a62fca3d39927d6a8067c4e1308691ca754"
+      "sha256": "f186c27de8a7c4626acc6805cbbb993684b98ff239e6c495618987b7e95916eb"
     }
   }
 }

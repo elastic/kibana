@@ -49,7 +49,6 @@ jobs:
     if: |
       !cancelled() &&
         contains(github.event.pull_request.labels.*.name, 'backport:resolve-conflicts') &&
-        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) &&
         needs.on-merge.outputs.conflicted_branches != '' &&
         needs.on-merge.outputs.conflicted_branches != '[]'
     runs-on: ubuntu-latest

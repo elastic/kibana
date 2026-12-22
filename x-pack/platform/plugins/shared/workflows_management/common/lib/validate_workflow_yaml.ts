@@ -5,14 +5,11 @@
  * 2.0.
  */
 
-import type { Document } from 'yaml';
-import { isScalar } from 'yaml';
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import {
   collectAllSteps,
   collectIgnoredKibanaFetcherOccurrences,
   DEPRECATED_SETTINGS_TIMEZONE_MESSAGE,
-  findRunAsMode,
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   validateStepNameUniqueness,
 } from '@kbn/workflows';
@@ -31,7 +28,10 @@ import { collectStepExposureDiagnostics } from './collect_step_exposure_diagnost
 import { collectVariableDiagnostics } from './collect_variable_diagnostics';
 import { collectEsqlDiagnostics } from './esql_validation/collect_esql_diagnostics';
 import { parseWorkflowYaml } from './parse_workflow_yaml';
-import { getRunAsModeUnavailableMessage } from './validate_service_account_reference';
+import {
+  collectServiceAccountDiagnostics,
+  type ServiceAccountLookup,
+} from './validate_service_account_reference';
 import type { TriggerDefinitionForValidateTriggers } from './validate_triggers';
 import { validateTriggers } from './validate_triggers';
 
@@ -91,6 +91,16 @@ export interface ValidateWorkflowYamlOptions {
    * while `applyYamlUpdate` preview keeps parsing drafts for impact checks.
    */
   checkRunAsModeAvailability?: boolean;
+  /**
+   * Looks up the service account named by `settings.run_as` to report missing,
+   * unavailable, or unverifiable accounts (`serviceAccountNotFound`,
+   * `serviceAccountUnavailable`, `serviceAccountLookupFailed`).
+   *
+   * Omitted by default for the same reason as `variableValidationRegistry` and
+   * `esqlCallbacks`: saving or running does not block on missing accounts, so
+   * only reporting callers such as `POST /api/workflows/validate` set it.
+   */
+  lookupServiceAccount?: ServiceAccountLookup;
 }
 
 // Ids of the workflows `workflow.execute` steps run, when written out rather than templated.
@@ -299,26 +309,6 @@ const collectWorkflowDiagnostics = async (
   };
 };
 
-const collectRunAsModeDiagnostics = (document?: Document): WorkflowDiagnostic[] => {
-  const node = document?.getIn(['settings', 'run_as'], true);
-  if (!isScalar(node) || typeof node.value !== 'string') {
-    return [];
-  }
-  const mode = findRunAsMode(node.value);
-  if (!mode) {
-    return [];
-  }
-  return [
-    {
-      severity: 'error',
-      message: getRunAsModeUnavailableMessage(mode),
-      source: 'service-account-validation',
-      path: ['settings', 'run_as'],
-      ruleId: 'runAsModeUnavailable',
-    },
-  ];
-};
-
 export async function validateWorkflowYaml(
   yaml: string,
   zodSchema: z.ZodType,
@@ -335,9 +325,10 @@ export async function validateWorkflowYaml(
     parsed = { diagnostics: collectParseErrorDiagnostics(parseResult.error), notChecked: [] };
   }
 
-  const runAsModeDiagnostics = options.checkRunAsModeAvailability
-    ? collectRunAsModeDiagnostics(parseResult.document)
-    : [];
+  const serviceAccountDiagnostics = await collectServiceAccountDiagnostics(parseResult.document, {
+    checkRunAsModeAvailability: options.checkRunAsModeAvailability,
+    lookupServiceAccount: options.lookupServiceAccount,
+  });
 
   const liquidDiagnostics: WorkflowDiagnostic[] = validateLiquidTemplate(
     yaml,
@@ -355,7 +346,7 @@ export async function validateWorkflowYaml(
 
   const diagnostics = [
     ...parsed.diagnostics,
-    ...runAsModeDiagnostics,
+    ...serviceAccountDiagnostics,
     ...liquidDiagnostics,
     ...esqlValidation.diagnostics,
   ];

@@ -511,6 +511,20 @@ export default function ({ getService }: FtrProviderContext) {
   }
 
   describe('encrypted saved objects API', () => {
+    it('rejects unknown keys in the hidden saved objects find query', async () => {
+      await supertest
+        .get(`/api/hidden_saved_objects/_find?type=${HIDDEN_SAVED_OBJECT_WITH_SECRET_TYPE}&extra=x`)
+        .expect(400);
+    });
+
+    it('rejects unsafe page numbers in the hidden saved objects find query', async () => {
+      await supertest
+        .get(
+          `/api/hidden_saved_objects/_find?type=${HIDDEN_SAVED_OBJECT_WITH_SECRET_TYPE}&page=9007199254740992`
+        )
+        .expect(400);
+    });
+
     function generateRawId(id: string, type: string, spaceId?: string) {
       return `${
         spaceId && type !== SAVED_OBJECT_WITH_SECRET_AND_MULTIPLE_SPACES_TYPE

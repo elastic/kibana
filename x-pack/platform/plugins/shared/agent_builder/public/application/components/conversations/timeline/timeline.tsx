@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme, type UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { AgentDefinition, Thread, VersionedAttachment } from '@kbn/agent-builder-common';
 import { UserMessageEvent } from './items/user_message_event';
@@ -16,6 +16,7 @@ import { AttachmentEvent } from './items/attachment_event';
 import { CustomEvent } from './items/custom_event';
 import { AgentTurn } from './agent_turn';
 import { ConversationDateDivider } from './conversation_date_divider';
+import { ThreadParentMessage } from './thread_parent_message';
 import { ThreadStartedDivider } from './thread_started_divider';
 import type { TimelineItem } from './types';
 import { itemDate, showsDateDivider, spaceBefore } from './timeline_layout';
@@ -24,6 +25,7 @@ import type { TimelineSpace } from './timeline_layout';
 interface TimelineProps {
   items: TimelineItem[];
   agent?: AgentDefinition | null;
+  parentConversationId?: string;
   conversationAttachments?: VersionedAttachment[];
   /** True while an answered prompt's resume is in flight; spins the last turn's avatar. */
   isResuming?: boolean;
@@ -33,16 +35,26 @@ interface TimelineProps {
   threadSummaries?: ReadonlyMap<string, Thread>;
   /** True while thread summaries are initially loading. */
   isThreadSummariesLoading?: boolean;
+  isEmbeddedContext?: boolean;
 }
+
+const threadHeaderStyles =
+  (isEmbeddedContext: boolean) =>
+  ({ euiTheme }: UseEuiTheme) =>
+    css`
+      padding-block-start: ${isEmbeddedContext ? euiTheme.size.xs : euiTheme.size.l};
+    `;
 
 export const Timeline: React.FC<TimelineProps> = ({
   items,
   agent,
+  parentConversationId,
   conversationAttachments,
   isResuming = false,
   isStreaming = false,
   threadSummaries,
   isThreadSummariesLoading = false,
+  isEmbeddedContext = false,
 }) => {
   // The resume spinner belongs to the last turn, which is not always the last item: an inline
   // attachment can follow it.
@@ -66,7 +78,22 @@ export const Timeline: React.FC<TimelineProps> = ({
           let content: React.ReactNode;
           switch (item.kind) {
             case 'threadStarted':
-              content = <ThreadStartedDivider event={item.event} />;
+              content = (
+                <EuiFlexGroup
+                  direction="column"
+                  gutterSize="l"
+                  css={threadHeaderStyles(isEmbeddedContext)}
+                >
+                  {parentConversationId && item.event.data.cut_event_id && (
+                    <ThreadParentMessage
+                      parentConversationId={parentConversationId}
+                      cutEventId={item.event.data.cut_event_id}
+                      agent={agent}
+                    />
+                  )}
+                  <ThreadStartedDivider event={item.event} />
+                </EuiFlexGroup>
+              );
               break;
             case 'userMessage':
               content = (
