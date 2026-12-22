@@ -752,6 +752,23 @@ describe('custom dateFormat', () => {
 
     expect(range.startDate).toEqual(new Date(2026, 9, 19, 14, 30));
   });
+
+  it.each(['ja-JP', 'zh-CN'])(
+    'parses a format whose literals are %s unit words, as the picker writes it',
+    (locale) => {
+      const dateFormat = 'YYYY年MM月DD日 HH:mm';
+      const start = new Date(2026, 9, 19, 14, 30);
+      const end = new Date(2026, 9, 21, 9, 5);
+      const text = getOptionInputText(
+        { start: start.toISOString(), end: end.toISOString() },
+        { dateFormat, locale }
+      );
+      const range = textToTimeRange(text, { dateFormat, locale });
+
+      expect(range.startDate).toEqual(start);
+      expect(range.endDate).toEqual(end);
+    }
+  );
 });
 
 describe('"now" anchoring', () => {
