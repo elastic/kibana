@@ -114,7 +114,7 @@ export const FormQuestionsField = ({
 
   return (
     <EuiFormRow label={label} helpText={description} fullWidth data-test-subj={dataTestSubj}>
-      <EuiPanel hasBorder hasShadow={false} paddingSize="s">
+      <EuiPanel hasBorder hasShadow={false} paddingSize={editable ? 's' : 'm'}>
         {editable ? (
           questions
         ) : (
@@ -122,8 +122,7 @@ export const FormQuestionsField = ({
             <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}-jsonHint`}>
               {isRecord(schema) || schema == null
                 ? i18n.translate('workflows.formQuestionsField.jsonHint', {
-                    defaultMessage:
-                      'It uses options the question editor does not cover, so it opens as JSON.',
+                    defaultMessage: "This form uses options the editor doesn't support yet.",
                   })
                 : i18n.translate('workflows.formQuestionsField.notAMapping', {
                     defaultMessage: 'Defined as text or a reference. Edit it as JSON.',

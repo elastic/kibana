@@ -49,6 +49,8 @@ export const NESTED_FORM_ANSWER_TYPES: readonly FormAnswerType[] = [
   'date',
 ];
 
+/** In `ui:order`, the place of the questions it does not name. */
+const UI_ORDER_WILDCARD = '*';
 const WIDGET_KEY = 'ui:widget';
 /** The widget the renderer uses for a single choice when `ui` names none; `radio` is the other one. */
 const RADIO_WIDGET = 'radio' satisfies FormUiWidget;
@@ -240,6 +242,8 @@ export const isFormEditable = (inputs: unknown, ui: unknown): boolean => {
   if (!schema) return isEmptyObjectSchema(inputs);
   if (!keywordsIn(schema as Record<string, unknown>, ROOT_KEYWORDS)) return false;
   if (!Object.values(schema.properties ?? {}).every(isQuestion)) return false;
+  // A question called like the wildcard would be ambiguous in `ui:order`.
+  if (Object.hasOwn(schema.properties ?? {}, UI_ORDER_WILDCARD)) return false;
   return Object.entries(ui ?? {}).every(
     ([key, value]) => key === 'ui:order' || key === 'ui:submitButtonOptions' || isRecord(value)
   );
@@ -250,11 +254,16 @@ const applyUiOrder = (fields: SchemaPropertyField[], order: unknown): SchemaProp
   if (!Array.isArray(order)) return fields;
   const byName = new Map(fields.map((field) => [field.name, field]));
   const listed = order.filter(
-    (name): name is string => typeof name === 'string' && (name === '*' || byName.has(name))
+    (name): name is string =>
+      typeof name === 'string' && (name === UI_ORDER_WILDCARD || byName.has(name))
   );
   const rest = fields.filter((field) => !listed.includes(field.name));
-  const places = new Set(listed.includes('*') ? listed : [...listed, '*']);
-  return [...places].flatMap((name) => (name === '*' ? rest : (byName.get(name) ?? [])));
+  const places = new Set(
+    listed.includes(UI_ORDER_WILDCARD) ? listed : [...listed, UI_ORDER_WILDCARD]
+  );
+  return [...places].flatMap((name) =>
+    name === UI_ORDER_WILDCARD ? rest : (byName.get(name) ?? [])
+  );
 };
 
 /** The questions of a form definition, or `'unsupported'` for a shape the builder would change when saving. */

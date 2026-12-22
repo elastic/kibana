@@ -18,8 +18,6 @@ import {
   EuiModalFooter,
   EuiModalHeader,
   EuiModalHeaderTitle,
-  EuiPanel,
-  EuiSpacer,
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -116,16 +114,6 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
     [euiTheme, colorMode, modifications, highContrastMode]
   );
 
-  const modalBodyStyle = useMemo(
-    () =>
-      css({
-        backgroundColor: euiTheme.colors.backgroundBaseSubdued,
-        borderTop: `1px solid ${euiTheme.colors.borderBasePlain}`,
-        borderBottom: `1px solid ${euiTheme.colors.borderBasePlain}`,
-      }),
-    [euiTheme]
-  );
-
   const [inputsJson, setInputsJson] = useState<string>(
     initialcontextOverride?.stepContext != null
       ? JSON.stringify(initialcontextOverride.stepContext, null, 2)
@@ -201,6 +189,19 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
   const formId = useGeneratedHtmlId({ prefix: 'workflowResumeForm' });
   const showForm = hasForm && view === 'form';
 
+  // The form sits on the plain background, the JSON editor on the subdued one.
+  const modalBodyStyle = useMemo(
+    () =>
+      css({
+        backgroundColor: showForm
+          ? euiTheme.colors.backgroundBasePlain
+          : euiTheme.colors.backgroundBaseSubdued,
+        borderTop: `1px solid ${euiTheme.colors.borderBasePlain}`,
+        borderBottom: `1px solid ${euiTheme.colors.borderBasePlain}`,
+      }),
+    [euiTheme, showForm]
+  );
+
   const jsonAsObject = useMemo((): Record<string, unknown> | undefined => {
     try {
       const parsed: unknown = JSON.parse(inputsJson);
@@ -243,7 +244,7 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
       onClose={onClose}
       data-test-subj="workflowResumeExecutionModal"
     >
-      <EuiModalHeader>
+      <EuiModalHeader data-test-subj="workflowResumeHeader">
         <EuiModalHeaderTitle id={modalTitleId}>
           <EuiFlexGroup direction="column" gutterSize="xs">
             <EuiFlexItem>
@@ -264,58 +265,59 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
             </EuiFlexItem>
           </EuiFlexGroup>
         </EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody css={modalBodyStyle}>
         {hasForm ? (
-          <>
-            <EuiButtonGroup
-              legend={i18n.translate('workflowsUi.resumeExecutionModal.viewLegend', {
-                defaultMessage: 'How to answer',
-              })}
-              buttonSize="compressed"
-              idSelected={view}
-              onChange={(id) => {
-                if (isResumeView(id)) handleViewChange(id);
-              }}
-              options={[
-                {
-                  id: 'form',
-                  label: i18n.translate('workflowsUi.resumeExecutionModal.formView', {
-                    defaultMessage: 'Form',
-                  }),
-                  'data-test-subj': 'workflowResumeViewForm',
-                  // A JSON answer that is not an object has no form to open in.
-                  isDisabled: view === 'json' && jsonAsObject === undefined,
-                },
-                {
-                  id: 'json',
-                  label: i18n.translate('workflowsUi.resumeExecutionModal.jsonView', {
-                    defaultMessage: 'JSON',
-                  }),
-                  'data-test-subj': 'workflowResumeViewJson',
-                },
-              ]}
-              data-test-subj="workflowResumeViewToggle"
-            />
-            <EuiSpacer size="m" />
-          </>
+          <EuiButtonGroup
+            legend={i18n.translate('workflowsUi.resumeExecutionModal.viewLegend', {
+              defaultMessage: 'How to answer',
+            })}
+            buttonSize="compressed"
+            idSelected={view}
+            onChange={(id) => {
+              if (isResumeView(id)) handleViewChange(id);
+            }}
+            options={[
+              {
+                id: 'form',
+                label: i18n.translate('workflowsUi.resumeExecutionModal.formView', {
+                  defaultMessage: 'Form',
+                }),
+                'data-test-subj': 'workflowResumeViewForm',
+                // A JSON answer that is not an object has no form to open in.
+                isDisabled: view === 'json' && jsonAsObject === undefined,
+              },
+              {
+                id: 'json',
+                label: i18n.translate('workflowsUi.resumeExecutionModal.jsonView', {
+                  defaultMessage: 'JSON',
+                }),
+                'data-test-subj': 'workflowResumeViewJson',
+              },
+            ]}
+            data-test-subj="workflowResumeViewToggle"
+          />
         ) : null}
+      </EuiModalHeader>
+      <EuiModalBody css={modalBodyStyle} data-test-subj="workflowResumeBody">
         {showForm ? (
           <div
-            css={{ width: 640, maxWidth: '100%', maxHeight: 500, overflowY: 'auto' }}
+            css={{
+              width: 640,
+              maxWidth: '100%',
+              maxHeight: 500,
+              overflowY: 'auto',
+              paddingBottom: euiTheme.size.l,
+            }}
             data-test-subj="workflowResumeForm"
           >
-            <EuiPanel paddingSize="l" hasBorder hasShadow={false}>
-              <WorkflowForm
-                schema={formSchema}
-                ui={form?.ui}
-                formData={formData}
-                onChange={handleFormChange}
-                onSubmit={handleFormSubmit}
-                formId={formId}
-                hideSubmit
-              />
-            </EuiPanel>
+            <WorkflowForm
+              schema={formSchema}
+              ui={form?.ui}
+              formData={formData}
+              onChange={handleFormChange}
+              onSubmit={handleFormSubmit}
+              formId={formId}
+              hideSubmit
+            />
           </div>
         ) : (
           <CodeEditor

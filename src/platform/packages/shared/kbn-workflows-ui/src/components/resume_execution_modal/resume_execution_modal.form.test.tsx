@@ -37,7 +37,7 @@ const rawJsonSchema = {
 
 const renderModal = (props: Partial<ResumeExecutionModalProps> = {}) => {
   const onSubmit = jest.fn();
-  render(
+  const { unmount } = render(
     <ResumeExecutionModal
       onClose={jest.fn()}
       onSubmit={onSubmit}
@@ -51,8 +51,11 @@ const renderModal = (props: Partial<ResumeExecutionModalProps> = {}) => {
     />,
     { wrapper: I18nProvider }
   );
-  return { onSubmit };
+  return { onSubmit, unmount };
 };
+
+const bodyBackground = (): string =>
+  getComputedStyle(screen.getByTestId('workflowResumeBody')).backgroundColor;
 
 describe('ResumeExecutionModal as a form', () => {
   it('draws the questions as a form, with the JSON editor one click away', async () => {
@@ -61,6 +64,35 @@ describe('ResumeExecutionModal as a form', () => {
     expect(await screen.findByLabelText('Note')).toBeInstanceOf(HTMLTextAreaElement);
     expect(screen.queryByTestId('workflow-resume-json-editor')).not.toBeInTheDocument();
     expect(screen.getByTestId('workflowResumeViewToggle')).toBeInTheDocument();
+  });
+
+  it('keeps the Form / JSON switch in the header, beside the title', async () => {
+    renderModal();
+    await screen.findByLabelText('Note');
+
+    const toggle = screen.getByTestId('workflowResumeViewToggle');
+
+    expect(screen.getByTestId('workflowResumeHeader')).toContainElement(toggle);
+    expect(screen.getByTestId('workflowResumeBody')).not.toContainElement(toggle);
+  });
+
+  it('lays the form straight on the body, with no panel around it', async () => {
+    renderModal();
+    await screen.findByLabelText('Note');
+
+    expect(screen.getByTestId('workflowResumeForm').firstElementChild?.tagName).toBe('FORM');
+  });
+
+  it('draws the form on a different background than the JSON editor', async () => {
+    renderModal();
+    await screen.findByLabelText('Note');
+    const formBackground = bodyBackground();
+
+    fireEvent.click(screen.getByTestId('workflowResumeViewJson'));
+
+    expect(formBackground).not.toBe('');
+    expect(bodyBackground()).not.toBe('');
+    expect(bodyBackground()).not.toBe(formBackground);
   });
 
   it('sends the typed answers when the footer button is pressed', async () => {
@@ -142,5 +174,17 @@ describe('ResumeExecutionModal as a form', () => {
 
     expect(screen.getByTestId('workflow-resume-json-editor')).toBeInTheDocument();
     expect(screen.queryByTestId('workflowResumeViewToggle')).not.toBeInTheDocument();
+  });
+
+  it('keeps the body of the JSON editor the same when no form is asked for', () => {
+    const { unmount } = renderModal();
+    fireEvent.click(screen.getByTestId('workflowResumeViewJson'));
+    const jsonViewBackground = bodyBackground();
+    unmount();
+
+    renderModal({ form: undefined });
+
+    expect(jsonViewBackground).not.toBe('');
+    expect(bodyBackground()).toBe(jsonViewBackground);
   });
 });

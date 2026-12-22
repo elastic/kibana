@@ -155,9 +155,9 @@ describe('StepConfigPanel questions and preview (waitForInput)', () => {
       renderPanel(UNSUPPORTED_SCHEMA);
 
       expect(screen.queryByTestId('workflowStepConfigField-with.schema-toggle')).toBeNull();
-      expect(
-        screen.getByTestId('workflowStepConfigField-with.schema-jsonHint')
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigField-with.schema-jsonHint')).toHaveTextContent(
+        "This form uses options the editor doesn't support yet."
+      );
       fireEvent.click(screen.getByTestId('workflowStepConfigField-with.schema-editJson'));
 
       expect(screen.getByTestId('workflowFieldEditorSubFlyout')).toBeInTheDocument();
@@ -184,13 +184,25 @@ describe('StepConfigPanel questions and preview (waitForInput)', () => {
 
       openPreview();
       expect(screen.getByTestId('workflowFormPreviewPanel')).toBeInTheDocument();
-      expect(screen.getByTestId('workflowFormPreviewButton')).toHaveAttribute(
-        'aria-pressed',
-        'true'
-      );
 
       openPreview();
       expect(screen.queryByTestId('workflowFormPreviewPanel')).not.toBeInTheDocument();
+    });
+
+    it('turns the button into "Close preview" while the preview is open, and back', () => {
+      renderPanel();
+      const button = screen.getByTestId('workflowFormPreviewButton');
+      expect(button).toHaveTextContent('Preview');
+      expect(button.querySelector('[data-euiicon-type="eye"]')).not.toBeNull();
+
+      openPreview();
+
+      expect(button).toHaveTextContent('Close preview');
+      expect(button.querySelector('[data-euiicon-type="cross"]')).not.toBeNull();
+
+      openPreview();
+
+      expect(button).toHaveTextContent('Preview');
     });
 
     it('sits in the footer, after the Reset button, as a primary (filled) button', () => {
@@ -226,9 +238,10 @@ describe('StepConfigPanel questions and preview (waitForInput)', () => {
       );
       expect(screen.getByTestId('workflowFormPreviewMessageReference')).toHaveTextContent('host');
       expect(screen.getByTestId('workflowFormPreviewMessageHint')).toBeInTheDocument();
-      expect(screen.getByTestId('workflowFormPreviewOnly')).toHaveTextContent(
-        'Nothing is sent from here'
+      expect(screen.getByTestId('workflowFormPreviewSubtitle')).toHaveTextContent(
+        "What the person sees. Answers aren't sent from the preview."
       );
+      expect(screen.queryByTestId('workflowFormPreviewOnly')).not.toBeInTheDocument();
       const preview = JSON.parse(screen.getByTestId('workflowFormPreviewStub').textContent ?? '');
       expect(Object.keys(preview.schema.properties)).toEqual(['note', 'urgent']);
       expect(preview.ui.note).toEqual({ 'ui:widget': 'textarea', 'ui:help': 'Be brief' });

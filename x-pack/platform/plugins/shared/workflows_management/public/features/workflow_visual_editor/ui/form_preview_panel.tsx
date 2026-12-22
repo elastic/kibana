@@ -37,13 +37,14 @@ export const FormPreviewButton = ({
   readonly onToggle: () => void;
 }) => (
   <EuiButton
-    fill
-    iconType="eye"
-    isSelected={isOpen}
+    fill={!isOpen}
+    iconType={isOpen ? 'cross' : 'eye'}
     onClick={onToggle}
     data-test-subj="workflowFormPreviewButton"
   >
-    {i18n.translate('workflows.formPreview.button', { defaultMessage: 'Preview' })}
+    {isOpen
+      ? i18n.translate('workflows.formPreview.closeButton', { defaultMessage: 'Close preview' })
+      : i18n.translate('workflows.formPreview.button', { defaultMessage: 'Preview' })}
   </EuiButton>
 );
 
@@ -129,9 +130,9 @@ export const FormPreviewPanel = ({
                 {i18n.translate('workflows.formPreview.title', { defaultMessage: 'Preview' })}
               </h2>
             </EuiTitle>
-            <EuiText size="xs" color="subdued">
+            <EuiText size="xs" color="subdued" data-test-subj="workflowFormPreviewSubtitle">
               {i18n.translate('workflows.formPreview.subtitle', {
-                defaultMessage: 'What the person sees',
+                defaultMessage: "What the person sees. Answers aren't sent from the preview.",
               })}
             </EuiText>
           </EuiFlexItem>
@@ -167,17 +168,6 @@ export const FormPreviewPanel = ({
               isPreview
             />
           </EuiPanel>
-          <EuiSpacer size="s" />
-          <EuiText
-            size="xs"
-            color="subdued"
-            textAlign="center"
-            data-test-subj="workflowFormPreviewOnly"
-          >
-            {i18n.translate('workflows.formPreview.previewOnly', {
-              defaultMessage: 'Preview only. Nothing is sent from here.',
-            })}
-          </EuiText>
           {footer ? (
             <>
               <EuiSpacer size="m" />

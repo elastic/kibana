@@ -128,8 +128,11 @@ describe('form definition model', () => {
         type: 'object',
         properties: { a: { type: 'string' }, b: { type: 'string' }, c: { type: 'string' } },
       };
-      const namesOf = (ui: Record<string, unknown>) =>
-        (definitionToForm(schema, ui) as SchemaPropertyField[]).map(({ name }) => name);
+      const namesOf = (ui: Record<string, unknown>) => {
+        const fields = definitionToForm(schema, ui);
+        if (fields === 'unsupported') throw new Error('unsupported');
+        return fields.map(({ name }) => name);
+      };
 
       it('lists the questions in the order the form shows them, and writes that order back', () => {
         const ui = { 'ui:order': ['c', 'a', 'b'] };
@@ -210,6 +213,13 @@ describe('form definition model', () => {
       ['an empty object schema', { type: 'object' }],
     ])('has no questions for %s', (_label, inputs) => {
       expect(definitionToForm(inputs, undefined)).toEqual([]);
+    });
+
+    it('rejects a question named like the ui:order wildcard', () => {
+      const schema = { type: 'object', properties: { '*': { type: 'string' } } };
+
+      expect(isFormEditable(schema, { 'ui:order': ['*'] })).toBe(false);
+      expect(definitionToForm(schema, undefined)).toBe('unsupported');
     });
 
     it('rejects a ui that is not an object', () => {

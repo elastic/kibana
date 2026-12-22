@@ -8,6 +8,7 @@
 import {
   EuiButtonEmpty,
   EuiButtonGroup,
+  EuiButtonIcon,
   EuiComboBox,
   EuiFieldText,
   EuiFlexGroup,
@@ -17,6 +18,7 @@ import {
   EuiSelect,
   EuiSpacer,
   EuiSwitch,
+  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import React, { useState } from 'react';
@@ -276,6 +278,10 @@ export const FormQuestionFields = ({
   const showHelp = isAddingHelp || field.description.trim() !== '';
   const part = { field, dataTestSubjPrefix, onUpdate };
 
+  const removeHelpLabel = i18n.translate('workflows.formBuilder.removeHelp', {
+    defaultMessage: 'Remove help text',
+  });
+
   const handleLabelChange = (title: string) => {
     // The name follows the label until the name is edited by hand, or steps start reading the
     // answer by it: fixing a typo in the label must not break them.
@@ -375,20 +381,19 @@ export const FormQuestionFields = ({
           <EuiFormRow
             label={i18n.translate('workflows.formBuilder.help', { defaultMessage: 'Help text' })}
             labelAppend={
-              <EuiButtonEmpty
-                size="xs"
-                flush="right"
-                color="danger"
-                onClick={() => {
-                  setIsAddingHelp(false);
-                  onUpdate({ ...field, description: '' });
-                }}
-                data-test-subj={`${dataTestSubjPrefix}-removeDescription-${field.id}`}
-              >
-                {i18n.translate('workflows.formBuilder.removeHelp', {
-                  defaultMessage: 'Remove help text',
-                })}
-              </EuiButtonEmpty>
+              <EuiToolTip content={removeHelpLabel} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  size="xs"
+                  iconType="trash"
+                  color="danger"
+                  aria-label={removeHelpLabel}
+                  onClick={() => {
+                    setIsAddingHelp(false);
+                    onUpdate({ ...field, description: '' });
+                  }}
+                  data-test-subj={`${dataTestSubjPrefix}-removeDescription-${field.id}`}
+                />
+              </EuiToolTip>
             }
             fullWidth
           >

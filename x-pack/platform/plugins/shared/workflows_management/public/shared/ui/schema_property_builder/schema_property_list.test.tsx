@@ -437,6 +437,15 @@ describe('SchemaPropertyList', () => {
       expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ description: '' })]);
     });
 
+    it('removes the help text with an icon button that is named for what it removes', () => {
+      renderForm(jest.fn(), [{ ...host, description: 'Be brief' }]);
+
+      const remove = screen.getByRole('button', { name: 'Remove help text' });
+
+      expect(remove).toHaveAttribute('data-test-subj', 'schemaProperty-removeDescription-host');
+      expect(remove).not.toHaveTextContent('Remove help text');
+    });
+
     it('goes back to the button when the help text of a question that had none is removed', async () => {
       renderForm();
       await userEvent.click(screen.getByTestId('schemaProperty-addDescription-host'));
@@ -474,8 +483,9 @@ describe('SchemaPropertyList', () => {
         return onChange;
       };
 
-      const renamedColumn = (onChange: jest.Mock) =>
-        onChange.mock.calls[0][0][0].properties[0].name;
+      const columnNamed = (name: string) => [
+        expect.objectContaining({ properties: [expect.objectContaining({ name })] }),
+      ];
 
       it('asks for the column by its path, and keeps its name when a step reads it', () => {
         const findReferencingSteps = jest.fn((name: string) =>
@@ -484,11 +494,11 @@ describe('SchemaPropertyList', () => {
         const onChange = renderGroup(findReferencingSteps);
 
         expect(findReferencingSteps).toHaveBeenCalledWith('contact.city');
-        expect(renamedColumn(onChange)).toBe('city');
+        expect(onChange).toHaveBeenLastCalledWith(columnNamed('city'));
       });
 
       it('lets the name follow the label of a column no step reads', () => {
-        expect(renamedColumn(renderGroup(() => []))).toBe('town');
+        expect(renderGroup(() => [])).toHaveBeenLastCalledWith(columnNamed('town'));
       });
 
       it('does not look up the columns of a list: their rows have no plain path', () => {
