@@ -10,7 +10,6 @@
     "server": true,
     "browser": false,
     "configPath": ["xpack", "notificationCenter"],
-    "requiredPlugins": ["features", "taskManager"],
-    "optionalPlugins": ["spaces"]
+    "requiredPlugins": ["features", "spaces", "taskManager"]
   }
 }

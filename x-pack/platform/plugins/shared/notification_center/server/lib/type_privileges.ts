@@ -101,7 +101,7 @@ export const resolveGrantedTypes = (
 
 /**
  * Registry privilege names no Kibana feature registers as an API privilege. A typo here would
- * silently deny the type to everyone, so start fails on it instead.
+ * silently deny the type to everyone, so start logs a warning for it instead.
  */
 export const findUnregisteredPrivileges = (
   registry: Registry,

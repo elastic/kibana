@@ -58,14 +58,15 @@ describe('UnreadStatusService', () => {
     expect(result).toEqual({ hasUnread: false, unreadCount: 0, capped: false });
   });
 
-  it('prunes to the read horizon and asks for the count cap past the overrides', async () => {
+  it('prunes to the read horizon, excludes covered overrides and asks only for the count cap', async () => {
     const { service, search } = setup([]);
 
     await service.query(
       {
         overrides: {
           a: { read: true, markedAt: '2026-07-16T00:00:00.000Z' },
-          b: { read: true, markedAt: '2026-07-16T00:00:00.000Z' },
+          b: { read: true, markedAt: '2026-07-17T00:00:00.000Z' },
+          c: { read: false, markedAt: '2026-07-17T00:00:00.000Z' },
         },
         readAllBefore: '2026-07-15T00:00:00.000Z',
       },
@@ -90,12 +91,30 @@ describe('UnreadStatusService', () => {
               },
             },
           ],
+          must_not: [
+            {
+              bool: {
+                filter: [
+                  { term: { notification_id: 'a' } },
+                  { range: { '@timestamp': { lte: '2026-07-16T00:00:00.000Z' } } },
+                ],
+              },
+            },
+            {
+              bool: {
+                filter: [
+                  { term: { notification_id: 'b' } },
+                  { range: { '@timestamp': { lte: '2026-07-17T00:00:00.000Z' } } },
+                ],
+              },
+            },
+          ],
         },
       },
       _source: ['notification_id', '@timestamp'],
       collapse: { field: 'notification_id' },
       sort: [{ '@timestamp': 'desc' }, { notification_id: 'asc' }],
-      size: UNREAD_COUNT_CAP + 3,
+      size: UNREAD_COUNT_CAP + 1,
       track_total_hits: false,
     });
   });

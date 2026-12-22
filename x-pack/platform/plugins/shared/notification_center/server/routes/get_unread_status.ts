@@ -20,6 +20,7 @@ import { NOTIFICATION_READ_AUTHZ } from '../constants';
 import { getDisabledNamespaces } from '../lib/disabled_namespaces';
 import { UnreadStatusService } from '../lib/query_unread_status';
 import { ReadStateService } from '../lib/read_state';
+import { DISABLED_IN_SPACE_MESSAGE, SpaceAvailabilityService } from '../lib/space_availability';
 import { resolveNotificationVisibility } from '../lib/visibility';
 import { ScopedUserStorage } from '../tokens';
 
@@ -38,6 +39,7 @@ export class GetUnreadStatusRoute {
   constructor(
     @inject(UnreadStatusService) private readonly unreadStatus: UnreadStatusService,
     @inject(ReadStateService) private readonly readState: ReadStateService,
+    @inject(SpaceAvailabilityService) private readonly availability: SpaceAvailabilityService,
     @inject(CoreStart('security')) private readonly security: SecurityServiceStart,
     @inject(ScopedUserStorage) private readonly userStorage: IUserStorageClient | null,
     @inject(Logger) private readonly logger: ILogger,
@@ -46,6 +48,10 @@ export class GetUnreadStatusRoute {
   ) {}
 
   async handle() {
+    if (await this.availability.isDisabled()) {
+      return this.response.forbidden({ body: { message: DISABLED_IN_SPACE_MESSAGE } });
+    }
+
     if (!this.readState.hasUserProfile || !this.userStorage) {
       return this.response.forbidden({
         body: { message: 'A user profile is required to check unread status.' },

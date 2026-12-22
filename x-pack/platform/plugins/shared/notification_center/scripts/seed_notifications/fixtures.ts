@@ -60,19 +60,22 @@ const modelStatus = (fixture: StateFixture): Notification => {
   };
 };
 
+/** The Kibana user the seed script logs in as. */
+export interface SeedRecipient {
+  uid: string;
+  username: string;
+}
+
 const SECURITY_CASE_NAME = 'dec-1-incident';
 const SECURITY_CASE_ID = '88097810-f706-41d2-aaae-120afff2ff17';
-const TEST_USER_UID = 'u_EWATCHX9oIEsmcXj8aA1FkcaY3DE-XEpsiGTjrR2PmM_0';
-const NOTIFIED_PETE_UID = 'u_AbFGoTkJdUSTvej5vxWddBwcnj8kWFzxj9CvK1Yymus_0';
-const NOTIFIED_USER_UID = 'u_aDvfj1o3-VnEwDoE47bRsYlRcpvsiymjaozvjhfqIFo_0';
 
 /**
  * One document addressed to several users: `profile_uid` is a keyword, so each recipient's `term`
  * filter matches it. The row renders `<sender> <title>`, so the title is a phrase that follows
- * the sender's name, with the case name in bold. `test_user` has an uploaded profile image, which
- * the avatar should show.
+ * the sender's name, with the case name in bold. The recipient is the seeded Kibana user, so the
+ * notification shows up in their bell; the same user stands in as the sender.
  */
-const caseAssignment = (): Notification => {
+const caseAssignment = ({ uid, username }: SeedRecipient): Notification => {
   const { namespace, type } = NOTIFICATION_TYPES.cases.assignment;
   const epochMs = Date.now() - 9 * MINUTE;
   return {
@@ -88,8 +91,8 @@ const caseAssignment = (): Notification => {
     type,
     ...richTitle`assigned you to a security case ${bold(SECURITY_CASE_NAME)}`,
     severity: SEVERITY.info,
-    sender: { id: TEST_USER_UID, name: 'Test User' },
-    profile_uid: [NOTIFIED_PETE_UID, NOTIFIED_USER_UID],
+    sender: { id: uid, name: username },
+    profile_uid: [uid],
     cta: { link: `/app/security/cases/${SECURITY_CASE_ID}`, linkText: 'View case' },
   };
 };
@@ -149,7 +152,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     severity: SEVERITY.warning,
     age: 45 * DAY,
   }),
-  caseAssignment(),
 ];
 
 /**
@@ -238,11 +240,13 @@ const UNREGISTERED_FIXTURES: Notification[] = [
 
 export interface ChunkOptions {
   includeUnregistered: boolean;
+  recipient: SeedRecipient;
 }
 
 /** The one-shot seed: a spread of severities, ages, content shapes and id kinds. */
-export const buildChunk = ({ includeUnregistered }: ChunkOptions): Notification[] => [
+export const buildChunk = ({ includeUnregistered, recipient }: ChunkOptions): Notification[] => [
   ...REGISTERED_FIXTURES,
+  caseAssignment(recipient),
   ...(includeUnregistered ? UNREGISTERED_FIXTURES : []),
 ];
 

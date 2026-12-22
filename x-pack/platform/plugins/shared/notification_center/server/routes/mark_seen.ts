@@ -11,6 +11,7 @@ import type { KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { MARK_SEEN_PATH } from '../../common/routes';
 import { NOTIFICATION_MARK_AUTHZ } from '../constants';
 import { ReadStateService } from '../lib/read_state';
+import { DISABLED_IN_SPACE_MESSAGE, SpaceAvailabilityService } from '../lib/space_availability';
 
 /**
  * `POST /internal/notification_center/notifications/_mark_seen`
@@ -28,11 +29,16 @@ export class MarkSeenRoute {
 
   constructor(
     @inject(ReadStateService) private readonly readState: ReadStateService,
+    @inject(SpaceAvailabilityService) private readonly availability: SpaceAvailabilityService,
     @inject(Request) private readonly request: KibanaRequest,
     @inject(Response) private readonly response: KibanaResponseFactory
   ) {}
 
   async handle() {
+    if (await this.availability.isDisabled()) {
+      return this.response.forbidden({ body: { message: DISABLED_IN_SPACE_MESSAGE } });
+    }
+
     if (!this.readState.hasUserProfile) {
       return this.response.forbidden({
         body: { message: 'A user profile is required to modify read state.' },

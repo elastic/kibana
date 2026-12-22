@@ -196,19 +196,6 @@ describe('NotificationQueryService', () => {
     expect(logger.debug).toHaveBeenCalledTimes(1);
   });
 
-  it('drops a legacy description instead of returning it', async () => {
-    const { service } = setup([
-      doc('legacy', '2026-07-15T00:00:00.000Z', {
-        description: 'Written before description was removed.',
-      }),
-    ]);
-
-    const result = await service.query({}, visibility);
-
-    expect(result.items[0]).not.toHaveProperty('description');
-    expect(result.items[0].title).toBe('Model deprecated');
-  });
-
   it('normalizes an unknown severity tier to info on read', async () => {
     const { service } = setup([
       doc('future', '2026-07-15T00:00:00.000Z', { severity: 'catastrophic' }),

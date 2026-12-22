@@ -28,19 +28,15 @@ export const registerFeatures = (features: FeaturesPluginSetup) => {
     minimumLicense: 'basic',
     order: 850,
     category: DEFAULT_APP_CATEGORIES.management,
-    app: [NOTIFICATION_CENTER_FEATURE_ID],
-    catalogue: [NOTIFICATION_CENTER_FEATURE_ID],
+    // No app registers under this id, so the feature grants no app or catalogue access.
+    app: [],
     privileges: {
       all: {
-        app: [NOTIFICATION_CENTER_FEATURE_ID],
-        catalogue: [NOTIFICATION_CENTER_FEATURE_ID],
         api: [apiPrivileges.readNotifications, apiPrivileges.updateNotifications],
         savedObject: { all: [], read: [] },
         ui: [uiPrivileges.show, uiPrivileges.update],
       },
       read: {
-        app: [NOTIFICATION_CENTER_FEATURE_ID],
-        catalogue: [NOTIFICATION_CENTER_FEATURE_ID],
         api: [apiPrivileges.readNotifications],
         savedObject: { all: [], read: [] },
         ui: [uiPrivileges.show],

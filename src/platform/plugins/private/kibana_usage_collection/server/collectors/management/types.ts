@@ -55,11 +55,11 @@ export interface UsageStats {
   'observability:aiAssistantSearchConnectorIndexPattern': string;
   'ai:anonymizationSettings': string;
   'alerting:v2:experimentalFeatures': boolean;
+  'notificationCenter:enabled': boolean;
   'agentBuilder:navEnabled': boolean;
   'agentBuilder:externalMcp': boolean;
   'agentBuilder:experimentalFeatures': boolean;
   'agentBuilder:bashSupport': boolean;
-  'notificationCenter:enabled': boolean;
   'agentBuilder:apiDiscovery': boolean;
   'agentBuilder:threads': boolean;
   'agentBuilder:includeFrozenByDefault': boolean;

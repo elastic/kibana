@@ -38,10 +38,10 @@ export class UnreadStatusService {
   /**
    * Unread count for the bell tooltip.
    *
-   * The search asks for `cap + overrideCount + 1` collapsed groups. At most `overrideCount` of
-   * those can be read, because an override can only postdate the horizon and the range filter
-   * already drops everything at or before it. The extra group is how we know the count passed
-   * the cap. The response reports `min(count, cap)` and `capped`.
+   * Copies an override already covers (`read` and not newer than `markedAt`) are excluded in the
+   * query, so the search asks for just `cap + 1` collapsed groups however many overrides exist.
+   * A newer copy of an overridden id stays in, as it is unread again. The extra group is how we
+   * know the count passed the cap. The response reports `min(count, cap)` and `capped`.
    */
   public async query(
     readState: NotificationReadState,
@@ -56,6 +56,16 @@ export class UnreadStatusService {
     // stay unread in the list. `isReadAt` still checks overrides against the stricter read marker.
     const dotHorizon =
       seenBefore && Date.parse(seenBefore) > Date.parse(readAllBefore) ? seenBefore : readAllBefore;
+    const coveredByOverride = Object.entries(overrides)
+      .filter(([, override]) => override.read)
+      .map(([id, override]) => ({
+        bool: {
+          filter: [
+            { term: { notification_id: id } },
+            { range: { '@timestamp': { lte: override.markedAt } } },
+          ],
+        },
+      }));
     const response = await this.esClient.search<UnreadStatusSource>({
       index: NOTIFICATION_DATA_STREAM_NAME,
       // No stream until a producer submits the first notification, same as `NotificationQueryService`.
@@ -70,14 +80,15 @@ export class UnreadStatusService {
             ...buildNotificationVisibilityFilters(visibility),
             ...buildDisabledNamespaceFilters(disabledNamespaces),
           ],
+          ...(coveredByOverride.length > 0 && { must_not: coveredByOverride }),
         },
       },
       _source: ['notification_id', '@timestamp'],
       collapse: { field: 'notification_id' },
       sort: [{ '@timestamp': 'desc' }, { notification_id: 'asc' }],
-      // Every collapsed group is a distinct id, so at most `overrideCount` of the newest groups can
-      // be read. `cap + 1` unread groups past those is enough to know the tooltip should say "99+".
-      size: UNREAD_COUNT_CAP + Object.keys(overrides).length + 1,
+      // `cap + 1` unread groups is enough to know the tooltip should say "99+". `isReadAt` below
+      // stays as the source of truth should the query exclusions ever drift from it.
+      size: UNREAD_COUNT_CAP + 1,
       track_total_hits: false,
     });
 

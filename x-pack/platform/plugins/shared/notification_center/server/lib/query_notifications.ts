@@ -64,16 +64,6 @@ const buildFilters = (
   return filters;
 };
 
-/** Drop a `description` left on documents written before that field was removed. */
-const withoutLegacyDescription = (notification: Notification): Notification => {
-  if (!Object.hasOwn(notification, 'description')) {
-    return notification;
-  }
-  const rest = { ...notification };
-  delete (rest as { description?: unknown }).description;
-  return rest;
-};
-
 /** Reads the notification list out of the backing data stream. */
 @injectable()
 export class NotificationQueryService {
@@ -98,24 +88,26 @@ export class NotificationQueryService {
   ): Promise<NotificationQueryResult> {
     const validated = notificationQueryParamsSchema.parse(params);
 
-    const resolvedReadState = await readState;
-
     // Over-fetch by one collapse group so a full page is distinguishable from a truncated one.
-    const response = await this.esClient.search<Notification>({
-      index: NOTIFICATION_DATA_STREAM_NAME,
-      // Elasticsearch creates the stream from its descriptor on the first submitted
-      // notification, so until a producer writes one there is no index to read.
-      ignore_unavailable: true,
-      query: {
-        bool: {
-          filter: buildFilters(validated, visibility, disabledNamespaces),
+    // The read state is only needed to annotate the hits, so it loads while the search runs.
+    const [response, resolvedReadState] = await Promise.all([
+      this.esClient.search<Notification>({
+        index: NOTIFICATION_DATA_STREAM_NAME,
+        // Elasticsearch creates the stream from its descriptor on the first submitted
+        // notification, so until a producer writes one there is no index to read.
+        ignore_unavailable: true,
+        query: {
+          bool: {
+            filter: buildFilters(validated, visibility, disabledNamespaces),
+          },
         },
-      },
-      collapse: { field: 'notification_id' },
-      sort: [{ '@timestamp': 'desc' }, { notification_id: 'asc' }],
-      size: NOTIFICATION_QUERY_RESULT_LIMIT + 1,
-      track_total_hits: false,
-    });
+        collapse: { field: 'notification_id' },
+        sort: [{ '@timestamp': 'desc' }, { notification_id: 'asc' }],
+        size: NOTIFICATION_QUERY_RESULT_LIMIT + 1,
+        track_total_hits: false,
+      }),
+      readState,
+    ]);
 
     const hits = response.hits.hits;
 
@@ -127,7 +119,7 @@ export class NotificationQueryService {
         malformedIds.push(hit._id ?? 'unknown');
         continue;
       }
-      const notification = withoutLegacyDescription(parsed.data);
+      const notification = parsed.data;
       if (!resolvedReadState) {
         items.push(notification);
       } else {
@@ -142,7 +134,8 @@ export class NotificationQueryService {
       }
     }
 
-    const truncated = items.length > NOTIFICATION_QUERY_RESULT_LIMIT;
+    // From the raw hits: a dropped malformed doc must not hide that more notifications exist.
+    const truncated = hits.length > NOTIFICATION_QUERY_RESULT_LIMIT;
     items.length = Math.min(items.length, NOTIFICATION_QUERY_RESULT_LIMIT);
 
     if (malformedIds.length) {

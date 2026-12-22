@@ -564,6 +564,13 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
       _meta: { description: 'Non-default value of setting.' },
     },
   },
+  'notificationCenter:enabled': {
+    type: 'boolean',
+    _meta: {
+      description:
+        'Whether the Notification Center bell is shown in the header and Kibana notifications are delivered.',
+    },
+  },
   'agentBuilder:navEnabled': {
     type: 'boolean',
     _meta: { description: 'Non-default value of setting.' },
@@ -575,13 +582,6 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
   'agentBuilder:experimentalFeatures': {
     type: 'boolean',
     _meta: { description: 'Non-default value of setting.' },
-  },
-  'notificationCenter:enabled': {
-    type: 'boolean',
-    _meta: {
-      description:
-        'Whether the Notification Center bell is shown in the header and Kibana notifications are delivered.',
-    },
   },
   'agentBuilder:bashSupport': {
     type: 'boolean',

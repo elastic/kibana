@@ -26,8 +26,8 @@ export interface NotificationVisibility {
   /** Absent for API keys and other callers with no user profile. */
   profileUid?: string;
   /**
-   * Also include notifications that name no target user. Granted to superusers and to
-   * callers with the All privilege (`update_notifications`).
+   * Also include notifications that name no target user. Set for callers who hold the
+   * All privilege (`update_notifications`), which superusers get through the security plugin.
    */
   includeSystem: boolean;
   /**

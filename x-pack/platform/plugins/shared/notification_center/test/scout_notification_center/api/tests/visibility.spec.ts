@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import type { KibanaRole } from '@kbn/scout';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
@@ -20,9 +21,12 @@ import {
 
 // Suite-private namespace for the space and profile cases, so assertions only see docs seeded here.
 const NAMESPACE = 'nc_api_visibility_test';
-// The model lifecycle type lives in the real `inference` namespace, which other suites share, so
-// those docs are told apart by this id prefix instead.
-const MODEL_PREFIX = 'vis-';
+// The model lifecycle type lives in the real `inference` namespace, which other suites and other
+// runs share. Those docs get a run-unique id prefix for cleanup, and a run-unique space of their
+// own, so the server's result cap over the shared population can never push them out of a response.
+const RUN_ID = randomUUID().slice(0, 8);
+const MODEL_PREFIX = `vis-${RUN_ID}-`;
+const MODEL_SPACE_ID = `nc-visibility-models-${RUN_ID}`;
 const SPACE_ID = 'nc-visibility-space';
 
 // One custom role per worker (the SAML username is derived from it), so this single user covers
@@ -73,6 +77,11 @@ apiTest.describe(
     };
 
     apiTest.beforeAll(async ({ samlAuth, apiClient, kbnClient, systemEsClient }) => {
+      await kbnClient.spaces.create({
+        id: MODEL_SPACE_ID,
+        name: MODEL_SPACE_ID,
+        disabledFeatures: [],
+      });
       await kbnClient.spaces
         .create({ id: SPACE_ID, name: SPACE_ID, disabledFeatures: [] })
         .catch(async () => {
@@ -106,6 +115,7 @@ apiTest.describe(
         makeDoc(`${MODEL_PREFIX}${id}`, {
           namespace: 'inference',
           type: 'modelStatus',
+          space_ids: [MODEL_SPACE_ID],
           ...overrides,
         });
 
@@ -131,6 +141,7 @@ apiTest.describe(
       await clearNotifications(systemEsClient, NAMESPACE);
       await clearNotificationsByIdPrefix(systemEsClient, MODEL_PREFIX);
       await kbnClient.spaces.delete(SPACE_ID).catch(() => {});
+      await kbnClient.spaces.delete(MODEL_SPACE_ID).catch(() => {});
     });
 
     const list = async (
@@ -147,12 +158,13 @@ apiTest.describe(
       helpers: typeof viewer,
       apiClient: Parameters<typeof viewer.getNotifications>[0]
     ) => {
-      const response = await helpers.getNotifications(apiClient, {
-        namespace: 'inference',
-        type: 'modelStatus',
-      });
+      const response = await helpers.getNotifications(
+        apiClient,
+        { namespace: 'inference', type: 'modelStatus' },
+        MODEL_SPACE_ID
+      );
       expect(response).toHaveStatusCode(200);
-      return ids(response.body).filter((id) => id.startsWith(MODEL_PREFIX));
+      return ids(response.body);
     };
 
     apiTest(
@@ -212,8 +224,8 @@ apiTest.describe(
       '4. a model lifecycle notification is read only by admins and users who manage inference',
       async ({ apiClient }) => {
         // Superuser, and a Read user whose role holds the inference manage privilege.
-        expect(await listModelStatus(admin, apiClient)).toStrictEqual(['vis-model-status']);
-        expect(await listModelStatus(spaceUser, apiClient)).toStrictEqual(['vis-model-status']);
+        expect(await listModelStatus(admin, apiClient)).toStrictEqual([`${MODEL_PREFIX}model-status`]);
+        expect(await listModelStatus(spaceUser, apiClient)).toStrictEqual([`${MODEL_PREFIX}model-status`]);
         // A Read user without the privilege sees none, including the one addressed to them: the
         // gate holds back the whole type.
         expect(await listModelStatus(viewer, apiClient)).toStrictEqual([]);

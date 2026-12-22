@@ -20,6 +20,16 @@ import {
 // shared data stream, and lets the namespace filter scope every assertion to seeded data.
 const NAMESPACE = 'nc_api_get_test';
 
+// Boundary instants sit a few days back, inside the retention window, so the daily cleanup cannot
+// remove them mid-run. Everything derives from this one base so the request bounds line up.
+const HOUR_MS = 60 * 60 * 1000;
+const BASE_MS = Date.parse(daysAgo(2));
+const at = (offsetMs: number) => new Date(BASE_MS + offsetMs).toISOString();
+const WINDOW_START = at(0);
+const WINDOW_END = at(HOUR_MS);
+const WINDOW_AFTER = at(2 * HOUR_MS);
+const JUST_AFTER_START = at(1);
+
 const ids = (body: { items: Array<{ notification_id: string }> }) =>
   body.items.map((item) => item.notification_id);
 
@@ -42,16 +52,16 @@ apiTest.describe(
         // Fixed instants so the time window can include its endpoints and exclude what falls outside.
         makeDoc('get-window-start', {
           namespace: NAMESPACE,
-          '@timestamp': '2024-01-01T00:00:00.000Z',
+          '@timestamp': WINDOW_START,
         }),
         makeDoc('get-window-end', {
           namespace: NAMESPACE,
           type: 'mention',
-          '@timestamp': '2024-01-15T00:00:00.000Z',
+          '@timestamp': WINDOW_END,
         }),
         makeDoc('get-window-after', {
           namespace: NAMESPACE,
-          '@timestamp': '2024-02-01T00:00:00.000Z',
+          '@timestamp': WINDOW_AFTER,
         }),
       ]);
     });
@@ -111,8 +121,8 @@ apiTest.describe(
     apiTest('includes both ends of a from/to window', async ({ apiClient }) => {
       const response = await h.getNotifications(apiClient, {
         namespace: NAMESPACE,
-        from: '2024-01-01T00:00:00.000Z',
-        to: '2024-01-15T00:00:00.000Z',
+        from: WINDOW_START,
+        to: WINDOW_END,
       });
       expect(response).toHaveStatusCode(200);
       expect(ids(response.body).sort()).toStrictEqual(['get-window-end', 'get-window-start']);
@@ -121,8 +131,8 @@ apiTest.describe(
     apiTest('excludes a doc one millisecond before from', async ({ apiClient }) => {
       const response = await h.getNotifications(apiClient, {
         namespace: NAMESPACE,
-        from: '2024-01-01T00:00:00.001Z',
-        to: '2024-01-15T00:00:00.000Z',
+        from: JUST_AFTER_START,
+        to: WINDOW_END,
       });
       expect(response).toHaveStatusCode(200);
       expect(ids(response.body)).toStrictEqual(['get-window-end']);

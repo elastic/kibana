@@ -448,8 +448,9 @@ node scripts/scout run-tests --location local --arch stateful --domain classic \
 ```
 
 To run one spec, keep `--config` and narrow with Playwright's grep once the servers are up (below),
-or pass `--testFiles`. `--testFiles` relies on `run-tests` finding the same config set from the spec
-path, which I have not confirmed, so prefer `--config` if a run reports 404s.
+or pass `--testFiles`. `--testFiles` derives the Playwright config from the spec path and then
+follows the same path as `--config`, so it starts the same `notification_center` config set
+(per `parseTestFlags` in `kbn-scout`; read from the code, not run end to end).
 
 To keep the servers up between runs, start them in one terminal and run the tests from another:
 

@@ -23,6 +23,7 @@ import { NOTIFICATION_READ_AUTHZ } from '../constants';
 import { getDisabledNamespaces } from '../lib/disabled_namespaces';
 import { NotificationQueryService } from '../lib/query_notifications';
 import { ReadStateService } from '../lib/read_state';
+import { DISABLED_IN_SPACE_MESSAGE, SpaceAvailabilityService } from '../lib/space_availability';
 import { resolveNotificationVisibility } from '../lib/visibility';
 import { ScopedUserStorage } from '../tokens';
 
@@ -45,6 +46,7 @@ export class GetNotificationsRoute {
 
   constructor(
     @inject(NotificationQueryService) private readonly notifications: NotificationQueryService,
+    @inject(SpaceAvailabilityService) private readonly availability: SpaceAvailabilityService,
     @inject(ReadStateService) private readonly readState: ReadStateService,
     @inject(CoreStart('security')) private readonly security: SecurityServiceStart,
     @inject(ScopedUserStorage) private readonly userStorage: IUserStorageClient | null,
@@ -55,9 +57,14 @@ export class GetNotificationsRoute {
   ) {}
 
   async handle() {
+    if (await this.availability.isDisabled()) {
+      return this.response.forbidden({ body: { message: DISABLED_IN_SPACE_MESSAGE } });
+    }
+
     const visibility = resolveNotificationVisibility(this.request, this.security);
-    // Start the read-state fetch first so it overlaps the preference read. The search starts once
-    // the disabled namespaces are known, because they belong in the query filter.
+    // Start the read-state fetch first so it overlaps the preference read and, inside the query
+    // service, the search itself. The search waits only for the disabled namespaces, because they
+    // belong in the query filter.
     const readState = this.readState.hasUserProfile ? this.readState.get() : undefined;
     const disabledNamespaces = this.userStorage
       ? await getDisabledNamespaces(this.userStorage, this.logger)

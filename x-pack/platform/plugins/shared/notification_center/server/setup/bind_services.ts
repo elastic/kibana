@@ -17,6 +17,7 @@ import { NotificationQueryService } from '../lib/query_notifications';
 import { NotificationSubmitService } from '../lib/submit';
 import { UnreadStatusService } from '../lib/query_unread_status';
 import { ReadStateService } from '../lib/read_state';
+import { SpaceAvailabilityService } from '../lib/space_availability';
 import { registerNotificationUserStorage } from '../storage/user_storage';
 import { registerNotificationCenterUiSettings } from '../ui_settings';
 import { ScopedUserStorage } from '../tokens';
@@ -29,6 +30,7 @@ export const bindServices = ({ bind }: ContainerModuleLoadOptions): void => {
     )
     .inRequestScope();
   bind(ReadStateService).toSelf().inRequestScope();
+  bind(SpaceAvailabilityService).toSelf().inRequestScope();
 
   bind(NotificationQueryService).toSelf().inSingletonScope();
   bind(UnreadStatusService).toSelf().inSingletonScope();
@@ -67,7 +69,7 @@ export const bindServices = ({ bind }: ContainerModuleLoadOptions): void => {
           features.getKibanaFeatures()
         );
         if (missing.length > 0) {
-          logger.error(
+          logger.warn(
             `Notification registry gates on API privileges no feature registers, so those types are hidden from everyone: ${missing.join(', ')}`
           );
         }
