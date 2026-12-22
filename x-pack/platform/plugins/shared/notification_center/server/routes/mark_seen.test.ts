@@ -23,7 +23,9 @@ const createRoute = (
   const response = httpServerMock.createResponseFactory();
   const request = { spaceId } as unknown as KibanaRequest;
   const spaces = {
-    spacesService: { getActiveSpace: jest.fn().mockResolvedValue({ id: spaceId, disabledFeatures }) },
+    spacesService: {
+      getActiveSpace: jest.fn().mockResolvedValue({ id: spaceId, disabledFeatures }),
+    },
   } as unknown as SpacesPluginStart;
   const route = new MarkSeenRoute(
     new ReadStateService(client, loggingSystemMock.createLogger()),

@@ -113,11 +113,15 @@ export const resolveProfileUid = async (target: SeedTarget): Promise<string> => 
     headers: { ...HEADERS, cookie },
   });
   if (!response.ok) {
-    throw new Error(`Could not read the profile of "${target.kibanaAuth.username}": ${response.status}`);
+    throw new Error(
+      `Could not read the profile of "${target.kibanaAuth.username}": ${response.status}`
+    );
   }
   const { profile_uid: uid } = (await response.json()) as { profile_uid?: string };
   if (!uid) {
-    throw new Error(`"${target.kibanaAuth.username}" has no user profile to address notifications to.`);
+    throw new Error(
+      `"${target.kibanaAuth.username}" has no user profile to address notifications to.`
+    );
   }
   return uid;
 };

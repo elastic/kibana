@@ -224,8 +224,12 @@ apiTest.describe(
       '4. a model lifecycle notification is read only by admins and users who manage inference',
       async ({ apiClient }) => {
         // Superuser, and a Read user whose role holds the inference manage privilege.
-        expect(await listModelStatus(admin, apiClient)).toStrictEqual([`${MODEL_PREFIX}model-status`]);
-        expect(await listModelStatus(spaceUser, apiClient)).toStrictEqual([`${MODEL_PREFIX}model-status`]);
+        expect(await listModelStatus(admin, apiClient)).toStrictEqual([
+          `${MODEL_PREFIX}model-status`,
+        ]);
+        expect(await listModelStatus(spaceUser, apiClient)).toStrictEqual([
+          `${MODEL_PREFIX}model-status`,
+        ]);
         // A Read user without the privilege sees none, including the one addressed to them: the
         // gate holds back the whole type.
         expect(await listModelStatus(viewer, apiClient)).toStrictEqual([]);

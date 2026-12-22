@@ -30,7 +30,9 @@ const createRoute = (client: IUserStorageClient | null, disabledFeatures: string
     authc: { getCurrentUser: jest.fn().mockReturnValue({ profile_uid: 'u_caller' }) },
   } as unknown as SecurityServiceStart;
   const spaces = {
-    spacesService: { getActiveSpace: jest.fn().mockResolvedValue({ id: 'default', disabledFeatures }) },
+    spacesService: {
+      getActiveSpace: jest.fn().mockResolvedValue({ id: 'default', disabledFeatures }),
+    },
   } as unknown as SpacesPluginStart;
   const route = new GetUnreadStatusRoute(
     new UnreadStatusService(esClient, logger),
