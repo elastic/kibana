@@ -70,15 +70,7 @@
         },
         "skipReason": {
           "type": "string",
-          "enum": [
-            "none",
-            "environment-not-available",
-            "load-dependent",
-            "too-rare",
-            "not-needed",
-            "blocked"
-          ],
-          "description": "Why the failing test was not run in the sandbox. `none` when it was run."
+          "description": "Why the failing test was not run in the sandbox, in one sentence. Empty when it was run."
         },
         "reproduced": {
           "type": "boolean",
@@ -98,7 +90,7 @@
         },
         "notes": {
           "type": "string",
-          "description": "What the runs showed, or why no run was attempted. Say here when a run failed for a different reason than the reported one."
+          "description": "What the runs showed. Say here when a run failed for a different reason than the reported one."
         }
       }
     },

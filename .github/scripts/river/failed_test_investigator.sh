@@ -188,7 +188,7 @@ jq -r --arg issue "$ISSUE_NUMBER" --arg issue_url "$issue_url" --arg session_lin
     "",
     "- **Verdict:** `\(.classification)`, \(.confidence) confidence",
     "- **Reproduction:** \(
-        if .reproduction.attempted | not then "not attempted (`\(.reproduction.skipReason)`)"
+        if .reproduction.attempted | not then "not attempted"
         elif .reproduction.reproduced then "reproduced, \(.reproduction.failures) of \(.reproduction.runs) runs failed with the reported error"
         else "not reproduced in \(.reproduction.runs) runs"
         end)"
