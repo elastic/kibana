@@ -38,6 +38,7 @@ import { KqlConditionInput } from './kql_condition_input';
 import { ScheduledTriggerFields } from './scheduled_trigger_fields';
 import { StepValidatedFormRow } from './step_validated_form_row';
 import { TriggerConnectorIdField } from './trigger_connector_id_field';
+import { usePanelTelemetry } from './use_panel_telemetry';
 import { getConnectorTypeIdForTriggerEventId } from '../../../../common/triggers/connector_event_triggers';
 import {
   findStepsReferencingInput,
@@ -157,6 +158,13 @@ export function TriggerConfigPanel({
   const { euiTheme } = useEuiTheme();
   const [parametersMode, setParametersMode] = useState<ParametersMode>('form');
   const [fragment, setFragment] = useState(initialFragment);
+  usePanelTelemetry({
+    target: 'trigger',
+    type: triggerType,
+    origin: mode,
+    tab: parametersMode,
+    fragment,
+  });
   const indent = useMemo(() => detectIndent(initialFragment), [initialFragment]);
   const titleId = useGeneratedHtmlId({ prefix: 'workflowTriggerConfigTitle' });
 

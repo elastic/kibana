@@ -205,6 +205,11 @@ describe('WorkflowGraphForeachGroupNode', () => {
         </div>
       );
       fireEvent.click(screen.getByTestId('workflowGraphForeachGroupAddFirstStep'));
+      expect(editActions.onInsert).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: 'branch' }),
+        expect.objectContaining({ left: expect.any(Number) }),
+        'group_body'
+      );
       // The click must not reach the React parent — if it did, ReactFlow's onNodeClick
       // would select the foreach and trigger its edit panel, deleting the foreach node.
       expect(parentClickSpy).not.toHaveBeenCalled();
@@ -251,7 +256,7 @@ describe('WorkflowGraphForeachGroupNode', () => {
       renderWithEdit();
       fireEvent.click(screen.getByTestId('workflowGraphForeachGroupMenuButton'));
       fireEvent.click(screen.getByTestId('workflowGraphForeachGroupMenuDelete'));
-      expect(editActions.onDeleteNode).toHaveBeenCalledWith('group-1');
+      expect(editActions.onDeleteNode).toHaveBeenCalledWith('group-1', 'menu');
     });
   });
 
@@ -314,7 +319,8 @@ describe('WorkflowGraphForeachGroupNode', () => {
       fireEvent.keyDown(getCard(), { key: 'Backspace' });
 
       expect(edit.onDeleteNode).toHaveBeenCalledTimes(2);
-      expect(edit.onDeleteNode).toHaveBeenCalledWith('group-1');
+      expect(edit.onDeleteNode).toHaveBeenNthCalledWith(1, 'group-1', 'keyboard');
+      expect(edit.onDeleteNode).toHaveBeenNthCalledWith(2, 'group-1', 'keyboard');
     });
 
     it('ignores keys pressed on the inner controls', () => {

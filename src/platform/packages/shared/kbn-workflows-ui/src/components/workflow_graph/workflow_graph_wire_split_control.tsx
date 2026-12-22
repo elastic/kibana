@@ -61,7 +61,7 @@ export const WorkflowGraphWireSplitControl = memo(function WorkflowGraphWireSpli
 
   const insertStep = useCallback(
     (anchor: WorkflowGraphAnchorRect) => {
-      edit.onInsert(control.insertContext, anchor);
+      edit.onInsert(control.insertContext, anchor, control.kind);
     },
     [control, edit]
   );

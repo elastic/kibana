@@ -16,6 +16,7 @@ import {
   setActiveDataReferenceInsertTarget,
 } from '../../../shared/lib/active_data_reference_insert_target';
 import type { DataReferenceCatalog } from '../lib/build_data_reference_catalog';
+import { referencePathOfToken } from '../lib/build_data_reference_catalog';
 import type { TriggerSession } from '../lib/reference_trigger';
 import {
   caretInTrigger,
@@ -25,6 +26,7 @@ import {
   triggerRange,
 } from '../lib/reference_trigger';
 import { referenceInsertion } from '../lib/reference_value';
+import { useGraphTelemetry } from '../model/graph_telemetry';
 
 /** A key press an editor hands to the field, with the means to keep it from the editor. */
 export type EditorKeyEvent = TypeaheadKeyEvent & { readonly stopPropagation?: () => void };
@@ -142,6 +144,7 @@ export function ReferenceCapableField({
   readonly 'data-test-subj'?: string;
 }) {
   const { euiTheme } = useEuiTheme();
+  const graphTelemetry = useGraphTelemetry();
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const selectionBridgeRef = useRef<ReferenceSelectionBridge | null>(null);
   const stopListeningRef = useRef<(() => void) | undefined>(undefined);
@@ -438,7 +441,12 @@ export function ReferenceCapableField({
           e.preventDefault();
           setIsDragOver(false);
           const token = e.dataTransfer.getData('text/plain');
-          if (token) handleInsert(token);
+          if (!token) return;
+          const path = referencePathOfToken(token);
+          if (path !== undefined) {
+            graphTelemetry.reportDataReferenceInserted({ source: 'drag', surface: 'inline', path });
+          }
+          handleInsert(token);
         },
       };
 

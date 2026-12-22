@@ -78,6 +78,8 @@ const initialState: WorkflowDetailState = {
   loading: initialLoadingState,
   hasYamlSchemaValidationErrors: false,
   aiAssisted: false,
+  graphEdited: false,
+  yamlEdited: false,
   connectorFlyout: {
     isOpen: false,
     connectorType: undefined,
@@ -103,6 +105,8 @@ const workflowDetailSlice = createSlice({
         state.focusedTriggerId = undefined;
         state.breakpoints = [];
         state.treeRuns = [];
+        state.graphEdited = false;
+        state.yamlEdited = false;
       }
       state.workflow = action.payload;
     },
@@ -140,6 +144,8 @@ const workflowDetailSlice = createSlice({
       state.breakpoints = [];
       state.treeRuns = [];
       state.aiAssisted = false;
+      state.graphEdited = false;
+      state.yamlEdited = false;
     },
     setIsYamlSynced: (state, action: { payload: boolean }) => {
       state.isYamlSynced = action.payload;
@@ -259,6 +265,19 @@ const workflowDetailSlice = createSlice({
     },
     setAiAssisted: (state, action: { payload: boolean }) => {
       state.aiAssisted = action.payload;
+    },
+    /** The canvas wrote to the YAML. Feeds `editorType` on the workflow created/updated events. */
+    markGraphEdited: (state) => {
+      state.graphEdited = true;
+    },
+    /** The user typed in the YAML editor. Feeds `editorType` on the workflow created/updated events. */
+    markYamlEdited: (state) => {
+      state.yamlEdited = true;
+    },
+    /** Starts a new editing session, once the edits so far were saved and reported. */
+    resetEditorEdits: (state) => {
+      state.graphEdited = false;
+      state.yamlEdited = false;
     },
     setRemixTemplate: (state, action: { payload: WorkflowsCreateRouteTemplate | undefined }) => {
       state.remixTemplate = action.payload;
@@ -417,6 +436,9 @@ export const {
   setActiveTab,
   setHasYamlSchemaValidationErrors,
   setAiAssisted,
+  markGraphEdited,
+  markYamlEdited,
+  resetEditorEdits,
   setRemixTemplate,
   openCreateConnectorFlyout,
   openEditConnectorFlyout,

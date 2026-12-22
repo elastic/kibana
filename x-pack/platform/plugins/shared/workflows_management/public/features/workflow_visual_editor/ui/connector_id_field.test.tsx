@@ -15,6 +15,9 @@ import { connectorCreated, setConnectors } from '../../../entities/workflows/sto
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
 import { isCreateConnectorEnabledForStepType } from '../../../shared/lib/connectors_utils';
 import type { StepFormField } from '../lib/step_form_schema';
+import type { GraphTelemetry } from '../model/graph_telemetry';
+import { GraphTelemetryProvider } from '../model/graph_telemetry';
+import { createMockGraphTelemetry } from '../model/graph_telemetry.mock';
 
 // The real list is virtualized and renders no options in jsdom, so this stands in for it: it shows
 // every option, the selection, what the matcher keeps for a search, and the props under test.
@@ -124,10 +127,12 @@ const setup = ({
   field = connectorField(),
   value = '',
   instances = SLACK_INSTANCES,
+  reporter,
 }: {
   field?: StepFormField;
   value?: unknown;
   instances?: ConnectorInstance[];
+  reporter?: GraphTelemetry;
 } = {}) => {
   const store = createMockStore();
   store.dispatch(
@@ -148,16 +153,23 @@ const setup = ({
     })
   );
   const onChange = jest.fn();
+  const fieldElement = (
+    <ConnectorIdField
+      field={field}
+      value={value}
+      onChange={onChange}
+      isInvalid={false}
+      onBlur={jest.fn()}
+      testSubj="workflowStepConfigField-connector-id"
+    />
+  );
   const view = render(
     <Provider store={store}>
-      <ConnectorIdField
-        field={field}
-        value={value}
-        onChange={onChange}
-        isInvalid={false}
-        onBlur={jest.fn()}
-        testSubj="workflowStepConfigField-connector-id"
-      />
+      {reporter ? (
+        <GraphTelemetryProvider value={reporter}>{fieldElement}</GraphTelemetryProvider>
+      ) : (
+        fieldElement
+      )}
     </Provider>
   );
   return { store, onChange, ...view };
@@ -293,6 +305,35 @@ describe('ConnectorIdField', () => {
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onChange).toHaveBeenCalledWith('id-new');
       expect(store.getState().detail.lastCreatedConnector).toBeUndefined();
+    });
+
+    it('reports that creating was started, and that it completed, without the connector id', () => {
+      const reporter = createMockGraphTelemetry();
+      const { store } = setup({ reporter });
+
+      fireEvent.click(screen.getByTestId('option-__workflowsCreateConnector__'));
+      expect(reporter.reportConnectorCreateStarted).toHaveBeenCalledTimes(1);
+      expect(reporter.reportConnectorCreated).not.toHaveBeenCalled();
+
+      const { requestId } = store.getState().detail.connectorFlyout;
+      act(() => {
+        store.dispatch(connectorCreated({ requestId: requestId as string, id: 'id-new' }));
+      });
+
+      expect(reporter.reportConnectorCreated).toHaveBeenCalledTimes(1);
+      expect(reporter.reportConnectorCreated).toHaveBeenCalledWith();
+      expect(reporter.reportConnectorCreateStarted).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report a connector created for another field', () => {
+      const reporter = createMockGraphTelemetry();
+      const { store } = setup({ reporter });
+
+      act(() => {
+        store.dispatch(connectorCreated({ requestId: 'another-field', id: 'id-new' }));
+      });
+
+      expect(reporter.reportConnectorCreated).not.toHaveBeenCalled();
     });
 
     it('ignores a connector created for another field', () => {

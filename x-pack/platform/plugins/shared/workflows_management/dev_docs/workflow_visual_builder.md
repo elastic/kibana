@@ -233,6 +233,67 @@ The mutation source is always `selectYamlString`, never `selectEditorYaml`. On t
 `selectEditorYaml` returns `execution?.yaml`; mutating from it would overwrite the live draft with a
 historical document. `selectEditorYaml` is only read, for panel baselines.
 
+## Telemetry
+
+Authoring is measured with client events in the `visual_editor` group
+(`public/common/lib/telemetry/events/workflows/visual_editor/`). Their params and values are
+documented on the types in `types.ts` there, and the schemas next to them in `index.ts`. On the
+existing `workflows_created` / `workflows_updated` events, `editorType` says which editor the saved
+edits were made in. All of it sits behind `canEdit`: nothing is reported when the graph cannot edit
+(experimental setting off, read-only, executions tab).
+
+| Event | Fired from |
+|---|---|
+| `workflows_graph_editor_opened` | stateful editor, once per mount, when the graph shows editable |
+| `workflows_graph_step_inserted` | `handleInsertAction`, after the action is applied |
+| `workflows_graph_step_configured` | a step or trigger panel opening |
+| `workflows_graph_step_panel_tab_changed` | Form / YAML switch in a panel |
+| `workflows_graph_step_edited` | once when a panel that changed the step closes |
+| `workflows_graph_step_deleted` | `onDeleteNode` |
+| `workflows_graph_step_delete_undone` | the toast Undo, or ⌘Z right after a delete |
+| `workflows_graph_data_reference_inserted` | the reference picker, typeahead, catalog tree, and a drop of a reference onto a field or the expanded editor |
+| `workflows_graph_field_editor_expanded` | a field opened in the expanded editor, once per expansion |
+| `workflows_graph_field_source_changed` | the Fixed / Data toggle of a step field, once per change |
+| `workflows_graph_connector_create_started` | "Create connector" picked in a step's connector id field |
+| `workflows_graph_connector_created` | the connector created from that field is saved and taken by it |
+| `workflows_graph_settings_flyout_opened` | the header's settings button, only when editable |
+| `workflows_graph_edit_invalid` | a canvas edit after which validation finds the workflow invalid |
+
+The graph package defines the insert `entryPoint` and the delete `via` (`WorkflowGraphInsertEntryPoint`,
+`WorkflowGraphDeleteVia`) and passes them to the edit actions; it never reports anything itself.
+Events are sent with `WorkflowsBaseTelemetry.reportGraphEvent`, which sends only the fields in the
+event's schema.
+
+**Per-session step edit stats.** `step_edited` is one event per panel session, so `fieldsEdited`
+(fields whose value differs between opening and closing the panel, a net diff of the parsed YAML)
+and `optionalFieldsAdded` (picks of "Add optional field") can be aggregated per session.
+`firstEditedIn` / `lastEditedIn` / `tabSwitches` describe a mixed session (for example started in
+the form and finished in YAML); `hadValidationErrors` on a tab change tells whether the step was
+incomplete or misconfigured when the author left the form, as a proxy for frustration. All of them are
+counts or fixed values. Only the step connector id field reports connector creation; the trigger
+panel has no create flow.
+
+**Privacy.** Events carry no step name, YAML, connector id or expression, and nothing is sent per
+keystroke. Callers hand over domain values and `useGraphTelemetryReporter` (`model/graph_telemetry.ts`)
+buckets them: `bucketStepKind` keeps built-in step and trigger types, and reduces everything else to
+`elasticsearch`, `kibana`, `custom` or `connector`; `bucketReferenceKind` keeps the root of a
+reference (`steps`, `inputs`, `consts`, ...) and sends `other` for the rest. The panels and the
+reference picker read the reporter from `GraphTelemetryProvider`, which holds a no-op reporter
+unless `canEdit`, so a read-only panel cannot report.
+
+**`edit_invalid` is approximate.** Validation of the YAML lags the graph write. A canvas insert,
+delete or undo arms one check; it reports on the first valid → invalid transition, only if the store
+YAML is still the YAML that edit wrote, so anything typed in the YAML afterwards is not blamed on the
+graph. A validity change with another cause, such as connectors or schemas loading late, can still
+be attributed to the last edit.
+
+**`editorType` on saves** (`visual` / `yaml` / `both`, and `yaml` when no editor edits were tracked)
+is set by `saveYamlThunk` on `workflows_created` and `workflows_updated`, from `graphEdited` /
+`yamlEdited` flags in the `workflow_detail` slice. The flags reset when a save starts (an edit made
+while it is in flight counts for the next save; a failed save gives its edits back) or when another
+workflow loads. `applyMutation` marks a graph edit. The YAML editor marks a YAML edit when the text
+it reports differs from the value it was handed, so the echo of a graph write into it does not count.
+
 ---
 
 ## Vocabulary

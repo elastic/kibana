@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import type { monaco } from '@kbn/code-editor';
 import { sanitizeText } from '../../../shared/lib/sanitize_text';
@@ -38,8 +38,11 @@ const OWN_UNDO_TARGETS =
 export const useCanvasUndo = (
   editorRef: MutableRefObject<monaco.editor.IStandaloneCodeEditor | null> | undefined,
   yamlStringRef: MutableRefObject<string>,
-  enabled: boolean
+  enabled: boolean,
+  onUndo?: () => void
 ): void => {
+  const onUndoRef = useRef(onUndo);
+  onUndoRef.current = onUndo;
   useEffect(() => {
     if (!enabled || !editorRef) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -57,7 +60,13 @@ export const useCanvasUndo = (
       if (model && sanitizeText(model.getValue()) !== sanitizeText(yamlStringRef.current)) {
         return;
       }
+      const textBefore = model?.getValue();
       editor?.trigger('graph-gesture', 'undo', null);
+      // Only an undo that changed the text undid something. The store trails the editor by a
+      // debounce, so `onUndo` still sees the YAML as it was before the undo.
+      if (model && model.getValue() !== textBefore) {
+        onUndoRef.current?.();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

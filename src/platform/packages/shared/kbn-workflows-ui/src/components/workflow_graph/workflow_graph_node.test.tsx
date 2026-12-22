@@ -394,6 +394,17 @@ describe('WorkflowGraphNode — edit mode', () => {
     expect(screen.getByTestId('workflowGraphNodeActionCluster')).toBeInTheDocument();
   });
 
+  it('reports a delete from the step actions menu as menu', () => {
+    const edit = makeEdit();
+    renderNode({}, false, { edit });
+
+    fireEvent.click(screen.getByTestId('workflowGraphNodeMenuButton'));
+    fireEvent.click(screen.getByTestId('workflowGraphNodeMenuDelete'));
+
+    expect(edit.onDeleteNode).toHaveBeenCalledTimes(1);
+    expect(edit.onDeleteNode).toHaveBeenCalledWith('node-1', 'menu');
+  });
+
   it('closes the step actions menu when clicking away', () => {
     renderNode({}, false, { edit: makeEdit() });
     const menuButton = screen.getByTestId('workflowGraphNodeMenuButton');
@@ -574,7 +585,7 @@ describe('WorkflowGraphNode — edit mode', () => {
     renderNode({}, false, { edit, onStepSelect });
     const card = screen.getByRole('button', { name: /Test Step/ });
     fireEvent.keyDown(card, { key: 'Delete' });
-    expect(edit.onDeleteNode).toHaveBeenCalledWith('node-1');
+    expect(edit.onDeleteNode).toHaveBeenCalledWith('node-1', 'keyboard');
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onStepSelect).toHaveBeenCalledWith('node-1');
   });

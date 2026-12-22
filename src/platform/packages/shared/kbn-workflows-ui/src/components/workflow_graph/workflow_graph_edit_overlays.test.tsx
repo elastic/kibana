@@ -8,7 +8,7 @@
  */
 
 import { useEuiTheme } from '@elastic/eui';
-import { render, renderHook, screen } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { WireInsertionControl } from './compute_wire_insertion_controls';
@@ -199,5 +199,51 @@ describe('WorkflowGraphEmptyAddTrigger', () => {
     expect(button.borderTopStyle).toBe('solid');
     expect(button.borderRadius).toBe(euiTheme.border.radius.control);
     expect(button.backgroundColor).not.toBe('transparent');
+  });
+});
+
+describe('WorkflowGraphEditOverlays insert entry points', () => {
+  it('reports the add-trigger button beside the triggers as trigger_button', () => {
+    const edit = { onInsert: jest.fn(), onEditStep: jest.fn(), onDeleteNode: jest.fn() };
+    render(
+      <I18nProvider>
+        <WorkflowGraphEditOverlays
+          nodes={[
+            { id: 'trigger-0', type: 'trigger', position: { x: 0, y: 0 }, data: {}, width: 100 },
+          ]}
+          edges={[]}
+          insertionPoints={{ byNodeId: new Map(), topLevelStepNodeIds: [] }}
+          direction="TB"
+          edit={edit}
+        />
+      </I18nProvider>
+    );
+
+    fireEvent.click(screen.getByTestId('workflowGraphAddTrigger'));
+
+    expect(edit.onInsert).toHaveBeenCalledTimes(1);
+    expect(edit.onInsert).toHaveBeenCalledWith(
+      { mode: 'trigger' },
+      expect.any(Object),
+      'trigger_button'
+    );
+  });
+
+  it('reports the trigger card of an empty workflow as empty_state', () => {
+    const edit = { onInsert: jest.fn(), onEditStep: jest.fn(), onDeleteNode: jest.fn() };
+    render(
+      <I18nProvider>
+        <WorkflowGraphEmptyAddTrigger edit={edit} />
+      </I18nProvider>
+    );
+
+    fireEvent.click(screen.getByTestId('workflowGraphEmptyAddTrigger'));
+
+    expect(edit.onInsert).toHaveBeenCalledTimes(1);
+    expect(edit.onInsert).toHaveBeenCalledWith(
+      { mode: 'trigger' },
+      expect.any(Object),
+      'empty_state'
+    );
   });
 });

@@ -11,6 +11,8 @@ import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { FieldEditorSubFlyout } from './field_editor_sub_flyout';
 import type { DataReferenceCatalog, DataReferenceItem } from '../lib/build_data_reference_catalog';
+import { GraphTelemetryProvider } from '../model/graph_telemetry';
+import { createMockGraphTelemetry } from '../model/graph_telemetry.mock';
 import { mockCodeEditorState } from '../test_utils/mock_code_editor';
 
 jest.mock('@kbn/monaco', () => ({ XJSON_LANG_ID: 'xjson' }));
@@ -219,6 +221,38 @@ describe('FieldEditorSubFlyout', () => {
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith('He{{ steps.a.output }}llo');
+  });
+
+  it('reports a dropped reference as a drag in the expanded editor, with only its path', () => {
+    const reporter = createMockGraphTelemetry();
+    render(
+      <I18nProvider>
+        <GraphTelemetryProvider value={reporter}>
+          <FieldEditorSubFlyout
+            fieldLabel="Message"
+            value="Hello"
+            onChange={jest.fn()}
+            catalog={catalog}
+            onBack={jest.fn()}
+            onCloseStack={jest.fn()}
+          />
+        </GraphTelemetryProvider>
+      </I18nProvider>
+    );
+
+    const pane = screen.getByTestId('workflowFieldEditorSubFlyoutEditorPane');
+    const drop = createEvent.drop(pane);
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { getData: () => '{{ steps.a.output.status }}' },
+    });
+    fireEvent(pane, drop);
+
+    expect(reporter.reportDataReferenceInserted).toHaveBeenCalledTimes(1);
+    expect(reporter.reportDataReferenceInserted).toHaveBeenCalledWith({
+      source: 'drag',
+      surface: 'expanded',
+      path: 'steps.a.output.status',
+    });
   });
 
   it('warns about a list inside a sentence in plain text and rewrites it as JSON text', () => {

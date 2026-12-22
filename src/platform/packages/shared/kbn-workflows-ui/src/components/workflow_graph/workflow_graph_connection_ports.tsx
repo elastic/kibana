@@ -98,7 +98,7 @@ export function WorkflowGraphConnectionPorts({
 
   const insertError = useCallback(
     (stepName: string, anchor: WorkflowGraphAnchorRect) => {
-      edit.onInsert({ mode: 'fallback', stepName }, anchor);
+      edit.onInsert({ mode: 'fallback', stepName }, anchor, 'failure_port');
     },
     [edit]
   );

@@ -12,7 +12,10 @@ import type { LayoutDirection } from '@kbn/workflows';
 import type { InsertionPoints, NodePortTargets } from './compute_insertion_points';
 import { edgeLabelCrossSpan } from './edge_label_metrics';
 import { stepSupportsErrorHandling } from './step_supports_error_handling';
-import type { WorkflowGraphInsertionContext } from './workflow_graph_actions_context';
+import type {
+  WorkflowGraphInsertEntryPoint,
+  WorkflowGraphInsertionContext,
+} from './workflow_graph_actions_context';
 import {
   absoluteNodeBounds,
   FORK_BUS_LABEL_OFFSET,
@@ -31,7 +34,8 @@ import { nodeStepType, type WorkflowEdge } from './workflow_node_data';
 // The wire control size is part of the overlay's public surface (the + button renders at it).
 export { WIRE_CONTROL_SIZE } from './workflow_graph_geometry';
 
-export type WireControlKind = 'wire' | 'terminal';
+/** The insert entry points a wire control starts, which the edit actions receive as `entryPoint`. */
+export type WireControlKind = Extract<WorkflowGraphInsertEntryPoint, 'wire' | 'terminal'>;
 
 export type WireSegmentPoint = GraphPoint;
 

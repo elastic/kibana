@@ -73,6 +73,7 @@ import {
 } from '../../../entities/workflows/store/workflow_detail/selectors';
 import {
   HIGHLIGHTED_STEP_TRIGGER,
+  markYamlEdited,
   setHasYamlSchemaValidationErrors,
   setIsTestModalOpen,
 } from '../../../entities/workflows/store/workflow_detail/slice';
@@ -90,6 +91,7 @@ import { useWorkflowJsonSchema } from '../../../features/validate_workflow_yaml/
 import { useKibana } from '../../../hooks/use_kibana';
 import { useWorkflowEditorReadOnlyReason } from '../../../hooks/use_workflow_editor_read_only';
 import { useWorkflowsExperimentalUiSetting } from '../../../hooks/use_workflows_experimental_ui_setting';
+import { sanitizeText } from '../../../shared/lib/sanitize_text';
 import { UnsavedChangesPrompt, YamlEditor } from '../../../shared/ui';
 import { triggerSchemas } from '../../../trigger_schemas';
 import { interceptMonacoYamlProvider } from '../lib/autocomplete/intercept_monaco_yaml_provider';
@@ -257,10 +259,17 @@ export const WorkflowYAMLEditor = ({
   const isReadOnlyYaml = readOnlyReason !== undefined;
   const isReadOnlyYamlRef = useRef(isReadOnlyYaml);
   isReadOnlyYamlRef.current = isReadOnlyYaml;
+  // What the editor was last handed. A change that equals it (once sanitized, as the editor does) is the
+  // editor adopting that value, such as the echo of a canvas write; a change that differs from it is an
+  // edit made in the editor.
+  const editorValueRef = useRef('');
   const onChange = useCallback(
     (yaml: string) => {
       if (isReadOnlyYaml) {
         return;
+      }
+      if (yaml !== sanitizeText(editorValueRef.current)) {
+        dispatch(markYamlEdited());
       }
       dispatch(setYamlString(yaml));
     },
@@ -282,6 +291,7 @@ export const WorkflowYAMLEditor = ({
     isActive || !isVisualEditorEnabled,
     HIDDEN_EDITOR_SYNC_DEBOUNCE_MS
   );
+  editorValueRef.current = editorValue;
   const hasChanges = useSelector(selectHasChanges);
 
   const originalValue = workflow?.yaml ?? '';

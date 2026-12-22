@@ -164,7 +164,8 @@ describe('WorkflowGraphConnectionPorts', () => {
     fireEvent.click(screen.getByTestId('workflowGraphPort-error'));
     expect(onInsert).toHaveBeenCalledWith(
       { mode: 'fallback', stepName: 'step_a' },
-      expect.objectContaining({ left: expect.any(Number) })
+      expect.objectContaining({ left: expect.any(Number) }),
+      'failure_port'
     );
   });
 

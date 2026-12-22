@@ -14,6 +14,11 @@ import { useWorkflowsCapabilities, type WorkflowsManagementCapabilities } from '
 import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { WorkflowDetailHeader, type WorkflowDetailHeaderProps } from './workflow_detail_header';
 import { PLUGIN_ID } from '../../../../common';
+import {
+  workflowEventNames,
+  WorkflowVisualEditorEventTypes,
+} from '../../../common/lib/telemetry/events/workflows';
+import { WorkflowsBaseTelemetry } from '../../../common/service/telemetry';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
 import { selectHasChanges } from '../../../entities/workflows/store/workflow_detail/selectors';
 import {
@@ -75,6 +80,17 @@ jest.mock('@kbn/css-utils/public/use_memo_css', () => ({
 }));
 jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
   useWorkflowsExperimentalUiSetting: jest.fn().mockReturnValue(false),
+}));
+// A real telemetry service over a client that is a spy, so what the header reports is read back as the
+// events that would be sent.
+const mockTelemetryClient = { reportEvent: jest.fn() };
+const mockTelemetry = new WorkflowsBaseTelemetry(mockTelemetryClient);
+const reportedSettingsFlyoutOpenings = () =>
+  mockTelemetryClient.reportEvent.mock.calls.filter(
+    ([eventType]) => eventType === WorkflowVisualEditorEventTypes.GraphSettingsFlyoutOpened
+  );
+jest.mock('../../../hooks/use_telemetry', () => ({
+  useTelemetry: () => mockTelemetry,
 }));
 jest.mock('../../../entities/workflows/model/use_workflow_stats', () => ({
   useWorkflowFiltersOptions: () => ({ data: { tags: [] } }),
@@ -305,6 +321,10 @@ describe('WorkflowDetailHeader', () => {
   });
 
   describe('workflow settings flyout', () => {
+    beforeEach(() => {
+      mockTelemetryClient.reportEvent.mockClear();
+    });
+
     it('opens from the header gear and is editable with the visual editor on', () => {
       (useWorkflowsExperimentalUiSetting as jest.Mock).mockReturnValue(true);
       const { getByTestId } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
@@ -313,6 +333,34 @@ describe('WorkflowDetailHeader', () => {
       fireEvent.click(getByTestId('workflowSettingsButton'));
       expect(getByTestId('workflowSettingsFlyout')).toBeInTheDocument();
       expect(getByTestId('workflowSettingsNameInput')).toBeEnabled();
+    });
+
+    it('reports the editable flyout opening once, with nothing from the workflow but its id', () => {
+      mockUseParams.mockReturnValue({ id: 'wf-1' });
+      (useWorkflowsExperimentalUiSetting as jest.Mock).mockReturnValue(true);
+      const { getByTestId } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+
+      fireEvent.click(getByTestId('workflowSettingsButton'));
+
+      expect(reportedSettingsFlyoutOpenings()).toEqual([
+        [
+          WorkflowVisualEditorEventTypes.GraphSettingsFlyoutOpened,
+          {
+            eventName: workflowEventNames[WorkflowVisualEditorEventTypes.GraphSettingsFlyoutOpened],
+            workflowId: 'wf-1',
+          },
+        ],
+      ]);
+    });
+
+    it('reports nothing when the flyout opens read-only', () => {
+      (useWorkflowsExperimentalUiSetting as jest.Mock).mockReturnValue(false);
+      const { getByTestId } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+
+      fireEvent.click(getByTestId('workflowSettingsButton'));
+
+      expect(getByTestId('workflowSettingsFlyout')).toBeInTheDocument();
+      expect(reportedSettingsFlyoutOpenings()).toEqual([]);
     });
 
     it('is still reachable, but read-only, with the visual editor off', () => {
@@ -335,6 +383,7 @@ describe('WorkflowDetailHeader', () => {
       fireEvent.click(getByTestId('workflowSettingsButton'));
 
       expect(getByTestId('workflowSettingsNameInput')).toBeDisabled();
+      expect(reportedSettingsFlyoutOpenings()).toEqual([]);
     });
   });
 

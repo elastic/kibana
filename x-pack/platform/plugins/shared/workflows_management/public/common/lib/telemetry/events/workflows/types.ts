@@ -54,6 +54,23 @@ import type {
   ReportWorkflowValidationErrorActionParams,
   WorkflowValidationEventTypes,
 } from './validation/types';
+import type {
+  ReportGraphConnectorCreatedParams,
+  ReportGraphConnectorCreateStartedParams,
+  ReportGraphDataReferenceInsertedParams,
+  ReportGraphEditInvalidParams,
+  ReportGraphEditorOpenedParams,
+  ReportGraphFieldEditorExpandedParams,
+  ReportGraphFieldSourceChangedParams,
+  ReportGraphSettingsFlyoutOpenedParams,
+  ReportGraphStepConfiguredParams,
+  ReportGraphStepDeletedParams,
+  ReportGraphStepDeleteUndoneParams,
+  ReportGraphStepEditedParams,
+  ReportGraphStepInsertedParams,
+  ReportGraphStepPanelTabChangedParams,
+  WorkflowVisualEditorEventTypes,
+} from './visual_editor/types';
 
 /**
  * Base parameters for all workflow telemetry events that represent user actions/requests.
@@ -136,6 +153,20 @@ export interface WorkflowsTelemetryEventsMap {
   [WorkflowAiChatEventTypes.WorkflowAiProposalReceived]: ReportWorkflowAiProposalReceivedParams;
   [WorkflowAiChatEventTypes.WorkflowAiProposalResolved]: ReportWorkflowAiProposalResolvedParams;
   [WorkflowAiChatEventTypes.WorkflowAiSessionCompleted]: ReportWorkflowAiSessionCompletedParams;
+  [WorkflowVisualEditorEventTypes.GraphEditorOpened]: ReportGraphEditorOpenedParams;
+  [WorkflowVisualEditorEventTypes.GraphStepInserted]: ReportGraphStepInsertedParams;
+  [WorkflowVisualEditorEventTypes.GraphStepConfigured]: ReportGraphStepConfiguredParams;
+  [WorkflowVisualEditorEventTypes.GraphStepPanelTabChanged]: ReportGraphStepPanelTabChangedParams;
+  [WorkflowVisualEditorEventTypes.GraphStepEdited]: ReportGraphStepEditedParams;
+  [WorkflowVisualEditorEventTypes.GraphStepDeleted]: ReportGraphStepDeletedParams;
+  [WorkflowVisualEditorEventTypes.GraphStepDeleteUndone]: ReportGraphStepDeleteUndoneParams;
+  [WorkflowVisualEditorEventTypes.GraphDataReferenceInserted]: ReportGraphDataReferenceInsertedParams;
+  [WorkflowVisualEditorEventTypes.GraphSettingsFlyoutOpened]: ReportGraphSettingsFlyoutOpenedParams;
+  [WorkflowVisualEditorEventTypes.GraphEditInvalid]: ReportGraphEditInvalidParams;
+  [WorkflowVisualEditorEventTypes.GraphFieldEditorExpanded]: ReportGraphFieldEditorExpandedParams;
+  [WorkflowVisualEditorEventTypes.GraphFieldSourceChanged]: ReportGraphFieldSourceChangedParams;
+  [WorkflowVisualEditorEventTypes.GraphConnectorCreateStarted]: ReportGraphConnectorCreateStartedParams;
+  [WorkflowVisualEditorEventTypes.GraphConnectorCreated]: ReportGraphConnectorCreatedParams;
 }
 
 export type AllWorkflowEventTypes =
@@ -144,7 +175,8 @@ export type AllWorkflowEventTypes =
   | WorkflowExecutionEventTypes
   | WorkflowUIEventTypes
   | WorkflowImportExportEventTypes
-  | WorkflowAiChatEventTypes;
+  | WorkflowAiChatEventTypes
+  | WorkflowVisualEditorEventTypes;
 
 export interface WorkflowsTelemetryEvent {
   eventType: AllWorkflowEventTypes;

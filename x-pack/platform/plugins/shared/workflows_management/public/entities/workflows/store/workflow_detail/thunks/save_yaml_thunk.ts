@@ -22,13 +22,21 @@ import type { WorkflowsServices } from '../../../../../types';
 import type { RootState } from '../../types';
 import {
   selectAiAssisted,
+  selectEditedEditorType,
   selectRemixTemplate,
   selectWorkflow,
   selectWorkflowDefinition,
   selectWorkflowId,
   selectYamlString,
 } from '../selectors';
-import { setRemixTemplate, setWorkflow, setYamlString } from '../slice';
+import {
+  markGraphEdited,
+  markYamlEdited,
+  resetEditorEdits,
+  setRemixTemplate,
+  setWorkflow,
+  setYamlString,
+} from '../slice';
 
 /**
  * Without params, saves the current draft of the open workflow. With them, saves `yamlString` to
@@ -63,6 +71,17 @@ export const saveYamlThunk = createAsyncThunk<
         });
 
     const isAiAssisted = selectAiAssisted(getState());
+    // The edits this save carries are what the events report. The next session starts now, so an edit
+    // made while the save is in flight counts for the next save; a failed save gives these back.
+    const editedIn = selectEditedEditorType(getState());
+    const editorType = editedIn ?? 'yaml';
+    dispatch(resetEditorEdits());
+    let isSaved = false;
+    const restoreEdits = () => {
+      if (isSaved) return;
+      if (editedIn === 'visual' || editedIn === 'both') dispatch(markGraphEdited());
+      if (editedIn === 'yaml' || editedIn === 'both') dispatch(markYamlEdited());
+    };
 
     // Save implicitly accepts any pending AI diff decorations. Dispatch the
     // post-accept YAML into Redux explicitly — the Monaco→Redux sync is
@@ -79,17 +98,19 @@ export const saveYamlThunk = createAsyncThunk<
       const id = selectWorkflowId(state);
 
       if (!yamlString) {
+        restoreEdits();
         return rejectWithValue('No YAML content to save');
       }
 
       if (id) {
         await workflowApi.updateWorkflow(id, { yaml: yamlString });
+        isSaved = true;
 
         // Get original workflow state for comparison
         const originalWorkflow = selectWorkflow(state);
 
         // Report telemetry for workflow update
-        // The telemetry service automatically determines editorType ('yaml' when yaml is in update)
+        // `editorType` is the editor the saved edits were made in
         telemetry.reportWorkflowUpdated({
           workflowId: id,
           workflowUpdate: { yaml: yamlString },
@@ -101,6 +122,7 @@ export const saveYamlThunk = createAsyncThunk<
           error: undefined,
           origin: 'workflow_detail',
           aiAssisted: isAiAssisted,
+          editorType,
           templateOrigin: originalWorkflow,
         });
 
@@ -118,6 +140,7 @@ export const saveYamlThunk = createAsyncThunk<
               template: remixTemplate,
             })
           : await workflowApi.createWorkflow({ yaml: yamlString });
+        isSaved = true;
         dispatch(setRemixTemplate(undefined));
 
         // Report telemetry for workflow creation
@@ -126,9 +149,9 @@ export const saveYamlThunk = createAsyncThunk<
           workflowId: workflow.id,
           workflowDefinition: workflow.definition || workflowDefinition || undefined,
           error: undefined,
-          editorType: 'yaml', // Saving YAML always comes from YAML editor
           origin: 'workflow_detail',
           aiAssisted: isAiAssisted,
+          editorType,
           templateOrigin: workflow,
         });
 
@@ -160,6 +183,7 @@ export const saveYamlThunk = createAsyncThunk<
         { toastLifeTimeMs: 2000 }
       );
     } catch (error) {
+      restoreEdits();
       // Extract error message from HTTP error body if available
       const errorMessage = error.body?.message || error.message || 'Failed to save workflow';
       const errorObj = error instanceof Error ? error : new Error(errorMessage);
@@ -183,6 +207,7 @@ export const saveYamlThunk = createAsyncThunk<
           error: errorObj,
           origin: 'workflow_detail',
           aiAssisted: isAiAssisted,
+          editorType,
           templateOrigin: errorOriginalWorkflow,
         });
       } else {
@@ -191,6 +216,7 @@ export const saveYamlThunk = createAsyncThunk<
           error: errorObj,
           origin: 'workflow_detail',
           aiAssisted: isAiAssisted,
+          editorType,
         });
       }
 

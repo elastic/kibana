@@ -5,14 +5,23 @@
  * 2.0.
  */
 
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import type { WorkflowGraphEditActions } from '@kbn/workflows-ui';
 import { WorkflowVisualEditorStateful } from './workflow_visual_editor_stateful';
+import {
+  workflowEventNames,
+  WorkflowVisualEditorEventTypes,
+} from '../../../common/lib/telemetry/events/workflows';
+import { WorkflowsBaseTelemetry } from '../../../common/service/telemetry';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
-import { selectYamlString } from '../../../entities/workflows/store/workflow_detail/selectors';
+import {
+  selectEditedEditorType,
+  selectYamlString,
+} from '../../../entities/workflows/store/workflow_detail/selectors';
 import {
   applyYamlEdit,
+  setHasYamlSchemaValidationErrors,
   setYamlString,
 } from '../../../entities/workflows/store/workflow_detail/slice';
 import { createStartServicesMock } from '../../../mocks';
@@ -54,8 +63,13 @@ jest.mock('../../../hooks/use_workflow_editor_read_only', () => ({
   useWorkflowEditorReadOnly: () => false,
 }));
 /** The selection the URL would hold: tests change it, and the editor re-renders like on a navigation. */
-const mockUrlState: { selectedStepId: string | undefined; listeners: Set<() => void> } = {
+const mockUrlState: {
+  selectedStepId: string | undefined;
+  editorView: 'graph' | 'yaml';
+  listeners: Set<() => void>;
+} = {
   selectedStepId: undefined,
+  editorView: 'graph',
   listeners: new Set(),
 };
 jest.mock('../../../hooks/use_workflow_url_state', () => {
@@ -75,9 +89,17 @@ jest.mock('../../../hooks/use_workflow_url_state', () => {
       selectedStepId: useSyncExternalStore(subscribe, getSnapshot),
       setSelectedStep,
       setEditorView,
+      editorView: mockUrlState.editorView,
     }),
   };
 });
+// A real telemetry service over a client that is a spy, so what the editor reports is read back as the
+// events that would be sent.
+const mockTelemetryClient = { reportEvent: jest.fn() };
+const mockTelemetry = new WorkflowsBaseTelemetry(mockTelemetryClient);
+jest.mock('../../../hooks/use_telemetry', () => ({
+  useTelemetry: () => mockTelemetry,
+}));
 jest.mock('./use_step_fragment_yaml_support', () => ({
   useStepFragmentYamlSupport: () => undefined,
 }));
@@ -191,7 +213,9 @@ describe('WorkflowVisualEditorStateful', () => {
     mockExperimentalFeatures.enabled = true;
     mockCapabilities.canUpdateWorkflow = true;
     mockUrlState.selectedStepId = undefined;
+    mockUrlState.editorView = 'graph';
     mockUrlState.listeners.clear();
+    mockTelemetryClient.reportEvent.mockClear();
   });
 
   it('renders the canvas with edit actions for a user who can edit', () => {
@@ -266,7 +290,7 @@ describe('WorkflowVisualEditorStateful', () => {
         store.dispatch(applyYamlEdit(yamlWithMessage('one two')));
       });
 
-      act(() => mockCanvas.props?.edit?.onDeleteNode('first'));
+      act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'menu'));
 
       // The deletion must start from the latest YAML, not the one the actions were created with.
       const yaml = selectYamlString(store.getState());
@@ -280,7 +304,7 @@ describe('WorkflowVisualEditorStateful', () => {
       const original = yamlWithMessage('one');
       const { store, toasts } = renderEditor(original);
 
-      act(() => mockCanvas.props?.edit?.onDeleteNode('first'));
+      act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'menu'));
       expect(selectYamlString(store.getState())).not.toContain('name: first');
       act(() => clickUndoOfLastDeleteToast(toasts));
 
@@ -291,7 +315,7 @@ describe('WorkflowVisualEditorStateful', () => {
     it('does not wipe an edit made after the delete, and says so', () => {
       const { store, toasts } = renderEditor(yamlWithMessage('one'));
 
-      act(() => mockCanvas.props?.edit?.onDeleteNode('first'));
+      act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'menu'));
       const afterEdit = `${selectYamlString(store.getState())}# edited after the delete\n`;
       act(() => {
         store.dispatch(setYamlString(afterEdit));
@@ -307,7 +331,9 @@ describe('WorkflowVisualEditorStateful', () => {
     it('flashes the inserted node by its graph id, which is the slug of the step name', () => {
       const { store } = renderEditor(yamlWithMessage('one'));
 
-      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
+      act(() =>
+        mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor, 'wire')
+      );
       act(() => mockMenu.props?.onActionSelected(consoleAction));
 
       // The default step is named `console_step`; its node id replaces `_` with `-`.
@@ -340,7 +366,9 @@ steps:
     it('offers Break and Continue after a step inside a loop body', () => {
       renderEditor(yamlWithLoop);
 
-      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'inner' }, anchor));
+      act(() =>
+        mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'inner' }, anchor, 'wire')
+      );
 
       expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: true });
     });
@@ -351,7 +379,8 @@ steps:
       act(() =>
         mockCanvas.props?.edit?.onInsert(
           { mode: 'branch', stepName: 'each', branch: { kind: 'steps' } },
-          anchor
+          anchor,
+          'group_body'
         )
       );
 
@@ -361,10 +390,14 @@ steps:
     it('does not offer them after a step outside any loop, or after the loop itself', () => {
       renderEditor(yamlWithLoop);
 
-      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
+      act(() =>
+        mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor, 'wire')
+      );
       expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: false });
 
-      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'each' }, anchor));
+      act(() =>
+        mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'each' }, anchor, 'wire')
+      );
       expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: false });
     });
   });
@@ -382,7 +415,7 @@ steps:
       )?.[0];
     const selectNode = (id: string | undefined) => act(() => mockCanvas.props?.onStepSelect?.(id));
     const pickNewScheduledTrigger = () => {
-      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'trigger' }, anchor));
+      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'trigger' }, anchor, 'wire'));
       act(() => mockMenu.props?.onActionSelected(scheduledAction));
     };
 
@@ -519,7 +552,9 @@ steps:
     it('takes a step that was just added out again with Remove node, restoring the YAML', () => {
       const original = yamlWithMessage('one');
       const { store } = renderEditor(original);
-      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
+      act(() =>
+        mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor, 'wire')
+      );
       act(() => mockMenu.props?.onActionSelected(consoleAction));
       expect(selectYamlString(store.getState())).toContain('name: console_step');
 
@@ -530,7 +565,9 @@ steps:
 
     it('removes only the added step when the YAML was changed elsewhere in the meantime', () => {
       const { store } = renderEditor(yamlWithMessage('one'));
-      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
+      act(() =>
+        mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor, 'wire')
+      );
       act(() => mockMenu.props?.onActionSelected(consoleAction));
       act(() => {
         store.dispatch(setYamlString(`${selectYamlString(store.getState())}# written elsewhere\n`));
@@ -545,7 +582,9 @@ steps:
 
     it('keeps a change made elsewhere while the step was open, even after the step was edited', () => {
       const { store } = renderEditor(yamlWithMessage('one'));
-      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
+      act(() =>
+        mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor, 'wire')
+      );
       act(() => mockMenu.props?.onActionSelected(consoleAction));
       // The settings flyout (or the YAML tab) writes while the panel is open...
       act(() => {
@@ -584,7 +623,9 @@ steps:
     it('closes when the insert is undone from outside the panel', () => {
       const original = yamlWithMessage('one');
       const { store } = renderEditor(original);
-      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
+      act(() =>
+        mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor, 'wire')
+      );
       act(() => mockMenu.props?.onActionSelected(consoleAction));
       expect(stepPanel()).toBeInTheDocument();
 
@@ -681,6 +722,418 @@ steps:
       act(() => mockStepPanel.props?.onRevert());
 
       expect(selectYamlString(store.getState())).toBe(yamlWithReference);
+    });
+  });
+  describe('telemetry', () => {
+    const loopYaml = `version: "1"
+name: Test
+enabled: false
+triggers:
+  - type: manual
+steps:
+  - name: each
+    type: foreach
+    foreach: "{{ consts.items }}"
+    steps: []
+`;
+    const scheduledAction: ActionOption = {
+      id: 'scheduled',
+      label: 'Scheduled',
+      iconType: 'clock',
+    };
+    const connectorAction: ActionOption = {
+      id: 'slack.postMessage',
+      label: 'Post a Slack message',
+      iconType: 'logoSlack',
+    };
+
+    const insert = (
+      context: Parameters<WorkflowGraphEditActions['onInsert']>[0],
+      entryPoint: Parameters<WorkflowGraphEditActions['onInsert']>[2],
+      action: ActionOption = consoleAction
+    ) => {
+      act(() => mockCanvas.props?.edit?.onInsert(context, anchor, entryPoint));
+      act(() => mockMenu.props?.onActionSelected(action));
+    };
+    const triggerNodeId = () =>
+      Object.entries(mockCanvas.props?.transformed?.nodeRefs ?? {}).find(
+        ([, ref]) => ref.kind === 'trigger'
+      )?.[0] ?? '';
+    const reportedByAnything = () =>
+      mockTelemetryClient.reportEvent.mock.calls.map(([, payload]) => payload);
+    const reported = (type: WorkflowVisualEditorEventTypes) =>
+      mockTelemetryClient.reportEvent.mock.calls
+        .filter(([eventType]) => eventType === type)
+        .map(([, payload]) => payload);
+    const event = (type: WorkflowVisualEditorEventTypes, fields: object) => ({
+      eventName: workflowEventNames[type],
+      ...fields,
+    });
+
+    describe('opening the editor', () => {
+      it('reports it once, however often the editor renders', () => {
+        const { store } = renderEditor(yamlWithMessage('one'));
+        act(() => {
+          store.dispatch(applyYamlEdit(yamlWithMessage('two')));
+        });
+        act(() => {
+          store.dispatch(applyYamlEdit(yamlWithMessage('three')));
+        });
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditorOpened)).toHaveLength(1);
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditorOpened)).toContainEqual(
+          event(WorkflowVisualEditorEventTypes.GraphEditorOpened, {
+            isNewWorkflow: true,
+          })
+        );
+      });
+
+      it('does not report it while the YAML view is showing', () => {
+        mockUrlState.editorView = 'yaml';
+        renderEditor(yamlWithMessage('one'));
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditorOpened)).toEqual([]);
+      });
+    });
+
+    describe('inserting', () => {
+      it.each([
+        ['wire', { mode: 'after', stepName: 'first' }],
+        ['terminal', { mode: 'after', stepName: 'second' }],
+        ['keyboard', { mode: 'after', stepName: 'second' }],
+        ['wire', { mode: 'prepend-step' }],
+      ] as const)('reports a step from the %s entry point, once', (entryPoint, context) => {
+        renderEditor(yamlWithMessage('one'));
+
+        insert(context, entryPoint);
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepInserted)).toHaveLength(1);
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepInserted)).toContainEqual(
+          event(WorkflowVisualEditorEventTypes.GraphStepInserted, {
+            insertionMode: context.mode,
+            entryPoint,
+            stepKind: 'console',
+          })
+        );
+      });
+
+      it('reports a step put in the empty body of a loop as a branch from the group body', () => {
+        renderEditor(loopYaml);
+
+        insert({ mode: 'branch', stepName: 'each', branch: { kind: 'steps' } }, 'group_body');
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepInserted)).toHaveLength(1);
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepInserted)).toContainEqual(
+          expect.objectContaining({ insertionMode: 'branch', entryPoint: 'group_body' })
+        );
+      });
+
+      it.each(['empty_state', 'trigger_button'] as const)(
+        'reports a trigger from the %s entry point, by its built-in type',
+        (entryPoint) => {
+          renderEditor(yamlWithMessage('one'));
+
+          insert({ mode: 'trigger' }, entryPoint, scheduledAction);
+
+          expect(reported(WorkflowVisualEditorEventTypes.GraphStepInserted)).toHaveLength(1);
+          expect(reported(WorkflowVisualEditorEventTypes.GraphStepInserted)).toContainEqual(
+            event(WorkflowVisualEditorEventTypes.GraphStepInserted, {
+              insertionMode: 'trigger',
+              entryPoint,
+              stepKind: 'scheduled',
+            })
+          );
+        }
+      );
+
+      it('reports a connector step by its category, never by its id', () => {
+        renderEditor(yamlWithMessage('one'));
+
+        insert({ mode: 'after', stepName: 'first' }, 'wire', connectorAction);
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepInserted)).toContainEqual(
+          expect.objectContaining({ stepKind: 'connector' })
+        );
+        expect(JSON.stringify(reportedByAnything())).not.toContain('slack');
+      });
+
+      it('reports nothing when the menu is closed without picking an action', () => {
+        renderEditor(yamlWithMessage('one'));
+
+        act(() =>
+          mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor, 'wire')
+        );
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepInserted)).toEqual([]);
+      });
+
+      it('marks the workflow as edited from the graph', () => {
+        const { store } = renderEditor(yamlWithMessage('one'));
+        expect(selectEditedEditorType(store.getState())).toBeUndefined();
+
+        insert({ mode: 'after', stepName: 'first' }, 'wire');
+
+        expect(selectEditedEditorType(store.getState())).toBe('visual');
+      });
+    });
+
+    describe('deleting', () => {
+      it('reports a step deleted from its menu and one deleted with the keyboard', () => {
+        renderEditor(yamlWithMessage('one'));
+
+        act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'menu'));
+        act(() => mockCanvas.props?.edit?.onDeleteNode('second', 'keyboard'));
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleted)).toHaveLength(2);
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleted)[0]).toEqual(
+          event(WorkflowVisualEditorEventTypes.GraphStepDeleted, {
+            target: 'step',
+            via: 'menu',
+          })
+        );
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleted)[1]).toEqual(
+          event(WorkflowVisualEditorEventTypes.GraphStepDeleted, {
+            target: 'step',
+            via: 'keyboard',
+          })
+        );
+      });
+
+      it('reports a deleted trigger as a trigger', () => {
+        renderEditor(yamlWithMessage('one'));
+
+        act(() => mockCanvas.props?.edit?.onDeleteNode(triggerNodeId(), 'keyboard'));
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleted)).toContainEqual(
+          event(WorkflowVisualEditorEventTypes.GraphStepDeleted, {
+            target: 'trigger',
+            via: 'keyboard',
+          })
+        );
+      });
+
+      it('reports nothing for a node the YAML does not have', () => {
+        renderEditor(yamlWithMessage('one'));
+
+        act(() => mockCanvas.props?.edit?.onDeleteNode('no-such-node', 'menu'));
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleted)).toEqual([]);
+      });
+
+      it('reports the undo on the toast as its own event, once', () => {
+        const { toasts } = renderEditor(yamlWithMessage('one'));
+
+        act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'menu'));
+        act(() => clickUndoOfLastDeleteToast(toasts));
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleted)).toHaveLength(1);
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleteUndone)).toHaveLength(1);
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleteUndone)).toContainEqual(
+          event(WorkflowVisualEditorEventTypes.GraphStepDeleteUndone, {
+            via: 'toast',
+          })
+        );
+      });
+
+      it('does not report an undo that was refused because the workflow changed since', () => {
+        const { store, toasts } = renderEditor(yamlWithMessage('one'));
+
+        act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'menu'));
+        act(() => {
+          store.dispatch(setYamlString(`${selectYamlString(store.getState())}# edited\n`));
+        });
+        act(() => clickUndoOfLastDeleteToast(toasts));
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleteUndone)).toEqual([]);
+      });
+
+      describe('undoing with the keyboard', () => {
+        const editor = { yaml: '' };
+        // An undo changes the editor's text; the store follows it a debounce later (`syncStore`).
+        const editorRef = {
+          current: {
+            getModel: () => ({ getValue: () => editor.yaml }),
+            trigger: jest.fn(() => {
+              editor.yaml = `${editor.yaml}# undone\n`;
+            }),
+          },
+        };
+        const renderWithEditor = () => {
+          const rendered = renderEditor(yamlWithMessage('one'), { editorRef: editorRef as never });
+          const syncEditor = () => {
+            editor.yaml = selectYamlString(rendered.store.getState());
+          };
+          const syncStore = () => {
+            act(() => {
+              rendered.store.dispatch(setYamlString(editor.yaml));
+            });
+          };
+          syncEditor();
+          return { ...rendered, syncEditor, syncStore };
+        };
+        const pressUndo = () => fireEvent.keyDown(document.body, { key: 'z', metaKey: true });
+
+        beforeEach(() => editorRef.current.trigger.mockClear());
+
+        it('reports the undo of the latest delete, once', () => {
+          const { syncEditor, syncStore } = renderWithEditor();
+          act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'keyboard'));
+          syncEditor();
+
+          pressUndo();
+          syncStore();
+          pressUndo();
+
+          expect(editorRef.current.trigger).toHaveBeenCalledTimes(2);
+          expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleteUndone)).toHaveLength(1);
+          expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleteUndone)).toContainEqual(
+            event(WorkflowVisualEditorEventTypes.GraphStepDeleteUndone, {
+              via: 'shortcut',
+            })
+          );
+        });
+
+        it('does not report an undo when nothing was deleted', () => {
+          renderWithEditor();
+
+          pressUndo();
+
+          expect(editorRef.current.trigger).toHaveBeenCalledTimes(1);
+          expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleteUndone)).toEqual([]);
+        });
+
+        it('does not report an undo of something written after the delete', () => {
+          const { store, syncEditor } = renderWithEditor();
+          act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'keyboard'));
+          act(() => {
+            store.dispatch(setYamlString(`${selectYamlString(store.getState())}# edited\n`));
+          });
+          syncEditor();
+
+          pressUndo();
+
+          expect(reported(WorkflowVisualEditorEventTypes.GraphStepDeleteUndone)).toEqual([]);
+        });
+      });
+    });
+
+    describe('an edit that leaves the workflow invalid', () => {
+      it('is reported once, when validation finds the inserted step invalid', () => {
+        const { store } = renderEditor(yamlWithMessage('one'));
+        insert({ mode: 'after', stepName: 'first' }, 'wire');
+        // The result of validation reaches the store after the YAML does.
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditInvalid)).toEqual([]);
+
+        act(() => {
+          store.dispatch(setHasYamlSchemaValidationErrors(true));
+        });
+        act(() => {
+          store.dispatch(setHasYamlSchemaValidationErrors(false));
+        });
+        act(() => {
+          store.dispatch(setHasYamlSchemaValidationErrors(true));
+        });
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditInvalid)).toHaveLength(1);
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditInvalid)).toContainEqual(
+          event(WorkflowVisualEditorEventTypes.GraphEditInvalid, {
+            editKind: 'insert',
+          })
+        );
+      });
+
+      it('is not reported when the workflow was already invalid', () => {
+        const { store } = renderEditor(yamlWithMessage('one'));
+        act(() => {
+          store.dispatch(setHasYamlSchemaValidationErrors(true));
+        });
+
+        insert({ mode: 'after', stepName: 'first' }, 'wire');
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditInvalid)).toEqual([]);
+      });
+
+      it('is not reported for a workflow that stays valid', () => {
+        renderEditor(yamlWithMessage('one'));
+
+        insert({ mode: 'after', stepName: 'first' }, 'wire');
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditInvalid)).toEqual([]);
+      });
+
+      it('is not blamed on the graph once the YAML was written over', () => {
+        const { store } = renderEditor(yamlWithMessage('one'));
+        insert({ mode: 'after', stepName: 'first' }, 'wire');
+
+        act(() => {
+          store.dispatch(setYamlString(`${selectYamlString(store.getState())}# typed in YAML\n`));
+        });
+        act(() => {
+          store.dispatch(setHasYamlSchemaValidationErrors(true));
+        });
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditInvalid)).toEqual([]);
+      });
+
+      it('is reported for a delete, and for the undo of one', () => {
+        const { store, toasts } = renderEditor(yamlWithMessage('one'));
+        act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'menu'));
+        act(() => {
+          store.dispatch(setHasYamlSchemaValidationErrors(true));
+        });
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditInvalid).at(-1)).toEqual(
+          event(WorkflowVisualEditorEventTypes.GraphEditInvalid, {
+            editKind: 'delete',
+          })
+        );
+
+        act(() => {
+          store.dispatch(setHasYamlSchemaValidationErrors(false));
+        });
+        act(() => clickUndoOfLastDeleteToast(toasts));
+        act(() => {
+          store.dispatch(setHasYamlSchemaValidationErrors(true));
+        });
+
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditInvalid)).toHaveLength(2);
+        expect(reported(WorkflowVisualEditorEventTypes.GraphEditInvalid).at(-1)).toEqual(
+          event(WorkflowVisualEditorEventTypes.GraphEditInvalid, {
+            editKind: 'undo_delete',
+          })
+        );
+      });
+    });
+
+    describe('when the graph cannot edit', () => {
+      it('reports nothing, whatever the user does with what is on the canvas', () => {
+        mockExperimentalFeatures.enabled = false;
+        const { store } = renderEditor(yamlWithMessage('one'));
+
+        act(() => mockCanvas.props?.onStepSelect?.('first'));
+        act(() => {
+          store.dispatch(setHasYamlSchemaValidationErrors(true));
+        });
+
+        expect(mockCanvas.props?.edit).toBeUndefined();
+        expect(reportedByAnything()).toEqual([]);
+        expect(selectEditedEditorType(store.getState())).toBeUndefined();
+      });
+    });
+
+    it('sends nothing from the workflow: no step name, YAML, connector id or expression', () => {
+      const { toasts } = renderEditor(yamlWithMessage('one'));
+
+      insert({ mode: 'after', stepName: 'first' }, 'wire');
+      insert({ mode: 'after', stepName: 'second' }, 'keyboard', connectorAction);
+      insert({ mode: 'trigger' }, 'empty_state', scheduledAction);
+      act(() => mockCanvas.props?.edit?.onDeleteNode('first', 'menu'));
+      act(() => clickUndoOfLastDeleteToast(toasts));
+
+      const sent = JSON.stringify(reportedByAnything());
+      expect(reportedByAnything().length).toBeGreaterThan(0);
+      expect(sent).not.toMatch(
+        /first|second|console_step|slack|postMessage|message|\{\{|version|triggers|steps:/
+      );
     });
   });
 });

@@ -110,7 +110,11 @@ describe('WorkflowGraphCanvas Cmd/Ctrl+K append shortcut', () => {
     const notPrevented = pressKey({ key: 'k', ctrlKey: true });
 
     expect(edit.onInsert).toHaveBeenCalledTimes(1);
-    expect(edit.onInsert).toHaveBeenCalledWith({ mode: 'after', stepName: 'step2' }, ZERO_ANCHOR);
+    expect(edit.onInsert).toHaveBeenCalledWith(
+      { mode: 'after', stepName: 'step2' },
+      ZERO_ANCHOR,
+      'keyboard'
+    );
     expect(notPrevented).toBe(false);
   });
 
@@ -132,7 +136,11 @@ describe('WorkflowGraphCanvas Cmd/Ctrl+K append shortcut', () => {
 
     pressKey({ key: 'k', ctrlKey: true });
 
-    expect(edit.onInsert).toHaveBeenCalledWith({ mode: 'after', stepName: 'inner' }, ZERO_ANCHOR);
+    expect(edit.onInsert).toHaveBeenCalledWith(
+      { mode: 'after', stepName: 'inner' },
+      ZERO_ANCHOR,
+      'keyboard'
+    );
   });
 
   it('does nothing and leaves the default alone when the canvas is not in edit mode', () => {

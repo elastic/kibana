@@ -228,12 +228,11 @@ describe('WorkflowGraphWireSplitControl', () => {
       fireEvent.click(button);
 
       expect(edit.onInsert).toHaveBeenCalledTimes(1);
-      expect(edit.onInsert).toHaveBeenCalledWith(insertContext, {
-        left: 10,
-        top: 20,
-        width: 24,
-        height: 24,
-      });
+      expect(edit.onInsert).toHaveBeenCalledWith(
+        insertContext,
+        { left: 10, top: 20, width: 24, height: 24 },
+        'wire'
+      );
     });
 
     it('is a native button so Enter and Space activate it from the keyboard', async () => {
@@ -251,7 +250,20 @@ describe('WorkflowGraphWireSplitControl', () => {
       expect(edit.onInsert).toHaveBeenCalledTimes(2);
       expect(edit.onInsert).toHaveBeenLastCalledWith(
         { mode: 'after', stepName: 'a' },
-        expect.objectContaining({ width: expect.any(Number) })
+        expect.objectContaining({ width: expect.any(Number) }),
+        'wire'
+      );
+    });
+
+    it('reports a terminal stub as the terminal entry point', () => {
+      const { edit, button } = renderControl(makeControl({ id: 'terminal:a', kind: 'terminal' }));
+
+      fireEvent.click(button);
+
+      expect(edit.onInsert).toHaveBeenCalledWith(
+        { mode: 'after', stepName: 'a' },
+        expect.any(Object),
+        'terminal'
       );
     });
 

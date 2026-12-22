@@ -20,6 +20,7 @@ import {
   isDataReferenceExpandable,
   isDataReferenceInsertable,
   overlayValueSample,
+  referencePathOfToken,
   toReferenceIconType,
 } from './build_data_reference_catalog';
 import {
@@ -536,6 +537,9 @@ describe('buildDataReferenceCatalog', () => {
 
   it('formats Liquid tokens with single spaces', () => {
     expect(formatDataReferenceToken('steps.a.output')).toBe('{{ steps.a.output }}');
+    expect(referencePathOfToken(formatDataReferenceToken('steps.a.output'))).toBe('steps.a.output');
+    expect(referencePathOfToken('plain text')).toBeUndefined();
+    expect(referencePathOfToken('{{ }}')).toBeUndefined();
   });
 
   it('flattens leaves for search across groups including undrilled entities', () => {

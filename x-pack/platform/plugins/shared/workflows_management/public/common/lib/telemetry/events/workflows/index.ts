@@ -19,6 +19,8 @@ import { workflowUIEventNames, workflowUIEventSchemas } from './ui';
 import type { WorkflowUIEventTypes } from './ui/types';
 import { workflowValidationEventNames, workflowValidationEventSchemas } from './validation';
 import type { WorkflowValidationEventTypes } from './validation/types';
+import { workflowVisualEditorEventNames, workflowVisualEditorEventSchemas } from './visual_editor';
+import type { WorkflowVisualEditorEventTypes } from './visual_editor/types';
 
 // Re-export types for convenience
 export type { WorkflowEditorType } from './types';
@@ -28,6 +30,7 @@ export * from './import_export/types';
 export * from './lifecycle/types';
 export * from './ui/types';
 export * from './validation/types';
+export * from './visual_editor/types';
 
 export const workflowEventNames = {
   ...workflowAiChatEventNames,
@@ -36,6 +39,7 @@ export const workflowEventNames = {
   ...workflowLifecycleEventNames,
   ...workflowUIEventNames,
   ...workflowValidationEventNames,
+  ...workflowVisualEditorEventNames,
 };
 
 // This type ensures that the event schemas are correctly typed according to the event type
@@ -50,6 +54,7 @@ const eventSchemas: WorkflowsTelemetryEventSchemas = {
   ...workflowLifecycleEventSchemas,
   ...workflowUIEventSchemas,
   ...workflowValidationEventSchemas,
+  ...workflowVisualEditorEventSchemas,
 };
 
 export const workflowsTelemetryEvents: WorkflowsTelemetryEvent[] = Object.entries(eventSchemas).map(
@@ -60,7 +65,8 @@ export const workflowsTelemetryEvents: WorkflowsTelemetryEvent[] = Object.entrie
       | WorkflowImportExportEventTypes
       | WorkflowLifecycleEventTypes
       | WorkflowUIEventTypes
-      | WorkflowValidationEventTypes,
+      | WorkflowValidationEventTypes
+      | WorkflowVisualEditorEventTypes,
     schema,
   })
 );

@@ -66,7 +66,7 @@ const editorTypeSchema: RootSchema<{ editorType?: WorkflowEditorType }> = {
     type: 'keyword',
     _meta: {
       description:
-        'The editor type(s) visible/active when the action was performed. Only present when action originates from workflow detail page. Can be: yaml, visual, both, execution_graph, or ui.',
+        'The editor type(s) visible/active when the action was performed. Only present when action originates from workflow detail page. Can be: yaml, visual, both, execution_graph, or ui. On a save it is the editor the saved edits were made in: visual (graph canvas), yaml or both, and yaml when none was tracked.',
       optional: true,
     },
   },

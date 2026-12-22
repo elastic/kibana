@@ -32,6 +32,7 @@ import {
   isDataReferenceInsertable,
   overlayValueSample,
 } from '../lib/build_data_reference_catalog';
+import { useGraphTelemetry } from '../model/graph_telemetry';
 import { useStepOutputSamples } from '../model/use_step_output_samples';
 
 const TREE_WIDTH = 340;
@@ -174,6 +175,7 @@ export function DataReferenceCatalogTree({
   'data-test-subj': dataTestSubj = 'workflowDataReferenceCatalogTree',
 }: DataReferenceCatalogTreeProps) {
   const { euiTheme } = useEuiTheme();
+  const graphTelemetry = useGraphTelemetry();
   const [search, setSearch] = useState('');
   const [expandedPaths, setExpandedPaths] = useState<ReadonlySet<string>>(() => new Set());
   const [activeExpandKey, setActiveExpandKey] = useState<string | null>(null);
@@ -315,10 +317,15 @@ export function DataReferenceCatalogTree({
         return;
       }
       if (isDataReferenceInsertable(item)) {
+        graphTelemetry.reportDataReferenceInserted({
+          source: 'tree',
+          surface: 'expanded',
+          path: item.path,
+        });
         onInsert(formatDataReferenceToken(item.path));
       }
     },
-    [onInsert, toggleExpanded]
+    [onInsert, toggleExpanded, graphTelemetry]
   );
 
   const [isDraggingPath, setIsDraggingPath] = useState<string | null>(null);

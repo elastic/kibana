@@ -13,6 +13,7 @@ import type {
   WorkflowStepTriggerTab,
   WorkflowTriggerTab,
 } from '../../features/run_workflow/ui/types';
+import type { WorkflowVisualEditorEventTypes } from '../lib/telemetry/events/workflows';
 import {
   WorkflowAiChatEventTypes,
   workflowEventNames,
@@ -29,6 +30,7 @@ import type {
 import type { WorkflowExportReferenceResolution } from '../lib/telemetry/events/workflows/import_export/types';
 import type {
   WorkflowEditorType,
+  WorkflowsTelemetryEventsMap,
   WorkflowTelemetryOrigin,
 } from '../lib/telemetry/events/workflows/types';
 import type {
@@ -36,6 +38,7 @@ import type {
   WorkflowDetailTab,
 } from '../lib/telemetry/events/workflows/ui/types';
 import type { WorkflowValidationErrorType } from '../lib/telemetry/events/workflows/validation/types';
+import { workflowVisualEditorEventSchemas } from '../lib/telemetry/events/workflows/visual_editor';
 import type { TelemetryServiceClient } from '../lib/telemetry/types';
 import {
   extractStepInfoFromWorkflowYaml,
@@ -48,6 +51,19 @@ import {
  */
 const reportedValidationErrorKey = (result: YamlValidationDiagnostic): string =>
   `${result.owner}-${result.ruleId}-${result.startLineNumber}-${result.startColumn}`;
+
+/** The fields of a visual editor event: those its schema declares, minus `undefined` ones. */
+const pickGraphEventFields = <T extends WorkflowVisualEditorEventTypes>(
+  type: T,
+  params: Omit<WorkflowsTelemetryEventsMap[T], 'eventName'>
+): WorkflowsTelemetryEventsMap[T] => {
+  const allowed = Object.keys(workflowVisualEditorEventSchemas[type]);
+  const picked = Object.fromEntries(
+    Object.entries(params).filter(([key, value]) => allowed.includes(key) && value !== undefined)
+  );
+  // `Object.fromEntries` loses the per-event shape; the schema keys and `params` keep it.
+  return { ...picked, eventName: workflowEventNames[type] } as WorkflowsTelemetryEventsMap[T];
+};
 
 export class WorkflowsBaseTelemetry {
   // Track reported validation errors per workflow ID
@@ -173,11 +189,14 @@ export class WorkflowsBaseTelemetry {
         workflowDefinition?.enabled !== undefined &&
         originalWorkflow.enabled !== workflowDefinition.enabled);
 
-    // Determine editorType: 'yaml' if yaml is in update, otherwise use provided or default to 'ui'
+    // Determine editorType: the one provided, else 'yaml' if yaml is in update, else 'ui' on the detail page
     const finalEditorType: WorkflowEditorType | undefined =
-      workflowUpdate.yaml !== undefined
+      editorType ??
+      (workflowUpdate.yaml !== undefined
         ? 'yaml'
-        : editorType || (origin === 'workflow_detail' ? 'ui' : undefined);
+        : origin === 'workflow_detail'
+          ? 'ui'
+          : undefined);
 
     // Build updatedFields list (simple: just the keys in workflowUpdate)
     const updatedFields = Object.keys(workflowUpdate);
@@ -810,5 +829,17 @@ export class WorkflowsBaseTelemetry {
       proposalsPending: params.proposalsPending,
       autoOpened: params.autoOpened,
     });
+  };
+
+  /**
+   * Reports one visual (graph) authoring event. Callers pass bucketed values (see `utils/bucket_*`).
+   * Only the fields in the event's schema are sent, and `undefined` ones are left out, so nothing else
+   * a caller holds can reach the event.
+   */
+  reportGraphEvent = <T extends WorkflowVisualEditorEventTypes>(
+    type: T,
+    params: Omit<WorkflowsTelemetryEventsMap[T], 'eventName'>
+  ) => {
+    this.telemetryService.reportEvent(type, pickGraphEventFields(type, params));
   };
 }

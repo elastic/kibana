@@ -70,7 +70,8 @@ function WorkflowGraphForeachGroupNodeInner(node: NodeProps<Node<ForeachGroupNod
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
       actions.edit.onInsert(
         { mode: 'branch', stepName: label, branch: { kind: 'steps' } },
-        { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+        { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+        'group_body'
       );
     },
     [actions.edit, label]
@@ -119,7 +120,7 @@ function WorkflowGraphForeachGroupNodeInner(node: NodeProps<Node<ForeachGroupNod
     }
     if (actions.edit && (e.key === 'Delete' || e.key === 'Backspace')) {
       e.preventDefault();
-      actions.edit.onDeleteNode(node.id);
+      actions.edit.onDeleteNode(node.id, 'keyboard');
     }
   };
 
@@ -241,7 +242,7 @@ function WorkflowGraphForeachGroupNodeInner(node: NodeProps<Node<ForeachGroupNod
                   }}
                   onDelete={() => {
                     closeMenu();
-                    actions.edit?.onDeleteNode(node.id);
+                    actions.edit?.onDeleteNode(node.id, 'menu');
                   }}
                   editTestSubj="workflowGraphForeachGroupMenuEdit"
                   deleteTestSubj="workflowGraphForeachGroupMenuDelete"
