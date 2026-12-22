@@ -36,24 +36,32 @@ export function findSubquery(
         parent?.type === 'function' &&
         !(parent.subtype === 'binary-expression' && parent.args[1] === node);
 
-      if (!isSubQuery(node) || isForkBranch || isNonBinaryRhsSubquery) return;
+      if (!isSubQuery(node) || isForkBranch || isNonBinaryRhsSubquery || !node.child?.commands) {
+        return;
+      }
 
-      // In an unfinished pipeline the parser can omit trailing whitespace from the range.
-      const afterLastToken =
-        node.incomplete &&
-        node.child?.commands?.length > 0 &&
-        offset > node.location.max &&
-        queryString?.slice(node.location.max + 1, offset).trim() === '';
-      if (within(offset, node) || afterLastToken) {
-        const candidate = node.child;
-
-        // Skip non-ES|QL subqueries (e.g. PromQL nodes) which don't have commands.
-        if (candidate?.commands) {
-          subQuery = candidate;
-        }
+      if (isCursorWithinQuery(node.child, offset, queryString)) {
+        subQuery = node.child;
       }
     },
   });
 
   return { subQuery, queryContainsSubqueries };
+}
+
+export function isCursorWithinQuery(
+  query: ESQLAstQueryExpression,
+  offset: number,
+  queryString?: string
+): boolean {
+  if (within(offset, query)) return true;
+
+  // The parser may omit trailing whitespace and an unfinished quoted identifier.
+  return (
+    query.incomplete &&
+    query.commands.length > 0 &&
+    offset > query.location.max &&
+    queryString !== undefined &&
+    /^\s*(?:`(?:[^`]|``)*)?$/.test(queryString.slice(query.location.max + 1, offset))
+  );
 }

@@ -12,6 +12,7 @@ import type {
   ESQLAstForkCommand,
   ESQLAstQueryExpression,
 } from '@elastic/esql/types';
+import { isCursorWithinQuery } from '../../../language/shared/subqueries_helpers';
 import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
 import { newLineAndPipeCompleteItems, getCommandAutocompleteDefinitions } from '../complete_items';
 import { pipePrecedesCurrentWord } from '../../definitions/utils/shared';
@@ -35,9 +36,7 @@ export async function autocomplete(
 
   const activeBranch = getActiveBranch(forkCommand);
   const withinActiveBranch =
-    activeBranch &&
-    activeBranch.location.min <= innerText.length &&
-    activeBranch.location.max >= innerText.length;
+    activeBranch && isCursorWithinQuery(activeBranch, innerText.length, innerText);
 
   if (!withinActiveBranch && /\)\s+$/i.test(innerText)) {
     const suggestions = [newBranchSuggestion];
@@ -64,7 +63,7 @@ export async function autocomplete(
 
   const subCommandMethods = esqlCommandRegistry.getCommandMethods(subCommand.name);
   return (
-    subCommandMethods?.autocomplete(innerText, subCommand, callbacks, context, cursorPosition) || []
+    subCommandMethods?.autocomplete(query, subCommand, callbacks, context, cursorPosition) || []
   );
 }
 

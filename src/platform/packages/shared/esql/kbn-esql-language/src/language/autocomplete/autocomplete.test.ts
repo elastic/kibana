@@ -84,6 +84,31 @@ describe('autocomplete', () => {
     });
   });
 
+  describe.each(['INNER JOIN', 'LEFT OUTER JOIN'])('%s inside FORK', (mnemonic) => {
+    it('suggests ON after the target closes and branch actions after the branch closes', async () => {
+      const { assertSuggestions, suggest: atCaret } = await setup();
+      const prefix = `ROW k = 1 | FORK (${mnemonic} (ROW k = 1)`;
+      await assertSuggestions(prefix + ' /', ['ON ']);
+      const items = await atCaret(prefix + ' ON k) /');
+      expect(items.map(({ label }) => label)).toContain('New branch');
+    });
+
+    it.each([
+      ['us^ers ON id', 'users'],
+      ['(ROW id = 1) ON i^d', 'id'],
+    ])('replaces the full token in %s', async (input, label) => {
+      const prefix = `ROW id = 1 | FORK (${mnemonic} `;
+      const query = prefix + input.replace('^', '') + ') (WHERE id > 0)';
+      const callbacks = createCustomCallbackMocks(undefined, [{ name: 'users', hidden: false }]);
+      const items = await suggest(query, prefix.length + input.indexOf('^'), callbacks);
+      const start = prefix.length + input.replace('^', '').lastIndexOf(label);
+      expect(items.find((item) => item.label === label)?.rangeToReplace).toEqual({
+        start,
+        end: start + label.length,
+      });
+    });
+  });
+
   describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('%s target completion', (mnemonic) => {
     const prefix = `FROM events | ${mnemonic} `;
     const callbacks = {

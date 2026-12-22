@@ -40,6 +40,18 @@ const assertMarkerRemoved = (_query: string) => {
   });
 };
 
+describe('subquery cursor containment', () => {
+  it.each([
+    ['FROM (ROW k = 1 ', true],
+    ['FROM (FROM logs | WHERE ', true],
+    ['FROM (ROW k = 1) ', false],
+    ['LET x =', false],
+  ] as const)('resolves the cursor at the end of "%s"', (query, expected) => {
+    const { root } = Parser.parse(query);
+    expect(getCursorContext(query, root, query.length).isCursorInSubquery).toBe(expected);
+  });
+});
+
 describe('it should remove marker nodes from the AST', () => {
   it('should remove marker', () => {
     // FROM command with binary operator
