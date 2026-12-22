@@ -67,30 +67,85 @@ export function resolveBranchSyntheticStepExecutionId(
   return branch?.syntheticStepExecutionId;
 }
 
+/** One visible variable: the document id and the scope layer that supplied it. */
+export interface VisibleVariableBinding {
+  ioId: string;
+  /** Scope token from {@link buildVariableScopeToken} for the owning layer. */
+  scope: string;
+}
+
 /**
- * Visible `varName → ioId` map for the current stack: main, then each ancestor
- * branch directory outermost-first (inner shadows outer / main).
+ * Visible `varName → { ioId, scope }` for the current stack: main, then each
+ * ancestor branch directory outermost-first (inner shadows outer / main).
+ * `scope` is the layer that supplied the name, so a read can rebuild the cache slot.
  */
-export function resolveVisibleVariableDirectory(
+export function resolveVisibleVariableBindings(
   state: WorkflowExecutionState,
   stackFrames: readonly StackFrame[]
-): WorkflowVariableDirectory | undefined {
+): Record<string, VisibleVariableBinding> | undefined {
   const workflowState = state.getWorkflowExecution().state;
   if (workflowState?.variables === undefined) {
     return undefined;
   }
 
-  let directory: WorkflowVariableDirectory = { ...workflowState.variables };
-  for (const enter of listParallelEnterScopes(stackFrames)) {
-    const syntheticId = resolveBranchSyntheticStepExecutionId(state, stackFrames, enter);
-    if (syntheticId) {
-      const synthetic = state.getStepExecution(syntheticId);
-      const branchState = synthetic?.state as { variables?: WorkflowVariableDirectory } | undefined;
-      const branchDirectory = branchState?.variables;
-      if (branchDirectory) {
-        directory = { ...directory, ...branchDirectory };
+  const bindings: Record<string, VisibleVariableBinding> = {};
+  for (const [name, ioId] of Object.entries(workflowState.variables)) {
+    bindings[name] = { ioId, scope: MAIN_VARIABLE_SCOPE };
+  }
+
+  const path: string[] = [];
+  const branchTokens: string[] = [];
+  for (const frame of stackFrames) {
+    for (const scope of frame.nestedScopes) {
+      if (scope.nodeType === 'enter-parallel') {
+        const fanOut = [...path, scope.nodeId].join('/');
+        branchTokens.push(`${fanOut}:${scope.scopeId ?? ''}`);
+        if (scope.scopeId !== undefined) {
+          const branchDirectory = branchDirectoryForEnter(state, stackFrames, {
+            nodeId: scope.nodeId,
+            stepId: frame.stepId,
+            scopeId: scope.scopeId,
+          });
+          if (branchDirectory) {
+            const scopeToken = branchTokens.join('/');
+            for (const [name, ioId] of Object.entries(branchDirectory)) {
+              bindings[name] = { ioId, scope: scopeToken };
+            }
+          }
+        }
       }
+      path.push(`${scope.nodeId}:${scope.scopeId ?? ''}`);
     }
   }
+  return bindings;
+}
+
+/** Visible `varName → ioId` map for the current stack. */
+export function resolveVisibleVariableDirectory(
+  state: WorkflowExecutionState,
+  stackFrames: readonly StackFrame[]
+): WorkflowVariableDirectory | undefined {
+  const bindings = resolveVisibleVariableBindings(state, stackFrames);
+  if (!bindings) {
+    return undefined;
+  }
+  const directory: WorkflowVariableDirectory = {};
+  for (const [name, binding] of Object.entries(bindings)) {
+    directory[name] = binding.ioId;
+  }
   return directory;
+}
+
+function branchDirectoryForEnter(
+  state: WorkflowExecutionState,
+  stackFrames: readonly StackFrame[],
+  enter: ParallelEnterScopeRef
+): WorkflowVariableDirectory | undefined {
+  const syntheticId = resolveBranchSyntheticStepExecutionId(state, stackFrames, enter);
+  if (!syntheticId) {
+    return undefined;
+  }
+  const synthetic = state.getStepExecution(syntheticId);
+  const branchState = synthetic?.state as { variables?: WorkflowVariableDirectory } | undefined;
+  return branchState?.variables;
 }

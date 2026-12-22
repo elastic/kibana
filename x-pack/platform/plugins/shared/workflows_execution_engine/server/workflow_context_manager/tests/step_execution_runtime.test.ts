@@ -9,7 +9,7 @@ import type { JsonValue } from '@kbn/utility-types';
 import type { EsWorkflowExecution, EsWorkflowStepExecution, StackFrame } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { GraphNodeUnion, WorkflowGraph } from '@kbn/workflows/graph';
-import { ExecutionError, executionIoId } from '@kbn/workflows/server';
+import { ExecutionError, executionIoId, parseExecutionIoId } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { EsExecutionIo } from '../../repositories/data_access_layer/implementations/executions_io/types';
 import { createSecretScrubber, SecretScrubbingError } from '../../secrets/secret_scrubber';
@@ -53,15 +53,16 @@ function createPassthroughStepIoService(): StepIoService {
   return {
     readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
       const values = new Map<string, unknown>();
-      for (const { executionId, type } of refs) {
-        if (type === 'input' && inputs.has(executionId)) {
-          values.set(executionIoId(type, executionId), inputs.get(executionId));
+      for (const { ioId } of refs) {
+        const parsed = parseExecutionIoId(ioId);
+        if (parsed?.type === 'input' && inputs.has(parsed.executionId)) {
+          values.set(ioId, inputs.get(parsed.executionId));
         }
-        if (type === 'output' && outputs.has(executionId)) {
-          values.set(executionIoId(type, executionId), outputs.get(executionId));
+        if (parsed?.type === 'output' && outputs.has(parsed.executionId)) {
+          values.set(ioId, outputs.get(parsed.executionId));
         }
-        if (type === 'variable' && variables.has(executionId)) {
-          values.set(executionIoId(type, executionId), variables.get(executionId));
+        if (parsed?.type === 'variable' && variables.has(parsed.executionId)) {
+          values.set(ioId, variables.get(parsed.executionId));
         }
       }
       return values;
@@ -214,7 +215,11 @@ describe('StepExecutionRuntime', () => {
       underTest.setInput({ message: 'hi' });
 
       const inputs = await stepIoService.readBatch([
-        { executionId: fakeStepExecutionId, contextId: 'fakeStepId1', type: 'input' },
+        {
+          ioId: executionIoId('input', fakeStepExecutionId),
+          contextId: 'fakeStepId1',
+          type: 'input',
+        },
       ]);
       expect(inputs.get(executionIoId('input', fakeStepExecutionId))).toEqual({ message: 'hi' });
       expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
@@ -272,12 +277,14 @@ describe('StepExecutionRuntime', () => {
       } as Partial<EsWorkflowStepExecution>);
       // IO lives in the service now — seed it through the passthrough mock.
       stepIoService.write({
+        ioId: executionIoId('input', fakeStepExecutionId),
         executionId: fakeStepExecutionId,
         contextId: 'fakeStepId1',
         type: 'input',
         value: {},
       });
       stepIoService.write({
+        ioId: executionIoId('output', fakeStepExecutionId),
         executionId: fakeStepExecutionId,
         contextId: 'fakeStepId1',
         type: 'output',
@@ -289,9 +296,20 @@ describe('StepExecutionRuntime', () => {
       expect(underTest.getCurrentStepError()).toEqual(
         new ExecutionError({ type: 'Error', message: 'Fake error' })
       );
-      const ioRef = { executionId: fakeStepExecutionId, contextId: 'fakeStepId1' };
-      expect(stepIoService.readBatch).toHaveBeenCalledWith([{ ...ioRef, type: 'input' }]);
-      expect(stepIoService.readBatch).toHaveBeenCalledWith([{ ...ioRef, type: 'output' }]);
+      expect(stepIoService.readBatch).toHaveBeenCalledWith([
+        {
+          ioId: executionIoId('input', fakeStepExecutionId),
+          contextId: 'fakeStepId1',
+          type: 'input',
+        },
+      ]);
+      expect(stepIoService.readBatch).toHaveBeenCalledWith([
+        {
+          ioId: executionIoId('output', fakeStepExecutionId),
+          contextId: 'fakeStepId1',
+          type: 'output',
+        },
+      ]);
     });
 
     it('returns undefined for a missing step execution', async () => {

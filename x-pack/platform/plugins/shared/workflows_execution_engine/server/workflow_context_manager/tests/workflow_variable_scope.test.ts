@@ -11,6 +11,7 @@ import type { WorkflowExecutionState } from '../workflow_execution_state';
 import {
   buildVariableScopeToken,
   listParallelEnterScopes,
+  resolveVisibleVariableBindings,
   resolveVisibleVariableDirectory,
 } from '../workflow_variable_scope';
 
@@ -110,6 +111,11 @@ describe('workflow variable scope', () => {
       shared: branchShared,
       mainOnly,
       branchOnly,
+    });
+    expect(resolveVisibleVariableBindings(state, branchFrames('0'))).toEqual({
+      shared: { ioId: branchShared, scope: 'enterParallel_fanOut:0' },
+      mainOnly: { ioId: mainOnly, scope: MAIN_VARIABLE_SCOPE },
+      branchOnly: { ioId: branchOnly, scope: 'enterParallel_fanOut:0' },
     });
   });
 

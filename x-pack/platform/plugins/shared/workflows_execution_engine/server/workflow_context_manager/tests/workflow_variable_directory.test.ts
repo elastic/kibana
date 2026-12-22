@@ -6,16 +6,10 @@
  */
 
 import {
-  buildVariableStorageId,
-  MAIN_VARIABLE_SCOPE,
-  variableExecutionIoId,
-} from '@kbn/workflows/server';
-import {
   combineVariablesReferences,
   hasVariableDirectory,
   upsertVariableDirectoryEntries,
   variableNamesForReference,
-  variableStepIoRefFromDirectoryId,
 } from '../workflow_variable_directory';
 
 describe('workflow variable directory', () => {
@@ -61,24 +55,6 @@ describe('workflow variable directory', () => {
     expect(hasVariableDirectory({ variables: { userId: 'variable:run-1:main:userId' } })).toBe(
       true
     );
-  });
-
-  it('builds a variable Step IO ref from a directory id', () => {
-    const ioId = variableExecutionIoId({
-      workflowExecutionId: 'run-1',
-      scope: MAIN_VARIABLE_SCOPE,
-      name: 'userId',
-    });
-    expect(variableStepIoRefFromDirectoryId(ioId)).toEqual({
-      executionId: buildVariableStorageId({
-        workflowExecutionId: 'run-1',
-        scope: MAIN_VARIABLE_SCOPE,
-        name: 'userId',
-      }),
-      contextId: `${MAIN_VARIABLE_SCOPE}:userId`,
-      type: 'variable',
-    });
-    expect(variableStepIoRefFromDirectoryId('output:step-1')).toBeUndefined();
   });
 
   it('selects directory names for a variables reference', () => {

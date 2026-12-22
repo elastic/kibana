@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { parseExecutionIoId, parseVariableStorageId } from '@kbn/workflows/server';
 import type { VariablesReference } from './extract_referenced_step_ids';
 
 /** Main-scope (or branch) map of variable name → executions IO document id. */
@@ -31,32 +30,6 @@ export function hasVariableDirectory(
   state: { variables?: WorkflowVariableDirectory } | undefined
 ): state is { variables: WorkflowVariableDirectory } {
   return state?.variables !== undefined;
-}
-
-/**
- * Builds a Step IO read ref from a directory ioId (`variable:…`).
- * Returns undefined when the id is not a parseable variable document id.
- */
-export function variableStepIoRefFromDirectoryId(ioId: string):
-  | {
-      executionId: string;
-      contextId: string;
-      type: 'variable';
-    }
-  | undefined {
-  const parsed = parseExecutionIoId(ioId);
-  if (!parsed || parsed.type !== 'variable') {
-    return undefined;
-  }
-  const storage = parseVariableStorageId(parsed.executionId);
-  if (!storage) {
-    return undefined;
-  }
-  return {
-    executionId: parsed.executionId,
-    contextId: `${storage.scope}:${storage.name}`,
-    type: 'variable',
-  };
 }
 
 /** Names to fetch for a variables reference against a directory. */

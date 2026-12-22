@@ -6,6 +6,7 @@
  */
 
 import agent from 'elastic-apm-node';
+import { v4 } from 'uuid';
 import { addTransactionLabels } from '@kbn/apm-utils';
 import type { CoreStart } from '@kbn/core/server';
 import type { JsonValue } from '@kbn/utility-types';
@@ -218,6 +219,7 @@ export class WorkflowExecutionRuntimeManager {
         name,
       });
       const doc = this.stepIoService.write({
+        ioId: v4(),
         executionId: storageId,
         contextId: `${scope}:${name}`,
         type: 'variable',

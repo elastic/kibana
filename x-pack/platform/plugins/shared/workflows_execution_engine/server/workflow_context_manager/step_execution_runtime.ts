@@ -173,10 +173,11 @@ export class StepExecutionRuntime {
     if (!this.stepExecutionExists()) {
       return undefined;
     }
+    const ioId = executionIoId(type, this.stepExecutionId);
     const values = await this.stepIoService.readBatch([
-      { executionId: this.stepExecutionId, contextId: this.stepIoContextId(), type },
+      { ioId, contextId: this.stepIoContextId(), type },
     ]);
-    return values.get(executionIoId(type, this.stepExecutionId));
+    return values.get(ioId);
   }
 
   public getCurrentStepState(): Record<string, unknown> | undefined {
@@ -215,6 +216,7 @@ export class StepExecutionRuntime {
 
   public setInput(input: Record<string, unknown>): void {
     const inputDoc = this.stepIoService.write({
+      ioId: executionIoId('input', this.stepExecutionId),
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),
       type: 'input',
@@ -288,6 +290,7 @@ export class StepExecutionRuntime {
     const usage = this.recordTokenUsage(output);
 
     const outputDoc = this.stepIoService.write({
+      ioId: executionIoId('output', this.stepExecutionId),
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),
       type: 'output',
@@ -353,6 +356,7 @@ export class StepExecutionRuntime {
     const savedOutput = this.scrubSecretsOrDrop(partialOutput);
     const usage = this.recordTokenUsage(savedOutput);
     const outputDoc = this.stepIoService.write({
+      ioId: executionIoId('output', this.stepExecutionId),
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),
       type: 'output',
@@ -399,6 +403,7 @@ export class StepExecutionRuntime {
       : undefined;
 
     const outputDoc = this.stepIoService.write({
+      ioId: executionIoId('output', this.stepExecutionId),
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),
       type: 'output',

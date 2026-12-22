@@ -5,16 +5,13 @@
  * 2.0.
  */
 
-import { executionIoId } from '@kbn/workflows/server';
 import type { ParallelBranchState, ParallelStepState } from './types';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
-import type { StepIoService } from '../../workflow_context_manager/step_io_service';
+import type { StepIoRef, StepIoService } from '../../workflow_context_manager/step_io_service';
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
 import type { WorkflowExecutionState } from '../../workflow_context_manager/workflow_execution_state';
-import {
-  variableStepIoRefFromDirectoryId,
-  type WorkflowVariableDirectory,
-} from '../../workflow_context_manager/workflow_variable_directory';
+import type { WorkflowVariableDirectory } from '../../workflow_context_manager/workflow_variable_directory';
+import { buildVariableScopeToken } from '../../workflow_context_manager/workflow_variable_scope';
 import type { NodeImplementation } from '../node_implementation';
 
 /**
@@ -45,23 +42,21 @@ export class ExitParallelNodeImpl implements NodeImplementation {
   private async promoteBranchVariablesToMain(
     branches: ReadonlyArray<Pick<ParallelBranchState, 'index' | 'syntheticStepExecutionId'>>
   ): Promise<void> {
-    type VariableRef = NonNullable<ReturnType<typeof variableStepIoRefFromDirectoryId>>;
-    // name → winning branch IO ref (later branch index overwrites).
-    const winningRefs = new Map<string, VariableRef>();
+    // name → winning branch IO document (later branch index overwrites).
+    const winningRefs = new Map<string, StepIoRef>();
 
     for (const branch of [...branches].sort((left, right) => left.index - right.index)) {
       if (branch.syntheticStepExecutionId) {
+        const stepExecution = this.workflowExecutionState.getStepExecution(
+          branch.syntheticStepExecutionId
+        );
         const directory = (
-          this.workflowExecutionState.getStepExecution(branch.syntheticStepExecutionId)?.state as
-            | { variables?: WorkflowVariableDirectory }
-            | undefined
+          stepExecution?.state as { variables?: WorkflowVariableDirectory } | undefined
         )?.variables;
         if (directory) {
+          const scope = buildVariableScopeToken(stepExecution?.scopeStack ?? []);
           for (const [name, ioId] of Object.entries(directory)) {
-            const ref = variableStepIoRefFromDirectoryId(ioId);
-            if (ref) {
-              winningRefs.set(name, ref);
-            }
+            winningRefs.set(name, { ioId, contextId: `${scope}:${name}`, type: 'variable' });
           }
         }
       }
@@ -74,7 +69,7 @@ export class ExitParallelNodeImpl implements NodeImplementation {
     const batch = await this.stepIoService.readBatch([...winningRefs.values()]);
     const promoted: Record<string, unknown> = {};
     for (const [name, ref] of winningRefs) {
-      const value = batch.get(executionIoId('variable', ref.executionId));
+      const value = batch.get(ref.ioId);
       if (value !== undefined) {
         promoted[name] = value;
       }

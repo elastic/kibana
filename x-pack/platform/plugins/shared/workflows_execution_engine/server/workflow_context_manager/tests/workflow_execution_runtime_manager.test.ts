@@ -48,11 +48,12 @@ import type { WorkflowRuntimeGraph } from '../workflow_runtime_graph';
 function createVariableAwareStepIoService(): StepIoService {
   const variables = new Map<string, JsonValue | null>();
   const write = (args: StepIoWriteArgs) => {
+    const id = executionIoId(args.type, args.executionId);
     if (args.type === 'variable') {
-      variables.set(args.executionId, args.value);
+      variables.set(id, args.value);
     }
     return {
-      id: executionIoId(args.type, args.executionId),
+      id,
       size: args.sizeBytes,
     };
   };
@@ -60,9 +61,9 @@ function createVariableAwareStepIoService(): StepIoService {
     write: jest.fn(write),
     readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
       const values = new Map<string, unknown>();
-      for (const { executionId, type } of refs) {
-        if (type === 'variable' && variables.has(executionId)) {
-          values.set(executionIoId(type, executionId), variables.get(executionId));
+      for (const { ioId } of refs) {
+        if (variables.has(ioId)) {
+          values.set(ioId, variables.get(ioId));
         }
       }
       return values;
@@ -1065,12 +1066,12 @@ describe('WorkflowExecutionRuntimeManager', () => {
 
       const batch = await stepIoService.readBatch([
         {
-          executionId: userStorageId,
+          ioId: executionIoId('variable', userStorageId),
           contextId: `${MAIN_VARIABLE_SCOPE}:userId`,
           type: 'variable',
         },
         {
-          executionId: countStorageId,
+          ioId: executionIoId('variable', countStorageId),
           contextId: `${MAIN_VARIABLE_SCOPE}:count`,
           type: 'variable',
         },
@@ -1100,7 +1101,7 @@ describe('WorkflowExecutionRuntimeManager', () => {
 
       const batch = await stepIoService.readBatch([
         {
-          executionId: countStorageId,
+          ioId: executionIoId('variable', countStorageId),
           contextId: `${MAIN_VARIABLE_SCOPE}:count`,
           type: 'variable',
         },
@@ -1127,7 +1128,7 @@ describe('WorkflowExecutionRuntimeManager', () => {
       });
       const batch = await stepIoService.readBatch([
         {
-          executionId: itemStorageId,
+          ioId: executionIoId('variable', itemStorageId),
           contextId: `${MAIN_VARIABLE_SCOPE}:item`,
           type: 'variable',
         },

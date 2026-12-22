@@ -36,10 +36,12 @@ import { WorkflowScopeStack } from './workflow_scope_stack';
 import {
   combineVariablesReferences,
   variableNamesForReference,
-  variableStepIoRefFromDirectoryId,
   type WorkflowVariableDirectory,
 } from './workflow_variable_directory';
-import { resolveVisibleVariableDirectory } from './workflow_variable_scope';
+import {
+  resolveVisibleVariableBindings,
+  resolveVisibleVariableDirectory,
+} from './workflow_variable_scope';
 import {
   callKibanaApi,
   type CallKibanaApiParams,
@@ -51,16 +53,12 @@ import type { WorkflowTemplatingEngine } from '../templating_engine';
 import { buildStepExecutionId, isTemplateExpression } from '../utils';
 import { isSerializedError } from '../utils/errors';
 
-/** Builds a read ref from a step execution's durable id and persisted scope. */
+/** Builds a read ref for a step execution's input or output document. */
 const toStepIoRef = (
-  exec: {
-    id: string;
-    stepId: string;
-    scopeStack?: readonly StackFrame[];
-  },
+  exec: { id: string; stepId: string; scopeStack?: readonly StackFrame[] },
   type: 'input' | 'output'
 ): StepIoRef => ({
-  executionId: exec.id,
+  ioId: executionIoId(type, exec.id),
   contextId: buildStepIoContextId(exec.stepId, exec.scopeStack ?? []),
   type,
 });
@@ -80,7 +78,9 @@ const toStepIoRef = (
  *    input, `foreach.items` is the closest foreach input, and `steps.<id>.item` or
  *    `.items` is that named loop. `index` and `total` stay on the step record.
  *
- * Each ref carries `contextId` from the target execution's own `stepId` + `scopeStack`.
+ * Each ref carries the document id and the shared cache slot. Step input and output
+ * ids are derived from the step execution id. Variable ids are the directory values,
+ * and their slot is the scope of the directory layer that supplied the name.
  * Open scope frames are not included: they have no output until they leave the stack.
  * A template that names `steps.X.input` fetches that input. `error` stays on the step record.
  */
@@ -127,12 +127,19 @@ export function resolveRehydrationTargets(
   // IO docs. Legacy runs without a directory still load every `data.set` output.
   const variablesRef = combineVariablesReferences(nodeRefs.variables, conditionRefs?.variables);
   if (variablesRef) {
-    const directory = resolveVisibleVariableDirectory(state, stackFrames ?? []);
-    if (directory) {
+    const bindings = resolveVisibleVariableBindings(state, stackFrames ?? []);
+    if (bindings) {
+      const directory = Object.fromEntries(
+        Object.entries(bindings).map(([name, binding]) => [name, binding.ioId])
+      );
       for (const name of variableNamesForReference(variablesRef, directory)) {
-        const ref = variableStepIoRefFromDirectoryId(directory[name]);
-        if (ref) {
-          refs.set(executionIoId('variable', ref.executionId), ref);
+        const binding = bindings[name];
+        if (binding) {
+          refs.set(binding.ioId, {
+            ioId: binding.ioId,
+            contextId: `${binding.scope}:${name}`,
+            type: 'variable',
+          });
         }
       }
     } else {

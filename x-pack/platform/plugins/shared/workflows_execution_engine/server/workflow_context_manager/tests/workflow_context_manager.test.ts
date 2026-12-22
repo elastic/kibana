@@ -17,9 +17,9 @@ import type {
 import type { AtomicGraphNode } from '@kbn/workflows/graph';
 import { WorkflowGraph } from '@kbn/workflows/graph';
 import {
-  buildVariableStorageId,
   executionIoId,
   MAIN_VARIABLE_SCOPE,
+  parseExecutionIoId,
   variableExecutionIoId,
 } from '@kbn/workflows/server';
 import { mockContextDependencies } from '../../execution_functions/__mock__/context_dependencies';
@@ -160,16 +160,17 @@ describe('WorkflowContextManager', () => {
       () => workflowExecutionState.getDataSetStepExecutions().length
     );
     const stepIoService = {
-      readBatch: jest.fn(
-        async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
-          const values = new Map<string, unknown>();
-          for (const { executionId, type } of refs) {
-            const value = readIo(executionId, type);
-            if (value !== undefined) values.set(executionIoId(type, executionId), value);
+      readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
+        const values = new Map<string, unknown>();
+        for (const { ioId } of refs) {
+          const parsed = parseExecutionIoId(ioId);
+          if (parsed?.type === 'input' || parsed?.type === 'output') {
+            const value = readIo(parsed.executionId, parsed.type);
+            if (value !== undefined) values.set(ioId, value);
           }
-          return values;
         }
-      ),
+        return values;
+      }),
       write: jest.fn(),
       getOutputSizeStats: jest.fn(() => ({ totalBytes: 0, stepCount: 0 })),
     } as unknown as StepIoService;
@@ -2259,12 +2260,6 @@ describe('WorkflowContextManager', () => {
       scope: MAIN_VARIABLE_SCOPE,
       name: 'unused',
     });
-    const channelStorageId = buildVariableStorageId({
-      workflowExecutionId: 'exec-1',
-      scope: MAIN_VARIABLE_SCOPE,
-      name: 'channel',
-    });
-
     it('fetches only the referenced variable IO docs and builds variables from the batch', async () => {
       const workflowExecutionGraph = WorkflowGraph.fromWorkflowDefinition(workflow);
       const node = workflowExecutionGraph
@@ -2276,8 +2271,8 @@ describe('WorkflowContextManager', () => {
         readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
           const values = new Map<string, unknown>();
           for (const ref of refs) {
-            if (ref.type === 'variable' && ref.executionId === channelStorageId) {
-              values.set(executionIoId('variable', channelStorageId), '#general');
+            if (ref.ioId === channelIoId) {
+              values.set(channelIoId, '#general');
             }
           }
           return values;
@@ -2326,11 +2321,7 @@ describe('WorkflowContextManager', () => {
       await underTest.prepareContext();
 
       expect(stepIoService.readBatch).toHaveBeenCalledWith([
-        {
-          executionId: channelStorageId,
-          contextId: `${MAIN_VARIABLE_SCOPE}:channel`,
-          type: 'variable',
-        },
+        { ioId: channelIoId, contextId: `${MAIN_VARIABLE_SCOPE}:channel`, type: 'variable' },
       ]);
       expect(getDataSetStepExecutions).not.toHaveBeenCalled();
       expect(underTest.getVariables()).toEqual({ channel: '#general' });
@@ -2354,21 +2345,15 @@ describe('WorkflowContextManager', () => {
         .find((candidate) => candidate.stepId === 'consumer');
       expect(node).toBeDefined();
 
-      const unusedStorageId = buildVariableStorageId({
-        workflowExecutionId: 'exec-1',
-        scope: MAIN_VARIABLE_SCOPE,
-        name: 'unused',
-      });
-
       const stepIoService = {
         readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
           const values = new Map<string, unknown>();
           for (const ref of refs) {
-            if (ref.executionId === channelStorageId) {
-              values.set(executionIoId('variable', channelStorageId), '#general');
+            if (ref.ioId === channelIoId) {
+              values.set(channelIoId, '#general');
             }
-            if (ref.executionId === unusedStorageId) {
-              values.set(executionIoId('variable', unusedStorageId), true);
+            if (ref.ioId === unusedIoId) {
+              values.set(unusedIoId, true);
             }
           }
           return values;
@@ -2413,16 +2398,8 @@ describe('WorkflowContextManager', () => {
 
       expect(stepIoService.readBatch).toHaveBeenCalledWith(
         expect.arrayContaining([
-          {
-            executionId: channelStorageId,
-            contextId: `${MAIN_VARIABLE_SCOPE}:channel`,
-            type: 'variable',
-          },
-          {
-            executionId: unusedStorageId,
-            contextId: `${MAIN_VARIABLE_SCOPE}:unused`,
-            type: 'variable',
-          },
+          { ioId: channelIoId, contextId: `${MAIN_VARIABLE_SCOPE}:channel`, type: 'variable' },
+          { ioId: unusedIoId, contextId: `${MAIN_VARIABLE_SCOPE}:unused`, type: 'variable' },
         ])
       );
       expect(underTest.getVariables()).toEqual({ channel: '#general', unused: true });
@@ -2439,10 +2416,10 @@ describe('WorkflowContextManager', () => {
         readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
           const values = new Map<string, unknown>();
           for (const ref of refs) {
-            if (ref.type === 'variable' && ref.executionId === channelStorageId) {
-              values.set(executionIoId('variable', channelStorageId), '#from-directory');
+            if (ref.ioId === channelIoId) {
+              values.set(channelIoId, '#from-directory');
             }
-            if (ref.type === 'output' && ref.executionId === 'exec-set-stale') {
+            if (ref.ioId === executionIoId('output', 'exec-set-stale')) {
               values.set(executionIoId('output', 'exec-set-stale'), {
                 channel: '#from-data-set-merge',
               });
@@ -2536,42 +2513,21 @@ describe('WorkflowContextManager', () => {
         scope: branchScope,
         name: 'branchOnly',
       });
-      const mainChannelStorageId = buildVariableStorageId({
-        workflowExecutionId: 'exec-1',
-        scope: MAIN_VARIABLE_SCOPE,
-        name: 'channel',
-      });
-      const mainOnlyStorageId = buildVariableStorageId({
-        workflowExecutionId: 'exec-1',
-        scope: MAIN_VARIABLE_SCOPE,
-        name: 'mainOnly',
-      });
-      const branchChannelStorageId = buildVariableStorageId({
-        workflowExecutionId: 'exec-1',
-        scope: branchScope,
-        name: 'channel',
-      });
-      const branchOnlyStorageId = buildVariableStorageId({
-        workflowExecutionId: 'exec-1',
-        scope: branchScope,
-        name: 'branchOnly',
-      });
-
       const stepIoService = {
         readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
           const values = new Map<string, unknown>();
           for (const ref of refs) {
-            if (ref.executionId === branchChannelStorageId) {
-              values.set(executionIoId('variable', branchChannelStorageId), '#branch');
+            if (ref.ioId === branchChannelIoId) {
+              values.set(branchChannelIoId, '#branch');
             }
-            if (ref.executionId === mainChannelStorageId) {
-              values.set(executionIoId('variable', mainChannelStorageId), '#main');
+            if (ref.ioId === mainChannelIoId) {
+              values.set(mainChannelIoId, '#main');
             }
-            if (ref.executionId === mainOnlyStorageId) {
-              values.set(executionIoId('variable', mainOnlyStorageId), true);
+            if (ref.ioId === mainOnlyIoId) {
+              values.set(mainOnlyIoId, true);
             }
-            if (ref.executionId === branchOnlyStorageId) {
-              values.set(executionIoId('variable', branchOnlyStorageId), 'local');
+            if (ref.ioId === branchOnlyIoId) {
+              values.set(branchOnlyIoId, 'local');
             }
           }
           return values;
@@ -2655,7 +2611,7 @@ describe('WorkflowContextManager', () => {
       });
       // Shadow uses the branch IO id; main channel doc is not fetched.
       expect(stepIoService.readBatch).toHaveBeenCalledWith(
-        expect.not.arrayContaining([expect.objectContaining({ executionId: mainChannelStorageId })])
+        expect.not.arrayContaining([expect.objectContaining({ ioId: mainChannelIoId })])
       );
     });
   });
@@ -2718,15 +2674,13 @@ describe('WorkflowContextManager', () => {
 
       const output = 'oversized-token';
       const stepIoService = {
-        readBatch: jest.fn(
-          async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
-            const values = new Map<string, unknown>();
-            if (refs.some((ref) => ref.type === 'output' && ref.executionId === 'exec-step-a')) {
-              values.set(executionIoId('output', 'exec-step-a'), output);
-            }
-            return values;
+        readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
+          const values = new Map<string, unknown>();
+          if (refs.some((ref) => ref.ioId === executionIoId('output', 'exec-step-a'))) {
+            values.set(executionIoId('output', 'exec-step-a'), output);
           }
-        ),
+          return values;
+        }),
       } as unknown as StepIoService;
       const workflowExecutionState = {
         getWorkflowExecution: jest.fn().mockReturnValue({
@@ -2761,7 +2715,7 @@ describe('WorkflowContextManager', () => {
       await underTest.prepareContext();
 
       expect(stepIoService.readBatch).toHaveBeenCalledWith([
-        { executionId: 'exec-step-a', contextId: 'step_a', type: 'output' },
+        { ioId: executionIoId('output', 'exec-step-a'), contextId: 'step_a', type: 'output' },
       ]);
       expect(underTest.renderValueAccordingToContext('{{ steps.step_a.output }}')).toBe(output);
     });
@@ -2788,15 +2742,13 @@ describe('WorkflowContextManager', () => {
       expect(node).toBeDefined();
 
       const stepIoService = {
-        readBatch: jest.fn(
-          async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
-            const values = new Map<string, unknown>();
-            if (refs.some((ref) => ref.type === 'output' && ref.executionId === 'exec-set')) {
-              values.set(executionIoId('output', 'exec-set'), { connector_id: 'conn-123' });
-            }
-            return values;
+        readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
+          const values = new Map<string, unknown>();
+          if (refs.some((ref) => ref.ioId === executionIoId('output', 'exec-set'))) {
+            values.set(executionIoId('output', 'exec-set'), { connector_id: 'conn-123' });
           }
-        ),
+          return values;
+        }),
       } as unknown as StepIoService;
       const workflowExecutionState = {
         getWorkflowExecution: jest.fn().mockReturnValue({
@@ -2883,8 +2835,8 @@ describe('WorkflowContextManager', () => {
 
       expect(stepIoService.readBatch).toHaveBeenCalledWith(
         expect.arrayContaining([
-          { executionId: 'exec-producer', contextId: 'producer', type: 'output' },
-          { executionId: 'exec-set', contextId: 'set_var', type: 'output' },
+          { ioId: executionIoId('output', 'exec-producer'), contextId: 'producer', type: 'output' },
+          { ioId: executionIoId('output', 'exec-set'), contextId: 'set_var', type: 'output' },
         ])
       );
     });

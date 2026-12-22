@@ -9,12 +9,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import type { JsonValue } from '@kbn/utility-types';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { EsWorkflowExecution } from '@kbn/workflows';
-import {
-  MAIN_VARIABLE_SCOPE,
-  buildVariableStorageId,
-  executionIoId,
-  variableExecutionIoId,
-} from '@kbn/workflows/server';
+import { buildVariableStorageId, executionIoId, MAIN_VARIABLE_SCOPE } from '@kbn/workflows/server';
 import type { ExecutionsIoClient } from '../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../../repositories/workflow_execution_repository';
@@ -76,13 +71,13 @@ const ioGetResponse = (documents: Array<ReturnType<typeof storedIo>>) => ({
   missing: [] as string[],
 });
 
-/** Default: contextId equals executionId (unique slot per write in simple tests). */
+/** Step document id plus the shared slot. Variable tests pass their own ids. */
 const ref = (
   executionId: string,
-  contextId: string = executionId,
-  type: 'input' | 'output' | 'variable' = 'output'
+  type: 'input' | 'output' | 'variable' = 'output',
+  contextId: string = executionId
 ): StepIoRef => ({
-  executionId,
+  ioId: executionIoId(type, executionId),
   contextId,
   type,
 });
@@ -95,6 +90,7 @@ const writeOutput = (
   contextId: string = executionId
 ) => {
   service.write({
+    ioId: executionIoId('output', executionId),
     executionId,
     contextId,
     type: 'output',
@@ -111,6 +107,7 @@ const writeInput = (
   contextId: string = executionId
 ) => {
   service.write({
+    ioId: executionIoId('input', executionId),
     executionId,
     contextId,
     type: 'input',
@@ -119,14 +116,11 @@ const writeInput = (
   });
 };
 
-const readOutputs = (
-  service: StepIoService,
-  ids: string[],
-  contextIdFor: (id: string) => string = (id) => id
-) => service.readBatch(ids.map((id) => ref(id, contextIdFor(id), 'output')));
+const readOutputs = (service: StepIoService, ids: string[]) =>
+  service.readBatch(ids.map((id) => ref(id, 'output')));
 
 const readInputs = (service: StepIoService, ids: string[]) =>
-  service.readBatch(ids.map((id) => ref(id, id, 'input')));
+  service.readBatch(ids.map((id) => ref(id, 'input')));
 
 describe('StepIoService', () => {
   describe('IO reads/writes', () => {
@@ -148,7 +142,7 @@ describe('StepIoService', () => {
       );
     });
 
-    it('returns a written variable binding', async () => {
+    it('keeps each variable assignment as its own document and caches the latest id', async () => {
       const { service, ioClient } = buildHarness();
       const storageId = buildVariableStorageId({
         workflowExecutionId: 'run-1',
@@ -156,24 +150,71 @@ describe('StepIoService', () => {
         name: 'userId',
       });
       const contextId = `${MAIN_VARIABLE_SCOPE}:userId`;
+      const firstId = '11111111-1111-4111-8111-111111111111';
+      const latestId = '22222222-2222-4222-8222-222222222222';
       service.write({
+        ioId: firstId,
         executionId: storageId,
         contextId,
         type: 'variable',
         value: 'alice',
       });
+      service.write({
+        ioId: latestId,
+        executionId: storageId,
+        contextId,
+        type: 'variable',
+        value: 'bob',
+      });
 
-      const batch = await service.readBatch([ref(storageId, contextId, 'variable')]);
-      expect(
-        batch.get(
-          variableExecutionIoId({
-            workflowExecutionId: 'run-1',
-            scope: MAIN_VARIABLE_SCOPE,
-            name: 'userId',
-          })
-        )
-      ).toBe('alice');
+      const variableRef = (ioId: string): StepIoRef => ({
+        ioId,
+        contextId,
+        type: 'variable',
+      });
+
+      const live = await service.readBatch([variableRef(firstId), variableRef(latestId)]);
+      expect(live.get(firstId)).toBe('alice');
+      expect(live.get(latestId)).toBe('bob');
       expect(ioClient.getByIds).not.toHaveBeenCalled();
+
+      await service.flush();
+      expect((await service.readBatch([variableRef(latestId)])).get(latestId)).toBe('bob');
+      expect(ioClient.getByIds).not.toHaveBeenCalled();
+
+      ioClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              id: firstId,
+              executionId: storageId,
+              type: 'variable',
+              value: 'alice',
+            },
+          },
+        ],
+        missing: [],
+      });
+      expect((await service.readBatch([variableRef(firstId)])).get(firstId)).toBe('alice');
+      expect(ioClient.getByIds).toHaveBeenCalledWith([firstId]);
+
+      // Fetching the older id replaces the shared slot, so the latest id misses.
+      ioClient.getByIds.mockClear();
+      ioClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              id: latestId,
+              executionId: storageId,
+              type: 'variable',
+              value: 'bob',
+            },
+          },
+        ],
+        missing: [],
+      });
+      expect((await service.readBatch([variableRef(latestId)])).get(latestId)).toBe('bob');
+      expect(ioClient.getByIds).toHaveBeenCalledWith([latestId]);
     });
 
     it('does not fetch missing IO documents again from the step repository', async () => {
@@ -298,7 +339,7 @@ describe('StepIoService', () => {
       writeOutput(service, 'exec-new', { v: 'new' }, undefined, 'process');
 
       expect(
-        (await service.readBatch([ref('exec-new', 'process', 'output')])).get(
+        (await service.readBatch([ref('exec-new', 'output', 'process')])).get(
           executionIoId('output', 'exec-new')
         )
       ).toEqual({ v: 'new' });
@@ -313,11 +354,20 @@ describe('StepIoService', () => {
       );
 
       expect(
-        (await service.readBatch([ref('exec-old', 'process', 'output')])).get(
+        (await service.readBatch([ref('exec-old', 'output', 'process')])).get(
           executionIoId('output', 'exec-old')
         )
       ).toEqual({ v: 'old' });
       expect(ioClient.getByIds).toHaveBeenCalledWith(['output:exec-old']);
+
+      // The older document replaced the shared slot. The newer write is still live.
+      ioClient.getByIds.mockClear();
+      expect(
+        (await service.readBatch([ref('exec-new', 'output', 'process')])).get(
+          executionIoId('output', 'exec-new')
+        )
+      ).toEqual({ v: 'new' });
+      expect(ioClient.getByIds).not.toHaveBeenCalled();
     });
 
     it('keeps parallel branches with different contextIds isolated', async () => {
@@ -326,8 +376,8 @@ describe('StepIoService', () => {
       writeOutput(service, 'exec-b1', { branch: 1 }, undefined, 'process|fanOut=p1|branch=1');
 
       const batch = await service.readBatch([
-        ref('exec-b0', 'process|fanOut=p1|branch=0', 'output'),
-        ref('exec-b1', 'process|fanOut=p1|branch=1', 'output'),
+        ref('exec-b0', 'output', 'process|fanOut=p1|branch=0'),
+        ref('exec-b1', 'output', 'process|fanOut=p1|branch=1'),
       ]);
       expect(batch.get(executionIoId('output', 'exec-b0'))).toEqual({ branch: 0 });
       expect(batch.get(executionIoId('output', 'exec-b1'))).toEqual({ branch: 1 });
@@ -341,8 +391,10 @@ describe('StepIoService', () => {
       writeOutput(service, 'a', { from: 'live' }, 4, 'ctx-a');
 
       expect(
-        (await service.readBatch([ref('a', 'ctx-a', 'output')])).get(executionIoId('output', 'a'))
-      ).toEqual({ from: 'live' });
+        (await service.readBatch([ref('a', 'output', 'ctx-a')])).get(executionIoId('output', 'a'))
+      ).toEqual({
+        from: 'live',
+      });
       expect(ioClient.getByIds).not.toHaveBeenCalled();
     });
   });
@@ -528,6 +580,7 @@ describe('StepIoService', () => {
 describe('StepIoService flush', () => {
   const write = (service: StepIoService, executionId: string) => {
     service.write({
+      ioId: executionIoId('output', executionId),
       executionId,
       contextId: executionId,
       type: 'output',
@@ -578,6 +631,7 @@ describe('StepIoService flush', () => {
 
     // While bulk is in flight, liveIo (inFlightIo) still wins over the LRU.
     service.write({
+      ioId: executionIoId('input', 'first'),
       executionId: 'first',
       contextId: 'first',
       type: 'input',
@@ -587,9 +641,7 @@ describe('StepIoService flush', () => {
     await Promise.resolve();
 
     expect(
-      (await service.readBatch([ref('first', 'first', 'input')])).get(
-        executionIoId('input', 'first')
-      )
+      (await service.readBatch([ref('first', 'input')])).get(executionIoId('input', 'first'))
     ).toEqual({ id: 'first' });
     expect(getByIds).not.toHaveBeenCalled();
 
@@ -635,6 +687,7 @@ describe('StepIoService flush', () => {
     });
 
     service.write({
+      ioId: executionIoId('output', 'a'),
       executionId: 'a',
       contextId: 'a',
       type: 'output',
@@ -664,6 +717,7 @@ describe('StepIoService flush', () => {
     const fiftyMb = 50 * 1024 * 1024;
 
     service.write({
+      ioId: executionIoId('output', 'a'),
       executionId: 'a',
       contextId: 'a',
       type: 'output',
@@ -671,6 +725,7 @@ describe('StepIoService flush', () => {
       sizeBytes: fiftyMb,
     });
     service.write({
+      ioId: executionIoId('output', 'b'),
       executionId: 'b',
       contextId: 'b',
       type: 'output',
@@ -693,6 +748,7 @@ describe('StepIoService flush', () => {
           created.push(request.items.map((item) => item.document.value));
           if (created.length === 1) {
             service.write({
+              ioId: executionIoId('output', 'first'),
               executionId: 'first',
               contextId: 'first',
               type: 'output',
@@ -726,6 +782,7 @@ describe('StepIoService flush', () => {
     const thirtyMb = 30 * 1024 * 1024;
 
     service.write({
+      ioId: executionIoId('output', 'a'),
       executionId: 'a',
       contextId: 'a',
       type: 'output',
@@ -733,6 +790,7 @@ describe('StepIoService flush', () => {
       sizeBytes: thirtyMb,
     });
     service.write({
+      ioId: executionIoId('output', 'b'),
       executionId: 'b',
       contextId: 'b',
       type: 'output',
@@ -759,6 +817,7 @@ describe('StepIoService flush', () => {
     const fiftyMb = 50 * 1024 * 1024;
 
     service.write({
+      ioId: executionIoId('output', 'a'),
       executionId: 'a',
       contextId: 'a',
       type: 'output',
@@ -766,6 +825,7 @@ describe('StepIoService flush', () => {
       sizeBytes: fiftyMb,
     });
     service.write({
+      ioId: executionIoId('output', 'b'),
       executionId: 'b',
       contextId: 'b',
       type: 'output',
@@ -791,6 +851,7 @@ describe('StepIoService flush', () => {
     });
 
     service.write({
+      ioId: executionIoId('output', 'big'),
       executionId: 'big',
       contextId: 'big',
       type: 'output',

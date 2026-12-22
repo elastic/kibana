@@ -25,11 +25,12 @@ import type { ParallelStepState } from '../types';
 function createVariableAwareStepIoService(): StepIoService {
   const variables = new Map<string, JsonValue | null>();
   const write = (args: StepIoWriteArgs) => {
+    const id = executionIoId(args.type, args.executionId);
     if (args.type === 'variable') {
-      variables.set(args.executionId, args.value);
+      variables.set(id, args.value);
     }
     return {
-      id: executionIoId(args.type, args.executionId),
+      id,
       size: args.sizeBytes,
     };
   };
@@ -37,9 +38,9 @@ function createVariableAwareStepIoService(): StepIoService {
     write: jest.fn(write),
     readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
       const values = new Map<string, unknown>();
-      for (const { executionId, type } of refs) {
-        if (type === 'variable' && variables.has(executionId)) {
-          values.set(executionIoId(type, executionId), variables.get(executionId));
+      for (const { ioId } of refs) {
+        if (variables.has(ioId)) {
+          values.set(ioId, variables.get(ioId));
         }
       }
       return values;
@@ -133,6 +134,7 @@ describe('ExitParallelNodeImpl', () => {
     });
 
     stepIoService.write({
+      ioId: who0,
       executionId: buildVariableStorageId({
         workflowExecutionId,
         scope: scope0,
@@ -143,6 +145,7 @@ describe('ExitParallelNodeImpl', () => {
       value: 'A',
     });
     stepIoService.write({
+      ioId: only0,
       executionId: buildVariableStorageId({
         workflowExecutionId,
         scope: scope0,
@@ -153,6 +156,7 @@ describe('ExitParallelNodeImpl', () => {
       value: true,
     });
     stepIoService.write({
+      ioId: who1,
       executionId: buildVariableStorageId({
         workflowExecutionId,
         scope: scope1,
