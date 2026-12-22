@@ -332,6 +332,19 @@ export const keepEnabledUnlessDeclared = (
   return { ...updatedDataPatch, enabled, definition: { ...definition, enabled } };
 };
 
+const getSecretErrors = ({
+  yaml,
+  secretsEnabled,
+}: {
+  yaml: string | undefined;
+  secretsEnabled: boolean;
+}): string[] => {
+  if (!secretsEnabled || yaml === undefined) {
+    return [];
+  }
+  return findSecretProblems(findSecretUses(parseDocument(yaml))).map(({ message }) => message);
+};
+
 /**
  * Builds the storage patch for field-only (non-YAML) updates.
  * Used by updateWorkflow when workflow.yaml is not provided.
@@ -393,14 +406,12 @@ export const applyFieldUpdates = (
     };
   }
 
-  if (secretsEnabled && patch.yaml !== undefined) {
-    const problems = findSecretProblems(findSecretUses(parseDocument(patch.yaml)));
-    if (problems.length > 0) {
-      return {
-        patch: { ...patch, definition: null, enabled: false, valid: false, triggerTypes: [] },
-        validationErrors: [...validationErrors, ...problems.map(({ message }) => message)],
-      };
-    }
+  const secretErrors = getSecretErrors({ yaml: patch.yaml, secretsEnabled });
+  if (secretErrors.length > 0) {
+    return {
+      patch: { ...patch, definition: null, enabled: false, valid: false, triggerTypes: [] },
+      validationErrors: [...validationErrors, ...secretErrors],
+    };
   }
 
   return { patch, validationErrors };

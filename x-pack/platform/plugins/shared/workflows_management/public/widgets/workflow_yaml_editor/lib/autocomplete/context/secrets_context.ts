@@ -59,10 +59,13 @@ export const getSecretsContextSchemaAtCursor = ({
   lineParseResult: LineParseResult | null;
   yamlSource: string;
   offset: number;
-}): z.ZodObject | undefined =>
-  secrets &&
-  lineParseResult &&
-  isVariableLineParseResult(lineParseResult) &&
-  isCursorWhereSecretsGo({ yamlSource, offset })
-    ? getSecretsContextSchema(secrets)
-    : undefined;
+}): z.ZodObject | undefined => {
+  if (!secrets || !lineParseResult || !isVariableLineParseResult(lineParseResult)) {
+    return undefined;
+  }
+  // Last, because it parses the whole YAML.
+  if (!isCursorWhereSecretsGo({ yamlSource, offset })) {
+    return undefined;
+  }
+  return getSecretsContextSchema(secrets);
+};

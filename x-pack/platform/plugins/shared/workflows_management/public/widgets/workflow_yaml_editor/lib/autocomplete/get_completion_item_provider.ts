@@ -200,7 +200,8 @@ export function getCompletionItemProvider(
       () => ({ ...getState(), computed: target.computed, ...focus }),
       getKqlServices,
       getPropertyHandler,
-      getEsqlServices
+      getEsqlServices,
+      getSecrets
     );
     const result = await shadowProvider.provideCompletionItems(
       target.model,

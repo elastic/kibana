@@ -702,16 +702,6 @@ export class WorkflowCrudService {
     });
   }
 
-  private assertNoSecretsInGlobalWorkflow({
-    yaml,
-    spaceId,
-  }: {
-    yaml: string;
-    spaceId: string;
-  }): void {
-    assertGlobalWorkflowUsesNoSecrets({ yaml, spaceId, secretsEnabled: this.deps.secretsEnabled });
-  }
-
   async prepareWorkflowDocumentForStorage(params: {
     actor: string;
     id?: string;
@@ -722,7 +712,11 @@ export class WorkflowCrudService {
     yaml: string;
     isManaged: boolean;
   }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> {
-    this.assertNoSecretsInGlobalWorkflow({ yaml: params.yaml, spaceId: params.spaceId });
+    assertGlobalWorkflowUsesNoSecrets({
+      yaml: params.yaml,
+      spaceId: params.spaceId,
+      secretsEnabled: this.deps.secretsEnabled,
+    });
     const allTriggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
     const registeredTriggers = toCustomTriggerSchemaConfigs(allTriggerDefinitions);
     let zodSchema: z.ZodType;
@@ -1281,9 +1275,10 @@ export class WorkflowCrudService {
           workflow.enabled !== undefined && workflow.enabled !== existingSource.enabled;
 
         if (yamlResult) {
-          this.assertNoSecretsInGlobalWorkflow({
+          assertGlobalWorkflowUsesNoSecrets({
             yaml: yamlResult.workflowYaml,
             spaceId: existingSource.spaceId,
+            secretsEnabled: this.deps.secretsEnabled,
           });
           updatedData = {
             ...updatedData,
@@ -1303,9 +1298,10 @@ export class WorkflowCrudService {
           });
           // Turning a workflow off must stay possible, as the way out of one that already uses secrets.
           if (fieldResult.patch.yaml !== undefined && workflow.enabled !== false) {
-            this.assertNoSecretsInGlobalWorkflow({
+            assertGlobalWorkflowUsesNoSecrets({
               yaml: fieldResult.patch.yaml,
               spaceId: existingSource.spaceId,
+              secretsEnabled: this.deps.secretsEnabled,
             });
           }
           updatedData = { ...updatedData, ...fieldResult.patch };
