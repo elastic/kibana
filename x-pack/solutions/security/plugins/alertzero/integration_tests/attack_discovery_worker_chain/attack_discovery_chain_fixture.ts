@@ -34,7 +34,6 @@ import {
 } from './chain_plumbing_helpers';
 import { createFakeAlertZeroBackend } from './chain_step_registry';
 import { installKibanaRequestFake, withFakeAuthorizationHeader } from './kibana_request_fake';
-import { WorkflowChainRunner } from './workflow_chain_runner';
 
 /** A fixed attack id shaped like the real one (a SHA-256 hex), so the
  * Investigation id the review derives from it is a valid UUID, as
@@ -160,8 +159,6 @@ const createInMemoryProposalsStorage = () => {
 
 export interface AttackDiscoveryChainFixture {
   engine: WorkflowRunFixture;
-  /** Multi-execution runner over `engine` (see `workflow_chain_runner.ts`). */
-  chain: WorkflowChainRunner;
   backend: ReturnType<typeof createFakeAlertZeroBackend>['backend'];
   proposals: () => Array<Proposal & { id: string }>;
   onlyProposal: () => Proposal & { id: string };
@@ -192,7 +189,6 @@ export interface AttackDiscoveryChainFixture {
 
 export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture => {
   const engine = new WorkflowRunFixture();
-  const chain = new WorkflowChainRunner(engine);
   const { backend, stepDefinitions: alertZeroStepDefinitions } = createFakeAlertZeroBackend();
   const { documents: proposalDocuments, client: proposalsStorageClient } =
     createInMemoryProposalsStorage();
@@ -525,14 +521,13 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
   const drive = () =>
     driveChain({
       repository: engine.workflowExecutionRepositoryMock,
-      run: (id) => chain.runExistingExecution(id),
-      resume: (id) => chain.resumeExecution(id),
+      run: (id) => engine.runExistingExecution(id),
+      resume: (id) => engine.resumeExecution(id),
       childToParent,
     });
 
   return {
     engine,
-    chain,
     backend,
     proposals,
     onlyProposal: () => {
@@ -586,7 +581,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
         gateExecution.id,
         gateExecution
       );
-      await chain.resumeExecution(gateExecution.id);
+      await engine.resumeExecution(gateExecution.id);
       await drive();
     },
     timeOutEscalationGate: async () => {
@@ -605,7 +600,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
       // workflow's own step-level `on-failure` settles as `status: expired`.
       jest.useFakeTimers({ now: new Date(Date.now() + GATE_TIMEOUT_MS + 60_000) });
       try {
-        await chain.resumeExecution(gateExecution.id);
+        await engine.resumeExecution(gateExecution.id);
       } finally {
         jest.useRealTimers();
       }
