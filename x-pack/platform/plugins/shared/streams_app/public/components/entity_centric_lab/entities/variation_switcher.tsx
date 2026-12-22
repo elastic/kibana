@@ -10,7 +10,7 @@
  * variations (data profiles, UI alternatives, …). ElasticOn-only.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EuiButton,
   EuiButtonGroup,
@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.50';
+export const PROTOTYPE_VERSION = '1.51';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,13 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-22',
+    summary:
+      'Anyone rollout stages run from a locked new experience through an MVP trial to a deprecated classic UI.',
+    details:
+      'Under Anyone, the stages are New, old is deprecated, MVP, GA-ready, and Deprecated. New, old is deprecated is the inventory with no modal and no way back from the three dots menu. MVP opens a trial modal for a Hosts and Kubernetes list that is fast, reliable, and schema agnostic, sorted by active alerts, with filters and a saved view. More improvements arrive once it is on. Dismiss says Remind me later, and the preview shows the Kubernetes list. GA-ready says a new version is ready and there is time to switch. On 30 September 2027 the classic experience is deprecated completely. That modal also calls out schema-agnostic scale and sorting by alerts. Deprecated shows only the benefits banner, including the list and hex map, and removes the New experience toggle. The Save and share views tour step points at the Save view button. Bump to v1.51.',
+  },
   {
     date: '2026-12-21',
     summary: 'Anyone can switch the new experience, and a section reopens the view you left.',
@@ -701,11 +708,46 @@ const AboutPrototypePanel = () => (
 // Floating switcher button + popover
 // ---------------------------------------------------------------------------
 
+const ANYONE_SCENARIO_IDS = ['default', 'mvp', 'ga', 'deprecated'];
+const SPACE_SCENARIO_IDS = ['default', 'transition', 'banner-admin', 'banner-user'];
+
 export const VariationSwitcher = () => {
   const { euiTheme } = useEuiTheme();
   const { get, set, isAtDefault, dimensions } = useVariationContext();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedTab, setSelectedTab] = useState<PopoverTabId>('settings');
+  const experienceSwitch = get('experienceSwitch');
+  const scenario = get('scenario');
+
+  // Anyone uses rollout stages. Space (admin) keeps the case studies.
+  useEffect(() => {
+    const allowed = experienceSwitch === 'personal' ? ANYONE_SCENARIO_IDS : SPACE_SCENARIO_IDS;
+    if (allowed.includes(scenario)) return;
+    set('scenario', 'default');
+  }, [experienceSwitch, scenario, set]);
+
+  const visibleDimensions = useMemo(
+    () =>
+      dimensions.map((dim) => {
+        if (dim.id !== 'scenario') return dim;
+        const allowed = experienceSwitch === 'personal' ? ANYONE_SCENARIO_IDS : SPACE_SCENARIO_IDS;
+        return {
+          ...dim,
+          options: dim.options
+            .filter((opt) => allowed.includes(opt.id))
+            .map((opt) =>
+              experienceSwitch === 'personal' && opt.id === 'default'
+                ? {
+                    ...opt,
+                    label: 'New, old is deprecated',
+                    description: 'New experience only. No way back from the three dots menu.',
+                  }
+                : opt
+            ),
+        };
+      }),
+    [dimensions, experienceSwitch]
+  );
 
   const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
   const close = useCallback(() => setIsOpen(false), []);
@@ -810,7 +852,7 @@ export const VariationSwitcher = () => {
           >
             {selectedTab === 'settings' ? (
               <EuiFlexGroup direction="column" gutterSize="m">
-                {dimensions.map((dim) => (
+                {visibleDimensions.map((dim) => (
                   <EuiFlexItem key={dim.id} grow={false}>
                     <DimensionRow dimension={dim} activeOptionId={get(dim.id)} onChange={set} />
                   </EuiFlexItem>

@@ -126,7 +126,14 @@ export const EXPERIENCE_SWITCH_DIMENSION: VariationDimension = {
   ],
 };
 
-export type ScenarioVariation = 'default' | 'transition' | 'banner-admin' | 'banner-user';
+export type ScenarioVariation =
+  | 'default'
+  | 'transition'
+  | 'banner-admin'
+  | 'banner-user'
+  | 'mvp'
+  | 'ga'
+  | 'deprecated';
 
 export const SCENARIO_DIMENSION: VariationDimension = {
   id: 'scenario',
@@ -148,6 +155,21 @@ export const SCENARIO_DIMENSION: VariationDimension = {
       id: 'banner-user',
       label: 'Case 3 — Non-admin',
       description: 'New experience with banner — no revert option',
+    },
+    {
+      id: 'mvp',
+      label: 'MVP',
+      description: 'Switch modal, then the new experience',
+    },
+    {
+      id: 'ga',
+      label: 'GA-ready',
+      description: 'Switch modal, then the new experience',
+    },
+    {
+      id: 'deprecated',
+      label: 'Deprecated',
+      description: 'New experience with a banner and no modal',
     },
   ],
 };

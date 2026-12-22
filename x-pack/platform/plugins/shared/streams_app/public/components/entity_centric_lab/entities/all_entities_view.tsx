@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useHistory, useLocation } from 'react-router-dom';
 import useObservable from 'react-use/lib/useObservable';
@@ -1375,7 +1375,7 @@ const AllEntitiesViewInner = ({
   }, []);
 
   const [personalNewInfraEnabled, setPersonalNewInfraEnabled] = useState(readPersonalNewExperience);
-  const bannerDismissScope = isPersonalSwitch ? 'personal' : scenarioVariation;
+  const bannerDismissScope = isPersonalSwitch ? `personal-${scenarioVariation}` : scenarioVariation;
   const [bannerDismissed, setBannerDismissed] = useState(() =>
     readScenarioBannerDismissed(bannerDismissScope)
   );
@@ -1401,13 +1401,13 @@ const AllEntitiesViewInner = ({
     if (isPersonalSwitch) {
       setBannerDismissed(false);
       try {
-        sessionStorage.removeItem(scenarioBannerDismissedKey('personal'));
+        sessionStorage.removeItem(scenarioBannerDismissedKey(bannerDismissScope));
       } catch {
         // ignore
       }
     }
     persistNewExperience(true);
-  }, [isPersonalSwitch, persistNewExperience]);
+  }, [bannerDismissScope, isPersonalSwitch, persistNewExperience]);
 
   const handleRevertToClassic = useCallback(() => {
     sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
@@ -1417,10 +1417,11 @@ const AllEntitiesViewInner = ({
     // Reverting to the classic screenshot should not dim it behind the modal
     // scrim (toggle-off, Advanced Settings, etc.).
     setRevertedViaToggle(true);
-    if (variationCtx.get('scenario') !== 'transition') {
+    // Space Case 1 lives on the transition scenario. Anyone stages stay put.
+    if (!isPersonalSwitch && variationCtx.get('scenario') !== 'transition') {
       variationCtx.set('scenario', 'transition');
     }
-  }, [variationCtx]);
+  }, [isPersonalSwitch, variationCtx]);
 
   const uiNewInfraEnabled = useObservable(
     uiSettings.get$<boolean>(NEW_INFRA_EXPERIENCE_UI_SETTING, true),
@@ -1461,8 +1462,11 @@ const AllEntitiesViewInner = ({
     }
   }, [newInfraEnabled, applyNewInfraEnabledFromAdvancedSettings, handleRevertToClassic]);
 
+  const isAnyoneSwitchModal =
+    isPersonalSwitch && (scenarioVariation === 'mvp' || scenarioVariation === 'ga');
   const isBannerScenario =
-    (isPersonalSwitch && transitionCompleted) ||
+    scenarioVariation === 'deprecated' ||
+    (isAnyoneSwitchModal && transitionCompleted) ||
     (scenarioVariation === 'transition' && transitionCompleted) ||
     scenarioVariation === 'banner-admin' ||
     scenarioVariation === 'banner-user';
@@ -1478,20 +1482,27 @@ const AllEntitiesViewInner = ({
     setTourStep(1);
   }, [dismissScenarioBanner]);
 
-  // Space variant: admins can revert; the non-admin scenario cannot.
-  // Anyone variant: the toggle is available to every scenario.
-  const canRevertToClassicUx = isPersonalSwitch || scenarioVariation !== 'banner-user';
+  // Space: admins can revert; the non-admin scenario cannot.
+  // Anyone: every stage can revert except "New, old is deprecated" and Deprecated.
+  const canRevertToClassicUx =
+    !(
+      isPersonalSwitch &&
+      (scenarioVariation === 'default' || scenarioVariation === 'deprecated')
+    ) &&
+    (isPersonalSwitch || scenarioVariation !== 'banner-user');
 
   const pendingTransitionModal =
     sessionStorage.getItem(PENDING_TRANSITION_MODAL_SESSION_KEY) === 'true';
   const hasRevertedToClassic =
     sessionStorage.getItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY) === 'true';
+  // Space Case 1, plus Anyone MVP and GA-ready, open the switch modal.
+  // Anyone Default and Deprecated stay on the inventory.
   const showOldForTransitionModal =
     newInfraEnabled &&
     !transitionCompleted &&
-    (pendingTransitionModal ||
-      (isPersonalSwitch && !hasRevertedToClassic) ||
-      (scenarioVariation === 'transition' && !hasRevertedToClassic));
+    !hasRevertedToClassic &&
+    (isAnyoneSwitchModal ||
+      (scenarioVariation === 'transition' && (pendingTransitionModal || !isPersonalSwitch)));
 
   const showOldExperiencePage =
     canRevertToClassicUx && (!newInfraEnabled || showOldForTransitionModal);
@@ -1503,17 +1514,31 @@ const AllEntitiesViewInner = ({
   }, [application, basePath]);
 
   const [confirmTurnOffNewExperience, setConfirmTurnOffNewExperience] = useState(false);
+  const [revertFeedbackRequested, setRevertFeedbackRequested] = useState(false);
 
-  const turnOffNewExperience = useCallback(() => {
-    setConfirmTurnOffNewExperience(false);
+  const declineNewExperience = useCallback(() => {
+    setRevertFeedbackRequested(false);
     setRevertedViaToggle(true);
     sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
     sessionStorage.setItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY, 'true');
     sessionStorage.removeItem(PENDING_TRANSITION_MODAL_SESSION_KEY);
     setTransitionCompleted(false);
-    variationCtx.set('scenario', 'transition');
     persistNewExperience(false);
-  }, [persistNewExperience, variationCtx]);
+  }, [persistNewExperience]);
+
+  const turnOffNewExperience = useCallback(() => {
+    setConfirmTurnOffNewExperience(false);
+    setRevertFeedbackRequested(true);
+    setRevertedViaToggle(true);
+    sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
+    sessionStorage.setItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY, 'true');
+    sessionStorage.removeItem(PENDING_TRANSITION_MODAL_SESSION_KEY);
+    setTransitionCompleted(false);
+    if (!isPersonalSwitch) {
+      variationCtx.set('scenario', 'transition');
+    }
+    persistNewExperience(false);
+  }, [isPersonalSwitch, persistNewExperience, variationCtx]);
 
   const handleToggleNewExperience = useCallback(
     (enabled: boolean) => {
@@ -1522,14 +1547,28 @@ const AllEntitiesViewInner = ({
         return;
       }
       setRevertedViaToggle(false);
+      sessionStorage.removeItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY);
+      if (isPersonalSwitch && scenarioVariation !== 'mvp' && scenarioVariation !== 'ga') {
+        sessionStorage.setItem(TRANSITION_COMPLETED_SESSION_KEY, 'true');
+        sessionStorage.removeItem(PENDING_TRANSITION_MODAL_SESSION_KEY);
+        setTransitionCompleted(true);
+        persistNewExperience(true);
+        return;
+      }
+      if (isPersonalSwitch) {
+        sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
+        sessionStorage.setItem(PENDING_TRANSITION_MODAL_SESSION_KEY, 'true');
+        setTransitionCompleted(false);
+        persistNewExperience(true);
+        return;
+      }
       sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
       sessionStorage.setItem(PENDING_TRANSITION_MODAL_SESSION_KEY, 'true');
-      sessionStorage.removeItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY);
       setTransitionCompleted(false);
       variationCtx.set('scenario', 'transition');
       persistNewExperience(true);
     },
-    [persistNewExperience, variationCtx]
+    [isPersonalSwitch, persistNewExperience, scenarioVariation, variationCtx]
   );
 
   const prevScenarioRef = useRef(scenarioVariation);
@@ -3891,6 +3930,40 @@ const AllEntitiesViewInner = ({
     </EuiConfirmModal>
   ) : null;
 
+  const [saveViewTourBox, setSaveViewTourBox] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const showSaveViewTour = isElasticOn && isTourActive && tourStep === 4;
+
+  useLayoutEffect(() => {
+    if (!showSaveViewTour) return;
+    const measure = () => {
+      const button = document.querySelector('[data-test-subj="entityCentricLabSaveViewButton"]');
+      if (!(button instanceof HTMLElement)) return;
+      // The test id sits on the primary action. Anchor the whole split button.
+      const target = button.closest('.euiSplitButton') ?? button;
+      const rect = target.getBoundingClientRect();
+      setSaveViewTourBox({
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      });
+    };
+    measure();
+    const frame = window.requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  }, [showSaveViewTour]);
+
   if (showOldExperiencePage) {
     return (
       <>
@@ -3898,8 +3971,12 @@ const AllEntitiesViewInner = ({
           onSwitch={handleTransitionSwitch}
           onToggleNewExperience={canRevertToClassicUx ? handleToggleNewExperience : undefined}
           showTransitionModal={showOldPageTransitionModal}
+          onDeclineSwitch={declineNewExperience}
           newExperienceEnabled={newInfraEnabled}
+          showRevertFeedback={revertFeedbackRequested}
           personalSwitch={isPersonalSwitch}
+          mvp={scenarioVariation === 'mvp'}
+          ga={scenarioVariation === 'ga'}
         />
         {turnOffNewExperienceModal}
         {isElasticOn ? <VariationSwitcher /> : null}
@@ -3916,7 +3993,7 @@ const AllEntitiesViewInner = ({
     />
   );
   const inventoryHeader =
-    isElasticOn && isTourActive && tourStep === 4 ? (
+    showSaveViewTour && saveViewTourBox ? (
       <EuiTourStep
         step={4}
         stepsTotal={tourStepCount}
@@ -3925,7 +4002,7 @@ const AllEntitiesViewInner = ({
         title="Save and share views"
         content={
           <p>
-            Capture your current filters, grouping, and layout as a saved view. Access it from the
+            Capture your current filters, grouping, and layout as a saved view. Access it from the{' '}
             {savedViewsInHeader ? 'header' : 'left nav'} or share the link with your team.
           </p>
         }
@@ -3944,13 +4021,13 @@ const AllEntitiesViewInner = ({
             </EuiFlexItem>
           </EuiFlexGroup>
         }
-        anchorPosition="downRight"
+        anchorPosition="downCenter"
       >
         <span
           css={css`
             display: block;
-            width: 32px;
-            height: 32px;
+            width: ${saveViewTourBox.width}px;
+            height: ${saveViewTourBox.height}px;
           `}
         />
       </EuiTourStep>
@@ -3965,8 +4042,11 @@ const AllEntitiesViewInner = ({
           <p>
             Have feedback? Found something that could work better? Let us know — your input shapes
             what comes next.
-            {isPersonalSwitch ? (
-              <> You can switch back anytime from the three dots menu.</>
+            {scenarioVariation === 'deprecated' ? null : isPersonalSwitch ? (
+              <>
+                {' '}
+                You can switch back anytime from the three dots menu at the top right of the page.
+              </>
             ) : scenarioVariation !== 'banner-user' ? (
               <>
                 {' '}
@@ -4014,12 +4094,24 @@ const AllEntitiesViewInner = ({
           {inventoryHeaderNode}
           {inventoryHeader ? (
             <div
-              css={css`
-                position: absolute;
-                top: 8px;
-                right: 12px;
-                z-index: 2;
-              `}
+              css={
+                showSaveViewTour && saveViewTourBox
+                  ? css`
+                      position: fixed;
+                      top: ${saveViewTourBox.top}px;
+                      left: ${saveViewTourBox.left}px;
+                      width: ${saveViewTourBox.width}px;
+                      height: ${saveViewTourBox.height}px;
+                      z-index: 2;
+                      pointer-events: none;
+                    `
+                  : css`
+                      position: absolute;
+                      top: 8px;
+                      right: 12px;
+                      z-index: 2;
+                    `
+              }
             >
               {inventoryHeader}
             </div>

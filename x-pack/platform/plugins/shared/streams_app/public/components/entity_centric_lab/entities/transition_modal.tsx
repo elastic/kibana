@@ -37,6 +37,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import oldHostsPageUrl from './assets/old_hosts_page.png';
 import newExperiencePreviewUrl from './assets/new_experience_preview.png';
+import mvpExperiencePreviewUrl from './assets/mvp_experience_preview.png';
 
 /** Native pixel size of `old_hosts_page` (must match the bundled asset). */
 const OLD_HOSTS_PAGE_WIDTH_PX = 3456;
@@ -90,15 +91,81 @@ const VALUE_PROPS = [
   },
 ];
 
+/** MVP is a list of Hosts and Kubernetes, still being built. */
+const MVP_VALUE_PROPS = [
+  {
+    icon: 'bolt' as const,
+    title: 'Fast, reliable, and schema agnostic.',
+    description:
+      'The list works across schemas and keeps up with thousands of hosts and Kubernetes resources.',
+  },
+  {
+    icon: 'alert' as const,
+    title: 'See what is anomalous first.',
+    description:
+      'Entities are sorted by active alerts, so the ones that need attention rise to the top.',
+  },
+  {
+    icon: 'filter' as const,
+    title: 'Filter down to what you need.',
+    description:
+      'Narrow the list to the hosts or Kubernetes resources you care about, and save that view.',
+  },
+];
+
+/** GA-ready keeps the full experience and adds schema-agnostic scale plus alert sorting. */
+const GA_VALUE_PROPS = [
+  {
+    icon: 'bolt' as const,
+    title: 'Fast, reliable, and schema agnostic.',
+    description:
+      'It works across schemas. Thousands of hosts, pods, and clusters load instantly.',
+  },
+  {
+    icon: 'alert' as const,
+    title: 'See what is anomalous first.',
+    description:
+      'Entities are sorted by active alerts, so the ones that need attention rise to the top.',
+  },
+  {
+    icon: 'eye' as const,
+    title: 'See your system two ways.',
+    description:
+      'A hexagon health map when you need the big picture. A list when you need to find something specific. Toggle between them anytime.',
+  },
+  {
+    icon: 'layers' as const,
+    title: 'More context, fewer clicks.',
+    description:
+      'The new flyout brings health signals, alerts, dashboards, logs together — without taking you anywhere else.',
+  },
+];
+
 interface TransitionModalProps {
   onSwitch: () => void;
   onDismiss: () => void;
   /** Anyone can switch, for themselves. The space variant keeps the admin copy. */
   personal?: boolean;
+  /** Anyone MVP stage. Same layout, with in-progress copy. */
+  mvp?: boolean;
+  /** Anyone GA-ready stage. Full experience, with schema-agnostic and alert-sort copy. */
+  ga?: boolean;
 }
 
-const TransitionModal = ({ onSwitch, onDismiss, personal = false }: TransitionModalProps) => {
+const TransitionModal = ({
+  onSwitch,
+  onDismiss,
+  personal = false,
+  mvp = false,
+  ga = false,
+}: TransitionModalProps) => {
   const { euiTheme } = useEuiTheme();
+  let valueProps = VALUE_PROPS;
+  if (mvp) {
+    valueProps = MVP_VALUE_PROPS;
+  } else if (ga) {
+    valueProps = GA_VALUE_PROPS;
+  }
   return (
     <div
       css={css`
@@ -136,9 +203,13 @@ const TransitionModal = ({ onSwitch, onDismiss, personal = false }: TransitionMo
         />
         <EuiTitle size="m">
           <h2>
-            {personal
-              ? 'Switch to the new infrastructure experience'
-              : 'Switch to the new infrastructure experience for this space'}
+            {mvp
+              ? 'Try the new infrastructure experience we are building'
+              : ga
+                ? 'A new version of the infrastructure experience is ready'
+                : personal
+                  ? 'Switch to the new infrastructure experience'
+                  : 'Switch to the new infrastructure experience for this space'}
           </h2>
         </EuiTitle>
         <EuiSpacer size="m" />
@@ -148,7 +219,7 @@ const TransitionModal = ({ onSwitch, onDismiss, personal = false }: TransitionMo
               <h4>Why switch?</h4>
             </EuiText>
             <EuiSpacer size="m" />
-            {VALUE_PROPS.map((prop) => (
+            {valueProps.map((prop) => (
               <React.Fragment key={prop.icon}>
                 <EuiFlexGroup gutterSize="s" responsive={false} alignItems="flexStart">
                   <EuiFlexItem grow={false}>
@@ -183,8 +254,12 @@ const TransitionModal = ({ onSwitch, onDismiss, personal = false }: TransitionMo
             `}
           >
             <img
-              src={newExperiencePreviewUrl}
-              alt="Preview of the new infrastructure experience"
+              src={mvp ? mvpExperiencePreviewUrl : newExperiencePreviewUrl}
+              alt={
+                mvp
+                  ? 'Preview of the Kubernetes list in the new infrastructure experience'
+                  : 'Preview of the new infrastructure experience'
+              }
               css={css`
                 width: 100%;
                 display: block;
@@ -196,7 +271,21 @@ const TransitionModal = ({ onSwitch, onDismiss, personal = false }: TransitionMo
         <EuiHorizontalRule margin="m" />
         <EuiText size="xs" color="subdued">
           <p>
-            {personal ? (
+            {mvp ? (
+              <>
+                <strong>Note:</strong> this version is a list of Hosts and Kubernetes. More exciting
+                things are on the way. Once the new experience is on, they will flow in as they
+                come. The switch is just for you, and you can switch back anytime from the three
+                dots menu.
+              </>
+            ) : ga ? (
+              <>
+                <strong>Note:</strong> you have time to switch. On 30 September 2027 the classic
+                experience will be deprecated completely, and only the new one will remain. Until
+                then, this switch is just for you, and you can switch back from the three dots
+                menu.
+              </>
+            ) : personal ? (
               <>
                 <strong>Note:</strong> this switch is just for you. It does not change what anyone
                 else sees. You can switch back anytime from the three dots menu.
@@ -207,16 +296,17 @@ const TransitionModal = ({ onSwitch, onDismiss, personal = false }: TransitionMo
                 space will see the new experience. You can switch back from the three dots menu or
                 from <strong>Advanced Settings &gt; Observability</strong>.
               </>
-            )}
-            If something feels off, hit &quot;Give feedback&quot; — this is still being shaped and
-            your input counts.
+            )}{' '}
+            {ga
+              ? 'If something feels off, hit "Give feedback".'
+              : 'If something feels off, hit "Give feedback" — this is still being shaped and your input counts.'}
           </p>
         </EuiText>
         <EuiSpacer size="m" />
         <EuiFlexGroup justifyContent="flexEnd" gutterSize="m">
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty onClick={onDismiss} size="s">
-              Cancel
+              {mvp ? 'Remind me later' : 'Cancel'}
             </EuiButtonEmpty>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
@@ -236,10 +326,18 @@ interface OldExperiencePageProps {
   onToggleNewExperience?: (enabled: boolean) => void;
   /** Whether to show the transition modal on mount (default: true). */
   showTransitionModal?: boolean;
+  /** Called when the switch modal is closed without switching. */
+  onDeclineSwitch?: () => void;
   /** Mirrors the current new-experience choice. */
   newExperienceEnabled?: boolean;
+  /** Ask why they left, only after an explicit turn-off. */
+  showRevertFeedback?: boolean;
   /** Anyone-can-switch variant. Rewrites the modal and skips Advanced Settings. */
   personalSwitch?: boolean;
+  /** Anyone MVP stage. Uses the in-progress modal copy. */
+  mvp?: boolean;
+  /** Anyone GA-ready stage. Uses the schema-agnostic and alert-sort copy. */
+  ga?: boolean;
 }
 
 /**
@@ -596,8 +694,12 @@ export const OldExperiencePage = ({
   onSwitch,
   onToggleNewExperience,
   showTransitionModal = true,
+  onDeclineSwitch,
   newExperienceEnabled = false,
+  showRevertFeedback = false,
   personalSwitch = false,
+  mvp = false,
+  ga = false,
 }: OldExperiencePageProps) => {
   const { euiTheme } = useEuiTheme();
   const [showModal, setShowModal] = useState(showTransitionModal);
@@ -672,7 +774,7 @@ export const OldExperiencePage = ({
           />
         ) : null}
       </div>
-      {!modalActive && !newExperienceEnabled && !revertModalDismissed ? (
+      {!modalActive && showRevertFeedback && !newExperienceEnabled && !revertModalDismissed ? (
         <ClassicRevertModal
           personal={personalSwitch}
           onDismiss={() => setRevertModalDismissed(true)}
@@ -693,8 +795,13 @@ export const OldExperiencePage = ({
           />
           <TransitionModal
             onSwitch={handleSwitch}
-            onDismiss={() => setShowModal(false)}
+            onDismiss={() => {
+              setShowModal(false);
+              onDeclineSwitch?.();
+            }}
             personal={personalSwitch}
+            mvp={mvp}
+            ga={ga}
           />
         </>
       ) : null}

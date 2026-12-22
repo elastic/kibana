@@ -318,22 +318,28 @@ const scenarioBannerText = (
   scenarioVariation: ScenarioVariation,
   personalSwitch: boolean
 ): string => {
+  if (scenarioVariation === 'deprecated') {
+    return i18n.translate('xpack.streams.entityCentricLab.announcementBanner.deprecatedText', {
+      defaultMessage:
+        'The new infrastructure experience is a fast, reliable, schema-agnostic view that keeps up at scale. Glance across your system in the list or the hex map, with entities sorted by active alerts so what is anomalous comes first, then filter that view and save it.',
+    });
+  }
   if (personalSwitch) {
     return i18n.translate('xpack.streams.entityCentricLab.announcementBanner.personalText', {
       defaultMessage:
-        'The new infrastructure experience is on for you. Turn it off anytime from the three dots menu.',
+        'The new infrastructure experience is on for you. You can switch back to the classic experience from the three dots menu at the top right of the page.',
     });
   }
   if (scenarioVariation === 'transition') {
     return i18n.translate('xpack.streams.entityCentricLab.announcementBanner.transitionText', {
       defaultMessage:
-        'You\u2019ve successfully enabled the new infrastructure experience for all users on this deployment. It brings faster load times, hex map visualizations, and richer flyout context.',
+        'You\u2019ve successfully enabled the new infrastructure experience for all users on this deployment. It brings faster load times, hex map visualizations, and richer flyout context. You can switch back to the classic experience from the three dots menu at the top right of the page.',
     });
   }
   if (scenarioVariation === 'banner-admin') {
     return i18n.translate('xpack.streams.entityCentricLab.announcementBanner.adminText', {
       defaultMessage:
-        'An admin on your team has enabled the new infrastructure experience. It brings faster load times, hex map visualizations, and richer flyout context.',
+        'An admin on your team has enabled the new infrastructure experience. It brings faster load times, hex map visualizations, and richer flyout context. You can switch back to the classic experience from the three dots menu at the top right of the page.',
     });
   }
   return i18n.translate('xpack.streams.entityCentricLab.announcementBanner.userText', {
