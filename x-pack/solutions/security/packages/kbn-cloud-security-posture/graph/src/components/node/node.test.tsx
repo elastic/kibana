@@ -363,6 +363,20 @@ describe('Entity Nodes', () => {
       );
     });
 
+    it.each([
+      ['an origin', { isOrigin: true }],
+      ['an origin event actor', {}],
+    ])('shows only the header badge for %s in the preview', (_, nodeData) => {
+      renderNodeInFlow({
+        ...nodeData,
+        interactive: false,
+        riskScore: { min: 72, max: 72 },
+        ...withRisk({ riskLevel: 'High', riskScoreChange: 22 }),
+      });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID).textContent).toBe('72.00');
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID)).not.toBeInTheDocument();
+    });
+
     it('shows no risk level or change for an origin without a score', () => {
       renderNodeInFlow({ isOrigin: true, ...withRisk({ riskLevel: 'High', riskScoreChange: 10 }) });
       expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).not.toBeInTheDocument();
@@ -455,6 +469,16 @@ describe('Entity Nodes', () => {
         {
           isOrigin: true,
           count: 3,
+          riskScore: { min: 72, max: 72 },
+          ...withRisk({ riskScoreChange: 22 }),
+        },
+        NODE_WIDTH,
+      ],
+      [
+        'an origin with a score and a change in the preview',
+        {
+          isOrigin: true,
+          interactive: false,
           riskScore: { min: 72, max: 72 },
           ...withRisk({ riskScoreChange: 22 }),
         },

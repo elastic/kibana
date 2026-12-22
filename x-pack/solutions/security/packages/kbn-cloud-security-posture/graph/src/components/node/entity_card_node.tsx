@@ -768,17 +768,17 @@ interface SingleEntityRisk {
 
 /**
  * Returns the risk shown in the risk score section of the origin entity or of an origin event's
- * actor, or undefined for any other node. Actors carry no `isOrigin`; the server sends the risk
- * level or change only for them and the origin.
+ * actor, or undefined for any other node and in the non-interactive preview. Actors carry no
+ * `isOrigin`; the server sends the risk level or change only for them and the origin.
  */
 const getSingleEntityRisk = (
-  { count, riskScore, documentsData }: EntityNodeViewModel,
+  { count, riskScore, documentsData, interactive }: EntityNodeViewModel,
   isOrigin: boolean
 ): SingleEntityRisk | undefined => {
   const score = riskScore?.max;
   const entity = documentsData?.[0]?.entity;
   const hasRiskDetails = entity?.riskLevel != null || entity?.riskScoreChange != null;
-  if (!(isOrigin || hasRiskDetails) || showStackedShape(count) || score == null) {
+  if (!interactive || !(isOrigin || hasRiskDetails) || showStackedShape(count) || score == null) {
     return undefined;
   }
   const change = entity?.riskScoreChange;
