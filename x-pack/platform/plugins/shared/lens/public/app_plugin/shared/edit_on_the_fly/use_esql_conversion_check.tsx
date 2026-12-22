@@ -22,7 +22,7 @@ import type {
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 
-import type { Query } from '@kbn/es-query';
+import type { Filter, Query } from '@kbn/es-query';
 import {
   annotationConversionFailureToReason,
   convertQueryAnnotationsToEsql,
@@ -175,9 +175,10 @@ export const useEsqlConversionCheck = (
     }
 
     const layers = datasourceState.layers as Record<string, FormBasedLayer>;
-    // The flyout has no query bar, so the panel's saved `state.query` is the one the chart uses.
-    // Panel filter pills are not inlined: they keep applying as request filters after conversion.
+    // The flyout has no query or filter bar, so the panel's saved `state.query` and `state.filters`
+    // are the ones the chart uses. Both are inlined into the layer ES|QL.
     const panelQuery = getChartScopedFilterQuery(attributes.state.query);
+    const panelFilters = attributes.state.filters;
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
@@ -253,6 +254,7 @@ export const useEsqlConversionCheck = (
 
       const panelCondition = getPanelQueryCondition({
         panelQuery,
+        panelFilters,
         indexPattern,
         ignoreGlobalFilters: layer.ignoreGlobalFilters,
       });
@@ -308,7 +310,8 @@ export const useEsqlConversionCheck = (
           coreStart,
           startDependencies,
           columnRoles,
-          panelQuery
+          panelQuery,
+          panelFilters
         )
       : undefined;
 
@@ -411,7 +414,8 @@ function tryConvertTrendlineLayer(
   coreStart: CoreStart,
   startDependencies: LensPluginStartDependencies,
   columnRoles: ColumnRoles,
-  panelQuery: Query | undefined
+  panelQuery: Query | undefined,
+  panelFilters: Filter[] | undefined
 ):
   | { success: true; layer: ConvertibleLayer }
   | { success: false; reason?: EsqlConversionFailureReason } {
@@ -460,6 +464,7 @@ function tryConvertTrendlineLayer(
 
   const panelCondition = getPanelQueryCondition({
     panelQuery,
+    panelFilters,
     indexPattern,
     ignoreGlobalFilters: layer.ignoreGlobalFilters,
   });
