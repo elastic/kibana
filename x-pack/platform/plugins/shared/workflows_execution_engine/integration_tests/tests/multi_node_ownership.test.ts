@@ -73,7 +73,7 @@ describe('ownership of a running execution across Kibana nodes', () => {
       expect(cluster.finishedEventCount('exec-crash')).toBe(1);
     });
 
-    it('still reaches a terminal state when a cancel arrived while nobody could observe it', async () => {
+    it('honors a pending cancellation when another node reclaims the run task', async () => {
       const { runTaskId } = await startRunOnNodeA('exec-crash-cancel');
       cluster.node('node-a').crash();
 
@@ -89,9 +89,59 @@ describe('ownership of a running execution across Kibana nodes', () => {
       });
 
       expect(reachedGoal).toBe(true);
+      expect(cluster.execution('exec-crash-cancel')?.status).toBe(ExecutionStatus.CANCELLED);
+      expect(cluster.finishedEventCount('exec-crash-cancel')).toBe(1);
       expect(cluster.taskManager.getTask(runTaskId)?.attempts ?? 0).toBeLessThanOrEqual(2);
       expect(cluster.writeLog.terminalTransitions('exec-crash-cancel')).toHaveLength(1);
       expect(cluster.writeLog.terminalStatusOverwrites('exec-crash-cancel')).toEqual([]);
+    });
+
+    it('cancels an inline-started run after its resume task crashes', async () => {
+      const id = 'inline-resume';
+      await cluster.env.runWorkflow({
+        executionId: id,
+        workflowYaml: `
+steps:
+  - name: approval
+    type: waitForInput
+    timeout: 1h
+    with:
+      message: Continue?
+  - name: after
+    type: ${FakeConnectors.slack1.actionTypeId}
+    connector-id: ${FakeConnectors.slack1.name}
+    with:
+      message: resumed
+`,
+      });
+      const parked = cluster.execution(id);
+      expect(parked?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
+      await cluster.env.workflowExecutionRepositoryMock.updateWorkflowExecution({
+        id,
+        context: { ...parked?.context, inlineExecution: true, resumeInput: {} },
+      });
+      const taskId = getWorkflowImmediateResumeTaskId(id);
+      await cluster.taskManager.contract.ensureScheduled({
+        id: taskId,
+        taskType: 'workflow:resume',
+        params: { workflowRunId: id, spaceId: cluster.spaceId },
+        state: {},
+        scope: [`workflow:execution:${id}`],
+      });
+      const hold = cluster.holdNextConnectorCall(FakeConnectors.slack1.id);
+      cluster.runTask(taskId, cluster.node('node-a'));
+      await hold.started;
+      await cluster.waitFor(() => cluster.execution(id)?.status === ExecutionStatus.RUNNING);
+      expect(cluster.execution(id)?.context?.inlineExecution).toBe(false);
+      cluster.node('node-a').crash();
+      await cluster.cancel(cluster.node('node-b'), id);
+      cluster.taskManager.expireClaimsOfNode('node-a');
+      jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+
+      const retry = await cluster.runTask(taskId, cluster.node('node-b')).done;
+      expect(retry.error).toBeUndefined();
+      expect(cluster.execution(id)?.status).toBe(ExecutionStatus.CANCELLED);
+      expect(cluster.finishedEventCount(id)).toBe(1);
     });
   });
 
