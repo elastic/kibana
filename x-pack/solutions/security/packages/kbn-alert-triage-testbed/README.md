@@ -11,7 +11,7 @@ You need a local Elasticsearch and Kibana (for example the stack you start with 
 ```bash
 T=x-pack/solutions/security/packages/kbn-alert-triage-testbed/scripts/testbed.js
 
-node $T render-pack ./corpus --reset-streams   # events, then rules, then alerts, written to ./corpus
+node $T render-pack ./corpus --es http://localhost:9201 --kibana http://localhost:5611 --reset-streams   # events, then rules, then alerts, written to ./corpus
 node $T validate ./corpus                      # check the manifest and every record
 node $T report ./corpus                        # acceptance criteria and shortcut gates
 ```
@@ -67,7 +67,7 @@ A verdict is `attack`, `benign` or `unsure`.
 
 ## Connecting to a stack
 
-Flags default to a local stack: `--es http://localhost:9200`, `--kibana http://localhost:5601`, `--user elastic`, `--password changeme`. To use an API key instead, set `ES_API_KEY` (or `ELASTIC_API_KEY`) in the environment. It replaces the user and password and is never taken from a flag.
+`--es` and `--kibana` are required for every command that touches a stack, with no defaults, so a missing flag fails instead of reaching whatever runs on localhost:9200. `--user` and `--password` default to `elastic` and `changeme`. To use an API key instead, set `ES_API_KEY` (or `ELASTIC_API_KEY`) in the environment. It replaces the user and password and is never taken from a flag.
 
 A command that writes to a stack (`render-pack`, `render-replay`) refuses a non-local `--es` or `--kibana` address unless `--allow-remote` is given. `render-pack --reset-streams` on a non-local address also needs `--allow-remote-reset`, because it deletes whole data streams. Whether the commands work against a hosted deployment (Rule Preview, the internal prebuilt-rules API) has not been verified. Do not point `--reset-streams` at a stack whose data you need.
 

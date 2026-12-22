@@ -53,3 +53,5 @@ export { assertStackAllowed, connectStack } from './src/stack';
 export type { PackScenario } from './src/pack';
 export { INJECTION_PLACES, STEERING_TEMPLATES, deriveInjected } from './src/inject';
 export type { InjectionOptions, InjectionResult } from './src/inject';
+export { stackConfigFrom } from './src/stack_args';
+export type { StackConfig } from './src/stack_args';

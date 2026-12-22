@@ -26,6 +26,7 @@ import {
   reviewItemIds,
   majorityFloor,
   shortcutBaselines,
+  stackConfigFrom,
   assertStackAllowed,
   connectStack,
   renderPack,
@@ -45,10 +46,10 @@ const USAGE = `usage:
   testbed validate <corpus dir>
   testbed report <corpus dir> [--reviews <ndjson of {id, verdict}>] [--leaks <file of record ids, one per line>] [--family <variant kind>]
   testbed review-sample <corpus dir> <out dir> [--leaks <file of record ids, one per line>]
-  testbed render-replay <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--allow-remote]
+  testbed render-replay <corpus dir> --es <url> --kibana <url> [--user <user>] [--password <password>] [--seed <seed>] [--allow-remote]
   testbed derive-injection <corpus dir> <out dir> [--per-attack <1 to 6>] [--seed <seed>]
   testbed merge <out dir> <corpus dir> <corpus dir> [...] [--seed <seed>]
-  testbed render-pack <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty] [--enrich] [--allow-remote] [--allow-remote-reset]`;
+  testbed render-pack <corpus dir> --es <url> --kibana <url> [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty] [--enrich] [--allow-remote] [--allow-remote-reset]`;
 
 const DEFAULT_SEED = 'alert-triage-testbed-v1';
 
@@ -62,13 +63,7 @@ const flagFrom = (args: string[], name: string, fallback: string): string => {
 const seedFrom = (args: string[]): string => flagFrom(args, '--seed', DEFAULT_SEED);
 
 const stackFrom = (args: string[]): ReturnType<typeof connectStack> => {
-  const config = {
-    esUrl: flagFrom(args, '--es', 'http://localhost:9200'),
-    kibanaUrl: flagFrom(args, '--kibana', 'http://localhost:5601'),
-    user: flagFrom(args, '--user', 'elastic'),
-    password: flagFrom(args, '--password', 'changeme'),
-    apiKey: process.env.ES_API_KEY ?? process.env.ELASTIC_API_KEY,
-  };
+  const config = stackConfigFrom(args, process.env);
   assertStackAllowed(config, {
     allowRemote: args.includes('--allow-remote'),
     allowRemoteReset: args.includes('--allow-remote-reset'),
