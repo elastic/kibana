@@ -33,8 +33,8 @@ export const BUTTON_DELAY_MS = 100;
 type Editor = monaco.editor.IStandaloneCodeEditor;
 
 interface UseStepPreviewParams {
-  /** Runs and shows the preview, and tells which step is previewed. */
-  host: StepPreviewHost;
+  /** Runs and shows the preview, and tells which step is previewed. Without it there are none. */
+  host: StepPreviewHost | undefined;
   isEnabled: boolean;
   /** While an AI change waits for a review, the text of the editor is not the query yet. */
   isReviewPendingRef: MutableRefObject<boolean>;
@@ -87,26 +87,26 @@ const usePreviewedStepHighlight = (
  */
 export const useStepPreview = ({
   host,
-  isEnabled,
+  isEnabled: isEditorEnabled,
   isReviewPendingRef,
   telemetryService,
   storage,
 }: UseStepPreviewParams): ((editor: Editor) => void) => {
   const [editor, setEditor] = useState<Editor>();
+  const isEnabled = isEditorEnabled && Boolean(host);
 
   const readTarget = useMemo(() => createPreviewTargetReader(), []);
   const getTarget = useCallback(
-    (currentEditor: Editor) =>
-      isReviewPendingRef.current ? undefined : readTarget(currentEditor),
+    (currentEditor: Editor) => (isReviewPendingRef.current ? undefined : readTarget(currentEditor)),
     [isReviewPendingRef, readTarget]
   );
 
   const stopHint = useStepPreviewHint({ editor, isEnabled, getTarget, storage });
-  usePreviewedStepHighlight(editor, host.active);
+  usePreviewedStepHighlight(editor, host?.active);
 
   const previewStep = useStableCallback((currentEditor: Editor, trigger: StepPreviewTrigger) => {
     const target = getTarget(currentEditor);
-    if (!target) {
+    if (!target || !host) {
       return;
     }
     const { query, steps, index } = target;

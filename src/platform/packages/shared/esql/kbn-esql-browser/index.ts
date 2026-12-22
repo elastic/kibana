@@ -9,7 +9,10 @@
 
 export { ESQLValuesPreview } from './src/esql_values_preview';
 export { ApproximationBadge } from './src/approximation_badge';
-export { StepPreviewBanner, type StepPreviewBannerProps } from './src/step_preview/step_preview_banner';
+export {
+  StepPreviewBanner,
+  type StepPreviewBannerProps,
+} from './src/step_preview/step_preview_banner';
 export { getStepColumnChanges, type StepColumnChanges } from './src/step_preview/column_changes';
 export {
   canPreviewStep,

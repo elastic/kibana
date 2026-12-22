@@ -16,7 +16,7 @@ export type StepPreviewTrigger = 'gutter_button' | 'shortcut' | 'no_results';
 export interface StepPreviewRequest {
   /** The whole query, as it was when the preview was asked for. */
   query: string;
-  /** All the top-level commands of the query. The last one is the query itself, so it has no preview. */
+  /** All the top-level commands of the query. The last one is the query itself. */
   steps: QueryStep[];
   /** The step to preview, as an index into `steps`. */
   activeIndex: number;

@@ -85,8 +85,7 @@ export interface ESQLEditorProps {
   /** Opens the given query in a new Discover tab **/
   onOpenQueryInNewTab?: (tabName: string, esqlQuery: string) => Promise<void>;
   /**
-   * Runs and shows the previews of the steps of the query. Without it the editor runs them itself and
-   * shows the rows in a small panel under the query.
+   * Runs and shows the previews of the steps of the query. Without it the editor does not offer them.
    */
   stepPreview?: StepPreviewHost;
   /** The available ESQL variables from the page context this editor was opened in */

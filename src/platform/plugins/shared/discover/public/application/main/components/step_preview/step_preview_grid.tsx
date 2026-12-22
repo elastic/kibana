@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { CellActionsProvider } from '@kbn/cell-actions';
 import { DataLoadingState, SOURCE_COLUMN, UnifiedDataTable } from '@kbn/unified-data-table';
 import type { SortOrder } from '@kbn/discover-utils';
 import { STEP_PREVIEW_ROWS } from '@kbn/esql-browser';
@@ -54,7 +55,14 @@ export const StepPreviewGrid = ({
   const services = useDiscoverServices();
   const dataView = useCurrentDataView();
   const { records, dataSource } = result;
-  const [columns, setColumns] = useState(() => getInitialColumns(result));
+  const initialColumns = useMemo(() => getInitialColumns(result), [result]);
+  // What the user changes only counts for this result, because the next one can have other columns.
+  const [changed, setChanged] = useState<{ result: typeof result; columns: string[] }>();
+  const columns = changed?.result === result ? changed.columns : initialColumns;
+  const setColumns = useCallback(
+    (nextColumns: string[]) => setChanged({ result, columns: nextColumns }),
+    [result]
+  );
   const rows = useMemo(() => records.slice(0, STEP_PREVIEW_ROWS), [records]);
   const showTimeCol = useMemo(
     () =>
@@ -65,23 +73,27 @@ export const StepPreviewGrid = ({
   );
 
   return (
-    <UnifiedDataTable
-      ariaLabelledBy={ariaLabelledBy}
-      columns={columns}
-      onSetColumns={setColumns}
-      dataView={dataView}
-      dataSource={dataSource}
-      rows={rows}
-      sampleSizeState={STEP_PREVIEW_ROWS}
-      loadingState={isLoading ? DataLoadingState.loading : DataLoadingState.loaded}
-      showTimeCol={showTimeCol}
-      sort={NO_SORT}
-      isSortEnabled={false}
-      isPaginationEnabled={false}
-      showFullScreenButton={false}
-      showKeyboardShortcuts={false}
-      enableInTableSearch
-      services={services}
-    />
+    <CellActionsProvider
+      getTriggerCompatibleActions={services.uiActions.getTriggerCompatibleActions}
+    >
+      <UnifiedDataTable
+        ariaLabelledBy={ariaLabelledBy}
+        columns={columns}
+        onSetColumns={setColumns}
+        dataView={dataView}
+        dataSource={dataSource}
+        rows={rows}
+        sampleSizeState={STEP_PREVIEW_ROWS}
+        loadingState={isLoading ? DataLoadingState.loading : DataLoadingState.loaded}
+        showTimeCol={showTimeCol}
+        sort={NO_SORT}
+        isSortEnabled={false}
+        isPaginationEnabled={false}
+        showFullScreenButton={false}
+        showKeyboardShortcuts={false}
+        enableInTableSearch
+        services={services}
+      />
+    </CellActionsProvider>
   );
 };

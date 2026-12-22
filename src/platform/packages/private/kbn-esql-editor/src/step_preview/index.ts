@@ -9,6 +9,4 @@
 
 export { useStepPreview } from './use_step_preview';
 export { useStepPreviewStyle } from './use_step_preview_style';
-export { usePanelPreview } from './use_panel_preview';
-export { PreviewPanel } from './preview_panel';
 export { PREVIEW_SHORTCUT_KEYS } from './preview_shortcut';

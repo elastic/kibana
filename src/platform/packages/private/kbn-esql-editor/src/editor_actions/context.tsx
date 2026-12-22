@@ -19,6 +19,8 @@ export interface EsqlEditorActions {
   canToggleStarredQuery: boolean;
   currentQuery: string;
   editorIsInline: boolean;
+  /** Whether the application shows previews of the steps of the query. */
+  hasStepPreview: boolean;
 }
 
 const EsqlEditorActionsContext = createContext<EsqlEditorActions | null>(null);

@@ -91,7 +91,7 @@ const useColumnChanges = ({ steps, activeIndex }: StepPreviewRequest) => {
   const [result, setResult] = useState<{
     steps: StepPreviewRequest['steps'];
     index: number;
-    changes?: StepColumnChanges;
+    changes: StepColumnChanges;
   }>();
 
   useEffect(() => {
@@ -99,7 +99,7 @@ const useColumnChanges = ({ steps, activeIndex }: StepPreviewRequest) => {
     getStepColumnChanges(steps, activeIndex)
       .catch(() => undefined)
       .then((changes) => {
-        if (isCurrent) {
+        if (isCurrent && changes) {
           setResult({ steps, index: activeIndex, changes });
         }
       });

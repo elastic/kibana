@@ -125,6 +125,19 @@ describe('ESQLMenu', () => {
     );
   });
 
+  it.each([true, false])(
+    'lists the step preview shortcut only when the application shows previews (%s)',
+    async (hasStepPreview) => {
+      await renderMenu({}, { hasStepPreview });
+      fireEvent.click(screen.getByTestId('editorKeyboardShortcutsButton'));
+
+      expect(await screen.findByText('Run query')).toBeInTheDocument();
+      expect(screen.queryAllByText('Preview the step under the cursor')).toHaveLength(
+        hasStepPreview ? 1 : 0
+      );
+    }
+  );
+
   it('does not hide recommended queries by default', async () => {
     await renderMenu();
     expect(screen.getByTestId('esql-help-popover-button')).toHaveAttribute(

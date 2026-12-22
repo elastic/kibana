@@ -94,8 +94,5 @@ export const useStepPreviewHint = ({
     };
   }, [editor, isEnabled, getTarget, storage]);
 
-  return useCallback(
-    () => storage.set(PREVIEW_HINT_STORAGE_KEY, MAX_HINT_COUNT),
-    [storage]
-  );
+  return useCallback(() => storage.set(PREVIEW_HINT_STORAGE_KEY, MAX_HINT_COUNT), [storage]);
 };

@@ -89,8 +89,6 @@ const StepPreviewBody = ({
   return (
     <div className="unifiedDataTable" css={gridCss}>
       <StepPreviewGrid
-        // Each result starts with its own columns.
-        key={result.dataSource?.id ?? steps[activeIndex].query}
         stepQuery={steps[activeIndex].query}
         result={result}
         isLoading={isLoading}

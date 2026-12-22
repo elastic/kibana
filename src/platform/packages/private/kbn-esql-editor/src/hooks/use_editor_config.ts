@@ -48,6 +48,7 @@ interface UseEditorConfigParams {
   telemetryCallbacks: ESQLTelemetryCallbacks;
   isSuggestFixEnabled: boolean;
   isDisabled: boolean | undefined;
+  hasStepPreview: boolean;
   measuredEditorWidth: number;
   setMeasuredEditorWidth: (width: number) => void;
   resetPendingTracking: () => void;
@@ -66,6 +67,7 @@ export const useEditorConfig = ({
   telemetryCallbacks,
   isSuggestFixEnabled,
   isDisabled,
+  hasStepPreview,
   measuredEditorWidth,
   setMeasuredEditorWidth,
   resetPendingTracking,
@@ -180,7 +182,7 @@ export const useEditorConfig = ({
       folding: false,
       fontSize: 14,
       // The column of the step preview button.
-      glyphMargin: !isDisabled,
+      glyphMargin: hasStepPreview && !isDisabled,
       hideCursorInOverviewRuler: true,
       lightbulb: {
         enabled: monaco.editor.ShowLightbulbIconMode.Off,
@@ -220,7 +222,7 @@ export const useEditorConfig = ({
       wordWrap: 'on',
       wrappingIndent: 'none',
     }),
-    [isDisabled]
+    [hasStepPreview, isDisabled]
   );
 
   return {

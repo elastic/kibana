@@ -16,6 +16,6 @@ export const STEP_PREVIEW_ROWS = 10;
 export const getStepPreviewQuery = ({ query }: Pick<QueryStep, 'query'>): string =>
   appendLimitToQuery(query, STEP_PREVIEW_ROWS + 1);
 
-/** The last step is the whole query, which the normal run already shows. */
+/** Every step has a preview. That of the last one shows the first rows of the whole query. */
 export const canPreviewStep = (steps: readonly QueryStep[], index: number): boolean =>
-  index >= 0 && index < steps.length - 1;
+  index >= 0 && index < steps.length;

@@ -19,6 +19,7 @@ interface UseEsqlEditorActionsParams {
   isLanguageComponentOpen: boolean;
   isCurrentQueryStarred: boolean;
   editorIsInline: boolean;
+  hasStepPreview: boolean;
   onUpdateAndSubmitQuery: (newQuery: string, source: QuerySource) => void;
   starredQueriesService: EsqlStarredQueriesService | null;
   trimmedQuery: string;
@@ -36,6 +37,7 @@ export function useEsqlEditorActions({
   isLanguageComponentOpen,
   isCurrentQueryStarred,
   editorIsInline,
+  hasStepPreview,
   onUpdateAndSubmitQuery,
   starredQueriesService,
   trimmedQuery,
@@ -107,10 +109,12 @@ export function useEsqlEditorActions({
       canToggleStarredQuery: Boolean(starredQueriesService && trimmedQuery),
       currentQuery: code,
       editorIsInline,
+      hasStepPreview,
     }),
     [
       code,
       editorIsInline,
+      hasStepPreview,
       isCurrentQueryStarred,
       isHistoryOpen,
       onSubmitEsqlQuery,

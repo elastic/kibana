@@ -13,6 +13,7 @@ import { type DropType, DropOverlayWrapper, Droppable } from '@kbn/dom-drag-drop
 import { i18n } from '@kbn/i18n';
 import { OutPortal } from 'react-reverse-portal';
 import { PanelsToggle } from '../../../../components/panels_toggle';
+import { useCurrentStepPreview } from '../step_preview';
 import { type DiscoverMainContentProps, DiscoverMainContent } from './discover_main_content';
 import {
   DEFAULT_HISTOGRAM_KEY_PREFIX,
@@ -50,7 +51,10 @@ export const DiscoverHistogramLayout = ({
     (tab) => tab.unifiedHistogramConfig$
   );
   const layoutProps = layoutPropsMap[localStorageKeyPrefix ?? DEFAULT_HISTOGRAM_KEY_PREFIX];
-  const isMainPanelHidden = useAppStateSelector((state) => Boolean(state.hideTable));
+  const isTableHidden = useAppStateSelector((state) => Boolean(state.hideTable));
+  const stepPreview = useCurrentStepPreview();
+  // A preview takes the place of the table, so it has to show when the user hid the table.
+  const isMainPanelHidden = isTableHidden && !stepPreview;
   const panelsToggle = useMemo(() => <PanelsToggle dataTestSubjSuffix="InHistogram" />, []);
 
   if (!layoutProps) {

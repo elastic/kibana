@@ -18,12 +18,19 @@ import { act } from 'react-dom/test-utils';
 import { createDataViewDataSource } from '../../../../../common/data_sources';
 import { internalStateActions } from '../../state_management/redux';
 import { DiscoverToolkitTestProvider } from '../../../../__mocks__/test_provider';
+import { useCurrentStepPreview } from '../step_preview';
 import type { DiscoverMainContentProps } from './discover_main_content';
 import { dataViewWithTimefieldMock } from '../../../../__mocks__/data_view_with_timefield';
 import { render, screen } from '@testing-library/react';
 import { createContextAwarenessMocks } from '../../../../context_awareness/__mocks__';
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';
 import userEvent from '@testing-library/user-event';
+
+jest.mock('../step_preview', () => ({
+  ...jest.requireActual('../step_preview'),
+  useCurrentStepPreview: jest.fn(),
+  StepPreview: () => <div data-test-subj="stepPreviewMock" />,
+}));
 
 const dataView = dataViewWithTimefieldMock;
 const mockSearchSessionId = '123';
@@ -142,6 +149,18 @@ describe('Discover histogram layout component', () => {
       expect(await screen.findByTestId('unifiedHistogramRendered')).toBeInTheDocument();
       expect(screen.queryByTestId('discoverDocumentsTable')).not.toBeInTheDocument();
       expect(screen.queryByTestId('dscShowTableButton')).toBeInTheDocument();
+    });
+
+    it('should show a step preview when the table is collapsed', async () => {
+      jest.mocked(useCurrentStepPreview).mockReturnValue({
+        request: { query: 'FROM logs | LIMIT 5', steps: [], activeIndex: 0 },
+        context: { esqlApproximation: false },
+        isLoading: true,
+        abortController: new AbortController(),
+      });
+      await setup({ hideTable: true });
+      expect(await screen.findByTestId('stepPreviewMock')).toBeInTheDocument();
+      jest.mocked(useCurrentStepPreview).mockReturnValue(undefined);
     });
   });
 

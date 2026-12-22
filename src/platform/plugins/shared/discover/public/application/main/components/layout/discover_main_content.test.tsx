@@ -61,6 +61,11 @@ jest.mock('../../../../components/panels_toggle', () => ({
   )),
 }));
 
+jest.mock('../step_preview', () => ({
+  ...jest.requireActual('../step_preview'),
+  StepPreview: jest.fn(() => <div data-test-subj="stepPreviewMock" />),
+}));
+
 const dataView = dataViewWithTimefieldMock;
 
 const renderComponent = async ({
@@ -68,11 +73,13 @@ const renderComponent = async ({
   isEsqlMode = false,
   isChartAvailable,
   viewMode = VIEW_MODE.DOCUMENT_LEVEL,
+  hasStepPreview = false,
 }: {
   hideChart?: boolean;
   isEsqlMode?: boolean;
   isChartAvailable?: boolean;
   viewMode?: VIEW_MODE;
+  hasStepPreview?: boolean;
 } = {}) => {
   const { profilesManagerMock } = createContextAwarenessMocks({ shouldRegisterProviders: false });
   const services = createDiscoverServicesMock();
@@ -119,6 +126,15 @@ const renderComponent = async ({
     fetchStatus: FetchStatus.COMPLETE,
     foundDocuments: true,
   });
+
+  if (hasStepPreview) {
+    toolkit.runtimeStateManager.tabs.byId[toolkit.getCurrentTab().id].stepPreview$.next({
+      request: { query: 'from * | limit 5', steps: [], activeIndex: 0 },
+      context: { esqlApproximation: false },
+      isLoading: true,
+      abortController: new AbortController(),
+    });
+  }
 
   const props: DiscoverMainContentProps = {
     dataView,
@@ -207,6 +223,26 @@ describe('Discover main content component', () => {
         'true'
       );
       expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Step preview', () => {
+    it.each([VIEW_MODE.DOCUMENT_LEVEL, VIEW_MODE.PATTERN_LEVEL])(
+      'should take the place of the results in the %s view',
+      async (viewMode) => {
+        await renderComponent({ isEsqlMode: true, viewMode, hasStepPreview: true });
+
+        expect(screen.getByTestId('stepPreviewMock')).toBeVisible();
+        expect(screen.queryByTestId('discoverDocumentsMock')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('patternAnalysisTabMock')).not.toBeInTheDocument();
+      }
+    );
+
+    it('should not show when the tab is not in ES|QL mode', async () => {
+      await renderComponent({ hasStepPreview: true });
+
+      expect(screen.queryByTestId('stepPreviewMock')).not.toBeInTheDocument();
+      expect(screen.getByTestId('discoverDocumentsMock')).toBeVisible();
     });
   });
 

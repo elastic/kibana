@@ -30,8 +30,7 @@ const describeColumnChanges = ({ added, removed }: StepColumnChanges): string[] 
   ...(added.length > 0
     ? [
         i18n.translate('esqlEditor.stepPreview.addedColumns', {
-          defaultMessage:
-            'Adds {count, plural, one {# column} other {# columns}}: {names}',
+          defaultMessage: 'Adds {count, plural, one {# column} other {# columns}}: {names}',
           values: { count: added.length, names: nameColumns(added) },
         }),
       ]
@@ -39,8 +38,7 @@ const describeColumnChanges = ({ added, removed }: StepColumnChanges): string[] 
   ...(removed.length > 0
     ? [
         i18n.translate('esqlEditor.stepPreview.removedColumns', {
-          defaultMessage:
-            'Removes {count, plural, one {# column} other {# columns}}: {names}',
+          defaultMessage: 'Removes {count, plural, one {# column} other {# columns}}: {names}',
           values: { count: removed.length, names: nameColumns(removed) },
         }),
       ]
