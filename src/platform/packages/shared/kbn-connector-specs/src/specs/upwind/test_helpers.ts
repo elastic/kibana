@@ -26,7 +26,7 @@ export const ctx = {
 } as unknown as ActionContext;
 
 export const ctxWithConfig = (config: Record<string, unknown>): ActionContext =>
-  ({ ...ctx, config } as unknown as ActionContext);
+  ({ ...ctx, config }) as unknown as ActionContext;
 
 export const run = (name: string, input: Record<string, unknown>, context = ctx) => {
   const action = Upwind.actions[name];
