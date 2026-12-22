@@ -13,7 +13,7 @@ import type {
 } from '../../common/step_types/gather_maintenance';
 import { accessPatternAttributes, renderContent } from '../dreaming/access_patterns';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
-import { relationshipId, relationshipKey } from '../dreaming/ids';
+import { relationshipId } from '../dreaming/ids';
 import { toMaintenanceItem } from './gather';
 import {
   resolveMaintenanceChanges,
@@ -46,7 +46,7 @@ const entity = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
 });
 
 const link = (from: string, relation: string, to: string): DreamedKi => ({
-  id: relationshipId(relationshipKey(from, relation, to)),
+  id: relationshipId(from, relation, to),
   type: 'memory.relationship',
   title: `${from} ${relation} ${to}`,
   attributes: {
@@ -218,7 +218,7 @@ describe('resolveMaintenanceChanges', () => {
 
       expect(resolved.groups[0].moves).toEqual([
         {
-          id: relationshipId(relationshipKey('e-1', 'knows', 'e-3')),
+          id: relationshipId('e-1', 'knows', 'e-3'),
           document: expect.objectContaining({
             type: 'memory.relationship',
             title: 'Entity e-1 knows Entity e-3',
@@ -231,7 +231,7 @@ describe('resolveMaintenanceChanges', () => {
           }),
         },
         {
-          id: relationshipId(relationshipKey('e-3', 'manages', 'e-1')),
+          id: relationshipId('e-3', 'manages', 'e-1'),
           document: expect.objectContaining({
             title: 'Entity e-3 manages Entity e-1',
             attributes: {
@@ -281,7 +281,7 @@ describe('resolveMaintenanceChanges', () => {
         }
       );
 
-      const moved = relationshipId(relationshipKey('e-1', 'knows', 'e-3'));
+      const moved = relationshipId('e-1', 'knows', 'e-3');
       expect(resolved.groups[0].moves).toEqual([
         { id: moved, document: expect.objectContaining({ title: 'Bob knows Alex' }) },
       ]);

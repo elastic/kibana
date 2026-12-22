@@ -13,7 +13,7 @@ import {
 } from '../../common/dreaming';
 import type { DreamRelationshipChangeSet } from '../../common/step_types/apply_dream_relationships';
 import { citedMemoryIds, kindOf, type DreamedKi } from './dreamed_ki';
-import { relationshipId, relationshipKey } from './ids';
+import { relationshipId } from './ids';
 import { samePermissions, type KiPermissions } from './permissions';
 import type { DeleteOperation, ResolvedChangeSet } from './resolve_change_set';
 
@@ -66,7 +66,7 @@ export const relationshipTypesOf = (
   );
 
 const idOf = ({ from, relation, to }: DreamRelationshipChangeSet['relationships'][number]) =>
-  relationshipId(relationshipKey(from, relation, to));
+  relationshipId(from, relation, to);
 
 /** The ids of the facts and entities a change set links, and of the relationships it names. */
 export const relationshipRefsOf = ({

@@ -48,7 +48,7 @@ import {
   type DreamedKi,
   type DreamedKiReference,
 } from '../dreaming/dreamed_ki';
-import { memoryUri, relationshipId, relationshipKey } from '../dreaming/ids';
+import { memoryUri, relationshipId } from '../dreaming/ids';
 import { derivedPermissions, isVisibleInSpace, samePermissions } from '../dreaming/permissions';
 import { audienceOf, isUserScoped, parseRelationship, toMaintenanceItem } from './gather';
 
@@ -338,7 +338,7 @@ export const resolveMaintenanceChanges = (
       const toId = absorbedInto.get(parsed.to) ?? parsed.to;
       const from = keptKiOf(fromId);
       const to = keptKiOf(toId);
-      const id = relationshipId(relationshipKey(fromId, parsed.relation, toId));
+      const id = relationshipId(fromId, parsed.relation, toId);
       if (
         fromId === toId ||
         !from ||

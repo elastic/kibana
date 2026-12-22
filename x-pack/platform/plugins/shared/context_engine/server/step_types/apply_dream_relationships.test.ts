@@ -8,7 +8,7 @@
 import { ExecutionError } from '@kbn/workflows/server';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
-import { relationshipId, relationshipKey } from '../dreaming/ids';
+import { relationshipId } from '../dreaming/ids';
 import {
   getApplyDreamRelationshipsStepDefinition,
   labelsOfCitedMemories,
@@ -45,7 +45,7 @@ const memory = {
 };
 
 const livesIn = { from: customer.id, relation: 'lives_in', to: montreal.id };
-const livesInId = relationshipId(relationshipKey(customer.id, 'lives_in', montreal.id));
+const livesInId = relationshipId(customer.id, 'lives_in', montreal.id);
 
 const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
   search: jest.fn(async ({ query }: { query: { term?: { id?: string } } }) => {
@@ -306,7 +306,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     const { output } = await definition(aiIndexService()).handler(context);
 
     expect(output).toEqual({ created: 1, updated: 0, deleted: 0, rejected: [] });
-    expect(stored[relationshipId(relationshipKey(olderFact.id, 'about', customer.id))]).toEqual(
+    expect(stored[relationshipId(olderFact.id, 'about', customer.id)]).toEqual(
       expect.objectContaining({
         type: 'memory.relationship',
         permissions: team,

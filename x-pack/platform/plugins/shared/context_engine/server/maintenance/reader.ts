@@ -35,7 +35,7 @@ const FORGOTTEN_READ_SIZE = 1000;
 const MSEARCH_CHUNK_SIZE = 50;
 const NEIGHBOR_OVERFETCH = 3;
 const MAX_NEIGHBOR_QUERY_LENGTH = 2000;
-const MAX_CITING = 2000;
+const MAX_MATCHING = 2000;
 
 const LATEST = {
   name: 'latest',
@@ -213,7 +213,7 @@ export const createMaintenanceReader = ({
     const found = new Map<string, DreamedKi>();
     for (const part of chunk([...new Set(values)], TERMS_CHUNK_SIZE)) {
       const hits = await search({
-        size: MAX_CITING,
+        size: MAX_MATCHING,
         collapse: { field: 'id', inner_hits: LATEST },
         query: { bool: { filter: [...filterOf(part), spaceFilter] } },
       });

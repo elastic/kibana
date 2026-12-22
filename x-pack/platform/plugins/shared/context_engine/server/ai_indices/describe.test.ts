@@ -206,6 +206,9 @@ describe('describeAiIndex', () => {
       '\nDreaming stores what it learns as fact.<type> and entity.<type> KIs, linked by memory.relationship KIs.'
     );
     expect(response).toContain(
+      '\nThe attributes of a memory.relationship KI hold the ids of the KIs it links, "relationship.from" and "relationship.to", and its type, "relationship.relation". Read them with FIELD_EXTRACT. For example, to keep only the relationships that go from a KI (?id):\n| WHERE type == "memory.relationship" AND FIELD_EXTRACT(attributes, "relationship.from") == ?id\n'
+    );
+    expect(response).toContain(
       '\nOlder memory.session and memory.session_fact KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:\n'
     );
     expect(response).not.toContain('type == "memory.session_fact"');
