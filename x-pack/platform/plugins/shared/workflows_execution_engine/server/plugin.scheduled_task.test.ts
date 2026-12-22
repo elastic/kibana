@@ -75,12 +75,12 @@ jest.mock('./concurrency/concurrency_queue_drainer', () => ({
 
 const mockCheckConcurrency = jest.fn().mockResolvedValue(true);
 const mockEvaluateConcurrencyKey = jest.fn().mockReturnValue('group-1');
-const mockGetOverflowSkip = jest.fn().mockResolvedValue(undefined);
+const mockGetAdmissionOverflow = jest.fn().mockResolvedValue(undefined);
 jest.mock('./concurrency/concurrency_manager', () => ({
   ConcurrencyManager: jest.fn().mockImplementation(() => ({
     checkConcurrency: (...args: unknown[]) => mockCheckConcurrency(...args),
     evaluateConcurrencyKey: (...args: unknown[]) => mockEvaluateConcurrencyKey(...args),
-    getOverflowSkip: (...args: unknown[]) => mockGetOverflowSkip(...args),
+    getAdmissionOverflow: (...args: unknown[]) => mockGetAdmissionOverflow(...args),
   })),
 }));
 jest.mock('./concurrency/concurrency_group_lock', () => ({
@@ -92,6 +92,7 @@ jest.mock('./concurrency/concurrency_group_lock', () => ({
     _key: string | null | undefined,
     fn: () => Promise<unknown>
   ) => fn(),
+  getConcurrencyGroupWriteRefresh: () => 'wait_for',
 }));
 
 const mockDiscardUnstartedExecution = jest.fn().mockResolvedValue(undefined);
@@ -193,7 +194,7 @@ describe('workflow:scheduled task runner', () => {
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({ skipped: false });
     mockCheckConcurrency.mockResolvedValue(true);
     mockEvaluateConcurrencyKey.mockReturnValue('group-1');
-    mockGetOverflowSkip.mockResolvedValue(undefined);
+    mockGetAdmissionOverflow.mockResolvedValue(undefined);
     mockCreateWorkflowExecution.mockResolvedValue(undefined);
     mockGetWorkflowExecutionById.mockResolvedValue(null);
     mockRunWorkflow.mockResolvedValue(undefined);
@@ -398,7 +399,7 @@ describe('workflow:scheduled task runner', () => {
         settings: { concurrency: { key: 'g1', strategy: 'drop', max: 1 } },
       },
     });
-    mockGetOverflowSkip.mockResolvedValue({
+    mockGetAdmissionOverflow.mockResolvedValue({
       status: ExecutionStatus.SKIPPED,
       cancelRequested: true,
       cancellationReason: 'Dropped due to concurrency limit (max: 1)',

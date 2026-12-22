@@ -21,6 +21,8 @@ import { WorkflowTemplatingEngine } from '../templating_engine';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
+const CANCEL_RETRY_INTERVAL_MS = 5_000;
+
 const queueFullReason = (queueSize: number): string => `Queue full (queue-size: ${queueSize})`;
 
 const droppedReason = (maxConcurrency: number): string =>
@@ -89,11 +91,11 @@ export class ConcurrencyManager {
   }
 
   /**
-   * Skip fields for a new execution whose `queue` or `drop` group can take no more runs. Admission
-   * calls this before writing the execution, so a skipped run needs no refresh: no slot or queue
-   * count includes skipped runs.
+   * Fields for a new `queue` or `drop` execution that can't start now: queued while the queue has
+   * room, otherwise skipped. Admission applies them before writing the execution, so a run that
+   * waits is written once and a skipped run needs no refresh: no count includes skipped runs.
    */
-  public async getOverflowSkip(
+  public async getAdmissionOverflow(
     concurrencySettings: ConcurrencySettings,
     concurrencyGroupKey: string,
     spaceId: string
@@ -115,21 +117,6 @@ export class ConcurrencyManager {
       return undefined;
     }
 
-    let reason = droppedReason(maxConcurrency);
-    if (strategy === 'queue') {
-      const queueSize = concurrencySettings['queue-size'] ?? DEFAULT_CONCURRENCY_QUEUE_SIZE;
-      const queuedCount =
-        await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
-          concurrencyGroupKey,
-          spaceId,
-          [ExecutionStatus.QUEUED]
-        );
-      if (queuedCount < queueSize) {
-        return undefined;
-      }
-      reason = queueFullReason(queueSize);
-    }
-
     // Search lists a finished run until the next refresh, so confirm the slots with a real-time read.
     const statuses = await this.workflowExecutionRepository.getWorkflowExecutionStatusesByIds(
       slotExecutionIds,
@@ -138,7 +125,24 @@ export class ConcurrencyManager {
     const occupiedSlots = [...statuses.values()].filter((status) =>
       ConcurrencySlotOccupyingExecutionStatuses.includes(status)
     ).length;
-    return occupiedSlots < maxConcurrency ? undefined : skippedByConcurrency(reason);
+    if (occupiedSlots < maxConcurrency) {
+      return undefined;
+    }
+
+    if (strategy === 'drop') {
+      return skippedByConcurrency(droppedReason(maxConcurrency));
+    }
+
+    const queueSize = concurrencySettings['queue-size'] ?? DEFAULT_CONCURRENCY_QUEUE_SIZE;
+    const queuedCount =
+      await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
+        concurrencyGroupKey,
+        spaceId,
+        [ExecutionStatus.QUEUED]
+      );
+    return queuedCount < queueSize
+      ? { status: ExecutionStatus.QUEUED }
+      : skippedByConcurrency(queueFullReason(queueSize));
   }
 
   /**
@@ -263,7 +267,10 @@ export class ConcurrencyManager {
       // Leave the status alone. runWorkflow returns before the loop once the document
       // is already cancelled, so the loop would never publish. The slot stays taken
       // until that loop writes cancelled.
-      const executionIdsToCancel = runningExecutionIds.slice(0, executionsToCancel);
+      const executionIdsToCancel = await this.withoutRecentlyCancelled(
+        runningExecutionIds.slice(0, executionsToCancel),
+        spaceId
+      );
 
       const cancellationTimestamp = new Date().toISOString();
       const cancellationReason = `Cancelled due to concurrency limit (max: ${maxConcurrency})`;
@@ -274,7 +281,9 @@ export class ConcurrencyManager {
           cancellationReason,
           cancelledAt: cancellationTimestamp,
           cancelledBy: 'system',
-        }))
+        })),
+        // Runs read their cancellation by ID and no slot count depends on it.
+        { refresh: false }
       );
 
       // Propagate cancellation to running tasks (can be done in parallel)
@@ -286,5 +295,26 @@ export class ConcurrencyManager {
     }
 
     return true;
+  }
+
+  /**
+   * A cancelled run keeps its slot until its loop ends, so every admission in a burst finds the
+   * earlier ones again. Cancelling each once per interval keeps the retry for a missed wake
+   * without repeating the whole backlog for every new run.
+   */
+  private async withoutRecentlyCancelled(
+    executionIds: string[],
+    spaceId: string
+  ): Promise<string[]> {
+    const executions = await this.workflowExecutionRepository.getWorkflowExecutionsByIds(
+      executionIds,
+      spaceId,
+      { sourceIncludes: ['spaceId', 'cancelRequested', 'cancelledAt'] }
+    );
+    const retryBefore = Date.now() - CANCEL_RETRY_INTERVAL_MS;
+    return executionIds.filter((id) => {
+      const { cancelRequested, cancelledAt } = executions.get(id) ?? {};
+      return !cancelRequested || !cancelledAt || Date.parse(cancelledAt) <= retryBefore;
+    });
   }
 }
