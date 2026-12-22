@@ -126,11 +126,12 @@ type FullDataViews = Record<string, DataView | null>;
  * Lens's data view only lists the fields that it can aggregate, so a `text` field is missing from it.
  * Panel filter pills need the full data view to tell text fields apart and to find fields, so it is
  * loaded when the panel has active pills. The data views service caches what Lens already loaded.
+ * `isPending` stays true until every requested data view has loaded or failed to.
  */
 const useFullDataViews = (
   dataViewIds: string[],
   startDependencies: LensPluginStartDependencies
-): FullDataViews => {
+): { fullDataViews: FullDataViews; isPending: boolean } => {
   const [fullDataViews, setFullDataViews] = useState<FullDataViews>({});
   const dataViewIdsKey = dataViewIds.join(',');
   const { dataViews } = startDependencies.data;
@@ -162,7 +163,10 @@ const useFullDataViews = (
     };
   }, [dataViewIdsKey, dataViews]);
 
-  return fullDataViews;
+  return {
+    fullDataViews,
+    isPending: dataViewIds.some((id) => fullDataViews[id] === undefined),
+  };
 };
 
 export const useEsqlConversionCheck = (
@@ -197,8 +201,10 @@ export const useEsqlConversionCheck = (
   const layerDataViewIds = getActivePanelFilters(attributes?.state.filters).length
     ? getLayerDataViewIds(datasourceStates[datasourceId]?.state)
     : [];
-  const layerDataViewIdsKey = layerDataViewIds.join(',');
-  const fullDataViews = useFullDataViews(layerDataViewIds, startDependencies);
+  const { fullDataViews, isPending: isLoadingFullDataViews } = useFullDataViews(
+    layerDataViewIds,
+    startDependencies
+  );
 
   return useMemo(() => {
     const datasourceState = datasourceStates[datasourceId]?.state as FormBasedPrivateState;
@@ -233,8 +239,8 @@ export const useEsqlConversionCheck = (
     const panelQuery = getChartScopedFilterQuery(attributes.state.query);
     const panelFilters = attributes.state.filters;
 
-    // Wait for the full data views that the pills need, so the button does not flicker to a wrong state
-    if (layerDataViewIdsKey.split(',').some((id) => id && fullDataViews[id] === undefined)) {
+    // Wait for the full data views that the pills need
+    if (isLoadingFullDataViews) {
       return getEsqlConversionDisabledSettings();
     }
 
@@ -443,7 +449,7 @@ export const useEsqlConversionCheck = (
     startDependencies,
     visualization,
     persistedDoc,
-    layerDataViewIdsKey,
+    isLoadingFullDataViews,
     fullDataViews,
   ]);
 };
@@ -456,7 +462,7 @@ const getLayerDataViewIds = (datasourceState: unknown): string[] =>
             .map((layer) => layer?.indexPatternId)
             .filter((id): id is string => Boolean(id))
         ),
-      ].sort()
+      ]
     : [];
 
 /**
