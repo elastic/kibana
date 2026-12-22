@@ -224,8 +224,6 @@ export const Slack: ConnectorSpec = {
         'Search Slack messages by keyword. Returns matching messages with channel, sender, timestamp, and permalink. Use the dedicated fromUser, inChannel, after, and before parameters for filtering — do not embed Slack search operators in the query string.',
       input: SlackSearchMessagesInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'searchMessages');
-
         const typedInput: SlackSearchMessagesInput = SlackSearchMessagesInputSchema.parse(input);
 
         const queryParts: string[] = [typedInput.query];
@@ -552,8 +550,6 @@ export const Slack: ConnectorSpec = {
         'Look up metadata for a single Slack channel or DM by ID. Returns the channel object (name, privacy, membership, topic, purpose).',
       input: SlackGetConversationInfoInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'getConversationInfo');
-
         const typedInput: SlackGetConversationInfoInput =
           SlackGetConversationInfoInputSchema.parse(input);
 
@@ -597,8 +593,6 @@ export const Slack: ConnectorSpec = {
         'Find a Slack user by email address. Returns the matching user object including id, name, and profile. Throws if no user has that email.',
       input: SlackLookupUserByEmailInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'lookupUserByEmail');
-
         const typedInput: SlackLookupUserByEmailInput =
           SlackLookupUserByEmailInputSchema.parse(input);
 
@@ -635,8 +629,6 @@ export const Slack: ConnectorSpec = {
         'List Slack workspace users (one page per call). Pass nextCursor from the previous response to fetch the next page.',
       input: SlackListUsersInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'listUsers');
-
         const typedInput: SlackListUsersInput = SlackListUsersInputSchema.parse(input);
 
         const params: Record<string, string | number | boolean> = {
@@ -716,8 +708,6 @@ export const Slack: ConnectorSpec = {
         'List the channels/conversations a Slack user is a member of (one page per call). Omit user to list for the authenticated user. Pass nextCursor to fetch the next page.',
       input: SlackListUserConversationsInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'listUserConversations');
-
         const typedInput: SlackListUserConversationsInput =
           SlackListUserConversationsInputSchema.parse(input);
 
@@ -783,8 +773,6 @@ export const Slack: ConnectorSpec = {
         'Return the identity the Slack connector is authenticated as. Useful before sendMessage to confirm the workspace, or to resolve "me" to a user ID for other actions.',
       input: SlackWhoAmIInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'whoAmI');
-
         const typedInput: SlackWhoAmIInput = SlackWhoAmIInputSchema.parse(input);
 
         const response = await slackRequestWithRateLimitRetry<SlackAuthTestResponse>({
@@ -831,8 +819,6 @@ export const Slack: ConnectorSpec = {
         'Look up a single Slack file by ID. Returns the file metadata (name, mimetype, size, urls, sharing channels).',
       input: SlackGetFileInfoInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'getFileInfo');
-
         const typedInput: SlackGetFileInfoInput = SlackGetFileInfoInputSchema.parse(input);
 
         const response = await slackRequestWithRateLimitRetry<SlackFilesInfoResponse>({
@@ -869,8 +855,6 @@ export const Slack: ConnectorSpec = {
         'List Slack files (one page per call). Filter by channel, user, time range, or types. Pass nextPage from the previous response to fetch the next page.',
       input: SlackListFilesInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'listFiles');
-
         const typedInput: SlackListFilesInput = SlackListFilesInputSchema.parse(input);
 
         const params: Record<string, string | number | boolean> = {
@@ -947,8 +931,6 @@ export const Slack: ConnectorSpec = {
         'Create a new Slack channel (public or private). Returns the created channel object including its ID. Use this to spin up a dedicated incident war-room channel, then pass the channel ID to inviteToConversation to add responders.',
       input: SlackCreateConversationInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'createConversation');
-
         const typedInput: SlackCreateConversationInput =
           SlackCreateConversationInputSchema.parse(input);
 
@@ -1003,8 +985,6 @@ export const Slack: ConnectorSpec = {
         'Invite one or more users to a Slack channel by channel ID and user IDs. Typically used after createConversation to populate a new incident channel with the right responders.',
       input: SlackInviteToConversationInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'inviteToConversation');
-
         const typedInput: SlackInviteToConversationInput =
           SlackInviteToConversationInputSchema.parse(input);
 
@@ -1232,8 +1212,6 @@ export const Slack: ConnectorSpec = {
         'Add an emoji reaction to a Slack message. Use as a lightweight acknowledgement signal (e.g. adding "eyes" when an alert is seen, "white_check_mark" when resolved). Requires the channel ID, message timestamp, and emoji name (without colons).',
       input: SlackAddReactionInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'addReaction');
-
         const typedInput: SlackAddReactionInput = SlackAddReactionInputSchema.parse(input);
 
         const payload: Record<string, unknown> = {
@@ -1288,8 +1266,6 @@ export const Slack: ConnectorSpec = {
         'Upload a file to Slack and optionally share it into a channel or thread. Supports text and binary content (use encoding="base64" for binary). Uses the Slack v2 upload flow (getUploadURLExternal + POST + completeUploadExternal). WARNING: file content is included in the action payload — only call this when you have a concrete file to share (e.g. an incident report, log snippet, or screenshot).',
       input: SlackUploadFileInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'uploadFile');
-
         const typedInput: SlackUploadFileInput = SlackUploadFileInputSchema.parse(input);
 
         // Decode content to a Buffer for accurate byte-length calculation.
@@ -1391,8 +1367,6 @@ export const Slack: ConnectorSpec = {
         'Post an interactive question to a Slack channel or user with button response options. Returns the message timestamp so the question can be tracked. NOTE: resolving the human response requires an inbound Slack interactivity callback — the response half is not yet handled by this connector. Use this to send the prompt now and wire the response via an external event trigger when available.',
       input: SlackAskQuestionInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'askQuestion');
-
         const typedInput: SlackAskQuestionInput = SlackAskQuestionInputSchema.parse(input);
 
         // Build a Block Kit message with a section for the question and an actions block with buttons.

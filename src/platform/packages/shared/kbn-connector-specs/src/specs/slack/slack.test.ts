@@ -8,7 +8,7 @@
  */
 
 import { getConnectorSpec, isKibanaManagedAuthTypeId } from '../../..';
-import type { ActionContext } from '../../connector_spec';
+import { isActionSupportedForAuthType, type ActionContext } from '../../connector_spec';
 import { SPECS_ALLOWED_EVENTS } from '../../specs_allowed_events';
 import { Slack } from './slack';
 import { slackRelay } from './relay';
@@ -1943,16 +1943,6 @@ describe('Slack', () => {
       expect(mockClient.get).not.toHaveBeenCalled();
     });
 
-    it('fails an action the relay has no route for, naming what is supported', async () => {
-      await expect(
-        Slack.actions.searchMessages.handler(relayContext, { query: 'anything' })
-      ).rejects.toThrow(
-        'searchMessages is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory, getConversationReplies.'
-      );
-
-      expect(mockClient.post).not.toHaveBeenCalled();
-    });
-
     it('leaves the Slack path intact for a connector holding its own token', async () => {
       mockClient.get.mockResolvedValue({
         data: { ok: true, channels: [], response_metadata: { next_cursor: '' } },
@@ -1967,14 +1957,12 @@ describe('Slack', () => {
       expect(relayListBindings).not.toHaveBeenCalled();
     });
 
-    it('every action either routes through the relay or refuses it', async () => {
-      for (const [name, action] of Object.entries(Slack.actions)) {
-        if (name in slackRelay.actions) continue;
+    it('declares relay support only for the actions that the relay routes', () => {
+      const relayActions = Object.entries(Slack.actions)
+        .filter(([, action]) => isActionSupportedForAuthType(action, 'relay'))
+        .map(([name]) => name);
 
-        await expect(action.handler(relayContext, {})).rejects.toThrow(
-          `${name} is not available through the Elastic Slack app`
-        );
-      }
+      expect(relayActions.sort()).toEqual(Object.keys(slackRelay.actions).sort());
     });
   });
 

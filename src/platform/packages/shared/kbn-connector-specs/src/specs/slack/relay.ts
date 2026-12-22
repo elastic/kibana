@@ -19,8 +19,6 @@ import type {
   SlackUpdateMessageInput,
 } from './types';
 
-const getRelaySupportedActions = () => Object.keys(slackRelay.actions);
-
 /** The Relay's own max page size; the Slack schemas allow far larger limits. */
 const RELAY_MAX_BINDINGS_PAGE = 200;
 
@@ -550,21 +548,8 @@ export async function relayTest(
   return {};
 }
 
-const assertNotSupported = (ctx: ActionContext, action: string): void => {
-  if (!isRelayAuth(ctx)) {
-    return;
-  }
-
-  throw new Error(
-    `${action} is not available through the Elastic Slack app. Supported actions: ${getRelaySupportedActions().join(
-      ', '
-    )}.`
-  );
-};
-
 export const slackRelay = {
   getConnection: getRelayConnection,
-  assertNotSupported,
   test: relayTest,
   actions: {
     sendMessage: relaySendMessage,
