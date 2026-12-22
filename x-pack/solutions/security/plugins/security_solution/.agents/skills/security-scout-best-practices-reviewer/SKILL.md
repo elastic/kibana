@@ -103,7 +103,14 @@ Main Security Solution Scout specs live under `x-pack/solutions/security/plugins
 
 ## Migration parity (Security-specific additions)  [follow the general skill's parity severities]
 
-When reviewing a Cypress-to-Scout migration, check these in addition to the migration parity analysis (and only flag what the old Cypress test actually did — quote it):
+Run the general skill's **Migration parity analysis** (the depth section behind **Critical check 4** in `scout-best-practices-reviewer`) with the removed **Cypress** specs as the baseline. Its detection wording mentions FTR; for Security, a migration is a PR that removes or changes Cypress `*.cy.ts` specs alongside new or changed Scout specs. Apply its rules unchanged: read each removed spec's body, quote the old `describe` / `it` titles you claim were lost, never infer coverage from a path, and flag only major drops.
+
+Security Cypress wiring, for establishing which environments the old test ran in:
+- Specs live in `x-pack/solutions/security/test/security_solution_cypress/cypress/e2e/**/*.cy.ts` and `security_solution/public/management/cypress/e2e/` (endpoint/EDR)
+- There is no `loadTestFile()` / FTR index; the Cypress config(s) (`cypress_ci*.config.ts`, `cypress_serverless*.config.ts`) select specs through `specPattern`, and tags (`@ess`, `@serverless`, `@serverlessQA`) decide the environments
+- A spec tagged `@serverlessQA` is not to be deleted just because Scout or API/unit covers the behaviour — Cypress stays until Scout is in the Kibana QA gate (see `security-cypress-to-scout-migration`). Flag its removal as a parity issue
+
+Then check these in addition (and only flag what the old Cypress test actually did — quote it):
 
 - Cypress `{ force: true }` replaced with proper waits or `dispatchEvent('click')` (not silently removed)
 - `cy.task('esArchiverLoad')` for system indices replaced with `kbnClient` or `apiServices` (not `esArchiver`)
