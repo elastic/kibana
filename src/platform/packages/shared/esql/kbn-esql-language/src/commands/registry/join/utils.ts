@@ -23,6 +23,8 @@ import type { GetColumnsByTypeFn, ICommandContext, ISuggestionItem } from '../ty
 import type { JoinCommandPosition, JoinStaticPosition } from './types';
 import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 import { getLookupJoinSource } from '../../definitions/utils/sources';
+import { isNumericType } from '../../definitions/types';
+import { areCompatibleStringTypes } from '../../definitions/utils/signatures';
 import { endsWithComma } from '../../definitions/utils/regex';
 
 const REGEX =
@@ -103,7 +105,16 @@ export const getStaticPosition = (text: string): JoinStaticPosition => {
   return pos;
 };
 
-export const supportsRegularJoinTarget = (command: ESQLAstAllCommands): boolean =>
+const isSignedNumeric = (type: string) => type !== 'unsigned_long' && isNumericType(type);
+
+export const areJoinKeyTypesCompatible = (left: string, right: string): boolean =>
+  left === right ||
+  areCompatibleStringTypes(left, right) ||
+  (isSignedNumeric(left) && isSignedNumeric(right));
+
+export const supportsRegularJoinTarget = (
+  command: ESQLAstAllCommands
+): command is ESQLAstJoinCommand & { commandType: 'inner' | 'left outer' } =>
   command.type === 'command' &&
   command.name === 'join' &&
   (command.commandType === 'inner' || command.commandType === 'left outer');

@@ -154,6 +154,114 @@ describe('autocomplete', () => {
     });
   });
 
+  describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('%s ON completion', (mnemonic) => {
+    const prefix = `ROW k = 1, s = "a", left_only = 1, bad = 1 | ${mnemonic} (ROW k = 2.0, s = "b", right_only = 2, bad = "x") ON `;
+    it.each([
+      ['', ['k ', 's ']],
+      ['k ', [', ', '| ', '\n']],
+      ['k, ', ['s ']],
+      ['k, s ', ['| ', '\n']],
+      ['k, s', ['s ']],
+      ['left_only, ', []],
+      ['right_only, k ', []],
+      ['missing, s', []],
+      ['bad, ', []],
+      ['bad, k ', []],
+      ['k, , ', []],
+      ['k, , s ', []],
+      [', k ', []],
+      ['k, k ', []],
+      ['k, k, ', []],
+      ['k, s, k ', []],
+      ['k == ', []],
+    ] as const)('suggests only valid continuations after ON %s', async (input, expected) => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(prefix + input + '/', [...expected]);
+    });
+
+    it.each(['/, s', '/k, s', 'k/, s'])('excludes later keys in %s', async (keys) => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(prefix + keys, ['k']);
+    });
+
+    it.each(['i^d', '^id', '`i^d`'])('replaces the full key in %s', async (key) => {
+      const row = 'ROW id = 1, k = 1';
+      const before = row + ' | ' + mnemonic + ' (' + row + ') ON ';
+      const query = before + key.replace('^', '') + ', k';
+      const items = await suggest(
+        query,
+        before.length + key.indexOf('^'),
+        createCustomCallbackMocks()
+      );
+      expect(items.map(({ text }) => text)).toEqual(['id']);
+      expect(items[0].rangeToReplace).toEqual({
+        start: before.length,
+        end: query.indexOf(', k', before.length),
+      });
+    });
+
+    it('matches text with keyword but keeps unsigned and signed integers separate', async () => {
+      const query = 'FROM left_keys | ' + mnemonic + ' right_keys ON ';
+      const items = await suggest(query, query.length, {
+        getColumnsFor: async (request) => {
+          const left = request?.query === 'FROM left_keys';
+          return [
+            { name: 'label', type: left ? 'keyword' : 'text', userDefined: false },
+            { name: 'count', type: left ? 'unsigned_long' : 'long', userDefined: false },
+          ];
+        },
+      });
+      expect(items.map(({ label }) => label)).toEqual(['label']);
+    });
+
+    it('keeps continuation edits after comments', async () => {
+      const query = prefix + 'k /* keep */ ';
+      const items = await suggest(query, query.length, createCustomCallbackMocks());
+      expect(items.find(({ label }) => label === ',')?.rangeToReplace).toEqual({
+        start: query.length,
+        end: query.length,
+      });
+    });
+
+    it('preserves a comment before a key', async () => {
+      const query = prefix + '/* keep */ ';
+      const items = await suggest(query, query.length, createCustomCallbackMocks());
+      expect(items.find(({ label }) => label === 'k')?.rangeToReplace).toEqual({
+        start: query.length,
+        end: query.length,
+      });
+    });
+
+    it('ignores commas inside quoted keys', async () => {
+      const { assertSuggestions } = await setup();
+      const row = 'ROW `a,,b` = 1, k = 1';
+      await assertSuggestions(`${row} | ${mnemonic} (${row}) ON \`a,,b\`, /`, ['k ']);
+    });
+
+    it.each(['user.', '`user'])('completes a partial second key %s', async (partial) => {
+      const row = 'ROW id = 1, user.id = 1';
+      const before = row + ' | ' + mnemonic + ' (' + row + ') ON id, ';
+      const query = before + partial;
+      const items = await suggest(query, query.length, createCustomCallbackMocks());
+      expect(items.map(({ label }) => label)).toEqual(['user.id']);
+      expect(items[0].rangeToReplace).toEqual({ start: before.length, end: query.length });
+    });
+
+    it('uses the projected right-hand fields', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(`FROM index | ${mnemonic} (FROM index | KEEP booleanField) ON /`, [
+        'booleanField ',
+      ]);
+    });
+
+    it('suggests common fields for bare targets', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(`ROW booleanField = true, other = 1 | ${mnemonic} index ON /`, [
+        'booleanField ',
+      ]);
+    });
+  });
+
   type TestArgs = [
     string,
     Array<string | PartialSuggestionWithText>,
