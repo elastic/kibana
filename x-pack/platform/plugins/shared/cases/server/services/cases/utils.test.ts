@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { CASE_SAVED_OBJECT } from '../../../common/constants';
+import { CASE_SAVED_OBJECT, MAX_OBSERVABLE_VALUE_LENGTH } from '../../../common/constants';
 import { EF_ALL_VALUES_FIELD } from './extended_field_search_utils';
 import {
   constructSearchQuery,
@@ -230,7 +230,7 @@ const searchFieldQuery: estypes.QueryDslQueryContainer[] = [
     nested: {
       path: 'cases.observables',
       query: {
-        prefix: { 'cases.observables.value': { value: search, case_insensitive: true } },
+        wildcard: { 'cases.observables.value': { value: `*${search}*`, case_insensitive: true } },
       },
     },
   },
@@ -291,6 +291,37 @@ describe('constructSearchQuery', () => {
         should: searchFieldQuery,
         minimum_should_match: 1,
       },
+    });
+  });
+
+  it('matches the wildcard characters of a search for observable values literally', () => {
+    const result = constructSearchQuery({
+      search: 'a*b?c\\d',
+      searchFields: ['cases.observables.value'],
+      caseIds: [],
+    });
+
+    expect(result?.bool?.should).toContainEqual({
+      nested: {
+        path: 'cases.observables',
+        query: {
+          wildcard: {
+            'cases.observables.value': { value: '*a\\*b\\?c\\\\d*', case_insensitive: true },
+          },
+        },
+      },
+    });
+  });
+
+  it('matches no observable value, without a pattern, for a search longer than any value', () => {
+    const result = constructSearchQuery({
+      search: 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1),
+      searchFields: ['cases.observables.value'],
+      caseIds: [],
+    });
+
+    expect(result?.bool?.should).toContainEqual({
+      nested: { path: 'cases.observables', query: { match_none: {} } },
     });
   });
 

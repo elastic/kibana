@@ -94,6 +94,9 @@ export const OTEL_SHOP_USAGE = {
   // A page load without browser attributes and a click without a selector sit in no row.
   breakdowns: {
     pageLoads: 5,
+    // No region or city: the fixture's visitors have no GeoIP subdivisions
+    regions: [],
+    cities: [],
     browsers: [
       { name: 'Chrome', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
       { name: 'Safari', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
