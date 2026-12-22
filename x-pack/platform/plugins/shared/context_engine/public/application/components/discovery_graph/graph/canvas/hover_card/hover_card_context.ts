@@ -71,10 +71,11 @@ export const getParentLabel = (
   { parentId }: DiscoveryNode
 ): string | undefined => (parentId === undefined ? undefined : layout.byId.get(parentId)?.label);
 
-const hasHoverCard = ({
-  isContainer,
-  isDimmed,
-}: Pick<DiscoveryNodeData, 'isContainer' | 'isDimmed'>): boolean => !isContainer && !isDimmed;
+// KI dots highlight on hover even when dimmed, but not once selected.
+const hasHoverCard = (
+  { level, isContainer, isDimmed }: Pick<DiscoveryNodeData, 'level' | 'isContainer' | 'isDimmed'>,
+  isSelected: boolean = false
+): boolean => (level === 'ki' ? !isSelected : !isContainer && !isDimmed);
 
 export interface HoverCardFlowHandlers {
   onNodeMouseEnter: NodeMouseHandler<DiscoveryFlowNode>;
@@ -86,9 +87,9 @@ export const useHoverCardFlowHandlers = (): HoverCardFlowHandlers => {
   const { show, hide } = useContext(HoverCardActionsContext);
 
   const onNodeMouseEnter = useCallback<NodeMouseHandler<DiscoveryFlowNode>>(
-    ({ target }, { id, data }) => {
+    ({ target }, { id, data, selected }) => {
       // Node wrappers and labels ignore the pointer, so the target is the shape or the dot.
-      if (hasHoverCard(data) && target instanceof HTMLElement) {
+      if (hasHoverCard(data, selected) && target instanceof HTMLElement) {
         show(id, target);
       }
     },
@@ -107,7 +108,7 @@ export interface HoverCardFocusHandlers {
 /** Spread on the focusable shape; empty when the node has no card. */
 export const useHoverCardFocusHandlers = (
   nodeId: string,
-  data: Pick<DiscoveryNodeData, 'isContainer' | 'isDimmed'>
+  data: Pick<DiscoveryNodeData, 'level' | 'isContainer' | 'isDimmed'>
 ): HoverCardFocusHandlers => {
   const { showOnFocus, hide, cardId } = useContext(HoverCardActionsContext);
   const activeNodeId = useContext(HoverCardActiveNodeContext);

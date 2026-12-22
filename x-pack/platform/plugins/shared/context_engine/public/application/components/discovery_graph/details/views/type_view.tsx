@@ -15,7 +15,6 @@ import { getErrorMessage } from '../../../../utils/get_error_message';
 import { ListKiSearchBox } from '../../../ki/list/list_ki_search_box';
 import { KiFormattedDate } from '../../../ki/shared/ki_formatted_date';
 import { kiLabelCapitalizeCss } from '../../../ki/shared/ki_type_display';
-import { getKiKey } from '../../helpers';
 import { GROUP_COLORS, LEVELS } from '../../graph/levels';
 import { getParentLabel } from '../../graph/canvas/hover_card/hover_card_context';
 import { DocumentCount } from '../../graph/canvas/hover_card/hover_card_header';
@@ -167,7 +166,7 @@ export const TypeView = ({ aiIndexId, node, layout }: TypeViewProps): React.Reac
         <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
           {kis.map((ki) => (
             <DetailsRow
-              key={getKiKey(ki)}
+              key={ki.id}
               shape="dot"
               color={groupColor}
               title={ki.title ?? ki.id}

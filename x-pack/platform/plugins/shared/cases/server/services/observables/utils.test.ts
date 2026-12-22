@@ -10,10 +10,12 @@ import { attributes } from './test_utils';
 import {
   buildIncludesIgnoringCase,
   buildSort,
+  caseFieldKeysQuery,
   compareSortValues,
   getSortFields,
   getSortValues,
   getTotal,
+  groupValuesByTypeKey,
   isSortValues,
   toObservable,
   valueContainsQuery,
@@ -241,5 +243,53 @@ describe('valueContainsQuery', () => {
     expect(
       valueContainsQuery('cases-observables.value', 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1))
     ).toEqual({ match_none: {} });
+  });
+});
+
+describe('groupValuesByTypeKey', () => {
+  it('groups the values by type key in first-seen order, without repeats', () => {
+    expect(
+      groupValuesByTypeKey([
+        { typeKey: 'ipv4', value: '10.0.0.8' },
+        { typeKey: 'hostname', value: 'host-1' },
+        { typeKey: 'ipv4', value: '10.0.0.9' },
+        { typeKey: 'ipv4', value: '10.0.0.8' },
+      ])
+    ).toEqual(
+      new Map([
+        ['ipv4', ['10.0.0.8', '10.0.0.9']],
+        ['hostname', ['host-1']],
+      ])
+    );
+  });
+});
+
+describe('caseFieldKeysQuery', () => {
+  it("matches the keys inside the case's nested observables field, one clause per type key", () => {
+    expect(
+      caseFieldKeysQuery([
+        { typeKey: 'ipv4', value: '10.0.0.8' },
+        { typeKey: 'ipv4', value: '10.0.0.9' },
+      ])
+    ).toEqual({
+      nested: {
+        path: 'cases.observables',
+        query: {
+          bool: {
+            should: [
+              {
+                bool: {
+                  filter: [
+                    { term: { 'cases.observables.typeKey': 'ipv4' } },
+                    { terms: { 'cases.observables.value': ['10.0.0.8', '10.0.0.9'] } },
+                  ],
+                },
+              },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+      },
+    });
   });
 });
