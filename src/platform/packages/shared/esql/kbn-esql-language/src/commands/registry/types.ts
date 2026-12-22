@@ -216,6 +216,7 @@ export interface ICommandCallbacks {
   getDatasets?: ESQLCallbacks['getDatasets'];
   getByType?: GetColumnsByTypeFn;
   getSuggestedUserDefinedColumnName?: (extraFieldNames?: string[] | undefined) => string;
+  getColumnsForSubquery?: (query: ESQLAstQueryExpression) => Promise<ICommandContext['columns']>;
   getColumnsForQuery?: (query: string) => Promise<ESQLColumnData[]>;
   hasMinimumLicenseRequired?: (minimumLicenseRequired: LicenseType) => boolean;
   getJoinIndices?: () => Promise<{ indices: IndexAutocompleteItem[] }>;

@@ -21,6 +21,7 @@ import { getAutocompleteCursorContext } from '../shared/parse_for_autocomplete_q
 import { getFromCommandHelper } from '../shared/resources_helpers';
 import { getCommandContext } from './get_command_context';
 import { mapRecommendedQueriesFromExtensions } from './recommended_queries_helpers';
+import { QueryColumns } from '../../query_columns_service';
 import { getQueryForFields } from '../shared/get_query_for_fields';
 import type { GetColumnMapFn } from '../shared/columns_retrieval_helpers';
 import { getColumnsByTypeRetriever } from '../shared/columns_retrieval_helpers';
@@ -315,6 +316,8 @@ async function getSuggestionsWithinCommandExpression(
       getViews: callbacks?.getViews,
       getDatasets: callbacks?.getDatasets,
       getSuggestedUserDefinedColumnName,
+      getColumnsForSubquery: (query) =>
+        new QueryColumns({ ...query, header: headers }, innerText, callbacks).asMap(),
       getColumnsForQuery: callbacks?.getColumnsFor
         ? async (query: string) => {
             return await callbacks.getColumnsFor!({ query });
