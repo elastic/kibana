@@ -18,7 +18,7 @@ describe('stringifyValue', () => {
     [true, 'true'],
     [false, 'false'],
     [BigInt(10), '10'],
-  ])('turns %j into %j', (value, expected) => {
+  ])('turns %p into %p', (value, expected) => {
     expect(stringifyValue(value)).toBe(expected);
   });
 
