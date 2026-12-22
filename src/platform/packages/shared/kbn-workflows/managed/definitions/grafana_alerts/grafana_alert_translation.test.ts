@@ -22,6 +22,11 @@ describe('Grafana alert translation managed workflow', () => {
       foreach: { item: { status } },
     });
 
+  const renderTimestamp = (item: Record<string, unknown>): string =>
+    createWorkflowLiquidEngine().parseAndRenderSync(createAlertStep.with.timestamp, {
+      foreach: { item },
+    });
+
   it('is not billable', () => {
     expect(GRAFANA_ALERT_TRANSLATION_WORKFLOW.billable).toBe(false);
   });
@@ -77,5 +82,34 @@ describe('Grafana alert translation managed workflow', () => {
 
   it.each(['firing', undefined])('maps the %s status to active', (status) => {
     expect(renderAlertStatus(status)).toBe('active');
+  });
+
+  describe('timestamp', () => {
+    const startsAt = '2026-12-22T10:00:00.123Z';
+    const endsAt = '2026-12-22T10:05:00.456Z';
+
+    it('uses startsAt for a firing alert, ignoring the zero-value endsAt', () => {
+      expect(renderTimestamp({ status: 'firing', startsAt, endsAt: '0001-01-01T00:00:00Z' })).toBe(
+        startsAt
+      );
+    });
+
+    it('uses endsAt for a resolved alert', () => {
+      expect(renderTimestamp({ status: 'resolved', startsAt, endsAt })).toBe(endsAt);
+    });
+
+    it('normalizes an offset timestamp to UTC', () => {
+      expect(renderTimestamp({ status: 'firing', startsAt: '2026-12-22T11:00:00.123+01:00' })).toBe(
+        startsAt
+      );
+    });
+
+    it('falls back to startsAt for a resolved alert without endsAt', () => {
+      expect(renderTimestamp({ status: 'resolved', startsAt })).toBe(startsAt);
+    });
+
+    it('falls back to the current time when the alert has no timestamps', () => {
+      expect(Date.parse(renderTimestamp({ status: 'firing' }))).toBeCloseTo(Date.now(), -4);
+    });
   });
 });
