@@ -463,7 +463,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
         names.indexOf('dream_transcripts')
       );
       expect(checkpoint().condition).toBe(
-        '${{ inputs.dry_run != true and inputs.since == blank }}'
+        '${{ inputs.dry_run != true and inputs.since == blank and variables.transcripts_failed != true }}'
       );
       expect(checkpoint().steps).toEqual([
         {
@@ -490,9 +490,8 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       renderLimit: 2000,
       memoryLimit: 30000000,
     });
-    for (const batches of ['memory_batches', 'transcript_batches']) {
-      expect(findStep(steps, batches).mode).toBe('fail-fast');
-    }
+    expect(findStep(steps, 'memory_batches').mode).toBe('fail-fast');
+    expect(findStep(steps, 'transcript_batches').mode).toBe('settled');
     for (const tally of ['tally_memories', 'tally_transcripts']) {
       expect(findStep(steps, tally)['max-iterations']).toBe(100);
     }
@@ -867,6 +866,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     expect(memoryBatches).toEqual(
       expect.objectContaining({
         type: 'parallel',
+        mode: 'fail-fast',
         foreach: '{{ variables.batches | json }}',
         concurrency: 4,
       })
@@ -874,6 +874,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     expect(transcriptBatches).toEqual(
       expect.objectContaining({
         type: 'parallel',
+        mode: 'settled',
         foreach: '{{ steps.read_transcripts.output.batches | json }}',
         concurrency: 8,
       })
@@ -941,6 +942,89 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     }
   );
 
+  describe('a failed transcript batch', () => {
+    const engine = createWorkflowLiquidEngine();
+    const evaluate = (expression: unknown, scope: Record<string, unknown>) =>
+      engine.evalValueSync(String(expression).slice(3, -2).trim(), scope);
+    const steps = () => passSteps(render());
+    const results = [
+      { index: 0, status: 'completed', output: { created: 1 } },
+      { index: 1, status: 'failed', error: { message: 'No change set' } },
+      { index: 2, status: 'timed_out' },
+    ];
+
+    it('does not fail the page step, and is kept for the end of the run', () => {
+      const outcome = findStep(steps(), 'transcripts_outcome').with;
+      const failed = (count: number) =>
+        evaluate(outcome?.transcripts_failed, {
+          steps: { transcript_batches: { output: { failed: count } } },
+        });
+
+      expect(findStep(render().steps, 'init').with?.transcripts_failed).toBe(false);
+      expect(namesOf(findStep(steps(), 'dream_transcripts'))).toEqual([
+        'transcript_batches',
+        'transcripts_outcome',
+        'tally_transcripts',
+      ]);
+      expect(failed(0)).toBe(false);
+      expect(failed(2)).toBe(true);
+    });
+
+    it('totals only the batches that completed', () => {
+      const tally = findStep(steps(), 'tally_transcripts');
+
+      expect(
+        JSON.parse(
+          engine.parseAndRenderSync(String(tally.foreach), {
+            steps: { transcript_batches: { output: { results } } },
+          })
+        )
+      ).toEqual([results[0]]);
+    });
+
+    it('leaves the transcripts cursor where it was and reads no more transcripts in the run', () => {
+      const checkpoint = findStep(steps(), 'transcripts_checkpoint');
+      const { with: pass } = findStep(steps(), 'pass');
+      const capped = { transcripts_resume_after: '["s","e"]', transcripts_moved: true };
+
+      expect(
+        evaluate(checkpoint.condition, { inputs: {}, variables: { transcripts_failed: true } })
+      ).toBe(false);
+      expect(
+        evaluate(checkpoint.condition, { inputs: {}, variables: { transcripts_failed: false } })
+      ).toBe(true);
+      expect(
+        evaluate(pass?.transcripts_left, { variables: { ...capped, transcripts_failed: true } })
+      ).toBe(false);
+      expect(
+        evaluate(pass?.transcripts_left, { variables: { ...capped, transcripts_failed: false } })
+      ).toBe(true);
+    });
+
+    it('still reads the memories, then fails the run before it queues the next one', () => {
+      const failure = findStep(render().steps, 'transcripts_failure');
+      const names = render().steps.map(({ name }: { name: string }) => name);
+
+      expect(namesOf(findStep(render().steps, 'drain')).indexOf('memories')).toBeGreaterThan(
+        namesOf(findStep(render().steps, 'drain')).indexOf('transcripts')
+      );
+      expect(names.indexOf('transcripts_failure')).toBeGreaterThan(names.indexOf('drain'));
+      expect(names.indexOf('transcripts_failure')).toBeLessThan(names.indexOf('more_to_read'));
+      expect(evaluate(failure.condition, { variables: { transcripts_failed: true } })).toBe(true);
+      expect(evaluate(failure.condition, { variables: { transcripts_failed: false } })).toBe(false);
+      expect(failure.steps).toEqual([
+        expect.objectContaining({
+          type: 'workflow.output',
+          status: 'failed',
+          with: expect.objectContaining({
+            memories: '${{ variables.memories_total | default: 0 }}',
+            message: expect.stringContaining('session transcripts failed'),
+          }),
+        }),
+      ]);
+    });
+  });
+
   it('reports every batch of a dry run in one list', () => {
     const [output] = findStep(render().steps, 'dry_run_result').steps ?? [];
 
@@ -960,6 +1044,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       'history',
       'init',
       'drain',
+      'transcripts_failure',
       'more_to_read',
       'dry_run_result',
       'output_result',

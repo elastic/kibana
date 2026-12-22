@@ -157,6 +157,7 @@ steps:
       # A store is read again only while its last read stopped at a cap and moved its cursor.
       memories_left: true
       transcripts_left: true
+      transcripts_failed: false
 
   # Each pass reads a page of transcripts, then a page of memories, so a memory is consolidated
   # against what the turns of its session left: a transcript holds more than the notes taken from
@@ -194,9 +195,11 @@ steps:
             type: if
             condition: '${{ steps.read_transcripts.output.turns > 0 }}'
             steps:
+              # Every batch runs, and a failed one does not stop the run here: its page is not
+              # saved, the memories are still read, and the run fails after them.
               - name: transcript_batches
                 type: parallel
-                mode: fail-fast
+                mode: settled
                 foreach: '{{ steps.read_transcripts.output.batches | json }}'
                 concurrency: 8
                 steps:
@@ -210,10 +213,15 @@ steps:
                         run_id: '${{ execution.id }}'
                         dry_run: '${{ inputs.dry_run == true }}'
 
+              - name: transcripts_outcome
+                type: data.set
+                with:
+                  transcripts_failed: '${{ steps.transcript_batches.output.failed > 0 }}'
+
               - name: tally_transcripts
                 type: foreach
                 max-iterations: 100
-                foreach: '{{ steps.transcript_batches.output.results | json }}'
+                foreach: '{{ steps.transcript_batches.output.results | where: "status", "completed" | json }}'
                 steps:
                   - name: add_transcript_batch
                     type: data.set
@@ -227,7 +235,7 @@ steps:
           # The page is written: a failure or timeout from here on starts the next run after it.
           - name: transcripts_checkpoint
             type: if
-            condition: '${{ inputs.dry_run != true and inputs.since == blank }}'
+            condition: '${{ inputs.dry_run != true and inputs.since == blank and variables.transcripts_failed != true }}'
             steps:
               - name: save_transcripts_cursor
                 type: context-engine.setDreamingCursor
@@ -342,7 +350,7 @@ steps:
         type: data.set
         with:
           memories_left: '${{ variables.resume_after_id != blank and variables.memories_moved == true }}'
-          transcripts_left: '${{ variables.transcripts_resume_after != blank and variables.transcripts_moved == true }}'
+          transcripts_left: '${{ variables.transcripts_failed != true and variables.transcripts_resume_after != blank and variables.transcripts_moved == true }}'
 
       - name: clock
         type: data.set
@@ -354,6 +362,23 @@ steps:
         type: data.set
         with:
           projected_s: '${{ variables.elapsed_s | plus: variables.slowest_page_s }}'
+
+  # A failed run queues no next run, and the next run reads the transcript page again.
+  - name: transcripts_failure
+    type: if
+    condition: '${{ variables.transcripts_failed == true }}'
+    steps:
+      - name: failed_output
+        type: workflow.output
+        status: failed
+        with:
+          memories: '${{ variables.memories_total | default: 0 }}'
+          rounds: '${{ variables.rounds | default: 0 }}'
+          created: '${{ variables.created | default: 0 }}'
+          updated: '${{ variables.updated | default: 0 }}'
+          deleted: '${{ variables.deleted | default: 0 }}'
+          rejected: '${{ variables.rejected | default: 0 }}'
+          message: 'A batch of session transcripts failed, so its page was not saved and the next run reads it again. The session memories of this run were read and saved.'
 
   # A run that stopped at a cap leaves memories or turns behind: queue the next run now rather than
   # wait for the interval. The concurrency queue starts it once this run ends. A run given `since`

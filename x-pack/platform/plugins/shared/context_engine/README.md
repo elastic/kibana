@@ -651,6 +651,19 @@ returned by the AI index API.
   well-formed pair from another read is not detected and can skip events saved at that time.
 - History (`workflow.getLastRun` and the last output) is read only when there is no `since` and a
   store has no saved cursor.
+- A failed transcript batch does not stop the memories of the run. The transcript batches run in a
+  `settled` step, so the other batches of the page still run, the page's cursor is not saved, and
+  no more transcripts are read in that run. The memories are read and their cursor saved as usual,
+  and the run then ends failed (`transcripts_failure`) and queues no next run. Those memories are
+  consolidated before the transcript page that failed. A transcript batch that only ends at the
+  batch timeout (25m) leaves the memories little of the run's 30m, and a failed transcript read
+  still fails the run at once.
+- Batches of one run that write a new fact with the same audience, type and title write one fact
+  (`runFactId`), for memories and transcripts alike, because batches that run at once cannot see
+  each other's facts. The fact cites the sources of every batch, and its content is the content of
+  the batch that wrote last. Two batches that say different things under one title therefore keep
+  only the later one. Without it, 10 to 20% of the transcript facts of a local run shared a type
+  and title with another fact.
 - Relationships and maintenance runs still start from the last successful run, or from
   `first_run_since` on a first run.
 
@@ -673,13 +686,13 @@ clamped, and it ignores the saved cursor and the last run's resume point.
 A failed branch of a `parallel` step fails the whole step by default (`mode: fail-fast`): branches
 that have not started are skipped, branches in flight finish, and the step, and with it the run,
 ends failed. Dreaming and relationships run their batches in `parallel` steps and set the mode
-explicitly. For dreaming the page's checkpoint does not run, so that store's cursor does not move,
-and `workflow.getLastRun` does not count the failed run. A branch already written stays written,
-and the next run reads the whole page again.
+explicitly. For the memory batches of dreaming the page's checkpoint does not run, so that store's
+cursor does not move, and `workflow.getLastRun` does not count the failed run. A branch already
+written stays written, and the next run reads the whole page again.
 Relationships has no checkpoint, so after a failed branch its next run starts again from the last
-successful run. `mode: settled` would run every branch and complete the step with the failures in
-its output; these workflows do not use it, because a completed run would look green after dropping
-a batch.
+successful run. `mode: settled` runs every branch and completes the step with the failures in its
+output. Only the transcript batches of dreaming use it, and dreaming then fails the run itself once
+the memories are read, so a run that dropped a batch never looks green.
 
 The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
 so a change to the engine defaults does not change what a dreaming run can carry.
@@ -715,7 +728,8 @@ peak tokens / min = batch tokens x the batches that start in the first 60s of a 
   the 30m run timeout) and for at most 100 pages (`max-iterations`). The first page always runs, so
   a page that alone exceeds the run timeout leaves the run timed out with its cursor where it was.
 - The 25m batch workflow timeout applies to each batch run on its own: its load, model call, retry
-  and writes. A batch that exceeds it fails, which fails the page and the run (`fail-fast`).
+  and writes. A batch that exceeds it fails, which fails the page and, once the memories are read,
+  the run.
 - A run that stops at a cap queues the next run at once, so a backlog is drained by runs in a row,
   not one run per schedule interval (24h by default).
 - Each running batch is a task of the node, and a node runs 10 tasks at once by default
