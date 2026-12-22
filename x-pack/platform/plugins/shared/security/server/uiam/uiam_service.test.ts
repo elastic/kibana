@@ -552,6 +552,17 @@ describe('UiamService', () => {
         name: 'resolve users',
         run: (service, request) => service.resolveUsers(request, ['user-id']),
       },
+      {
+        name: 'get ephemeral token headers',
+        run: (service, request) => {
+          // The exchange has to return a token, which the other operations do not need.
+          fetchSpy.mockResolvedValue({
+            ok: true,
+            json: async () => ({ token: 'essu_ephemeral-token' }),
+          });
+          return service.getEphemeralTokenHeaders(request);
+        },
+      },
     ];
 
     describe.each(schemePreservingRequestOperations)('$name', ({ run }) => {
