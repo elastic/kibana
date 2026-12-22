@@ -110,12 +110,12 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
         summary.status === 'pending' ? (
           <EuiSkeletonRectangle
             width={220}
-            height={16}
+            height={14}
             borderRadius="m"
             contentAriaLabel={SUMMARY_SKELETON_LABEL}
           />
         ) : (
-          <EuiText size="s" color="subdued">
+          <EuiText size="xs" color="subdued">
             {summaryText}
           </EuiText>
         )
