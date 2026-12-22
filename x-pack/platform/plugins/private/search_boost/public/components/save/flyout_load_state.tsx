@@ -22,12 +22,30 @@ interface FlyoutLoadStateProps {
   titleId: string;
   /** What the flyout needs before it can show its form. */
   queries: readonly FlyoutQuery[];
+  /** Shown once the queries have loaded but lack what the form needs. Retry fetches them again. */
+  missingMessage?: string;
 }
 
-/** A flyout's title above a spinner while what it needs loads, or the error if that failed. */
-export const FlyoutLoadState = ({ title, titleId, queries }: FlyoutLoadStateProps) => {
+/**
+ * A flyout's title above a spinner while what it needs loads, or the error if that failed or
+ * loaded without what the form needs.
+ */
+export const FlyoutLoadState = ({
+  title,
+  titleId,
+  queries,
+  missingMessage,
+}: FlyoutLoadStateProps) => {
   const failed = queries.filter(({ error, isFetching }) => error && !isFetching);
   const error = failed[0]?.error;
+  const isFetching = queries.some((query) => query.isFetching);
+  const getErrorMessage = () => {
+    if (error) {
+      return error.body?.message ?? error.message;
+    }
+    return isFetching ? undefined : missingMessage;
+  };
+  const errorMessage = getErrorMessage();
 
   return (
     <>
@@ -37,10 +55,10 @@ export const FlyoutLoadState = ({ title, titleId, queries }: FlyoutLoadStateProp
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {error ? (
+        {errorMessage ? (
           <LoadErrorState
-            message={error.body?.message ?? error.message}
-            onRetry={() => failed.forEach(({ refetch }) => refetch())}
+            message={errorMessage}
+            onRetry={() => (error ? failed : queries).forEach(({ refetch }) => refetch())}
           />
         ) : (
           <LoadingState />

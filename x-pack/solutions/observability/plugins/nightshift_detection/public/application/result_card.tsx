@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   EuiAccordion,
   EuiBadge,
@@ -79,6 +79,9 @@ interface ResultCardProps {
 
 /** One call: what was run and how long it took, its shaped view, and the raw response. */
 export function ResultCard({ result, getSignalsHref }: ResultCardProps) {
+  // A closed accordion keeps its children mounted, and a large response highlighted as JSON slows
+  // the page's scrolling, so the block is built only while it is open.
+  const [isRawOpen, setIsRawOpen] = useState(false);
   const rawJson = (
     <EuiCodeBlock language="json" fontSize="s" paddingSize="s" isCopyable>
       {JSON.stringify(result.outcome.response, null, 2)}
@@ -113,8 +116,9 @@ export function ResultCard({ result, getSignalsHref }: ResultCardProps) {
             id={`nightshiftDetectionInspectorRaw-${result.key}`}
             buttonContent={<EuiText size="xs">Raw response</EuiText>}
             paddingSize="s"
+            onToggle={setIsRawOpen}
           >
-            {rawJson}
+            {isRawOpen && rawJson}
           </EuiAccordion>
         </>
       )}

@@ -26,6 +26,7 @@ import type {
   SearchRequest,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { Alert } from '@kbn/alerts-as-data-utils';
+import { DataViewFieldCache } from '@kbn/alerts-as-data-utils';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 import type { DeepPartial } from '@kbn/utility-types';
 import type { BulkResponse } from '@elastic/elasticsearch/lib/api/types';
@@ -79,6 +80,7 @@ import {
 } from '../task_runner/maintenance_windows';
 import { ErrorWithType } from '../lib/error_with_type';
 import { RUNTIME_MAINTENANCE_WINDOW_ID_FIELD } from './lib/get_summarized_alerts_query';
+import { getTypedAlertsFilterDsl } from './lib/get_typed_alerts_filter_dsl';
 import { retryTransientEsErrors } from '../lib/retry_transient_es_errors';
 
 export interface AlertsClientParams extends CreateAlertsClientParams {
@@ -89,6 +91,9 @@ export interface AlertsClientParams extends CreateAlertsClientParams {
   // Rules whose orphaned alert documents were already untracked. Shared across runs by the
   // alerts service, so a rule is only searched once per Kibana process.
   rulesWithoutOrphanedAlerts?: Set<string>;
+  // Field types of the alert indices. Shared across runs by the alerts service, so they are
+  // not looked up again for each run.
+  dataViewFieldCache?: DataViewFieldCache;
 }
 
 export class AlertsClient<
@@ -130,6 +135,7 @@ export class AlertsClient<
   private ruleInfoMessage: string;
   private logTags: { tags: string[] };
   private readonly rulesWithoutOrphanedAlerts: Set<string>;
+  private readonly dataViewFieldCache: DataViewFieldCache;
 
   constructor(private readonly options: AlertsClientParams) {
     this.legacyAlertsClient = new LegacyAlertsClient<
@@ -159,6 +165,7 @@ export class AlertsClient<
     this.logTags = { tags: [this.ruleType.id, this.options.rule.id, 'alerts-client'] };
     this.isServerless = options.isServerless;
     this.rulesWithoutOrphanedAlerts = options.rulesWithoutOrphanedAlerts ?? new Set();
+    this.dataViewFieldCache = options.dataViewFieldCache ?? new DataViewFieldCache();
   }
 
   public async initializeExecution(opts: InitializeExecutionOpts) {
@@ -433,7 +440,7 @@ export class AlertsClient<
       end,
       ruleId,
       excludedAlertInstanceIds,
-      alertsFilter,
+      alertsFilter: await this.withTypedQueryDsl(alertsFilter),
       maxAlertLimit,
     };
 
@@ -459,6 +466,37 @@ export class AlertsClient<
       ongoing: { count: 0, data: [] },
       recovered: { count: 0, data: [] },
     };
+  }
+
+  /**
+   * Replaces the stored query of an alerts filter that was converted without field types, so a wildcard value on a keyword field matches what the user wrote.
+   */
+  private async withTypedQueryDsl(
+    alertsFilter: GetSummarizedAlertsParams['alertsFilter']
+  ): Promise<GetSummarizedAlertsParams['alertsFilter']> {
+    if (!alertsFilter?.query) {
+      return alertsFilter;
+    }
+
+    try {
+      const dsl = await getTypedAlertsFilterDsl({
+        query: alertsFilter.query,
+        index: this.isUsingDataStreams()
+          ? this.indexTemplateAndPattern.alias
+          : this.indexTemplateAndPattern.pattern,
+        esClient: await this.options.elasticsearchClientPromise,
+        cache: this.dataViewFieldCache,
+      });
+      return dsl ? { ...alertsFilter, query: { ...alertsFilter.query, dsl } } : alertsFilter;
+    } catch (error) {
+      this.options.logger.warn(
+        `Unable to convert the alerts filter with field types, using the stored query ${
+          this.ruleInfoMessage
+        }: ${error instanceof Error ? error.message : String(error)}`,
+        this.logTags
+      );
+      return alertsFilter;
+    }
   }
 
   public async persistAlerts() {

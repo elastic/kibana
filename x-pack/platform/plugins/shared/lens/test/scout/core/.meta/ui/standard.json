@@ -1,5 +1,5 @@
 {
-  "sha1": "ef76f3a3bdf6d4476b923f6d43217ab30183136b",
+  "sha1": "26a327ac226425d317a4e0d51fc43cf413fccc5a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -52,7 +52,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/enabled.spec.ts",
-        "line": 89,
+        "line": 91,
         "column": 13
       }
     },
@@ -65,7 +65,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/enabled.spec.ts",
-        "line": 112,
+        "line": 114,
         "column": 13
       }
     },
@@ -78,7 +78,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/enabled.spec.ts",
-        "line": 120,
+        "line": 122,
         "column": 16
       }
     },
@@ -91,7 +91,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/enabled.spec.ts",
-        "line": 134,
+        "line": 136,
         "column": 11
       }
     },

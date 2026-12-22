@@ -34,7 +34,6 @@ import {
   registerKibanaUsageCollector,
   registerManagementUsageCollector,
   registerOpsStatsCollector,
-  registerUiMetricUsageCollector,
   registerCloudProviderUsageCollector,
   registerCspCollector,
   registerCoreUsageCollector,
@@ -168,7 +167,6 @@ export class KibanaUsageCollectionPlugin implements Plugin {
       getSoClientWithHiddenIndices
     );
     registerManagementUsageCollector(usageCollection, getUiSettingsClient);
-    registerUiMetricUsageCollector(usageCollection, registerType, getSavedObjectsClient);
     registerApplicationUsageCollector(
       this.logger.get('application-usage'),
       usageCollection,

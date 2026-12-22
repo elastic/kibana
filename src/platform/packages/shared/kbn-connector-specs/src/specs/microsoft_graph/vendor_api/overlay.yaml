@@ -1,0 +1,16 @@
+overlay: 1.0.0
+info:
+  title: Microsoft Graph v1.0 user update corrections
+  version: 1.0.0
+actions:
+  - target: $.components.schemas['microsoft.graph.entity','microsoft.graph.passwordProfile'].required[?@ == '@odata.type']
+    description: >-
+      The OpenAPI converter requires @odata.type even for concrete types
+      (https://github.com/microsoft/OpenAPI.NET.OData/issues/243). Microsoft's passwordProfile
+      update omits it: https://learn.microsoft.com/en-us/graph/api/user-update?view=graph-rest-1.0.
+    remove: true
+  - target: $.components.schemas['microsoft.graph.directoryObject','microsoft.graph.user'].allOf[*].required[?@ == '@odata.type']
+    description: >-
+      The same user update omits @odata.type on the user itself:
+      https://learn.microsoft.com/en-us/graph/api/user-update?view=graph-rest-1.0.
+    remove: true

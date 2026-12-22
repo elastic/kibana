@@ -43,7 +43,7 @@ export const INVALID_OPTION_TOOLTIP = i18n.translate(
 
 export const VALUES_ERROR_MESSAGE = i18n.translate(
   'xpack.entityInventoryApp.filters.valuesErrorMessage',
-  { defaultMessage: 'The values could not be loaded' }
+  { defaultMessage: 'The values could not be loaded.' }
 );
 
 export const SEARCH_PLACEHOLDER = i18n.translate(
@@ -54,5 +54,39 @@ export const SEARCH_PLACEHOLDER = i18n.translate(
 );
 
 export const EMPTY_MESSAGE = i18n.translate('xpack.entityInventoryApp.filters.emptyMessage', {
-  defaultMessage: 'No options available',
+  defaultMessage: 'No options available.',
 });
+
+export const CLEAR_SELECTION_LABEL = i18n.translate(
+  'xpack.entityInventoryApp.filters.clearSelectionLabel',
+  { defaultMessage: 'Clear selection' }
+);
+
+export const NO_MATCHES_MESSAGE = i18n.translate(
+  'xpack.entityInventoryApp.filters.noMatchesMessage',
+  { defaultMessage: 'No values match the search.' }
+);
+
+export const getSelectionLimitTooltip = (max: number) =>
+  i18n.translate('xpack.entityInventoryApp.filters.selectionLimitTooltip', {
+    defaultMessage: 'You can select up to {max, number} values.',
+    values: { max },
+  });
+
+export const getValuesTruncatedHint = (count: number) =>
+  i18n.translate('xpack.entityInventoryApp.filters.valuesTruncatedHint', {
+    defaultMessage: 'Showing the first {count, number} values. Type to search for more.',
+    values: { count },
+  });
+
+export const getMatchesTruncatedHint = (count: number) =>
+  i18n.translate('xpack.entityInventoryApp.filters.matchesTruncatedHint', {
+    defaultMessage: 'Showing the first {count, number} matches. Type more to narrow them.',
+    values: { count },
+  });
+
+export const getTruncatedCountLabel = (count: number) =>
+  i18n.translate('xpack.entityInventoryApp.filters.truncatedCountLabel', {
+    defaultMessage: '{count, number}+',
+    values: { count },
+  });

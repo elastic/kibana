@@ -9,11 +9,14 @@ import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import { getConnectorSpec } from '@kbn/connector-specs';
 import { SystemConnectorsMap } from '@kbn/workflows/common/constants';
 import { ExecutionError } from '@kbn/workflows/server';
+import { canStepUseSecrets } from '@kbn/workflows-yaml';
 import { ActionsResponseContentLengthLimitError } from './actions_response_content_length_limit_error';
 import { ResponseSizeLimitError } from './errors';
 import type { BaseStep, RunStepResult } from './node_implementation';
 import { BaseAtomicNodeImplementation } from './node_implementation';
 import type { ConnectorExecutor } from '../connector_executor';
+import { findReferencedSecrets } from '../secrets/referenced_secrets';
+import { WorkflowSecretsError } from '../secrets/workflow_secrets';
 import type { StepExecutionRuntime } from '../workflow_context_manager/step_execution_runtime';
 import type { WorkflowExecutionRuntimeManager } from '../workflow_context_manager/workflow_execution_runtime_manager';
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
@@ -89,10 +92,38 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
     super(step, stepExecutionRuntime, connectorExecutor, workflowState);
   }
 
-  public getInput() {
-    return this.stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync(
-      this.step.with || {}
+  protected override usesSecrets(): boolean {
+    const { contextManager } = this.stepExecutionRuntime;
+    const { workflowSecrets } = contextManager.getDependencies();
+    return (
+      Boolean(workflowSecrets) &&
+      canStepUseSecrets(this.step.type) &&
+      findReferencedSecrets(this.step.with).names.length > 0
     );
+  }
+
+  public getInput(): Promise<Record<string, unknown>> {
+    const { contextManager } = this.stepExecutionRuntime;
+    const template = this.step.with || {};
+    const { workflowSecrets } = contextManager.getDependencies();
+    if (!workflowSecrets || !canStepUseSecrets(this.step.type)) {
+      return contextManager.renderObjectAccordingToContextAsync(template);
+    }
+    const { names, transformsSecrets } = findReferencedSecrets(this.step.with);
+    if (names.length === 0) {
+      return contextManager.renderObjectAccordingToContextAsync(template);
+    }
+    if (transformsSecrets) {
+      return Promise.reject(
+        new WorkflowSecretsError(
+          `The step "${this.step.name}" transforms secrets, so it cannot get them. Secrets can only be used as they are, without filters or other expressions, in a text with no {% %} tag.`
+        )
+      );
+    }
+    const secrets = Object.fromEntries(
+      names.map((name) => [name, workflowSecrets.values.get(name)])
+    );
+    return contextManager.renderObjectAccordingToContextAsync(template, { secrets });
   }
 
   public async _run(withInputs: Record<string, unknown>): Promise<RunStepResult> {

@@ -22,6 +22,7 @@ export function initPutSpacesApi(deps: ExternalRouteDeps) {
   router.versioned
     .put({
       path: '/api/spaces/space/{id}',
+      spaceIsolated: false,
       access: 'public',
       summary: `Update a space`,
       description: 'Update an existing Kibana space.',

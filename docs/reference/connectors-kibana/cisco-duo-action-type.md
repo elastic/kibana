@@ -65,7 +65,7 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 The Cisco Duo connector exposes the following actions:
 
 `listUsers`
-:   List Duo users, optionally filtered by exact username, exact email, or account status. Returns user IDs, status, and enrollment state. Use to resolve an alert identity to a Duo user_id before performing lifecycle actions. Offset-based pagination: pass `offset` and `limit`.
+:   List Duo users, optionally filtered by exact username or exact email. Returns user IDs, status, and enrollment state. Use to resolve an alert identity to a Duo user_id before performing lifecycle actions. Offset-based pagination: pass `offset` and `limit`.
 
 `getUser`
 :   Get full details for a Duo user by user_id: status, phones, tokens, groups, and last login. Use for identity triage after resolving a user_id via `listUsers`.

@@ -32,6 +32,14 @@ export interface UsageCountersServiceSetup {
   createUsageCounter: (domainId: string, params?: CreateUsageCounterParams) => UsageCounter;
 }
 
+/** @internal Not exposed in the plugin contract */
+export interface InternalUsageCountersServiceSetup extends UsageCountersServiceSetup {
+  /**
+   * Increments a counter under the domainId without registering the domain, e.g. for counters reported from the UI.
+   */
+  incrementCounter: (domainId: string, params: UsageCounters.v1.IncrementCounterParams) => void;
+}
+
 export interface UsageCountersSearchParams {
   /** A set of filters to limit the results of the search operation */
   filters: UsageCountersSearchFilters;

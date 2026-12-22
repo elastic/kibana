@@ -161,21 +161,22 @@ agentBuilder.tools.register({
 
 #### Tool result types
 
-For our framework to understand what kind of data is being returned by a tool, all tools
-must return a list of results following a specific format.
+Return a `results` array of `{ type, data }` objects. The runner assigns each result a
+`tool_result_id` if you omit it. Choose the type based on what the tool returns:
 
-- resource
-- esql_results
-- query
-- other
-- error
+- For structured data without a specialized type, use `createOtherResult(data)`.
+  When it is the only result, the model sees just `data` as JSON.
+- For plain text such as a file or Markdown document, use `createTextResult(content)`.
+  When it is the only result, the model sees the text without JSON quoting or escaping.
+  The structured result still has `data: { content }`.
+- Use a specialized type when the framework needs to interpret the result, e.g. `error`
+  for a failure or `esql_results` for data that can be visualized.
 
-This is useful to allow the framework to perform specific processing on the results. For example,
-this is how we perform visualization rendering for the `esql_results` type, by recognizing that
-a tool returned some result which can be rendered as a visualization if we want to.
-
-This is also how we render specific type of results differently in the UI, e.g we inline `query` results
-in the thinking panel.
+Both helpers are exported from `@kbn/agent-builder-server`. For specialized results, empty
+arrays and calls with multiple results, the model receives the full `{ results: [...] }`
+envelope. This formatting only affects model input, not the structured results in the API
+or conversation. In `/tool_calls`, each stored `text` result is a plain `.txt` file and
+other results are `.json` files. See `meta.json` for the file names, types and IDs.
 
 ```ts
 agentBuilder.tools.register({
@@ -445,6 +446,36 @@ To add an attachment type to the allow list, simply add the attachment type's id
 in `x-pack/platform/packages/shared/agent-builder/agent-builder-server/allow_lists.ts`
 
 (Kibana will fail to start otherwise, with an explicit error message explaining what to do)
+
+#### Tools exposed by attachments
+
+An attachment type can give the agent tools in two ways:
+
+- **Type tools:** `getTools`, on the type definition, lists the ids of tools from the tool registry that go
+  with the type (for example a tool searching alerts, for an alert attachment). They are available while at
+  least one attachment of the type is active.
+- **Bound tools:** `getBoundedTools`, on the object returned by `format`, defines tools tied to one attachment
+  (for example a tool fetching the details of the attached host). They are available while that attachment is
+  active, at its current version.
+
+Both are [dynamic tools](#tools-exposed-by-skills-and-attachments): their definitions are rendered after the
+attachment event that makes them available, and the agent calls them through `execute_dynamic_tool`.
+Adding an attachment therefore never changes the agent's native tool list.
+
+- The definitions of bound tools are rendered from the attachment version the event announces, so keep each
+  tool's description and schema a function of that version's data: anything else (time, live lookups) would
+  change an already-rendered block and invalidate the prompt cache.
+- The definitions of type tools are rendered once, after the first attachment event of the type, however many
+  attachments of the type follow.
+- A type tool the agent already has in its native tool list (selected in its configuration, for example
+  `execute_esql` for the default agent) stays a native tool: it is not described again and the agent keeps
+  calling it directly.
+- A tool added or changed during a run (for example by `attachments.add`) is callable from the next model call.
+  Deleting an attachment, or updating it to a version that binds fewer tools, makes the dropped tools
+  uncallable from the next model call. Type tools are dropped with the last active attachment of the type.
+- Bound tool ids are not scoped to the attachment: when two active attachments bind the same tool id, the
+  last one wins, and a bound tool wins over a type tool with the same id. Both cases log a warning naming
+  the tool id.
 
 #### `getAgentDescription` — describing inline rendering to the agent
 
@@ -1609,6 +1640,35 @@ agentBuilder.skills.register({
   getInlineTools: () => [myInlineToolDefinition],
 });
 ```
+
+### Tools exposed by skills and attachments
+
+Tools a skill exposes (`getRegistryTools`, `getInlineTools`) and tools an attachment exposes
+(`getTools`, `getBoundedTools`, see [Tools exposed by attachments](#tools-exposed-by-attachments)) are **dynamic tools**.
+They are never added to the model's native tool list, which stays fixed for the whole run so the
+prompt cache prefix stays valid. Instead:
+
+- Their definitions (`tool_id`, `description`, and the `parameters` JSON schema) are written into the
+  conversation, in a `<dynamic_tools>` block after what makes them available: the result of the tool call
+  that loaded a skill (`load_skill`, or a read of the skill's `SKILL.md`), or the attachment event.
+- A skill load is recorded as a `skill_loaded` timeline event, which stores the skill id and not the
+  definitions: they are taken from the skill as it is when the prompt is built.
+- The agent calls them through the always-present `execute_dynamic_tool` tool, with `tool_id` and `params`.
+  The call is stored and shown in the UI as a call to the dynamic tool itself, and runs through the same
+  hooks, confirmation and telemetry as a native call.
+- After a compaction, the definitions of the dynamic tools still available are repeated after the summary.
+- The agent can also call the always-present `list_dynamic_tools`, which returns the `tool_id` and description of
+  every dynamic tool available now, and `get_dynamic_tool_schema`, which returns one tool's definition, the same
+  one the `<dynamic_tools>` block renders.
+
+What this means for your tools:
+
+- Write descriptions and schemas as you would for a native tool: the model reads them as JSON in the
+  conversation instead of in its tool list.
+- A skill can expose at most 25 registry tools.
+- A tool loaded by a skill stays available in later rounds of the conversation, also after a compaction,
+  without the agent loading the skill again. An edited skill provides its tools as edited; a skill that
+  was deleted, or that the agent no longer selects, provides none.
 
 ### Defining new base paths for your skills
 

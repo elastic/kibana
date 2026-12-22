@@ -47,6 +47,7 @@ import {
   getInvalidRuleDataMessage,
   getRuleAlreadyExistsMessage,
   getRuleNotFoundMessage,
+  getRuleReadFailedMessage,
   getRuleVersionConflictMessage,
   type RuleValidationContext,
 } from '../errors/rule_error_messages';
@@ -953,14 +954,14 @@ export class RulesClient {
         errors.push(
           doc.error.statusCode === 404
             ? toRuleNotFoundError(doc.id)
-            : {
-                id: doc.id,
-                error: {
-                  code: bulkErrorCodeForStatus(doc.error.statusCode),
-                  message: doc.error.message,
-                  details: { statusCode: doc.error.statusCode },
-                },
-              }
+            : toBulkError(doc.id, {
+                statusCode: doc.error.statusCode,
+                // Like single routes, 5xx items hide the underlying error message.
+                message:
+                  doc.error.statusCode >= 500
+                    ? getRuleReadFailedMessage(doc.id)
+                    : doc.error.message,
+              })
         );
         continue;
       }
@@ -1615,7 +1616,9 @@ export class RulesClient {
    * Rotates the executor task API key for each rule to one derived from the
    * current user's credentials. The v2 executor authenticates against ES with a
    * Task Manager-managed API key captured from whoever last created/updated the
-   * rule; that key never expires, so it can outlive the user's privileges.
+   * rule. That key does not expire, so it can outlive the user's privileges. The
+   * exception is a UIAM copy of a UIAM API key, which inherits the source key's
+   * expiration.
    *
    * Rotation goes through `taskManager.bulkUpdateSchedules(..., { regenerateApiKey: true })`
    * rather than `bulkSchedule`: it updates the *existing* task in place (no

@@ -6,11 +6,7 @@
  */
 
 import { platformCoreTools } from '@kbn/agent-builder-common';
-import {
-  extractVisualizationEsql,
-  extractVisualizations,
-  getToolIds,
-} from './extract_visualization';
+import { extractVisualizations, getToolIds } from './extract_visualization';
 
 const createVisualizationStep = (results: unknown[]) => ({
   type: 'tool_call',
@@ -85,10 +81,8 @@ describe('extractVisualizations', () => {
 
     expect(extractVisualizations(output)).toEqual([{ esql: 'FROM c | LIMIT 1', chartType: 'xy' }]);
   });
-});
 
-describe('extractVisualizationEsql', () => {
-  it('collects non-empty ES|QL from every generated visualization in order', () => {
+  it('collects visualizations in tool call order', () => {
     const output = {
       steps: [
         createVisualizationStep([visualizationResult({ esql: 'FROM a | LIMIT 1' })]),
@@ -96,7 +90,10 @@ describe('extractVisualizationEsql', () => {
       ],
     };
 
-    expect(extractVisualizationEsql(output)).toEqual(['FROM a | LIMIT 1', 'FROM b | LIMIT 1']);
+    expect(extractVisualizations(output)).toEqual([
+      { esql: 'FROM a | LIMIT 1' },
+      { esql: 'FROM b | LIMIT 1' },
+    ]);
   });
 
   it('ignores error results and non-visualization tool calls', () => {
@@ -107,12 +104,12 @@ describe('extractVisualizationEsql', () => {
       ],
     };
 
-    expect(extractVisualizationEsql(output)).toEqual([]);
+    expect(extractVisualizations(output)).toEqual([]);
   });
 
   it('returns an empty array when there are no steps', () => {
-    expect(extractVisualizationEsql({})).toEqual([]);
-    expect(extractVisualizationEsql({ steps: [] })).toEqual([]);
+    expect(extractVisualizations({})).toEqual([]);
+    expect(extractVisualizations({ steps: [] })).toEqual([]);
   });
 });
 
