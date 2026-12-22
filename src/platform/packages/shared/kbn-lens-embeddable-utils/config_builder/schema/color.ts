@@ -270,7 +270,7 @@ export const staticColorSchema = lazySchema(() =>
     })
 );
 
-export const COLOR_PALETTE_DESCRIPTION =
+const COLOR_PALETTE_DESCRIPTION =
   "Color palette name. Accepted values: 'default' (12 colors, alias 'elastic_12'), 'elastic_lines' (12-color line chart default, alias 'elastic_lines_12'), 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Legacy 10-color palettes kept for compatibility: 'elastic_10', 'elastic_line_optimized' (alias 'elastic_lines_10'). Defaults to `default`.";
 
 const colorFromPaletteSchema = lazySchema(() =>

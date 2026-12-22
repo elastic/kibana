@@ -33,7 +33,6 @@ import {
   AUTO_COLOR,
   NO_COLOR,
   noColorSchema,
-  COLOR_PALETTE_DESCRIPTION,
 } from '../color';
 import { dataSourceSchema, dataSourceEsqlTableSchema } from '../data_source';
 import {
@@ -58,7 +57,8 @@ const compareToSchemaShared = lazySchema(() =>
   z
     .object({
       palette: z.string().default(DEFAULT_SECONDARY_COMPARE_TO_PALETTE).optional().meta({
-        description: COLOR_PALETTE_DESCRIPTION,
+        description:
+          "Color palette name for the secondary metric trend. Accepted values: 'compare_to', 'compare_to_reversed', 'complementary', 'temperature'.",
       }),
       icon: z
         .boolean()
