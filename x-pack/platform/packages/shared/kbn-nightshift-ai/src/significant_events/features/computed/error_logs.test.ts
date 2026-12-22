@@ -96,13 +96,12 @@ describe('errorLogsGenerator', () => {
     });
   });
 
-  it('keeps distinct bodies when view rows share a timestamp and message', async () => {
+  it('matches each representative when view rows share a timestamp and message', async () => {
     const ts = '1970-01-01T00:00:00.150Z';
     const later = '1970-01-01T00:00:00.190Z';
     query
-      .mockResolvedValueOnce(schema('message', 'body.text'))
+      .mockResolvedValueOnce(schema('message', 'exception.message'))
       .mockResolvedValueOnce(count(170))
-      .mockResolvedValueOnce(count(30))
       .mockResolvedValueOnce(
         patterns([
           [100, 'error 1', 'error', ts],
@@ -113,6 +112,7 @@ describe('errorLogsGenerator', () => {
           [1, 'extra', 'extra', ts],
         ])
       )
+      .mockResolvedValueOnce(count(30))
       .mockResolvedValueOnce(
         patterns([
           [15, 'timeout', 'timeout', ts],
@@ -122,7 +122,7 @@ describe('errorLogsGenerator', () => {
       )
       .mockResolvedValueOnce(
         response(
-          ['@timestamp', 'message', 'body.text'],
+          ['@timestamp', 'message', 'exception.message'],
           [
             [ts, 'error 1', 'timeout'],
             [ts, 'error 1', 'timeout'],
@@ -148,14 +148,14 @@ describe('errorLogsGenerator', () => {
     expect(query.mock.calls[1][0].query).toContain(
       'WHERE message IS NOT NULL | STATS total = COUNT(*)'
     );
-    expect(query.mock.calls[2][0].query).toContain(
-      'WHERE body.text IS NOT NULL | STATS total = COUNT(*)'
+    expect(query.mock.calls[3][0].query).toContain(
+      'WHERE exception.message IS NOT NULL | STATS total = COUNT(*)'
     );
     const fetch = query.mock.calls[5][0].query;
     expect(fetch).toContain(`@timestamp IN ("${ts}", "${later}")`);
     expect(fetch).toContain('MV_EXPAND _ns_rank');
     expect(fetch).toContain(
-      `_ns_rank == 1, @timestamp == "${ts}" AND MV_CONTAINS(body.text::KEYWORD, "timeout")`
+      `_ns_rank == 1, @timestamp == "${ts}" AND MV_CONTAINS(exception.message::KEYWORD, "timeout")`
     );
     expect(fetch).toContain(
       `_ns_rank == 4, @timestamp == "${later}" AND MV_CONTAINS(message::KEYWORD, "z")`
@@ -164,13 +164,32 @@ describe('errorLogsGenerator', () => {
     expect(fetch).toContain('LIMIT 1 BY _ns_rank | SORT _ns_rank ASC');
     expect(result).toEqual({
       samples: [
-        { '@timestamp': ts, message: 'error 1', 'body.text': 'timeout' },
-        { '@timestamp': ts, message: 'error 1', 'body.text': 'denied' },
+        { '@timestamp': ts, message: 'error 1', 'exception.message': 'timeout' },
+        { '@timestamp': ts, message: 'error 1', 'exception.message': 'denied' },
         { '@timestamp': ts, message: 'a' },
         { '@timestamp': later, message: 'z' },
-        { '@timestamp': ts, message: 'error 1', 'body.text': 'crash' },
+        { '@timestamp': ts, message: 'error 1', 'exception.message': 'crash' },
       ],
     });
+  });
+
+  it('skips a body field that only repeats its alias', async () => {
+    query
+      .mockResolvedValueOnce(schema('message', 'body.text'))
+      .mockResolvedValueOnce(count(1))
+      .mockResolvedValueOnce(count(0))
+      .mockResolvedValueOnce(patterns([[1, 'disk full', 'disk full', '1970-01-01T00:00:00.150Z']]))
+      .mockResolvedValueOnce(response(['_id', '_source'], [['id', { message: 'disk full' }]]));
+    getSampleDocumentsEsqlMock.mockResolvedValueOnce({ hits: [], total: 0 });
+
+    expect(await errorLogsGenerator.generate(options)).toEqual({
+      samples: [{ message: 'disk full' }],
+    });
+    const queries = query.mock.calls.map(([params]) => params.query);
+    expect(queries[2]).toContain(
+      `WHERE KQL("(${kql}) AND NOT message:*") | WHERE body.text IS NOT NULL`
+    );
+    expect(queries).not.toContainEqual(expect.stringContaining('CATEGORIZE(body.text'));
   });
 
   it.each([
@@ -209,6 +228,23 @@ describe('errorLogsGenerator', () => {
       )
     ).toBe(details);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('matches an oversized message by its prefix', async () => {
+    const prefix = 'stack frame '.repeat(100);
+    query
+      .mockResolvedValueOnce(schema('message'))
+      .mockResolvedValueOnce(count(1))
+      .mockResolvedValueOnce(patterns([[1, prefix, 'stack frame', '1970-01-01T00:00:00.150Z']]))
+      .mockResolvedValueOnce(response(['_id', '_source'], [['id', { message: `${prefix}tail` }]]));
+    getSampleDocumentsEsqlMock.mockResolvedValueOnce({ hits: [], total: 0 });
+
+    expect(await errorLogsGenerator.generate(options)).toEqual({
+      samples: [{ message: `${prefix}tail` }],
+    });
+    const fetch = query.mock.calls[3][0].query;
+    expect(fetch).toContain(`STARTS_WITH(message::KEYWORD, "${prefix}")`);
+    expect(fetch).not.toContain('MV_CONTAINS');
   });
 
   it('samples exceptions without a log body', async () => {

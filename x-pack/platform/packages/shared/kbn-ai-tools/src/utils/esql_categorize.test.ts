@@ -139,6 +139,7 @@ describe('categorizeTopPatterns', () => {
         [5, '', 'empty', timestamp],
         [3, 'missing timestamp', 'no time', null],
         [2, 'error 123', 'error', timestamp],
+        [1, 'x'.repeat(1000), 'long', timestamp],
       ])
     );
     const rows = await categorizeTopPatterns({
@@ -150,12 +151,17 @@ describe('categorizeTopPatterns', () => {
     const query = esql.mock.calls[0][1].query;
     expect(query).not.toContain('SAMPLE');
     expect(query).toContain('MV_EXPAND message | STATS');
-    expect(query).toContain('LAST(message::KEYWORD, @timestamp), sample_time = MAX(@timestamp)');
+    expect(query).toContain(
+      'LAST(LEFT(message::KEYWORD, 1000), @timestamp), sample_time = MAX(@timestamp)'
+    );
     expect(query).toContain('SORT count DESC, pattern ASC');
-    expect(rows).toEqual([{ count: 2, sample: 'error 123', pattern: 'error', timestamp }]);
+    expect(rows).toEqual([
+      { count: 2, sample: 'error 123', pattern: 'error', timestamp, truncated: false },
+      { count: 1, sample: 'x'.repeat(1000), pattern: 'long', timestamp, truncated: true },
+    ]);
   });
 
-  it('bounds the residual scan even when head counts overlap', async () => {
+  it('bounds the residual scan and keeps first-pass estimates', async () => {
     const esql = jest
       .fn()
       .mockResolvedValueOnce(
@@ -168,7 +174,7 @@ describe('categorizeTopPatterns', () => {
       )
       .mockResolvedValueOnce(
         latest([
-          [950, 'other error', 'other', timestamp],
+          [95, 'other error', 'other', timestamp],
           [1, 'rare error', 'rare', timestamp],
         ])
       );
@@ -185,9 +191,9 @@ describe('categorizeTopPatterns', () => {
     expect(rows.map(({ pattern, count }) => [pattern, count])).toEqual([
       ['noise', 600000],
       ['shared', 600000],
-      ['other', 950],
-      ['rare', 1],
+      ['other', 1000],
       ['first', 100],
+      ['rare', 1],
     ]);
   });
 
@@ -208,8 +214,8 @@ describe('categorizeTopPatterns', () => {
     expect(rows.map(({ count }) => count)).toEqual([600000, 1000]);
   });
 
-  it.each([[50000], [20000, 20000, 20000, 20000, 20000]])(
-    'skips a large residual or full head (%i)',
+  it.each([[50000], [99000, 100, 100, 100, 100]])(
+    'skips a large residual or filled slots (%i)',
     async (...counts) => {
       const esql = jest
         .fn()

@@ -33,6 +33,13 @@ export const ERROR_DETAIL_FIELDS = [
 type MessageField = (typeof LOG_MESSAGE_FIELDS)[number] | (typeof ERROR_DETAIL_FIELDS)[number];
 type Representative = TimestampedSampleRow & { field: MessageField };
 
+// An OTel mapping exposes each pair as two columns over the same data.
+const TWIN_FIELDS: Partial<Record<MessageField, MessageField>> = {
+  'body.text': 'message',
+  'attributes.error.message': 'error.message',
+  'attributes.exception.message': 'exception.message',
+};
+
 export interface ErrorLogSamples {
   hits: Array<SearchHit<Record<string, unknown>>>;
   /** Fields whose patterns were searched; errors populating none of them are not covered. */
@@ -83,9 +90,12 @@ export async function getErrorLogSamples({
 
   const esClient = createTracedEsClient({ client, logger, abortSignal: signal, plugin: 'streams' });
   const categorize = async (field: MessageField) => {
+    const twin = TWIN_FIELDS[field];
+    // The twin's own patterns already cover every document that holds it.
+    const fieldKql = twin && isCategorizable(twin) ? `(${kql}) AND NOT ${twin}:*` : kql;
     // A filtered COUNT inside STATS loads the field for every error; WHERE pushes it down.
     const { values } = await esClient.esql<{ total: number }>('error_logs_count', {
-      query: buildCountQuery({ index, start, end, kql, populatedField: field }),
+      query: buildCountQuery({ index, start, end, kql: fieldKql, populatedField: field }),
     });
     const total = values[0]?.[0] ?? 0;
     const rows = await categorizeTopPatterns({
@@ -93,7 +103,7 @@ export async function getErrorLogSamples({
       indices: [index],
       start,
       end,
-      kql,
+      kql: fieldKql,
       field,
       fieldType: types.get(field),
       size,
@@ -152,10 +162,17 @@ function buildRepresentativeQuery({
   );
   // A first-match CASE would hide every other match sharing a timestamp and common message.
   const ranks = selected.map((_, rank) => esql.num(rank));
-  const cases = selected.flatMap(({ field, timestamp, sample }, rank) => [
-    esql.exp`_ns_rank == ${esql.num(rank)}`,
-    esql.exp`@timestamp == ${esql.str(timestamp)} AND MV_CONTAINS(${esql.col(columnPath(field))}::keyword, ${esql.str(sample)})`,
-  ]);
+  const cases = selected.flatMap(({ field, timestamp, sample, truncated }, rank) => {
+    const column = esql.col(columnPath(field));
+    // A prefix cannot be looked up in a multivalued field: such a representative is not fetched.
+    const matchesSample = truncated
+      ? esql.exp`STARTS_WITH(${column}::keyword, ${esql.str(sample)})`
+      : esql.exp`MV_CONTAINS(${column}::keyword, ${esql.str(sample)})`;
+    return [
+      esql.exp`_ns_rank == ${esql.num(rank)}`,
+      esql.exp`@timestamp == ${esql.str(timestamp)} AND ${matchesSample}`,
+    ];
+  });
   let query = esql.from([index], metadata).where`${esqlTimeRange(start, end)}`
     .where`KQL(${esql.str(kql)})`.where`@timestamp IN (${timestamps})`
     .pipe`EVAL _ns_rank = [${ranks}]`.pipe`MV_EXPAND _ns_rank`.where`CASE(${cases})`

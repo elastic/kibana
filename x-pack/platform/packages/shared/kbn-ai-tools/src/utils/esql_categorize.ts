@@ -18,7 +18,13 @@ export interface CategorizeWithSampleRow {
   timestamp?: string;
 }
 
-export type TimestampedSampleRow = CategorizeWithSampleRow & { timestamp: string };
+export type TimestampedSampleRow = CategorizeWithSampleRow & {
+  timestamp: string;
+  truncated: boolean;
+};
+
+// Callers inline the sample in a query, and ES|QL rejects statements above 1,000,000 characters.
+const MAX_SAMPLE_LENGTH = 1000;
 
 const hasUsableSample = ({ pattern, sample }: CategorizeWithSampleRow): boolean =>
   /[\p{L}\p{N}]/u.test(pattern) && /[\p{L}\p{N}]/u.test(sample);
@@ -180,18 +186,22 @@ export async function categorizeTopPatterns({
     });
     // A document can contribute to several head patterns, so their sum can't bound the residual.
     const input = excludeTokens?.length ? source.limit(CATEGORIZE_MAX_DOCS_TO_SAMPLE) : source;
+    const boundedValue = esql.exp`LEFT(${fieldCol}::keyword, ${esql.num(MAX_SAMPLE_LENGTH)})`;
     // Without expansion LAST returns the whole array for every category it contributed to.
     const query = input.pipe`MV_EXPAND ${fieldCol}`
-      .pipe`STATS count = COUNT(*), sample = LAST(${fieldCol}::keyword, @timestamp), sample_time = MAX(@timestamp) BY pattern = CATEGORIZE(${fieldCol}, {"output_format": "tokens"})`
+      .pipe`STATS count = COUNT(*), sample = LAST(${boundedValue}, @timestamp), sample_time = MAX(@timestamp) BY pattern = CATEGORIZE(${fieldCol}, {"output_format": "tokens"})`
       .sort([['count'], 'DESC', ''], [['pattern'], 'ASC', ''])
       .limit(size * 10)
       .print('basic');
     const response = (await esClient.esql('categorize_top_patterns', {
       query,
     })) as unknown as ESQLSearchResponse;
-    return parseCategorizeWithSampleRows(response).filter(
-      (row): row is TimestampedSampleRow => Boolean(row.timestamp) && hasUsableSample(row)
-    );
+    return parseCategorizeWithSampleRows(response).flatMap((row): TimestampedSampleRow[] => {
+      const { timestamp, sample } = row;
+      if (!timestamp || !hasUsableSample(row)) return [];
+      // LEFT counts code points, not UTF-16 units.
+      return [{ ...row, timestamp, truncated: Array.from(sample).length >= MAX_SAMPLE_LENGTH }];
+    });
   };
 
   const probability = Math.min(1, CATEGORIZE_MAX_DOCS_TO_SAMPLE / total);
@@ -202,10 +212,11 @@ export async function categorizeTopPatterns({
   const head = estimated.filter(({ count }) => count > total * NOISE_FRACTION_DEFAULT);
   const estimatedResidual = total - head.reduce((sum, row) => sum + row.count, 0);
   // MATCH compares a keyword's whole value, so token exclusion would remove nothing.
+  // With every slot filled by a sampled pattern, the exact pass would only reorder the tail.
   if (
     fieldType !== 'text' ||
     !head.length ||
-    head.length >= size ||
+    estimated.length >= size ||
     estimatedResidual > CATEGORIZE_MAX_DOCS_TO_SAMPLE
   ) {
     return estimated;
@@ -215,7 +226,7 @@ export async function categorizeTopPatterns({
     head.map(({ pattern }) => pattern)
   );
   // Token exclusion is approximate: retain first-pass candidates that it also removed.
-  return uniqBy([...head, ...remaining, ...estimated], 'pattern');
+  return dedupeByPattern([...head, ...remaining, ...estimated]);
 }
 
 /**
@@ -315,9 +326,9 @@ function normalizeCounts<Row extends CategorizeWithSampleRow>(
   return rows.map((row) => ({ ...row, count: Math.round(row.count / samplingProbability) }));
 }
 
-function dedupeByPattern(rows: CategorizeWithSampleRow[]): CategorizeWithSampleRow[] {
+function dedupeByPattern<Row extends CategorizeWithSampleRow>(rows: Row[]): Row[] {
   // Sort desc first so the higher-count representative wins when an approximate
-  // `NOT MATCH` lets a head remnant through pass 2.
+  // `NOT MATCH` lets a remnant through pass 2.
   return uniqBy(
     orderBy(rows, (row) => row.count, 'desc'),
     (row) => row.pattern
