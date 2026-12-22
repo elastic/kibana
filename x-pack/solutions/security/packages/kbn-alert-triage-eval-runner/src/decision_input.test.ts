@@ -146,6 +146,31 @@ describe('buildDecisionRequest', () => {
       expect(build('guide').input).not.toContain('Known false positives');
     });
 
+    it('names typical attack and normal patterns for each tactic of the rule, on top of the product context', () => {
+      const withTactics = (tactics: string[]) =>
+        buildDecisionRequest(
+          [record({}, { mitre: tactics.map((tactic) => ({ tactic, technique: 'T' })) })],
+          { ...base, context: 'criteria' }
+        );
+      const one = withTactics(['Persistence']);
+      expect(one.input).toContain('Rule description:');
+      expect(one.input).toContain('Typical of an attack (Persistence):');
+      expect(one.input).toContain('Typical of normal operation (Persistence):');
+      expect(one.input).not.toContain('(Impact)');
+      expect(one.missing).toEqual([]);
+      const two = withTactics(['Persistence', 'Impact']);
+      expect(two.input).toContain('Typical of an attack (Impact):');
+      expect(buildDecisionRequest([record({})], base).input).not.toContain('Typical of');
+    });
+
+    it('reports a rule whose tactics have no criteria text', () => {
+      const unknown = buildDecisionRequest(
+        [record({}, { mitre: [{ tactic: 'Made Up', technique: 'T' }] })],
+        { ...base, context: 'criteria' }
+      );
+      expect(unknown.missing).toEqual(['tactic_criteria']);
+    });
+
     it('reports what an arm could not add', () => {
       const bare = buildDecisionRequest([record({}, { query: undefined })], {
         ...base,

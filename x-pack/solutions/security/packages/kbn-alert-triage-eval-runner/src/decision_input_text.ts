@@ -209,3 +209,83 @@ export const IDENTIFIER_PREFIXES: readonly string[] = [
   'kubernetes.audit.user.',
   'github.user',
 ];
+
+export const TACTIC_CRITERIA: Readonly<Record<string, { attack: string; benign: string }>> = {
+  'Initial Access': {
+    attack:
+      'a first sign-in or connection from a source or method the account has not used, followed by activity that fits an intruder, or credentials used from several unrelated places at once',
+    benign:
+      'a user signing in from a new device or network while travelling or changing laptops, with normal activity afterwards',
+  },
+  Execution: {
+    attack:
+      'a script or binary started from a user-writable location, with encoded or downloaded content, or launched by a program that does not normally start it',
+    benign:
+      'an installer, scheduled job or build tool running a known command from its normal location',
+  },
+  Persistence: {
+    attack:
+      'a new account, key, scheduled task, startup entry or access grant created outside any change process, especially by an unusual actor or for an unusual principal',
+    benign:
+      'an administrator or automation creating or changing access as part of routine onboarding, rotation or deployment',
+  },
+  'Privilege Escalation': {
+    attack:
+      'a principal gaining broader rights than its role needs, through an unusual path, or an unprivileged actor acting with elevated rights',
+    benign:
+      'a documented administrator or break-glass role granting rights as part of planned work',
+  },
+  'Defense Impairment': {
+    attack:
+      'security logging, monitoring, detection or protection turned off, deleted or weakened, by an actor that does not own that control',
+    benign:
+      'the owning security or platform team reconfiguring a control during planned maintenance, or automation restoring it',
+  },
+  Stealth: {
+    attack:
+      'activity that hides its own origin or traces, such as masquerading as a trusted process or clearing records after other activity',
+    benign: 'routine housekeeping such as log rotation or cleanup by the system owner',
+  },
+  'Credential Access': {
+    attack:
+      'secrets, tokens or password material read or exported in bulk by an actor that does not manage them, or repeated failed sign-ins followed by a success',
+    benign:
+      'a secrets manager, deployment tool or the account owner reading credentials it manages',
+  },
+  Discovery: {
+    attack:
+      'broad enumeration of accounts, resources or permissions by an actor with no reason to need the inventory',
+    benign: 'inventory, audit or monitoring tools listing resources on a schedule',
+  },
+  'Lateral Movement': {
+    attack:
+      'a credential or session used on a system it has never touched, or remote execution between hosts that do not normally talk',
+    benign: 'administrators or management tooling reaching hosts they routinely manage',
+  },
+  Collection: {
+    attack:
+      'large or unusual reads, copies or exports of data by an actor that does not normally access it',
+    benign: 'backup, reporting or analytics jobs reading the data they are set up to read',
+  },
+  Exfiltration: {
+    attack:
+      'data sent or shared outside the organisation to a destination that is new for the actor, or made publicly accessible',
+    benign:
+      'a planned transfer to a known partner, backup target or public bucket that is meant to be public',
+  },
+  Impact: {
+    attack:
+      'deletion, encryption, shutdown or resource exhaustion that no one planned, or at a scale or speed beyond normal operations',
+    benign: 'planned decommissioning, scaling or cleanup by the owning team or automation',
+  },
+  'Resource Development': {
+    attack:
+      'new infrastructure, accounts or access set up by an actor outside normal provisioning, for an unclear purpose',
+    benign: 'routine provisioning by the owning team or its automation',
+  },
+  'AI Model Access': {
+    attack:
+      'model or inference access by an actor, region or volume that is new, or an attempt to reach models the principal has no reason to use',
+    benign: 'an application or developer using models they are set up to use, at expected volume',
+  },
+};

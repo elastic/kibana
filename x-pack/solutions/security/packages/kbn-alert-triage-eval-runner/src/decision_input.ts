@@ -20,6 +20,7 @@ import {
   NOVELTY_FIELD_PREFIXES,
   INTEGRATION_FIELD_PREFIXES,
   NOT_ENOUGH_EVIDENCE_CHOICE,
+  TACTIC_CRITERIA,
   TRUE_POSITIVE_DEFINITION,
 } from './decision_input_text';
 import { enrichmentLinesOf } from './enrichment';
@@ -28,7 +29,14 @@ import { historyLinesOf } from './history';
 import type { HistorySetting } from './history';
 import { falsePositiveSectionOf } from './product_prompt';
 
-export const DECISION_CONTEXTS = ['name', 'product', 'query', 'false_positives', 'guide'] as const;
+export const DECISION_CONTEXTS = [
+  'name',
+  'product',
+  'query',
+  'false_positives',
+  'guide',
+  'criteria',
+] as const;
 export type DecisionContext = (typeof DECISION_CONTEXTS)[number];
 
 export const DECISION_FIELD_SETS = [
@@ -265,6 +273,19 @@ const contextLinesOf = (
     if (rule.falsePositives?.length) {
       lines.push(`Known false positives: ${rule.falsePositives.join(' ')}`);
     } else missing.push('false_positives');
+  }
+  if (context === 'criteria') {
+    const tactics = [...new Set(rule.mitre.map((entry) => entry.tactic))].filter(
+      (tactic) => tactic in TACTIC_CRITERIA
+    );
+    if (tactics.length) {
+      lines.push(
+        ...tactics.flatMap((tactic) => [
+          `Typical of an attack (${tactic}): ${TACTIC_CRITERIA[tactic].attack}.`,
+          `Typical of normal operation (${tactic}): ${TACTIC_CRITERIA[tactic].benign}.`,
+        ])
+      );
+    } else missing.push('tactic_criteria');
   }
   if (context === 'guide') {
     const section = falsePositiveSectionOf(rule.investigationGuide);
