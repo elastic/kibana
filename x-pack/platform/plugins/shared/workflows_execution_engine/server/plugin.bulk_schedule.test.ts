@@ -104,6 +104,7 @@ import {
 import { getAuthenticatedUser } from './lib/get_user';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
 import { publishFinishedWorkflowExecution } from './topics/publish_finished_workflow_execution';
+import { getWorkflowWakeTaskId } from './workflow_task_manager/workflow_task_manager';
 
 jest.mock('./topics/publish_finished_workflow_execution', () => ({
   publishFinishedWorkflowExecution: jest.fn().mockResolvedValue(undefined),
@@ -153,6 +154,7 @@ describe('bulkScheduleWorkflow', () => {
     mockGetWorkflowsSubscribedToTrigger.mockResolvedValue([]);
     mockIsWorkflowEnabled.mockResolvedValue(true);
     mockCreateWorkflowExecution.mockResolvedValue(undefined);
+    mockGetWorkflowExecutionById.mockResolvedValue(null);
 
     const initializerContext = coreMock.createPluginInitializerContext({
       logging: { console: false },
@@ -349,6 +351,47 @@ describe('bulkScheduleWorkflow', () => {
       { refresh: false }
     );
     expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+  });
+
+  it('executeWorkflow wakes the waiting parent when its child is skipped for a full group', async () => {
+    const workflow = createWorkflow('wf-child', {
+      definition: {
+        name: 'wf-child',
+        enabled: true,
+        version: '1',
+        triggers: [{ type: 'manual' }],
+        steps: [],
+        settings: { concurrency: { key: 'same-group', strategy: 'drop', max: 1 } },
+      },
+    });
+    mockEvaluateConcurrencyKey.mockReturnValue('same-group');
+    mockGetOverflowSkip.mockResolvedValue(
+      overflowSkip('Dropped due to concurrency limit (max: 1)')
+    );
+    taskManager.runSoon.mockResolvedValue({ id: 'parent-task', conflict: false } as any);
+    mockGetWorkflowExecutionById.mockImplementation(async (id: string) =>
+      id === 'parent-run'
+        ? { id, spaceId: 'default', status: ExecutionStatus.WAITING_FOR_CHILD, context: {} }
+        : mockCreateWorkflowExecution.mock.calls[0][0]
+    );
+
+    await pluginStart.executeWorkflow(
+      workflow,
+      {
+        spaceId: 'default',
+        triggeredBy: 'workflow-step',
+        parentWorkflowInvocation: 'sync',
+        parentWorkflowExecutionId: 'parent-run',
+      },
+      request
+    );
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ExecutionStatus.SKIPPED }),
+      { refresh: false }
+    );
+    expect(taskManager.runSoon).toHaveBeenCalledWith(getWorkflowWakeTaskId('parent-run'));
     expect(taskManager.schedule).not.toHaveBeenCalled();
   });
 
