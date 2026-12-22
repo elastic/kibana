@@ -79,6 +79,10 @@ const DEFAULT_RULE_LABEL = i18n.translate('xpack.streams.canvas.routingNode.defa
   defaultMessage: 'default',
 });
 
+const INVALID_RULE_LABEL = i18n.translate('xpack.streams.canvas.routingNode.invalidRuleLabel', {
+  defaultMessage: 'Invalid rule',
+});
+
 const getRuleLabel = (rule: RoutingNodeRule, index: number) =>
   rule.isCatchAll ? DEFAULT_RULE_LABEL : `${RULE_PREFIX} ${index}`;
 
@@ -87,9 +91,15 @@ function RoutingRuleRow({ rule, id }: { rule: RoutingNodeRule; id: number }) {
 
   const tooltipContent = (
     <>
-      <EuiText size="m">
-        <code>{rule.label}</code>
-      </EuiText>
+      {rule.diagnostics ? (
+        <EuiText size="m" color="danger">
+          <code>{INVALID_RULE_LABEL}</code>
+        </EuiText>
+      ) : (
+        <EuiText size="m">
+          <code>{rule.label}</code>
+        </EuiText>
+      )}
       {rule.signals ? (
         <>
           <EuiHorizontalRule margin="xs" />
