@@ -142,10 +142,10 @@ const sortExpression = (fields?: string) =>
     );
 
 const timeFilters = {
-  minFirstSeenTime: dateTime('Earliest first-seen time').optional(),
-  maxFirstSeenTime: dateTime('Latest first-seen time').optional(),
-  minLastSeenTime: dateTime('Earliest last-seen time').optional(),
-  maxLastSeenTime: dateTime('Latest last-seen time').optional(),
+  minFirstSeenTime: lazySchema(() => dateTime('Earliest first-seen time').optional()),
+  maxFirstSeenTime: lazySchema(() => dateTime('Latest first-seen time').optional()),
+  minLastSeenTime: lazySchema(() => dateTime('Earliest last-seen time').optional()),
+  maxLastSeenTime: lazySchema(() => dateTime('Latest last-seen time').optional()),
 };
 
 export const ListDetectionsInputSchema = lazySchema(() =>
