@@ -10,6 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { ConversationTemplateBriefCardRenderProps } from '@kbn/agent-builder-browser';
 import {
   registerAgenticInvestigationTemplateUI,
+  type DeleteInvestigationModalRenderProps,
   type EscalationModalRenderProps,
   type OverviewSlotRenderProps,
   type LiveStateSlotRenderProps,
@@ -52,6 +53,7 @@ export const investigationTemplate: TemplateDefinition = {
     renderStatus,
     getImpactEntityOpener,
     getOverviewCallout,
+    hasFlyoutActions,
   }) => {
     const { agentBuilder, proposals } = startDeps;
 
@@ -142,6 +144,13 @@ export const investigationTemplate: TemplateDefinition = {
       return ConnectedSeverityPicker;
     });
 
+    // Rendered inside the flyout's Provider, so they share its Kibana services and query client.
+    const LazyDeleteInvestigationModal = React.lazy(async () => {
+      const { ConnectedDeleteInvestigationModal } =
+        await import('../../shared/connected_status/connected_delete_investigation_modal');
+      return { default: ConnectedDeleteInvestigationModal };
+    });
+
     const LazyInvestigationBriefCard =
       makeLazyWithSharedClient<ConversationTemplateBriefCardRenderProps>(async () => {
         const [{ InvestigationBriefCard }, { createInvestigationCardsLoader }] = await Promise.all([
@@ -204,12 +213,27 @@ export const investigationTemplate: TemplateDefinition = {
               React.createElement(LazyEscalationModal, props)
             )
         : undefined,
-      // The header's title, read from the investigation it polls with the overview; and, with
-      // escalations, whether the user may open one.
+      // Only the agents a solution opted in get the Actions menu; the others keep today's footer.
+      hasActionsMenu: (agentId) => hasFlyoutActions?.(agentId) ?? false,
+      // The Actions menu's Delete confirmation; the menu offers it only to a user who may delete.
+      renderDeleteModal: (props: DeleteInvestigationModalRenderProps) =>
+        React.createElement(
+          EscalationModalBoundary,
+          { inline: true },
+          React.createElement(LazyDeleteInvestigationModal, props)
+        ),
+      // The header's title, read from the investigation it polls with the overview; whether the
+      // user may delete it; and, with escalations, whether the user may open one.
       loadDetailsFlyoutContext: async () => {
-        const [Provider, { useInvestigationTitle }, escalationPrivileges] = await Promise.all([
+        const [
+          Provider,
+          { useInvestigationTitle },
+          { useCanDeleteInvestigation },
+          escalationPrivileges,
+        ] = await Promise.all([
           loadFlyoutProvider({ getQueryClient: getSharedInvestigationsQueryClient }),
           import('./flyout/use_investigation_title'),
+          import('./flyout/use_can_delete_investigation'),
           escalationsEnabled
             ? import('../../../escalations/hooks/use_escalation_privileges')
             : undefined,
@@ -217,6 +241,7 @@ export const investigationTemplate: TemplateDefinition = {
         return {
           Provider,
           useTitle: useInvestigationTitle,
+          useCanDeleteInvestigation,
           ...(escalationPrivileges && {
             useCanOpenEscalation: escalationPrivileges.useCanManageEscalations,
           }),

@@ -176,10 +176,14 @@ const DetailsTemplate = ({
         ))}
       </FlyoutTemplate.Header>
       <FlyoutTemplate.Body data-test-subj={TEST_SUBJ.body}>{bodyContent}</FlyoutTemplate.Body>
-      {(footer?.primary || footer?.secondary) && (
+      {(footer?.primary || footer?.primaryMenu || footer?.secondary) && (
         <FlyoutTemplate.Footer data-test-subj={TEST_SUBJ.footer}>
           {footer.secondary && <FlyoutTemplate.Footer.SecondaryAction {...footer.secondary} />}
-          {footer.primary && <FlyoutTemplate.Footer.PrimaryAction {...footer.primary} />}
+          {footer.primaryMenu ? (
+            <FlyoutTemplate.Footer.PrimaryActionMenu {...footer.primaryMenu} />
+          ) : (
+            footer.primary && <FlyoutTemplate.Footer.PrimaryAction {...footer.primary} />
+          )}
         </FlyoutTemplate.Footer>
       )}
     </FlyoutTemplate>
@@ -187,7 +191,9 @@ const DetailsTemplate = ({
 };
 
 type DetailsLoader = () => Promise<ConversationTemplateDetailsFlyoutModule>;
-type LoadedDetailsProps = Omit<DetailsTemplateProps, 'descriptor'>;
+type LoadedDetailsProps = Omit<DetailsTemplateProps, 'descriptor'> & {
+  deleteConversation?: () => Promise<void>;
+};
 
 const loadedDetailsByLoader = new WeakMap<DetailsLoader, ComponentType<LoadedDetailsProps>>();
 // React keeps a rejected lazy component rejected, so a failed load needs a fresh one. The rejection
@@ -219,9 +225,15 @@ const getLoadedDetails = (load: DetailsLoader): ComponentType<LoadedDetailsProps
       conversation,
       isOpenedFromChat,
       refetchConversation,
+      deleteConversation,
       ...rest
     }: LoadedDetailsProps) => {
-      const descriptor = useDetailsFlyout({ conversation, isOpenedFromChat, refetchConversation });
+      const descriptor = useDetailsFlyout({
+        conversation,
+        isOpenedFromChat,
+        refetchConversation,
+        deleteConversation,
+      });
       return (
         <DetailsTemplate
           descriptor={descriptor}
@@ -270,6 +282,8 @@ export interface ConversationDetailsFlyoutContentProps {
   conversation: Conversation;
   conversationTemplatesService: ConversationTemplatesService;
   refetchConversation?: () => Promise<void>;
+  /** Handed to the template's `useDetailsFlyout`; see `ConversationTemplateDetailsFlyoutHookProps`. */
+  deleteConversation?: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -279,6 +293,7 @@ export const ConversationDetailsFlyoutContent = ({
   conversation,
   conversationTemplatesService,
   refetchConversation,
+  deleteConversation,
   onClose,
 }: ConversationDetailsFlyoutContentProps) => {
   const [selectedTabId, setSelectedTabId] = useState<string | undefined>(undefined);
@@ -305,6 +320,7 @@ export const ConversationDetailsFlyoutContent = ({
         <Suspense fallback={<LoadingDeclaration onClose={onClose} />}>
           <LoadedDetails
             {...renderProps}
+            deleteConversation={deleteConversation}
             tabs={tabs}
             selectedTabId={effectiveSelectedTabId}
             onTabChange={setSelectedTabId}
@@ -353,6 +369,9 @@ export const ConversationDetailsFlyoutSnapshot = ({
   onClose,
   onConversationUpdated,
 }: ConversationDetailsFlyoutSnapshotProps) => {
+  // While the conversation is being deleted, the flyout stops polling it and does not report it
+  // missing: Agent Builder drops it before the delete request returns.
+  const [isDeleting, setIsDeleting] = useState(false);
   const {
     data: conversation,
     error,
@@ -361,17 +380,29 @@ export const ConversationDetailsFlyoutSnapshot = ({
   } = useQuery<Conversation, IHttpFetchError>({
     queryKey: ['conversation-details-flyout-snapshot', conversationId],
     queryFn: () => conversationsService.get({ conversationId }),
+    enabled: !isDeleting,
     retry: (failureCount, httpError) => !isNotFoundError(httpError) && failureCount < 3,
     refetchInterval: (data, query) =>
-      isNotFoundError(query.state.error) ? false : POLL_INTERVAL_MS,
+      isDeleting || isNotFoundError(query.state.error) ? false : POLL_INTERVAL_MS,
   });
 
   const isNotFound = isNotFoundError(error);
   useEffect(() => {
-    if (isNotFound) {
+    if (isNotFound && !isDeleting) {
       onNotFound?.();
     }
-  }, [isNotFound, onNotFound]);
+  }, [isDeleting, isNotFound, onNotFound]);
+
+  const deleteConversation = useCallback(async () => {
+    setIsDeleting(true);
+    try {
+      await conversationsService.delete({ conversationId });
+    } catch (deleteError) {
+      setIsDeleting(false);
+      throw deleteError;
+    }
+    onClose();
+  }, [conversationId, conversationsService, onClose]);
 
   const refetchConversation = useCallback(async () => {
     await refetch();
@@ -392,6 +423,7 @@ export const ConversationDetailsFlyoutSnapshot = ({
       conversation={conversation}
       conversationTemplatesService={conversationTemplatesService}
       refetchConversation={refetchConversation}
+      deleteConversation={deleteConversation}
       onClose={onClose}
     />
   );

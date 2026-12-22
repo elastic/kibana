@@ -62,6 +62,22 @@ export interface StatusSlotRenderProps {
    * reflects the server-confirmed state without waiting for the 5 s poll.
    */
   refetchConversation?: () => Promise<void>;
+  /**
+   * Lets the toggle carry out the status changes the flyout's other controls ask for, such as the
+   * Actions menu's Close and Open, as if the user had used the toggle. The menu offers them only
+   * while a handle is registered, so register one only when the user may change the status, and
+   * register it again when `isChanging` changes. Returns a function that unregisters it. Stable
+   * across renders.
+   */
+  registerStatusChange?: (handle: StatusChangeHandle) => () => void;
+}
+
+/** What the status toggle registers through `StatusSlotRenderProps.registerStatusChange`. */
+export interface StatusChangeHandle {
+  /** Changes the status as the toggle would. Does nothing while `isChanging`. */
+  changeStatus: (status: 'open' | 'closed') => void;
+  /** Whether a change is still being saved or read back, during which the menu disables its items. */
+  isChanging: boolean;
 }
 
 /**
@@ -173,6 +189,8 @@ export interface DetailsFlyoutContext {
 export interface InvestigationDetailsFlyoutContext extends DetailsFlyoutContext {
   /** Whether the user may open an escalation. Without it, the footer offers one whenever it can. */
   useCanOpenEscalation?: () => boolean;
+  /** Whether the user may delete the investigation. Without it, the Actions menu offers no Delete. */
+  useCanDeleteInvestigation?: () => boolean;
   /**
    * Returns the header's title, for example one that names an investigation Agent Builder has not
    * titled yet. Plain text, so the collapsed header can show it in full on hover. Without it, the

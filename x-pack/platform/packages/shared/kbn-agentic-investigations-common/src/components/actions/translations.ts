@@ -37,6 +37,9 @@ export const ACTIONS_TRANSLATIONS = Object.freeze({
     reopen: i18n.translate('xpack.agenticInvestigations.baseActions.reopenInvestigation', {
       defaultMessage: 'Open investigation',
     }),
+    delete: i18n.translate('xpack.agenticInvestigations.baseActions.deleteInvestigation', {
+      defaultMessage: 'Delete investigation',
+    }),
   },
   tooltips: {
     linkCopied: i18n.translate('xpack.agenticInvestigations.baseActions.tooltips.linkCopied', {

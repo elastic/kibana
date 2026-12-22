@@ -124,7 +124,7 @@ const renderDetailsFlyout = async (
             </div>
           ))}
         </div>
-        {[footer?.secondary, footer?.primary].map((action) => {
+        {[footer?.secondary, footer?.primary, footer?.primaryMenu].map((action) => {
           if (!action || !('label' in action)) {
             return null;
           }
@@ -132,7 +132,7 @@ const renderDetailsFlyout = async (
             <button
               key={action.label}
               data-test-subj={action['data-test-subj']}
-              onClick={action.onClick}
+              onClick={'onClick' in action ? action.onClick : undefined}
             >
               {action.label}
             </button>

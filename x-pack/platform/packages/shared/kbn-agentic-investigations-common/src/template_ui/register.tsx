@@ -14,7 +14,10 @@ import type {
 } from '@kbn/agent-builder-browser';
 import { getCopyLinkFlyoutAction } from '../components/actions/copy_link_action';
 import { DETAILS_FLYOUT_LABELS } from '../components/details/translations';
-import type { EscalationModalRenderProps } from '../components/modals/investigation_action_modals';
+import type {
+  DeleteInvestigationModalRenderProps,
+  EscalationModalRenderProps,
+} from '../components/modals/investigation_action_modals';
 import type { FlyoutGroupedAttachmentsRegistry } from '../components/grouped_attachments';
 import type {
   EscalationDetailsFlyoutContext,
@@ -56,12 +59,23 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
   name: string;
   icon?: IconType;
   /**
-   * When provided, the flyout footer offers "Open an escalation" as its primary action and renders
-   * the modal with this. Supplied by the caller so the modal can use Kibana HTTP hooks unavailable
+   * Whether this agent's investigations get the flyout footer's Actions menu (escalation, Close or
+   * Open through the header's status toggle, Delete), outside the chat. Read on every render. Without it, every investigation keeps
+   * the footer's "Open an escalation" button.
+   */
+  hasActionsMenu?: (agentId: string) => boolean;
+  /**
+   * When provided, the flyout footer offers "Open an escalation" and renders the modal with
+   * this. Supplied by the caller so the modal can use Kibana HTTP hooks unavailable
    * in this package. `loadDetailsFlyoutContext` can hide the action from a user who may not
    * escalate.
    */
   renderEscalationModal?: (props: EscalationModalRenderProps) => React.ReactNode;
+  /**
+   * When provided, the Actions menu offers "Delete investigation" and renders the
+   * delete confirmation with this. `loadDetailsFlyoutContext` says whether the user may delete it.
+   */
+  renderDeleteModal?: (props: DeleteInvestigationModalRenderProps) => React.ReactNode;
   /**
    * Loads the provider and hooks the caller adds to the details flyout, such as the privilege
    * check for "Open an escalation". Loaded together with the flyout's own module, the first time
@@ -128,7 +142,9 @@ export const registerAgenticInvestigationTemplateUI = ({
   groupedAttachments,
   name,
   icon,
+  hasActionsMenu,
   renderEscalationModal,
+  renderDeleteModal,
   loadDetailsFlyoutContext,
   renderProposedActions,
   renderProposedActionsCount,
@@ -197,7 +213,9 @@ export const registerAgenticInvestigationTemplateUI = ({
                 openDetails: true,
                 collapseSidebar: true,
               }),
+            hasActionsMenu,
             renderEscalationModal,
+            renderDeleteModal,
             context,
           });
         },

@@ -90,6 +90,7 @@ export {
   type AssigneesSlotRenderProps,
   type RenderStatus,
   type StatusSlotRenderProps,
+  type StatusChangeHandle,
   type RenderSeverity,
   type SeveritySlotRenderProps,
   type RenderLinkedInvestigations,
@@ -139,7 +140,10 @@ export {
   type EscalationModalMode,
   type EscalationSummary,
 } from './src/components/modals/escalation_modal';
-export { type EscalationModalRenderProps } from './src/components/modals/investigation_action_modals';
+export {
+  type DeleteInvestigationModalRenderProps,
+  type EscalationModalRenderProps,
+} from './src/components/modals/investigation_action_modals';
 
 // The approval primitives live in `@kbn/proposals-ui`. This package consumes
 // `ApprovalModal` for the investigation flyout's action modals, but does not

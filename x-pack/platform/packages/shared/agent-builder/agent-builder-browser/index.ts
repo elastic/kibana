@@ -45,6 +45,7 @@ export type {
   ConversationTemplateUIDefinition,
   ConversationTemplateBriefCardRenderProps,
   ConversationTemplateDetailsFlyoutRenderProps,
+  ConversationTemplateDetailsFlyoutHookProps,
   ConversationTemplateDetailsFlyoutDescriptor,
   ConversationTemplateDetailsFlyoutModule,
   ConversationTemplateUIContext,

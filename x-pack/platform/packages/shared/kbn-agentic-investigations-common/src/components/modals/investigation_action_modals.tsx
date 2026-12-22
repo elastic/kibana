@@ -18,6 +18,19 @@ export interface CloseInvestigationModalRenderProps {
   onClose: () => void;
 }
 
+export interface DeleteInvestigationModalRenderProps {
+  /** The investigation being deleted. */
+  investigation: Investigation;
+  /** Called when the modal is dismissed without deleting. */
+  onClose: () => void;
+  /**
+   * Deletes the investigation once the user confirms. Resolves once it is gone, when the host has
+   * closed the flyout; rejects, leaving the flyout open, when the delete fails. The modal reports
+   * the outcome.
+   */
+  onDelete: () => Promise<void>;
+}
+
 export interface EscalationModalRenderProps {
   mode: EscalationModalMode;
   investigation: Investigation;
