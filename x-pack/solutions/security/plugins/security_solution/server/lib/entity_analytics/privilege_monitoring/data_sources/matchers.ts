@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { Matcher, EntitySourceType } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+import type {
+  Matcher,
+  EntitySourceType,
+} from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
 import type { IntegrationType } from '../../watchlists/entity_sources/infra/constants';
 import { INTEGRATION_TYPES } from '../../watchlists/entity_sources/infra/constants';
 
