@@ -299,7 +299,7 @@ describe('createMaintenanceReader', () => {
 
   it('reads the relationships that go from or to a KI in this space', async () => {
     const { esClient, reader } = setup();
-    const knows = { id: 'rel-1', type: 'memory.relationship', title: 'Bob knows Alex' };
+    const knows = { id: 'rel-1', type: 'relationship', title: 'Bob knows Alex' };
     esClient.search.mockResolvedValue(searchResponse([collapsedHit(knows)]));
 
     expect(await reader.linking(['entity-bob', 'entity-bob'])).toEqual([knows]);
@@ -309,7 +309,7 @@ describe('createMaintenanceReader', () => {
         query: {
           bool: {
             filter: [
-              { term: { type: 'memory.relationship' } },
+              { term: { type: 'relationship' } },
               {
                 bool: {
                   should: [

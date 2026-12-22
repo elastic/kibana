@@ -52,7 +52,7 @@ const entity = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
 
 const relationship = (from: string, relation: string, to: string, overrides = {}): DreamedKi => ({
   id: `rel-${from}-${relation}-${to}`,
-  type: 'memory.relationship',
+  type: 'relationship',
   title: `${from} ${relation} ${to}`,
   attributes: {
     'relationship.from': from,
@@ -106,7 +106,7 @@ const fakeReader = (
     linking: async (kiIds) =>
       stored.filter(
         ({ type, attributes }) =>
-          type === 'memory.relationship' &&
+          type === 'relationship' &&
           [attributes?.['relationship.from'], attributes?.['relationship.to']].some((endId) =>
             kiIds.includes(String(endId))
           )

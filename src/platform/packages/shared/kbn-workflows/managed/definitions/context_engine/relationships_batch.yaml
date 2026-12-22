@@ -216,7 +216,7 @@ steps:
             bool:
               filter:
                 - term:
-                    type: memory.relationship
+                    type: relationship
                 - bool:
                     should:
                       - terms:

@@ -307,7 +307,7 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     }>;
     const ids = [bob.id, lyon.id];
 
-    expect(type).toEqual({ term: { type: 'memory.relationship' } });
+    expect(type).toEqual({ term: { type: 'relationship' } });
     expect(ends.bool?.minimum_should_match).toBe(1);
     expect(
       ends.bool?.should.map(({ terms }) =>

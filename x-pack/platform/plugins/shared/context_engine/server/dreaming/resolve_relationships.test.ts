@@ -63,7 +63,7 @@ const reviews: DreamedKi = {
 
 const existingManages: DreamedKi = {
   id: relationshipId(priya.id, 'manages', alex.id),
-  type: 'memory.relationship',
+  type: 'relationship',
   title: 'Priya manages Alex',
   description: 'Priya is the team lead Alex reports to.',
 };
@@ -352,7 +352,7 @@ describe('resolveRelationships', () => {
     it('still deletes an existing relationship whose ends no longer fit', () => {
       const stale: DreamedKi = {
         id: relationshipId(priya.id, 'lives_in', alex.id),
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Priya lives in Alex',
       };
 

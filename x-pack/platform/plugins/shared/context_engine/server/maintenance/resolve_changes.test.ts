@@ -47,7 +47,7 @@ const entity = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
 
 const link = (from: string, relation: string, to: string): DreamedKi => ({
   id: relationshipId(from, relation, to),
-  type: 'memory.relationship',
+  type: 'relationship',
   title: `${from} ${relation} ${to}`,
   attributes: {
     'relationship.from': from,
@@ -72,7 +72,7 @@ const resolve = (
   {
     neighbors = [],
     items = kis
-      .filter(({ id, type }) => type !== 'memory.relationship' && !neighbors.includes(id))
+      .filter(({ id, type }) => type !== 'relationship' && !neighbors.includes(id))
       .map(({ id }) => id),
     extra = {},
     links = {},
@@ -220,7 +220,7 @@ describe('resolveMaintenanceChanges', () => {
         {
           id: relationshipId('e-1', 'knows', 'e-3'),
           document: expect.objectContaining({
-            type: 'memory.relationship',
+            type: 'relationship',
             title: 'Entity e-1 knows Entity e-3',
             attributes: {
               'relationship.from': 'e-1',

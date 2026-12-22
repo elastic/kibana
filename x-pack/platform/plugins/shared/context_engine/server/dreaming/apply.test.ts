@@ -1026,7 +1026,7 @@ describe('applyOperations', () => {
       expect(written()[0]).toEqual(
         expect.objectContaining({
           id: 'relationship-1',
-          type: 'memory.relationship',
+          type: 'relationship',
           title: 'Bob member of Ops',
           description: 'Bob joined Ops in March.',
           content: 'Bob member of Ops.\nBob joined Ops in March.',
@@ -1064,7 +1064,7 @@ describe('applyOperations', () => {
       };
       stored.set('relationship-1', {
         id: 'relationship-1',
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Bob member of Ops',
         description: 'Bob joined Ops in March.',
         references: [otherLink, { uri: 'ki://m-1', relation: 'derived_from' }],
@@ -1106,7 +1106,7 @@ describe('applyOperations', () => {
     it('rejects an update to a relationship with different permissions than its memories', async () => {
       stored.set('relationship-1', {
         id: 'relationship-1',
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Bob member of Ops',
         permissions: restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] }),
       });
@@ -1125,7 +1125,7 @@ describe('applyOperations', () => {
     it("rejects a delete of a relationship with different permissions than the batch's memories", async () => {
       stored.set('relationship-1', {
         id: 'relationship-1',
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Bob member of Ops',
         permissions: restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] }),
       });
@@ -1149,7 +1149,7 @@ describe('applyOperations', () => {
     it('does not look for linked relationships when it deletes a relationship', async () => {
       stored.set('relationship-1', {
         id: 'relationship-1',
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Bob member of Ops',
       });
 
@@ -1187,7 +1187,7 @@ describe('applyOperations', () => {
       };
       const linking = (id: string): DreamedKi => ({
         id,
-        type: 'memory.relationship',
+        type: 'relationship',
         title: `Bob member of ${id}`,
         attributes: {
           'relationship.from': 'entity-person--bob',

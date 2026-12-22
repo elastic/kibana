@@ -52,7 +52,7 @@ describe('findLinkingRelationshipIds', () => {
         query: {
           bool: {
             filter: [
-              { term: { type: 'memory.relationship' } },
+              { term: { type: 'relationship' } },
               {
                 bool: {
                   should: [

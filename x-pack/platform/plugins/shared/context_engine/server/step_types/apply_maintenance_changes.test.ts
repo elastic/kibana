@@ -379,10 +379,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
         'f-gone',
         { ...stored.get('f-gone')!, governance: { lifecycle: { status: 'deleted' as const } } },
       ],
-      ...links.map(({ id }): [string, DreamedKi] => [
-        id,
-        { id, type: 'memory.relationship', title: id },
-      ]),
+      ...links.map(({ id }): [string, DreamedKi] => [id, { id, type: 'relationship', title: id }]),
     ]);
     const reader: Partial<MaintenanceReader> = {
       latestByIds: async (ids) =>

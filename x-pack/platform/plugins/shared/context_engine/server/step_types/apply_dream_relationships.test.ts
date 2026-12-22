@@ -171,7 +171,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     expect(esClient.indices.refresh).not.toHaveBeenCalled();
     expect(stored[livesInId]).toEqual(
       expect.objectContaining({
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Customer 825464 lives in Montreal',
         description: 'The customer moved to Montreal.',
         attributes: {
@@ -308,7 +308,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     expect(output).toEqual({ created: 1, updated: 0, deleted: 0, rejected: [] });
     expect(stored[relationshipId(olderFact.id, 'about', customer.id)]).toEqual(
       expect.objectContaining({
-        type: 'memory.relationship',
+        type: 'relationship',
         permissions: team,
         attributes: {
           'relationship.from': olderFact.id,
@@ -360,7 +360,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
           {
             id: livesInId,
             change: 'created',
-            type: 'memory.relationship',
+            type: 'relationship',
             title: 'Customer 825464 lives in Montreal',
           },
         ],

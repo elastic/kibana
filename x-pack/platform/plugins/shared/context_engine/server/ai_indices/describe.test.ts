@@ -179,7 +179,7 @@ describe('describeAiIndex', () => {
         { type: 'memory.session', count: 2 },
         { type: 'memory.session_fact', count: 7 },
         { type: 'document', count: 3 },
-        { type: 'memory.relationship', count: 4 },
+        { type: 'relationship', count: 4 },
       ],
       tagCounts: [],
     });
@@ -196,17 +196,17 @@ describe('describeAiIndex', () => {
 
     expect(response).toContain('\nMemory\nThis AI index takes memories.');
     expect(response).toContain(`with \`${aiIndex.id}\` in aiIndexIds`);
-    expect(response).toContain('\nKnowledge item types\n"document": 3\n"memory.relationship": 4\n');
+    expect(response).toContain('\nKnowledge item types\n"document": 3\n"relationship": 4\n');
     expect(response).not.toContain('"memory.session": 2');
     expect(response).not.toContain('"memory.session_fact": 7');
     expect(response).toContain(
       '| WHERE type IS NULL OR (type != "memory.session" AND type != "memory.session_fact")'
     );
     expect(response).toContain(
-      '\nDreaming stores what it learns as fact.<type> and entity.<type> KIs, linked by memory.relationship KIs.'
+      '\nDreaming stores what it learns as fact.<type> and entity.<type> KIs, linked by relationship KIs.'
     );
     expect(response).toContain(
-      '\nThe attributes of a memory.relationship KI hold the ids of the KIs it links, "relationship.from" and "relationship.to", and its type, "relationship.relation". Read them with FIELD_EXTRACT. For example, this keeps only the relationships that go from a KI (?id); use "relationship.to" for the ones that go to it:\n| WHERE type == "memory.relationship" AND FIELD_EXTRACT(attributes, "relationship.from") == ?id\n'
+      '\nThe attributes of a relationship KI hold the ids of the KIs it links, "relationship.from" and "relationship.to", and its type, "relationship.relation". Read them with FIELD_EXTRACT. For example, this keeps only the relationships that go from a KI (?id); use "relationship.to" for the ones that go to it:\n| WHERE type == "relationship" AND FIELD_EXTRACT(attributes, "relationship.from") == ?id\n'
     );
     expect(response).toContain(
       '\nOlder memory.session and memory.session_fact KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:\n'

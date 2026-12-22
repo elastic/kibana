@@ -117,7 +117,7 @@ export const applyDreamRelationshipsStepCommonDefinition: CommonStepDefinition<
       {
         defaultMessage:
           'Checks each relationship against the relationship types in the dreaming config of the ' +
-          'AI index, and writes it as a memory.relationship KI linking its two ends. A configured ' +
+          'AI index, and writes it as a relationship KI linking its two ends. A configured ' +
           'type links two existing entities, of the entity types it names for each end when it ' +
           'names any; the built-in type about links a fact to an entity ' +
           'it is about. The relationship type is stored as ' +
