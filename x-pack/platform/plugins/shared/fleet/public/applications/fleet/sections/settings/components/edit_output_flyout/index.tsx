@@ -153,6 +153,20 @@ export const EditOutputFlyout: React.FunctionComponent<EditOutputFlyoutProps> = 
       : []),
   ];
 
+  const getAdvancedYamlConfigDocLink = () => {
+    const { fleet } = docLinks.links;
+    switch (inputs.typeInput.value) {
+      case outputType.Logstash:
+        return fleet.logstashSettings;
+      case outputType.Kafka:
+        return fleet.kafkaSettings;
+      case outputType.RemoteElasticsearch:
+        return fleet.remoteESOoutput;
+      default:
+        return fleet.esSettings;
+    }
+  };
+
   const renderLogstashSection = () => {
     return (
       <OutputFormLogstashSection
@@ -577,7 +591,7 @@ export const EditOutputFlyout: React.FunctionComponent<EditOutputFlyoutProps> = 
           {!isOtlpOutput && (
             <EuiFormRow
               label={
-                <EuiLink href={docLinks.links.fleet.esSettings} external target="_blank">
+                <EuiLink href={getAdvancedYamlConfigDocLink()} external target="_blank">
                   {i18n.translate('xpack.fleet.settings.editOutputFlyout.yamlConfigInputLabel', {
                     defaultMessage: 'Advanced YAML configuration',
                   })}

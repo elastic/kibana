@@ -8,6 +8,7 @@
 export const MAX_INPUT_LENGTH = 100000; // max 100,000 characters per string
 export const MAX_PATTERN_LENGTH = 10000; // max 10,000 characters for regex patterns
 export const MAX_ARRAY_LENGTH = 10000; // max 10,000 items in array
+export const MAX_MATCH_COUNT = 10000; // max 10,000 matches per step when all is true
 
 /**
  * Validates that an input string does not exceed the maximum allowed length.

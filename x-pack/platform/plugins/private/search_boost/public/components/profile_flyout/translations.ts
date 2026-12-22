@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 
-import type { BoostProfileType } from '../../../common/types';
+import type { BoostProfile, BoostProfileType } from '../../../common/types';
 import type { MaxAgeUnit } from '../../../common/profile_validation';
 
 export const CREATE_TITLE = i18n.translate('xpack.searchBoost.profileFlyout.createTitle', {
@@ -19,6 +19,19 @@ export const getEditTitle = (profileName: string): string =>
     defaultMessage: 'Edit boost profile "{profileName}"',
     values: { profileName },
   });
+
+const getDuplicateTitle = (profileName: string): string =>
+  i18n.translate('xpack.searchBoost.profileFlyout.duplicateTitle', {
+    defaultMessage: 'Duplicate boost profile "{profileName}"',
+    values: { profileName },
+  });
+
+export const getTitle = (profile?: BoostProfile, duplicateOf?: BoostProfile): string => {
+  if (profile) {
+    return getEditTitle(profile.name);
+  }
+  return duplicateOf ? getDuplicateTitle(duplicateOf.name) : CREATE_TITLE;
+};
 
 /** The title when creating a profile from the rule flyout, before the rule has a name or after. */
 export const getCreateForRuleTitle = (ruleName?: string): string =>
@@ -71,7 +84,7 @@ export const TYPE_DESCRIPTION = i18n.translate('xpack.searchBoost.profileFlyout.
 
 export const TYPE_DESCRIPTIONS: Readonly<Record<BoostProfileType, string>> = {
   indices: i18n.translate('xpack.searchBoost.profileFlyout.indicesTypeDescription', {
-    defaultMessage: 'Regular indices. Supports an extra copy, prewarm, and pinned data.',
+    defaultMessage: 'Regular indices. Supports prewarm and pinned data.',
   }),
   data_streams: i18n.translate('xpack.searchBoost.profileFlyout.dataStreamsTypeDescription', {
     defaultMessage: 'Time-series data, boosted by age: recent, standard, and background.',
@@ -104,6 +117,18 @@ export const getBoostDescription = ({
           'Boost sets how many search resources a profile allocates. Higher values handle more queries; lower values cost less. The default minimum is {defaultMin, number}. Enter values from {min, number} to {max, number}.',
         values: { defaultMin, min, max },
       });
+
+export const getFixedBoostDescription = (boost: number): string =>
+  i18n.translate('xpack.searchBoost.profileFlyout.fixedBoostDescription', {
+    defaultMessage:
+      'Boost sets how many search resources a profile allocates. Boost is fixed at {boost, number} in this project.',
+    values: { boost },
+  });
+
+export const READ_ONLY_BOOST_TOOLTIP = i18n.translate(
+  'xpack.searchBoost.profileFlyout.readOnlyBoostTooltip',
+  { defaultMessage: 'Min and max boost will be editable in the future.' }
+);
 
 export const LEARN_MORE_LINK = i18n.translate('xpack.searchBoost.profileFlyout.learnMoreLink', {
   defaultMessage: 'Learn more',

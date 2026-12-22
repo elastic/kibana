@@ -37,26 +37,31 @@ export const checkWorkflowAccess = (
   return allowed;
 };
 
-export const hasWorkflowAccess = async (
+interface WorkflowAccessOptions {
+  id: string;
+  spaceId: string;
+  operation?: 'execute' | 'edit';
+}
+
+export interface WorkflowAccessResult {
+  allowed: boolean;
+  /** The profile the check resolved. Only private workflows resolve one. */
+  profileId?: string;
+}
+
+/** Checks access like `hasWorkflowAccess`, and returns the profile the check used. */
+export const resolveWorkflowAccess = async (
   workflow: WorkflowAccessSubject,
   request: KibanaRequest,
   core: Pick<CoreStart, 'userProfile' | 'security'>,
-  {
-    id,
-    spaceId,
-    operation = 'execute',
-  }: {
-    id: string;
-    spaceId: string;
-    operation?: 'execute' | 'edit';
-  }
-): Promise<boolean> => {
+  { id, spaceId, operation = 'execute' }: WorkflowAccessOptions
+): Promise<WorkflowAccessResult> => {
   const originalRequest = getWorkflowOriginalRequest(request);
   const profileId =
     workflow.access_control?.access_mode === 'private'
       ? ((await core.userProfile.getCurrentProfileId({ request: originalRequest })) ?? undefined)
       : undefined;
-  return checkWorkflowAccess(
+  const allowed = checkWorkflowAccess(
     workflow,
     profileId,
     {
@@ -67,4 +72,12 @@ export const hasWorkflowAccess = async (
     },
     operation
   );
+  return { allowed, ...(profileId ? { profileId } : {}) };
 };
+
+export const hasWorkflowAccess = async (
+  workflow: WorkflowAccessSubject,
+  request: KibanaRequest,
+  core: Pick<CoreStart, 'userProfile' | 'security'>,
+  options: WorkflowAccessOptions
+): Promise<boolean> => (await resolveWorkflowAccess(workflow, request, core, options)).allowed;

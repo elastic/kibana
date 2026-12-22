@@ -10,6 +10,8 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { test, testData } from '../../fixtures';
 import { EXTENDED_TIMEOUT, PRODUCTION_ENVIRONMENT } from '../../fixtures/constants';
 
+const DATA_VIEW_FIELDS_API_PATH = '/internal/data_views/';
+
 test.describe(
   'Service Overview - Filters',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
@@ -134,11 +136,30 @@ test.describe(
       page,
       pageObjects: { serviceDetailsPage, datePicker },
     }) => {
+      // The APM search bar ignores a range submit while its ad hoc data view is still
+      // loading, so wait for the data view's field request before touching the picker.
+      // Register the wait before navigating so the response can't be missed.
+      const apmDataViewFieldsResponse = page.waitForResponse(
+        (response) => {
+          const url = new URL(response.url());
+          return (
+            url.pathname.startsWith(DATA_VIEW_FIELDS_API_PATH) &&
+            url.pathname.includes('fields') &&
+            (url.searchParams.get('pattern') ?? '').includes('apm') &&
+            response.ok()
+          );
+        },
+        { timeout: EXTENDED_TIMEOUT }
+      );
+
       await serviceDetailsPage.overviewTab.goToTab({
         serviceName: testData.SERVICE_OPBEANS_NODE,
         rangeFrom: testData.START_DATE,
         rangeTo: testData.END_DATE,
       });
+      // waitForResponse resolves when the headers arrive, so also wait for the whole body.
+      const fieldsResponse = await apmDataViewFieldsResponse;
+      expect(await fieldsResponse.finished()).toBeNull();
 
       await test.step('Open date picker and select new time range', async () => {
         // datePicker.setAbsoluteRange auto-detects the picker variant, opens the

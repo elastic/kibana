@@ -67,6 +67,13 @@ export class ControlEditor {
       .waitFor({ state: 'visible' });
   }
 
+  /** Sets the step of a range slider control. Requires the range slider type to be selected. */
+  async setRangeSliderStep(step: number): Promise<void> {
+    await this.flyout
+      .locator('[data-test-subj="rangeSliderControl__stepAdditionalSetting"]')
+      .fill(String(step));
+  }
+
   /**
    * Cancels the editor and confirms the discard prompt. The controls plugin always asks to
    * confirm once the editor has unsaved changes, which is the case after any of the select

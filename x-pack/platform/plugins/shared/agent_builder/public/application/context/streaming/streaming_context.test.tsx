@@ -64,6 +64,26 @@ describe('StreamingProvider', () => {
     });
   });
 
+  it('mutateSendMessage keeps the attachments the send carried on its stream', () => {
+    const { result } = setup();
+    const attachments = [{ id: 'a1', type: 'text' as const, data: { content: 'x' } }];
+
+    act(() =>
+      result.current.mutateSendMessage({
+        message: 'hi',
+        conversationId: 'conv-1',
+        agentId: 'agent-1',
+        attachments,
+      })
+    );
+
+    expect(result.current.activeStreams.get('conv-1')).toEqual({
+      type: 'send',
+      streamId: expect.any(String),
+      attachments,
+    });
+  });
+
   it('cancelStream asks every mutation to stop and remembers the stopped execution', () => {
     const { send, resume, attach, result } = setup();
     attach.cancel.mockReturnValue('exec-1');
@@ -137,5 +157,48 @@ describe('StreamingProvider', () => {
     expect(send.cancel).not.toHaveBeenCalled();
     expect(resume.cancel).not.toHaveBeenCalled();
     expect(attach.cancel).not.toHaveBeenCalled();
+  });
+
+  describe('the unsent input of a refused send', () => {
+    const unsent = {
+      message: 'see [invoice.pdf](binary://invoice.pdf)',
+      attachments: [{ type: 'binary', origin: 'file-1', description: 'invoice.pdf' }],
+    };
+
+    it('is kept for its conversation until it is cleared', () => {
+      const { result } = setup();
+
+      act(() => result.current.setUnsentInput('conv-1', unsent));
+
+      expect(result.current.byConversationId['conv-1'].unsentInput).toBe(unsent);
+      expect(result.current.byConversationId['conv-2']).toBeUndefined();
+
+      act(() => result.current.clearUnsentInput('conv-1'));
+
+      expect(result.current.byConversationId['conv-1'].unsentInput).toBeUndefined();
+    });
+
+    it('does not touch the pending message of the conversation', () => {
+      const { result } = setup();
+      const { setPendingMessage } = jest.mocked(useSendMessageMutation).mock.calls[0][0];
+
+      act(() => setPendingMessage('conv-1', 'hello'));
+      act(() => result.current.setUnsentInput('conv-1', unsent));
+
+      expect(result.current.byConversationId['conv-1']).toEqual({
+        pendingMessage: 'hello',
+        pendingAttachments: undefined,
+        unsentInput: unsent,
+      });
+    });
+
+    it('does nothing when there is none to clear', () => {
+      const { result } = setup();
+      const before = result.current.byConversationId;
+
+      act(() => result.current.clearUnsentInput('conv-1'));
+
+      expect(result.current.byConversationId).toBe(before);
+    });
   });
 });

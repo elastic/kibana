@@ -16,6 +16,11 @@ export interface ExtractedSchemaPropertyPath {
   type: ZodTypeKind;
   description?: string;
   displayType?: string;
+  /**
+   * The keys that make up `path`, present with `includeSegments`. `path` joins them with dots, so a
+   * key that contains a dot (`host.name`) is ambiguous there and is one entry here.
+   */
+  segments?: string[];
 }
 
 export interface ExtractSchemaPropertyPathsOptions {
@@ -23,6 +28,8 @@ export interface ExtractSchemaPropertyPathsOptions {
    * When true, each entry includes `description` (from Zod `.describe()`) and `displayType`
    */
   includeMetadata?: boolean;
+  /** When true, each entry includes `segments`, the keys of its path. */
+  includeSegments?: boolean;
 }
 
 function getZodDescription(schema: ZodType): string | undefined {
@@ -98,10 +105,43 @@ function attachMetadata(
   entry.displayType = getMetadataDisplayType(valueSchema);
 }
 
+function isDiscriminatedObjectUnion(schema: ZodType): schema is z.ZodDiscriminatedUnion {
+  return (
+    schema instanceof z.ZodDiscriminatedUnion &&
+    (schema.options as ZodType[]).every((option) => option instanceof z.ZodObject)
+  );
+}
+
+function extractUnionPropertyPaths(
+  unionSchema: z.ZodDiscriminatedUnion,
+  prefix: string,
+  options: ExtractSchemaPropertyPathsOptions | undefined,
+  prefixSegments: string[]
+): ExtractedSchemaPropertyPath[] {
+  const paths: ExtractedSchemaPropertyPath[] = [];
+  const seen = new Set<string>();
+  for (const option of unionSchema.options as ZodType[]) {
+    for (const nested of extractSchemaPropertyPathsRecursive(
+      option,
+      prefix,
+      options,
+      prefixSegments
+    )) {
+      const key = nested.segments ? JSON.stringify(nested.segments) : nested.path;
+      if (!seen.has(key)) {
+        seen.add(key);
+        paths.push(nested);
+      }
+    }
+  }
+  return paths;
+}
+
 function extractSchemaPropertyPathsRecursive(
   zodSchema: ZodType,
   prefix = '',
-  options?: ExtractSchemaPropertyPathsOptions
+  options?: ExtractSchemaPropertyPathsOptions,
+  prefixSegments: string[] = []
 ): ExtractedSchemaPropertyPath[] {
   const paths: ExtractedSchemaPropertyPath[] = [];
 
@@ -117,15 +157,24 @@ function extractSchemaPropertyPathsRecursive(
       const valueSchema = value as ZodType;
       const type = getSchemaType(valueSchema);
 
+      const currentSegments = [...prefixSegments, key];
       const entry: ExtractedSchemaPropertyPath = {
         path: currentPath,
         type,
       };
+      if (options?.includeSegments) {
+        entry.segments = currentSegments;
+      }
       attachMetadata(entry, valueSchema, options);
       paths.push(entry);
 
       // Recursively extract nested paths
-      const nestedPaths = extractSchemaPropertyPathsRecursive(valueSchema, currentPath, options);
+      const nestedPaths = extractSchemaPropertyPathsRecursive(
+        valueSchema,
+        currentPath,
+        options,
+        currentSegments
+      );
       paths.push(...nestedPaths);
     }
   }
@@ -135,7 +184,12 @@ function extractSchemaPropertyPathsRecursive(
     const valueType = (zodSchema as z.ZodRecord).valueType as ZodType;
     if (valueType) {
       // For records, we can't know the exact keys, but we can extract the value structure
-      const nestedPaths = extractSchemaPropertyPathsRecursive(valueType, prefix, options);
+      const nestedPaths = extractSchemaPropertyPathsRecursive(
+        valueType,
+        prefix,
+        options,
+        prefixSegments
+      );
       paths.push(...nestedPaths);
     }
   }
@@ -146,7 +200,12 @@ function extractSchemaPropertyPathsRecursive(
     (zodSchema.def.type === 'optional' || zodSchema.def.type === 'nullable')
   ) {
     const innerType = (zodSchema as z.ZodOptional<ZodType>).unwrap();
-    const nestedPaths = extractSchemaPropertyPathsRecursive(innerType, prefix, options);
+    const nestedPaths = extractSchemaPropertyPathsRecursive(
+      innerType,
+      prefix,
+      options,
+      prefixSegments
+    );
     paths.push(...nestedPaths);
   }
 
@@ -154,9 +213,22 @@ function extractSchemaPropertyPathsRecursive(
   // same dot notation used for array-of-object fields in trigger conditions.
   else if (zodSchema instanceof z.ZodArray) {
     const elementType = zodSchema.element as ZodType;
-    const nestedPaths = extractSchemaPropertyPathsRecursive(elementType, prefix, options);
+    const nestedPaths = extractSchemaPropertyPathsRecursive(
+      elementType,
+      prefix,
+      options,
+      prefixSegments
+    );
     paths.push(...nestedPaths);
     return paths;
+  }
+
+  // Handle ZodDiscriminatedUnion of objects: traverse every branch and deduplicate shared paths
+  // (e.g. discriminator keys like `effectiveIdentity.type` present on every branch).
+  // Leave non-discriminated unions (e.g. `number | { value, relation }`) unexpanded so the parent
+  // remains selectable as a single value.
+  else if (isDiscriminatedObjectUnion(zodSchema)) {
+    paths.push(...extractUnionPropertyPaths(zodSchema, prefix, options, prefixSegments));
   }
 
   return paths;

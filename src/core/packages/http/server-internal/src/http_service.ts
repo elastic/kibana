@@ -48,6 +48,7 @@ import type { HttpConfigType } from './http_config';
 import { HttpConfig, config as httpConfig } from './http_config';
 import { HttpServer } from './http_server';
 import { HttpsRedirectServer } from './https_redirect_server';
+import { CDN_ENABLED_FEATURE_FLAG } from './cdn_config';
 import type {
   InternalHttpServicePreboot,
   InternalHttpServiceSetup,
@@ -91,6 +92,7 @@ export class HttpService implements CoreService<
     [HttpConfigType, PermissionsPolicyConfigType]
   >;
   private configSubscription?: Subscription;
+  private cdnFeatureFlagSubscription?: Subscription;
   private currentConfig?: HttpConfig;
   private selfClient?: InternalHttpSelfService;
   private selfClientUiamAttestationGetter?: SelfClientUiamAttestationGetter;
@@ -335,6 +337,15 @@ export class HttpService implements CoreService<
         }
         this.selfClientOwnClientAuthenticationCheck = check;
       },
+      observeCdnFeatureFlag: (featureFlags) => {
+        if (this.cdnFeatureFlagSubscription) {
+          throw new Error('The CDN feature flag is already being observed');
+        }
+        const { config, staticAssets } = internalSetup;
+        this.cdnFeatureFlagSubscription = featureFlags
+          .getBooleanValue$(CDN_ENABLED_FEATURE_FLAG, Boolean(config.cdn.baseHref))
+          .subscribe((enabled) => staticAssets.setCdnEnabled(enabled));
+      },
     };
   }
 
@@ -470,6 +481,8 @@ export class HttpService implements CoreService<
   public async stop() {
     this.configSubscription?.unsubscribe();
     this.configSubscription = undefined;
+    this.cdnFeatureFlagSubscription?.unsubscribe();
+    this.cdnFeatureFlagSubscription = undefined;
 
     if (!this.isPrebootServerStopped) {
       this.isPrebootServerStopped = false;

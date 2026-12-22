@@ -198,7 +198,9 @@ describe('StepConfigurePackage', () => {
     render(false, true);
 
     expect(
-      await renderResult.findByText('Inputs are locked while the CloudFormation stack is created')
+      await renderResult.findByText(
+        'Inputs are locked while the CloudFormation stack is created or updated'
+      )
     ).toBeInTheDocument();
     const switches = renderResult.getAllByRole('switch');
     expect(switches.length).toBeGreaterThan(0);
@@ -214,7 +216,9 @@ describe('StepConfigurePackage', () => {
 
     await renderResult.findByText('Collect logs from Nginx instances');
     expect(
-      renderResult.queryByText('Inputs are locked while the CloudFormation stack is created')
+      renderResult.queryByText(
+        'Inputs are locked while the CloudFormation stack is created or updated'
+      )
     ).not.toBeInTheDocument();
   });
 

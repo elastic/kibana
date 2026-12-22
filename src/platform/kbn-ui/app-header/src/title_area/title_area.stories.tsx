@@ -58,7 +58,8 @@ const HeaderWithTitle = ({
   return (
     <div
       css={css`
-        width: ${width ? `${width}px` : '100%'};
+        width: 100%;
+        max-width: ${width ? `${width}px` : '100%'};
       `}
     >
       <AppHeaderView
@@ -87,7 +88,7 @@ const meta: Meta<AppHeaderEditableTitleStoryProps> = {
   component: HeaderWithTitle,
   decorators: [
     (Story) => (
-      <EuiPageTemplate>
+      <EuiPageTemplate minHeight={0}>
         <Story />
       </EuiPageTemplate>
     ),
@@ -112,6 +113,8 @@ export default meta;
 type Story = StoryObj<AppHeaderEditableTitleStoryProps>;
 
 export const Default: Story = {
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 64 } },
   args: {
     initialTitle: 'System Shells via Services',
   },

@@ -9,6 +9,7 @@ import type { PolicyDiffEntry } from '../domain/diff_policy_config';
 import { type PolicyChangeFact, type PolicyChangeSideEffect } from '../domain/impact';
 import { type PolicyChangeOperation } from '../../../../../common/workflows/step_types/endpoint/policies/policy_change_operation';
 import type { AssessPolicyChangeDto } from '../services/assess_change';
+import { PolicyApprovalContentTooLargeError } from '../services/policy_errors';
 import type {
   PresentedFromTo,
   PresentedPolicyIdentity,
@@ -18,6 +19,7 @@ import type {
 import {
   DEFAULT_TRIM_LIMITS,
   TIGHTEST_TRIM_LIMITS,
+  fitsGuardedEnvelope,
   omitTrailingToFit,
   presentBoundedIdentityStrings,
   presentFromTo,
@@ -78,21 +80,28 @@ type PresentedSectionTruncation = {
   readonly [K in `${SectionPrefix}_value_total`]?: number;
 };
 
-type AssessmentPresentation = Readonly<{
-  policy: PresentedPolicy;
-  spaceId: string;
-  requestedOperations: readonly (
-    | PresentedRequestedOperation
-    | PresentedRequestedOperationIdentity
-  )[];
-  requestedImpact: readonly PresentedPolicyChangeFact[];
-  expandedChanges: readonly PresentedPolicyChangeFact[];
-  normalizedDiff: readonly PresentedNormalizedDiff[];
-  sideEffects: readonly PresentedSideEffect[];
-  globalBlockers: readonly PresentedGlobalBlocker[];
-  advisories: readonly AssessPolicyChangeDto['assessment']['advisories'][number][];
-  blastRadius: PresentedBlastRadius;
-}> &
+type AssessmentApprovalContent = Readonly<{
+  confirmationMarkdown: string;
+  approvable: boolean;
+  approvedProposalDigest: string;
+}>;
+
+type AssessmentPresentation = Partial<AssessmentApprovalContent> &
+  Readonly<{
+    policy: PresentedPolicy;
+    spaceId: string;
+    requestedOperations: readonly (
+      | PresentedRequestedOperation
+      | PresentedRequestedOperationIdentity
+    )[];
+    requestedImpact: readonly PresentedPolicyChangeFact[];
+    expandedChanges: readonly PresentedPolicyChangeFact[];
+    normalizedDiff: readonly PresentedNormalizedDiff[];
+    sideEffects: readonly PresentedSideEffect[];
+    globalBlockers: readonly PresentedGlobalBlocker[];
+    advisories: readonly AssessPolicyChangeDto['assessment']['advisories'][number][];
+    blastRadius: PresentedBlastRadius;
+  }> &
   PresentedSectionTruncation;
 
 const ASSESS_DISPLAY_CAP = 50;
@@ -208,7 +217,10 @@ const presentBlastRadius = (
   return { population, source, status };
 };
 
-export const presentAssessPolicyChange = (dto: AssessPolicyChangeDto): AssessmentPresentation => {
+export const presentAssessPolicyChange = (
+  dto: AssessPolicyChangeDto,
+  approvalContent?: AssessmentApprovalContent
+): AssessmentPresentation => {
   const { assessment, enrollment, spaceId } = dto;
   const policy = presentAssessmentPolicy(assessment.policy.snapshot.identity);
   const blastRadius = presentBlastRadius(enrollment);
@@ -231,6 +243,7 @@ export const presentAssessPolicyChange = (dto: AssessPolicyChangeDto): Assessmen
     const advisories = assessment.advisories;
 
     return {
+      ...approvalContent,
       policy,
       spaceId,
       requestedOperations: requested.map((operation) =>
@@ -256,6 +269,7 @@ export const presentAssessPolicyChange = (dto: AssessPolicyChangeDto): Assessmen
     const requested = requestedOperations.slice(0, requestedKeep);
 
     return {
+      ...approvalContent,
       policy,
       spaceId,
       requestedOperations: requested.map(presentRequestedOperationIdentity),
@@ -275,24 +289,34 @@ export const presentAssessPolicyChange = (dto: AssessPolicyChangeDto): Assessmen
     };
   };
 
-  const skeleton = (): AssessmentPresentation => ({
-    policy,
-    spaceId,
-    requestedOperations: [],
-    ...arrayTrimMeta('requestedOperations', 0, requestedTotal),
-    requestedImpact: [],
-    ...arrayTrimMeta('requestedImpact', 0, requestedImpact.length),
-    expandedChanges: [],
-    ...arrayTrimMeta('expandedChanges', 0, expandedChanges.length),
-    normalizedDiff: [],
-    ...arrayTrimMeta('normalizedDiff', 0, assessment.normalizedDiff.length),
-    sideEffects: [],
-    ...arrayTrimMeta('sideEffects', 0, assessment.sideEffects.length),
-    globalBlockers: [],
-    ...arrayTrimMeta('globalBlockers', 0, assessment.globalBlockers.length),
-    advisories: assessment.advisories,
-    blastRadius,
-  });
+  const skeleton = (): AssessmentPresentation => {
+    const result: AssessmentPresentation = {
+      ...approvalContent,
+      policy,
+      spaceId,
+      requestedOperations: [],
+      ...arrayTrimMeta('requestedOperations', 0, requestedTotal),
+      requestedImpact: [],
+      ...arrayTrimMeta('requestedImpact', 0, requestedImpact.length),
+      expandedChanges: [],
+      ...arrayTrimMeta('expandedChanges', 0, expandedChanges.length),
+      normalizedDiff: [],
+      ...arrayTrimMeta('normalizedDiff', 0, assessment.normalizedDiff.length),
+      sideEffects: [],
+      ...arrayTrimMeta('sideEffects', 0, assessment.sideEffects.length),
+      globalBlockers: [],
+      ...arrayTrimMeta('globalBlockers', 0, assessment.globalBlockers.length),
+      advisories: assessment.advisories,
+      blastRadius,
+    };
+    if (
+      approvalContent !== undefined &&
+      !fitsGuardedEnvelope(result, ASSESS_POLICY_CHANGE_MAX_RESULT_TOKENS)
+    ) {
+      throw new PolicyApprovalContentTooLargeError();
+    }
+    return result;
+  };
 
   const defaultFit = tryOmitTrailingToFit(
     (keep) => build(keep, DEFAULT_TRIM_LIMITS),

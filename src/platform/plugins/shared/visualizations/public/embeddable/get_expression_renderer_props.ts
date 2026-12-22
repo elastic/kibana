@@ -87,11 +87,6 @@ export const getExpressionRendererProps: (params: GetExpressionRendererPropsPara
 
   const timefilter = getTimeFilter();
   const expressionVariables = await vis.type.getExpressionVariables?.(vis, timefilter);
-  const inspectorAdapters = vis.type.inspectorAdapters
-    ? typeof vis.type.inspectorAdapters === 'function'
-      ? vis.type.inspectorAdapters()
-      : vis.type.inspectorAdapters
-    : undefined;
   const loaderParams = {
     searchContext: {
       timeRange,
@@ -112,7 +107,6 @@ export const getExpressionRendererProps: (params: GetExpressionRendererPropsPara
     syncCursor,
     uiState: vis.uiState,
     interactive: !disableTriggers && viewMode !== 'non-interactive',
-    inspectorAdapters,
     executionContext,
     onRender$: onRender,
     onData$: onData,
