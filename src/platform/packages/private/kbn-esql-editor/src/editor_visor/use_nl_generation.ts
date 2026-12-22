@@ -9,11 +9,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NL_TO_ESQL_ROUTE } from '@kbn/esql-types';
+import type { NlToEsqlResponse } from '@kbn/esql-types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
 import { reportEsqlError } from '../report_error';
 import { nlErrorMessage } from './visor_i18n';
 import type { ESQLEditorDeps, VisorNlResultHandler } from '../types';
+import { VisorNlOutcome } from '../telemetry/telemetry_service';
 import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
 
 const INFERENCE_CONNECTORS_ROUTE = '/internal/inference/connectors';
@@ -33,6 +35,20 @@ const loadHasInferenceConnector = (http: ESQLEditorDeps['core']['http']): Promis
       return false;
     });
   return inferenceConnectorRequest;
+};
+
+/** Reads the HTTP status (absent for network errors) and the server's error code from a failed request. */
+const getRequestErrorDetails = (error: unknown): { httpStatus?: number; errorCode?: string } => {
+  const { response, body } = (error ?? {}) as {
+    response?: { status?: unknown };
+    body?: { attributes?: { code?: unknown } };
+  };
+  const status = response?.status;
+  const code = body?.attributes?.code;
+  return {
+    httpStatus: typeof status === 'number' ? status : undefined,
+    errorCode: typeof code === 'string' ? code : undefined,
+  };
 };
 
 /** Drops the cached connector lookup so tests can change the result. */
@@ -112,36 +128,65 @@ export const useNlGeneration = ({
     setIsNlLoading(true);
     const startTime = Date.now();
     let appliedContent = false;
+    let isOutcomeTracked = false;
+    // Reports what the user got, exactly once per submission.
+    const trackOutcome = (
+      outcome: VisorNlOutcome,
+      details: { status?: string; errorCode?: string; httpStatus?: number; attempts?: number } = {}
+    ) => {
+      if (isOutcomeTracked) return;
+      isOutcomeTracked = true;
+      telemetryService?.trackVisorNlCompleted({
+        outcome,
+        durationMs: Date.now() - startTime,
+        contextQueryLength: query.length,
+        ...details,
+      });
+    };
     try {
-      const result = await core.http.post<{ content: string }>(NL_TO_ESQL_ROUTE, {
+      const result = await core.http.post<NlToEsqlResponse>(NL_TO_ESQL_ROUTE, {
         body: JSON.stringify({ nlInstruction: trimmed, currentQuery: query }),
         signal: abortController.signal,
       });
-      if (abortController.signal.aborted) return;
-      if (result.content) {
-        trackNlResult(
-          trimmed.length,
-          query.length,
-          startTime,
-          true,
-          undefined,
-          result.content.length
-        );
-        if (onNlResult) {
-          // The prompt stays until the generated query is kept
-          onNlResult(result.content, { onAccept: () => setNlValue(''), onReject: onNlReject });
-        } else {
-          appliedContent = true;
-          onUpdateAndSubmitQuery(result.content);
-        }
+      if (abortController.signal.aborted) {
+        trackOutcome(VisorNlOutcome.ABORTED);
+        return;
+      }
+      const { content, status, pipeline } = result;
+      const resultDetails = { status, attempts: pipeline?.attempts };
+      if (!content) {
+        trackOutcome(VisorNlOutcome.EMPTY, resultDetails);
+        return;
+      }
+      trackNlResult(trimmed.length, query.length, startTime, true, undefined, content.length);
+      trackOutcome(
+        content.trim() === query.trim() ? VisorNlOutcome.UNCHANGED : VisorNlOutcome.APPLIED,
+        resultDetails
+      );
+      if (onNlResult) {
+        // The prompt stays until the generated query is kept
+        onNlResult(content, { onAccept: () => setNlValue(''), onReject: onNlReject });
+      } else {
+        appliedContent = true;
+        onUpdateAndSubmitQuery(content);
       }
     } catch (error) {
-      if (abortController.signal.aborted) return;
+      if (abortController.signal.aborted) {
+        trackOutcome(VisorNlOutcome.ABORTED);
+        return;
+      }
       reportEsqlError(error, { errorType: 'NlToEsql' });
       const errorCode = String(
         (error as { body?: { statusCode?: number } })?.body?.statusCode ?? ''
       );
       trackNlResult(trimmed.length, query.length, startTime, false, errorCode || undefined);
+      const requestErrorDetails = getRequestErrorDetails(error);
+      trackOutcome(
+        requestErrorDetails.httpStatus === undefined
+          ? VisorNlOutcome.NETWORK_ERROR
+          : VisorNlOutcome.FAILED,
+        requestErrorDetails
+      );
       const message = (error as { body?: { message?: string } })?.body?.message ?? nlErrorMessage;
       core.notifications.toasts.addDanger({ title: message });
     } finally {
@@ -163,6 +208,7 @@ export const useNlGeneration = ({
     onNlReject,
     onUpdateAndSubmitQuery,
     trackNlResult,
+    telemetryService,
   ]);
 
   return { nlValue, setNlValue, isNlLoading, hasConnector, onNlSubmit, onStopGeneration };

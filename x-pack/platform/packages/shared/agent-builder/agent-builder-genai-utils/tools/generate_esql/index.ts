@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-export { generateEsql, type GenerateEsqlResponse, GenerateEsqlNoDataError } from './nl_to_esql';
+export {
+  generateEsql,
+  type GenerateEsqlResponse,
+  GenerateEsqlNoDataError,
+  type GenerateEsqlPipelineDiagnostics,
+} from './nl_to_esql';
+export { GenerateEsqlError, type GenerateEsqlStage } from './errors';
 export { generateEsqlCompletion, type GenerateEsqlCompletionResponse } from './esql_completion';
 export { getDefaultEsqlCacheKey, setDefaultEsqlCacheKey } from './cache_key';
 export { extractQueryTarget, type ExtractedQueryTarget } from './resolve_query_target';
