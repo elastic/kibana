@@ -15,7 +15,7 @@ export const initialSection = (
   <Markdown
     readOnly
     enableSoftLineBreaks
-    markdownContent={i18n.translate('languageDocumentation.documentationESQL.markdown', {
+    markdownContent={i18n.translate('esqlEditor.documentationESQL.markdown', {
       defaultMessage: `
 An ES|QL (Elasticsearch query language) query consists of a series of commands, separated by pipe characters: \`|\`. Each query starts with a **source command**, which produces a table, typically with data from Elasticsearch.
 

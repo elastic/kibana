@@ -27,6 +27,7 @@ The default export is the editor component. All props are documented on `ESQLEdi
 | `src/hooks/` | Editor state: validation, callbacks for the language services, query actions, latency tracking |
 | `src/editor_footer/` | Footer: errors and warnings, history and starred queries, keyboard shortcuts |
 | `src/editor_menu/` | Editor menu and help popover |
+| `src/documentation/` | ES\|QL quick reference: its sections and the flyout, shown with `@kbn/language-documentation`; the files in `generated/` come from `@kbn/esql-scripts` (`pnpm make:docs`) |
 | `src/editor_visor/` | Quick search visor with natural-language input |
 | `src/comment_to_esql/` | Generate ES\|QL from a `//` comment, and the review engine shared by all AI flows (`useReplaceReview`, `useReviewHost`); see its [README](src/comment_to_esql/README.md) |
 | `src/suggest_fix/` | AI suggested fix for query errors |

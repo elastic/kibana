@@ -58,7 +58,7 @@ const BACKTICK_REGEX = /`/g;
 const TEMPLATE_EXPRESSION_REGEX = /\$\{/g;
 
 /**
- * Renders the inline command documentation files consumed by `@kbn/language-documentation`, merging
+ * Renders the inline command documentation files consumed by `@kbn/esql-editor`, merging
  * the hand-written source and processing command docs with the license details of the
  * `@elastic/esql-definitions` command definitions.
  */
@@ -177,7 +177,7 @@ function generateCommandItemDoc({
   }
 
   // Sample (as a command) use a special suffix to avoid conflict with the same function name
-  const labelKey = `languageDocumentation.documentationESQL.${
+  const labelKey = `esqlEditor.documentationESQL.${
     name === 'sample' ? name + 'Command' : name
   }`;
   const descriptionKey = `${labelKey}.markdown`;
