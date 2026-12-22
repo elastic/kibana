@@ -21,52 +21,6 @@ import { GroupView } from './group_view';
 const groupNodeId = getNodeId('group', 'fact');
 
 describe('GroupView', () => {
-  it('mentions the top type only when the group has more than one type', () => {
-    const group = makeGroupNode({ id: groupNodeId, count: 30 });
-    const singleTypeLayout = toLayout([
-      group,
-      makeTypeNode({
-        id: getNodeId('type', `${FACT_TYPE_PREFIX}only`),
-        key: `${FACT_TYPE_PREFIX}only`,
-        label: 'Only',
-        count: 30,
-        parentId: groupNodeId,
-      }),
-    ]);
-
-    renderWithProviders(
-      <GroupView layout={singleTypeLayout} node={group} onFocusChange={jest.fn()} />
-    );
-
-    expect(screen.queryByText(/mostly/i)).toBeNull();
-
-    renderWithProviders(
-      <GroupView
-        layout={toLayout([
-          group,
-          makeTypeNode({
-            id: getNodeId('type', `${FACT_TYPE_PREFIX}high`),
-            key: `${FACT_TYPE_PREFIX}high`,
-            label: 'High',
-            count: 20,
-            parentId: groupNodeId,
-          }),
-          makeTypeNode({
-            id: getNodeId('type', `${FACT_TYPE_PREFIX}low`),
-            key: `${FACT_TYPE_PREFIX}low`,
-            label: 'Low',
-            count: 10,
-            parentId: groupNodeId,
-          }),
-        ])}
-        node={group}
-        onFocusChange={jest.fn()}
-      />
-    );
-
-    expect(screen.getByText(/mostly High/i)).toBeInTheDocument();
-  });
-
   it('lists type rows by count and focuses the clicked type', async () => {
     const user = userEvent.setup();
     const onFocusChange = jest.fn();

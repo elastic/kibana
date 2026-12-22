@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { act, fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import React from 'react';
-import { LIST_KI_SEARCH_DEBOUNCE_MS } from '../../../ki/list/list_ki_search_box';
 import { MAX_KI_PAGE_SIZE } from '../../../../../../common/constants';
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
 import type { useListKi } from '../../../../hooks/use_list_ki';
+import { getNodeId } from '../../helpers';
 import { toLayout } from '../../graph/layout/pack_layout';
 import type { DiscoveryLayout } from '../../types';
 import { TypeView } from './type_view';
@@ -72,22 +72,20 @@ const listKiResult = (
   ...overrides,
 });
 
+const onKiSelect = jest.fn();
+
 const renderTypeView = (
   node: typeof type = type,
   layout: DiscoveryLayout = layoutWithGroup
 ): ReturnType<typeof renderWithProviders> =>
-  renderWithProviders(<TypeView aiIndexId={AI_INDEX_ID} node={node} layout={layout} />);
-
-const submitSearch = (value: string): void => {
-  fireEvent.change(screen.getByTestId('contextListKiSearchBox'), { target: { value } });
-  act(() => {
-    jest.advanceTimersByTime(LIST_KI_SEARCH_DEBOUNCE_MS);
-  });
-};
+  renderWithProviders(
+    <TypeView aiIndexId={AI_INDEX_ID} node={node} layout={layout} onKiSelect={onKiSelect} />
+  );
 
 describe('TypeView', () => {
   beforeEach(() => {
     mockUseListKi.mockReturnValue(listKiResult());
+    onKiSelect.mockClear();
   });
 
   it('requests KIs with the same args as the discovery graph', () => {
@@ -169,128 +167,25 @@ describe('TypeView', () => {
     expect(screen.queryByText(/Updated/)).not.toBeInTheDocument();
   });
 
-  it('hides the search box when the type has at most 10 documents', () => {
-    const smallType = makeTypeNode({
-      groupId: 'entity',
-      parentId: 'group:entity',
-      label: 'Host',
-      count: 10,
-      key: 'entity:host',
-    });
-    mockUseListKi.mockReturnValue(
-      listKiResult({ total: 10, kis: [], summary: { total: 10, countsByType: [] } })
-    );
-
-    renderTypeView(smallType, layoutWithGroup);
-
-    expect(screen.queryByTestId('contextListKiSearchBox')).not.toBeInTheDocument();
-  });
-
-  it('shows the search box when the type has more than 10 documents', () => {
-    const largerType = makeTypeNode({
-      groupId: 'entity',
-      parentId: 'group:entity',
-      label: 'Host',
-      count: 11,
-      key: 'entity:host',
-    });
-
-    renderTypeView(largerType, layoutWithGroup);
-
-    expect(screen.getByTestId('contextListKiSearchBox')).toBeInTheDocument();
-  });
-
-  it('passes a trimmed query to useListKi after debounce and omits it when cleared', () => {
-    jest.useFakeTimers();
-    try {
-      renderTypeView();
-      mockUseListKi.mockClear();
-
-      submitSearch('  foo  ');
-
-      expect(mockUseListKi).toHaveBeenLastCalledWith({
-        aiIndexId: AI_INDEX_ID,
-        type: type.key,
-        size: MAX_KI_PAGE_SIZE,
-        query: 'foo',
-      });
-
-      submitSearch('');
-
-      expect(mockUseListKi).toHaveBeenLastCalledWith({
-        aiIndexId: AI_INDEX_ID,
-        type: type.key,
-        size: MAX_KI_PAGE_SIZE,
-      });
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('passes a trimmed query immediately when Enter is pressed', () => {
-    jest.useFakeTimers();
-    try {
-      renderTypeView();
-      mockUseListKi.mockClear();
-
-      const searchBox = screen.getByTestId('contextListKiSearchBox');
-      fireEvent.change(searchBox, { target: { value: '  foo  ' } });
-      fireEvent.keyDown(searchBox, { key: 'Enter', code: 'Enter' });
-
-      expect(mockUseListKi).toHaveBeenLastCalledWith({
-        aiIndexId: AI_INDEX_ID,
-        type: type.key,
-        size: MAX_KI_PAGE_SIZE,
-        query: 'foo',
-      });
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('shows the search empty message when a query returns no documents', () => {
-    jest.useFakeTimers();
-    try {
-      mockUseListKi.mockReturnValue(listKiResult({ kis: [], total: 0 }));
-      renderTypeView();
-      submitSearch('refund');
-
-      expect(screen.getByText('No Knowledge documents match your search.')).toBeInTheDocument();
-      expect(
-        screen.queryByText('No Knowledge documents of this type yet.')
-      ).not.toBeInTheDocument();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('shows the matches cap note when searching with more results than the page size', () => {
-    jest.useFakeTimers();
-    try {
-      mockUseListKi.mockReturnValue(
-        listKiResult({
-          total: MAX_KI_PAGE_SIZE + 1,
-          summary: { total: MAX_KI_PAGE_SIZE + 1, countsByType: [] },
-        })
-      );
-      renderTypeView();
-      submitSearch('refund');
-
-      expect(screen.getByText(/first 100 of 101 matches/)).toBeInTheDocument();
-      expect(screen.queryByText(/most recent of/)).not.toBeInTheDocument();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('keeps the list visible while a search refetch is in flight', () => {
-    mockUseListKi.mockReturnValue(listKiResult({ isFetching: true, isPreviousData: true }));
-
+  it('selects a KI when its row is clicked', () => {
     renderTypeView();
 
-    expect(
-      screen.queryByTestId('contextDiscoveryGraphDetailsTypeListSkeleton')
-    ).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('contextDiscoveryGraphDetailsKiRow').length).toBeGreaterThan(0);
+    const kiNodeId = getNodeId('ki', 'proxy-us-east-17');
+    fireEvent.click(screen.getByText('proxy-us-east-17'));
+
+    expect(onKiSelect).toHaveBeenCalledWith(kiNodeId);
+  });
+
+  it('selects the same KI again when its row is clicked twice', () => {
+    renderTypeView();
+
+    const kiNodeId = getNodeId('ki', 'proxy-us-east-17');
+    const row = screen.getByText('proxy-us-east-17');
+    fireEvent.click(row);
+    fireEvent.click(row);
+
+    expect(onKiSelect).toHaveBeenCalledTimes(2);
+    expect(onKiSelect).toHaveBeenNthCalledWith(1, kiNodeId);
+    expect(onKiSelect).toHaveBeenNthCalledWith(2, kiNodeId);
   });
 });

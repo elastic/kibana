@@ -17,6 +17,7 @@ interface DetailsContentProps {
   layout: DiscoveryLayout;
   focus: DiscoveryFocus;
   onFocusChange: (focus: string) => void;
+  onKiSelect: (kiNodeId: string) => void;
 }
 
 interface DiscoveryDetailsPanelProps extends DetailsContentProps {
@@ -36,6 +37,7 @@ const DetailsContent = ({
   layout,
   focus,
   onFocusChange,
+  onKiSelect,
 }: DetailsContentProps): React.ReactElement => {
   const focusedNode = focus === undefined ? undefined : layout.byId.get(focus);
 
@@ -44,7 +46,9 @@ const DetailsContent = ({
   }
 
   if (focusedNode?.level === 'type') {
-    return <TypeView aiIndexId={aiIndexId} node={focusedNode} layout={layout} />;
+    return (
+      <TypeView aiIndexId={aiIndexId} node={focusedNode} layout={layout} onKiSelect={onKiSelect} />
+    );
   }
 
   return <RootView layout={layout} onFocusChange={onFocusChange} />;

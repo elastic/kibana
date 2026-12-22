@@ -6,13 +6,14 @@
  */
 
 import { EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
 import type { DiscoveryLayout } from '../../types';
 import { GROUP_COLORS, LEVELS } from '../../graph/levels';
 import { DocumentCount } from '../../graph/canvas/hover_card/hover_card_header';
 import { DetailsHeader } from '../shared/header';
-import { DetailsRow } from '../shared/row';
+import { DetailsList } from '../shared/list';
 import { DetailsSectionTitle } from '../shared/section_title';
 import { getGroupSummaries } from '../summaries';
 
@@ -29,6 +30,25 @@ export const RootView = ({ layout, onFocusChange }: RootViewProps): React.ReactE
     0
   );
   const groupCount = groupSummaries.length;
+
+  const listItems = groupSummaries.map(({ node, typeCount, documentCount: groupDocuments }) => ({
+    id: node.id,
+    title: node.label,
+    shape: LEVELS.group.shape,
+    color: GROUP_COLORS[node.groupId](euiTheme),
+    isTitleCapitalized: LEVELS.group.isLabelCapitalized,
+    meta: (
+      <FormattedMessage
+        id="xpack.contextEngine.discoveryGraph.details.groupRowMeta"
+        defaultMessage="{types, plural, one {# type} other {# types}} · {documents}"
+        values={{
+          types: typeCount,
+          documents: <DocumentCount documentCount={groupDocuments} />,
+        }}
+      />
+    ),
+    'data-test-subj': `contextDiscoveryGraphDetailsGroupRow-${node.groupId}`,
+  }));
 
   return (
     <div data-test-subj="contextDiscoveryGraphDetailsRoot">
@@ -59,29 +79,16 @@ export const RootView = ({ layout, onFocusChange }: RootViewProps): React.ReactE
         data-test-subj="contextDiscoveryGraphDetailsGroupsSection"
       />
       <EuiSpacer size="s" />
-      {groupSummaries.map(({ node, typeCount, documentCount: groupDocuments }) => (
-        <DetailsRow
-          key={node.id}
-          shape={LEVELS.group.shape}
-          color={GROUP_COLORS[node.groupId](euiTheme)}
-          title={node.label}
-          isTitleCapitalized={LEVELS.group.isLabelCapitalized}
-          meta={
-            <FormattedMessage
-              id="xpack.contextEngine.discoveryGraph.details.groupRowMeta"
-              defaultMessage="{types, plural, one {# type} other {# types}} · {documents}"
-              values={{
-                types: typeCount,
-                documents: <DocumentCount documentCount={groupDocuments} />,
-              }}
-            />
+      <DetailsList
+        items={listItems}
+        aria-label={i18n.translate(
+          'xpack.contextEngine.discoveryGraph.details.groupsListAriaLabel',
+          {
+            defaultMessage: 'Groups',
           }
-          onClick={() => {
-            onFocusChange(node.id);
-          }}
-          data-test-subj={`contextDiscoveryGraphDetailsGroupRow-${node.groupId}`}
-        />
-      ))}
+        )}
+        onSelect={onFocusChange}
+      />
     </div>
   );
 };

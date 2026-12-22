@@ -142,6 +142,7 @@ export const DiscoveryGraphExplorer = ({
             layout={layout}
             focus={focus}
             onFocusChange={goToFocus}
+            onKiSelect={selectKi}
             isLoading={isLoading}
           />
         }

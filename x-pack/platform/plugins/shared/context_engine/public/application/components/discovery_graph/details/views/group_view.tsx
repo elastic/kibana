@@ -6,13 +6,14 @@
  */
 
 import { EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
 import type { DiscoveryLayout, GroupNode } from '../../types';
 import { GROUP_COLORS, LEVELS } from '../../graph/levels';
 import { DocumentCount } from '../../graph/canvas/hover_card/hover_card_header';
 import { DetailsHeader } from '../shared/header';
-import { DetailsRow } from '../shared/row';
+import { DetailsList } from '../shared/list';
 import { DetailsSectionTitle } from '../shared/section_title';
 import { getTypeSummaries } from '../summaries';
 
@@ -28,8 +29,6 @@ export const GroupView = ({ layout, node, onFocusChange }: GroupViewProps): Reac
   const typeCount = typeSummaries.length;
   const documentCount =
     node.count ?? typeSummaries.reduce((sum, { documentCount: n }) => sum + n, 0);
-  const topTypeLabel =
-    typeCount > 1 && typeSummaries[0] !== undefined ? typeSummaries[0].node.label : undefined;
   const groupColor = GROUP_COLORS[node.groupId](euiTheme);
   const description =
     node.groupId === 'fact' ? (
@@ -44,6 +43,16 @@ export const GroupView = ({ layout, node, onFocusChange }: GroupViewProps): Reac
       />
     );
 
+  const listItems = typeSummaries.map(({ node: typeNode, documentCount: typeDocuments }) => ({
+    id: typeNode.id,
+    title: typeNode.label,
+    shape: LEVELS.type.shape,
+    color: groupColor,
+    isTitleCapitalized: LEVELS.type.isLabelCapitalized,
+    meta: <DocumentCount documentCount={typeDocuments} />,
+    'data-test-subj': `contextDiscoveryGraphDetailsTypeRow-${typeNode.groupId}-${typeNode.key}`,
+  }));
+
   return (
     <div data-test-subj="contextDiscoveryGraphDetailsGroup">
       <DetailsHeader
@@ -51,24 +60,11 @@ export const GroupView = ({ layout, node, onFocusChange }: GroupViewProps): Reac
         isTitleCapitalized={LEVELS.group.isLabelCapitalized}
         shape={{ shape: LEVELS.group.shape, color: groupColor }}
         summary={
-          topTypeLabel === undefined ? (
-            <FormattedMessage
-              id="xpack.contextEngine.discoveryGraph.details.groupSummary"
-              defaultMessage="{description}. {documents, plural, one {# document} other {# documents}} in {types, plural, one {# type} other {# types}}."
-              values={{ description, documents: documentCount, types: typeCount }}
-            />
-          ) : (
-            <FormattedMessage
-              id="xpack.contextEngine.discoveryGraph.details.groupSummaryWithTopType"
-              defaultMessage="{description}. {documents, plural, one {# document} other {# documents}} in {types, plural, one {# type} other {# types}}, mostly {topType}."
-              values={{
-                description,
-                documents: documentCount,
-                types: typeCount,
-                topType: topTypeLabel,
-              }}
-            />
-          )
+          <FormattedMessage
+            id="xpack.contextEngine.discoveryGraph.details.groupSummary"
+            defaultMessage="{description}. {documents, plural, one {# document} other {# documents}} in {types, plural, one {# type} other {# types}}."
+            values={{ description, documents: documentCount, types: typeCount }}
+          />
         }
         data-test-subj="contextDiscoveryGraphDetailsGroupHeader"
       />
@@ -84,20 +80,27 @@ export const GroupView = ({ layout, node, onFocusChange }: GroupViewProps): Reac
         data-test-subj="contextDiscoveryGraphDetailsTypesSection"
       />
       <EuiSpacer size="s" />
-      {typeSummaries.map(({ node: typeNode, documentCount: typeDocuments }) => (
-        <DetailsRow
-          key={typeNode.id}
-          shape={LEVELS.type.shape}
-          color={groupColor}
-          title={typeNode.label}
-          isTitleCapitalized={LEVELS.type.isLabelCapitalized}
-          meta={<DocumentCount documentCount={typeDocuments} />}
-          onClick={() => {
-            onFocusChange(typeNode.id);
-          }}
-          data-test-subj={`contextDiscoveryGraphDetailsTypeRow-${typeNode.groupId}-${typeNode.key}`}
-        />
-      ))}
+      <DetailsList
+        items={listItems}
+        aria-label={i18n.translate(
+          'xpack.contextEngine.discoveryGraph.details.typesListAriaLabel',
+          {
+            defaultMessage: 'Types',
+          }
+        )}
+        onSelect={onFocusChange}
+        search={{
+          label: i18n.translate('xpack.contextEngine.discoveryGraph.details.typesSearchLabel', {
+            defaultMessage: 'Search types',
+          }),
+          noMatchesMessage: i18n.translate(
+            'xpack.contextEngine.discoveryGraph.details.typesSearchEmptyList',
+            {
+              defaultMessage: 'No types match your search.',
+            }
+          ),
+        }}
+      />
     </div>
   );
 };

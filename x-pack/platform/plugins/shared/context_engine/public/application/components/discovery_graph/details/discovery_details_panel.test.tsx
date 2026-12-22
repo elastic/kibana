@@ -46,6 +46,7 @@ const otherTypeNode = makeTypeNode({ id: 'type:policy', key: 'policy' });
 const layout = toLayout([groupNode, typeNode, otherTypeNode]);
 
 const onFocusChange = jest.fn();
+const onKiSelect = jest.fn();
 
 const buildPanel = ({
   focus,
@@ -59,6 +60,7 @@ const buildPanel = ({
     layout={layout}
     focus={focus}
     onFocusChange={onFocusChange}
+    onKiSelect={onKiSelect}
     isLoading={isLoading}
   />
 );
