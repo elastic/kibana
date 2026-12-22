@@ -11,19 +11,21 @@ import { css } from '@emotion/react';
 import { useEuiTheme, type EuiThemeComputed } from '@elastic/eui';
 import type { HttpStart } from '@kbn/core/public';
 import type { ImageAttachmentData, UnknownAttachment } from '@kbn/agent-builder-common/attachments';
-import { CHAT_ATTACHMENT_IMAGES_FILE_KIND } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentUIDefinition } from '@kbn/agent-builder-browser/attachments';
+import { getChatFilePath } from '@kbn/agent-builder-plugin/public';
 
 type ImageAttachment = UnknownAttachment & { data: ImageAttachmentData };
 
 const MAX_INLINE_IMAGE_HEIGHT = 400;
 
-const getImageSrc = (attachment: ImageAttachment, http: HttpStart): string | undefined => {
+const getImageSrc = (
+  attachment: ImageAttachment,
+  http: HttpStart,
+  conversationId: string | undefined
+): string | undefined => {
   const { file_id: fileId } = attachment.data;
   if (!fileId) return undefined;
-  return http.basePath.prepend(
-    `/api/files/files/${CHAT_ATTACHMENT_IMAGES_FILE_KIND}/${fileId}/blob`
-  );
+  return http.basePath.prepend(getChatFilePath({ fileId, conversationId }));
 };
 
 const imageInlineStyles = (euiTheme: EuiThemeComputed) => css`
@@ -33,14 +35,15 @@ const imageInlineStyles = (euiTheme: EuiThemeComputed) => css`
   display: block;
 `;
 
-const ImageInlineContent: React.FC<{ attachment: ImageAttachment; http: HttpStart }> = ({
-  attachment,
-  http,
-}) => {
+const ImageInlineContent: React.FC<{
+  attachment: ImageAttachment;
+  http: HttpStart;
+  conversationId: string | undefined;
+}> = ({ attachment, http, conversationId }) => {
   const { euiTheme } = useEuiTheme();
   return (
     <img
-      src={getImageSrc(attachment, http)}
+      src={getImageSrc(attachment, http, conversationId)}
       alt={attachment.data.name ?? 'image'}
       css={imageInlineStyles(euiTheme)}
     />
@@ -58,6 +61,8 @@ export const createImageAttachmentDefinition = ({
       defaultMessage: 'Image',
     }),
   getIcon: () => 'image',
-  getThumbnail: (attachment) => getImageSrc(attachment, http),
-  renderInlineContent: (props) => <ImageInlineContent attachment={props.attachment} http={http} />,
+  getThumbnail: (attachment, context) => getImageSrc(attachment, http, context?.conversationId),
+  renderInlineContent: ({ attachment, conversationId }) => (
+    <ImageInlineContent attachment={attachment} http={http} conversationId={conversationId} />
+  ),
 });

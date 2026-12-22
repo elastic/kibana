@@ -17,6 +17,10 @@ jest.mock('../../../hooks/use_agent_builder_service', () => ({
   }),
 }));
 
+jest.mock('../../../context/conversation/use_conversation_id', () => ({
+  useConversationId: () => 'conv-1',
+}));
+
 const render = (ui: React.ReactElement) => rtlRender(<EuiThemeProvider>{ui}</EuiThemeProvider>);
 
 describe('AttachmentPill', () => {
@@ -26,6 +30,16 @@ describe('AttachmentPill', () => {
       getLabel: ({ description }: { description?: string }) => description ?? 'Document',
       getIcon: () => 'document',
     });
+  });
+
+  it('asks for the thumbnail of the conversation the pill is shown in', () => {
+    const getThumbnail = jest.fn(() => '/thumb.png');
+    mockGetAttachmentUiDefinition.mockReturnValue({ getLabel: () => 'shot.png', getThumbnail });
+    const attachment = { id: 'i1', type: 'image', data: { file_id: 'file-abc' } };
+
+    render(<AttachmentPill attachment={attachment} />);
+
+    expect(getThumbnail).toHaveBeenCalledWith(attachment, { conversationId: 'conv-1' });
   });
 
   it('shows a pending binary file as a tile with the type from its file name', () => {

@@ -22,6 +22,10 @@ jest.mock('../../../../hooks/use_agent_builder_service', () => ({
   }),
 }));
 
+jest.mock('../../../../context/conversation/use_conversation_id', () => ({
+  useConversationId: () => 'conv-1',
+}));
+
 const makeImageVersioned = (id: string, name: string): VersionedAttachment => ({
   id,
   type: AttachmentType.image,
@@ -67,6 +71,26 @@ describe('useUserMessageThumbnails', () => {
       })
     );
     expect(result.current).toEqual([]);
+  });
+
+  it('asks for the thumbnail of the current conversation', () => {
+    const getThumbnail = jest.fn(() => THUMBNAIL_URL);
+    mockGetAttachmentUiDefinition.mockReturnValue({ getLabel: () => 'photo.png', getThumbnail });
+
+    renderHook(() =>
+      useUserMessageThumbnails({
+        attachmentRefs: [userRef('img1')],
+        conversationAttachments: [makeImageVersioned('img1', 'photo.png')],
+      })
+    );
+
+    expect(getThumbnail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'img1',
+        data: expect.objectContaining({ file_id: 'file-img1' }),
+      }),
+      { conversationId: 'conv-1' }
+    );
   });
 
   it('returns a thumbnail with url, label and image name for each image ref', () => {

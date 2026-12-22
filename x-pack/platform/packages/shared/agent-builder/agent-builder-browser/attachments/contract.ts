@@ -39,6 +39,14 @@ export interface AttachmentRenderProps<TAttachment extends UnknownAttachment = U
   screenContext?: ScreenContextAttachmentData;
   /** Callback to open the agent builder sidebar with the current conversation loaded. */
   openSidebarConversation?: () => void;
+  /** The conversation the attachment is shown in. */
+  conversationId?: string;
+}
+
+/** Where a thumbnail is shown. */
+export interface AttachmentThumbnailContext {
+  /** The conversation the attachment is shown in. Undefined in a new chat. */
+  conversationId?: string;
 }
 
 /** Props passed to attachment renderers in the conversation details flyout. */
@@ -205,7 +213,10 @@ export interface AttachmentUIDefinition<TAttachment extends UnknownAttachment = 
    * Returns a URL (or data URL) to use as a thumbnail image for the attachment.
    * When provided, renders an <img> instead of an EuiIcon in the pill icon slot.
    */
-  getThumbnail?: (attachment: TAttachment) => string | undefined;
+  getThumbnail?: (
+    attachment: TAttachment,
+    context?: AttachmentThumbnailContext
+  ) => string | undefined;
   /**
    * Returns header metadata (icon, subtitle, badges) for the attachment header
    * (inline / canvas). Omitted fields fall back to their defaults (no icon, no
