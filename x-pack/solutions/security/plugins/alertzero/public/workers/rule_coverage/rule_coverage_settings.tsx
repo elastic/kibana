@@ -15,10 +15,10 @@ import {
   RuleCoverageWorkerExtras,
   type WorkerSettings,
 } from '@kbn/alertzero-common';
-import { SettingRow } from '../../components/setting_row';
-import { BoundedNumberField } from '../bounded_number_field';
+import { SettingRow } from '../../pages/watches/components/setting_row';
+import { BoundedNumberField } from '../../pages/watches/custom_settings/bounded_number_field';
 import * as i18n from './translations';
-import type { WorkerCustomSettingsComponent } from '../types';
+import type { WorkerCustomSettingsComponent } from '../../pages/watches/custom_settings/types';
 
 const readRuleCoverageExtras = (settings: WorkerSettings): RuleCoverageWorkerExtras => {
   const parsed = RuleCoverageWorkerExtras.safeParse(settings.extras);

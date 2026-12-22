@@ -3381,6 +3381,7 @@ x-pack/solutions/security/plugins/security_solution/common/workflows/alert_analy
 /x-pack/solutions/security/plugins/alertzero/public/hooks/hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/public/pages/watches/components/hunt_index_coverage_callout.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/public/pages/watches/components/threat_intel_supply_section.* @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/public/workers/continuous_threat_hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/agent_builder/attachments/hunt_coordinator_result.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/managed_workflows/hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/routes/hunt @elastic/security-investigations
@@ -3399,8 +3400,8 @@ x-pack/solutions/security/plugins/security_solution/server/workflows/alert_analy
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/telemetry/to_detection_rule_type.* @elastic/security-detection-engineering
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/custom_settings/rule_coverage @elastic/security-detection-engineering
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/custom_settings/rule_tuning @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/alertzero/public/workers/rule_coverage @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/alertzero/public/workers/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/server/managed_workflows/detection_rule_workflows.test.ts @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/workers/rule_tuning @elastic/security-detection-engineering

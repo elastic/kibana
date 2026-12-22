@@ -8,7 +8,7 @@
 import React from 'react';
 import { css } from '@emotion/react';
 import { EuiFieldNumber } from '@elastic/eui';
-import * as i18n from '../settings_translations';
+import * as i18n from './translations';
 import { useMinimumConfidenceScoreDraft } from './use_minimum_confidence_score_draft';
 
 interface MinimumConfidenceScoreFieldProps {

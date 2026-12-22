@@ -7,42 +7,20 @@
 
 import type { PublicStepDefinition } from '@kbn/workflows-extensions/public';
 import { reportWorkerOutcomePublicStepDefinition } from './report_worker_outcome_step';
-import {
-  triageMatchFpDecisionsPublicStepDefinition,
-  triageRevokeFpDecisionPublicStepDefinition,
-  triageStoreFpDecisionsPublicStepDefinition,
-} from '../workers/alert_triage/triage_decision_steps';
-import {
-  triageGroupFpCandidatesPublicStepDefinition,
-  triageHeadroomPublicStepDefinition,
-  triageJoinProposalPublicStepDefinition,
-  triageLoadAlertsPublicStepDefinition,
-  triagePlanSweepPublicStepDefinition,
-  triageRetagProposalAlertsPublicStepDefinition,
-  triageTagPatternKeysPublicStepDefinition,
-} from '../workers/alert_triage/alert_triage_steps';
+import { alertTriagePublicStepDefinitions } from '../workers/alert_triage/step_definitions';
 import { resolveProposalsPublicStepDefinition } from './resolve_proposals_step';
 import { summarizeInvestigationPublicStepDefinition } from './summarize_investigation_step';
-import { packageReportPublicStepDefinition } from './package_report_step';
+import { continuousThreatHuntPublicStepDefinitions } from '../workers/continuous_threat_hunt/step_definitions';
 import { remoteIndexTargetsPublicStepDefinition } from './remote_index_targets_step';
 import { resolveWorkerRunVerdictPublicStepDefinition } from './resolve_worker_run_verdict_step';
 
 /** Every AlertZero workflow step, as the server registers them. */
 export const alertZeroStepDefinitions: readonly PublicStepDefinition[] = [
   reportWorkerOutcomePublicStepDefinition,
-  triageStoreFpDecisionsPublicStepDefinition,
-  triageMatchFpDecisionsPublicStepDefinition,
-  triageRevokeFpDecisionPublicStepDefinition,
-  triageHeadroomPublicStepDefinition,
-  triagePlanSweepPublicStepDefinition,
-  triageLoadAlertsPublicStepDefinition,
-  triageTagPatternKeysPublicStepDefinition,
-  triageGroupFpCandidatesPublicStepDefinition,
-  triageJoinProposalPublicStepDefinition,
-  triageRetagProposalAlertsPublicStepDefinition,
+  ...alertTriagePublicStepDefinitions,
   resolveProposalsPublicStepDefinition,
   summarizeInvestigationPublicStepDefinition,
-  packageReportPublicStepDefinition,
+  ...continuousThreatHuntPublicStepDefinitions,
   remoteIndexTargetsPublicStepDefinition,
   resolveWorkerRunVerdictPublicStepDefinition,
 ];
