@@ -18,6 +18,7 @@ import React, {
 } from 'react';
 import type { EuiMarkdownEditorProps, EuiMarkdownParseError } from '@elastic/eui';
 import { EuiMarkdownEditor } from '@elastic/eui';
+import { markdownEditorAutoDirectionCss } from '@kbn/cases-components';
 import type { ContextShape } from '@elastic/eui/src/components/markdown_editor/markdown_context';
 
 import { uiPlugins, parsingPlugins, processingPlugins } from './plugins';
@@ -110,6 +111,7 @@ const MarkdownEditorComponent = forwardRef<MarkdownEditorRef, MarkdownEditorProp
 
     return (
       <EuiMarkdownEditor
+        css={markdownEditorAutoDirectionCss}
         ref={editorRef}
         aria-label={ariaLabel}
         editorId={editorId}

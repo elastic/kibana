@@ -10,6 +10,7 @@ import {
   getDefaultEuiMarkdownProcessingPlugins,
   getDefaultEuiMarkdownUiPlugins,
 } from '@elastic/eui';
+import { markdownAutoDirectionPlugin } from '@kbn/cases-components';
 import { useMemo } from 'react';
 import { useTimelineContext } from '../timeline_context/use_timeline_context';
 import { KibanaServices, useApplicationCapabilities } from '../../common/lib/kibana';
@@ -50,6 +51,7 @@ export const usePlugins = (
     }
 
     parsingPlugins.push(lensMarkdownPlugin.parser);
+    parsingPlugins.push(markdownAutoDirectionPlugin);
     // This line of code is TS-compatible and it will break if [1][1] change in the future.
     processingPlugins[1][1].components.lens = lensMarkdownPlugin.renderer;
 

@@ -10,6 +10,7 @@ import {
   getDefaultEuiMarkdownProcessingPlugins,
   getDefaultEuiMarkdownUiPlugins,
 } from '@elastic/eui';
+import { markdownAutoDirectionPlugin } from '@kbn/cases-components';
 import * as timelineMarkdownPlugin from './timeline';
 import * as osqueryMarkdownPlugin from './osquery';
 import * as insightMarkdownPlugin from './insight';
@@ -61,6 +62,7 @@ export const uiPlugins = ({
 parsingPlugins.push(insightMarkdownPlugin.parser);
 parsingPlugins.push(timelineMarkdownPlugin.parser);
 parsingPlugins.push(osqueryMarkdownPlugin.parser);
+parsingPlugins.push(markdownAutoDirectionPlugin);
 
 // This line of code is TS-compatible and it will break if [1][1] change in the future.
 processingPlugins[1][1].components.insight = insightMarkdownPlugin.renderer;

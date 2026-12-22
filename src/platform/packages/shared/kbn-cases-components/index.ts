@@ -14,3 +14,7 @@ export { Tooltip } from './src/tooltip/tooltip';
 export type { CaseTooltipProps, CaseTooltipContentProps } from './src/tooltip/types';
 export { UserActionTitleLink, type UserActionTitleLinkProps } from './src/user_action_title_link';
 export { UserActionTitle, type UserActionTitleProps } from './src/user_action_title';
+export {
+  markdownAutoDirectionPlugin,
+  markdownEditorAutoDirectionCss,
+} from './src/markdown_auto_direction';

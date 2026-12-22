@@ -9,6 +9,7 @@ import type { ElementRef } from 'react';
 import React, { memo, forwardRef, useCallback, useRef, useState, useImperativeHandle } from 'react';
 import type { EuiMarkdownEditorProps, EuiMarkdownAstNode } from '@elastic/eui';
 import { EuiMarkdownEditor } from '@elastic/eui';
+import { markdownEditorAutoDirectionCss } from '@kbn/cases-components';
 import { usePlugins } from './use_plugins';
 import { useLensButtonToggle } from './plugins/lens/use_lens_button_toggle';
 import { type EditorBaseProps, type MarkdownEditorRef } from './types';
@@ -77,7 +78,7 @@ const MarkdownEditorComponent = forwardRef<MarkdownEditorRef, MarkdownEditorProp
       <EuiMarkdownEditor
         // prevent images from displaying at full scale, and hold the preview pane to the same line
         // measure as the rendered view so toggling preview doesn't reflow the content
-        css={[scaledMarkdownImages, proseCss]}
+        css={[scaledMarkdownImages, proseCss, markdownEditorAutoDirectionCss]}
         ref={editorRef}
         aria-label={ariaLabel}
         editorId={editorId}
