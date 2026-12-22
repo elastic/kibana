@@ -183,6 +183,8 @@ export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   FUNNEL_DROPOFF: 'funnelDropoff',
   /** A card of a journey chart. */
   JOURNEY_NODE: 'journeyNode',
+  /** The card of a journey chart's sessions that went on, which reveals more steps. */
+  JOURNEY_CONTINUES: 'journeyContinues',
   JOURNEY_ZOOM_IN: 'journeyZoomIn',
   JOURNEY_ZOOM_OUT: 'journeyZoomOut',
   JOURNEY_FIT_VIEW: 'journeyFitView',

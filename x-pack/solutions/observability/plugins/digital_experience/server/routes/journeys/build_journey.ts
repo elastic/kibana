@@ -11,13 +11,16 @@ import {
   JOURNEY_COLUMN_NODES,
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EXIT_NODE_ID,
+  JOURNEY_LIMIT_NODE_IDS,
   JOURNEY_MAX_SESSION_EVENTS,
   JOURNEY_OTHER_NODE_ID,
+  isJourneyLimitNode,
   type ApplicationJourneyResponse,
   type JourneyBoundary,
   type JourneyColumnData,
   type JourneyComparisonData,
   type JourneyDirection,
+  type JourneyLimit,
   type JourneyLinkData,
   type JourneyNodeData,
   type JourneyNodeRef,
@@ -66,8 +69,16 @@ export interface PathStep {
 export interface SessionPath {
   session: string;
   steps: PathStep[];
-  /** The offset of its exit or entry node, when the session ended or started within the journey. */
+  /**
+   * The offset of its exit or entry node, when the session ended or started within the journey or
+   * right past its last step.
+   */
   boundaryOffset?: number;
+  /**
+   * Where the journey stops showing the session, when it did not end or start there: in the column
+   * past its last step when it went on, or where its steps were no longer read.
+   */
+  limit?: { kind: JourneyLimit; offset: number };
 }
 
 /** A column of a journey with its nodes, and the steps that have nodes of their own. */
@@ -94,20 +105,70 @@ const valuesOf = <T>(values: T | T[] | null | undefined): T[] => {
 const increment = <TKey>(counts: Map<TKey, number>, key: TKey) =>
   counts.set(key, (counts.get(key) ?? 0) + 1);
 
+const isPageStep = ({ id }: StepEvent) => id.startsWith('page:');
+
+/**
+ * Events of one millisecond in the order they most likely happened: each page step, by its id, with
+ * the events on its page after it, and before them the events on another page, such as a click
+ * that led to one of these pages.
+ */
+const sameTimeOrder = (events: readonly StepEvent[]): StepEvent[] => {
+  const byId = (a: StepEvent, b: StepEvent) => a.id.localeCompare(b.id);
+  const pages = events.filter(isPageStep).sort(byId);
+  const others = events.filter((event) => !isPageStep(event)).sort(byId);
+  const onPage = (page: string) => others.filter((event) => event.page === page);
+  return [
+    ...others.filter((event) => !pages.some(({ id }) => id === event.page)),
+    ...pages.flatMap((pageStep, index) =>
+      // A page step that repeats one before it in the millisecond has no events of its own.
+      pages.findIndex(({ id }) => id === pageStep.id) === index
+        ? [pageStep, ...onPage(pageStep.id)]
+        : [pageStep]
+    ),
+  ];
+};
+
+/**
+ * The events in the journey's direction: forward in time, or back in time. ES gives the events of
+ * the same millisecond in any order, which would differ from read to read, so they are put in the
+ * order of `sameTimeOrder`.
+ */
+const inJourneyOrder = (events: readonly StepEvent[], forward: boolean): StepEvent[] => {
+  const byTime = new Map<number, StepEvent[]>();
+  for (const event of events) {
+    byTime.set(event.at, [...(byTime.get(event.at) ?? []), event]);
+  }
+  return [...byTime]
+    .sort(([a], [b]) => (forward ? a - b : b - a))
+    .flatMap(([, group]) => {
+      if (group.length === 1) {
+        return group;
+      }
+      const ordered = sameTimeOrder(group);
+      return forward ? ordered : ordered.reverse();
+    });
+};
+
 /**
  * A session's path, from the anchor in the journey's direction and at most `steps` long, or
- * `undefined` when its steps don't reach the anchor. Events of the same time can come in any order,
- * so the anchor is looked for rather than taken to be first. A session ended (or started) within
- * the journey when every event of it was read and it has fewer steps than the journey.
+ * `undefined` when its steps don't reach the anchor. An event of the same time can come before the
+ * anchor, so the anchor is looked for rather than taken to be first. A session ended (or started)
+ * within the journey, or right past its last step, when every event of it was read and it has no
+ * more steps than the journey; otherwise it went on past the journey, or its steps past the events
+ * read are unknown.
  */
 const pathOf = (
   row: JourneySessionRow,
   { direction, anchor, steps, combineRepeated }: BuildJourneyOptions
 ): { path: SessionPath; capped: boolean } | undefined => {
-  const events = valuesOf(row.step_events).flatMap((packed) => {
-    const event = decodeStepEvent(packed);
-    return event ? [event] : [];
-  });
+  const forward = direction === 'startsWith';
+  const events = inJourneyOrder(
+    valuesOf(row.step_events).flatMap((packed) => {
+      const event = decodeStepEvent(packed);
+      return event ? [event] : [];
+    }),
+    forward
+  );
   const from = anchor ? events.findIndex(({ id }) => id === encodeJourneyStep(anchor)) : 0;
   if (from < 0 || events.length === 0) {
     return undefined;
@@ -119,7 +180,6 @@ const pathOf = (
       read.push(event);
     }
   }
-  const forward = direction === 'startsWith';
   const isComplete = row.events <= JOURNEY_MAX_SESSION_EVENTS;
   // Forward, the first step read is the session's first, or its first time at the anchor, so no
   // event before it was on its page. Backward, a capped read can have left out such a step.
@@ -147,12 +207,25 @@ const pathOf = (
       ...(loadingSince !== undefined ? { loadingSince } : {}),
     };
   });
+  const sign = forward ? 1 : -1;
+  // Every step of it was read, and the journey has room for them, so it ended (or started) there.
+  const hasBoundary = isComplete && read.length <= steps;
+  // Otherwise, a step past the journey's last one was read, or its steps were no longer read.
+  const limitOf = (): SessionPath['limit'] => {
+    if (hasBoundary) {
+      return undefined;
+    }
+    return read.length > steps
+      ? { kind: 'continues', offset: sign * steps }
+      : { kind: 'cutOff', offset: sign * read.length };
+  };
+  const limit = limitOf();
   return {
     path: {
       session: row.session,
       steps: forward ? pathSteps : pathSteps.reverse(),
-      boundaryOffset:
-        isComplete && read.length < steps ? (forward ? read.length : -read.length) : undefined,
+      boundaryOffset: hasBoundary ? sign * read.length : undefined,
+      ...(limit && { limit }),
     },
     capped: !isComplete && kept.length < steps,
   };
@@ -166,6 +239,13 @@ const matchesNode = (
   if (id === JOURNEY_EXIT_NODE_ID || id === JOURNEY_ENTRY_NODE_ID) {
     return path.boundaryOffset === offset;
   }
+  if (isJourneyLimitNode(id)) {
+    return (
+      path.limit !== undefined &&
+      path.limit.offset === offset &&
+      JOURNEY_LIMIT_NODE_IDS[path.limit.kind] === id
+    );
+  }
   const step = path.steps.find((candidate) => candidate.offset === offset);
   if (!step) {
     return false;
@@ -173,13 +253,20 @@ const matchesNode = (
   return id === JOURNEY_OTHER_NODE_ID ? !columnOf(offset)?.shown.has(step.id) : step.id === id;
 };
 
-/** The steps of a column the most sessions went through, the others as one node, then a boundary. */
+/** The limits a column shows nodes of, in the order it shows them. */
+const LIMITS: readonly JourneyLimit[] = ['continues', 'cutOff'];
+
+/**
+ * The steps of a column the most sessions went through, the others as one node, then a boundary,
+ * and then the sessions the journey stops showing there (`SessionPath['limit']`).
+ */
 const columnOfPaths = (
   offset: number,
   paths: readonly SessionPath[],
   boundary: JourneyBoundary
 ): ModelColumn => {
   const counts = new Map<string, number>();
+  const limits = new Map<JourneyLimit, number>();
   let boundarySessions = 0;
   for (const path of paths) {
     const step = path.steps.find((candidate) => candidate.offset === offset);
@@ -187,6 +274,8 @@ const columnOfPaths = (
       increment(counts, step.id);
     } else if (path.boundaryOffset === offset) {
       boundarySessions++;
+    } else if (path.limit?.offset === offset) {
+      increment(limits, path.limit.kind);
     }
   }
   const sorted = [...counts].sort(
@@ -214,6 +303,12 @@ const columnOfPaths = (
       boundary,
     });
   }
+  for (const limit of LIMITS) {
+    const sessions = limits.get(limit) ?? 0;
+    if (sessions > 0) {
+      nodes.push({ id: JOURNEY_LIMIT_NODE_IDS[limit], sessions, limit });
+    }
+  }
   return {
     offset,
     sessions: nodes.reduce((total, { sessions }) => total + sessions, 0),
@@ -224,9 +319,10 @@ const columnOfPaths = (
 
 /** The columns of the paths, from the earliest offset any of them reaches to the latest. */
 const columnsOf = (paths: readonly SessionPath[], boundary: JourneyBoundary): ModelColumn[] => {
-  const offsets = paths.flatMap(({ steps, boundaryOffset }) => [
+  const offsets = paths.flatMap(({ steps, boundaryOffset, limit }) => [
     ...steps.map(({ offset }) => offset),
     ...(boundaryOffset === undefined ? [] : [boundaryOffset]),
+    ...(limit === undefined ? [] : [limit.offset]),
   ]);
   if (offsets.length === 0) {
     return [];
@@ -277,7 +373,6 @@ export const modelJourney = (
   };
 };
 
-/** The links of a journey: from each step of a path to its next one, or to its boundary. */
 /** A link of a journey's chart and the sessions that moved along it, with the steps they moved between. */
 export interface LinkMoves {
   /** The index of the source's column in the model's columns; the target's is the next. */
@@ -286,7 +381,8 @@ export interface LinkMoves {
   target: string;
   /**
    * The step each session left, unset for one from an entry, and the step it got to, unset for one
-   * to an exit; `wentBack` when that is the step it was on before the one it left.
+   * to an exit; `wentBack` when that is the step it was on before the one it left. Between a step
+   * and a limit (`SessionPath['limit']`), only the step is set.
    */
   moves: Array<{ session: string; from?: PathStep; to?: PathStep; wentBack?: true }>;
 }
@@ -314,7 +410,7 @@ export const linkMovesOf = ({ paths, columns, boundary }: JourneyModel): LinkMov
     link.moves.push(move);
     links.set(key, link);
   };
-  for (const { session, steps, boundaryOffset } of paths) {
+  for (const { session, steps, boundaryOffset, limit } of paths) {
     steps.slice(1).forEach((step, index) => {
       const previous = steps[index];
       add(previous.offset, nodeIdOf(previous.offset, previous.id), nodeIdOf(step.offset, step.id), {
@@ -331,6 +427,19 @@ export const linkMovesOf = ({ paths, columns, boundary }: JourneyModel): LinkMov
       } else {
         const [firstStep] = steps;
         add(boundaryOffset, boundaryId, nodeIdOf(firstStep.offset, firstStep.id), {
+          session,
+          to: firstStep,
+        });
+      }
+    }
+    if (limit && steps.length > 0) {
+      const limitId = JOURNEY_LIMIT_NODE_IDS[limit.kind];
+      if (boundary === 'exit') {
+        const last = steps[steps.length - 1];
+        add(last.offset, nodeIdOf(last.offset, last.id), limitId, { session, from: last });
+      } else {
+        const [firstStep] = steps;
+        add(limit.offset, limitId, nodeIdOf(firstStep.offset, firstStep.id), {
           session,
           to: firstStep,
         });
@@ -363,7 +472,7 @@ export const nodeLinksOf = (
     links.forEach((link) => node.links.add(link));
     nodes.set(key, node);
   };
-  for (const { session, steps, boundaryOffset } of paths) {
+  for (const { session, steps, boundaryOffset, limit } of paths) {
     const links = linksOfSession.get(session) ?? [];
     steps.forEach(({ offset, id }) =>
       add(
@@ -374,6 +483,9 @@ export const nodeLinksOf = (
     );
     if (boundaryOffset !== undefined) {
       add(boundaryOffset - first, boundaryId, links);
+    }
+    if (limit) {
+      add(limit.offset - first, JOURNEY_LIMIT_NODE_IDS[limit.kind], links);
     }
   }
   return [...nodes.values()].map(({ column, id, links }) => ({
@@ -398,8 +510,8 @@ const linksOf = (linkMoves: readonly LinkMoves[]): JourneyLinkData[] =>
 
 /**
  * A journey of another time range counted on the nodes of `journey`'s columns: a step a column shows
- * is its node, any other is on the column's node of the other steps, and a session that ended (or
- * started) is on its boundary node.
+ * is its node, any other is on the column's node of the other steps, a session that ended (or
+ * started) is on its boundary node, and one the journey stops showing on its limit's node.
  */
 export const compareJourney = (
   journey: JourneyModel,
@@ -409,12 +521,14 @@ export const compareJourney = (
   return {
     columns: journey.columns.map(({ offset, shown }) => {
       const counts = new Map<string, number>();
-      for (const { steps, boundaryOffset } of other.paths) {
+      for (const { steps, boundaryOffset, limit } of other.paths) {
         const step = steps.find((candidate) => candidate.offset === offset);
         if (step) {
           increment(counts, shown.has(step.id) ? step.id : JOURNEY_OTHER_NODE_ID);
         } else if (boundaryOffset === offset) {
           increment(counts, boundaryId);
+        } else if (limit?.offset === offset) {
+          increment(counts, JOURNEY_LIMIT_NODE_IDS[limit.kind]);
         }
       }
       const nodes = [...counts].map(([id, sessions]) => ({ id, sessions }));
@@ -505,9 +619,13 @@ export const nodeVisits = (
   const neighbor = model.boundary === 'exit' ? node.offset - 1 : node.offset + 1;
   const stepAt = (path: SessionPath, offset: number) =>
     path.steps.find((step) => step.offset === offset);
+  // Past the journey's last step, the sessions that went on have no step of their own there.
+  const wentOn = (path: SessionPath) =>
+    stepAt(path, node.offset) !== undefined ||
+    (path.limit?.kind === 'continues' && path.limit.offset === node.offset);
   const continued = model.paths.flatMap((path) => {
     const step = stepAt(path, neighbor);
-    return step && stepAt(path, node.offset) ? [visitOf(path.session, step)] : [];
+    return step && wentOn(path) ? [visitOf(path.session, step)] : [];
   });
   return {
     sessions: matching.length,

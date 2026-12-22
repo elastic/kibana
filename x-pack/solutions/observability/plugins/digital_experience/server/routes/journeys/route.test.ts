@@ -106,7 +106,7 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
     ['an anchor without a key', { anchor: 'page:' }],
     ['an anchor that is too long', { anchor: `page:/${'x'.repeat(1100)}` }],
     ['one step', { steps: '1' }],
-    ['more than ten steps', { steps: '11' }],
+    ['more than fifty steps', { steps: '51' }],
     ['a direction it does not know', { direction: 'sideways' }],
   ])('rejects %s', (_, query) => {
     expect(parseQuery(APPLICATION_JOURNEY_ENDPOINT, query).success).toBe(false);

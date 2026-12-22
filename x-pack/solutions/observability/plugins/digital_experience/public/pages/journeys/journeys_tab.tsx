@@ -26,6 +26,7 @@ import {
   JOURNEY_MAX_SESSION_EVENTS,
   JOURNEY_MAX_SESSIONS,
   JOURNEY_OTHER_NODE_ID,
+  revealedJourneySteps,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
   type ApplicationJourneyStepsResponse,
@@ -382,7 +383,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
       }),
     [filtersParam, kuery]
   );
-  const { direction, anchor, through } = settings;
+  const { direction, anchor, through, steps } = settings;
   const hasAnchor = anchor !== undefined;
   const [selected, setSelected] = useState<SelectedJourneyNode>();
   const journeyRequest = useCallback<ApplicationRequest<ApplicationJourneyResponse>>(
@@ -434,9 +435,14 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
   const chart = useMemo(
     () =>
       journey.response
-        ? toJourneyChart(journey.response, { direction, hasAnchor }, badges, formatKpiPercent)
+        ? toJourneyChart(
+            journey.response,
+            { direction, hasAnchor, steps },
+            badges,
+            formatKpiPercent
+          )
         : undefined,
-    [journey.response, direction, hasAnchor, badges, formatKpiPercent]
+    [journey.response, direction, hasAnchor, steps, badges, formatKpiPercent]
   );
   const moves = useMemo(
     () =>
@@ -450,6 +456,14 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
   );
   const onNodeClick = useCallback(
     ({ node, column }: JourneyElementEvent) => {
+      // The sessions that went on: the journey shows more of their steps.
+      if (node.limit === 'continues') {
+        const revealed = revealedJourneySteps(steps);
+        if (revealed !== undefined) {
+          setSettings({ steps: revealed });
+        }
+        return;
+      }
       const index = chart?.columns.findIndex(({ id }) => id === column.id) ?? -1;
       const data = journey.response?.columns[index];
       if (data) {
@@ -457,7 +471,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
         setSelected({ offset: data.offset, node, columnTitle: column.title, step, details });
       }
     },
-    [chart, journey.response]
+    [chart, journey.response, steps, setSettings]
   );
   // A node of the journey by its card; a step of the insights the chart folds by the signals' details.
   const describeNode = useCallback(

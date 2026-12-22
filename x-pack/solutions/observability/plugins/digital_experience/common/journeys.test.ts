@@ -14,6 +14,9 @@ import {
   decodeJourneyStep,
   encodeJourneyPath,
   encodeJourneyStep,
+  JOURNEY_STEP_COUNTS,
+  MAX_JOURNEY_STEPS,
+  revealedJourneySteps,
   type JourneyStep,
 } from './journeys';
 
@@ -45,16 +48,47 @@ describe('journey paths', () => {
     expect(decodeJourneyPath(encodeJourneyPath(path))).toEqual(path);
   });
 
+  it('reads a node of the column past the longest journey, where it shows the sessions that went on', () => {
+    const path = [{ offset: MAX_JOURNEY_STEPS, id: 'continues' }];
+    expect(decodeJourneyPath(encodeJourneyPath(path))).toEqual(path);
+  });
+
   it.each([
     ['not JSON', 'page:/x'],
     ['not a list', '{"offset":1}'],
     ['a node without an id', '[[1]]'],
     ['an offset that is not a whole number', '[[1.5,"page:/x"]]'],
-    ['an offset past the longest journey', '[[10,"page:/x"]]'],
+    ['an offset past the longest journey', `[[${MAX_JOURNEY_STEPS + 1},"page:/x"]]`],
     ['two nodes of one column', '[[1,"page:/x"],[1,"page:/y"]]'],
     ['an empty id', '[[1,""]]'],
   ])('reads %s as no path', (_, value) => {
     expect(decodeJourneyPath(value)).toBeUndefined();
+  });
+});
+
+describe('journey step counts', () => {
+  it('offers every count up to 10, then every 5th up to the most', () => {
+    expect(JOURNEY_STEP_COUNTS).toEqual([
+      2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50,
+    ]);
+  });
+
+  it.each([
+    [4, 7],
+    [8, 10],
+    [10, 15],
+    [12, 15],
+    [45, 50],
+    [MAX_JOURNEY_STEPS, undefined],
+  ])('reveals %p steps to %p', (steps, revealed) => {
+    expect(revealedJourneySteps(steps)).toBe(revealed);
+  });
+
+  it('only reveals counts the picker offers, from one it offers', () => {
+    for (const steps of JOURNEY_STEP_COUNTS) {
+      const revealed = revealedJourneySteps(steps);
+      expect(revealed === undefined || JOURNEY_STEP_COUNTS.includes(revealed)).toBe(true);
+    }
   });
 });
 

@@ -13,6 +13,7 @@ import {
   DEFAULT_JOURNEY_STEPS,
   encodeJourneyPath,
   encodeJourneyStep,
+  JOURNEY_CONTINUES_NODE_ID,
   type JourneyComparison,
   type JourneyDirection,
   type JourneyNodeRef,
@@ -134,8 +135,13 @@ export const useJourneySettings = (): JourneySettingsState => {
         (key) => key in patch
       );
       const next = { ...settings, ...(redraws && { through: [] }), ...patch };
-      // A shorter journey has no column for a node past its last step.
-      const through = next.through.filter(({ offset }) => Math.abs(offset) < next.steps);
+      // A shorter journey has no column for a node past the one after its last step, and the node
+      // of the sessions that went on is in the column after the last step of the journey it was in.
+      const through = next.through.filter(({ offset, id }) =>
+        id === JOURNEY_CONTINUES_NODE_ID
+          ? Math.abs(offset) === next.steps
+          : Math.abs(offset) <= next.steps
+      );
       updateUrlQuery({
         journeyDirection: next.direction === DEFAULT_JOURNEY_DIRECTION ? undefined : next.direction,
         journeyAnchor: next.anchor ? encodeJourneyStep(next.anchor) : undefined,

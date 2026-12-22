@@ -34,6 +34,13 @@ export interface JourneyNode {
   isOther?: boolean;
   /** Stands for the sessions that ended before this step, or started after it. */
   boundary?: 'exit' | 'entry';
+  /**
+   * Stands for the sessions the chart stops showing here: those that went on past its last step (or
+   * came from before its first), or those whose steps past here were not read.
+   */
+  limit?: 'continues' | 'cutOff';
+  /** Never a button, even on a chart whose cards are: clicking it would do nothing. */
+  isStatic?: boolean;
   /** What its sessions ran into far more than usual, the most first. */
   badges?: readonly JourneyNodeBadge[];
   /** How its share of the column changed against an earlier time range, when it is compared. */

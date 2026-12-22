@@ -7,8 +7,14 @@
 
 import React from 'react';
 import { EuiBadge, EuiIcon, EuiScreenReaderOnly, useEuiTheme } from '@elastic/eui';
-import { getJourneyKindColor } from '../../components/journey_chart/journey_colors';
+import {
+  getJourneyKindColor,
+  type JourneyKind,
+} from '../../components/journey_chart/journey_colors';
 import type { JourneyNodeDescription } from './to_journey_chart';
+
+/** Kinds of nodes that are no step, whose name alone says what they are. */
+const NAMED_KINDS: ReadonlySet<JourneyKind> = new Set(['exit', 'entry', 'continues', 'cutOff']);
 
 /** A step as a chip: its name, after a dot of the color the chart gives its kind. */
 export function JourneyStepChip({
@@ -20,11 +26,11 @@ export function JourneyStepChip({
 }) {
   const theme = useEuiTheme();
   const { kind, name, kindLabel } = description;
-  const isBoundary = kind === 'exit' || kind === 'entry';
+  const isNamed = NAMED_KINDS.has(kind);
   return (
     <EuiBadge
       color="hollow"
-      title={isBoundary ? name : `${kindLabel}: ${name}`}
+      title={isNamed ? name : `${kindLabel}: ${name}`}
       css={{ maxWidth: 280 }}
       data-test-subj={dataTestSubj}
     >
@@ -35,7 +41,7 @@ export function JourneyStepChip({
         css={{ marginRight: theme.euiTheme.size.xs }}
         aria-hidden={true}
       />
-      {!isBoundary && (
+      {!isNamed && (
         <EuiScreenReaderOnly>
           <span>{`${kindLabel}: `}</span>
         </EuiScreenReaderOnly>

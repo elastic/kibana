@@ -9,6 +9,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import {
+  JOURNEY_CONTINUES_NODE_ID,
   JOURNEY_EXIT_NODE_ID,
   JOURNEY_MAX_SESSIONS,
   JOURNEY_OTHER_NODE_ID,
@@ -516,6 +517,62 @@ describe('JourneysTab', () => {
     expect(chrome.setIsVisible).toHaveBeenLastCalledWith(false);
     cleanup();
     expect(chrome.setIsVisible).toHaveBeenLastCalledWith(true);
+  });
+
+  it('shows more steps of the sessions that went on past the last one, keeping the narrowing', async () => {
+    const through = encodeURIComponent('[[1,"page:/checkout"]]');
+    respondWith({
+      ...JOURNEY,
+      columns: [
+        ...JOURNEY.columns,
+        {
+          offset: 5,
+          sessions: 2,
+          nodes: [{ id: JOURNEY_CONTINUES_NODE_ID, sessions: 2, limit: 'continues' }],
+        },
+      ],
+    });
+    const history = renderJourneys(`&journeyThrough=${through}`);
+
+    const continues = await screen.findByTestId(`journeyChartNode-${JOURNEY_CONTINUES_NODE_ID}`);
+    expect(continues).toHaveTextContent('Show 3 more steps');
+    fireEvent.click(continues);
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeySteps')).toBe('8')
+    );
+    expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+      '[[1,"page:/checkout"]]'
+    );
+    expect(journeyQueries().at(-1)).toEqual(expect.objectContaining({ steps: '8' }));
+    // It shows steps, not what the sessions of a step ran into.
+    expect(screen.queryByTestId('digitalExperienceJourneyStepFlyout')).not.toBeInTheDocument();
+    expect(fetch.mock.calls.some(([endpoint]) => endpoint === STEP_ENDPOINT)).toBe(false);
+  });
+
+  it('offers every step count up to 10, then every 5th up to 50, and the one of a link', async () => {
+    renderJourneys('&journeySteps=12');
+
+    const picker = await screen.findByTestId('digitalExperienceJourneysSteps');
+    expect(Array.from(picker.querySelectorAll('option'), ({ value }) => Number(value))).toEqual([
+      2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50,
+    ]);
+    expect(picker).toHaveValue('12');
+  });
+
+  it('drops a narrowing to the sessions that went on once more steps show them', async () => {
+    const through = encodeURIComponent(`[[5,"${JOURNEY_CONTINUES_NODE_ID}"]]`);
+    const history = renderJourneys(`&journeyThrough=${through}`);
+    await screen.findByTestId('journeyChart');
+
+    fireEvent.change(screen.getByTestId('digitalExperienceJourneysSteps'), {
+      target: { value: '15' },
+    });
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeySteps')).toBe('15')
+    );
+    expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBeNull();
   });
 
   it('makes clicks steps when asked to, and keeps that in the URL', async () => {

@@ -257,6 +257,50 @@ describe('JourneyChart', () => {
     expect(screen.queryByRole('button', { name: /Cloud - Home/ })).not.toBeInTheDocument();
   });
 
+  it('keeps a card that would do nothing when clicked from being a button, and the others buttons', () => {
+    const onNodeClick = jest.fn();
+    renderChart({
+      onNodeClick,
+      columns: [
+        ...COLUMNS,
+        {
+          id: 'past',
+          title: '2 steps after',
+          value: 8,
+          nodes: [
+            {
+              id: 'continues',
+              kind: 'Went on past the last step',
+              label: 'Show 3 more steps',
+              value: 6,
+              limit: 'continues',
+            },
+            {
+              id: 'cutOff',
+              kind: 'Cut off at 100 events',
+              label: 'Steps not read',
+              value: 2,
+              limit: 'cutOff',
+              isStatic: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(screen.getByTestId('journeyChartNode-cutOff')).toHaveAttribute('data-kind', 'cutOff');
+    expect(screen.getByTestId('journeyChartKind-cutOff')).toHaveTextContent('Cut off');
+    expect(screen.queryByRole('button', { name: /Steps not read/ })).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Went on past the last step: Show 3 more steps, 6 sessions, 75% of the column',
+      })
+    );
+    expect(onNodeClick).toHaveBeenCalledWith(
+      expect.objectContaining({ node: expect.objectContaining({ id: 'continues' }) })
+    );
+  });
+
   it('lights up the paths of the sessions through a card, not every link next to it', async () => {
     renderChart({
       onNodeClick: jest.fn(),

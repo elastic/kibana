@@ -67,10 +67,49 @@ export type JourneyDirection = (typeof JOURNEY_DIRECTIONS)[number];
 
 export const DEFAULT_JOURNEY_DIRECTION: JourneyDirection = 'startsWith';
 
-/** The steps of a journey, the anchor's included. */
+/**
+ * The steps of a journey, the anchor's included. The most is a cap on what a journey costs to
+ * model, not on what reads well: the chart shows a few, and reveals more on demand.
+ */
 export const MIN_JOURNEY_STEPS = 2;
-export const MAX_JOURNEY_STEPS = 10;
+export const MAX_JOURNEY_STEPS = 50;
 export const DEFAULT_JOURNEY_STEPS = 5;
+
+/** Up to this many steps, the picker offers every count and a reveal adds a few steps. */
+const JOURNEY_STEPS_ONE_BY_ONE = 10;
+/** The steps a reveal adds up to `JOURNEY_STEPS_ONE_BY_ONE`. */
+const JOURNEY_STEPS_REVEAL = 3;
+/** Past `JOURNEY_STEPS_ONE_BY_ONE`, the counts the picker offers and a reveal goes to: every 5th. */
+const JOURNEY_STEPS_INTERVAL = 5;
+
+/** The step counts the picker offers: each up to 10, then every 5th up to `MAX_JOURNEY_STEPS`. */
+export const JOURNEY_STEP_COUNTS: readonly number[] = [
+  ...Array.from(
+    { length: JOURNEY_STEPS_ONE_BY_ONE - MIN_JOURNEY_STEPS + 1 },
+    (_, index) => MIN_JOURNEY_STEPS + index
+  ),
+  ...Array.from(
+    { length: (MAX_JOURNEY_STEPS - JOURNEY_STEPS_ONE_BY_ONE) / JOURNEY_STEPS_INTERVAL },
+    (_, index) => JOURNEY_STEPS_ONE_BY_ONE + (index + 1) * JOURNEY_STEPS_INTERVAL
+  ),
+];
+
+/**
+ * The steps a journey of `steps` shows once the sessions that went on are revealed: 3 more up to
+ * 10, then the next of every 5th; `undefined` at `MAX_JOURNEY_STEPS`.
+ */
+export const revealedJourneySteps = (steps: number): number | undefined => {
+  if (steps >= MAX_JOURNEY_STEPS) {
+    return undefined;
+  }
+  if (steps < JOURNEY_STEPS_ONE_BY_ONE) {
+    return Math.min(steps + JOURNEY_STEPS_REVEAL, JOURNEY_STEPS_ONE_BY_ONE);
+  }
+  return Math.min(
+    (Math.floor(steps / JOURNEY_STEPS_INTERVAL) + 1) * JOURNEY_STEPS_INTERVAL,
+    MAX_JOURNEY_STEPS
+  );
+};
 
 /**
  * Only the sessions with this many steps in the time range: page views and actions, and clicks
@@ -106,6 +145,26 @@ export const JOURNEY_OTHER_NODE_ID = 'other';
 export const JOURNEY_EXIT_NODE_ID = 'exit';
 export const JOURNEY_ENTRY_NODE_ID = 'entry';
 
+/**
+ * Where a journey stops showing a session that neither ended nor started within it: it went on past
+ * the journey's last step (or came from before its first), or its steps past the events read are
+ * unknown, as it has more than `JOURNEY_MAX_SESSION_EVENTS`.
+ */
+export type JourneyLimit = 'continues' | 'cutOff';
+
+/** The ids of the nodes of the sessions the journey stops showing, by why it stops. */
+export const JOURNEY_CONTINUES_NODE_ID = 'continues';
+export const JOURNEY_CUT_OFF_NODE_ID = 'cutOff';
+
+export const JOURNEY_LIMIT_NODE_IDS: Readonly<Record<JourneyLimit, string>> = {
+  continues: JOURNEY_CONTINUES_NODE_ID,
+  cutOff: JOURNEY_CUT_OFF_NODE_ID,
+};
+
+/** Whether a node is one of the sessions the journey stops showing (`JourneyLimit`). */
+export const isJourneyLimitNode = (id: string): boolean =>
+  id === JOURNEY_CONTINUES_NODE_ID || id === JOURNEY_CUT_OFF_NODE_ID;
+
 /** The most steps the anchor picker lists, the steps of the most sessions first. */
 export const JOURNEY_STEP_OPTIONS = 100;
 
@@ -130,9 +189,12 @@ export interface JourneyStepDetails {
 
 /** A step of a column: one place, the places not shown on their own, or where sessions ended. */
 export interface JourneyNodeData {
-  /** The encoded step, `JOURNEY_OTHER_NODE_ID`, `JOURNEY_EXIT_NODE_ID` or `JOURNEY_ENTRY_NODE_ID`. */
+  /**
+   * The encoded step, `JOURNEY_OTHER_NODE_ID`, `JOURNEY_EXIT_NODE_ID`, `JOURNEY_ENTRY_NODE_ID` or
+   * one of `JOURNEY_LIMIT_NODE_IDS`.
+   */
   id: string;
-  /** Unset for the node of the other steps and for a boundary. */
+  /** Unset for the node of the other steps, a boundary and a limit. */
   step?: JourneyStep;
   /** The sessions that went through it at this step. */
   sessions: number;
@@ -140,6 +202,8 @@ export interface JourneyNodeData {
   otherSteps?: number;
   /** Set for the sessions that ended before this step, or started after it. */
   boundary?: JourneyBoundary;
+  /** Set for the sessions the journey stops showing at this step, and why. */
+  limit?: JourneyLimit;
   /** For a click or action step: where it happened, and on what. */
   details?: JourneyStepDetails;
 }
@@ -159,7 +223,8 @@ export const encodeJourneyPath = (path: readonly JourneyNodeRef[]): string =>
 
 /**
  * The nodes an encoded path names, or `undefined` for one that is not a list of `[offset, id]`
- * pairs of at most `MAX_JOURNEY_STEPS` nodes, each in a column of its own.
+ * pairs, each in a column of its own: a journey's columns are its steps and the one past them,
+ * where it shows the sessions that ended or went on.
  */
 export const decodeJourneyPath = (value: string): JourneyNodeRef[] | undefined => {
   let parsed: unknown;
@@ -168,7 +233,7 @@ export const decodeJourneyPath = (value: string): JourneyNodeRef[] | undefined =
   } catch {
     return undefined;
   }
-  if (!Array.isArray(parsed) || parsed.length > MAX_JOURNEY_STEPS) {
+  if (!Array.isArray(parsed) || parsed.length > MAX_JOURNEY_STEPS + 1) {
     return undefined;
   }
   const path: JourneyNodeRef[] = [];
@@ -177,7 +242,7 @@ export const decodeJourneyPath = (value: string): JourneyNodeRef[] | undefined =
       !Array.isArray(entry) ||
       entry.length !== 2 ||
       !Number.isInteger(entry[0]) ||
-      Math.abs(entry[0]) >= MAX_JOURNEY_STEPS ||
+      Math.abs(entry[0]) > MAX_JOURNEY_STEPS ||
       typeof entry[1] !== 'string' ||
       entry[1] === ''
     ) {

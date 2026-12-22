@@ -20,6 +20,7 @@ import {
   useEuiShadow,
   useEuiTheme,
   useGeneratedHtmlId,
+  type UseEuiTheme,
 } from '@elastic/eui';
 import type { Node, NodeProps } from '@xyflow/react';
 import { Handle, Position, useStore } from '@xyflow/react';
@@ -84,6 +85,12 @@ const SHORT_KINDS: Record<JourneyKind, string> = {
   entry: i18n.translate('xpack.digitalExperience.journeyChart.kind.entry', {
     defaultMessage: 'Entry',
   }),
+  continues: i18n.translate('xpack.digitalExperience.journeyChart.kind.continues', {
+    defaultMessage: 'Continues',
+  }),
+  cutOff: i18n.translate('xpack.digitalExperience.journeyChart.kind.cutOff', {
+    defaultMessage: 'Cut off',
+  }),
 };
 
 /** How much of a card or a link that has nothing to do with what the pointer is on is left visible. */
@@ -121,12 +128,34 @@ const handleCss = (background: string, top: number, height: number) =>
     pointerEvents: 'none',
   });
 
-/** The step the journey is about is tinted, and the nodes that were left out are muted. */
-const getPanelColor = (isAnchor: boolean, kind: ReturnType<typeof getJourneyKind>) => {
+/** Kinds of nodes that stand for steps the chart does not show on their own. */
+const MUTED_KINDS: ReadonlySet<JourneyKind> = new Set(['other', 'continues', 'cutOff']);
+
+/**
+ * The step the journey is about is tinted, and the nodes that were left out, or that the chart
+ * stops showing, are muted.
+ */
+const getPanelColor = (isAnchor: boolean, kind: JourneyKind) => {
   if (isAnchor) {
     return 'primary' as const;
   }
-  return kind === 'other' ? ('subdued' as const) : ('plain' as const);
+  return MUTED_KINDS.has(kind) ? ('subdued' as const) : ('plain' as const);
+};
+
+/**
+ * The color of a card's name: a link's for a card of steps that are not shown on their own, muted
+ * for steps that were not read.
+ */
+const getLabelColor = (kind: JourneyKind, { colors }: UseEuiTheme['euiTheme']): string => {
+  switch (kind) {
+    case 'other':
+    case 'continues':
+      return colors.textPrimary;
+    case 'cutOff':
+      return colors.textSubdued;
+    default:
+      return colors.textHeading;
+  }
 };
 
 /**
@@ -156,6 +185,8 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
   const shadow = useEuiShadow('m');
   const kind = getJourneyKind(node);
   const kindColor = getJourneyKindColor(kind, euiThemeContext);
+  // A card that would do nothing when clicked is no button, whatever the chart's cards are.
+  const isButton = isInteractive && !node.isStatic;
   // Only a highlighted card follows the zoom, so zooming doesn't draw every card again.
   const scale = useStore((state) =>
     highlightScale(isHighlighted ? state.transform[2] : 1, { isFocused, isHighlighted })
@@ -240,7 +271,7 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
             data-test-subj={`journeyChartLabel-${node.id}`}
             css={{
               fontWeight: euiTheme.font.weight.semiBold,
-              color: node.isOther ? euiTheme.colors.textPrimary : euiTheme.colors.textHeading,
+              color: getLabelColor(kind, euiTheme),
               overflowWrap: 'anywhere',
             }}
           >
@@ -305,17 +336,24 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
 
   return (
     <>
-      {isInteractive ? (
+      {isButton ? (
         <EuiPanel
           {...panelProps}
           // The name is the text of a node that the card points at, and not an attribute: a card is
           // named after a page, and clicks are reported with the attributes of what was clicked.
           aria-labelledby={labelId}
           onClick={() => onNodeClick(nodeKey)}
-          {...getEbtProps({
-            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_JOURNEY_NODE,
-            element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_NODE,
-          })}
+          {...getEbtProps(
+            kind === 'continues'
+              ? {
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_JOURNEY,
+                  element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_CONTINUES,
+                }
+              : {
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_JOURNEY_NODE,
+                  element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_NODE,
+                }
+          )}
         >
           <EuiScreenReaderOnly>
             <span id={labelId}>{ariaLabel}</span>

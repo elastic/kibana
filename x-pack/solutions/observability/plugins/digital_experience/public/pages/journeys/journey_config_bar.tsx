@@ -31,10 +31,9 @@ import {
   JOURNEY_DIRECTIONS,
   JOURNEY_STEP_TYPES,
   JOURNEY_COMPARISONS,
+  JOURNEY_STEP_COUNTS,
   MAX_JOURNEY_SESSION_STEPS,
   MAX_JOURNEY_STEP_KEY_LENGTH,
-  MAX_JOURNEY_STEPS,
-  MIN_JOURNEY_STEPS,
   type JourneyComparison,
   type JourneyDirection,
   type JourneySessionSteps,
@@ -366,10 +365,11 @@ const BOUNDARY_VALUE = '';
  */
 const isPagePath = (value: string): boolean => value.trim().startsWith('/');
 
-const STEP_COUNTS = Array.from(
-  { length: MAX_JOURNEY_STEPS - MIN_JOURNEY_STEPS + 1 },
-  (_, index) => MIN_JOURNEY_STEPS + index
-);
+/** The counts the picker offers, and the journey's own when it is another, e.g. from a link. */
+const stepCountsWith = (steps: number): number[] =>
+  JOURNEY_STEP_COUNTS.includes(steps)
+    ? [...JOURNEY_STEP_COUNTS]
+    : [...JOURNEY_STEP_COUNTS, steps].sort((a, b) => a - b);
 
 interface AnchorOption {
   step?: JourneyStep;
@@ -528,7 +528,7 @@ export function JourneyConfigBar({
           prepend={STEPS_LABEL}
           aria-label={STEPS_LABEL}
           value={steps}
-          options={STEP_COUNTS.map((count) => ({ value: count, text: String(count) }))}
+          options={stepCountsWith(steps).map((count) => ({ value: count, text: String(count) }))}
           onChange={(event) => onChange({ steps: Number(event.target.value) })}
           data-test-subj="digitalExperienceJourneysSteps"
           {...getEbtProps({

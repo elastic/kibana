@@ -8,16 +8,22 @@
 import { i18n } from '@kbn/i18n';
 import {
   decodeJourneyStep,
+  JOURNEY_CONTINUES_NODE_ID,
+  JOURNEY_CUT_OFF_NODE_ID,
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EXIT_NODE_ID,
+  JOURNEY_MAX_SESSION_EVENTS,
   JOURNEY_OTHER_NODE_ID,
+  isJourneyLimitNode,
   isSignificantShareChange,
   outstandingJourneySignals,
+  revealedJourneySteps,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
   type JourneyBoundary,
   type JourneyComparison,
   type JourneyDirection,
+  type JourneyLimit,
   type JourneyMoveSignals,
   type JourneyNodeData,
   type JourneyNodeRef,
@@ -142,6 +148,66 @@ export const JOURNEY_BOUNDARY_LABELS: Record<JourneyBoundary, { kind: string; la
   },
 };
 
+const CONTINUES_KIND = i18n.translate('xpack.digitalExperience.journeys.kind.continues', {
+  defaultMessage: 'Continues',
+});
+const CUT_OFF_KIND = i18n.translate('xpack.digitalExperience.journeys.kind.cutOff', {
+  defaultMessage: 'Cut off',
+});
+const STEPS_NOT_SHOWN = i18n.translate('xpack.digitalExperience.journeys.stepsNotShown', {
+  defaultMessage: 'Steps not shown',
+});
+const STEPS_NOT_READ = i18n.translate('xpack.digitalExperience.journeys.stepsNotRead', {
+  defaultMessage: 'Steps not read',
+});
+
+/**
+ * What a node of the sessions a journey's chart stops showing is, what it says, and whether it does
+ * anything when clicked: the one of the sessions that went on (or came from earlier steps) reveals
+ * more steps, up to the most a journey has.
+ */
+const limitNodeLabels = (
+  limit: JourneyLimit,
+  { direction, steps }: { direction: JourneyDirection; steps?: number }
+): { kind: string; label: string; isStatic: boolean } => {
+  if (limit === 'cutOff') {
+    return {
+      kind: i18n.translate('xpack.digitalExperience.journeys.cutOffKind', {
+        defaultMessage: 'Cut off at {max} events, so the next steps were not read',
+        values: { max: JOURNEY_MAX_SESSION_EVENTS },
+      }),
+      label: STEPS_NOT_READ,
+      isStatic: true,
+    };
+  }
+  const forward = direction === 'startsWith';
+  const kind = forward
+    ? i18n.translate('xpack.digitalExperience.journeys.continuesKind', {
+        defaultMessage: 'Went on past the last step',
+      })
+    : i18n.translate('xpack.digitalExperience.journeys.cameFromEarlierKind', {
+        defaultMessage: 'Came from before the first step',
+      });
+  const revealed = steps === undefined ? undefined : revealedJourneySteps(steps);
+  if (steps === undefined || revealed === undefined) {
+    return { kind, label: STEPS_NOT_SHOWN, isStatic: true };
+  }
+  const count = revealed - steps;
+  return {
+    kind,
+    label: forward
+      ? i18n.translate('xpack.digitalExperience.journeys.showMoreSteps', {
+          defaultMessage: 'Show {count, plural, one {# more step} other {# more steps}}',
+          values: { count },
+        })
+      : i18n.translate('xpack.digitalExperience.journeys.showEarlierSteps', {
+          defaultMessage: 'Show {count, plural, one {# earlier step} other {# earlier steps}}',
+          values: { count },
+        }),
+    isStatic: false,
+  };
+};
+
 /** The title of the column `offset` steps from the anchor. */
 export const journeyColumnTitle = (
   offset: number,
@@ -175,19 +241,18 @@ export const journeyColumnTitle = (
       });
 };
 
-const toNode = ({
-  id,
-  step,
-  sessions,
-  otherSteps = 0,
-  boundary,
-  details,
-}: JourneyNodeData): JourneyNode => {
+const toNode = (
+  { id, step, sessions, otherSteps = 0, boundary, limit, details }: JourneyNodeData,
+  options: { direction: JourneyDirection; steps?: number }
+): JourneyNode => {
   if (step) {
     return { id, type: step.type, ...journeyStepLabels(step, details), value: sessions };
   }
   if (boundary) {
     return { id, ...JOURNEY_BOUNDARY_LABELS[boundary], value: sessions, boundary };
+  }
+  if (limit) {
+    return { id, ...limitNodeLabels(limit, options), value: sessions, limit };
   }
   return {
     id,
@@ -285,8 +350,8 @@ export interface JourneyNodeDescription {
 
 /**
  * A node by its id, whether or not a journey's column shows it: a step by its name as its card says
- * it, with `details` of where it happened; a boundary or the node of the other steps by what it
- * stands for.
+ * it, with `details` of where it happened; a boundary, a limit or the node of the other steps by
+ * what it stands for.
  */
 export const describeJourneyNode = (
   id: string,
@@ -296,6 +361,12 @@ export const describeJourneyNode = (
     const boundary: JourneyBoundary = id === JOURNEY_EXIT_NODE_ID ? 'exit' : 'entry';
     const { kind, label } = JOURNEY_BOUNDARY_LABELS[boundary];
     return { kind: boundary, name: label, kindLabel: kind };
+  }
+  if (id === JOURNEY_CONTINUES_NODE_ID) {
+    return { kind: 'continues', name: STEPS_NOT_SHOWN, kindLabel: CONTINUES_KIND };
+  }
+  if (id === JOURNEY_CUT_OFF_NODE_ID) {
+    return { kind: 'cutOff', name: STEPS_NOT_READ, kindLabel: CUT_OFF_KIND };
   }
   const step = decodeJourneyStep(id);
   if (!step) {
@@ -391,7 +462,10 @@ const toChartLink = ({
   value: sessions,
 });
 
-/** A journey of the route as the chart takes it: its columns with their titles, and its links. */
+/**
+ * A journey of the route as the chart takes it: its columns with their titles, and its links. With
+ * the journey's `steps`, the node of the sessions that went on reveals more of them.
+ */
 export const toJourneyChart = (
   {
     columns,
@@ -399,7 +473,7 @@ export const toJourneyChart = (
     comparison,
     nodeLinks,
   }: Pick<ApplicationJourneyResponse, 'columns' | 'links' | 'comparison' | 'nodeLinks'>,
-  options: { direction: JourneyDirection; hasAnchor: boolean },
+  options: { direction: JourneyDirection; hasAnchor: boolean; steps?: number },
   /** By node, see `journeyNodeBadges`. */
   badges?: Map<string, JourneyNodeBadge[]>,
   /** Formats a share for a node's change against the journey it is compared with. */
@@ -433,7 +507,7 @@ export const toJourneyChart = (
               )
             : undefined;
         return {
-          ...toNode(node),
+          ...toNode(node, options),
           ...(nodeBadges?.length ? { badges: nodeBadges } : {}),
           ...(change ? { change } : {}),
         };
@@ -513,7 +587,8 @@ const moveKey = ({ source, target }: Pick<JourneyMove, 'source' | 'target'>): st
  * Every move of a journey, as its chart's links draw them: the nearest to the anchor first, the
  * busiest first of those. Its node nearer the anchor is the one sessions went on from in a
  * journey that starts with it, the one they got to in one that ends with it. Each has its signals
- * from `signals`, when given.
+ * from `signals`, when given. A link to (or from) the sessions the chart stops showing is no move,
+ * as its other end is no step.
  */
 export const journeyMoves = (
   {
@@ -540,7 +615,12 @@ export const journeyMoves = (
   return links
     .flatMap(
       ({ sourceColumn, source, targetColumn, target, sessions, wentBack }): JourneyMove[] => {
-        if (!columns[sourceColumn] || !columns[targetColumn]) {
+        if (
+          !columns[sourceColumn] ||
+          !columns[targetColumn] ||
+          isJourneyLimitNode(source) ||
+          isJourneyLimitNode(target)
+        ) {
           return [];
         }
         const stepSessions = forward

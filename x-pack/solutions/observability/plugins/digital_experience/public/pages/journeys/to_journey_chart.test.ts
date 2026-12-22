@@ -6,9 +6,12 @@
  */
 
 import {
+  JOURNEY_CONTINUES_NODE_ID,
+  JOURNEY_CUT_OFF_NODE_ID,
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EXIT_NODE_ID,
   JOURNEY_OTHER_NODE_ID,
+  MAX_JOURNEY_STEPS,
 } from '../../../common/journeys';
 import {
   describeJourneyNode,
@@ -181,6 +184,71 @@ describe('toJourneyChart', () => {
     ]);
   });
 
+  describe('the sessions the chart stops showing', () => {
+    const columns = [
+      {
+        offset: 5,
+        sessions: 9,
+        nodes: [
+          { id: JOURNEY_CONTINUES_NODE_ID, sessions: 7, limit: 'continues' as const },
+          { id: JOURNEY_CUT_OFF_NODE_ID, sessions: 2, limit: 'cutOff' as const },
+        ],
+      },
+    ];
+
+    it('offers to show more steps of those that went on, and says the others were not read', () => {
+      const chart = toJourneyChart(
+        { columns, links: [] },
+        { direction: 'startsWith', hasAnchor: true, steps: 5 }
+      );
+
+      expect(chart.columns[0].nodes).toEqual([
+        {
+          id: JOURNEY_CONTINUES_NODE_ID,
+          kind: 'Went on past the last step',
+          label: 'Show 3 more steps',
+          value: 7,
+          limit: 'continues',
+          isStatic: false,
+        },
+        {
+          id: JOURNEY_CUT_OFF_NODE_ID,
+          kind: 'Cut off at 100 events, so the next steps were not read',
+          label: 'Steps not read',
+          value: 2,
+          limit: 'cutOff',
+          isStatic: true,
+        },
+      ]);
+    });
+
+    it('offers earlier steps for a journey that ends with the anchor, and none past the most', () => {
+      const labelOf = (direction: 'startsWith' | 'endsWith', steps?: number) => {
+        const [continues] = toJourneyChart(
+          { columns, links: [] },
+          { direction, hasAnchor: true, steps }
+        ).columns[0].nodes;
+        return [continues.kind, continues.label, continues.isStatic];
+      };
+
+      expect(labelOf('endsWith', 10)).toEqual([
+        'Came from before the first step',
+        'Show 5 earlier steps',
+        false,
+      ]);
+      expect(labelOf('startsWith', MAX_JOURNEY_STEPS)).toEqual([
+        'Went on past the last step',
+        'Steps not shown',
+        true,
+      ]);
+      expect(labelOf('startsWith')).toEqual([
+        'Went on past the last step',
+        'Steps not shown',
+        true,
+      ]);
+    });
+  });
+
   it.each([
     [0, 'startsWith', true, 'Start'],
     [0, 'startsWith', false, 'Entry page'],
@@ -221,6 +289,18 @@ describe('toJourneyChart', () => {
       JOURNEY_OTHER_NODE_ID,
       undefined,
       { kind: 'other', name: 'Other steps', kindLabel: 'Other steps' },
+    ],
+    [
+      'the sessions that went on',
+      JOURNEY_CONTINUES_NODE_ID,
+      undefined,
+      { kind: 'continues', name: 'Steps not shown', kindLabel: 'Continues' },
+    ],
+    [
+      'the sessions whose next steps were not read',
+      JOURNEY_CUT_OFF_NODE_ID,
+      undefined,
+      { kind: 'cutOff', name: 'Steps not read', kindLabel: 'Cut off' },
     ],
   ] as const)('describes %s', (_, id, details, description) => {
     expect(describeJourneyNode(id, details)).toEqual(description);
@@ -349,6 +429,62 @@ describe('journeyMoves', () => {
       ['1:page:/checkout', `2:${JOURNEY_EXIT_NODE_ID}`, 1, 6],
     ]);
     expect(moves.map(isBoundaryMove)).toEqual([false, true, false, true]);
+  });
+
+  it('leaves out the links to the sessions the chart stops showing, which are no moves', () => {
+    const moves = journeyMoves(
+      {
+        columns: [
+          { offset: 0, sessions: 10, nodes: [node('page:/cart', 10)] },
+          {
+            offset: 1,
+            sessions: 10,
+            nodes: [
+              node('page:/checkout', 6),
+              node(JOURNEY_CUT_OFF_NODE_ID, 1),
+              node(JOURNEY_EXIT_NODE_ID, 3),
+            ],
+          },
+          { offset: 2, sessions: 6, nodes: [node(JOURNEY_CONTINUES_NODE_ID, 6)] },
+        ],
+        links: [
+          {
+            sourceColumn: 0,
+            source: 'page:/cart',
+            targetColumn: 1,
+            target: 'page:/checkout',
+            sessions: 6,
+          },
+          {
+            sourceColumn: 0,
+            source: 'page:/cart',
+            targetColumn: 1,
+            target: JOURNEY_CUT_OFF_NODE_ID,
+            sessions: 1,
+          },
+          {
+            sourceColumn: 0,
+            source: 'page:/cart',
+            targetColumn: 1,
+            target: JOURNEY_EXIT_NODE_ID,
+            sessions: 3,
+          },
+          {
+            sourceColumn: 1,
+            source: 'page:/checkout',
+            targetColumn: 2,
+            target: JOURNEY_CONTINUES_NODE_ID,
+            sessions: 6,
+          },
+        ],
+      },
+      'startsWith'
+    );
+
+    expect(movesOf(moves)).toEqual([
+      ['0:page:/cart', '1:page:/checkout', 6, 10],
+      ['0:page:/cart', `1:${JOURNEY_EXIT_NODE_ID}`, 3, 10],
+    ]);
   });
 
   it('gives a move of a journey that ends with a step the sessions of the step it got to', () => {
