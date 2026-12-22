@@ -116,9 +116,7 @@ export const MyConnector: ConnectorSpec = {
     displayName: 'My Connector',
     description: 'A custom connector example',
     minimumLicense: 'gold',
-    // See "Intermediate release state" below: a new connector type ships with
-    // ['agentBuilder'] and gains its remaining feature IDs in a follow-up PR.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
@@ -220,24 +218,23 @@ metadata: {
 
 #### Intermediate release state
 
-A new connector type must reach Production-NonCanary before it can declare user-facing
-features. Serverless rollouts and rollbacks leave nodes on different Kibana versions for a
-while, and a user action referencing a connector type that a node does not have breaks on
-that node. So adding a connector takes two PRs:
+A new connector type can declare all of its `supportedFeatureIds` and `events` in the PR that adds
+it. Splitting the rollout into two releases is no longer required and is not something reviewers
+ask for.
+
+The split stays available as an option. Serverless rollouts leave nodes on different Kibana
+versions for a short while, and a saved workflow that references a connector type or event id a
+node does not have yet fails on that node until the rollout completes. If that window matters for
+your connector, take two PRs:
 
 1. Ship the connector with `supportedFeatureIds: ['agentBuilder']` and no `events`.
 2. Once the connector is registered in every Production-NonCanary version, add `'workflows'`,
    any other user-facing feature IDs, and `events` in a follow-up PR.
 
-`events` wait for that follow-up too. Workflow triggers are registered from `events.definitions`
-without reading `supportedFeatureIds`, and the workflows connector list includes a type that has
-events even when `'workflows'` is absent. Leaving the feature id at `['agentBuilder']` does not
-hide them. A saved workflow that names the new event id breaks on a node that does not have the
-connector type yet.
-
-Mention the required follow-up PR, including the event keys, in the first PR's description so it
-is not forgotten. An inbound-only connector uses the same split: the first PR registers the type
-with no `events`, and the follow-up adds `events` with `supportedFeatureIds: ['workflows']`.
+`events` belong in the follow-up as well. Workflow triggers are registered from
+`events.definitions` without reading `supportedFeatureIds`, so leaving the feature id at
+`['agentBuilder']` does not hide them. If you take this route, mention the follow-up PR, including
+the event keys, in the first PR's description so it is not forgotten.
 
 ### Auth Type
 
@@ -344,7 +341,7 @@ Outbound `actions` call the vendor. Inbound `events` are the other direction: th
 | Inbound-only | `events`, `actions: {}`, `test.enabled: false` | `.inboundWebhook` (`inboundWebhook.received`) |
 | Outbound-only | `actions`, no `events` | Connectors that only call the vendor |
 
-Workflows register one trigger per `events.definitions` entry (`requiresConnectorId: true`) whenever inbound events are enabled. That registration does not read `supportedFeatureIds`. On a brand-new connector type, declare `events` in the follow-up PR described under [Intermediate release state](#intermediate-release-state), together with `'workflows'`.
+Workflows register one trigger per `events.definitions` entry (`requiresConnectorId: true`) whenever inbound events are enabled. That registration does not read `supportedFeatureIds`. A brand-new connector type can declare `events` in the same PR as `'workflows'`; see [Intermediate release state](#intermediate-release-state) for the optional two-PR rollout.
 
 ### Allowlist
 
@@ -726,7 +723,7 @@ When adding a new connector:
 5. Include proper TypeScript types
 6. Add appropriate UI metadata for better UX
 7. Consider adding a test file (`src/specs/{connector}.test.ts`) to validate your action handlers. See existing connector tests for examples.
-8. When the vendor pushes webhooks, subscriptions, or callbacks, add `events` on this same spec (see [Inbound events](#inbound-events)). On a brand-new connector type, that waits for the follow-up PR in [Intermediate release state](#intermediate-release-state), together with `'workflows'`. Add the connector id to `SPECS_ALLOWED_EVENTS` and cover `handleEvents` in `{connector}/events.test.ts`.
+8. When the vendor pushes webhooks, subscriptions, or callbacks, add `events` on this same spec (see [Inbound events](#inbound-events)). A brand-new connector type can ship them in the same PR; the two-PR rollout in [Intermediate release state](#intermediate-release-state) is optional. Add the connector id to `SPECS_ALLOWED_EVENTS` and cover `handleEvents` in `{connector}/events.test.ts`.
 9. End-user documentation for connectors lives in `docs/reference/connectors-kibana/{connector-name}-action-type.md`. See existing connector docs for the expected structure. Don't forget to update the TOC and relevant `_snippets/` files! A connector with `events` documents the ingest URL, the token, and an example payload.
 
 ### Adding a Lazy Icon

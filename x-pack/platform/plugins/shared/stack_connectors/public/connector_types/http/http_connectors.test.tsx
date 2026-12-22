@@ -165,6 +165,27 @@ describe('HttpActionConnectorFields', () => {
     });
   });
 
+  it('shows the proxy switch when editing a connector saved without proxy config', async () => {
+    render(
+      <ConnectorFormTestProvider
+        connector={connector}
+        serializer={formSerializer}
+        deserializer={formDeserializer}
+      >
+        <HttpActionConnectorFields
+          readOnly={false}
+          isEdit={true}
+          registerPreSubmitValidator={jest.fn()}
+        />
+      </ConnectorFormTestProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('httpProxySwitch')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('httpProxyUrlText')).not.toBeInTheDocument();
+  });
+
   it('renders query params toggle', async () => {
     render(
       <ConnectorFormTestProvider

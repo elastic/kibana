@@ -37,7 +37,7 @@ describe('GoogleDocsConnector', () => {
       expect(GoogleDocsConnector.metadata.id).toBe('.google_docs');
     });
 
-    it('ships with agentBuilder feature only (two-step release)', () => {
+    it('declares workflows and agentBuilder support', () => {
       expect(GoogleDocsConnector.metadata.supportedFeatureIds).toEqual([
         'workflows',
         'agentBuilder',
