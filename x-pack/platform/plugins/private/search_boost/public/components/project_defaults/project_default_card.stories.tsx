@@ -9,6 +9,7 @@ import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
 import { EuiPanel } from '@elastic/eui';
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 
 import type { BoostProfileType, BoostRuleMatch } from '../../../common/types';
 import type { ProjectDefaultCardProps } from './project_default_card';
@@ -26,7 +27,7 @@ const match = (name: string, overrides: Partial<BoostRuleMatch> = {}): BoostRule
 const CARD_DATA: Readonly<Record<BoostProfileType, CardData>> = {
   indices: {
     ruleName: 'default_indices',
-    profile: { name: 'default_indices', is_builtin: true },
+    profile: { name: LABELED_PROFILE_NAME.defaultIndices, is_builtin: true },
     matches: [
       match('archive-2024', { outrankedByRuleName: 'Product catalog' }),
       match('archive-2025', { outrankedByRuleName: 'Product catalog' }),
@@ -38,7 +39,7 @@ const CARD_DATA: Readonly<Record<BoostProfileType, CardData>> = {
   },
   data_streams: {
     ruleName: 'default_data_streams',
-    profile: { name: 'default_data_streams_7d', is_builtin: true },
+    profile: { name: LABELED_PROFILE_NAME.defaultDataStreams7d, is_builtin: true },
     matches: [
       match('logs-nginx-default', { outrankedByRuleName: 'web-logs' }),
       match('metrics-system-default'),
