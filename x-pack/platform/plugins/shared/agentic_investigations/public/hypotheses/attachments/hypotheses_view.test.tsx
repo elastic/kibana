@@ -63,7 +63,7 @@ const renderView = (
 const toggles = () => screen.getAllByTestId('investigationHypothesisToggle');
 
 describe('HypothesesView', () => {
-  it('renders one collapsed row per hypothesis, in order, with its status icon and confidence', () => {
+  it('renders one collapsed row per hypothesis, in order, with its status icon and verdict', () => {
     renderView(document);
 
     const items = screen.getAllByTestId('investigationHypothesis');
@@ -82,7 +82,7 @@ describe('HypothesesView', () => {
     ).toHaveAttribute('aria-label', 'Investigating');
     expect(
       screen.getAllByTestId('investigationHypothesisConfidence').map((n) => n.textContent)
-    ).toEqual(['82%', '10%', '35%']);
+    ).toEqual(['82% likely the cause', '10% likely the cause', '35% likely the cause']);
     toggles().forEach((toggle) => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
   });
 
@@ -100,6 +100,22 @@ describe('HypothesesView', () => {
     fireEvent.click(toggles()[0]);
 
     expect(toggles()[0]).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('labels an older reason-only hypothesis too, with its charts under the data', () => {
+    renderView(document);
+
+    fireEvent.click(toggles()[0]);
+
+    const [first] = screen.getAllByTestId('investigationHypothesis');
+    expect(within(first).getByTestId('investigationHypothesisReason')).toHaveTextContent(
+      'WhyLatency rose with the deploy.'
+    );
+    expect(
+      within(within(first).getByTestId('investigationHypothesisData')).getByTestId(
+        'mockEvidenceChart'
+      )
+    ).toBeInTheDocument();
   });
 
   it('says when a hypothesis has no reasoning yet', () => {
@@ -123,6 +139,92 @@ describe('HypothesesView', () => {
     expect(toggles()[0]).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('with').tagName).toBe('STRONG');
     expect(screen.queryByTestId('mockEvidenceChart')).not.toBeInTheDocument();
+  });
+
+  describe('a structured hypothesis', () => {
+    const structured: InvestigationHypotheses = {
+      ...document,
+      hypotheses: [
+        {
+          ...document.hypotheses[0],
+          reason: 'Latency rose with the deploy.',
+          checks: [
+            {
+              expected: 'Latency rises when the deploy lands',
+              found: 'p99 went from `200ms` to 900ms.',
+              outcome: 'supports',
+            },
+            {
+              expected: 'Other services stay fast',
+              found: 'They did not.',
+              outcome: 'contradicts',
+            },
+            {
+              expected: 'Latency recovers on rollback',
+              found: 'No rollback yet.',
+              outcome: 'not_tested',
+            },
+          ],
+          unknowns: ['Which query regressed is not visible.', '  '],
+        },
+      ],
+    };
+
+    it('reads as labelled sections in order: why, the data, how it was tested, blind spots', () => {
+      renderView(structured);
+
+      fireEvent.click(toggles()[0]);
+
+      const sections = screen
+        .getAllByRole('heading', { level: 4 })
+        .map((heading) => heading.textContent);
+      expect(sections).toEqual(['Why', 'What the data shows', 'How it was tested', 'Blind spots']);
+      expect(screen.getByTestId('investigationHypothesisReason')).toHaveTextContent(
+        'Latency rose with the deploy.'
+      );
+      const data = screen.getByTestId('investigationHypothesisData');
+      expect(within(data).getByTestId('mockEvidenceChart')).toHaveTextContent('p99 latency');
+      expect(data).toHaveTextContent('p99 doubled');
+    });
+
+    it('lists each check as what was expected, then what was found, with its outcome', () => {
+      renderView(structured);
+
+      fireEvent.click(toggles()[0]);
+
+      const supports = screen.getByTestId('investigationHypothesisCheck-supports');
+      expect(supports).toHaveTextContent('Latency rises when the deploy landsp99 went from 200ms');
+      expect(within(supports).getByText('200ms').tagName).toBe('CODE');
+      expect(within(supports).getByText('Supports the hypothesis')).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId('investigationHypothesisCheck-contradicts')).getByText(
+          'Contradicts the hypothesis'
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('investigationHypothesisCheck-not_tested')).toHaveTextContent(
+        'Latency recovers on rollbackNo rollback yet.'
+      );
+      const blindSpots = screen.getAllByTestId('investigationHypothesisBlindSpot');
+      expect(blindSpots).toHaveLength(1);
+      expect(blindSpots[0]).toHaveTextContent('Which query regressed is not visible.');
+    });
+
+    it('leaves out the sections it has nothing for, and the charts inline', () => {
+      renderView(
+        {
+          ...structured,
+          hypotheses: [{ ...structured.hypotheses[0], checks: undefined, unknowns: undefined }],
+        },
+        'inline'
+      );
+
+      fireEvent.click(toggles()[0]);
+
+      expect(screen.getByTestId('investigationHypothesisReason')).toBeInTheDocument();
+      expect(screen.queryByTestId('investigationHypothesisData')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('investigationHypothesisChecks')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('investigationHypothesisBlindSpots')).not.toBeInTheDocument();
+    });
   });
 
   it('shows an empty state without hypotheses', () => {

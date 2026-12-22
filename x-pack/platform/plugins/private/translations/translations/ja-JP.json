@@ -16926,8 +16926,6 @@
     "xpack.agenticInvestigations.hypotheses.attachments.empty": "仮説はまだ記録されていません。",
     "xpack.agenticInvestigations.hypotheses.attachments.label": "仮説",
     "xpack.agenticInvestigations.hypotheses.candidateLabel": "仮説：",
-    "xpack.agenticInvestigations.hypotheses.confidence": "信頼度{confidence}％",
-    "xpack.agenticInvestigations.hypotheses.confidenceBadge": "{confidence, number, percent}",
     "xpack.agenticInvestigations.hypotheses.noReason": "理由はまだ記録されていません。",
     "xpack.agenticInvestigations.hypotheses.status.confirmed": "確認済み",
     "xpack.agenticInvestigations.hypotheses.status.dismissed": "却下",

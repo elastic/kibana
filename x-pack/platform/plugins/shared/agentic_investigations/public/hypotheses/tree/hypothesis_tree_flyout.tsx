@@ -13,6 +13,7 @@ import {
   EuiFlexItem,
   EuiFlyout,
   EuiFlyoutHeader,
+  EuiHorizontalRule,
   EuiIcon,
   EuiLoadingSpinner,
   EuiPanel,
@@ -21,6 +22,7 @@ import {
   EuiText,
   EuiTitle,
   EuiToolTip,
+  useEuiOverflowScroll,
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -46,15 +48,16 @@ import {
 import '@xyflow/react/dist/style.css';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import { SubjectList } from '../../subjects/attachments/subject_view';
-import { HypothesisDetail } from '../attachments/hypotheses_view';
-import { confidenceLabel } from '../attachments/translations';
+import { HypothesisDetail, LikelyCause } from '../attachments/hypotheses_view';
 import { ProposalDecision } from './proposal_decision';
 import {
   ACTIONS_REVEAL_BATCH,
   buildHypothesisGraph,
   COLLAPSED_ACTIONS_LIMIT,
+  getHypothesisNodeId,
   getPathToNode,
   HYPOTHESIS_TREE_NODE_IDS,
+  rankHypotheses,
   type HypothesisTreeInput,
   type HypothesisTreeNodeData,
 } from './build_hypothesis_graph';
@@ -71,8 +74,11 @@ import {
   FIT_VIEW_LABEL,
   HYPOTHESIS_TREE_TITLE,
   INVESTIGATING_LABEL,
+  NEXT_HYPOTHESIS_LABEL,
   NODE_LABELS,
+  PREVIOUS_HYPOTHESIS_LABEL,
   hypothesesAnalyzedLabel,
+  hypothesisPositionLabel,
 } from './translations';
 
 const nodeTypes: NodeTypes = { hypothesisTree: HypothesisTreeNode };
@@ -148,21 +154,28 @@ const NodeDetail = ({
         </EuiText>
       );
     case 'hypothesis': {
-      const { status, confidence, reason, evidence } = data.hypothesis;
+      const { candidate, status, confidence, reason, checks, unknowns, evidence } = data.hypothesis;
       return (
         <>
-          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+          <EuiTitle size="s">
+            <h3>{candidate}</h3>
+          </EuiTitle>
+          <EuiSpacer size="s" />
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
             <EuiFlexItem grow={false}>
               <HypothesisStatusBadge status={status} isRunning={isRunning} />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued">
-                {confidenceLabel(confidence)}
-              </EuiText>
+              <LikelyCause confidence={confidence} />
             </EuiFlexItem>
           </EuiFlexGroup>
-          <EuiSpacer size="m" />
-          <HypothesisDetail reason={reason} evidence={evidence} />
+          <EuiSpacer size="l" />
+          <HypothesisDetail
+            reason={reason}
+            checks={checks}
+            unknowns={unknowns}
+            evidence={evidence}
+          />
         </>
       );
     }
@@ -182,8 +195,56 @@ const NodeDetail = ({
   }
 };
 
+/** "‹ Hypothesis 2 of 6 ›": steps through the hypotheses in the order the tree draws them. */
+const HypothesisPager = ({
+  position,
+  total,
+  onSelect,
+}: {
+  /** From 1. */
+  position: number;
+  total: number;
+  onSelect: (position: number) => void;
+}): React.ReactElement => (
+  <EuiFlexGroup
+    alignItems="center"
+    gutterSize="xs"
+    responsive={false}
+    data-test-subj="investigationHypothesisTreeDetailPager"
+  >
+    <EuiFlexItem grow={false}>
+      <EuiToolTip content={PREVIOUS_HYPOTHESIS_LABEL} disableScreenReaderOutput>
+        <EuiButtonIcon
+          iconType="chevronSingleLeft"
+          color="text"
+          aria-label={PREVIOUS_HYPOTHESIS_LABEL}
+          isDisabled={position <= 1}
+          onClick={() => onSelect(position - 1)}
+          data-test-subj="investigationHypothesisTreeDetailPrevious"
+        />
+      </EuiToolTip>
+    </EuiFlexItem>
+    <EuiFlexItem grow={false}>
+      <EuiText size="s">{hypothesisPositionLabel(position, total)}</EuiText>
+    </EuiFlexItem>
+    <EuiFlexItem grow={false}>
+      <EuiToolTip content={NEXT_HYPOTHESIS_LABEL} disableScreenReaderOutput>
+        <EuiButtonIcon
+          iconType="chevronSingleRight"
+          color="text"
+          aria-label={NEXT_HYPOTHESIS_LABEL}
+          isDisabled={position >= total}
+          onClick={() => onSelect(position + 1)}
+          data-test-subj="investigationHypothesisTreeDetailNext"
+        />
+      </EuiToolTip>
+    </EuiFlexItem>
+  </EuiFlexGroup>
+);
+
 const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.ReactElement => {
   const { euiTheme, colorMode } = useEuiTheme();
+  const detailBodyScroll = useEuiOverflowScroll('y');
   const { fitView, getViewport, getZoom, setCenter } = useReactFlow();
   const canvasWidth = useStore(selectCanvasWidth);
   const canvasHeight = useStore(selectCanvasHeight);
@@ -511,6 +572,24 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     setActionsShownCount(COLLAPSED_ACTIONS_LIMIT);
   }, [clearSelection, keepNodeInView, selectedActionIndex, selectedNodeId]);
 
+  /**
+   * Opens a node's detail panel and centres the node beside it. A node not drawn yet, such as a
+   * hypothesis in a folded row the caller is unfolding, is centred by the layout effect once drawn.
+   */
+  const openNode = useCallback(
+    (id: string, actionIndex: number | null) => {
+      const isDrawn = graph.nodes.some((node) => node.id === id);
+      toggledFoldIdRef.current = isDrawn ? null : id;
+      keepInViewIdRef.current = null;
+      setSelectedNodeId(id);
+      setSelectedActionIndex(actionIndex);
+      if (isDrawn) {
+        centreOnNode(id);
+      }
+    },
+    [centreOnNode, graph.nodes]
+  );
+
   const selectNode = useCallback(
     (id: string) => {
       const node = graph.nodes.find((candidate) => candidate.id === id);
@@ -532,13 +611,24 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         clearSelection();
         return;
       }
-      toggledFoldIdRef.current = null;
-      keepInViewIdRef.current = null;
-      setSelectedNodeId(id);
-      setSelectedActionIndex(node.data.kind === 'actions' ? 0 : null);
-      centreOnNode(id);
+      openNode(id, node.data.kind === 'actions' ? 0 : null);
     },
-    [centreOnNode, clearSelection, expandHypotheses, graph.nodes, selectedNodeId, toggleHypotheses]
+    [clearSelection, expandHypotheses, graph.nodes, openNode, selectedNodeId, toggleHypotheses]
+  );
+
+  /** The hypotheses in the order the tree draws them, which the detail panel's pager follows. */
+  const rankedHypotheses = useMemo(() => rankHypotheses(input.hypotheses), [input.hypotheses]);
+
+  /** Opens a hypothesis's details from the pager, unfolding the row when it is folded away. */
+  const selectHypothesis = useCallback(
+    (index: number) => {
+      const id = getHypothesisNodeId(index);
+      if (!graph.nodes.some((node) => node.id === id)) {
+        setIsHypothesesExpanded(true);
+      }
+      openNode(id, null);
+    },
+    [graph.nodes, openNode]
   );
 
   const handleNodeClick: NodeMouseHandler<HypothesisTreeFlowNode> = useCallback(
@@ -644,16 +734,29 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
               paddingSize="m"
               data-test-subj="investigationHypothesisTreeDetail"
               css={css`
+                display: flex;
+                flex-direction: column;
                 width: ${DETAIL_PANEL_WIDTH}px;
                 max-height: calc(100vh - ${euiTheme.size.xxxxl} * 4);
-                overflow-y: auto;
               `}
             >
-              <EuiFlexGroup alignItems="flexStart" gutterSize="s" responsive={false}>
+              <EuiFlexGroup
+                alignItems={selectedNode.data.kind === 'hypothesis' ? 'center' : 'flexStart'}
+                gutterSize="s"
+                responsive={false}
+              >
                 <EuiFlexItem>
-                  <EuiTitle size="xs">
-                    <h3>{getDetailTitle(selectedNode.data)}</h3>
-                  </EuiTitle>
+                  {selectedNode.data.kind === 'hypothesis' ? (
+                    <HypothesisPager
+                      position={rankedHypotheses.indexOf(selectedNode.data.index) + 1}
+                      total={rankedHypotheses.length}
+                      onSelect={(position) => selectHypothesis(rankedHypotheses[position - 1])}
+                    />
+                  ) : (
+                    <EuiTitle size="xs">
+                      <h3>{getDetailTitle(selectedNode.data)}</h3>
+                    </EuiTitle>
+                  )}
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   <EuiToolTip content={CLOSE_DETAILS_LABEL} disableScreenReaderOutput>
@@ -667,13 +770,26 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
                   </EuiToolTip>
                 </EuiFlexItem>
               </EuiFlexGroup>
-              <EuiSpacer size="s" />
-              <NodeDetail
-                investigationId={input.id}
-                data={selectedNode.data}
-                selectedActionIndex={selectedActionIndex}
-                isRunning={isRunning}
-              />
+              {selectedNode.data.kind === 'hypothesis' ? (
+                <EuiHorizontalRule margin="s" />
+              ) : (
+                <EuiSpacer size="s" />
+              )}
+              {/* The body scrolls, not the panel, so the panel's border and the header stay put. */}
+              <div
+                css={css`
+                  ${detailBodyScroll}
+                  min-height: 0;
+                `}
+                data-test-subj="investigationHypothesisTreeDetailBody"
+              >
+                <NodeDetail
+                  investigationId={input.id}
+                  data={selectedNode.data}
+                  selectedActionIndex={selectedActionIndex}
+                  isRunning={isRunning}
+                />
+              </div>
             </EuiPanel>
           </Panel>
         )}

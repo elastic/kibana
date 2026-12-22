@@ -16876,8 +16876,6 @@
     "xpack.agenticInvestigations.hypotheses.attachments.empty": "Aucune hypothèse n’a encore été consignée.",
     "xpack.agenticInvestigations.hypotheses.attachments.label": "Hypothèses",
     "xpack.agenticInvestigations.hypotheses.candidateLabel": "Hypothèse :",
-    "xpack.agenticInvestigations.hypotheses.confidence": "{confidence} % de confiance",
-    "xpack.agenticInvestigations.hypotheses.confidenceBadge": "{confidence, number, percent}",
     "xpack.agenticInvestigations.hypotheses.noReason": "Aucun raisonnement n'a encore été consigné.",
     "xpack.agenticInvestigations.hypotheses.status.confirmed": "Confirmé",
     "xpack.agenticInvestigations.hypotheses.status.dismissed": "Rejeté",

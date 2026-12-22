@@ -16897,8 +16897,6 @@
     "xpack.agenticInvestigations.hypotheses.attachments.empty": "Noch keine Hypothesen aufgezeichnet.",
     "xpack.agenticInvestigations.hypotheses.attachments.label": "Hypothesen",
     "xpack.agenticInvestigations.hypotheses.candidateLabel": "Hypothese:",
-    "xpack.agenticInvestigations.hypotheses.confidence": "{confidence} % Zuverlässigkeit",
-    "xpack.agenticInvestigations.hypotheses.confidenceBadge": "{confidence, number, percent}",
     "xpack.agenticInvestigations.hypotheses.noReason": "Noch keine Argumentation aufgezeichnet.",
     "xpack.agenticInvestigations.hypotheses.status.confirmed": "Bestätigt",
     "xpack.agenticInvestigations.hypotheses.status.dismissed": "Verworfen",

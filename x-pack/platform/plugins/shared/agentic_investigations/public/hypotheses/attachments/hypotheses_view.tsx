@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import {
   EuiAccordion,
@@ -16,16 +17,27 @@ import {
   EuiLoadingSpinner,
   EuiSpacer,
   EuiText,
+  useEuiFontSize,
+  useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { TimeAwareMarkdown } from '@kbn/agentic-investigations-common';
+import { FormattedMessage } from '@kbn/i18n-react';
 import type {
   Hypothesis,
+  HypothesisCheck,
+  HypothesisCheckOutcome,
   HypothesisStatus,
   InvestigationHypotheses,
 } from '../../../common/hypotheses/hypotheses';
 import { EvidenceView } from '../../evidence/evidence_view';
-import { HYPOTHESIS_STATUS_LABELS, confidenceLabel } from './translations';
+import {
+  BLIND_SPOT_LABEL,
+  HYPOTHESIS_CHECK_OUTCOME_LABELS,
+  HYPOTHESIS_SECTION_LABELS,
+  HYPOTHESIS_STATUS_LABELS,
+  likelyCauseLabel,
+} from './translations';
 import type {
   InvestigationAttachmentContentProps,
   InvestigationAttachmentVariant,
@@ -48,12 +60,6 @@ const HYPOTHESIS_STATUS_ICONS: Record<Exclude<HypothesisStatus, 'investigating'>
   confirmed: 'checkCircle',
 };
 
-const confidenceBadgeLabel = (confidence: number): string =>
-  i18n.translate('xpack.agenticInvestigations.hypotheses.confidenceBadge', {
-    defaultMessage: '{confidence, number, percent}',
-    values: { confidence },
-  });
-
 const HypothesisStatusIcon = ({ status }: { status: HypothesisStatus }) =>
   status === 'investigating' ? (
     <EuiLoadingSpinner
@@ -70,34 +76,203 @@ const HypothesisStatusIcon = ({ status }: { status: HypothesisStatus }) =>
     />
   );
 
-/** A hypothesis's reason and, when given, its evidence charts. */
-export const HypothesisDetail = ({
-  reason,
-  evidence,
-}: Pick<Hypothesis, 'reason' | 'evidence'>): React.ReactElement => (
-  <>
-    <div data-test-subj="investigationHypothesisReason">
-      {reason?.trim() ? (
-        <TimeAwareMarkdown textSize="xs" color="subdued">
-          {reason}
-        </TimeAwareMarkdown>
-      ) : (
-        <EuiText size="xs" color="subdued">
-          <p>{NO_REASON}</p>
-        </EuiText>
-      )}
-    </div>
-    {evidence?.map((item, index) => (
-      <React.Fragment key={index}>
-        <EuiSpacer size="s" />
-        <EvidenceView evidence={item} />
-      </React.Fragment>
-    ))}
-  </>
+type HypothesisDetailProps = Pick<Hypothesis, 'reason' | 'evidence' | 'checks' | 'unknowns'>;
+
+/** The confidence as what it means, with the number first: "**90%** likely the cause". */
+export const LikelyCause = ({ confidence }: { confidence: number }): React.ReactElement => (
+  <EuiText size="s" data-test-subj="investigationHypothesisLikelyCause">
+    <FormattedMessage
+      id="xpack.agenticInvestigations.hypotheses.likelyCauseEmphasized"
+      defaultMessage="{confidence} likely the cause"
+      values={{ confidence: <strong>{Math.round(confidence * 100)}%</strong> }}
+    />
+  </EuiText>
 );
 
+const DetailSection = ({
+  title,
+  testSubj,
+  children,
+}: {
+  title: string;
+  testSubj: string;
+  children: React.ReactNode;
+}): React.ReactElement => {
+  const { euiTheme } = useEuiTheme();
+  const { fontSize, lineHeight } = useEuiFontSize('xs');
+  return (
+    // Sections share this class, so only a section that follows another is spaced from it.
+    <section
+      data-test-subj={testSubj}
+      css={css`
+        & + & {
+          margin-block-start: ${euiTheme.size.l};
+        }
+      `}
+    >
+      <h4
+        css={css`
+          font-size: ${fontSize};
+          line-height: ${lineHeight};
+          margin: 0;
+          color: ${euiTheme.colors.textDisabled};
+          font-weight: ${euiTheme.font.weight.semiBold};
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+        `}
+      >
+        {title}
+      </h4>
+      <EuiSpacer size="s" />
+      {children}
+    </section>
+  );
+};
+
+/** Rows separated by a thin rule, as in a list of checks or blind spots. */
+const Rows = ({
+  testSubj,
+  children,
+}: {
+  testSubj: string;
+  children: React.ReactNode;
+}): React.ReactElement => {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <ul
+      data-test-subj={testSubj}
+      css={css`
+        > li + li {
+          margin-block-start: ${euiTheme.size.s};
+          padding-block-start: ${euiTheme.size.s};
+          border-block-start: ${euiTheme.border.thin};
+        }
+      `}
+    >
+      {children}
+    </ul>
+  );
+};
+
+const Row = ({
+  icon,
+  testSubj,
+  children,
+}: {
+  icon: React.ReactElement;
+  testSubj: string;
+  children: React.ReactNode;
+}): React.ReactElement => (
+  <li data-test-subj={testSubj}>
+    <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+      <EuiFlexItem grow={false}>{icon}</EuiFlexItem>
+      <EuiFlexItem>{children}</EuiFlexItem>
+    </EuiFlexGroup>
+  </li>
+);
+
+const CHECK_OUTCOME_ICONS: Record<
+  HypothesisCheckOutcome,
+  { type: string; color: 'success' | 'danger' | 'subdued' }
+> = {
+  supports: { type: 'check', color: 'success' },
+  contradicts: { type: 'cross', color: 'danger' },
+  not_tested: { type: 'minus', color: 'subdued' },
+};
+
+const CheckRow = ({ check: { expected, found, outcome } }: { check: HypothesisCheck }) => {
+  const { type, color } = CHECK_OUTCOME_ICONS[outcome];
+  return (
+    <Row
+      testSubj={`investigationHypothesisCheck-${outcome}`}
+      icon={
+        <EuiIcon type={type} color={color} aria-label={HYPOTHESIS_CHECK_OUTCOME_LABELS[outcome]} />
+      }
+    >
+      <EuiText size="s">
+        <p>{expected}</p>
+      </EuiText>
+      {found.trim() && (
+        <TimeAwareMarkdown textSize="xs" color="subdued">
+          {found}
+        </TimeAwareMarkdown>
+      )}
+    </Row>
+  );
+};
+
+/**
+ * A hypothesis's detail, as labelled sections: why it has its status, what the data shows (its
+ * charts, each with a one-line caveat), how it was tested (one row per check: what was expected,
+ * then what was found) and its blind spots. Every section but Why shows only when it has something.
+ */
+export const HypothesisDetail = ({
+  reason,
+  evidence = [],
+  checks = [],
+  unknowns = [],
+}: HypothesisDetailProps): React.ReactElement => {
+  const blindSpots = unknowns.filter((item) => item.trim());
+  return (
+    <>
+      <DetailSection title={HYPOTHESIS_SECTION_LABELS.why} testSubj="investigationHypothesisReason">
+        {reason?.trim() ? (
+          <TimeAwareMarkdown textSize="s">{reason}</TimeAwareMarkdown>
+        ) : (
+          <EuiText size="s" color="subdued">
+            <p>{NO_REASON}</p>
+          </EuiText>
+        )}
+      </DetailSection>
+      {evidence.length > 0 && (
+        <DetailSection
+          title={HYPOTHESIS_SECTION_LABELS.data}
+          testSubj="investigationHypothesisData"
+        >
+          {evidence.map((item, index) => (
+            <React.Fragment key={index}>
+              {index > 0 && <EuiSpacer size="m" />}
+              <EvidenceView evidence={item} isDescriptionCaption />
+            </React.Fragment>
+          ))}
+        </DetailSection>
+      )}
+      {checks.length > 0 && (
+        <DetailSection
+          title={HYPOTHESIS_SECTION_LABELS.checks}
+          testSubj="investigationHypothesisChecks"
+        >
+          <Rows testSubj="investigationHypothesisCheckList">
+            {checks.map((check, index) => (
+              <CheckRow key={index} check={check} />
+            ))}
+          </Rows>
+        </DetailSection>
+      )}
+      {blindSpots.length > 0 && (
+        <DetailSection
+          title={HYPOTHESIS_SECTION_LABELS.blindSpots}
+          testSubj="investigationHypothesisBlindSpots"
+        >
+          <Rows testSubj="investigationHypothesisBlindSpotList">
+            {blindSpots.map((item, index) => (
+              <Row
+                key={index}
+                testSubj="investigationHypothesisBlindSpot"
+                icon={<EuiIcon type="question" color="warning" aria-label={BLIND_SPOT_LABEL} />}
+              >
+                <TimeAwareMarkdown textSize="s">{item}</TimeAwareMarkdown>
+              </Row>
+            ))}
+          </Rows>
+        </DetailSection>
+      )}
+    </>
+  );
+};
+
 const HypothesisItem = ({
-  hypothesis: { candidate, confidence, status, reason, evidence = [] },
+  hypothesis: { candidate, confidence, status, reason, checks, unknowns, evidence = [] },
   variant,
 }: {
   hypothesis: Hypothesis;
@@ -125,22 +300,26 @@ const HypothesisItem = ({
       extraAction={
         <EuiBadge
           color={status === 'confirmed' ? 'success' : 'hollow'}
-          title={confidenceLabel(confidence)}
           data-test-subj="investigationHypothesisConfidence"
         >
-          {confidenceBadgeLabel(confidence)}
+          {likelyCauseLabel(confidence)}
         </EuiBadge>
       }
     >
-      <HypothesisDetail reason={reason} evidence={variant === 'details' ? evidence : []} />
+      <HypothesisDetail
+        reason={reason}
+        checks={checks}
+        unknowns={unknowns}
+        evidence={variant === 'details' ? evidence : []}
+      />
     </EuiAccordion>
   );
 };
 
 /**
  * The hypotheses an investigation considered, in the order the agent reported them: one collapsed
- * row each with its status and confidence, expanding to its reason. The details flyout also shows
- * each hypothesis's evidence when expanded; the inline chat render leaves it out to stay compact.
+ * row each with its status and how likely it is the cause, expanding to its labelled sections. The
+ * details flyout also shows each hypothesis's charts; the inline chat render leaves them out.
  */
 export const HypothesesList: React.FC<{
   hypotheses: Hypothesis[];
