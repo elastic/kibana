@@ -11,11 +11,13 @@ import type { ScopedModel } from '@kbn/agent-builder-server';
 import { isContextLengthExceededError } from '@kbn/inference-common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
+  ADVERSARY_ACTIVITY,
   ENRICH_REPORT_CORE_MAX_ARTIFACTS,
   ENRICH_REPORT_CORE_MAX_BEHAVIORS,
   TECHNOLOGY_KINDS,
   THREAT_CATEGORIES,
   THREAT_REGIONS,
+  type AdversaryActivity,
   type SeverityLevel,
 } from '../../../common/threat_intel';
 import type { ExtractedIoc } from './extract_iocs';
@@ -123,6 +125,8 @@ export const reportCoreModelOutputSchema = lazySchema(() =>
     artifacts: z.array(artifactSchema),
     // Nullish so a model that leaves it out or returns null reads as not assessed, not as a failed parse.
     technologies: z.array(technologySchema).nullish(),
+    // A plain string, so an unexpected value reads as not assessed rather than as a failed parse.
+    adversary_activity: z.string().nullish(),
   })
 );
 
@@ -162,7 +166,11 @@ export interface EnrichReportCoreResult
   extends
     Omit<
       ReportCoreModelOutput,
-      'approved_ioc_candidate_ids' | 'severity' | 'behaviors' | 'technologies'
+      | 'approved_ioc_candidate_ids'
+      | 'severity'
+      | 'behaviors'
+      | 'technologies'
+      | 'adversary_activity'
     >,
     AdjudicateIocsResult {
   severity: {
@@ -172,9 +180,23 @@ export interface EnrichReportCoreResult
   };
   behaviors: ReportBehavior[];
   technologies: StoredTechnologies | null;
+  adversary_activity: AdversaryActivity | null;
   context: Omit<ArticleContext, 'text'>;
   model_id: string;
 }
+
+/**
+ * Null means not assessed: the model left it out, gave an unknown value, or saw only part of the
+ * article, where activity it never read could have been reported. `observed` holds either way.
+ */
+const readAdversaryActivity = (
+  value: string | null | undefined,
+  contextMode: ArticleContext['mode']
+): AdversaryActivity | null => {
+  const activity = ADVERSARY_ACTIVITY.find((known) => known === value?.trim().toLowerCase());
+  if (activity === undefined) return null;
+  return activity === 'potential' && contextMode !== 'full' ? null : activity;
+};
 
 const behaviorId = (behavior: z.infer<typeof behaviorSchema>): string =>
   createHash('sha256').update(`${behavior.technique_id}\n${behavior.description}`).digest('hex');
@@ -224,7 +246,7 @@ const buildPrompt = (
 ): string => `You are a precision-first threat-intelligence extraction engine.
 
 Return one strict structured result covering taxonomy, intrinsic severity, attacker behaviors,
-forensic artifacts, affected technologies, Diamond suitability, and IOC verdicts. Use only facts explicitly present in
+adversary activity, forensic artifacts, affected technologies, Diamond suitability, and IOC verdicts. Use only facts explicitly present in
 the source. Do not invent attribution, indicators, urgency, or ATT&CK mappings.
 
 Taxonomy:
@@ -248,6 +270,16 @@ Behaviors:
 - description must stand alone and name the concrete mechanism;
 - telemetry_targets are observable data sources or artifact classes;
 - confidence is 0..1 based only on source support.
+
+Adversary activity says whether the source reports anything an attacker actually did. It is about
+the source as a whole, not about the behaviors above, which may be hypothetical. The report title is
+part of the source: activity stated only there still counts:
+- "observed": the source reports activity that took place, for example exploitation in the wild,
+  an incident, a victim, a campaign, a threat actor's operations, or malware or attacker tooling
+  that was found, analyzed, or used;
+- "potential": the source only describes what a flaw could allow, how it could be exploited, or a
+  researcher's proof of concept, and reports nobody doing it;
+- if the source does both, or if unsure, choose "observed".
 
 Artifacts are literal host or campaign evidence that is not already an IOC. Supported artifact
 types: ${JSON.stringify(ARTIFACT_TYPES)}.
@@ -560,6 +592,7 @@ export const enrichReportCore = async (
       logger
     ),
     technologies,
+    adversary_activity: readAdversaryActivity(parsed.adversary_activity, contextMetadata.mode),
     ...adjudicated,
     context: contextMetadata,
     model_id: model.connector.connectorId,

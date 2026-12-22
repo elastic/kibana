@@ -198,6 +198,9 @@ const threatReportsTemplate = {
                 evidence_quote: { type: 'text' as const, index: false },
               },
             },
+            // Whether the report describes something an attacker did (`observed`) or only what a
+            // flaw could allow (`potential`), written by enrich. Null or absent means not assessed.
+            adversary_activity: { type: 'keyword' as const },
             threat_actors: { type: 'keyword' as const },
             target_sectors: { type: 'keyword' as const },
             // Closed-set 15-category taxonomy. Populated by the stage-2
@@ -1724,6 +1727,7 @@ const REQUIRED_REPORT_FIELDS: readonly RequiredMapping[] = [
   { path: 'extracted.artifacts' },
   { path: 'extracted.technologies' },
   { path: 'extracted.technologies.demoted_from' },
+  { path: 'extracted.adversary_activity' },
   { path: 'extracted.core.model_id' },
   { path: 'extracted.core.context_mode' },
   { path: 'extracted.core.context_coverage' },
@@ -1818,6 +1822,7 @@ const ADDITIVE_REPORT_MAPPINGS = [
   'extracted.technologies',
   // A leaf added after the parent, for an index created before it existed.
   'extracted.technologies.demoted_from',
+  'extracted.adversary_activity',
 ] as const;
 
 /**

@@ -140,9 +140,10 @@ steps:
                   assessed_at: "${{ now }}"
                   context_mode: "{{ steps.assess_relevance.output.context.mode }}"
                   context_coverage: "${{ steps.assess_relevance.output.context.coverage }}"
-                # A rejected report was not assessed, so a list from an earlier run must not survive
+                # A rejected report was not assessed, so values from an earlier run must not survive
                 # (the write is a merge-patch).
                 technologies: null
+                adversary_activity: null
               lineage:
                 extracted_at: "${{ now }}"
                 extraction_method: enrich_workflow_rejected
@@ -354,6 +355,8 @@ steps:
                 # Null when not assessed, so a successful retry clears an older list (the write is a
                 # merge-patch). A retry where enrich_report_core fails skips this step.
                 technologies: "${{ steps.enrich_report_core.output.technologies }}"
+                # Null when not assessed, for the same reason.
+                adversary_activity: "${{ steps.enrich_report_core.output.adversary_activity }}"
                 relevance: "${{ variables.relevance }}"
                 core:
                   model_id: "{{ steps.enrich_report_core.output.model_id }}"

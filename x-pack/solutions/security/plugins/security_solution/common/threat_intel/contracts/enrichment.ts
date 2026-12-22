@@ -7,6 +7,7 @@
 
 import { schema, type Type, type TypeOf } from '@kbn/config-schema';
 import {
+  ADVERSARY_ACTIVITY,
   IOC_TYPES,
   MAX_URL_LENGTH,
   SEVERITY_LEVELS,
@@ -165,6 +166,8 @@ export const enrichReportCoreResponseSchema = schema.object({
   technologies: schema.nullable(
     schema.arrayOf(reportTechnologySchema, { maxSize: ENRICH_REPORT_CORE_MAX_TECHNOLOGIES })
   ),
+  // Null means not assessed. Always sent, for the same merge-patch reason as `technologies`.
+  adversary_activity: schema.nullable(oneOfLiterals(ADVERSARY_ACTIVITY)),
   context: schema.object({
     mode: schema.oneOf([schema.literal('full'), schema.literal('degraded_context')]),
     original_chars: schema.number(),
