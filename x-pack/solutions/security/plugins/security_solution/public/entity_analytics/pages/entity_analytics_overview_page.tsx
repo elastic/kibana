@@ -44,7 +44,7 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
               <EuiFlexItem grow={false}>
                 <EuiFlexGrid columns={2} gutterSize="m">
                   <RiskiestEntitiesSection timeRange={timeRange} readAccess={readAccess} />
-                  <NeedsAttentionSection timeRange={timeRange} readAccess={readAccess} />                  
+                  <NeedsAttentionSection timeRange={timeRange} readAccess={readAccess} />
                 </EuiFlexGrid>
                 <EuiFlexGrid columns={2} gutterSize="m">
                   <WatchlistsSection timeRange={timeRange} />
