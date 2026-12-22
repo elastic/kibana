@@ -5,13 +5,15 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/ui';
 import { RUNBOOK_ARTIFACT_TYPE } from '@kbn/alerting-v2-constants';
-import type { RulesApiService } from '../../../common/services/rules_api_service';
 import { buildCreateRuleData, test, testData } from '../fixtures';
 
-const SOURCE_INDEX = 'test-alerting-v2-full-runbook-source';
-const RULE_NAME_PREFIX = 'scout-full-runbook-rule';
+/* Unique per run, so runs that overlap on a shared deployment do not touch each other's data. */
+const RUN_ID = randomUUID();
+const SOURCE_INDEX = `test-alerting-v2-full-runbook-source-${RUN_ID}`;
+const RULE_NAME_PREFIX = `scout-full-runbook-rule-${RUN_ID}`;
 
 const RULES = [
   {
@@ -36,15 +38,7 @@ const [RULE_A, RULE_B] = RULES;
 test.describe('Alerts page - full runbook flyout', { tag: testData.UI_TAG }, () => {
   const ruleIds: string[] = [];
 
-  const deleteRunbookRules = async (rules: RulesApiService): Promise<void> => {
-    await rules.deleteByQuery({
-      filter: RULES.map(({ name }) => `metadata.name: "${name}"`).join(' or '),
-      force: true,
-    });
-  };
-
   test.beforeAll(async ({ apiServices }) => {
-    await deleteRunbookRules(apiServices.alertingV2.rules);
     await apiServices.alertingV2.sourceIndex.create({
       index: SOURCE_INDEX,
       mappings: {
@@ -97,7 +91,9 @@ test.describe('Alerts page - full runbook flyout', { tag: testData.UI_TAG }, () 
       }
     } finally {
       try {
-        await deleteRunbookRules(apiServices.alertingV2.rules);
+        for (const ruleId of ruleIds) {
+          await apiServices.alertingV2.rules.delete(ruleId);
+        }
       } finally {
         await apiServices.alertingV2.sourceIndex.delete({ index: SOURCE_INDEX });
       }
