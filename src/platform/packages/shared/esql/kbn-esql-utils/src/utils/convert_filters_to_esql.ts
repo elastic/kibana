@@ -112,6 +112,13 @@ export const convertEsqlFiltersToESQLExpression = (filters: Filter[]): string =>
   return expressions.join(' AND ');
 };
 
+/**
+ * The NOT of ES|QL drops the rows without a value, but a negated DSL filter keeps the documents
+ * without the field, so the rows without a value are kept.
+ */
+const negateKeepingNullRows = (escapedField: string, expression: string): string =>
+  `(${escapedField} IS NULL OR NOT (${expression}))`;
+
 const translateEsqlFilter = (filter: Filter, negate: boolean): string | null => {
   const field = filter.meta?.key;
   if (!field) {
@@ -137,13 +144,7 @@ const translateEsqlFilter = (filter: Filter, negate: boolean): string | null => 
       expression = `${escapedField} == ${formatESQLValue(value)}`;
     }
   }
-  if (!expression || !negate) {
-    return expression;
-  }
-
-  // The NOT of ES|QL drops the rows without a value, but a negated DSL filter keeps the documents
-  // without the field, so the rows without a value are kept
-  return `(${escapedField} IS NULL OR NOT (${expression}))`;
+  return expression && negate ? negateKeepingNullRows(escapedField, expression) : expression;
 };
 
 const translateSingleFilter = (
@@ -171,12 +172,10 @@ const translateSingleFilter = (
 
   if (isRangeFilter(filter)) {
     const expression = translateRangeFilter(filter);
-    if (!expression || !negate) {
-      return expression;
-    }
-    // The NOT of a comparison drops the rows without a value, but a negated DSL range filter keeps
-    // the documents without the field, so the rows without a value are kept
-    return `(${escapeFieldName(getRangeField(filter) ?? '')} IS NULL OR NOT (${expression}))`;
+    const field = getRangeField(filter);
+    return expression && field && negate
+      ? negateKeepingNullRows(escapeFieldName(field), expression)
+      : expression;
   }
 
   if (isCombinedFilter(filter)) {
