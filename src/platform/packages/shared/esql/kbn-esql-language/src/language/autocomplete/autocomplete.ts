@@ -51,15 +51,19 @@ export async function suggest(
   offset: number,
   resourceRetriever?: ESQLCallbacks
 ): Promise<ISuggestionItem[]> {
-  const { innerText, root, astContext, tokens } = getAutocompleteCursorContext(fullText, offset);
+  const { innerText, root, astContext, tokens, columnHeader } = getAutocompleteCursorContext(
+    fullText,
+    offset
+  );
 
   if (astContext.type === 'comment') {
     return [];
   }
 
-  const completedHeader = root.header?.filter(({ location }) => location.max < offset);
-  // Keep the current pipeline's fields and the outer header commands completed before the cursor.
-  const astForFields = { ...astContext.astForContext, header: completedHeader };
+  const completedHeader = root.header?.filter(
+    ({ location, incomplete }) => !incomplete && location.max < offset
+  );
+  const astForFields = { ...astContext.astForContext, header: columnHeader };
 
   const { getColumnsByType, getColumnMap } = getColumnsByTypeRetriever(
     getQueryForFields(innerText, astForFields),
@@ -204,7 +208,7 @@ export async function suggest(
   }
 
   if (astContext.type === 'expression') {
-    const commands = [...(root.header ?? []), ...astContext.astForContext.commands];
+    const commands = [...columnHeader, ...astContext.astForContext.commands];
     const commandsSpecificSuggestions = await getSuggestionsWithinCommandExpression(
       fullText,
       commands,

@@ -109,6 +109,23 @@ describe('autocomplete', () => {
     });
   });
 
+  it.each([
+    'INNER JOIN current ON /',
+    'LEFT OUTER JOIN later ON /',
+    'INNER JOIN (FROM later) ON /',
+    'INNER JOIN later ON id | KEEP /',
+    'LEFT OUTER JOIN current ON id | KEEP /',
+  ])('does not request columns for invalid bindings in %s', async (join) => {
+    const { suggest: atCaret } = await setup();
+    const getColumnsFor = jest.fn(async () => []);
+    const items = await atCaret(
+      `LET current = (ROW id = 1 | ${join}); LET later = (ROW id = 2, hidden = 1); FROM current`,
+      { callbacks: { ...createCustomCallbackMocks(), getColumnsFor } }
+    );
+    expect(getColumnsFor).not.toHaveBeenCalled();
+    expect(items.map(({ label }) => label)).not.toContain('hidden');
+  });
+
   describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('%s target completion', (mnemonic) => {
     const prefix = `FROM events | ${mnemonic} `;
     const callbacks = {

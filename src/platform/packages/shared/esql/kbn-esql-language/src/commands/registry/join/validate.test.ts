@@ -127,6 +127,22 @@ describe.each(['INNER JOIN', 'LEFT OUTER JOIN'])('%s validation', (mnemonic) => 
     expect(getColumnsFor).not.toHaveBeenCalled();
   });
 
+  it.each(['current', 'later', '(FROM later)'])(
+    'does not query an unavailable binding %s when validating subsequent commands',
+    async (target) => {
+      const getColumnsFor = jest.fn(async () => []);
+      const { errors } = await validateQuery(
+        `LET current = (ROW k = 1 | ${mnemonic} ${target} ON k | KEEP k); LET later = (ROW k = 2); FROM current | KEEP k`,
+        { getColumnsFor },
+        { invalidateColumnsCache: true }
+      );
+      expect(errors).toEqual([
+        expect.objectContaining({ text: expect.stringContaining('Forward reference') }),
+      ]);
+      expect(getColumnsFor).not.toHaveBeenCalled();
+    }
+  );
+
   it('checks keys when only column metadata is available', async () => {
     const { errors } = await validateQuery(
       'ROW k = 1 | ' + mnemonic + ' users ON k',

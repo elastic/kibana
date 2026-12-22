@@ -16,7 +16,7 @@ import type {
 } from '@elastic/esql/types';
 import {
   findNamedSubqueryForSource,
-  getNamedSubqueriesAvailableTo,
+  isNamedSubqueryDeclaredBefore,
   resolveNamedSubquerySources,
   type NamedSubquery,
 } from '../../definitions/utils/named_subqueries';
@@ -49,10 +49,10 @@ export const columnsAfter = async (
   for (const source of command.args.filter(isSource)) {
     const namedSubquery = findNamedSubqueryForSource(source, namedSubqueries);
 
-    if (namedSubquery) {
-      referencedNamedSubqueries.push(namedSubquery);
-    } else {
+    if (!namedSubquery) {
       sources.push(source);
+    } else if (isNamedSubqueryDeclaredBefore(namedSubquery, source)) {
+      referencedNamedSubqueries.push(namedSubquery);
     }
   }
 
@@ -96,21 +96,17 @@ const getNamedSubqueryColumns = (
   additionalFields: IAdditionalFields & Required<Pick<IAdditionalFields, 'namedSubqueryColumns'>>,
   unmappedFieldsStrategy: UnmappedFieldsStrategy
 ): Promise<ESQLColumnData[]> => {
-  const { namedSubqueries = [], namedSubqueryColumns } = additionalFields;
+  const { namedSubqueryColumns } = additionalFields;
   const cachedColumns = namedSubqueryColumns.get(namedSubquery);
 
   if (cachedColumns) {
     return cachedColumns;
   }
 
-  const namedSubqueryFields = {
-    ...additionalFields,
-    namedSubqueries: getNamedSubqueriesAvailableTo(namedSubqueries, namedSubquery),
-  };
   const columns = processSubquery(
     namedSubquery.query,
     query,
-    namedSubqueryFields,
+    additionalFields,
     unmappedFieldsStrategy
   );
 

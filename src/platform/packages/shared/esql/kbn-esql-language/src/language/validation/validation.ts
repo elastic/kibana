@@ -94,13 +94,15 @@ async function validateAst(
   const namedSubqueries = getNamedSubqueries(headerCommands);
 
   // The main query and the body of every LET, which Elasticsearch analyzes like the main query,
-  // even when nothing reads the LET (it only warns). A LET body sees the SET commands and the LETs
-  // declared before it.
+  // even when nothing reads the LET (it only warns). Keep all LET names so column resolution
+  // can distinguish invalid references from physical indices. Only earlier SET commands apply.
   const pipelines = [
     { commands: rootCommands, header: headerCommands },
     ...namedSubqueries.map(({ command, query }) => ({
       commands: query.commands,
-      header: headerCommands.slice(0, headerCommands.indexOf(command)),
+      header: headerCommands.filter(
+        (entry) => entry.name === 'let' || entry.location.min < command.location.min
+      ),
     })),
   ];
 
