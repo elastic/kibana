@@ -21,8 +21,6 @@ import { FindSimilarCasesStepTypeId } from './find_similar_cases';
 
 export const GetAllObservablesStepTypeId = 'cases.getAllObservables';
 
-// An empty list is rejected rather than read as every type, so a template that renders to no
-// types does not return the whole case.
 const TypeKeysSchema = lazySchema(() =>
   z
     .array(z.string().min(1, 'type_keys values are required').max(MAX_OBSERVABLE_TYPE_KEY_LENGTH))

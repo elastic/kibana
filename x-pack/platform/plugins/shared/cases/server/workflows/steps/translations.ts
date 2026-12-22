@@ -75,6 +75,13 @@ export const SET_EXTENDED_FIELDS_FAILED_MESSAGE = (caseId: string, errorMessage:
     }
   );
 
+export const INPUT_RENDERED_TO_NOTHING_MESSAGE = (inputName: string) =>
+  i18n.translate('xpack.cases.workflowSteps.getAllObservables.error.inputRenderedToNothing', {
+    defaultMessage:
+      '"{inputName}" is set, but its template rendered to nothing. Remove it to read the observables without this filter.',
+    values: { inputName },
+  });
+
 export const FIND_SIMILAR_CASES_FAILED_MESSAGE = (caseId: string) =>
   i18n.translate('xpack.cases.workflowSteps.findSimilarCases.error.similarCasesCouldNotBeFound', {
     defaultMessage: 'Similar cases could not be found for case "{caseId}".',
