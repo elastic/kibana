@@ -169,24 +169,23 @@ export const samlAuthFixture = coreWorkerFixtures.extend<{}, { samlAuth: SamlAut
       // it from interfering with test flows. Default Scout server config_sets do not set
       // globalOverrides (ECH/MKI parity); a plugin-specific config_set may add
       // `--uiSettings.globalOverrides.hideAnnouncements`, in which case this POST returns 400.
-      // When the Kibana version cannot be read the write is attempted, as before.
-      if (await hasGlobalHideAnnouncements(kbnClient).catch(() => true)) {
-        try {
-          await kbnClient.uiSettings.updateGlobal({ hideAnnouncements: true });
-        } catch (err: unknown) {
-          if (isGlobalUiSettingOverrideConflict(err)) {
-            const detail = formatUnknownError(err);
-            log.debug(
-              `Skipping hideAnnouncements update — already enforced by server-level override: ${detail}`
-            );
-          } else {
-            throw err;
-          }
+      // The Kibana version is read only after a failed write, so a current Kibana gets no extra
+      // request from this fixture. A Kibana older than 9.4 has no global setting to write.
+      try {
+        await kbnClient.uiSettings.updateGlobal({ hideAnnouncements: true });
+      } catch (err: unknown) {
+        if (isGlobalUiSettingOverrideConflict(err)) {
+          const detail = formatUnknownError(err);
+          log.debug(
+            `Skipping hideAnnouncements update — already enforced by server-level override: ${detail}`
+          );
+        } else if (await hasGlobalHideAnnouncements(kbnClient).catch(() => true)) {
+          throw err;
+        } else {
+          log.debug(
+            'Skipping hideAnnouncements update — this Kibana version has no global setting for it'
+          );
         }
-      } else {
-        log.debug(
-          'Skipping hideAnnouncements update — this Kibana version has no global setting for it'
-        );
       }
 
       // Expose a plain object (not a class instance) so that consumers that
