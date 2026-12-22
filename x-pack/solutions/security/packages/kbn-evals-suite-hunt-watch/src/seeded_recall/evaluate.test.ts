@@ -22,6 +22,8 @@ import {
 
 const INFERENCE_SETTINGS_URL = '/internal/search_inference_endpoints/settings';
 const INFERENCE_FEATURES_URL = '/internal/search_inference_endpoints/features';
+/** The real router resolves the active space from a `/s/<id>` prefix. */
+const unprefixed = (path: string) => path.replace(/^\/s\/[^/]+/, '');
 
 const log = {
   info: jest.fn(),
@@ -69,16 +71,18 @@ const makeKbnClient = ({
     ...previousTierFeatures,
     { feature_id: 'unrelated_feature', endpoints: [{ id: 'pre-existing-endpoint' }] },
   ];
+  const paths: string[] = [];
   const request = jest.fn(async (req: PutBody) => {
+    paths.push(req.path);
     if (req.method === 'PUT') {
       puts.push(req);
       stored = req.body.features;
       return { data: {} };
     }
-    if (req.method === 'GET' && req.path === INFERENCE_FEATURES_URL) {
+    if (req.method === 'GET' && unprefixed(req.path) === INFERENCE_FEATURES_URL) {
       return { data: { features: registeredFeatureIds.map((featureId) => ({ featureId })) } };
     }
-    if (req.method === 'GET' && req.path === INFERENCE_SETTINGS_URL) {
+    if (req.method === 'GET' && unprefixed(req.path) === INFERENCE_SETTINGS_URL) {
       return { data: { data: { features: stored } } };
     }
     return { data: {} };
@@ -87,6 +91,7 @@ const makeKbnClient = ({
   return {
     kbnClient: { request } as unknown as KbnClient,
     puts: () => puts,
+    paths: () => paths,
   };
 };
 
@@ -208,6 +213,27 @@ describe('modelSettingsForHuntWatch', () => {
     // Restore PUT writes back the captured previous picks (not defaults, not
     // the pinned model) and keeps non-tier picks untouched.
     expect(putsBodies[1].body.features).toEqual([unrelated, ...previousTierFeatures]);
+  });
+
+  test('pins and restores the Model Settings in the suite space when HUNT_WATCH_SPACE_ID is set', async () => {
+    process.env.HUNT_WATCH_SPACE_ID = 'hunt-watch-eis';
+    try {
+      const { kbnClient, paths } = makeKbnClient({ previousTierFeatures: [] });
+      await modelSettingsFixture()(
+        { kbnClient, connector: { id: 'model-under-test' }, log },
+        async () => {}
+      );
+      const prefix = '/s/hunt-watch-eis/internal/search_inference_endpoints/';
+      expect(paths()).toEqual([
+        `${prefix}features`,
+        `${prefix}settings`,
+        `${prefix}settings`,
+        `${prefix}settings`,
+        `${prefix}settings`,
+      ]);
+    } finally {
+      delete process.env.HUNT_WATCH_SPACE_ID;
+    }
   });
 
   test('restore still runs when the sweep body throws', async () => {

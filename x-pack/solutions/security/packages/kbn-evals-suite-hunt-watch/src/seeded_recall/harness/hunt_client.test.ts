@@ -8,6 +8,7 @@
 import type { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { HuntWatchClient, candidatesMatchBatch, isTerminal } from './hunt_client';
+import { HUNT_WATCH_SPACE_ENV } from './space';
 
 interface Req {
   path: string;
@@ -55,11 +56,13 @@ const makeServer = ({
   let sweepPolls = 0;
   const request = jest.fn(async (req: Req) => {
     requests.push(req);
-    if (req.path === '/internal/alertzero/hunt/candidates') {
+    // The real router resolves the active space from a `/s/<id>` prefix.
+    const path = req.path.replace(/^\/s\/[^/]+/, '');
+    if (path === '/internal/alertzero/hunt/candidates') {
       return { data: { ids: req.body?.report_ids ?? [], skipped: [] } };
     }
-    if (req.path.endsWith('/run')) return { data: { workflowExecutionId: 'sweep-1' } };
-    if (req.path === '/api/workflows/executions/sweep-1/children') {
+    if (path.endsWith('/run')) return { data: { workflowExecutionId: 'sweep-1' } };
+    if (path === '/api/workflows/executions/sweep-1/children') {
       return {
         data: children.map((c) => ({
           workflowId: 'system-security-hunt-execute',
@@ -69,11 +72,11 @@ const makeServer = ({
         })),
       };
     }
-    if (req.path === '/api/workflows/executions/sweep-1') {
+    if (path === '/api/workflows/executions/sweep-1') {
       const status = sweepStatuses[Math.min(sweepPolls++, sweepStatuses.length - 1)];
       return { data: { status } };
     }
-    const child = children.find((c) => req.path === `/api/workflows/executions/${c.executionId}`);
+    const child = children.find((c) => path === `/api/workflows/executions/${c.executionId}`);
     if (child) {
       const full = req.query?.includeOutput === true && req.query?.includeInput === true;
       return {
@@ -264,7 +267,7 @@ describe('HuntWatchClient.runHunts', () => {
     });
     await client.runHunts(['rep-1']);
     expect(refresh).toHaveBeenCalledWith({ index: '.kibana-threat-reports' });
-    expect(requests[0].path).toBe('/internal/alertzero/hunt/candidates');
+    expect(requests[0].path).toBe('/s/default/internal/alertzero/hunt/candidates');
     expect(refresh.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[0]);
   });
 
@@ -315,7 +318,7 @@ describe('HuntWatchClient.runHunts', () => {
     // report the route reports not_usable must surface as an INVALID batch,
     // not a hunt over a shrunk batch.
     const request = jest.fn(async (req: Req) => {
-      if (req.path === '/internal/alertzero/hunt/candidates') {
+      if (req.path.endsWith('/internal/alertzero/hunt/candidates')) {
         return { data: { ids: ['rep-0'], skipped: [{ id: 'rep-1', reason: 'not_usable' }] } };
       }
       throw new Error('sweep must not run for an invalid batch');
@@ -334,7 +337,7 @@ describe('HuntWatchClient.runHunts', () => {
     const ids = Array.from({ length: 23 }, (_, i) => `rep-${i}`);
     const batches: string[][] = [];
     const request = jest.fn(async (req: Req) => {
-      if (req.path === '/internal/alertzero/hunt/candidates') {
+      if (req.path.endsWith('/internal/alertzero/hunt/candidates')) {
         batches.push(req.body?.report_ids ?? []);
         return { data: { ids: req.body?.report_ids ?? [], skipped: [] } };
       }
@@ -355,7 +358,7 @@ describe('HuntWatchClient.runHunts', () => {
     // Regression (Libra): the old guard compared lengths only, so a response
     // that swapped one requested id for a foreign one passed the control.
     const request = jest.fn(async (req: Req) => {
-      if (req.path === '/internal/alertzero/hunt/candidates') {
+      if (req.path.endsWith('/internal/alertzero/hunt/candidates')) {
         return { data: { ids: ['rep-0', 'foreign-9'], skipped: [] } };
       }
       throw new Error('sweep must not run for an invalid batch');
@@ -371,7 +374,7 @@ describe('HuntWatchClient.runHunts', () => {
 
   it('a same-length candidates response with a duplicate id invalidates the batch', async () => {
     const request = jest.fn(async (req: Req) => {
-      if (req.path === '/internal/alertzero/hunt/candidates') {
+      if (req.path.endsWith('/internal/alertzero/hunt/candidates')) {
         return { data: { ids: ['rep-0', 'rep-0'], skipped: [] } };
       }
       throw new Error('sweep must not run for an invalid batch');
@@ -383,6 +386,47 @@ describe('HuntWatchClient.runHunts', () => {
     const { runs, invalidBatches } = await client.runHunts(['rep-0', 'rep-1']);
     expect(runs.size).toBe(0);
     expect(invalidBatches).toHaveLength(1);
+  });
+});
+
+describe('HuntWatchClient space-scoped requests', () => {
+  const SPACE = 'hunt-watch-eis';
+  beforeEach(() => {
+    process.env.HUNT_WATCH_SPACE_ID = SPACE;
+  });
+  afterEach(() => {
+    delete process.env.HUNT_WATCH_SPACE_ID;
+  });
+
+  it('sends ingest, candidates, trigger and execution reads to the suite space', async () => {
+    const { client, requests } = makeServer({
+      children: [{ executionId: 'child-1', reportId: 'r1', output: coordinatorOutput('h1') }],
+    });
+    await client.runHunts(['r1']);
+
+    const prefix = `/s/${SPACE}`;
+    expect(requests.map((r) => r.path)).toEqual([
+      `${prefix}/internal/alertzero/hunt/candidates`,
+      `${prefix}/api/workflows/workflow/worker-1/run`,
+      `${prefix}/api/workflows/executions/sweep-1`,
+      `${prefix}/api/workflows/executions/sweep-1/children`,
+      `${prefix}/api/workflows/executions/child-1`,
+    ]);
+  });
+
+  it('URL-encodes the space id', async () => {
+    process.env[HUNT_WATCH_SPACE_ENV] = 'hunt watch';
+    const request = jest.fn(async (_req: Record<string, unknown>) => ({
+      data: { reportId: 'r1' },
+    }));
+    const client = new HuntWatchClient({ request } as unknown as KbnClient, log, {
+      huntWorkerWorkflowId: 'worker-1',
+      esClient: { indices: { refresh: jest.fn() }, deleteByQuery: jest.fn() },
+    });
+    await client.ingestThreatReport({});
+    expect(request.mock.calls[0][0].path).toBe(
+      '/s/hunt%20watch/internal/threat_intel/ingest_threat_report'
+    );
   });
 });
 

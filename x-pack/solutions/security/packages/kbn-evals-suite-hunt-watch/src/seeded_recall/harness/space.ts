@@ -10,7 +10,10 @@
  * behaviour; a shared golden endpoint can host the suite in its own space by
  * exporting HUNT_WATCH_SPACE_ID (data-stream aliases, the alerts index and the
  * per-space Worker workflow id all derive from it). It names indices and ids
- * only: kbnClient requests carry no `/s/<id>` prefix and run in the default space.
+ * only, and the space every space-scoped kbnClient request of the suite is
+ * sent to (`spacePath(huntWatchSpaceId(), ...)`): the Worker, report ingest,
+ * candidates and trigger routes all act on the active space, so the hunt must
+ * run where the seeded data and the C1 alert count live.
  */
 export const HUNT_WATCH_SPACE_ENV = 'HUNT_WATCH_SPACE_ID';
 

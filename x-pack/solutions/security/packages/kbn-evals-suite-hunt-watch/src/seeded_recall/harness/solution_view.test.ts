@@ -8,6 +8,7 @@
 import type { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { ensureSecuritySolutionView, restoreSolutionView } from './solution_view';
+import { HUNT_WATCH_SPACE_ENV, huntWatchSpaceId } from './space';
 
 interface Req {
   path: string;
@@ -34,13 +35,15 @@ const makeServer = ({
 }) => {
   const requests: Req[] = [];
   const state: { solution?: string } = { solution };
+  const SPACE = huntWatchSpaceId();
   const request = jest.fn(async (req: Req) => {
     requests.push(req);
     if (req.path === '/api/status') return { data: { version: { build_flavor: flavor } } };
-    if (req.path === '/api/spaces/space/default' && req.method === 'GET') {
-      return { data: { id: 'default', ...(state.solution ? { solution: state.solution } : {}) } };
+    // The spaces routes name the space in the path, so they stay unprefixed.
+    if (req.path === `/api/spaces/space/${SPACE}` && req.method === 'GET') {
+      return { data: { id: SPACE, ...(state.solution ? { solution: state.solution } : {}) } };
     }
-    if (req.path === '/internal/spaces/space/default/solution' && req.method === 'PUT') {
+    if (req.path === `/internal/spaces/space/${SPACE}/solution` && req.method === 'PUT') {
       if (putThrows) throw new Error('boom');
       if (putWorks) state.solution = req.body?.solution;
       return { data: {} };
@@ -94,6 +97,28 @@ describe('ensureSecuritySolutionView', () => {
     const put = requests.find((r) => r.method === 'PUT');
     expect(get?.headers).toEqual({ 'elastic-api-version': '2023-10-31' });
     expect(put?.headers).toMatchObject({ 'x-elastic-internal-origin': 'Kibana' });
+  });
+});
+
+describe('ensureSecuritySolutionView in a non-default space', () => {
+  afterEach(() => {
+    delete process.env[HUNT_WATCH_SPACE_ENV];
+  });
+
+  it('reads and sets the suite space, naming it in the path rather than a /s prefix', async () => {
+    process.env[HUNT_WATCH_SPACE_ENV] = 'hunt-watch-eis';
+    const { kbnClient, requests } = makeServer({});
+    const prior = await ensureSecuritySolutionView(kbnClient, log);
+    expect(prior).toEqual({ previous: 'classic' });
+    await restoreSolutionView(kbnClient, log, prior);
+
+    expect(requests.map((r) => [r.path, r.method])).toEqual([
+      ['/api/status', 'GET'],
+      ['/api/spaces/space/hunt-watch-eis', 'GET'],
+      ['/internal/spaces/space/hunt-watch-eis/solution', 'PUT'],
+      ['/api/spaces/space/hunt-watch-eis', 'GET'],
+      ['/internal/spaces/space/hunt-watch-eis/solution', 'PUT'],
+    ]);
   });
 });
 

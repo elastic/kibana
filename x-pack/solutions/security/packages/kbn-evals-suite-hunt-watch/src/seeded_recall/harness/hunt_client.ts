@@ -10,6 +10,8 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import { TerminalExecutionStatuses } from '@kbn/workflows';
 import type { CandidateSkipReason } from '@kbn/alertzero-common';
 import type { CoordinatorRun } from '../types';
+import { spacePath } from '../../kibana_api';
+import { huntWatchSpaceId } from './space';
 import { nestDottedKeys } from './nest_document';
 import { isCoordinatorResult, wireToCoordinatorRun } from './wire_adapter';
 
@@ -22,6 +24,10 @@ const THREAT_REPORTS_INDEX = '.kibana-threat-reports';
 const INGEST_THREAT_REPORT_URL = '/internal/threat_intel/ingest_threat_report';
 const HUNT_EXECUTE_WORKFLOW_ID = 'system-security-hunt-execute';
 const CANDIDATES_URL = '/internal/alertzero/hunt/candidates';
+// Space-scoped, like the workflows routes below: the ingest route stamps the
+// report with the active space, candidates and the Worker act on the active
+// space, and the triggered workflow is the per-space `<managed id>-<spaceId>` one.
+const inSpace = (path: string) => spacePath(huntWatchSpaceId(), path);
 const REPORT_IDS_CAP = 10; // candidates_route.gen.ts: report_ids max 10
 // The coordinator run is async (hunt.yaml): `run_hunt_coordinator` returns only
 // a run envelope and the body arrives via this step's completed attachment read.
@@ -138,7 +144,7 @@ export class HuntWatchClient {
   /** Ingests one report through the production route; ES mints the id. */
   async ingestThreatReport(document: Record<string, unknown>): Promise<IngestedReport> {
     const response = await this.kbnClient.request<{ reportId: string }>({
-      path: INGEST_THREAT_REPORT_URL,
+      path: inSpace(INGEST_THREAT_REPORT_URL),
       method: 'POST',
       headers: {
         'elastic-api-version': ALERTZERO_API_VERSION,
@@ -179,7 +185,7 @@ export class HuntWatchClient {
       ids: string[];
       skipped: Array<{ id: string; reason: CandidateSkipReason }>;
     }>({
-      path: CANDIDATES_URL,
+      path: inSpace(CANDIDATES_URL),
       method: 'POST',
       headers: {
         'elastic-api-version': ALERTZERO_API_VERSION,
@@ -249,7 +255,9 @@ export class HuntWatchClient {
   /** Manual Worker trigger with reportIds: the bypass path (design v1 §4). */
   private async triggerSweep(reportIds: string[]): Promise<{ executionId: string }> {
     const response = await this.kbnClient.request<{ workflowExecutionId: string }>({
-      path: `/api/workflows/workflow/${encodeURIComponent(this.options.huntWorkerWorkflowId)}/run`,
+      path: inSpace(
+        `/api/workflows/workflow/${encodeURIComponent(this.options.huntWorkerWorkflowId)}/run`
+      ),
       method: 'POST',
       headers: {
         'elastic-api-version': WORKFLOWS_API_VERSION,
@@ -290,7 +298,7 @@ export class HuntWatchClient {
     flags: { includeInput?: boolean; includeOutput?: boolean }
   ): Promise<Record<string, unknown>> {
     const response = await this.kbnClient.request<Record<string, unknown>>({
-      path: `/api/workflows/executions/${encodeURIComponent(executionId)}`,
+      path: inSpace(`/api/workflows/executions/${encodeURIComponent(executionId)}`),
       method: 'GET',
       headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
       query: flags,
@@ -325,7 +333,7 @@ export class HuntWatchClient {
     const conversationIds = new Map<string, string>();
 
     const childrenResponse = await this.kbnClient.request<Array<Record<string, unknown>>>({
-      path: `/api/workflows/executions/${encodeURIComponent(sweepExecutionId)}/children`,
+      path: inSpace(`/api/workflows/executions/${encodeURIComponent(sweepExecutionId)}/children`),
       method: 'GET',
       headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
     });

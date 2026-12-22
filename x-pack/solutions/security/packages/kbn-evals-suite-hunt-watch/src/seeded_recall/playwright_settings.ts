@@ -10,17 +10,20 @@
  * the test reads the shipped value instead of parsing the config source.
  */
 
-import { HUNT_REPORTS_PER_PHASE, PER_HUNT_MS } from './harness/phases';
+import { HUNT_REPORTS_PER_PHASE, MAX_RULE_INTERVAL_MS, PER_HUNT_MS } from './harness/phases';
 
 const PHASES = 3;
 
 /**
- * 3 phases x 14 reports x PER_HUNT_MS (60s per hunt, incl. Tier 2 model
- * calls) plus ingest/refresh/poll overhead.
+ * The C1 wait (up to one rule interval, so the detection-engine alerts the
+ * corpus count needs have landed) plus 3 phases x 14 reports x PER_HUNT_MS
+ * (60s per hunt, incl. Tier 2 model calls).
  */
-export const HUNT_WATCH_TIMEOUT_MS = 60 * 60_000;
+export const HUNT_WATCH_MIN_TIMEOUT_MS =
+  MAX_RULE_INTERVAL_MS + PER_HUNT_MS * HUNT_REPORTS_PER_PHASE * PHASES;
 
-export const HUNT_WATCH_MIN_TIMEOUT_MS = PER_HUNT_MS * HUNT_REPORTS_PER_PHASE * PHASES;
+/** The minimum (57 min) plus ingest/refresh/poll and setup headroom. */
+export const HUNT_WATCH_TIMEOUT_MS = 75 * 60_000;
 
 /**
  * `createPlaywrightEvalsConfig` resolves `EVAL_REPETITIONS` before the

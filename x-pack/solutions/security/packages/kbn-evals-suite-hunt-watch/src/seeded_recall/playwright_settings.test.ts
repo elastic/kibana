@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_RULE_INTERVAL_MS, PER_HUNT_MS } from './harness/phases';
 import {
   HUNT_WATCH_MIN_TIMEOUT_MS,
   HUNT_WATCH_TIMEOUT_MS,
@@ -38,7 +39,12 @@ describe('pinSingleRepetition', () => {
 });
 
 describe('playwright budget sized from the fixture count', () => {
-  it(`timeout ${HUNT_WATCH_TIMEOUT_MS}ms covers reports x phases at the per-hunt budget`, () => {
+  it(`timeout ${HUNT_WATCH_TIMEOUT_MS}ms covers the C1 rule-interval wait plus reports x phases`, () => {
+    expect(HUNT_WATCH_MIN_TIMEOUT_MS).toBe(MAX_RULE_INTERVAL_MS + PER_HUNT_MS * 14 * 3);
     expect(HUNT_WATCH_TIMEOUT_MS).toBeGreaterThanOrEqual(HUNT_WATCH_MIN_TIMEOUT_MS);
+  });
+
+  it('keeps headroom over the minimum for ingest, refresh and setup', () => {
+    expect(HUNT_WATCH_TIMEOUT_MS - HUNT_WATCH_MIN_TIMEOUT_MS).toBeGreaterThanOrEqual(10 * 60_000);
   });
 });

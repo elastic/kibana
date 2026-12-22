@@ -14,13 +14,17 @@ import { HuntWatchClient } from './harness/hunt_client';
 import { ensureHuntWorkerEnabled, restoreHuntWorker } from './harness/worker_setup';
 import { ensureSecuritySolutionView, restoreSolutionView } from './harness/solution_view';
 import { huntWatchSpaceId } from './harness/space';
+import { spacePath } from '../kibana_api';
 
 // Paths are inlined like the template suite (threat-intel-enrichment): packages
 // expose a single public entry point, so subpath imports into the plugins would
 // break that boundary. The feature ids come from @kbn/alertzero-common, the same
 // constants the hunt resolves its models from (HUNT_MODEL_TIERS in hunt_model_tiers.ts).
-const INFERENCE_SETTINGS_URL = '/internal/search_inference_endpoints/settings';
-const INFERENCE_FEATURES_URL = '/internal/search_inference_endpoints/features';
+// Space-scoped: the settings are a saved object read and written through the
+// request's space-scoped Saved Objects client, so the picks are per space.
+const inSpace = (path: string) => spacePath(huntWatchSpaceId(), path);
+const inferenceSettingsUrl = () => inSpace('/internal/search_inference_endpoints/settings');
+const inferenceFeaturesUrl = () => inSpace('/internal/search_inference_endpoints/features');
 
 /**
  * Every tier a hunt runs on, all pinned to the model under test. Efficient picks the
@@ -126,7 +130,7 @@ export const evaluate = base.extend<
       );
 
       const registered = await kbnClient.request<InferenceFeaturesResponse>({
-        path: INFERENCE_FEATURES_URL,
+        path: inferenceFeaturesUrl(),
         method: 'GET',
         headers: INTERNAL_API_HEADERS,
       });
@@ -135,7 +139,7 @@ export const evaluate = base.extend<
       // PUT replaces the whole saved object, so read first and merge: keep every
       // other feature pick and only overwrite the tiers this suite drives.
       const existing = await kbnClient.request<InferenceSettingsResponse>({
-        path: INFERENCE_SETTINGS_URL,
+        path: inferenceSettingsUrl(),
         method: 'GET',
         headers: INTERNAL_API_HEADERS,
       });
@@ -147,7 +151,7 @@ export const evaluate = base.extend<
       );
 
       await kbnClient.request({
-        path: INFERENCE_SETTINGS_URL,
+        path: inferenceSettingsUrl(),
         method: 'PUT',
         body: {
           features: [
@@ -162,7 +166,7 @@ export const evaluate = base.extend<
       });
       try {
         const pinned = await kbnClient.request<InferenceSettingsResponse>({
-          path: INFERENCE_SETTINGS_URL,
+          path: inferenceSettingsUrl(),
           method: 'GET',
           headers: INTERNAL_API_HEADERS,
         });
@@ -175,7 +179,7 @@ export const evaluate = base.extend<
         // Restore the pre-suite picks even when the sweep fails, so later
         // evaluations on this stack keep their own model settings.
         await kbnClient.request({
-          path: INFERENCE_SETTINGS_URL,
+          path: inferenceSettingsUrl(),
           method: 'PUT',
           body: { features: [...otherFeatures, ...previousFeatures] },
           headers: INTERNAL_API_HEADERS,
@@ -186,7 +190,7 @@ export const evaluate = base.extend<
   ],
 
   // Before the Worker setup: on stateful its first call (GET /internal/alertzero/workers)
-  // answers 404 in a Classic space.
+  // in the suite's space answers 404 while that space is Classic.
   securitySolutionView: [
     async ({ kbnClient, log }, use) => {
       const prior = await ensureSecuritySolutionView(kbnClient, log);

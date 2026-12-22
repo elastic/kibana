@@ -7,21 +7,21 @@
 
 import type { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { huntWatchSpaceId } from './space';
 import { isServerlessDeployment } from './worker_setup';
 
 /**
  * On stateful, every `/internal/alertzero/*` route answers 404 unless the
  * active space has the Security solution view (alertzero `isSpaceSupported`).
  * A space with no solution is Classic, which is what a fresh stack's default
- * space is. The suite's kbnClient calls carry no `/s/<id>` prefix, so they all
- * run in the default space; that is the space this switches. Serverless has no
- * solution views and skips the check, so nothing is changed there.
+ * space is. This switches the suite's own space (HUNT_WATCH_SPACE_ID), the one
+ * every other kbnClient call is prefixed for. Serverless has no solution views
+ * and skips the check, so nothing is changed there.
  *
  * Side effect: switching a space's solution clears `solutionSetupRequired`, so a
  * dev stack started with `xpack.spaces.initialSolutionSetup.enabled` loses its
  * first-run solution picker. Scout and eval stacks turn that setting off.
  */
-const SPACE_ID = 'default';
 const SPACES_PUBLIC_API_VERSION = '2023-10-31';
 
 export type SolutionView = 'security' | 'oblt' | 'es' | 'classic';
@@ -34,7 +34,8 @@ export interface SolutionViewPriorState {
 
 const readSolution = async (kbnClient: KbnClient): Promise<SolutionView> => {
   const space = await kbnClient.request<{ solution?: SolutionView }>({
-    path: `/api/spaces/space/${SPACE_ID}`,
+    // Global on purpose: the space is named in the path, not the prefix.
+    path: `/api/spaces/space/${encodeURIComponent(huntWatchSpaceId())}`,
     method: 'GET',
     headers: { 'elastic-api-version': SPACES_PUBLIC_API_VERSION },
   });
@@ -43,7 +44,8 @@ const readSolution = async (kbnClient: KbnClient): Promise<SolutionView> => {
 
 const setSolution = async (kbnClient: KbnClient, solution: SolutionView): Promise<void> => {
   await kbnClient.request({
-    path: `/internal/spaces/space/${SPACE_ID}/solution`,
+    // Global on purpose: the space is named in the path, not the prefix.
+    path: `/internal/spaces/space/${encodeURIComponent(huntWatchSpaceId())}/solution`,
     method: 'PUT',
     headers: { 'x-elastic-internal-origin': 'Kibana', 'kbn-xsrf': 'true' },
     body: { solution },
@@ -55,6 +57,7 @@ export const ensureSecuritySolutionView = async (
   log: ToolingLog
 ): Promise<SolutionViewPriorState> => {
   if (await isServerlessDeployment(kbnClient)) return {};
+  const spaceId = huntWatchSpaceId();
   const previous = await readSolution(kbnClient);
   if (previous === 'security') return {};
 
@@ -63,10 +66,10 @@ export const ensureSecuritySolutionView = async (
   if (after !== 'security') {
     await setSolution(kbnClient, previous).catch(() => {});
     throw new Error(
-      `[hunt-watch] space ${SPACE_ID} still has solution view '${after}' after setting 'security'; AlertZero routes would answer 404`
+      `[hunt-watch] space ${spaceId} still has solution view '${after}' after setting 'security'; AlertZero routes would answer 404`
     );
   }
-  log.info(`[hunt-watch] space ${SPACE_ID}: solution view '${previous}' -> 'security'`);
+  log.info(`[hunt-watch] space ${spaceId}: solution view '${previous}' -> 'security'`);
   return { previous };
 };
 
@@ -81,7 +84,7 @@ export const restoreSolutionView = async (
     await setSolution(kbnClient, prior.previous);
   } catch (e) {
     log.warning(
-      `[hunt-watch] could not restore space ${SPACE_ID} solution view '${prior.previous}': ${String(
+      `[hunt-watch] could not restore space ${huntWatchSpaceId()} solution view '${prior.previous}': ${String(
         e
       )}`
     );

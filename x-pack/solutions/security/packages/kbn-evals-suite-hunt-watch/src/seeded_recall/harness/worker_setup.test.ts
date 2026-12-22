@@ -47,17 +47,19 @@ const makeServer = ({
   const state = { ...worker };
   const request = jest.fn(async (req: Req) => {
     requests.push(req);
-    if (req.path === '/api/status') return { data: { version: { build_flavor: flavor } } };
-    if (req.path.startsWith('/api/security/role/')) {
-      return { data: role(decodeURIComponent(req.path.slice('/api/security/role/'.length))) };
+    // The real router resolves the active space from a `/s/<id>` prefix.
+    const path = req.path.replace(/^\/s\/[^/]+/, '');
+    if (path === '/api/status') return { data: { version: { build_flavor: flavor } } };
+    if (path.startsWith('/api/security/role/')) {
+      return { data: role(decodeURIComponent(path.slice('/api/security/role/'.length))) };
     }
-    if (req.path === '/internal/security/service_account' && req.method === 'GET') {
+    if (path === '/internal/security/service_account' && req.method === 'GET') {
       return { data: { serviceAccounts: accounts } };
     }
-    if (req.path === '/internal/security/service_account' && req.method === 'POST') {
+    if (path === '/internal/security/service_account' && req.method === 'POST') {
       return { data: { id: 'sa-new' } };
     }
-    if (req.path === '/internal/alertzero/workers' && req.method === 'GET') {
+    if (path === '/internal/alertzero/workers' && req.method === 'GET') {
       if (workerMissing) return { data: { workers: [] } };
       return {
         data: {
@@ -80,7 +82,7 @@ const makeServer = ({
       }
       return { data: {} };
     }
-    if (req.method === 'DELETE' && req.path.startsWith('/internal/security/service_account/')) {
+    if (req.method === 'DELETE' && path.startsWith('/internal/security/service_account/')) {
       return { data: {} };
     }
     throw new Error(`unexpected request ${req.method} ${req.path}`);
@@ -90,6 +92,54 @@ const makeServer = ({
 
 const roleRequests = (requests: Req[]) =>
   requests.filter((r) => r.path.startsWith('/api/security/role/'));
+
+describe('space-scoped worker requests', () => {
+  const SPACE = 'hunt-watch-eis';
+  beforeEach(() => {
+    process.env.HUNT_WATCH_SPACE_ID = SPACE;
+  });
+  afterEach(() => {
+    delete process.env.HUNT_WATCH_SPACE_ID;
+  });
+
+  it('sends the workers list and PATCH to the suite space, and keeps cluster-wide routes global', async () => {
+    const { kbnClient, requests } = makeServer({});
+    const { prior } = await ensureHuntWorkerEnabled(kbnClient, log);
+    await restoreHuntWorker(kbnClient, log, prior);
+
+    const prefix = `/s/${SPACE}`;
+    expect(
+      requests.filter((r) => r.path.includes('/alertzero/workers')).map((r) => r.path)
+    ).toEqual(
+      expect.arrayContaining([
+        `${prefix}/internal/alertzero/workers`,
+        `${prefix}/internal/alertzero/workers/${HUNT_WORKER_ID}`,
+      ])
+    );
+    expect(requests.filter((r) => r.path.includes('/alertzero/workers'))).toHaveLength(5);
+    expect(
+      requests.every((r) => r.path.startsWith(prefix) || !r.path.includes('/alertzero/'))
+    ).toBe(true);
+    // Global on purpose: deployment flavour, built-in role and service accounts.
+    expect(requests.map((r) => r.path)).toEqual(
+      expect.arrayContaining([
+        '/api/status',
+        `/api/security/role/${HUNT_WORKER_ACCOUNT_NAME}`,
+        '/internal/security/service_account',
+        '/internal/security/service_account/sa-new',
+      ])
+    );
+  });
+
+  it('prefixes with the default space when the env var is unset', async () => {
+    delete process.env.HUNT_WATCH_SPACE_ID;
+    const { kbnClient, requests } = makeServer({});
+    await ensureHuntWorkerEnabled(kbnClient, log);
+    expect(
+      requests.filter((r) => r.path.includes('/alertzero/workers')).map((r) => r.path)
+    ).toEqual(expect.arrayContaining(['/s/default/internal/alertzero/workers']));
+  });
+});
 
 describe('ensureHuntWorkerEnabled (B4)', () => {
   it('looks up the built-in role, creates the service account with it, and PATCH-enables with the current revision', async () => {
@@ -108,7 +158,7 @@ describe('ensureHuntWorkerEnabled (B4)', () => {
     });
 
     const patch = requests.find((r) => r.method === 'PATCH')!;
-    expect(patch.path).toBe(`/internal/alertzero/workers/${HUNT_WORKER_ID}`);
+    expect(patch.path).toBe(`/s/default/internal/alertzero/workers/${HUNT_WORKER_ID}`);
     expect(patch.body).toEqual({
       enabled: true,
       settingsRevision: 7,

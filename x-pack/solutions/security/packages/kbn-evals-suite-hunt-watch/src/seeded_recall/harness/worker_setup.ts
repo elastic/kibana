@@ -14,6 +14,8 @@ import {
   buildSecurityRoleUrl,
   getWorkerRoleName,
 } from '@kbn/alertzero-common';
+import { spacePath } from '../../kibana_api';
+import { huntWatchSpaceId } from './space';
 
 /**
  * Installs and enables the Continuous Threat Hunt Worker before phase E0.
@@ -30,7 +32,9 @@ import {
 export const HUNT_WORKER_ID = SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID;
 export const HUNT_WORKER_ACCOUNT_NAME = WORKER_SERVICE_ACCOUNT_NAMES[HUNT_WORKER_ID];
 
-const WORKERS_URL = '/internal/alertzero/workers';
+// Worker installation is per space: every workers request goes to the suite's space.
+const workersUrl = () => spacePath(huntWatchSpaceId(), '/internal/alertzero/workers');
+// Global on purpose: service accounts are cluster-wide, not space-scoped.
 const SERVICE_ACCOUNT_URL = '/internal/security/service_account';
 const INTERNAL_HEADERS = {
   'elastic-api-version': '1',
@@ -58,6 +62,7 @@ const isNotFound = (e: unknown): boolean =>
   e instanceof KbnClientRequesterError && e.status === 404;
 
 export const isServerlessDeployment = async (kbnClient: KbnClient): Promise<boolean> => {
+  // Global on purpose: the deployment flavour is a cluster property, not space-scoped.
   const status = await kbnClient.request<{ version?: { build_flavor?: string } }>({
     path: '/api/status',
     method: 'GET',
@@ -79,6 +84,7 @@ const findBuiltInRole = async (kbnClient: KbnClient): Promise<string> => {
   try {
     role = (
       await kbnClient.request<{ metadata?: { _reserved?: unknown } }>({
+        // Global on purpose: the built-in role is cluster-wide, not space-scoped.
         path: buildSecurityRoleUrl(roleName),
         method: 'GET',
         headers: { 'elastic-api-version': SECURITY_ROLE_API_VERSION },
@@ -153,7 +159,7 @@ export const ensureHuntWorkerEnabled = async (
     };
     if (!(worker.enabled && worker.settings?.serviceAccountId === serviceAccountId)) {
       await kbnClient.request({
-        path: `${WORKERS_URL}/${encodeURIComponent(HUNT_WORKER_ID)}`,
+        path: `${workersUrl()}/${encodeURIComponent(HUNT_WORKER_ID)}`,
         method: 'PATCH',
         headers: INTERNAL_HEADERS,
         body: {
@@ -205,7 +211,7 @@ export const restoreHuntWorker = async (
       worker.settings?.serviceAccountId !== prior.serviceAccountId
     ) {
       await kbnClient.request({
-        path: `${WORKERS_URL}/${encodeURIComponent(HUNT_WORKER_ID)}`,
+        path: `${workersUrl()}/${encodeURIComponent(HUNT_WORKER_ID)}`,
         method: 'PATCH',
         headers: INTERNAL_HEADERS,
         body: {
@@ -242,7 +248,7 @@ const deleteServiceAccount = async (
 
 const readWorker = async (kbnClient: KbnClient): Promise<WorkerEntry> => {
   const list = await kbnClient.request<{ workers: WorkerEntry[] }>({
-    path: WORKERS_URL,
+    path: workersUrl(),
     method: 'GET',
     headers: INTERNAL_HEADERS,
   });
