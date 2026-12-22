@@ -329,12 +329,12 @@ export function registerHiddenSORoutes(
         },
       },
       validate: {
-        body: schema.arrayOf(
-          schema.object({
-            type: schema.string(),
-            id: schema.string(),
-            attributes: schema.recordOf(schema.string(), schema.any()),
-            version: schema.maybe(schema.string()),
+        body: z.array(
+          z.strictObject({
+            type: z.string(),
+            id: z.string(),
+            attributes: z.record(z.string(), z.any()),
+            version: z.string().optional(),
           })
         ),
       },
