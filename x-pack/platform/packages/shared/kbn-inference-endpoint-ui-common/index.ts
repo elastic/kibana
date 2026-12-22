@@ -13,6 +13,7 @@ export { useProviders } from './src/hooks/use_providers';
 export { useInferenceEndpointMutation } from './src/hooks/use_inference_endpoint_mutation';
 export { isInferenceEndpointExists } from './src/hooks/inference_endpoint_exists';
 export { SERVICE_PROVIDERS } from './src/components/providers/render_service_provider/service_provider';
+export { getProviderKeyForCreator } from './src/utils/get_provider_key_for_creator';
 
 export * from './src/types/types';
 export * from './src/constants';

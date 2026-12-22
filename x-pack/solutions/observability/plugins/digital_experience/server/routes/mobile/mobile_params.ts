@@ -8,6 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { z } from '@kbn/zod/v4';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../../../common/mobile/crash_fingerprint';
 import { CRASH_GROUP_KINDS } from '../../../common/mobile/crash_groups';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
@@ -18,14 +19,15 @@ import {
   isStartBeforeEnd,
   kueryParam,
   serviceNameParam,
+  timeRangeQuery,
   timeRangeShape,
   timeZoneShape,
 } from '../params';
 import type { MobileSummaryIndices } from '../../lib/mobile/summary_queries';
 
 /**
- * The mobile application page's time range, filters and KQL query (over the summaries' fields), the
- * filters as one `filters` param (see `mobile_filters.ts`).
+ * The mobile application page's time range, filters and the tab's KQL query (over the fields of the
+ * data it reads), the filters as one `filters` param (see `mobile_filters.ts`).
  */
 export const mobileFiltersShape = () => ({
   ...timeRangeShape(),
@@ -51,6 +53,13 @@ export const mobileFiltersParams = () =>
     query: z.object(mobileFiltersShape()).refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
   });
 
+/** The params of the mobile routes that read the time range alone, not the page's filters. */
+export const mobileTimeRangeParams = () =>
+  z.object({
+    path: z.object({ serviceName: serviceNameParam() }),
+    query: timeRangeQuery(),
+  });
+
 /** The params of the mobile routes that bucket by time, in the user's time zone. */
 export const mobileSeriesParams = () =>
   z.object({
@@ -63,8 +72,8 @@ export const mobileSeriesParams = () =>
 /** Validated search inputs shared by mobile time-series handlers. */
 export interface MobileSeriesSearch {
   esClient: TracedElasticsearchClient;
-  /** The mobile summaries the series reads, remote clusters' included. */
-  indices: MobileSummaryIndices;
+  /** The mobile summaries and the OTel logs and traces the series reads, remote clusters' included. */
+  indices: MobileSummaryIndices & Pick<DigitalExperienceIndices, 'logs' | 'traces'>;
   filters: MobilePanelFilters;
   start: number;
   end: number;

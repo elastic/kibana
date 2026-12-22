@@ -151,6 +151,10 @@ export const searchProcessWithIOEvents = async (
           terms: {
             field: PROCESS_ENTITY_ID_PROPERTY,
             size: PROCESS_EVENTS_PER_PAGE,
+            // The query matches one session's output events, but by default Elasticsearch builds global
+            // ordinals for every process.entity_id value on every shard the index pattern covers, which
+            // can hold gigabytes of heap. `map` counts only the matching documents.
+            execution_hint: 'map',
           },
         },
       },

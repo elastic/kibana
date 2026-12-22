@@ -67,7 +67,7 @@ apiTest.describe('Task Manager API Keys', { tag: tags.serverless.observability.c
     async ({ apiClient, esClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
 
-      const pendingBefore = await readInvalidationMarkerKeyIds(esClient);
+      const pendingBefore = await readInvalidationMarkerKeyIds(esClient, createdTaskKeyIds);
       for (const keyId of createdTaskKeyIds) {
         expect(pendingBefore).not.toContain(keyId);
       }
@@ -79,7 +79,7 @@ apiTest.describe('Task Manager API Keys', { tag: tags.serverless.observability.c
       expect(deleteResponse).toHaveStatusCode(200);
       createdTaskId = undefined;
 
-      const pendingAfter = await readInvalidationMarkerKeyIds(esClient);
+      const pendingAfter = await readInvalidationMarkerKeyIds(esClient, createdTaskKeyIds);
       for (const keyId of createdTaskKeyIds) {
         expect(pendingAfter).toContain(keyId);
       }

@@ -14,11 +14,10 @@ describe('buildKIQueryGenerationUserMessage', () => {
   const target = { slug: 'logs-test' };
   const existingQueries = Array.from({ length: MAX_EXISTING_QUERIES_FOR_CONTEXT + 5 }, (_, i) => ({
     id: `query-${i}`,
-    title: 'Error rate',
-    type: 'stats',
+    title: 'Errors',
     severity_score: i,
     description: 'x'.repeat(250),
-    esql: 'FROM logs.test | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)',
+    esql: 'FROM logs.test | WHERE log.level == "error"',
   }));
 
   const getSurfacedQueries = (maxExistingQueriesForContext?: number) => {

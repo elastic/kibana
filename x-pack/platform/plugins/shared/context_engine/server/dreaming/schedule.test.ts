@@ -327,6 +327,23 @@ describe('createDreamingScheduleService', () => {
       });
     });
 
+    it('touches only the automations it is limited to, leaving the others and their API keys alone', async () => {
+      await createService(workflowsManagement).reconcile({
+        aiIndex: aiIndex(),
+        spaceId: SPACE,
+        request,
+        intervalOverrides: { transcript_dreaming: '6h' },
+        onlyKinds: ['transcript_dreaming'],
+      });
+
+      const updated = workflowsManagement.updateWorkflow.mock.calls.map(([id]) => id);
+      expect(updated).toContain(traceWorkflowId);
+      expect(updated).not.toContain(WORKFLOW_ID);
+      const installed = client.install.mock.calls.map(([id]) => id);
+      expect(installed).not.toContain(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID);
+      expect(installed).toContain(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID);
+    });
+
     it('enables the batch workflow it runs each batch with, without making it an automation', async () => {
       await createService(workflowsManagement).reconcile({
         aiIndex: aiIndex(),
