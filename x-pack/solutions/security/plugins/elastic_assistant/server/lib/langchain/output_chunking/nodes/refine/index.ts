@@ -42,7 +42,8 @@ export const getRefineNode = <T extends GraphInsightTypes>({
   /**
    * What to do when the model refuses (for example a `content_filter` finish) in the refine call:
    * `throw` (default) ends the run with an error, `useUnrefined` returns the unrefined results of
-   * the generate call instead, when there are any. Other errors keep their own retry handling.
+   * the generate call instead, when there are any, discarding any partial refinements. Other errors
+   * keep their own retry handling.
    */
   onRefusal?: 'throw' | 'useUnrefined';
   responseIsHallucinated: (response: string) => boolean;
@@ -173,7 +174,9 @@ export const getRefineNode = <T extends GraphInsightTypes>({
           ...state,
           insights: unrefinedResults,
           errors: [...state.errors, fallbackMessage],
-          // generationAttempts is left as is: the run has its results, so this call must not count towards the retry limit
+          // generationAttempts is left as is: the run has its results, so this call must not count towards the
+          // retry limit. `invokeAttackDiscoveryGraph` runs `throwIfErrorCountsExceeded` after the graph finishes, and it
+          // throws once the attempts reach the limit even when there are discoveries, which would discard these results.
         };
       }
 
