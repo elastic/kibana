@@ -39,7 +39,7 @@ const ERROR_DETAILS_MAPPINGS: Record<ErrorPromptType, ErrorDetails> = {
       defaultMessage: 'Conversation not found',
     }),
     description: i18n.translate(
-      'xpack.agentBuilder.errorPrompt.conversationNotFoundErrorDescription',
+      'xpack.agentBuilder.errorPrompt.conversationUnavailableDescription',
       {
         defaultMessage:
           'This conversation may have been deleted. You can start a new conversation or choose one from your history.',
