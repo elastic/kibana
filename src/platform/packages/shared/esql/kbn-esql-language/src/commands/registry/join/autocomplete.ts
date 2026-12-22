@@ -139,16 +139,7 @@ export async function autocomplete(
     }
 
     case 'after_index': {
-      const suggestion: ISuggestionItem = withAutoSuggest({
-        label: 'ON',
-        text: 'ON ',
-        detail: i18n.translate('esqlLanguage.esql.autocomplete.join.onKeyword', {
-          defaultMessage: 'Specify JOIN field conditions',
-        }),
-        kind: 'Keyword',
-      });
-
-      return [suggestion];
+      return [suggestOnKeyword(query, commandText, cursorPosition)];
     }
 
     case 'on_expression': {
@@ -224,6 +215,25 @@ function getFullJoin(query: string, command: ESQLAstAllCommands) {
       node.type === 'command' && node.name === 'join' && node.location.min === command.location.min
   );
   return join?.type === 'command' && supportsRegularJoinTarget(join) ? join : undefined;
+}
+
+/** Suggests ON, consuming a partial or existing ON at the cursor and never earlier text. */
+function suggestOnKeyword(query: string, commandText: string, cursor: number): ISuggestionItem {
+  const typed = commandText.match(/\s(on?)$/i)?.[1] ?? '';
+  const following = query.slice(cursor).match(/^(\w*)[ \t]*/);
+  const replacesKeyword = (typed + (following?.[1] ?? '')).toUpperCase() === 'ON';
+  return withAutoSuggest({
+    label: 'ON',
+    text: 'ON ',
+    detail: i18n.translate('esqlLanguage.esql.autocomplete.join.onKeyword', {
+      defaultMessage: 'Specify JOIN field conditions',
+    }),
+    kind: 'Keyword',
+    rangeToReplace: {
+      start: cursor - typed.length,
+      end: replacesKeyword ? cursor + (following?.[0].length ?? 0) : cursor,
+    },
+  });
 }
 
 async function suggestTargets(

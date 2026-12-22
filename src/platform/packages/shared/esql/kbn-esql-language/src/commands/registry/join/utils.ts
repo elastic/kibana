@@ -157,7 +157,9 @@ export const getPosition = (
   if (supportsRegularJoinTarget(command) && /\bjoin\s/i.test(text)) {
     const target = command.args[0];
     if (isSource(target) || isSubQuery(target)) {
-      const afterTarget = text.slice(target.location.max + 1 - command.location.min);
+      const afterTarget = text
+        .slice(target.location.max + 1 - command.location.min)
+        .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' ');
       if (/^\s+(?:on?)?$/i.test(afterTarget)) return { pos: 'after_index' };
       if (isSource(target) && cursorPosition <= target.location.max + 1) return { pos: 'index' };
     } else if (!onOption) {

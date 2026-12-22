@@ -212,6 +212,28 @@ describe('autocomplete', () => {
     });
   });
 
+  it.each([
+    ['INNER JOIN', 'O^N id', 'ON id'],
+    ['INNER JOIN', '^ON id', 'ON id'],
+    ['INNER JOIN', 'ON^ id', 'ON id'],
+    ['INNER JOIN', 'O^', 'ON '],
+    ['INNER JOIN', '/* keep */ ^', '/* keep */ ON '],
+    ['LEFT OUTER JOIN', '^ON id', 'ON id'],
+    ['LEFT OUTER JOIN', '/* keep */ ^', '/* keep */ ON '],
+    ['LOOKUP JOIN', '^ON id', 'ON id'],
+    ['LOOKUP JOIN', '/* keep */ ^', '/* keep */ ON '],
+  ])('accepting ON in %s departments %s gives %s', async (mnemonic, input, expected) => {
+    const prefix = `FROM events | ${mnemonic} departments `;
+    const query = prefix + input.replace('^', '');
+    const callbacks = createCustomCallbackMocks(undefined, [
+      { name: 'departments', hidden: false },
+    ]);
+    const items = await suggest(query, prefix.length + input.indexOf('^'), callbacks);
+    const on = items.find(({ label }) => label === 'ON');
+    const { start, end } = on?.rangeToReplace ?? { start: -1, end: -1 };
+    expect(query.slice(0, start) + on?.text + query.slice(end)).toBe(prefix + expected);
+  });
+
   describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('columns after %s', (mnemonic) => {
     it('suggests the projected columns from both sides once', async () => {
       const { suggest: atCaret } = await setup();
