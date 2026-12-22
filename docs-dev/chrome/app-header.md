@@ -191,8 +191,7 @@ saves, Escape cancels, and returning a string from `onSave` keeps edit mode open
 ## Menu, documentation, and integrations
 
 Pass `menu` (typed as `AppHeaderMenu`) to render page actions in the trailing app menu. For menu
-item types (`AppMenuItemType`, `AppMenuPopoverItem`, etc.), see
-[App Menu](https://github.com/elastic/kibana/blob/main/src/core/packages/chrome/app-menu/app-menu/README.md).
+item types, overflow rules, switches, and `returnFocus`, see [App Menu](app-menu.md).
 
 `AppHeader` also appends static overflow items automatically:
 
