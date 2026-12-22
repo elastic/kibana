@@ -198,6 +198,135 @@ const lightweightWorkflowYaml = [
 ].join('\n');
 
 describe('WorkflowCrudService', () => {
+  describe('server-managed Run as fields', () => {
+    const owner = { username: 'alice', realm: 'native1', profile_uid: 'alice-profile' };
+    const stored = {
+      run_as_owner: { username: 'bob', realm: 'native1', profile_uid: 'bob-profile' },
+      run_as_activation_id: 'current-activation',
+    };
+    const forged = {
+      run_as_owner: { username: 'mallory', realm: 'native1', profile_uid: 'other' },
+      run_as_activation_id: 'forged',
+    };
+    const command = { id: 'new-workflow', yaml: lightweightWorkflowYaml, ...forged };
+    const setup = (runAsModesEnabled = true) => {
+      const core = coreMock.createStart();
+      const request = httpServerMock.createKibanaRequest();
+      jest
+        .mocked(core.security.authc.getPrincipal)
+        .mockReturnValue({ type: 'api_key', apiKeyId: 'key', variant: 'uiam' });
+      jest.mocked(core.security.authc.getCurrentUser).mockReturnValue(
+        securityServiceMock.createMockAuthenticatedUser({
+          username: owner.username,
+          profile_uid: undefined,
+        })
+      );
+      core.userProfile.getCurrentProfileId.mockResolvedValue(owner.profile_uid);
+      const { deps, client } = makeDeps(undefined, { getCoreStart: () => core, runAsModesEnabled });
+      client.search.mockResolvedValue({ hits: { hits: [] } });
+      return { core, request, client, service: new WorkflowCrudService(deps) };
+    };
+
+    it('uses one UIAM key creator for the ACL and run owner, ignoring supplied fields', async () => {
+      const { core, request, client, service } = setup();
+      const created = await service.createWorkflow(command, 'default', request);
+      const { document } = client.index.mock.calls[0][0];
+      expect(document).toMatchObject({ owner_id: owner.profile_uid, run_as_owner: owner });
+      expect(document).not.toHaveProperty('run_as_activation_id');
+      expect(created.run_as_owner).toEqual(owner);
+      expect(core.userProfile.getCurrentProfileId).toHaveBeenCalledTimes(1);
+    });
+
+    it('retains existing ACL behavior with the flag off', async () => {
+      const { core, request, client, service } = setup(false);
+      await service.createWorkflow(command, 'default', request);
+      const { document } = client.index.mock.calls[0][0];
+      expect(document.owner_id).toBe(owner.profile_uid);
+      expect(document).not.toHaveProperty('run_as_owner');
+      expect(document).not.toHaveProperty('run_as_activation_id');
+      expect(core.security.authc.getPrincipal).not.toHaveBeenCalled();
+    });
+
+    it('does not assign a human owner to a service account', async () => {
+      const { core, request, client, service } = setup();
+      jest.mocked(core.security.authc.getPrincipal).mockReturnValue({
+        type: 'service_account',
+        variant: 'uiam',
+        serviceAccountId: 'account',
+      });
+      await service.createWorkflow(command, 'default', request);
+      const { document } = client.index.mock.calls[0][0];
+      expect(document).not.toHaveProperty('owner_id');
+      expect(document).not.toHaveProperty('run_as_owner');
+      expect(core.userProfile.getCurrentProfileId).not.toHaveBeenCalled();
+    });
+
+    it.each(['error', 'missing', 'mixed'] as const)(
+      'refuses single and bulk creates before writing when resolution is inconclusive (%s)',
+      async (failure) => {
+        const { core, request, client, service } = setup();
+        if (failure === 'error')
+          core.userProfile.getCurrentProfileId.mockRejectedValue(new Error('unavailable'));
+        if (failure === 'missing') core.userProfile.getCurrentProfileId.mockResolvedValue(null);
+        if (failure === 'mixed')
+          jest.mocked(core.security.authc.getRedactedSessionId).mockResolvedValue('session');
+        const retryable = { output: { statusCode: 503 } };
+        await expect(service.createWorkflow(command, 'default', request)).rejects.toMatchObject(
+          retryable
+        );
+        await expect(
+          service.bulkCreateWorkflows([command], 'default', httpServerMock.createKibanaRequest())
+        ).rejects.toMatchObject(retryable);
+        expect(client.index).not.toHaveBeenCalled();
+        expect(client.bulk).not.toHaveBeenCalled();
+        if (failure === 'mixed')
+          expect(core.userProfile.getCurrentProfileId).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([true, false])(
+      'preserves the stored identity on import and never backfills a stripped owner (enabled=%s)',
+      async (enabled) => {
+        const { core, request, client, service } = setup(enabled);
+        const existing = occSearchHit('existing', stored);
+        const legacy = occSearchHit('legacy', { createdBy: 'alice', owner_id: owner.profile_uid });
+        client.search
+          .mockResolvedValueOnce({ hits: { hits: [existing, legacy] } })
+          .mockResolvedValueOnce({ hits: { hits: [existing] } })
+          .mockResolvedValueOnce({ hits: { hits: [legacy] } });
+        client.bulk.mockResolvedValue({ items: [{ create: { _id: command.id, status: 201 } }] });
+        const result = await service.bulkCreateWorkflows(
+          [command, { ...command, id: 'existing' }, { ...command, id: 'legacy' }],
+          'default',
+          request,
+          { overwrite: true }
+        );
+        expect(result.failed).toEqual([]);
+        expect(result.created).toHaveLength(3);
+        const fresh = client.bulk.mock.calls[0][0].operations[0].create.document;
+        expect(fresh.run_as_owner).toEqual(enabled ? owner : undefined);
+        expect(fresh.owner_id).toBe(owner.profile_uid);
+        expect(fresh.run_as_activation_id).toBeUndefined();
+        expect(client.index.mock.calls[0][0].document).toMatchObject(stored);
+        expect(client.index.mock.calls[1][0].document.run_as_owner).toBeUndefined();
+        expect(client.index.mock.calls[1][0].document.run_as_activation_id).toBeUndefined();
+        expect(core.userProfile.getCurrentProfileId).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it.each([{ tags: ['updated'] }, { yaml: lightweightWorkflowYaml }])(
+      'keeps stored fields on a save with the flag off (%j)',
+      async (change) => {
+        const { request, client, service } = setup(false);
+        client.search.mockResolvedValue({ hits: { hits: [occSearchHit('existing', stored)] } });
+        await service.updateWorkflow('existing', { ...change, ...forged }, 'default', request, {
+          isManaged: false,
+        });
+        expect(client.index.mock.calls[0][0].document).toMatchObject(stored);
+      }
+    );
+  });
+
   describe('prepareWorkflowDocumentForStorage', () => {
     it('uses lightweight validation only when explicitly requested', async () => {
       const { deps } = makeDeps();
