@@ -78,7 +78,25 @@ export interface JourneyStepEventsOptions {
   anchor?: JourneyStep;
   /** Only the sessions whose id is below this one: a slice of them (`SessionSlice`). */
   sessionsBelow?: string;
+  /** Only these sessions: a sample picked beforehand (`journeyPickQuery`). */
+  sessionIds?: readonly string[];
 }
+
+/** Which sessions a query reads: a sample of them by their ids, a slice of them, or all of them. */
+export type SessionScope = Pick<JourneyStepEventsOptions, 'sessionIds' | 'sessionsBelow'>;
+
+/**
+ * The conditions of a `SessionScope`, on the source field, so Elasticsearch looks the sessions up
+ * in its index and reads no other session's events.
+ */
+const sessionScopeConditions = ({ sessionIds, sessionsBelow }: SessionScope): string[] => [
+  ...(sessionIds !== undefined
+    ? [sessionIds.length > 0 ? `${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})` : 'false']
+    : []),
+  ...(sessionsBelow !== undefined
+    ? [`${SOURCE_SESSION_ID_FIELD} < ${escapeStringValue(sessionsBelow)}`]
+    : []),
+];
 
 /** The `data-otel-action` attribute of a clicked element, which names what the click does. */
 const SOURCE_ELEMENT_ACTION_FIELD = attributeField('browser.element.attributes.action');
@@ -220,10 +238,7 @@ const stepEvents = (
         ...(clicks ? [clicks] : []),
       ].join(' OR ')})`,
       `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
-      // A range on the source field, so Elasticsearch reads only the slice's events.
-      ...(options.sessionsBelow !== undefined
-        ? [`${SOURCE_SESSION_ID_FIELD} < ${escapeStringValue(options.sessionsBelow)}`]
-        : []),
+      ...sessionScopeConditions(options),
     ].join(' AND ')}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
@@ -264,6 +279,112 @@ const fromAnchor = (direction: JourneyDirection, anchor: JourneyStep | undefined
     `| WHERE @timestamp ${startsWith ? '>=' : '<='} anchor_at`,
   ];
 };
+
+/** A page view that names a page: with a route, or with a URL to name it by (`PAGE_KEY_EVALS`). */
+const PAGE_VIEW_WITH_PAGE = `(${SOURCE_EVENT_NAME_FIELD} IN (${texts(PAGE_VIEW_EVENTS)}) AND ((${SOURCE_URL_TEMPLATE_FIELD} IS NOT NULL AND ${SOURCE_URL_TEMPLATE_FIELD} != "") OR (${SOURCE_URL_FIELD} IS NOT NULL AND ${SOURCE_URL_FIELD} NOT IN ("", "null"))))`;
+
+/**
+ * The events of the anchor, by the fields that hold it as they are, which Elasticsearch looks up in
+ * its index: a click by its selector, an action by its event's name, and a page by its route. A
+ * page without a route is named by its URL's path, which takes parsing every URL, so a page is
+ * found this way only when every page view of the range has a route (`routelessPageViewsQuery`).
+ */
+const anchorEventCondition = ({ type, key }: JourneyStep): string => {
+  switch (type) {
+    case 'click':
+      return `(${CLICK} AND ${SOURCE_CSS_SELECTOR_FIELD} == ${escapeStringValue(key)})`;
+    case 'action':
+      return `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(`${ACTION_EVENT_PREFIX}${key}`)}`;
+    default:
+      return `(${SOURCE_EVENT_NAME_FIELD} IN (${texts(PAGE_VIEW_EVENTS)}) AND ${SOURCE_URL_TEMPLATE_FIELD} == ${escapeStringValue(key)})`;
+  }
+};
+
+/** A row of `journeyPickQuery`: how many sessions a journey has, and the ids of its sample. */
+export interface JourneyPickRow {
+  sessions: number;
+  ids: string | string[] | null;
+}
+
+/**
+ * Every session a journey has, counted, and the `JOURNEY_MAX_SESSIONS` of them with the lowest ids
+ * as its sample, from the fields of the events as they are: no step is named and no event packed,
+ * which is what makes reading every session's steps slow. Only the anchor's events are read
+ * (`anchorEventCondition`), unless the sessions' length is bounded, which counts all their steps,
+ * or there is no anchor. Session ids are random, so the lowest are a random sample.
+ */
+export const journeyPickQuery = ({
+  anchor,
+  includeClicks,
+  sessionSteps = {},
+  serviceName,
+  filters = {},
+  indices,
+}: JourneyQueryParams &
+  Pick<JourneyStepEventsOptions, 'anchor' | 'includeClicks'> & {
+    sessionSteps?: JourneySessionSteps;
+  }): ComposerQuery => {
+  const { min, max } = sessionSteps;
+  const countsSteps = min !== undefined || max !== undefined;
+  const anchorCondition = anchor && anchorEventCondition(anchor);
+  const clicks = clickCondition({ includeClicks, anchor });
+  const stepCondition = `(${[
+    PAGE_VIEW_WITH_PAGE,
+    `${SOURCE_EVENT_NAME_FIELD} LIKE ${escapeStringValue(`${ACTION_EVENT_PREFIX}*`)}`,
+    ...(clicks ? [clicks] : []),
+  ].join(' OR ')})`;
+  const readsSteps = countsSteps || anchorCondition === undefined;
+  const filterEvals = esqlFilterEvals(filters);
+  const documentConditions = esqlDocumentConditions(filters);
+  const sessionStats = [
+    ...(countsSteps ? ['steps = COUNT(*)'] : []),
+    ...(readsSteps && anchorCondition ? [`anchor_events = COUNT(*) WHERE ${anchorCondition}`] : []),
+  ];
+  const sessionConditions = [
+    ...(readsSteps && anchorCondition ? ['anchor_events > 0'] : []),
+    ...(min !== undefined ? [`steps >= ${min}`] : []),
+    ...(max !== undefined ? [`steps <= ${max}`] : []),
+  ];
+  return esql(
+    [
+      `FROM ${indices.telemetryLogs}`,
+      `| WHERE ${[
+        ...applicationConditions({ serviceName }),
+        `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
+        readsSteps ? stepCondition : anchorCondition,
+      ].join(' AND ')}`,
+      ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
+      ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
+      `| STATS ${sessionStats.length > 0 ? `${sessionStats.join(', ')} ` : ''}BY session = ${SOURCE_SESSION_ID_FIELD}`,
+      ...(sessionConditions.length > 0 ? [`| WHERE ${sessionConditions.join(' AND ')}`] : []),
+      `| STATS sessions = COUNT(*), ids = TOP(session, ${JOURNEY_MAX_SESSIONS}, "asc")`,
+    ].join('\n')
+  ).addSetCommand('unmapped_fields', 'nullify');
+};
+
+/**
+ * A page view of the application that has a URL and no route, if there is one: its page is named
+ * by its URL's path, which `journeyPickQuery` can't find a page anchor by.
+ */
+export const routelessPageViewsQuery = ({
+  serviceName,
+  indices,
+}: Pick<JourneyQueryParams, 'serviceName' | 'indices'>): ComposerQuery =>
+  esql(
+    [
+      `FROM ${indices.telemetryLogs}`,
+      `| WHERE ${[
+        ...applicationConditions({ serviceName }),
+        `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
+        `${SOURCE_EVENT_NAME_FIELD} IN (${texts(PAGE_VIEW_EVENTS)})`,
+        `(${SOURCE_URL_TEMPLATE_FIELD} IS NULL OR ${SOURCE_URL_TEMPLATE_FIELD} == "")`,
+        `${SOURCE_URL_FIELD} IS NOT NULL`,
+        `${SOURCE_URL_FIELD} NOT IN ("", "null")`,
+      ].join(' AND ')}`,
+      `| KEEP @timestamp`,
+      `| LIMIT 1`,
+    ].join('\n')
+  ).addSetCommand('unmapped_fields', 'nullify');
 
 /** Which sessions a journey reads: those of its application that reached its anchor. */
 export type JourneySessionsParams = JourneyQueryParams &
@@ -310,12 +431,13 @@ export const journeyQuery = ({
   includeClicks,
   sessionSteps,
   sessionsBelow,
+  sessionIds,
   ...params
 }: JourneySessionsParams): ComposerQuery => {
   const order = direction === 'startsWith' ? '"asc"' : '"desc"';
   return esql(
     [
-      ...stepEvents(params, { includeClicks, anchor, sessionsBelow }),
+      ...stepEvents(params, { includeClicks, anchor, sessionsBelow, sessionIds }),
       ...ofSessionLength(sessionSteps),
       ...fromAnchor(direction, anchor),
       // One value an event (`encodeStepEvent`), so one list a session.
@@ -362,9 +484,10 @@ const STEP_DETAILS_ROWS = 2000;
 export const stepDetailsQuery = ({
   steps,
   sessionsBelow,
+  sessionIds,
   ...params
 }: JourneyQueryParams &
-  Pick<JourneyStepEventsOptions, 'sessionsBelow'> & {
+  SessionScope & {
     steps: readonly JourneyStep[];
   }): ComposerQuery => {
   const selectors = steps.filter(({ type }) => type === 'click').map(({ key }) => key);
@@ -382,9 +505,7 @@ export const stepDetailsQuery = ({
             : []),
           ...(actions.length > 0 ? [`${SOURCE_EVENT_NAME_FIELD} IN (${texts(actions)})`] : []),
         ].join(' OR ')})`,
-        ...(sessionsBelow !== undefined
-          ? [`${SOURCE_SESSION_ID_FIELD} < ${escapeStringValue(sessionsBelow)}`]
-          : []),
+        ...sessionScopeConditions({ sessionIds, sessionsBelow }),
       ].join(' AND ')}`,
       ...stepEvals(),
       `| STATS events = COUNT(*) BY step,

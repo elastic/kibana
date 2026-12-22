@@ -143,6 +143,8 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
       plugins: {},
       logger: { debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
       isCrossProjectSearch: () => false,
+      // Without Task Manager there are no summaries to pick the page anchor's sessions from.
+      getSessionsServices: async () => ({ taskManager: undefined }),
     });
 
     expect(getJourney).toHaveBeenLastCalledWith(
@@ -154,6 +156,7 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
         combineRepeated: true,
         sessionSteps: { min: 2, max: undefined },
         compareTo: 'previousWeek',
+        summaries: null,
       })
     );
   });
@@ -241,6 +244,7 @@ describe(APPLICATION_JOURNEY_STEP_ENDPOINT, () => {
         plugins: {},
         logger: { debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
         isCrossProjectSearch: () => false,
+        getSessionsServices: async () => ({ taskManager: undefined }),
       })
     ).resolves.toBe(response);
     expect(getJourneyStep).toHaveBeenLastCalledWith(

@@ -11,7 +11,9 @@ import type {
   ApplicationJourneyStepResponse,
   ApplicationJourneyStepsResponse,
   JourneySessionSteps,
+  JourneyStep,
 } from '../../../common/journeys';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
@@ -20,7 +22,10 @@ import {
   journeyStepsApplicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
-import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import {
+  createDigitalExperienceServerRoute,
+  type DigitalExperienceRouteHandlerResources,
+} from '../create_digital_experience_server_route';
 import { getJourney, getJourneySignals, getJourneyStep, getJourneySteps } from './get_journey';
 
 /** The length of the sessions a journey reads, from its route's query. */
@@ -31,6 +36,27 @@ const sessionStepsOf = ({
   minSessionSteps?: number;
   maxSessionSteps?: number;
 }): JourneySessionSteps => ({ min: minSessionSteps, max: maxSessionSteps });
+
+/**
+ * A journey route's search, and how far the session summaries reach when the anchor is a page,
+ * which they can pick the sessions of.
+ */
+const toJourneySearch = async (
+  resources: Parameters<typeof toApplicationSearch>[0] &
+    Pick<DigitalExperienceRouteHandlerResources, 'getSessionsServices'>,
+  anchor: JourneyStep | undefined
+) => {
+  const search = await toApplicationSearch(resources);
+  const summaries =
+    anchor?.type === 'page'
+      ? await getSummariesReachFor({
+          indices: search.indices,
+          getSessionsServices: resources.getSessionsServices,
+          logger: resources.logger,
+        })
+      : null;
+  return { ...search, summaries };
+};
 
 export const APPLICATION_JOURNEY_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/journey';
@@ -55,7 +81,7 @@ const journeyRoute = createDigitalExperienceServerRoute({
     return getJourney({
       sessionSteps: sessionStepsOf(resources.params.query),
       compareTo,
-      ...(await toApplicationSearch(resources)),
+      ...(await toJourneySearch(resources, anchor)),
       direction,
       anchor,
       steps,
@@ -76,7 +102,7 @@ const journeyStepRoute = createDigitalExperienceServerRoute({
       resources.params.query;
     return getJourneyStep({
       sessionSteps: sessionStepsOf(resources.params.query),
-      ...(await toApplicationSearch(resources)),
+      ...(await toJourneySearch(resources, anchor)),
       direction,
       anchor,
       steps,
@@ -99,7 +125,7 @@ const journeySignalsRoute = createDigitalExperienceServerRoute({
       resources.params.query;
     return getJourneySignals({
       sessionSteps: sessionStepsOf(resources.params.query),
-      ...(await toApplicationSearch(resources)),
+      ...(await toJourneySearch(resources, anchor)),
       direction,
       anchor,
       steps,

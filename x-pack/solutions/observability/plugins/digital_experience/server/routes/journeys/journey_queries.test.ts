@@ -10,9 +10,11 @@ import { JOURNEY_MAX_SESSION_EVENTS, JOURNEY_MAX_SESSIONS } from '../../../commo
 import {
   decodeStepEvent,
   encodeStepEvent,
+  journeyPickQuery,
   journeyQuery,
   journeySessionsQuery,
   journeyStepsQuery,
+  routelessPageViewsQuery,
   stepDetailsQuery,
 } from './journey_queries';
 
@@ -285,5 +287,107 @@ describe('packed step events', () => {
     expect(decodeStepEvent(encodeStepEvent(load))).toEqual(load);
     expect(decodeStepEvent(encodeStepEvent(action))).toEqual(action);
     expect(decodeStepEvent('not an event')).toBeUndefined();
+  });
+});
+
+describe('journeyPickQuery', () => {
+  const firstWhereOf = (query: string) => query.match(/\| WHERE ([^|]*)/)?.[1] ?? '';
+
+  it.each([
+    [
+      'a page by its route',
+      { type: 'page' as const, key: '/cart' },
+      '(event_name IN ("browser.navigation")) AND attributes.url.template == "/cart"',
+    ],
+    [
+      'a click by its selector',
+      { type: 'click' as const, key: '#pay' },
+      'event_name == "browser.user_action.click" AND attributes.browser.css_selector == "#pay"',
+    ],
+    [
+      'an action by its event',
+      { type: 'action' as const, key: 'pay' },
+      'event_name == "action.pay"',
+    ],
+  ])("reads only the anchor's events, %s, and names no step", (_, anchor, condition) => {
+    const query = queryOf(journeyPickQuery({ serviceName: 'shop', indices, anchor }));
+
+    expect(firstWhereOf(query)).toContain(condition);
+    expect(query).not.toContain('REPLACE');
+    expect(query).not.toContain('step_event');
+    expect(query).toContain('| STATS BY session = attributes.session.id');
+    expect(query).toMatch(
+      new RegExp(
+        `STATS sessions = COUNT\\(\\*\\), ids = TOP\\(session, ${JOURNEY_MAX_SESSIONS}, "asc"\\)$`
+      )
+    );
+  });
+
+  it('reads every step of the sessions to bound their length, counting the anchor among them', () => {
+    const query = queryOf(
+      journeyPickQuery({
+        serviceName: 'shop',
+        indices,
+        anchor: { type: 'page', key: '/cart' },
+        sessionSteps: { min: 3, max: 6 },
+      })
+    );
+
+    expect(firstWhereOf(query)).toContain('event_name LIKE "action.*"');
+    expect(query).toContain(
+      'STATS steps = COUNT(*), anchor_events = COUNT(*) WHERE (event_name IN ("browser.navigation")) AND attributes.url.template == "/cart" BY session'
+    );
+    expect(query).toContain('WHERE anchor_events > 0 AND steps >= 3 AND steps <= 6');
+  });
+
+  it('reads every step without an anchor, clicks when they are steps', () => {
+    const query = queryOf(journeyPickQuery({ serviceName: 'shop', indices, includeClicks: true }));
+
+    expect(firstWhereOf(query)).toContain('attributes.browser.css_selector IS NOT NULL');
+    expect(query).not.toContain('anchor_events');
+  });
+
+  it('narrows the events by the selected filters', () => {
+    const query = queryOf(
+      journeyPickQuery({
+        serviceName: 'shop',
+        indices,
+        anchor: { type: 'page', key: '/cart' },
+        filters: { browser: [{ value: 'Chrome', exclude: false }] },
+      })
+    );
+
+    expect(query).toMatch(/\| EVAL filter_browser = /);
+  });
+});
+
+describe('routelessPageViewsQuery', () => {
+  it('finds a page view with a URL and no route, and stops at the first', () => {
+    const query = queryOf(routelessPageViewsQuery({ serviceName: 'shop', indices }));
+
+    expect(query).toContain(
+      '(attributes.url.template IS NULL OR attributes.url.template == "") AND attributes.url.`full` IS NOT NULL'
+    );
+    expect(query).toMatch(/\| LIMIT 1$/);
+  });
+});
+
+describe('reading picked sessions', () => {
+  it('reads only the picked sessions, and none of an empty pick', () => {
+    expect(
+      queryOf(
+        journeyQuery({
+          serviceName: 'shop',
+          indices,
+          direction: 'startsWith',
+          sessionIds: ['a', 'b"c'],
+        })
+      )
+    ).toContain('attributes.session.id IN ("a", "b\\"c")');
+    expect(
+      queryOf(
+        journeyQuery({ serviceName: 'shop', indices, direction: 'startsWith', sessionIds: [] })
+      )
+    ).toMatch(/IS NOT NULL AND FALSE/);
   });
 });
