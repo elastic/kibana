@@ -53,7 +53,7 @@ const setup = ({
   );
   (useWatchlistRiskCounts as jest.Mock).mockReturnValue({
     counts: countsError ? undefined : counts,
-    distinctByLevel: countsError ? undefined : distinctByLevel ?? summedByLevel,
+    distinctByLevel: countsError ? undefined : (distinctByLevel ?? summedByLevel),
     isLoading: false,
     isError: countsError,
   });
