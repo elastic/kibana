@@ -143,6 +143,63 @@ describe('getIacKeyOutcome', () => {
     expect(mockedRender).not.toHaveBeenCalled();
   });
 
+  it('does not render a CSPM-only connector', async () => {
+    const cspm = [
+      {
+        name: 'cloud_security_posture',
+        policyTemplates: [{ name: 'cspm', enabledInputs: ['cloudbeat/cis_aws'] }],
+      },
+    ];
+
+    expect(await getIacKeyOutcome(soClient, keyed, cspm, opts)).toBe('not_applicable');
+    expect(mockedResolve).not.toHaveBeenCalled();
+    expect(mockedRender).not.toHaveBeenCalled();
+    expect(reportIacProvisionerRenderRequested).not.toHaveBeenCalled();
+    expect(reportIacProvisionerRenderCompleted).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['cloud_security_posture', 'cspm', 'cloudbeat/cis_aws'],
+    ['cloud_asset_inventory', 'asset_inventory', 'cloudbeat/asset_inventory'],
+  ])('compares only AWS in a mixed set with %s', async (name, template, input) => {
+    mockedRender.mockResolvedValueOnce(rendered(false, 'sha256:stored'));
+    const mixed = [
+      ...selections,
+      { name, policyTemplates: [{ name: template, enabledInputs: [input] }] },
+    ];
+
+    expect(await getIacKeyOutcome(soClient, keyed, mixed, opts)).toBe('matches');
+    expect(mockedResolve).toHaveBeenCalledWith(resolveCall(selections));
+    expect(mockedRender).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['render.no_covered_integrations', 'render.below_support_floor'])(
+    'treats %s as not applicable without failed-render telemetry',
+    async (code) => {
+      mockedRender.mockRejectedValueOnce(new IacProvisionerRequestError('rejected', 422, [code]));
+
+      expect(await getIacKeyOutcome(soClient, keyed, selections, opts)).toBe('not_applicable');
+      expect(reportIacProvisionerRenderCompleted).not.toHaveBeenCalledWith(
+        expect.objectContaining({ success: false })
+      );
+    }
+  );
+
+  it('does not render a Cloud Asset Inventory-only connector', async () => {
+    const assetInventory = [
+      {
+        name: 'cloud_asset_inventory',
+        policyTemplates: [
+          { name: 'asset_inventory', enabledInputs: ['cloudbeat/asset_inventory'] },
+        ],
+      },
+    ];
+    expect(await getIacKeyOutcome(soClient, keyed, assetInventory, opts)).toBe('not_applicable');
+    expect(mockedResolve).not.toHaveBeenCalled();
+    expect(mockedRender).not.toHaveBeenCalled();
+    expect(reportIacProvisionerRenderCompleted).not.toHaveBeenCalled();
+  });
+
   it('returns key_unavailable without resolving when the set exceeds the render limit', async () => {
     // The Update the callout would offer posts this set to the render route, which rejects it.
     const tooMany = Array.from({ length: MAX_IAC_RENDER_INTEGRATIONS + 1 }, (_, i) => ({
@@ -782,6 +839,22 @@ describe('verifyCloudConnectorIacKey', () => {
       await verifyCloudConnectorIacKey(soClient, 'cc-1');
 
       expect(soClient.update).not.toHaveBeenCalled();
+    });
+
+    it('leaves the stored status alone when IaCP reports no covered integrations', async () => {
+      soClient.get.mockResolvedValueOnce(
+        connector({ iac_key: 'sha256:old', iac_upgrade_status: 'up_to_date' })
+      );
+      mockedRender.mockRejectedValueOnce(
+        new IacProvisionerRequestError('not covered', 422, ['render.no_covered_integrations'])
+      );
+
+      const result = await verifyCloudConnectorIacKey(soClient, 'cc-1');
+
+      expect(result.outcome).toBe('not_applicable');
+      expect(soClient.update).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
     });
 
     it('leaves the stored status alone for an unsupported provider', async () => {

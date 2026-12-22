@@ -85,10 +85,10 @@ export const scheduleIacUpgradeCheckTask = async (
 };
 
 /**
- * For every AWS connector (IaCP's only provider today), ask IaCP whether the stored `iac_key`
- * still describes what it would render for the connector's live integration set. No key means the
- * static template is deployed and must be flagged as upgrade available. IaCP unreachable means
- * leave the last known status untouched (fail open).
+ * For AWS connectors without a legacy external ID, ask IaCP whether the stored `iac_key` still
+ * describes what it would render for the live integration set. An absent key on a federated
+ * identity means the static template is deployed. IaCP unreachable leaves the stored status
+ * untouched (fail open).
  */
 export const runIacUpgradeCheckTask = async (
   signal: AbortSignal
@@ -108,7 +108,7 @@ export const runIacUpgradeCheckTask = async (
     type: CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
     filter: `${CLOUD_CONNECTOR_SAVED_OBJECT_TYPE}.attributes.cloudProvider: "${AWS_CLOUD_PROVIDER}"`,
     perPage: CONNECTORS_PER_PAGE,
-    fields: ['cloudProvider', 'iac_key', 'iac_upgrade_status'],
+    fields: ['cloudProvider', 'iac_key', 'iac_upgrade_status', 'vars'],
   });
 
   try {
@@ -161,6 +161,12 @@ const checkConnector = async (
   logger: Logger,
   signal: AbortSignal
 ): Promise<ConnectorOutcome> => {
+  // AWS role connectors using an external ID predate federated identity. An absent IaC key is
+  // not a legacy signal: federated identities created from a static template have no key too.
+  if (attributes.vars && 'external_id' in attributes.vars && attributes.vars.external_id) {
+    logger.debug(`${IAC_UPGRADE_CHECK_TASK} Connector ${id} uses an external ID, skipping`);
+    return 'skipped';
+  }
   const { integrations: selections, exceedsCap } = await getCloudConnectorIntegrationSelections(
     soClient,
     id,
@@ -183,7 +189,7 @@ const checkConnector = async (
   throwIfAborted(signal);
   const status = toUpgradeStatus(outcome);
   if (status === undefined) {
-    // getIacKeyOutcome already warned for key_unavailable; the other two are expected states.
+    // getIacKeyOutcome already warned for key_unavailable; the other outcomes are expected states.
     logger.debug(`${IAC_UPGRADE_CHECK_TASK} Connector ${id} not comparable (${outcome}), skipping`);
     return 'skipped';
   }

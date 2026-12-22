@@ -128,6 +128,7 @@ export const IAC_KEY_VERIFICATION_OUTCOMES = [
   'key_mismatch',
   'unsupported_provider',
   'no_integrations',
+  'not_applicable',
   'key_unavailable',
   'not_checked',
 ] as const;
@@ -176,7 +177,7 @@ export const IAC_PROVISIONER_KEY_VERIFICATION_COMPLETED_EVENT: EventTypeOpts<Iac
         type: 'keyword',
         _meta: {
           description:
-            "Result of comparing the stored key with the current render: 'matches'; 'no_key' (connector deployed the static template); 'key_mismatch' (deployed template differs from the current render); 'unsupported_provider' (IaCP has no blueprints for this provider); 'no_integrations' (nothing renderable attached); 'key_unavailable' (IaCP unreachable or predates the templateSha contract — failed open). 'not_checked' (compare: false, integration set only) is never reported: no comparison ran.",
+            "Result of comparing the stored key with the current render: 'matches'; 'no_key' (connector deployed the static template); 'key_mismatch' (deployed template differs from the current render); 'unsupported_provider' (IaCP has no blueprints for this provider); 'no_integrations' (nothing attached); 'not_applicable' (no blueprint coverage or below support floor); 'key_unavailable' (IaCP unreachable or predates the templateSha contract — failed open). 'not_checked' (compare: false, integration set only) is never reported: no comparison ran.",
         },
       },
       hasDeploymentId: {

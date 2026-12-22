@@ -8,6 +8,10 @@
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 
 import { CLOUD_CONNECTOR_SAVED_OBJECT_TYPE } from '../../../common/constants';
+import {
+  FLEET_CLOUD_SECURITY_ASSET_PACKAGE,
+  FLEET_CLOUD_SECURITY_POSTURE_PACKAGE,
+} from '../../../common/constants/epm';
 import { parseAwsRegionFromArn } from '../../../common/services/cloud_connectors';
 import {
   IAC_KEY_CHECK_FLOW,
@@ -45,6 +49,17 @@ import {
   type IacIntegrationSelection,
 } from './iac_integrations';
 
+// The AWS workload identity blueprint does not cover these cloud security packages. Keep them
+// in the connector's integration set for callers, but exclude them from key comparisons.
+const UNSUPPORTED_KEY_CHECK_PACKAGES = new Set([
+  FLEET_CLOUD_SECURITY_POSTURE_PACKAGE,
+  FLEET_CLOUD_SECURITY_ASSET_PACKAGE,
+]);
+const NOT_APPLICABLE_RENDER_CODES = new Set([
+  'render.no_covered_integrations',
+  'render.below_support_floor',
+]);
+
 export interface IacKeyVerification {
   /** False only when the deployed template must be updated; true also when the check could not run. */
   matches: boolean;
@@ -77,6 +92,8 @@ export interface IacKeyOutcomeOptions {
  * Outcomes, checked in this order:
  * - `unsupported_provider`: not an AWS connector, or IaCP is not enabled.
  * - `no_integrations`: the connector has no integrations attached.
+ * - `not_applicable`: none of its integrations are covered by the blueprint, or IaCP reports
+ *   that the set is below its support floor. The stored status remains untouched.
  * - `key_unavailable`: no verdict. The saved integrations reference a package, policy template or
  *   input that no longer exists, or IaCP could not be reached. Callers fail open: the daily task
  *   keeps the stored status, and the flyout and onboarding do not block.
@@ -89,8 +106,8 @@ export interface IacKeyOutcomeOptions {
  * - `key_mismatch`: IaCP says the template has changed since the stored key.
  * - `matches`: the deployed template is current.
  *
- * Registry and IaCP failures never throw; they become `key_unavailable`. Saved-object errors from
- * the caller's own reads happen before this runs and propagate.
+ * Registry and IaCP failures never throw; unexpected failures become `key_unavailable`.
+ * Saved-object errors from the caller's own reads happen before this runs and propagate.
  */
 export const getIacKeyOutcome = async (
   soClient: SavedObjectsClientContract,
@@ -113,6 +130,13 @@ export const getIacKeyOutcome = async (
     return 'no_integrations';
   }
   const logger = appContextService.getLogger().get('IacKeyVerification');
+  const coveredSelections = selections.filter(
+    ({ name }) => !UNSUPPORTED_KEY_CHECK_PACKAGES.has(name)
+  );
+  if (coveredSelections.length === 0) {
+    logger.debug(`IaC template check not applicable for ${contextForLog}: no covered integrations`);
+    return 'not_applicable';
+  }
   if (selections.length > MAX_IAC_RENDER_INTEGRATIONS) {
     // The render route the flyout's Update goes through rejects a set this large, so a verdict
     // could not be acted on; leave the stored status alone.
@@ -151,7 +175,7 @@ export const getIacKeyOutcome = async (
   try {
     built = await buildIacProvisionerIntegrations({
       savedObjectsClient: soClient,
-      requestedIntegrations: selections,
+      requestedIntegrations: coveredSelections,
     });
   } catch (error) {
     if (error instanceof PackageNotFoundError) {
@@ -168,15 +192,15 @@ export const getIacKeyOutcome = async (
     );
     return 'key_unavailable';
   }
-  // Non-empty selections either all resolve or fail above, so `integrations` is never empty here.
+  // The non-empty covered set either resolves or fails above, so `integrations` is never empty.
   const { integrations } = built;
 
   const storedSha = storedKey?.trim() || undefined;
   logger.debug(
     storedSha
       ? `Comparing stored key ${storedSha} for ${contextForLog} against ${
-          selections.length
-        } packages (${selections.map(({ name }) => name).join(', ')})`
+          coveredSelections.length
+        } packages (${coveredSelections.map(({ name }) => name).join(', ')})`
       : `No stored IaC key for ${contextForLog}; static template deployed, checking that IaCP can render`
   );
   try {
@@ -206,6 +230,17 @@ export const getIacKeyOutcome = async (
     );
     return render ? 'key_mismatch' : 'matches';
   } catch (error) {
+    if (
+      error instanceof IacProvisionerRequestError &&
+      error.statusCode === 422 &&
+      error.errorCodes.length > 0 &&
+      error.errorCodes.every((code) => NOT_APPLICABLE_RENDER_CODES.has(code))
+    ) {
+      logger.debug(
+        `IaC template check not applicable for ${contextForLog}: ${getErrorMessage(error)}`
+      );
+      return 'not_applicable';
+    }
     return failOpen(error);
   }
 };
