@@ -145,17 +145,16 @@ export default ({ getService }: FtrProviderContext): void => {
     });
 
     describe('bulk create', () => {
-      it('saves new values as objects and lists the repeats of either store and of the request', async () => {
+      it('saves new values as objects, lists the repeats, and succeeds without adding when nothing is new', async () => {
         const { id } = await createCase(supertest, getPostCaseRequest());
         await seedStoredObservables(id, { field: [fieldIp], type: [typeIp(id)] });
         const repeat = ipPost('10.0.3.1', 'same value, other description');
+        const observables = [ipPost(FIELD_IP), ipPost('10.0.3.1'), repeat, ipPost(TYPE_IP)];
 
         const result = await bulkCreateObservables({
           supertest,
           caseId: id,
-          params: {
-            observables: [ipPost(FIELD_IP), ipPost('10.0.3.1'), repeat, ipPost(TYPE_IP)],
-          },
+          params: { observables },
         });
 
         expect(ipValues(result.added)).to.eql(['10.0.3.1']);
@@ -168,6 +167,20 @@ export default ({ getService }: FtrProviderContext): void => {
           soId: result.added[0].id,
         });
         expect(body._source?.[CASE_OBSERVABLE_SAVED_OBJECT].value).to.be('10.0.3.1');
+        expect(await getStoredCase(id)).to.eql({ field: [fieldIp], total: 3 });
+
+        const again = await bulkCreateObservables({
+          supertest,
+          caseId: id,
+          params: { observables },
+        });
+
+        expect(again).to.eql({
+          added: [],
+          skipped_duplicates: observables,
+          skipped_over_limit: [],
+          total_observables: 3,
+        });
         expect(await getStoredCase(id)).to.eql({ field: [fieldIp], total: 3 });
         expect(await getAddCounts(id)).to.eql([1]);
       });

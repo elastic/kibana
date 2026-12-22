@@ -193,6 +193,21 @@ export default ({ getService }: FtrProviderContext): void => {
           expect(theCase.total_observables).to.be(0);
         });
       }
+
+      it('does not find a case of another space', async () => {
+        const superUserAuth = { user: superUser, space: 'space1' };
+        const { id } = await createCase(supertest, getPostCaseRequest(), 200, superUserAuth);
+
+        await bulkCreateObservablesRequest({
+          supertest: supertestWithoutAuth,
+          caseId: id,
+          params,
+          auth: { user: superUser, space: 'space2' },
+        }).expect(404);
+
+        const theCase = await getCase({ supertest, caseId: id, auth: superUserAuth });
+        expect(theCase.total_observables).to.be(0);
+      });
     });
   });
 };

@@ -186,25 +186,6 @@ export const validateDuplicatedObservablesInRequest = ({
   }
 };
 
-/**
- * Throws an error if observable type key is not valid
- */
-export const validateObservableTypeKeyExists = async (
-  casesClient: CasesClient,
-  {
-    caseOwner,
-    observableTypeKey,
-  }: {
-    caseOwner: string;
-    observableTypeKey: string;
-  }
-) => {
-  const observableTypesSet = await getAvailableObservableTypesMap(casesClient, caseOwner);
-  if (!observableTypesSet.has(observableTypeKey)) {
-    throw Boom.badRequest(`Invalid observable type, key does not exist: ${observableTypeKey}`);
-  }
-};
-
 const MAX_LISTED_OBSERVABLE_TYPE_KEYS = 10;
 
 /**
@@ -230,6 +211,18 @@ export const validateObservableTypeKeysExist = async (
     }`
   );
 };
+
+/**
+ * Throws an error if observable type key is not valid
+ */
+export const validateObservableTypeKeyExists = (
+  casesClient: CasesClient,
+  { caseOwner, observableTypeKey }: { caseOwner: string; observableTypeKey: string }
+): Promise<void> =>
+  validateObservableTypeKeysExist(casesClient, {
+    caseOwner,
+    observableTypeKeys: [observableTypeKey],
+  });
 
 export const validateObservableValue = (
   observableTypeKey: string | undefined,

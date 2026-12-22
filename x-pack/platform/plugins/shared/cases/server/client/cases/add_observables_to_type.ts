@@ -44,11 +44,11 @@ const keyOf = ({ typeKey, value }: ObservableKey): string => getObservableDedupe
 /**
  * Saves new observables as `cases-observables` objects, 1,000 at a time, and leaves the case field
  * as it is. Each batch skips values the request already had or either store holds, and the ones
- * over the limit, which counts both stores; the result lists them. When a batch, the case update or the user action fails,
- * the observables already saved still update the case, get a user action and reach workflows: a
- * retry skips them as repeats. A failed batch keeps its error, which a retry can act on for the
- * rest; a failed case update or user action fails the request with an error that says the
- * observables are saved.
+ * over the limit, which counts both stores; the result lists them. When a batch, the case update or
+ * the user action fails, the observables already saved still update the case, get a user action and
+ * reach workflows: a retry skips them as repeats. A failed batch keeps its error, which a retry can
+ * act on for the rest; a failed case update or user action fails the request with an error that says
+ * the observables are saved.
  */
 export const addObservablesToType = async ({
   theCase,

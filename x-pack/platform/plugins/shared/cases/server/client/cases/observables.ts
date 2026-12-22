@@ -57,7 +57,7 @@ import {
 import { processObservables } from './utils';
 import { getObservableDedupeKey } from '../../../common/observables/get_observable_dedupe_key';
 import { emitObservablesAddedEvent } from './trigger_utils';
-import { addObservablesToType } from './add_observables_to_type';
+import { addObservablesToType, type AddObservablesToTypeResult } from './add_observables_to_type';
 import { getSkippedObservables, type SkippedObservables } from './skipped_observables';
 
 const ensureUpdateAuthorized = async (
@@ -226,14 +226,7 @@ const setObservablesTotal = (
     compute: () => ({ result: undefined }),
   });
 
-type ApplyObservablesResult =
-  | {
-      status: 'added';
-      caseWithPatch: CaseSavedObjectTransformed;
-      newlyAddedObservables: Observable[];
-      skipped: SkippedObservables;
-    }
-  | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached'; skipped: SkippedObservables };
+type ApplyObservablesResult = AddObservablesToTypeResult;
 
 /**
  * License-agnostic core that dedupes, caps, persists, and records a user action
@@ -823,14 +816,10 @@ export const bulkAddObservables = async (
     const retrievedCase = await caseService.getCase({ id: paramArgs.caseId });
     await ensureUpdateAuthorized(authorization, retrievedCase);
 
-    await Promise.all(
-      params.observables.map((observable: ObservablePost) =>
-        validateObservableTypeKeyExists(casesClient, {
-          caseOwner: retrievedCase.attributes.owner,
-          observableTypeKey: observable.typeKey,
-        })
-      )
-    );
+    await validateObservableTypeKeysExist(casesClient, {
+      caseOwner: retrievedCase.attributes.owner,
+      observableTypeKeys: paramArgs.observables.map(({ typeKey }) => typeKey),
+    });
 
     const applied = await applyObservablesToCase(
       paramArgs.caseId,

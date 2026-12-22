@@ -44,7 +44,7 @@ export const bulkCreateObservablesRoute = createCasesRoute({
   routerOptions: {
     access: 'internal',
     summary: 'Bulk create case observables',
-    description: `Adds up to ${MAX_BULK_CREATE_OBSERVABLES} observables to a case. The per-case limit is ${MAX_OBSERVABLES_PER_CASE}, or ${MAX_STORED_OBSERVABLES_PER_CASE} when writes to dedicated observable storage are enabled. The response lists the observables added, the ones skipped because the case already holds their value or the request repeats it, and the ones skipped over the limit. A request that adds nothing still succeeds.`,
+    description: `Adds up to ${MAX_BULK_CREATE_OBSERVABLES} observables to a case. The per-case limit is ${MAX_OBSERVABLES_PER_CASE}, or ${MAX_STORED_OBSERVABLES_PER_CASE} when writes to dedicated observable storage are enabled. The response lists the observables added, the ones skipped because the case already holds their value or the request repeats it, and the ones skipped over the limit. A request that adds nothing still succeeds. The request body is also limited by \`server.maxPayload\` (1 MB by default), so send long values or descriptions in smaller requests.`,
   },
   handler: async ({ context, request, response }) => {
     try {

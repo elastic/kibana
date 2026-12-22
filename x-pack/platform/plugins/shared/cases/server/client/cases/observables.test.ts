@@ -3027,6 +3027,17 @@ describe('bulkCreateObservables', () => {
     expect(mockCaseService.patchCase).not.toHaveBeenCalled();
   });
 
+  it('keeps the 404 of a case that does not exist', async () => {
+    mockCaseService.getCase.mockRejectedValue(
+      SavedObjectsErrorHelpers.createGenericNotFoundError('cases', 'missing')
+    );
+
+    await expect(bulkCreate([ipv4('10.0.0.1')])).rejects.toMatchObject({
+      output: { statusCode: 404 },
+    });
+    expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+  });
+
   it.each([
     {
       name: 'an unknown type key',
@@ -3046,8 +3057,11 @@ describe('bulkCreateObservables', () => {
     expect(mockCaseService.patchCase).not.toHaveBeenCalled();
   });
 
-  it('rejects more than 1,000 observables', async () => {
-    const observables = Array.from({ length: MAX_BULK_CREATE_OBSERVABLES + 1 }, (_, i) =>
+  it.each([
+    { name: 'an empty list', count: 0 },
+    { name: 'more than 1,000 observables', count: MAX_BULK_CREATE_OBSERVABLES + 1 },
+  ])('rejects $name before reading the case', async ({ count }) => {
+    const observables = Array.from({ length: count }, (_, i) =>
       ipv4(`10.0.${Math.floor(i / 256)}.${i % 256}`)
     );
 
