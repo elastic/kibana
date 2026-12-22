@@ -27,6 +27,9 @@ export const alertTimelineStatusColor = (
   }
 };
 
+export const alertTimelineEndedEpisodeColor = (euiTheme: EuiThemeComputed): string =>
+  euiTheme.colors.borderBasePlain;
+
 export const alertTimelineStatusLabel = (status: AlertEpisodeStatus): string => {
   switch (status) {
     case ALERT_EPISODE_STATUS.PENDING:

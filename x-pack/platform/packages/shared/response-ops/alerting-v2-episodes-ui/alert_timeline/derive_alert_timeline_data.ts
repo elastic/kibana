@@ -123,6 +123,7 @@ export const deriveAlertTimelineData = (
               x0Ms: phase.startMs,
               x1Ms: next.startMs,
               trueStartMs: phase.startMs,
+              isOngoing: false,
             });
           }
         } else if (isOpenStatus(phase.status)) {
@@ -135,6 +136,7 @@ export const deriveAlertTimelineData = (
               x0Ms: phase.startMs,
               x1Ms: windowEndMs,
               trueStartMs: phase.startMs,
+              isOngoing: true,
             });
           }
           hasOpenEpisode = true;

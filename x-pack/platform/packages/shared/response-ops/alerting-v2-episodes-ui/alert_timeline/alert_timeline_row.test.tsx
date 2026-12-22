@@ -12,32 +12,58 @@ import type { AlertTimelineSeries } from './types';
 import { AlertTimelineRow } from './alert_timeline_row';
 
 const mockSettings = jest.fn((_props: SettingsSpec) => null);
-const mockRectAnnotation = jest.fn((_props: { dataValues: unknown[] }) => null);
+interface MockRectAnnotationProps {
+  id: string;
+  dataValues: unknown[];
+  style: { fill?: string; stroke?: string; strokeWidth?: number; opacity?: number };
+}
+
+const mockRectAnnotation = jest.fn((_props: MockRectAnnotationProps) => null);
+
+interface MockAreaSeriesProps {
+  id: string;
+  data: Array<{ x: number; y0: number; y1: number }>;
+  areaSeriesStyle: {
+    point: { visible: string; radius: number };
+    area: {
+      fill: string;
+      gradient: { stops: Array<{ offset: number; color: string; opacity?: number }> };
+    };
+  };
+}
+
+const mockAreaSeries = jest.fn((_props: MockAreaSeriesProps) => null);
+
+interface MockTooltipItem {
+  isHighlighted: boolean;
+  datum: Record<string, unknown>;
+}
 
 interface MockTooltipProps {
-  body: (args: { items: Array<{ datum: Record<string, unknown> }> }) => React.ReactNode;
+  type?: string;
+  body: (args: { items: MockTooltipItem[] }) => React.ReactNode;
 }
+
+const HOVERED_TRANSITION_ITEMS: MockTooltipItem[] = [
+  { isHighlighted: false, datum: { x: 1_000, y0: 0.375, y1: 0.625 } },
+  { isHighlighted: true, datum: { episodeId: 'episode-id', status: 'active', x: 1_000 } },
+];
+
+let mockTooltipItems: MockTooltipItem[] = HOVERED_TRANSITION_ITEMS;
+const mockTooltip = jest.fn((_props: MockTooltipProps) => null);
 
 jest.mock('@elastic/charts', () => ({
   ...jest.requireActual('@elastic/charts'),
+  AreaSeries: (props: MockAreaSeriesProps) => mockAreaSeries(props),
   Axis: () => null,
   Chart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   LineSeries: () => null,
-  RectAnnotation: (props: { dataValues: unknown[] }) => mockRectAnnotation(props),
+  RectAnnotation: (props: MockRectAnnotationProps) => mockRectAnnotation(props),
   Settings: (props: SettingsSpec) => mockSettings(props),
-  Tooltip: ({ body }: MockTooltipProps) => (
+  Tooltip: (props: MockTooltipProps) => (
     <>
-      {body({
-        items: [
-          {
-            datum: {
-              episodeId: 'episode-id',
-              status: 'active',
-              x: 1_000,
-            },
-          },
-        ],
-      })}
+      {mockTooltip(props)}
+      {props.body({ items: mockTooltipItems })}
     </>
   ),
 }));
@@ -69,6 +95,10 @@ const mockRow: AlertTimelineSeries = {
 };
 
 describe('AlertTimelineRow', () => {
+  beforeEach(() => {
+    mockTooltipItems = HOVERED_TRANSITION_ITEMS;
+  });
+
   it('keeps transitions at both edges of the time window fully visible', () => {
     render(
       <AlertTimelineRow
@@ -89,6 +119,29 @@ describe('AlertTimelineRow', () => {
     );
   });
 
+  it('does not draw hover dots on layout-only line/area points', () => {
+    render(
+      <AlertTimelineRow
+        row={mockRow}
+        windowStartMs={1_000}
+        windowEndMs={2_000}
+        height={44}
+        baseTheme={LIGHT_THEME}
+      />
+    );
+
+    expect(mockSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        theme: expect.objectContaining({ highlighter: { point: { opacity: 0 } } }),
+      })
+    );
+
+    const [[settings]] = mockSettings.mock.calls.slice(-1);
+    const pointBuffer = settings.pointBuffer as (radius: number) => number;
+    expect(pointBuffer(0)).toBeLessThan(0);
+    expect(pointBuffer(4.5)).toBe(10);
+  });
+
   it('uses the lifecycle band thickness', () => {
     render(
       <AlertTimelineRow
@@ -101,6 +154,7 @@ describe('AlertTimelineRow', () => {
               x0Ms: 1_000,
               x1Ms: 2_000,
               trueStartMs: 1_000,
+              isOngoing: false,
             },
           ],
         }}
@@ -120,6 +174,140 @@ describe('AlertTimelineRow', () => {
         ],
       })
     );
+  });
+
+  it('draws open segments solid with a faded right tip, keeping an invisible hit target', () => {
+    mockRectAnnotation.mockClear();
+    mockAreaSeries.mockClear();
+    render(
+      <AlertTimelineRow
+        row={{
+          ...mockRow,
+          segments: [
+            {
+              episodeId: 'open-episode',
+              status: 'active',
+              x0Ms: 1_000,
+              x1Ms: 1_200,
+              trueStartMs: 1_000,
+              isOngoing: false,
+            },
+            {
+              episodeId: 'open-episode',
+              status: 'active',
+              x0Ms: 1_500,
+              x1Ms: 2_000,
+              trueStartMs: 1_500,
+              isOngoing: true,
+            },
+          ],
+        }}
+        windowStartMs={1_000}
+        windowEndMs={2_000}
+        height={44}
+        baseTheme={LIGHT_THEME}
+      />
+    );
+
+    const rects = mockRectAnnotation.mock.calls.map(([props]) => props);
+    const closed = rects.find(({ id }) => id.endsWith('-rect-active-closed'));
+    const open = rects.find(({ id }) => id.endsWith('-rect-active-open'));
+
+    expect(closed?.dataValues).toEqual([
+      expect.objectContaining({
+        details: expect.objectContaining({ episodeId: 'open-episode', isOngoing: false }),
+      }),
+    ]);
+    expect(closed?.style).toEqual(expect.objectContaining({ opacity: 1 }));
+    expect(open?.dataValues).toEqual([
+      expect.objectContaining({
+        details: expect.objectContaining({ episodeId: 'open-episode', isOngoing: true }),
+      }),
+    ]);
+    expect(open?.style).toEqual(expect.objectContaining({ opacity: 0 }));
+
+    expect(mockAreaSeries).toHaveBeenCalledTimes(1);
+    const [[area]] = mockAreaSeries.mock.calls;
+    expect(area.areaSeriesStyle.point).toEqual({ visible: 'never', radius: 0 });
+    const fill = closed?.style.fill;
+    expect(area.data).toEqual([
+      { x: 1_500, y0: 0.375, y1: 0.625 },
+      { x: 2_000, y0: 0.375, y1: 0.625 },
+    ]);
+    expect(area.areaSeriesStyle.area.gradient.stops).toEqual([
+      { offset: 0, color: fill },
+      { offset: 0.88, color: fill },
+      { offset: 1, color: fill, opacity: 0 },
+    ]);
+  });
+
+  it('fills every bar of an ended episode gray and keeps status colors for open episodes', () => {
+    mockRectAnnotation.mockClear();
+    render(
+      <AlertTimelineRow
+        row={{
+          ...mockRow,
+          segments: [
+            {
+              episodeId: 'ended-episode',
+              status: 'pending',
+              x0Ms: 1_000,
+              x1Ms: 1_100,
+              trueStartMs: 1_000,
+              isOngoing: false,
+            },
+            {
+              episodeId: 'ended-episode',
+              status: 'active',
+              x0Ms: 1_100,
+              x1Ms: 1_300,
+              trueStartMs: 1_100,
+              isOngoing: false,
+            },
+            {
+              episodeId: 'open-episode',
+              status: 'pending',
+              x0Ms: 1_400,
+              x1Ms: 1_500,
+              trueStartMs: 1_400,
+              isOngoing: false,
+            },
+            {
+              episodeId: 'open-episode',
+              status: 'active',
+              x0Ms: 1_500,
+              x1Ms: 2_000,
+              trueStartMs: 1_500,
+              isOngoing: true,
+            },
+          ],
+        }}
+        windowStartMs={1_000}
+        windowEndMs={2_000}
+        height={44}
+        baseTheme={LIGHT_THEME}
+      />
+    );
+
+    const rects = mockRectAnnotation.mock.calls.map(([props]) => props);
+    const byId = (suffix: string) => rects.find(({ id }) => id.endsWith(suffix));
+    const endedPending = byId('-rect-pending-ended');
+    const endedActive = byId('-rect-active-ended');
+    const openPending = byId('-rect-pending-closed');
+
+    expect(endedPending?.dataValues).toEqual([
+      expect.objectContaining({ details: expect.objectContaining({ episodeId: 'ended-episode' }) }),
+    ]);
+    expect(endedActive?.dataValues).toEqual([
+      expect.objectContaining({ details: expect.objectContaining({ episodeId: 'ended-episode' }) }),
+    ]);
+    expect(endedPending?.style.fill).toBe(endedActive?.style.fill);
+
+    expect(openPending?.dataValues).toEqual([
+      expect.objectContaining({ details: expect.objectContaining({ episodeId: 'open-episode' }) }),
+    ]);
+    expect(openPending?.style.fill).not.toBe(endedPending?.style.fill);
+    expect(byId('-rect-active-closed')).toBeUndefined();
   });
 
   it('draws the row separator without reducing the chart content height', () => {
@@ -167,5 +355,24 @@ describe('AlertTimelineRow', () => {
     expect(screen.queryByText('Episode ID')).not.toBeInTheDocument();
     expect(screen.queryByText('episode-id')).not.toBeInTheDocument();
     expect(screen.getByText('Transitioned at')).toBeInTheDocument();
+  });
+
+  it('shows the series tooltip only for a hovered transition', () => {
+    mockTooltipItems = [
+      { isHighlighted: false, datum: { x: 1_000, y0: 0.375, y1: 0.625 } },
+      { isHighlighted: false, datum: { episodeId: 'episode-id', status: 'active', x: 1_000 } },
+    ];
+    render(
+      <AlertTimelineRow
+        row={mockRow}
+        windowStartMs={1_000}
+        windowEndMs={2_000}
+        height={44}
+        baseTheme={LIGHT_THEME}
+      />
+    );
+
+    expect(mockTooltip).toHaveBeenCalledWith(expect.objectContaining({ type: 'follow' }));
+    expect(screen.queryByText('Transitioned at')).not.toBeInTheDocument();
   });
 });
