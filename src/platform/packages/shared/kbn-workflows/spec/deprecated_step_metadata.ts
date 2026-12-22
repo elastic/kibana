@@ -87,6 +87,11 @@ export function isDeprecatedStepType(stepType: string): boolean {
   return getStepDeprecationInfo(stepType) !== undefined;
 }
 
+/** Returns true for the connectors behind the legacy Slack steps. LLM connectors stay usable through `ai.prompt`. */
+export function isLegacySlackConnectorType(actionTypeId: string): boolean {
+  return actionTypeId === '.slack' || actionTypeId === '.slack_api';
+}
+
 export function getDeprecatedStepMessage(
   stepType: string,
   deprecation: StepDeprecationInfo

@@ -7,9 +7,17 @@
 
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { BaseStepDefinition, ConnectorContractUnion } from '@kbn/workflows';
-import { builtInStepDefinitions, getBuiltInTriggerDefinitions } from '@kbn/workflows';
+import {
+  builtInStepDefinitions,
+  getBuiltInTriggerDefinitions,
+  isLegacySlackConnectorType,
+} from '@kbn/workflows';
 import type { WorkflowsManagementApi } from '@kbn/workflows-management-plugin/server';
-import { getAllConnectors, getStepExposure } from '@kbn/workflows-management-plugin/common/schema';
+import {
+  getAllConnectors,
+  getStepExposure,
+  isDeprecatedStepType,
+} from '@kbn/workflows-management-plugin/common/schema';
 import { pickLabelAndDescription } from './tools/lookup_helpers';
 import type { ConnectorSummary, StepDefinitionSummary, TriggerDefinitionSummary } from './types';
 
@@ -45,7 +53,7 @@ export const prefetchConnectors = async ({
   const summaries: ConnectorSummary[] = [];
 
   for (const [actionTypeId, info] of Object.entries(connectorTypes)) {
-    if (info.enabled === false) {
+    if (info.enabled === false || isLegacySlackConnectorType(actionTypeId)) {
       continue;
     }
     const baseStepType = actionTypeId.replace(/^\./, '');
@@ -118,6 +126,7 @@ export const prefetchStepDefinitions = async ({
       if (
         builtInIds.has(stepType) ||
         allConnectorIds.has(stepType) ||
+        isDeprecatedStepType(stepType) ||
         getStepExposure(stepType) === 'managed_only'
       ) {
         continue;

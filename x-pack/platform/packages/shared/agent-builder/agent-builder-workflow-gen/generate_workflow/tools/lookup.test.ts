@@ -14,6 +14,8 @@ import { lookupStepDefinitions } from './lookup';
 jest.mock('@kbn/workflows-management-plugin/common/schema', () => ({
   getAllConnectors: jest.fn(),
   getStepExposure: jest.fn(),
+  isDeprecatedStepType: jest.requireActual('@kbn/workflows-management-plugin/common/schema')
+    .isDeprecatedStepType,
 }));
 
 const createStep = (type: string) =>
@@ -81,5 +83,25 @@ describe('lookupStepDefinitions', () => {
 
     expect(getStepIds(searchResult)).toEqual(['custom.internal', 'custom.open']);
     expect(exactResult).toEqual({ error: 'No step type matching custom.managedOnly' });
+  });
+
+  it('excludes the steps of the legacy Slack connectors', async () => {
+    const slackDeps = {
+      ...deps,
+      api: {
+        getAvailableConnectors: jest.fn().mockResolvedValue({
+          connectorTypes: {
+            '.slack': { enabled: true, subActions: [] },
+            '.slack_api': { enabled: true, subActions: [{ name: 'postMessage' }] },
+            '.slack2': { enabled: true, subActions: [{ name: 'sendMessage' }] },
+          },
+          totalConnectors: 3,
+        }),
+      },
+    } as unknown as LookupDeps;
+
+    const result = await lookupStepDefinitions({ search: 'slack' }, slackDeps);
+
+    expect(getStepIds(result)).toEqual(['slack2.sendMessage']);
   });
 });

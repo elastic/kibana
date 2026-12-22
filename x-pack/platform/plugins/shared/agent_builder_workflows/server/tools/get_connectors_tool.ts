@@ -6,6 +6,7 @@
  */
 
 import { ToolType } from '@kbn/agent-builder-common';
+import { isLegacySlackConnectorType } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
@@ -33,7 +34,7 @@ export function registerGetConnectorsTool(
 **When NOT to use:** To discover step types and their schemas (use get_step_definitions instead).
 
 Returns:
-- \`connectors\`: instances with their ID, name, and \`actionTypeId\` (Kibana action type ID, e.g. ".slack")
+- \`connectors\`: instances with their ID, name, and \`actionTypeId\` (Kibana action type ID, e.g. ".slack2")
 - \`stepTypesByActionType\`: a map from \`actionTypeId\` to the workflow step types it supports (e.g. \`{".inference": ["inference.completion", "inference.rerank"]}\`). Look up a connector's supported step types via its \`actionTypeId\`.
 
 The connector \`id\` is what you put in the \`connector-id\` field of a workflow step.`,
@@ -41,11 +42,13 @@ The connector \`id\` is what you put in the \`connector-id\` field of a workflow
       actionTypeId: z
         .string()
         .optional()
-        .describe('Filter by connector action type ID (e.g., ".slack", ".jira", ".webhook")'),
+        .describe('Filter by connector action type ID (e.g., ".slack2", ".jira", ".webhook")'),
       stepType: z
         .string()
         .optional()
-        .describe('Filter by workflow step type (e.g., "slack", "jira", "inference.completion")'),
+        .describe(
+          'Filter by workflow step type (e.g., "slack2.sendMessage", "jira", "inference.completion")'
+        ),
       search: z.string().optional().describe('Search term to match against connector names'),
     }),
     tags: ['workflows', 'connectors'],
@@ -64,6 +67,11 @@ The connector \`id\` is what you put in the \`connector-id\` field of a workflow
       const stepTypesByActionType: Record<string, string[]> = {};
 
       let connectors = entries.flatMap(([type, typeInfo]) => {
+        // Returned only when asked for by type, like deprecated steps in get_step_definitions.
+        if (!actionTypeId && !stepType && isLegacySlackConnectorType(type)) {
+          return [];
+        }
+
         const baseStepType = type.replace(/^\./, '');
         const stepTypesForType =
           typeInfo.subActions?.length > 0
