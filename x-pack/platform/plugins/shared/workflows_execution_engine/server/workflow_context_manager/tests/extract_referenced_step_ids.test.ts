@@ -225,6 +225,32 @@ describe('analyzeNodeReferences', () => {
     expectRefs(node, {});
   });
 
+  it('includes a step output that is named only inside a quoted filter expression', () => {
+    const node = makeAtomicNode({
+      with: {
+        batch_verdicts:
+          "${{ variables.batch_result_verdicts | where_exp: 'v', 'steps.lookup.output.ids contains v.id' }}",
+      },
+    });
+    expectRefs(node, outputSteps('lookup'), {
+      variables: variableKeys('batch_result_verdicts'),
+    });
+  });
+
+  it('includes a variable that is named only inside a quoted filter expression', () => {
+    const node = makeAtomicNode({
+      with: {
+        batch_verdicts:
+          "${{ variables.batch_result_verdicts | where_exp: 'v', 'variables.batch_alert_ids contains v.id' }}",
+      },
+    });
+    expectRefs(
+      node,
+      {},
+      { variables: variableKeys('batch_result_verdicts', 'batch_alert_ids'), consts: true }
+    );
+  });
+
   it('reports context paths when no step is referenced', () => {
     const node = makeAtomicNode({
       with: {
