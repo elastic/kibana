@@ -6,56 +6,20 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { createOtherResult } from '@kbn/agent-builder-server';
-import { investigationEvidenceSchema, MAX_EVIDENCE_TEXT_LENGTH } from '../../../common/evidence';
-import {
-  MAX_HYPOTHESES,
-  MAX_HYPOTHESIS_EVIDENCE,
-  SET_HYPOTHESES_TOOL_ID,
-} from '../../../common/hypotheses/constants';
-import { hypothesisStatusSchema, type Hypothesis } from '../../../common/hypotheses/hypotheses';
+import { SET_HYPOTHESES_TOOL_ID } from '../../../common/hypotheses/constants';
+import { hypothesesListSchema, type Hypothesis } from '../../../common/hypotheses/hypotheses';
 import type { InvestigationsPrivilegesChecker } from '../../investigations/services/check_investigations_privileges';
 import { createInvestigationTool } from '../../investigation_attachments';
 import type { ResolveUser } from '../../services/resolve_user';
 import type { HypothesesService } from '../services/hypotheses_service';
 
-const setHypothesisSchema = z.object({
-  candidate: z
-    .string()
-    .min(1)
-    .max(MAX_EVIDENCE_TEXT_LENGTH)
-    .describe('The candidate cause under consideration, stated concretely.'),
-  confidence: z
-    .number()
-    .min(0)
-    .max(1)
-    .describe('Current confidence in this hypothesis, from 0 to 1.'),
-  status: hypothesisStatusSchema.describe(
-    '"investigating" while open, "dismissed" once ruled out, "confirmed" for the root cause.'
+export const setHypothesesToolSchema = lazySchema(() => z.object({
+  hypotheses: hypothesesListSchema.describe(
+    'Every hypothesis considered so far, each with its own confidence and status, not only those that changed.'
   ),
-  reason: z
-    .string()
-    .max(MAX_EVIDENCE_TEXT_LENGTH)
-    .optional()
-    .describe(
-      'Why it was dismissed or confirmed, or the current reasoning while investigating. Markdown.'
-    ),
-  evidence: z
-    .array(investigationEvidenceSchema)
-    .max(MAX_HYPOTHESIS_EVIDENCE)
-    .optional()
-    .describe('What the status rests on, ideally a chart of the signal that supports it.'),
-});
-
-export const setHypothesesToolSchema = z.object({
-  hypotheses: z
-    .array(setHypothesisSchema)
-    .max(MAX_HYPOTHESES)
-    .describe(
-      'Every hypothesis considered so far, each with its own confidence and status, not only those that changed.'
-    ),
-});
+}));
 
 export type SetHypothesesToolParams = z.infer<typeof setHypothesesToolSchema>;
 

@@ -26,11 +26,19 @@ import { createInMemoryStorage } from '../../investigation_attachments/in_memory
 import { hypothesesAttachment, registerHypothesesAttachment } from '../attachments';
 import { hypothesesDocumentId, HypothesesService } from '../services/hypotheses_service';
 import type { HypothesesDocument } from '../storage/hypotheses_storage';
+import { z } from '@kbn/zod/v4';
 import {
   createSetHypothesesTool,
   MULTIPLE_CONFIRMED_WARNING,
   REMOVED_HYPOTHESES_ATTACHMENT_NOTE,
+  setHypothesesToolSchema,
 } from './set_hypotheses_tool';
+
+interface JsonSchemaNode {
+  description?: string;
+  items?: JsonSchemaNode;
+  properties?: Record<string, JsonSchemaNode>;
+}
 
 const SPACE_ID = 'default';
 const CONVERSATION_ID = 'conv-1';
@@ -110,6 +118,21 @@ const setup = ({
 describe('agentic_investigations.set_hypotheses', () => {
   it('is the allow-listed builtin tool id', () => {
     expect(setup().tool.id).toBe(SET_HYPOTHESES_TOOL_ID);
+  });
+
+  it('describes every hypothesis and check field to the agent', () => {
+    // As JSON, the way the agent receives it.
+    const { properties }: { properties: { hypotheses: JsonSchemaNode } } = JSON.parse(
+      JSON.stringify(z.toJSONSchema(setHypothesesToolSchema, { io: 'input' }))
+    );
+    const hypothesis = properties.hypotheses.items;
+    const check = hypothesis?.properties?.checks.items;
+    for (const node of [hypothesis, check]) {
+      for (const [field, { description }] of Object.entries(node?.properties ?? {})) {
+        expect([field, description]).toEqual([field, expect.any(String)]);
+      }
+    }
+    expect(Object.keys(check?.properties ?? {})).toEqual(['expected', 'found', 'outcome']);
   });
 
   it('writes the index and adds the by-reference hypotheses attachment', async () => {
