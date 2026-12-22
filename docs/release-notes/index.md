@@ -920,6 +920,10 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 
 ## 9.5.9 [kibana-9.5.9-release-notes]
 
+:::{important}
+The 9.5.9 release contains fixes for potential security vulnerabilities. Please see our [security advisory](https://discuss.elastic.co/c/announcements/security-announcements/31) for more details.
+:::
+
 ### Fixes [kibana-9.5.9-fixes]
 
 #### {{alerting-v1-system-short}} [kibana-9.5.9-fixes-classic-alerting]
