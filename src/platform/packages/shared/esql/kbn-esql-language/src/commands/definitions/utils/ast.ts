@@ -16,6 +16,7 @@ import type {
   ESQLCommandOption,
   ESQLAstHeaderCommand,
   ESQLAstQueryExpression,
+  ESQLAstAllCommands,
 } from '@elastic/esql/types';
 import { EDITOR_MARKER } from '../constants';
 import { endsWithComma, endsWithWhitespace } from './regex';
@@ -149,6 +150,18 @@ export function findAstPosition(ast: ESQLAstQueryExpression, offset: number) {
     return { command: undefined, node: undefined };
   }
 
+  const { containingFunction, node } = findNodeInCommand(command, offset);
+
+  return {
+    command,
+    containingFunction,
+    option: findOption(command.args, offset),
+    node,
+  };
+}
+
+/** Finds the node at the offset within a command, and the function call around it. */
+export function findNodeInCommand(command: ESQLAstAllCommands, offset: number) {
   let containingFunction: ESQLFunction | undefined;
   let node: ESQLSingleAstItem | undefined;
 
@@ -174,12 +187,7 @@ export function findAstPosition(ast: ESQLAstQueryExpression, offset: number) {
     },
   });
 
-  return {
-    command,
-    containingFunction,
-    option: findOption(command.args, offset),
-    node,
-  };
+  return { containingFunction, node };
 }
 
 /**
