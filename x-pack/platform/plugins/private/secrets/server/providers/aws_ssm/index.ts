@@ -46,7 +46,8 @@ const isGetCallerIdentityResponse = (data: unknown): boolean => {
   }
 };
 
-const getStsEndpoint = (region: string): string => `https://sts.${region}.amazonaws.com/`;
+const getStsEndpoint = (region: string): string =>
+  `https://sts.${encodeURIComponent(region)}.amazonaws.com/`;
 
 export const awsSsmProviderDefinition: SecretProviderDefinition<typeof AWS_SSM_PROVIDER_TYPE> = {
   type: AWS_SSM_PROVIDER_TYPE,
