@@ -90,13 +90,13 @@ export const SimilarCasesTable: FunctionComponent<SimilarCasesTableProps> = ({
   // The similar case whose shared observables the flyout shows, if it is open.
   const [openedCase, setOpenedCase] = useState<SimilarCaseUI | null>(null);
   const closeSharedObservables = useCallback(() => setOpenedCase(null), []);
-  // The cases refetch while the flyout is open, so it shows the latest data of its case, or the
-  // last data seen if the case left the results.
-  const sharedObservablesCase = useMemo(
-    () =>
-      openedCase == null ? null : (cases.find(({ id }) => id === openedCase.id) ?? openedCase),
-    [cases, openedCase]
-  );
+  // The cases refetch while the flyout is open, so it shows the latest data of its case, kept here
+  // so the flyout still shows the last data seen if the case leaves the results.
+  const latestCase = openedCase == null ? undefined : cases.find(({ id }) => id === openedCase.id);
+  if (latestCase != null && latestCase !== openedCase) {
+    setOpenedCase(latestCase);
+  }
+  const sharedObservablesCase = latestCase ?? openedCase;
 
   const { columns, rowHeader } = useSimilarCasesColumns({
     selectedColumns,
