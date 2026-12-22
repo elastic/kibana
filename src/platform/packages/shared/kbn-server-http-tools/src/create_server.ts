@@ -9,9 +9,7 @@
 
 import type { ServerOptions } from '@hapi/hapi';
 import { Server } from '@hapi/hapi';
-import { ensureWreckReadCleanup } from './wreck_read_cleanup';
 
 export function createServer(serverOptions: ServerOptions) {
-  ensureWreckReadCleanup();
   return new Server(serverOptions);
 }
