@@ -190,7 +190,7 @@ describe('useBreadcrumbs', () => {
       const breadcrumbs = mockSetBreadcrumbs.mock.calls[0][0];
       expect(breadcrumbs).toHaveLength(2);
       expect(breadcrumbs[0]).toMatchObject({ text: 'Universal Alerting' });
-      expect(breadcrumbs[1]).toMatchObject({ text: 'External Sources' });
+      expect(breadcrumbs[1]).toMatchObject({ text: 'External sources' });
     });
   });
 });

@@ -12,6 +12,7 @@ jest.mock('../../utils/common', () => ({
   buildFrameworkRequest: jest.fn().mockResolvedValue({}),
 }));
 
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import {
   BULK_CREATE_ALERT_NOTES_LIMIT,
   BULK_CREATE_ALERT_NOTES_URL,
@@ -39,6 +40,7 @@ describe('bulkCreateAlertNotesRoute', () => {
   let server: ReturnType<typeof serverMock.create>;
   let context: ReturnType<typeof requestContextMock.createTools>['context'];
   let eventBus: { emitNoteCreated: jest.Mock };
+  let logger: ReturnType<typeof loggingSystemMock.createLogger>;
 
   const post = (body: object) =>
     server.inject(
@@ -51,7 +53,12 @@ describe('bulkCreateAlertNotesRoute', () => {
     server = serverMock.create();
     ({ context } = requestContextMock.createTools());
     eventBus = { emitNoteCreated: jest.fn() };
-    bulkCreateAlertNotesRoute(server.router, eventBus as unknown as SecuritySolutionEventBus);
+    logger = loggingSystemMock.createLogger();
+    bulkCreateAlertNotesRoute(
+      server.router,
+      logger,
+      eventBus as unknown as SecuritySolutionEventBus
+    );
     mockReadableAlerts(['a', 'b']);
   });
 
@@ -209,6 +216,19 @@ describe('bulkCreateAlertNotesRoute', () => {
       createdBy: 'elastic',
       documentId: 'b',
     });
+  });
+
+  it('still returns the created notes when emitting noteCreated throws', async () => {
+    bulkCreateAlertNotesMock.mockResolvedValue({ created: [createdNote('a')], errors: [] });
+    eventBus.emitNoteCreated.mockImplementation(() => {
+      throw new Error('listener failed');
+    });
+
+    const response = await post({ notes: [{ alert_ids: ['a'], note: 'text' }] });
+
+    expect(response.status).toEqual(200);
+    expect(response.body.created).toEqual([{ alert_id: 'a', note_id: 'note-a' }]);
+    expect(logger.warn).toHaveBeenCalled();
   });
 
   it('returns 500 when the whole operation throws', async () => {

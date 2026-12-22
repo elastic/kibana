@@ -62,7 +62,7 @@ export function registerTimelineRoutes(
   installPrepackedTimelinesRoute(router, config);
 
   persistNoteRoute(router, logger, eventBus);
-  bulkCreateAlertNotesRoute(router, eventBus);
+  bulkCreateAlertNotesRoute(router, logger, eventBus);
   deleteNoteRoute(router);
   getNotesRoute(router, startServices);
 

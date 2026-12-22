@@ -14,6 +14,7 @@ export const SOURCES_AUTOCOMPLETE_PATHS = {
   local: `${SOURCES_AUTOCOMPLETE_ROUTE}local`,
   remote: `${SOURCES_AUTOCOMPLETE_ROUTE}remote`,
 } as const;
+export const SOURCES_BY_NAME_ROUTE = '/internal/esql/sources/by_name';
 export const JOIN_INDICES_AUTOCOMPLETE_ROUTE = '/internal/esql/autocomplete/join/indices';
 export const TIMESERIES_INDICES_AUTOCOMPLETE_ROUTE =
   '/internal/esql/autocomplete/timeseries/indices';

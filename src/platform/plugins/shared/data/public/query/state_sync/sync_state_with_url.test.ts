@@ -22,7 +22,7 @@ import type { QueryStart } from '../query_service';
 import { QueryService } from '../query_service';
 import { StubBrowserStorage } from '@kbn/test-jest-helpers';
 import type { TimefilterContract } from '../timefilter';
-import { syncQueryStateWithUrl } from './sync_state_with_url';
+import { syncGlobalQueryStateWithUrl } from './sync_state_with_url';
 import type { GlobalQueryStateFromUrl } from './types';
 import { createNowProviderMock } from '../../now_provider/mocks';
 
@@ -93,7 +93,7 @@ describe('sync_query_state_with_url', () => {
   });
 
   test('url is actually changed when data in services changes', () => {
-    const { stop } = syncQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
+    const { stop } = syncGlobalQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
     filterManager.setFilters([gF, aF]);
     kbnUrlStateStorage.kbnUrlControls.flush(); // sync force location change
     expect(history.location.hash).toMatchInlineSnapshot(
@@ -103,14 +103,14 @@ describe('sync_query_state_with_url', () => {
   });
 
   test('when filters change, global filters synced to urlStorage', () => {
-    const { stop } = syncQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
+    const { stop } = syncGlobalQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
     filterManager.setFilters([gF, aF]);
     expect(kbnUrlStateStorage.get<GlobalQueryStateFromUrl>('_g')?.filters).toHaveLength(1);
     stop();
   });
 
   test('when time range changes, time synced to urlStorage', () => {
-    const { stop } = syncQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
+    const { stop } = syncGlobalQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
     timefilter.setTime({ from: 'now-30m', to: 'now' });
     expect(kbnUrlStateStorage.get<GlobalQueryStateFromUrl>('_g')?.time).toEqual({
       from: 'now-30m',
@@ -120,7 +120,7 @@ describe('sync_query_state_with_url', () => {
   });
 
   test('when refresh interval changes, refresh interval is synced to urlStorage', () => {
-    const { stop } = syncQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
+    const { stop } = syncGlobalQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
     timefilter.setRefreshInterval({ pause: true, value: 5000 });
     expect(kbnUrlStateStorage.get<GlobalQueryStateFromUrl>('_g')?.refreshInterval).toEqual({
       pause: true,
@@ -130,7 +130,7 @@ describe('sync_query_state_with_url', () => {
   });
 
   test('when refresh interval is set below min, refresh interval is not synced to urlStorage', () => {
-    const { stop } = syncQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
+    const { stop } = syncGlobalQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
     timefilter.setRefreshInterval({ pause: true, value: 100 });
     expect(kbnUrlStateStorage.get<GlobalQueryStateFromUrl>('_g')?.refreshInterval).toEqual({
       pause: true,
@@ -140,7 +140,7 @@ describe('sync_query_state_with_url', () => {
   });
 
   test('when url is changed, filters synced back to filterManager', () => {
-    const { stop } = syncQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
+    const { stop } = syncGlobalQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
     kbnUrlStateStorage.kbnUrlControls.cancel(); // stop initial syncing pending update
     history.push(pathWithFilter);
     expect(filterManager.getGlobalFilters()).toHaveLength(1);
@@ -150,7 +150,7 @@ describe('sync_query_state_with_url', () => {
   test('initial url should be synced with services', () => {
     history.push(pathWithFilter);
 
-    const { stop, hasInheritedQueryFromUrl } = syncQueryStateWithUrl(
+    const { stop, hasInheritedQueryFromUrl } = syncGlobalQueryStateWithUrl(
       queryServiceStart,
       kbnUrlStateStorage
     );
@@ -160,7 +160,7 @@ describe('sync_query_state_with_url', () => {
   });
 
   test("url changes shouldn't trigger services updates if data didn't change", () => {
-    const { stop } = syncQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
+    const { stop } = syncGlobalQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
     filterManagerChangeTriggered.mockClear();
 
     history.push(pathWithFilter);
@@ -172,7 +172,7 @@ describe('sync_query_state_with_url', () => {
   });
 
   test("if data didn't change, kbnUrlStateStorage.set shouldn't be called", () => {
-    const { stop } = syncQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
+    const { stop } = syncGlobalQueryStateWithUrl(queryServiceStart, kbnUrlStateStorage);
     filterManager.setFilters([gF, aF]);
     const spy = jest.spyOn(kbnUrlStateStorage, 'set');
     filterManager.setFilters([gF]); // global filters didn't change

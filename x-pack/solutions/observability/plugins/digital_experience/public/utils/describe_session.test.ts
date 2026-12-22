@@ -11,6 +11,7 @@ import {
   clientSummaryOf,
   journeyOf,
   sessionSignals,
+  shortBuildId,
   shortSessionId,
 } from './describe_session';
 
@@ -97,5 +98,18 @@ describe('clientSummaryOf', () => {
         geo: { countryIso: null, region: null, city: null },
       })
     ).toBe('');
+  });
+});
+
+describe('shortBuildId', () => {
+  it('cuts a long build ID to its first 8 characters', () => {
+    expect(shortBuildId('7b7e3957dc873c0e28437209c8204939dab99efbfdbf9d6dbf98029139e1b4d4')).toBe(
+      '7b7e3957'
+    );
+  });
+
+  it('leaves a short build ID as it was sent', () => {
+    expect(shortBuildId('418')).toBe('418');
+    expect(shortBuildId('4f2a9c1d7e0b')).toBe('4f2a9c1d7e0b');
   });
 });

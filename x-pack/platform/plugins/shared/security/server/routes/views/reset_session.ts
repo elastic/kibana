@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { urlString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 
@@ -17,9 +17,11 @@ export function defineResetSessionRoutes({ httpResources }: RouteDefinitionParam
     {
       path: '/security/reset_session',
       validate: {
-        query: schema.object({
-          next: schema.maybe(schema.string()),
-        }),
+        query: z
+          .strictObject({
+            next: urlString.warn({ label: 'security.reset_session.next' }).optional(),
+          })
+          .default({}),
       },
       options: { excludeFromOAS: true },
       security: {

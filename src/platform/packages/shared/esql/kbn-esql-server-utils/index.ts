@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { EsqlService, type EsqlServiceOptions } from './esql_service';
+export { EsqlService, type EsqlServiceOptions, type GetSourcesByNameOptions } from './esql_service';
 export {
   buildServerESQLCallbacks,
   type BuildServerESQLCallbacksOptions,
