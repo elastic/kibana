@@ -306,9 +306,8 @@ actions: {
 
 Omit `supportedAuthTypes` when every auth type can execute the action. When present, the list is
 validated against the connector's declared auth types and enforced before the action handler runs.
-Consumers such as Workflows can also use it to hide actions unsupported by a selected connector
-instance. Use `unsupportedAuthTypeMessages` to provide a more actionable error for a particular
-unsupported auth type; auth types without a custom message use the framework's generic error.
+Workflows also uses it to mark actions that the selected connector can't run. Use
+`unsupportedAuthTypeMessages` when an auth type needs a clearer error than the generic one.
 
 ### Test
 

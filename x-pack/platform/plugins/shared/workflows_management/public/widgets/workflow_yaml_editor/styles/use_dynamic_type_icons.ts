@@ -317,7 +317,7 @@ export function useDynamicTypeIcons(
       const allTypes = getAllTypes();
       const { colorMode } = euiThemeContext;
       await injectDynamicConnectorIcons(allTypes, editorContainer, colorMode);
-      injectSuggestBadges(editorContainer, euiThemeContext);
+      injectSuggestTechPreviewBadges(editorContainer, euiThemeContext);
       await injectDynamicShadowIcons(
         allTypes,
         editorContainer,
@@ -484,11 +484,11 @@ async function injectDynamicConnectorIcons(
   }
 }
 
-function injectSuggestBadges(
+function injectSuggestTechPreviewBadges(
   editorContainer: HTMLElement | undefined,
   euiThemeContext: UseEuiTheme
 ): void {
-  const styleId = 'dynamic-suggest-badges';
+  const styleId = 'dynamic-suggest-tech-preview-badges';
   const targetDoc = editorContainer?.ownerDocument ?? document;
   const ariaLabelPrefixes = collectTechPreviewSuggestAriaPrefixes();
   const cssToInject = buildSuggestTechPreviewBadgeRules(ariaLabelPrefixes, euiThemeContext);

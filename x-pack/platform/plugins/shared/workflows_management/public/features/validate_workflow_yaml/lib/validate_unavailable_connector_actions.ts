@@ -9,7 +9,6 @@ import type { LineCounter } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import type { ConnectorTypeInfo } from '@kbn/workflows';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
-import { isTemplateReference } from './is_template_reference';
 import {
   getValueFromValueNode,
   type StepInfo,
@@ -27,7 +26,7 @@ const validateStep = (
   lineCounter: LineCounter
 ): YamlValidationResult | undefined => {
   const connectorId = getValueFromValueNode(step.propInfos['connector-id']?.valueNode);
-  if (typeof connectorId !== 'string' || isTemplateReference(connectorId)) {
+  if (typeof connectorId !== 'string') {
     return undefined;
   }
 

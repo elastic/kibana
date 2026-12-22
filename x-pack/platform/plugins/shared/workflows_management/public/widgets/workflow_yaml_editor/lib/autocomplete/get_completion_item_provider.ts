@@ -364,29 +364,23 @@ export function getCompletionItemProvider(
 
       let suggestions = Array.from(deduplicatedMap.values());
 
-      if (matchType === 'type' && autocompleteContext.path && autocompleteContext.yamlDocument) {
-        const connectorId = autocompleteContext.yamlDocument.getIn([
-          ...autocompleteContext.path.slice(0, -1),
-          'connector-id',
-        ]);
-        const connectorTypes = autocompleteContext.dynamicConnectorTypes;
-        const capabilityIndex = connectorTypes
-          ? buildConnectorActionCapabilitiesIndex(connectorTypes)
-          : undefined;
-        if (typeof connectorId === 'string' && !connectorId.includes('{{') && capabilityIndex) {
+      const { path, yamlDocument, dynamicConnectorTypes } = autocompleteContext;
+      if (matchType === 'type' && path && yamlDocument && dynamicConnectorTypes) {
+        const connectorId = yamlDocument.getIn([...path.slice(0, -1), 'connector-id']);
+        if (typeof connectorId === 'string') {
+          const capabilityIndex = buildConnectorActionCapabilitiesIndex(dynamicConnectorTypes);
           suggestions = suggestions.flatMap((suggestion) => {
-            const key = getDeduplicationKey(suggestion);
-            const classification = classifyConnectorAction(connectorId, key, capabilityIndex);
-            if (!classification || classification.status === 'notConnectorAction') {
-              return [suggestion];
-            }
-            if (classification.status === 'differentConnectorAction') {
+            const classification = classifyConnectorAction(
+              connectorId,
+              getDeduplicationKey(suggestion),
+              capabilityIndex
+            );
+            if (classification?.status === 'differentConnectorAction') {
               return [];
             }
-            if (classification.status === 'available') {
-              return [suggestion];
-            }
-            return [markConnectorActionUnavailable(suggestion, classification.connectorName)];
+            return classification?.status === 'unavailable'
+              ? [markConnectorActionUnavailable(suggestion, classification.connectorName)]
+              : [suggestion];
           });
         }
       }

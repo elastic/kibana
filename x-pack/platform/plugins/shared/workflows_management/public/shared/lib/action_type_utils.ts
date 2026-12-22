@@ -7,11 +7,15 @@
 
 import type { ConnectorTypeInfo } from '@kbn/workflows';
 
-export interface ConnectorActionCapabilities {
-  connectorStepTypes: Set<string>;
-  selectedConnectorStepTypes: Set<string>;
-  supportedStepTypes: Set<string>;
+interface ConnectorActionCapabilities {
   connectorName: string;
+  stepTypes: Set<string>;
+  supportedStepTypes: Set<string>;
+}
+
+export interface ConnectorActionCapabilitiesIndex {
+  connectorStepTypes: Set<string>;
+  byConnectorId: Map<string, ConnectorActionCapabilities>;
 }
 
 export type ConnectorActionClassification =
@@ -19,13 +23,6 @@ export type ConnectorActionClassification =
   | { status: 'differentConnectorAction' }
   | { status: 'available' }
   | { status: 'unavailable'; connectorName: string };
-
-type SelectedConnectorActionCapabilities = Omit<ConnectorActionCapabilities, 'connectorStepTypes'>;
-
-export interface ConnectorActionCapabilitiesIndex {
-  connectorStepTypes: Set<string>;
-  byConnectorId: Map<string, SelectedConnectorActionCapabilities>;
-}
 
 export function getActionTypeIdFromStepType(stepType: string): string {
   const cleanStepType = stepType.startsWith('.') ? stepType.slice(1) : stepType;
@@ -42,23 +39,19 @@ export function buildConnectorActionCapabilitiesIndex(
   connectorTypes: Record<string, ConnectorTypeInfo>
 ): ConnectorActionCapabilitiesIndex {
   const connectorStepTypes = new Set<string>();
-  const byConnectorId = new Map<string, SelectedConnectorActionCapabilities>();
+  const byConnectorId = new Map<string, ConnectorActionCapabilities>();
 
   for (const { actionTypeId, instances, subActions } of Object.values(connectorTypes)) {
-    const stepTypePrefix = actionTypeId.replace(/^\./, '');
-    const selectedConnectorStepTypes = new Set(
-      subActions.map(({ name }) => `${stepTypePrefix}.${name}`)
-    );
-    selectedConnectorStepTypes.forEach((stepType) => connectorStepTypes.add(stepType));
+    const toStepType = (subAction: string) => `${actionTypeId.replace(/^\./, '')}.${subAction}`;
+    const stepTypes = new Set(subActions.map(({ name }) => toStepType(name)));
+    stepTypes.forEach((stepType) => connectorStepTypes.add(stepType));
 
-    for (const instance of instances) {
-      if (instance.supportedSubActions !== undefined) {
-        byConnectorId.set(instance.id, {
-          connectorName: instance.name,
-          selectedConnectorStepTypes,
-          supportedStepTypes: new Set(
-            instance.supportedSubActions.map((subAction) => `${stepTypePrefix}.${subAction}`)
-          ),
+    for (const { id, name, supportedSubActions } of instances) {
+      if (supportedSubActions !== undefined) {
+        byConnectorId.set(id, {
+          connectorName: name,
+          stepTypes,
+          supportedStepTypes: new Set(supportedSubActions.map(toStepType)),
         });
       }
     }
@@ -67,36 +60,23 @@ export function buildConnectorActionCapabilitiesIndex(
   return { connectorStepTypes, byConnectorId };
 }
 
-const getConnectorActionCapabilities = (
-  connectorId: string,
-  index: ConnectorActionCapabilitiesIndex
-): ConnectorActionCapabilities | undefined => {
-  const selectedCapabilities = index.byConnectorId.get(connectorId);
-  return selectedCapabilities
-    ? {
-        connectorStepTypes: index.connectorStepTypes,
-        ...selectedCapabilities,
-      }
-    : undefined;
-};
-
 export function classifyConnectorAction(
   connectorId: string,
   stepType: string,
-  index: ConnectorActionCapabilitiesIndex
+  { connectorStepTypes, byConnectorId }: ConnectorActionCapabilitiesIndex
 ): ConnectorActionClassification | undefined {
-  const capabilities = getConnectorActionCapabilities(connectorId, index);
-  if (!capabilities) {
+  const connector = byConnectorId.get(connectorId);
+  if (!connector) {
     return undefined;
   }
-  if (!capabilities.connectorStepTypes.has(stepType)) {
+  if (!connectorStepTypes.has(stepType)) {
     return { status: 'notConnectorAction' };
   }
-  if (!capabilities.selectedConnectorStepTypes.has(stepType)) {
+  if (!connector.stepTypes.has(stepType)) {
     return { status: 'differentConnectorAction' };
   }
-  if (capabilities.supportedStepTypes.has(stepType)) {
+  if (connector.supportedStepTypes.has(stepType)) {
     return { status: 'available' };
   }
-  return { status: 'unavailable', connectorName: capabilities.connectorName };
+  return { status: 'unavailable', connectorName: connector.connectorName };
 }

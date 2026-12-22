@@ -37,7 +37,7 @@ const createMockEuiThemeContext = (): UseEuiTheme => ({
 });
 
 describe('buildSuggestTechPreviewBadgeRules', () => {
-  it('generates aria-label scoped rules with flask badge styling', () => {
+  it('generates aria-label scoped rules with flask mask styling', () => {
     const css = buildSuggestTechPreviewBadgeRules(
       ['cases.caseCreated'],
       createMockEuiThemeContext()
