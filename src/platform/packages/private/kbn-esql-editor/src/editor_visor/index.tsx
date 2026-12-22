@@ -37,7 +37,7 @@ import { NLInput, type NLInputApi } from './nl_input';
 import { visorStyles } from './visor.styles';
 import { SparklesIcon } from './sparkles_icon';
 import type { ESQLEditorDeps, VisorNlResultHandler } from '../types';
-import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
+import { useAiAvailability } from '../hooks/use_ai_availability';
 import { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
 
 type VisorStyles = ReturnType<typeof visorStyles>;
@@ -256,7 +256,7 @@ function QuickSearchVisorInternal({
 }: QuickSearchVisorPropsInternal) {
   const kibana = useKibana<ESQLEditorDeps>();
   const { kql, data, core } = kibana.services;
-  const isNlToEsqlEnabled = useNlToEsqlCheck();
+  const isAiAvailable = useAiAvailability();
   const euiThemeContext = useEuiTheme();
   const [searchValue, setSearchValue] = useState('');
   const [visorMode, setVisorMode] = useRestorableState('visorMode', undefined);
@@ -346,8 +346,8 @@ function QuickSearchVisorInternal({
   // Natural language is the default once AI is available; without it there is no toggle, so KQL it is.
   // KQL needs a source from the editor, so AI is the only usable mode while there is none.
   const isKqlMode =
-    (!isNlToEsqlEnabled || (visorMode ?? VisorMode.NaturalLanguage) === VisorMode.KQL) &&
-    !(hasNoSource && isNlToEsqlEnabled);
+    (!isAiAvailable || (visorMode ?? VisorMode.NaturalLanguage) === VisorMode.KQL) &&
+    !(hasNoSource && isAiAvailable);
   const styles = visorStyles(euiThemeContext, Boolean(isInline), isVisible, hasOutline);
 
   if (!KQLComponent) {
@@ -357,7 +357,7 @@ function QuickSearchVisorInternal({
   if (isKqlMode) {
     return (
       <VisorLayout
-        showModeToggle={isNlToEsqlEnabled}
+        showModeToggle={isAiAvailable}
         isKqlMode
         isKqlDisabled={hasNoSource}
         onModeChange={onVisorModeChange}
@@ -396,7 +396,7 @@ function QuickSearchVisorInternal({
 
   return (
     <VisorLayout
-      showModeToggle={isNlToEsqlEnabled}
+      showModeToggle={isAiAvailable}
       isKqlMode={false}
       isKqlDisabled={hasNoSource}
       onModeChange={onVisorModeChange}

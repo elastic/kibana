@@ -15,7 +15,7 @@ import { LanguageDocumentationFlyout } from '@kbn/language-documentation';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
 import { useEsqlEditorActions } from '../editor_actions/context';
 import type { ESQLEditorDeps } from '../types';
-import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
+import { useAiAvailability } from '../hooks/use_ai_availability';
 import { searchPlaceholder } from '../editor_visor/visor_i18n';
 import { KeyboardShortcuts } from '../editor_footer/keyboard_shortcuts';
 import { QueryWrapComponent } from '../editor_footer/query_wrap_component';
@@ -82,8 +82,8 @@ export function ESQLMenu({
 } = {}) {
   const { docLinks } = useKibana<ESQLEditorDeps>().services.core;
   const editorActions = useEsqlEditorActions();
-  const isNlToEsqlEnabled = useNlToEsqlCheck();
-  const visorTooltip = isNlToEsqlEnabled ? searchWithNlTooltipLabel : searchTooltipLabel;
+  const isAiAvailable = useAiAvailability();
+  const visorTooltip = isAiAvailable ? searchWithNlTooltipLabel : searchTooltipLabel;
   const isInline = editorActions?.editorIsInline;
   const onToggleVisor = editorActions?.toggleVisor;
   const onToggleHistory = editorActions?.toggleHistory;
@@ -156,11 +156,7 @@ export function ESQLMenu({
       ? [
           {
             name: visorTooltip,
-            icon: isNlToEsqlEnabled ? (
-              <EuiIcon type={MagnifySparklesIcon} aria-hidden />
-            ) : (
-              'magnify'
-            ),
+            icon: isAiAvailable ? <EuiIcon type={MagnifySparklesIcon} aria-hidden /> : 'magnify',
             disabled: !onToggleVisor,
             onClick: onToggleVisor,
             'data-test-subj': 'esql-search-menu-item',
@@ -282,7 +278,7 @@ export function ESQLMenu({
         <EuiFlexItem grow={false}>
           <EuiToolTip position="top" content={visorTooltip} disableScreenReaderOutput>
             <EuiButtonIcon
-              iconType={isNlToEsqlEnabled ? MagnifySparklesIcon : 'search'}
+              iconType={isAiAvailable ? MagnifySparklesIcon : 'search'}
               size="xs"
               aria-label={searchPlaceholder}
               onClick={onToggleVisor}

@@ -15,8 +15,8 @@ import type { ESQLEditorDeps } from '../types';
 type GetLicense = NonNullable<ESQLEditorDeps['esql']>['getLicense'];
 type Http = ESQLEditorDeps['core']['http'];
 
-let nlToEsqlEnabled: boolean | undefined;
-let nlToEsqlRequest: Promise<boolean> | undefined;
+let aiAvailable: boolean | undefined;
+let aiAvailabilityRequest: Promise<boolean> | undefined;
 
 const hasEnterpriseLicense = async (getLicense: GetLicense): Promise<boolean> => {
   try {
@@ -33,43 +33,44 @@ const isAiAvailableToUser = async (http: Http): Promise<boolean> => {
 };
 
 // Asked once per page load: the license first, then whether this user can call the model.
-const loadNlToEsqlEnabled = (getLicense: GetLicense, http: Http): Promise<boolean> => {
-  nlToEsqlRequest ??= (async () => {
+const loadAiAvailability = (getLicense: GetLicense, http: Http): Promise<boolean> => {
+  aiAvailabilityRequest ??= (async () => {
     try {
-      const enabled = (await hasEnterpriseLicense(getLicense)) && (await isAiAvailableToUser(http));
-      nlToEsqlEnabled = enabled;
-      return enabled;
+      const available =
+        (await hasEnterpriseLicense(getLicense)) && (await isAiAvailableToUser(http));
+      aiAvailable = available;
+      return available;
     } catch {
       // A failed request hides AI for now, and the next editor asks again.
-      nlToEsqlRequest = undefined;
+      aiAvailabilityRequest = undefined;
       return false;
     }
   })();
-  return nlToEsqlRequest;
+  return aiAvailabilityRequest;
 };
 
 /** Drops the cached license and AI availability so tests can change the result. */
-export const clearNlToEsqlCheckCache = (): void => {
-  nlToEsqlEnabled = undefined;
-  nlToEsqlRequest = undefined;
+export const clearAiAvailabilityCache = (): void => {
+  aiAvailable = undefined;
+  aiAvailabilityRequest = undefined;
 };
 
 /** Whether the editor offers AI: the inference plugin, an Enterprise license, and a model the user can call. */
-export const useNlToEsqlCheck = (): boolean => {
+export const useAiAvailability = (): boolean => {
   const { esql, core } = useKibana<ESQLEditorDeps>().services;
   const getLicense = esql?.getLicense;
   const isInferenceAvailable = esql?.isInferenceAvailable ?? false;
   const { http } = core;
-  const [isEnabled, setIsEnabled] = useState(nlToEsqlEnabled ?? false);
+  const [isAvailable, setIsAvailable] = useState(aiAvailable ?? false);
 
   useEffect(() => {
     if (!getLicense || !isInferenceAvailable) {
       return;
     }
     let cancelled = false;
-    loadNlToEsqlEnabled(getLicense, http).then((enabled) => {
+    loadAiAvailability(getLicense, http).then((available) => {
       if (!cancelled) {
-        setIsEnabled(enabled);
+        setIsAvailable(available);
       }
     });
     return () => {
@@ -77,5 +78,5 @@ export const useNlToEsqlCheck = (): boolean => {
     };
   }, [getLicense, isInferenceAvailable, http]);
 
-  return isInferenceAvailable && isEnabled;
+  return isInferenceAvailable && isAvailable;
 };

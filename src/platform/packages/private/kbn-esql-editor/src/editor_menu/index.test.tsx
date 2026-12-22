@@ -15,7 +15,7 @@ import { coreMock, notificationServiceMock } from '@kbn/core/public/mocks';
 import { AI_AVAILABILITY_ROUTE } from '@kbn/esql-types';
 import { ESQLMenu } from '.';
 import { searchTooltipLabel, searchWithNlTooltipLabel } from './menu_i18n';
-import { clearNlToEsqlCheckCache } from '../hooks/use_nl_to_esql_check';
+import { clearAiAvailabilityCache } from '../hooks/use_ai_availability';
 import { EsqlEditorActionsProvider } from '../editor_actions/context';
 import { EsqlEditorActionsRegister } from '../editor_actions/register';
 import type { EsqlEditorActionsRegisterProps } from '../editor_actions/register';
@@ -73,7 +73,7 @@ const setCanCreateView = (canCreate: boolean) => {
 
 const services = { core: startMock, data: { dataViews: {} } };
 
-const nlToEsqlServices = {
+const aiServices = {
   ...services,
   esql: {
     isInferenceAvailable: true,
@@ -101,7 +101,7 @@ describe('ESQLMenu', () => {
   beforeEach(() => {
     localStorage.clear();
     setCanCreateView(true);
-    clearNlToEsqlCheckCache();
+    clearAiAvailabilityCache();
   });
 
   afterEach(() => {
@@ -214,7 +214,7 @@ describe('ESQLMenu', () => {
     expect(screen.queryByText('Generate ES|QL from comment')).not.toBeInTheDocument();
     cleanup();
 
-    await renderMenu({}, {}, nlToEsqlServices);
+    await renderMenu({}, {}, aiServices);
     fireEvent.click(screen.getByTestId('editorKeyboardShortcutsButton'));
     expect(await screen.findByText('Generate ES|QL from comment')).toBeInTheDocument();
   });
@@ -263,7 +263,7 @@ describe('ESQLMenu', () => {
     });
 
     it('labels the search action with the natural-language tooltip when it is enabled', async () => {
-      await renderMenu({ collapseActions: true }, { editorIsInline: true }, nlToEsqlServices);
+      await renderMenu({ collapseActions: true }, { editorIsInline: true }, aiServices);
       const panel = await openOverflow();
       expect(within(panel).getByTestId('esql-search-menu-item')).toHaveTextContent(
         searchWithNlTooltipLabel

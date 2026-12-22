@@ -24,7 +24,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { isMac } from '@kbn/shared-ux-utility';
-import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
+import { useAiAvailability } from '../hooks/use_ai_availability';
 
 const COMMAND_KEY = isMac ? '⌘' : 'CTRL';
 
@@ -74,7 +74,7 @@ const renderShortcutKeys = (keys: readonly string[]) =>
 export function KeyboardShortcuts() {
   const euiThemeContext = useEuiTheme();
   const { euiTheme } = euiThemeContext;
-  const isNlToEsqlEnabled = useNlToEsqlCheck();
+  const isAiAvailable = useAiAvailability();
 
   const [isOpen, setIsOpen] = useState(false);
 
@@ -129,7 +129,7 @@ export function KeyboardShortcuts() {
             align="center"
             compressed
             listItems={esqlKeyboardShortcuts
-              .filter(({ needsAi }) => !needsAi || isNlToEsqlEnabled)
+              .filter(({ needsAi }) => !needsAi || isAiAvailable)
               .map(({ keys, label: shortcutLabel }) => ({
                 title: renderShortcutKeys(keys),
                 description: shortcutLabel,

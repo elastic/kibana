@@ -12,7 +12,7 @@ Generates ES|QL code from natural-language comments in the editor using an LLM.
 
 ## Gating
 
-The whole feature is gated by `useNlToEsqlCheck`: the inference plugin, an **active Enterprise license**, and `available: true` from `GET /internal/esql/ai_availability`. When the check fails:
+The whole feature is gated by `useAiAvailability`: the inference plugin, an **active Enterprise license**, and `available: true` from `GET /internal/esql/ai_availability`. When the check fails:
 
 - The editor placeholder falls back to the basic `Start typing ES|QL` text instead of advertising **⌘+J**.
 - The ghost-line hints (see below) never appear.

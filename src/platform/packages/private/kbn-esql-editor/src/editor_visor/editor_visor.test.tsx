@@ -22,7 +22,7 @@ import { AI_AVAILABILITY_ROUTE } from '@kbn/esql-types';
 import { QuickSearchVisor, type QuickSearchVisorProps } from '.';
 import { VisorMode } from './visor_mode';
 import { NL_TEXTAREA_MAX_HEIGHT, visorStyles } from './visor.styles';
-import { clearNlToEsqlCheckCache } from '../hooks/use_nl_to_esql_check';
+import { clearAiAvailabilityCache } from '../hooks/use_ai_availability';
 
 jest.mock('@kbn/data-source', () => ({
   ...jest.requireActual('@kbn/data-source'),
@@ -59,7 +59,7 @@ describe('Quick search visor', () => {
 
   let props: QuickSearchVisorProps;
   beforeEach(() => {
-    clearNlToEsqlCheckCache();
+    clearAiAvailabilityCache();
     window.localStorage.clear();
     (corePluginMock.http.get as jest.Mock).mockImplementation((url: string) => {
       if (url.includes('/internal/esql/autocomplete/sources/')) {
