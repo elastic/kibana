@@ -76,6 +76,8 @@ export interface JourneyStepEventsOptions {
   /** Every click as a step; otherwise only a click on the anchor's element, if it is one. */
   includeClicks?: boolean;
   anchor?: JourneyStep;
+  /** Only the sessions whose id is below this one: a slice of them (`SessionSlice`). */
+  sessionsBelow?: string;
 }
 
 /** The `data-otel-action` attribute of a clicked element, which names what the click does. */
@@ -218,6 +220,10 @@ const stepEvents = (
         ...(clicks ? [clicks] : []),
       ].join(' OR ')})`,
       `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
+      // A range on the source field, so Elasticsearch reads only the slice's events.
+      ...(options.sessionsBelow !== undefined
+        ? [`${SOURCE_SESSION_ID_FIELD} < ${escapeStringValue(options.sessionsBelow)}`]
+        : []),
     ].join(' AND ')}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
@@ -259,6 +265,39 @@ const fromAnchor = (direction: JourneyDirection, anchor: JourneyStep | undefined
   ];
 };
 
+/** Which sessions a journey reads: those of its application that reached its anchor. */
+export type JourneySessionsParams = JourneyQueryParams &
+  JourneyStepEventsOptions & {
+    direction: JourneyDirection;
+    sessionSteps?: JourneySessionSteps;
+  };
+
+/** A row of `journeySessionsQuery`. */
+export interface JourneySessionsRow {
+  sessions: number;
+}
+
+/**
+ * How many sessions `journeyQuery` reads with the same settings: those that reached the anchor, or
+ * every session with a step without one.
+ */
+export const journeySessionsQuery = ({
+  direction,
+  anchor,
+  includeClicks,
+  sessionSteps,
+  sessionsBelow,
+  ...params
+}: JourneySessionsParams): ComposerQuery =>
+  esql(
+    [
+      ...stepEvents(params, { includeClicks, anchor, sessionsBelow }),
+      ...ofSessionLength(sessionSteps),
+      ...fromAnchor(direction, anchor),
+      `| STATS sessions = COUNT_DISTINCT(session)`,
+    ].join('\n')
+  ).addSetCommand('unmapped_fields', 'nullify');
+
 /**
  * One row per session of a sample of the sessions that reached the anchor, with its steps in the
  * journey's direction: from the anchor on, or back from it. The sample is the sessions of the
@@ -270,16 +309,13 @@ export const journeyQuery = ({
   anchor,
   includeClicks,
   sessionSteps,
+  sessionsBelow,
   ...params
-}: JourneyQueryParams &
-  JourneyStepEventsOptions & {
-    direction: JourneyDirection;
-    sessionSteps?: JourneySessionSteps;
-  }): ComposerQuery => {
+}: JourneySessionsParams): ComposerQuery => {
   const order = direction === 'startsWith' ? '"asc"' : '"desc"';
   return esql(
     [
-      ...stepEvents(params, { includeClicks, anchor }),
+      ...stepEvents(params, { includeClicks, anchor, sessionsBelow }),
       ...ofSessionLength(sessionSteps),
       ...fromAnchor(direction, anchor),
       // One value an event (`encodeStepEvent`), so one list a session.
@@ -303,10 +339,13 @@ export const journeyQuery = ({
 };
 
 /** The steps of the most sessions, clicks included, for the anchor picker. */
-export const journeyStepsQuery = (params: JourneyQueryParams): ComposerQuery =>
+export const journeyStepsQuery = ({
+  sessionsBelow,
+  ...params
+}: JourneyQueryParams & Pick<JourneyStepEventsOptions, 'sessionsBelow'>): ComposerQuery =>
   esql(
     [
-      ...stepEvents(params, { includeClicks: true }),
+      ...stepEvents(params, { includeClicks: true, sessionsBelow }),
       `| STATS sessions = COUNT_DISTINCT(session) BY step`,
       `| SORT sessions DESC, step ASC`,
       `| LIMIT ${JOURNEY_STEP_OPTIONS}`,
@@ -322,8 +361,12 @@ const STEP_DETAILS_ROWS = 2000;
  */
 export const stepDetailsQuery = ({
   steps,
+  sessionsBelow,
   ...params
-}: JourneyQueryParams & { steps: readonly JourneyStep[] }): ComposerQuery => {
+}: JourneyQueryParams &
+  Pick<JourneyStepEventsOptions, 'sessionsBelow'> & {
+    steps: readonly JourneyStep[];
+  }): ComposerQuery => {
   const selectors = steps.filter(({ type }) => type === 'click').map(({ key }) => key);
   const actions = steps
     .filter(({ type }) => type === 'action')
@@ -339,6 +382,9 @@ export const stepDetailsQuery = ({
             : []),
           ...(actions.length > 0 ? [`${SOURCE_EVENT_NAME_FIELD} IN (${texts(actions)})`] : []),
         ].join(' OR ')})`,
+        ...(sessionsBelow !== undefined
+          ? [`${SOURCE_SESSION_ID_FIELD} < ${escapeStringValue(sessionsBelow)}`]
+          : []),
       ].join(' AND ')}`,
       ...stepEvals(),
       `| STATS events = COUNT(*) BY step,

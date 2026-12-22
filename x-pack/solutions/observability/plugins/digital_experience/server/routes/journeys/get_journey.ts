@@ -8,6 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import {
   decodeJourneyStep,
+  DEFAULT_JOURNEY_DIRECTION,
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EVIDENCE_SESSIONS,
   JOURNEY_EXIT_NODE_ID,
@@ -54,13 +55,17 @@ import {
 } from './build_journey';
 import {
   journeyQuery,
+  journeySessionsQuery,
   journeyStepsQuery,
   stepDetailsQuery,
+  type JourneySessionsParams,
+  type JourneySessionsRow,
   type JourneySessionRow,
   type JourneyStepRow,
   type StepDetailsRow,
 } from './journey_queries';
 import { journeyPickerSearch } from './picker_search';
+import { estimateOf, PROBE_SLICE, sliceFor, type SessionSlice } from './session_slices';
 import {
   evidenceSessionsOf,
   sessionsToWatch,
@@ -78,6 +83,8 @@ export const JOURNEY_STEP_EVIDENCE_SPAN_NAME = 'get_journey_step_evidence';
 export const JOURNEY_STEP_DETAILS_SPAN_NAME = 'get_journey_step_details';
 export const JOURNEY_SIGNALS_SPAN_NAME = 'get_journey_signals';
 export const JOURNEY_SIGNALS_EVIDENCE_SPAN_NAME = 'get_journey_signals_evidence';
+/** Added to a read's span name for its count of the sessions of `PROBE_SLICE`. */
+export const SESSIONS_PROBE_SPAN_SUFFIX = '_sessions_probe';
 
 /** The period's documents in the environment, and those the KQL query matches when given. */
 const filterOf = ({
@@ -93,33 +100,74 @@ const filterOf = ({
   return kuery ? { bool: { filter: [period, kuery] } } : period;
 };
 
-/** The sessions' steps from the anchor, or back from it, one row per session of the sample. */
 /** What the journey routes read their sessions with: the journey's settings and its sessions' length. */
 type JourneyReadOptions = Pick<BuildJourneyOptions, 'direction' | 'anchor' | 'includeClicks'> & {
   sessionSteps?: JourneySessionSteps;
 };
 
-const readJourney = (
+/**
+ * The slice of the sessions of `params` a read takes: about `JOURNEY_SLICE_SESSIONS` of them
+ * (`sliceFor`), judged from those of `PROBE_SLICE`, or all of them when there are no more.
+ */
+const readSessionSlice = async (
+  search: ApplicationSearch,
+  params: Omit<JourneySessionsParams, 'sessionsBelow'>,
+  operationName: string
+): Promise<SessionSlice | undefined> => {
+  const [probe] = await runEsql<JourneySessionsRow>(
+    search.esClient,
+    `${operationName}${SESSIONS_PROBE_SPAN_SUFFIX}`,
+    journeySessionsQuery({ ...params, sessionsBelow: PROBE_SLICE.below }),
+    filterOf(search)
+  );
+  return sliceFor(probe?.sessions ?? 0);
+};
+
+/** A read of a journey's sessions, and the slice of them it took: unset when it read them all. */
+interface JourneyRead {
+  rows: JourneySessionRow[];
+  slice?: SessionSlice;
+}
+
+/**
+ * The sessions' steps from the anchor, or back from it, one row per session of the sample. With
+ * more sessions than the sample needs, it reads a slice of them by their ids (`readSessionSlice`)
+ * rather than every session's events, so its cost follows the sample, not the time range.
+ */
+const readJourney = async (
   search: ApplicationSearch,
   { direction, anchor, includeClicks, sessionSteps }: JourneyReadOptions,
   operationName: string
-): Promise<JourneySessionRow[]> => {
+): Promise<JourneyRead> => {
   const { esClient, serviceName, filters, indices } = search;
-  return runEsql<JourneySessionRow>(
+  const params = { serviceName, filters, indices, direction, anchor, includeClicks, sessionSteps };
+  const slice = await readSessionSlice(search, params, operationName);
+  const rows = await runEsql<JourneySessionRow>(
     esClient,
     operationName,
-    journeyQuery({ serviceName, filters, indices, direction, anchor, includeClicks, sessionSteps }),
+    journeyQuery({ ...params, sessionsBelow: slice?.below }),
     filterOf(search)
   );
+  return { rows, slice };
 };
+
+/** A count of the sessions of `slice`, as many as there are of all of them. */
+const estimateFor = (count: number, slice: SessionSlice | undefined): number =>
+  slice ? estimateOf(count, slice.share) : count;
+
+/** The share of the sessions a read took, when it took a slice of them. */
+const sessionShareOf = (slice: SessionSlice | undefined): { sessionShare?: number } =>
+  slice ? { sessionShare: slice.share } : {};
 
 /**
  * Where each click and action step of `ids` happened, and on what, by its encoded step: the most
- * frequent element tag, `data-otel-action` name and page of its events.
+ * frequent element tag, `data-otel-action` name and page of its events, in the slice of the sessions
+ * the steps were read from (`sessionsBelow`), when they were.
  */
 const readStepDetails = async (
   search: ApplicationSearch,
-  ids: Iterable<string>
+  ids: Iterable<string>,
+  sessionsBelow?: string
 ): Promise<Map<string, JourneyStepDetails>> => {
   const steps = [...new Set(ids)]
     .map(decodeJourneyStep)
@@ -131,7 +179,7 @@ const readStepDetails = async (
   const rows = await runEsql<StepDetailsRow>(
     esClient,
     JOURNEY_STEP_DETAILS_SPAN_NAME,
-    stepDetailsQuery({ serviceName, indices, steps }),
+    stepDetailsQuery({ serviceName, indices, steps, sessionsBelow }),
     filterOf(search)
   );
   const details = new Map<string, JourneyStepDetails>();
@@ -168,32 +216,36 @@ export const getJourney = async ({
   const options = { direction, anchor, steps, combineRepeated, includeClicks, through };
   const compareRange = compareTo && journeyComparisonRange(compareTo, search);
   // The journey compared with is read with it, so the chart waits for the slower of the two.
-  const [rows, compareRows] = await Promise.all([
+  const [read, compareRead] = await Promise.all([
     readJourney(search, readOptions, JOURNEY_SPAN_NAME),
     compareRange
       ? readJourney({ ...search, ...compareRange }, readOptions, JOURNEY_COMPARISON_SPAN_NAME)
       : undefined,
   ]);
-  const model = modelJourney(rows, options);
+  const model = modelJourney(read.rows, options);
   const journey = journeyResponseOf(model);
-  const compared = compareRows && modelJourney(compareRows, options);
+  const compared = compareRead && modelJourney(compareRead.rows, options);
   const comparison: JourneyComparisonData | undefined =
-    compareTo && compareRange && compared
+    compareTo && compareRange && compareRead && compared
       ? {
           comparison: compareTo,
           start: new Date(compareRange.start).toISOString(),
           end: new Date(compareRange.end).toISOString(),
           sessions: compared.paths.length,
-          matchingSessions: compared.matchingSessions,
+          matchingSessions: estimateFor(compared.matchingSessions, compareRead.slice),
+          ...sessionShareOf(compareRead.slice),
           ...compareJourney(model, compared),
         }
       : undefined;
   const details = await readStepDetails(
     search,
-    journey.columns.flatMap(({ nodes }) => nodes.map(({ id }) => id))
+    journey.columns.flatMap(({ nodes }) => nodes.map(({ id }) => id)),
+    read.slice?.below
   );
   return {
     ...journey,
+    matchingSessions: estimateFor(journey.matchingSessions, read.slice),
+    ...sessionShareOf(read.slice),
     columns: journey.columns.map((column) => ({
       ...column,
       nodes: column.nodes.map((node) => {
@@ -226,7 +278,7 @@ export const getJourneyStep = async ({
     node: JourneyNodeRef;
   }): Promise<ApplicationJourneyStepResponse> => {
   const { esClient, serviceName, indices } = search;
-  const rows = await readJourney(
+  const { rows } = await readJourney(
     search,
     { direction, anchor, includeClicks, sessionSteps },
     JOURNEY_STEP_SPAN_NAME
@@ -277,18 +329,29 @@ export const getJourneySteps = async (
   search: ApplicationSearch
 ): Promise<ApplicationJourneyStepsResponse> => {
   const { esClient, serviceName, filters, indices } = search;
-  const [rows, { aggregations }] = await Promise.all([
-    runEsql<JourneyStepRow>(
+  // Like a journey, the steps of a slice of the sessions when there are more than it needs.
+  const readSteps = async () => {
+    const slice = await readSessionSlice(
+      search,
+      { serviceName, filters, indices, direction: DEFAULT_JOURNEY_DIRECTION, includeClicks: true },
+      JOURNEY_STEPS_SPAN_NAME
+    );
+    const rows = await runEsql<JourneyStepRow>(
       esClient,
       JOURNEY_STEPS_SPAN_NAME,
-      journeyStepsQuery({ serviceName, filters, indices }),
+      journeyStepsQuery({ serviceName, filters, indices, sessionsBelow: slice?.below }),
       filterOf(search)
-    ),
+    );
+    return { rows, slice };
+  };
+  const [{ rows, slice }, { aggregations }] = await Promise.all([
+    readSteps(),
     esClient.search(JOURNEY_PICKERS_SPAN_NAME, journeyPickerSearch(search)),
   ]);
   const details = await readStepDetails(
     search,
-    rows.map(({ step }) => step)
+    rows.map(({ step }) => step),
+    slice?.below
   );
   return {
     serviceName,
@@ -298,9 +361,16 @@ export const getJourneySteps = async (
       const decoded = decodeJourneyStep(step);
       const stepDetails = details.get(step);
       return decoded
-        ? [{ step: decoded, sessions, ...(stepDetails && { details: stepDetails }) }]
+        ? [
+            {
+              step: decoded,
+              sessions: estimateFor(sessions, slice),
+              ...(stepDetails && { details: stepDetails }),
+            },
+          ]
         : [];
     }),
+    ...sessionShareOf(slice),
   };
 };
 
@@ -408,7 +478,7 @@ export const getJourneySignals = async ({
   BuildJourneyOptions &
   Pick<JourneyReadOptions, 'sessionSteps'>): Promise<ApplicationJourneySignalsResponse> => {
   const { esClient, serviceName, indices } = search;
-  const rows = await readJourney(
+  const { rows, slice } = await readJourney(
     search,
     { direction, anchor, includeClicks, sessionSteps },
     JOURNEY_SIGNALS_SPAN_NAME
@@ -492,7 +562,8 @@ export const getJourneySignals = async ({
   const problemPaths = problemPathsOf(model, sample, evidenceRows);
   const details = await readStepDetails(
     search,
-    problemPaths.flatMap(({ nodes: pathNodes }) => pathNodes.map(({ id }) => id))
+    problemPaths.flatMap(({ nodes: pathNodes }) => pathNodes.map(({ id }) => id)),
+    slice?.below
   );
 
   return {

@@ -402,6 +402,7 @@ const toOption = (
 export function JourneyConfigBar({
   settings,
   stepOptions,
+  areStepSessionsEstimated = false,
   isLoadingSteps,
   onChange,
   compareTo,
@@ -410,6 +411,8 @@ export function JourneyConfigBar({
   settings: JourneySettings;
   /** The steps of the most sessions, for the step picker; `undefined` while they load. */
   stepOptions: JourneyStepOption[] | undefined;
+  /** Whether the steps' sessions are estimated from a slice of the sessions. */
+  areStepSessionsEstimated?: boolean;
   isLoadingSteps: boolean;
   onChange: (patch: Partial<JourneySettings>) => void;
   /** What the journey is compared with; nothing when unset. */
@@ -509,11 +512,17 @@ export function JourneyConfigBar({
               {value?.sessions !== undefined && (
                 <EuiFlexItem grow={false}>
                   <EuiText size="xs" color="subdued">
-                    {i18n.translate('xpack.digitalExperience.journeys.anchor.sessions', {
-                      defaultMessage:
-                        '{count, plural, one {{value} session} other {{value} sessions}}',
-                      values: { count: value.sessions, value: formatNumber(value.sessions) },
-                    })}
+                    {areStepSessionsEstimated
+                      ? i18n.translate('xpack.digitalExperience.journeys.anchor.sessionsEstimate', {
+                          defaultMessage:
+                            '{count, plural, one {about {value} session} other {about {value} sessions}}',
+                          values: { count: value.sessions, value: formatNumber(value.sessions) },
+                        })
+                      : i18n.translate('xpack.digitalExperience.journeys.anchor.sessions', {
+                          defaultMessage:
+                            '{count, plural, one {{value} session} other {{value} sessions}}',
+                          values: { count: value.sessions, value: formatNumber(value.sessions) },
+                        })}
                   </EuiText>
                 </EuiFlexItem>
               )}

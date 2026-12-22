@@ -11,6 +11,7 @@ import {
   decodeStepEvent,
   encodeStepEvent,
   journeyQuery,
+  journeySessionsQuery,
   journeyStepsQuery,
   stepDetailsQuery,
 } from './journey_queries';
@@ -124,6 +125,18 @@ describe('journeyQuery', () => {
     expect(query).toContain('KEEP session, step_events, events, matching_sessions');
   });
 
+  it('reads only a slice of the sessions by their ids, in the first condition, when given one', () => {
+    const sliced = queryOf(
+      journeyQuery({ serviceName: 'shop', indices, direction: 'startsWith', sessionsBelow: '100' })
+    );
+    const [, firstWhere] = sliced.match(/\| WHERE ([^|]*)/) ?? [];
+
+    expect(firstWhere).toContain('attributes.session.id < "100"');
+    expect(
+      queryOf(journeyQuery({ serviceName: 'shop', indices, direction: 'startsWith' }))
+    ).not.toContain('attributes.session.id <');
+  });
+
   it('narrows the events by the selected filters', () => {
     const query = queryOf(
       journeyQuery({
@@ -201,6 +214,55 @@ describe('journeyStepsQuery', () => {
     expect(query).toContain('STATS sessions = COUNT_DISTINCT(session) BY step');
     expect(query).toContain('SORT sessions DESC, step ASC');
     expect(query).toContain('LIMIT 100');
+    expect(query).not.toContain('attributes.session.id <');
+  });
+
+  it('counts them in a slice of the sessions when given one', () => {
+    expect(
+      queryOf(journeyStepsQuery({ serviceName: 'shop', indices, sessionsBelow: '010' }))
+    ).toContain('attributes.session.id < "010"');
+  });
+});
+
+describe('stepDetailsQuery with a slice', () => {
+  it('reads where the steps happened in the slice of the sessions they were read from', () => {
+    const steps = [{ type: 'action' as const, key: 'pay' }];
+
+    expect(
+      queryOf(stepDetailsQuery({ serviceName: 'shop', indices, steps, sessionsBelow: '100' }))
+    ).toContain('attributes.session.id < "100"');
+    expect(queryOf(stepDetailsQuery({ serviceName: 'shop', indices, steps }))).not.toContain(
+      'attributes.session.id <'
+    );
+  });
+});
+
+describe('journeySessionsQuery', () => {
+  it("counts the sessions the journey reads: those of the slice, the length and the anchor's", () => {
+    const query = queryOf(
+      journeySessionsQuery({
+        serviceName: 'shop',
+        indices,
+        direction: 'startsWith',
+        anchor: { type: 'page', key: '/cart' },
+        sessionSteps: { min: 3 },
+        sessionsBelow: '010',
+      })
+    );
+
+    expect(query).toContain('attributes.session.id < "010"');
+    expect(query).toContain('WHERE session_steps >= 3');
+    expect(query).toContain('anchor_at = MIN(@timestamp) WHERE step == "page:/cart" BY session');
+    expect(query).toMatch(/\| STATS sessions = COUNT_DISTINCT\(session\)$/);
+  });
+
+  it('counts every session with a step without an anchor', () => {
+    const query = queryOf(
+      journeySessionsQuery({ serviceName: 'shop', indices, direction: 'endsWith' })
+    );
+
+    expect(query).not.toContain('anchor_at');
+    expect(query).toContain('STATS sessions = COUNT_DISTINCT(session)');
   });
 });
 

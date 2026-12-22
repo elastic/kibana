@@ -313,6 +313,8 @@ export interface JourneyComparisonData {
   /** The sessions it is drawn from, and every session that reached the anchor. */
   sessions: number;
   matchingSessions: number;
+  /** As `ApplicationJourneyResponse['sessionShare']`, for its time range. */
+  sessionShare?: number;
   /** One for each of the journey's columns, in their order: their sessions and their nodes'. */
   columns: Array<{
     offset: number;
@@ -329,8 +331,17 @@ export interface ApplicationJourneyResponse {
   links: JourneyLinkData[];
   /** The sessions the journey is drawn from: those of the sample that reached the anchor. */
   sessions: number;
-  /** Every session that reached the anchor, of which at most `JOURNEY_MAX_SESSIONS` are read. */
+  /**
+   * Every session that reached the anchor, of which at most `JOURNEY_MAX_SESSIONS` are read: an
+   * estimate when `sessionShare` is set.
+   */
   matchingSessions: number;
+  /**
+   * The share of the sessions the journey read, from 0 to 1, when it read a slice of them by their
+   * ids, as it does when far more sessions reached the anchor than the sample needs. Unset when it
+   * read every session.
+   */
+  sessionShare?: number;
   /**
    * Sessions with more page events past the anchor than `JOURNEY_MAX_SESSION_EVENTS`, whose
    * journey can lack steps when repeats are combined.
@@ -594,4 +605,9 @@ export interface ApplicationJourneyStepsResponse {
   filterOptions: Record<JourneyFilterName, FacetBucket[]>;
   /** The steps of the most sessions first, at most `JOURNEY_STEP_OPTIONS`. */
   steps: JourneyStepOption[];
+  /**
+   * As `ApplicationJourneyResponse['sessionShare']`: the steps' sessions are estimated from a slice
+   * of the sessions when it is set.
+   */
+  sessionShare?: number;
 }

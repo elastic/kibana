@@ -285,22 +285,32 @@ function JourneySummary({
   signalSessions?: number;
 }) {
   const { formatNumber, formatDate } = useFormatters();
-  const { sessions, matchingSessions, cappedSessions } = journey;
-  const isSampled = matchingSessions > JOURNEY_MAX_SESSIONS;
+  const { sessions, matchingSessions, cappedSessions, sessionShare } = journey;
+  const isSampled = matchingSessions > JOURNEY_MAX_SESSIONS || sessionShare !== undefined;
   const length = describeSessionSteps(sessionSteps);
+  const summaryOf = () => {
+    // Read from a slice of the sessions, the journey only estimates how many there are.
+    if (sessionShare !== undefined) {
+      return i18n.translate('xpack.digitalExperience.journeys.summary.sampledEstimate', {
+        defaultMessage: 'Based on a sample of {sessions} of about {total} sessions.',
+        values: { sessions: formatNumber(sessions), total: formatNumber(matchingSessions) },
+      });
+    }
+    return isSampled
+      ? i18n.translate('xpack.digitalExperience.journeys.summary.sampled', {
+          defaultMessage: 'Based on a sample of {sessions} of {total} sessions.',
+          values: { sessions: formatNumber(sessions), total: formatNumber(matchingSessions) },
+        })
+      : i18n.translate('xpack.digitalExperience.journeys.summary.all', {
+          defaultMessage:
+            'Based on {count, plural, one {{sessions} session} other {{sessions} sessions}}.',
+          values: { count: sessions, sessions: formatNumber(sessions) },
+        });
+  };
   return (
     <EuiText size="xs" color="subdued" data-test-subj="digitalExperienceJourneysSummary">
       <p>
-        {isSampled
-          ? i18n.translate('xpack.digitalExperience.journeys.summary.sampled', {
-              defaultMessage: 'Based on a sample of {sessions} of {total} sessions.',
-              values: { sessions: formatNumber(sessions), total: formatNumber(matchingSessions) },
-            })
-          : i18n.translate('xpack.digitalExperience.journeys.summary.all', {
-              defaultMessage:
-                'Based on {count, plural, one {{sessions} session} other {{sessions} sessions}}.',
-              values: { count: sessions, sessions: formatNumber(sessions) },
-            })}
+        {summaryOf()}
         {journey.comparison &&
           ` ${i18n.translate('xpack.digitalExperience.journeys.summary.comparison', {
             defaultMessage:
@@ -654,6 +664,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
         <JourneyConfigBar
           settings={settings}
           stepOptions={stepOptions.response?.steps}
+          areStepSessionsEstimated={stepOptions.response?.sessionShare !== undefined}
           isLoadingSteps={stepOptions.isLoading}
           onChange={setSettings}
           compareTo={compareTo}

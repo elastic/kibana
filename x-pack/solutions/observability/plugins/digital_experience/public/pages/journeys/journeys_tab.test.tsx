@@ -296,6 +296,32 @@ describe('JourneysTab', () => {
     );
   });
 
+  it('says the sessions are about as many when it read a slice of them, in the summary and the step picker', async () => {
+    fetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint === STEPS_ENDPOINT) {
+        return { ...STEPS, steps: [{ ...STEPS.steps[0], sessions: 74_480 }], sessionShare: 1 / 4 };
+      }
+      if (endpoint === SIGNALS_ENDPOINT) return SIGNALS;
+      return {
+        ...JOURNEY,
+        sessions: JOURNEY_MAX_SESSIONS,
+        matchingSessions: 317_488,
+        sessionShare: 1 / 16,
+      };
+    });
+    renderJourneys();
+
+    await screen.findByTestId('journeyChart');
+    expect(screen.getByTestId('digitalExperienceJourneysSummary')).toHaveTextContent(
+      'Based on a sample of 10,000 of about 317,488 sessions.'
+    );
+    const input = within(screen.getByTestId('digitalExperienceJourneysAnchor')).getByRole(
+      'combobox'
+    );
+    fireEvent.click(input);
+    expect(await screen.findByText('about 74,480 sessions')).toBeInTheDocument();
+  });
+
   it('says when no session reached the step', async () => {
     respondWith({ columns: [], links: [], sessions: 0, matchingSessions: 0, cappedSessions: 0 });
     renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
