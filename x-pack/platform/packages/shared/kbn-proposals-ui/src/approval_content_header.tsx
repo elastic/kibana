@@ -32,10 +32,12 @@ interface ApprovalContentHeaderProps {
   caption?: React.ReactNode;
   title: string;
   titleId: string;
+  /** Rendered at the end of the badge row, e.g. the Copy button. */
+  actions?: React.ReactNode;
 }
 
 export const ApprovalContentHeader = memo<ApprovalContentHeaderProps>(
-  ({ badge, showStatusBadge = true, caption, title, titleId }) => {
+  ({ badge, showStatusBadge = true, caption, title, titleId, actions }) => {
     const { euiTheme } = useEuiTheme();
 
     return (
@@ -64,6 +66,11 @@ export const ApprovalContentHeader = memo<ApprovalContentHeaderProps>(
               <EuiText size="xs" color="subdued">
                 {caption}
               </EuiText>
+            </EuiFlexItem>
+          )}
+          {actions && (
+            <EuiFlexItem grow={false} css={css({ marginInlineStart: 'auto' })}>
+              {actions}
             </EuiFlexItem>
           )}
         </EuiFlexGroup>

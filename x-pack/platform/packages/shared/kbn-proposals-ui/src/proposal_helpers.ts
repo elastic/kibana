@@ -212,3 +212,10 @@ export const isProposalExpired = (proposal: ApprovalProposal): boolean =>
  */
 export const isProposalAborted = (proposal: ApprovalProposal): boolean =>
   proposal.status === 'aborted';
+
+/**
+ * A revision that a newer one replaced. It keeps no state of its own: its successor carries the
+ * live one.
+ */
+export const isProposalReplaced = (proposal: ApprovalProposal): boolean =>
+  proposal.supersededBy !== undefined || proposal.status === 'superseded';
