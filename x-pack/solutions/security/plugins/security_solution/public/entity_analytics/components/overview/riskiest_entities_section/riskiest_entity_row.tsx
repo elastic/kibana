@@ -18,13 +18,13 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import { capitalize } from 'lodash';
 
 import { ValidCriticalityLevels } from '../../../../../common/entity_analytics/asset_criticality/constants';
 import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
 import type { EntityType } from '../../../../../common/entity_analytics/types';
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
 import { CRITICALITY_LEVEL_TITLE } from '../../asset_criticality/translations';
+import { getRiskEntityTranslation } from '../../risk_score/translations';
 import { EntityIconByType } from '../../entity_store/entity_icon_by_type';
 import { TruncatedBadgeList } from '../../../../flyout_v2/entity/shared/components/entity_source_value';
 import { ellipsisCss } from '../../home/entities_grid/components/cells/styles';
@@ -119,7 +119,7 @@ export const RiskiestEntityRow: React.FC<RiskiestEntityRowProps> = ({
   ].filter((fact): fact is { id: string; text: string } => !!fact);
   // Nothing stands out: say what the entity is instead of leaving the line empty.
   if (facts.length === 0 && entityType) {
-    facts.push({ id: 'type', text: capitalize(entityType) });
+    facts.push({ id: 'type', text: getRiskEntityTranslation(entityType) });
   }
   // The whole line, for the hover title: the row truncates it.
   const description = facts.map(({ text }) => text).join(' · ');
@@ -244,7 +244,7 @@ export const RiskiestEntityRow: React.FC<RiskiestEntityRowProps> = ({
           </EuiToolTip>
         </EuiFlexItem>
       )}
-      {canReadRisk && !!riskScoreChange && (
+      {canReadRisk && riskScoreChange != null && (
         <EuiFlexItem
           grow={false}
           css={[getFixedColumnCss(CHANGE_COLUMN_WIDTH_UNITS), aboveStretchedLinkCss]}

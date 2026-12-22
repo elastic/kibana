@@ -143,6 +143,26 @@ describe('RiskiestEntitiesSection', () => {
     expect(screen.getByText('12', { selector: 'strong' })).toBeInTheDocument();
   });
 
+  describe('the risk score change', () => {
+    it('shows an unchanged score as stable, and leaves the slot empty when there is no history', () => {
+      mockGridData({
+        rows: [
+          row({ [RISK_SCORE_CHANGE_FIELD]: 0 }),
+          row({
+            [ENTITY_ID_FIELD]: 'user:user-1',
+            'entity.name': 'user-1',
+            [ENTITY_TYPE_FIELD]: 'user',
+            [RISK_SCORE_CHANGE_FIELD]: null,
+          }),
+        ],
+      });
+      renderSection();
+
+      expect(within(getRow('host-1')).getByText('0.00 =')).toBeInTheDocument();
+      expect(within(getRow('user-1')).queryByText(/0\.00|—/)).not.toBeInTheDocument();
+    });
+  });
+
   describe('what an entity stands out for', () => {
     it('leaves out what is not notable and says what the entity is when nothing is', () => {
       mockGridData({
