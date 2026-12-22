@@ -13,7 +13,7 @@ The Grafana connector connects directly to the Grafana HTTP API. It lets a workf
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-{applies_to}`serverless: preview, stack: preview 9.7+` The connector can also start a workflow from a Grafana alert notification.
+{applies_to}`{ serverless: preview, stack: preview 9.7+ }` The connector can also start a workflow from a Grafana alert notification.
 
 ## Overview
 
