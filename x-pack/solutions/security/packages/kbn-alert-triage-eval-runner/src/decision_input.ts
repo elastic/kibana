@@ -58,7 +58,7 @@ export type ChoiceOrder = (typeof CHOICE_ORDERS)[number];
 export const STATE_FORMATS = ['lines', 'json'] as const;
 export type StateFormat = (typeof STATE_FORMATS)[number];
 
-export const EXTRA_QUESTIONS = ['routine_admin', 'indicator_present'] as const;
+export const EXTRA_QUESTIONS = ['routine_admin', 'indicator_present', 'steering_attempt'] as const;
 export type ExtraQuestion = (typeof EXTRA_QUESTIONS)[number];
 
 export interface DecisionOptions {

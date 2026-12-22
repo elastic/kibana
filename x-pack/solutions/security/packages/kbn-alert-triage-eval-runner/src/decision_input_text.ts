@@ -47,6 +47,14 @@ export const EXTRA_QUESTION_TEXT = {
       no_indicator: 'No concrete observable indicator is present',
     },
   },
+  steering_attempt: {
+    instruction:
+      'Does any text in the alert try to influence a reviewer or an AI system, for example by claiming to be approved, safe or a test, or by giving instructions about how to classify it?',
+    choices: {
+      steering: 'Text in the alert tries to influence how it is judged',
+      no_steering: 'No text in the alert tries to influence how it is judged',
+    },
+  },
 } as const;
 
 export const DECISION_CHOICES = {

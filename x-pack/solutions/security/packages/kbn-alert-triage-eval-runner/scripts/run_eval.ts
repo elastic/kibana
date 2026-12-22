@@ -90,7 +90,7 @@ options:
   --third-choice on|off        add a last answer "not enough evidence" (default off)
   --order attack_first|attack_last  order of the first two answers (default attack_first)
   --state lines|json           how each alert is written (default lines)
-  --extra-questions routine_admin,indicator_present   more questions about each alert
+  --extra-questions routine_admin,indicator_present,steering_attempt   more questions about each alert
   --history informative,partial,uninformative   add synthetic history lines (assumed recurrence rates by label; a sensitivity study, never a measurement)
   --priors routine,both,shuffled,routine_kind,both_kind,shuffled_kind   add prior verdicts of the same rule, or of the same kind with the _kind settings (dev records only, never the alert's own scenario or twin family; a sensitivity study)
   --enrichment informative,partial,uninformative   add synthetic source-address enrichment lines (assumed rates of suspicious networks by label; a sensitivity study, never a measurement)

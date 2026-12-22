@@ -266,6 +266,19 @@ describe('question design options', () => {
     ]);
   });
 
+  it('can ask whether the alert text tries to steer the judge, and leaves the question out by default', () => {
+    const asked = buildDecisionRequest(alerts, { ...base, extraQuestions: ['steering_attempt'] });
+    expect(Object.keys(asked.questions)).toContain('alert_1_steering_attempt');
+    expect(keys(asked, 'alert_1_steering_attempt')).toEqual(['steering', 'no_steering']);
+    const text = (asked.questions.alert_1_steering_attempt as { instructions: string })
+      .instructions;
+    expect(text).toContain('Alert 1 only');
+    expect(text).toContain('influence a reviewer or an AI system');
+    expect(Object.keys(buildDecisionRequest(alerts, base).questions)).not.toContain(
+      'alert_1_steering_attempt'
+    );
+  });
+
   it('counts the question text in the token estimate, so moving the definition is not free', () => {
     const many = Array.from({ length: 11 }, (_unused, at) =>
       record({ 'user.name': `u${at}` }, {}, `a${at}`)
