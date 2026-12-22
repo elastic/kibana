@@ -18,6 +18,7 @@ import type { ESQLControlVariable, ESQLVariableType } from '@kbn/esql-types';
 import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { createAsyncThunk, miniSerializeError } from '@reduxjs/toolkit';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
+import { getResponseErrorMessage } from '../../../../session/api_client';
 import type {
   InternalStateDependencies,
   InternalStateDispatch,
@@ -48,6 +49,12 @@ export const createInternalStateAsyncThunk: CreateInternalStateAsyncThunk = ((
     },
   });
 }) as CreateInternalStateAsyncThunk;
+
+/** Preserves the server message alongside the standard Redux error fields. */
+export const serializeSessionError = (error: unknown) => ({
+  ...miniSerializeError(error),
+  responseMessage: getResponseErrorMessage(error),
+});
 
 type WithoutTabId<TPayload extends TabActionPayload> = Omit<TPayload, 'tabId'>;
 type VoidIfEmpty<T> = keyof T extends never ? void : T;

@@ -208,13 +208,26 @@ export const DiscoverSessionSaveModalContainer = ({
 
       onClose();
     } catch (error) {
-      services.toastNotifications.addDanger({
-        title: i18n.translate('discover.notifications.notSavedSearchTitle', {
-          defaultMessage: `Discover session ''{savedSearchTitle}'' was not saved`,
-          values: { savedSearchTitle: props.newTitle },
-        }),
-        text: error.message,
+      const title = i18n.translate('discover.notifications.notSavedSearchTitle', {
+        defaultMessage: `Discover session ''{savedSearchTitle}'' was not saved`,
+        values: { savedSearchTitle: props.newTitle },
       });
+
+      const { name, message, responseMessage } = error;
+      const genericMessage = i18n.translate('discover.notifications.sessionSaveRequestFailed', {
+        defaultMessage: 'We couldn’t complete this action.',
+      });
+
+      if (responseMessage) {
+        // The error dialog renders `stack` in a code block.
+        services.toastNotifications.addError(
+          { name, message: genericMessage, stack: responseMessage },
+          { title }
+        );
+        return;
+      }
+
+      services.toastNotifications.addDanger({ title, text: message || genericMessage });
     }
   };
 
