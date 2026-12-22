@@ -402,18 +402,23 @@ describe('AgentBuilder runner', () => {
           request: scopedRunnerDeps.request,
         });
 
-        const { attachmentStateManager } = agentHandler.mock.calls[0][1] as AgentHandlerContext;
+        const { attachmentStateManager, parentConversation: handlerParentConversation } =
+          agentHandler.mock.calls[0][1] as AgentHandlerContext;
 
-        return { attachmentStateManager, conversationClient };
+        return { attachmentStateManager, conversationClient, handlerParentConversation };
       };
 
       it('is read so the thread reads its attachments without holding them', async () => {
         const conversationClient = createConversationClientMock();
         conversationClient.get.mockResolvedValue(parentConversation);
 
-        const { attachmentStateManager } = await runWith(thread, conversationClient);
+        const { attachmentStateManager, handlerParentConversation } = await runWith(
+          thread,
+          conversationClient
+        );
 
         expect(conversationClient.get).toHaveBeenCalledWith('parent-conversation');
+        expect(handlerParentConversation).toBe(parentConversation);
         expect(attachmentStateManager.get('parent-1')?.data.data).toBe('parent notes');
         expect(attachmentStateManager.getAll()).toEqual([]);
       });
@@ -422,17 +427,22 @@ describe('AgentBuilder runner', () => {
         const conversationClient = createConversationClientMock();
         conversationClient.get.mockRejectedValue(new Error('shard failure'));
 
-        const { attachmentStateManager } = await runWith(thread, conversationClient);
+        const { attachmentStateManager, handlerParentConversation } = await runWith(
+          thread,
+          conversationClient
+        );
 
         expect(attachmentStateManager.get('parent-1')).toBeUndefined();
+        expect(handlerParentConversation).toBeUndefined();
       });
 
       it('is not read for a conversation that is not a thread', async () => {
-        const { conversationClient } = await runWith(
+        const { conversationClient, handlerParentConversation } = await runWith(
           createEmptyConversation({ id: 'conversation-1' })
         );
 
         expect(conversationClient.get).not.toHaveBeenCalled();
+        expect(handlerParentConversation).toBeUndefined();
       });
     });
 

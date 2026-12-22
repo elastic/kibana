@@ -62,7 +62,7 @@
 - [PostHog](/reference/connectors-kibana/posthog-action-type.md): Triage error-tracking issues, run HogQL queries, and control feature flags.
 - [Prometheus](/reference/connectors-kibana/prometheus-action-type.md): Run PromQL queries, and read, silence, and manage alerts and alert groups in Alertmanager.
 - [Redis](/reference/connectors-kibana/redis-action-type.md): Browse keys, read values of every data type, inspect server info, and run commands in Redis.
-- [Rootly](/reference/connectors-kibana/rootly-action-type.md): Declare and drive incidents through their lifecycle.
+- [Rootly](/reference/connectors-kibana/rootly-action-type.md): Page on-call, declare and drive incidents through their lifecycle.
 - [Salesforce](/reference/connectors-kibana/salesforce-action-type.md): Query and retrieve data from your Salesforce org using SOQL and the REST API.
 - [Sentry](/reference/connectors-kibana/sentry-action-type.md): Triage Sentry issues and provision alerts.
 - [ServiceNow](/reference/connectors-kibana/servicenow-search-action-type.md): Search and retrieve records from ServiceNow, and start a workflow from incident, journal, and change-approval events.
@@ -132,6 +132,7 @@
 - [AbuseIPDB](/reference/connectors-kibana/abuseipdb-action-type.md): Check IP reputation and report abusive IPs.
 - [AlienVault OTX](/reference/connectors-kibana/alienvault-otx-action-type.md): Retrieve community-driven threat intelligence.
 - [Censys](/reference/connectors-kibana/censys-action-type.md): Enrich hosts, web properties, and certificates, submit assets for rescanning, and run CensEye threat-hunting jobs.
+- [CISA KEV](/reference/connectors-kibana/cisa-kev-action-type.md): Check CVEs against the CISA Known Exploited Vulnerabilities catalog and list catalog entries by vendor, product, or date added.
 - [Google Threat Intelligence](/reference/connectors-kibana/google-threat-intelligence-action-type.md): Search threat collections and IOC streams, enrich IP, domain, URL, and file indicators, and scan URLs.
 - [GreyNoise](/reference/connectors-kibana/greynoise-action-type.md): Detect and classify Internet scanning noise.
 - [MISP](/reference/connectors-kibana/misp-action-type.md): Search attributes and events, check indicators and warninglists, and write sightings, events, attributes, and tags back to MISP.

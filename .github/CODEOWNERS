@@ -1608,6 +1608,7 @@ x-pack/platform/test/serverless/api_integration/test_suites/platform_security @e
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-configure @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-field-definition @elastic/security-investigations
+/packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-observables @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-user-actions @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/config @elastic/appex-sharedux
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/connector_ingress_credential @elastic/response-ops
@@ -1896,6 +1897,8 @@ x-pack/solutions/observability/plugins/observability/server/lib/esql_extensions 
 /x-pack/solutions/observability/plugins/observability/server/saved_objects/threshold.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/server/services @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout/api @elastic/nightshift-sre-agent-team
+/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/ @elastic/security-investigations
+/x-pack/solutions/observability/plugins/observability/test/scout/api/fixtures/cases_roles.ts @elastic/security-investigations
 /x-pack/solutions/observability/plugins/observability/test/scout/ui/fixtures/page_objects/rule_details_page.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout/ui/fixtures/page_objects/rules_page.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout_nightshift_investigations @elastic/nightshift
@@ -2777,6 +2780,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/brave_search/** @elas
 src/platform/packages/shared/kbn-connector-specs/src/specs/buildkite/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/cato/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/censys/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/cisa_kev/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_duo/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_fmc/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_ftd/** @elastic/workflows-eng
@@ -2955,11 +2959,9 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 /x-pack/platform/plugins/shared/stack_connectors/server/connector_types/xsoar @elastic/security-investigations
 /src/platform/packages/shared/kbn-connector-schemas/xsoar @elastic/security-investigations
 
-/x-pack/solutions/observability/test/api_integration/apis/cases/ @elastic/security-investigations
 /x-pack/solutions/observability/test/serverless/api_integration/test_suites/cases/ @elastic/security-investigations
 /x-pack/solutions/observability/test/serverless/functional/test_suites/cases @elastic/security-investigations
 
-/x-pack/platform/test/api_integration/apis/cases/ @elastic/security-investigations
 /x-pack/platform/test/cases_api_integration/ @elastic/security-investigations
 /x-pack/platform/test/fixtures/es_archives/cases @elastic/security-investigations
 /x-pack/platform/test/functional/fixtures/kbn_archives/cases @elastic/security-investigations
@@ -2970,7 +2972,6 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 
 /x-pack/solutions/search/test/serverless/functional/test_suites/cases/ @elastic/security-investigations
 
-/x-pack/solutions/security/test/api_integration/apis/cases/ @elastic/security-investigations
 /x-pack/solutions/security/test/api_integration_basic/apis/security_solution/index.ts @elastic/security-investigations
 /x-pack/solutions/security/test/api_integration_basic/apis/security_solution/cases_privileges.ts @elastic/security-investigations
 /x-pack/solutions/security/test/cases_api_integration/ @elastic/security-investigations
@@ -3139,6 +3140,7 @@ x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_su
 /x-pack/solutions/security/plugins/security_solution/public/common/components/navigation @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/onboarding @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/reports @elastic/security-investigations
+/x-pack/solutions/security/plugins/security_solution/test/scout/cases/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout/reports/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout_ai_value_report/ @elastic/security-investigations
 x-pack/solutions/security/plugins/security_solution/common/trial_companion/ @elastic/security-investigations
@@ -3775,6 +3777,7 @@ x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document/to
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/secrets @elastic/workflows-eng
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml @elastic/kibana-security
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml_http @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/anonymous_credentials @elastic/kibana-security
 # /security_solution/common/endpoint/ and /security_solution/server/endpoint/ children overrides
 /x-pack/solutions/security/plugins/security_solution/common/endpoint/schema/resolver.ts @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/server/endpoint/routes/resolver.ts @elastic/security-investigations
