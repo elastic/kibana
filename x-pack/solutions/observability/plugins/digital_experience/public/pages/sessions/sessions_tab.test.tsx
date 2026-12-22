@@ -140,6 +140,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
   facets: {
     browsers: [{ key: 'Chrome', count: 8 }],
     os: [{ key: 'macOS', count: 5 }],
+    devices: [{ key: 'Desktop', count: 6 }],
     countries: [{ key: 'NL', count: 3 }],
     appVersions: [{ key: '2.1.0', count: 4 }],
     entryPages: [{ key: '/', count: 9 }],
@@ -1180,6 +1181,23 @@ describe('SessionsTab', () => {
     fireEvent.click(
       within(screen.getByTestId('digitalExperienceSessionsPill-experience')).getByRole('button')
     );
+    await waitFor(() => expect(searchParams(history).experience).toBeUndefined());
+  });
+
+  it('clears the experience filter from its own list with "Any"', async () => {
+    respondWith();
+    const history = renderTab();
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsExperienceFilter'));
+    fireEvent.click(
+      await screen.findByTestId('digitalExperienceSessionsExperienceFilterOption-frustrated')
+    );
+    await waitFor(() => expect(searchParams(history).experience).toBe('frustrated'));
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsExperienceFilter'));
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsExperienceFilterOption-'));
+
     await waitFor(() => expect(searchParams(history).experience).toBeUndefined());
   });
 

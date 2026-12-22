@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import type { ExecutionStatus, WorkflowExecutionDto } from '@kbn/workflows';
-import { isTerminalStatus } from '@kbn/workflows';
+import type { WorkflowExecutionDto } from '@kbn/workflows';
+import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { pollFor, spaceUrl } from '../helpers';
 import {
   expectStatus,
@@ -43,17 +43,56 @@ export const readInvestigationId = (review: WorkflowExecutionDto): string | unde
   return typeof conversationId === 'string' ? conversationId : undefined;
 };
 
-/** Waits for the review the worker starts in the space, and returns its execution id. */
+/**
+ * Describes the newest run of `workflowId` in the space that failed or timed out, with the steps
+ * that failed and why. Undefined when there is none.
+ */
+const describeFailedRun = async ({
+  apiClient,
+  headers,
+  spaceId,
+  workflowId,
+}: SpaceArgs & { workflowId: string }): Promise<string | undefined> => {
+  const response = await apiClient.get<{ results?: Array<{ id: string }> }>(
+    spaceUrl(
+      `api/workflows/workflow/${workflowId}/executions?statuses=${ExecutionStatus.FAILED}&statuses=${ExecutionStatus.TIMED_OUT}&sortField=createdAt&sortOrder=desc&size=1`,
+      spaceId
+    ),
+    { headers, responseType: 'json' }
+  );
+  if (isTransientStatus(response.statusCode)) {
+    return undefined;
+  }
+  expectStatus(`List the failed ${workflowId} runs`, response);
+  const executionId = response.body.results?.[0]?.id;
+  if (!executionId) {
+    return undefined;
+  }
+  const execution = await getExecution({ apiClient, headers, spaceId, executionId });
+  const failedSteps = (execution?.stepExecutions ?? [])
+    .filter(({ status }) => status === ExecutionStatus.FAILED)
+    .map(({ stepId, error }) => `${stepId}: ${error?.message ?? 'no error message'}`);
+  const reason = failedSteps.length > 0 ? failedSteps.join('; ') : JSON.stringify(execution?.error);
+  return `${workflowId} run ${executionId} ${execution?.status ?? 'failed'}. ${reason}`;
+};
+
+/**
+ * Waits for the review the worker starts in the space, and returns its execution id. Fails once
+ * the sweep that starts the review has failed, since no review will come then.
+ */
 export const waitForReviewExecution = ({
   apiClient,
   headers,
   spaceId,
   workflowId,
+  sweepWorkflowId,
   timeoutMs,
   onPoll,
 }: SpaceArgs & {
   /** The review workflow the worker starts. */
   workflowId: string;
+  /** The sweep workflow the worker starts, which starts the review. */
+  sweepWorkflowId: string;
   timeoutMs: number;
   onPoll?: PollHook;
 }): Promise<string> =>
@@ -72,6 +111,17 @@ export const waitForReviewExecution = ({
       // The space holds one candidate, so a second review means the test would follow the wrong one.
       if (reviews.length > 1) {
         throw new Error(`Expected one ${workflowId} review, found ${reviews.length}`);
+      }
+      if (reviews.length === 0) {
+        const failedSweep = await describeFailedRun({
+          apiClient,
+          headers,
+          spaceId,
+          workflowId: sweepWorkflowId,
+        });
+        if (failedSweep) {
+          throw new Error(`The worker's sweep failed before it started a review: ${failedSweep}`);
+        }
       }
       return reviews[0]?.id;
     },
