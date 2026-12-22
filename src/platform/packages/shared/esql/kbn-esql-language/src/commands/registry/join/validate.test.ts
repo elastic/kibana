@@ -72,6 +72,21 @@ describe.each(['INNER JOIN', 'LEFT OUTER JOIN'])('%s validation', (mnemonic) => 
     }
   );
 
+  it('uses the joined columns in later commands and respects KEEP', async () => {
+    const { expectErrors: expectQueryErrors } = await setup();
+    const query = `ROW id = 1 | ${mnemonic} (ROW id = 1, price = 3 | EVAL tax = price * 2 | KEEP id, tax) ON id`;
+    await expectQueryErrors(query + ' | WHERE tax > 0 | STATS total = SUM(tax) BY id', []);
+    await expectQueryErrors(query + ' | WHERE price > 0', ['Unknown column "price"']);
+  });
+
+  it('validates a second join on a field from the first target', async () => {
+    const { expectErrors: expectQueryErrors } = await setup();
+    await expectQueryErrors(
+      `ROW id = 1 | ${mnemonic} (ROW id = 1, dept = "A") ON id | LEFT OUTER JOIN (ROW dept = "A", cost = 1) ON dept | KEEP id, dept, cost`,
+      []
+    );
+  });
+
   it('validates the target independently of the FORK branch', async () => {
     const { expectErrors: expectQueryErrors } = await setup();
     await expectQueryErrors(

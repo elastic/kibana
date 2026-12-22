@@ -154,6 +154,38 @@ describe('autocomplete', () => {
     });
   });
 
+  describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('columns after %s', (mnemonic) => {
+    it('suggests the projected columns from both sides once', async () => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(
+        `ROW id = 1, original = 2 | ${mnemonic} (ROW id = 1, raw = 3 | RENAME raw AS joined) ON id | KEEP /`
+      );
+      expect(items.map(({ label }) => label).sort()).toEqual(['id', 'joined', 'original']);
+    });
+
+    it('resolves a regular source using its FROM query', async () => {
+      const query = `ROW id = 1 | ${mnemonic} departments ON id | KEEP `;
+      const items = await suggest(query, query.length, {
+        getColumnsFor: async (request) =>
+          request?.query === 'FROM departments'
+            ? [
+                { name: 'id', type: 'integer', userDefined: false },
+                { name: 'department', type: 'keyword', userDefined: false },
+              ]
+            : [],
+      });
+      expect(items.map(({ label }) => label).sort()).toEqual(['department', 'id']);
+    });
+
+    it('offers fields from the first join as keys for the next join', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(
+        `ROW id = 1 | ${mnemonic} (ROW id = 1, dept = "A") ON id | INNER JOIN (ROW dept = "A") ON /`,
+        ['dept ']
+      );
+    });
+  });
+
   describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('%s ON completion', (mnemonic) => {
     const prefix = `ROW k = 1, s = "a", left_only = 1, bad = 1 | ${mnemonic} (ROW k = 2.0, s = "b", right_only = 2, bad = "x") ON `;
     it.each([
