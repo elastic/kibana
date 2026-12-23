@@ -22,6 +22,7 @@ interface BuildScheduleRuleGapFillingParams {
   rulesAuthz: DetectionRulesAuthz;
   fillGapsPayload: BulkManualRuleFillGaps['fill_gaps'];
   excludedReasons?: GapReasonType[];
+  total?: number;
 }
 
 interface BulkScheduleBackfillOutcome {
@@ -38,6 +39,7 @@ export const bulkScheduleRuleGapFilling = async ({
   rulesAuthz,
   fillGapsPayload,
   excludedReasons,
+  total = rules.length,
 }: BuildScheduleRuleGapFillingParams): Promise<BulkScheduleBackfillOutcome> => {
   const errors: Array<PromisePoolError<RuleAlertType, Error> | BulkOperationError> = [];
   // In the first step, we validate if it is possible to schedule backfill for the rules
@@ -75,7 +77,8 @@ export const bulkScheduleRuleGapFilling = async ({
   // Due to performance considerations we will backfill a maximum of 1000 gaps per rule when called with many rules
   // however, this endpoint will be called with one rule as well. In that case, we will increase the limit to 10_000
   // in order to attempt to fill all the gaps of the rule in the specified time range
-  const maxGapCountPerRule = rules.length === 1 ? 10_000 : 1000;
+  // this must use the whole action's total, not the batch size, or a last batch of one rule gets the 10_000 limit
+  const maxGapCountPerRule = total === 1 ? 10_000 : 1000;
 
   const { backfilled, skipped, errored } = await rulesClient.bulkFillGapsByRuleIds(
     {
