@@ -104,7 +104,7 @@ export const MAX_RELATED_ITEMS = 100;
 export const discoverSessionSanitizeResponseSchema = lazySchema(() =>
   z
     .object({
-      data: discoverSessionGetDataSchema,
+      data: discoverSessionApiDataSchema,
       warnings: discoverSessionWarningsSchema.optional(),
       related_items: z.array(asCodeRelatedItemSchema).max(MAX_RELATED_ITEMS).optional().meta({
         description:

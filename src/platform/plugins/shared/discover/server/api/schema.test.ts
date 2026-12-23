@@ -25,8 +25,11 @@ import {
   type DiscoverSessionApiEsqlTab,
   type DiscoverSessionApiMetricsTab,
 } from '@kbn/as-code-discover-schema';
-import { discoverSessionApiResponseSchema } from './schema';
-import { discoverSessionInternalDataSchema } from './internal_schema';
+import { discoverSessionApiResponseSchema, discoverSessionGetResponseSchema } from './schema';
+import {
+  discoverSessionInternalDataSchema,
+  discoverSessionInternalGetResponseSchema,
+} from './internal_schema';
 
 // Keep these values independent from the schema constants so contract changes require an explicit
 // test update.
@@ -1049,6 +1052,45 @@ describe('discoverSessionInternalDataSchema', () => {
         tabs: [{ ...inlineTab, unexpected: true }],
       }).success
     ).toBe(false);
+  });
+});
+
+describe.each([
+  ['classic', classicTab],
+  ['ES|QL', esqlTab],
+  ['metrics', metricsTab],
+] as const)('Discover session column limits for %s tabs', (_name, tab) => {
+  const sessionWithColumns = (count: number) => {
+    const columnOrder = Array.from({ length: count }, (_, index) => `field-${count - index}`);
+    const data = {
+      title: 'Session',
+      tabs: [{ ...tab, column_order: columnOrder }],
+    };
+    return { id: 'session-id', data, meta: {} };
+  };
+
+  it.each([101, 10_000])(
+    'preserves the order of %i columns on internal writes and GETs',
+    (count) => {
+      const response = sessionWithColumns(count);
+      const expected = response.data.tabs[0].column_order;
+      const internalWrite = discoverSessionInternalDataSchema.parse(response.data);
+      const internalGet = discoverSessionInternalGetResponseSchema.parse(response);
+      const publicGet = discoverSessionGetResponseSchema.parse(response);
+
+      expect(internalWrite.tabs[0].column_order).toEqual(expected);
+      expect(internalGet.data.tabs[0].column_order).toEqual(expected);
+      expect(publicGet.data.tabs[0].column_order).toEqual(expected);
+      expect(discoverSessionApiDataSchema.safeParse(response.data).success).toBe(false);
+    }
+  );
+
+  it('rejects 10,001 columns on internal writes and GETs', () => {
+    const response = sessionWithColumns(10_001);
+
+    expect(discoverSessionInternalDataSchema.safeParse(response.data).success).toBe(false);
+    expect(discoverSessionInternalGetResponseSchema.safeParse(response).success).toBe(false);
+    expect(discoverSessionGetResponseSchema.safeParse(response).success).toBe(false);
   });
 });
 

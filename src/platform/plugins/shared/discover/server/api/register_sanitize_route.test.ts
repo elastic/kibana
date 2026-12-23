@@ -9,7 +9,7 @@
 
 import { AS_CODE_DATA_VIEW_REFERENCE_TYPE } from '@kbn/as-code-data-views-schema';
 import type { DiscoverSessionApiData } from '@kbn/as-code-discover-schema';
-import { discoverSessionGetDataSchema } from '@kbn/as-code-discover-schema';
+import { discoverSessionApiDataSchema } from '@kbn/as-code-discover-schema';
 import { MAX_ID_LENGTH } from '@kbn/as-code-shared-schemas';
 import type { Type } from '@kbn/config-schema';
 import type { RequestHandlerContext, SavedObjectsType } from '@kbn/core/server';
@@ -192,7 +192,7 @@ describe('registerSanitizeRoute', () => {
         authz: { enabled: false, reason: expect.any(String) },
       });
       expect(getVersion(SANITIZE_IMPORT_PATH).config.validate).toMatchObject({
-        request: { body: discoverSessionGetDataSchema },
+        request: { body: discoverSessionApiDataSchema },
       });
     });
 
