@@ -26,6 +26,7 @@ export const LICENSE_ALLOWED = [
   '(WTFPL OR MIT)',
   '(MIT OR WTFPL)',
   '(Unlicense OR Apache-2.0)',
+  '(Apache-2.0 OR UPL-1.0)', // oracledb: dual-licensed, we elect Apache-2.0
   'AFLv2.1',
   '(AFL-2.1 OR BSD-3-Clause)',
   'Apache 2.0',
@@ -104,7 +105,7 @@ export const PER_PACKAGE_ALLOWED_LICENSES = {
   '@img/sharp-win32-ia32@0.35.5': ['Apache-2.0 AND LGPL-3.0-or-later'],
   '@img/sharp-win32-x64@0.35.5': ['Apache-2.0 AND LGPL-3.0-or-later'],
   'dompurify@3.4.11': ['(MPL-2.0 OR Apache-2.0)'],
-  'dompurify@3.4.17': ['(MPL-2.0 OR Apache-2.0)'],
+  'dompurify@3.5.1': ['(MPL-2.0 OR Apache-2.0)'],
   'node-liblzma@2.2.0': ['LGPL-3.0'],
 };
 // Globally overrides a license for a given package@version

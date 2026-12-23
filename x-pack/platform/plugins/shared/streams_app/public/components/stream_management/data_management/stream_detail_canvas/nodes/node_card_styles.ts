@@ -13,6 +13,7 @@ interface NodeCardStyleOptions {
   selected?: boolean;
   dragging?: boolean;
   danger?: boolean;
+  unsaved?: boolean;
 }
 
 // The selected card's shadow: an on-brand primary ring plus a soft primary glow.
@@ -24,18 +25,20 @@ const raisedShadow = (euiTheme: UseEuiTheme['euiTheme']) =>
 
 export const getNodeCardStyles = (
   euiTheme: UseEuiTheme['euiTheme'],
-  { width, selected, dragging, danger }: NodeCardStyleOptions
+  { width, selected, dragging, danger, unsaved }: NodeCardStyleOptions
 ) => {
   const borderColor = danger
     ? euiTheme.colors.borderStrongDanger
     : selected
       ? euiTheme.colors.primary
-      : euiTheme.colors.borderBaseSubdued;
+      : unsaved
+        ? euiTheme.colors.borderStrongText
+        : euiTheme.colors.borderBaseSubdued;
 
   return css`
     width: ${width}px;
     cursor: ${dragging ? 'grabbing' : 'grab'};
-    border: ${euiTheme.border.width.thin} solid ${borderColor};
+    border: ${euiTheme.border.width.thin} ${unsaved ? 'dashed' : 'solid'} ${borderColor};
     transition:
       transform 120ms ease-out,
       box-shadow 120ms ease-out,
@@ -51,7 +54,17 @@ export const getNodeCardStyles = (
     &:hover {
       transform: translateY(-2px);
       box-shadow: ${selected ? selectedShadow(euiTheme) : raisedShadow(euiTheme)};
-      ${!selected && !danger ? `border-color: ${euiTheme.colors.borderBasePlain};` : ''}
+      ${!selected && !danger && !unsaved ? `border-color: ${euiTheme.colors.borderBasePlain};` : ''}
     }
   `;
 };
+
+/** The shorter top and bottom padding of the source and destination cards, whose rows carry their own gaps. */
+export const getCompactCardPaddingStyles = (euiTheme: UseEuiTheme['euiTheme']) => css`
+  padding-block: ${euiTheme.size.m};
+`;
+
+/** The small monospace text of the numbers in a stats footer, such as a rate or an index count. */
+export const getStatNumberStyles = (euiTheme: UseEuiTheme['euiTheme']) => css`
+  font-weight: ${euiTheme.font.weight.semiBold};
+`;

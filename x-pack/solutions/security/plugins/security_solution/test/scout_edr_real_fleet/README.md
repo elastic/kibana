@@ -15,7 +15,7 @@ The default `test/scout/` config set has no Fleet Server and no VirtualBox/Multi
 
 Specs are grouped in namespaces (`<namespace>/{ui,api}/`). `shared_host/` holds the specs that share one enrolled host per Playwright worker (`fixtures/enrolled_endpoint.ts`). Scout does not allow root-level `ui/` or `api/` next to namespaces, so new suites go in a namespace of their own.
 
-All configs are listed in `.buildkite/scout_ci_config.yml` `excluded_configs` so default Scout discovery never picks them up. CI runs them one after the other, so each boots Elasticsearch, Kibana, and its own Endpoint VM.
+All configs are listed in `.buildkite/scout_ci_config.yml` `excluded_configs` so default Scout discovery never picks them up. CI starts Elasticsearch, Kibana, and Fleet Server once and runs the configs one after the other against them. Each config still creates its own Endpoint VMs.
 
 ## Local
 
@@ -65,6 +65,7 @@ Swap that config path for `shared_host/api/playwright.config.ts` to run the HTTP
 Not part of default Scout (`excluded_configs`). Agents use nested virtualization (`n2-highmem-4`), same class as Defend Workflows Cypress.
 
 - **Targets:** two parallel jobs. One runs stateful classic (ECH). One runs local serverless `security_complete`. Each job runs the `shared_host` UI config and then the `shared_host` API config; the stateful job then runs the `tamper_protection` API config, whose specs are stateful only. Specs opt in with `@local-stateful-classic` and `@local-serverless-security_complete` (no cloud tag, so Scout does not schedule them against a real project).
-- **PRs:** path-filtered (`fleet_packages.json`, Endpoint/EDR, response-actions, this suite, or its CI wiring) or labels `ci:scout-edr-real-fleet` / `ci:all-ui-test-suites`. Fleet plugin-only PRs do not upload this job.
+- **PRs:** path-filtered (`fleet_packages.json`, Endpoint/EDR, response-actions, this suite, the default-root page objects it imports (`endpoint_list_page.ts`, `policy_settings.ts`), or its CI wiring) or labels `ci:scout-edr-real-fleet` / `ci:all-ui-test-suites`. Fleet plugin-only PRs do not upload this job.
+  When a spec here imports another page object from `test/scout/**`, add that file to the lane's path filter in `.buildkite/scripts/pipelines/pull_request/pipeline.ts`.
 - **Weekdays on `main`:** dedicated Buildkite pipeline `kibana / security solution / scout edr real fleet` (05:00 America/New_York, Mon–Fri). Failures go to `#security-defend-workflows-tests`.
 - **Not** on every `kibana-security-solution-on-merge` run.

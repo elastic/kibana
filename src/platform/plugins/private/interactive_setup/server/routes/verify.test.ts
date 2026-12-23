@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { IRouter, RequestHandler, RequestHandlerContext, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
+import type { z } from '@kbn/zod';
 
 import { routeDefinitionParamsMock } from './index.mock';
 import { defineVerifyRoute } from './verify';
@@ -50,15 +50,13 @@ describe('Configure routes', () => {
         })
       );
 
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
-      expect(() => bodySchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-        `"[code]: expected value of type [string] but got [undefined]"`
-      );
-      expect(bodySchema.validate({ code: '123456' })).toMatchInlineSnapshot(`
-        Object {
-          "code": "123456",
-        }
-      `);
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
+      expect(bodySchema.safeParse({}).success).toBe(false);
+      expect(bodySchema.safeParse({ code: null }).success).toBe(false);
+      expect(bodySchema.safeParse({ code: 123456 }).success).toBe(false);
+      expect(bodySchema.safeParse({ code: '123456', extra: true }).success).toBe(false);
+      expect(bodySchema.parse({ code: '' })).toEqual({ code: '' });
+      expect(bodySchema.parse({ code: '123456' })).toEqual({ code: '123456' });
     });
 
     it('fails if verification code is invalid.', async () => {

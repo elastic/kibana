@@ -16,7 +16,7 @@ import { createUnitTestExecutor } from '../test_helpers';
 import type { ExpressionFunctionDefinition } from '..';
 import { ExecutionContract } from './execution_contract';
 import type { ExpressionValueBoxed } from '../expression_types';
-import { AbortReason, now } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason, now } from '@kbn/kibana-utils-common';
 
 beforeAll(() => {
   if (typeof performance === 'undefined') {

@@ -17,22 +17,26 @@
 import type { CoreSetup, CoreStart, ElasticsearchClient } from '@kbn/core/server';
 import { WORKFLOWS_EXECUTIONS_IO_DATA_STREAM } from './constants';
 import { ExecutionsIoDataClient } from './executions_io_data_client';
-import type { ExecutionsIoClient } from './executions_io_data_client';
+import type { ExecutionsIoClient, StepExecutionIoStore } from './executions_io_data_client';
 import { registerExecutionsIoDataStream } from './executions_io_data_stream';
 import { createRetryingEsClient } from '../../../../lib/create_retrying_es_client';
 import type { CreateDataClientDeps, EntityLifecycle } from '../../types';
 import { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_manager';
 
 /**
- * Registers and starts the IO data stream. Legacy `input` / `output` reads fall
- * back to the plain execution indexes inside {@link ExecutionsIoDataClient}.
+ * Registers and starts the IO data stream. Step input and output that are not in
+ * the stream are read from the step client inside {@link ExecutionsIoDataClient}.
  * This lifecycle creates the single {@link ExecutionsIoDataClient} instance.
  */
 export class ExecutionsIoEntityLifecycle implements EntityLifecycle<ExecutionsIoClient> {
   private esClient!: ElasticsearchClient;
   private metadataManager: DataStreamMetadataManager | undefined;
 
-  constructor(private readonly deps: CreateDataClientDeps) {}
+  constructor(
+    private readonly deps: CreateDataClientDeps & {
+      stepExecutionsDataClient: () => StepExecutionIoStore;
+    }
+  ) {}
 
   async initSetup(coreSetup: CoreSetup): Promise<void> {
     registerExecutionsIoDataStream(coreSetup, this.deps.dataRetention);
@@ -68,6 +72,7 @@ export class ExecutionsIoEntityLifecycle implements EntityLifecycle<ExecutionsIo
       esClient: this.esClient,
       metadataManager: this.metadataManager,
       logger: this.deps.logger,
+      stepExecutionsDataClient: this.deps.stepExecutionsDataClient(),
     });
   }
 }

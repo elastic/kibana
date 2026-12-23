@@ -54,6 +54,25 @@ function flattenToTimelineNonEcsData(obj: unknown, prefix = ''): TimelineNonEcsD
   return result;
 }
 
+const mergeDataWithEcs = (data: TimelineNonEcsData[], ecsData: Ecs): TimelineNonEcsData[] => {
+  const dataFieldSet = new Set(data.map((d) => d.field));
+  const ecsFlat = flattenToTimelineNonEcsData(ecsData);
+
+  const merged: TimelineNonEcsData[] = [...data];
+
+  for (const item of ecsFlat) {
+    if (!dataFieldSet.has(item.field)) {
+      dataFieldSet.add(item.field);
+      merged.push(item);
+    }
+  }
+
+  return merged;
+};
+
+// Every cell of an alerts table row shares the same `data` and `ecsData`, so the row is flattened once instead of per cell.
+const mergedByData = new WeakMap<TimelineNonEcsData[], WeakMap<Ecs, TimelineNonEcsData[]>>();
+
 /**
  * Merges timeline data with ECS data so entity identifier utils have access to all fields.
  * Data from the `data` array takes precedence over ECS for overlapping fields.
@@ -65,18 +84,19 @@ export const mergeTimelineDataWithEcs = (
   if (!ecsData) {
     return data ?? [];
   }
-
-  const dataFieldSet = new Set((data ?? []).map((d) => d.field));
-  const ecsFlat = flattenToTimelineNonEcsData(ecsData);
-
-  const merged: TimelineNonEcsData[] = [...(data ?? [])];
-
-  for (const item of ecsFlat) {
-    if (!dataFieldSet.has(item.field)) {
-      dataFieldSet.add(item.field);
-      merged.push(item);
-    }
+  if (!data) {
+    return mergeDataWithEcs([], ecsData);
   }
 
+  let mergedByEcs = mergedByData.get(data);
+  if (!mergedByEcs) {
+    mergedByEcs = new WeakMap();
+    mergedByData.set(data, mergedByEcs);
+  }
+  let merged = mergedByEcs.get(ecsData);
+  if (!merged) {
+    merged = mergeDataWithEcs(data, ecsData);
+    mergedByEcs.set(ecsData, merged);
+  }
   return merged;
 };

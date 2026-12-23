@@ -15,8 +15,10 @@ import { inject, injectable, optional } from 'inversify';
 import type { ActivityRecord } from '../../../common/activity';
 import { ActivityLog } from '../activity/activity_log';
 import { getErrorMessage } from '../errors/get_error_message';
+import { toSingleLine } from '../errors/to_single_line';
 import { AvailabilityService } from '../availability/availability_service';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
+import { RuleEventsWriter } from '../rules/rule_events_writer';
 import { DetectionSignalStore } from '../signals/signal_store';
 import { wrapReading } from '../signals/wrap_reading';
 import { DetectionStateClient } from '../state/detection_state_client';
@@ -42,6 +44,9 @@ import { DetectionEngineDataClient, KnowledgeIndicators, RunContext, Sources } f
 export const RUN_BUDGET_MS = 4 * 60_000;
 
 /** What stopping a strategy at a run-open check says, as opposed to a failure that happened to follow the end. */
+/** How many signal write failures a warning names, so a bad batch doesn't flood the log. */
+const MAX_LOGGED_FAILURES = 3;
+
 const RUN_ENDED_MESSAGE = 'the run ended before the result could be stored';
 
 function assertRunOpen(runSignal: AbortSignal): void {
@@ -119,6 +124,7 @@ export class EngineRunner {
     @inject(DetectionEngineDataClient) private readonly dataClient: ElasticsearchClient,
     @inject(KnowledgeIndicators) knowledge: KnowledgeIndicatorReader,
     @inject(ManagedRuleReader) private readonly rules: ManagedRuleReader,
+    @inject(RuleEventsWriter) private readonly ruleEvents: RuleEventsWriter,
     @inject(ActivityLog) private readonly activity: ActivityLog,
     @inject(RunSummaryStore) private readonly runSummaries: Pick<RunSummaryStore, 'write'>,
     @inject(CoreLogger) private readonly logger: Logger,
@@ -263,7 +269,7 @@ export class EngineRunner {
     /** The caller's own signal: the run budget also aborts `runSignal`, which is not a cancellation. */
     callerSignal?: AbortSignal;
   }): Promise<StrategyRunResult> {
-    const { spaceId, scheduledMinute } = this.runContext;
+    const { spaceId, runId, scheduledMinute } = this.runContext;
     const { strategy, from, to, skipped_minutes: skippedMinutes } = window;
     const strategyId = strategy.descriptor.id;
     const notes: string[] = [];
@@ -333,6 +339,7 @@ export class EngineRunner {
           },
           knowledge: this.knowledge,
           rules: this.rules,
+          ruleEvents: this.ruleEvents,
           cpsEnabled: this.cps?.getCpsEnabled() ?? false,
           abortSignal: controller.signal,
           logger: this.logger,
@@ -392,10 +399,16 @@ export class EngineRunner {
       if (failures.length > 0) {
         // Reading the window again would write the signals that did go in a second time, but a
         // lost signal cannot be recovered later.
+        // The notes reach readers without Elasticsearch privileges, so the reasons go to the activity
+        // log and, in case that best-effort write fails too, a bounded sample to the server log.
         notes.push(
-          ...failures.map(
-            ({ fingerprint, reason }) => `${strategyId}: could not store ${fingerprint}: ${reason}`
-          )
+          `${strategyId}: could not store ${failures.length} signal(s), the reasons are in the activity log`
+        );
+        this.logger.warn(
+          `Could not store ${failures.length} signal(s) of ${strategyId} in space ${spaceId}, run ${runId}: ${failures
+            .slice(0, MAX_LOGGED_FAILURES)
+            .map(({ fingerprint, reason }) => toSingleLine(`${fingerprint}: ${reason}`))
+            .join('; ')}`
         );
         result.error = `${failures.length} signal(s) could not be stored`;
         record({

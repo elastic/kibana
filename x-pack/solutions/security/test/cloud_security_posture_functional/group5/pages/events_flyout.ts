@@ -14,9 +14,26 @@ import {
   waitForEntityStoreV2Running,
 } from '../../../cloud_security_posture_api/utils';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
+import type { EsArchiveVariant } from '../../constants/es_archive_variants';
+import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { createEsArchiveLoader } from '../../utils/es_archive_loader';
 
 // eslint-disable-next-line import/no-default-export
-export default function ({ getPageObjects, getService }: SecurityTelemetryFtrProviderContext) {
+export default function (context: SecurityTelemetryFtrProviderContext) {
+  // FTR allows a single top-level suite per file: one nested suite runs per fixture variant
+  describe('Security Network Page - Graph visualization', function () {
+    this.tags(['cloud_security_posture_graph_viz']);
+
+    ES_ARCHIVE_VARIANTS.forEach((variant) => defineSuite(context, variant));
+  });
+}
+
+const defineSuite = (
+  { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
+  variant: EsArchiveVariant
+) => {
+  const { indexMode } = variant;
+  const archiveLoader = createEsArchiveLoader({ getService }, variant);
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -37,9 +54,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
   const entityFlyout = pageObjects.entityFlyout;
   const timelinePage = pageObjects.timeline;
 
-  describe('Security Network Page - Graph visualization', function () {
-    this.tags(['cloud_security_posture_graph_viz']);
-
+  describe(indexMode, function () {
     before(async () => {
       // Clean up any leftover alerts indices from previous failed runs
       for (const suffix of ['000001', '000002']) {
@@ -54,12 +69,8 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
 
       // security_alerts_modified_mappings - contains mappings for actor and target
       // security_alerts - does not contain mappings for actor and target
-      await esArchiver.load(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/security_alerts_modified_mappings'
-      );
-      await esArchiver.load(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_gcp_audit'
-      );
+      await archiveLoader.loadAlerts(ES_ARCHIVES.securityAlertsModifiedMappings);
+      await archiveLoader.loadLogs(ES_ARCHIVES.logsGcpAudit);
 
       await waitForPluginInitialized({ retry, supertest, logger });
       await ebtUIHelper.setOptIn(true); // starts the recording of events from this moment
@@ -88,9 +99,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         query: { match_all: {} },
         conflicts: 'proceed',
       });
-      await esArchiver.unload(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_gcp_audit'
-      );
+      await esArchiver.unload(ES_ARCHIVES.logsGcpAudit);
     });
 
     it('expanded flyout - filter by node', async () => {
@@ -257,6 +266,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       );
       await networkEventsPage.flyout.assertPreviewPanelIsOpen('group');
       await networkEventsPage.flyout.assertPreviewPanelGroupedItemsNumber(2);
+      // The action and the source IP are read from the documents, whatever the index mode
+      await expandedFlyoutGraph.assertGroupedItemsMetadata([
+        { title: 'google.iam.admin.v1.CreateRole', ip: '10.0.0.3' },
+        { title: 'google.iam.admin.v1.CreateRole', ip: '10.0.0.1' },
+      ]);
     });
 
     it('expanded flyout - test IP popover functionality', async () => {
@@ -455,9 +469,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       describe('via LOOKUP JOIN (v2)', () => {
         before(async () => {
           // Load v2 entity data into the entity store index created by v2 install
-          await esArchiver.load(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-          );
+          await esArchiver.load(ES_ARCHIVES.entityStoreV2);
 
           // Wait for entity data to be fully indexed
           await waitForEntityDataIndexed({
@@ -470,9 +482,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         });
 
         after(async () => {
-          await esArchiver.unload(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-          );
+          await esArchiver.unload(ES_ARCHIVES.entityStoreV2);
         });
 
         runEnrichmentTests();
@@ -503,15 +513,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
           const ALICE = 'user:alice@example.com@okta';
 
           before(async () => {
-            await esArchiver.load(
-              'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-            );
+            await archiveLoader.loadLogs(ES_ARCHIVES.logsOktaSystem);
           });
 
           after(async () => {
-            await esArchiver.unload(
-              'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-            );
+            await esArchiver.unload(ES_ARCHIVES.logsOktaSystem);
           });
 
           it('filters on the ranking arm that resolved the opened document, not every identity field', async () => {
@@ -978,7 +984,82 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
             );
           });
         });
+
+        describe('entity AI summary on the actor of the origin event', () => {
+          // The summaries live in the entity store metadata data stream of the (default) space.
+          const METADATA_DATA_STREAM = '.entities.v2.metadata.default';
+          const ACTOR_ENTITY_ID = 'user:rel-hierarchy-root-user@gcp';
+          const TARGET_ENTITY_IDS = [
+            'user:rel-hierarchy-identity-1@gcp',
+            'host:rel-hierarchy-host-1',
+          ];
+          const SUMMARY_TEXT =
+            'Frequent policy updates from this identity across several projects.';
+          const seededSummaryIds: string[] = [];
+
+          const seedActorAiSummary = async (): Promise<void> => {
+            const now = new Date();
+            const { _id: summaryId } = await es.index({
+              index: METADATA_DATA_STREAM,
+              // Data streams only accept `create` operations.
+              op_type: 'create',
+              document: {
+                '@timestamp': now.toISOString(),
+                'event.kind': 'event',
+                'event.action': 'ai_summary_generated',
+                'entity.id': ACTOR_ENTITY_ID,
+                'entity.type': 'user',
+                'Ai_summary.generated_by': 'manual',
+                'Ai_summary.generated_at': now.getTime(),
+                'Ai_summary.highlights': [{ title: 'Policy activity', text: SUMMARY_TEXT }],
+                'Ai_summary.staleness': { enabled_signals: [], snapshot: {} },
+              },
+              refresh: true,
+            });
+            seededSummaryIds.push(summaryId);
+          };
+
+          afterEach(async () => {
+            if (seededSummaryIds.length === 0) return;
+            await es.deleteByQuery({
+              index: METADATA_DATA_STREAM,
+              query: { ids: { values: seededSummaryIds } },
+              refresh: true,
+              conflicts: 'proceed',
+            });
+            seededSummaryIds.length = 0;
+          });
+
+          it('shows the summary on the actor of the origin event only and opens the entity details from it', async () => {
+            await seedActorAiSummary();
+
+            await networkEventsPage.navigateToNetworkEventsPage(
+              `${networkEventsPage.getAbsoluteTimerangeFilter(
+                '2024-09-01T00:00:00.000Z',
+                '2024-09-02T00:00:00.000Z'
+              )}&${networkEventsPage.getFlyoutFilter('rel-hierarchy-event-ftr-1')}`
+            );
+            await networkEventsPage.waitForListToHaveEvents();
+
+            await networkEventsPage.flyout.expandVisualizations();
+            await networkEventsPage.flyout.assertGraphPreviewVisible();
+            // The non-interactive graph preview in the flyout shows no summary.
+            await expandedFlyoutGraph.assertPreviewHasNoAiSummary();
+
+            await expandedFlyoutGraph.expandGraph();
+            await expandedFlyoutGraph.waitGraphIsLoaded();
+
+            // The actor of the origin event shows its summary, the targets have none.
+            await expandedFlyoutGraph.assertNodeAiSummary(ACTOR_ENTITY_ID, SUMMARY_TEXT);
+            for (const targetEntityId of TARGET_ENTITY_IDS) {
+              await expandedFlyoutGraph.assertNodeHasNoAiSummary(targetEntityId);
+            }
+
+            await expandedFlyoutGraph.clickNodeAiSummaryViewDetails(ACTOR_ENTITY_ID);
+            await entityFlyout.assertEntityPanelIsOpen('user');
+          });
+        });
       });
     });
   });
-}
+};

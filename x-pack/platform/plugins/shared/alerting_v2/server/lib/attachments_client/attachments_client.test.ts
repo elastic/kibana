@@ -257,12 +257,64 @@ describe('createAttachmentsClient', () => {
           id: 'generated-attachment-id',
           type: RULE_ATTACHMENT_TYPE,
           description: 'Rule: CPU high',
-          data,
+          data: { ...data, id: 'generated-attachment-id' },
         },
         undefined
       );
       expect(attachments.update).not.toHaveBeenCalled();
       expect(result).toEqual({ id: 'added', current_version: 1 });
+    });
+
+    it('keeps the id a rule draft already has', async () => {
+      const { rules } = createAttachmentsClient(attachments);
+      const data = { id: 'rule-id', metadata: { name: 'CPU high' } };
+
+      await rules.saveDraft(rules.getDraft(), data);
+
+      expect(attachments.add).toHaveBeenCalledWith(expect.objectContaining({ data }), undefined);
+    });
+
+    it('uses the origin as the id of a rule draft without one', async () => {
+      attachments.getAttachmentRecord.mockReturnValue(
+        record('rule-att', RULE_ATTACHMENT_TYPE, ruleData, { origin: 'rule-1' })
+      );
+      const { rules } = createAttachmentsClient(attachments);
+
+      await rules.saveDraft(rules.getDraft('rule-att'), { metadata: { name: 'CPU high' } });
+
+      expect(attachments.update).toHaveBeenCalledWith(
+        'rule-att',
+        expect.objectContaining({ data: { id: 'rule-1', metadata: { name: 'CPU high' } } }),
+        undefined
+      );
+    });
+
+    it('assigns an id to an existing rule draft without one', async () => {
+      attachments.getAttachmentRecord.mockReturnValue(
+        record('rule-att', RULE_ATTACHMENT_TYPE, ruleData)
+      );
+      const { rules } = createAttachmentsClient(attachments);
+
+      await rules.saveDraft(rules.getDraft('rule-att'), { metadata: { name: 'CPU high' } });
+
+      expect(attachments.update).toHaveBeenCalledWith(
+        'rule-att',
+        expect.objectContaining({
+          data: { id: 'generated-attachment-id', metadata: { name: 'CPU high' } },
+        }),
+        undefined
+      );
+    });
+
+    it('does not assign ids to action policy drafts', async () => {
+      const { actionPolicies } = createAttachmentsClient(attachments);
+
+      await actionPolicies.saveDraft(actionPolicies.getDraft(), { name: 'Policy' });
+
+      expect(attachments.add).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { name: 'Policy' } }),
+        undefined
+      );
     });
 
     it('links a new attachment to the draft origin and attributes it to the given actor', async () => {
@@ -280,7 +332,7 @@ describe('createAttachmentsClient', () => {
           id: 'generated-attachment-id',
           type: RULE_ATTACHMENT_TYPE,
           description: 'Rule: CPU high',
-          data,
+          data: { ...data, id: 'rule-1' },
           origin: 'rule-1',
         },
         ATTACHMENT_REF_ACTOR.agent

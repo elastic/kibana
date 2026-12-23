@@ -9,7 +9,6 @@ import React from 'react';
 import type { Dispatch } from 'redux-v4';
 import type { DataTableRecord, RowControlColumn } from '@kbn/discover-utils';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
 
 import { DefaultCellRenderer } from '../../cell_rendering/default_cell_renderer';
 import { defaultHeaders, mockTimelineData } from '../../../../../common/mock';
@@ -28,7 +27,6 @@ import { useKibana } from '../../../../../common/lib/kibana';
 import { createStartServicesMock } from '../../../../../common/lib/kibana/kibana_react.mock';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { initialUserPrivilegesState } from '../../../../../common/components/user_privileges/user_privileges_context';
-import { createExpandableFlyoutApiMock } from '../../../../../common/mock/expandable_flyout';
 import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
 import { createFlyoutApiMock } from '../../../../../flyout_v2/use_flyout_api.mock';
 import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
@@ -49,7 +47,6 @@ jest.mock('../../../../containers', () => ({
 
 jest.mock('../../../../../common/components/user_privileges');
 
-jest.mock('@kbn/expandable-flyout');
 jest.mock('../../../../../flyout_v2/use_flyout_api');
 
 jest.mock('../../../../../common/hooks/use_experimental_features');
@@ -134,7 +131,6 @@ describe('PinnedTabContent Leading actions - notes', () => {
     });
 
     flyoutApi = createFlyoutApiMock();
-    jest.mocked(useExpandableFlyoutApi).mockReturnValue(createExpandableFlyoutApiMock());
     jest.mocked(useFlyoutApi).mockReturnValue(flyoutApi);
 
     useKibanaMock.mockReturnValue(kibanaMockResult);

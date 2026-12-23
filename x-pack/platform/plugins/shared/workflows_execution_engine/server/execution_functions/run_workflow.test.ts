@@ -176,6 +176,7 @@ describe('runWorkflow', () => {
     let workflowExecutionRepository: ReturnType<typeof createMockWorkflowExecutionRepository>;
     let stepExecutionRepository: ReturnType<typeof createMockStepExecutionRepository>;
     let mockGetWorkflowExecutionFromState: jest.Mock;
+    let mockLoadSecrets: jest.Mock;
     const recordedSpans: Array<{ end: jest.Mock; setOutcome: jest.Mock }> = [];
 
     const defaultRunningExecution = () => ({
@@ -230,9 +231,14 @@ describe('runWorkflow', () => {
       stepExecutionRepository = createMockStepExecutionRepository();
 
       mockGetWorkflowExecutionFromState = jest.fn().mockImplementation(defaultRunningExecution);
+      mockLoadSecrets = jest.fn().mockResolvedValue(true);
 
       mockSetupDependencies.mockResolvedValue({
-        ...buildMockSetupDependenciesReturn({ workflowRuntime, workflowExecutionRepository }),
+        ...buildMockSetupDependenciesReturn({
+          workflowRuntime,
+          workflowExecutionRepository,
+          loadSecrets: mockLoadSecrets,
+        }),
         workflowExecutionState: {
           getWorkflowExecution: mockGetWorkflowExecutionFromState,
           getLastFailedStepContext: jest.fn(),
@@ -261,6 +267,7 @@ describe('runWorkflow', () => {
               error: expect.objectContaining({ type: 'WorkflowAccessDeniedError' }),
             })
           );
+          expect(mockLoadSecrets).not.toHaveBeenCalled();
           expect(workflowRuntime.start).not.toHaveBeenCalled();
           expect(mockGetCurrentWorkflow).toHaveBeenCalledWith('wf', spaceId, {
             includeGlobal: true,
@@ -404,8 +411,12 @@ describe('runWorkflow', () => {
       it('calls workflowRuntime.start then workflowExecutionLoop in order', async () => {
         await runWorkflowWithDefaults();
 
+        expect(mockLoadSecrets).toHaveBeenCalledTimes(1);
         expect(workflowRuntime.start).toHaveBeenCalledTimes(1);
         expect(mockWorkflowExecutionLoop).toHaveBeenCalledTimes(1);
+        expect(mockLoadSecrets.mock.invocationCallOrder[0]).toBeLessThan(
+          workflowRuntime.start.mock.invocationCallOrder[0]!
+        );
         expect(workflowRuntime.start.mock.invocationCallOrder[0]).toBeLessThan(
           mockWorkflowExecutionLoop.mock.invocationCallOrder[0]!
         );
@@ -427,10 +438,13 @@ describe('runWorkflow', () => {
 
       it('reports task performance metrics after the execution loop', async () => {
         const telemetryClient = createMockTelemetryClient();
-        mockSetupDependencies.mockResolvedValue({
-          ...buildMockSetupDependenciesReturn({ workflowRuntime, workflowExecutionRepository }),
-          telemetryClient,
-        });
+        mockSetupDependencies.mockResolvedValue(
+          buildMockSetupDependenciesReturn({
+            workflowRuntime,
+            workflowExecutionRepository,
+            telemetryClient,
+          })
+        );
 
         await runWorkflowWithDefaults();
 
@@ -583,6 +597,7 @@ describe('runWorkflow', () => {
             `Event-driven execution is disabled; skipping workflow run ${workflowRunId}`
           )
         );
+        expect(mockLoadSecrets).not.toHaveBeenCalled();
         expect(workflowRuntime.start).not.toHaveBeenCalled();
         expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
       });
@@ -725,6 +740,32 @@ describe('runWorkflow', () => {
       });
     });
 
+    describe('secrets that cannot be read', () => {
+      it('ends the run without a rethrow, and runs the clean-up of a finished run', async () => {
+        mockLoadSecrets.mockResolvedValueOnce(false);
+        const reportWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+        const meteringService = { reportWorkflowExecution } as unknown as WorkflowsMeteringService;
+        const failedExecution = {
+          id: workflowRunId,
+          workflowId: 'wf',
+          spaceId,
+          status: ExecutionStatus.FAILED,
+        };
+        workflowExecutionRepository.getWorkflowExecutionById
+          .mockResolvedValueOnce(defaultRunningExecution())
+          .mockResolvedValue(failedExecution);
+
+        await expect(runWorkflowWithDefaults({ meteringService })).resolves.toBeUndefined();
+
+        expect(workflowRuntime.start).not.toHaveBeenCalled();
+        expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
+        expect(reportWorkflowExecution).toHaveBeenCalledWith(
+          failedExecution,
+          dependencies.cloudSetup
+        );
+      });
+    });
+
     describe('queued-at-start handling', () => {
       it('returns shouldDeleteTask when the dormant queue run is handled at task start', async () => {
         mockHandleQueuedWorkflowRunAtTaskStart.mockResolvedValueOnce(true);
@@ -732,6 +773,7 @@ describe('runWorkflow', () => {
         const result = await runWorkflowWithDefaults();
 
         expect(result).toEqual({ shouldDeleteTask: true });
+        expect(mockLoadSecrets).not.toHaveBeenCalled();
         expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
       });
 
@@ -772,6 +814,7 @@ describe('runWorkflow', () => {
     let mockGetWorkflowExecution: jest.Mock;
     let mockGetWorkflowExecutionFromState: jest.Mock;
     let mockRuntimeStart: jest.Mock;
+    let mockLoadSecrets: jest.Mock;
     const mockWorkflowExecutionRepositoryForEmit = createMockWorkflowExecutionRepository();
     const mockStepExecutionRepositoryForEmit = createMockStepExecutionRepository();
 
@@ -798,6 +841,7 @@ describe('runWorkflow', () => {
         .fn()
         .mockReturnValue(nonTerminalExecutionForFreshFetch);
       mockRuntimeStart = jest.fn().mockResolvedValue(undefined);
+      mockLoadSecrets = jest.fn().mockResolvedValue(true);
 
       mockWorkflowExecutionEngineLocal.triggerEvents.emitEvent.mockClear();
       mockWorkflowExecutionEngineLocal.triggerEvents.emitEvent.mockResolvedValue(undefined);
@@ -821,6 +865,7 @@ describe('runWorkflow', () => {
           getWorkflowExecutionById: mockGetWorkflowExecutionById,
         },
         esClient: elasticsearchServiceMock.createElasticsearchClient(),
+        loadSecrets: mockLoadSecrets,
       } as any);
     });
 
@@ -1046,6 +1091,7 @@ describe('runWorkflow', () => {
         stepExecutionRepository: mockStepExecutionRepositoryForEmit,
       });
 
+      expect(mockLoadSecrets).not.toHaveBeenCalled();
       expect(mockRuntimeStart).not.toHaveBeenCalled();
       expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
       expect(reportWorkflowExecution).toHaveBeenCalledTimes(1);

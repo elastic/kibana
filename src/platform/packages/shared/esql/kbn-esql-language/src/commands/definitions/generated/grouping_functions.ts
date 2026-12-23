@@ -6837,7 +6837,7 @@ const tbucketDefinition: FunctionDefinition = {
   name: EsqlFunctionNames.TBUCKET,
   description: i18n.translate('esqlLanguage.esql.definitions.tbucket', {
     defaultMessage:
-      'Creates groups of values - buckets - out of a `@timestamp` attribute.\nThe size of the buckets can be provided directly as a duration or period.\nAlternatively, the bucket size can be chosen based on a recommended count\nand a range.\n\nWhen using ES|QL in Kibana, the range can be derived automatically from the\n`@timestamp` filter\nthat Kibana adds to the query.',
+      "Creates groups of values - buckets - out of a `@timestamp` attribute.\n`TBUCKET` always uses `@timestamp`, so unlike\n`BUCKET`\nit doesn't take a field argument. Write `TBUCKET(1 hour)`, not `TBUCKET(@timestamp, 1 hour)`.\nThe size of the buckets can be provided directly as a duration or period.\nAlternatively, the bucket size can be chosen based on a recommended count\nand a range.\n\nWhen using ES|QL in Kibana, the range can be derived automatically from the\n`@timestamp` filter\nthat Kibana adds to the query.",
   }),
   preview: false,
   alias: undefined,

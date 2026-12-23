@@ -9,6 +9,7 @@ import { serverUnavailable } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
+import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
 import { MANUAL_AUTOMATION_TRIGGER_SOURCE } from '../../../common/automation_run';
 import { mapRunStatus, SKIP_REASONS } from './map_run_status';
 import { TRIGGER_STEP_IDS } from './count_skipped_runs';
@@ -50,7 +51,7 @@ export const listAutomationRunsRoute = createNightshiftInvestigationsServerRoute
   }) => {
     const workflowsManagement = getWorkflowsManagement();
     if (!workflowsManagement) {
-      throw serverUnavailable('Workflows management is not available');
+      throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
     }
 
     const spaceId =
@@ -152,6 +153,7 @@ export const listAutomationRunsRoute = createNightshiftInvestigationsServerRoute
         title,
         message: getString(input['message']) ?? getString(input['instructions']),
         investigationId: getString(output['investigation_id']),
+        investigationExecutionId: getString(output['execution_id']),
         skipReason: skipReason ?? null,
         dailyLimit: typeof output['daily_limit'] === 'number' ? output['daily_limit'] : undefined,
         error: status === 'failed' ? exec.error?.message.slice(0, MAX_ERROR_LENGTH) : undefined,

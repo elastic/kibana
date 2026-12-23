@@ -30,6 +30,28 @@ This issue is resolved in {{stack}} 9.4.9, 9.5.6, and 9.6.0.
 
 ::::
 
+::::{dropdown} {{agents}} on version-specific agent policies reload their configuration continuously
+
+Applies to: {{stack}} 9.4.0–9.4.4, 9.5.0
+
+**Details**
+
+When an agent policy contains an integration or input that requires a minimum {{agent}} version, {{fleet}} creates [version-specific agent policies](docs-content://reference/fleet/version-specific-agent-policies.md) and assigns each {{agent}} to the one that matches its version. The policy that {{fleet}} sends to these {{agents}} contains the ID of the primary agent policy instead of the ID of the version-specific policy. {{agent}} reports this ID when it checks in, so {{fleet-server}} detects a policy mismatch and sends the policy to {{agent}} again. Applying the policy re-creates the mismatch, so the cycle repeats on almost every check-in.
+
+{{agents}} on version-specific agent policies are affected if they run version 9.3.5–9.3.8, 9.4.2–9.4.10, or any 9.5 version. Earlier {{agent}} versions don't report their policy ID when they check in, so the cycle doesn't start. Affected {{agents}} keep reloading their configuration, and their inputs restart repeatedly, which can look like {{agent}} is restarting continuously.
+
+To check whether you're affected, set the {{fleet-server}} log level to `debug` and look for repeated `Policy ID mismatch detected, reassigning agent.` messages. In these messages, `agent_policy_id` is the ID of the primary agent policy and `new_policy_id` is the ID of the version-specific policy, which ends in the {{agent}} minor version, for example `#9.4`.
+
+**Workaround**
+
+Upgrade to {{stack}} 9.4.5+ or 9.5.1+. Then, for each affected agent policy, make any change to the policy settings, such as its description, and save it. Saving the agent policy updates its version-specific policies, which stops the cycle for {{agents}} that are already affected.
+
+**Resolved**
+
+This issue is resolved in {{stack}} 9.4.5, 9.5.1, and 9.6.0.
+
+::::
+
 ::::{dropdown} Upgrading to versions 9.4.0-9.4.2 on deployments with many rules might cause {{kib}} instability
 
 Applies to: {{stack}} 9.4.0-9.4.2
@@ -160,6 +182,20 @@ When agentless integrations are deployed in {{fleet}} in an {{ech}} deployment, 
 **Resolved**
 
 This issue is resolved in {{stack}} 9.1.6.
+
+::::
+
+::::{dropdown} Searching saved queries by name ignores non-ASCII characters
+
+Applies to: {{stack}} 9.0.0 and later
+
+**Details**
+
+In the **Load query** menu of the query bar (in Discover, Dashboards, and other apps that use it), searching saved queries by name only matches ASCII characters. Characters outside of the basic Latin alphabet, such as Japanese, Chinese, Korean, Cyrillic, Arabic, or accented Latin characters, are ignored. A search that contains only these characters returns every saved query instead of filtering the list. For more information, check [#309038](https://github.com/elastic/kibana/issues/309038).
+
+**Workaround**
+
+Scroll through the **Load query** list to find the query, or include an ASCII word in saved query names so that you can search for them.
 
 ::::
 

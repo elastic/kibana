@@ -8,10 +8,13 @@ what they find as detection signals. The server is built with Kibana DI (`server
 `public/` holds one hidden page for the engine's developers, `/app/nightshiftDetectionDebug`. It
 calls `_tick` and `_reconcile` in the current space and shows what they return. **Set up this
 space** finds or creates the `nightshift_detection` service account as the current user and calls
-`_enable` with it; on stateful the account's role must exist first (`ensureNightshiftServiceAccountRoles`). It has no nav link
-and no gate besides the plugin being enabled, so it is deleted, with `public/` and the
-`nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin is
-turned on in any shipped config.
+`_enable` with it; on stateful the account's role must exist first (`ensureNightshiftServiceAccountRoles`). The header shows
+the engine's health (`/health`); **Runs** lists the space's newest run summaries through
+`GET /internal/nightshift/detection/_debug/runs` (`manage_nightshift`), and a run opens what each
+strategy did and noted. It has no nav link
+and no gate besides the plugin being enabled, so it is deleted, with `public/`, the `_debug` routes
+and the `nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin
+is turned on in any shipped config.
 
 ## Availability
 
@@ -24,10 +27,93 @@ Enterprise license.
 
 Server code is grouped by what it does, so a new feature adds a folder instead of growing a shared one:
 
-- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` runs a signal's evidence queries (once each per run, up to a cap) and builds the judge's case from them, within a size budget.
+- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` runs a signal's evidence queries and builds the case the judge reads, within a size budget. A query that returned rows is a pointer, its `id` and `query`, which the judge reads by id. The case never holds row values or column names.
+- `server/agents/<agent>/` and `server/tools/<tool>/`: the Agent Builder agents and the tools they call, laid out as in `nightshift_investigations`.
 - `server/utils/`: small helpers that more than one domain uses, one function per file, as in other Kibana plugins. A helper only one domain uses stays in that domain's folder.
 - `server/routes/<feature>/`: one folder of routes per feature, built on `BaseEngineRoute`.
 - `server/setup/bind_<feature>.ts`: the DI bindings of one feature, loaded from `server/index.ts`.
+
+## Detection triager
+
+The Nightshift Detection Triager (`nightshift.detection-triager`) reads a batch of one to ten
+detection cases and answers each: a verdict per evidence item, whether the signal joins a candidate
+event or another case of the batch, the severity, and the title, summary, hypothesis, confidence and
+impact. It is registered at setup and installed in the default space at start, only when the plugin
+is enabled (`xpack.nightshiftDetection.enabled`), so it never exists by default. Agent Builder is an
+optional dependency: without it the engine runs and the triager, its attachment type and its tools
+are not registered. An install does not overwrite a user's edits to the profile.
+
+It is a plain Agent Builder agent: its input is a `platform.nightshift_detection_case` attachment
+on the conversation, and its answer is one JSON object, `{ "answers": [...] }`, with one element per
+case, each keyed by its `detection_id` and matching `common/detection_triager_answer.ts`. It writes
+nothing.
+
+### The detection case attachment
+
+A caller attaches detections by reference: the attachment's `origin` is a JSON array of up to
+`TRIAGER_BATCH_MAX` (10) significant-events detections as stored in
+`.significant_events-detections`, the input Discovery reads, or one detection (a batch of one). The
+attachment type sorts them oldest first, rejects an empty batch, more than the cap or a repeated
+`detection_id`, and builds each case when the message is sent:
+
+- The caller needs the Nightshift manage privilege in the space, and the space must
+  be set up with its detection service account.
+- The detection becomes a signal on the rule-backed query its `rule_uuid` names: the query's lines
+  in the change-point bucket (1 minute for a critical rule, else 5) are its evidence, the query's one
+  linked service (else the source) its entity, and the p-value its value. A detection with no such
+  query, no change-point bucket or a query that is not filter-only gets no case. It is listed with
+  its reason in the attachment's `unmapped` and the server log, and the rest of the batch is
+  triaged; the message fails only when no detection maps. The triager and the reply never show
+  `unmapped`, so a missing answer may be a skipped detection: sending it alone returns the reason.
+- Knowledge indicators and the dependency map are read as the space's detection service account,
+  as the engine reads them. Evidence queries run as the caller, so a case never holds rows the
+  caller can't read.
+- Outside the engine there are no stored events to join: a case can only join an earlier case of
+  the same batch (see below), and the earliest case is a `new_event` case.
+- The rows of every `found` evidence item are read then and kept on the attachment, so the tools
+  never run an evidence query.
+
+```json
+POST /api/agent_builder/converse
+{
+  "agent_id": "nightshift.detection-triager",
+  "connector_id": "my-connector",
+  "input": "Triage the attached detection cases.",
+  "attachments": [{ "type": "platform.nightshift_detection_case", "origin": "<detections as a JSON array>" }]
+}
+```
+
+nightshift-evals calls it this way and scores the answers with the evaluators Discovery uses, so
+the two are compared on the same detections.
+
+### Tools and joins
+
+The two tools are read-only and read the conversation's cases. Both take the `detection_id` of the
+case and put it in their result, because evidence ids (`E1`) repeat across cases:
+
+- `platform.nightshift.detection_read_case_evidence`: the rows of a `found` evidence item, each with a `row_ref` such as `E1#3`.
+- `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology. It runs as the detection service account, under the same privilege check as the case.
+
+Batch cases join each other through the engine's join scoring. The builder maps each detection that
+has a signal to it, orders them by signal time, and scores each signal against the earlier ones as open
+events of one member (`scoreJoinCandidates`, then `decideJoin`, the same code the engine uses). A
+signal with candidates is a `join` case: it carries the best few, with `relation`, `via` and
+`minutes_apart`, and `omitted_candidates` for the rest. A candidate's `event.id` is the earlier
+case's `detection_id`, and the triager picks one with `join_event_id` after reading both sides'
+rows, or none. The earliest signal has no candidates and is a `new_event` case. Candidates only
+point backwards, so a join cannot loop or name itself.
+
+The engine does not call the triager. A `/converse` reply is chat text: Agent Builder's system
+prompt asks the model to write for a person, in Markdown with JSON in code blocks, while the
+triager's instructions ask for the JSON object alone, and `/converse` cannot bind a reply to a
+schema. A model may still put text or a code fence around the answer, so a caller takes the JSON
+object that holds `answers`; only a run through `executeAgent` with an output schema guarantees the
+shape. The answers are unvalidated: checking
+them against the case and the rows the run read, and storing them, are left to the caller. The cap
+of 10 cases per batch is provisional until a full batch is measured against the 120,000-character
+limit per case.
+
+The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
 
 ## Managed workflows
 
@@ -109,6 +195,12 @@ strategy lags more than three cadences or failed three runs in a row, `stalled` 
 the last 7 minutes (busy ticks don't count, so a run that never ends and keeps the lock reads
 `stalled`), and `not_set_up` without a service account; `reasons` says why in words.
 
+`GET /internal/nightshift/detection/strategies` (`read_nightshift`) lists every registered strategy
+with its description, cadence and settle delay, the alerting rules it owns (read as the space's
+detection service account, so the reader needs no Alerting privilege) and its health, including what
+its last run noted. In a space that is not set up, every strategy has `rules: null` and the response
+says `rules_unavailable_reason: 'not_set_up'`.
+
 ## Running it locally
 
 Add to `config/kibana.dev.yml`:
@@ -123,6 +215,10 @@ xpack.security.serviceAccounts.enabled: true
 The engine runs a space as the deployment's `nightshift_detection` service account. Kibana never
 creates the account: a user with the `manage_security` cluster privilege and the Nightshift manage
 privilege runs the setup, and the server only binds the space to the account it is given.
+
+Like the rest of Nightshift, the engine writes in the default space only, unless the
+`nightshift.multiSpace.enabled` feature flag is on. Elsewhere `_enable`, `_tick` and `_reconcile`
+answer 400; the reads (and `_judge_case_replay`, which writes nothing) stay open in every space.
 
 `POST /internal/nightshift/detection/service_account/_enable` with `{ "serviceAccountId": "<id>" }`
 binds the space to an existing account. Calling it again with the same id changes nothing; another

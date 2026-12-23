@@ -6,9 +6,10 @@
  */
 
 import { registerExecutionRoutes } from './executions';
+import { registerFormRoutes } from './forms';
 import { registerInternalRoutes } from './internal';
 import { registerLibraryRoutes } from './library';
-import { registerPageRoutes } from './pages';
+import { registerSecretsRoutes } from './secrets';
 import type { RouteDependencies } from './types';
 import { registerWorkflowRoutes } from './workflows';
 
@@ -17,7 +18,8 @@ export function defineRoutes(deps: RouteDependencies): void {
   registerExecutionRoutes(deps);
   registerInternalRoutes(deps);
   registerLibraryRoutes(deps);
-  if (deps.config.pages.enabled) {
-    registerPageRoutes(deps);
+  registerSecretsRoutes(deps);
+  if (deps.config.forms.enabled) {
+    registerFormRoutes(deps);
   }
 }

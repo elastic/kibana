@@ -20,10 +20,12 @@ import { getDocument } from './tools/get_document';
 import { getInventory } from './tools/get_inventory';
 import { getParameter } from './tools/get_parameter';
 import { listAutomationExecutions } from './tools/list_automation_executions';
+import { listCommandInvocations } from './tools/list_command_invocations';
 import { listCommands } from './tools/list_commands';
 import { listDocuments } from './tools/list_documents';
 import { putParameter } from './tools/put_parameter';
 import { sendCommand } from './tools/send_command';
+import { sendCommandToTargets } from './tools/send_command_to_targets';
 import { startAutomationExecution } from './tools/start_automation_execution';
 import { stopAutomationExecution } from './tools/stop_automation_execution';
 
@@ -42,10 +44,7 @@ export const AwsSsmConnector: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features. Ship ['agentBuilder'] first, then add 'workflows'
-    // in a follow-up PR once this connector type exists on every Production-NonCanary node.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
@@ -84,7 +83,9 @@ export const AwsSsmConnector: ConnectorSpec = {
     listDocuments,
     getDocument,
     sendCommand,
+    sendCommandToTargets,
     getCommandInvocation,
+    listCommandInvocations,
     listCommands,
     cancelCommand,
     startAutomationExecution,
@@ -105,6 +106,7 @@ export const AwsSsmConnector: ConnectorSpec = {
     "- To run an Automation runbook: find it with `listDocuments`, read its parameters and steps with `getDocument`, confirm with the user, call `startAutomationExecution`, then call `getAutomationExecution` until `isFinished` is true. On failure, the failed step's `failureMessage` or `failureDetails` says why.",
     '- To stop something you started, call `cancelCommand` for a command or `stopAutomationExecution` for a runbook, then read its status again to confirm it was cancelled.',
     '- To see what ran on a node, call `listCommands` with its `instanceId`, then `getCommandInvocation` for the output.',
+    '- To see which nodes a command reached and how each one ended, call `listCommandInvocations` with its `commandId`.',
     '- To check installed software or patches: call `findNodesByInventory` to find the nodes with an application, then `getInventory` on a node for its version. Prefer inventory over running a command when it answers the question.',
     '',
     '### Gotchas',

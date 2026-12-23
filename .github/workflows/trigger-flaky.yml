@@ -34,13 +34,15 @@ jobs:
           COMMENT_BODY: ${{github.event.comment.body}}
           ISSUE_NUMBER: ${{github.event.issue.number}}
         run: |
-          # Match `/flaky` and capture only the config list. Tokens are
-          # `type:path[:count]` and never span lines, so the match stops before any
-          # footer, markers, trailing CR, or prose the comment carries below the
-          # command — validating and extracting the configs in one step.
+          # Ignore the gh-aw footer and undo only its Markdown escape for underscores.
+          command_line="${COMMENT_BODY%%$'\n'*}"
+          command_line="${command_line%$'\r'}"
+          command_line="${command_line//\\_/_}"
+
+          # Match the entire line so a malformed path can't trigger a run on a prefix.
           # Pattern: type:path[:count] where path cannot contain .., start with ./ or /, or end with /
           config_token='(ftrConfig|scoutConfig|config):[a-zA-Z0-9_-]+([/.][a-zA-Z0-9_-]+)*(:[0-9]+)?'
-          if [[ ! "$COMMENT_BODY" =~ ^/flaky[[:blank:]]+(${config_token}([[:blank:]]+${config_token})*) ]]; then
+          if [[ ! "$command_line" =~ ^/flaky[[:blank:]]+(${config_token}([[:blank:]]+${config_token})*)[[:blank:]]*$ ]]; then
             echo "::error::Invalid comment format. Use: /flaky <type>:<config>[:count] [<type>:<config>[:count] ...]"
             echo "::error::Where <type> is one of: ftrConfig, scoutConfig, config"
             echo "::error::And <count> is an optional positive integer"

@@ -18,6 +18,7 @@ import {
   isServiceGroupNode,
 } from '../../../../common/service_map';
 import { DEFAULT_EDGE_STYLE } from '../../../../common/service_map/constants';
+import { EMPTY_STRATEGY_SCORE } from '../../../../common/service_map/test_fixtures';
 import { useServiceMapGroupingEnabled } from '../../../hooks/use_service_map_grouping_enabled';
 import { useServiceMapGroups } from './use_service_map_groups';
 
@@ -60,6 +61,7 @@ describe('useServiceMapGroups', () => {
       {
         source: 'namePrefix',
         passes: true,
+        ...EMPTY_STRATEGY_SCORE,
         groups: [
           { id: 'namePrefix:app', kind: 'attribute', attribute: 'namePrefix', value: 'app' },
         ],
@@ -109,6 +111,7 @@ describe('useServiceMapGroups', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [
             { id: 'namePrefix:a', kind: 'attribute', attribute: 'namePrefix', value: 'a' },
             { id: 'namePrefix:b', kind: 'attribute', attribute: 'namePrefix', value: 'b' },

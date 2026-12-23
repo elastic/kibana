@@ -153,6 +153,12 @@ interface ScopeEntry {
 type ContextPathSegment = string | number;
 type ContextPath = ContextPathSegment[];
 
+// Same reserved keys `pickObjectFields` skips: a path through them must not reach a prototype.
+const RESERVED_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
+
+const hasReservedSegment = (path: ContextPath): boolean =>
+  path.some((segment) => RESERVED_PATH_SEGMENTS.has(String(segment)));
+
 export class WorkflowContextManager {
   private workflowExecutionGraph: RuntimeGraphView;
   private workflowExecutionState: WorkflowExecutionState;
@@ -181,8 +187,8 @@ export class WorkflowContextManager {
   private snapshot: StepContext | undefined;
 
   /**
-   * Values from the `readBatch` that built `snapshot`. Set only while
-   * `buildContext` runs. Holds referenced outputs and the loop inputs the node reads.
+   * Values from the `readBatch` that built `snapshot`. Kept until `releaseContext`
+   * so a referenced step that is not a predecessor can still be read by id.
    */
   private outputBatch: ReadonlyMap<string, StepIoBatchValue> | undefined;
 
@@ -226,16 +232,13 @@ export class WorkflowContextManager {
     this.outputBatch = await this.stepIoService.readBatch(neededRefs);
     // The batch changes what variables resolve to.
     this.variablesCache = undefined;
-    try {
-      this.snapshot = this.buildContext();
-    } finally {
-      this.outputBatch = undefined;
-    }
+    this.snapshot = this.buildContext();
   }
 
   /** Drops the snapshot. Fitting outputs remain in the shared LRU. */
   public releaseContext(): void {
     this.snapshot = undefined;
+    this.outputBatch = undefined;
   }
 
   // Any change here should be reflected in the 'getContextSchemaForPath' function for frontend validation to work
@@ -316,9 +319,13 @@ export class WorkflowContextManager {
    * The context is read synchronously, before the first yield.
    */
   public renderObjectAccordingToContextAsync(
-    obj: Record<string, unknown>
+    obj: Record<string, unknown>,
+    additionalContext?: Record<string, unknown>
   ): Promise<Record<string, unknown>> {
-    return this.templateEngine.renderAsync(obj, this.getRenderingContext(obj));
+    return this.templateEngine.renderAsync(obj, {
+      ...this.getRenderingContext(obj),
+      ...additionalContext,
+    });
   }
 
   public renderValueWithContext<T>(
@@ -487,7 +494,7 @@ export class WorkflowContextManager {
 
   private getContextForVariableSegments(referencedVariableSegments: ContextPath[]): StepContext {
     const hasUnsupportedStepPath = referencedVariableSegments.some(
-      (path) => path[0] === 'steps' && typeof path[1] !== 'string'
+      (path) => path[0] === 'steps' && (typeof path[1] !== 'string' || hasReservedSegment(path))
     );
     if (hasUnsupportedStepPath) {
       return this.getContext();
@@ -544,15 +551,25 @@ export class WorkflowContextManager {
     for (const [stepId, requestedPaths] of pathsByStepId) {
       // The snapshot already holds outputs the LRU refused. Reading IO again
       // would miss them.
-      const stepData = this.snapshot ? undefined : this.getStepData(stepId);
-      const mergedStepData = this.snapshot
-        ? this.snapshot.steps[stepId]
-        : stepData && {
-            ...stepData.runStepResult,
-            ...(stepData.stepState ?? {}),
-          };
+      // Own keys only: a step id like `toString` must not resolve to an inherited member.
+      const snapshottedStep = this.snapshot
+        ? Object.hasOwn(this.snapshot.steps, stepId)
+          ? this.snapshot.steps[stepId]
+          : undefined
+        : undefined;
+      // A step named by the template but absent from the predecessor snapshot was still
+      // loaded into the batch. Read it from there instead of inheriting Object.prototype.
+      const stepData = snapshottedStep ? undefined : this.getStepData(stepId);
+      const mergedStepData =
+        snapshottedStep ??
+        (stepData && {
+          ...stepData.runStepResult,
+          ...(stepData.stepState ?? {}),
+        });
       if (mergedStepData) {
-        stepContext.steps[stepId] ??= {};
+        if (!Object.hasOwn(stepContext.steps, stepId)) {
+          stepContext.steps[stepId] = {};
+        }
         const partialStepData = stepContext.steps[stepId];
         for (const requestedPath of requestedPaths) {
           if (requestedPath.length === 0) {
@@ -572,6 +589,10 @@ export class WorkflowContextManager {
     value: unknown,
     propertyPath: ContextPath
   ): { pathExists: boolean; value: unknown } {
+    if (hasReservedSegment(propertyPath)) {
+      return { pathExists: false, value: undefined };
+    }
+
     let result = value;
 
     for (const segment of propertyPath) {
@@ -580,7 +601,8 @@ export class WorkflowContextManager {
       }
 
       const resultAsRecord = result as Record<string | number, unknown>;
-      if (!(segment in resultAsRecord)) {
+      // Own keys only, like Liquid's `ownPropertyOnly` on the full context.
+      if (!Object.hasOwn(resultAsRecord, segment)) {
         return { pathExists: false, value: undefined };
       }
 
@@ -595,6 +617,10 @@ export class WorkflowContextManager {
     propertyPath: ContextPath,
     value: unknown
   ): void {
+    if (hasReservedSegment(propertyPath)) {
+      return;
+    }
+
     let currentTarget: Record<string, unknown> = target;
 
     for (const [index, segment] of propertyPath.entries()) {

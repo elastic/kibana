@@ -21,14 +21,10 @@ export const JUDGE_CASE_SETTINGS = {
   max_candidates: 3,
   /** Members of one event whose evidence is read, so a large event does not fill the case. */
   members_per_event: 2,
-  /** Rows kept of a member's evidence: it is context for a join, so it needs fewer than the signal's own. */
-  member_rows: 2,
+  /** Titles of an event's other members, the ones whose evidence is not read, so the judge knows what the event holds. */
+  unread_member_titles_per_event: 10,
   /** Reasons kept per candidate. */
   max_reasons: 5,
-  /** Breached alerts kept in a case. */
-  max_alerts: 10,
-  /** Notes from past deactivations kept in a case. */
-  max_notes: 10,
-  /** Longest free-text string the caller gave (notes, titles, summaries, reasons), in UTF-16 code units. */
+  /** Longest free-text string the caller gave (titles, summaries, reasons), in UTF-16 code units. */
   text_max_length: 1_000,
 } as const;

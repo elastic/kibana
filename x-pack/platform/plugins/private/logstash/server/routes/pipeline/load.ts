@@ -23,6 +23,7 @@ export function registerPipelineLoadRoute(router: LogstashPluginRouter) {
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: `Get a managed Logstash pipeline`,
       },

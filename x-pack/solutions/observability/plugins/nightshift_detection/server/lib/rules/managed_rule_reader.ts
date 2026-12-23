@@ -11,7 +11,7 @@ import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { Logger as CoreLogger } from '@kbn/core-di';
 import { inject, injectable } from 'inversify';
-import { DetectionEngineSystemClient } from '../engine/tokens';
+import { DetectionEngineSystemClient, ScopeSpaceId } from '../engine/tokens';
 import { getStrategyTag, MANAGED_RULE_TAG } from './rule_identity';
 import { DetectionRulesClient } from './tokens';
 
@@ -22,7 +22,7 @@ const FIND_PAGE_SIZE = 500;
  * this many may be incomplete. Reconciling an incomplete list would leave the rest unmanaged.
  */
 const MAX_LISTED_RULES = 10_000;
-/** Rows one read returns at most; a window holds about one row per rule run. */
+/** Rows one read of `.rule-events` returns at most. */
 export const MAX_ROWS = 10_000;
 
 /** A rule the engine manages, as far as reconciling and reading it needs. */
@@ -30,34 +30,19 @@ export interface ManagedRule {
   id: string;
   name: string;
   enabled: boolean;
-  /** ISO timestamp of the rule's creation. */
-  created_at: string;
+  /** How often the rule runs, as a duration such as `5m`. */
+  every: string;
   tags: string[];
 }
 
-/** A row a managed rule wrote to `.rule-events`: one row of its query's result. */
-export interface RuleRow {
-  rule_id: string;
-  /** When the rule run was scheduled, in epoch milliseconds. */
-  scheduled_timestamp: number;
-  /** The columns of the row, as the rule's query returned them. */
-  data: Record<string, unknown>;
-}
-
-/** The part of a `.rule-events` document a row is read from. */
-interface RuleEventSource {
-  rule: { id: string };
-  scheduled_timestamp: string;
-  data?: Record<string, unknown>;
-}
-
-/** Lists the rules the engine manages in the scope's space, and reads the rows they wrote. */
+/** Lists the rules the engine manages in the scope's space, and reads what they wrote. */
 @injectable()
 export class ManagedRuleReader {
   constructor(
     @inject(DetectionRulesClient) private readonly rulesClient: Pick<RulesClientApi, 'findRules'>,
     @inject(DetectionEngineSystemClient) private readonly esClient: ElasticsearchClient,
-    @inject(CoreLogger) private readonly logger: Logger
+    @inject(CoreLogger) private readonly logger: Logger,
+    @inject(ScopeSpaceId) private readonly spaceId: string
   ) {}
 
   /** Every managed rule of the space, or only those of one strategy. */
@@ -78,11 +63,11 @@ export class ManagedRuleReader {
         );
       }
       rules.push(
-        ...items.map(({ id, enabled, created_at: createdAt, metadata }) => ({
+        ...items.map(({ id, enabled, schedule, metadata }) => ({
           id,
           name: metadata.name,
           enabled,
-          created_at: createdAt,
+          every: schedule.every,
           tags: metadata.tags ?? [],
         }))
       );
@@ -94,67 +79,65 @@ export class ManagedRuleReader {
   }
 
   /**
-   * The rows the given rules wrote in `space_id` during `[from, to)` (epoch milliseconds), newest
-   * run first. The range is on `@timestamp`, the time `.rule-events` indexed the row, not on when
-   * the run was scheduled: a run that writes late is read by the next window instead of being lost.
-   * Read with the engine's system client: `.rule-events` is not the account's to read, and the
-   * filter keeps the read to the space and its own rules.
+   * Runs `commands` over the signal documents of the scope's space in `.rule-events` that one of
+   * `writers` wrote since `writtenFrom` (epoch milliseconds, on `@timestamp`, the time the document
+   * was indexed), and returns at most {@link MAX_ROWS} rows as objects keyed by column. The space,
+   * writer and time filter come first and cannot be dropped, so a strategy reads only its own
+   * space. Read with the engine's system client: `.rule-events` is not the account's to read.
+   *
+   * `.rule-events` maps `data` as `flattened`, so `commands` read its leaves with `FIELD_EXTRACT`.
    */
-  public async readRows({
-    spaceId,
-    ruleIds,
-    from,
-    to,
+  public async queryRuleEvents({
+    writers,
+    writtenFrom,
+    commands,
     abortSignal,
   }: {
-    spaceId: string;
-    ruleIds: string[];
-    from: number;
-    to: number;
+    /**
+     * A source, and for a source other rules write to as well, such as `internal`, the rules whose
+     * documents to read: any rule in the space can write data that looks like the engine's.
+     */
+    writers: Array<{ source: string; ruleIds?: string[] }>;
+    writtenFrom: number;
+    /** ES|QL commands, without the leading pipe. */
+    commands: string[];
     abortSignal?: AbortSignal;
-  }): Promise<RuleRow[]> {
-    if (ruleIds.length === 0) {
+  }): Promise<Array<Record<string, unknown>>> {
+    // An empty `IN ()` does not parse, and a writer with no rule wrote nothing to read.
+    const ofWriters = writers
+      .filter(({ ruleIds }) => ruleIds === undefined || ruleIds.length > 0)
+      .map(({ source, ruleIds }) =>
+        ruleIds === undefined
+          ? esql.exp`source == ${esql.str(source)}`
+          : esql.exp`(source == ${esql.str(source)} AND ${esql.col(['rule', 'id'])} IN (${ruleIds.map(
+              (id) => esql.str(id)
+            )}))`
+      );
+    if (ofWriters.length === 0) {
       return [];
     }
-
+    const { spaceId } = this;
     const timestamp = esql.col('@timestamp');
-    const isSignal = esql.exp`type == ${esql.str('signal')}`;
-    const inSpace = esql.exp`space_id == ${esql.str(spaceId)}`;
-    const ofRules = esql.exp`${esql.col(['rule', 'id'])} IN (${ruleIds.map((id) => esql.str(id))})`;
-    const inWindow = esql.exp`${timestamp} >= TO_DATETIME(${esql.int(
-      from
-    )}) AND ${timestamp} < TO_DATETIME(${esql.int(to)})`;
-    const query = esql.from([ALERT_EVENTS_DATA_STREAM], ['_source'])
-      .where`${isSignal} AND ${inSpace} AND ${ofRules} AND ${inWindow}`
-      .sort(['scheduled_timestamp', 'DESC'])
-      .keep('_source')
-      .limit(MAX_ROWS);
+    const ofAnyWriter = ofWriters.reduce((left, right) => esql.exp`${left} OR ${right}`);
+    const head = esql.from([ALERT_EVENTS_DATA_STREAM]).where`type == ${esql.str(
+      'signal'
+    )} AND space_id == ${esql.str(spaceId)} AND (${ofAnyWriter}) AND ${timestamp} >= TO_DATETIME(${esql.int(
+      writtenFrom
+    )})`;
+    const query = [head.print('basic'), ...commands, `LIMIT ${MAX_ROWS}`].join('\n| ');
 
-    // `_source` rather than columns: `.rule-events` maps `data` as `flattened`, which ES|QL cannot
-    // return as an object. Partial results are refused so a shard failure never reads as no rows.
-    const response = await this.esClient.esql.query(
-      { query: query.print('basic'), allow_partial_results: false },
+    // Partial results are refused, so a shard failure never reads as a quiet space.
+    const { columns, values } = await this.esClient.esql.query(
+      { query, allow_partial_results: false },
       { signal: abortSignal }
     );
-    const sourceIndex = response.columns.findIndex(({ name }) => name === '_source');
-    if (response.values.length >= MAX_ROWS) {
-      // Newest first, so the oldest runs of the window are the ones left out.
+    if (values.length >= MAX_ROWS) {
       this.logger.warn(
-        `Read only the newest ${MAX_ROWS} rows the ${
-          ruleIds.length
-        } rule(s) wrote in space [${spaceId}] between ${new Date(
-          from
-        ).toISOString()} and ${new Date(to).toISOString()}; older rows of that window are not read.`
+        `A read of .rule-events in space [${spaceId}] stopped at ${MAX_ROWS} rows; the rest is not read.`
       );
     }
-
-    return response.values.map((row) => {
-      const source = row[sourceIndex] as unknown as RuleEventSource;
-      return {
-        rule_id: source.rule.id,
-        scheduled_timestamp: Date.parse(source.scheduled_timestamp),
-        data: source.data ?? {},
-      };
-    });
+    return values.map((row) =>
+      Object.fromEntries(columns.map(({ name }, index) => [name, row[index]]))
+    );
   }
 }

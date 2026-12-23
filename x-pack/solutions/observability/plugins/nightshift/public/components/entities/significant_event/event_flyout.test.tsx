@@ -9,12 +9,28 @@ import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
+import type { FlyoutTemplateProps } from '@kbn/flyout-template';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { UseInvestigationResult } from '@kbn/investigation-output';
 import type { Investigation } from '@kbn/agentic-investigations-plugin/common';
 import { EventFlyout } from './event_flyout';
+import {
+  getRequestedInvestigationsStorageKey,
+  markInvestigationRequested,
+} from '../../../data/investigations/requested_investigations_store';
 import type { SignificantEventResponse } from '@kbn/significant-events-schema';
+
+let mockFlyoutTemplateProps: FlyoutTemplateProps | undefined;
+jest.mock('@kbn/flyout-template', () => {
+  const actual = jest.requireActual<typeof import('@kbn/flyout-template')>('@kbn/flyout-template');
+  const react = jest.requireActual<typeof import('react')>('react');
+  const Capture = (props: FlyoutTemplateProps) => {
+    mockFlyoutTemplateProps = props;
+    return react.createElement(actual.FlyoutTemplate, props);
+  };
+  return { ...actual, FlyoutTemplate: Object.assign(Capture, actual.FlyoutTemplate) };
+});
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
@@ -147,7 +163,7 @@ jest.mock('../../../data/maintenance/use_significant_events_maintenance', () => 
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
-      http: { basePath: { prepend: (path: string) => path } },
+      http: { basePath: { get: () => '', prepend: (path: string) => path } },
       analytics: { reportEvent: mockReportEvent },
       agentBuilder: {
         openChat: mockOpenChat,
@@ -210,6 +226,7 @@ const mockEvent: SignificantEventResponse = {
 
 describe('EventFlyout', () => {
   beforeEach(() => {
+    mockFlyoutTemplateProps = undefined;
     queryClient.clear();
     mockOpenChat.mockClear();
     mockFocusedSignificantEventService.setFocusedEvent.mockClear();
@@ -260,6 +277,14 @@ describe('EventFlyout', () => {
     expect(screen.queryByText('Investigating')).not.toBeInTheDocument();
   });
 
+  it('joins the history group of the flyout it opens from', () => {
+    const historyKey = Symbol('investigation');
+
+    renderFlyout({ historyKey });
+
+    expect(mockFlyoutTemplateProps?.historyKey).toBe(historyKey);
+  });
+
   it('formats the event timestamp using the dateFormat advanced setting', () => {
     renderFlyout();
 
@@ -278,8 +303,8 @@ describe('EventFlyout', () => {
     mockSubjectInvestigation.mockReturnValue({ id: 'conv-1', in_progress: false });
     renderFlyout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    await userEvent.click(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem'));
     expect(mockOpenChat).toHaveBeenCalledWith(
       expect.objectContaining({
         newConversation: true,
@@ -359,19 +384,21 @@ describe('EventFlyout', () => {
     mockUseInvestigation.mockReturnValue({ status: 'running' });
     renderFlyout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
     expect(
       screen.queryByTestId('nightshiftEventFlyoutOpenInvestigationChatItem')
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem'));
+    expect(mockOpenChat).toHaveBeenCalledWith(expect.objectContaining({ newConversation: true }));
   });
 
   it('runs an investigation from the footer for users with manage access', async () => {
     mockCanManage = true;
     renderFlyout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    await userEvent.click(screen.getByTestId('nightshiftEventFlyoutRunInvestigationButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutRunInvestigationButton'));
 
     await waitFor(() =>
       expect(mockInvestigationsFetch).toHaveBeenCalledWith(
@@ -492,10 +519,10 @@ describe('EventFlyout', () => {
     const onClose = jest.fn();
     renderFlyout({ onClose });
 
-    expect(screen.queryByRole('menuitem', { name: 'Mark inactive' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Mark inactive' }));
-    await userEvent.click(screen.getByRole('radio', { name: /^Dismissed/ }));
+    expect(screen.queryByTestId('nightshiftEventFlyoutMarkInactiveItem')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutMarkInactiveItem'));
+    fireEvent.click(screen.getByRole('radio', { name: /^Dismissed/ }));
     fireEvent.change(screen.getByTestId('nightshiftMarkSignificantEventInactiveReason'), {
       target: { value: 'Known maintenance' },
     });
@@ -525,13 +552,13 @@ describe('EventFlyout', () => {
     mockSubjectInvestigation.mockReturnValue({ id: 'conv-1', in_progress: false });
     const event: SignificantEventResponse = { ...mockEvent, status: 'recovering' };
     const { rerender } = renderFlyout({ event });
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    expect(await screen.findByRole('menuitem', { name: 'Mark inactive' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    expect(screen.getByTestId('nightshiftEventFlyoutMarkInactiveItem')).toBeInTheDocument();
 
     await act(async () => {
       rerender(<EventFlyout event={{ ...event, status: 'inactive' }} onClose={jest.fn()} />);
     });
-    expect(screen.queryByRole('menuitem', { name: 'Mark inactive' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftEventFlyoutMarkInactiveItem')).not.toBeInTheDocument();
 
     mockCanCloseEvent = false;
     await act(async () => {
@@ -544,7 +571,7 @@ describe('EventFlyout', () => {
     await act(async () => {
       rerender(<EventFlyout event={event} onClose={jest.fn()} />);
     });
-    expect(screen.queryByRole('menuitem', { name: 'Mark inactive' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftEventFlyoutMarkInactiveItem')).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem')).toBeInTheDocument();
   });
 
@@ -603,6 +630,47 @@ describe('EventFlyout', () => {
         in_progress: false,
       })
     );
+  });
+
+  it('stops marking a finished investigation as new once it is opened from the card', () => {
+    window.localStorage.clear();
+    const now = Date.now();
+    markInvestigationRequested('', 'conv-1', now - 60_000);
+    mockSubjectInvestigation.mockReturnValue({
+      id: 'conv-1',
+      in_progress: false,
+      updated_at: new Date(now).toISOString(),
+    });
+    renderFlyout();
+
+    fireEvent.click(screen.getByTestId('nightshiftEventInvestigationCard'));
+    expect(window.localStorage.getItem(getRequestedInvestigationsStorageKey(''))).toBeNull();
+  });
+
+  it.each([
+    ['does not mark a start that continues the finished investigation', 'conv-1', null],
+    ['marks a start that opens a new investigation', 'conv-new', 'conv-new'],
+  ])('%s as new on the homepage', async (_, startedId, markedId) => {
+    window.localStorage.clear();
+    mockCanManage = true;
+    mockSubjectInvestigation.mockReturnValue({
+      id: 'conv-1',
+      in_progress: false,
+      updated_at: new Date().toISOString(),
+    });
+    mockInvestigationsFetch.mockResolvedValue({ investigation_id: startedId });
+    renderFlyout();
+
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutRunInvestigationButton'));
+
+    // The start has been handled once its toast shows.
+    await waitFor(() => expect(mockAddSuccess).toHaveBeenCalled());
+    expect(
+      JSON.parse(window.localStorage.getItem(getRequestedInvestigationsStorageKey('')) ?? '[]').map(
+        ({ id }: { id: string }) => id
+      )
+    ).toEqual(markedId ? [markedId] : []);
   });
 
   it('renders an unavailable investigation as a non-interactive card', () => {

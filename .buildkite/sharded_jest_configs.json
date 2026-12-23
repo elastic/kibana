@@ -4,7 +4,6 @@
   "x-pack/platform/plugins/shared/fleet/jest.integration.config.js": 10,
   "x-pack/platform/plugins/shared/cases/jest.config.js": 8,
   "x-pack/solutions/security/plugins/security_solution/public/management/jest.config.js": 8,
-  "x-pack/solutions/security/plugins/security_solution/public/flyout/jest.config.js": 8,
   "x-pack/solutions/security/plugins/security_solution/public/timelines/jest.config.js": 8,
   "x-pack/solutions/security/plugins/security_solution/public/siem_migrations/jest.config.js": 6,
   "x-pack/solutions/security/plugins/security_solution/server/lib/jest.config.js": 6,

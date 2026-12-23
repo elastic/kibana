@@ -37,6 +37,7 @@ import { WORKFLOWS_INDEX } from '../../common';
 import { buildTimeRangeFilter } from '../api/lib/build_time_range_filter';
 import {
   buildManagedWorkflowExecutionsFilter,
+  buildUnmanagedWorkflowExecutionsFilter,
   buildWorkflowDocumentFilter,
   buildWorkflowExecutionsSpaceFilter,
 } from '../api/lib/build_workflow_executions_search_query';
@@ -149,6 +150,16 @@ export type WorkflowExecutionStatusCounts = Record<
   Partial<Record<ExecutionStatus, number>>
 >;
 
+export interface DescendantExecutionStatusCountsParams {
+  executionIds: string[];
+  statuses?: ExecutionStatus[];
+  accessControlFilter?: estypes.QueryDslQueryContainer;
+}
+
+interface DescendantStatusCountsAggs {
+  byAncestor: StatusCountsAggs['byWorkflow'];
+}
+
 interface StatusCountsAggs {
   byWorkflow: estypes.AggregationsMultiBucketAggregateBase<
     estypes.AggregationsStringTermsBucketKeys & {
@@ -232,6 +243,7 @@ export class WorkflowExecutionQueryService {
       ...(documentFilter ? [documentFilter] : []),
       buildWorkflowExecutionsSpaceFilter(spaceId),
       ...(params.accessControlFilter ? [params.accessControlFilter] : []),
+      ...(params.excludeManagedExecutions ? [buildUnmanagedWorkflowExecutionsFilter()] : []),
     ];
 
     if (params.statuses) {
@@ -373,26 +385,60 @@ export class WorkflowExecutionQueryService {
         },
       })) as unknown as estypes.SearchResponse<unknown, StatusCountsAggs>;
 
-      const workflowBuckets = response.aggregations?.byWorkflow.buckets ?? [];
-      return Object.fromEntries(
-        (Array.isArray(workflowBuckets) ? workflowBuckets : []).map((workflowBucket) => {
-          const statusBuckets = workflowBucket.byStatus.buckets;
-          return [
-            String(workflowBucket.key),
-            Object.fromEntries(
-              (Array.isArray(statusBuckets) ? statusBuckets : []).map((statusBucket) => [
-                String(statusBucket.key),
-                statusBucket.doc_count,
-              ])
-            ),
-          ];
-        })
-      );
+      return toStatusCounts(response.aggregations?.byWorkflow.buckets);
     } catch (error) {
       if (isIndexNotFoundError(error)) {
         return {};
       }
       this.deps.logger.error(`Failed to count workflow executions by status: ${error}`);
+      throw error;
+    }
+  }
+
+  /**
+   * For each given execution, the runs below it in a sub-workflow chain (`workflow.execute` or
+   * `workflow.executeAsync`, at any depth), counted by status. Runs created before
+   * `executionChain` was recorded have no chain and are left out.
+   */
+  async getDescendantExecutionStatusCounts(
+    { executionIds, statuses, accessControlFilter }: DescendantExecutionStatusCountsParams,
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    const ids = [...new Set(executionIds)];
+    if (ids.length === 0) {
+      return {};
+    }
+    try {
+      const response = (await this.deps.workflowExecutionsDataClient.search({
+        size: 0,
+        track_total_hits: false,
+        query: {
+          bool: {
+            must: [
+              { terms: { 'executionChain.executionId': ids } },
+              buildWorkflowExecutionsSpaceFilter(spaceId),
+              ...(accessControlFilter ? [accessControlFilter] : []),
+              ...(statuses ? [{ terms: { status: statuses } }] : []),
+            ],
+            must_not: [{ exists: { field: 'stepId' } }],
+          },
+        },
+        aggs: {
+          byAncestor: {
+            terms: { field: 'executionChain.executionId', include: ids, size: ids.length },
+            aggs: {
+              byStatus: { terms: { field: 'status', size: Object.values(ExecutionStatus).length } },
+            },
+          },
+        },
+      })) as unknown as estypes.SearchResponse<unknown, DescendantStatusCountsAggs>;
+
+      return toStatusCounts(response.aggregations?.byAncestor.buckets);
+    } catch (error) {
+      if (isIndexNotFoundError(error)) {
+        return {};
+      }
+      this.deps.logger.error(`Failed to count descendant workflow executions by status: ${error}`);
       throw error;
     }
   }
@@ -984,7 +1030,7 @@ export class WorkflowExecutionQueryService {
    * Returns the HITL wait step currently blocking the run, whether or not it
    * has already been claimed, so the atomic `markStepAsResponded` write stays
    * the single first-writer-wins arbiter for concurrent resumes. Callers that
-   * already know the step id (inbox, Kibana UI, Scout) should pass it and skip
+   * already know the step id (Kibana UI, Scout) should pass it and skip
    * this lookup.
    */
   async getWaitingStepExecutionId(executionId: string, spaceId: string): Promise<string | null> {
@@ -997,14 +1043,26 @@ export class WorkflowExecutionQueryService {
       if (execution.stepExecutionIds?.length) {
         const { items: steps } = await this.deps.stepExecutionsDataClient.getByIds(
           execution.stepExecutionIds,
-          { sourceIncludes: ['id', 'spaceId', 'workflowRunId', 'stepType', 'status', 'finishedAt'] }
+          {
+            sourceIncludes: [
+              'id',
+              'spaceId',
+              'workflowRunId',
+              'stepType',
+              'status',
+              'finishedAt',
+              'state',
+            ],
+          }
         );
         return (
           steps.findLast(
             ({ document: step }) =>
               step.spaceId === spaceId &&
               step.workflowRunId === executionId &&
-              (step.stepType === 'waitForInput' || step.stepType === 'waitForApproval') &&
+              (step.stepType === 'waitForInput' ||
+                step.stepType === 'waitForApproval' ||
+                step.state?.breakpointPaused === true) &&
               step.status === 'waiting_for_input' &&
               !step.finishedAt
           )?.document.id ?? null
@@ -1080,20 +1138,22 @@ export class WorkflowExecutionQueryService {
    * missing, belongs to another space or to an execution other than
    * `executionId`, is not a HITL wait step, has already settled (terminal
    * status or `finishedAt` set), or was already claimed. Unexpected ES
-   * failures are rethrown.
+   * failures are rethrown. `refreshImmediately` forces a refresh instead of
+   * waiting for the next scheduled one (5s on Serverless).
    */
   async markStepAsResponded(
     stepExecutionId: string,
     executionId: string,
     audit: { respondedBy: string; respondedAt: string; channel?: string },
-    spaceId: string
+    spaceId: string,
+    { refreshImmediately = false }: { refreshImmediately?: boolean } = {}
   ): Promise<HitlStepClaim | null> {
     const claimUpdater = createMarkStepAsRespondedUpdater(audit, spaceId, executionId);
     // The bulk helper re-runs the updater after a version conflict and only the last patch can land.
     let claimedSource: MarkStepAsRespondedCurrent | undefined;
     try {
       const { items } = await this.deps.stepExecutionsDataClient.bulk({
-        refresh: 'wait_for',
+        refresh: refreshImmediately ? true : 'wait_for',
         items: [
           bulkUpdaterItem<
             EsWorkflowStepExecution,
@@ -1243,6 +1303,35 @@ function buildHistoryFilterClauses({
   return filterMust;
 }
 
+/**
+ * Pull a plain-object `reasoning` value out of a step output, when present.
+ */
+function extractReasoning(output: unknown): Record<string, unknown> | undefined {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) {
+    return undefined;
+  }
+  const reasoning = (output as Record<string, unknown>).reasoning;
+  if (!reasoning || typeof reasoning !== 'object' || Array.isArray(reasoning)) {
+    return undefined;
+  }
+  return reasoning as Record<string, unknown>;
+}
+
+/** Convert ES `terms` agg buckets into `{ value, count }` entries. */
+function bucketsToFacet(
+  buckets: estypes.AggregationsStringTermsAggregate['buckets'] | undefined
+): Array<{ value: string; count: number }> {
+  if (!buckets || !Array.isArray(buckets)) {
+    return [];
+  }
+  return buckets
+    .map((bucket) => ({
+      value: typeof bucket.key === 'string' ? bucket.key : String(bucket.key ?? ''),
+      count: bucket.doc_count,
+    }))
+    .filter((entry) => entry.value.length > 0);
+}
+
 function isStepPayloadSourcePath(path: string): boolean {
   return (
     path === 'input' || path === 'output' || path.startsWith('input.') || path.startsWith('output.')
@@ -1321,31 +1410,20 @@ function immediatePredecessorOutputId(
   return predecessor?.outputId;
 }
 
-/**
- * Pull a plain-object `reasoning` value out of a step output, when present.
- */
-function extractReasoning(output: unknown): Record<string, unknown> | undefined {
-  if (!output || typeof output !== 'object' || Array.isArray(output)) {
-    return undefined;
-  }
-  const reasoning = (output as Record<string, unknown>).reasoning;
-  if (!reasoning || typeof reasoning !== 'object' || Array.isArray(reasoning)) {
-    return undefined;
-  }
-  return reasoning as Record<string, unknown>;
-}
-
-/** Convert ES `terms` agg buckets into `{ value, count }` entries. */
-function bucketsToFacet(
-  buckets: estypes.AggregationsStringTermsAggregate['buckets'] | undefined
-): Array<{ value: string; count: number }> {
-  if (!buckets || !Array.isArray(buckets)) {
-    return [];
-  }
-  return buckets
-    .map((bucket) => ({
-      value: typeof bucket.key === 'string' ? bucket.key : String(bucket.key ?? ''),
-      count: bucket.doc_count,
-    }))
-    .filter((entry) => entry.value.length > 0);
-}
+const toStatusCounts = (
+  buckets: StatusCountsAggs['byWorkflow']['buckets'] | undefined
+): WorkflowExecutionStatusCounts =>
+  Object.fromEntries(
+    (Array.isArray(buckets) ? buckets : []).map((bucket) => {
+      const statusBuckets = bucket.byStatus.buckets;
+      return [
+        String(bucket.key),
+        Object.fromEntries(
+          (Array.isArray(statusBuckets) ? statusBuckets : []).map((statusBucket) => [
+            String(statusBucket.key),
+            statusBucket.doc_count,
+          ])
+        ),
+      ];
+    })
+  );

@@ -104,6 +104,12 @@ export {
 
 export * from './impl/schedules/field_names';
 
+export {
+  ATTACK_DETAILS_REDIRECT_PATH,
+  buildAttackDetailPath,
+  getAttackDetailsUrl,
+} from './impl/utils/attack_details_path';
+
 export { transformAttackDiscoveryAlertFromApi } from './impl/utils/transform_attack_discovery_alert_from_api';
 export { transformAttackDiscoveryAlertToApi } from './impl/utils/transform_attack_discovery_alert_to_api';
 export { transformAttackDiscoveryAlertDocumentToApi } from './impl/utils/transform_search_response_to_alerts/transform_attack_discovery_alert_document_to_api';

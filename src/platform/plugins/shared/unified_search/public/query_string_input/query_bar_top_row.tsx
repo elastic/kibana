@@ -27,6 +27,7 @@ import {
   isOfAggregateQueryType,
   getLanguageDisplayName,
 } from '@kbn/es-query';
+import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import {
   ESQLLangEditor,
   QuickSearchVisor,
@@ -325,6 +326,8 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
    * Optional ES|QL prop - Request statistics to be displayed in the ES|QL editor UI
    */
   esqlQueryStats?: ESQLQueryStats;
+  /** Optional ES|QL prop - Where the query spent its time, shown next to its commands. */
+  esqlCommandHeat?: ESQLEditorProps['commandHeat'];
   /**
    * Optional ES|QL prop - Callback function invoked to open the given ES|QL query in a new Discover tab
    */
@@ -475,7 +478,7 @@ export const QueryBarTopRow = React.memo(
     const [dateRangePickerSettings, setDateRangePickerSettings] = useState<DateRangePickerSettings>(
       {
         roundRelativeTime: false,
-        timePrecision: 'none',
+        timePrecision: 'm',
       }
     );
     const isAutoRefreshEnabled = props.isRefreshPaused === false;
@@ -971,6 +974,23 @@ export const QueryBarTopRow = React.memo(
       );
     }
 
+    // The ad-hoc data view of an ES|QL query has no time field. It is the one of the last run query,
+    // so not known while the query is dirty.
+    const adHocDataview = props.indexPatterns?.[0];
+    const isEsqlWithoutTimeField =
+      Boolean(isQueryLangSelected) &&
+      !props.isDirty &&
+      !!adHocDataview &&
+      typeof adHocDataview !== 'string' &&
+      !adHocDataview.timeFieldName;
+
+    const isDataViewOfQuerySource = (query: AggregateQuery): boolean => {
+      const source = getIndexPatternFromESQLQuery(query.esql);
+      return (
+        Boolean(source) && typeof adHocDataview !== 'string' && adHocDataview?.title === source
+      );
+    };
+
     function renderDatePicker() {
       if (!shouldRenderDatePicker()) {
         return null;
@@ -983,7 +1003,6 @@ export const QueryBarTopRow = React.memo(
       const isConsumerDisabled = Boolean(consumerDatePicker?.disabled);
       const consumerDisabledTooltip = consumerDatePicker?.disabledReason;
 
-      const adHocDataview = props.indexPatterns?.[0];
       const hasEsqlTimeField =
         Boolean(isQueryLangSelected) &&
         !!adHocDataview &&
@@ -996,13 +1015,7 @@ export const QueryBarTopRow = React.memo(
       const ignoreConsumerDisabled = hasEsqlTimeField && !consumerDisabledTooltip;
 
       // ES|QL self-detects a missing @timestamp on its ad-hoc data view, unless the consumer already disabled it.
-      const esqlNoTimeField =
-        !isConsumerDisabled &&
-        Boolean(isQueryLangSelected) &&
-        !props.isDirty &&
-        !!adHocDataview &&
-        typeof adHocDataview !== 'string' &&
-        !adHocDataview.timeFieldName;
+      const esqlNoTimeField = !isConsumerDisabled && isEsqlWithoutTimeField;
 
       const isDatePickerDisabled =
         (isConsumerDisabled && !ignoreConsumerDisabled) || esqlNoTimeField;
@@ -1107,6 +1120,9 @@ export const QueryBarTopRow = React.memo(
               onRefresh={propsOnRefreshChange ? onDateRangePickerRefresh : undefined}
               refreshEpoch={autoRefreshEpoch}
               resolveEpoch={submitEpoch}
+              displayNow={
+                props.cachedResultsLoadedAt ? data.nowProvider.get().getTime() : undefined
+              }
               inputDateFormats={inputDateFormats}
               timeZone={uiSettings.get('dateFormat:tz')}
               calendarOptions={calendarOptions}
@@ -1529,8 +1545,14 @@ export const QueryBarTopRow = React.memo(
             esqlVariables={props.esqlVariablesConfig?.esqlVariables ?? []}
             onOpenQueryInNewTab={props.onOpenQueryInNewTab}
             queryStats={props.esqlQueryStats}
+            commandHeat={props.esqlCommandHeat}
             enableResourceBrowser={props.enableResourceBrowser}
             enableCreateView={props.enableCreateView}
+            showNoTimeFieldWarning={
+              Boolean(showDatePicker) &&
+              isEsqlWithoutTimeField &&
+              isDataViewOfQuerySource(props.query)
+            }
             onESQLDocsFlyoutVisibilityChanged={props.onESQLDocsFlyoutVisibilityChanged}
             onVisorNlResultReady={onVisorNlResultReady}
             hasExternalVisor

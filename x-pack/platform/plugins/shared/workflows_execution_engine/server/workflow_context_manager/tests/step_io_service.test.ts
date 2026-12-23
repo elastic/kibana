@@ -257,6 +257,46 @@ describe('StepIoService', () => {
 
       expect(service.getOutputSizeStats()).toEqual({ totalBytes: 0, stepCount: 0 });
     });
+
+    it('counts an output loaded from storage when this process has not written it', async () => {
+      const { service, ioClient } = buildHarness();
+      ioClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              ...storedIo('output', 'step-1', { result: 'ok' }),
+              size: 40,
+            },
+          },
+        ],
+        missing: [],
+      });
+
+      await readOutputs(service, ['step-1']);
+
+      expect(service.getOutputSizeStats()).toEqual({ totalBytes: 40, stepCount: 1 });
+    });
+
+    it('keeps the size measured on write when the stored output is read again', async () => {
+      const { service, ioClient } = buildHarness({ maxBytes: 0 });
+      writeOutput(service, 'step-1', { result: 'ok' }, 12);
+      await service.flush();
+      ioClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              ...storedIo('output', 'step-1', { result: 'ok' }),
+              size: 99,
+            },
+          },
+        ],
+        missing: [],
+      });
+
+      await readOutputs(service, ['step-1']);
+
+      expect(service.getOutputSizeStats()).toEqual({ totalBytes: 12, stepCount: 1 });
+    });
   });
 
   describe('finishMetrics', () => {
@@ -339,6 +379,34 @@ describe('StepIoService', () => {
         )
       ).toEqual({ v: 'new' });
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
+    });
+
+    it('keeps flushed data.set outputs when a later iteration reuses the contextId', async () => {
+      const { service, ioClient } = buildHarness({ maxBytes: 0 });
+      service.write({
+        executionId: 'iter-0',
+        contextId: 'process',
+        type: 'output',
+        value: { n: 0 },
+        keep: true,
+      });
+      service.write({
+        executionId: 'iter-1',
+        contextId: 'process',
+        type: 'output',
+        value: { n: 1 },
+        keep: true,
+      });
+      await service.flush();
+
+      const batch = await service.readBatch([
+        ref('iter-0', 'process', 'output'),
+        ref('iter-1', 'process', 'output'),
+      ]);
+
+      expect(batch.get(executionIoId('output', 'iter-0'))).toEqual({ n: 0 });
+      expect(batch.get(executionIoId('output', 'iter-1'))).toEqual({ n: 1 });
+      expect(ioClient.getByIds).not.toHaveBeenCalled();
     });
 
     it('misses when contextId matches but executionId does not (rehydrates by id)', async () => {

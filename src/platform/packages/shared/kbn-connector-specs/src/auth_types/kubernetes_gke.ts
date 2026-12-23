@@ -10,6 +10,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AuthTypeDefinition } from '../connector_spec';
 import * as i18n from './translations';
+import { gcpTokenRequests } from './gcp_jwt_helpers';
 import { pemCaTlsSchemaFields } from './pem_ca_tls_schema';
 
 export const KUBERNETES_GKE_AUTH_ID = 'kubernetes_gke';
@@ -54,4 +55,5 @@ export type KubernetesGkeAuthSchema = z.infer<typeof authSchema>;
 export const KubernetesGkeAuth: AuthTypeDefinition = {
   id: KUBERNETES_GKE_AUTH_ID,
   schema: authSchema,
+  tokenRequests: gcpTokenRequests,
 };

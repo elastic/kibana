@@ -18,7 +18,7 @@ import React, {
   type PropsWithChildren,
 } from 'react';
 import type { RowSelectionState } from '@tanstack/react-table';
-import { useCreateStore, type ActionsFromReducers } from './store';
+import { useCreateStore, type ActionsFromReducers } from '@kbn/shared-ux-utility';
 import {
   type GroupNode,
   type LeafNode,

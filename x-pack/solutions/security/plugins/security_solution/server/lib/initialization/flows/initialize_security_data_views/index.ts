@@ -31,6 +31,7 @@ import {
   DEFAULT_INDEX_KEY,
 } from '../../../../../common/constants';
 import { ensurePatternFormat } from '../../../../../common/utils/sourcerer';
+import { seedDefaultFieldFormats } from './seed_default_field_formats';
 
 // These match the i18n defaultMessage values used on the frontend.
 const DEFAULT_SECURITY_DATA_VIEW_NAME = 'Security solution default';
@@ -263,6 +264,13 @@ export const initializeSecurityDataViewsFlow: InitializationFlowDefinition<
       dataViewsService,
       patternListAsTitle,
       patternListFormatted,
+    });
+
+    await seedDefaultFieldFormats({
+      dataViewId: defaultDataViewId,
+      dataViewsService,
+      logger: context.logger,
+      uiSettingsClient: securityContext.getInternalUiSettingsClient(),
     });
 
     const alertDataView = await getOrCreateAlertDataView({

@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { EntityStoreSetupContract, EntityStoreStartContract } from '@kbn/entity-store/server';
+import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 
 export type EntityInventoryPluginSetup = void;
 export type EntityInventoryPluginStart = void;
@@ -16,4 +18,7 @@ export interface EntityInventorySetupDependencies {
 
 export interface EntityInventoryStartDependencies {
   entityStore: EntityStoreStartContract;
+  spaces: SpacesPluginStart;
+  /** Absent when alerting v2 is not installed; alerting v2 alerts are then not counted. */
+  alertingVTwo?: AlertingServerStart;
 }

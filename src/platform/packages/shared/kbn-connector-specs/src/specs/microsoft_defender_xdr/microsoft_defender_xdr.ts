@@ -42,7 +42,7 @@ export const MicrosoftDefenderXdr: ConnectorSpec = {
         'Manage incidents and alerts, run advanced hunting KQL queries, enrich threat intelligence, and triage threats in Microsoft Defender XDR',
     }),
     minimumLicense: 'enterprise',
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {
