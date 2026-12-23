@@ -266,7 +266,6 @@ describe('planRunSettings', () => {
       expect(plan.patch.run_automations).toMatchObject({ budget: 'custom', based_on: 'normal' });
       expect(plan.intervalOverrides).toEqual({
         dreaming: '6h',
-        transcript_dreaming: '6h',
         relationships: '6h',
       });
     });

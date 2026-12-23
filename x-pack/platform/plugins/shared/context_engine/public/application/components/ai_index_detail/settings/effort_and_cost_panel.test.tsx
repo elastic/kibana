@@ -89,11 +89,11 @@ describe('EffortAndCostPanel', () => {
 
       expect(screen.getByRole('heading', { name: 'Effort and cost' })).toBeInTheDocument();
       expect(screen.getByTestId('contextRunSettingsStatusBadge')).toHaveTextContent(
-        '6 automations active'
+        '5 automations active'
       );
       expect(screen.getByRole('switch', { name: 'Run automations' })).toBeChecked();
       expect(screen.getByTestId('contextRunSettingsStatActive')).toHaveTextContent(
-        '5 managed, 1 custom'
+        '4 managed, 1 custom'
       );
       expect(screen.getByTestId('contextRunSettingsStatFailed')).toHaveTextContent('0');
     });
@@ -115,7 +115,7 @@ describe('EffortAndCostPanel', () => {
         normalRunSettings({
           status: 'partly_paused',
           counts: { active_managed: 4, active_custom: 1, paused: 1 },
-          paused_automations: [{ workflow_id: 'w', name: 'w', kind: 'transcript_dreaming' }],
+          paused_automations: [{ workflow_id: 'w', name: 'w', kind: 'relationships' }],
         })
       );
       expect(screen.getByTestId('contextRunSettingsStatusBadge')).toHaveTextContent(
@@ -208,17 +208,15 @@ describe('EffortAndCostPanel', () => {
           budget: 'custom',
           based_on: 'normal',
           counts: { active_managed: 4, active_custom: 1, paused: 1 },
-          paused_automations: [{ workflow_id: 'w', name: 'w', kind: 'transcript_dreaming' }],
+          paused_automations: [{ workflow_id: 'w', name: 'w', kind: 'relationships' }],
         })
       );
 
       const callout = screen.getByTestId('contextRunSettingsPartlyPausedCallout');
       expect(callout).toHaveTextContent('1 automation is paused');
-      expect(callout).toHaveTextContent('Transcript dreaming was disabled in the Workflows app');
+      expect(callout).toHaveTextContent('Relationships was disabled in the Workflows app');
       expect(callout).toHaveTextContent('or through the API, so the budget shows Custom');
-      expect(screen.getByTestId('contextRunSettingsStatPaused')).toHaveTextContent(
-        'Transcript dreaming'
-      );
+      expect(screen.getByTestId('contextRunSettingsStatPaused')).toHaveTextContent('Relationships');
       await userEvent.click(screen.getByTestId('contextRunSettingsResumeAll'));
       expect(mockActions.resume).toHaveBeenCalledTimes(1);
     });
@@ -454,7 +452,7 @@ describe('EffortAndCostPanel', () => {
               available: 'available',
               mixed_sources: [
                 { kind: 'dreaming', interval: '24h' },
-                { kind: 'transcript_dreaming', interval: '6h' },
+                { kind: 'relationships', interval: '6h' },
               ],
             },
           },
@@ -556,7 +554,7 @@ describe('EffortAndCostPanel', () => {
               available: 'available',
               mixed_sources: [
                 { kind: 'dreaming', interval: '24h' },
-                { kind: 'transcript_dreaming', interval: '6h' },
+                { kind: 'relationships', interval: '6h' },
               ],
             },
           },
@@ -704,7 +702,7 @@ describe('EffortAndCostPanel', () => {
       renderPanel(
         normalRunSettings({
           status: 'partly_paused',
-          paused_automations: [{ workflow_id: 'w', name: 'w', kind: 'transcript_dreaming' }],
+          paused_automations: [{ workflow_id: 'w', name: 'w', kind: 'relationships' }],
         })
       );
 

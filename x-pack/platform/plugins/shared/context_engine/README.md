@@ -577,19 +577,21 @@ background write errors, `not_found`, `failed`, and Elasticsearch errors as fail
 
 ## Dreaming input
 
-Dreaming reads what agents saved in the two session stores, and nothing from the AI index it
-writes to or from traces.
+One dreaming workflow reads what agents saved in the two session stores, and nothing from traces.
+Each pass of a run reads a page of transcripts, then a page of memories, and both go through the
+same batch workflow: one prompt, shown the batch and the existing facts and entities most like it,
+returns what to create, update and delete.
 
-- The dreaming workflow reads **session memories** with `context-engine.readSessionMemoryBatches`.
-  It reads the memories that list the AI index in `ai_index_ids` and were remembered or revised
-  since the last run, across all users of the space. A memory revised since is read once, as its
+- It reads **session memories** with `context-engine.readSessionMemoryBatches`: the memories that
+  list the AI index in `ai_index_ids` and were remembered or revised since the last run, across
+  all users of the space. A memory revised since is read once, as its
   latest revision. A forgotten memory, or one whose latest revision no longer lists the AI index,
   is left out. The read returns the ids of the memories in batches of 100, not the memories:
   each batch workflow loads its own with `context-engine.loadSessionMemories`, and the batches
   run in parallel.
-- The transcript dreaming workflow reads **transcripts** with `context-engine.readSessionTranscripts`.
-  It finds the events that list the AI index and were saved since the last run, then rebuilds
-  each turn they belong to from all its events. A turn that continues after a run is read again,
+- It reads **transcripts** with `context-engine.readSessionTranscripts`. The read finds the events
+  that list the AI index and were saved since the last run, then rebuilds each turn they belong to
+  from all its events. A turn that continues after a run is read again,
   whole, by a later run. Reasoning and meta events are left out of a transcript, and a turn
   nobody said anything in is skipped. Events saved in the last 5 minutes wait for the next run,
   by default, so a turn still running is not read half way. The read returns the batches as
@@ -604,20 +606,24 @@ and `session://<session id>/<turn id>`.
 
 ## Dreaming progress and failures
 
-Memory dreaming and transcript dreaming each read page after page in a `drain` loop. Where the
-last page stopped is the cursor, kept on the AI index document (`dreaming_cursors.memories` and
-`dreaming_cursors.transcripts`) and never returned by the AI index API.
+Dreaming reads page after page of each store in one `drain` loop, and reads a store again only
+while its last read stopped at a cap and moved its cursor. Where the last page of a store stopped is its cursor, kept on
+the AI index document (`dreaming_cursors.memories` and `dreaming_cursors.transcripts`) and never
+returned by the AI index API.
 
-- A run reads the cursor with `context-engine.getDreamingCursor`. With no cursor (before the first
-  save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
-  window, and on a first run to `first_run_since` (see "Dreaming first run"). A saved cursor is
-  read as saved, however old, so a backlog that a run left behind is continued where it stopped.
-- Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
-  `checkpoint` step, once the page is written. Memory dreaming saves the page's last memory and
-  its id, except that when the read was not capped, or the page's last memory is later than the
-  read time minus 30 seconds (compared in whole seconds), it saves the read time minus 30 seconds
-  with no tie-breaker. Transcript dreaming saves where a capped page stopped, and, when the read
-  was not capped, the end of the read window, which stops short of the events too recent to read.
+- A run reads the cursors with `context-engine.getDreamingCursor`. With no cursor (before the first
+  save) a store falls back to the output of the last successful run. Memories then fall back to the
+  `workflow.getLastRun` window, and on a first run to `first_run_since` (see "Dreaming first run").
+  Transcripts fall back straight to `first_run_since`, as a last run from before dreaming read
+  transcripts says nothing about them. A saved cursor is read as saved, however old, so a backlog
+  that a run left behind is continued where it stopped.
+- Each pass of the loop saves a store's cursor with `context-engine.setDreamingCursor` once its
+  page is written (`memories_checkpoint` and `transcripts_checkpoint`), before the next read. For
+  memories it saves the page's last memory and its id, except that when the read was not capped,
+  or the page's last memory is later than the read time minus 30 seconds (compared in whole
+  seconds), it saves the read time minus 30 seconds with no tie-breaker. For transcripts it saves
+  where a capped page stopped, and, when the read was not capped, the end of the read window, which
+  stops short of the events too recent to read.
 - A timeout or failure before that step leaves the cursor where it was, so the next run reads the
   memories that sort after the saved cursor (by time, then id; a cursor with no tie-breaker is
   after every memory at its time). A failure never skips a memory that was read and not written.
@@ -627,21 +633,37 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
 - The 30 seconds only covers the end of the read. A memory that becomes searchable after a read
   but sorts before the end of that page, by any lag, is not read by the next page, and once a
   later checkpoint passes it a retry does not recover it.
-- A page read again goes to the model again. The check that skips memories a fact already cites
-  keeps an existing item from counting a source twice, but it does not stop a replay from
-  creating another fact, so a retry repeats the model calls for what it reads again and can write
-  duplicates.
+- A page read again goes to the model again, with the facts and entities that cite it among the
+  existing ones it is shown, so it can update them. The check that skips memories a fact already
+  cites keeps an existing item from counting a source twice, but nothing stops the model from
+  writing a fact again as a new one, so a retry repeats the model calls for what it reads again and
+  can write duplicates.
 - `setDreamingCursor` never moves a cursor back: a cursor behind the saved one is not written, and
   the saved one is returned. It rejects a time more than 5 minutes in the future, and does not save
   during a test run, as `workflow.getLastRun` ignores test runs too.
 - Dry runs and runs with `since` set never save the cursor, and a run with `since` set ignores it.
-  When such a run stops at a cap, the run it queues gets where it stopped as its own `since` and
-  `after` inputs (the tie-breaker within that time), so no item saved at the same time is skipped.
-  A manual run takes `after` only together with `since`. For transcripts, pass the `resume_from` and
-  `resume_after` of the same read. A malformed `after` fails the run, but a well-formed pair from
-  another read is not detected and can skip events saved at `since`.
-- History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
-  nor a saved cursor.
+  When such a run stops at a cap, the run it queues gets where each read stopped: `since` and
+  `after` for memories, `transcripts_since` and `transcripts_after` for transcripts (`after` is the
+  tie-breaker within that time), so no item saved at the same time is skipped. A manual run takes
+  the other three only together with `since`, which both reads start from unless
+  `transcripts_since` is given. For transcripts, pass the `transcripts_resume_from` and
+  `transcripts_resume_after` of the same read. A malformed `transcripts_after` fails the run, but a
+  well-formed pair from another read is not detected and can skip events saved at that time.
+- History (`workflow.getLastRun` and the last output) is read only when there is no `since` and a
+  store has no saved cursor.
+- A failed transcript batch does not stop the memories of the run. The transcript batches run in a
+  `settled` step, so the other batches of the page still run, the page's cursor is not saved, and
+  no more transcripts are read in that run. The memories are read and their cursor saved as usual,
+  and the run then ends failed (`transcripts_failure`) and queues no next run. Those memories are
+  consolidated before the transcript page that failed. A transcript batch that only ends at the
+  batch timeout (25m) leaves the memories little of the run's 30m, and a failed transcript read
+  still fails the run at once.
+- Batches of one run that write a new fact with the same audience, type and title write one fact
+  (`runFactId`), for memories and transcripts alike, because batches that run at once cannot see
+  each other's facts. The fact cites the sources of every batch, and its content is the content of
+  the batch that wrote last. Two batches that say different things under one title therefore keep
+  only the later one. Without it, 10 to 20% of the transcript facts of a local run shared a type
+  and title with another fact.
 - Relationships and maintenance runs still start from the last successful run, or from
   `first_run_since` on a first run.
 
@@ -649,11 +671,11 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
 
 A dreaming workflow with no successful run and no saved cursor reads all the history, so an AI
 index with an older backlog is dreamed in full. The start is the `first_run_since` const of the
-workflow definition (`dreaming`, `dreaming_transcripts`, `relationships` and `maintenance`),
+workflow definition (`dreaming`, `relationships` and `maintenance`),
 `1970-01-01T00:00:00.000Z` by default. It is not part of the dreaming config and the UI does not
-show it. A first run stops at the workflow's read limit like any other run. Dreaming and
-transcript dreaming queue the next run from the cursor they saved, and relationships and
-maintenance continue from where the last run stopped, so a large backlog takes several runs.
+show it. A first run stops at the workflow's read limit like any other run. Dreaming queues the
+next run from the cursors it saved, and relationships and maintenance continue from where the
+last run stopped, so a large backlog takes several runs.
 
 Only a first run starts there. A later run resumes from the saved cursor, else from the last run,
 which is never more than 30 days back (`max_hours: 720`) when the schedule was paused for longer.
@@ -663,30 +685,31 @@ clamped, and it ignores the saved cursor and the last run's resume point.
 
 A failed branch of a `parallel` step fails the whole step by default (`mode: fail-fast`): branches
 that have not started are skipped, branches in flight finish, and the step, and with it the run,
-ends failed. Memory dreaming, transcript dreaming and relationships each run their batches in a
-`parallel` step and set the mode explicitly. For the two dreaming workflows the page's `checkpoint`
-step does not run, so the cursor does not move, and `workflow.getLastRun` does not count the failed
-run. A branch already written stays written, and the next run reads the whole page again.
+ends failed. Dreaming and relationships run their batches in `parallel` steps and set the mode
+explicitly. For the memory batches of dreaming the page's checkpoint does not run, so that store's
+cursor does not move, and `workflow.getLastRun` does not count the failed run. A branch already
+written stays written, and the next run reads the whole page again.
 Relationships has no checkpoint, so after a failed branch its next run starts again from the last
-successful run. `mode: settled` would run every branch and complete the step with the failures in
-its output; these workflows do not use it, because a completed run would look green after dropping
-a batch.
+successful run. `mode: settled` runs every branch and completes the step with the failures in its
+output. Only the transcript batches of dreaming use it, and dreaming then fails the run itself once
+the memories are read, so a run that dropped a batch never looks green.
 
 The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
 so a change to the engine defaults does not change what a dreaming run can carry.
 
 ## Transcript dreaming throughput
 
-`modelTraceDreamingThroughput` (`server/dreaming/throughput_model.ts`) estimates what one transcript
-dreaming run can process, and the measurements below were taken against a real model. The workflow
-settings come from the managed definitions (`dreaming_transcripts.yaml`,
-`dreaming_transcripts_batch.yaml`).
+`modelTraceDreamingThroughput` (`server/dreaming/throughput_model.ts`) estimates what the transcript
+reads of one dreaming run can process, and the measurements below were taken against a real model.
+The workflow settings come from the managed definitions (`dreaming.yaml`, `dreaming_batch.yaml`).
+The measurements were taken when transcripts had a workflow of their own, whose batches did not read
+the existing facts and entities, so a batch now takes longer than the latencies below.
 
 ### How a run spends its time
 
 A run reads pages in a `drain` loop. Each page is one `readSessionTranscripts` read, which returns
 turn references in batches, and the batches run in a `parallel` step `concurrency` at a time, each in
-a `dreaming_transcripts_batch` workflow with one model call.
+a `dreaming_batch` workflow with one model call.
 
 ```
 batches / page = min(batches the read made, 100)       ceil(max_tokens / batch_tokens) when sessions pack fully
@@ -705,7 +728,8 @@ peak tokens / min = batch tokens x the batches that start in the first 60s of a 
   the 30m run timeout) and for at most 100 pages (`max-iterations`). The first page always runs, so
   a page that alone exceeds the run timeout leaves the run timed out with its cursor where it was.
 - The 25m batch workflow timeout applies to each batch run on its own: its load, model call, retry
-  and writes. A batch that exceeds it fails, which fails the page and the run (`fail-fast`).
+  and writes. A batch that exceeds it fails, which fails the page and, once the memories are read,
+  the run.
 - A run that stops at a cap queues the next run at once, so a backlog is drained by runs in a row,
   not one run per schedule interval (24h by default).
 - Each running batch is a task of the node, and a node runs 10 tasks at once by default
@@ -737,12 +761,12 @@ peak tokens / min = batch tokens x the batches that start in the first 60s of a 
 
 | Setting | Value | Where |
 |---|---|---|
-| `concurrency` of the batches `parallel` step | 8, engine ceiling 20, node capacity 10 | `dreaming_transcripts.yaml` |
-| `size`, `max_tokens`, `batch_tokens` | 1000 events, 600k, 50k | `dreaming_transcripts.yaml` |
-| Run `timeout`, `drain_budget_seconds` | 30m, 1440s (a separate constant) | `dreaming_transcripts.yaml` |
-| `drain` loop `max-iterations` | 100 pages | `dreaming_transcripts.yaml` |
-| Batch workflow `timeout` | 25m | `dreaming_transcripts_batch.yaml` |
-| Model call retries | 2 attempts, 30s apart | `dreaming_transcripts_batch.yaml` |
+| `concurrency` of the batches `parallel` step | 8, engine ceiling 20, node capacity 10 | `dreaming.yaml` |
+| `size`, `max_tokens`, `batch_tokens` | 1000 events, 600k, 50k | `dreaming.yaml` |
+| Run `timeout`, `drain_budget_seconds` | 30m, 1440s (a separate constant) | `dreaming.yaml` |
+| `drain` loop `max-iterations` | 100 pages | `dreaming.yaml` |
+| Batch workflow `timeout` | 25m | `dreaming_batch.yaml` |
+| Model call retries | 2 attempts, 30s apart | `dreaming_batch.yaml` |
 | Batches per read, `parallel` fan-out | 100 | `MAX_SESSION_TRANSCRIPTS_BATCHES` |
 | Schedule interval | 24h, at least 15m | `DEFAULT_DREAMING_INTERVAL` |
 

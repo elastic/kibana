@@ -16,7 +16,6 @@ const normalIndex = aiIndexOf({
 
 const normalObservations = [
   managedObservation('dreaming'),
-  managedObservation('transcript_dreaming'),
   managedObservation('relationships'),
   managedObservation('tidy_up'),
   managedObservation('feedback_analysis'),
@@ -32,7 +31,7 @@ describe('buildRunSettings', () => {
     expect(settings.budget).toBe('normal');
     expect(settings.status).toBe('active');
     expect(settings.dreaming_status).toBe('active');
-    expect(settings.counts).toEqual({ active_managed: 5, active_custom: 1, paused: 0 });
+    expect(settings.counts).toEqual({ active_managed: 4, active_custom: 1, paused: 0 });
     expect(settings.knobs.learn_every).toMatchObject({ value: '24h', available: 'available' });
     expect(settings.workflows.find(({ kind }) => kind === 'tidy_up')).toMatchObject({
       edited: false,
@@ -44,15 +43,13 @@ describe('buildRunSettings', () => {
   it('reads Learn every as Mixed with its sources when the workflows disagree, and the budget as Custom', () => {
     const observations = [
       managedObservation('dreaming'),
-      managedObservation('transcript_dreaming', { intervalMinutes: 360 }),
-      managedObservation('relationships'),
+      managedObservation('relationships', { intervalMinutes: 360 }),
     ];
     const settings = buildRunSettings({ aiIndex: normalIndex, observations, memoryEnabled: true });
     expect(settings.knobs.learn_every.value).toBe('mixed');
     expect(settings.knobs.learn_every.mixed_sources).toEqual([
       { kind: 'dreaming', interval: '24h' },
-      { kind: 'transcript_dreaming', interval: '6h' },
-      { kind: 'relationships', interval: '24h' },
+      { kind: 'relationships', interval: '6h' },
     ]);
     expect(settings.budget).toBe('custom');
     expect(settings.based_on).toBe('normal');
@@ -63,14 +60,14 @@ describe('buildRunSettings', () => {
   it('reads an automation disabled outside the page as partly paused and the budget as Custom', () => {
     const observations = [
       managedObservation('dreaming'),
-      managedObservation('transcript_dreaming', { enabled: false }),
+      managedObservation('relationships', { enabled: false }),
       customObservation(),
     ];
     const settings = buildRunSettings({ aiIndex: normalIndex, observations, memoryEnabled: true });
     expect(settings.status).toBe('partly_paused');
     expect(settings.dreaming_status).toBe('partly_paused');
     expect(settings.paused_automations).toEqual([
-      expect.objectContaining({ kind: 'transcript_dreaming' }),
+      expect.objectContaining({ kind: 'relationships' }),
     ]);
     expect(settings.counts).toEqual({ active_managed: 1, active_custom: 1, paused: 1 });
     expect(settings.budget).toBe('custom');
@@ -141,7 +138,6 @@ describe('buildRunSettings', () => {
     };
     const observations = [
       managedObservation('dreaming'),
-      managedObservation('transcript_dreaming'),
       managedObservation('relationships'),
       managedObservation('tidy_up'),
       managedObservation('feedback_analysis', { intervalMinutes: 360 }),
@@ -165,7 +161,6 @@ describe('buildRunSettings', () => {
   describe('a feedback interval that was kept at first setup', () => {
     const observationsAt = (minutes: number) => [
       managedObservation('dreaming'),
-      managedObservation('transcript_dreaming'),
       managedObservation('relationships'),
       managedObservation('tidy_up'),
       managedObservation('feedback_analysis', { intervalMinutes: minutes }),
@@ -191,7 +186,7 @@ describe('buildRunSettings', () => {
     it('reads Custom again when feedback analysis is turned off and on at a new interval', () => {
       const off = buildRunSettings({
         aiIndex: keptAt6h({ enabled: false }),
-        observations: observationsAt(360).slice(0, 4),
+        observations: observationsAt(360).slice(0, 3),
         memoryEnabled: true,
       });
       const onAgain = buildRunSettings({

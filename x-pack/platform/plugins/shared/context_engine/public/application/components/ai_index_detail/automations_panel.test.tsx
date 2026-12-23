@@ -546,7 +546,6 @@ describe('AutomationsPanel', () => {
         'managed',
         'managed',
         'managed',
-        'managed',
         'custom',
       ]);
       expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
@@ -601,7 +600,7 @@ describe('AutomationsPanel', () => {
       mockUseWorkflowSummaries.mockReturnValue(
         summariesResult([['wf-1', { id: 'wf-1', name: 'Nightly refresh', enabled: true }]])
       );
-      withRunSettings({ workflows: [managedRow('transcript_dreaming')] });
+      withRunSettings({ workflows: [managedRow('relationships')] });
 
       renderPanel();
 
@@ -616,7 +615,7 @@ describe('AutomationsPanel', () => {
       );
       mockUseWorkflowSummaries.mockReturnValue(summariesResult([]));
       withRunSettings({
-        workflows: [managedRow('transcript_dreaming')],
+        workflows: [managedRow('relationships')],
         status: 'paused',
         pause: { paused: true },
       });
@@ -629,18 +628,18 @@ describe('AutomationsPanel', () => {
     });
 
     it('changes the schedule of a row through the run settings', () => {
-      withRunSettings({ workflows: [managedRow('transcript_dreaming')] });
+      withRunSettings({ workflows: [managedRow('relationships')] });
 
       renderPanel();
       fireEvent.click(screen.getByTestId('stubAutomationRowSchedule'));
 
-      expect(mockSetSchedule).toHaveBeenCalledWith('system-transcript_dreaming-support', '6h');
+      expect(mockSetSchedule).toHaveBeenCalledWith('system-relationships-support', '6h');
     });
 
     it('deletes a row by its workflow id', () => {
       const deleteAutomation = jest.fn().mockResolvedValue(true);
       mockUseAutomationsEditor.mockReturnValue(editorResult({ deleteAutomation }));
-      withRunSettings({ workflows: [normalRunSettings().workflows[5]] });
+      withRunSettings({ workflows: [normalRunSettings().workflows[4]] });
 
       renderPanel();
       fireEvent.click(screen.getByTestId('stubAutomationRowDelete'));

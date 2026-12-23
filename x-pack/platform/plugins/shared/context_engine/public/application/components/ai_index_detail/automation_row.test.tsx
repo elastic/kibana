@@ -698,9 +698,7 @@ describe('AutomationRow table row', () => {
         workflowSummary: createWorkflowSummary({ name: 'x' }),
       });
 
-      expect(screen.getByTestId('contextAutomationName')).toHaveTextContent(
-        'Dreaming (session memories)'
-      );
+      expect(screen.getByTestId('contextAutomationName')).toHaveTextContent('Dreaming');
     });
 
     it('shows how often a scheduled automation runs, with a hint when the budget sets it', () => {

@@ -16,7 +16,7 @@ import { MAX_SESSION_TRANSCRIPTS_BATCHES } from '../../common/step_types/read_se
 export const DEFAULT_DRAIN_BUDGET_SECONDS = 1440;
 /** The most pages a run reads: `max-iterations` of the `drain` loop. */
 export const DRAIN_MAX_PAGES = 100;
-/** The timeout of one batch workflow, in minutes (`dreaming_transcripts_batch.yaml`). */
+/** The timeout of one batch workflow, in minutes (`dreaming_batch.yaml`). */
 export const DEFAULT_BATCH_TIMEOUT_MINUTES = 25;
 /**
  * Tasks a Kibana node runs at once (`xpack.task_manager.capacity`). Each running batch is a task, so

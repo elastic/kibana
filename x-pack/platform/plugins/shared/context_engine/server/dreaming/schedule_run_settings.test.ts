@@ -13,7 +13,6 @@ import {
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
@@ -26,7 +25,6 @@ import {
   relationshipsWorkflowIdFor,
   shouldDream,
   shouldMaintain,
-  transcriptDreamingWorkflowIdFor,
   type DreamingWorkflowsApi,
 } from './schedule';
 
@@ -122,10 +120,9 @@ describe('dreaming schedule and run settings', () => {
   });
 
   describe('which automations an AI index runs', () => {
-    it('runs dreaming, transcript dreaming, relationships and tidy up by the document intent', () => {
+    it('runs dreaming, relationships and tidy up by the document intent', () => {
       expect(dreamingAutomationKindsOf(aiIndex())).toEqual([
         'dreaming',
-        'transcript_dreaming',
         'relationships',
         'tidy_up',
       ]);
@@ -139,7 +136,7 @@ describe('dreaming schedule and run settings', () => {
             dreaming: { ...aiIndex().dreaming!, maintenance: { enabled: false } },
           })
         )
-      ).toEqual(['dreaming', 'transcript_dreaming']);
+      ).toEqual(['dreaming']);
       expect(
         dreamingAutomationKindsOf(aiIndex({ dreaming: { ...aiIndex().dreaming!, enabled: false } }))
       ).toEqual([]);
@@ -171,8 +168,8 @@ describe('dreaming schedule and run settings', () => {
   );
 
   it('installs each automation with its own interval, so a row change leaves the others alone', async () => {
-    installed.set(transcriptDreamingWorkflowIdFor('support', SPACE), {
-      intervalMinutes: 360,
+    installed.set(maintenanceWorkflowIdFor('support', SPACE), {
+      maintenanceIntervalMinutes: 360,
       enabled: true,
     });
     installed.set(dreamingWorkflowIdFor('support', SPACE), {
@@ -188,8 +185,8 @@ describe('dreaming schedule and run settings', () => {
       intervalOverrides: { relationships: '12h' },
     });
 
-    expect(intervalOf(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID)).toMatchObject({
-      intervalMinutes: 360,
+    expect(intervalOf(CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID)).toMatchObject({
+      maintenanceIntervalMinutes: 360,
     });
     expect(intervalOf(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID)).toMatchObject({
       intervalMinutes: 1440,
@@ -250,7 +247,7 @@ describe('dreaming schedule and run settings', () => {
   });
 
   it('sets every interval from the document in intent mode, which resets a Mixed Learn every', async () => {
-    installed.set(transcriptDreamingWorkflowIdFor('support', SPACE), {
+    installed.set(relationshipsWorkflowIdFor('support', SPACE), {
       intervalMinutes: 360,
       enabled: true,
     });
@@ -263,7 +260,7 @@ describe('dreaming schedule and run settings', () => {
       mode: 'intent',
     });
 
-    expect(intervalOf(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID)).toMatchObject({
+    expect(intervalOf(CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID)).toMatchObject({
       intervalMinutes: 1440,
     });
   });
@@ -271,7 +268,7 @@ describe('dreaming schedule and run settings', () => {
   it('installs a new workflow enabled, and reports it', async () => {
     const result = await service().reconcile({ aiIndex: aiIndex(), spaceId: SPACE, request });
 
-    expect(result.installed).toHaveLength(4);
+    expect(result.installed).toHaveLength(3);
     expect(enabledCalls(dreamingWorkflowIdFor('support', SPACE))).toEqual([{ enabled: true }]);
   });
 
@@ -391,9 +388,6 @@ describe('dreaming schedule and run settings', () => {
       aiIndex: aiIndex({ run_automations: { link_relationships: false } }),
       spaceId: SPACE,
     });
-    expect(ids).toEqual([
-      dreamingWorkflowIdFor('support', SPACE),
-      transcriptDreamingWorkflowIdFor('support', SPACE),
-    ]);
+    expect(ids).toEqual([dreamingWorkflowIdFor('support', SPACE)]);
   });
 });

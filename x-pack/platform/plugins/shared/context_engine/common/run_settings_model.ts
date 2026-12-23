@@ -42,7 +42,6 @@ export type KnobId = (typeof KNOB_IDS)[number];
 /** The scheduled automations Context Engine manages for an AI index. */
 export const MANAGED_AUTOMATION_KINDS = [
   'dreaming',
-  'transcript_dreaming',
   'relationships',
   'tidy_up',
   'feedback_analysis',
@@ -50,11 +49,7 @@ export const MANAGED_AUTOMATION_KINDS = [
 export type ManagedAutomationKind = (typeof MANAGED_AUTOMATION_KINDS)[number];
 
 /** The managed automations a "Learn every" interval is applied to. */
-export const LEARN_EVERY_TARGETS: readonly ManagedAutomationKind[] = [
-  'dreaming',
-  'transcript_dreaming',
-  'relationships',
-];
+export const LEARN_EVERY_TARGETS: readonly ManagedAutomationKind[] = ['dreaming', 'relationships'];
 
 /** Intent kept in `run_automations` on the AI index document. */
 export interface AiIndexRunAutomations {
@@ -140,7 +135,7 @@ export const KNOB_MODEL: Record<KnobId, RunSettingModelEntry> = {
     group: 'effort_and_cost',
     level: 'advanced',
     intent: 'dreaming.enabled',
-    targets: ['dreaming', 'transcript_dreaming', 'relationships', 'tidy_up'],
+    targets: ['dreaming', 'relationships', 'tidy_up'],
   },
   learn_every: {
     key: 'learn_every',
