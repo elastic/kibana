@@ -8,6 +8,7 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
+import { generateSecretsSchemaFromSpec } from '../../lib/generate_secrets_schema_from_spec';
 import { ServicenowSearch } from './servicenow_search';
 
 interface ServiceNowListResponse {
@@ -56,6 +57,16 @@ describe('ServicenowSearch', () => {
         type: 'oauth_authorization_code',
         defaults: {},
       });
+    });
+
+    it('accepts a username and password', () => {
+      const schema = generateSecretsSchemaFromSpec(ServicenowSearch.auth, {
+        isPfxEnabled: false,
+      });
+
+      expect(
+        schema.safeParse({ authType: 'basic', username: 'kibana', password: 'secret' }).success
+      ).toBe(true);
     });
   });
 
