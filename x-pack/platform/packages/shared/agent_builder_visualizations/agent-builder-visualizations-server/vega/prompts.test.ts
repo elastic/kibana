@@ -109,11 +109,7 @@ describe('vegaEsqlAdditionalInstructions', () => {
   });
 
   it('includes a dataset exception for the time filter rule', () => {
-    expect(vegaEsqlAdditionalInstructions).toContain(
-      'external dataset'
-    );
-    expect(vegaEsqlAdditionalInstructions).toContain(
-      'WHERE @timestamp'
-    );
+    expect(vegaEsqlAdditionalInstructions).toContain('external dataset');
+    expect(vegaEsqlAdditionalInstructions).toContain('WHERE @timestamp');
   });
 });
