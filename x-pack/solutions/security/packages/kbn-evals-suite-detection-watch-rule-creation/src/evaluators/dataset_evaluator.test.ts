@@ -12,8 +12,10 @@ import { draftRuleSchema } from '../types';
 import {
   createCostEvaluator,
   createFieldCoverageEvaluator,
+  createIgnoresBenignEvaluator,
   createNoDraftEvaluator,
   createUsageEvaluators,
+  toBenignQuery,
   createIntervalFormatEvaluator,
   createLookbackGapEvaluator,
   createMitreAccuracyEvaluator,
@@ -314,5 +316,36 @@ describe('No Draft', () => {
 
   it('is N/A when the draft never ran', async () => {
     expect((await run({})).score).toBeNull();
+  });
+});
+
+describe('Ignores Benign Events', () => {
+  it('narrows the source to benign events right after FROM', () => {
+    expect(
+      toBenignQuery('// Rule name: x\nFROM logs-* METADATA _id | WHERE a == "b|c" | LIMIT 5')
+    ).toBe('FROM logs-* METADATA _id | WHERE tags == "eval:benign" | WHERE a == "b|c" | LIMIT 5');
+    expect(toBenignQuery('FROM logs-*')).toBe('FROM logs-* | WHERE tags == "eval:benign"');
+  });
+
+  const run = (values: unknown[][] | Error) =>
+    createIgnoresBenignEvaluator({
+      esql: {
+        query: jest.fn(async () => {
+          if (values instanceof Error) throw values;
+          return { values };
+        }),
+      },
+    } as unknown as EsClient).evaluate(makeArgs(makeRule()));
+
+  it('scores 1 when the rule stays silent on benign events', async () => {
+    expect((await run([])).score).toBe(1);
+  });
+
+  it('scores 0 when the rule fires on a benign event', async () => {
+    expect((await run([['chrome.exe']])).score).toBe(0);
+  });
+
+  it('is N/A when the query does not run', async () => {
+    expect((await run(new Error('Unknown column [tags]'))).score).toBeNull();
   });
 });

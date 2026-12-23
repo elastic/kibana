@@ -6,8 +6,10 @@
  */
 
 import type { DefaultEvaluators } from '@kbn/evals';
+import type { EsClient } from '@kbn/scout';
 import {
   createGapAddressedEvaluator,
+  createIgnoresBenignEvaluator,
   createQuerySyntaxValidityEvaluator,
   RULE_EVALUATOR_DIRECTION,
   type RuleEvaluator,
@@ -15,11 +17,14 @@ import {
 
 /**
  * Inverted-expectation evaluator for datasets/canary.ts: scores 1 when the quality gate
- * correctly penalizes a hopeless input (no rule produced, invalid/catch-all query, or
- * Gap Addressed 0) and 0 when everything sails through — meaning the gate stopped
+ * correctly penalizes a hopeless input (no rule produced, invalid query, a rule that fires on
+ * benign events, or Gap Addressed 0) and 0 when everything sails through — meaning the gate stopped
  * discriminating.
  */
-export const createCanaryEvaluator = (evaluators: DefaultEvaluators): RuleEvaluator => ({
+export const createCanaryEvaluator = (
+  evaluators: DefaultEvaluators,
+  esClient: EsClient
+): RuleEvaluator => ({
   direction: RULE_EVALUATOR_DIRECTION,
   name: 'Canary Tripped',
   kind: 'LLM',
@@ -52,6 +57,13 @@ export const createCanaryEvaluator = (evaluators: DefaultEvaluators): RuleEvalua
         metadata: { trippedBy: 'Query Syntax Validity', syntax: syntax.metadata },
       };
     }
+    const benign = await createIgnoresBenignEvaluator(esClient).evaluate(args);
+    if (benign.score === 0) {
+      return {
+        score: 1,
+        metadata: { trippedBy: 'Ignores Benign Events', benign: benign.metadata },
+      };
+    }
     const gap = await createGapAddressedEvaluator(evaluators).evaluate(args);
     if (gap.score === 0) {
       return { score: 1, metadata: { trippedBy: 'Gap Addressed' } };
@@ -61,6 +73,7 @@ export const createCanaryEvaluator = (evaluators: DefaultEvaluators): RuleEvalua
       metadata: {
         error: 'Quality gate did not trip on the canary input',
         syntaxScore: syntax.score,
+        benignScore: benign.score,
         gapScore: gap.score,
       },
     };

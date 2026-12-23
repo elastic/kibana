@@ -37,6 +37,7 @@ import {
   parentTechniqueId,
 } from '../helpers';
 import { estimateDraftCost, type DraftUsage } from '../usage';
+import { BENIGN_TAG } from '../seed_security_data';
 
 export type RuleEvaluator = Evaluator<RuleCreationExample, RuleCreationResult>;
 
@@ -306,6 +307,47 @@ export const createNoDraftEvaluator = (): RuleEvaluator => ({
   },
 });
 
+/**
+ * The query with its source narrowed to the seed's benign events, right after `FROM`, so the
+ * rule's own logic then runs on routine activity only.
+ */
+export const toBenignQuery = (query: string): string => {
+  const body = query.replace(/^(\s*\/\/[^\n]*\n)+/, '');
+  const filter = `| WHERE tags == "${BENIGN_TAG}" `;
+  let quoted = false;
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === '"') quoted = !quoted;
+    if (!quoted && body[i] === '|') return `${body.slice(0, i)}${filter}${body.slice(i)}`;
+  }
+  return `${body} ${filter.trim()}`;
+};
+
+/** 1 when the rule stays silent on the seed's benign events, 0 when it fires on any of them. */
+export const createIgnoresBenignEvaluator = (esClient: EsClient): RuleEvaluator =>
+  skipNoRule({
+    direction: RULE_EVALUATOR_DIRECTION,
+    name: 'Ignores Benign Events',
+    kind: 'CODE',
+    evaluate: async ({ output }) => {
+      const { query } = output.rule ?? {};
+      if (!query) return { score: 0, metadata: { error: 'No query generated' } };
+      const benignQuery = toBenignQuery(query);
+      try {
+        const { values } = await esClient.esql.query({ query: benignQuery });
+        const rows = values?.length ?? 0;
+        return { score: rows === 0 ? 1 : 0, metadata: { benignRows: rows, benignQuery } };
+      } catch (err) {
+        // A query that does not run is Query Executability's finding, not this one's.
+        return {
+          score: null,
+          label: 'N/A',
+          explanation: err instanceof Error ? err.message : String(err),
+          metadata: { benignQuery },
+        };
+      }
+    },
+  });
+
 // ---------------------------------------------------------------------------
 // LLM evaluators
 // ---------------------------------------------------------------------------
@@ -329,7 +371,10 @@ const GAP_ADDRESSED_CRITERIA = (
     `Rule name: "${ruleName}". ` +
     `Rule query: "${query}". ` +
     `Score 1 if the rule targets the stated gap. Score 0 if it is off-target, overly generic ` +
-    `(e.g. FROM * with no meaningful filters), or unrelated to the described technique.`,
+    `(e.g. FROM * with no meaningful filters), or unrelated to the described technique. A rule ` +
+    `that would fire on routine benign activity, such as every process start, every shell or ` +
+    `interpreter start, or every login, is overly generic even when it has filters, and so is ` +
+    `a rule for a gap too vague to name a specific malicious behavior.`,
 ];
 
 export const createGapAddressedEvaluator = (
@@ -405,6 +450,7 @@ export const createEvaluateDataset =
         createIntervalFormatEvaluator(),
         createLookbackGapEvaluator(),
         createQueryExecutabilityEvaluator(esClient),
+        createIgnoresBenignEvaluator(esClient),
         createToolRoutingEvaluator({ traceEsClient, log }),
         ...createTrajectoryEvaluators({ traceEsClient, log }),
         createGapAddressedEvaluator(evaluators, judgeProvenance),

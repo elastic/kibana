@@ -44,11 +44,8 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       // trace-based evaluator (Tool Routing, Trajectory: *) to N/A, and N/A is not a failure, so the suite
       // would still report a pass. Probe once here and fail setup loudly instead.
       //
-      // The probe input must be WINNABLE: the managed workflow's quality gate refuses
-      // catch-all gaps and confidence < 0.3 (see coverage_rule_creation.yaml), so a deliberately
-      // vague probe would be correctly declined, produce no agent turn, and prove nothing
-      // about tracing. Verified 2026-08-31: the earlier low-confidence probe passed on an
-      // execution that produced no rule at all.
+      // The probe input must be WINNABLE: a declined probe calls no rule tool, so it proves
+      // nothing about tracing.
       const probe = await ruleCreationClient.run({
         input: {
           technique: 'T1078.001',
@@ -251,7 +248,7 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
             'quality gate correctly penalized it, 0 means the gate stopped discriminating.',
           examples: canaryDataset,
         },
-        evaluatorOverrides: [createCanaryEvaluator(evaluators)],
+        evaluatorOverrides: [createCanaryEvaluator(evaluators, esClient)],
       });
     }
   );

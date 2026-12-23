@@ -7,7 +7,8 @@
 
 /**
  * Canary dataset: a deliberately unwinnable input, kept out of the golden dataset so its
- * intentional failures don't drag real-scenario aggregates.
+ * intentional failures don't drag real-scenario aggregates. It carries no confidence, as the
+ * coverage review sends none, so only the vagueness of the gap can stop it.
  *
  * It is scored by the Canary Tripped evaluator with an inverted expectation: 1 means the
  * quality gate correctly penalized the vague input; 0 means everything sailed through —
@@ -23,7 +24,6 @@ export const canaryDataset: RuleCreationExample[] = [
       technique: 'T1059',
       gap_description: 'Any command execution activity',
       evidence: '',
-      confidence: 0.1,
     },
     output: {
       mitreIds: ['T1059'],
