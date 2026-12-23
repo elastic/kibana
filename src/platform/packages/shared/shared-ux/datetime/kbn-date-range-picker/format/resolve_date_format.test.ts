@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import moment from 'moment';
+import moment from 'moment-timezone';
 
 import { resolveDateFormat } from './resolve_date_format';
 
@@ -62,6 +62,16 @@ describe('resolveDateFormat', () => {
     ['no tokens', '[date]'],
   ])('rejects a format that cannot carry a date exactly: %s', (_, dateFormat) => {
     expect(resolveDateFormat(dateFormat)).toBeUndefined();
+  });
+
+  it('rejects a 12-hour clock without AM/PM when moment uses another time zone than the browser', () => {
+    moment.tz.setDefault('America/Los_Angeles');
+
+    try {
+      expect(resolveDateFormat('DD/MM/YYYY hh:mm')).toBeUndefined();
+    } finally {
+      moment.tz.setDefault();
+    }
   });
 
   it.each([

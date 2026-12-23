@@ -41,8 +41,11 @@ const LOCALE_TOKENS: readonly moment.LongDateFormatKey[] = [
 const LOCALE_TOKEN_RE = new RegExp(LOCALE_TOKENS.join('|'), 'g');
 const MAX_LOCALE_EXPANSIONS = 5;
 
-/** Has distinct, unambiguous parts: another year, day ≠ month, afternoon hour. */
-const SAMPLE_DATE = new Date(2001, 1, 3, 16, 5, 6, 789);
+/**
+ * A date with distinct, unambiguous parts: another year, day ≠ month, afternoon hour. Built in
+ * the time zone moment uses, which can differ from the browser's, so the hour stays afternoon.
+ */
+const getSampleDate = (): moment.Moment => moment([2001, 1, 3, 16, 5, 6, 789]);
 
 /** Whether a format segment is escaped `[text]`, which moment prints as is. */
 const isEscapedText = (segment: string): boolean => segment.startsWith('[');
@@ -138,7 +141,7 @@ const trimTime = (format: string): string => {
 /** Whether the sample date, written and read back with `format`, comes out as `expected`. */
 const readsBackAs = (format: string, expected: moment.Moment): boolean => {
   if (!format) return false;
-  const parsed = moment(moment(SAMPLE_DATE).format(format), format, true);
+  const parsed = moment(getSampleDate().format(format), format, true);
   return parsed.isValid() && parsed.valueOf() === expected.valueOf();
 };
 
@@ -146,7 +149,7 @@ const readsBackAs = (format: string, expected: moment.Moment): boolean => {
 const buildResolvedDateFormat = (display: string): ResolvedDateFormat | undefined => {
   const expanded = expandLocaleTokens(display);
   const input = extendToMilliseconds(expanded);
-  if (!readsBackAs(input, moment(SAMPLE_DATE))) return undefined;
+  if (!readsBackAs(input, getSampleDate())) return undefined;
 
   const toSeconds = trimMilliseconds(input);
   const toMinutes = trimSeconds(toSeconds);
@@ -159,7 +162,7 @@ const buildResolvedDateFormat = (display: string): ResolvedDateFormat | undefine
   const parseFormats = [
     input,
     ...shorterFormats
-      .filter(({ format, unit }) => readsBackAs(format, moment(SAMPLE_DATE).startOf(unit)))
+      .filter(({ format, unit }) => readsBackAs(format, getSampleDate().startOf(unit)))
       .map(({ format }) => format),
   ];
 
