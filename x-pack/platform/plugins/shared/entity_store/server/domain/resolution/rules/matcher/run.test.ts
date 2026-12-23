@@ -13,13 +13,16 @@ import { ResolutionSearchTruncatedError } from '../../../errors';
 import { RESOLUTION_RULE_IDS } from '../../../../../common/domain/resolution_rules/constants';
 import { USER_ENTITY_NAMESPACE } from '../../../../../common/domain/definitions/user_entity_constants';
 import { getResolutionRuleConfig } from '../rule_registry';
-import { GROUP_SIZE_CEILING, MATCH_GROUP_COLUMNS } from './constants';
-import { runEsqlMatcherRule } from './run';
+import { EMPTY_SCAN_WATERMARK, GROUP_SIZE_CEILING, MATCH_GROUP_COLUMNS } from './constants';
+import { fetchEntities, runEsqlMatcherRule } from './run';
 import type { RunEsqlMatcherDeps } from './run';
 import type { PerRuleState } from '../maintainers/automated_resolution/types';
 
 const EMAIL_SPEC = getResolutionRuleConfig(RESOLUTION_RULE_IDS.EMAIL_EXACT_MATCH)!.matcher!;
 const SID_SPEC = getResolutionRuleConfig(RESOLUTION_RULE_IDS.WINDOWS_SID_BRIDGE)!.matcher!;
+const OKTA_USER_ID_SPEC = getResolutionRuleConfig(
+  RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE
+)!.matcher!;
 const CROWDSTRIKE_SID_SPEC = getResolutionRuleConfig(
   RESOLUTION_RULE_IDS.CROWDSTRIKE_SID_BRIDGE
 )!.matcher!;
@@ -63,8 +66,15 @@ const emptyGroups = () => esqlResponse(GROUP_COLUMNS, []);
 
 const watermarkResponse = (maxTs: string | null) => esqlResponse(['max_ts'], [[maxTs]]);
 
-type Member = readonly [id: string, namespace: string];
-type StoredEntity = readonly [id: string, namespace: string, resolvedTo?: string];
+type StoredUser = Record<string, unknown>;
+type StoredEntity = readonly [
+  id: string,
+  namespace: string,
+  resolvedTo?: string,
+  user?: StoredUser,
+];
+/** An unresolved group member: a stored entity with no `resolved_to`. */
+type Member = readonly [id: string, namespace: string, resolvedTo?: undefined, user?: StoredUser];
 
 interface MatchGroup {
   row: unknown[];
@@ -111,7 +121,7 @@ const candidatesResponse = (page: MatchGroup[]) =>
     page.map((group) => [group.row[GROUP_COLUMNS.indexOf(MATCH_GROUP_COLUMNS.matchValue)]])
   );
 
-const entityHit = (id: string, namespace: string, resolvedTo?: string) => ({
+const entityHit = (id: string, namespace: string, resolvedTo?: string, user?: StoredUser) => ({
   _id: `doc-${id}`,
   _source: {
     entity: {
@@ -119,6 +129,7 @@ const entityHit = (id: string, namespace: string, resolvedTo?: string) => ({
       namespace,
       ...(resolvedTo ? { relationships: { resolution: { resolved_to: resolvedTo } } } : {}),
     },
+    ...(user ? { user } : {}),
   },
 });
 
@@ -323,6 +334,171 @@ describe('runEsqlMatcherRule', () => {
     await runEsqlMatcherRule(createDeps(createInitialState(), mockEsClient, mockResolutionClient));
 
     expect(mockEsClient.esql.query).toHaveBeenCalledTimes(2);
+  });
+
+  describe('empty first scan', () => {
+    const PRIOR = '2026-08-01T00:00:00Z';
+    const pair = () =>
+      matchGroup({
+        matchValue: 'alice@corp.com',
+        members: [
+          ['user-okta', 'okta'],
+          ['user-entra', 'entra_id'],
+        ],
+      });
+
+    /** A first-run group scan whose watermark query finds no unresolved candidate. */
+    const mockFirstScanWithGroup = (group: MatchGroup) => {
+      (mockEsClient.esql.query as jest.Mock)
+        .mockResolvedValueOnce(watermarkResponse(null))
+        .mockResolvedValueOnce(candidatesResponse([group]))
+        .mockResolvedValueOnce(esqlResponse(GROUP_COLUMNS, [group.row]));
+      (mockEsClient.search as jest.Mock).mockResolvedValue({
+        hits: { hits: group.entities.map((entity) => entityHit(...entity)) },
+      });
+    };
+
+    it('returns the epoch watermark when a first scan finds no candidates', async () => {
+      (mockEsClient.esql.query as jest.Mock)
+        .mockResolvedValueOnce(watermarkResponse(null))
+        .mockResolvedValueOnce(esqlResponse([MATCH_GROUP_COLUMNS.matchValue], []));
+
+      const result = await runEsqlMatcherRule(
+        createDeps(createInitialState(), mockEsClient, mockResolutionClient)
+      );
+
+      expect(result.lastProcessedTimestamp).toBe(EMPTY_SCAN_WATERMARK);
+      expect(result.lastRun?.resolutionsCreated).toBe(0);
+    });
+
+    it('keeps a null watermark when a bucket fails on the first scan', async () => {
+      mockFirstScanWithGroup(pair());
+      mockCascadeLink.mockRejectedValueOnce(new Error('transient ES failure'));
+
+      const result = await runEsqlMatcherRule(
+        createDeps(createInitialState(), mockEsClient, mockResolutionClient)
+      );
+
+      expect(result.lastProcessedTimestamp).toBeNull();
+    });
+
+    it('keeps a null watermark when a group overlaps ids written earlier this tick on the first scan', async () => {
+      mockFirstScanWithGroup(pair());
+
+      const result = await runEsqlMatcherRule(
+        createDeps(createInitialState(), mockEsClient, mockResolutionClient, {
+          mutatedIds: new Set(['user-okta']),
+        })
+      );
+
+      expect(mockCascadeLink).not.toHaveBeenCalled();
+      expect(result.lastProcessedTimestamp).toBeNull();
+    });
+
+    it('keeps a null watermark when the first scan is aborted', async () => {
+      const abortCtrl = new AbortController();
+      abortCtrl.abort();
+      (mockEsClient.esql.query as jest.Mock).mockResolvedValueOnce(watermarkResponse(null));
+
+      const result = await runEsqlMatcherRule(
+        createDeps(createInitialState(), mockEsClient, mockResolutionClient, {
+          signal: abortCtrl.signal,
+        })
+      );
+
+      expect(result.lastProcessedTimestamp).toBeNull();
+    });
+
+    it('keeps a null watermark when the first scan is aborted between groups', async () => {
+      const abortCtrl = new AbortController();
+      mockFirstScanWithGroup(pair());
+      mockCascadeLink.mockImplementationOnce(async () => {
+        abortCtrl.abort();
+        return { linked: ['user-okta'], retargeted: [], skipped: [], cascadesBlocked: 0 };
+      });
+
+      const result = await runEsqlMatcherRule(
+        createDeps(createInitialState(), mockEsClient, mockResolutionClient, {
+          signal: abortCtrl.signal,
+        })
+      );
+
+      expect(result.lastProcessedTimestamp).toBeNull();
+    });
+
+    it('throws, leaving the watermark unset, when the first scan returns partial results', async () => {
+      (mockEsClient.esql.query as jest.Mock).mockResolvedValueOnce({
+        ...watermarkResponse(null),
+        is_partial: true,
+      });
+
+      await expect(
+        runEsqlMatcherRule(createDeps(createInitialState(), mockEsClient, mockResolutionClient))
+      ).rejects.toThrow(/partial results/);
+    });
+
+    it('still returns the newest first_seen on a first scan with candidates', async () => {
+      mockGroupPages([pair()]);
+
+      const result = await runEsqlMatcherRule(
+        createDeps(createInitialState(), mockEsClient, mockResolutionClient)
+      );
+
+      expect(mockCascadeLink).toHaveBeenCalledTimes(1);
+      expect(result.lastProcessedTimestamp).toBe(WATERMARK);
+    });
+
+    it('links a newer entity and advances from the epoch watermark', async () => {
+      mockGroupPages([pair()]);
+
+      const result = await runEsqlMatcherRule(
+        createDeps(
+          createInitialState({ lastProcessedTimestamp: EMPTY_SCAN_WATERMARK }),
+          mockEsClient,
+          mockResolutionClient
+        )
+      );
+
+      const watermarkQuery = (mockEsClient.esql.query as jest.Mock).mock.calls[0][0]
+        .query as string;
+      expect(watermarkQuery).toContain(`TO_DATETIME("${EMPTY_SCAN_WATERMARK}")`);
+      expect(mockCascadeLink).toHaveBeenCalledWith('user-okta', ['user-entra']);
+      expect(result.lastProcessedTimestamp).toBe(WATERMARK);
+    });
+
+    it('keeps the epoch watermark and skips match groups when nothing is newer', async () => {
+      (mockEsClient.esql.query as jest.Mock)
+        .mockResolvedValueOnce(watermarkResponse(null))
+        .mockResolvedValueOnce(esqlResponse([MATCH_GROUP_COLUMNS.matchValue], []));
+
+      const result = await runEsqlMatcherRule(
+        createDeps(
+          createInitialState({ lastProcessedTimestamp: EMPTY_SCAN_WATERMARK }),
+          mockEsClient,
+          mockResolutionClient
+        )
+      );
+
+      expect(mockEsClient.esql.query).toHaveBeenCalledTimes(2);
+      expect(mockCascadeLink).not.toHaveBeenCalled();
+      expect(result.lastProcessedTimestamp).toBe(EMPTY_SCAN_WATERMARK);
+    });
+
+    it('does not replace an existing watermark with the epoch when nothing is newer', async () => {
+      (mockEsClient.esql.query as jest.Mock)
+        .mockResolvedValueOnce(watermarkResponse(null))
+        .mockResolvedValueOnce(esqlResponse([MATCH_GROUP_COLUMNS.matchValue], []));
+
+      const result = await runEsqlMatcherRule(
+        createDeps(
+          createInitialState({ lastProcessedTimestamp: PRIOR }),
+          mockEsClient,
+          mockResolutionClient
+        )
+      );
+
+      expect(result.lastProcessedTimestamp).toBe(PRIOR);
+    });
   });
 
   it('omits the first_seen bound from the grouping query when watermark is null', async () => {
@@ -603,6 +779,30 @@ describe('runEsqlMatcherRule', () => {
     expect(mockCascadeLink).toHaveBeenCalledWith('user-cs-1', ['user-cs-2']);
   });
 
+  it('links two okta entities sharing an Okta user id because it names one account, not a collision', async () => {
+    const oktaUserId = '00u7qwer5tyui6opas7d';
+    const staleId = 'user:_svc.deploy@corp.com@okta';
+    const currentId = `user:${oktaUserId}@okta`;
+    mockGroupPages([
+      matchGroup({
+        matchValue: oktaUserId,
+        members: [
+          [staleId, 'okta', undefined, { id: oktaUserId, email: '_svc.deploy@corp.com' }],
+          [currentId, 'okta', undefined, { id: oktaUserId, email: 'svc@corp.com' }],
+        ],
+      }),
+    ]);
+
+    await runEsqlMatcherRule(
+      createDeps(createInitialState(), mockEsClient, mockResolutionClient, {
+        spec: OKTA_USER_ID_SPEC,
+        ruleId: RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE,
+      })
+    );
+
+    expect(mockCascadeLink).toHaveBeenCalledWith(currentId, [staleId]);
+  });
+
   it('links two unresolved local entities sharing a domain SID with no other namespace', async () => {
     mockGroupPages([
       matchGroup({
@@ -737,6 +937,103 @@ describe('runEsqlMatcherRule', () => {
     await runEsqlMatcherRule(createDeps(createInitialState(), mockEsClient, mockResolutionClient));
 
     expect(mockCascadeLink).toHaveBeenCalledWith('user-ad', ['user-okta', 'user-entra']);
+  });
+
+  describe('current id preference', () => {
+    const STALE_ID = 'user:_svc.deploy@corp.com@okta';
+    const OKTA_USER_ID = '00u7qwer5tyui6opas7d';
+    const CURRENT_ID = `user:${OKTA_USER_ID}@okta`;
+
+    it('requests the fields needed to recompute the id from the stored record', async () => {
+      await fetchEntities(mockEsClient, '.entities.v2.latest.default', ['user-a']);
+
+      expect(mockEsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          _source: expect.arrayContaining([
+            'entity.id',
+            'entity.namespace',
+            'entity.relationships.resolution.resolved_to',
+            'user.id',
+            'user.email',
+            'cloud.provider',
+          ]),
+        })
+      );
+    });
+
+    it('flags an entity whose id matches the id computed from its own record', async () => {
+      (mockEsClient.search as jest.Mock).mockResolvedValue({
+        hits: {
+          hits: [
+            entityHit('user:a@corp.com@okta', 'okta', undefined, { email: 'a@corp.com' }),
+            entityHit('user:old@corp.com@okta', 'okta', undefined, { email: 'new@corp.com' }),
+            entityHit('user:no-user@okta', 'okta'),
+          ],
+        },
+      });
+
+      const entities = await fetchEntities(mockEsClient, '.entities.v2.latest.default', [
+        'user:a@corp.com@okta',
+        'user:old@corp.com@okta',
+        'user:no-user@okta',
+      ]);
+
+      expect(entities.get('user:a@corp.com@okta')?.isCurrentId).toBe(true);
+      expect(entities.get('user:old@corp.com@okta')?.isCurrentId).toBe(false);
+      expect(entities.get('user:no-user@okta')?.isCurrentId).toBe(false);
+    });
+
+    it('prefers the entity whose id is still current over an alphabetically earlier stale one', async () => {
+      mockGroupPages([
+        matchGroup({
+          matchValue: 'a@corp.com',
+          members: [['user:a@corp.com@okta', 'okta', undefined, { email: 'other@corp.com' }]],
+          existingTargets: [['user:b@corp.com@okta', 'okta', undefined, { email: 'b@corp.com' }]],
+        }),
+      ]);
+
+      await runEsqlMatcherRule(
+        createDeps(createInitialState(), mockEsClient, mockResolutionClient)
+      );
+
+      expect(mockCascadeLink).toHaveBeenCalledWith('user:b@corp.com@okta', [
+        'user:a@corp.com@okta',
+      ]);
+    });
+
+    it('retargets an email-keyed Okta head onto the current user.id-keyed entity', async () => {
+      mockGroupPages([
+        matchGroup({
+          matchValue: 'svc@corp.com',
+          members: [[CURRENT_ID, 'okta', undefined, { id: OKTA_USER_ID, email: 'svc@corp.com' }]],
+          existingTargets: [
+            [STALE_ID, 'okta', undefined, { id: OKTA_USER_ID, email: '_svc.deploy@corp.com' }],
+          ],
+        }),
+      ]);
+
+      await runEsqlMatcherRule(
+        createDeps(createInitialState(), mockEsClient, mockResolutionClient)
+      );
+
+      expect(mockCascadeLink).toHaveBeenCalledWith(CURRENT_ID, [STALE_ID]);
+    });
+
+    it('keeps the alphabetical choice when the stored record computes no id', async () => {
+      mockGroupPages([
+        matchGroup({
+          matchValue: 'a@corp.com',
+          members: [['user:b@okta', 'okta']],
+          existingTargets: [['user:a@okta', 'okta']],
+        }),
+      ]);
+
+      await runEsqlMatcherRule(
+        createDeps(createInitialState(), mockEsClient, mockResolutionClient)
+      );
+
+      expect(mockCascadeLink).toHaveBeenCalledWith('user:a@okta', ['user:b@okta']);
+    });
   });
 
   it('extends an existing group by cascade-linking onto the known target', async () => {

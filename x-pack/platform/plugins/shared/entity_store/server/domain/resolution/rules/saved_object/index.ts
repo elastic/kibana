@@ -42,6 +42,25 @@ const entityResolutionRuleAttributesSchemaV2 = schema.object({
   enabled: schema.boolean(),
 });
 
+const entityResolutionRuleAttributesSchemaV3 = schema.object({
+  id: schema.oneOf([
+    schema.literal(RESOLUTION_RULE_IDS.EMAIL_EXACT_MATCH),
+    schema.literal(RESOLUTION_RULE_IDS.WINDOWS_SID_BRIDGE),
+    schema.literal(RESOLUTION_RULE_IDS.ENTRA_GUID_BRIDGE),
+    schema.literal(RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE),
+    schema.literal(RESOLUTION_RULE_IDS.CROWDSTRIKE_SID_BRIDGE),
+    schema.literal(RESOLUTION_RULE_IDS.UPN_CROSS_FIELD_BRIDGE),
+    schema.literal(RESOLUTION_RULE_IDS.RELATED_USER_ALIAS_RESOLUTION),
+  ]),
+  kind: schema.oneOf([
+    schema.literal(RESOLUTION_RULE_KINDS.SAME_FIELD),
+    schema.literal(RESOLUTION_RULE_KINDS.CROSS_FIELD),
+    schema.literal(RESOLUTION_RULE_KINDS.RELATED_USER_ALIAS_RESOLUTION),
+  ]),
+  managed: schema.boolean(),
+  enabled: schema.boolean(),
+});
+
 const version1: SavedObjectsFullModelVersion = {
   changes: [],
   schemas: {
@@ -64,6 +83,17 @@ const version2: SavedObjectsFullModelVersion = {
   },
 };
 
+const version3: SavedObjectsFullModelVersion = {
+  changes: [],
+  schemas: {
+    create: entityResolutionRuleAttributesSchemaV3,
+    forwardCompatibility: entityResolutionRuleAttributesSchemaV3.extends(
+      {},
+      { unknowns: 'ignore' }
+    ),
+  },
+};
+
 export const EntityResolutionRuleType: SavedObjectsType = {
   name: EntityResolutionRuleTypeName,
   hidden: false,
@@ -73,7 +103,7 @@ export const EntityResolutionRuleType: SavedObjectsType = {
     // Not searching by any attributes; rule id is the saved object id.
     properties: {},
   },
-  modelVersions: { 1: version1, 2: version2 },
+  modelVersions: { 1: version1, 2: version2, 3: version3 },
   hiddenFromHttpApis: true,
 };
 

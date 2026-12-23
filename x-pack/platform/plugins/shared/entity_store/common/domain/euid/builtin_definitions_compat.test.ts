@@ -77,6 +77,21 @@ const SAMPLE_DOCUMENTS: Record<EntityType, SampleDocument[]> = {
       },
     },
     {
+      label: 'okta inventory and System Log share user.id (inventory)',
+      doc: {
+        user: { id: '00u1abcd2efgh3ijk4l5', email: 'john.doe@corp.com', name: 'jdoe@corp' },
+        event: { kind: 'asset', module: 'entityanalytics_okta' },
+      },
+    },
+    {
+      label: 'okta inventory and System Log share user.id (System Log)',
+      doc: {
+        user: { id: '00u1abcd2efgh3ijk4l5', email: 'jdoe@corp', name: 'jdoe@corp' },
+        event: { kind: 'event', module: 'okta' },
+        data_stream: { dataset: 'okta.system' },
+      },
+    },
+    {
       label: 'asset discovery aws user by id',
       doc: {
         user: { id: 'aws-user-1' },

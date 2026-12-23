@@ -29,6 +29,7 @@ const requireMatch = (id: (typeof RESOLUTION_RULE_IDS)[keyof typeof RESOLUTION_R
 const EMAIL = requireMatch(RESOLUTION_RULE_IDS.EMAIL_EXACT_MATCH);
 const WINDOWS_SID = requireMatch(RESOLUTION_RULE_IDS.WINDOWS_SID_BRIDGE);
 const ENTRA_GUID = requireMatch(RESOLUTION_RULE_IDS.ENTRA_GUID_BRIDGE);
+const OKTA_USER_ID = requireMatch(RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE);
 const CROWDSTRIKE_SID = requireMatch(RESOLUTION_RULE_IDS.CROWDSTRIKE_SID_BRIDGE);
 const UPN = requireMatch(RESOLUTION_RULE_IDS.UPN_CROSS_FIELD_BRIDGE);
 
@@ -38,6 +39,7 @@ describe('ES|QL matcher query builder', () => {
       ['email', EMAIL],
       ['windows SID', WINDOWS_SID],
       ['entra GUID', ENTRA_GUID],
+      ['okta user id', OKTA_USER_ID],
       ['crowdstrike SID', CROWDSTRIKE_SID],
       ['UPN cross-field', UPN],
     ])('emits a valid query for %s', async (_name, spec) => {
@@ -135,6 +137,28 @@ describe('ES|QL matcher query builder', () => {
       expect('S-1-5-18').not.toMatch(pattern);
       expect('1000').not.toMatch(pattern);
       expect('jane').not.toMatch(pattern);
+    });
+
+    it('gates Okta user id match values on the 00u prefix and scopes the rule to the okta namespace', () => {
+      const query = buildMatchGroupsQuery({ index: INDEX, spec: OKTA_USER_ID });
+      expect(query).toContain('match_value RLIKE "00u.*"');
+      expect(query).toContain('entity.namespace IN ("okta")');
+      expect(OKTA_USER_ID.declineSameNamespaceDuplicates).toBe(false);
+    });
+
+    it('keeps the single-value and non-empty filters on the Okta user id query', () => {
+      const query = buildMatchGroupsQuery({ index: INDEX, spec: OKTA_USER_ID });
+      expect(query).toContain('AND MV_COUNT(user.id) == 1');
+      expect(query).toContain('| WHERE match_value IS NOT NULL\n    AND match_value != ""');
+    });
+
+    it('accepts Okta user ids and rejects other user.id shapes', () => {
+      const pattern = new RegExp(`^${OKTA_USER_ID.inclusionPattern}$`);
+      expect('00u7qwer5tyui6opas7d').toMatch(pattern);
+      expect('00u1abcd2efgh3ijk4l5').toMatch(pattern);
+      expect('user-202').not.toMatch(pattern);
+      expect('00g1abcd2efgh3ijk4l5').not.toMatch(pattern);
+      expect('S-1-5-21-111-222-333-1104').not.toMatch(pattern);
     });
 
     it('gates UPN match values on an @-shaped inclusion pattern', () => {
@@ -243,6 +267,7 @@ describe('ES|QL matcher query builder', () => {
       ['email', EMAIL],
       ['windows SID', WINDOWS_SID],
       ['entra GUID', ENTRA_GUID],
+      ['okta user id', OKTA_USER_ID],
       ['crowdstrike SID', CROWDSTRIKE_SID],
       ['UPN cross-field', UPN],
     ])('emits a valid query for %s', async (_name, spec) => {
