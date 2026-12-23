@@ -13,6 +13,27 @@ import { useTelemetry } from '../../../../context/ebt_telemetry_context';
 import type { UnifiedMetricsGridProps } from '../../../../types';
 import type { MetricsTimeRangeLimitEvent } from '../telemetry';
 
+const getTimeRangeLimitNotice = ({
+  timeRangeLimitPeriod,
+  hasMetrics,
+  hasSearchResults,
+}: {
+  timeRangeLimitPeriod?: string;
+  hasMetrics: boolean;
+  hasSearchResults: boolean;
+}): MetricsTimeRangeLimitEvent['notice'] | undefined => {
+  if (!timeRangeLimitPeriod) {
+    return undefined;
+  }
+  if (hasMetrics) {
+    return 'icon';
+  }
+  if (hasSearchResults) {
+    return 'message';
+  }
+  return undefined;
+};
+
 export const useTimeRangeLimitNotice = ({
   timeRangeLimitPeriod,
   hasMetrics,
@@ -28,13 +49,7 @@ export const useTimeRangeLimitNotice = ({
   isTabSelected: boolean;
   loadedFetchParams?: UnifiedMetricsGridProps['fetchParams'];
 }) => {
-  const notice: MetricsTimeRangeLimitEvent['notice'] | undefined = !timeRangeLimitPeriod
-    ? undefined
-    : hasMetrics
-      ? 'icon'
-      : hasSearchResults
-        ? 'message'
-        : undefined;
+  const notice = getTimeRangeLimitNotice({ timeRangeLimitPeriod, hasMetrics, hasSearchResults });
   const { trackTimeRangeLimit } = useTelemetry();
   const learnMoreHref =
     useExternalServices()?.docLinks?.links.query.queryESQLMetricsInfoMaxTimeRange;
