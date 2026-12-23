@@ -6,7 +6,7 @@ This package contains the public types for Core's browser-side Overlays service.
 
 ### `overlays.openFlyout`
 
-Opens a traditional flyout using a `MountPoint`. This method requires wrapping React content with `toMountPoint`.
+Opens a traditional flyout using a `MountPoint`. This method requires wrapping React content with `toMountPoint`. Pass `{ concurrent: true }` to `toMountPoint` to opt into React 18 `createRoot`.
 
 ```typescript
 import { toMountPoint } from '@kbn/react-kibana-mount';
@@ -136,6 +136,8 @@ overlays.openFlyoutTemplate({ size: 'm', flyoutMenuProps: { title: 'Static' } },
 ```
 
 Callers import `FlyoutTemplate` from `@kbn/flyout-template` and need a `kbn_references` entry for it. `useFlyoutClose`, from the same package, closes the flyout from anywhere inside the content without threading the `OverlayRef` through.
+
+**`concurrentRoot: true` mounts the flyout with React 18 `createRoot`** instead of legacy `ReactDOM.render`. It defaults to `false` and becomes the default before the React 19 upgrade. Content renders asynchronously, so tests should wait for it. `openSystemFlyout` accepts the same option.
 
 For what each zone accepts — sections, subsections, accordions, tabs, header badges/meta blocks/info blocks, footer actions — see the [`@kbn/flyout-template` README](../../../../platform/packages/shared/shared-ux/flyout/template/README.md).
 

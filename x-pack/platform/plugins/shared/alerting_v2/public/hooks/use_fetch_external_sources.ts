@@ -18,6 +18,10 @@ export interface ExternalSourceListItem {
   id: string;
   name: string;
   type: ExternalSourceResponse['type'];
+  kind: ExternalSourceResponse['kind'];
+  description?: string;
+  tags: string[];
+  routingTags: string[];
   connectorId: string;
 }
 
@@ -41,10 +45,14 @@ export const fetchExternalSources = async (http: HttpStart): Promise<ExternalSou
     sources.push(...response.items);
   }
 
-  return sources.map(({ id, type, connector_id: connectorId, metadata }) => ({
+  return sources.map(({ id, type, kind, connector_id: connectorId, metadata }) => ({
     id,
     name: metadata.name,
     type,
+    kind,
+    description: metadata.description,
+    tags: metadata.tags ?? [],
+    routingTags: metadata.routing_tags ?? [],
     connectorId,
   }));
 };
