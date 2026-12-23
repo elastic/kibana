@@ -130,6 +130,12 @@ const getSkippedRunSummary = (run: Run, fallbackSource: string) => {
       values: { source },
     });
   }
+  if (skipReason === 'alert_not_found') {
+    return i18n.translate('xpack.nightshift.automations.detail.skippedAlertNotFoundSummary', {
+      defaultMessage: '{source} · Alert not found, so its reason was not checked',
+      values: { source },
+    });
+  }
   if (skipReason === 'alert_unreadable') {
     return i18n.translate('xpack.nightshift.automations.detail.skippedAlertUnreadableSummary', {
       defaultMessage: '{source} · Alert reason could not be read',

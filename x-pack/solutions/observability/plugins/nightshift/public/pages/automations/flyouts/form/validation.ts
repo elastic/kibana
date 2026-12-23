@@ -11,6 +11,7 @@ import {
   parsePresetSchedule,
   supportsMessageFilter,
 } from '@kbn/nightshift-investigations-plugin/common';
+import { getMessageFilterPatternIssue } from '@kbn/nightshift-investigations-plugin/common/message_filter_pattern';
 import { MAX_DAILY_LIMIT, UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
 import type { CatalogRule } from '../../../../data/rules/use_rule_catalog';
 import {
@@ -55,6 +56,34 @@ export const getClassicOnlyFiltersError = (
           'Rule type, action group and message filters only apply to Kibana rule alerts. Include Kibana rule alerts in the alert sources, or remove these filters.',
       })
     : undefined;
+
+/**
+ * The error of a regex message filter RE2 cannot compile, or that compiles too large, with the
+ * rules the API applies. Shared by the Slack and alert triggers.
+ */
+export const getMessageFilterError = ({
+  messageFilter,
+  messageFilterRegex,
+}: {
+  messageFilter: string;
+  messageFilterRegex: boolean;
+}): string | undefined => {
+  const pattern = messageFilter.trim();
+  if (!messageFilterRegex || !pattern) return undefined;
+  const issue = getMessageFilterPatternIssue(pattern);
+  if (issue === 'invalid') {
+    return i18n.translate('xpack.nightshift.automations.messageFilter.invalidRegexErrorMessage', {
+      defaultMessage:
+        'Not a valid regular expression. Lookarounds and backreferences are not supported.',
+    });
+  }
+  if (issue === 'too_large') {
+    return i18n.translate('xpack.nightshift.automations.messageFilter.regexTooLargeErrorMessage', {
+      defaultMessage: 'Regular expression is too large. Shorten it or use smaller repeat counts.',
+    });
+  }
+  return undefined;
+};
 
 /** A reason filter needs rule types whose alerts the automations account can read. */
 export const getUnsupportedReasonFilterError = (
@@ -129,6 +158,10 @@ export const getSaveBlocker = (
   catalog?: CatalogRule[]
 ): string | undefined => {
   if (!values.trigger) return validationLabels.triggerRequired;
+  if ('messageFilter' in values.trigger) {
+    const messageFilterError = getMessageFilterError(values.trigger);
+    if (messageFilterError) return messageFilterError;
+  }
   if (values.trigger.kind === 'alert') {
     const severityError = getAlertSeverityError(values.trigger, catalog);
     if (severityError) return severityError;

@@ -20,10 +20,8 @@ import {
   type SlackRow,
 } from './generate_workflow_yaml';
 import { MESSAGE_FILTER_RULE_TYPE_IDS, supportsMessageFilter } from '../../../common';
+import { getMessageFilterPatternIssue } from '../../../common/message_filter_pattern';
 import type { NightshiftAutomationAttributes, NightshiftTriggerRow } from './types';
-
-/** Matching time grows with compiled program size times message length. */
-const MAX_REGEX_PROGRAM_SIZE = 1000;
 
 type MessageFilterRow = Pick<SlackRow | AlertRow, 'messageFilter' | 'messageFilterMatchMode'>;
 
@@ -34,18 +32,18 @@ const regexFilterOf = ({
   messageFilterMatchMode === 'regex' ? messageFilter?.trim() || undefined : undefined;
 
 const getPatternError = (pattern: string): string | undefined => {
-  let programSize: number;
-  try {
-    programSize = RE2JS.compile(pattern).programSize();
-  } catch {
+  const issue = getMessageFilterPatternIssue(pattern);
+  if (issue === 'invalid') {
     return i18n.translate('xpack.nightshiftInvestigations.automations.messageFilterInvalid', {
       defaultMessage: 'Message filter is not a valid regular expression.',
     });
   }
-  if (programSize <= MAX_REGEX_PROGRAM_SIZE) return undefined;
-  return i18n.translate('xpack.nightshiftInvestigations.automations.messageFilterTooLarge', {
-    defaultMessage: 'Message filter is too large. Shorten it or use smaller repeat counts.',
-  });
+  if (issue === 'too_large') {
+    return i18n.translate('xpack.nightshiftInvestigations.automations.messageFilterTooLarge', {
+      defaultMessage: 'Message filter is too large. Shorten it or use smaller repeat counts.',
+    });
+  }
+  return undefined;
 };
 
 const getClassicOnlyFiltersMessage = () =>

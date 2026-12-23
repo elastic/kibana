@@ -1295,13 +1295,17 @@ describe('automation budget enforcement before dispatch', () => {
       expect(start).not.toHaveBeenCalled();
     });
 
-    it('skips an alert the lookup cannot find as a non-match, without failing', async () => {
+    it('skips an alert the lookup cannot find as not found, with a warning, without failing', async () => {
       jest
         .mocked(fetchInvestigationAlertSnapshots)
         .mockRejectedValue(Boom.notFound('Alert with id alert-1 not found'));
+      logger.warn.mockClear();
       const { result, start } = await runFilteredAlert('slo.rules.burnRate');
-      expect(result).toEqual({ output: { skip_reason: 'message_filter' } });
+      expect(result).toEqual({ output: { skip_reason: 'alert_not_found' } });
       expect(start).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Could not find alert alert-1 (rule type slo.rules.burnRate)')
+      );
     });
 
     it.each([
@@ -1317,6 +1321,9 @@ describe('automation budget enforcement before dispatch', () => {
       const { result, start } = await runFilteredAlert('slo.rules.burnRate');
       expect(result).toEqual({ output: { skip_reason: 'alert_unreadable' } });
       expect(fetchInvestigationAlertSnapshots).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Could not read alert alert-1 (rule type slo.rules.burnRate)')
+      );
       expect(start).not.toHaveBeenCalled();
     });
 

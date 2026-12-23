@@ -172,6 +172,33 @@ describe('automation validation', () => {
       );
     });
 
+    it.each(['alert', 'slack_message'] as const)(
+      'blocks an invalid regex message filter on the %s trigger',
+      (kind) => {
+        const base = createTriggerFormValues(kind) as Extract<
+          TriggerFormValues,
+          { kind: 'alert' | 'slack_message' }
+        >;
+        const trigger = {
+          ...base,
+          ...(kind === 'slack_message'
+            ? { channels: ['C1'] }
+            : { ruleTypeIds: ['slo.rules.burnRate'] }),
+          messageFilter: 'Document count is (\\d+',
+          messageFilterRegex: true,
+        } as TriggerFormValues;
+        expect(getSaveBlocker({ ...values, trigger })).toBe(
+          'Not a valid regular expression. Lookarounds and backreferences are not supported.'
+        );
+        expect(
+          getSaveBlocker({
+            ...values,
+            trigger: { ...trigger, messageFilterRegex: false } as TriggerFormValues,
+          })
+        ).toBeUndefined();
+      }
+    );
+
     it.each(['alert', 'slack_message', 'every'] as const)(
       'enforces the exact instructions limit for %s',
       (kind) => {

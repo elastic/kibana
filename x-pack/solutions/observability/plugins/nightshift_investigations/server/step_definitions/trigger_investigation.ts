@@ -131,25 +131,36 @@ const resolveAlertReason = async (
   }
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /**
  * Why an alert does not start a run under the automation's alert reason filters, or undefined when
- * it does. A filtered alert the lookup cannot find or read is a non-match, not a failure: the run is
- * skipped, and is neither failed nor retried.
+ * it does. A filtered alert the lookup cannot find (`alert_not_found`) or is denied
+ * (`alert_unreadable`) is skipped with a warning, so the cause stays visible, and is neither failed
+ * nor retried.
  */
 const getAlertMessageFilterSkipReason = async ({
   rows,
   event,
+  logger,
   ...lookup
 }: Parameters<typeof resolveAlerts>[0] & {
   rows: NightshiftAutomationAttributes['trigger']['rows'];
   event: Record<string, unknown>;
-}): Promise<'message_filter' | 'alert_unreadable' | undefined> => {
+  logger: Pick<Logger, 'warn'>;
+}): Promise<'message_filter' | 'alert_not_found' | 'alert_unreadable' | undefined> => {
   const plan = planAlertMessageFilters(rows, event);
   if (plan.kind === 'match') return undefined;
   if (plan.kind === 'no_match') return 'message_filter';
   const resolved = await resolveAlertReason(lookup);
-  if (resolved === 'forbidden') return 'alert_unreadable';
-  if (resolved === 'not_found') return 'message_filter';
+  if (resolved === 'not_found' || resolved === 'forbidden') {
+    const rule = isRecord(event.rule) ? event.rule : {};
+    logger.warn(
+      `Could not ${resolved === 'forbidden' ? 'read' : 'find'} alert ${lookup.subjectId} (rule type ${String(rule.ruleTypeId)}) to check its reason against the automation message filter, so the run was skipped. The automations service account may lack read access to this rule type's alerts.`
+    );
+    return resolved === 'forbidden' ? 'alert_unreadable' : 'alert_not_found';
+  }
   return matchesAlertReason(plan.rows, resolved.reason) ? undefined : 'message_filter';
 };
 
@@ -203,9 +214,6 @@ const resolveAlertWithContext = async ({
     return undefined;
   }
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const nonEmptyString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
@@ -308,6 +316,7 @@ export const triggerInvestigationStepDefinition = (
             spaceId,
             getAlertsClient,
             getEpisodeLookup,
+            logger: context.logger,
           });
           if (skipReason) {
             context.logger.debug(

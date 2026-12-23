@@ -7,10 +7,19 @@
 
 import React from 'react';
 import { getEbtProps } from '@kbn/ebt-click';
-import { EuiBadge, EuiIconTip, EuiPanel, EuiSpacer, EuiSwitch, EuiTextArea } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFormRow,
+  EuiIconTip,
+  EuiPanel,
+  EuiSpacer,
+  EuiSwitch,
+  EuiTextArea,
+} from '@elastic/eui';
 import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../../../../common/ebt_constants';
 import { getEbtLabelProps } from '../../../../../../common/ebt_label_props';
 import { triggerLabels } from '../translations';
+import { getMessageFilterError } from '../../validation';
 import { PillPopover } from './pill_popover';
 
 const regexEbt = (action: string) => ({
@@ -48,37 +57,47 @@ export const MessageFilterPill = ({
   const trimmed = value.trim();
   const label = !trimmed ? emptyLabel : isRegex ? `/${trimmed}/` : trimmed;
   if (readOnly) return <EuiBadge>{label}</EuiBadge>;
+  const error = getMessageFilterError({ messageFilter: value, messageFilterRegex: isRegex });
   return (
     <PillPopover
       ariaLabel={emptyLabel}
       label={label}
       testSubject={testSubject}
       isDisabled={isDisabled}
+      isInvalid={error !== undefined}
     >
       {(close) => (
         <EuiPanel paddingSize="s" hasShadow={false} color="transparent" css={{ width: 340 }}>
-          <EuiTextArea
-            compressed
+          <EuiFormRow
             fullWidth
-            rows={2}
-            resize="none"
-            autoFocus
-            aria-label={emptyLabel}
-            placeholder={isRegex ? regexPlaceholder : containsPlaceholder}
-            value={value}
-            onChange={(event) =>
-              onChange({
-                messageFilter: event.target.value.replace(/[\r\n]/g, ''),
-                messageFilterRegex: isRegex,
-              })
-            }
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              close();
-            }}
-            data-test-subj={`${testSubject}Input`}
-          />
+            isInvalid={error !== undefined}
+            error={error}
+            data-test-subj={`${testSubject}Error`}
+          >
+            <EuiTextArea
+              compressed
+              isInvalid={error !== undefined}
+              fullWidth
+              rows={2}
+              resize="none"
+              autoFocus
+              aria-label={emptyLabel}
+              placeholder={isRegex ? regexPlaceholder : containsPlaceholder}
+              value={value}
+              onChange={(event) =>
+                onChange({
+                  messageFilter: event.target.value.replace(/[\r\n]/g, ''),
+                  messageFilterRegex: isRegex,
+                })
+              }
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                close();
+              }}
+              data-test-subj={`${testSubject}Input`}
+            />
+          </EuiFormRow>
           <EuiSpacer size="s" />
           <EuiSwitch
             compressed

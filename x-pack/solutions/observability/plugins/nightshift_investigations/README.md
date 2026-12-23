@@ -61,9 +61,11 @@ severities and alert sources:
   rule types whose alerts that account can read: `MESSAGE_FILTER_RULE_TYPE_IDS` in
   `common/automation_limits.ts`, today SLO burn rate (`feature_slo.read`, on stateful and
   Serverless). A row with a reason filter must set `ruleTypeIds`, all from that list, or saving it
-  fails. At run time, an alert of another rule type, or one the lookup cannot find, is a non-match
-  (`skip_reason: message_filter`), and a lookup the account is denied is skipped with
-  `skip_reason: alert_unreadable`. Neither fails nor retries the workflow.
+  fails. At run time, an alert of another rule type is a non-match (`skip_reason: message_filter`).
+  An alert the lookup cannot find is skipped with `skip_reason: alert_not_found`, and a lookup the
+  account is denied with `skip_reason: alert_unreadable`. Both log a warning with the rule type and
+  alert id, and neither fails nor retries the workflow. Missing read access usually shows as
+  `alert_not_found`, since the alerts client leaves out alerts the account cannot read.
 
 These three filters need fields only classic (Kibana rule) alerts carry, so a row that sets any of
 them matches classic alerts only, and is rejected when its alert sources exclude classic alerts.
