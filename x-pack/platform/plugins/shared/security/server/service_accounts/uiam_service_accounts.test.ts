@@ -569,10 +569,35 @@ describe('UiamServiceAccounts', () => {
       );
     });
 
-    // A duplicate name is already a 409 from UIAM, the same answer the Elasticsearch backend gives,
-    // so there is nothing to reword.
+    // UIAM refuses a name that another account in the project already uses with a 409. Kibana
+    // words it as the Elasticsearch backend does, so that the form can show it as it is.
+    it('rewords a duplicate name as a 409 that names the account', async () => {
+      mockUiam.createServiceAccount.mockRejectedValue(uiamRefusal('0xF448ED', 409));
+
+      await expect(
+        serviceAccounts.create(createMockRequest('Bearer essu_my_token'), createParams)
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+        message: 'A service account named [nightshift-relay] already exists',
+      });
+    });
+
+    it('names the full name in a duplicate name conflict when the caller gave one', async () => {
+      mockUiam.createServiceAccount.mockRejectedValue(uiamRefusal('0xF448ED', 409));
+
+      await expect(
+        serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+          ...createParams,
+          fullName: 'Nightshift relay',
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+        message: 'A service account named [Nightshift relay] already exists',
+      });
+    });
+
     it('leaves other UIAM refusals as they are', async () => {
-      const error = uiamRefusal('0xF448ED', 409); // CREATE_SA_NAME_ALREADY_EXISTS
+      const error = uiamRefusal('0xAAAAAA', 409);
       mockUiam.createServiceAccount.mockRejectedValue(error);
 
       await expect(

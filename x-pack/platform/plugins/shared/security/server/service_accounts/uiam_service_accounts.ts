@@ -312,7 +312,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       this.logger.error(
         `Failed to create service account [${fullName}]: ${getDetailedErrorMessage(e)}`
       );
-      throw getCreateRefusal(e) ?? e;
+      throw getNameConflict(fullName, e) ?? getCreateRefusal(e) ?? e;
     }
 
     // By this point the account exists, so the response is taken as typed rather than re-checked:
@@ -680,6 +680,21 @@ const getCreateRefusal = (error: unknown): Boom.Boom | null => {
   const parsed = uiamErrorResponseSchema.safeParse(error.output.payload);
   const reason = parsed.success ? CREATE_REFUSALS[parsed.data.error.code] : undefined;
   return reason ? Boom.badRequest(`Cannot create a service account: ${reason}`) : null;
+};
+
+/**
+ * Turns UIAM's refusal of a name that another account in the project already uses into the 409 the
+ * Elasticsearch backend gives, with a message the create form can show as it is. It returns `null`
+ * for anything else, so the original error propagates unchanged.
+ */
+const getNameConflict = (name: string, error: unknown): Boom.Boom | null => {
+  if (!Boom.isBoom(error)) {
+    return null;
+  }
+  const parsed = uiamErrorResponseSchema.safeParse(error.output.payload);
+  return parsed.success && parsed.data.error.code === UIAM_ERROR_CODES.SA_NAME_ALREADY_EXISTS
+    ? Boom.conflict(`A service account named [${name}] already exists`)
+    : null;
 };
 
 /**
