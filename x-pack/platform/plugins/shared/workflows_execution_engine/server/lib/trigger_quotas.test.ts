@@ -223,6 +223,30 @@ describe('trigger quota admission', () => {
     expect(slow.status).toBe(ExecutionStatus.SKIPPED);
   });
 
+  it('does not count a run twice when a slow search already found it', async () => {
+    const manual = { triggers: [{ type: 'manual' as const, quota: { ...quota, max: 2 } }] };
+    let finishSearch: (counts: number[]) => void = () => {};
+    countQuotaUsage
+      .mockImplementationOnce(() => new Promise((resolve) => (finishSearch = resolve)))
+      .mockResolvedValue([0]);
+    const [slow, fast, next] = ['slow', 'fast', 'next'].map((id) =>
+      run({ id, workflowDefinition: manual })
+    );
+    const slowAdmission = quotas.applyTriggerQuotas(repository, [slow]);
+    await quotas.applyTriggerQuotas(repository, [fast]);
+    // `fast` was saved in time for the slow search to find it.
+    finishSearch([1]);
+    await slowAdmission;
+    expect(countQuotaUsage).toHaveBeenLastCalledWith([
+      expect.objectContaining({ excludeIds: ['fast'] }),
+    ]);
+    expect(fast.quotaKey).toBe('manual');
+    expect(slow.quotaKey).toBe('manual');
+
+    await quotas.applyTriggerQuotas(repository, [next]);
+    expect(next.status).toBe(ExecutionStatus.SKIPPED);
+  });
+
   it('uses the exact connector before the wildcard for repeated trigger types', async () => {
     const triggeredBy = 'slack.message';
     const runs = ['team', 'other'].map((connectorId) =>

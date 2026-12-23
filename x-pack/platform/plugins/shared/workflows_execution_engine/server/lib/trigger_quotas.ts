@@ -232,11 +232,21 @@ export class TriggerQuotaAdmission {
         );
       }
     }
-    // No await from here on: other runs were admitted during the search and must be counted too.
-    groups.forEach(({ id, bucket, runs }, index) => {
+    const searchAgain: QuotaGroup[] = [];
+    // No await in this loop: other runs were admitted during the search and must be counted too.
+    groups.forEach((group, index) => {
+      const { id, bucket, runs } = group;
       const search = searches[index];
+      const found = counts[open.indexOf(search)] ?? 0;
       const local = new Set([...search.excludeIds, ...this.recentIds(id)]);
-      const used = (counts[open.indexOf(search)] ?? 0) + local.size;
+      const used = found + local.size;
+      // The search may have found runs admitted while it was open, so they can be in both counts.
+      // Before that skips a run, search again without them.
+      const mayCountTwice = found > 0 && local.size > search.excludeIds.length;
+      if (mayCountTwice && local.size < bucket.max && used + runs.length > bucket.max) {
+        searchAgain.push(group);
+        return;
+      }
       runs.forEach((run, offset) => {
         admit(run, bucket, used + offset);
         if (run.quotaKey) {
@@ -244,6 +254,9 @@ export class TriggerQuotaAdmission {
         }
       });
     });
+    if (searchAgain.length) {
+      await this.admitAll(repository, searchAgain);
+    }
   }
 
   /** Decides the quota inside the concurrency lock, then runs `write` in the same lock. */
