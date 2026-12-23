@@ -8,7 +8,7 @@
 import { mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { parseArchiveDocuments } from './read_archive';
+import { parseArchiveDocuments } from '@kbn/streams-plugin/test/fixtures_support/metrics/read_archive';
 import { saveArchive } from './save_archive';
 
 const hit = (id: string, name: string) => ({

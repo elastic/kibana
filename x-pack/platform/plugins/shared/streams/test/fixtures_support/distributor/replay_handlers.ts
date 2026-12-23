@@ -33,7 +33,7 @@ export const createDistributorReplayHandlers = (
     if (!exchange) {
       return HttpResponse.json(
         {
-          message: `No recorded distributor exchange for ${method} ${pathTemplate} with request key [${requestKey}]. Record it with: node scripts/streams_fixtures.js record <scenario>`,
+          message: `No recorded distributor exchange for ${method} ${pathTemplate} with request key [${requestKey}]. Record it with: node x-pack/scripts/streams_dev record <name>`,
         },
         { status: 500 }
       );

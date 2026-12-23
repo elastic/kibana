@@ -5,18 +5,10 @@
  * 2.0.
  */
 
-import { readFileSync } from 'fs';
 import { parse } from 'yaml';
-import {
-  RECORD_START_PATH,
-  RECORD_STOP_PATH,
-  startRecordingProxy,
-} from '../distributor/recording_proxy';
+import { PORTS } from '../../config/constants';
 
-export const DEFAULT_PROXY_PORT = 18444;
-/** The port that the dev stack forwards to streams-config-distributor. */
-export const DEFAULT_DISTRIBUTOR_URL = 'https://localhost:18443';
-export const DEFAULT_DEV_CONFIG_PATH = 'config/kibana.dev.yml';
+export const DEFAULT_DISTRIBUTOR_URL = `https://localhost:${PORTS.distributor}`;
 
 /** File paths of the client certificate the distributor expects. */
 export interface TlsPaths {
@@ -69,7 +61,7 @@ export const resolveProxyOptions = ({
   const fromConfig = readDistributorSslPaths(devConfigText);
 
   return {
-    port: flags.port ?? DEFAULT_PROXY_PORT,
+    port: flags.port ?? PORTS.recordingProxy,
     targetUrl: flags.target ?? DEFAULT_DISTRIBUTOR_URL,
     tlsPaths: {
       certificate: flags.certificate ?? fromConfig.certificate,
@@ -77,51 +69,4 @@ export const resolveProxyOptions = ({
       certificateAuthorities: flags.certificateAuthorities ?? fromConfig.certificateAuthorities,
     },
   };
-};
-
-const readIfSet = (path: string | undefined): string | undefined =>
-  path === undefined ? undefined : readFileSync(path, 'utf8');
-
-/** Starts the recording proxy and keeps it running until the process is interrupted. */
-export const runProxyCommand = async ({
-  flags,
-  devConfigPath = DEFAULT_DEV_CONFIG_PATH,
-  log = (message) => {
-    process.stdout.write(`${message}\n`);
-  },
-}: {
-  flags: ProxyFlags;
-  devConfigPath?: string;
-  log?: (message: string) => void;
-}): Promise<void> => {
-  let devConfigText: string | undefined;
-  try {
-    devConfigText = readFileSync(devConfigPath, 'utf8');
-  } catch {
-    log(`No dev config at ${devConfigPath}. Pass --cert, --key and --ca to use mTLS.`);
-  }
-
-  const { port, targetUrl, tlsPaths } = resolveProxyOptions({ flags, devConfigText });
-  const proxy = await startRecordingProxy({
-    targetUrl,
-    port,
-    tls: {
-      certificate: readIfSet(tlsPaths.certificate),
-      key: readIfSet(tlsPaths.key),
-      certificateAuthorities: readIfSet(tlsPaths.certificateAuthorities),
-    },
-  });
-
-  const base = `http://localhost:${proxy.port}`;
-  log(`Recording proxy: ${base} -> ${targetUrl}`);
-  log(`Client certificate: ${tlsPaths.certificate ?? 'none'}`);
-  log(`Point xpack.streams.distributor.url at ${base} and restart Kibana.`);
-  log(`Start capture: curl -X POST ${base}${RECORD_START_PATH}`);
-  log(`Stop capture:  curl -X POST ${base}${RECORD_STOP_PATH}`);
-
-  await new Promise<void>((resolve) => {
-    process.once('SIGINT', resolve);
-    process.once('SIGTERM', resolve);
-  });
-  await proxy.close();
 };

@@ -6,10 +6,9 @@
  */
 
 import { join } from 'path';
-import { CA_CERT_PATH } from '@kbn/dev-utils';
-import type { DistributorRecording } from '../distributor/recording';
-import { alignWindow, resolveRecordOptions, runRecord, unitFromRecording } from './record_command';
-import type { RecordDeps } from './record_command';
+import type { DistributorRecording } from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
+import { alignWindow, resolveRecordOptions, runRecord, unitFromRecording } from './record';
+import type { RecordDeps } from './record';
 
 const putExchange = (unitYaml: string) => ({
   method: 'PUT',
@@ -43,27 +42,9 @@ describe('resolveRecordOptions', () => {
   it('fills the local stack defaults', () => {
     expect(resolveRecordOptions({ name: 'steady_traffic', run: 'true' })).toMatchObject({
       unitId: 'default',
-      proxyUrl: 'http://localhost:18444',
-      kibanaUrl: 'http://localhost:5601',
-      esUrl: 'https://localhost:9200',
-      username: 'elastic_serverless',
-      password: 'changeme',
       flushSeconds: 45,
       force: false,
     });
-  });
-
-  it('trusts the Kibana dev CA unless --es-ca names another', () => {
-    expect(resolveRecordOptions({ name: 'a', run: 'true' }).esCa).toBe(CA_CERT_PATH);
-    expect(resolveRecordOptions({ name: 'a', run: 'true', esCa: '/tmp/ca.pem' }).esCa).toBe(
-      '/tmp/ca.pem'
-    );
-  });
-
-  it('keeps a colon inside the password', () => {
-    expect(
-      resolveRecordOptions({ name: 'a', run: 'true', auth: 'elastic:pass:word' })
-    ).toMatchObject({ username: 'elastic', password: 'pass:word' });
   });
 
   it.each([

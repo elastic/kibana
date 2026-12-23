@@ -48,6 +48,8 @@ export const STREAMS_METRICS_DATA_STREAM = 'metrics-streams.otel-default';
 export const PORTS = {
   /** Not the distributor's default 8443, which local serverless Elasticsearch needs for UIAM. */
   distributor: 18443,
+  /** `record` listens here and forwards to the distributor; Kibana points at it while recording. */
+  recordingProxy: 18444,
   distributorTiltUi: 10350,
   controllerTiltUi: 10351,
   /** Local end of the port-forward to the ingest collector's public HTTP listener. */

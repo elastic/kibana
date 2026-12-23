@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { readDistributorSslPaths, resolveProxyOptions } from './proxy_command';
+import { readDistributorSslPaths, resolveProxyOptions } from './proxy_options';
 
 const DEV_CONFIG = `
 xpack.streams.canvas.enabled: true

@@ -11,7 +11,10 @@ import { createServer as createHttpServer } from 'http';
 import type { AddressInfo } from 'net';
 import { createServer as createHttpsServer } from 'https';
 import { CA_CERT_PATH, KBN_CERT_PATH, KBN_KEY_PATH } from '@kbn/dev-utils';
-import { findExchange, type DistributorRecording } from './recording';
+import {
+  findExchange,
+  type DistributorRecording,
+} from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
 import {
   RECORD_START_PATH,
   RECORD_STOP_PATH,

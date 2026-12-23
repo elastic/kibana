@@ -15,7 +15,7 @@ import {
   toPathTemplate,
   type DistributorRecording,
   type RecordedExchange,
-} from './recording';
+} from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
 
 export const RECORD_START_PATH = '/_record/start';
 export const RECORD_STOP_PATH = '/_record/stop';

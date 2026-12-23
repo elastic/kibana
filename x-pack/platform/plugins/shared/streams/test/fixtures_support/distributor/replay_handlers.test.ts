@@ -96,6 +96,6 @@ describe('createDistributorReplayHandlers', () => {
     expect(response.status).toBe(500);
     expect(message).toContain('POST /v1/units/validate');
     expect(message).toContain(getRequestKey(body));
-    expect(message).toContain('streams_fixtures.js record');
+    expect(message).toContain('streams_dev record');
   });
 });
