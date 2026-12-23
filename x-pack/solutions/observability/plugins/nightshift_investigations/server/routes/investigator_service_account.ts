@@ -10,6 +10,7 @@ import {
   NIGHTSHIFT_API_PRIVILEGES,
   NIGHTSHIFT_MANAGE_AND_CONFIGURE_API_PRIVILEGES,
 } from '@kbn/nightshift-shared';
+import { createDefaultAutomation } from '../lib/automations/create_default_automation';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 
 const ENDPOINT = '/internal/nightshift/investigations/service_account';
@@ -54,12 +55,43 @@ export const enableInvestigatorServiceAccountRoute = createNightshiftInvestigati
       }),
     })
   ),
-  handler: async ({ request, params, getInvestigatorServiceAccountService, getSpaceId }) =>
-    getInvestigatorServiceAccountService().enable(
-      request,
-      getSpaceId(request),
-      params.body.serviceAccountIds
-    ),
+  handler: async ({
+    request,
+    params,
+    getInvestigatorServiceAccountService,
+    getSpaceId,
+    getAutomationsSoClient,
+    getWorkflowsManagement,
+    isUniversalAlertingAvailable,
+    getSlackChannelBindingChecker,
+    notifyAutomationListening,
+    context,
+    logger,
+  }) => {
+    const service = getInvestigatorServiceAccountService();
+    const spaceId = getSpaceId(request);
+    // A repair run on a space that is already set up must not bring back a deleted default.
+    const { installed: wasSetUp } = await service.getStatus(request, spaceId);
+    const status = await service.enable(request, spaceId, params.body.serviceAccountIds);
+
+    const workflowsManagement = getWorkflowsManagement();
+    if (!wasSetUp && workflowsManagement) {
+      const coreContext = await context.core;
+      await createDefaultAutomation({
+        request,
+        spaceId,
+        user: coreContext.security.authc.getCurrentUser(),
+        soClient: getAutomationsSoClient(request, spaceId),
+        workflowsManagement,
+        serviceAccountService: service,
+        isUniversalAlertingAvailable,
+        slackChannelBindingChecker: getSlackChannelBindingChecker(),
+        notifyAutomationListening,
+        logger,
+      });
+    }
+    return status;
+  },
 });
 
 export const disableInvestigatorServiceAccountRoute = createNightshiftInvestigationsServerRoute({

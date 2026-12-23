@@ -92,4 +92,10 @@ describe('toCloneRequestBody', () => {
       'Triage (copy 3)'
     );
   });
+
+  it('clones a managed automation as a custom one', () => {
+    expect(toCloneRequestBody(buildAutomation({ automationType: 'managed' }), [])).toMatchObject({
+      automationType: 'custom',
+    });
+  });
 });

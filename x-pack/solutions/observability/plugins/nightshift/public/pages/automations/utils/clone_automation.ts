@@ -25,14 +25,14 @@ const getCopyName = (name: string, existingNames: string[]): string => {
 };
 
 export const toCloneRequestBody = (
-  { name, description, tags, automationType, trigger, execution, completions, runtime }: Automation,
+  { name, description, tags, trigger, execution, completions, runtime }: Automation,
   existingNames: string[]
 ): CreateAutomationBody => ({
   name: getCopyName(name, existingNames),
   description,
   tags,
   isEnabled: false,
-  automationType,
+  automationType: 'custom',
   trigger,
   execution,
   completions,

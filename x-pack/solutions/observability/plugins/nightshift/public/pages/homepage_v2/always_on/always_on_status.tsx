@@ -24,6 +24,8 @@ import {
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import { DEFAULT_TRIAGE_AUTOMATION_ID } from '@kbn/nightshift-investigations-plugin/common';
+import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { useFetchAutomations } from '../../../data/automations/use_automations';
 import { useIsMobile } from '../../../hooks/use_is_mobile';
@@ -84,6 +86,9 @@ const labels = {
     }),
   automationsOff: i18n.translate('xpack.nightshift.homepageV2.alwaysOn.automationsOff', {
     defaultMessage: 'Investigates new alerts, Slack messages or a schedule without being asked.',
+  }),
+  postTriageToSlack: i18n.translate('xpack.nightshift.homepageV2.alwaysOn.postTriageToSlack', {
+    defaultMessage: 'Post triage to Slack',
   }),
   addAutomation: i18n.translate('xpack.nightshift.homepageV2.alwaysOn.addAutomation', {
     defaultMessage: 'Add an automation',
@@ -214,12 +219,15 @@ export const AlwaysOnStatus = ({
   const isMobile = useIsMobile();
   const { euiTheme } = useEuiTheme();
   const { application } = useKibana().services;
+  const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
   const alerts = useActiveAlerts();
   const automations = useFetchAutomations();
   const alertCount = alerts.totals?.total ?? alerts.data?.length ?? 0;
-  const runningCount = (automations.data?.automations ?? []).filter(
-    ({ isEnabled }) => isEnabled
-  ).length;
+  const automationList = automations.data?.automations ?? [];
+  const runningCount = automationList.filter(({ isEnabled }) => isEnabled).length;
+  const isTriageKibanaOnly = automationList.some(
+    ({ id, completions }) => id === DEFAULT_TRIAGE_AUTOMATION_ID && completions.length === 0
+  );
 
   return (
     <section data-test-subj="nightshiftAlwaysOnStatus">
@@ -288,7 +296,22 @@ export const AlwaysOnStatus = ({
           openPath="/automations"
           openAction={NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATIONS}
           action={
-            runningCount > 0 ? undefined : (
+            runningCount > 0 ? (
+              canManage && isTriageKibanaOnly ? (
+                <EuiLink
+                  href={application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+                    path: `/automations/${DEFAULT_TRIAGE_AUTOMATION_ID}`,
+                  })}
+                  data-test-subj="nightshiftAlwaysOnPostTriageToSlack"
+                  {...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.EDIT_AUTOMATION,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.HOMEPAGE_V2,
+                  })}
+                >
+                  {labels.postTriageToSlack}
+                </EuiLink>
+              ) : undefined
+            ) : (
               <EuiButton
                 size="s"
                 color="text"

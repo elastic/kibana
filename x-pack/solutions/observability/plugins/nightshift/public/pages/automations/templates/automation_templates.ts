@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type { AlertSeverity } from '@kbn/rule-data-utils';
+import { DEFAULT_TRIAGE_AUTOMATION } from '@kbn/nightshift-investigations-plugin/common';
 import type { AutomationRequirement } from '../connections/types';
 import {
   SLACK_THREAD_ACTION,
@@ -75,30 +76,19 @@ const defineTemplate = (definition: TemplateDefinition): AutomationTemplate => {
 export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
   defineTemplate({
     id: 'triage-alerts',
-    title: i18n.translate('xpack.nightshift.automations.templates.triageAlerts.title', {
-      defaultMessage: 'Triage new alerts',
-    }),
-    description: i18n.translate('xpack.nightshift.automations.templates.triageAlerts.description', {
-      defaultMessage:
-        'Investigate every critical or high alert and post the likely cause to Slack.',
-    }),
+    title: DEFAULT_TRIAGE_AUTOMATION.name,
+    description: DEFAULT_TRIAGE_AUTOMATION.description,
     iconType: 'warning',
     triggerSummary: i18n.translate(
       'xpack.nightshift.automations.templates.triageAlerts.triggerSummary',
       { defaultMessage: 'When a critical or high alert fires' }
     ),
     triggerIconType: 'bell',
-    requirements: ['slack'],
-    tags: ['alerts'],
-    trigger: alertTrigger(['critical', 'high']),
-    slackAction: CHANNEL_ACTION,
-    instructions: i18n.translate(
-      'xpack.nightshift.automations.templates.triageAlerts.instructions',
-      {
-        defaultMessage:
-          'Investigate the alert that triggered this run. Identify the affected service, when the problem started and what changed around that time, such as deployments, configuration changes or upstream dependency failures. Check related logs, traces and metrics to separate the root cause from its symptoms. Report the most likely cause with the evidence that supports it, how confident you are, and the first action an on-call engineer should take. Keep the summary short enough to read in a Slack message.',
-      }
-    ),
+    requirements: [],
+    tags: DEFAULT_TRIAGE_AUTOMATION.tags,
+    trigger: alertTrigger(DEFAULT_TRIAGE_AUTOMATION.severities),
+    instructions: DEFAULT_TRIAGE_AUTOMATION.promptTemplate,
+    dailyDispatchLimit: String(DEFAULT_TRIAGE_AUTOMATION.dailyDispatchLimit),
   }),
   defineTemplate({
     id: 'slack-alert-messages',

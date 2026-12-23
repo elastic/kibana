@@ -21,6 +21,7 @@ export {
   EXTERNAL_ALERT_SOURCE,
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
 } from './automation_limits';
+export { DEFAULT_TRIAGE_AUTOMATION, DEFAULT_TRIAGE_AUTOMATION_ID } from './default_automation';
 export { isSlackChannelId, parseSlackChannelInput } from './slack_channel';
 export {
   DEFAULT_SIGNIFICANT_EVENTS_AUTOMATION_TAG,
