@@ -523,6 +523,9 @@ export class ProposalsService {
   ): Promise<void> {
     const conversationId = blankToUndefined(proposal.conversationId);
     if (conversationId === undefined) {
+      this.deps.logger.debug(
+        `Proposal ${proposal.id} belongs to no conversation, so its decision is not noted in one`
+      );
       return;
     }
     try {
@@ -1524,7 +1527,7 @@ export class ProposalsService {
     id: string,
     spaceId: string,
     request: KibanaRequest
-  ): Promise<{ proposalId: string }> {
+  ): Promise<{ proposalId: string; conversationId: string }> {
     const { proposal, seqNo, primaryTerm } = await this.load(id, spaceId);
 
     if (!isTodoProposal(proposal)) {
@@ -1614,7 +1617,8 @@ export class ProposalsService {
       request
     );
 
-    return { proposalId: successorId };
+    // The conversation lets the caller refresh the chat the reopen was noted in, without a read.
+    return { proposalId: successorId, conversationId: document.conversationId };
   }
 
   /**

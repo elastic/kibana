@@ -767,16 +767,14 @@ export const useReopenProposal = () => {
 
   return useMutation({
     mutationKey: mutationKeys.proposals.reopen,
-    mutationFn: ({ id }: { id: string }): Promise<{ proposalId: string }> =>
-      services.http!.post<{ proposalId: string }>(
+    mutationFn: ({ id }: { id: string }): Promise<{ proposalId: string; conversationId: string }> =>
+      services.http!.post<{ proposalId: string; conversationId: string }>(
         PROPOSAL_REOPEN_URL.replace('{id}', encodeURIComponent(id)),
         { version: PROPOSALS_API_VERSION }
       ),
     onMutate: ({ id }) => inFlightDecisions.clearUnseen(id),
-    onSuccess: async ({ proposalId }) => {
-      // The response names only the successor; it lives in the same conversation.
-      const successor = await pollProposal(services.http!, proposalId, () => true);
-      await invalidateProposals(queryClient, successor?.conversationId);
+    onSuccess: async ({ conversationId }) => {
+      await invalidateProposals(queryClient, conversationId);
     },
     // The to-do was terminal before either reopen started, so only the successor's link shows
     // that the one that won has landed.

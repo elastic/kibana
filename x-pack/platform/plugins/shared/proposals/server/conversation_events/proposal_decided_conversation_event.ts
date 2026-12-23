@@ -23,14 +23,21 @@ const DISMISS_REASON_TEXT: Record<DismissReason, string | undefined> = {
   other: 'other',
 };
 
+/**
+ * Quotes free text (a title the agent wrote, a rationale a user typed) as a JSON string, so a
+ * quote inside it cannot end the quoting and read as part of the note.
+ */
+const quote = (text: string): string => JSON.stringify(text);
+
 const deciderName = ({ decidedBy }: ProposalDecidedEventData, actor: EventActor): string =>
   decidedBy?.fullName || decidedBy?.username || getEventActorDisplayName(actor) || 'A user';
 
 const declineDetails = ({ dismissReason, rationale }: ProposalDecidedEventData): string => {
   const reason = dismissReason ? DISMISS_REASON_TEXT[dismissReason] : undefined;
-  const parts = [reason && `reason: ${reason}`, rationale && `rationale: "${rationale}"`].filter(
-    Boolean
-  );
+  const parts = [
+    reason && `reason: ${reason}`,
+    rationale && `rationale: ${quote(rationale)}`,
+  ].filter(Boolean);
   return parts.length > 0 ? ` (${parts.join('; ')})` : '';
 };
 
@@ -39,7 +46,7 @@ export const formatProposalDecidedEvent = (
   data: ProposalDecidedEventData,
   actor: EventActor
 ): string => {
-  const action = `proposed action "${data.title}" (proposal ${data.proposalId})`;
+  const action = `proposed action ${quote(data.title)} (proposal ${data.proposalId})`;
   const who = `${deciderName(data, actor)} (a human)`;
 
   switch (data.outcome) {

@@ -19,6 +19,7 @@ export {
   reviseProposal,
   dismissProposal,
   approveProposal,
+  reopenProposal,
   createConversation,
   getConversation,
   deleteConversation,

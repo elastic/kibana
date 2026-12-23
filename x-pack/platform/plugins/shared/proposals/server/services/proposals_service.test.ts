@@ -5448,6 +5448,7 @@ describe('ProposalsService.reopen', () => {
 
     await expect(service.reopen('proposal-1', SPACE_ID, request)).resolves.toEqual({
       proposalId: expect.any(String),
+      conversationId: 'conv-1',
     });
   });
 
@@ -6284,13 +6285,16 @@ describe('ProposalsService — gateless proposals', () => {
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no converse access'));
     });
 
-    it('notes nothing for a proposal outside any conversation', async () => {
+    it('notes nothing for a proposal outside any conversation, and says so in the debug log', async () => {
       const storage = createStorage(gateless({ conversationId: '' }));
-      const { service, getConversationClient } = createService(storage);
+      const { service, getConversationClient, logger } = createService(storage);
 
       await service.releaseGate('proposal-1', releaseParams({ approved: true }));
 
       expect(getConversationClient).not.toHaveBeenCalled();
+      expect(logger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('belongs to no conversation')
+      );
     });
   });
 

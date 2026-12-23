@@ -2384,10 +2384,10 @@ describe('useIsApprovingProposal / useIsDecliningProposal', () => {
 });
 
 describe('useReopenProposal', () => {
-  it("refetches the chat of the successor's conversation, which notes the reopen", async () => {
+  it('refetches the chat of the conversation the reopen was noted in, without reading the proposal', async () => {
     const http = makeHttp();
-    http.post.mockResolvedValue({ proposalId: 'p-2' });
-    http.get.mockResolvedValue({ id: 'p-2', conversationId: 'conv-1' });
+    http.post.mockResolvedValue({ proposalId: 'p-2', conversationId: 'conv-1' });
+    http.get.mockResolvedValue({});
     useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
       typeof useKibana
     >);
@@ -2398,6 +2398,7 @@ describe('useReopenProposal', () => {
     const { result } = renderHook(() => useReopenProposal(), { wrapper: Wrapper });
     await result.current.mutateAsync({ id: 'p-1' });
 
+    expect(http.get).not.toHaveBeenCalled();
     expect(invalidateSpy).toHaveBeenCalledWith(
       { queryKey: queryKeys.proposals.agentBuilderConversation('conv-1'), exact: true },
       { cancelRefetch: false }
