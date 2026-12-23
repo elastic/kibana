@@ -13,6 +13,7 @@ import { SecuritySolutionPageWrapper } from '../../common/components/page_wrappe
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
 import { useEntityAnalyticsUrlState } from '../components/home/entities_grid';
+import { WatchlistsSection } from '../components/overview/watchlists_section/watchlists_section';
 import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
 import { RiskiestEntitiesSection } from '../components/overview/riskiest_entities_section/riskiest_entities_section';
@@ -44,6 +45,11 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
                 <EuiFlexGrid columns={2} gutterSize="m">
                   <RiskiestEntitiesSection timeRange={timeRange} readAccess={readAccess} />
                   <NeedsAttentionSection timeRange={timeRange} readAccess={readAccess} />
+                </EuiFlexGrid>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiFlexGrid columns={2} gutterSize="m">
+                  <WatchlistsSection timeRange={timeRange} />
                 </EuiFlexGrid>
               </EuiFlexItem>
             </EuiFlexGroup>

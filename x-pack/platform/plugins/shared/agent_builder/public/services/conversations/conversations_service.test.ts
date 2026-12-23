@@ -35,10 +35,11 @@ describe('ConversationsService', () => {
     const result = await service.createThread({
       parentConversationId: 'parent-1',
       cutEventId: 'event-7',
+      entryPoint: 'message',
     });
 
     expect(http.post).toHaveBeenCalledWith(`${internalApiPath}/conversations/parent-1/threads`, {
-      body: JSON.stringify({ cut_event_id: 'event-7' }),
+      body: JSON.stringify({ cut_event_id: 'event-7', entry_point: 'message' }),
     });
     expect(result).toEqual(response);
   });
