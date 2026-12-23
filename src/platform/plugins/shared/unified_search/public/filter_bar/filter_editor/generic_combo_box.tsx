@@ -59,7 +59,7 @@ export function GenericComboBox<T>(props: GenericComboBoxProps<T>) {
     const testSubj = getOptionTestSubj?.(option);
     return {
       label: getDisplayLabel ? getDisplayLabel(option) : labels[idx],
-      ...(getDisplayLabel ? { key: `option-${labels[idx]}` } : {}),
+      key: `option-${labels[idx]}`,
       ...(testSubj ? { 'data-test-subj': testSubj } : {}),
     };
   });
@@ -72,13 +72,9 @@ export function GenericComboBox<T>(props: GenericComboBoxProps<T>) {
     });
 
   const onComboBoxChange = (newOptions: EuiComboBoxOptionOption[]) => {
-    const newValues = newOptions.map(({ key, label }) => {
-      return options[
-        getDisplayLabel
-          ? euiOptions.findIndex((option) => option.key === key)
-          : labels.indexOf(label)
-      ];
-    });
+    const newValues = newOptions.map(
+      ({ key }) => options[euiOptions.findIndex((option) => option.key === key)]
+    );
     onChange(newValues);
   };
 

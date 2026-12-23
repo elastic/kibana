@@ -19,11 +19,11 @@ import type { PhraseSuggestorProps } from './phrase_suggestor';
 import { PhraseSuggestorUI } from './phrase_suggestor';
 import { ValueInputType } from './value_input_type';
 import { MIDDLE_TRUNCATION_PROPS, SINGLE_SELECTION_AS_TEXT_PROPS } from './lib/helpers';
-import { getValueDisplayLabel } from './value_display_label';
+import { getValueDisplayLabel, renderValueOption } from './value_display_label';
 
 interface PhraseValueInputProps extends PhraseSuggestorProps {
   value?: string;
-  onChange: (value: string | number | boolean) => void;
+  onChange: (value: string | number | boolean | undefined) => void;
   onBlur?: (value: string | number | boolean) => void;
   intl: InjectedIntl;
   fullWidth?: boolean;
@@ -61,7 +61,8 @@ class PhraseValueInputUI extends PhraseSuggestorUI<PhraseValueInputProps> {
   }
 
   private renderWithSuggestions() {
-    const { suggestions, isLoading } = this.state;
+    const { isLoading } = this.state;
+    const suggestions = this.getSuggestions();
     const { value, intl, onChange, fullWidth } = this.props;
     // there are cases when the value is a number, this would cause an exception
     const valueAsStr = String(value);
@@ -88,8 +89,9 @@ class PhraseValueInputUI extends PhraseSuggestorUI<PhraseValueInputProps> {
         options={options}
         getLabel={(option) => option}
         getDisplayLabel={getValueDisplayLabel}
+        renderOption={renderValueOption}
         selectedOptions={value !== undefined ? [valueAsStr] : []}
-        onChange={([newValue = '']) => {
+        onChange={([newValue]) => {
           onChange(newValue);
         }}
         onSearchChange={this.onSearchChange}
