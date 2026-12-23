@@ -376,6 +376,7 @@ export class WorkflowRunFixture {
   }
 
   private runExecutionById(executionId: string) {
+    this.bindIoClient();
     return runWorkflow({
       workflowRunId: executionId,
       spaceId: this.spaceId,
@@ -392,6 +393,7 @@ export class WorkflowRunFixture {
   }
 
   private resumeExecutionById(executionId: string) {
+    this.bindIoClient();
     return resumeWorkflow({
       workflowRunId: executionId,
       spaceId: this.spaceId,
