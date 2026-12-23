@@ -291,7 +291,7 @@ export class SystemFlyoutService {
           title,
           defaultSize,
           onResize,
-          concurrentRoot = false,
+          concurrentRoot,
           ...options
         }: OverlaySystemFlyoutOpenOptions = {}
       ): SystemFlyoutRef => {
@@ -382,7 +382,7 @@ export class SystemFlyoutService {
       ): OverlayRef => {
         // `session` is read but not consumed: `FlyoutTemplate` applies its own default and
         // forwards it down, so it stays on the spread.
-        const { onClose, concurrentRoot = false, ...templateProps } = options;
+        const { onClose, concurrentRoot, ...templateProps } = options;
         const { flyoutRef, flyoutElementId, onCloseFlyout, renderFlyout } =
           this.createManagedFlyout({
             session: templateProps.session,
