@@ -36,6 +36,9 @@ const labels = {
     defaultMessage: 'You can attach up to {max} images per message.',
     values: { max: MAX_IMAGES_PER_ROUND },
   }),
+  modelUnsupported: i18n.translate('xpack.agentBuilder.uploadImage.modelUnsupported', {
+    defaultMessage: "The selected model doesn't support images.",
+  }),
 };
 
 /** Returns a name that is not already in `existingNames`. Appends ` 2`, ` 3`, ... as needed. */
@@ -67,6 +70,35 @@ export const rejectIfTooManyImages = ({
   if (currentImageCount < MAX_IMAGES_PER_ROUND) return false;
   addErrorToast({ title: labels.tooMany });
   reportFileRejected(reportEvent, { file, reason: 'too_many' });
+  return true;
+};
+
+/** Loads and decodes an image so the browser has it cached. A failure is not an error. */
+const preloadImage = async (url: string): Promise<void> => {
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+  } catch {
+    // The attachment is added anyway; its tile loads the image itself.
+  }
+};
+
+/** Shows a toast and returns true when the selected model cannot read images. */
+export const rejectIfModelCannotReadImages = ({
+  file,
+  modelSupportsImages,
+  addErrorToast,
+  reportEvent,
+}: {
+  file: File;
+  modelSupportsImages: boolean;
+  addErrorToast: (input: ToastInput) => void;
+  reportEvent: ReportEvent;
+}): boolean => {
+  if (modelSupportsImages) return false;
+  addErrorToast({ title: labels.modelUnsupported });
+  reportFileRejected(reportEvent, { file, reason: 'model_unsupported' });
   return true;
 };
 
@@ -108,6 +140,7 @@ export const processImageFile = async ({
   addErrorToast,
   reportEvent,
   abortSignal,
+  getImageUrl,
 }: {
   file: File;
   name: string;
@@ -116,6 +149,8 @@ export const processImageFile = async ({
   addErrorToast: (input: ToastInput) => void;
   reportEvent: ReportEvent;
   abortSignal?: AbortSignal;
+  /** The URL the added image is shown from. It is loaded before the attachment is added. */
+  getImageUrl?: (fileId: string) => string | undefined;
 }): Promise<boolean> => {
   const reportFinished = (failureReason?: FileUploadFailureReason) =>
     reportFileUploadFinished(reportEvent, {
@@ -151,6 +186,12 @@ export const processImageFile = async ({
     reportFinished();
     if (abortSignal?.aborted) return true;
 
+    // The tile shows the local preview until then, so it does not go blank while the image loads.
+    const imageUrl = getImageUrl?.(fileEntry.id);
+    if (imageUrl) {
+      await preloadImage(imageUrl);
+      if (abortSignal?.aborted) return true;
+    }
     upsertAttachments([
       {
         type: AttachmentType.image,

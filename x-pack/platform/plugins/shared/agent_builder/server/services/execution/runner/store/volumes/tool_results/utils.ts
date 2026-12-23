@@ -6,7 +6,7 @@
  */
 
 import type { ConversationRound, ToolCallWithResult, ToolResult } from '@kbn/agent-builder-common';
-import { isToolCallStep } from '@kbn/agent-builder-common';
+import { isTextResult, isToolCallStep } from '@kbn/agent-builder-common';
 import { isExcludedFromFilestore } from '@kbn/agent-builder-common/tools';
 import { FileEntryType } from '@kbn/agent-builder-server/runner/filestore';
 import { sanitizeToolId } from '@kbn/agent-builder-genai-utils/langchain';
@@ -36,12 +36,10 @@ export const getToolCallDirPath = ({
   return `/${sanitizeToolId(toolId)}_${toolCallId}`;
 };
 
-/**
- * Result file name within a call directory. Mixed convention: a single result is
- * `result.json`; multiple results are `result_1.json … result_N.json` (1-based).
- */
-export const getResultFileName = (index: number, total: number): string => {
-  return total === 1 ? 'result.json' : `result_${index + 1}.json`;
+/** Only multi-result calls include a one-based suffix in each file name. */
+export const getResultFileName = (result: ToolResult, index?: number): string => {
+  const name = index === undefined ? 'result' : `result_${index + 1}`;
+  return `${name}.${isTextResult(result) ? 'txt' : 'json'}`;
 };
 
 /**
@@ -71,32 +69,33 @@ export const buildToolCallEntries = (toolCall: ToolCallWithResult): BuiltToolCal
   const { tool_id: toolId, tool_call_id: toolCallId, params, results } = toolCall;
   const dir = getToolCallDirPath({ toolId, toolCallId });
 
+  const manifest: ToolCallResultManifestEntry[] = results.map((result, index) => ({
+    file: getResultFileName(result, results.length === 1 ? undefined : index),
+    type: result.type,
+    tool_result_id: result.tool_result_id,
+  }));
+
   const resultEntries: BuiltResultEntry[] = results.map((result, index) => {
-    const fileName = getResultFileName(index, results.length);
-    const relativePath = `${dir}/${fileName}`;
-    const stringifiedContent = JSON.stringify(result.data, undefined, 2);
+    const relativePath = `${dir}/${manifest[index].file}`;
+    const plainText = isTextResult(result)
+      ? result.data.content
+      : JSON.stringify(result.data, undefined, 2);
     const entry: ToolCallFileEntry = {
       type: 'file',
       path: relativePath,
       content: {
         raw: result.data,
-        plain_text: stringifiedContent,
+        plain_text: plainText,
       },
       metadata: {
         type: FileEntryType.toolResult,
         id: result.tool_result_id,
-        token_count: estimateTokens(stringifiedContent),
+        token_count: estimateTokens(plainText),
         readonly: true,
       },
     };
     return { entry, result, relativePath };
   });
-
-  const manifest: ToolCallResultManifestEntry[] = results.map((result, index) => ({
-    file: getResultFileName(index, results.length),
-    type: result.type,
-    tool_result_id: result.tool_result_id,
-  }));
 
   const metaContent: ToolCallMetaContent = {
     tool_call_id: toolCallId,

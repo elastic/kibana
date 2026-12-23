@@ -11,7 +11,16 @@ import http from 'http';
 import type { AddressInfo } from 'net';
 import axios, { AxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import { getApiBase, pushFilter, readPage, vendorErrorText, xdrPost, xdrRequest } from './client';
+import {
+  endpointIdFilter,
+  expectTrue,
+  getApiBase,
+  pushFilter,
+  readPage,
+  vendorErrorText,
+  xdrPost,
+  xdrRequest,
+} from './client';
 import type { Filter } from './client';
 
 const API_URL = 'https://api-mytenant.xdr.us.paloaltonetworks.com';
@@ -81,6 +90,19 @@ describe('Cortex XDR client', () => {
     expect(error).not.toHaveProperty('config');
   });
 
+  it('shows a body without err_msg or err_extra as it is, and nothing when there is no body', async () => {
+    const { ctx, request } = createContext();
+    request.mockRejectedValueOnce(httpError(400, { detail: 'request_data: field required' }));
+    request.mockRejectedValueOnce(httpError(400, ''));
+    const fail = () => xdrPost(ctx, '/indicators/insert_jsons', {}).catch((e: Error) => e.message);
+    await expect(fail()).resolves.toBe(
+      'Cortex XDR request to /indicators/insert_jsons failed (HTTP 400): {"detail":"request_data: field required"}'
+    );
+    await expect(fail()).resolves.toBe(
+      'Cortex XDR request to /indicators/insert_jsons failed (HTTP 400)'
+    );
+  });
+
   it('keeps the vendor body of a 500 on error.response and nothing of the signed request', async () => {
     const { ctx, request } = createContext();
     const body = { reply: { err_code: 500, err_msg: 'file_path param is missing' } };
@@ -128,6 +150,9 @@ describe('Cortex XDR client', () => {
     expect(error).toHaveProperty('code', 'ECONNABORTED');
     expect(error).not.toHaveProperty('response');
     expect(Object.getOwnPropertyNames(error).sort()).toEqual(['code', 'message', 'stack']);
+    expect(error).not.toHaveProperty('config');
+    expect(error).not.toHaveProperty('request');
+    expect(error).not.toHaveProperty('cause');
   });
 
   it('keeps the size-limit text of a response that is too large, without the signed request', async () => {
@@ -220,5 +245,21 @@ describe('Cortex XDR client', () => {
       request.mockResolvedValueOnce({ status: 200, data: { reply: { total_count: total, rows } } });
       await expect(page(ctx, 0, 10)).resolves.toMatchObject({ nextSearchFrom: null });
     });
+  });
+  it('accepts only a true answer as a confirmed change', () => {
+    expect(() => expectTrue(true, 'addEndpointTag')).not.toThrow();
+    expect(() => expectTrue({ reply: true }, 'addEndpointTag')).not.toThrow();
+    expect(() => expectTrue(false, 'addEndpointTag')).toThrow(
+      'addEndpointTag: Cortex XDR did not confirm the change: false'
+    );
+    expect(() => expectTrue({ reply: { err_msg: 'no' } }, 'addEndpointTag')).toThrow(
+      'addEndpointTag: Cortex XDR did not confirm the change: no'
+    );
+  });
+
+  it('builds the endpoint id filter', () => {
+    expect(endpointIdFilter(['e1', 'e2'])).toEqual([
+      { field: 'endpoint_id_list', operator: 'in', value: ['e1', 'e2'] },
+    ]);
   });
 });

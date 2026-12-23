@@ -10,6 +10,8 @@ import {
   isInvestigationInfrastructureAvailable,
   type InvestigationInfrastructureAvailabilityDependencies,
 } from './is_investigation_available';
+import { nightshiftSpaceGate } from './lib/assert_nightshift_space';
+import { getUnsupportedSpaceMessage } from './routes/error_messages';
 
 type InvestigationAvailabilityDeps = Omit<
   InvestigationInfrastructureAvailabilityDependencies,
@@ -23,8 +25,9 @@ const UNAVAILABLE: AvailabilityResult = {
 
 /**
  * Agent Builder availability for the investigation agent and its tools. Without it these
- * surfaces stay listed after `nightshift.enabled` is turned off: agent documents are persisted,
- * and a registered tool is only filtered out of the catalog when it declares availability.
+ * surfaces stay listed after `nightshift.enabled` is turned off, or in a space Nightshift no longer
+ * runs in once `nightshift.multiSpace.enabled` is turned off: agent documents are persisted, and a
+ * registered tool is only filtered out of the catalog when it declares availability.
  *
  * This checks infrastructure only. Model availability is evaluated per run, so an explicit model
  * can still start an investigation when the code-owned default is unavailable.
@@ -36,6 +39,9 @@ export const createInvestigationAvailability = ({
 }): AvailabilityConfig => ({
   cacheMode: 'none',
   handler: async ({ request, spaceId }) => {
+    if (!(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
+      return { status: 'unavailable', reason: getUnsupportedSpaceMessage() };
+    }
     const deps = getDeps();
     if (!deps) {
       return UNAVAILABLE;
