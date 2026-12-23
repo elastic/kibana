@@ -12,6 +12,7 @@ import { getPlatformContext } from '../../lib/environment';
 import type { FaultDeps, FaultKind } from '../../lib/faults/faults';
 import { restore, revokeDestinationKeys, stopCollector } from '../../lib/faults/faults';
 import { findUnitCollectorDeployment } from '../../lib/platform';
+import { validateUnitThroughKibana } from '../../lib/units/publish_unit';
 import { runPublish } from './publish';
 
 export interface FaultOptions {
@@ -45,6 +46,7 @@ const createFaultDeps = (environment: DevEnvironment): FaultDeps => {
       };
     },
     scale: ({ name, namespace }, replicas) => kubectl.scale(name, namespace, replicas),
+    validateUnit: (unit) => validateUnitThroughKibana(unit, environment),
     resetUnit: async () => {
       await kibana.resetUnit();
     },

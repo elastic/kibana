@@ -41,6 +41,10 @@ const createDeps = (overrides: Partial<FaultDeps> = {}) => {
     scale: async ({ name }, replicas) => {
       calls.push(`scale ${name} ${replicas}`);
     },
+    validateUnit: async () => {
+      calls.push('validate');
+      return { valid: true, diagnostics: [] };
+    },
     resetUnit: async () => {
       calls.push('reset');
     },
@@ -158,6 +162,7 @@ describe('restore', () => {
     await restore(deps);
 
     expect(calls).toStrictEqual([
+      'validate',
       'scale streams-controller 1',
       'scale streams-default 1',
       'reset',
@@ -170,7 +175,54 @@ describe('restore', () => {
 
     await restore(deps);
 
-    expect(calls).toStrictEqual(['reset', 'publish']);
+    expect(calls).toStrictEqual(['validate', 'reset', 'publish']);
+  });
+
+  it('changes nothing when Kibana cannot validate the unit', async () => {
+    const { deps, calls } = createDeps({
+      findController: stopped('streams-controller'),
+      validateUnit: async () => {
+        throw new Error('Kibana answered 502');
+      },
+    });
+
+    await expect(restore(deps)).rejects.toThrow('so nothing was changed. Kibana answered 502');
+    expect(calls).toStrictEqual([]);
+  });
+
+  it('points at the distributor URL when validation fails, as with the proxy left in place', async () => {
+    const { deps } = createDeps({
+      validateUnit: async () => {
+        throw new Error('Kibana answered 502');
+      },
+    });
+
+    await expect(restore(deps)).rejects.toThrow('recording proxy');
+  });
+
+  it('changes nothing when the unit is not valid, and says why', async () => {
+    const { deps, calls } = createDeps({
+      validateUnit: async () => ({
+        valid: false,
+        diagnostics: [{ severity: 'error', code: 'bad', message: 'The pipeline has no source.' }],
+      }),
+    });
+
+    await expect(restore(deps)).rejects.toThrow('The pipeline has no source.');
+    expect(calls).toStrictEqual([]);
+  });
+
+  it('says how to recover when the publish fails after the unit was cleared', async () => {
+    const { deps, calls } = createDeps({
+      publishUnit: async () => {
+        throw new Error('Publishing failed. PUT answered 502');
+      },
+    });
+
+    await expect(restore(deps)).rejects.toThrow(
+      'Kibana has cleared the unit and the publish failed'
+    );
+    expect(calls).toStrictEqual(['validate', 'reset']);
   });
 
   it('publishes the unit that was published before the reset', async () => {

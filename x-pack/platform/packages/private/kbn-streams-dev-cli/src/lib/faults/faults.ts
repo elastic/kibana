@@ -48,6 +48,8 @@ export interface FaultDeps {
   /** The controller that deploys the collector, and puts it back when it is gone. */
   findController: () => Promise<UnitCollectorDeployment | undefined>;
   scale: (deployment: UnitCollectorDeployment, replicas: number) => Promise<void>;
+  /** Has Kibana run the checks of a save, with the distributor's validation, and change nothing. */
+  validateUnit: (unit: StreamsUnit.Configuration) => Promise<StreamsUnit.ValidateResponse>;
   /** Clears the unit in Kibana, which revokes the keys it minted. */
   resetUnit: () => Promise<void>;
   publishUnit: (unit: StreamsUnit.Configuration) => Promise<void>;
@@ -110,6 +112,33 @@ export const stopCollector = async (deps: FaultDeps): Promise<void> => {
   }
 };
 
+const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/**
+ * Stops before `restore` clears anything when Kibana could not publish the unit again: Kibana is
+ * down, it cannot reach the distributor, or the distributor refuses the unit. Clearing first
+ * would leave the map with no unit.
+ */
+const assertUnitCanBePublished = async (
+  deps: FaultDeps,
+  unit: StreamsUnit.Configuration
+): Promise<void> => {
+  const validation = await deps.validateUnit(unit).catch((error: unknown) => {
+    throw createFailError(
+      `Kibana could not validate the unit, so nothing was changed. ${errorMessage(error)}\n` +
+        'If Kibana sends its distributor calls to the recording proxy, set ' +
+        'xpack.streams.distributor.url back to the distributor and restart it.'
+    );
+  });
+  if (!validation.valid) {
+    const diagnostics = validation.diagnostics.map(({ message }) => `  - ${message}`).join('\n');
+    throw createFailError(
+      `Kibana says the unit is not valid, so nothing was changed.\n${diagnostics}`
+    );
+  }
+};
+
 /**
  * Undoes every fault: starts the controller and the collector if they are stopped, then clears
  * the unit and publishes it again. A republish alone would keep the dead keys, because Kibana
@@ -117,6 +146,7 @@ export const stopCollector = async (deps: FaultDeps): Promise<void> => {
  */
 export const restore = async (deps: FaultDeps): Promise<void> => {
   const unit = await getPublishedUnitOrFail(deps);
+  await assertUnitCanBePublished(deps, unit);
 
   // The controller first: publishing needs it to roll the collector out.
   const controller = await deps.findController();
@@ -132,5 +162,10 @@ export const restore = async (deps: FaultDeps): Promise<void> => {
 
   await deps.resetUnit();
   deps.log.info('Kibana cleared the unit and revoked its keys. Publishing it again with new keys…');
-  await deps.publishUnit(unit);
+  await deps.publishUnit(unit).catch((error: unknown) => {
+    throw createFailError(
+      `${errorMessage(error)}\nKibana has cleared the unit and the publish failed. Fix the cause, ` +
+        'then run `publish` with the template you used to put the unit back.'
+    );
+  });
 };

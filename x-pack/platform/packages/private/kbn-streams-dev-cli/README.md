@@ -236,7 +236,11 @@ node x-pack/scripts/streams_dev fault restore
 | `stop-collector` | The controller and the unit's collector Deployment are scaled to none. The controller goes first, because it owns the collector and would start it again. The collector's heartbeat stops, so the unit shows as down after a few minutes. While the controller is stopped, nothing you publish is deployed. |
 | `restore` | Starts the controller and the collector if they are stopped, clears the unit in Kibana and publishes it again. Kibana mints a key only for a destination that has none stored, so publishing alone keeps the revoked keys. |
 
-`restore` also resets the layout the map saved for the unit.
+`restore` also resets the layout the map saved for the unit. Before it clears anything, it has
+Kibana validate the unit. If Kibana is down, cannot reach the distributor (for example while
+`xpack.streams.distributor.url` still names the recording proxy), or the unit is not valid,
+`restore` stops and changes nothing. If the publish still fails after the unit was cleared, the
+error says so, and `publish` puts the unit back.
 
 ### Recording fixtures for tests
 

@@ -26,7 +26,8 @@ export const faultCommand: Command<CliContext> = {
                                stopped, nothing you publish is deployed.
       restore                  Start the controller and the collector if they are stopped,
                                then clear the unit and publish it again with new keys.
-                               Republishing alone keeps the dead keys.
+                               Republishing alone keeps the dead keys. It has Kibana
+                               validate the unit first, and changes nothing if that fails.
   `,
   flags: {
     string: ['destination'],
