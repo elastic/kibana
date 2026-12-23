@@ -44,7 +44,7 @@ const relationship = ({
   to: string;
 } & Pick<KiDocument, 'type' | 'governance' | 'permissions'>): KiDocument => ({
   id,
-  type: 'memory.relationship',
+  type: 'relationship',
   title: `${from} ${relation} ${to}`,
   attributes: { 'relationship.relation': relation },
   references: [
@@ -139,7 +139,7 @@ describe('findKiConnections', () => {
         query: {
           bool: {
             filter: [
-              { term: { type: 'memory.relationship' } },
+              { term: { type: 'relationship' } },
               { term: { 'references.uri': 'ki://entity-a' } },
             ],
           },

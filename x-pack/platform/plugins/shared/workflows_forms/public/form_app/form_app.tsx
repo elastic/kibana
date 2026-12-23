@@ -19,26 +19,18 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
-// The package entry also exports `getTestRegistry`, which imports `@rjsf/validator-ajv8`. Ajv
-// compiles schemas with `new Function`, so the form imports the form component alone.
-import Form from '@rjsf/core/lib/components/Form.js';
-import type { IChangeEvent } from '@rjsf/core';
 import type { ErrorSchema } from '@rjsf/utils';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import type { ChromeDocTitle, CoreStart, HttpSetup, IHttpFetchError } from '@kbn/core/public';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
+import type { WorkflowFormData } from '@kbn/workflows-form-renderer';
+import { toErrorSchema, WorkflowFormContent } from '@kbn/workflows-form-renderer';
 import type { WorkflowFormDefinition, WorkflowFormSubmitErrorAttributes } from '../../common';
 import { getWorkflowFormApiPath, parseWorkflowFormPath } from '../../common';
 import { ElasticWordmark } from './elastic_wordmark';
-import { toFormSchema, toFormUiSchema } from './form_schema';
-import type { WorkflowFormData } from './form_validator';
-import { FormValidator, toErrorSchema } from './form_validator';
-import type { FormContext } from './form_templates';
-import { formTemplates } from './form_templates';
-import { formWidgets } from './form_widgets';
 
 type LoadState =
   | { status: 'loading' }
@@ -72,8 +64,6 @@ const getSubmitIssues = (
 };
 
 const isNotFound = (error: unknown): boolean => (error as IHttpFetchError).response?.status === 404;
-
-const ignoreValidationErrors = (): void => {};
 
 const componentStyles = {
   form: ({ euiTheme }: UseEuiTheme) =>
@@ -134,14 +124,8 @@ export const FormApp = ({
     };
   }, [http, formLinkId, loadAttempt]);
 
-  const definition = loadState.status === 'ready' ? loadState.definition : undefined;
-  const inputs = definition?.inputs;
-  const schema = useMemo(() => toFormSchema(inputs), [inputs]);
-  const validator = useMemo(() => new FormValidator(inputs), [inputs]);
-  const uiSchema = useMemo(() => toFormUiSchema(inputs, definition?.ui), [inputs, definition?.ui]);
-
   // The receipt belongs to the form, so the title stays after a submit.
-  const tabTitle = definition?.title;
+  const tabTitle = loadState.status === 'ready' ? loadState.definition.title : undefined;
   useEffect(() => {
     if (tabTitle) {
       docTitle.change(tabTitle);
@@ -150,10 +134,8 @@ export const FormApp = ({
     }
   }, [docTitle, tabTitle]);
 
-  const formContext = useMemo<FormContext>(() => ({ isSubmitting }), [isSubmitting]);
-
   const onSubmit = useCallback(
-    async ({ formData: submitted }: IChangeEvent<WorkflowFormData>) => {
+    async (submitted: WorkflowFormData) => {
       if (!formLinkId) {
         return;
       }
@@ -162,7 +144,7 @@ export const FormApp = ({
       setServerErrors(undefined);
       try {
         await http.post(getWorkflowFormApiPath(formLinkId), {
-          body: JSON.stringify(submitted ?? {}),
+          body: JSON.stringify(submitted),
         });
         setIsSubmitted(true);
       } catch (error) {
@@ -277,27 +259,14 @@ export const FormApp = ({
             <EuiSpacer size="m" />
           </>
         )}
-        <Form
-          schema={schema}
-          uiSchema={uiSchema}
+        <WorkflowFormContent
+          schema={loadState.definition.inputs}
+          ui={loadState.definition.ui}
           formData={formData}
-          validator={validator}
-          widgets={formWidgets}
-          templates={formTemplates}
-          extraErrors={serverErrors}
-          onChange={({ formData: changed }) => setFormData(changed ?? {})}
+          onChange={setFormData}
           onSubmit={onSubmit}
-          // The fields show the errors. Without a handler, RJSF logs each failed check.
-          onError={ignoreValidationErrors}
-          disabled={isSubmitting}
-          formContext={formContext}
-          showErrorList={false}
-          focusOnFirstError
-          noHtml5Validate
-          // A `const` choice is an option, not a default: start with nothing selected.
-          experimental_defaultFormStateBehavior={{ constAsDefaults: 'never' }}
-          omitExtraData
-          liveOmit
+          isSubmitting={isSubmitting}
+          serverErrors={serverErrors}
         />
       </>
     );

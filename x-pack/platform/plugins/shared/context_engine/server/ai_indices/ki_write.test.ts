@@ -520,7 +520,7 @@ describe('softDeleteKi', () => {
         };
       }
       return JSON.stringify(request.query).includes('rel-1')
-        ? revisionHit('rel-1', { type: 'memory.relationship' })
+        ? revisionHit('rel-1', { type: 'relationship' })
         : revisionHit('ki-1', { type: 'entity.customer', ...entitySource });
     });
     return {
