@@ -1083,7 +1083,7 @@ describe('ApprovalContent', () => {
 
       fireEvent.click(screen.getByTestId('approvalContent-copy'));
 
-      expect(copy).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(copy).toHaveBeenCalledTimes(1));
       const [html, options] = jest.mocked(copy).mock.calls[0];
       expect(options?.format).toBe('text/html');
       expect(html).toContain('<strong>Block IP 10.0.0.4</strong>');

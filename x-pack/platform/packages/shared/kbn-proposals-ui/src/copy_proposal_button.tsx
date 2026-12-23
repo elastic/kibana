@@ -5,13 +5,28 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useRef, useState } from 'react';
-import copy from 'copy-to-clipboard';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { EuiButtonEmpty, EuiToolTip, type EuiToolTipRef } from '@elastic/eui';
 import type { IBasePath } from '@kbn/core-http-browser';
-import { formatProposalForCopy, formatProposalForCopyAsHtml } from './format_proposal_for_copy';
+import type { copyProposal } from './copy_proposal';
 import { APPROVAL_MODAL_TRANSLATIONS } from './translations';
 import type { ApprovalProposal } from './types';
+
+type CopyProposal = typeof copyProposal;
+
+let copyProposalPromise: Promise<CopyProposal> | undefined;
+
+// The formatter and its markdown renderer stay out of the page-load bundle until a button renders.
+const loadCopyProposal = (): Promise<CopyProposal> => {
+  copyProposalPromise ??= import('./copy_proposal').then(
+    ({ copyProposal: loaded }) => loaded,
+    (error) => {
+      copyProposalPromise = undefined;
+      throw error;
+    }
+  );
+  return copyProposalPromise;
+};
 
 export interface CopyProposalButtonProps {
   proposal: ApprovalProposal;
@@ -21,24 +36,44 @@ export interface CopyProposalButtonProps {
 
 /**
  * Copies the whole proposal, as HTML for apps that paste formatting (Slack, documents) and as
- * markdown text for the rest (see {@link formatProposalForCopy}). Its tooltip confirms the copy.
+ * markdown text for the rest (see {@link copyProposal}). Its tooltip confirms the copy.
  */
 export const CopyProposalButton = memo<CopyProposalButtonProps>(
   ({ proposal, basePath, 'data-test-subj': dataTestSubj }) => {
     const [tooltip, setTooltip] = useState(APPROVAL_MODAL_TRANSLATIONS.copyTooltip);
     const tooltipRef = useRef<EuiToolTipRef>(null);
+    const copyProposalRef = useRef<CopyProposal>();
+
+    // Loads ahead of the click, because browsers only allow writing to the clipboard during it.
+    useEffect(() => {
+      loadCopyProposal().then(
+        (loaded) => {
+          copyProposalRef.current = loaded;
+        },
+        () => {}
+      );
+    }, []);
 
     const onClick = useCallback(() => {
       const options = { basePath, origin: window.location.origin };
-      const text = formatProposalForCopy(proposal, options);
-      const copied = copy(formatProposalForCopyAsHtml(proposal, options), {
-        format: 'text/html',
-        onCopy: (clipboardData) => (clipboardData as DataTransfer).setData('text/plain', text),
-      });
-      setTooltip(
-        copied ? APPROVAL_MODAL_TRANSLATIONS.copiedTooltip : APPROVAL_MODAL_TRANSLATIONS.copyFailed
+      const showResult = (copied: boolean) => {
+        setTooltip(
+          copied
+            ? APPROVAL_MODAL_TRANSLATIONS.copiedTooltip
+            : APPROVAL_MODAL_TRANSLATIONS.copyFailed
+        );
+        tooltipRef.current?.showToolTip();
+      };
+
+      const { current: loaded } = copyProposalRef;
+      if (loaded) {
+        showResult(loaded(proposal, options));
+        return;
+      }
+      loadCopyProposal().then(
+        (copyNow) => showResult(copyNow(proposal, options)),
+        () => showResult(false)
       );
-      tooltipRef.current?.showToolTip();
     }, [proposal, basePath]);
 
     const resetTooltip = useCallback(() => setTooltip(APPROVAL_MODAL_TRANSLATIONS.copyTooltip), []);
