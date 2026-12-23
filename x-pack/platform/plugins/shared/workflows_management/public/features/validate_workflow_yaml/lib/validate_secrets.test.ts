@@ -141,12 +141,40 @@ describe('validateSecrets', () => {
     with:
       body: |
         first line
-        token={{ secrets.token }}
+        token={{
+          secrets.token
+        }}
 `;
 
     expect(validate(yaml, [createSecretMetadataMock('token')])).toEqual([
-      expect.objectContaining({ severity: null, startLineNumber: 7, startColumn: 15 }),
+      expect.objectContaining({
+        severity: null,
+        startLineNumber: 7,
+        startColumn: 15,
+        endLineNumber: 9,
+        endColumn: 11,
+      }),
     ]);
+  });
+
+  it.each([
+    {
+      text: String.raw`"{{ inputs.id | default: \"x\" }} {{ secrets.token | append: \"x\" }}"`,
+      source: String.raw`{{ secrets.token | append: \"x\" }}`,
+    },
+    {
+      text: `'{{ inputs.id | default: ''x'' }} {{ secrets.token | append: ''x'' }}'`,
+      source: `{{ secrets.token | append: ''x'' }}`,
+    },
+  ])('marks only the expression in a text with escaped quotes: $text', ({ text, source }) => {
+    const yaml = `steps:
+  - name: call
+    type: http
+    with:
+      text: ${text}
+`;
+
+    expect(getMarkedSource(yaml, [])).toEqual([{ severity: 'error', source }]);
   });
 
   it('shows the description of a valid secret on hover, as plain text', () => {

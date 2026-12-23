@@ -41,20 +41,29 @@ const findUnknownNames = ({
     );
 };
 
+/** The expressions of a text, with their ranges in the YAML source. */
 const findSecretExpressions = ({
   yamlString,
-  use: { range },
+  use: { range, text },
 }: {
   yamlString: string;
   use: SecretUse;
-}): SecretExpressionInText[] =>
-  findSecretExpressionsInText(yamlString.slice(range.start, range.end)).map((expression) => ({
+}): SecretExpressionInText[] => {
+  const source = yamlString.slice(range.start, range.end);
+  // Quotes and whitespace can differ between the text and its source, but braces do not: the nth
+  // `{{` or `}}` of one is the nth of the other.
+  const findInSource = ({ braces, textEnd }: { braces: string; textEnd: number }): number => {
+    const nth = text.slice(0, textEnd).split(braces).length - 1;
+    return range.start + source.split(braces, nth).join(braces).length;
+  };
+  return findSecretExpressionsInText(text).map((expression) => ({
     ...expression,
     range: {
-      start: range.start + expression.range.start,
-      end: range.start + expression.range.end,
+      start: findInSource({ braces: '{{', textEnd: expression.range.start + 2 }),
+      end: findInSource({ braces: '}}', textEnd: expression.range.end }) + 2,
     },
   }));
+};
 
 // The editor renders hovers as trusted Markdown with HTML, and any user who manages secrets writes
 // descriptions, so all punctuation is escaped to show them as plain text.
