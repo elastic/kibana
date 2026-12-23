@@ -17,6 +17,7 @@ import {
   dismissProposal,
   getConversation,
   PROPOSALS_IN_CHAT_ROLE,
+  reopenProposal,
   seedProposal,
 } from '../fixtures';
 
@@ -116,5 +117,27 @@ apiTest.describe(
         rationale: 'The platform team is resizing it',
       });
     });
+
+    // `reopen` writes its note itself, not through the decision write the other paths share.
+    apiTest(
+      'marking an applied to-do as not applied notes it after the applied note',
+      async ({ apiClient, esClient }) => {
+        const { conversationId, proposalId } = await seedTodoInConversation(
+          apiClient,
+          esClient,
+          'Restart the cache pool'
+        );
+        expect(await approveProposal(apiClient, cookieHeader, proposalId)).toHaveStatusCode(200);
+
+        const reopened = await reopenProposal(apiClient, cookieHeader, proposalId);
+        expect(reopened).toHaveStatusCode(200);
+        expect(reopened.body.conversationId).toBe(conversationId);
+
+        const conversation = await getConversation(apiClient, cookieHeader, conversationId);
+        const events = decidedEvents(conversation.body);
+        expect(events.map(({ data }) => data.outcome)).toStrictEqual(['applied', 'reopened']);
+        expect(events[1].data).toMatchObject({ proposalId, title: 'Restart the cache pool' });
+      }
+    );
   }
 );
