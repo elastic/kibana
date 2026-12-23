@@ -102,6 +102,16 @@ const externalSourceMetadataPatchSchema = lazySchema(() =>
     .describe('External source metadata to change. Omitted fields are kept.')
 );
 
+/** ID */
+
+/**
+ * External source ID. IDs that start with `_` are rejected so that an ID can never shadow a
+ * subpath of the external sources API, such as `_types`.
+ */
+export const externalSourceIdSchema = lazySchema(() =>
+  entityIdSchema.refine((id) => !id.startsWith('_'), 'Must not start with an underscore.')
+);
+
 /** Connector */
 
 const connectorIdSchema = lazySchema(() =>
@@ -147,10 +157,10 @@ export type ExternalSourceData = z.infer<typeof externalSourceDataSchema>;
 export const createExternalSourceDataSchema = lazySchema(() =>
   externalSourceDataBaseSchema
     .extend({
-      id: entityIdSchema
+      id: externalSourceIdSchema
         .optional()
         .describe(
-          `The external source ID. If omitted, Kibana generates one. If an external source with this ID already exists, the request fails with a 409 error. ${ENTITY_ID_NOTE}`
+          `The external source ID. It must not start with an underscore. If omitted, Kibana generates one. If an external source with this ID already exists, the request fails with a 409 error. ${ENTITY_ID_NOTE}`
         ),
     })
     .strict()

@@ -8,6 +8,7 @@
 import { FIND_MAX_RESULT_WINDOW, MAX_PER_PAGE, MAX_SEARCH_LENGTH } from './constants';
 import {
   createExternalSourceDataSchema,
+  externalSourceIdSchema,
   externalSourceResponseSchema,
   findExternalSourcesRequestSchema,
   listExternalSourceTypesResponseSchema,
@@ -59,8 +60,19 @@ describe('createExternalSourceDataSchema', () => {
     ],
     ['an unknown field', { ...validCreateData, enabled: true }],
     ['an id with invalid characters', { ...validCreateData, id: 'not valid!' }],
+    ['an id that starts with an underscore', { ...validCreateData, id: '_types' }],
   ])('rejects %s', (_, data) => {
     expect(createExternalSourceDataSchema.safeParse(data).success).toBe(false);
+  });
+});
+
+describe('externalSourceIdSchema', () => {
+  it.each(['external-source-1', 'datadog_prod', 'a_'])('accepts %s', (id) => {
+    expect(externalSourceIdSchema.safeParse(id).success).toBe(true);
+  });
+
+  it.each(['_types', '_', '__x'])('rejects %s', (id) => {
+    expect(externalSourceIdSchema.safeParse(id).success).toBe(false);
   });
 });
 
