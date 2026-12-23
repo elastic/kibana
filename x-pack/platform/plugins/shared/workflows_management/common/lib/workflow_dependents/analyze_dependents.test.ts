@@ -1873,6 +1873,21 @@ describe('analyzeDependents with if/then/else inputs', () => {
     expect(statusById(analysis)).toEqual({ 'omits-kind': 'safe' });
   });
 
+  it('does not pick a branch from the `[]` that an omitted array gets', () => {
+    const omitsTags = workflow('omits-tags', [callStep('ctx', { inputs: {} })]);
+    const tags = { tags: { type: 'array', items: { type: 'string' } } };
+    const analysis = analyzeWith(
+      [omitsTags],
+      childWithInputs({
+        properties: tags,
+        if: { required: ['tags'] },
+        then: { properties: { reason: { type: 'string' } }, required: ['reason'] },
+      }),
+      childWithInputs({ properties: tags })
+    );
+    expect(statusById(analysis)).toEqual({ 'omits-tags': 'safe' });
+  });
+
   it('checks the strictest limit of the rules that apply', () => {
     const longNote = workflow('long-note', [
       callStep('ctx', { inputs: { kind: 'bug', steps: 'abcdef' } }),

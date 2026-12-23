@@ -15,7 +15,7 @@ import {
   resolveConditionalDefaults,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
 import {
-  applyInputDefaults,
+  applyBranchInputDefaults,
   omitRequiredWithDefaults,
   resolveRef,
 } from '@kbn/workflows/spec/lib/field_conversion';
@@ -311,7 +311,7 @@ function validateStepInputs(
     staticValues &&
     resolveConditionalDefaults(
       conditionalSchema,
-      (branchSchema) => applyInputDefaults(staticValues, branchSchema) ?? staticValues
+      (branchSchema) => applyBranchInputDefaults(staticValues, branchSchema) ?? staticValues
     );
   const resolved =
     branches && !hasReferenceValue(branches.values) ? branches.resolved : conditionalSchema;

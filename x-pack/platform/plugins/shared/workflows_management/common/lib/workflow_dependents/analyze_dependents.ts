@@ -10,7 +10,10 @@ import {
   hasConditionalRules,
   resolveConditionalDefaults,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
-import { applyInputDefaults } from '@kbn/workflows/spec/lib/field_conversion';
+import {
+  applyBranchInputDefaults,
+  applyInputDefaults,
+} from '@kbn/workflows/spec/lib/field_conversion';
 import { isDynamicValue, isRecord } from '@kbn/workflows-yaml';
 import { isBreakingRun } from './api';
 import {
@@ -447,7 +450,7 @@ const getActiveBranch = (
   }
   const { resolved, values } = resolveConditionalDefaults(
     inputsSchema,
-    (schema) => applyInputDefaults(submitted, schema) ?? submitted
+    (schema) => applyBranchInputDefaults(submitted, schema) ?? submitted
   );
   // A default template renders only at run time, so the branch is not known yet.
   if (Object.values(values).some(containsTemplate)) {

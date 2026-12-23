@@ -600,3 +600,29 @@ export function applyInputDefaults(
 
   return result;
 }
+
+/**
+ * The values that pick the `if`/`then`/`else` branches: `applyInputDefaults` without the `[]` it
+ * fills for an omitted optional array, so that `[]` does not pick a branch, as in the forms.
+ */
+export function applyBranchInputDefaults(
+  inputs: Record<string, unknown> | undefined,
+  inputsSchema: ReturnType<typeof normalizeFieldsToJsonSchema>,
+  renderInputValue?: RenderInputValue
+): Record<string, unknown> | undefined {
+  const values = applyInputDefaults(inputs, inputsSchema, renderInputValue);
+  const fields = (inputsSchema?.properties ?? {}) as Record<string, JSONSchema7>;
+  const required = new Set(inputsSchema?.required ?? []);
+  return (
+    values &&
+    Object.fromEntries(
+      Object.entries(values).filter(
+        ([name, value]) =>
+          inputs?.[name] !== undefined ||
+          required.has(name) ||
+          fields[name]?.default !== undefined ||
+          !(Array.isArray(value) && value.length === 0)
+      )
+    )
+  );
+}

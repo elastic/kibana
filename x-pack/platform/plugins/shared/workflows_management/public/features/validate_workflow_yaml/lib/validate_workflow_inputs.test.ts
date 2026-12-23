@@ -419,6 +419,18 @@ describe('validateWorkflowInputs', () => {
       expect(results).toEqual([]);
     });
 
+    it('does not pick a branch from the `[]` that an omitted array gets', () => {
+      const results = validateWith(
+        {
+          properties: { tags: { type: 'array', items: { type: 'string' } } },
+          if: { required: ['tags'] },
+          then: { properties: { reason: { type: 'string' } }, required: ['reason'] },
+        },
+        {}
+      );
+      expect(results).toEqual([]);
+    });
+
     it('does not require a branch field that has a default', () => {
       const results = validateWith(
         {

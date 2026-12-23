@@ -682,6 +682,39 @@ describe('fourth review findings', () => {
     expect(resolveInputValues(schema as never, inputs)).toEqual({ success: true, values: inputs });
   });
 
+  it('keeps the nested values of a key that `additionalProperties` allows', () => {
+    const schema = {
+      properties: {
+        kind: { type: 'string' },
+        headers: {
+          type: 'object',
+          additionalProperties: { type: 'object', properties: { value: { type: 'string' } } },
+        },
+      },
+      if: kindIs('bug'),
+      then: {
+        properties: {
+          headers: { properties: { 'x-bug': { properties: { value: { type: 'string' } } } } },
+        },
+      },
+    };
+    const inputs = { kind: 'idea', headers: { 'x-bug': { value: '1' } } };
+    expect(resolveInputValues(schema as never, inputs)).toEqual({ success: true, values: inputs });
+  });
+
+  it('accepts an omitted required array, as a schema without rules does', () => {
+    const schema = {
+      properties: { kind: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } },
+      required: ['tags'],
+      if: kindIs('bug'),
+      then: { properties: { steps: { type: 'string' } } },
+    };
+    expect(resolveInputValues(schema as never, { kind: 'idea' })).toEqual({
+      success: true,
+      values: { kind: 'idea', tags: [] },
+    });
+  });
+
   it('renders the undeclared keys of an array item', () => {
     const schema = {
       properties: {

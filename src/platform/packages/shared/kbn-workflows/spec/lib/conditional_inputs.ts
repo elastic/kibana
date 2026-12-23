@@ -275,7 +275,7 @@ const keepActiveFields = (
       )
       .map(([name, value]) => [
         name,
-        isRecord(value) && Object.hasOwn(allFields, name)
+        isRecord(value) && Object.hasOwn(allFields, name) && Object.hasOwn(activeFields, name)
           ? keepActiveFields(allFields[name], activeFields[name], value, deref)
           : value,
       ])

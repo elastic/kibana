@@ -21,7 +21,7 @@ import {
   validateAgainstSpec,
 } from './conditional_inputs';
 import type { RenderInputValue } from './field_conversion';
-import { applyInputDefaults, resolveRef } from './field_conversion';
+import { applyBranchInputDefaults, applyInputDefaults, resolveRef } from './field_conversion';
 
 const schemaTypeList = (jsonSchema: JSONSchema7): string[] => {
   if (Array.isArray(jsonSchema.type)) {
@@ -334,25 +334,10 @@ export const resolveInputValues = (
     const result = buildFieldsZodValidator(schema).safeParse(values ?? {});
     return result.success ? { success: true, values } : { success: false, error: result.error };
   }
-  // An omitted array without a default gets `[]`. The branches and the checks see the submitted
-  // values, as the forms do, so that `[]` does not pick a branch. The run still gets it.
-  const withoutFilledArrays = (resolved: RootSchemaType) => {
-    const values = applyDefaults(resolved);
-    const fields = (resolved?.properties ?? {}) as Record<string, JSONSchema7>;
-    return (
-      values &&
-      Object.fromEntries(
-        Object.entries(values).filter(
-          ([name, value]) =>
-            inputs?.[name] !== undefined ||
-            fields[name]?.default !== undefined ||
-            !(Array.isArray(value) && value.length === 0)
-        )
-      )
-    );
-  };
   // The defaults apply to the submitted values, so a branch default replaces a root default.
-  const { values } = resolveConditionalDefaults(schema, withoutFilledArrays);
+  const { values } = resolveConditionalDefaults(schema, (resolved) =>
+    applyBranchInputDefaults(inputs, resolved, renderInputValue)
+  );
   const result = buildFieldsZodValidator(schema).safeParse(values ?? {});
   if (!result.success) {
     return { success: false, error: result.error };
