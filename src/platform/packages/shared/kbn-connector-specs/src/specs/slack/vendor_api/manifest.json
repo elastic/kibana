@@ -268,5 +268,21 @@
       "format": "swagger",
       "url": "https://raw.githubusercontent.com/slackapi/slack-api-specs/master/web-api/slack_web_openapi_v2.json"
     }
+  },
+  "unmatched": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/",
+        "reason": "The incoming webhook URL that Slack creates for one channel (https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), which the Web API spec does not describe"
+      }
+    ],
+    "sendMessage": [
+      {
+        "method": "post",
+        "path": "/",
+        "reason": "The incoming webhook URL that Slack creates for one channel (https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), which the Web API spec does not describe"
+      }
+    ]
   }
 }
