@@ -11,7 +11,7 @@ import { MANAGED_BY } from '../constants';
 
 /**
  * A Kubernetes cronjob, identified by `<cluster>/<namespace>/<name>` read from the ECS names,
- * falling back to `<namespace>/<name>` where no document carries the cluster name. The ECS<->OTel
+ * falling back to `<namespace>/<name>` for documents that carry no cluster name. The ECS<->OTel
  * alias layer resolves those names on the OpenTelemetry stream, so the compositions serve both
  * sources.
  */

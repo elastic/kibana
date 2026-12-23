@@ -11,10 +11,11 @@ import { MANAGED_BY } from '../constants';
 
 /**
  * A Kubernetes persistent volume claim, identified by `<cluster>/<namespace>/<name>` read from the
- * ECS names, falling back to `<namespace>/<name>` where no document carries the cluster name. Only
- * the Elastic Agent Kubernetes integration (state_persistentvolumeclaim) reports claims: the
- * OpenTelemetry kubeletstatsreceiver's volume metrics carry the pod's volume name, not the claim
- * name, and the k8sclusterreceiver emits nothing for claims.
+ * ECS names, falling back to `<namespace>/<name>` for documents that carry no cluster name. Only
+ * the Elastic Agent Kubernetes integration (state_persistentvolumeclaim) reports claims here. On
+ * Elastic's kube-stack values no OpenTelemetry stream names the claim: the kubeletstatsreceiver
+ * names it only with `extra_metadata_labels: [k8s.volume.type]`, and the k8sclusterreceiver's
+ * claim metrics are opt-in. Neither is read yet.
  */
 export const k8sPersistentVolumeClaimDefinition: RegistrableEntityDefinition = {
   type: 'k8s.persistentvolumeclaim',

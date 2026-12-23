@@ -11,9 +11,10 @@ import { MANAGED_BY } from '../constants';
 
 /**
  * A Kubernetes Service object, identified by `<cluster>/<namespace>/<name>` read from the ECS
- * names, falling back to `<namespace>/<name>` where no document carries the cluster name. Only the
- * Elastic Agent Kubernetes integration (state_service) reports Services: the OpenTelemetry
- * k8sclusterreceiver and kubeletstatsreceiver emit no Service metrics or attributes. Not the
+ * names, falling back to `<namespace>/<name>` for documents that carry no cluster name. Only the
+ * Elastic Agent Kubernetes integration (state_service) is read for Services: the OpenTelemetry
+ * k8sclusterreceiver reports none at its default settings (its Service metrics are opt-in) and
+ * the kubeletstatsreceiver has none. Not the
  * entity store's built-in `service` type, which is an APM service.
  */
 export const k8sServiceDefinition: RegistrableEntityDefinition = {

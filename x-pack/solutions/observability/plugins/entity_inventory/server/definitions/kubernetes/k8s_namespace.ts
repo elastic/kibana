@@ -11,7 +11,7 @@ import { MANAGED_BY } from '../constants';
 
 /**
  * A Kubernetes namespace, identified by `<cluster>/<name>` read from the ECS names, falling back to
- * `<name>` where no document carries the cluster name. The ECS<->OTel alias layer resolves those
+ * `<name>` for documents that carry no cluster name. The ECS<->OTel alias layer resolves those
  * names on the OpenTelemetry stream, so the compositions serve both sources. Nearly every
  * Kubernetes document carries a namespace, so the OpenTelemetry source is filtered to the
  * namespace resource's own phase metric.

@@ -11,7 +11,7 @@ import { MANAGED_BY } from '../constants';
 
 /**
  * A Kubernetes daemonset, identified by `<cluster>/<namespace>/<name>` read from the ECS names,
- * falling back to `<namespace>/<name>` where no document of the daemonset carries
+ * falling back to `<namespace>/<name>` for documents of the daemonset that carry no
  * `orchestrator.cluster.name` (the same namespace and name in two unnamed clusters then share one
  * id). The ECS<->OTel alias layer resolves those names on the OpenTelemetry stream, so one ranking
  * serves the Elastic Agent state_daemonset source and the k8sclusterreceiver source, whose filter
