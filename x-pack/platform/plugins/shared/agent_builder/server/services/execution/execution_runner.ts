@@ -582,6 +582,8 @@ export const collectAndWriteEvents = ({
     let response: AssistantResponse | undefined;
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
     let flushChain: Promise<void> = Promise.resolve();
+    // The flush waiting for the running one to end, if any.
+    let queuedFlush: Promise<void> | undefined;
 
     const createBatchInFlight = async () => {
       if (!batchInFlight) {
@@ -628,8 +630,17 @@ export const collectAndWriteEvents = ({
     // Flushes run one after another, so the batches of an execution are created in sequence, one
     // write at a time. Events emitted meanwhile go in the next batch. A failed flush is reported to
     // its caller and does not stop the later ones, which retry the batch it left in flight.
+    // At most one flush waits behind the running one: it takes everything pending when it starts,
+    // and queueing more would only repeat a failing write once per flush interval.
     const enqueueFlush = (): Promise<void> => {
-      const next = flushChain.then(flush);
+      if (queuedFlush) {
+        return queuedFlush;
+      }
+      const next = flushChain.then(() => {
+        queuedFlush = undefined;
+        return flush();
+      });
+      queuedFlush = next;
       flushChain = next.catch(() => undefined);
       return next;
     };
@@ -644,6 +655,10 @@ export const collectAndWriteEvents = ({
         flushTimer = setTimeout(() => {
           flushTimer = undefined;
           lastFlushAt = Date.now();
+          // A flush already waiting covers these events, and its failure is already reported.
+          if (queuedFlush) {
+            return;
+          }
           enqueueFlush().catch((err) => {
             logger.error(`Failed to flush events for execution ${executionId}: ${err.message}`);
           });

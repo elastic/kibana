@@ -3078,5 +3078,67 @@ describe('collectAndWriteEvents', () => {
       expect(executionClient.landed.flat()).toHaveLength(10);
       expect(executionClient.publishBatchCount).toHaveBeenLastCalledWith('execution-1', batchCount);
     });
+
+    describe('when the writes also fail', () => {
+      const failAfter = (duration: number) =>
+        jest.fn(async () => {
+          await new Promise((resume) => setTimeout(resume, duration));
+          throw new Error('timeout');
+        });
+
+      /** Ten events, 300ms apart, all emitted while the first write, of 5s, is still running. */
+      const runWhileWritesFail = async (
+        executionClient: ReturnType<typeof createExecutionClient>
+      ) => {
+        const source$ = new Subject<ChatEvent>();
+        const written = collectAndWriteEvents({
+          events$: source$,
+          execution: execution as never,
+          executionClient: executionClient as never,
+          logger: loggingSystemMock.createLogger(),
+        });
+        // a rejection is asserted by the caller, after the timers have run
+        written.catch(() => undefined);
+
+        for (let emitted = 0; emitted < 10; emitted++) {
+          source$.next(conversationUpdated(`event ${emitted}`));
+          await jest.advanceTimersByTimeAsync(300);
+        }
+        source$.complete();
+        await jest.advanceTimersByTimeAsync(120_000);
+
+        return written;
+      };
+
+      it('does not queue one retry of a failing batch per flush interval', async () => {
+        const executionClient = createExecutionClient();
+        executionClient.createEventBatch.mockImplementation(failAfter(5000));
+
+        await expect(runWhileWritesFail(executionClient)).rejects.toThrow('timeout');
+
+        // the write running when the stream ended, then the attempts of the last flush
+        expect(executionClient.createEventBatch).toHaveBeenCalledTimes(
+          1 + FINAL_FLUSH_MAX_ATTEMPTS
+        );
+        const [[, firstAttempt], ...retries] = executionClient.createEventBatch.mock.calls;
+        for (const [, retry] of retries) {
+          expect(retry).toBe(firstAttempt);
+        }
+      });
+
+      it('does not queue one publication of a failing count per flush interval', async () => {
+        const executionClient = createExecutionClient();
+        executionClient.publishBatchCount.mockImplementation(failAfter(5000));
+
+        await expect(runWhileWritesFail(executionClient)).resolves.toEqual({ batchCount: 2 });
+
+        // one publication per batch: the count is left to the terminal status write
+        expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+        expect(executionClient.publishBatchCount.mock.calls).toEqual([
+          ['execution-1', 1],
+          ['execution-1', 2],
+        ]);
+      });
+    });
   });
 });
