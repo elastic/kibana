@@ -94,6 +94,19 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         secrets: { webhookUrl: 'https://hooks.slack.com/services/T000/B000/scout' },
       },
       {
+        placeholder: '__MIMECAST_CONNECTOR_ID__',
+        name: 'scout-rebuild-mimecast',
+        connectorTypeId: '.mimecast',
+        config: { region: 'global' },
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://api.services.mimecast.com/oauth/token',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
+      },
+      {
         placeholder: '__OPENCTI_CONNECTOR_ID__',
         name: 'scout-rebuild-opencti',
         connectorTypeId: '.opencti',

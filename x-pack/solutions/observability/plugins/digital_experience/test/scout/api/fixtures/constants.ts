@@ -22,7 +22,7 @@ export const APPLICATIONS_PATH = 'internal/digital_experience/applications';
  */
 export const applicationTabPath = (
   serviceName: string,
-  tabPath: 'usage' | 'errors' | 'network',
+  tabPath: 'usage' | 'errors' | 'network' | 'network/coverage',
   environment?: string,
   /** Params of the route besides the range and the environment, e.g. the usage's `withSegments`. */
   extraQuery: Record<string, string> = {}
@@ -96,6 +96,12 @@ export const mobileNetworkPath = (
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'network', query);
 
+/** The Network tab's traces by request host route of a mobile application in `TIME_RANGE`. */
+export const mobileNetworkCoveragePath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'network/coverage', query);
+
 /** The Network tab's filter options route of a mobile application in `TIME_RANGE`. */
 export const mobileNetworkFilterOptionsPath = (
   serviceName: string,
@@ -129,6 +135,21 @@ export const mobileFreezeRatesPath = (
   serviceName: string,
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'freeze_rates', query);
+
+export const mobileSessionsPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'sessions', query);
+
+export const mobileSessionsHistogramPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'sessions_histogram', query);
+
+export const mobileSessionDetailPath = (serviceName: string, sessionId: string): string =>
+  `${MOBILE_APPLICATIONS_PATH}/${encodeURIComponent(serviceName)}/sessions/${encodeURIComponent(
+    sessionId
+  )}`;
 
 export const APPLICATIONS_IN_TIME_RANGE_PATH = `${APPLICATIONS_PATH}?start=${TIME_RANGE.rangeFrom}&end=${TIME_RANGE.rangeTo}`;
 

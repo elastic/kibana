@@ -270,6 +270,11 @@ const KIBANA_SPACES_OPTIONS = (readOnly: boolean): AdvancedFieldGroup => ({
   components: [FIELD(readOnly)[ConfigKey.KIBANA_SPACES]],
 });
 
+const getScheduleFields = (readOnly: boolean) => {
+  const fields = FIELD(readOnly);
+  return [fields['schedule.number'], fields['schedule.cron'], fields['schedule.timezone']];
+};
+
 export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
   [FormMonitorType.HTTP]: {
     step1: [FIELD(readOnly)[ConfigKey.FORM_MONITOR_TYPE]],
@@ -277,7 +282,7 @@ export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
       FIELD(readOnly)[`${ConfigKey.URLS}__http`],
       FIELD(readOnly)[ConfigKey.NAME],
       FIELD(readOnly)[ConfigKey.LOCATIONS],
-      FIELD(readOnly)[`${ConfigKey.SCHEDULE}.number`],
+      ...getScheduleFields(readOnly),
       FIELD(readOnly)[ConfigKey.MAX_REDIRECTS],
       FIELD(readOnly)[ConfigKey.TIMEOUT],
       FIELD(readOnly)[ConfigKey.ENABLED],
@@ -302,7 +307,7 @@ export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
       FIELD(readOnly)[`${ConfigKey.HOSTS}__tcp`],
       FIELD(readOnly)[ConfigKey.NAME],
       FIELD(readOnly)[ConfigKey.LOCATIONS],
-      FIELD(readOnly)[`${ConfigKey.SCHEDULE}.number`],
+      ...getScheduleFields(readOnly),
       FIELD(readOnly)[ConfigKey.TIMEOUT],
       FIELD(readOnly)[ConfigKey.ENABLED],
       FIELD(readOnly)[ConfigKey.MAX_ATTEMPTS],
@@ -323,7 +328,7 @@ export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
     step2: [
       FIELD(readOnly)[ConfigKey.NAME],
       FIELD(readOnly)[ConfigKey.LOCATIONS],
-      FIELD(readOnly)[`${ConfigKey.SCHEDULE}.number`],
+      ...getScheduleFields(readOnly),
       FIELD(readOnly)[ConfigKey.ENABLED],
       FIELD(readOnly)[ConfigKey.MAX_ATTEMPTS],
       FIELD(readOnly)[AlertConfigKey.STATUS_ENABLED],
@@ -354,7 +359,7 @@ export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
         ...FIELD(readOnly)[ConfigKey.LOCATIONS],
         helpText: API_PRIVATE_LOCATIONS_ONLY,
       },
-      FIELD(readOnly)[`${ConfigKey.SCHEDULE}.number`],
+      ...getScheduleFields(readOnly),
       FIELD(readOnly)[ConfigKey.ENABLED],
       FIELD(readOnly)[ConfigKey.MAX_ATTEMPTS],
       FIELD(readOnly)[AlertConfigKey.STATUS_ENABLED],
@@ -383,7 +388,7 @@ export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
       FIELD(readOnly)[ConfigKey.NAME],
       FIELD(readOnly)[ConfigKey.TEXT_ASSERTION],
       FIELD(readOnly)[ConfigKey.LOCATIONS],
-      FIELD(readOnly)[`${ConfigKey.SCHEDULE}.number`],
+      ...getScheduleFields(readOnly),
       FIELD(readOnly)[ConfigKey.ENABLED],
       FIELD(readOnly)[ConfigKey.MAX_ATTEMPTS],
       FIELD(readOnly)[AlertConfigKey.STATUS_ENABLED],
@@ -410,7 +415,7 @@ export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
       FIELD(readOnly)[`${ConfigKey.HOSTS}__icmp`],
       FIELD(readOnly)[ConfigKey.NAME],
       FIELD(readOnly)[ConfigKey.LOCATIONS],
-      FIELD(readOnly)[`${ConfigKey.SCHEDULE}.number`],
+      ...getScheduleFields(readOnly),
       FIELD(readOnly)[ConfigKey.WAIT],
       FIELD(readOnly)[ConfigKey.TIMEOUT],
       FIELD(readOnly)[ConfigKey.ENABLED],

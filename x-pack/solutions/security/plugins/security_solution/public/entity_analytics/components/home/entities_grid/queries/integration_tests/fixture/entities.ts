@@ -6,7 +6,7 @@
  */
 
 import { ENTITY_FIELDS } from '../../../common';
-import { getEntityAlias } from '../../esql';
+import { getEntityAlias } from '../../esql_fragments';
 import {
   DATE,
   DAY_MS,

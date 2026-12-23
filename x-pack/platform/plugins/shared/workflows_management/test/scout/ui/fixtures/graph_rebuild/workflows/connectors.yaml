@@ -29,6 +29,12 @@ steps:
     connector-id: not_existing
     with:
       message: "an id no connector has"
+  - name: list_held_messages
+    type: mimecast.listHeldMessages
+    connector-id: __MIMECAST_CONNECTOR_ID__
+    with:
+      admin: true
+      pageSize: 25
   - name: record_indicator
     type: opencti.createIndicator
     connector-id: __OPENCTI_CONNECTOR_ID__

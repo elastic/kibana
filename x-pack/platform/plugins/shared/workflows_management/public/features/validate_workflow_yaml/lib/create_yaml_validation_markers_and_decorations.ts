@@ -58,13 +58,16 @@ export function createMarkersAndDecorations(
       endLineNumber: validationResult.endLineNumber,
       endColumn: validationResult.endColumn,
     };
-    if (validationResult.owner === 'variable-validation') {
+    if (
+      validationResult.owner === 'variable-validation' ||
+      validationResult.owner === 'secret-validation'
+    ) {
       if (validationResult.message !== null) {
         pushMarker({
           ...marker,
           severity: SEVERITY_MAP[validationResult.severity],
           message: validationResult.message,
-          source: 'variable-validation',
+          source: validationResult.owner,
         });
       }
       decorations.push({

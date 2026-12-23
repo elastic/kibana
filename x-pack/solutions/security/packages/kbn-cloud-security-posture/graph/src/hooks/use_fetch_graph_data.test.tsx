@@ -128,6 +128,48 @@ describe('useFetchGraphData', () => {
     });
   });
 
+  describe('aiSummaryMode', () => {
+    const baseReq = {
+      query: {
+        originEventIds: [],
+        start: '2021-09-01T00:00:00.000Z',
+        end: '2021-09-01T23:59:59.999Z',
+      },
+    };
+
+    it.each(['single', 'resolved'] as const)(
+      'sends aiSummaryMode %s in the request body',
+      async (aiSummaryMode) => {
+        mockHttpPost.mockResolvedValue({ nodes: [], edges: [] });
+        renderHook(() => useFetchGraphData({ req: { ...baseReq, aiSummaryMode } }));
+
+        await (mockUseQuery.mock.calls[0][1] as () => Promise<unknown>)();
+
+        const [, { body }] = mockHttpPost.mock.calls[0];
+        expect(JSON.parse(body).aiSummaryMode).toBe(aiSummaryMode);
+      }
+    );
+
+    it('does not send aiSummaryMode when it is not requested', async () => {
+      mockHttpPost.mockResolvedValue({ nodes: [], edges: [] });
+      renderHook(() => useFetchGraphData({ req: baseReq }));
+
+      await (mockUseQuery.mock.calls[0][1] as () => Promise<unknown>)();
+
+      const [, { body }] = mockHttpPost.mock.calls[0];
+      expect(JSON.parse(body)).not.toHaveProperty('aiSummaryMode');
+    });
+
+    it('keeps requests with different modes in separate cache entries', () => {
+      renderHook(() => useFetchGraphData({ req: baseReq }));
+      renderHook(() => useFetchGraphData({ req: { ...baseReq, aiSummaryMode: 'single' } }));
+      renderHook(() => useFetchGraphData({ req: { ...baseReq, aiSummaryMode: 'resolved' } }));
+
+      const keys = mockUseQuery.mock.calls.map(([key]) => JSON.stringify(key));
+      expect(new Set(keys).size).toBe(3);
+    });
+  });
+
   describe('when the request fails', () => {
     const renderAndGetQueryFn = () => {
       renderHook(() =>
