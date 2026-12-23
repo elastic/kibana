@@ -21,8 +21,10 @@ import {
 import { KindSelect, RoutingTagsInput, validateTags } from '@kbn/alerting-v2-rule-form';
 import { CoreStart, useService } from '@kbn/core-di-browser';
 import { i18n } from '@kbn/i18n';
-import React from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
+import { useFetchExternalSourceTypes } from '../../hooks/use_fetch_external_source_types';
+import { getAvailableExternalSourceTypes } from '../../lib/external_sources/get_available_external_source_types';
 import { optionalLabel } from '../action_policy/form/components/optional_label';
 import { EXTERNAL_SOURCE_TYPE_LABELS, type ExternalSourceFormState } from './types';
 
@@ -31,9 +33,6 @@ const FIXED_AFTER_CREATION_HELP = i18n.translate(
   { defaultMessage: 'Cannot be changed after the source is connected.' }
 );
 
-const TYPE_OPTIONS: Array<EuiComboBoxOptionOption<ExternalSourceType>> = EXTERNAL_SOURCE_TYPES.map(
-  (type) => ({ label: EXTERNAL_SOURCE_TYPE_LABELS[type], value: type })
-);
 interface ExternalSourceFormProps {
   isDisabled?: boolean;
   isEditMode?: boolean;
@@ -43,9 +42,27 @@ export const ExternalSourceForm = ({
   isDisabled = false,
   isEditMode = false,
 }: ExternalSourceFormProps) => {
-  const { control } = useFormContext<ExternalSourceFormState>();
+  const { control, setValue } = useFormContext<ExternalSourceFormState>();
   const http = useService(CoreStart('http'));
   const kind = useWatch({ control, name: 'kind' });
+  const selectedType = useWatch({ control, name: 'type' });
+  const { data: typeAvailability } = useFetchExternalSourceTypes();
+  // Edit keeps the type chosen at creation, even when that type is no longer available.
+  const typeOptions: Array<EuiComboBoxOptionOption<ExternalSourceType>> = useMemo(() => {
+    const types = isEditMode
+      ? EXTERNAL_SOURCE_TYPES
+      : getAvailableExternalSourceTypes(typeAvailability);
+    return types.map((type) => ({ label: EXTERNAL_SOURCE_TYPE_LABELS[type], value: type }));
+  }, [isEditMode, typeAvailability]);
+
+  useEffect(() => {
+    if (isEditMode || typeAvailability === undefined || selectedType === null) {
+      return;
+    }
+    if (typeOptions.every((option) => option.value !== selectedType)) {
+      setValue('type', null, { shouldValidate: true });
+    }
+  }, [isEditMode, selectedType, setValue, typeAvailability, typeOptions]);
 
   return (
     <>
@@ -82,8 +99,8 @@ export const ExternalSourceForm = ({
                 }
               )}
               singleSelection={{ asPlainText: true }}
-              options={TYPE_OPTIONS}
-              selectedOptions={TYPE_OPTIONS.filter((option) => option.value === value)}
+              options={typeOptions}
+              selectedOptions={typeOptions.filter((option) => option.value === value)}
               onChange={(options) => onChange(options[0]?.value ?? null)}
               onBlur={onBlur}
             />

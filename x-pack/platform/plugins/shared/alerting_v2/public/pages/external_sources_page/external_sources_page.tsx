@@ -20,6 +20,8 @@ import {
   type ExternalSourceCreatePrivileges,
 } from '../../hooks/use_can_create_external_source';
 import { useFetchExternalSources } from '../../hooks/use_fetch_external_sources';
+import { useFetchExternalSourceTypes } from '../../hooks/use_fetch_external_source_types';
+import { hasAvailableExternalSourceType } from '../../lib/external_sources/get_available_external_source_types';
 
 const EXTERNAL_SOURCES_PAGE_TITLE = i18n.translate('xpack.alertingV2.externalSources.pageTitle', {
   defaultMessage: 'External sources',
@@ -45,12 +47,24 @@ const getMissingPrivilegesTooltip = ({
   });
 };
 
+const CONNECT_SOURCE_UNAVAILABLE_TITLE = i18n.translate(
+  'xpack.alertingV2.externalSources.connectSourceUnavailableTitle',
+  { defaultMessage: 'No external source type is available' }
+);
+
+const CONNECT_SOURCE_UNAVAILABLE_TOOLTIP = i18n.translate(
+  'xpack.alertingV2.externalSources.connectSourceUnavailableTooltip',
+  { defaultMessage: 'None of the external source types can be created on this cluster.' }
+);
+
 const getExternalSourcesMenu = ({
   onConnect,
   missingPrivilegesTooltip,
+  hasAvailableType,
 }: {
   onConnect: () => void;
   missingPrivilegesTooltip: string | undefined;
+  hasAvailableType: boolean;
 }): AppHeaderMenu => ({
   primaryActionItem: {
     id: 'connectExternalSource',
@@ -69,14 +83,22 @@ const getExternalSourcesMenu = ({
           ),
           tooltipContent: missingPrivilegesTooltip,
         }
-      : {}),
+      : !hasAvailableType
+        ? {
+            disableButton: true,
+            tooltipTitle: CONNECT_SOURCE_UNAVAILABLE_TITLE,
+            tooltipContent: CONNECT_SOURCE_UNAVAILABLE_TOOLTIP,
+          }
+        : {}),
   },
 });
 
 /** Lists the external sources of the current space and opens the flyout that connects a new one. */
 export const ExternalSourcesPage = () => {
   const { data: sources = [], isLoading, error } = useFetchExternalSources();
+  const { data: typeAvailability } = useFetchExternalSourceTypes();
   const { canWriteAlerts, canCreateConnectors } = useCanCreateExternalSource();
+  const hasAvailableType = hasAvailableExternalSourceType(typeAvailability);
   const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
 
   const openFlyout = useCallback(() => setIsFlyoutOpen(true), []);
@@ -90,8 +112,9 @@ export const ExternalSourcesPage = () => {
           canWriteAlerts,
           canCreateConnectors,
         }),
+        hasAvailableType,
       }),
-    [openFlyout, canWriteAlerts, canCreateConnectors]
+    [openFlyout, canWriteAlerts, canCreateConnectors, hasAvailableType]
   );
 
   return (

@@ -122,4 +122,5 @@ export const userProfileKeys = {
 export const externalSourceKeys = {
   all: ['external_source'] as const,
   list: () => [...externalSourceKeys.all, 'list'] as const,
+  types: () => [...externalSourceKeys.all, 'types'] as const,
 };
