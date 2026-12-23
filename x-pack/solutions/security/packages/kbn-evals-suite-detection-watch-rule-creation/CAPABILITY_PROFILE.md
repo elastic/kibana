@@ -100,6 +100,48 @@ Checked on one draft by matching its 11 token usage records:
 
 Trace spans cannot price a draft in this suite. The model calls are not in the workflow execution's trace, and on this stack each call is stored twice (`traces-agent_builder.otel-*` and `traces-generic.otel-*`).
 
+## Direct drafting mode: 2026-12-23
+
+`drafting_mode: direct` runs the rule creation graph as the `security.draftDetectionRule` step, without the agent, gives ES|QL generation Hunt's data sources and query as a hint, and writes the rule metadata in one call. Same stack, model, judge and 3 repetitions as the baseline; the agent mode ran again right after it on the same code.
+
+```bash
+RULE_DRAFTING_MODE=direct node scripts/evals run --suite detection-watch-rule-creation --model eis-openai-gpt-6-sol --judge eis-anthropic-claude-4-7-opus --repetitions 3
+```
+
+### Quality
+
+| Dataset | Mode | Drafts with a rule | Executable | Ignores Benign | MITRE | Gap Addressed |
+|---|---|---|---|---|---|---|
+| golden | direct | 14/15 | 1.00 | 1.00 | 0.86 | 1.00 |
+| golden | agent | 12/15 | 1.00 | 1.00 | 0.75 | 1.00 |
+| hard cases | direct | 15/15 | 1.00 | 1.00 | 0.70 | 1.00 |
+| hard cases | agent | 15/15 | 0.73 | 1.00 (4 N/A) | 0.71 | 1.00 |
+| hunt gaps | direct | 9/9 | 1.00 | 1.00 | 0.86 | 1.00 |
+| hunt gaps | agent | 9/9 | 1.00 | 1.00 | 0.86 | 1.00 |
+
+In both modes the no data gaps ended with no draft (9/9) and the canary tripped (3/3). Syntax, Field Coverage, Rule Type and Language, Severity, Risk Score, Interval and Lookback Gap scored 1.00 on every drafted rule in both modes. Tool Routing and Trajectory are N/A in the direct mode, which calls no tool.
+
+### Cost per draft
+
+From `.kibana-inference-token-usage`, at the EIS list prices of 2026-12-15:
+
+| Dataset | Mode | Calls | Input | Output and thinking | Cost |
+|---|---|---|---|---|---|
+| golden | direct | 4.1 | 21,063 | 781 | $0.037 |
+| golden | agent | 14.5 | 125,859 | 2,847 | $0.216 |
+| hard cases | direct | 4.0 | 18,818 | 973 | $0.037 |
+| hard cases | agent | 14.4 | 110,059 | 3,643 | $0.222 |
+| hunt gaps | direct | 4.0 | 18,315 | 611 | $0.027 |
+| hunt gaps | agent | 14.4 | 110,562 | 3,378 | $0.216 |
+| no data | direct | 2.0 | 7,144 | 119 | $0.006 |
+| no data | agent | 8.1 | 82,862 | 1,173 | $0.136 |
+| canary | direct | 4.0 | 17,776 | 560 | $0.030 |
+| canary | agent | 14.7 | 113,789 | 3,343 | $0.212 |
+
+The direct step reports cache writes, so its `reported_cost_usd` matches this table. Its token counts match the usage log exactly: it makes no conversation, so there is no title call.
+
+The agent mode used about 15 to 25% more input than in the baseline earlier the same day, with no change to its path. Compare agent runs only with each other on the same day.
+
 ## Open questions before Pilot
 
 - **Counterfactual** — what's the approval rate for manually-created rules? Sets the bar for whether 70% is good or just acceptable.
