@@ -637,3 +637,76 @@ describe('third review findings', () => {
     });
   });
 });
+
+describe('fourth review findings', () => {
+  const kindIs = (kind: string) => ({ properties: { kind: { const: kind } }, required: ['kind'] });
+
+  it('keeps the fields of a `$ref` field that a branch extends', () => {
+    const schema = {
+      definitions: {
+        Contact: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+      },
+      properties: { kind: { type: 'string' }, contact: { $ref: '#/definitions/Contact' } },
+      if: kindIs('bug'),
+      then: { properties: { contact: { properties: { email: { type: 'string' } } } } },
+    };
+    expect(resolveInputValues(schema as never, { kind: 'bug', contact: { name: 'n' } })).toEqual({
+      success: true,
+      values: { kind: 'bug', contact: { name: 'n' } },
+    });
+  });
+
+  it('keeps the `$ref` field values while the branch that refines them is inactive', () => {
+    const schema = {
+      definitions: { Contact: { type: 'object', properties: { name: { type: 'string' } } } },
+      properties: { kind: { type: 'string' }, contact: { $ref: '#/definitions/Contact' } },
+      if: kindIs('bug'),
+      then: { properties: { contact: { properties: { name: { minLength: 3 } } } } },
+    };
+    expect(resolveInputValues(schema as never, { kind: 'idea', contact: { name: 'n' } })).toEqual({
+      success: true,
+      values: { kind: 'idea', contact: { name: 'n' } },
+    });
+  });
+
+  it('keeps a key that `additionalProperties` allows while its branch is inactive', () => {
+    const schema = {
+      properties: {
+        kind: { type: 'string' },
+        headers: { type: 'object', additionalProperties: { type: 'string' } },
+      },
+      if: kindIs('bug'),
+      then: { properties: { headers: { properties: { 'x-bug': { type: 'string' } } } } },
+    };
+    const inputs = { kind: 'idea', headers: { 'x-bug': '1' } };
+    expect(resolveInputValues(schema as never, inputs)).toEqual({ success: true, values: inputs });
+  });
+
+  it('renders the undeclared keys of an array item', () => {
+    const schema = {
+      properties: {
+        attempts: {
+          type: 'array',
+          items: { type: 'object', properties: { retries: { type: 'number', default: 3 } } },
+        },
+      },
+    };
+    const render = (value: unknown) => (value === '${{ x }}' ? 'rendered' : value);
+    expect(
+      resolveInputValues(schema as never, { attempts: [{ note: '${{ x }}' }] }, render)
+    ).toEqual({ success: true, values: { attempts: [{ note: 'rendered', retries: 3 }] } });
+  });
+
+  it('picks the branch from the submitted values, before an omitted array gets `[]`', () => {
+    const schema = {
+      properties: { tags: { type: 'array', items: { type: 'string' } } },
+      if: { required: ['tags'] },
+      then: { properties: { reason: { type: 'string' } } },
+      else: { properties: { comment: { type: 'string' } } },
+    };
+    expect(resolveInputValues(schema as never, { comment: 'c' })).toEqual({
+      success: true,
+      values: { comment: 'c', tags: [] },
+    });
+  });
+});

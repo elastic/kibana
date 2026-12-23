@@ -254,21 +254,29 @@ export const resolveConditionalDefaults = <T, V>(
 const getProperties = (schema: unknown): SchemaRecord =>
   isRecord(schema) && isRecord(schema.properties) ? schema.properties : {};
 
-// Keeps a value when `all` does not declare it, or `active` does; nested objects too.
+// Keeps a value when `all` does not declare it, `active` declares it or allows extra fields;
+// nested objects too. `deref` resolves a `$ref` field.
 const keepActiveFields = (
   all: unknown,
   active: unknown,
-  values: Record<string, unknown>
+  values: Record<string, unknown>,
+  deref: (field: SchemaRecord) => unknown
 ): Record<string, unknown> => {
   const allFields = getProperties(all);
-  const activeFields = getProperties(active);
+  const activeSchema = isRecord(active) ? deref(active) : active;
+  const activeFields = getProperties(activeSchema);
+  const extra = isRecord(activeSchema) ? activeSchema.additionalProperties : undefined;
+  const allowsExtra = extra === true || isRecord(extra);
   return Object.fromEntries(
     Object.entries(values)
-      .filter(([name]) => !Object.hasOwn(allFields, name) || Object.hasOwn(activeFields, name))
+      .filter(
+        ([name]) =>
+          !Object.hasOwn(allFields, name) || Object.hasOwn(activeFields, name) || allowsExtra
+      )
       .map(([name, value]) => [
         name,
         isRecord(value) && Object.hasOwn(allFields, name)
-          ? keepActiveFields(allFields[name], activeFields[name], value)
+          ? keepActiveFields(allFields[name], activeFields[name], value, deref)
           : value,
       ])
   );
@@ -281,8 +289,10 @@ const keepActiveFields = (
 export const dropInactiveBranchFields = (
   schema: unknown,
   resolved: unknown,
-  values: Record<string, unknown>
-): Record<string, unknown> => keepActiveFields(getAllConditionalFields(schema), resolved, values);
+  values: Record<string, unknown>,
+  deref: (field: SchemaRecord) => unknown = (field) => field
+): Record<string, unknown> =>
+  keepActiveFields(getAllConditionalFields(schema), resolved, values, deref);
 
 // One field that branches declare with different schemas: any of them.
 const anyOfSchemas = (fields: SchemaRecord[]): SchemaRecord => {

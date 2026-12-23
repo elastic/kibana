@@ -15,6 +15,7 @@ import {
   getAllConditionalFields,
   getConditionalRules,
   hasConditionalRules,
+  mergeSchemas,
   resolveConditionalDefaults,
   resolveConditionalSchema,
   validateAgainstSpec,
@@ -162,7 +163,7 @@ const withRefResolved = (jsonSchema: JSONSchema7, rootSchema: RootSchemaType): J
   }
   const { $ref, ...siblings } = jsonSchema;
   const resolved = resolveRef($ref, rootSchema);
-  return resolved ? { ...resolved, ...siblings } : jsonSchema;
+  return resolved ? (mergeSchemas({ ...resolved }, siblings) as JSONSchema7) : jsonSchema;
 };
 
 export function convertJsonSchemaToZodWithRefs(
@@ -328,20 +329,43 @@ export const resolveInputValues = (
 ): InputValuesResult => {
   const applyDefaults = (resolved: RootSchemaType) =>
     applyInputDefaults(inputs, resolved, renderInputValue);
+  if (!hasConditionalRules(schema)) {
+    const values = applyDefaults(schema);
+    const result = buildFieldsZodValidator(schema).safeParse(values ?? {});
+    return result.success ? { success: true, values } : { success: false, error: result.error };
+  }
+  // An omitted array without a default gets `[]`. The branches and the checks see the submitted
+  // values, as the forms do, so that `[]` does not pick a branch. The run still gets it.
+  const withoutFilledArrays = (resolved: RootSchemaType) => {
+    const values = applyDefaults(resolved);
+    const fields = (resolved?.properties ?? {}) as Record<string, JSONSchema7>;
+    return (
+      values &&
+      Object.fromEntries(
+        Object.entries(values).filter(
+          ([name, value]) =>
+            inputs?.[name] !== undefined ||
+            fields[name]?.default !== undefined ||
+            !(Array.isArray(value) && value.length === 0)
+        )
+      )
+    );
+  };
   // The defaults apply to the submitted values, so a branch default replaces a root default.
-  const branches = resolveConditionalDefaults(schema, applyDefaults);
-  let { values } = branches;
+  const { values } = resolveConditionalDefaults(schema, withoutFilledArrays);
   const result = buildFieldsZodValidator(schema).safeParse(values ?? {});
   if (!result.success) {
     return { success: false, error: result.error };
   }
-  if (!hasConditionalRules(schema)) {
-    return { success: true, values };
-  }
   // The validator can pick other branches after it fills nested defaults.
   const resolved = resolveConditionalSchema(schema, result.data);
-  if (JSON.stringify(resolved) !== JSON.stringify(branches.resolved)) {
-    values = applyDefaults(resolved);
-  }
-  return { success: true, values: values && dropInactiveBranchFields(schema, resolved, values) };
+  const runValues = applyDefaults(resolved);
+  return {
+    success: true,
+    values:
+      runValues &&
+      dropInactiveBranchFields(schema, resolved, runValues, (field) =>
+        withRefResolved(field as JSONSchema7, schema)
+      ),
+  };
 };

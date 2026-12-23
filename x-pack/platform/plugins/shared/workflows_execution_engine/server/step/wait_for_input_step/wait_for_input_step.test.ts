@@ -460,7 +460,7 @@ describe('WaitForInputStepImpl', () => {
       );
     });
 
-    it('picks the branch as a run does, after an omitted array gets `[]`', async () => {
+    it('picks the branch from the submitted response, as the form does', async () => {
       const schema = {
         properties: { tags: { type: 'array', items: { type: 'string' } } },
         if: { required: ['tags'] },
@@ -476,9 +476,9 @@ describe('WaitForInputStepImpl', () => {
 
       await underTest.run();
 
-      // A run fills an omitted array with `[]`, so `tags` is set and the `then` branch applies.
+      // `tags` is omitted, so the `else` branch applies; the run still fills it with `[]`.
       expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
-        expect.objectContaining({ response: { tags: [] } })
+        expect.objectContaining({ response: { comment: 'c', tags: [] } })
       );
     });
 

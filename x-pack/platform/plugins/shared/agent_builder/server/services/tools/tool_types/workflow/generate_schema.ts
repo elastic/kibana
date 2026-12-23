@@ -125,7 +125,10 @@ export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z
     }
 
     // Check if this property is required
-    const isRequired = normalizedInputs?.required?.includes(propertyName) ?? false;
+    // A field with a default is optional: the run fills it.
+    const isRequired =
+      jsonSchema.default === undefined &&
+      (normalizedInputs?.required?.includes(propertyName) ?? false);
     if (!isRequired) {
       field = field.optional();
     }

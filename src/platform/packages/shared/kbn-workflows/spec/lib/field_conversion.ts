@@ -314,8 +314,14 @@ function applyDefaultsToObjectProperties(
   inputsSchema?: ReturnType<typeof normalizeFieldsToJsonSchema>,
   renderInputValue?: RenderInputValue
 ): Record<string, unknown> {
-  const result: Record<string, unknown> = { ...value };
-  for (const [key, propSchema] of Object.entries(schema.properties || {})) {
+  const declared = schema.properties || {};
+  const result: Record<string, unknown> = Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      Object.hasOwn(declared, key) ? item : renderValue(item, renderInputValue, 'provided'),
+    ])
+  );
+  for (const [key, propSchema] of Object.entries(declared)) {
     const prop = propSchema as JSONSchema7;
     const currentValue = result[key];
     const defaultValue = applyDefaultToObjectProperty(
