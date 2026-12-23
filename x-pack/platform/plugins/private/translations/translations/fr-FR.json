@@ -25757,8 +25757,6 @@
     "xpack.contextEngine.viewKi.metadata.provenanceByOnly": "Par {writer}",
     "xpack.contextEngine.viewKi.metadata.tags": "Balises",
     "xpack.contextEngine.viewKi.metadata.updated": "Mise à jour",
-    "xpack.contextEngine.viewKi.missingIndex.body": "Ouvrez cette page à partir de la liste des indicateurs de connaissances.",
-    "xpack.contextEngine.viewKi.missingIndex.title": "Paramètre d’index manquant",
     "xpack.contextEngine.viewKi.writerProvenance.agentTooltip": "agent {agentId}",
     "xpack.contextEngine.viewKi.writerProvenance.agentWithWriterDetail": "agent {agent} avec {writer}",
     "xpack.contextEngine.viewKi.writerProvenance.schemeTooltip": "{scheme} {identifier}",

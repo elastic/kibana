@@ -473,7 +473,7 @@ apiTest.describe(
           });
           expect(dreamed.hits.hits).toHaveLength(1);
 
-          const ki = await flow.getKi(scenario.aiIndexId, result.id, scenario.backingIndex);
+          const ki = await flow.getKi(scenario.aiIndexId, result.id);
           expect(ki.status).toBe(200);
           expect(ki.body.document.type).toBe('fact.project');
           const citations = (ki.body.document.references ?? []).map(

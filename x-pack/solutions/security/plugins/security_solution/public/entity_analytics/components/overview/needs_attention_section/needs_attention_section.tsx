@@ -10,13 +10,9 @@ import { EuiButton, EuiSkeletonRectangle, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import type { SignalCardData } from '../../home/needs_attention_tiles/data';
+import type { SignalCardData, SignalCardId } from '../../home/needs_attention_tiles/data';
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
-import { useSpaceId } from '../../../../common/hooks/use_space_id';
-import { EMPTY_ENTITY_FILTERS } from '../../home/entities_grid/common';
 import { ENTITY_ANALYTICS_URL_PARAMS } from '../../home/entities_grid/hooks/use_entity_analytics_url_state';
-import type { ReadAccess } from '../../home/entities_grid';
-import { useNeedsAttentionSignals } from '../../needs_attention/use_needs_attention_signals';
 import { OverviewSection } from '../overview_section';
 import { useAllEntitiesLinks } from '../use_all_entities_links';
 import { NeedsAttentionRow } from './needs_attention_row';
@@ -42,30 +38,19 @@ const getSignalStatus = (
 
 interface NeedsAttentionSectionProps {
   timeRange: TimeRange;
-  readAccess: ReadAccess;
+  cards: SignalCardData[];
+  signalsEntityIds: Readonly<Record<SignalCardId, readonly string[]>>;
+  isWaitingForAccess: boolean;
 }
 
 export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
   timeRange,
-  readAccess,
+  cards,
+  signalsEntityIds,
+  isWaitingForAccess,
 }) => {
-  const spaceId = useSpaceId();
   const { getAllEntitiesLink } = useAllEntitiesLinks(timeRange);
-  const { cards, tileEntityIds } = useNeedsAttentionSignals({
-    page: 'overview',
-    spaceId: spaceId ?? 'default',
-    timeRange,
-    entityFilters: EMPTY_ENTITY_FILTERS,
-    readAccess,
-    skip: !spaceId,
-    withTrends: false,
-  });
 
-  const isWaitingForAccess =
-    !spaceId ||
-    readAccess.alerts === undefined ||
-    readAccess.anomalies === undefined ||
-    readAccess.risk === undefined;
   const statuses = cards.map((card) => getSignalStatus(card, isWaitingForAccess));
 
   const getSummary = (): React.ReactNode => {
@@ -93,7 +78,7 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
       );
     }
 
-    const count = new Set(readyCards.flatMap(({ id }) => tileEntityIds[id])).size;
+    const count = new Set(readyCards.flatMap(({ id }) => signalsEntityIds[id])).size;
     return (
       <EuiText size="xs" color="subdued">
         <FormattedMessage

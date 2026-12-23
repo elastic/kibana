@@ -4201,6 +4201,7 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.buildkite/pipeline-resource-definitions/kibana-report-flaky-tests.yml @elastic/appex-qa @elastic/kibana-operations
 /.buildkite/pipelines/report_flaky_tests.yml @elastic/appex-qa @elastic/kibana-operations
 /.buildkite/scripts/steps/report_flaky_tests.sh @elastic/appex-qa @elastic/kibana-operations
+/.buildkite/scripts/steps/report_flaky_test_issues.sh @elastic/appex-qa @elastic/kibana-operations
 
 # Connector vendor API drift pipeline (kibana / connector vendor API drift)
 /.buildkite/pipeline-resource-definitions/kibana-connector-vendor-api-drift.yml @elastic/workflows-eng @elastic/kibana-operations
