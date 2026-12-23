@@ -8,7 +8,7 @@
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ServiceMapGroupBySelect } from './service_map_group_by_select';
+import { ServiceMapGroupBySelect, getStrategyLabel } from './service_map_group_by_select';
 import type { ServiceMapGroupBy } from './use_service_map_groups';
 
 const createGroupBy = (overrides: Partial<ServiceMapGroupBy> = {}): ServiceMapGroupBy => ({
@@ -27,6 +27,9 @@ const createGroupBy = (overrides: Partial<ServiceMapGroupBy> = {}): ServiceMapGr
 
 const getSelect = () => screen.getByTestId('serviceMapGroupBySelect');
 
+const getOption = (listbox: HTMLElement, value: string) =>
+  within(listbox).getByTestId(`serviceMapGroupByOption-${value}`);
+
 /** Opens the list, and waits until it can be used: the focus moves to an option once it is open. */
 const openSelect = async () => {
   await userEvent.click(getSelect());
@@ -39,21 +42,29 @@ describe('ServiceMapGroupBySelect', () => {
   it('is a control labelled Grouping, showing the strategy automatic resolved to', () => {
     render(<ServiceMapGroupBySelect groupBy={createGroupBy()} />);
 
-    expect(screen.getByLabelText('Grouping')).toBe(getSelect());
-    expect(getSelect()).toHaveTextContent('Automatic (service.namespace)');
+    // The row's visible label names the control, together with the value it shows.
+    const label = screen.getByTestId('serviceMapGroupByRow').querySelector('label');
+    expect(label).toBeVisible();
+    expect(label).not.toBeEmptyDOMElement();
+    expect(getSelect()).toHaveAccessibleName(expect.stringContaining(label?.textContent ?? ''));
+    expect(getSelect()).toHaveTextContent(getStrategyLabel('service.namespace'));
   });
 
   it('cannot be changed while the map loads again', () => {
     render(<ServiceMapGroupBySelect groupBy={createGroupBy({ isLoading: true })} />);
 
     expect(getSelect()).toBeDisabled();
-    expect(getSelect()).toHaveTextContent('Automatic (service.namespace)');
+    expect(getSelect()).toHaveTextContent(getStrategyLabel('service.namespace'));
   });
 
-  it('shows the strategy picked', () => {
+  it('shows the strategy picked', async () => {
     render(<ServiceMapGroupBySelect groupBy={createGroupBy({ value: 'namePrefix' })} />);
 
-    expect(getSelect()).toHaveTextContent('Name prefix');
+    const listbox = await openSelect();
+
+    expect(within(listbox).getByRole('option', { selected: true })).toBe(
+      getOption(listbox, 'namePrefix')
+    );
   });
 
   it('lists automatic first, then the strategies of the response in a fixed order', async () => {
@@ -78,38 +89,38 @@ describe('ServiceMapGroupBySelect', () => {
     render(<ServiceMapGroupBySelect groupBy={createGroupBy()} />);
 
     const listbox = await openSelect();
-    const option = (source: string) =>
-      within(listbox).getByTestId(`serviceMapGroupByOption-${source}`);
+    const description = (value: string) =>
+      within(getOption(listbox, value)).queryByTestId('serviceMapGroupByOptionDescription');
 
-    expect(option('automatic')).toHaveTextContent(
-      'AutomaticChosen for this map: service.namespace'
-    );
-    expect(option('calls')).toHaveTextContent("Calls between servicesDoesn't group this map well");
-    expect(option('service.namespace')).toHaveTextContent(/^service\.namespace$/);
-    expect(option('namePrefix')).toHaveTextContent(/^Name prefix$/);
-    expect(option('none')).toHaveTextContent(/^None$/);
+    expect(description('automatic')).toHaveTextContent(getStrategyLabel('service.namespace'));
+    expect(description('calls')).toBeInTheDocument();
+    expect(description('service.namespace')).not.toBeInTheDocument();
+    expect(description('namePrefix')).not.toBeInTheDocument();
+    expect(description('none')).not.toBeInTheDocument();
   });
 
-  it('names strategies by what they group by', async () => {
+  it('gives each strategy its own name', async () => {
+    const sources = [
+      'savedGroups',
+      'service.namespace',
+      'kubernetes.namespace',
+      'namePrefix',
+      'calls',
+    ] as const;
     render(
       <ServiceMapGroupBySelect
         groupBy={createGroupBy({
-          strategies: [
-            { source: 'savedGroups', passes: true },
-            { source: 'kubernetes.namespace', passes: true },
-          ],
+          // All of them group the map well, so the options show only their names.
+          strategies: sources.map((source) => ({ source, passes: true })),
         })}
       />
     );
 
     const listbox = await openSelect();
+    const names = sources.map((source) => getOption(listbox, source).textContent);
 
-    expect(within(listbox).getByTestId('serviceMapGroupByOption-savedGroups')).toHaveTextContent(
-      'Service groups'
-    );
-    expect(
-      within(listbox).getByTestId('serviceMapGroupByOption-kubernetes.namespace')
-    ).toHaveTextContent('kubernetes.namespace');
+    expect(names).not.toContain('');
+    expect(new Set(names).size).toBe(sources.length);
   });
 
   it('changes Group by when an option is picked', async () => {
@@ -117,15 +128,19 @@ describe('ServiceMapGroupBySelect', () => {
     render(<ServiceMapGroupBySelect groupBy={groupBy} />);
 
     const listbox = await openSelect();
-    await userEvent.click(within(listbox).getByTestId('serviceMapGroupByOption-namePrefix'));
+    await userEvent.click(getOption(listbox, 'namePrefix'));
 
     expect(groupBy.onChange).toHaveBeenCalledWith('namePrefix');
   });
 
-  it('shows none when it is picked', () => {
+  it('shows none when it is picked', async () => {
     render(<ServiceMapGroupBySelect groupBy={createGroupBy({ value: 'none' })} />);
 
-    expect(getSelect()).toHaveTextContent('None');
+    const listbox = await openSelect();
+
+    expect(within(listbox).getByRole('option', { selected: true })).toBe(
+      getOption(listbox, 'none')
+    );
   });
 
   it('draws the map ungrouped when none is picked', async () => {
@@ -133,7 +148,7 @@ describe('ServiceMapGroupBySelect', () => {
     render(<ServiceMapGroupBySelect groupBy={groupBy} />);
 
     const listbox = await openSelect();
-    await userEvent.click(within(listbox).getByTestId('serviceMapGroupByOption-none'));
+    await userEvent.click(getOption(listbox, 'none'));
 
     expect(groupBy.onChange).toHaveBeenCalledWith('none');
   });

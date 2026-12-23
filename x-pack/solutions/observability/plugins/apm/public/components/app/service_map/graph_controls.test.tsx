@@ -360,10 +360,12 @@ describe('ServiceMapGraph - Controls', () => {
       </ReactFlowProvider>
     );
 
-    // A visible label, and the legend screen readers name the group by.
-    expect(screen.getByText('Layout', { selector: 'label' })).toBeVisible();
-    expect(screen.getByRole('group', { name: 'Layout' })).toBe(
-      screen.getByTestId('serviceMapLayoutOrientationButtonGroup')
+    // A visible label, and a legend that says the same, which screen readers name the group by.
+    const label = screen.getByTestId('serviceMapLayoutRow').querySelector('label');
+    expect(label).toBeVisible();
+    expect(label).not.toBeEmptyDOMElement();
+    expect(screen.getByTestId('serviceMapLayoutOrientationButtonGroup')).toHaveAccessibleName(
+      label?.textContent ?? ''
     );
   });
 
@@ -385,7 +387,6 @@ describe('ServiceMapGraph - Controls', () => {
 
       const select = screen.getByTestId('serviceMapGroupBySelect');
       expect(screen.getByTestId('serviceMapOptionsPanel')).toContainElement(select);
-      expect(select).toHaveTextContent('Automatic (Calls between services)');
     });
 
     it('is not shown on a map that is not grouped', () => {

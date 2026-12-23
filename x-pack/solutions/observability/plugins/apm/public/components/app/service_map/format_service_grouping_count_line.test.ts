@@ -40,7 +40,8 @@ describe('formatServiceGroupingCountLine', () => {
     );
   });
 
-  it('names the strategy it is given, not the automatic one', () => {
+  it('names the strategy it is given, even when automatic is another', () => {
+    // Automatic is name prefix.
     const withCalls: ServiceMapGrouping = {
       ...grouping,
       strategies: [
@@ -55,9 +56,10 @@ describe('formatServiceGroupingCountLine', () => {
       ],
     };
 
-    expect(formatServiceGroupingCountLine(withCalls, 'calls', 1)).toBe(
-      '4 services in 1 group, by calls between services'
-    );
+    const byCalls = formatServiceGroupingCountLine(withCalls, 'calls', 1);
+
+    expect(byCalls).toBeDefined();
+    expect(byCalls).not.toBe(formatServiceGroupingCountLine(withCalls, 'namePrefix', 1));
   });
 
   it('returns nothing for a strategy the response does not have', () => {

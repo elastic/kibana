@@ -379,7 +379,7 @@ export function ServiceMapOptionsPanel({
         <h3>{presentationLegend}</h3>
       </EuiText>
       <EuiSpacer size="s" />
-      <EuiFormRow label={layoutLabel} fullWidth>
+      <EuiFormRow label={layoutLabel} fullWidth data-test-subj="serviceMapLayoutRow">
         <EuiButtonGroup
           isFullWidth
           legend={layoutLabel}

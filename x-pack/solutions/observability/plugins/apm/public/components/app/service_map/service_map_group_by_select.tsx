@@ -21,7 +21,8 @@ const STRATEGY_ORDER: readonly ServiceGroupingSource[] = [
   'calls',
 ];
 
-const getStrategyLabel = (source: ServiceGroupingSource): string => {
+/** The name of a strategy, in the list and in the control. */
+export const getStrategyLabel = (source: ServiceGroupingSource): string => {
   switch (source) {
     case 'savedGroups':
       return i18n.translate('xpack.apm.serviceMap.groupBy.strategy.savedGroups', {
@@ -50,7 +51,7 @@ const OptionDisplay = ({ title, description }: { title: string; description?: st
   <>
     <strong>{title}</strong>
     {description && (
-      <EuiText size="s" color="subdued">
+      <EuiText size="s" color="subdued" data-test-subj="serviceMapGroupByOptionDescription">
         <p>{description}</p>
       </EuiText>
     )}
@@ -126,6 +127,7 @@ export function ServiceMapGroupBySelect({
         defaultMessage: 'Grouping',
       })}
       fullWidth
+      data-test-subj="serviceMapGroupByRow"
     >
       <EuiSuperSelect
         options={options}

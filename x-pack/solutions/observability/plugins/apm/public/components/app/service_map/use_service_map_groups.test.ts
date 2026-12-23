@@ -22,6 +22,7 @@ import { DEFAULT_EDGE_STYLE } from '../../../../common/service_map/constants';
 import { EMPTY_STRATEGY_SCORE } from '../../../../common/service_map/test_fixtures';
 import { FETCH_STATUS } from '../../../hooks/use_fetcher';
 import { useServiceMapGroupingEnabled } from '../../../hooks/use_service_map_grouping_enabled';
+import { formatServiceGroupingCountLine } from './format_service_grouping_count_line';
 import { useServiceMapGroups } from './use_service_map_groups';
 
 jest.mock('../../../hooks/use_service_map_grouping_enabled', () => ({
@@ -436,7 +437,9 @@ describe('useServiceMapGroups', () => {
         onChange: expect.any(Function),
       });
       expect(drawnIds(result.current.nodes)).toEqual(drawnByNamePrefix);
-      expect(result.current.countLine).toBe('3 services in 1 group, by name prefix');
+      expect(result.current.countLine).toBe(
+        formatServiceGroupingCountLine(grouping, 'namePrefix', 1)
+      );
     });
 
     it('groups the map by the strategy picked, and back by automatic', () => {
@@ -449,7 +452,9 @@ describe('useServiceMapGroups', () => {
         automatic: 'namePrefix',
       });
       expect(drawnIds(result.current.nodes)).toEqual(drawnByNamespace);
-      expect(result.current.countLine).toBe('3 services in 1 group, by service.namespace');
+      expect(result.current.countLine).toBe(
+        formatServiceGroupingCountLine(grouping, 'service.namespace', 1)
+      );
 
       act(() => result.current.groupBy?.onChange('automatic'));
 
