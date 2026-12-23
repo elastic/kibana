@@ -1078,6 +1078,16 @@
     }
   },
   {
+    "id": "sec-data-signals",
+    "name": "Security Data Signals",
+    "areas": [
+      "security"
+    ],
+    "github": {
+      "team": "elastic/sec-data-signals"
+    }
+  },
+  {
     "id": "cloud-ui",
     "name": "Cloud UI",
     "github": {

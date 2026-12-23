@@ -210,6 +210,12 @@ export const SIMILAR_CASES_TAB = i18n.translate('xpack.cases.caseView.tabs.simil
   defaultMessage: 'Similar cases',
 });
 
+export const SIMILAR_CASES_MINIMUM_COUNT = (count: number): string =>
+  i18n.translate('xpack.cases.caseView.tabs.similarCasesMinimumCount', {
+    defaultMessage: '{count}+',
+    values: { count },
+  });
+
 export const EDIT_ASSIGNEES_ARIA_LABEL = i18n.translate(
   'xpack.cases.caseView.editAssigneesAriaLabel',
   {
