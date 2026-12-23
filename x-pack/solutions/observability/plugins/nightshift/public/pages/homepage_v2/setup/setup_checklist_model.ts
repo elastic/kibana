@@ -22,6 +22,13 @@ export interface ChecklistItem<Id extends string> {
   detail?: string;
 }
 
+export interface AutomaticItem extends ChecklistItem<AutomaticStepId> {
+  /** What the step does, shown until it has something to report. */
+  description: string;
+  /** The headline of a finished step: a short value and the line under it. */
+  result?: { value: string; label: string };
+}
+
 const titles = {
   sources: i18n.translate('xpack.nightshift.homepageV2.setup.steps.sources.title', {
     defaultMessage: 'Find your data sources',
@@ -43,6 +50,20 @@ const titles = {
   }),
 };
 
+const descriptions: Record<AutomaticStepId, string> = {
+  sources: i18n.translate('xpack.nightshift.homepageV2.setup.steps.sources.description', {
+    defaultMessage:
+      'Nightshift looks through the data in this cluster and creates a source for each one it finds.',
+  }),
+  knowledge: i18n.translate('xpack.nightshift.homepageV2.setup.steps.knowledge.description', {
+    defaultMessage: 'It learns the services, dependencies and technologies behind each source.',
+  }),
+  automation: i18n.translate('xpack.nightshift.homepageV2.setup.steps.automation.description', {
+    defaultMessage:
+      'It investigates high and critical significant events on its own. Lower severities stay manual.',
+  }),
+};
+
 const toStatus = (
   step: 'pending' | 'running' | 'completed' | 'failed' | 'skipped'
 ): ChecklistItemStatus => (step === 'completed' ? 'done' : step === 'skipped' ? 'pending' : step);
@@ -54,13 +75,14 @@ export const getAutomaticItems = ({
 }: {
   setup: NightshiftSetupState | undefined;
   hasSignificantEventsAutomation: boolean;
-}): Array<ChecklistItem<AutomaticStepId>> => {
+}): AutomaticItem[] => {
   const discovery = setup?.discovery;
   const generation = setup?.generation;
 
-  const sources: ChecklistItem<AutomaticStepId> = {
+  const sources: AutomaticItem = {
     id: 'sources',
     title: titles.sources,
+    description: descriptions.sources,
     status: discovery ? toStatus(discovery.status) : 'pending',
   };
   if (discovery?.status === 'running') {
@@ -80,11 +102,21 @@ export const getAutomaticItems = ({
         : i18n.translate('xpack.nightshift.homepageV2.setup.steps.sources.nothingNew', {
             defaultMessage: 'No new sources found, your data is already covered',
           });
+    if (created > 0) {
+      sources.result = {
+        value: String(created),
+        label: i18n.translate('xpack.nightshift.homepageV2.setup.steps.sources.resultLabel', {
+          defaultMessage: '{count, plural, one {source} other {sources}} created',
+          values: { count: created },
+        }),
+      };
+    }
   }
 
-  const knowledge: ChecklistItem<AutomaticStepId> = {
+  const knowledge: AutomaticItem = {
     id: 'knowledge',
     title: titles.knowledge,
+    description: descriptions.knowledge,
     // Skipped means there was nothing to generate for: done once the sources were looked at.
     status:
       generation?.status === 'skipped' && discovery?.status === 'completed'
@@ -105,6 +137,15 @@ export const getAutomaticItems = ({
         'Started for {count, plural, one {# source} other {# sources}}. Follow it on the Sources page.',
       values: { count: generation.scheduledSourceIds.length },
     });
+    knowledge.result = {
+      value: i18n.translate('xpack.nightshift.homepageV2.setup.steps.knowledge.resultValue', {
+        defaultMessage: 'Started',
+      }),
+      label: i18n.translate('xpack.nightshift.homepageV2.setup.steps.knowledge.resultLabel', {
+        defaultMessage: 'for {count, plural, one {# source} other {# sources}}',
+        values: { count: generation.scheduledSourceIds.length },
+      }),
+    };
   } else if (generation?.status === 'skipped' && discovery?.status === 'completed') {
     knowledge.detail = i18n.translate(
       'xpack.nightshift.homepageV2.setup.steps.knowledge.nothingNew',
@@ -120,17 +161,35 @@ export const getAutomaticItems = ({
     {
       id: 'automation',
       title: titles.automation,
+      description: descriptions.automation,
       status: hasSignificantEventsAutomation ? 'done' : 'pending',
       detail: hasSignificantEventsAutomation
         ? i18n.translate('xpack.nightshift.homepageV2.setup.steps.automation.done', {
             defaultMessage: 'Lower severities stay manual',
           })
         : undefined,
+      result: hasSignificantEventsAutomation
+        ? {
+            value: i18n.translate(
+              'xpack.nightshift.homepageV2.setup.steps.automation.resultValue',
+              {
+                defaultMessage: 'On',
+              }
+            ),
+            label: i18n.translate(
+              'xpack.nightshift.homepageV2.setup.steps.automation.resultLabel',
+              {
+                defaultMessage: 'for high and critical',
+              }
+            ),
+          }
+        : undefined,
     },
   ];
 };
 
-const unavailableDetail = {
+/** Why a tool cannot be connected in this deployment. */
+export const unavailableDetail = {
   github: i18n.translate('xpack.nightshift.homepageV2.setup.steps.github.unavailable', {
     defaultMessage: 'No GitHub connector is available yet. Ask an admin to add one in Connectors.',
   }),
@@ -173,6 +232,29 @@ export const getManualItems = ({
       !hasSlackAutomation && slack.status === 'unavailable' ? unavailableDetail.slack : undefined,
   },
 ];
+
+/**
+ * How many of the tools are connected. Slack counts once it also has an automation that uses it.
+ * A tool the deployment does not offer is left out, so the count can reach its total.
+ */
+export const getToolsProgress = ({
+  github,
+  slack,
+  hasSlackAutomation: slackHasAutomation,
+}: {
+  github: ConnectionState;
+  slack: ConnectionState;
+  hasSlackAutomation: boolean;
+}): { done: number; total: number } => {
+  const tools = [
+    { isAvailable: github.status !== 'unavailable', isDone: github.status === 'connected' },
+    {
+      isAvailable: slack.status !== 'unavailable',
+      isDone: slack.status === 'connected' && slackHasAutomation,
+    },
+  ].filter(({ isAvailable }) => isAvailable);
+  return { done: tools.filter(({ isDone }) => isDone).length, total: tools.length };
+};
 
 interface SlackAwareAutomation {
   trigger: { rows: ReadonlyArray<{ kind: string }> };

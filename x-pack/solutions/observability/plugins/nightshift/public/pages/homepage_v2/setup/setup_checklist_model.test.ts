@@ -12,6 +12,7 @@ import {
 import {
   getAutomaticItems,
   getManualItems,
+  getToolsProgress,
   hasSlackAutomation,
   isChecklistComplete,
 } from './setup_checklist_model';
@@ -137,6 +138,29 @@ describe('getManualItems', () => {
       slack: 'pending',
       slackAutomation: 'pending',
     });
+  });
+});
+
+describe('getToolsProgress', () => {
+  it('counts Slack only once an automation uses it, and leaves out a tool the deployment lacks', () => {
+    const github = { id: 'github' as const, status: 'connected' as const };
+    const slack = { id: 'slack' as const, status: 'connected' as const };
+
+    expect(getToolsProgress({ github, slack, hasSlackAutomation: false })).toEqual({
+      done: 1,
+      total: 2,
+    });
+    expect(getToolsProgress({ github, slack, hasSlackAutomation: true })).toEqual({
+      done: 2,
+      total: 2,
+    });
+    expect(
+      getToolsProgress({
+        github,
+        slack: { id: 'slack', status: 'unavailable' },
+        hasSlackAutomation: false,
+      })
+    ).toEqual({ done: 1, total: 1 });
   });
 });
 
