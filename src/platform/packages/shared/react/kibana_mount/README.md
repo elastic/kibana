@@ -2,6 +2,8 @@
 
 Helpers for mounting React trees inside Kibana with Kibana's rendering context (`coreStart.rendering`).
 
+`mountReactRoot` defaults to `createRoot` because it mounts a tree the caller owns. `toMountPoint` defaults to legacy rendering because it renders callers' trees into core overlays, and that default flips before the React 19 upgrade ([#241990](https://github.com/elastic/kibana/issues/241990)).
+
 ## `mountReactRoot`
 
 Mounts a React node into a DOM element using React 18 `createRoot` by default and returns an unmount callback suitable for application `mount` handlers.
@@ -25,9 +27,14 @@ Pass `{ concurrent: false }` to fall back to legacy `ReactDOM.render` (for examp
 
 ```tsx
 return mountReactRoot(element, <MyApp />, coreStart.rendering, {
-  concurrent: useConcurrentRoot,
+  concurrent: isConcurrentRootEnabled,
 });
 ```
+
+### What changes with `createRoot`
+
+- Rendering is asynchronous, so the tree is not in the DOM yet when the mount call returns. In tests, wrap the mount in `act` or wait with `findBy*`/`waitFor`.
+- State updates are batched everywhere, including in promises, timeouts, and RxJS subscriptions.
 
 ## `toMountPoint`
 

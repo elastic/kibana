@@ -12,8 +12,6 @@ import type { RenderingService } from '@kbn/core-rendering-browser';
 import type { KibanaRenderContextProviderProps } from '@kbn/react-kibana-context-render';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import React from 'react';
-import ReactDOM from 'react-dom';
-import { createRoot } from 'react-dom/client';
 import { mountReactRoot } from './mount_react_root';
 
 /**
@@ -53,29 +51,16 @@ export const toMountPoint = (
   options?: ToMountPointOptions
 ): MountPoint => {
   const concurrent = options?.concurrent === true;
-  let mount: MountPoint & {
-    __reactMount__?: React.ReactNode;
-  };
-
-  if (isParamsUsingPreferred(params)) {
-    mount = (element: HTMLElement) => mountReactRoot(element, node, params, { concurrent });
-  } else if (concurrent) {
-    mount = (element: HTMLElement) => {
-      const root = createRoot(element);
-      root.render(<KibanaRenderContextProvider {...params}>{node}</KibanaRenderContextProvider>);
-      return () => root.unmount();
-    };
-  } else {
-    mount = (element: HTMLElement) => {
-      ReactDOM.render(
-        <KibanaRenderContextProvider {...params}>{node}</KibanaRenderContextProvider>,
-        element
-      );
-      return () => {
-        ReactDOM.unmountComponentAtNode(element);
+  const rendering: Pick<RenderingService, 'addContext'> = isParamsUsingPreferred(params)
+    ? params
+    : {
+        addContext: (children) => (
+          <KibanaRenderContextProvider {...params}>{children}</KibanaRenderContextProvider>
+        ),
       };
-    };
-  }
+  const mount: MountPoint & {
+    __reactMount__?: React.ReactNode;
+  } = (element: HTMLElement) => mountReactRoot(element, node, rendering, { concurrent });
 
   // only used for tests and snapshots serialization
   if (process.env.NODE_ENV !== 'production') {
