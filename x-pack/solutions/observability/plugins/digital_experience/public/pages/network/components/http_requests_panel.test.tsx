@@ -6,16 +6,21 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
-import type { HttpRequestGroup } from '../../../../common/types/network';
+import { apmSharedMock } from '@kbn/apm-shared/public/mocks';
+import type { HostTraceCoverage, HttpRequestGroup } from '../../../../common/types/network';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { HttpRequestsPanel } from './http_requests_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
-jest.mock('../../../hooks/use_trace_href');
+jest.mock('../../../hooks/use_trace_href', () => ({
+  ...jest.requireActual('../../../hooks/use_trace_href'),
+  useTraceHref: jest.fn(),
+  useTraceDiscoverHref: jest.fn(),
+}));
 
 const SLOWEST = {
   traceId: 'a'.repeat(32),
@@ -65,22 +70,70 @@ const toDiscoverHref = jest.fn((traceId: string | null) =>
   traceId ? `/app/discover#/?trace=${traceId}` : undefined
 );
 
-const renderPanel = (requests = REQUESTS, isLoading = false) => {
-  return render(<HttpRequestsPanel requests={requests} isLoading={isLoading} />, {
-    wrapper: EuiProvider,
+/** Renders the panel with every row's View trace menu open, so its items can be found. */
+const renderPanel = (
+  requests = REQUESTS,
+  isLoading = false,
+  coverage: HostTraceCoverage[] = []
+) => {
+  const result = render(
+    <HttpRequestsPanel coverage={coverage} requests={requests} isLoading={isLoading} />,
+    {
+      wrapper: EuiProvider,
+    }
+  );
+  screen.queryAllByTestId('digitalExperienceNetworkTraceMenuButton').forEach((button) => {
+    fireEvent.click(button);
   });
+  return result;
 };
 
+const services = { uiSettings: createUiSettingsMock() } as unknown as ReturnType<
+  typeof useKibanaServices
+>;
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useTraceHref).mockReturnValue(toTraceHref);
   jest.mocked(useTraceDiscoverHref).mockReturnValue(toDiscoverHref);
-  jest.mocked(useKibanaServices).mockReturnValue({
-    uiSettings: createUiSettingsMock(),
-  } as unknown as ReturnType<typeof useKibanaServices>);
+  jest.mocked(useKibanaServices).mockReturnValue(services);
 });
 
 describe('HttpRequestsPanel', () => {
+  it('opens the selected trace in the shared waterfall', () => {
+    jest
+      .mocked(useKibanaServices)
+      .mockReturnValue({ ...services, apmShared: apmSharedMock.createStartContract() });
+    renderPanel();
+    fireEvent.click(screen.getByTestId('digitalExperienceNetworkFailedTraceLink'));
+    expect(screen.getByRole('heading', { name: 'GET /products' })).toBeVisible();
+    expect(screen.getByTestId('trace-waterfall-with-fetching')).toHaveTextContent(
+      SLOWEST_FAILED.traceId
+    );
+  });
+  it('shows the checked share separately from failed checks', () => {
+    renderPanel(REQUESTS, false, [
+      { host: 'api.example.com', checked: 1, reached: 1, unchecked: 1 },
+    ]);
+    const coverage = within(screen.getByTestId('digitalExperienceHostCoverage'));
+    expect(coverage.getByText('api.example.com')).toBeVisible();
+    expect(coverage.getByText('100%')).toBeVisible();
+    expect(
+      within(coverage.getByRole('row', { name: /api.example.com/ })).getAllByRole('cell', {
+        name: '1',
+      })
+    ).toHaveLength(3);
+  });
+
+  it('distinguishes unchecked traces from checked traces without backend spans', () => {
+    renderPanel(REQUESTS, false, [
+      { host: 'api.example.com', checked: 0, reached: 0, unchecked: 1 },
+      { host: 'other.example.com', checked: 1, reached: 0, unchecked: 0 },
+    ]);
+    const coverage = within(screen.getByTestId('digitalExperienceHostCoverage'));
+    expect(coverage.getByRole('row', { name: /api.example.com/ })).toHaveTextContent('Unavailable');
+    expect(coverage.getByRole('row', { name: /other.example.com/ })).toHaveTextContent('0%');
+  });
+
   it('shows a row per method and URL with its count, p95 and failures', () => {
     renderPanel();
 
@@ -98,6 +151,14 @@ describe('HttpRequestsPanel', () => {
   it('links the slowest and the slowest failed request of a group to their traces', () => {
     renderPanel();
 
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toHaveAttribute(
+      'target',
+      '_blank'
+    );
+    expect(screen.getByTestId('digitalExperienceNetworkFailedTraceLink')).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('slowest failed request')
+    );
     expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toHaveAttribute(
       'href',
       `/app/apm/link-to/trace/${SLOWEST.traceId}`
@@ -144,14 +205,16 @@ describe('HttpRequestsPanel', () => {
       screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceNetworkFailedTraceLink')).not.toBeInTheDocument();
-    const slowest = screen.getByTestId('digitalExperienceNetworkSlowestNoBackend');
-    expect(slowest).toHaveTextContent('Slowest');
-    expect(slowest).toHaveAttribute(
-      'aria-label',
-      expect.stringContaining('No backend spans in the trace of the slowest request')
+    // EUI's test icon renders its aria-label as text.
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestNoBackend')).toHaveTextContent(
+      'No backend spans in the trace of the slowest request'
     );
     expect(screen.getByTestId('digitalExperienceNetworkFailedNoBackend')).toHaveTextContent(
-      'Failed'
+      'No backend spans in the trace of the slowest failed request'
+    );
+    // The most common cause stays with the reasons: the API never got the trace context.
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestNoBackend')).toHaveTextContent(
+      'Check that the API receives traceparent'
     );
   });
 
@@ -237,6 +300,56 @@ describe('HttpRequestsPanel', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
+    ).not.toBeInTheDocument();
+  });
+
+  it("links a remote cluster's trace whose spans could not be counted in Discover there, not APM", () => {
+    renderPanel([
+      {
+        ...REQUESTS[0],
+        slowestRequest: {
+          ...SLOWEST,
+          backendSpanCount: null,
+          openableInApm: null,
+          cluster: 'eu-west',
+        },
+        slowestFailedRequest: null,
+      },
+    ]);
+
+    const link = screen.getByTestId('digitalExperienceNetworkSlowestDiscoverLink');
+    expect(link).toHaveAttribute('aria-label', 'View the trace of the slowest request');
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
+    ).not.toBeInTheDocument();
+    expect(toDiscoverHref).toHaveBeenCalledWith(
+      SLOWEST.traceId,
+      expect.objectContaining({ cluster: 'eu-west' })
+    );
+  });
+
+  it("says a remote cluster's trace is in Discover for its cluster, not for a transaction", () => {
+    renderPanel([
+      {
+        ...REQUESTS[0],
+        // As the server answers for any remote trace, whatever its transactions.
+        slowestRequest: { ...SLOWEST, openableInApm: false, cluster: 'eu-west' },
+        slowestFailedRequest: null,
+      },
+    ]);
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestDiscoverLink')).toHaveAttribute(
+      'aria-label',
+      "View the spans of the slowest request in Discover, with 3 backend spans. It was read from a remote cluster, and APM reads this cluster's traces only."
+    );
+  });
+
+  it('keeps the browser marker, not a Discover link, for a trace without backend spans', () => {
+    renderPanel([{ ...REQUESTS[0], slowestRequest: { ...SLOWEST, backendSpanCount: 0 } }]);
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestNoBackend')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestDiscoverLink')
     ).not.toBeInTheDocument();
   });
 

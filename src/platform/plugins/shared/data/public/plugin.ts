@@ -69,7 +69,7 @@ export class DataPublicPlugin implements Plugin<
 
   public setup(
     core: CoreSetup<DataStartDependencies, DataPublicPluginStart>,
-    { expressions, uiActions, usageCollection, inspector, fieldFormats }: DataSetupDependencies
+    { expressions, usageCollection, inspector, fieldFormats }: DataSetupDependencies
   ): DataPublicPluginSetup {
     const startServices = createStartServicesGetter(core.getStartServices);
 

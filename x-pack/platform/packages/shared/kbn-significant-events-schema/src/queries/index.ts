@@ -37,11 +37,6 @@ interface StreamQueryBase {
   description: string;
 }
 
-export const QUERY_TYPE_MATCH = 'match' as const;
-export const QUERY_TYPE_STATS = 'stats' as const;
-
-export type QueryType = typeof QUERY_TYPE_MATCH | typeof QUERY_TYPE_STATS;
-
 export const SIGNIFICANT_EVENT_TYPE_OPERATIONAL = 'operational' as const;
 export const SIGNIFICANT_EVENT_TYPE_CONFIGURATION = 'configuration' as const;
 export const SIGNIFICANT_EVENT_TYPE_RESOURCE_HEALTH = 'resource_health' as const;
@@ -73,8 +68,6 @@ export const HIGH_SEVERITY_THRESHOLD = 60;
  */
 export const CRITICAL_SEVERITY_THRESHOLD = 80;
 
-export const queryTypeSchema = lazySchema(() => z.enum([QUERY_TYPE_MATCH, QUERY_TYPE_STATS]));
-
 export const queryFeatureSchema = lazySchema(() =>
   z.object({
     id: z.string().max(MAX_ID_LENGTH),
@@ -85,7 +78,6 @@ export const queryFeatureSchema = lazySchema(() =>
 export type QueryFeature = z.infer<typeof queryFeatureSchema>;
 
 export interface StreamQuery extends StreamQueryBase {
-  type: QueryType;
   esql: EsqlQuery;
   category?: SignificantEventType;
   // from 0 to 100. aligned with anomaly detection scoring
@@ -95,11 +87,6 @@ export interface StreamQuery extends StreamQueryBase {
   expires_at?: string;
 }
 
-/**
- * Wire schema for creating/updating a query. The `type` field is intentionally
- * omitted — the server derives it from the ES|QL content via `deriveQueryType`
- * on every write, so client-supplied values would be ignored.
- */
 export const upsertStreamQueryRequestSchema = lazySchema(() =>
   z.object({
     title: NonEmptyString,
@@ -113,8 +100,7 @@ export const upsertStreamQueryRequestSchema = lazySchema(() =>
 
 /**
  * Wire schema for the bulk endpoint index operations.
- * Same as {@link upsertStreamQueryRequestSchema} but with `id` included,
- * and `type` intentionally omitted — derived server-side.
+ * Same as {@link upsertStreamQueryRequestSchema} but with `id` included.
  */
 export const bulkStreamQueryInputSchema = lazySchema(() =>
   upsertStreamQueryRequestSchema.extend({

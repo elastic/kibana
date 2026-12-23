@@ -371,6 +371,51 @@ describe('Navigation Tree', () => {
     });
   });
 
+  describe('Profiling navigation group', () => {
+    const getProfilingGroup = (): NodeDefinition => {
+      const { body } = createNavigationTree({ core }) as NavigationTreeDefinition;
+      const infrastructure = body.find((item) => item.id === 'metrics');
+      const profiling = (infrastructure?.children as NodeDefinition[] | undefined)?.find(
+        (item) => item.id === 'profiling'
+      );
+      if (!profiling) {
+        throw new Error('Profiling navigation group not found');
+      }
+      return profiling;
+    };
+
+    const isActive = (group: NodeDefinition, pathname: string, basePath = '') =>
+      group.getIsActive?.({
+        pathNameSerialized: pathname,
+        location: {} as never,
+        prepend: (path) => `${basePath}${path}`,
+      });
+
+    it('keeps the links to the three Profiling pages', () => {
+      const profiling = getProfilingGroup();
+
+      expect((profiling.children as NodeDefinition[]).map((item) => item.link)).toEqual([
+        'profiling:stacktraces',
+        'profiling:flamegraphs',
+        'profiling:functions',
+      ]);
+    });
+
+    it('stays active on the pages shown when there is no profiling data or profiling is disabled', () => {
+      const profiling = getProfilingGroup();
+
+      expect(isActive(profiling, '/app/profiling/add-data-instructions')).toBe(true);
+      expect(isActive(profiling, '/app/profiling/profiling-not-enabled')).toBe(true);
+    });
+
+    it('leaves the regular Profiling pages and other apps to the default matching', () => {
+      const profiling = getProfilingGroup();
+
+      expect(isActive(profiling, '/app/profiling/stacktraces')).toBe(false);
+      expect(isActive(profiling, '/app/metrics/hosts')).toBe(false);
+    });
+  });
+
   describe('filterForFeatureAvailability', () => {
     it('should return empty array if feature flag is false', () => {
       const node = {

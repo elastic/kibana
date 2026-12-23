@@ -21,6 +21,8 @@ import {
   SESSIONS_LIST_MAX_DURATION_MS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
   SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH,
+  SESSIONS_LIST_MAX_SESSION_IDS,
+  decodeSessionIds,
   SESSIONS_LIST_MAX_PAGE,
   SESSIONS_LIST_MAX_PER_PAGE,
   SESSIONS_LIST_MAX_SEARCH_LENGTH,
@@ -61,6 +63,9 @@ import {
 } from '../../services/sessions/sessions_platforms';
 import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
 import { comparisonFrom } from '../../services/sessions/summaries_reach';
+import { canRateSessions } from '../overview/otel/summary_filters';
+import { EXPERIENCE_RATINGS } from '../../../common/experience_rating';
+import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { describeError } from '../../lib/helpers/errors';
@@ -479,7 +484,9 @@ const sessionFilterFields = () => ({
   query: z.string().max(SESSIONS_LIST_MAX_SEARCH_LENGTH).optional(),
   browser: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
   os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+  device: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.device),
   country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
+  appVersion: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion),
   entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
   facets: z.string().max(SESSION_FACETS_PARAM_MAX_LENGTH).optional(),
   // All environments when left out, as in the applications list.
@@ -489,8 +496,22 @@ const sessionFilterFields = () => ({
   withFrustration: z.stringbool().optional(),
   withReplay: z.stringbool().optional(),
   withoutUser: z.stringbool().optional(),
+  experience: z.enum(EXPERIENCE_RATINGS).optional(),
   frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+  visitedPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  sessionIds: z
+    .string()
+    .max(SESSIONS_LIST_MAX_SESSION_IDS * (SESSIONS_MAX_ID_LENGTH + 1))
+    .transform((value, ctx) => {
+      const ids = decodeSessionIds(value);
+      if (!ids) {
+        ctx.addIssue({ code: 'custom', message: 'Invalid session ids' });
+        return z.NEVER;
+      }
+      return ids;
+    })
+    .optional(),
   minDurationMs: durationMs(),
   maxDurationMs: durationMs(),
 });
@@ -526,7 +547,9 @@ type SessionFilterQuery = z.infer<z.ZodObject<ReturnType<typeof sessionFilterFie
 const filterParamsOf = ({
   browser,
   os,
+  device,
   country,
+  appVersion,
   entryPage,
   facets,
   withJsErrors,
@@ -534,8 +557,11 @@ const filterParamsOf = ({
   withFrustration,
   withReplay,
   withoutUser,
+  experience,
   frustrationTarget,
   frustrationPage,
+  visitedPage,
+  sessionIds,
   minDurationMs,
   maxDurationMs,
   ...rest
@@ -546,7 +572,9 @@ const filterParamsOf = ({
     facets: {
       browsers: browser ?? complex.browser,
       os: os ?? complex.os,
+      devices: device ?? complex.device,
       countries: country ?? complex.country,
+      appVersions: appVersion ?? complex.appVersion,
       entryPages: entryPage ?? complex.entryPage,
     },
     filters: {
@@ -555,8 +583,11 @@ const filterParamsOf = ({
       withFrustration,
       withReplay,
       withoutUser,
+      experience,
       frustrationTarget,
       frustrationPage,
+      visitedPage,
+      sessionIds,
       minDurationMs,
       maxDurationMs,
     },
@@ -593,27 +624,32 @@ const listRoute = createDigitalExperienceServerRoute({
     logger,
     getSessionsServices,
   }): Promise<SessionListResponse> => {
-    const { elasticsearch } = await context.core;
+    const { elasticsearch, savedObjects } = await context.core;
     const indices = await getIndices(context.core, logger);
     const { sortField, sortDirection, page, perPage, preview, ...filterQuery } = params.query;
     try {
-      const reach = preview
-        ? null
-        : await getSummariesReachFor({ indices, getSessionsServices, logger });
+      // Read on every request, so a changed T applies to past sessions at once.
+      const [reach, apdexThreshold] = await Promise.all([
+        preview ? null : getSummariesReachFor({ indices, getSessionsServices, logger }),
+        getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
+      ]);
       const end = Date.parse(filterQuery.end);
-      const summariesFrom =
-        reach && Date.parse(filterQuery.start) < reach.until ? comparisonFrom(reach, end) : null;
-      return await listSessions(elasticsearch.client.asCurrentUser, {
+      const summariesFrom = canRateSessions(Date.parse(filterQuery.start), reach)
+        ? comparisonFrom(reach, end)
+        : null;
+      const list = await listSessions(elasticsearch.client.asCurrentUser, {
         ...filterParamsOf(filterQuery),
         indices,
         summariesFrom,
         comparisonLagMs: reach ? Math.max(0, end - reach.until) : 0,
         serviceName: params.path.serviceName,
+        apdexThresholdMs: apdexThreshold.thresholdMs,
         sortField,
         sortDirection,
         page: preview ? 0 : page,
         perPage: preview ? 0 : perPage,
       });
+      return { ...list, apdexThreshold };
     } catch (error) {
       throw toReadError(error, logger, 'the sessions list');
     }
@@ -632,13 +668,19 @@ const histogramRoute = createDigitalExperienceServerRoute({
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionsHistogramResponse> => {
-    const { elasticsearch } = await context.core;
+    const { elasticsearch, savedObjects } = await context.core;
     const indices = await getIndices(context.core, logger);
     try {
+      const apdexThreshold = await getApdexThreshold(
+        savedObjects.client,
+        params.path.serviceName,
+        logger
+      );
       return await getSessionsHistogram(elasticsearch.client.asCurrentUser, {
         ...filterParamsOf(params.query),
         indices,
         serviceName: params.path.serviceName,
+        apdexThresholdMs: apdexThreshold.thresholdMs,
       });
     } catch (error) {
       throw toReadError(error, logger, 'the sessions chart');
@@ -659,11 +701,20 @@ const detailRoute = createDigitalExperienceServerRoute({
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionDetailResponse> => {
-    const { elasticsearch } = await context.core;
+    const { elasticsearch, savedObjects } = await context.core;
     const indices = await getIndices(context.core, logger);
     let session: SessionDetailResponse | null;
     try {
-      session = await getSession(elasticsearch.client.asCurrentUser, { ...params.path, indices });
+      const apdexThreshold = await getApdexThreshold(
+        savedObjects.client,
+        params.path.serviceName,
+        logger
+      );
+      session = await getSession(elasticsearch.client.asCurrentUser, {
+        ...params.path,
+        indices,
+        apdexThresholdMs: apdexThreshold.thresholdMs,
+      });
     } catch (error) {
       throw toReadError(error, logger, `session [${params.path.sessionId}]`);
     }

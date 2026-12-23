@@ -9,6 +9,7 @@ import type { ResourceInstaller } from '../resource_installer';
 import type { BurnRatesClient } from '../burn_rates_client';
 import type { CompositeSLORepository } from '../composites/composite_slo_repository';
 import type { SLODefinitionRepository } from '../slo_definition_repository';
+import type { SLOSettingsRepository } from '../slo_settings_repository';
 import type { SLOTemplateRepository } from '../slo_template_repository';
 import type { SummaryClient } from '../summary_client';
 import type { SummarySearchClient } from '../summary_search_client/types';
@@ -41,6 +42,14 @@ const createSLODefinitionRepositoryMock = (): jest.Mocked<SLODefinitionRepositor
     findAllByIds: jest.fn(),
     deleteById: jest.fn(),
     search: jest.fn(),
+    tagCounts: jest.fn(),
+  };
+};
+
+const createSLOSettingsRepositoryMock = (): jest.Mocked<SLOSettingsRepository> => {
+  return {
+    get: jest.fn(),
+    save: jest.fn(),
   };
 };
 
@@ -71,6 +80,7 @@ const createCompositeSLORepositoryMock = (): jest.Mocked<CompositeSLORepository>
     findById: jest.fn(),
     findAllByIds: jest.fn(),
     deleteById: jest.fn(),
+    tagCounts: jest.fn(),
   };
 };
 
@@ -87,6 +97,7 @@ export {
   createTransformManagerMock,
   createSummaryTransformManagerMock,
   createSLODefinitionRepositoryMock as createSLORepositoryMock,
+  createSLOSettingsRepositoryMock,
   createSLOTemplateRepositoryMock,
   createSummaryClientMock,
   createSummarySearchClientMock,

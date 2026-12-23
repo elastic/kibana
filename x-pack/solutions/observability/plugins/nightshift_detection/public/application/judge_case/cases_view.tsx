@@ -30,6 +30,7 @@ import type {
   JudgeCaseReplayEntry,
   JudgeCaseReplayResponse,
 } from '../../../common/judge_case_replay';
+import { JoinsView, formatJoinsSummary } from './joins_view';
 
 const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
 
@@ -228,6 +229,24 @@ const formatDependencies = (dependencies?: DependencyGraph): string =>
       } edges`
     : '-';
 
+type CaseSignal = Extract<JudgeCaseReplayEntry, { case: unknown }>['case']['signal'];
+
+/** What tells two cases of one title apart: the check, what it measured and its minute. */
+const formatCheckLine = ({ details, measure, window }: CaseSignal): string | undefined => {
+  const { check } = details;
+  const { value, meaning } = measure;
+  const measured =
+    value === undefined
+      ? undefined
+      : [value.toLocaleString('en-US'), meaning].filter(Boolean).join(' ');
+  const parts = [
+    typeof check === 'string' ? check.replace(/_/g, ' ') : undefined,
+    measured,
+    `until ${window.to.slice(11, 19)}Z`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+};
+
 interface CaseDetailsProps {
   entry: JudgeCaseReplayEntry;
 }
@@ -300,6 +319,16 @@ function CaseDetails({ entry }: CaseDetailsProps) {
           </EuiCodeBlock>
         </>
       )}
+      {entry.joins && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs">
+            <strong>Joins</strong> <EuiBadge color="hollow">what-if</EuiBadge>
+          </EuiText>
+          <EuiSpacer size="xs" />
+          <JoinsView joins={entry.joins} signalTitle={entry.title} />
+        </>
+      )}
       <EuiSpacer size="s" />
       <EuiText size="xs">
         <strong>Case</strong>
@@ -336,10 +365,25 @@ export function CasesView({ result }: CasesViewProps) {
   const columns: Array<EuiBasicTableColumn<CaseItem>> = [
     {
       name: 'Case',
-      render: ({ entry }: CaseItem) =>
-        !('error' in entry) && entry.case.signal.status === 'no_data'
-          ? `${entry.title} · no_data`
-          : entry.title,
+      render: ({ entry }: CaseItem) => {
+        const title =
+          !('error' in entry) && entry.case.signal.status === 'no_data'
+            ? `${entry.title} · no_data`
+            : entry.title;
+        const checkLine = 'error' in entry ? undefined : formatCheckLine(entry.case.signal);
+        return (
+          <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
+            <EuiFlexItem grow={false}>{title}</EuiFlexItem>
+            {checkLine && (
+              <EuiFlexItem grow={false}>
+                <EuiText size="xs" color="subdued" data-test-subj="nightshiftDetectionCaseCheck">
+                  {checkLine}
+                </EuiText>
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        );
+      },
     },
     {
       name: 'Kind',
@@ -367,6 +411,11 @@ export function CasesView({ result }: CasesViewProps) {
       name: 'Dependencies',
       width: '14em',
       render: ({ entry }: CaseItem) => formatDependencies(entry.dependencies),
+    },
+    {
+      name: 'Joins',
+      width: '12em',
+      render: ({ entry }: CaseItem) => formatJoinsSummary(entry.joins),
     },
     {
       name: 'Size',
