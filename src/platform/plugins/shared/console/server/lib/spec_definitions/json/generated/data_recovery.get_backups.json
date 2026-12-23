@@ -1,5 +1,5 @@
 {
-  "data_recovery.get_recovery_points": {
+  "data_recovery.get_backups": {
     "url_params": {
       "error_trace": "__flag__",
       "filter_path": [],
@@ -13,16 +13,17 @@
       ],
       "size": [
         "100"
-      ]
+      ],
+      "start_time_before": []
     },
     "methods": [
       "GET"
     ],
     "patterns": [
-      "_data_recovery/points"
+      "_data_recovery/backups"
     ],
     "documentation": "",
-    "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch-serverless/operation/operation-data-recovery-get-recovery-points",
+    "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch-serverless/operation/operation-data-recovery-get-backups",
     "availability": {
       "stack": false,
       "serverless": false
