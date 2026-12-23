@@ -42,6 +42,9 @@ export interface ContextOverrideData {
 
 const DEFAULT_SCHEMA = z.object({}).catchall(z.unknown());
 const SCHEMA_URI = 'inmemory://schemas/resume-execution-json-editor-schema';
+// The fields get 576px, the field width of the standalone form page, after the body padding.
+const RESUME_MODAL_WIDTH = 624;
+const RESUME_BODY_HEIGHT = 500;
 
 /**
  * JSON Schema `required` means each listed property must exist on the instance.
@@ -241,6 +244,8 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
     <EuiModal
       aria-labelledby={modalTitleId}
       maxWidth={false}
+      // One size for both views, so the Form/JSON switch does not move under the cursor.
+      css={{ width: RESUME_MODAL_WIDTH }}
       onClose={onClose}
       data-test-subj="workflowResumeExecutionModal"
     >
@@ -301,10 +306,9 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
         {showForm ? (
           <div
             css={{
-              width: 640,
-              maxWidth: '100%',
-              maxHeight: 500,
+              height: RESUME_BODY_HEIGHT,
               overflowY: 'auto',
+              paddingTop: euiTheme.size.l,
               paddingBottom: euiTheme.size.l,
             }}
             data-test-subj="workflowResumeForm"
@@ -323,8 +327,8 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
           <CodeEditor
             languageId="json"
             value={inputsJson}
-            width={1000}
-            height={500}
+            width="100%"
+            height={RESUME_BODY_HEIGHT}
             editorDidMount={handleMount}
             onChange={handleInputChange}
             dataTestSubj="workflow-resume-json-editor"
