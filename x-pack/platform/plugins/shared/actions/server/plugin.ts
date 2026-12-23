@@ -573,6 +573,8 @@ export class ActionsPlugin implements Plugin<
       core,
       oauthRateLimiter,
       inboundEvents,
+      catalogIconStore: this.catalogIconStore,
+      whenCatalogReady: () => this.catalogReady,
     });
 
     const setupContract: PluginSetupContract = {
