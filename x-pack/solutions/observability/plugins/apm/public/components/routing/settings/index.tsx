@@ -20,7 +20,7 @@ import { ApmIndices } from '../../app/settings/apm_indices';
 import { CustomLinkOverview } from '../../app/settings/custom_link';
 import { GeneralSettings } from '../../app/settings/general_settings';
 import { Schema } from '../../app/settings/schema';
-import { TailBasedSamplingSettings } from '../../app/settings/tail-based-sampling';
+import { TailBasedSamplingSettings } from '../../app/settings/tail_based_sampling';
 import { SettingsTemplate } from '../templates/settings_template';
 import { CreateAgentConfigurationRouteView } from './create_agent_configuration_route_view';
 import { EditAgentConfigurationRouteView } from './edit_agent_configuration_route_view';
