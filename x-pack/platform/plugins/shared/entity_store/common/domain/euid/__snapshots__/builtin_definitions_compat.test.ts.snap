@@ -7,6 +7,249 @@ Object {
 }
 `;
 
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent DSL: documents contain id filter 1`] = `
+Object {
+  "bool": Object {
+    "must": Array [
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "exists": Object {
+                "field": "process.ai_agent.name",
+              },
+            },
+            Object {
+              "bool": Object {
+                "must_not": Object {
+                  "match": Object {
+                    "process.ai_agent.name": "",
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "exists": Object {
+                "field": "host.id",
+              },
+            },
+            Object {
+              "bool": Object {
+                "must_not": Object {
+                  "match": Object {
+                    "host.id": "",
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent DSL: filter based on entity record 1`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "process.ai_agent.name": "claude_code",
+        },
+      },
+      Object {
+        "term": Object {
+          "host.id": "host-id-1",
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent ES|QL: documents contain id filter 1`] = `"TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\""`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent ES|QL: shared field evaluations 1`] = `
+"_src_entity_source0 = MV_FIRST(TO_STRING(event.module)),
+ _src_entity_source1 = MV_FIRST(TO_STRING(event.dataset)),
+ _src_entity_source2 = MV_FIRST(TO_STRING(data_stream.dataset)),
+ _src_entity_source = COALESCE(CASE(_src_entity_source0 IS NOT NULL AND _src_entity_source0 != \\"\\", _src_entity_source0), CASE(_src_entity_source1 IS NOT NULL AND _src_entity_source1 != \\"\\", _src_entity_source1), CASE(_src_entity_source2 IS NOT NULL AND _src_entity_source2 != \\"\\", _src_entity_source2)),
+ entity.source = CASE(_src_entity_source IS NULL OR _src_entity_source == \\"\\", NULL, _src_entity_source)"
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent ES|QL: typed entity id evaluation 1`] = `
+"process_ai_agent_name_present = TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\",
+ host_id_present = TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\",
+ process_ai_agent_name_present_or_null = CASE(process_ai_agent_name_present, TO_STRING(process.ai_agent.name)),
+ host_id_present_or_null = CASE(host_id_present, TO_STRING(host.id)),
+ entity.id = CONCAT(\\"ai_agent:\\", CONCAT(process_ai_agent_name_present_or_null, \\"@\\", host_id_present_or_null))"
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent ES|QL: untyped id evaluation (extraction shape) 1`] = `
+"process_ai_agent_name_present = TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\",
+ host_id_present = TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\",
+ process_ai_agent_name_present_or_null = CASE(process_ai_agent_name_present, TO_STRING(process.ai_agent.name)),
+ host_id_present_or_null = CASE(host_id_present, TO_STRING(host.id)),
+ recent.entity.EngineMetadata.UntypedId = CONCAT(process_ai_agent_name_present_or_null, \\"@\\", host_id_present_or_null)"
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent Painless: evaluation, search evaluation and runtime mapping 1`] = `"if (!(((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\")) && (doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\" && (!(doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") || doc['host.id'].value != \\"\\"))))) { return null; } if (doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") { return \\"ai_agent:\\" + doc['process.ai_agent.name'].value + \\"@\\" + doc['host.id'].value; } return null;"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent Painless: evaluation, search evaluation and runtime mapping 2`] = `"if (!(((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\")) && (doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\" && (!(doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") || doc['host.id'].value != \\"\\"))))) { return null; } if (doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") { return \\"ai_agent:\\" + doc['process.ai_agent.name'].value + \\"@\\" + doc['host.id'].value; } return null;"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent Painless: evaluation, search evaluation and runtime mapping 3`] = `
+Object {
+  "script": Object {
+    "source": "String ___euid_rt_eval(def doc) { if (!(((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\")) && (doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\" && (!(doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") || doc['host.id'].value != \\"\\"))))) { return null; } if (doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") { return \\"ai_agent:\\" + doc['process.ai_agent.name'].value + \\"@\\" + doc['host.id'].value; } return null; } String ___euid = ___euid_rt_eval(doc); if (___euid != null) { emit(___euid); }",
+  },
+  "type": "keyword",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id DSL: filter based on document 1`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "process.ai_agent.name": "claude_code",
+        },
+      },
+      Object {
+        "term": Object {
+          "host.id": "host-id-1",
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id DSL: filter based on document 2`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "process.ai_agent.name": "claude_code",
+        },
+      },
+      Object {
+        "term": Object {
+          "host.id": "host-id-1",
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id ES|QL: filter based on document 1`] = `"((process.ai_agent.name == \\"claude_code\\") AND (host.id == \\"host-id-1\\"))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id KQL: filter based on document 1`] = `"process.ai_agent.name: \\"claude_code\\" AND host.id: \\"host-id-1\\""`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id in-memory: euid from timeline non-ECS rows 1`] = `"ai_agent:claude_code@host-id-1"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id in-memory: euid, search euid and identifiers 1`] = `"ai_agent:claude_code@host-id-1"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id in-memory: euid, search euid and identifiers 2`] = `"ai_agent:claude_code@host-id-1"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id in-memory: euid, search euid and identifiers 3`] = `
+Object {
+  "host.id": "host-id-1",
+  "process.ai_agent.name": "claude_code",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only DSL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only DSL: filter based on document 2`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only ES|QL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only KQL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only in-memory: euid from timeline non-ECS rows 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only in-memory: euid, search euid and identifiers 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only in-memory: euid, search euid and identifiers 2`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only in-memory: euid, search euid and identifiers 3`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only DSL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only DSL: filter based on document 2`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only ES|QL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only KQL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only in-memory: euid from timeline non-ECS rows 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only in-memory: euid, search euid and identifiers 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only in-memory: euid, search euid and identifiers 2`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only in-memory: euid, search euid and identifiers 3`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent identity field evaluations 1`] = `Array []`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent identity source fields 1`] = `
+Object {
+  "evaluationSourceFields": Array [],
+  "identitySourceFields": Array [
+    "process.ai_agent.name",
+    "host.id",
+  ],
+  "requiresOneOf": Array [
+    "process.ai_agent.name",
+    "host.id",
+  ],
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent identity source fields 2`] = `
+Object {
+  "exactMatchFields": Array [],
+  "prefixMatchFields": Array [],
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent namespace source prefix 1`] = `
+Array [
+  Object {
+    "field": "message",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+]
+`;
+
 exports[`built-in definitions EUID compiler output (backward compatibility) generic DSL: documents contain id filter 1`] = `
 Object {
   "bool": Object {

@@ -6,7 +6,8 @@
  */
 
 /**
- * Backward-compatibility snapshots for the four built-in Security definitions.
+ * Backward-compatibility snapshots for the built-in Security definitions, including the
+ * feature-flagged ones.
  *
  * Every EUID backend (ES|QL, DSL, KQL, Painless, in-memory) is snapshotted for every built-in
  * type against a fixed set of sample documents. These snapshots must not change when the
@@ -14,8 +15,7 @@
  * alert enrichment, risk scoring and entity resolution.
  */
 
-import { ALL_ENTITY_TYPES } from '../definitions/entity_schema';
-import type { EntityType } from '../definitions/entity_schema';
+import { EntityType } from '../definitions/entity_schema';
 import { getBuiltInEntityDefinition } from '../definitions/registry';
 import {
   getEuidDslDocumentsContainsIdFilter,
@@ -110,6 +110,14 @@ const SAMPLE_DOCUMENTS: Record<EntityType, SampleDocument[]> = {
     { label: 'entity.id', doc: { entity: { id: 'arn:aws:iam::123456789012:user/alice' } } },
     { label: 'no identity', doc: { message: 'nothing to see here' } },
   ],
+  ai_agent: [
+    {
+      label: 'agent name and host.id',
+      doc: { process: { ai_agent: { name: 'claude_code' } }, host: { id: 'host-id-1' } },
+    },
+    { label: 'agent name only', doc: { process: { ai_agent: { name: 'claude_code' } } } },
+    { label: 'host.id only', doc: { host: { id: 'host-id-1' } } },
+  ],
 };
 
 const ENTITY_RECORDS: Record<EntityType, Record<string, unknown>> = {
@@ -120,6 +128,11 @@ const ENTITY_RECORDS: Record<EntityType, Record<string, unknown>> = {
   },
   service: { service: { name: ['checkout-api'] }, entity: { id: 'service:checkout-api' } },
   generic: { entity: { id: 'arn:aws:iam::123456789012:user/alice' } },
+  ai_agent: {
+    process: { ai_agent: { name: 'claude_code' } },
+    host: { id: 'host-id-1' },
+    entity: { id: 'ai_agent:claude_code@host-id-1' },
+  },
 };
 
 /** Observed raw values fed to the namespace source prefix helper for every candidate field. */
@@ -145,7 +158,7 @@ describe('built-in definitions EUID compiler output (backward compatibility)', (
     expect(getHostScopedUserEuidEsql()).toMatchSnapshot();
   });
 
-  describe.each(ALL_ENTITY_TYPES)('%s', (type) => {
+  describe.each(EntityType.options)('%s', (type) => {
     const definition = getBuiltInEntityDefinition(type);
 
     it('ES|QL: typed entity id evaluation', () => {

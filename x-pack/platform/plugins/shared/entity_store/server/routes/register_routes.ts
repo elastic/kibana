@@ -38,6 +38,7 @@ import {
   registerCheckPrivileges,
   registerEngineConfig,
   registerInternalStart,
+  registerFeatureFlaggedTypeLifecycle,
   registerInternalStop,
 } from './apis';
 import type { EntityStorePluginRouter } from '../types';
@@ -63,6 +64,7 @@ export function registerRoutes(router: EntityStorePluginRouter) {
   registerUpdate(router);
   registerEngineConfig(router);
   registerInternalStart(router);
+  registerFeatureFlaggedTypeLifecycle(router);
   registerInternalStop(router);
   registerResolutionLink(router);
   registerResolutionUnlink(router);

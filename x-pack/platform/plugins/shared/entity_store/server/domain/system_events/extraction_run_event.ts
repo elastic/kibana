@@ -6,7 +6,7 @@
  */
 
 import type { ExtractedLogsSummary } from '../logs_extraction/logs_extraction_client';
-import { NonPriorityExtractionDisabledError } from '../errors';
+import { EntityTypeNotEnabledError, NonPriorityExtractionDisabledError } from '../errors';
 import type { RunEventInput } from './types';
 import { SYSTEM_EVENT_ACTION, SYSTEM_EVENT_REASON } from './types';
 
@@ -45,7 +45,10 @@ export const toExtractionRunEvent = (
       },
     };
   }
-  if (summary.error instanceof NonPriorityExtractionDisabledError) {
+  if (
+    summary.error instanceof NonPriorityExtractionDisabledError ||
+    summary.error instanceof EntityTypeNotEnabledError
+  ) {
     return undefined;
   }
   return failure(summary.error);

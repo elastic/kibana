@@ -18,6 +18,7 @@ import {
   FeatureFlags,
   getLegacySecurityAssetsMigrationFlag,
   isDualProcessEnabled,
+  type IsEntityTypeEnabled,
 } from './infra/feature_flags';
 import { EngineDescriptorClient, EntityStoreGlobalStateClient } from './domain/saved_objects';
 import { LogsExtractionClient } from './domain/logs_extraction';
@@ -39,6 +40,7 @@ interface EntityStoreApiRequestHandlerContextDeps {
   request: KibanaRequest;
   isServerless: boolean;
   analytics: TelemetryReporter;
+  isEntityTypeEnabled: IsEntityTypeEnabled;
 }
 
 export async function createRequestHandlerContext({
@@ -48,6 +50,7 @@ export async function createRequestHandlerContext({
   request,
   isServerless,
   analytics,
+  isEntityTypeEnabled,
 }: EntityStoreApiRequestHandlerContextDeps): Promise<EntityStoreApiRequestHandlerContext> {
   const core = await context.core;
   const [coreStart, startPlugins] = await coreSetup.getStartServices();
@@ -101,6 +104,7 @@ export async function createRequestHandlerContext({
     dataViewsService,
     engineDescriptorClient,
     globalStateClient,
+    isEntityTypeEnabled,
   });
 
   const systemEventsWriter = new SystemEventsWriter({
@@ -138,6 +142,7 @@ export async function createRequestHandlerContext({
       isLegacySecurityAssetsMigrationEnabled: () =>
         getLegacySecurityAssetsMigrationFlag(coreStart.featureFlags),
       isDualProcessEnabled: () => isDualProcessEnabled(coreStart.featureFlags),
+      isEntityTypeEnabled,
       systemEventsDashboard: createSystemEventsDashboardClient({
         savedObjects: coreStart.savedObjects,
         namespace,
@@ -179,6 +184,7 @@ export async function createRequestHandlerContext({
     }),
     featureFlags: new FeatureFlags(core.uiSettings.client),
     isDualProcessEnabled: () => isDualProcessEnabled(coreStart.featureFlags),
+    isEntityTypeEnabled,
     logsExtractionClient,
     historySnapshotClient,
     systemEventsWriter,

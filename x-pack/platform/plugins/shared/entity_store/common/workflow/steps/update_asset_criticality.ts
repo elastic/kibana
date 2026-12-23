@@ -9,7 +9,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
-import { EntityType } from '../../domain/definitions/entity_schema';
+import { GenerallyAvailableEntityType } from '../../domain/definitions/entity_schema';
 import { AssetCriticalityLevel } from '../../domain/definitions/entity.gen';
 
 export const UPDATE_ASSET_CRITICALITY_STEP_ID = 'entityStore.updateAssetCriticality' as const;
@@ -27,7 +27,7 @@ export const MAX_WORKFLOW_MESSAGE_LENGTH = 1500;
 
 export const updateAssetCriticalityInputSchema = lazySchema(() =>
   z.object({
-    entity_type: EntityType.describe(
+    entity_type: GenerallyAvailableEntityType.describe(
       'The Entity Store entity type, e.g. "host", "user" or "service"'
     ),
     entity_id: z

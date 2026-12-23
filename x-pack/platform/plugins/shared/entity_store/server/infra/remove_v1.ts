@@ -9,7 +9,7 @@ import type { ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import type { EntityType } from '../../common';
+import type { EntityType } from '../../common/domain/definitions/entity_schema';
 
 interface StopAndRemoveV1Params {
   type: EntityType;

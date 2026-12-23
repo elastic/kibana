@@ -14,6 +14,7 @@ import { wrapMiddlewares } from '../../middleware';
 import { BodySchema } from './validator';
 import { API_VERSIONS, ENTITY_STORE_ROUTES } from '../../../../common';
 import { enforceEntityStorePrivileges } from '../utils/check_entity_store_privileges';
+import { EntityTypeNotEnabledError } from '../../../domain/errors';
 
 export function registerInstall(router: EntityStorePluginRouter) {
   router.versioned
@@ -74,7 +75,20 @@ export function registerInstall(router: EntityStorePluginRouter) {
           return res.ok({ body: { ok: true } });
         }
 
-        await assetManager.init(req, toInstall, logExtraction, historySnapshot, excludedUserNames);
+        try {
+          await assetManager.init(
+            req,
+            toInstall,
+            logExtraction,
+            historySnapshot,
+            excludedUserNames
+          );
+        } catch (error) {
+          if (error instanceof EntityTypeNotEnabledError) {
+            return res.badRequest({ body: { message: error.message } });
+          }
+          throw error;
+        }
         await entityMaintainersClient.init(req);
 
         return res.created({ body: { ok: true } });
