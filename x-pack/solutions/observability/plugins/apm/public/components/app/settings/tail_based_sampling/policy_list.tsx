@@ -22,11 +22,26 @@ import type { TailSamplingPolicy } from '@kbn/apm-api-shared';
 
 interface Props {
   policies: TailSamplingPolicy[];
+  // When set, the policies can't be changed, and this explains why.
+  readOnlyReason?: string;
   onDelete: (index: number) => void;
   onAddCustomPolicy: () => void;
 }
 
-export function PolicyList({ policies, onDelete, onAddCustomPolicy }: Props) {
+export function PolicyList({ policies, readOnlyReason, onDelete, onAddCustomPolicy }: Props) {
+  const addButton = (
+    <EuiButton
+      data-test-subj="apmTailBasedSamplingAddCustomPolicyButton"
+      iconType="plusCircle"
+      isDisabled={!!readOnlyReason}
+      onClick={onAddCustomPolicy}
+    >
+      {i18n.translate('xpack.apm.tailBasedSampling.policyList.addCustomPolicy', {
+        defaultMessage: 'Add custom policy',
+      })}
+    </EuiButton>
+  );
+
   return (
     <>
       <EuiFlexGroup
@@ -36,25 +51,29 @@ export function PolicyList({ policies, onDelete, onAddCustomPolicy }: Props) {
       >
         {policies.map((policy, index) => (
           <EuiFlexItem key={`${policy.name}-${index}`}>
-            <PolicyRow policy={policy} onDelete={() => onDelete(index)} />
+            <PolicyRow
+              policy={policy}
+              readOnlyReason={readOnlyReason}
+              onDelete={() => onDelete(index)}
+            />
           </EuiFlexItem>
         ))}
       </EuiFlexGroup>
       <EuiSpacer size="s" />
-      <EuiButton
-        data-test-subj="apmTailBasedSamplingAddCustomPolicyButton"
-        iconType="plusCircle"
-        onClick={onAddCustomPolicy}
-      >
-        {i18n.translate('xpack.apm.tailBasedSampling.policyList.addCustomPolicy', {
-          defaultMessage: 'Add custom policy',
-        })}
-      </EuiButton>
+      {readOnlyReason ? <EuiToolTip content={readOnlyReason}>{addButton}</EuiToolTip> : addButton}
     </>
   );
 }
 
-function PolicyRow({ policy, onDelete }: { policy: TailSamplingPolicy; onDelete: () => void }) {
+function PolicyRow({
+  policy,
+  readOnlyReason,
+  onDelete,
+}: {
+  policy: TailSamplingPolicy;
+  readOnlyReason?: string;
+  onDelete: () => void;
+}) {
   const editLabel = i18n.translate('xpack.apm.tailBasedSampling.policyList.edit', {
     defaultMessage: 'Edit {name}',
     values: { name: policy.name },
@@ -90,7 +109,10 @@ function PolicyRow({ policy, onDelete }: { policy: TailSamplingPolicy; onDelete:
           <EuiFlexGroup gutterSize="xs" responsive={false}>
             <EuiFlexItem grow={false}>
               {/* TODO: open the policy flyout. */}
-              <EuiToolTip content={editLabel} disableScreenReaderOutput>
+              <EuiToolTip
+                content={readOnlyReason ?? editLabel}
+                disableScreenReaderOutput={!readOnlyReason}
+              >
                 <EuiButtonIcon
                   data-test-subj="apmTailBasedSamplingEditPolicyButton"
                   iconType="pencil"
@@ -100,11 +122,15 @@ function PolicyRow({ policy, onDelete }: { policy: TailSamplingPolicy; onDelete:
               </EuiToolTip>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <EuiToolTip content={deleteLabel} disableScreenReaderOutput>
+              <EuiToolTip
+                content={readOnlyReason ?? deleteLabel}
+                disableScreenReaderOutput={!readOnlyReason}
+              >
                 <EuiButtonIcon
                   data-test-subj="apmTailBasedSamplingDeletePolicyButton"
                   iconType="trash"
                   color="danger"
+                  isDisabled={!!readOnlyReason}
                   onClick={onDelete}
                   aria-label={deleteLabel}
                 />

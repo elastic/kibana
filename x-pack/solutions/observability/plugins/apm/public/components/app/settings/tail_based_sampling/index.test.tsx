@@ -153,7 +153,24 @@ describe('TailBasedSamplingSettings', () => {
       expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument();
     });
 
-    it('saves the recommended policies on Apply changes', async () => {
+    it('asks before the first save, and keeps the draft on Cancel', () => {
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingUseRecommendedButton'));
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
+
+      expect(screen.getByTestId('apmTailBasedSamplingEnableModal')).toBeInTheDocument();
+      expect(mockCallApmApi).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('confirmModalCancelButton'));
+
+      expect(screen.queryByTestId('apmTailBasedSamplingEnableModal')).not.toBeInTheDocument();
+      expect(mockCallApmApi).not.toHaveBeenCalled();
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
+      expect(screen.getByTestId('apmTailBasedSamplingBottomBar')).toBeInTheDocument();
+    });
+
+    it('saves the recommended policies once the user confirms', async () => {
       mockCallApmApi.mockResolvedValueOnce({
         ...savedAndEnabled,
         updatedAt: '2026-12-18T10:00:00.000Z',
@@ -162,6 +179,7 @@ describe('TailBasedSamplingSettings', () => {
 
       fireEvent.click(screen.getByTestId('apmTailBasedSamplingUseRecommendedButton'));
       fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
+      fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
 
       await waitFor(() =>
         expect(screen.getByTestId('apmTailBasedSamplingStatusOn')).toBeInTheDocument()
@@ -184,6 +202,29 @@ describe('TailBasedSamplingSettings', () => {
       ];
       expect(options.params.body).not.toHaveProperty('version');
       expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('apmTailBasedSamplingEnableModal')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when a config is saved and sampling is off', () => {
+    beforeEach(() => mockFetch(FETCH_STATUS.SUCCESS, { ...savedAndEnabled, enabled: false }));
+
+    it('shows the policies but does not allow editing them', () => {
+      render(<TailBasedSamplingSettings />);
+
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
+      screen
+        .getAllByTestId('apmTailBasedSamplingDeletePolicyButton')
+        .forEach((button) => expect(button).toBeDisabled());
+      expect(screen.getByTestId('apmTailBasedSamplingAddCustomPolicyButton')).toBeDisabled();
+      expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument();
+    });
+
+    it('still allows turning sampling back on', () => {
+      render(<TailBasedSamplingSettings />);
+
+      expect(getSwitch()).not.toBeDisabled();
+      expect(getSwitch()).not.toBeChecked();
     });
   });
 
@@ -258,6 +299,8 @@ describe('TailBasedSamplingSettings', () => {
 
       fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
 
+      // Sampling is already on, so there is nothing to confirm.
+      expect(screen.queryByTestId('apmTailBasedSamplingEnableModal')).not.toBeInTheDocument();
       await waitFor(() => expect(mockCallApmApi).toHaveBeenCalled());
       expect(mockCallApmApi).toHaveBeenCalledWith(
         'PUT /internal/tail_sampling',

@@ -24,6 +24,7 @@ import { useApmPluginContext } from '../../../../context/apm_plugin/use_apm_plug
 import { FETCH_STATUS, useFetcher } from '../../../../hooks/use_fetcher';
 import { callApmApi } from '../../../../services/rest/create_call_apm_api';
 import { TailBasedSamplingEmptyState } from './empty_state';
+import { EnableSamplingModal } from './enable_sampling_modal';
 import { PolicyList } from './policy_list';
 import { getRecommendedPolicies } from './recommended_policies';
 import { SamplingSwitch } from './sampling_switch';
@@ -58,6 +59,7 @@ export function TailBasedSamplingSettings() {
   // Unsaved edits. Undefined while the page shows the saved policies.
   const [draft, setDraft] = useState<TailSamplingPolicy[] | undefined>();
   const [isApplying, setIsApplying] = useState(false);
+  const [isEnableModalVisible, setIsEnableModalVisible] = useState(false);
 
   if (!managedTailBasedSamplingEnabled) {
     return null;
@@ -66,6 +68,23 @@ export function TailBasedSamplingSettings() {
   const savedPolicies = current?.saved ? current.config.policies : [];
   const policies = draft ?? savedPolicies;
   const hasUnsavedChanges = draft !== undefined;
+
+  // Saving always turns sampling on, so saved policies can't be edited while sampling is off.
+  const readOnlyReason =
+    current?.saved && !current.enabled
+      ? i18n.translate('xpack.apm.tailBasedSampling.readOnlyWhileOff', {
+          defaultMessage: 'Turn on sampling to edit policies.',
+        })
+      : undefined;
+
+  const onApplyClick = () => {
+    // On the first save, ask first, because applying turns sampling on.
+    if (!current?.saved) {
+      setIsEnableModalVisible(true);
+      return;
+    }
+    applyChanges();
+  };
 
   const applyChanges = async () => {
     if (!current || !draft) {
@@ -110,6 +129,7 @@ export function TailBasedSamplingSettings() {
       }
     } finally {
       setIsApplying(false);
+      setIsEnableModalVisible(false);
     }
   };
 
@@ -185,6 +205,7 @@ export function TailBasedSamplingSettings() {
           ) : (
             <PolicyList
               policies={policies}
+              readOnlyReason={readOnlyReason}
               onDelete={(index) => setDraft(policies.filter((_, i) => i !== index))}
               // TODO: open the policy flyout.
               onAddCustomPolicy={() => {}}
@@ -227,7 +248,7 @@ export function TailBasedSamplingSettings() {
                     fill
                     isLoading={isApplying}
                     isDisabled={!canSave || policies.length === 0}
-                    onClick={applyChanges}
+                    onClick={onApplyClick}
                   >
                     {i18n.translate('xpack.apm.tailBasedSampling.bottomBar.apply', {
                       defaultMessage: 'Apply changes',
@@ -238,6 +259,14 @@ export function TailBasedSamplingSettings() {
             </EuiFlexItem>
           </EuiFlexGroup>
         </EuiBottomBar>
+      )}
+
+      {isEnableModalVisible && (
+        <EnableSamplingModal
+          isLoading={isApplying}
+          onCancel={() => setIsEnableModalVisible(false)}
+          onConfirm={applyChanges}
+        />
       )}
     </>
   );
