@@ -20,7 +20,12 @@ const storageSettings = {
       execution_id: types.keyword({}),
       sequence: types.long({}),
       '@timestamp': types.date({}),
-      events: types.object({ dynamic: false, properties: {} }),
+      events: types.nested({
+        dynamic: false,
+        properties: {
+          type: types.keyword({}),
+        },
+      }),
     },
   },
 } satisfies IndexStorageSettings;

@@ -130,6 +130,22 @@ describe('AgentExecutionClient against Elasticsearch', () => {
     await expect(client.readEvents('exec-1', 1)).resolves.toEqual({ events: [e2], cursor: 2 });
   });
 
+  it('supports nested queries by event type', async () => {
+    await client.createEventBatch('exec-1', { sequence: 0, timestamp, events: [e0, e1] });
+    await esClient.indices.refresh({ index: agentExecutionEventBatchIndexName });
+
+    const { count } = await esClient.count({
+      index: agentExecutionEventBatchIndexName,
+      query: {
+        nested: {
+          path: 'events',
+          query: { term: { 'events.type': ChatEventType.messageChunk } },
+        },
+      },
+    });
+    expect(count).toBe(1);
+  });
+
   it('does not return a batch that was created but not published yet', async () => {
     await client.create(createParams('exec-1'));
     await client.updateStatus('exec-1', ExecutionStatus.running, { batchCount: 0 });
