@@ -1521,9 +1521,10 @@ function clearUnusedNamedPaletteParams(palette: PaletteOutput<CustomPaletteParam
  * - named palettes: `palette id`, `continuity`, and `rangeType` are compared strictly (see
  *   `normalizeNamedPaletteParams`); the throwaway stops/colorStops/bounds are dropped, and
  *   `steps` is reconstructed from the chart's `defaultBandCount`.
- * - custom palettes: account for the last color stop always becoming `rangeMax`, re-derive
- *   `colorStops` from the normalized `stops`, drop the unread `steps`, and
- *   default the missing `rangeType`/`continuity`/bounds the transform always derives.
+ * - custom palettes: mirror the transform's continuity-driven open/closed encoding (open above
+ *   nulls `rangeMax` and the last multi-stop; open below nulls `rangeMin`), set the last
+ *   multi-stop to the effective `rangeMax` when closed, drop the unread `steps`, and
+ *   default missing `rangeType` / `params.name` the transform always derives.
  *
  * For every palette the unread `maxSteps` (editor-only) and `progression` (deprecated) are
  * dropped, and `reverse` is reset to `false` because the stored stops already carry the color
@@ -1581,19 +1582,42 @@ export function getPaletteNormalizer<T extends LensAttributes>(
           return;
         }
 
-        // For multi-stop palettes: the SO→API transform uses rangeMax as the last step's upper
-        // bound (lte), replacing the original stop value. The API→SO step then reconstructs the
-        // stop from lte, so the last stop becomes rangeMax after the round-trip.
+        // Continuity drives open/closed bounds in `fromColorByValueLensStateToAPI` (falling back
+        // to `getContinuity(rangeMin, rangeMax)` when omitted). Open above drops `lte` on the
+        // last API step, so API→SO reconstructs `rangeMax` and the last multi-stop as `null`.
+        // Open below nulls `rangeMin` the same way. Closed upper bounds keep `lte: rangeMax`, so
+        // the last multi-stop becomes `rangeMax`.
         //
-        // For single stop palettes: the transform's `i === 0` branch emits a closed
-        // `lt: <stop>` and returns before the last-step `lte: rangeMax` branch can run, so
-        // `lte: rangeMax` is never applied to the stop. For an open-above single stop (continuity
-        // 'above'/'all', rangeMax null) the transform instead appends a trailing `gte: <stop>`
-        // continuation step, which `mergeTrailingSameColorStep` collapses back on the reverse pass,
-        // leaving the original `lt` (the stop value) intact.
-        if (palette.params.stops && palette.params.stops.length > 1) {
-          const lastStop = palette.params.stops.at(-1);
-          if (lastStop) lastStop.stop = rangeMax as unknown as number; // can be null
+        // A single band takes its bounds from the range, not from its stop, which the editor sets to
+        // the data max at edit time and no renderer reads as a bound. API→SO then stores the upper
+        // bound as the stop, or the lower bound when the band is open above. A band open at both
+        // ends keeps its finite stop, or uses 0 when there was no data.
+        const continuity = palette.params.continuity ?? getContinuity(rangeMin, rangeMax);
+        const isOpenBelow = continuity === 'below' || continuity === 'all';
+        const isOpenAbove = continuity === 'above' || continuity === 'all';
+
+        palette.params.continuity = continuity;
+        palette.params.rangeMin = (isOpenBelow ? null : rangeMin) as unknown as number;
+        palette.params.rangeMax = (isOpenAbove ? null : rangeMax) as unknown as number;
+
+        const [firstStop, ...otherStops] = palette.params.stops ?? [];
+        if (firstStop && !otherStops.length) {
+          const lowerBound = isOpenBelow ? null : rangeMin;
+          // Older states without `rangeMax` keep the stop as their closed upper bound
+          const upperBound = isOpenAbove ? null : (rangeMax ?? getRangeValue(firstStop.stop));
+          if (lowerBound !== null || upperBound !== null) {
+            firstStop.stop = (upperBound ?? lowerBound) as number;
+            palette.params.rangeMax = upperBound as unknown as number;
+          } else {
+            firstStop.stop = getRangeValue(firstStop.stop) ?? 0;
+          }
+        }
+
+        if (otherStops.length) {
+          const lastStop = palette.params.stops?.at(-1);
+          if (lastStop) {
+            lastStop.stop = (isOpenAbove ? null : rangeMax) as unknown as number;
+          }
         }
 
         // A custom palette renders from its stops, so a stored `steps` is editor residue with no
@@ -1604,21 +1628,9 @@ export function getPaletteNormalizer<T extends LensAttributes>(
           palette.params.rangeType = 'percent';
         }
 
-        if (!palette.params.continuity) {
-          palette.params.continuity = getContinuity(rangeMin, rangeMax);
-        }
-
         // Legacy SOs may omit params.name, but the transform always sets it from the root name
         if (palette.params.name === undefined && palette.name) {
           palette.params.name = palette.name;
-        }
-
-        // Legacy SOs may omit rangeMin/rangeMax, but the transform always derives them (can be null)
-        if (!('rangeMin' in palette.params)) {
-          palette.params.rangeMin = null as unknown as number;
-        }
-        if (!('rangeMax' in palette.params)) {
-          palette.params.rangeMax = null as unknown as number;
         }
       });
 
