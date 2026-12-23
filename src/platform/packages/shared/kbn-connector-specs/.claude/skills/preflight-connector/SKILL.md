@@ -131,13 +131,23 @@ If it fails: an action sends a request the recorded vendor spec doesn't describe
 ### 7. Quick checks
 
 ```bash
-node scripts/quick_checks
+C=.buildkite/scripts/steps/checks
+node scripts/quick_checks --checks "$C/file_casing.sh,$C/i18n.sh,$C/licenses.sh,$C/ts_projects.sh,$C/jest_configs.sh,$C/test_files_missing_owner.sh,$C/oxfmt.sh"
+node scripts/generate codeowners
+node .buildkite/scripts/steps/checks/verify_codeowners_teams.ts
 ```
 
-Pass: exit code 0. This is the `Quick Checks` step in CI. It covers file names, i18n, licences,
-formatting and CODEOWNERS.
+Pass: all exit with 0, and `git status` shows no new change. This takes about a minute.
 
-If it fails on CODEOWNERS: every team named in `.github/CODEOWNERS` must be in
+These are the checks of CI's `Quick Checks` step that a connector PR can break: file names, i18n,
+licence headers, project and Jest configs, test file owners, formatting and CODEOWNERS.
+
+Don't run `node scripts/quick_checks` without `--checks` as a gate. The full list takes about half an
+hour, and it includes checks of the CI system itself that can fail on a developer machine while they
+pass in CI. Its CODEOWNERS check also skips itself outside CI, which is why the two commands above run
+it directly.
+
+If it fails on the teams check: every team named in `.github/CODEOWNERS` must be in
 `src/platform/packages/private/kbn-code-owners/teams.jsonc`. Don't add a team yourself; report it.
 For other failures, commit the files the check rewrote and run it again.
 
@@ -148,7 +158,8 @@ node scripts/check --scope branch --base-ref origin/main
 ```
 
 Pass: exit code 0. This is the `Local Check` step in CI: lint, Jest for what the branch touches, and
-types.
+types. Expect about ten minutes: it runs the Jest configs of every package the branch touches, not only
+the connector's tests.
 
 If a step passed alone but fails here, the failure is in a file outside the connector's folder, usually
 a shared test or fixture.
@@ -195,6 +206,9 @@ Report these to the user instead of trying them:
 
 - Ask for the name of the failed step exactly as the PR shows it, and for the log excerpt. Find the
   step in the table below, run its local equivalent, and fix what it reports.
+- A failed test in a file this PR doesn't touch, in an FTR or Scout lane, is usually a flaky test.
+  Search the repository's issues for the test's title with the `failed-test` label. If an open issue
+  exists, change nothing and ask for the build to be run again.
 - A `release-notes` check that failed right after the PR was opened ran before the labels were added.
   It can't be fixed by running it again. Ignore it once a later run of the same check passes.
 - Checks that show "waiting for approval", or never start, need a maintainer. Don't push empty commits
@@ -207,13 +221,13 @@ and `local_check.ts` in the same folder.
 
 | Step on the PR | Script | Local equivalent |
 | --- | --- | --- |
-| Quick Checks | `.buildkite/scripts/steps/quick_checks.sh`, which runs the list in `.buildkite/scripts/steps/checks/quick_checks.json` | step 7 |
+| Quick Checks | `.buildkite/scripts/steps/quick_checks.sh`, which runs the list in `.buildkite/scripts/steps/checks/quick_checks.json` | step 7, a subset |
 | Local Check | `.buildkite/scripts/steps/checks/local_check.sh` | step 8 |
 | Linting | `.buildkite/scripts/steps/lint.sh` | step 1 |
 | Linting (with types) | `.buildkite/scripts/steps/lint_with_types.sh` | `node scripts/lint_with_types` |
 | Check Types | `.buildkite/scripts/steps/typecheck/check_types.sh` | step 2 |
 | Jest Tests | the connector's tests and the contract tests | steps 3, 4 and 6 |
-| CODEOWNERS, inside Quick Checks | `.buildkite/scripts/steps/checks/verify_codeowners.sh` | step 7 |
+| CODEOWNERS, inside Quick Checks | `.buildkite/scripts/steps/checks/verify_codeowners.sh` and `verify_codeowners_teams.ts` | step 7 |
 | `docs-build` | `.github/workflows/docs-build.yml` | step 9 |
 | `release-notes` | `.github/workflows/release-notes.yml` | none: it reads the PR's labels |
 
