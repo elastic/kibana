@@ -5,14 +5,20 @@
  * 2.0.
  */
 
-import React, { lazy, Suspense } from 'react';
-import { EuiLoadingSpinner } from '@elastic/eui';
+import React, { lazy, Suspense, type ComponentType } from 'react';
+import { EuiAvatar, EuiLoadingSpinner } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type {
   ConversationEventHeaderData,
   ConversationEventUIDefinition,
 } from '@kbn/agent-builder-browser';
+import {
+  EventActorType,
+  getEventActorDisplayName,
+  type EventActor,
+} from '@kbn/agent-builder-common';
 import { PROPOSAL_DECIDED_EVENT_TYPE, type ProposalDecidedEventData } from '@kbn/proposals-common';
+import { getProposalDecisionLabel } from './decision_label';
 
 // The event renders the live proposal card when opened, which is too much to load with the plugin.
 const LazyProposalDecidedEvent = lazy(() =>
@@ -21,49 +27,51 @@ const LazyProposalDecidedEvent = lazy(() =>
   }))
 );
 
-const HEADER_LABELS = {
-  applied: i18n.translate('xpack.proposals.decidedEvent.appliedLabel', {
-    defaultMessage: 'Applied proposed action',
-  }),
-  approved: i18n.translate('xpack.proposals.decidedEvent.approvedLabel', {
-    defaultMessage: 'Approved proposed action',
-  }),
-  autoApproved: i18n.translate('xpack.proposals.decidedEvent.autoApprovedLabel', {
-    defaultMessage: 'Proposed action approved automatically',
-  }),
-  declined: i18n.translate('xpack.proposals.decidedEvent.declinedLabel', {
-    defaultMessage: 'Declined proposed action',
-  }),
-  reopened: i18n.translate('xpack.proposals.decidedEvent.reopenedLabel', {
-    defaultMessage: 'Marked proposed action as not applied',
-  }),
+const LazyProposalDecidedEventAvatar = lazy(() =>
+  import('./proposal_decided_event_avatar').then(({ ProposalDecidedEventAvatar }) => ({
+    default: ProposalDecidedEventAvatar,
+  }))
+);
+
+const UNKNOWN_ACTOR = i18n.translate('xpack.proposals.decidedEvent.unknownActor', {
+  defaultMessage: 'A user',
+});
+
+/**
+ * One component per author, so the avatar is not remounted each time the timeline asks for the
+ * header. The timeline names the event's author beside it, so the avatar is theirs too.
+ */
+const avatarIcons = new Map<string, ComponentType>();
+
+const getAvatarIcon = (actor: EventActor, name: string): ComponentType => {
+  const uid = actor.type === EventActorType.user && !actor.origin ? actor.id : undefined;
+  const key = `${uid ?? ''}|${name}`;
+  const cached = avatarIcons.get(key);
+  if (cached) {
+    return cached;
+  }
+  const AvatarIcon = () => (
+    <Suspense fallback={<EuiAvatar size="s" name={name} />}>
+      <LazyProposalDecidedEventAvatar uid={uid} name={name} />
+    </Suspense>
+  );
+  avatarIcons.set(key, AvatarIcon);
+  return AvatarIcon;
 };
 
-/** The header line the timeline shows beside the author and time. */
-export const getProposalDecidedEventHeader = ({
-  outcome,
-  decisionMode,
-}: ProposalDecidedEventData): ConversationEventHeaderData => {
-  switch (outcome) {
-    case 'applied':
-      return {
-        icon: 'checkCircle',
-        iconTitle: HEADER_LABELS.applied,
-        label: HEADER_LABELS.applied,
-      };
-    case 'approved': {
-      const label = decisionMode === 'auto' ? HEADER_LABELS.autoApproved : HEADER_LABELS.approved;
-      return { icon: 'checkCircle', iconTitle: label, label };
-    }
-    case 'declined':
-      return {
-        icon: 'crossCircle',
-        iconTitle: HEADER_LABELS.declined,
-        label: HEADER_LABELS.declined,
-      };
-    case 'reopened':
-      return { icon: 'undo', iconTitle: HEADER_LABELS.reopened, label: HEADER_LABELS.reopened };
+/**
+ * The header the timeline shows: the author's avatar and name, with what happened left to the
+ * body, as on a chat message. An automatic approval was nobody's call, so it keeps an icon.
+ */
+export const getProposalDecidedEventHeader = (
+  data: ProposalDecidedEventData,
+  actor: EventActor
+): ConversationEventHeaderData => {
+  if (data.decisionMode === 'auto') {
+    return { icon: 'checkCircle', iconTitle: getProposalDecisionLabel(data) };
   }
+  const name = getEventActorDisplayName(actor) ?? UNKNOWN_ACTOR;
+  return { icon: getAvatarIcon(actor, name), iconTitle: name };
 };
 
 export const proposalDecidedEventUiDefinition: ConversationEventUIDefinition<
@@ -71,7 +79,7 @@ export const proposalDecidedEventUiDefinition: ConversationEventUIDefinition<
   ProposalDecidedEventData
 > = {
   type: PROPOSAL_DECIDED_EVENT_TYPE,
-  getHeader: ({ data }) => getProposalDecidedEventHeader(data),
+  getHeader: ({ data, actor }) => getProposalDecidedEventHeader(data, actor),
   render: ({ data, actor }) => (
     <Suspense fallback={<EuiLoadingSpinner size="m" />}>
       <LazyProposalDecidedEvent data={data} actor={actor} />

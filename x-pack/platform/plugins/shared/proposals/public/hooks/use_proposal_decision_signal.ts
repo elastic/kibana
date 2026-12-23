@@ -41,5 +41,13 @@ export function useProposalDecisionSignal(): void {
       { queryKey: queryKeys.proposals.all },
       { cancelRefetch: false }
     );
+    // A decision is noted in its conversation, so a chat showing that conversation refetches it.
+    // Exact, so a client without that chat does nothing.
+    proposalDecisionSignal.conversationsDecidedSince(prev).forEach((conversationId) => {
+      void queryClient.invalidateQueries(
+        { queryKey: queryKeys.proposals.agentBuilderConversation(conversationId), exact: true },
+        { cancelRefetch: false }
+      );
+    });
   }, [version, queryClient]);
 }

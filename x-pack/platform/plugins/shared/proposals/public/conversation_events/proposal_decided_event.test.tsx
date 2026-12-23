@@ -11,6 +11,7 @@ import { EventActorType, type EventActor } from '@kbn/agent-builder-common';
 import type { ProposalDecidedEventData } from '@kbn/proposals-common';
 import { ProposalDecidedEvent } from './proposal_decided_event';
 import { getProposalDecidedEventHeader } from './proposal_decided_event_definition';
+import { getProposalDecisionLabel } from './decision_label';
 
 // The live card reads the proposal over HTTP; what it shows is covered by its own tests.
 jest.mock('../components/proposal_approval_card', () => ({
@@ -38,6 +39,9 @@ describe('ProposalDecidedEvent', () => {
   it('shows the proposed action and opens the proposal when its title is clicked', () => {
     render(<ProposalDecidedEvent data={applied} actor={nick} />);
 
+    expect(screen.getByTestId('proposalDecidedEventOutcome')).toHaveTextContent(
+      'Applied proposed action'
+    );
     expect(screen.queryByTestId('proposalDecidedEventModal')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Merge fix PR #1489'));
@@ -92,22 +96,36 @@ describe('ProposalDecidedEvent', () => {
   });
 });
 
-describe('getProposalDecidedEventHeader', () => {
+describe('getProposalDecisionLabel', () => {
   it.each([
-    [{ outcome: 'applied' }, 'Applied proposed action', 'checkCircle'],
-    [{ outcome: 'approved', decisionMode: 'manual' }, 'Approved proposed action', 'checkCircle'],
-    [
-      { outcome: 'approved', decisionMode: 'auto' },
-      'Proposed action approved automatically',
-      'checkCircle',
-    ],
-    [{ outcome: 'declined' }, 'Declined proposed action', 'crossCircle'],
-    [{ outcome: 'reopened' }, 'Marked proposed action as not applied', 'undo'],
-  ] as const)('labels %o as "%s"', (overrides, label, icon) => {
-    expect(getProposalDecidedEventHeader({ ...applied, ...overrides })).toEqual({
-      icon,
-      iconTitle: label,
-      label,
-    });
+    [{ outcome: 'applied' }, 'Applied proposed action'],
+    [{ outcome: 'approved', decisionMode: 'manual' }, 'Approved proposed action'],
+    [{ outcome: 'approved', decisionMode: 'auto' }, 'Proposed action approved automatically'],
+    [{ outcome: 'declined' }, 'Declined proposed action'],
+    [{ outcome: 'reopened' }, 'Marked proposed action as not applied'],
+  ] as const)('labels %o as "%s"', (overrides, label) => {
+    expect(getProposalDecisionLabel({ ...applied, ...overrides })).toBe(label);
+  });
+});
+
+describe('getProposalDecidedEventHeader', () => {
+  it("shows the author's avatar, named for screen readers, and leaves what happened to the body", () => {
+    const header = getProposalDecidedEventHeader(applied, nick);
+
+    expect(typeof header.icon).toBe('function');
+    expect(header.iconTitle).toBe('Nick C');
+    expect(header.label).toBeUndefined();
+  });
+
+  it('reuses the avatar for the same author, so it is not remounted', () => {
+    expect(getProposalDecidedEventHeader(applied, nick).icon).toBe(
+      getProposalDecidedEventHeader({ ...applied, outcome: 'declined' }, nick).icon
+    );
+  });
+
+  it("keeps an icon for an automatic approval, which was nobody's call", () => {
+    expect(
+      getProposalDecidedEventHeader({ ...applied, outcome: 'approved', decisionMode: 'auto' }, nick)
+    ).toEqual({ icon: 'checkCircle', iconTitle: 'Proposed action approved automatically' });
   });
 });
