@@ -46,6 +46,9 @@ const toTriggerRow = (
       ...(trigger.users.length ? { users: trigger.users } : {}),
       ...(trigger.bots.length ? { bots: trigger.bots } : {}),
       ...(messageFilter ? { messageFilter } : {}),
+      ...(messageFilter && trigger.messageFilterRegex
+        ? { messageFilterMatchMode: 'regex' as const }
+        : {}),
     };
   }
   return {
