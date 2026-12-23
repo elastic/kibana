@@ -8,11 +8,13 @@
 import { join } from 'path';
 import { parse } from 'yaml';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { RECORDINGS_DIR } from '@kbn/streams-plugin/test/fixtures_support/distributor/load_recording';
-import { redactRecording } from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
-import type { DistributorRecording } from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
-import { UNIT_METRICS_STREAM } from '@kbn/streams-plugin/test/fixtures_support/metrics/load_recorded_metrics';
-import { componentsWithAllIncludes } from '@kbn/streams-plugin/test/fixtures_support/stats_requests';
+import {
+  RECORDINGS_DIR,
+  UNIT_METRICS_STREAM,
+  componentsWithAllIncludes,
+  redactRecording,
+} from '@kbn/streams-recordings';
+import type { DistributorRecording } from '@kbn/streams-recordings';
 import { UNIT_ID } from '../../config/constants';
 
 /** Metrics arrive every 10 seconds, so a window aligned to 10 seconds holds whole intervals. */

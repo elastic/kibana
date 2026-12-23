@@ -6,7 +6,7 @@
  */
 
 import { join } from 'path';
-import type { DistributorRecording } from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
+import type { DistributorRecording } from '@kbn/streams-recordings';
 import { alignWindow, resolveRecordOptions, runRecord, unitFromRecording } from './record';
 import type { RecordDeps } from './record';
 

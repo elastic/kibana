@@ -6,14 +6,13 @@
  */
 
 import {
+  dummySecretsFor,
+  loadDistributorRecording,
+  replayRecordedMetrics,
   startDistributorMock,
   stopDistributorMock,
-} from '@kbn/streams-plugin/test/fixtures_support/distributor/distributor_mock';
-import { loadDistributorRecording } from '@kbn/streams-plugin/test/fixtures_support/distributor/load_recording';
-import type { MetricsEsClient } from '@kbn/streams-plugin/test/fixtures_support/metrics/load_recorded_metrics';
-import { replayRecordedMetrics } from '@kbn/streams-plugin/test/fixtures_support/replay_metrics';
-import type { ReplayedMetrics } from '@kbn/streams-plugin/test/fixtures_support/replay_metrics';
-import { dummySecretsFor } from '@kbn/streams-plugin/test/fixtures_support/unit_secrets';
+} from '@kbn/streams-recordings';
+import type { MetricsEsClient, ReplayedMetrics } from '@kbn/streams-recordings';
 import type { SupertestWithRoleScope } from '../../../services/role_scoped_supertest';
 
 export interface ReplayedUnit extends ReplayedMetrics {
@@ -38,7 +37,9 @@ export const storeReplayedUnit = async ({
   esClient: MetricsEsClient;
   recording: string;
 }): Promise<ReplayedUnit> => {
-  const distributorMock = startDistributorMock({ recording: loadDistributorRecording(recording) });
+  const distributorMock = await startDistributorMock({
+    recording: loadDistributorRecording(recording),
+  });
   const replayed = await replayRecordedMetrics({ esClient, recording });
   const unitPath = `/internal/streams/unit/${replayed.unitId}`;
 

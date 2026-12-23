@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import { flattenStats } from '../../test/fixtures_support/metrics/stats_paths';
-import { componentsWithAllIncludes } from '../../test/fixtures_support/stats_requests';
+import { componentsWithAllIncludes, flattenStats } from '@kbn/streams-recordings';
 import {
   allSeriesOf,
   deliverySeriesOf,

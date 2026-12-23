@@ -9,9 +9,8 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { collectSeriesChecks, flattenStats } from '../../test/fixtures_support/metrics/stats_paths';
-import { replayRecordedMetrics } from '../../test/fixtures_support/replay_metrics';
-import type { ReplayedMetrics } from '../../test/fixtures_support/replay_metrics';
+import { collectSeriesChecks, flattenStats, replayRecordedMetrics } from '@kbn/streams-recordings';
+import type { ReplayedMetrics } from '@kbn/streams-recordings';
 import { UnitStatsClient } from '../lib/unit_stats/client';
 
 type UnitStats = Awaited<ReturnType<UnitStatsClient['getStats']>>;

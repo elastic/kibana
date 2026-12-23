@@ -122,6 +122,7 @@
     "@kbn/streams-schema",
     "@kbn/evals-common",
     "@kbn/streams-plugin",
+    "@kbn/streams-recordings",
     "@kbn/content-packs-schema",
     "@kbn/utility-types",
     "@kbn/server-route-repository-utils",

@@ -6,20 +6,29 @@
  */
 
 import type { Server } from 'http';
-import { createServer } from '@msw/serve';
 import type { DistributorRecording } from './recording';
-import { createDistributorReplayHandlers } from './replay_handlers';
 
 // Port set in the `streams_v2` Scout server config set
 export const DISTRIBUTOR_MOCK_PORT = 9100;
 
-export const startDistributorMock = ({
+/**
+ * Starts the strict distributor mock. msw is loaded here and not at the top of the module,
+ * because it only ships as ES modules and a Jest integration config cannot parse it. A test that
+ * only wants the stats helpers of this package then never loads it.
+ */
+export const startDistributorMock = async ({
   recording,
   port = DISTRIBUTOR_MOCK_PORT,
 }: {
   recording: DistributorRecording;
   port?: number;
-}): Server => createServer(...createDistributorReplayHandlers(recording)).listen(port);
+}): Promise<Server> => {
+  const [{ createServer }, { createDistributorReplayHandlers }] = await Promise.all([
+    import('@msw/serve'),
+    import('./replay_handlers'),
+  ]);
+  return createServer(...createDistributorReplayHandlers(recording)).listen(port);
+};
 
 export const stopDistributorMock = (server: Server): Promise<void> =>
   new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));

@@ -19,7 +19,7 @@ export const recordCommand: Command<CliContext> = {
   name: 'record',
   usage: 'record <name> [--duration <seconds>]',
   description: `
-    Record a run into x-pack/platform/plugins/shared/streams/test/fixtures/recordings/<name>,
+    Record a run into x-pack/platform/packages/private/kbn-streams-recordings/recordings/<name>,
     so tests can replay the metrics, the distributor exchanges and the stats with no stack.
     Name the recording for the state it holds.
 

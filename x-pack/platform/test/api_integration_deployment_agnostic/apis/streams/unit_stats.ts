@@ -7,8 +7,7 @@
 
 import expect from '@kbn/expect';
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
-import { flattenStats } from '@kbn/streams-plugin/test/fixtures_support/metrics/stats_paths';
-import { componentsWithAllIncludes } from '@kbn/streams-plugin/test/fixtures_support/stats_requests';
+import { componentsWithAllIncludes, flattenStats } from '@kbn/streams-recordings';
 import type { DeploymentAgnosticFtrProviderContext } from '../../ftr_provider_context';
 import type { SupertestWithRoleScope } from '../../services/role_scoped_supertest';
 import { storeReplayedUnit } from './helpers/replayed_unit';

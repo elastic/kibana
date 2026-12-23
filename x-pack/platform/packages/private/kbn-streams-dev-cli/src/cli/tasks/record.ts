@@ -13,7 +13,7 @@ import { Client } from '@elastic/elasticsearch';
 import { createFailError } from '@kbn/dev-cli-errors';
 import type { CleanupTask } from '@kbn/dev-cli-runner';
 import { CA_CERT_PATH } from '@kbn/dev-utils';
-import { UNIT_METRICS_STREAM } from '@kbn/streams-plugin/test/fixtures_support/metrics/load_recorded_metrics';
+import { UNIT_METRICS_STREAM } from '@kbn/streams-recordings';
 import { DISTRIBUTOR_URL, PORTS } from '../../config/constants';
 import { getKibanaDevConfigPath } from '../../config/kibana_dev_config';
 import type { ServiceCredentials } from '../../config/settings';

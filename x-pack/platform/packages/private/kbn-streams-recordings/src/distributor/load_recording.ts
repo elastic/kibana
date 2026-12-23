@@ -9,7 +9,8 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { DistributorRecording } from './recording';
 
-export const RECORDINGS_DIR = join(__dirname, '..', '..', 'fixtures', 'recordings');
+/** The recordings of the package, one folder each. `record` writes here, and tests read from here. */
+export const RECORDINGS_DIR = join(__dirname, '..', '..', 'recordings');
 
 export const loadDistributorRecording = (recording: string): DistributorRecording =>
   JSON.parse(readFileSync(join(RECORDINGS_DIR, recording, 'distributor.json'), 'utf8'));

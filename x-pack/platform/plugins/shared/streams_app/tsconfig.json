@@ -99,6 +99,7 @@
     "@kbn/streamlang",
     "@kbn/streamlang-yaml-editor",
     "@kbn/streams-plugin",
+    "@kbn/streams-recordings",
     "@kbn/streams-schema",
     "@kbn/synthtrace-client",
     "@kbn/test",

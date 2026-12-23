@@ -7,12 +7,12 @@
 
 import type { EsClient, KbnClient } from '@kbn/scout';
 import {
+  dummySecretsFor,
+  loadDistributorRecording,
+  replayRecordedMetrics,
   startDistributorMock,
   stopDistributorMock,
-} from '@kbn/streams-plugin/test/fixtures_support/distributor/distributor_mock';
-import { loadDistributorRecording } from '@kbn/streams-plugin/test/fixtures_support/distributor/load_recording';
-import { replayRecordedMetrics } from '@kbn/streams-plugin/test/fixtures_support/replay_metrics';
-import { dummySecretsFor } from '@kbn/streams-plugin/test/fixtures_support/unit_secrets';
+} from '@kbn/streams-recordings';
 
 /** The Map of the page objects always opens this unit. */
 const UNIT_ID = 'default';
@@ -29,7 +29,7 @@ export interface UnitTraffic {
 
 /**
  * Gives the Map a saved unit with the traffic of one state, so a test can open it and look at what
- * the Map shows. The states are the recordings in `streams/test/fixtures/recordings`. The unit is
+ * the Map shows. The states are the recordings of `@kbn/streams-recordings`. The unit is
  * saved through the real route, and the metrics land just before now.
  */
 export const setUpUnitTraffic = async ({
@@ -41,7 +41,9 @@ export const setUpUnitTraffic = async ({
   esClient: EsClient;
   state: string;
 }): Promise<UnitTraffic> => {
-  const distributorMock = startDistributorMock({ recording: loadDistributorRecording(state) });
+  const distributorMock = await startDistributorMock({
+    recording: loadDistributorRecording(state),
+  });
   const replayed = await replayRecordedMetrics({ esClient, recording: state, unitId: UNIT_ID });
 
   await kbnClient.request({

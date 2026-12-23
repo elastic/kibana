@@ -15,7 +15,7 @@ import {
   toPathTemplate,
   type DistributorRecording,
   type RecordedExchange,
-} from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
+} from '@kbn/streams-recordings';
 
 /** `POST` here asks `record` to end an open-ended recording. The proxy itself keeps running. */
 export const RECORD_STOP_PATH = '/_record/stop';
