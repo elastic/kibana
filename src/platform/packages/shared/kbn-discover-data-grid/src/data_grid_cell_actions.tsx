@@ -116,7 +116,7 @@ export const DataGridCellActions = ({
         })}
         css={[styles.tab, isHoverOnly && styles.hoveredTab]}
       >
-        {actions.map(({ id, label, icon, onExecute }) => (
+        {actions.map(({ id, label, icon, 'data-test-subj': dataTestSubj, onExecute }) => (
           <EuiToolTip
             key={id}
             content={label}
@@ -126,6 +126,7 @@ export const DataGridCellActions = ({
           >
             <EuiButtonIcon
               aria-label={label}
+              data-test-subj={dataTestSubj}
               iconType={icon}
               size="xs"
               iconSize="s"
