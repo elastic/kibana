@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import moment from 'moment';
 import type { SavedObjectsFindResult } from '@kbn/core/server';
 import type { Logger } from '@kbn/core/server';
 import type { MonitorData } from '../../../saved_objects/synthetics_monitor/process_monitors';
@@ -16,6 +15,7 @@ import type {
 } from '../../../../common/runtime_types/alert_rules/common';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../../common/runtime_types';
 import { ConfigKey } from '../../../../common/runtime_types';
+import { getCronRunDeadline, gracePeriodMs } from '../../../../common/lib/stale_run';
 
 export interface ConfigStats {
   up: number;
@@ -31,7 +31,7 @@ export const getMissingPingMonitorInfo = ({
   monitors: Array<SavedObjectsFindResult<EncryptedSyntheticsMonitorAttributes>>;
   configId: string;
   locationId: string;
-}): (MissingPingMonitorInfo & { createdAt?: string }) | undefined => {
+}): (MissingPingMonitorInfo & { createdAt?: string; updatedAt?: string }) | undefined => {
   const monitor = monitors.find(
     // for project monitors, we can match by id or by monitor query id
     (m) => m.id === configId || m.attributes[ConfigKey.MONITOR_QUERY_ID] === configId
@@ -62,22 +62,24 @@ export const getMissingPingMonitorInfo = ({
     tags: monitor.attributes.tags,
     url: { full: fullUrl },
     createdAt: monitor.created_at,
+    updatedAt: monitor.updated_at,
   };
 };
 
-const isMonitorReadyForData = ({
-  createdAt,
-  monitorType,
-}: {
-  createdAt?: string;
-  monitorType: string;
-}) => {
-  const waitMinutesBeforePending = monitorType === 'browser' ? 5 : 1;
-  return (
-    !createdAt ||
-    (createdAt &&
-      moment(createdAt).isBefore(moment().subtract(waitMinutesBeforePending, 'minutes')))
-  );
+const isMonitorReadyForData = (
+  { type, cron }: MonitorData,
+  { createdAt, updatedAt = createdAt }: { createdAt?: string; updatedAt?: string }
+) => {
+  const grace = gracePeriodMs(type);
+  // A cron monitor does not run when it is saved. Any edit can change when or where it runs, so it
+  // gets until the first planned run after its last edit.
+  if (cron && updatedAt) {
+    const deadline = getCronRunDeadline(cron, Date.parse(updatedAt), grace);
+    if (deadline !== undefined) {
+      return Date.now() > deadline;
+    }
+  }
+  return !createdAt || Date.now() > Date.parse(createdAt) + grace;
 };
 
 export const getPendingConfigs = ({
@@ -124,10 +126,8 @@ export const getPendingConfigs = ({
           monitors,
         });
         if (res) {
-          const { createdAt, ...monitorInfo } = res;
-          if (
-            isMonitorReadyForData({ monitorType: monitorsData[monitorQueryId].type, createdAt })
-          ) {
+          const { createdAt, updatedAt, ...monitorInfo } = res;
+          if (isMonitorReadyForData(monitorsData[monitorQueryId], { createdAt, updatedAt })) {
             pendingConfigs[configWithLocationId] = {
               status: 'pending',
               configId,
@@ -236,23 +236,35 @@ const getDefaultStalenessBufferMs = (scheduleInMs: number) =>
     Math.round(scheduleInMs * SCHEDULE_PROPORTIONAL_BUFFER_RATIO)
   );
 
-/**
- * `stalenessBufferMs` is the buffer portion added to `scheduleInMs`, not a total timeout.
- * Defaults to max(60s, 50% of schedule).
- */
 export const calculateIsValidPing = ({
   previousRunEndTimeISO,
   scheduleInMs,
+  cron,
+  type,
   previousRunDurationUs = 0,
   stalenessBufferMs,
 }: {
   previousRunEndTimeISO: string;
   scheduleInMs: number;
+  cron?: MonitorData['cron'];
+  type?: string;
   previousRunDurationUs?: number;
   stalenessBufferMs?: number;
 }) => {
+  const previousRun = Date.parse(previousRunEndTimeISO);
+  if (cron) {
+    const deadline = getCronRunDeadline(
+      cron,
+      previousRun,
+      Math.max(gracePeriodMs(type), previousRunDurationUs / 1000)
+    );
+    if (deadline !== undefined) {
+      return Date.now() <= deadline;
+    }
+  }
+
   const bufferMs = stalenessBufferMs ?? getDefaultStalenessBufferMs(scheduleInMs);
-  const msSincePreviousRunEnd = new Date().getTime() - new Date(previousRunEndTimeISO).getTime();
+  const msSincePreviousRunEnd = new Date().getTime() - previousRun;
   const stalenessThresholdMs = scheduleInMs + Math.max(bufferMs, previousRunDurationUs / 1000);
 
   // Example: a 1m monitor's last valid ping can be at (1+1)m; a 10m monitor's at (10+5)m.

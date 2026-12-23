@@ -8,6 +8,7 @@
 import { uniq } from 'lodash';
 import {
   BasicPrettyPrinter,
+  Parser,
   Walker,
   esql as composeEsql,
   isColumn,
@@ -108,9 +109,16 @@ export const parseEvidenceQuery = (query: string): EvidenceLines | { reason: str
     .filter(({ name }) => COLUMN_PROJECTIONS.has(name))
     .map((command) => BasicPrettyPrinter.command(command));
   const textFilterField = findTextFilterField(filters);
-  commands.splice(timeRangeIndex + 1);
+  // Sliced by position, not printed: printing drops parentheses that change what a filter matches
+  // and rounds large integers. Positions count code points, not UTF-16 units.
+  // Only the parser's nodes carry positions; the composer's do not.
+  const codePoints = Array.from(query);
+  const population = Parser.parse(query)
+    .root.commands.slice(0, timeRangeIndex + 1)
+    .map(({ location }) => codePoints.slice(location.min, location.max + 1).join(''))
+    .join(' | ');
   return {
-    population: lines.clearSetCommands().print('basic'),
+    population,
     settings,
     projection,
     kind: statsIndex < 0 ? 'lines' : 'series',

@@ -31,17 +31,20 @@ export const verificationError = (): Error =>
   });
 
 /**
- * A client that answers each ES|QL query with what `answer` returns for its text and request body:
- * a response object, or an error, which is thrown. Every query it was asked is in `queries`.
+ * A client that answers each ES|QL query with what `answer` returns for its text: a response
+ * object, or an error, which is thrown. Every query it was asked is in `queries`.
  */
 export const createEsqlClient = (
-  answer: (query: string, body: Record<string, unknown>) => EsqlAnswer
-) => {
+  answer: (query: string) => EsqlAnswer
+): {
+  esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
+  queries: string[];
+} => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const queries: string[] = [];
-  esClient.esql.query.mockImplementation((async (body: { query: string }) => {
-    queries.push(body.query);
-    const response = answer(body.query, body as unknown as Record<string, unknown>);
+  esClient.esql.query.mockImplementation((async ({ query }: { query: string }) => {
+    queries.push(query);
+    const response = answer(query);
     if (response instanceof Error) throw response;
     return response;
   }) as never);

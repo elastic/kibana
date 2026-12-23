@@ -43,6 +43,12 @@ describe('composeNewestRows and composeColumns', () => {
 });
 
 describe('composePatterns', () => {
+  it('puts the population in as written, without reprinting its filters', () => {
+    const population = 'FROM logs-* | WHERE a * (b / c) == 0 AND d == "$&"';
+
+    expect(text(composeColumns(scope({ population })))).toBe(`${population} | LIMIT 0`);
+  });
+
   it('makes a column of a text field with a hyphen or a slash', () => {
     expect(
       text(composePatterns(scope(), { field: 'labels.app/log-line', hasTimestamp: false }))

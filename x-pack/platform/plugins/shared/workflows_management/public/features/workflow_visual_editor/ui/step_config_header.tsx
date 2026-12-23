@@ -7,17 +7,109 @@
 
 import {
   EuiButtonIcon,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
   EuiFieldText,
+  EuiPopover,
   EuiText,
   EuiTitle,
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
-import React from 'react';
+import React, { useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { resolveNodeChipStyle } from '@kbn/workflows-ui';
 import type { StepNameEditor } from './use_step_name_editor';
 import { StepIcon } from '../../../shared/ui/step_icons/step_icon';
+
+/**
+ * Run and delete controls beside the close button, set off from it by a divider. Run mirrors the
+ * node's play button; the ⋯ menu holds the one action the node's menu has beyond Edit: Delete.
+ */
+const StepHeaderActions = ({
+  onRun,
+  onDelete,
+  deleteLabel,
+}: {
+  readonly onRun?: () => void;
+  readonly onDelete?: () => void;
+  readonly deleteLabel: string;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const runLabel = i18n.translate('workflows.stepConfigPanel.testStep', {
+    defaultMessage: 'Test this step',
+  });
+  const actionsLabel = i18n.translate('workflows.stepConfigPanel.stepActions', {
+    defaultMessage: 'Step actions',
+  });
+
+  return (
+    <div css={{ display: 'flex', alignItems: 'center' }}>
+      {onRun ? (
+        <EuiToolTip content={runLabel} disableScreenReaderOutput>
+          <EuiButtonIcon
+            iconType="play"
+            color="success"
+            aria-label={runLabel}
+            onClick={onRun}
+            data-test-subj="workflowStepConfigPanelRunStep"
+          />
+        </EuiToolTip>
+      ) : null}
+      {onDelete ? (
+        <EuiPopover
+          isOpen={isMenuOpen}
+          aria-label={actionsLabel}
+          closePopover={() => setIsMenuOpen(false)}
+          anchorPosition="downRight"
+          panelPaddingSize="none"
+          button={
+            <EuiToolTip content={actionsLabel} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="boxesVertical"
+                color="text"
+                aria-label={actionsLabel}
+                aria-haspopup="menu"
+                aria-expanded={isMenuOpen}
+                onClick={() => setIsMenuOpen((open) => !open)}
+                data-test-subj="workflowStepConfigPanelMenuButton"
+              />
+            </EuiToolTip>
+          }
+        >
+          <EuiContextMenuPanel
+            items={[
+              <EuiContextMenuItem
+                key="delete"
+                icon="trash"
+                css={{ color: euiTheme.colors.textDanger }}
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  onDelete();
+                }}
+                data-test-subj="workflowStepConfigPanelMenuDelete"
+              >
+                {deleteLabel}
+              </EuiContextMenuItem>,
+            ]}
+            data-test-subj="workflowStepConfigPanelMenuPanel"
+          />
+        </EuiPopover>
+      ) : null}
+      <span
+        aria-hidden
+        css={{
+          alignSelf: 'center',
+          width: euiTheme.border.width.thin,
+          height: euiTheme.size.l,
+          marginInline: euiTheme.size.xs,
+          background: euiTheme.colors.borderBaseSubdued,
+        }}
+      />
+    </div>
+  );
+};
 
 /**
  * The panel's header: the step's icon, its name (edited in place), its type, and the close button,
@@ -31,6 +123,9 @@ export function StepConfigHeader({
   nameEditor,
   onClose,
   readOnly,
+  onRun,
+  onDelete,
+  deleteLabel,
   children,
 }: {
   readonly stepType: string;
@@ -42,6 +137,11 @@ export function StepConfigHeader({
   readonly onClose: () => void;
   /** Shows the name as plain text: no rename button or pencil. */
   readonly readOnly?: boolean;
+  /** Runs this step, like the node's play button. Omitted when the user cannot run it. */
+  readonly onRun?: () => void;
+  /** Deletes this step, like the node's menu. Omitted when it cannot be deleted from here. */
+  readonly onDelete?: () => void;
+  readonly deleteLabel: string;
   readonly children?: React.ReactNode;
 }) {
   const { euiTheme } = useEuiTheme();
@@ -49,6 +149,7 @@ export function StepConfigHeader({
     isSuccess: false,
     isFailed: false,
   });
+  const actionCount = (onRun ? 1 : 0) + (onDelete ? 1 : 0);
   const closeLabel = i18n.translate('workflows.stepConfigPanel.close', {
     defaultMessage: 'Close',
   });
@@ -73,9 +174,15 @@ export function StepConfigHeader({
           display: 'flex',
           alignItems: 'center',
           gap: euiTheme.size.m,
-          // Leave room on the right for the absolutely positioned ✕.
+          // Leave room on the right for the absolutely positioned actions and ✕: the ✕ and its
+          // margin, plus each action button and the divider when there are any.
           // No bottom padding — tabs sit flush under the title row.
-          padding: `${euiTheme.size.base} ${euiTheme.size.xl} 0 ${euiTheme.size.base}`,
+          paddingTop: euiTheme.size.base,
+          paddingBottom: 0,
+          paddingLeft: euiTheme.size.base,
+          paddingRight: `calc(${euiTheme.size.xxl} + ${actionCount} * ${euiTheme.size.xl}${
+            actionCount ? ` + ${euiTheme.size.base}` : ''
+          })`,
         }}
       >
         {/*
@@ -308,21 +415,29 @@ export function StepConfigHeader({
           </div>
         </div>
       </div>
-      <EuiToolTip content={closeLabel} disableScreenReaderOutput>
-        <EuiButtonIcon
-          iconType="cross"
-          color="text"
-          aria-label={closeLabel}
-          onClick={onClose}
-          data-test-subj="workflowStepConfigPanelClose"
-          css={{
-            position: 'absolute',
-            top: euiTheme.size.s,
-            right: euiTheme.size.s,
-            zIndex: 1,
-          }}
-        />
-      </EuiToolTip>
+      <div
+        css={{
+          position: 'absolute',
+          top: euiTheme.size.s,
+          right: euiTheme.size.s,
+          zIndex: 1,
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        {actionCount ? (
+          <StepHeaderActions onRun={onRun} onDelete={onDelete} deleteLabel={deleteLabel} />
+        ) : null}
+        <EuiToolTip content={closeLabel} disableScreenReaderOutput>
+          <EuiButtonIcon
+            iconType="cross"
+            color="text"
+            aria-label={closeLabel}
+            onClick={onClose}
+            data-test-subj="workflowStepConfigPanelClose"
+          />
+        </EuiToolTip>
+      </div>
       {children}
     </div>
   );
