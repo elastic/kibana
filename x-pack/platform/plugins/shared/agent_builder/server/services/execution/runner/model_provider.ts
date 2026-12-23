@@ -275,7 +275,11 @@ export const createModelProvider = ({
     connectorId: string,
     applyReasoning: boolean
   ): Promise<ScopedModel> => {
-    const reasoning = applyReasoning && reasoningLevel ? { effort: reasoningLevel } : undefined;
+    // Eval experiment: the fast path (applyReasoning === false) sends an explicit low effort
+    // instead of leaving the helper model on its provider default.
+    const fastPathReasoning: { effort: ChatCompletionReasoningEffort } = { effort: 'low' };
+    const mainReasoning = reasoningLevel ? { effort: reasoningLevel } : undefined;
+    const reasoning = applyReasoning ? mainReasoning : fastPathReasoning;
     // `connector` is resolved below; completion callbacks only fire once the model is in use.
     const completionCallback = createCompletionCallback(() => ({ connectorId, connector }));
 

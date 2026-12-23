@@ -15,6 +15,10 @@ type Messages = { message: string }[];
 /** Maximum number of auto-confirm continuation calls per turn. */
 const MAX_AUTO_CONFIRM_ROUNDS = 3;
 
+// Optional reasoning level sent with every converse call, e.g. EVAL_REASONING_LEVEL=medium.
+const { EVAL_REASONING_LEVEL: reasoningLevel } = process.env;
+const reasoningParams = reasoningLevel ? { reasoning_level: reasoningLevel } : {};
+
 interface Options {
   agentId?: string;
   /**
@@ -126,6 +130,7 @@ export class AgentBuilderEvaluationChatClient {
           connector_id: this.connectorId,
           conversation_id: conversationId,
           input: messages[messages.length - 1].message,
+          ...reasoningParams,
         }),
       });
       const chatResponse = chatResponseRaw as AgentBuilderConverseApiResponse;
@@ -163,6 +168,7 @@ export class AgentBuilderEvaluationChatClient {
               connector_id: this.connectorId,
               conversation_id: currentConversationId,
               prompts: autoConfirmPrompts,
+              ...reasoningParams,
             }),
           })) as AgentBuilderConverseApiResponse;
 

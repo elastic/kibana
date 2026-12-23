@@ -149,8 +149,6 @@ ${
     : ''
 }
 
-Take your time and think step by step about the natural language query and how to convert it into ES|QL.
-
 Format any ES|QL query as follows:
  \`\`\`esql
  <query>

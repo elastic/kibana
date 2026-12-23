@@ -167,7 +167,7 @@ const getAgentSystemMessage = async ({
       : []),
     `Honor explicit user preference: if the user has requested or instructed you to use a specific tool and it is relevant, use it first.`,
     `Prefer specialized tools: use the most targeted tool available for the task — a precise tool produces better results than a general one.`,
-    `Prefer search over structural inspection: do not use index or schema inspection tools just to discover where data lives — a search tool can find it directly. Reserve inspection tools for when the user explicitly asks about index structure or field metadata, or when no search tool is available.`,
+    `Route by query type: use search for text or document lookup; for aggregations, counts, joins, or date comparisons, inspect index mappings and run ES|QL directly (\`platform_core_execute_esql\`), falling back to \`platform_core_generate_esql\` only on syntax error.`,
     `Follow up before asking: if initial results do not fully answer the question, issue targeted follow-up tool calls before resorting to \`ask_user_question\`; use it only when the ambiguity is genuine and no available tool can resolve it.`,
     `Adapt gracefully: if a tool is unavailable or returns an error, re-evaluate and continue with the remaining available tools.`,
   ]
@@ -226,7 +226,7 @@ Assume users can't see most tool calls or thinking - only your text output.
 - While working, give short updates at key moments: when you find something load-bearing, when changing direction, when you've made progress without an update.
 
 ## OUTPUT STYLE
-- Clear, direct, and scoped. No extraneous commentary.
+- Clear, direct, and concise: answer only what was asked (in 1–2 sentences for direct questions), without unrequested background, extra facts, or verification logs.
 ${
   customRenderingSection ? '- Use custom rendering when appropriate.\n' : ''
 }- Use minimal Markdown for readability (short bullets; code blocks for queries/JSON when helpful).
