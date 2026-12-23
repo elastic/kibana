@@ -77,6 +77,62 @@ describe('sampleLogs', () => {
     });
   });
 
+  it.each([
+    { textFilterField: undefined, kept: { message: 'boom' } },
+    { textFilterField: 'log.level', kept: { message: 'boom', 'log.level': 'ERROR' } },
+  ])(
+    'keeps repeated columns ahead of varying ones when the filtered field is $textFilterField',
+    async ({ textFilterField, kept }) => {
+      const varying = Array.from({ length: 12 }, (_, i) => `varying.${i}`);
+      const { esClient } = createEsqlClient(() =>
+        tableOf(
+          [...varying, 'message', 'log.level'].map((name): [string, string] => [name, 'keyword']),
+          [...varying.map(() => 'a'), 'boom', 'ERROR'],
+          [...varying.map(() => 'b'), 'boom', 'ERROR']
+        )
+      );
+
+      const sample = await sampleLogs({
+        scope: scope({ textFilterField }),
+        order: 'newest',
+        esClient,
+        logger,
+      });
+
+      expect(sample).toMatchObject({ rows: [{ row: kept }, { row: kept }] });
+    }
+  );
+
+  it('refuses a wildcard field name, and sends no query', async () => {
+    const { esClient, queries } = createEsqlClient(() => ROWS);
+
+    const sample = await sampleLogs({
+      scope: scope(),
+      fields: ['host.*'],
+      order: 'newest',
+      esClient,
+      logger,
+    });
+
+    expect(sample).toEqual({ status: 'error', reason: expect.stringContaining('host.*') });
+    expect(queries).toEqual([]);
+  });
+
+  it('previews the populated fields when the field list is empty', async () => {
+    const { esClient, queries } = createEsqlClient(() => ROWS);
+
+    const sample = await sampleLogs({
+      scope: scope(),
+      fields: [],
+      order: 'newest',
+      esClient,
+      logger,
+    });
+
+    expect(sample).toMatchObject({ status: 'found' });
+    expect(queries[0]).not.toContain('KEEP');
+  });
+
   it('returns the named columns of each row with its ref, and no cell that is null', async () => {
     const { esClient, queries } = createEsqlClient(() => ROWS);
 

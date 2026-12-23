@@ -31,6 +31,21 @@ describe('parseEvidenceQuery', () => {
     });
   });
 
+  it.each([
+    'a * (b / c) == 0',
+    '(NOT a) IS NULL',
+    '(a > 1) == true',
+    'x == 9007199254740993',
+    'message == "💥" AND (a OR b)',
+    '((a OR b) AND c)',
+  ])('keeps the filter %s as written', (filter) => {
+    const lines = parseEvidenceQuery(`FROM logs-* | WHERE ${filter} | ${TIME_RANGE}`);
+
+    expect(lines).toMatchObject({
+      population: `FROM logs-* | WHERE ${filter} | ${TIME_RANGE}`,
+    });
+  });
+
   it('returns a DROP as the projection too, so a field the indicator hid stays hidden', () => {
     const query = evidenceOf('FROM logs-* | WHERE message LIKE "*boom*" | DROP secret, user.*');
 

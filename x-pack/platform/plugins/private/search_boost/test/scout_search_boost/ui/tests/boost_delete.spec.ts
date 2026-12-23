@@ -52,7 +52,7 @@ test.describe('Search boost delete', { tag: ['@local-serverless-vectordb'] }, ()
     await test.step('deletes the rule', async () => {
       await deleteRuleModal.getByRole('button', { name: 'Delete rule' }).click();
       await expect(deleteRuleModal).toBeHidden();
-      await expect(page.getByText(`Deleted boost rule "${testData.exactRule}"`)).toBeVisible();
+      await expect(searchBoost.toast(`Deleted boost rule "${testData.exactRule}"`)).toBeVisible();
       await expect(searchBoost.row(rulesTable, testData.exactRule)).toBeHidden();
     });
   });
@@ -88,7 +88,7 @@ test.describe('Search boost delete', { tag: ['@local-serverless-vectordb'] }, ()
       await deleteProfileModal.getByRole('button', { name: 'Delete 1 profile and 1 rule' }).click();
       await expect(deleteProfileModal).toBeHidden();
       await expect(
-        page.getByText(`Deleted boost profile "${testData.dataStreamsProfile}"`)
+        searchBoost.toast(`Deleted boost profile "${testData.dataStreamsProfile}"`)
       ).toBeVisible();
       await expect(searchBoost.row(profilesTable, testData.dataStreamsProfile)).toBeHidden();
 
@@ -100,7 +100,6 @@ test.describe('Search boost delete', { tag: ['@local-serverless-vectordb'] }, ()
   });
 
   test('deletes a rule from its details page and goes back to the rules', async ({
-    page,
     pageObjects,
   }) => {
     const { searchBoost } = pageObjects;
@@ -114,7 +113,7 @@ test.describe('Search boost delete', { tag: ['@local-serverless-vectordb'] }, ()
     );
     await deleteRuleModal.getByRole('button', { name: 'Delete rule' }).click();
 
-    await expect(page.getByText(`Deleted boost rule "${testData.exactRule}"`)).toBeVisible();
+    await expect(searchBoost.toast(`Deleted boost rule "${testData.exactRule}"`)).toBeVisible();
     await expect(rulesTable).toBeVisible();
     await searchBoost.search(testData.namespace);
     await expect(searchBoost.row(rulesTable, testData.patternRule)).toBeVisible();

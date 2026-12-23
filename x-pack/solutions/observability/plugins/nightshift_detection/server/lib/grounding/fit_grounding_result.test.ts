@@ -102,9 +102,9 @@ describe('fitSummaryToBudget', () => {
     expect(JSON.stringify(fitted).length).toBeLessThanOrEqual(3_000);
     expect(fitted.patterns).toHaveLength(3);
     expect(fitted.columns_omitted).toBeGreaterThan(0);
-    expect(fitted.columns[0].names.length).toBeGreaterThan(
-      fitted.columns[fitted.columns.length - 1].names.length - 1
-    );
+    expect(fitted.columns[0].prefix).toBe('a');
+    expect(fitted.columns[0].names[0]).toBe('first_group_0');
+    expect(fitted.columns[0].names.length).toBeGreaterThan(fitted.columns[1]?.names.length ?? 0);
   });
 
   it('keeps the newest series buckets and the whole digest', () => {

@@ -246,7 +246,7 @@ export type ContextEngineRelationshipsBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 3,
+  version: 4,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(RELATIONSHIPS_BATCH_YAML, {
