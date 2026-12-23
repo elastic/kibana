@@ -8,10 +8,8 @@
 import {
   ActionButtonType,
   type ActionButton,
-  type AttachmentRenderProps,
   type AttachmentUIDefinition,
   type HeaderBadge,
-  type InlineRenderCallbacks,
 } from '@kbn/agent-builder-browser/attachments';
 import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
@@ -19,13 +17,14 @@ import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import { sloFeatureId } from '@kbn/observability-plugin/common';
 import { ALL_VALUE } from '@kbn/slo-constants';
 import { paths } from '@kbn/slo-shared-plugin/common/locators/paths';
-import React, { useEffect, useSyncExternalStore, type ComponentType } from 'react';
+import React, { type ComponentType } from 'react';
 import type { SloDefinitionAttachment } from '../../common/agent_builder/slo_definition_attachment';
 import type { SLORepositoryClient } from '../types';
 import { createUnwrappingSloClient } from '../utils/unwrap_slo_client';
-import { createSloDefinitionSaver, type SloDefinitionSaver } from './save_slo_definition';
+import { createSloDefinitionSaver } from './save_slo_definition';
+import type { SloDefinitionContentProps } from './use_redraw_header_once_saved';
 
-type ContentComponent = ComponentType<AttachmentRenderProps<SloDefinitionAttachment>>;
+type ContentComponent = ComponentType<SloDefinitionContentProps>;
 
 interface SloDefinitionAttachmentDefinitionServices {
   core: CoreStart;
@@ -33,32 +32,6 @@ interface SloDefinitionAttachmentDefinitionServices {
   sloClient: SLORepositoryClient;
   InlineContent: ContentComponent;
   CanvasContent: ContentComponent;
-}
-
-interface AttachmentContentProps extends AttachmentRenderProps<SloDefinitionAttachment> {
-  Content: ContentComponent;
-  saver: SloDefinitionSaver;
-  registerActionButtons?: InlineRenderCallbacks['registerActionButtons'];
-}
-
-function AttachmentContent({
-  Content,
-  saver,
-  registerActionButtons,
-  ...props
-}: AttachmentContentProps) {
-  const { attachment } = props;
-  const isSaved = useSyncExternalStore(saver.subscribe, () => saver.isSaved(attachment));
-
-  // Agent Builder does not redraw the header when only the sync date of the attachment changes.
-  // Registering buttons redraws it, so the badge goes away after a save.
-  useEffect(() => {
-    if (isSaved) {
-      registerActionButtons?.([]);
-    }
-  }, [isSaved, registerActionButtons]);
-
-  return <Content {...props} />;
 }
 
 const NOT_SAVED_BADGE: HeaderBadge = {
@@ -115,20 +88,14 @@ export const createSloDefinitionAttachmentDefinition = ({
     }),
 
     renderInlineContent: (props, callbacks) => (
-      <AttachmentContent
+      <InlineContent
         {...props}
-        Content={InlineContent}
         saver={saver}
         registerActionButtons={callbacks?.registerActionButtons}
       />
     ),
     renderCanvasContent: (props, { registerActionButtons }) => (
-      <AttachmentContent
-        {...props}
-        Content={CanvasContent}
-        saver={saver}
-        registerActionButtons={registerActionButtons}
-      />
+      <CanvasContent {...props} saver={saver} registerActionButtons={registerActionButtons} />
     ),
 
     getActionButtons: ({ attachment, updateOrigin, openCanvas }) => {

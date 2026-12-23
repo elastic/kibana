@@ -10,7 +10,7 @@ import React from 'react';
 import { buildSlo } from '../data/slo/slo';
 import { useGetPreviewData, type UseGetPreviewData } from '../hooks/use_get_preview_data';
 import { pluginContextDefaultValue, render } from '../utils/test_helper';
-import { buildSloDefinitionAttachment, sloDefinition } from './mocks';
+import { buildSloDefinitionAttachment, buildSloDefinitionSaver, sloDefinition } from './mocks';
 import SloDefinitionCanvasContent from './slo_definition_canvas_content';
 import SloDefinitionInlineContent from './slo_definition_inline_content';
 
@@ -44,7 +44,13 @@ const previewState = (overrides: Partial<UseGetPreviewData>): UseGetPreviewData 
 });
 
 const renderInlineContent = (attachment = buildSloDefinitionAttachment()) =>
-  render(<SloDefinitionInlineContent attachment={attachment} isSidebar={false} />);
+  render(
+    <SloDefinitionInlineContent
+      attachment={attachment}
+      isSidebar={false}
+      saver={buildSloDefinitionSaver()}
+    />
+  );
 
 describe('SloDefinitionInlineContent', () => {
   beforeEach(() => {
@@ -170,6 +176,7 @@ describe('SloDefinitionInlineContent', () => {
         <SloDefinitionCanvasContent
           attachment={buildProposedChange('full-definition')}
           isSidebar={false}
+          saver={buildSloDefinitionSaver()}
         />
       );
 
@@ -195,6 +202,24 @@ describe('SloDefinitionInlineContent', () => {
       expect(await screen.findByTestId('sloDefinitionExistingSloError')).toBeInTheDocument();
       expect(screen.getByTestId('sloDefinitionSummary')).toBeInTheDocument();
     });
+  });
+
+  it.each([
+    ['inline', SloDefinitionInlineContent],
+    ['canvas', SloDefinitionCanvasContent],
+  ])('redraws the header of a saved attachment from the %s content', (_, Content) => {
+    const registerActionButtons = jest.fn();
+
+    render(
+      <Content
+        attachment={buildSloDefinitionAttachment()}
+        isSidebar={false}
+        saver={buildSloDefinitionSaver({ isSaved: () => true })}
+        registerActionButtons={registerActionButtons}
+      />
+    );
+
+    expect(registerActionButtons).toHaveBeenCalledWith([]);
   });
 
   it('reports when the preview cannot be computed', () => {

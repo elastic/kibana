@@ -126,21 +126,25 @@ describe('createSloDefinitionSaver', () => {
       ]);
 
       expect(fetch).toHaveBeenCalledTimes(1);
+      expect(toasts.addWarning).not.toHaveBeenCalled();
     });
 
-    it('saves an attachment of another conversation that reuses the id of one being saved', async () => {
+    it('refuses to save another version while one is being saved, and says so', async () => {
       const saver = createSaver();
-      const otherAttachment = buildSloDefinitionAttachment({
-        versionData: { version: 1, versionCount: 1, createdAt: '2026-12-23T12:00:00.000Z' },
+      const otherVersion = buildSloDefinitionAttachment({
+        versionData: { version: 2, versionCount: 2, createdAt: '2026-12-23T12:00:00.000Z' },
       });
-      fetch.mockResolvedValueOnce({ id: 'new-slo' }).mockResolvedValueOnce({ id: 'other-slo' });
+      fetch.mockResolvedValueOnce({ id: 'new-slo' });
 
       await Promise.all([
         saver.save({ attachment: buildSloDefinitionAttachment(), updateOrigin }),
-        saver.save({ attachment: otherAttachment, updateOrigin }),
+        saver.save({ attachment: otherVersion, updateOrigin }),
       ]);
 
-      expect(fetch.mock.calls.map(([route]) => route)).toEqual([CREATE_ROUTE, CREATE_ROUTE]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(toasts.addWarning).toHaveBeenCalledWith(
+        'Another save is in progress. Try again when it is done.'
+      );
     });
 
     it('treats a revision of a saved attachment as not saved until it is saved too', async () => {

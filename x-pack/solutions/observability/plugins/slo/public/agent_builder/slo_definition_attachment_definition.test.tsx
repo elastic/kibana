@@ -14,6 +14,7 @@ import { BehaviorSubject, NEVER } from 'rxjs';
 import type { SLORepositoryClient } from '../types';
 import { buildSloDefinitionAttachment, sloDefinition } from './mocks';
 import { createSloDefinitionAttachmentDefinition } from './slo_definition_attachment_definition';
+import { useRedrawHeaderOnceSaved } from './use_redraw_header_once_saved';
 
 describe('createSloDefinitionAttachmentDefinition', () => {
   const fetch = jest.fn();
@@ -45,7 +46,10 @@ describe('createSloDefinitionAttachmentDefinition', () => {
       core,
       licensing,
       sloClient,
-      InlineContent: () => <div data-test-subj="inlineContent" />,
+      InlineContent: (props) => {
+        useRedrawHeaderOnceSaved(props);
+        return <div data-test-subj="inlineContent" />;
+      },
       CanvasContent: () => <div data-test-subj="canvasContent" />,
     });
   };

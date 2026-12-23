@@ -10,6 +10,7 @@ import {
   SLO_DEFINITION_ATTACHMENT_TYPE,
   type SloDefinitionAttachment,
 } from '../../common/agent_builder/slo_definition_attachment';
+import type { SloDefinitionSaver } from './save_slo_definition';
 
 export const sloDefinition: CreateSLOInput = {
   name: 'Checkout availability',
@@ -36,5 +37,15 @@ export const buildSloDefinitionAttachment = (
   type: SLO_DEFINITION_ATTACHMENT_TYPE,
   data: { definition: sloDefinition },
   versionData: { version: 1, versionCount: 1, createdAt: '2026-12-23T10:00:00.000Z' },
+  ...overrides,
+});
+
+export const buildSloDefinitionSaver = (
+  overrides: Partial<SloDefinitionSaver> = {}
+): SloDefinitionSaver => ({
+  getTargetSloId: () => undefined,
+  isSaved: () => false,
+  save: async () => {},
+  subscribe: () => () => {},
   ...overrides,
 });

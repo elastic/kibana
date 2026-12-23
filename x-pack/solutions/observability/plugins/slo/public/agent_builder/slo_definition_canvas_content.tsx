@@ -13,18 +13,21 @@ import {
   EuiSpacer,
   EuiTitle,
 } from '@elastic/eui';
-import type { AttachmentRenderProps } from '@kbn/agent-builder-browser/attachments';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
-import type { SloDefinitionAttachment } from '../../common/agent_builder/slo_definition_attachment';
 import { ResolvedSloDefinition } from './resolved_slo_definition';
 import { SloDefinitionPreviewChart } from './slo_definition_preview_chart';
 import { SloDefinitionSummary } from './slo_definition_summary';
+import {
+  useRedrawHeaderOnceSaved,
+  type SloDefinitionContentProps,
+} from './use_redraw_header_once_saved';
 
 // eslint-disable-next-line import/no-default-export
-export default function SloDefinitionCanvasContent({
-  attachment,
-}: AttachmentRenderProps<SloDefinitionAttachment>) {
+export default function SloDefinitionCanvasContent(props: SloDefinitionContentProps) {
+  const { attachment } = props;
+  useRedrawHeaderOnceSaved(props);
+
   return (
     <EuiPanel paddingSize="m" hasShadow={false} hasBorder={false}>
       <ResolvedSloDefinition attachment={attachment}>

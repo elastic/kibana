@@ -30,7 +30,7 @@ import { PluginContext } from '../context/plugin_context';
 import { usePluginContext } from '../hooks/use_plugin_context';
 import type { SLORepositoryClient } from '../types';
 import { KibanaReactStorybookDecorator } from '../utils/kibana_react.storybook_decorator';
-import { buildSloDefinitionAttachment, sloDefinition } from './mocks';
+import { buildSloDefinitionAttachment, buildSloDefinitionSaver, sloDefinition } from './mocks';
 import { createSloDefinitionAttachmentDefinition } from './slo_definition_attachment_definition';
 import SloDefinitionCanvasContent from './slo_definition_canvas_content';
 import SloDefinitionInlineContent from './slo_definition_inline_content';
@@ -189,9 +189,17 @@ function AttachmentCard({
           </EuiSplitPanel.Inner>
           <EuiSplitPanel.Inner paddingSize="none">
             {view === 'canvas' ? (
-              <SloDefinitionCanvasContent attachment={attachment} isSidebar={false} />
+              <SloDefinitionCanvasContent
+                attachment={attachment}
+                isSidebar={false}
+                saver={buildSloDefinitionSaver()}
+              />
             ) : (
-              <SloDefinitionInlineContent attachment={attachment} isSidebar={false} />
+              <SloDefinitionInlineContent
+                attachment={attachment}
+                isSidebar={false}
+                saver={buildSloDefinitionSaver()}
+              />
             )}
           </EuiSplitPanel.Inner>
         </EuiSplitPanel.Outer>
