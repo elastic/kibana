@@ -11,6 +11,10 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { SourceDetailsFlyout } from './source_details_flyout';
 import type { SourceViewModel } from './types';
 
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { telemetryClient: { trackSourceCredentialsCopied: jest.fn() } } }),
+}));
+
 jest.mock('./source_requests_section', () => ({
   SourceRequestsSection: () => <div data-test-subj="streamsSourceRequestsSection" />,
 }));

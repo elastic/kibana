@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { BehaviorSubject, type Observable } from 'rxjs';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import {
   streamsAIGrokSuggestionAcceptedEventType,
@@ -25,9 +26,17 @@ import {
   streamsTabVisitedEventType,
 } from './events';
 import { StreamsTelemetryClient } from './client';
+import { registerUnitEventTypes } from './unit_events';
+import { streamsUnitContextSchema } from './unit_schemas';
+import { UNIT_CONTEXT_PROVIDER_NAME } from './unit_constants';
+import type { StreamsUnitContext } from './unit_types';
+
+const STREAMS_APP_ID = 'streams';
 
 export class StreamsTelemetryService {
   private analytics?: AnalyticsServiceSetup;
+  private readonly unitContext$ = new BehaviorSubject<StreamsUnitContext>({});
+  private previousAppId?: string;
 
   constructor() {}
 
@@ -49,13 +58,30 @@ export class StreamsTelemetryService {
     this.analytics.registerEventType(streamsFeatureIdentificationSavedEventType);
     this.analytics.registerEventType(streamsFeatureIdentificationDeletedEventType);
     this.analytics.registerEventType(streamsTabVisitedEventType);
+    registerUnitEventTypes(this.analytics);
+    this.analytics.registerContextProvider({
+      name: UNIT_CONTEXT_PROVIDER_NAME,
+      context$: this.unitContext$,
+      schema: streamsUnitContextSchema,
+    });
   }
 
-  public getClient() {
+  /** Keeps the last app the user was in before Streams, for the page view entry point. */
+  public start({ currentAppId$ }: { currentAppId$: Observable<string | undefined> }) {
+    currentAppId$.subscribe((appId) => {
+      if (appId && appId !== STREAMS_APP_ID) this.previousAppId = appId;
+    });
+  }
+
+  public getClient({ taggedEntryPoint }: { taggedEntryPoint?: string } = {}) {
     if (!this.analytics) {
       throw new Error('Analytics service is not available.');
     }
 
-    return new StreamsTelemetryClient(this.analytics);
+    return new StreamsTelemetryClient(this.analytics, {
+      unitContext$: this.unitContext$,
+      taggedEntryPoint,
+      previousAppId: this.previousAppId,
+    });
   }
 }

@@ -51,7 +51,7 @@ export const pointsAtDestination = (
 };
 
 /** The diagnostics the streams unit route returns in the body of a rejected save. */
-const readDiagnostics = (error: unknown): unknown[] => {
+export const readDiagnostics = (error: unknown): unknown[] => {
   if (!isHttpFetchError(error)) {
     return [];
   }

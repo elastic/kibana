@@ -24,6 +24,8 @@ import type {
 export interface StreamsAppLocatorDefinitionParams
   extends SerializableRecord, Pick<StreamsAppLocationParams, 'name' | 'managementTab'> {
   pageState?: SerializableRecord & EnrichmentUrlState;
+  /** Tags the first page view. Read once when the Streams app mounts. */
+  entryPoint?: 'onboarding';
 }
 
 export type StreamsAppLocator = LocatorPublic<StreamsAppLocatorDefinitionParams>;
@@ -57,7 +59,7 @@ export class StreamsAppLocatorDefinition implements LocatorDefinition<StreamsApp
     return {
       app: location.app,
       path,
-      state: {},
+      state: params.entryPoint ? { entryPoint: params.entryPoint } : {},
     };
   };
 }

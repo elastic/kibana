@@ -10,7 +10,12 @@ import { createMemoryHistory, createPath } from 'history';
 import type { LocationDescriptorObject } from 'history';
 import { EMPTY } from 'rxjs';
 import { createActor, createMachine, waitFor as waitForState } from 'xstate';
-import type { MountPoint, OverlayRef, ScopedHistory } from '@kbn/core/public';
+import type {
+  AnalyticsServiceSetup,
+  MountPoint,
+  OverlayRef,
+  ScopedHistory,
+} from '@kbn/core/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import { i18n } from '@kbn/i18n';
 import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
@@ -28,6 +33,7 @@ import {
   createCanvasMachineImplementations,
 } from '../components/stream_management/data_management/stream_detail_canvas/state_management/canvas_state_machine';
 import { defaultCanvasUrlState } from '../components/stream_management/data_management/stream_detail_canvas/state_management/types';
+import { StreamsTelemetryClient } from '../telemetry/client';
 import { discardBeforeLeaving } from '../components/stream_management/data_management/stream_detail_canvas/state_management/wait_for_unit_settled';
 import { useKibana } from './use_kibana';
 import { usePageLeavePrompt, type PageLeaveChoices } from './use_page_leave_prompt';
@@ -234,6 +240,9 @@ describe('usePageLeavePrompt', () => {
         persistUnitDefinition: jest.fn(async () => {
           throw new TypeError('Failed to fetch');
         }),
+        telemetryClient: new StreamsTelemetryClient({
+          reportEvent: jest.fn(),
+        } as unknown as AnalyticsServiceSetup),
         createHistoryRef: { current: { record: jest.fn(), reset: jest.fn() } },
       });
       const idle = createMachine({ initial: 'idle', states: { idle: {} } });

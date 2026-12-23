@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { FormProvider, useController } from 'react-hook-form';
 import { css } from '@emotion/react';
 import {
@@ -35,6 +35,8 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { useKibana } from '../../../hooks/use_kibana';
+import { toFormStorageType } from '../../../telemetry/unit_value_sets';
 import type { DestinationsController } from './destinations_context';
 import { getDestinationTypeSteps } from './destination_type_fields';
 import {
@@ -136,10 +138,15 @@ interface CreateDestinationModalProps {
     | 'isCheckingDestination'
     | 'isCreateFailed'
   >;
+  entryPoint: 'map' | 'destinations_tab';
   onClose: () => void;
 }
 
-export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinationModalProps) => {
+export const CreateDestinationModal = ({
+  destinations,
+  entryPoint,
+  onClose,
+}: CreateDestinationModalProps) => {
   const {
     createDestination,
     changeDestinationForm,
@@ -219,6 +226,25 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
               )
             : undefined;
   const createError = apiKeyError ?? remoteDestinationError ?? persistenceError;
+  const {
+    services: { telemetryClient },
+  } = useKibana();
+
+  const hasReportedStart = useRef(false);
+  useEffect(() => {
+    if (hasReportedStart.current) return;
+    hasReportedStart.current = true;
+    telemetryClient.trackDestinationCreateStarted({ entry_point: entryPoint });
+  }, [telemetryClient, entryPoint]);
+
+  // A successful create closes through the machine, not onClose, so every onClose here is a cancel.
+  const handleClose = () => {
+    telemetryClient.trackDestinationCreateCancelled({
+      storage_type: toFormStorageType(storageKind),
+      last_step: createError ? 'error' : 'form',
+    });
+    onClose();
+  };
   const calloutMessage = createError ?? remoteDestinationWarning;
   // Create sits below the details step, so the body is usually scrolled past the callout. Create is
   // also disabled while it runs, which drops focus to the body, so the callout takes it.
@@ -238,7 +264,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
   return (
     <EuiModal
       aria-labelledby={modalTitleId}
-      onClose={isCreatingDestination ? () => undefined : onClose}
+      onClose={isCreatingDestination ? () => undefined : handleClose}
       maxWidth={CREATE_DESTINATION_MODAL_WIDTH}
       css={modalStyles}
       data-test-subj="streamsCreateDestinationModal"
@@ -423,7 +449,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
       </EuiModalBody>
       <EuiModalFooter>
         <EuiButtonEmpty
-          onClick={onClose}
+          onClick={handleClose}
           isDisabled={isCreatingDestination}
           data-test-subj="streamsCreateDestinationCancel"
         >

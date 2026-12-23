@@ -13,17 +13,29 @@ interface Props {
   hasUnsavedChanges: boolean;
 }
 
-const renderReview = () => {
+const renderReview = (saveUnit = () => true) => {
   const discardBeforeLeaving = jest.fn(async () => undefined);
   const view = renderHook(
     ({ isSaving, hasUnsavedChanges }: Props) =>
-      useUnitReview({ saveUnit: () => true, isSaving, hasUnsavedChanges, discardBeforeLeaving }),
+      useUnitReview({ saveUnit, isSaving, hasUnsavedChanges, discardBeforeLeaving }),
     { initialProps: { isSaving: false, hasUnsavedChanges: true } }
   );
   return { ...view, discardBeforeLeaving };
 };
 
 describe('useUnitReview', () => {
+  it.each([true, false])('returns whether the Save started: %s', (started) => {
+    const { result } = renderReview(() => started);
+    let returned: boolean | undefined;
+
+    act(() => {
+      returned = result.current.saveFromReview();
+    });
+
+    expect(returned).toBe(started);
+    expect(result.current.reviewSaveStarted).toBe(started);
+  });
+
   it('settles a leave attempt as saved once the Save from its review lands', async () => {
     const { result, rerender } = renderReview();
     let leave: Promise<boolean> | undefined;

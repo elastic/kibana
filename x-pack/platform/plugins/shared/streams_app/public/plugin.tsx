@@ -37,6 +37,7 @@ import {
   createDiscoverFlyoutStreamProcessingLink,
 } from './discover_features';
 import { StreamsTelemetryService } from './telemetry/service';
+import { takeTaggedEntryPoint } from './telemetry/entry_point';
 import { StreamsAppLocatorDefinition } from '../common/locators';
 
 const StreamsApplication = dynamic(() =>
@@ -134,7 +135,9 @@ export class StreamsAppPlugin implements Plugin<
           dataStreamsClient: new DataStreamsStatsService()
             .start({ http: coreStart.http })
             .getClient(),
-          telemetryClient: this.telemetry.getClient(),
+          telemetryClient: this.telemetry.getClient({
+            taggedEntryPoint: takeTaggedEntryPoint(appMountParameters.history),
+          }),
           componentCatalogue: createComponentCatalogueClient({
             streamsRepositoryClient: pluginsStart.streams.streamsRepositoryClient,
           }),
@@ -160,6 +163,7 @@ export class StreamsAppPlugin implements Plugin<
   }
 
   start(coreStart: CoreStart, pluginsStart: StreamsAppStartDependencies): StreamsAppPublicStart {
+    this.telemetry.start({ currentAppId$: coreStart.application.currentAppId$ });
     const locator = pluginsStart.share.url.locators.create(new StreamsAppLocatorDefinition());
     pluginsStart.streams.navigationStatus$.subscribe((status) => {
       if (status.status !== 'enabled') return;

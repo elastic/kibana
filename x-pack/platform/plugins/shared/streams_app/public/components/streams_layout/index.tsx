@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { EuiLoadingSpinner } from '@elastic/eui';
 import type { AppHeaderTab } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
+import { useKibana } from '../../hooks/use_kibana';
 import { rememberClassicTabOrigin } from '../../hooks/use_streams_home_link';
 import { useStreamsAppParams } from '../../hooks/use_streams_app_params';
 import { useStreamsAppRouter } from '../../hooks/use_streams_app_router';
@@ -38,7 +39,10 @@ export function StreamsLayout() {
   } = useStreamsAppParams('/v2/unit/{unitId}/{tab}');
   const router = useStreamsAppRouter();
   const { rangeFrom, rangeTo } = useTimeRange();
-  const { access } = useStreamsPrivileges();
+  const { access, v2 } = useStreamsPrivileges();
+  const {
+    services: { telemetryClient },
+  } = useKibana();
   const unitCheck = useUnitCheck(unitId);
   const showClassic = access.legacy;
 
@@ -48,10 +52,24 @@ export function StreamsLayout() {
     rememberClassicTabOrigin(tab === 'classic' ? unitId : undefined);
   }, [tab, unitId]);
 
+  const hasV2Access = access.v2;
+  const canManage = v2.manage;
   const visibleTabs = useMemo(
     () => STREAMS_LAYOUT_TABS.filter((tabId) => showClassic || tabId !== 'classic'),
     [showClassic]
   );
+  // Telemetry waits for the tab to render: a tab that owns its header skips the unit check.
+  const isTabShown =
+    hasV2Access &&
+    isStreamsLayoutTab(tab) &&
+    visibleTabs.includes(tab) &&
+    (streamsLayoutTabs[tab].ownsHeader || unitCheck === 'ready');
+
+  useEffect(() => {
+    if (!isTabShown) return;
+    telemetryClient.setUnitContext({ unitId, canManage });
+    return () => telemetryClient.clearUnitContext();
+  }, [telemetryClient, isTabShown, unitId, canManage]);
 
   const appHeaderTabs = useMemo<AppHeaderTab[]>(
     () =>
@@ -71,6 +89,20 @@ export function StreamsLayout() {
       }),
     [visibleTabs, unitId, tab, router, rangeFrom, rangeTo]
   );
+
+  // Keyed by unit and tab, so flyout URL changes and StrictMode re-runs report nothing.
+  const lastReportedPage = useRef<string>();
+  useEffect(() => {
+    if (!isTabShown || !isStreamsLayoutTab(tab)) {
+      // A confirmed missing unit ends the visit, so coming back reports again. Checking does not.
+      if (unitCheck === 'notFound') lastReportedPage.current = undefined;
+      return;
+    }
+    const pageKey = `${unitId}/${tab}`;
+    if (lastReportedPage.current === pageKey) return;
+    lastReportedPage.current = pageKey;
+    telemetryClient.trackPageViewed({ page: tab });
+  }, [telemetryClient, isTabShown, unitId, tab, unitCheck]);
 
   if (!access.v2) {
     return <RedirectTo path="/" />;

@@ -10,6 +10,7 @@ import type { CoreStart } from '@kbn/core/public';
 import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit, UnitRepository } from '../../../../../services/unit_repository';
+import type { StreamsTelemetryClient } from '../../../../../telemetry/client';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
 import type { RoutingSignalEdits } from '../../../../../services/unit_changes';
 import type {
@@ -58,6 +59,7 @@ export interface CanvasStateServiceDeps extends DestinationsTimeDeps {
   loadSourceEnvironment?: SourceEnvironmentLoader;
   loadUnitDefinition: UnitRepository['load'];
   persistUnitDefinition: UnitRepository['persist'];
+  telemetryClient: StreamsTelemetryClient;
   validateUnitDefinition?: (input: UnitValidationInput) => Promise<void>;
 }
 

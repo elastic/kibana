@@ -21,7 +21,16 @@ export type UnitReviewCheck =
   | { status: 'idle' }
   | { status: 'running' }
   | { status: 'valid'; warnings: string[] }
-  | { status: 'invalid'; errors: string[]; warnings: string[] }
+  | {
+      status: 'invalid';
+      errors: string[];
+      warnings: string[];
+      codes: string[];
+      /** The error diagnostics of the verdict, before the messages are made unique. */
+      errorCount: number;
+      /** The check itself was refused: there is no verdict. */
+      requestFailed?: true;
+    }
   | { status: 'unavailable' };
 
 const IDLE: UnitReviewCheck = { status: 'idle' };
@@ -51,8 +60,15 @@ const toCheck = ({
   if (valid) {
     return { status: 'valid', warnings };
   }
-  const errors = unique(diagnostics.filter(isError).map(({ message }) => message));
-  return { status: 'invalid', errors: errors.length ? errors : [INVALID_FALLBACK], warnings };
+  const errorDiagnostics = diagnostics.filter(isError);
+  const errors = unique(errorDiagnostics.map(({ message }) => message));
+  return {
+    status: 'invalid',
+    errors: errors.length ? errors : [INVALID_FALLBACK],
+    warnings,
+    codes: unique(errorDiagnostics.map(({ code }) => code)),
+    errorCount: errorDiagnostics.length,
+  };
 };
 
 // The PUT refuses the same body with the same 400, 403 or 413, so these block Save. A proxy can
@@ -64,9 +80,23 @@ const toFailedCheck = (error: Error): UnitReviewCheck => {
   switch (error.response?.status ?? error.body?.statusCode) {
     case 400:
     case 403:
-      return { status: 'invalid', errors: [error.body?.message ?? error.message], warnings: [] };
+      return {
+        status: 'invalid',
+        errors: [error.body?.message ?? error.message],
+        warnings: [],
+        codes: [],
+        errorCount: 1,
+        requestFailed: true,
+      };
     case 413:
-      return { status: 'invalid', errors: [TOO_LARGE], warnings: [] };
+      return {
+        status: 'invalid',
+        errors: [TOO_LARGE],
+        warnings: [],
+        codes: [],
+        errorCount: 1,
+        requestFailed: true,
+      };
     default:
       return { status: 'unavailable' };
   }

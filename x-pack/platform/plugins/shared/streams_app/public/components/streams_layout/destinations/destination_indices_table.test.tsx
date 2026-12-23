@@ -10,6 +10,13 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { DestinationIndicesTable } from './destination_indices_table';
 
+const mockTelemetryClient = { trackDestinationExistingOpened: jest.fn() };
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({
+    services: { telemetryClient: mockTelemetryClient },
+    dependencies: { start: { share: { url: { locators: { get: jest.fn() } } } } },
+  }),
+}));
 const mockRouterLink = jest.fn((..._args: unknown[]) => '/app/streams/v2/unit/unit-1/map');
 const mockRouterPush = jest.fn();
 jest.mock('../../../hooks/use_streams_app_router', () => ({
@@ -125,6 +132,84 @@ describe('DestinationIndicesTable with indices', () => {
     expect(row).not.toHaveTextContent('1,234');
     expect(screen.queryByTestId('streamsDestinationIndexIngestion')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('streamsDestinationIndexWritesLoading')).toHaveLength(2);
+  });
+});
+
+describe('DestinationIndicesTable index links', () => {
+  const renderWithIndex = (onIndexClick?: jest.Mock) =>
+    render(
+      <I18nProvider>
+        <DestinationIndicesTable
+          destinationId="es-logs"
+          indices={[
+            {
+              name: 'logs-app',
+              documents: 3,
+              ingestion_rate: 1,
+              is_data_stream: true,
+              lifecycle: { dsl: { data_retention: '7d' } },
+              failure_store_enabled: false,
+              privileges: { read_failure_store: true },
+            },
+          ]}
+          indicesStatus="ready"
+          onShowDestinationDetail={jest.fn()}
+          onHideDestinationDetail={jest.fn()}
+          hasConnectedSource
+          onIndexClick={onIndexClick}
+        />
+      </I18nProvider>
+    );
+
+  beforeEach(() => {
+    mockTelemetryClient.trackDestinationExistingOpened.mockReset();
+    mockRouterPush.mockReset();
+  });
+
+  it('reports destination-existing-opened once when the index name is clicked, with onIndexClick', () => {
+    const onIndexClick = jest.fn();
+    renderWithIndex(onIndexClick);
+
+    fireEvent.click(screen.getByTestId('streamsDestinationIndexLink'));
+
+    expect(onIndexClick).toHaveBeenCalledWith('logs-app');
+    expect(mockTelemetryClient.trackDestinationExistingOpened).toHaveBeenCalledTimes(1);
+    expect(mockTelemetryClient.trackDestinationExistingOpened).toHaveBeenCalledWith({
+      target: 'index',
+    });
+  });
+
+  it('reports destination-existing-opened once when the index name is clicked, without onIndexClick', () => {
+    renderWithIndex();
+
+    fireEvent.click(screen.getByTestId('streamsDestinationIndexLink'));
+
+    expect(mockRouterPush).toHaveBeenCalledTimes(1);
+    expect(mockTelemetryClient.trackDestinationExistingOpened).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports once when the data quality link is clicked', () => {
+    renderWithIndex();
+
+    fireEvent.click(screen.getByTestId('streamsDataQualityLink-logs-app'));
+
+    expect(mockTelemetryClient.trackDestinationExistingOpened).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a click that opens the link in a new tab and leaves the navigation to the browser', () => {
+    const onIndexClick = jest.fn();
+    renderWithIndex(onIndexClick);
+
+    const notPrevented = fireEvent.click(screen.getByTestId('streamsDestinationIndexLink'), {
+      metaKey: true,
+    });
+
+    expect(notPrevented).toBe(true);
+    expect(onIndexClick).not.toHaveBeenCalled();
+    expect(mockTelemetryClient.trackDestinationExistingOpened).toHaveBeenCalledTimes(1);
+    expect(mockTelemetryClient.trackDestinationExistingOpened).toHaveBeenCalledWith({
+      target: 'index',
+    });
   });
 });
 

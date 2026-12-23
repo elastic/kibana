@@ -21,6 +21,8 @@ import {
 import { i18n } from '@kbn/i18n';
 import type { SourceViewModel } from './types';
 import { SOURCE_TYPE_CONFIG_BY_TYPE } from './source_type_config';
+import { useKibana } from '../../../hooks/use_kibana';
+import { toSourceType } from '../../../telemetry/unit_value_sets';
 import { SourceEndpointField } from './source_endpoint_field';
 
 export const SourceSetupInstructions = ({
@@ -33,6 +35,9 @@ export const SourceSetupInstructions = ({
   showEndpointHelpText?: boolean;
 }) => {
   const config = SOURCE_TYPE_CONFIG_BY_TYPE[source.type];
+  const {
+    services: { telemetryClient },
+  } = useKibana();
   const [selectedTabId, setSelectedTabId] = useState(config.codeTabs[0]?.id);
   const selectedTab = useMemo(
     () => config.codeTabs.find((tab) => tab.id === selectedTabId) ?? config.codeTabs[0],
@@ -84,7 +89,13 @@ export const SourceSetupInstructions = ({
                       <EuiFormAppend
                         element="button"
                         iconLeft="copy"
-                        onClick={copy}
+                        onClick={() => {
+                          telemetryClient.trackSourceCredentialsCopied({
+                            source_type: toSourceType(source.type),
+                            field: 'snippet',
+                          });
+                          copy();
+                        }}
                         aria-label={i18n.translate(
                           'xpack.streams.sources.copySetupInstructionsAriaLabel',
                           {
@@ -102,6 +113,7 @@ export const SourceSetupInstructions = ({
         </>
       )}
       <SourceEndpointField
+        sourceType={source.type}
         endpoint={source.endpoint}
         endpoints={source.endpoints}
         showHelpText={showEndpointHelpText}

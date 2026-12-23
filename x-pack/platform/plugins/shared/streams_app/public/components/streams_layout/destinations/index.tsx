@@ -181,7 +181,11 @@ export const DestinationsTab = () => {
         </EuiFlexItem>
       </EuiFlexGroup>
       {canManage && isCreateModalOpen && (
-        <CreateDestinationModal destinations={destinationsController} onClose={closeCreateModal} />
+        <CreateDestinationModal
+          destinations={destinationsController}
+          entryPoint="destinations_tab"
+          onClose={closeCreateModal}
+        />
       )}
       {destinationPendingDeletion && (
         <DeleteDestinationConfirmation
