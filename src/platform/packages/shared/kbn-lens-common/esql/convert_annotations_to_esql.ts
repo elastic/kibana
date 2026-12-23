@@ -116,40 +116,40 @@ const convertAnnotationLayer = (
     return { ok: true, layer };
   }
 
+  if (!layer.annotations?.some(isQueryAnnotationConfig)) {
+    return { ok: true, layer };
+  }
+
+  const { indexPatternId } = layer;
+  const indexPattern = indexPatternId ? indexPatterns[indexPatternId] : undefined;
+  if (!indexPatternId || !indexPattern) {
+    return { ok: false, reason: 'data_view_not_found' };
+  }
+  // Resolved against the data view of the annotation layer, which can differ from the data layers
+  const panelResult = getPanelQueryCondition({
+    panelQuery,
+    panelFilters,
+    indexPattern,
+    dataViewFields: dataViewFields?.[indexPatternId],
+    ignoreGlobalFilters: layer.ignoreGlobalFilters,
+  });
+  if (!panelResult.success) {
+    return { ok: false, reason: panelResult.reason };
+  }
+
   const annotations: EventAnnotationConfig[] = [];
-  let hasQueryAnnotation = false;
-  let panelCondition: string | undefined;
-  for (const annotation of layer.annotations ?? []) {
+  for (const annotation of layer.annotations) {
     if (!isQueryAnnotationConfig(annotation)) {
       annotations.push(annotation);
       continue;
     }
-    const indexPattern = layer.indexPatternId ? indexPatterns[layer.indexPatternId] : undefined;
-    if (!indexPattern) {
-      return { ok: false, reason: 'data_view_not_found' };
-    }
-    if (!hasQueryAnnotation) {
-      // Resolved against the data view of the annotation layer, which can differ from the data layers
-      const panelResult = getPanelQueryCondition({
-        panelQuery,
-        panelFilters,
-        indexPattern,
-        dataViewFields: layer.indexPatternId ? dataViewFields?.[layer.indexPatternId] : undefined,
-        ignoreGlobalFilters: layer.ignoreGlobalFilters,
-      });
-      if (!panelResult.success) {
-        return { ok: false, reason: panelResult.reason };
-      }
-      panelCondition = panelResult.condition;
-    }
-    hasQueryAnnotation = true;
-    const converted = toEsqlAnnotation(annotation, indexPattern, panelCondition);
+    const converted = toEsqlAnnotation(annotation, indexPattern, panelResult.condition);
     if (!converted.ok) {
       return converted;
     }
     annotations.push(converted.annotation);
   }
-  return { ok: true, layer: hasQueryAnnotation ? { ...layer, annotations } : layer };
+  return { ok: true, layer: { ...layer, annotations } };
 };
 
 const toEsqlAnnotation = (

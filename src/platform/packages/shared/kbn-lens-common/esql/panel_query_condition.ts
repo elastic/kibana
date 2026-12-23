@@ -15,14 +15,7 @@ import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
 import { getFilterFieldNames } from './get_filter_field_names';
 import { isDataViewOnlyField, queryUsesDataViewOnlyField } from './query_uses_data_view_only_field';
 
-export type PanelConditionFailureReason = Extract<
-  EsqlConversionFailureReason,
-  | 'panel_query_not_convertible'
-  | 'panel_query_data_view_only_field_not_supported'
-  | 'panel_filter_not_convertible'
-  | 'panel_filter_data_view_only_field_not_supported'
-  | 'panel_filter_field_not_found'
->;
+export type PanelConditionFailureReason = Extract<EsqlConversionFailureReason, `panel_${string}`>;
 
 type PanelQueryConditionResult =
   | { success: true; condition?: string }
