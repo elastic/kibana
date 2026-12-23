@@ -8,13 +8,6 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import { PassThroughAny } from '@kbn/zod-helpers/v4';
-
-export const passThroughValidationObject = {
-  body: PassThroughAny,
-  params: PassThroughAny,
-  query: PassThroughAny,
-};
 
 export const noParamsValidationObject = {
   params: z.object({}).strict(),

@@ -8,29 +8,21 @@
  */
 
 import type { KibanaRequest } from '@kbn/core-http-server';
-import type { ZodParamsObject, IoTsParamsObject } from '@kbn/server-route-repository-utils';
-import { isZod } from '@kbn/zod/v4';
-import { decodeRequestParams } from './decode_request_params';
+import type { ZodParamsObject } from '@kbn/server-route-repository-utils';
 import { stripNullishRequestParameters } from './strip_nullish_request_parameters';
 
 export function validateAndDecodeParams(
   request: KibanaRequest,
-  paramsSchema: ZodParamsObject | IoTsParamsObject | undefined
+  paramsSchema: ZodParamsObject | undefined
 ) {
   if (paramsSchema === undefined) {
     return undefined;
   }
 
-  const params = stripNullishRequestParameters({
+  // Already validated by platform
+  return stripNullishRequestParameters({
     params: request.params,
     body: request.body,
     query: request.query,
   });
-
-  if (isZod(paramsSchema)) {
-    // Already validated by platform
-    return params;
-  }
-
-  return decodeRequestParams(params, paramsSchema);
 }

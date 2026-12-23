@@ -11,7 +11,7 @@ import type {
   KibanaResponseFactory,
   Logger,
 } from '@kbn/core/server';
-import * as t from 'io-ts';
+import { z, boundedString, unboundedString, lazySchema } from '@kbn/zod/v4';
 import type { ObservabilityOnboardingServerRouteRepository } from '.';
 import type { EsLegacyConfigService } from '../services/es_legacy_config_service';
 import type {
@@ -49,52 +49,60 @@ export interface ObservabilityOnboardingRouteCreateOptions {
   xsrfRequired?: boolean;
 }
 
-export const IntegrationRT = t.intersection([
-  t.type({
-    installSource: t.union([t.literal('registry'), t.literal('custom')]),
-    pkgName: t.string,
-    pkgVersion: t.string,
-    title: t.string,
-    config: t.string,
-    dataStreams: t.array(
-      t.type({
-        type: t.string,
-        dataset: t.string,
-      })
-    ),
-    kibanaAssets: t.array(
-      t.type({
-        type: t.string,
-        id: t.string,
-      })
-    ),
-  }),
-  t.partial({
-    metadata: t.type({ hostname: t.string }),
-  }),
-]);
+export const IntegrationRT = lazySchema(() =>
+  z.object({
+    installSource: z.union([z.literal('registry'), z.literal('custom')]),
+    pkgName: boundedString({ maxLength: 256 }),
+    pkgVersion: boundedString({ maxLength: 64 }),
+    title: boundedString({ maxLength: 512 }),
+    config: unboundedString({ reason: 'Elastic Agent integration YAML config can exceed 64KB' }),
+    dataStreams: z
+      .array(
+        z.object({
+          type: boundedString({ maxLength: 128 }),
+          dataset: boundedString({ maxLength: 256 }),
+        })
+      )
+      .max(500),
+    kibanaAssets: z
+      .array(
+        z.object({
+          type: boundedString({ maxLength: 128 }),
+          id: boundedString({ maxLength: 256 }),
+        })
+      )
+      .max(1000),
+    metadata: z.object({ hostname: boundedString({ maxLength: 512 }) }).optional(),
+  })
+);
 
-export type InstalledIntegration = t.TypeOf<typeof IntegrationRT>;
+export type InstalledIntegration = z.infer<typeof IntegrationRT>;
 
-export const LogsDetectLoadingStepPayloadRT = t.type({
-  os: t.string,
-  arch: t.string,
-});
+export const LogsDetectLoadingStepPayloadRT = lazySchema(() =>
+  z.object({
+    os: boundedString({ maxLength: 128 }),
+    arch: boundedString({ maxLength: 128 }),
+  })
+);
 
-export const ElasticAgentStepPayloadRT = t.type({
-  agentId: t.string,
-});
+export const ElasticAgentStepPayloadRT = lazySchema(() =>
+  z.object({
+    agentId: boundedString({ maxLength: 256 }),
+  })
+);
 
-export type ElasticAgentStepPayload = t.TypeOf<typeof ElasticAgentStepPayloadRT>;
+export type ElasticAgentStepPayload = z.infer<typeof ElasticAgentStepPayloadRT>;
 
-export const InstallIntegrationsStepPayloadRT = t.array(IntegrationRT);
+export const InstallIntegrationsStepPayloadRT = lazySchema(() => z.array(IntegrationRT).max(100));
 
-export type InstallIntegrationsStepPayload = t.TypeOf<typeof InstallIntegrationsStepPayloadRT>;
+export type InstallIntegrationsStepPayload = z.infer<typeof InstallIntegrationsStepPayloadRT>;
 
-export const StepProgressPayloadRT = t.union([
-  LogsDetectLoadingStepPayloadRT,
-  ElasticAgentStepPayloadRT,
-  InstallIntegrationsStepPayloadRT,
-]);
+export const StepProgressPayloadRT = lazySchema(() =>
+  z.union([
+    LogsDetectLoadingStepPayloadRT,
+    ElasticAgentStepPayloadRT,
+    InstallIntegrationsStepPayloadRT,
+  ])
+);
 
-export type StepProgressPayload = t.TypeOf<typeof StepProgressPayloadRT>;
+export type StepProgressPayload = z.infer<typeof StepProgressPayloadRT>;

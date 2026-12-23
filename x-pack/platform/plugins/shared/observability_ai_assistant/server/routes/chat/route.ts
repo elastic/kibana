@@ -6,8 +6,8 @@
  */
 import { boomify, notImplemented } from '@hapi/boom';
 import { isInferenceError } from '@kbn/inference-common';
-import { toBooleanRt } from '@kbn/io-ts-utils';
-import * as t from 'io-ts';
+import { z, boundedString, unboundedString, lazySchema } from '@kbn/zod/v4';
+import { BooleanFromString } from '@kbn/zod-helpers/v4';
 import type { Observable } from 'rxjs';
 import { from, map } from 'rxjs';
 import { v4 } from 'uuid';
@@ -24,11 +24,11 @@ import { recallAndScore } from '../../functions/context/utils/recall_and_score';
 import { createObservabilityAIAssistantServerRoute } from '../create_observability_ai_assistant_server_route';
 import type { Instruction } from '../../../common/types';
 import {
-  assistantScopeType,
-  functionRt,
-  messageRt,
-  publicMessageRt,
-  screenContextRt,
+  assistantScopeSchema,
+  functionSchema,
+  messageSchema,
+  publicMessageSchema,
+  screenContextSchema,
 } from '../runtime_types';
 import type { ObservabilityAIAssistantRouteHandlerResources } from '../types';
 import type {
@@ -37,50 +37,45 @@ import type {
 } from '../../../common/conversation_complete';
 import type { ConversationCreateRequest } from '../../../common/types';
 
-const chatCompleteBaseRt = (apiType: 'public' | 'internal') =>
-  t.type({
-    body: t.intersection([
-      t.type({
-        messages: t.array(apiType === 'public' ? publicMessageRt : messageRt),
-        connectorId: t.string,
-        persist: toBooleanRt,
-      }),
-      t.partial({
-        isStream: t.union([t.undefined, toBooleanRt]), // accept undefined in order to default to true
-        conversationId: t.string,
-        title: t.string,
-        disableFunctions: toBooleanRt,
-        instructions: t.array(
-          t.union([
-            t.string,
-            t.type({
-              id: t.string,
-              text: t.string,
-            }),
-          ])
-        ),
-      }),
-    ]),
+const chatCompleteBodyBase = (apiType: 'public' | 'internal') =>
+  z.object({
+    messages: z.array(apiType === 'public' ? publicMessageSchema : messageSchema).max(1000),
+    connectorId: boundedString({ maxLength: 512 }),
+    persist: BooleanFromString,
+    isStream: BooleanFromString.optional(), // accept undefined in order to default to true
+    conversationId: boundedString({ maxLength: 512 }).optional(),
+    title: boundedString({ maxLength: 1024 }).optional(),
+    disableFunctions: BooleanFromString.optional(),
+    instructions: z
+      .array(
+        z.union([
+          unboundedString({ reason: 'User instructions may be arbitrarily long' }),
+          z.object({
+            id: boundedString({ maxLength: 512 }),
+            text: unboundedString({ reason: 'User instructions may be arbitrarily long' }),
+          }),
+        ])
+      )
+      .max(200)
+      .optional(),
   });
 
-const chatCompleteInternalRt = t.intersection([
-  chatCompleteBaseRt('internal'),
-  t.type({
-    body: t.type({
-      screenContexts: t.array(screenContextRt),
-      scopes: t.array(assistantScopeType),
+const chatCompleteInternalSchema = lazySchema(() =>
+  z.object({
+    body: chatCompleteBodyBase('internal').extend({
+      screenContexts: z.array(screenContextSchema).max(100),
+      scopes: z.array(assistantScopeSchema).max(20),
     }),
-  }),
-]);
+  })
+);
 
-const chatCompletePublicRt = t.intersection([
-  chatCompleteBaseRt('public'),
-  t.partial({
-    body: t.partial({
-      actions: t.array(functionRt),
+const chatCompletePublicSchema = lazySchema(() =>
+  z.object({
+    body: chatCompleteBodyBase('public').extend({
+      actions: z.array(functionSchema).max(200).optional(),
     }),
-  }),
-]);
+  })
+);
 
 async function initializeChatRequest({
   context,
@@ -136,21 +131,21 @@ const chatRoute = createObservabilityAIAssistantServerRoute({
       requiredPrivileges: ['ai_assistant'],
     },
   },
-  params: t.type({
-    body: t.intersection([
-      t.type({
-        name: t.string,
-        systemMessage: t.string,
-        messages: t.array(messageRt),
-        connectorId: t.string,
-        functions: t.array(functionRt),
-        scopes: t.array(assistantScopeType),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        name: boundedString({ maxLength: 256 }),
+        systemMessage: unboundedString({
+          reason: 'System prompt message may be arbitrarily large',
+        }),
+        messages: z.array(messageSchema).max(1000),
+        connectorId: boundedString({ maxLength: 512 }),
+        functions: z.array(functionSchema).max(200),
+        scopes: z.array(assistantScopeSchema).max(20),
+        functionCall: boundedString({ maxLength: 256 }).optional(),
       }),
-      t.partial({
-        functionCall: t.string,
-      }),
-    ]),
-  }),
+    })
+  ),
   handler: async (resources): Promise<Readable> => {
     const { params } = resources;
 
@@ -187,14 +182,18 @@ const chatRecallRoute = createObservabilityAIAssistantServerRoute({
       requiredPrivileges: ['ai_assistant'],
     },
   },
-  params: t.type({
-    body: t.type({
-      screenDescription: t.string,
-      connectorId: t.string,
-      scopes: t.array(assistantScopeType),
-      messages: t.array(messageRt),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        screenDescription: unboundedString({
+          reason: 'Screen description may be arbitrarily long',
+        }),
+        connectorId: boundedString({ maxLength: 512 }),
+        scopes: z.array(assistantScopeSchema).max(20),
+        messages: z.array(messageSchema).max(1000),
+      }),
+    })
+  ),
   handler: async (resources): Promise<Readable> => {
     const { client, simulateFunctionCalling, signal, isCloudEnabled } =
       await initializeChatRequest(resources);
@@ -245,7 +244,7 @@ const chatRecallRoute = createObservabilityAIAssistantServerRoute({
 
 async function chatComplete(
   resources: ObservabilityAIAssistantRouteHandlerResources & {
-    params: t.TypeOf<typeof chatCompleteInternalRt>;
+    params: z.output<typeof chatCompleteInternalSchema>;
   }
 ): Promise<{
   response$: Observable<StreamingChatResponseEventWithoutError | BufferFlushEvent>;
@@ -314,7 +313,7 @@ const chatCompleteRoute = createObservabilityAIAssistantServerRoute({
       requiredPrivileges: ['ai_assistant'],
     },
   },
-  params: chatCompleteInternalRt,
+  params: chatCompleteInternalSchema,
   handler: async (resources) => {
     const { params } = resources;
     const { response$, getConversation } = await chatComplete(resources);
@@ -341,7 +340,7 @@ const publicChatCompleteRoute = createObservabilityAIAssistantServerRoute({
       requiredPrivileges: ['ai_assistant'],
     },
   },
-  params: chatCompletePublicRt,
+  params: chatCompletePublicSchema,
   options: {
     tags: ['observability-ai-assistant'],
   },

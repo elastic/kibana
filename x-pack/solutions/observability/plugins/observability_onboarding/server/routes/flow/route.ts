@@ -6,7 +6,13 @@
  */
 
 import Boom from '@hapi/boom';
-import * as t from 'io-ts';
+import {
+  z,
+  boundedString,
+  savedObjectId as savedObjectIdSchema,
+  unboundedString,
+  lazySchema,
+} from '@kbn/zod/v4';
 import {
   NamingCollisionError,
   FleetUnauthorizedError,
@@ -45,21 +51,21 @@ const stepProgressUpdateRoute = createObservabilityOnboardingServerRoute({
         "This endpoint is meant to be called from user's terminal and authenticated using an API key with limited privileges. The saved object is accessed via an internal repository because that API key intentionally lacks privileges on the hidden `observability-onboarding-state` type. Authorization is enforced in-handler by a current-user ownership check against the flow's `createdBy`.",
     },
   },
-  params: t.type({
-    path: t.type({
-      id: t.string,
-      name: t.string,
-    }),
-    body: t.intersection([
-      t.type({
-        status: t.string,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        id: savedObjectIdSchema(),
+        name: boundedString({ maxLength: 256 }),
       }),
-      t.partial({ message: t.string }),
-      t.partial({
-        payload: StepProgressPayloadRT,
+      body: z.object({
+        status: boundedString({ maxLength: 128 }),
+        message: unboundedString({
+          reason: 'Base64-encoded terminal error message may exceed 64KB',
+        }).optional(),
+        payload: StepProgressPayloadRT.optional(),
       }),
-    ]),
-  }),
+    })
+  ),
   async handler(resources) {
     const {
       params: {
@@ -134,11 +140,13 @@ const getProgressRoute = createObservabilityOnboardingServerRoute({
         "The saved object is accessed via an internal repository because the hidden `observability-onboarding-state` type is not reachable through the request-scoped client. Authorization is enforced in-handler by a current-user ownership check against the flow's `createdBy`.",
     },
   },
-  params: t.type({
-    path: t.type({
-      onboardingId: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        onboardingId: savedObjectIdSchema(),
+      }),
+    })
+  ),
   async handler(resources): Promise<Pick<SavedObservabilityOnboardingFlow, 'progress'>> {
     const {
       params: {
@@ -320,18 +328,21 @@ const integrationsInstallRoute = createObservabilityOnboardingServerRoute({
         "This endpoint is meant to be called from user's terminal. Fleet package privileges are checked via the Package Service client, and the saved object is accessed via an internal repository because the API key used for installing integrations intentionally lacks privileges on the hidden `observability-onboarding-state` type. Authorization is enforced in-handler by a current-user ownership check against the flow's `createdBy`.",
     },
   },
-  params: t.type({
-    path: t.type({
-      onboardingId: t.string,
-    }),
-    query: t.union([
-      t.partial({
-        metricsEnabled: t.string,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        onboardingId: savedObjectIdSchema(),
       }),
-      t.undefined,
-    ]),
-    body: t.string,
-  }),
+      query: z
+        .object({
+          metricsEnabled: boundedString({ maxLength: 16 }).optional(),
+        })
+        .optional(),
+      body: unboundedString({
+        reason: 'TSV payload of up to 100 integrations with log paths may exceed 64KB',
+      }),
+    })
+  ),
   async handler({ context, request, response, params, core, plugins, services }) {
     const coreStart = await core.start();
     const savedObjectsClient = createObservabilityOnboardingInternalRepository(coreStart);

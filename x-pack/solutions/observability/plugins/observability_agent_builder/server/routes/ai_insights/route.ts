@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, savedObjectId } from '@kbn/zod/v4';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { KibanaResponseFactory } from '@kbn/core-http-server';
 import type { Logger } from '@kbn/logging';
@@ -125,9 +125,9 @@ export function getObservabilityAgentBuilderAiInsightsRouteRepository(): ServerR
         requiredPrivileges: [apiPrivileges.readAgentBuilder],
       },
     },
-    params: t.type({
-      body: t.type({
-        alertId: t.string,
+    params: z.object({
+      body: z.object({
+        alertId: savedObjectId(),
       }),
     }),
     handler: async ({ core, plugins, dataRegistry, logger, request, params, response }) => {
@@ -189,13 +189,13 @@ export function getObservabilityAgentBuilderAiInsightsRouteRepository(): ServerR
         requiredPrivileges: [apiPrivileges.readAgentBuilder],
       },
     },
-    params: t.type({
-      body: t.type({
-        errorId: t.string,
-        start: t.string,
-        end: t.string,
-        serviceName: t.string,
-        environment: t.union([t.string, t.undefined]),
+    params: z.object({
+      body: z.object({
+        errorId: boundedString({ maxLength: 512 }),
+        start: boundedString({ maxLength: 128 }),
+        end: boundedString({ maxLength: 128 }),
+        serviceName: boundedString({ maxLength: 512 }),
+        environment: boundedString({ maxLength: 512 }).optional(),
       }),
     }),
     handler: async ({ request, core, plugins, dataRegistry, params, response, logger }) => {
@@ -258,12 +258,14 @@ export function getObservabilityAgentBuilderAiInsightsRouteRepository(): ServerR
         requiredPrivileges: [apiPrivileges.readAgentBuilder],
       },
     },
-    params: t.type({
-      body: t.partial({
-        index: t.string,
-        id: t.string,
-        fields: t.record(t.string, t.unknown),
-      }),
+    params: z.object({
+      body: z
+        .object({
+          index: boundedString({ maxLength: 512 }),
+          id: boundedString({ maxLength: 512 }),
+          fields: z.record(boundedString({ maxLength: 512 }), z.unknown()),
+        })
+        .partial(),
     }),
     handler: async ({ request, core, params, response, logger, plugins }) => {
       const { index, id, fields } = params.body;

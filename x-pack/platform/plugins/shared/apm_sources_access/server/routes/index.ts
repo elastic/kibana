@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import {
   type ReturnOf,
   createServerRouteFactory,
@@ -56,17 +56,21 @@ const saveApmIndicesRoute = createApmSourcesServerRoute({
       requiredPrivileges: ['apm', 'apm_settings_write'],
     },
   },
-  params: t.type({
-    body: t.partial({
-      error: t.string,
-      onboarding: t.string,
-      span: t.string,
-      transaction: t.string,
-      metric: t.string,
-      // Keeping this one here for backward compatibility
-      sourcemap: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z
+        .object({
+          error: boundedString({ maxLength: 1024 }),
+          onboarding: boundedString({ maxLength: 1024 }),
+          span: boundedString({ maxLength: 1024 }),
+          transaction: boundedString({ maxLength: 1024 }),
+          metric: boundedString({ maxLength: 1024 }),
+          // Keeping this one here for backward compatibility
+          sourcemap: boundedString({ maxLength: 1024 }),
+        })
+        .partial(),
+    })
+  ),
   handler: async ({ params, context }): Promise<SavedObject<{}>> => {
     const {
       body: { sourcemap, ...indices },

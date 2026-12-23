@@ -82,7 +82,9 @@
     "@kbn/scout",
     "@kbn/scout-synthtrace",
     "@kbn/synthtrace-client",
-    "@kbn/core-http-browser"
+    "@kbn/core-http-browser",
+    "@kbn/zod",
+    "@kbn/zod-helpers"
   ],
   "exclude": [
     "target/**/*"

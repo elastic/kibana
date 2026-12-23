@@ -9,7 +9,6 @@
 
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { z } from '@kbn/zod/v4';
-import * as t from 'io-ts';
 import { validateAndDecodeParams } from './validate_and_decode_params';
 
 describe('validateAndDecodeParams', () => {
@@ -18,7 +17,7 @@ describe('validateAndDecodeParams', () => {
     expect(validateAndDecodeParams(request, undefined)).toEqual(undefined);
   });
 
-  it('only does formatting when using zod', () => {
+  it('formats and strips nullish request params', () => {
     const request = {
       params: {
         my_path_param: 'test',
@@ -31,40 +30,5 @@ describe('validateAndDecodeParams', () => {
         my_path_param: 'test',
       },
     });
-  });
-
-  it('additionally performs validation when using zod', () => {
-    const schema = t.type({
-      path: t.type({
-        my_path_param: t.string,
-      }),
-    });
-
-    const validRequest = {
-      params: {
-        my_path_param: 'test',
-      },
-      query: {},
-    } as KibanaRequest;
-
-    expect(validateAndDecodeParams(validRequest, schema)).toEqual({
-      path: {
-        my_path_param: 'test',
-      },
-    });
-
-    const invalidRequest = {
-      params: {
-        my_unexpected_param: 'test',
-      },
-    } as KibanaRequest;
-    const shouldThrow = () => {
-      return validateAndDecodeParams(invalidRequest, schema);
-    };
-
-    expect(shouldThrow).toThrowErrorMatchingInlineSnapshot(`
-      "Failed to validate: 
-        in /path/my_path_param: undefined does not match expected type string"
-    `);
   });
 });

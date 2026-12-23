@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import type { InferenceConnector } from '@kbn/inference-common';
 import { OBSERVABILITY_AI_ASSISTANT_SUBFEATURE_ID } from '../../../common/feature';
 import { createObservabilityAIAssistantServerRoute } from '../create_observability_ai_assistant_server_route';
@@ -32,11 +32,13 @@ const listConnectorsRoute = createObservabilityAIAssistantServerRoute({
 
 const getConnectorByIdRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'GET /internal/observability_ai_assistant/connectors/{connectorId}',
-  params: t.type({
-    path: t.type({
-      connectorId: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        connectorId: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],

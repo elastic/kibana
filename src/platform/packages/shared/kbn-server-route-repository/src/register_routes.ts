@@ -23,13 +23,12 @@ import type {
 import { parseEndpoint } from '@kbn/server-route-repository-utils';
 import type { ServerSentEvent } from '@kbn/sse-utils';
 import { observableIntoEventSourceStream } from '@kbn/sse-utils-server';
-import { isZod } from '@kbn/zod/v4';
 import { merge, omit } from 'lodash';
 import type { Observable } from 'rxjs';
 import { isObservable } from 'rxjs';
 import { makeZodValidationObject } from './make_zod_validation_object';
 import { validateAndDecodeParams } from './validate_and_decode_params';
-import { noParamsValidationObject, passThroughValidationObject } from './validation_objects';
+import { noParamsValidationObject } from './validation_objects';
 
 const CLIENT_CLOSED_REQUEST = {
   statusCode: 499,
@@ -165,14 +164,10 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
 
     logger.debug(`Registering endpoint ${endpoint}`);
 
-    let validationObject;
-    if (params === undefined) {
-      validationObject = noParamsValidationObject;
-    } else if (isZod(params)) {
-      validationObject = makeZodValidationObject(params as ZodParamsObject);
-    } else {
-      validationObject = passThroughValidationObject;
-    }
+    const validationObject =
+      params === undefined
+        ? noParamsValidationObject
+        : makeZodValidationObject(params as ZodParamsObject);
 
     const access = options?.access ?? (pathname.startsWith('/internal/') ? 'internal' : 'public');
 

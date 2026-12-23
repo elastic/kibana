@@ -5,18 +5,20 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import { createObservabilityAIAssistantServerRoute } from '../create_observability_ai_assistant_server_route';
 import { createOrUpdateConversationIndexAssets } from '../../service/index_assets/create_or_update_conversation_index_assets';
 import { createOrUpdateKnowledgeBaseIndexAssets } from '../../service/index_assets/create_or_update_knowledge_base_index_assets';
 
 const createOrUpdateIndexAssetsRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/index_assets',
-  params: t.type({
-    query: t.type({
-      inference_id: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        inference_id: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],

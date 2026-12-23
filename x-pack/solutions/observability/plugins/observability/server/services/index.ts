@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import type {
   IScopedClusterClient,
   IUiSettingsClient,
@@ -15,29 +15,27 @@ import type {
 import type { LicensingApiRequestHandlerContext } from '@kbn/licensing-plugin/server';
 import { flatten } from 'lodash';
 
-export const alertDetailsContextRt = t.intersection([
-  t.type({
-    alert_started_at: t.string,
-  }),
-  t.partial({
+export const alertDetailsContextRt = lazySchema(() =>
+  z.object({
+    alert_started_at: boundedString({ maxLength: 128 }),
     // alert fields used for log rate analysis
-    alert_rule_parameter_time_size: t.string,
-    alert_rule_parameter_time_unit: t.string,
+    alert_rule_parameter_time_size: boundedString({ maxLength: 64 }).optional(),
+    alert_rule_parameter_time_unit: boundedString({ maxLength: 64 }).optional(),
 
     // apm fields
-    'service.name': t.string,
-    'service.environment': t.string,
-    'transaction.type': t.string,
-    'transaction.name': t.string,
+    'service.name': boundedString({ maxLength: 512 }).optional(),
+    'service.environment': boundedString({ maxLength: 512 }).optional(),
+    'transaction.type': boundedString({ maxLength: 512 }).optional(),
+    'transaction.name': boundedString({ maxLength: 1024 }).optional(),
 
     // infrastructure fields
-    'host.name': t.string,
-    'container.id': t.string,
-    'kubernetes.pod.name': t.string,
-  }),
-]);
+    'host.name': boundedString({ maxLength: 512 }).optional(),
+    'container.id': boundedString({ maxLength: 512 }).optional(),
+    'kubernetes.pod.name': boundedString({ maxLength: 512 }).optional(),
+  })
+);
 
-export type AlertDetailsContextualInsightsHandlerQuery = t.TypeOf<typeof alertDetailsContextRt>;
+export type AlertDetailsContextualInsightsHandlerQuery = z.infer<typeof alertDetailsContextRt>;
 
 export interface AlertDetailsContextualInsight {
   key: string;

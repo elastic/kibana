@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { nonEmptyStringRt, toBooleanRt } from '@kbn/io-ts-utils';
-import * as t from 'io-ts';
+import { z, boundedString, unboundedString, lazySchema } from '@kbn/zod/v4';
+import { BooleanFromString } from '@kbn/zod-helpers/v4';
 import type {
   InferenceInferenceEndpointInfo,
   MlTrainedModelStats,
@@ -44,12 +44,14 @@ const getKnowledgeBaseStatus = createObservabilityAIAssistantServerRoute({
 
 const setupKnowledgeBase = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/kb/setup',
-  params: t.type({
-    query: t.intersection([
-      t.type({ inference_id: t.string }),
-      t.partial({ wait_until_complete: toBooleanRt }),
-    ]),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        inference_id: boundedString({ maxLength: 512 }),
+        wait_until_complete: BooleanFromString.optional(),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -71,11 +73,13 @@ const setupKnowledgeBase = createObservabilityAIAssistantServerRoute({
 
 const warmupModelKnowledgeBase = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/kb/warmup_model',
-  params: t.type({
-    query: t.type({
-      inference_id: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        inference_id: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -157,13 +161,15 @@ const getKnowledgeBaseUserInstructions = createObservabilityAIAssistantServerRou
 
 const saveKnowledgeBaseUserInstruction = createObservabilityAIAssistantServerRoute({
   endpoint: 'PUT /internal/observability_ai_assistant/kb/user_instructions',
-  params: t.type({
-    body: t.type({
-      id: t.string,
-      text: nonEmptyStringRt,
-      public: toBooleanRt,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        id: boundedString({ maxLength: 512 }),
+        text: unboundedString({ reason: 'User instruction text may be arbitrarily long' }).min(1),
+        public: BooleanFromString,
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -186,13 +192,15 @@ const getKnowledgeBaseEntries = createObservabilityAIAssistantServerRoute({
       requiredPrivileges: ['ai_assistant'],
     },
   },
-  params: t.type({
-    query: t.type({
-      query: t.string,
-      sortBy: t.string,
-      sortDirection: t.union([t.literal('asc'), t.literal('desc')]),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        query: boundedString({ maxLength: 4096 }),
+        sortBy: boundedString({ maxLength: 256 }),
+        sortDirection: z.enum(['asc', 'desc']),
+      }),
+    })
+  ),
   handler: async (
     resources
   ): Promise<{
@@ -205,28 +213,32 @@ const getKnowledgeBaseEntries = createObservabilityAIAssistantServerRoute({
   },
 });
 
-const knowledgeBaseEntryRt = t.intersection([
-  t.type({
-    id: t.string,
-    title: t.string,
-    text: nonEmptyStringRt,
-  }),
-  t.partial({
-    public: toBooleanRt,
-    labels: t.record(t.string, t.string),
-    role: t.union([
-      t.literal(KnowledgeBaseEntryRole.AssistantSummarization),
-      t.literal(KnowledgeBaseEntryRole.UserEntry),
-      t.literal(KnowledgeBaseEntryRole.Elastic),
-    ]),
-  }),
-]);
+const knowledgeBaseEntrySchema = lazySchema(() =>
+  z.object({
+    id: boundedString({ maxLength: 512 }),
+    title: boundedString({ maxLength: 1024 }),
+    text: unboundedString({ reason: 'Knowledge base entry text may be arbitrarily long' }).min(1),
+    public: BooleanFromString.optional(),
+    labels: z
+      .record(boundedString({ maxLength: 256 }), boundedString({ maxLength: 1024 }))
+      .optional(),
+    role: z
+      .enum([
+        KnowledgeBaseEntryRole.AssistantSummarization,
+        KnowledgeBaseEntryRole.UserEntry,
+        KnowledgeBaseEntryRole.Elastic,
+      ])
+      .optional(),
+  })
+);
 
 const saveKnowledgeBaseEntry = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/kb/entries/save',
-  params: t.type({
-    body: knowledgeBaseEntryRt,
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: knowledgeBaseEntrySchema,
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -249,11 +261,13 @@ const saveKnowledgeBaseEntry = createObservabilityAIAssistantServerRoute({
 
 const deleteKnowledgeBaseEntry = createObservabilityAIAssistantServerRoute({
   endpoint: 'DELETE /internal/observability_ai_assistant/kb/entries/{entryId}',
-  params: t.type({
-    path: t.type({
-      entryId: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        entryId: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -267,11 +281,13 @@ const deleteKnowledgeBaseEntry = createObservabilityAIAssistantServerRoute({
 
 const importKnowledgeBaseEntries = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/kb/entries/import',
-  params: t.type({
-    body: t.type({
-      entries: t.array(knowledgeBaseEntryRt),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        entries: z.array(knowledgeBaseEntrySchema).max(10_000),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],

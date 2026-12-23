@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import * as t from 'io-ts';
+import { z } from '@kbn/zod/v4';
 import type { CoreSetup } from '@kbn/core-lifecycle-browser';
 import { createRepositoryClient } from './create_repository_client';
 
@@ -104,9 +104,9 @@ describe('createRepositoryClient', () => {
     const repository = {
       'GET /internal/handler/{param}': {
         endpoint: 'GET /internal/handler/{param}',
-        params: t.type({
-          path: t.type({
-            param: t.string,
+        params: z.object({
+          path: z.object({
+            param: z.string(),
           }),
         }),
         handler: jest.fn().mockResolvedValue('OK'),
@@ -136,9 +136,9 @@ describe('createRepositoryClient', () => {
     const repository = {
       'GET /internal/handler': {
         endpoint: 'GET /internal/handler',
-        params: t.type({
-          body: t.type({
-            payload: t.string,
+        params: z.object({
+          body: z.object({
+            payload: z.string(),
           }),
         }),
         handler: jest.fn().mockResolvedValue('OK'),
@@ -170,9 +170,9 @@ describe('createRepositoryClient', () => {
     const repository = {
       'GET /internal/handler': {
         endpoint: 'GET /internal/handler',
-        params: t.type({
-          query: t.type({
-            parameter: t.string,
+        params: z.object({
+          query: z.object({
+            parameter: z.string(),
           }),
         }),
         handler: jest.fn().mockResolvedValue('OK'),

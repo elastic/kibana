@@ -8,14 +8,13 @@ import { errors } from '@elastic/elasticsearch';
 import { isResponseError } from '@kbn/es-errors';
 import Boom from '@hapi/boom';
 import type { CoreSetup, Logger, RouteRegistrar, RouteSecurity } from '@kbn/core/server';
-import type { IoTsParamsObject, ServerRouteRepository } from '@kbn/server-route-repository';
+import type { ServerRouteRepository, ZodParamsObject } from '@kbn/server-route-repository';
 import {
-  decodeRequestParams,
-  stripNullishRequestParameters,
+  makeZodValidationObject,
+  noParamsValidationObject,
   parseEndpoint,
-  passThroughValidationObject,
+  stripNullishRequestParameters,
 } from '@kbn/server-route-repository';
-import * as t from 'io-ts';
 import type { DatasetQualityRequestHandlerContext } from '../types';
 import type { DatasetQualityRouteHandlerResources } from './types';
 
@@ -50,20 +49,21 @@ export function registerRoutes({
     (router[method] as RouteRegistrar<typeof method, DatasetQualityRequestHandlerContext>)(
       {
         path: pathname,
-        validate: passThroughValidationObject,
+        validate: params
+          ? makeZodValidationObject(params as ZodParamsObject)
+          : noParamsValidationObject,
         options,
         security: route.security as RouteSecurity,
       },
       async (context, request, response) => {
         try {
-          const decodedParams = decodeRequestParams(
-            stripNullishRequestParameters({
-              params: request.params,
-              body: request.body,
-              query: request.query,
-            }),
-            (params as IoTsParamsObject) ?? t.strict({})
-          );
+          const decodedParams = params
+            ? stripNullishRequestParameters({
+                params: request.params,
+                body: request.body,
+                query: request.query,
+              })
+            : undefined;
 
           const data = await handler({
             context,

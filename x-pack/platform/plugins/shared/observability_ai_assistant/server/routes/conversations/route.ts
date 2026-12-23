@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import type { Conversation } from '../../../common/types';
 import { MessageRole } from '../../../common/types';
 import { createObservabilityAIAssistantServerRoute } from '../create_observability_ai_assistant_server_route';
-import { conversationCreateRt, conversationUpdateRt } from '../runtime_types';
+import { conversationCreateSchema, conversationUpdateSchema } from '../runtime_types';
 
 // backwards compatibility for messages with system role
 const getConversationWithoutSystemMessages = (conversation: Conversation) => {
@@ -26,11 +26,13 @@ const getConversationWithoutSystemMessages = (conversation: Conversation) => {
 
 const getConversationRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'GET /internal/observability_ai_assistant/conversation/{conversationId}',
-  params: t.type({
-    path: t.type({
-      conversationId: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        conversationId: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -49,11 +51,15 @@ const getConversationRoute = createObservabilityAIAssistantServerRoute({
 
 const findConversationsRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/conversations',
-  params: t.partial({
-    body: t.partial({
-      query: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z
+        .object({
+          query: boundedString({ maxLength: 4096 }).optional(),
+        })
+        .optional(),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -75,11 +81,13 @@ const findConversationsRoute = createObservabilityAIAssistantServerRoute({
 
 const createConversationRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/conversation',
-  params: t.type({
-    body: t.type({
-      conversation: conversationCreateRt,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        conversation: conversationCreateSchema,
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -95,11 +103,13 @@ const createConversationRoute = createObservabilityAIAssistantServerRoute({
 
 const duplicateConversationRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/conversation/{conversationId}/duplicate',
-  params: t.type({
-    path: t.type({
-      conversationId: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        conversationId: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -115,14 +125,16 @@ const duplicateConversationRoute = createObservabilityAIAssistantServerRoute({
 
 const updateConversationRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'PUT /internal/observability_ai_assistant/conversation/{conversationId}',
-  params: t.type({
-    path: t.type({
-      conversationId: t.string,
-    }),
-    body: t.type({
-      conversation: conversationUpdateRt,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        conversationId: boundedString({ maxLength: 512 }),
+      }),
+      body: z.object({
+        conversation: conversationUpdateSchema,
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -138,11 +150,13 @@ const updateConversationRoute = createObservabilityAIAssistantServerRoute({
 
 const deleteConversationRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'DELETE /internal/observability_ai_assistant/conversation/{conversationId}',
-  params: t.type({
-    path: t.type({
-      conversationId: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        conversationId: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -158,15 +172,19 @@ const deleteConversationRoute = createObservabilityAIAssistantServerRoute({
 
 const patchConversationRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'PATCH /internal/observability_ai_assistant/conversation/{conversationId}',
-  params: t.type({
-    path: t.type({
-      conversationId: t.string,
-    }),
-    body: t.partial({
-      public: t.boolean,
-      archived: t.boolean,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        conversationId: boundedString({ maxLength: 512 }),
+      }),
+      body: z
+        .object({
+          public: z.boolean(),
+          archived: z.boolean(),
+        })
+        .partial(),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],

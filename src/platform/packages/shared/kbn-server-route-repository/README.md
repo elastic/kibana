@@ -129,7 +129,7 @@ The client translates the endpoint and the options (including request parameters
 
 ## Request parameter validation
 
-When creating your routes, you can provide either a `zod` schema or an `io-ts` codec to be used when validating incoming requests.
+When creating your routes, you can provide a `zod` schema to be used when validating incoming requests.
 
 ```javascript
 import { z } from '@kbn/zod/v4';

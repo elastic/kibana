@@ -5,24 +5,26 @@
  * 2.0.
  */
 
-import { nonEmptyStringRt, toBooleanRt } from '@kbn/io-ts-utils';
-import * as t from 'io-ts';
+import { z, boundedString, unboundedString, lazySchema } from '@kbn/zod/v4';
+import { BooleanFromString } from '@kbn/zod-helpers/v4';
 import { v4 } from 'uuid';
 import type { FunctionDefinition } from '../../../common/functions/types';
 import { KnowledgeBaseEntryRole } from '../../../common/types';
 import type { RecalledEntry } from '../../service/knowledge_base_service';
 import { getSystemMessageFromInstructions } from '../../service/util/get_system_message_from_instructions';
 import { createObservabilityAIAssistantServerRoute } from '../create_observability_ai_assistant_server_route';
-import { assistantScopeType } from '../runtime_types';
+import { assistantScopeSchema } from '../runtime_types';
 import { getDatasetInfo } from '../../functions/get_dataset_info';
 
 const getFunctionsRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'GET /internal/observability_ai_assistant/functions',
-  params: t.type({
-    query: t.partial({
-      scopes: t.union([t.array(assistantScopeType), assistantScopeType]),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        scopes: z.union([z.array(assistantScopeSchema).max(20), assistantScopeSchema]).optional(),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -81,9 +83,14 @@ const getFunctionsRoute = createObservabilityAIAssistantServerRoute({
 
 const functionDatasetInfoRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'GET /internal/observability_ai_assistant/functions/get_dataset_info',
-  params: t.type({
-    query: t.type({ index: t.string, connectorId: t.string }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        index: boundedString({ maxLength: 512 }),
+        connectorId: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -121,25 +128,24 @@ const functionDatasetInfoRoute = createObservabilityAIAssistantServerRoute({
 
 const functionRecallRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/functions/recall',
-  params: t.type({
-    body: t.intersection([
-      t.type({
-        queries: t.array(
-          t.intersection([
-            t.type({
-              text: t.string,
-            }),
-            t.partial({
-              boost: t.number,
-            }),
-          ])
-        ),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        queries: z
+          .array(
+            z.object({
+              text: unboundedString({ reason: 'Recall query text may be arbitrarily long' }),
+              boost: z.number().optional(),
+            })
+          )
+          .max(100),
+        categories: z
+          .array(boundedString({ maxLength: 256 }))
+          .max(100)
+          .optional(),
       }),
-      t.partial({
-        categories: t.array(t.string),
-      }),
-    ]),
-  }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
@@ -163,14 +169,18 @@ const functionRecallRoute = createObservabilityAIAssistantServerRoute({
 
 const functionSummariseRoute = createObservabilityAIAssistantServerRoute({
   endpoint: 'POST /internal/observability_ai_assistant/functions/summarize',
-  params: t.type({
-    body: t.type({
-      title: t.string,
-      text: nonEmptyStringRt,
-      public: toBooleanRt,
-      labels: t.record(t.string, t.string),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        title: boundedString({ maxLength: 1024 }),
+        text: unboundedString({
+          reason: 'Knowledge base summary text may be arbitrarily long',
+        }).min(1),
+        public: BooleanFromString,
+        labels: z.record(boundedString({ maxLength: 256 }), boundedString({ maxLength: 1024 })),
+      }),
+    })
+  ),
   security: {
     authz: {
       requiredPrivileges: ['ai_assistant'],
