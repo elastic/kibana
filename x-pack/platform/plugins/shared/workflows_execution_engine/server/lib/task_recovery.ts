@@ -110,7 +110,8 @@ export async function resolveInterruptedWorkflowRunTask({
     {
       message: taskRecoveryMessages.workflowRunInterrupted,
     },
-    {},
+    // The queue drain that follows counts slots through search, so it must see this write.
+    { refresh: 'wait_for' },
     execution
   );
 
@@ -204,7 +205,8 @@ export async function resolveInterruptedWorkflowResumeTask({
     {
       message: taskRecoveryMessages.workflowResumeInterrupted,
     },
-    {},
+    // The queue drain that follows counts slots through search, so it must see this write.
+    { refresh: 'wait_for' },
     execution
   );
 

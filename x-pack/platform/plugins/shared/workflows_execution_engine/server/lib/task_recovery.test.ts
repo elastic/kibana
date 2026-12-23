@@ -243,6 +243,9 @@ describe('resolveInterruptedWorkflowRunTask', () => {
       type: TASK_RECOVERY_ERROR_TYPE,
       message: taskRecoveryMessages.workflowRunInterrupted,
     });
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({ refresh: 'wait_for' })
+    );
   });
 
   it('returns run_workflow when execution is missing on retry and logs a warning', async () => {
@@ -440,6 +443,9 @@ describe('resolveInterruptedWorkflowResumeTask', () => {
       type: TASK_RECOVERY_ERROR_TYPE,
       message: taskRecoveryMessages.workflowResumeInterrupted,
     });
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({ refresh: 'wait_for' })
+    );
   });
 
   it('returns resume_workflow when execution is missing on retry and logs a warning', async () => {
