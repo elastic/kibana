@@ -23,6 +23,7 @@ import type {
   ReportGraphStepPanelTabChangedParams,
 } from './types';
 import { WorkflowVisualEditorEventTypes } from './types';
+import type { WorkflowsTelemetryEvent } from '../types';
 
 export const workflowVisualEditorEventNames = {
   [WorkflowVisualEditorEventTypes.GraphEditorOpened]: 'Workflow graph editor opened',
@@ -305,3 +306,8 @@ export const workflowVisualEditorEventSchemas = {
   [WorkflowVisualEditorEventTypes.GraphConnectorCreateStarted]: graphConnectorCreateStartedSchema,
   [WorkflowVisualEditorEventTypes.GraphConnectorCreated]: graphConnectorCreatedSchema,
 };
+
+/** Registered on demand, once the plugin is set up, to keep the schemas out of its page-load bundle. */
+export const workflowVisualEditorTelemetryEvents: WorkflowsTelemetryEvent[] = Object.entries(
+  workflowVisualEditorEventSchemas
+).map(([key, schema]) => ({ eventType: key as WorkflowVisualEditorEventTypes, schema }));
