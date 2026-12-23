@@ -40,7 +40,6 @@ const PROCESSOR_TYPES = [
   'transform',
 ] as const;
 
-// Apps without an exported deeplinks constant stay literals.
 const FROM_APPS = [
   DISCOVER_APP_ID,
   DASHBOARD_APP_ID,
@@ -68,7 +67,7 @@ const FROM_APPS = [
   'workflows',
 ] as const;
 
-// Only codes already public in Kibana until the full list is confirmed. Any other code reports as other.
+// Restrict telemetry to diagnostic codes already public in Kibana.
 const SERVER_DIAGNOSTIC_CODES = [
   'invalid_ottl',
   'unused_field',

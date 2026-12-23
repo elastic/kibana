@@ -301,7 +301,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     validate: validateUnit,
     onDiagnostics: markCheckDiagnostics,
   });
-  // Deliberate order: effects run in declaration order, and the attempt must precede its failure.
+  // Effects run in order. Report the attempt before a blocked review reports failure.
   const trackAcceptedSave = useTrackSaveAttempted({ isReviewOpen, changes: unitChanges });
   useTrackBlockedReview({ isReviewOpen, problems: reviewProblems, check: reviewCheck });
   const saveFromReviewTracked = useCallback(() => {

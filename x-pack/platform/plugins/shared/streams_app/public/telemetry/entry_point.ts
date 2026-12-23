@@ -33,7 +33,6 @@ interface HistoryWithState {
   replace: (location: { pathname: string; search: string; hash: string; state?: unknown }) => void;
 }
 
-/** Reads the entry point tag a locator left in the location state, then clears it. */
 export const takeTaggedEntryPoint = (history: HistoryWithState): string | undefined => {
   const { state } = history.location;
   if (typeof state !== 'object' || state === null || !('entryPoint' in state)) return undefined;

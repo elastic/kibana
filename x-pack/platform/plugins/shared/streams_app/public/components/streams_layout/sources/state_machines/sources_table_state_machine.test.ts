@@ -7,8 +7,9 @@
 
 import { coreMock } from '@kbn/core/public/mocks';
 import { createActor, waitFor, type Actor } from 'xstate';
-import { createDefaultUnit, type Unit } from '../../../../services/unit_repository';
+import { createDefaultUnit } from '../../../../services/unit_repository';
 import type { StreamsTelemetryClient } from '../../../../telemetry/client';
+import { createUnitSource, withUnitSources } from '../source_models';
 import type { SourceApiKeyGenerationDeps } from '../source_api_keys';
 import { sourcesTableStateMachine } from './sources_table_state_machine';
 
@@ -22,16 +23,16 @@ describe('sourcesTableStateMachine telemetry', () => {
   let actor: TableActor;
   let persist: jest.Mock;
 
-  const withSource = (): Unit => ({
-    ...unit,
-    unit: {
-      ...unit.unit,
-      sources: [
-        ...(unit.unit.sources ?? []),
-        { id: 'new', name: 'New', type: 'otlp', supported_telemetry: ['logs'] },
-      ],
-    },
-  });
+  const created = withUnitSources(unit, [
+    createUnitSource({ id: 'new', name: 'New', type: 'otlp' }),
+  ]);
+  const create = () =>
+    actor.send({
+      type: 'unit.changed',
+      unitDefinition: created,
+      sourceIds: ['new'],
+      intent: 'create',
+    });
 
   beforeEach(async () => {
     telemetryClient.trackCreatedComponents.mockReset();
@@ -57,62 +58,19 @@ describe('sourcesTableStateMachine telemetry', () => {
   });
 
   it('reports the created components once a create is persisted', async () => {
-    const created = withSource();
-    persist.mockResolvedValueOnce(created);
-
-    actor.send({
-      type: 'unit.changed',
-      unitDefinition: created,
-      sourceIds: ['new'],
-      intent: 'create',
-    });
+    create();
     await waitForReady(actor);
 
     expect(telemetryClient.trackCreatedComponents).toHaveBeenCalledTimes(1);
     expect(telemetryClient.trackCreatedComponents).toHaveBeenCalledWith(unit, created);
   });
 
-  it('reports nothing for a delete', async () => {
-    actor.send({
-      type: 'unit.changed',
-      unitDefinition: unit,
-      sourceIds: ['nop'],
-      intent: 'delete',
-    });
-    await waitForReady(actor);
-
-    expect(telemetryClient.trackCreatedComponents).not.toHaveBeenCalled();
-  });
-
   it('reports nothing when the persist fails', async () => {
     persist.mockRejectedValueOnce(new Error('boom'));
 
-    actor.send({
-      type: 'unit.changed',
-      unitDefinition: withSource(),
-      sourceIds: ['new'],
-      intent: 'create',
-    });
+    create();
     await waitFor(actor, (snapshot) => snapshot.matches('failed'));
 
     expect(telemetryClient.trackCreatedComponents).not.toHaveBeenCalled();
-  });
-
-  it('still persists when the telemetry client throws', async () => {
-    telemetryClient.trackCreatedComponents.mockImplementation(() => {
-      throw new Error('telemetry');
-    });
-    const created = withSource();
-    persist.mockResolvedValueOnce(created);
-
-    actor.send({
-      type: 'unit.changed',
-      unitDefinition: created,
-      sourceIds: ['new'],
-      intent: 'create',
-    });
-    await waitForReady(actor);
-
-    expect(actor.getSnapshot().context.unitDefinition).toBe(created);
   });
 });

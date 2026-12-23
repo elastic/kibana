@@ -58,7 +58,6 @@ export function StreamsLayout() {
     () => STREAMS_LAYOUT_TABS.filter((tabId) => showClassic || tabId !== 'classic'),
     [showClassic]
   );
-  // Telemetry waits for the tab to render: a tab that owns its header skips the unit check.
   const isTabShown =
     hasV2Access &&
     isStreamsLayoutTab(tab) &&
@@ -90,11 +89,10 @@ export function StreamsLayout() {
     [visibleTabs, unitId, tab, router, rangeFrom, rangeTo]
   );
 
-  // Keyed by unit and tab, so flyout URL changes and StrictMode re-runs report nothing.
   const lastReportedPage = useRef<string>();
   useEffect(() => {
     if (!isTabShown || !isStreamsLayoutTab(tab)) {
-      // A confirmed missing unit ends the visit, so coming back reports again. Checking does not.
+      // A missing unit ends the visit. A pending check can resume it.
       if (unitCheck === 'notFound') lastReportedPage.current = undefined;
       return;
     }

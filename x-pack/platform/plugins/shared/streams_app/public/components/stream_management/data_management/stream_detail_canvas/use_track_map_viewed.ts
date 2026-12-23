@@ -23,7 +23,6 @@ export const MAP_VIEWED_STATS_TIMEOUT_MS = 10_000;
 
 const hasType = (types: readonly string[], type: string): boolean => types.includes(type);
 
-/** Reports once per mount, when stats have settled or the timeout passed. */
 export const useTrackMapViewed = ({
   unit,
   savedConnectedDestinationIds,
@@ -31,9 +30,9 @@ export const useTrackMapViewed = ({
   readOnly,
   isUnitLoaded,
 }: {
-  /** The saved unit, so the counts match the stats and leave out unsaved edits. */
+  /** Use the saved unit to match the stats. */
   unit: Unit;
-  /** The destinations that ask for stats: the others never get an entry to wait for. */
+  /** Disconnected destinations never request stats. */
   savedConnectedDestinationIds: ReadonlySet<string>;
   nodeCount: number;
   readOnly: boolean;

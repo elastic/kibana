@@ -104,7 +104,7 @@ export const CreateSourceModal = ({
     telemetryClient.trackSourceCreateStarted({ entry_point: addsToMap ? 'map' : 'sources_tab' });
   }, [telemetryClient, addsToMap]);
 
-  // Done closes through here too. A saved source whose API key failed is not a cancel.
+  // API key generation can fail after the source is saved.
   const handleClose = () => {
     if (!createdSource || isCreatePersistFailed) {
       telemetryClient.trackSourceCreateCancelled({

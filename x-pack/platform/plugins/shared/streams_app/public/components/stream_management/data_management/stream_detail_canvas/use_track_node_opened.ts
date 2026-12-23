@@ -33,7 +33,6 @@ interface OpenFlyouts {
   routingTarget?: RoutingFlyoutTarget;
 }
 
-/** Returns a function that reports a node open, unless the flyout of that node is already open. */
 export const useTrackNodeOpened = ({
   openSourceId,
   flyoutName,

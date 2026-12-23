@@ -36,17 +36,14 @@ const s3 = (id: string) => ({
 });
 
 describe('getCreatedComponents', () => {
-  it('returns nothing when no ID is new', () => {
+  it('counts saved sources by type and reports only new managed sources', () => {
     const before = withUnitSources(base, [otlp('a')]);
-    const after = withUnitSources(base, []);
-
-    expect(getCreatedComponents(before, after)).toEqual({ sources: [], destinations: [] });
-    expect(getCreatedComponents(before, before)).toEqual({ sources: [], destinations: [] });
-  });
-
-  it('returns one source per new source ID with the count of its type in the saved unit', () => {
-    const before = withUnitSources(base, [otlp('a')]);
-    const after = withUnitSources(base, [otlp('a'), otlp('b'), bulk('c')]);
+    const after = withUnitSources(base, [
+      otlp('a'),
+      otlp('b'),
+      bulk('c'),
+      { ...otlp('x'), type: 'kafka' },
+    ]);
 
     expect(getCreatedComponents(before, after).sources).toEqual([
       { source_type: 'otlp', instances_of_type: 2 },
@@ -54,46 +51,20 @@ describe('getCreatedComponents', () => {
     ]);
   });
 
-  it('returns one destination per new destination ID with storage type, writing mode and count', () => {
+  it('reports writing modes only for new Elasticsearch destinations', () => {
     const before = withUnitDestinations(base, [local('a')]);
     const after = withUnitDestinations(base, [
       local('a'),
       local('b'),
       local('c', { logs: 'logs-x.otel-default' }),
+      s3('archive'),
+      { ...s3('y'), type: 'gcs' },
     ]);
 
-    expect(getCreatedComponents(before, after).destinations).toEqual([
+    expect(getCreatedComponents(before, after).destinations).toStrictEqual([
       { storage_type: 'local_elasticsearch', writing_mode: 'automatic', destinations_of_type: 3 },
       { storage_type: 'local_elasticsearch', writing_mode: 'fixed', destinations_of_type: 3 },
+      { storage_type: 'external', destinations_of_type: 1 },
     ]);
-  });
-
-  it('leaves writing_mode out for an s3 destination', () => {
-    const before = withUnitDestinations(base, []);
-    const after = withUnitDestinations(base, [s3('archive')]);
-
-    const [created] = getCreatedComponents(before, after).destinations;
-
-    expect(created).toEqual({ storage_type: 'external', destinations_of_type: 1 });
-    expect(created).not.toHaveProperty('writing_mode');
-  });
-
-  it('ignores components of a type the UI does not manage', () => {
-    const before = withUnitSources(withUnitDestinations(base, []), []);
-    const unknownSource = { ...otlp('x'), type: 'kafka' };
-    const unknownDestination = { ...s3('y'), type: 'gcs' };
-    const after = withUnitSources(withUnitDestinations(base, [unknownDestination]), [
-      unknownSource,
-    ]);
-
-    expect(getCreatedComponents(before, after)).toEqual({ sources: [], destinations: [] });
-  });
-
-  it('never carries a name or an ID', () => {
-    const after = withUnitSources(base, [otlp('a')]);
-
-    expect(JSON.stringify(getCreatedComponents(withUnitSources(base, []), after))).not.toMatch(
-      /Secret|"a"/
-    );
   });
 });

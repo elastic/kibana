@@ -23,7 +23,7 @@ import type { CanvasState, CanvasStateServiceDeps, CanvasUrlEvent } from './type
 type CanvasActionArgs = ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>;
 type TelemetryDeps = Pick<CanvasStateServiceDeps, 'telemetryClient'>;
 
-// Run these before any assign: they read the context as it was before the change.
+// Diff before the machine replaces the saved unit.
 const getChangedNodeTypes = ({ context }: CanvasActionArgs): string[] =>
   toChangedNodeTypes(
     diffUnits(context.unit, context.nextUnit, { routingSignalEdits: context.routingSignalEdits })

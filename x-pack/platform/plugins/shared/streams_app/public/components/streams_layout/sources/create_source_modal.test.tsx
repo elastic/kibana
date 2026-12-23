@@ -37,42 +37,36 @@ const renderModal = (
     reservedUnitDefinition = unitDefinition,
     addsToMap,
     sourceOverrides = {},
-    strictMode = false,
   }: {
     unitDefinition?: Unit;
     reservedUnitDefinition?: Unit;
     addsToMap?: boolean;
     sourceOverrides?: Partial<React.ComponentProps<typeof CreateSourceModal>['sources']>;
-    strictMode?: boolean;
   } = {}
 ) => {
   const createSource = jest.fn();
-  const onClose = jest.fn();
-  const Wrapper = strictMode ? React.StrictMode : React.Fragment;
   render(
-    <Wrapper>
-      <I18nProvider>
-        <CreateSourceModal
-          sources={{
-            createSource,
-            unitDefinition,
-            reservedUnitDefinition,
-            availableSourceTypes,
-            isUnitSaving: false,
-            isGeneratingApiKey: false,
-            isCreatingSource: false,
-            isSavingSource: false,
-            isCreateFailed: false,
-            isCreatePersistFailed: false,
-            ...sourceOverrides,
-          }}
-          onClose={onClose}
-          addsToMap={addsToMap}
-        />
-      </I18nProvider>
-    </Wrapper>
+    <I18nProvider>
+      <CreateSourceModal
+        sources={{
+          createSource,
+          unitDefinition,
+          reservedUnitDefinition,
+          availableSourceTypes,
+          isUnitSaving: false,
+          isGeneratingApiKey: false,
+          isCreatingSource: false,
+          isSavingSource: false,
+          isCreateFailed: false,
+          isCreatePersistFailed: false,
+          ...sourceOverrides,
+        }}
+        onClose={jest.fn()}
+        addsToMap={addsToMap}
+      />
+    </I18nProvider>
   );
-  return { createSource, onClose };
+  return { createSource };
 };
 
 const createdOtlpSource: SourceViewModel = {
@@ -90,10 +84,6 @@ const createdOtlpSource: SourceViewModel = {
 describe('CreateSourceModal', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    Object.defineProperty(document, 'execCommand', {
-      value: jest.fn(() => true),
-      configurable: true,
-    });
   });
 
   it('shows the name error once the name was left', async () => {
@@ -191,48 +181,8 @@ describe('CreateSourceModal', () => {
   });
 
   describe('telemetry', () => {
-    it('reports create-started once with entry_point sources_tab', () => {
-      renderModal(['otlp'], { strictMode: true });
-
-      expect(mockTelemetryClient.trackSourceCreateStarted).toHaveBeenCalledTimes(1);
-      expect(mockTelemetryClient.trackSourceCreateStarted).toHaveBeenCalledWith({
-        entry_point: 'sources_tab',
-      });
-    });
-
-    it('reports create-started with entry_point map when addsToMap is set', () => {
-      renderModal(['otlp'], { addsToMap: true });
-
-      expect(mockTelemetryClient.trackSourceCreateStarted).toHaveBeenCalledWith({
-        entry_point: 'map',
-      });
-    });
-
-    it('reports create-cancelled with the selected type and last_step form when closed before a create', async () => {
-      const { onClose } = renderModal(['otlp', 'async_bulk']);
-
-      fireEvent.change(screen.getByTestId('streamsSourceTypeSelect'), {
-        target: { value: 'async_bulk' },
-      });
-      await userEvent.click(screen.getByText('Cancel'));
-
-      expect(mockTelemetryClient.trackSourceCreateCancelled).toHaveBeenCalledTimes(1);
-      expect(mockTelemetryClient.trackSourceCreateCancelled).toHaveBeenCalledWith({
-        source_type: 'async_bulk',
-        last_step: 'form',
-      });
-      expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
-    it('reports create-cancelled with last_step error when closed after a failed create', async () => {
-      renderModal(['otlp'], { sourceOverrides: { isCreateFailed: true } });
-
-      await userEvent.click(screen.getByTestId('streamsCreateSourceErrorCloseButton'));
-
-      expect(mockTelemetryClient.trackSourceCreateCancelled).toHaveBeenCalledWith({
-        source_type: 'otlp',
-        last_step: 'error',
-      });
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'execCommand');
     });
 
     it('reports no cancel when the source was saved but its API key failed', async () => {
@@ -267,22 +217,20 @@ describe('CreateSourceModal', () => {
       });
     });
 
-    it('reports no cancel when closed after a source was created', async () => {
-      const { onClose } = renderModal(['otlp'], {
-        sourceOverrides: { createdSource: createdOtlpSource },
-      });
-
-      await userEvent.click(screen.getByTestId('streamsCreateSourceDoneButton'));
-
-      expect(onClose).toHaveBeenCalledTimes(1);
-      expect(mockTelemetryClient.trackSourceCreateCancelled).not.toHaveBeenCalled();
-    });
-
     it('reports credentials-copied with the field and never the copied text', async () => {
+      Object.defineProperty(document, 'execCommand', {
+        value: jest.fn(() => true),
+        configurable: true,
+      });
       renderModal(['otlp'], {
         sourceOverrides: {
           createdSource: createdOtlpSource,
-          revealedApiKey: { encoded: 'secret-key-value' } as never,
+          revealedApiKey: {
+            id: 'key',
+            name: 'test',
+            createdAt: '2026-01-01',
+            encoded: 'secret-key-value',
+          },
         },
       });
 

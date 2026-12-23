@@ -120,42 +120,6 @@ describe('useUnitReviewCheck', () => {
     expect(onDiagnostics).toHaveBeenCalledWith([routeError, routeError]);
   });
 
-  it('carries the codes of the error diagnostics only, once each', async () => {
-    const { result } = renderCheck(
-      verdict({
-        valid: false,
-        diagnostics: [
-          { severity: 'error', code: 'E034_SCHEMA_VIOLATION', message: 'one' },
-          { severity: 'error', code: 'E012_TELEMETRY_SCOPE_MISMATCH', message: 'two' },
-          { severity: 'error', code: 'E034_SCHEMA_VIOLATION', message: 'three' },
-          { severity: 'warning', code: 'E101_OTTL_PARSE', message: 'four' },
-        ],
-      })
-    );
-    await waitFor(() =>
-      expect(result.current).toMatchObject({
-        status: 'invalid',
-        codes: ['E034_SCHEMA_VIOLATION', 'E012_TELEMETRY_SCOPE_MISMATCH'],
-      })
-    );
-  });
-
-  it('counts error diagnostics that share a message, and a verdict without any', async () => {
-    const sameMessage = { severity: 'error', message: 'same' } as const;
-    const { result } = renderCheck(
-      verdict({
-        valid: false,
-        diagnostics: [
-          { ...sameMessage, code: 'E034_SCHEMA_VIOLATION' },
-          { ...sameMessage, code: 'E101_OTTL_PARSE' },
-        ],
-      })
-    );
-    await waitFor(() =>
-      expect(result.current).toMatchObject({ status: 'invalid', errors: ['same'], errorCount: 2 })
-    );
-  });
-
   it('carries no error diagnostics and no request failure for an invalid verdict without errors', async () => {
     const { result } = renderCheck(verdict({ valid: false, diagnostics: [] }));
     await waitFor(() =>

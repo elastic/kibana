@@ -11,10 +11,7 @@ import type { UnitChange } from '../../../../services/unit_changes';
 import { safeTrack } from '../../../../telemetry/safe_track';
 import { toChangedNodeTypes } from '../../../../telemetry/unit_value_sets';
 
-/**
- * Reports an attempt when the review opens with changes. Returns the callback for an accepted Save
- * click: the first click belongs to that attempt, and each retry reports one more.
- */
+/** Opening the review counts as the first attempt. Only retries add attempts. */
 export const useTrackSaveAttempted = ({
   isReviewOpen,
   changes,

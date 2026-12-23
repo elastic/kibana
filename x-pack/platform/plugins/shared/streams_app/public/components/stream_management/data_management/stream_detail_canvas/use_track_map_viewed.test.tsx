@@ -5,18 +5,12 @@
  * 2.0.
  */
 
+import { Subject } from 'rxjs';
 import { renderHook } from '@testing-library/react';
-import {
-  EMPTY_DESTINATION_FAILED,
-  EMPTY_SOURCE_REQUESTS,
-  EMPTY_SOURCE_STATS,
-} from '../../../../services/unit_stats_client/map_stats_response';
-import type {
-  DestinationStatsView,
-  SourceStatsView,
-} from '../../../../services/unit_stats_client/types';
+import { STATS_FIXTURE_RESPONSES } from '../../../../services/unit_stats_client/fixture_unit_stats_client';
+import { mapStatsResponse } from '../../../../services/unit_stats_client/map_stats_response';
 import { createDefaultUnit, type Unit } from '../../../../services/unit_repository';
-import type { StatsEntry } from '../../../unit_stats/state_management/types';
+import type { StatsComponents } from '../../../unit_stats/state_management/types';
 import { MAP_VIEWED_STATS_TIMEOUT_MS, useTrackMapViewed } from './use_track_map_viewed';
 
 const mockTelemetryClient = { trackMapViewed: jest.fn() };
@@ -25,93 +19,44 @@ jest.mock('../../../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { telemetryClient: mockTelemetryClient } }),
 }));
 
-interface Components {
-  source: Record<string, { registrants: string[]; entry?: StatsEntry<SourceStatsView> }>;
-  destination: Record<string, { registrants: string[]; entry?: StatsEntry<DestinationStatsView> }>;
-  processor: Record<string, never>;
-}
-
-let snapshot: { context: { components: Components } };
-const listeners = new Set<(next: typeof snapshot) => void>();
+const updates = new Subject<void>();
+let components: StatsComponents;
 const mockStatsActor = {
-  getSnapshot: () => snapshot,
-  subscribe: (listener: (next: typeof snapshot) => void) => {
-    listeners.add(listener);
-    return { unsubscribe: () => listeners.delete(listener) };
-  },
+  getSnapshot: () => ({ context: { components } }),
+  subscribe: (listener: () => void) => updates.subscribe(listener),
 };
 
 jest.mock('../../../unit_stats/state_management/use_stats_manager', () => ({
   useStatsManagerActorRef: () => mockStatsActor,
 }));
 
-const setComponents = (components: Partial<Components>) => {
-  snapshot = {
-    context: { components: { source: {}, destination: {}, processor: {}, ...components } },
-  };
-  listeners.forEach((listener) => listener(snapshot));
+const setComponents = (next: Partial<StatsComponents>) => {
+  components = { source: {}, destination: {}, processor: {}, ...next };
+  updates.next();
 };
 
-const unitOf = (sourceTypes: string[], destinationTypes: string[]): Unit =>
-  ({
-    unit: {
-      sources: sourceTypes.map((type, index) => ({
-        id: `src${index}`,
-        type,
-        supported_telemetry: ['logs'],
-      })),
-      destinations: destinationTypes.map((type, index) => ({
-        id: `dst${index}`,
-        type,
-        supported_telemetry: ['logs'],
-      })),
-      pipelines: [],
-    },
-    ui_metadata: {},
-  }) as Unit;
-
-const acceptingSource: StatsEntry<SourceStatsView> = {
-  status: 'ready',
-  stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 4 },
-};
-const refused = { rate: 0.5, unit: '{request}', percentage: 100 };
-const rejectingSource: StatsEntry<SourceStatsView> = {
-  status: 'ready',
-  stats: {
-    acceptedRate: 0,
-    requests: {
-      ...EMPTY_SOURCE_REQUESTS,
-      failed: { ...EMPTY_SOURCE_REQUESTS.failed, total: refused, authentication: refused },
-    },
+const unitWithSource = (type: string): Unit => ({
+  unit: {
+    sources: [{ id: 'otlp-input', type, supported_telemetry: ['logs'] }],
+    destinations: [{ id: 'es', type: 'elasticsearch', supported_telemetry: ['logs'] }],
+    pipelines: [],
   },
-};
-const healthyDestination: StatsEntry<DestinationStatsView> = {
-  status: 'ready',
-  stats: {
-    eventsRate: 5,
-    eventsTotal: 50,
-    failed: EMPTY_DESTINATION_FAILED,
-    latencyAverage: 0.1,
-    series: { bucketMs: 0, points: [] },
-  },
-};
+  ui_metadata: {},
+});
 
-const registered = <T,>(entry?: T) => ({ registrants: ['node'], entry });
+const { sources } = mapStatsResponse(STATS_FIXTURE_RESPONSES.sourceFailures, [
+  { kind: 'source', id: 'otlp-input' },
+]);
+const source = { 'otlp-input': { registrants: ['node'], entry: sources['otlp-input'] } };
 
-interface Props {
-  unit: Unit;
-  savedConnectedDestinationIds: ReadonlySet<string>;
-  nodeCount: number;
-  readOnly: boolean;
-  isUnitLoaded: boolean;
-}
+type Props = Parameters<typeof useTrackMapViewed>[0];
 
 const renderTracking = (props: Partial<Props> = {}) =>
   renderHook((current: Props) => useTrackMapViewed(current), {
     initialProps: {
-      unit: unitOf(['otlp', 'otlp'], ['elasticsearch']),
-      savedConnectedDestinationIds: new Set(['dst0']),
-      nodeCount: 5,
+      unit: unitWithSource('otlp'),
+      savedConnectedDestinationIds: new Set(['es']),
+      nodeCount: 2,
       readOnly: false,
       isUnitLoaded: true,
       ...props,
@@ -121,7 +66,6 @@ const renderTracking = (props: Partial<Props> = {}) =>
 describe('useTrackMapViewed', () => {
   beforeEach(() => {
     jest.useFakeTimers();
-    listeners.clear();
     mockTelemetryClient.trackMapViewed.mockReset();
     setComponents({});
   });
@@ -129,120 +73,64 @@ describe('useTrackMapViewed', () => {
     jest.useRealTimers();
   });
 
-  it('reports once when the unit is loaded and every source and destination with stats has settled', () => {
+  it('reports once when all stats settle', () => {
     setComponents({
-      source: { src0: registered(acceptingSource), src1: registered(rejectingSource) },
-      destination: { dst0: registered(healthyDestination) },
-    });
-
-    renderTracking();
-
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledTimes(1);
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith({
-      mode: 'editing',
-      source_count: 2,
-      destination_count: 1,
-      node_count: 5,
-      error_node_count: 1,
-    });
-  });
-
-  it('waits for a component that is still loading, then reports', () => {
-    setComponents({
-      source: { src0: registered(acceptingSource), src1: registered({ status: 'loading' }) },
-      destination: { dst0: registered(healthyDestination) },
+      source,
+      destination: { es: { registrants: ['node'], entry: { status: 'loading' } } },
     });
     renderTracking();
     expect(mockTelemetryClient.trackMapViewed).not.toHaveBeenCalled();
 
     setComponents({
-      source: { src0: registered(acceptingSource), src1: registered(rejectingSource) },
-      destination: { dst0: registered(healthyDestination) },
+      source,
+      destination: { es: { registrants: ['node'], entry: { status: 'noData' } } },
     });
-
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledTimes(1);
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith(
-      expect.objectContaining({ error_node_count: 1 })
-    );
-  });
-
-  it('reports mode read_only for a user who cannot manage', () => {
-    renderTracking({ unit: unitOf([], []), nodeCount: 0, readOnly: true });
-
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: 'read_only' })
-    );
-  });
-
-  it('reports at once for an empty Map, with zero counts', () => {
-    renderTracking({ unit: unitOf([], []), nodeCount: 0 });
-
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith({
-      mode: 'editing',
-      source_count: 0,
-      destination_count: 0,
-      node_count: 0,
-      error_node_count: 0,
-    });
-  });
-
-  it('counts a source of a type that has no stats, and does not wait for it', () => {
-    renderTracking({ unit: unitOf(['es_prometheus_remote_write'], []), nodeCount: 1 });
-
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith(
-      expect.objectContaining({ source_count: 1, destination_count: 0, error_node_count: 0 })
-    );
-  });
-
-  it('counts no components for the default unit, which only holds placeholders', () => {
-    const defaultUnit = createDefaultUnit();
-    expect(defaultUnit.unit.sources.length).toBeGreaterThan(0);
-    expect(defaultUnit.unit.destinations.length).toBeGreaterThan(0);
-
-    renderTracking({
-      unit: defaultUnit,
-      savedConnectedDestinationIds: new Set(),
-      nodeCount: 0,
-    });
-
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith({
-      mode: 'editing',
-      source_count: 0,
-      destination_count: 0,
-      node_count: 0,
-      error_node_count: 0,
-    });
-  });
-
-  it('does not wait for a destination that no saved source feeds, as it never asks for stats', () => {
-    setComponents({
-      source: { src0: registered(acceptingSource), src1: registered(acceptingSource) },
-    });
-
-    renderTracking({ savedConnectedDestinationIds: new Set() });
-
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledTimes(1);
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith(
-      expect.objectContaining({ source_count: 2, destination_count: 1, error_node_count: 0 })
-    );
-  });
-
-  it('still reports before the timeout when the user leaves a Map that has a disconnected destination', () => {
-    setComponents({
-      source: { src0: registered(acceptingSource), src1: registered(acceptingSource) },
-    });
-    const { unmount } = renderTracking({ savedConnectedDestinationIds: new Set() });
-    unmount();
+    setComponents({});
     jest.advanceTimersByTime(MAP_VIEWED_STATS_TIMEOUT_MS);
-
     expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledTimes(1);
+    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith({
+      mode: 'editing',
+      source_count: 1,
+      destination_count: 1,
+      node_count: 2,
+      error_node_count: 1,
+    });
   });
 
-  it('reports after the timeout when stats never settle, with error_node_count from what is known', () => {
-    setComponents({
-      source: { src0: registered(rejectingSource), src1: registered({ status: 'loading' }) },
-      destination: { dst0: registered({ status: 'loading' }) },
+  it('ignores placeholders and waits until the unit loads', () => {
+    const props = {
+      unit: createDefaultUnit(),
+      savedConnectedDestinationIds: new Set<string>(),
+      nodeCount: 0,
+      readOnly: true,
+      isUnitLoaded: false,
+    };
+    const { rerender } = renderTracking(props);
+    jest.advanceTimersByTime(MAP_VIEWED_STATS_TIMEOUT_MS);
+    expect(mockTelemetryClient.trackMapViewed).not.toHaveBeenCalled();
+
+    rerender({ ...props, isUnitLoaded: true });
+    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith({
+      mode: 'read_only',
+      source_count: 0,
+      destination_count: 0,
+      node_count: 0,
+      error_node_count: 0,
     });
+  });
+
+  it('counts components that never request stats immediately', () => {
+    renderTracking({
+      unit: unitWithSource('es_prometheus_remote_write'),
+      savedConnectedDestinationIds: new Set(),
+    });
+    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith(
+      expect.objectContaining({ source_count: 1, destination_count: 1, error_node_count: 0 })
+    );
+  });
+
+  it('counts known errors when stats time out', () => {
+    setComponents({ source });
     renderTracking();
     jest.advanceTimersByTime(MAP_VIEWED_STATS_TIMEOUT_MS - 1);
     expect(mockTelemetryClient.trackMapViewed).not.toHaveBeenCalled();
@@ -253,41 +141,5 @@ describe('useTrackMapViewed', () => {
     expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith(
       expect.objectContaining({ error_node_count: 1 })
     );
-  });
-
-  it('reports once per mount, also when stats change later', () => {
-    setComponents({
-      source: { src0: registered(acceptingSource), src1: registered(acceptingSource) },
-      destination: { dst0: registered(healthyDestination) },
-    });
-    renderTracking();
-
-    setComponents({
-      source: { src0: registered(rejectingSource), src1: registered(acceptingSource) },
-      destination: { dst0: registered(healthyDestination) },
-    });
-    jest.advanceTimersByTime(MAP_VIEWED_STATS_TIMEOUT_MS);
-
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledTimes(1);
-  });
-
-  it('reports nothing before the unit is loaded', () => {
-    const { rerender } = renderTracking({ isUnitLoaded: false });
-    jest.advanceTimersByTime(MAP_VIEWED_STATS_TIMEOUT_MS);
-    expect(mockTelemetryClient.trackMapViewed).not.toHaveBeenCalled();
-
-    setComponents({
-      source: { src0: registered(acceptingSource), src1: registered(acceptingSource) },
-      destination: { dst0: registered(healthyDestination) },
-    });
-    rerender({
-      unit: unitOf(['otlp', 'otlp'], ['elasticsearch']),
-      savedConnectedDestinationIds: new Set(['dst0']),
-      nodeCount: 5,
-      readOnly: false,
-      isUnitLoaded: true,
-    });
-
-    expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledTimes(1);
   });
 });

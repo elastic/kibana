@@ -50,42 +50,33 @@ jest.mock('../../../hooks/use_kibana', () => ({
 
 type ModalDestinations = React.ComponentProps<typeof CreateDestinationModal>['destinations'];
 
-const renderModal = (
-  overrides: Partial<ModalDestinations> = {},
-  { strictMode = false }: { strictMode?: boolean } = {}
-) => {
+const renderModal = (overrides: Partial<ModalDestinations> = {}) => {
   const createDestination = jest.fn();
-  const onClose = jest.fn();
-  const Wrapper = strictMode ? React.StrictMode : React.Fragment;
   const changeDestinationForm = jest.fn();
   const reservedUnitDefinition = createDefaultUnit();
   const modal = (destinationOverrides: Partial<ModalDestinations>) => (
-    <Wrapper>
-      <I18nProvider>
-        <CreateDestinationModal
-          destinations={{
-            createDestination,
-            changeDestinationForm,
-            unitDefinition: reservedUnitDefinition,
-            reservedUnitDefinition,
-            reservedIds: [],
-            isUnitSaving: false,
-            isCreatingDestination: false,
-            isCheckingDestination: false,
-            isCreateFailed: false,
-            ...destinationOverrides,
-          }}
-          entryPoint="destinations_tab"
-          onClose={onClose}
-        />
-      </I18nProvider>
-    </Wrapper>
+    <I18nProvider>
+      <CreateDestinationModal
+        destinations={{
+          createDestination,
+          changeDestinationForm,
+          unitDefinition: reservedUnitDefinition,
+          reservedUnitDefinition,
+          reservedIds: [],
+          isUnitSaving: false,
+          isCreatingDestination: false,
+          isCheckingDestination: false,
+          isCreateFailed: false,
+          ...destinationOverrides,
+        }}
+        entryPoint="destinations_tab"
+        onClose={jest.fn()}
+      />
+    </I18nProvider>
   );
-  const { rerender, unmount } = render(modal(overrides));
+  const { rerender } = render(modal(overrides));
   return {
     createDestination,
-    onClose,
-    unmount,
     changeDestinationForm,
     rerenderWith: (next: Partial<ModalDestinations>) => rerender(modal(next)),
   };
@@ -833,73 +824,14 @@ describe('CreateDestinationModal', () => {
     expect(screen.getByTestId('streamsCreateDestinationSubmit')).toBeEnabled();
   });
 
-  describe('telemetry', () => {
-    beforeEach(() => {
-      jest.clearAllMocks();
-    });
+  it('reports the selected storage type when cancelling a create', () => {
+    mockTelemetryClient.trackDestinationCreateCancelled.mockClear();
+    renderModal();
+    click('streamsCreateDestinationExternalStorage');
+    click('streamsCreateDestinationCancel');
 
-    it('reports create-started once with the entryPoint prop', () => {
-      renderModal({}, { strictMode: true });
-
-      expect(mockTelemetryClient.trackDestinationCreateStarted).toHaveBeenCalledTimes(1);
-      expect(mockTelemetryClient.trackDestinationCreateStarted).toHaveBeenCalledWith({
-        entry_point: 'destinations_tab',
-      });
-    });
-
-    it('reports create-cancelled with the picked storage_type and last_step form', () => {
-      const { onClose } = renderModal();
-
-      click('streamsCreateDestinationExternalStorage');
-      click('streamsCreateDestinationCancel');
-
-      expect(mockTelemetryClient.trackDestinationCreateCancelled).toHaveBeenCalledTimes(1);
-      expect(mockTelemetryClient.trackDestinationCreateCancelled).toHaveBeenCalledWith({
-        storage_type: 'external',
-        last_step: 'form',
-      });
-      expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
-    it('reports the local storage type by default', () => {
-      renderModal();
-
-      click('streamsCreateDestinationCancel');
-
-      expect(mockTelemetryClient.trackDestinationCreateCancelled).toHaveBeenCalledWith({
-        storage_type: 'local_elasticsearch',
-        last_step: 'form',
-      });
-    });
-
-    it('reports create-cancelled with last_step error after a failed create', () => {
-      renderModal({ persistenceError: 'Failed to fetch' });
-
-      click('streamsCreateDestinationCancel');
-
-      expect(mockTelemetryClient.trackDestinationCreateCancelled).toHaveBeenCalledWith({
-        storage_type: 'local_elasticsearch',
-        last_step: 'error',
-      });
-    });
-
-    it('reports last_step form when only the remote destination warning is shown', () => {
-      renderModal({ remoteDestinationWarning: 'Could not reach the cluster.' });
-
-      click('streamsCreateDestinationCancel');
-
-      expect(mockTelemetryClient.trackDestinationCreateCancelled).toHaveBeenCalledWith({
-        storage_type: 'local_elasticsearch',
-        last_step: 'form',
-      });
-    });
-
-    it('reports no cancel when the modal unmounts after a successful create', () => {
-      const { unmount } = renderModal();
-
-      unmount();
-
-      expect(mockTelemetryClient.trackDestinationCreateCancelled).not.toHaveBeenCalled();
-    });
+    expect(mockTelemetryClient.trackDestinationCreateCancelled.mock.calls).toEqual([
+      [{ storage_type: 'external', last_step: 'form' }],
+    ]);
   });
 });

@@ -26,9 +26,8 @@ export type UnitReviewCheck =
       errors: string[];
       warnings: string[];
       codes: string[];
-      /** The error diagnostics of the verdict, before the messages are made unique. */
+      /** Count errors before deduplicating messages. */
       errorCount: number;
-      /** The check itself was refused: there is no verdict. */
       requestFailed?: true;
     }
   | { status: 'unavailable' };

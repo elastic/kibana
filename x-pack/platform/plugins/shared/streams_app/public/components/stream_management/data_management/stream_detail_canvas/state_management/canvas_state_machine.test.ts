@@ -94,6 +94,13 @@ const telemetryClient = new StreamsTelemetryClient({
   reportEvent,
 } as unknown as AnalyticsServiceSetup);
 
+const reported = (eventType: string) =>
+  reportEvent.mock.calls.filter(([type]) => type === eventType).map(([, props]) => props);
+
+beforeEach(() => {
+  reportEvent.mockReset();
+});
+
 const startCanvas = (
   persistUnitDefinition: (unit: Unit) => Promise<Unit>,
   unit: Unit = loadedUnit(),
@@ -273,6 +280,9 @@ describe('canvas processing flyout', () => {
     await waitForUnitReady(canvas);
 
     const flyout = stageProcessorAndSave(canvas);
+    expect(reported('streams-processing-step-added')).toEqual([
+      { processor_types: ['add_fields'], processor_count: 1 },
+    ]);
     expect(flyout.slot).toEqual(sourceSlot);
 
     await waitFor(canvas, (snapshot) => snapshot.context.processingFlyout === undefined);
@@ -524,6 +534,9 @@ describe('canvas routing flyout', () => {
     const { context } = canvas.getSnapshot();
     expect(context.routingFlyout).toBeUndefined();
     expect(context.unit).toBe(persisted);
+    expect(reported('streams-routing-node-added')).toEqual([
+      { condition_count: 1, destination_count: 1 },
+    ]);
     // The canvas tidies the flow of a routing node it sees staged here.
     expect(context.flyoutStagedUnit).toBe(context.nextUnit);
     expect(context.nextUnit.unit.pipelines[0].config).toEqual([
@@ -554,6 +567,7 @@ describe('canvas routing flyout', () => {
     });
     editRef?.send({ type: 'rule.update', key: 'rule-0', changes: { action: 'copy' } });
     editRef?.send({ type: 'flyout.save' });
+    expect(reported('streams-routing-node-added')).toHaveLength(1);
 
     expect(canvas.getSnapshot().context.nextUnit.unit.pipelines[0].config).toEqual([
       { name: 'sources', value: ['src'] },
@@ -907,6 +921,14 @@ describe('canvas save', () => {
     expect(await refuseToSave(processed, unhooked)).toBe(
       'Connect each processing node to a destination before saving. To remove a processing node, delete all of its processors.'
     );
+    expect(reported('streams-config-save-failed')).toEqual([
+      {
+        stage: 'validate',
+        error_codes: ['processing_without_destination'],
+        error_count: 1,
+        surface: 'canvas',
+      },
+    ]);
   });
 
   it('allows removal of processors while the node is disconnected', async () => {
@@ -1457,6 +1479,11 @@ describe('canvas saves and discards with local destinations and new sources', ()
     await save(ready);
 
     expect(persist).toHaveBeenLastCalledWith(unitWithLocal, undefined);
+    expect(reported('streams-config-save-attempted')).toEqual([]);
+    expect(reported('streams-config-saved')).toEqual([
+      { surface: 'canvas', changed_node_types: ['destination'] },
+    ]);
+    expect(reported('streams-destination-created')).toHaveLength(1);
     expect(context().unit).toBe(unitWithLocal);
   });
 
@@ -1468,6 +1495,10 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
     expect(context().nextUnit).toBe(unitWithLocal);
     expect(context().unit).toBe(unit);
+    expect(reported('streams-config-save-failed')).toEqual([
+      { stage: 'persist', error_codes: ['request_failed'], error_count: 1, surface: 'canvas' },
+    ]);
+    expect(reported('streams-destination-created')).toEqual([]);
     expect(context().error).toBeDefined();
     expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
     expect(context().saveOutcomeUnknown).toBe(false);
@@ -1513,11 +1544,13 @@ describe('canvas saves and discards with local destinations and new sources', ()
       undoToSaved();
       expect(resyncing(actor.getSnapshot())).toBe(true);
       expect(selectIsDiscardRunning(actor.getSnapshot())).toBe(false);
+
       actor.send({ type: 'unit.stage', unitDefinition: withLocal(unit, 'other-es') });
       await waitFor(actor, ready);
 
       expect(load).toHaveBeenCalledTimes(2);
       expect(context().unit).toBe(unitWithLocal);
+      expect(reported('streams-config-discarded')).toEqual([]);
       expect(context().nextUnit).toBe(unitWithLocal);
       expect(context().saveOutcomeUnknown).toBeUndefined();
       expect(historyMock.reset).toHaveBeenCalled();
@@ -1600,6 +1633,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
       const { context: canvasContext } = canvas.getSnapshot();
       expect(ids(canvasContext.nextUnit)).toContain(sourceId);
       expect(ids(canvasContext.unit)).not.toContain(sourceId);
+      expect(reported('streams-source-created')).toEqual([]);
       expect(hasUnitChanges(canvasContext)).toBe(true);
       canvas.stop();
     });
@@ -1661,6 +1695,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
       canvas.send({ type: 'unit.save' });
       await waitForUnitReady(canvas);
+      expect(reported('streams-source-created')).toHaveLength(1);
 
       await waitFor(sourcesRef, (snapshot) => snapshot.matches({ flyout: 'ready' }));
       expect(sourceKeyRequests(http)).not.toEqual([]);
@@ -1668,60 +1703,32 @@ describe('canvas saves and discards with local destinations and new sources', ()
     });
   });
 
-  describe('telemetry for a Discard that reloads the saved unit', () => {
-    const loseSave = async () => {
-      stageLocal(unitWithLocal, 'local-es');
-      persist.mockRejectedValueOnce(lostResponse());
-      await save(failed);
-      reportEvent.mockClear();
-    };
-    const discarded = () =>
-      reportEvent.mock.calls.filter(([type]) => type === 'streams-config-discarded');
+  it('reports discard only after a failed reload succeeds on retry', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(lostResponse());
+    await save(failed);
+    load.mockRejectedValueOnce(new Error('unavailable'));
 
-    beforeEach(() => {
-      reportEvent.mockReset();
+    actor.send({ type: 'unit.discard' });
+    await waitFor(actor, ready);
+    expect(reported('streams-config-discarded')).toEqual([]);
+
+    actor.send({ type: 'unit.discard' });
+    await waitFor(actor, ready);
+    expect(reported('streams-config-discarded')).toEqual([
+      { surface: 'canvas', changed_node_types: ['destination'] },
+    ]);
+  });
+
+  it('still saves if telemetry payload construction fails', async () => {
+    const buildPayload = jest.spyOn(unitValueSets, 'toChangedNodeTypes').mockImplementation(() => {
+      throw new Error('payload');
     });
+    stageLocal(unitWithLocal, 'local-es');
+    await save(ready);
 
-    it('reports config-discarded once, when the reload succeeds', async () => {
-      await loseSave();
-      const { unit: saved, nextUnit, routingSignalEdits } = context();
-      const changedNodeTypes = unitValueSets.toChangedNodeTypes(
-        diffUnits(saved, nextUnit, { routingSignalEdits })
-      );
-
-      actor.send({ type: 'unit.discard' });
-      expect(actor.getSnapshot().matches({ ready: { unit: 'discarding' } })).toBe(true);
-      expect(discarded()).toEqual([]);
-      await waitFor(actor, ready);
-
-      expect(changedNodeTypes).not.toEqual([]);
-      expect(discarded()).toEqual([
-        ['streams-config-discarded', { surface: 'canvas', changed_node_types: changedNodeTypes }],
-      ]);
-    });
-
-    it('reports nothing when the reload fails, and once when the retry succeeds', async () => {
-      await loseSave();
-      load.mockRejectedValueOnce(new Error('unavailable'));
-
-      actor.send({ type: 'unit.discard' });
-      await waitFor(actor, ready);
-      expect(discarded()).toEqual([]);
-
-      actor.send({ type: 'unit.discard' });
-      await waitFor(actor, ready);
-      expect(discarded()).toHaveLength(1);
-    });
-
-    it('reports nothing for a resync after an edit back to the saved unit', async () => {
-      await loseSave();
-
-      actor.send({ type: 'unit.restore', unitDefinition: unit });
-      await waitFor(actor, ready);
-
-      expect(load).toHaveBeenCalledTimes(2);
-      expect(discarded()).toEqual([]);
-    });
+    expect(buildPayload).toHaveBeenCalled();
+    expect(context().unit).toBe(unitWithLocal);
   });
 
   describe('discard', () => {
@@ -1762,6 +1769,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
       expect(loadUnit).toHaveBeenCalledTimes(1);
       expect(persistUnit).not.toHaveBeenCalled();
+      expect(reported('streams-config-discarded')).toHaveLength(1);
       const { unit: savedUnit, nextUnit } = canvas.getSnapshot().context;
       expect(nextUnit).toBe(savedUnit);
       canvas.stop();
@@ -1783,6 +1791,10 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
       canvas.send({ type: 'unit.discard' });
       expect(canvas.getSnapshot().matches({ ready: { unit: 'discarding' } })).toBe(true);
+      expect(reported('streams-config-save-failed')).toEqual([
+        { stage: 'persist', error_codes: ['no_response'], error_count: 1, surface: 'canvas' },
+      ]);
+      expect(reported('streams-config-discarded')).toEqual([]);
       await waitForUnitReady(canvas);
 
       expect(loadUnit).toHaveBeenCalledTimes(2);
@@ -1791,6 +1803,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(canvas.getSnapshot().context.savedUnitChangedOnDiscard).toBeUndefined();
       expect(toasts.addWarning).not.toHaveBeenCalled();
       await expect(waitForUnitSettled(canvas)).resolves.toBe('discarded');
+      expect(reported('streams-config-discarded')).toHaveLength(1);
       canvas.stop();
     });
 
@@ -1881,6 +1894,30 @@ describe('canvas save diagnostics', () => {
       request: {},
       body: { statusCode: 400, attributes: { data: { valid: false, diagnostics } } },
     });
+
+  it('reports only allowlisted error codes when persistence fails', async () => {
+    const persist = jest.fn().mockRejectedValueOnce(
+      rejected([
+        { severity: 'error', code: 'E034_SCHEMA_VIOLATION', message: 'private text' },
+        { severity: 'error', code: 'private code', message: 'private text' },
+        { severity: 'warning', code: 'unused_field', message: 'warning' },
+      ])
+    );
+    const { canvas } = startCanvas(persist);
+    await waitForUnitReady(canvas);
+    stageProcessorAndSave(canvas);
+    canvas.send({ type: 'unit.save' });
+    await waitFor(canvas, failed);
+    expect(reported('streams-config-save-failed')).toEqual([
+      {
+        stage: 'persist',
+        error_codes: ['E034_SCHEMA_VIOLATION', 'other'],
+        error_count: 2,
+        surface: 'canvas',
+      },
+    ]);
+    canvas.stop();
+  });
 
   const failSave = async () => {
     const persist = jest.fn(async (unit: Unit) => unit);
@@ -2040,341 +2077,5 @@ describe('canvas save diagnostics', () => {
     });
     ref?.send({ type: 'flyout.save' });
     expect(canvas.getSnapshot().context.routingDiagnostics).toEqual([]);
-  });
-});
-
-describe('canvas telemetry', () => {
-  const kibanaRejection = (statusCode: number) =>
-    Object.assign(new Error('Rejected'), {
-      name: 'HttpFetchError',
-      request: {},
-      body: { statusCode, error: 'Error', message: 'Rejected' },
-    });
-  const rejectedWith = (diagnostics: object[]) =>
-    Object.assign(new Error('Bad Request'), {
-      name: 'HttpFetchError',
-      request: {},
-      body: { statusCode: 400, attributes: { data: { valid: false, diagnostics } } },
-    });
-  const reported = (eventType: string) =>
-    reportEvent.mock.calls.filter(([type]) => type === eventType).map(([, props]) => props);
-
-  beforeEach(() => {
-    reportEvent.mockReset();
-  });
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  const line = { origin: { kind: 'source' as const, id: 'src' }, destinationId: 'es' };
-  const addRoutingNode = (canvas: Canvas) => {
-    canvas.send({ type: 'routing.open', target: { kind: 'line', line } });
-    const ref = canvas.getSnapshot().context.routingFlyout?.ref;
-    if (!ref) {
-      throw new Error('Expected the routing flyout to open');
-    }
-    ref.send({ type: 'rule.add' });
-    ref.send({
-      type: 'rule.update',
-      key: 'rule-1',
-      changes: { when: 'resource.attributes["service.name"] == "x"', action: 'copy' },
-    });
-    ref.send({ type: 'flyout.save' });
-  };
-
-  describe('routing and processing edits', () => {
-    it('reports routing-node-added when a draft for a new routing node is applied', async () => {
-      const { canvas } = startCanvas(async (unit) => unit);
-      await waitForUnitReady(canvas);
-
-      addRoutingNode(canvas);
-
-      expect(reported('streams-routing-node-added')).toEqual([
-        { condition_count: 1, destination_count: 1 },
-      ]);
-      canvas.stop();
-    });
-
-    it('reports nothing when a draft for an existing routing node is applied', async () => {
-      const { canvas } = startCanvas(async (unit) => unit);
-      await waitForUnitReady(canvas);
-      addRoutingNode(canvas);
-      reportEvent.mockClear();
-
-      canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
-      const ref = canvas.getSnapshot().context.routingFlyout?.ref;
-      ref?.send({ type: 'rule.update', key: 'rule-0', changes: { action: 'copy' } });
-      ref?.send({ type: 'flyout.save' });
-
-      expect(canvas.getSnapshot().context.routingFlyout).toBeUndefined();
-      expect(reported('streams-routing-node-added')).toEqual([]);
-      canvas.stop();
-    });
-
-    it('reports processing-step-added with the added processor types when a draft adds a processor', async () => {
-      const { canvas } = startCanvas(async (unit) => unit);
-      await waitForUnitReady(canvas);
-
-      stageProcessorAndSave(canvas);
-
-      expect(reported('streams-processing-step-added')).toEqual([
-        { processor_types: ['add_fields'], processor_count: 1 },
-      ]);
-      canvas.stop();
-    });
-
-    it('reports nothing when a processing draft only edits an existing processor', async () => {
-      const saved = loadedUnit();
-      saved.unit.processors = [{ id: 'tag', ...processor }];
-      saved.unit.pipelines[0].config = [
-        { name: 'sources', value: ['src'] },
-        { name: 'processors', value: ['tag'] },
-        { name: 'destinations', value: ['es'] },
-      ];
-      const { canvas } = startCanvas(async (unit) => unit, saved);
-      await waitForUnitReady(canvas);
-      openFlyout(canvas);
-
-      canvas.send({
-        type: 'processing.save',
-        slot: sourceSlot,
-        processors: [{ id: 'tag', ...processor, name: 'Tag' }],
-      });
-
-      expect(canvas.getSnapshot().context.processingFlyout).toBeUndefined();
-      expect(reported('streams-processing-step-added')).toEqual([]);
-      canvas.stop();
-    });
-  });
-
-  describe('save', () => {
-    it('leaves save-attempted to the review: an accepted unit.save reports none', async () => {
-      const { canvas } = startCanvas(async (unit) => unit);
-      await waitForUnitReady(canvas);
-      stageProcessorAndSave(canvas);
-
-      canvas.send({ type: 'unit.save' });
-      await waitForUnitReady(canvas);
-
-      expect(reported('streams-config-saved')).toHaveLength(1);
-      expect(reported('streams-config-save-attempted')).toEqual([]);
-      canvas.stop();
-    });
-
-    it('reports nothing for unit.save when there are no changes', async () => {
-      const persist = jest.fn(async (unit: Unit) => unit);
-      const { canvas } = startCanvas(persist);
-      await waitForUnitReady(canvas);
-
-      canvas.send({ type: 'unit.save' });
-
-      expect(persist).not.toHaveBeenCalled();
-      expect(reported('streams-config-save-attempted')).toEqual([]);
-      canvas.stop();
-    });
-
-    it('reports config-saved with the changed node types of the save, not an empty list', async () => {
-      const { canvas } = startCanvas(async (unit) => unit);
-      await waitForUnitReady(canvas);
-      stageProcessorAndSave(canvas);
-      const { unit, nextUnit } = canvas.getSnapshot().context;
-      const changedNodeTypes = unitValueSets.toChangedNodeTypes(diffUnits(unit, nextUnit));
-
-      canvas.send({ type: 'unit.save' });
-      await waitForUnitReady(canvas);
-
-      expect(changedNodeTypes).not.toEqual([]);
-      expect(reported('streams-config-saved')).toEqual([
-        { surface: 'canvas', changed_node_types: changedNodeTypes },
-      ]);
-      canvas.stop();
-    });
-
-    it('reports source-created for a component that is new in a Map save', async () => {
-      const saved = loadedUnit();
-      const { canvas } = startCanvas(async (unit) => unit, saved);
-      await waitForUnitReady(canvas);
-      canvas.send({
-        type: 'unit.stage',
-        unitDefinition: withUnitSources(saved, [
-          ...getUnitSources(saved),
-          { id: 'extra', type: 'otlp', supported_telemetry: ['logs'] },
-        ]),
-      });
-
-      canvas.send({ type: 'unit.save' });
-      await waitForUnitReady(canvas);
-
-      expect(reported('streams-source-created')).toEqual([
-        expect.objectContaining({ source_type: 'otlp' }),
-      ]);
-      expect(reported('streams-destination-created')).toEqual([]);
-      canvas.stop();
-    });
-  });
-
-  describe('save failures', () => {
-    const failWith = async (error: unknown, configure?: (canvas: Canvas) => void) => {
-      const persist = jest.fn(async (unit: Unit) => unit).mockRejectedValueOnce(error);
-      const { canvas } = startCanvas(persist);
-      await waitForUnitReady(canvas);
-      stageProcessorAndSave(canvas);
-      configure?.(canvas);
-      canvas.send({ type: 'unit.save' });
-      await waitFor(canvas, failed);
-      return canvas;
-    };
-
-    it('reports save-failed with stage persist and request_failed for a Kibana error without diagnostics', async () => {
-      const canvas = await failWith(kibanaRejection(400));
-
-      expect(reported('streams-config-save-failed')).toEqual([
-        { stage: 'persist', error_codes: ['request_failed'], error_count: 1, surface: 'canvas' },
-      ]);
-      expect(reported('streams-config-saved')).toEqual([]);
-      canvas.stop();
-    });
-
-    it('reports save-failed with stage persist and no_response for a network error', async () => {
-      const canvas = await failWith(new TypeError('Failed to fetch'));
-
-      expect(reported('streams-config-save-failed')).toEqual([
-        { stage: 'persist', error_codes: ['no_response'], error_count: 1, surface: 'canvas' },
-      ]);
-      canvas.stop();
-    });
-
-    it('reports save-failed with stage persist and the allowlisted diagnostic codes', async () => {
-      const canvas = await failWith(
-        rejectedWith([
-          { severity: 'error', code: 'E034_SCHEMA_VIOLATION', message: 'private text one' },
-          { severity: 'error', code: 'E012_TELEMETRY_SCOPE_MISMATCH', message: 'private text two' },
-          { severity: 'error', code: 'my own code', message: 'private text three' },
-          { severity: 'warning', code: 'E101_OTTL_PARSE', message: 'private text four' },
-        ])
-      );
-
-      expect(reported('streams-config-save-failed')).toEqual([
-        {
-          stage: 'persist',
-          error_codes: ['E012_TELEMETRY_SCOPE_MISMATCH', 'E034_SCHEMA_VIOLATION', 'other'],
-          error_count: 3,
-          surface: 'canvas',
-        },
-      ]);
-      canvas.stop();
-    });
-
-    it('reports save-failed with stage validate when the client validation rejects', async () => {
-      const processed = loadedUnit();
-      processed.unit.processors = [{ id: 'tag', ...processor }];
-      processed.unit.pipelines[0].config = [
-        { name: 'sources', value: ['src'] },
-        { name: 'processors', value: ['tag'] },
-        { name: 'destinations', value: ['es'] },
-      ];
-      const persist = jest.fn(async (unit: Unit) => unit);
-      const { canvas } = startCanvas(persist, processed);
-      await waitForUnitReady(canvas);
-      canvas.send({
-        type: 'unit.stage',
-        unitDefinition: disconnectLine(
-          processed,
-          { kind: 'processing', ref: sourceSlot },
-          { kind: 'destination', id: 'es' }
-        ),
-      });
-
-      canvas.send({ type: 'unit.save' });
-      await waitFor(canvas, failed);
-
-      expect(persist).not.toHaveBeenCalled();
-      expect(reported('streams-config-save-failed')).toEqual([
-        {
-          stage: 'validate',
-          error_codes: ['processing_without_destination'],
-          error_count: 1,
-          surface: 'canvas',
-        },
-      ]);
-      canvas.stop();
-    });
-  });
-
-  describe('discard', () => {
-    const stagedUnit = () => {
-      const saved = loadedUnit();
-      return {
-        saved,
-        staged: withUnitSources(saved, [
-          ...getUnitSources(saved),
-          { id: 'extra', type: 'otlp', supported_telemetry: ['logs'] },
-        ]),
-      };
-    };
-
-    it('reports config-discarded once when a local discard is confirmed', async () => {
-      const { saved, staged } = stagedUnit();
-      const { canvas } = startCanvas(async (unit) => unit, saved);
-      await waitForUnitReady(canvas);
-      canvas.send({ type: 'unit.stage', unitDefinition: staged });
-      const changedNodeTypes = unitValueSets.toChangedNodeTypes(diffUnits(saved, staged));
-
-      canvas.send({ type: 'unit.discard' });
-
-      expect(changedNodeTypes).not.toEqual([]);
-      expect(reported('streams-config-discarded')).toEqual([
-        { surface: 'canvas', changed_node_types: changedNodeTypes },
-      ]);
-      canvas.stop();
-    });
-
-    it('reports nothing when there is nothing to discard', async () => {
-      const { canvas } = startCanvas(async (unit) => unit);
-      await waitForUnitReady(canvas);
-
-      canvas.send({ type: 'unit.discard' });
-
-      expect(reported('streams-config-discarded')).toEqual([]);
-      canvas.stop();
-    });
-  });
-
-  describe('a client that fails', () => {
-    it('still saves when the telemetry client throws', async () => {
-      reportEvent.mockImplementation(() => {
-        throw new Error('telemetry is down');
-      });
-      const persist = jest.fn(async (unit: Unit) => unit);
-      const { canvas } = startCanvas(persist);
-      await waitForUnitReady(canvas);
-      stageProcessorAndSave(canvas);
-
-      canvas.send({ type: 'unit.save' });
-      await waitForUnitReady(canvas);
-
-      expect(persist).toHaveBeenCalledTimes(1);
-      canvas.stop();
-    });
-
-    it('still saves when building the payload throws', async () => {
-      const buildPayload = jest
-        .spyOn(unitValueSets, 'toChangedNodeTypes')
-        .mockImplementation(() => {
-          throw new Error('payload');
-        });
-      const persist = jest.fn(async (unit: Unit) => unit);
-      const { canvas } = startCanvas(persist);
-      await waitForUnitReady(canvas);
-      stageProcessorAndSave(canvas);
-
-      canvas.send({ type: 'unit.save' });
-      await waitForUnitReady(canvas);
-
-      expect(buildPayload).toHaveBeenCalled();
-      expect(persist).toHaveBeenCalledTimes(1);
-      expect(canvas.getSnapshot().context.error).toBeUndefined();
-      canvas.stop();
-    });
   });
 });

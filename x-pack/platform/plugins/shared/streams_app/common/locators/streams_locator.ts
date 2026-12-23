@@ -24,7 +24,7 @@ import type {
 export interface StreamsAppLocatorDefinitionParams
   extends SerializableRecord, Pick<StreamsAppLocationParams, 'name' | 'managementTab'> {
   pageState?: SerializableRecord & EnrichmentUrlState;
-  /** Tags the first page view. Read once when the Streams app mounts. */
+  /** Consumed on the first Streams page view. */
   entryPoint?: 'onboarding';
 }
 

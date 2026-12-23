@@ -66,7 +66,6 @@ export class StreamsTelemetryService {
     });
   }
 
-  /** Keeps the last app the user was in before Streams, for the page view entry point. */
   public start({ currentAppId$ }: { currentAppId$: Observable<string | undefined> }) {
     currentAppId$.subscribe((appId) => {
       if (appId && appId !== STREAMS_APP_ID) this.previousAppId = appId;

@@ -10,8 +10,9 @@ import { coreMock } from '@kbn/core/public/mocks';
 import type { TimeState } from '@kbn/es-query';
 import { EMPTY } from 'rxjs';
 import { createActor, waitFor, type Actor } from 'xstate';
-import { createDefaultUnit, type Unit } from '../../../../services/unit_repository';
+import { createDefaultUnit } from '../../../../services/unit_repository';
 import type { StreamsTelemetryClient } from '../../../../telemetry/client';
+import { withUnitDestinations } from '../destination_models';
 import type { DestinationApiKeyGenerationDeps } from '../destination_api_keys';
 import { EMPTY_DESTINATION_CREATION_FORM } from '../types';
 import { destinationsTableStateMachine } from './destinations_table_state_machine';
@@ -68,6 +69,10 @@ describe('destinationsTableStateMachine', () => {
   });
 
   it('passes event secrets to persist and clears them after', async () => {
+    const saved = withUnitDestinations(unit, [
+      { id: 's3-archive', type: 's3', supported_telemetry: ['logs'] },
+    ]);
+    persist.mockResolvedValueOnce(saved);
     actor.send({
       type: 'unit.changed',
       unitDefinition: unit,
@@ -76,6 +81,7 @@ describe('destinationsTableStateMachine', () => {
       secrets: { 's3-archive-access-key-id': 'AKIA' },
     });
     await waitForReady(actor);
+    expect(telemetryClient.trackCreatedComponents.mock.calls).toEqual([[unit, saved]]);
     expect(persist).toHaveBeenCalledWith(unit, { 's3-archive-access-key-id': 'AKIA' });
     expect(actor.getSnapshot().context.pendingSecrets).toBeUndefined();
   });
@@ -92,6 +98,7 @@ describe('destinationsTableStateMachine', () => {
     await waitFor(actor, (snapshot) => snapshot.matches('failed'));
     expect(actor.getSnapshot().context.pendingSecrets).toBeUndefined();
     expect(actor.getSnapshot().context.error).toBeUndefined();
+    expect(telemetryClient.trackCreatedComponents).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -144,78 +151,5 @@ describe('destinationsTableStateMachine', () => {
       actor,
       (snapshot) => snapshot.matches('failed') && snapshot.context.error?.message === 'offline'
     );
-  });
-
-  describe('telemetry', () => {
-    const withDestination = (): Unit => ({
-      ...unit,
-      unit: {
-        ...unit.unit,
-        destinations: [
-          ...(unit.unit.destinations ?? []),
-          { id: 'new', name: 'New', type: 'elasticsearch', supported_telemetry: ['logs'] },
-        ],
-      },
-    });
-
-    it('reports the created components once a create is persisted', async () => {
-      const created = withDestination();
-      persist.mockResolvedValueOnce(created);
-
-      actor.send({
-        type: 'unit.changed',
-        unitDefinition: created,
-        destinationIds: ['new'],
-        intent: 'create',
-      });
-      await waitForReady(actor);
-
-      expect(telemetryClient.trackCreatedComponents).toHaveBeenCalledTimes(1);
-      expect(telemetryClient.trackCreatedComponents).toHaveBeenCalledWith(unit, created);
-    });
-
-    it('reports nothing for a delete', async () => {
-      actor.send({
-        type: 'unit.changed',
-        unitDefinition: unit,
-        destinationIds: ['debug'],
-        intent: 'delete',
-      });
-      await waitForReady(actor);
-
-      expect(telemetryClient.trackCreatedComponents).not.toHaveBeenCalled();
-    });
-
-    it('reports nothing when the persist fails', async () => {
-      persist.mockRejectedValueOnce(new Error('boom'));
-
-      actor.send({
-        type: 'unit.changed',
-        unitDefinition: withDestination(),
-        destinationIds: ['new'],
-        intent: 'create',
-      });
-      await waitFor(actor, (snapshot) => snapshot.matches('failed'));
-
-      expect(telemetryClient.trackCreatedComponents).not.toHaveBeenCalled();
-    });
-
-    it('still persists when the telemetry client throws', async () => {
-      telemetryClient.trackCreatedComponents.mockImplementation(() => {
-        throw new Error('telemetry');
-      });
-      const created = withDestination();
-      persist.mockResolvedValueOnce(created);
-
-      actor.send({
-        type: 'unit.changed',
-        unitDefinition: created,
-        destinationIds: ['new'],
-        intent: 'create',
-      });
-      await waitForReady(actor);
-
-      expect(actor.getSnapshot().context.unitDefinition).toBe(created);
-    });
   });
 });

@@ -237,7 +237,6 @@ export const CreateDestinationModal = ({
     telemetryClient.trackDestinationCreateStarted({ entry_point: entryPoint });
   }, [telemetryClient, entryPoint]);
 
-  // A successful create closes through the machine, not onClose, so every onClose here is a cancel.
   const handleClose = () => {
     telemetryClient.trackDestinationCreateCancelled({
       storage_type: toFormStorageType(storageKind),

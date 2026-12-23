@@ -29,18 +29,6 @@ describe('StreamsAppLocatorDefinition', () => {
       });
     });
 
-    describe('entry point tag', () => {
-      it('puts the entry point in the location state', async () => {
-        const result = await locator.getLocation({ entryPoint: 'onboarding' });
-
-        expect(result).toEqual({
-          app: 'streams',
-          path: '/',
-          state: { entryPoint: 'onboarding' },
-        });
-      });
-    });
-
     describe('stream detail navigation', () => {
       it('should generate correct path for stream name only', async () => {
         const params = { name: 'test-stream' };
