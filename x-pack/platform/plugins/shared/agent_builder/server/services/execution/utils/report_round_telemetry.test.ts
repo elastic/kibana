@@ -14,6 +14,7 @@ import type {
 import {
   CONVERSATION_SCHEMA_VERSION,
   ChatEventType,
+  ConversationParentRelation,
   ConversationRoundStatus,
 } from '@kbn/agent-builder-common';
 import { AgentPromptType } from '@kbn/agent-builder-common/agents/prompts';
@@ -458,5 +459,34 @@ describe('round attribution', () => {
     );
 
     expect(analyticsService.reportRoundComplete).not.toHaveBeenCalled();
+  });
+
+  it("passes the conversation's parent link to the round and execution events", () => {
+    const parentConversation = { id: 'parent-1', relation: ConversationParentRelation.thread };
+    const analyticsService = {
+      reportExecutionComplete: jest.fn(),
+      reportRoundComplete: jest.fn(),
+    };
+
+    reportRoundTelemetry({
+      event: completeEvent({ round: round() }),
+      conversation: conversation({
+        schema_version: CONVERSATION_SCHEMA_VERSION,
+        parent_conversation: parentConversation,
+      }),
+      agentId: 'agent-1',
+      executionId: 'execution-0',
+      modelProvider: 'OpenAI' as never,
+      meteringService: { reportExecution: jest.fn().mockResolvedValue(undefined) } as never,
+      analyticsService: analyticsService as never,
+      logger: { debug: jest.fn(), warn: jest.fn(), error: jest.fn() } as never,
+    });
+
+    expect(analyticsService.reportExecutionComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ parentConversation })
+    );
+    expect(analyticsService.reportRoundComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ parentConversation })
+    );
   });
 });
