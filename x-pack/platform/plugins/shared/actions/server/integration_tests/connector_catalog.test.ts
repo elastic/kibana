@@ -154,7 +154,7 @@ describe('Connector catalog at start', () => {
           });
           await storage.createDefinition({
             connectorId: CATALOG_TYPE_ID,
-            version: '1.1',
+            version: '1.1.0',
             yaml: yaml11,
             contentHash: 'sha256:abuseipdb-1.1',
             catalogVersion: '2026.11.1',
