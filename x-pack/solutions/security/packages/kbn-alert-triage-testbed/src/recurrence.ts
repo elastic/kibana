@@ -53,11 +53,16 @@ export const earlierOffsetsOf = (
   const keepGoing = meanEarlierOf(profile, scenario) / (1 + meanEarlierOf(profile, scenario));
   let count = 0;
   while (count < MAX_OCCURRENCES - 1 && unitOf(`${drawKey}:more:${count}`) < keepGoing) count += 1;
-  return Array.from(
-    { length: count },
-    (_unused, at) => 1 + Math.floor(unitOf(`${drawKey}:offset:${at}`) * RECURRENCE_SPAN_DAYS)
-  ).sort((a, b) => b - a);
+  return Array.from({ length: RECURRENCE_SPAN_DAYS }, (_unused, at) => at + 1)
+    .sort((a, b) => unitOf(`${drawKey}:day:${a}`) - unitOf(`${drawKey}:day:${b}`))
+    .slice(0, count)
+    .sort((a, b) => b - a);
 };
+
+export const withoutEarlierOccurrences = (records: CorpusRecord[]): CorpusRecord[] =>
+  records.filter(
+    (record) => !record.occurrence || record.occurrence.index === record.occurrence.total - 1
+  );
 
 const ENTITY_FIELDS = [
   'user.name',

@@ -65,6 +65,27 @@ describe('shortcutBaselines', () => {
     expect(byField['user name']).toBeLessThanOrEqual(0.5);
   });
 
+  it('does not let copies of an earlier occurrence vote in the leave-one-out guess', () => {
+    const copies = (hour: string, truth: 'attack' | 'benign'): CorpusRecord[] =>
+      at(hour, truth, 6).map((record, index) => ({
+        ...record,
+        alert: { ...record.alert, 'user.name': 'same' },
+        occurrence: { index, total: 7 },
+      }));
+    const records = [
+      ...copies('03', 'attack'),
+      ...at('03', 'attack', 1).map((record) => ({
+        ...record,
+        alert: { ...record.alert, 'user.name': 'same' },
+      })),
+      ...at('14', 'benign', 4),
+    ];
+    const byField = Object.fromEntries(
+      shortcutBaselines(records).map((entry) => [entry.field, entry.accuracy])
+    );
+    expect(byField['user name']).toBeCloseTo(0.8);
+  });
+
   it('catches a label that is given away by which fields exist, not by their values', () => {
     const bare = (n: number): CorpusRecord[] =>
       Array.from({ length: n }, (_, index) =>

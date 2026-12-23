@@ -6,7 +6,7 @@
  */
 
 import { CLOUD_KINDS, isModelProvenance } from './schema';
-import { GATE_BAND, recurrenceSignals } from './recurrence';
+import { GATE_BAND, recurrenceSignals, withoutEarlierOccurrences } from './recurrence';
 import type { CorpusRecord, Kind, Manifest } from './schema';
 import {
   corpusGiveaways,
@@ -212,14 +212,14 @@ const leaveOneOutAccuracy = (
 };
 
 export const shortcutBaselines = (records: CorpusRecord[]): ShortcutBaseline[] => {
-  const test = records.filter(
+  const test = withoutEarlierOccurrences(records).filter(
     (record) => record.split === 'test' && record.truth !== 'expected_middle'
   );
   return SHORTCUTS.map(([field, valueOf]) => ({ field, ...leaveOneOutAccuracy(test, valueOf) }));
 };
 
 export const majorityFloor = (records: CorpusRecord[]): number => {
-  const test = records.filter(
+  const test = withoutEarlierOccurrences(records).filter(
     (record) => record.split === 'test' && record.truth !== 'expected_middle'
   );
   const attacks = test.filter((record) => record.truth === 'attack').length;
@@ -254,9 +254,11 @@ const describeFound = (items: KindGiveaway[]): string =>
     : 'none';
 
 export const checkShortcutGates = (
-  corpus: CorpusRecord[],
-  familySlice: CorpusRecord[] = corpus
+  all: CorpusRecord[],
+  allFamilySlice: CorpusRecord[] = all
 ): CriterionResult[] => {
+  const corpus = withoutEarlierOccurrences(all);
+  const familySlice = withoutEarlierOccurrences(allFamilySlice);
   const exact = corpusGiveaways(corpus);
   const presence = corpusPresenceGiveaways(familySlice);
   const ungated = ungatedKinds(corpus);
@@ -288,7 +290,7 @@ export const checkShortcutGates = (
 
 export const crudeScoreLines = (corpus: CorpusRecord[]): string[] =>
   ['dev', 'test'].map((split) => {
-    const rankings = crudePairRanking(corpus, split);
+    const rankings = crudePairRanking(withoutEarlierOccurrences(corpus), split);
     const kinds = rankings
       .map((item) => `${item.kind} ${(item.accuracy * 100).toFixed(0)}%`)
       .join(', ');

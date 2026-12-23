@@ -60,6 +60,7 @@ describe('earlierOffsetsOf', () => {
         expect(days).toBeLessThanOrEqual(RECURRENCE_SPAN_DAYS);
       }
       expect([...offsets].sort((a, b) => b - a)).toEqual(offsets);
+      expect(new Set(offsets).size).toBe(offsets.length);
     }
     expect(mean(all.map((offsets) => offsets.length))).toBeGreaterThan(1.5);
     expect(mean(all.map((offsets) => offsets.length))).toBeLessThan(2.5);

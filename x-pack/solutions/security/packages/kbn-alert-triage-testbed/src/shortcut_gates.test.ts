@@ -42,6 +42,27 @@ describe('exact-value and presence gates', () => {
     expect(checkShortcutGates(corpus).find((gate) => gate.id === 'G1')?.pass).toBe(false);
   });
 
+  it('counts a scenario once however often it recurs, so repeats cannot turn a value into a giveaway', () => {
+    const repeated = (copies: number): CorpusRecord[] =>
+      many(copies, (at) => ({
+        ...withAlert(attackRecord(), 0, { 'user.id': 'AIDAFIXED', 'a.b': at }),
+        id: `repeat-${at}`,
+        occurrence: { index: at, total: copies },
+      }));
+    const background = many(30, (i) =>
+      withAlert(twinRecord(), i, { 'user.id': `id-${i}`, 'a.b': i })
+    );
+    const gate = (copies: number) =>
+      checkShortcutGates([...repeated(copies), ...background]).find((entry) => entry.id === 'G1');
+    expect(gate(12)?.pass).toBe(true);
+    expect(
+      checkShortcutGates([
+        ...many(12, (i) => withAlert(attackRecord(), i, { 'user.id': 'AIDAFIXED', 'a.b': i })),
+        ...background,
+      ]).find((entry) => entry.id === 'G1')?.pass
+    ).toBe(false);
+  });
+
   it('flags a field that is present for attacks and absent for benign alerts', () => {
     const corpus = [
       ...many(20, (i) => withAlert(attackRecord(), i, { 'user.name': `u${i}`, 'event.id': i })),
