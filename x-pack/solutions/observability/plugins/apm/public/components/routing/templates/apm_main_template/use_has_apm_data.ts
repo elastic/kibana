@@ -14,8 +14,9 @@ let lastKnownHasApmData: boolean | undefined;
 
 /**
  * Checks whether there is any APM data. `isCheckingApmData` is only true until the first answer.
+ * `hasApmData` is undefined when we don't know, so while checking or after an error.
  */
-export function useHasApmData(): { hasApmData: boolean; isCheckingApmData: boolean } {
+export function useHasApmData(): { hasApmData?: boolean; isCheckingApmData: boolean } {
   const { data, status } = useFetcher((callApmApi) => {
     return callApmApi('GET /internal/apm/has_data');
   }, []);
@@ -29,7 +30,7 @@ export function useHasApmData(): { hasApmData: boolean; isCheckingApmData: boole
   const hasApmData = data?.hasData ?? lastKnownHasApmData;
 
   return {
-    hasApmData: !!hasApmData,
+    hasApmData,
     isCheckingApmData: hasApmData === undefined && isPending(status),
   };
 }
