@@ -71,7 +71,11 @@ export const lookupStepDefinitions = async (
 
   // Managed-only steps are left out: generated workflows aren't managed, so they can't use them.
   const allConnectors = getAllConnectors().filter(
-    (c) => !builtInIds.has(c.type) && !c.deprecation && getStepExposure(c.type) !== 'managed_only'
+    (c) =>
+      !builtInIds.has(c.type) &&
+      !c.deprecation &&
+      !isDeprecatedStepType(c.type) &&
+      getStepExposure(c.type) !== 'managed_only'
   );
   const allConnectorEntries = allConnectors.map(formatConnectorStep);
 

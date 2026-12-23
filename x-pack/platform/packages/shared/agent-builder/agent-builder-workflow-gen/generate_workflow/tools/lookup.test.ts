@@ -104,4 +104,16 @@ describe('lookupStepDefinitions', () => {
 
     expect(getStepIds(result)).toEqual(['slack2.sendMessage']);
   });
+
+  it('excludes the legacy Slack steps when the connector cache has them', async () => {
+    jest
+      .mocked(getAllConnectors)
+      .mockReturnValue(
+        ['slack', 'slack_api.postMessage', 'slack2.sendMessage'].map((type) => createStep(type))
+      );
+
+    const result = await lookupStepDefinitions({ search: 'slack' }, deps);
+
+    expect(getStepIds(result)).toEqual(['slack2.sendMessage']);
+  });
 });
