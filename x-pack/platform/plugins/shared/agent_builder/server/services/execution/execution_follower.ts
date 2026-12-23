@@ -44,10 +44,12 @@ interface StoredEventReader {
 const createStoredEventReader = ({
   executionId,
   executionClient,
+  signal,
   since = 0,
 }: {
   executionId: string;
   executionClient: AgentExecutionClient;
+  signal: AbortSignal;
   since?: number;
 }): StoredEventReader => {
   let cursor = 0;
@@ -55,9 +57,11 @@ const createStoredEventReader = ({
   return {
     getCursor: () => cursor,
     readNext: async () => {
+      signal.throwIfAborted();
       const { events: read, cursor: nextCursor } = await executionClient.readEvents(
         executionId,
-        cursor
+        cursor,
+        signal
       );
       cursor = nextCursor;
       const skipped = Math.min(remainingToSkip, read.length);
@@ -82,23 +86,26 @@ export const followExecution$ = ({
   since?: number;
 }): Observable<ChatEvent> => {
   return new Observable<ChatEvent>((observer) => {
-    let stopped = false;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     const run = async () => {
-      for await (const event of pollExecutionEvents(executionId, { executionClient, since })) {
-        if (stopped) return;
+      for await (const event of pollExecutionEvents(executionId, {
+        executionClient,
+        since,
+        signal,
+      })) {
+        if (signal.aborted) return;
         observer.next(event);
       }
       observer.complete();
     };
 
     run().catch((err) => {
-      if (!stopped) observer.error(err);
+      if (!signal.aborted) observer.error(err);
     });
 
-    return () => {
-      stopped = true;
-    };
+    return () => controller.abort();
   });
 };
 
@@ -123,12 +130,14 @@ async function* pollExecutionEvents(
   {
     executionClient,
     since,
+    signal,
   }: {
     executionClient: AgentExecutionClient;
     since?: number;
+    signal: AbortSignal;
   }
 ): AsyncGenerator<ChatEvent> {
-  const reader = createStoredEventReader({ executionId, executionClient, since });
+  const reader = createStoredEventReader({ executionId, executionClient, since, signal });
   // Latched across polls: a terminal timeline event (or `round_complete`) read while the status was
   // still `running` must be remembered when the terminal status arrives on a later poll. Both are
   // looked for in every event read, skipped ones included.
@@ -140,7 +149,7 @@ async function* pollExecutionEvents(
   const startTime = Date.now();
   let lastLivenessTime = startTime;
 
-  while (true) {
+  while (!signal.aborted) {
     const now = Date.now();
 
     // 0. Safety timeouts
@@ -162,7 +171,7 @@ async function* pollExecutionEvents(
     }
 
     // 1. Lightweight peek: status + stored events cursor + last heartbeat (no events payload)
-    const peek = await executionClient.peek(executionId);
+    const peek = await executionClient.peek(executionId, signal);
     if (!peek) {
       throw new Error(`Execution ${executionId} not found`);
     }
@@ -221,7 +230,8 @@ async function* pollExecutionEvents(
       // The worker records the abort error (with its `abort_reason`) after winding down; prefer
       // it so followers see the same attribution as live clients, else derive it from the
       // terminal event that was read.
-      const latest = await executionClient.peek(executionId);
+      signal.throwIfAborted();
+      const latest = await executionClient.peek(executionId, signal);
       const persistedError = latest?.error ?? error;
       if (persistedError && isRequestAbortedError(deserializeExecutionError(persistedError))) {
         throw deserializeExecutionError(persistedError);

@@ -549,8 +549,8 @@ describe('followExecution$', () => {
         roundCompleteEvent(),
       ]);
       expect(executionClient.readEvents.mock.calls).toEqual([
-        [EXECUTION_ID, 0],
-        [EXECUTION_ID, 1],
+        [EXECUTION_ID, 0, expect.any(AbortSignal)],
+        [EXECUTION_ID, 1, expect.any(AbortSignal)],
       ]);
     });
 
@@ -566,7 +566,11 @@ describe('followExecution$', () => {
         followExecution$({ executionId: EXECUTION_ID, executionClient, since: 2 })
       );
 
-      expect(executionClient.readEvents).toHaveBeenCalledWith(EXECUTION_ID, 0);
+      expect(executionClient.readEvents).toHaveBeenCalledWith(
+        EXECUTION_ID,
+        0,
+        expect.any(AbortSignal)
+      );
       expect(result.error).toBeUndefined();
       expect(result.events).toEqual([roundCompleteEvent()]);
     });
@@ -666,8 +670,8 @@ describe('followExecution$', () => {
       expect(result.error).toBeUndefined();
       expect(result.events).toEqual([roundCompleteEvent(), messageChunkEvent('late')]);
       expect(executionClient.readEvents.mock.calls).toEqual([
-        [EXECUTION_ID, 0],
-        [EXECUTION_ID, 2],
+        [EXECUTION_ID, 0, expect.any(AbortSignal)],
+        [EXECUTION_ID, 2, expect.any(AbortSignal)],
       ]);
     });
   });
@@ -800,6 +804,51 @@ describe('followExecution$', () => {
     expect(result.error).toBeDefined();
     expect(result.error!.message).toContain('timed out');
     expect(result.error!.message).toContain('not claimed');
+  });
+
+  it.each([ExecutionStatus.running, ExecutionStatus.aborted, ExecutionStatus.completed])(
+    'stops polling and draining an idle %s execution after unsubscribe',
+    async (status) => {
+      const executionClient = createMockExecutionClient();
+      executionClient.peek.mockResolvedValue(peekResult(status, 0));
+      executionClient.readEvents.mockResolvedValue(readEventsResult([], 0));
+      const subscription = followExecution$({
+        executionId: EXECUTION_ID,
+        executionClient,
+      }).subscribe();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(executionClient.peek).toHaveBeenCalledTimes(1);
+
+      subscription.unsubscribe();
+      executionClient.peek.mockClear();
+      executionClient.readEvents.mockClear();
+      await jest.advanceTimersByTimeAsync(constants.FOLLOW_ABORT_DRAIN_TIMEOUT_MS);
+
+      expect(executionClient.peek).not.toHaveBeenCalled();
+      expect(executionClient.readEvents).not.toHaveBeenCalled();
+    }
+  );
+
+  it('cancels a pending event read when the subscriber disconnects', async () => {
+    const executionClient = createMockExecutionClient();
+    executionClient.peek.mockResolvedValue(peekResult(ExecutionStatus.running, 1));
+    const cancelled = jest.fn();
+    executionClient.readEvents.mockImplementation(
+      (_id, _from, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            cancelled();
+            reject(signal.reason);
+          });
+        })
+    );
+    const subscription = followExecution$({
+      executionId: EXECUTION_ID,
+      executionClient,
+    }).subscribe();
+    await jest.advanceTimersByTimeAsync(0);
+    subscription.unsubscribe();
+    expect(cancelled).toHaveBeenCalledTimes(1);
   });
 
   it('stops emitting events after unsubscribe', async () => {

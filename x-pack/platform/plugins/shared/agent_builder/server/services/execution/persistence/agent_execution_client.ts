@@ -31,7 +31,11 @@ import {
   agentExecutionEventBatchIndexName,
   createBatchStorage,
 } from './agent_execution_event_batch_storage';
-import { EVENT_BATCH_READ_PAGE_SIZE } from '../constants';
+import {
+  EVENT_BATCH_READ_PAGE_SIZE,
+  FOLLOW_TERMINAL_READ_MAX_RETRIES,
+  FOLLOW_TERMINAL_READ_RETRY_DELAY_MS,
+} from '../constants';
 
 const UPDATE_RETRY_ON_CONFLICT = 3;
 
@@ -188,7 +192,7 @@ export interface AgentExecutionClient {
    * Lightweight status check (real-time GET with `_source_includes`).
    * Returns the status, error, and how far the stored events go — without transferring them.
    */
-  peek(executionId: string): Promise<ExecutionPeek | undefined>;
+  peek(executionId: string, signal?: AbortSignal): Promise<ExecutionPeek | undefined>;
 
   /**
    * Reads the stored events of an execution from a position (real-time GETs).
@@ -197,7 +201,11 @@ export interface AgentExecutionClient {
    * @returns The events found from that position, in order, and the cursor to read on from. The
    * cursor stops before a batch that cannot be read yet, so a later read picks it up.
    */
-  readEvents(executionId: string, from?: number): Promise<{ events: ChatEvent[]; cursor: number }>;
+  readEvents(
+    executionId: string,
+    from?: number,
+    signal?: AbortSignal
+  ): Promise<{ events: ChatEvent[]; cursor: number }>;
 
   /** Delete an execution document. Resolves silently when it does not exist. */
   delete(executionId: string): Promise<void>;
@@ -304,8 +312,24 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
       return execution;
     }
 
-    // Use the same document for the status and the published batch count.
-    const { events } = await this.readStoredEvents(executionId, source, 0);
+    // A snapshot has no cursor for the caller to resume from. Retry gaps up to the original
+    // batch count, even if the execution publishes more batches in the meantime.
+    const { batch_count: batchCount } = source;
+    if (batchCount === undefined) {
+      return { ...execution, events: source.events ?? [] };
+    }
+    let { events, cursor } = await this.readEventBatches(executionId, 0, batchCount, signal);
+    for (let retry = 0; cursor < batchCount; retry++) {
+      if (retry >= FOLLOW_TERMINAL_READ_MAX_RETRIES) {
+        throw new Error(
+          `Execution ${executionId} is missing event batch ${cursor} of ${batchCount}`
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, FOLLOW_TERMINAL_READ_RETRY_DELAY_MS));
+      const next = await this.readEventBatches(executionId, cursor, batchCount, signal);
+      events = events.concat(next.events);
+      cursor = next.cursor;
+    }
     return { ...execution, events };
   }
 
@@ -423,27 +447,30 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
     });
   }
 
-  async peek(executionId: string): Promise<ExecutionPeek | undefined> {
+  async peek(executionId: string, signal?: AbortSignal): Promise<ExecutionPeek | undefined> {
     try {
-      const response = await this.esClient.get<AgentExecutionProperties>({
-        index: agentExecutionIndexName,
-        id: executionId,
-        _source_includes: [
-          'status',
-          'error',
-          'abort_reason',
-          // the cursor of an execution stored inline
-          'event_count',
-          'batch_count',
-          'last_heartbeat',
-          'agent_params.conversationId',
-          'agent_id',
-          'space_id',
-          'owner',
-          'run_as',
-          'root_execution_id',
-        ] as string[],
-      });
+      const response = await this.esClient.get<AgentExecutionProperties>(
+        {
+          index: agentExecutionIndexName,
+          id: executionId,
+          _source_includes: [
+            'status',
+            'error',
+            'abort_reason',
+            // the cursor of an execution stored inline
+            'event_count',
+            'batch_count',
+            'last_heartbeat',
+            'agent_params.conversationId',
+            'agent_id',
+            'space_id',
+            'owner',
+            'run_as',
+            'root_execution_id',
+          ] as string[],
+        },
+        { signal }
+      );
       const source = response._source;
       if (!source) {
         return undefined;
@@ -492,26 +519,19 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
 
   async readEvents(
     executionId: string,
-    from: number = 0
+    from: number = 0,
+    signal?: AbortSignal
   ): Promise<{ events: ChatEvent[]; cursor: number }> {
-    const source = await this.getEventStorage(executionId);
+    const source = await this.getEventStorage(executionId, signal);
     if (!source) {
       throw new Error(`Execution ${executionId} not found`);
     }
-    return this.readStoredEvents(executionId, source, from);
-  }
-
-  private async readStoredEvents(
-    executionId: string,
-    source: Pick<AgentExecutionProperties, 'batch_count' | 'events'>,
-    from: number
-  ): Promise<{ events: ChatEvent[]; cursor: number }> {
     const { batch_count: batchCount, events: inlineEvents = [] } = source;
     if (batchCount === undefined) {
       const events = inlineEvents.slice(from);
       return { events, cursor: from + events.length };
     }
-    return this.readEventBatches(executionId, from, batchCount);
+    return this.readEventBatches(executionId, from, batchCount, signal);
   }
 
   /**
@@ -521,12 +541,14 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
   private async readEventBatches(
     executionId: string,
     from: number,
-    batchCount: number
+    batchCount: number,
+    signal?: AbortSignal
   ): Promise<{ events: ChatEvent[]; cursor: number }> {
     const events: ChatEvent[] = [];
     let cursor = from;
 
     while (cursor < batchCount) {
+      signal?.throwIfAborted();
       const pageEnd = Math.min(cursor + EVENT_BATCH_READ_PAGE_SIZE, batchCount);
       const ids: string[] = [];
       for (let sequence = cursor; sequence < pageEnd; sequence++) {
@@ -535,10 +557,13 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
 
       let docs;
       try {
-        ({ docs } = await this.esClient.mget<AgentExecutionEventBatchProperties>({
-          index: agentExecutionEventBatchIndexName,
-          ids,
-        }));
+        ({ docs } = await this.esClient.mget<AgentExecutionEventBatchProperties>(
+          {
+            index: agentExecutionEventBatchIndexName,
+            ids,
+          },
+          { signal }
+        ));
       } catch (error) {
         if (isNotFoundError(error)) {
           return { events, cursor };
@@ -617,16 +642,20 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
    * has no inline events, so this read stays small.
    */
   private async getEventStorage(
-    executionId: string
+    executionId: string,
+    signal?: AbortSignal
   ): Promise<Pick<AgentExecutionProperties, 'batch_count' | 'events'> | undefined> {
     try {
       const response = await this.esClient.get<
         Pick<AgentExecutionProperties, 'batch_count' | 'events'>
-      >({
-        index: agentExecutionIndexName,
-        id: executionId,
-        _source_includes: ['batch_count', 'events'],
-      });
+      >(
+        {
+          index: agentExecutionIndexName,
+          id: executionId,
+          _source_includes: ['batch_count', 'events'],
+        },
+        { signal }
+      );
       return response._source;
     } catch (err) {
       if (isNotFoundError(err)) {

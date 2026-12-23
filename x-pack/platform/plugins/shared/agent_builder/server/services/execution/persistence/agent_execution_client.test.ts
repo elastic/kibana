@@ -466,6 +466,46 @@ describe('AgentExecutionClient', () => {
       expect(esClient.get).toHaveBeenCalledTimes(1);
     });
 
+    it('retries a gap from the missing batch without moving the snapshot boundary', async () => {
+      jest.useFakeTimers();
+      try {
+        esClient.get.mockResolvedValueOnce({
+          _source: { ...baseSource, status: ExecutionStatus.running, batch_count: 2 },
+        } as never);
+        esClient.mget
+          .mockResolvedValueOnce({
+            docs: [{ found: true, _source: { events: [chunkEvent('a')] } }, { found: false }],
+          } as never)
+          .mockResolvedValueOnce({
+            docs: [{ found: true, _source: { events: [chunkEvent('b')] } }],
+          } as never);
+
+        const snapshot = getClient.get('exec-1', { includeEvents: true });
+        await jest.runAllTimersAsync();
+
+        expect((await snapshot)?.events).toEqual([chunkEvent('a'), chunkEvent('b')]);
+        expect(esClient.get).toHaveBeenCalledTimes(1);
+        expect(esClient.mget.mock.calls[1][0]).toMatchObject({ ids: ['exec-1:1'] });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('rejects an incomplete snapshot instead of returning a partial history', async () => {
+      jest.useFakeTimers();
+      try {
+        esClient.get.mockResolvedValueOnce({ _source: { ...baseSource, batch_count: 2 } } as never);
+        esClient.mget.mockResolvedValue({ docs: [{ found: false }] } as never);
+
+        await Promise.all([
+          expect(getClient.get('exec-1', { includeEvents: true })).rejects.toThrow('exec-1'),
+          jest.runAllTimersAsync(),
+        ]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('has no response while the execution has not completed', async () => {
       esClient.get.mockResolvedValueOnce({
         _source: { ...baseSource, status: ExecutionStatus.running, batch_count: 1 },
@@ -528,19 +568,23 @@ describe('AgentExecutionClient', () => {
     });
 
     it('batches: reads the batches from the cursor up to batch_count, in order', async () => {
+      const { signal } = new AbortController();
       executionSource({ status: ExecutionStatus.running, batch_count: 3 });
       esClient.mget.mockResolvedValueOnce({
         docs: [batchDoc(1, [e1, e2]), batchDoc(2, [e3])],
       } as never);
 
-      await expect(readClient.readEvents('exec-1', 1)).resolves.toEqual({
+      await expect(readClient.readEvents('exec-1', 1, signal)).resolves.toEqual({
         events: [e1, e2, e3],
         cursor: 3,
       });
-      expect(esClient.mget).toHaveBeenCalledWith({
-        index: agentExecutionEventBatchIndexName,
-        ids: ['exec-1:1', 'exec-1:2'],
-      });
+      expect(esClient.mget).toHaveBeenCalledWith(
+        {
+          index: agentExecutionEventBatchIndexName,
+          ids: ['exec-1:1', 'exec-1:2'],
+        },
+        { signal }
+      );
     });
 
     it.each([

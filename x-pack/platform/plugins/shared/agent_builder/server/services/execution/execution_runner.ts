@@ -99,6 +99,9 @@ import type { AgentExecutionClient, EventBatch } from './persistence';
 
 import {
   EVENT_BATCH_INTERVAL_MS,
+  EVENT_BATCH_MAX_EVENTS,
+  EVENT_BATCH_RETRY_INITIAL_MS,
+  EVENT_BATCH_RETRY_MAX_MS,
   FINAL_FLUSH_MAX_ATTEMPTS,
   FINAL_FLUSH_RETRY_DELAY_MS,
 } from './constants';
@@ -550,8 +553,8 @@ export interface PersistedEventsSummary {
 }
 
 /**
- * Subscribe to the event stream and store its events as batch documents, one per flush, publishing
- * the number of batches on the execution document after each.
+ * Subscribe to the event stream and store its events in bounded batches, publishing the number
+ * of batches on the execution document after each flush.
  * Returns a promise that resolves when the observable completes and all events are stored.
  */
 export const collectAndWriteEvents = ({
@@ -574,9 +577,9 @@ export const collectAndWriteEvents = ({
   const { executionId } = execution;
   return new Promise<PersistedEventsSummary>((resolve, reject) => {
     let pendingEvents: ChatEvent[] = [];
-    // A batch whose write was attempted keeps its sequence, timestamp and events until the write is
-    // confirmed: the attempt may have reached Elasticsearch, and a batch never changes.
-    let batchInFlight: EventBatch | undefined;
+    // Keep the failed batch and any unattempted tail ahead of newly arriving events. A retry
+    // must use the same document because Elasticsearch may already have stored it.
+    const batchesInFlight: EventBatch[] = [];
     let createdCount = 0;
     let publishedCount = 0;
     let response: AssistantResponse | undefined;
@@ -585,34 +588,33 @@ export const collectAndWriteEvents = ({
     // The flush waiting for the running one to end, if any.
     let queuedFlush: Promise<void> | undefined;
 
-    const createBatchInFlight = async () => {
-      if (!batchInFlight) {
-        return;
+    const writeBatches = async () => {
+      while (batchesInFlight.length > 0) {
+        await executionClient.createEventBatch(executionId, batchesInFlight[0]);
+        batchesInFlight.shift();
+        createdCount++;
+        onBatchCreated?.(createdCount);
       }
-      await executionClient.createEventBatch(executionId, batchInFlight);
-      batchInFlight = undefined;
-      createdCount++;
-      onBatchCreated?.(createdCount);
     };
 
     const flush = async () => {
-      // 1. A batch left over by a failed flush goes first, so batches are created in order.
-      await createBatchInFlight();
-      // 2. The events pending now form the next batch. Events emitted during the writes wait for
-      // the next flush: looping until none is pending would never publish under a steady stream.
+      await writeBatches();
+      // Snapshot once so a steady stream cannot postpone publication. Compact adjacent text
+      // chunks before splitting: each stored event counts towards the nested object limit.
       if (pendingEvents.length > 0) {
-        batchInFlight = {
-          sequence: createdCount,
-          timestamp: new Date().toISOString(),
-          // A streamed message arrives as many small chunk events, whose wrappers outweigh the text
-          // many times over when stored as is. Stored events are only read by polling, a batch at a
-          // time, so merging the chunks of a batch costs readers nothing.
-          events: mergeAdjacentChunkEvents(pendingEvents),
-        };
+        const events = mergeAdjacentChunkEvents(pendingEvents);
         pendingEvents = [];
-        await createBatchInFlight();
+        const timestamp = new Date().toISOString();
+        for (let offset = 0; offset < events.length; offset += EVENT_BATCH_MAX_EVENTS) {
+          batchesInFlight.push({
+            sequence: createdCount + batchesInFlight.length,
+            timestamp,
+            events: events.slice(offset, offset + EVENT_BATCH_MAX_EVENTS),
+          });
+        }
+        await writeBatches();
       }
-      // 3. Readers only read the batches the execution document counts.
+      // Readers only read the batches the execution document counts.
       if (publishedCount < createdCount) {
         const batchCount = createdCount;
         try {
@@ -646,27 +648,35 @@ export const collectAndWriteEvents = ({
     };
 
     let lastFlushAt = 0;
+    let retryDelay = EVENT_BATCH_RETRY_INITIAL_MS;
+    let ended = false;
 
-    // Leading edge: the first event after an idle period is written on the next tick, while
-    // flushes still start at most once per batch interval.
-    const scheduleFlush = () => {
-      if (flushTimer === undefined) {
-        const delay = Math.max(0, lastFlushAt + EVENT_BATCH_INTERVAL_MS - Date.now());
-        flushTimer = setTimeout(() => {
-          flushTimer = undefined;
-          lastFlushAt = Date.now();
-          // A flush already waiting covers these events, and its failure is already reported.
-          if (queuedFlush) {
-            return;
-          }
-          enqueueFlush().catch((err) => {
-            logger.error(`Failed to flush events for execution ${executionId}: ${err.message}`);
-          });
-        }, delay);
+    // One timer covers both incoming events and retries while the stream is idle.
+    const scheduleFlush = (
+      delay = Math.max(0, lastFlushAt + EVENT_BATCH_INTERVAL_MS - Date.now())
+    ) => {
+      if (ended || flushTimer !== undefined || queuedFlush) {
+        return;
       }
+      flushTimer = setTimeout(async () => {
+        flushTimer = undefined;
+        lastFlushAt = Date.now();
+        try {
+          await enqueueFlush();
+        } catch (err) {
+          logger.error(`Failed to flush events for execution ${executionId}: ${err.message}`);
+        }
+        if (batchesInFlight.length > 0 || publishedCount < createdCount) {
+          scheduleFlush(retryDelay);
+          retryDelay = Math.min(retryDelay * 2, EVENT_BATCH_RETRY_MAX_MS);
+        } else {
+          retryDelay = EVENT_BATCH_RETRY_INITIAL_MS;
+        }
+      }, delay);
     };
 
     const cleanup = () => {
+      ended = true;
       if (flushTimer !== undefined) {
         clearTimeout(flushTimer);
         flushTimer = undefined;

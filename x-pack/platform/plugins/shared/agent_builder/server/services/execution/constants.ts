@@ -26,10 +26,14 @@ export const FOLLOW_POLL_INTERVAL_MS = 250;
 /** How often (ms) execution events are batched before being written to ES. */
 export const EVENT_BATCH_INTERVAL_MS = 250;
 
-/**
- * How many times the last flush of an execution is attempted. A failed flush is normally retried by
- * the next one, and the last flush has none.
- */
+/** Each event is a nested object. Keep batches below Elasticsearch's per-document limit. */
+export const EVENT_BATCH_MAX_EVENTS = 1_000;
+
+/** Backoff for retrying an unpublished batch while the event stream is still open. */
+export const EVENT_BATCH_RETRY_INITIAL_MS = 500;
+export const EVENT_BATCH_RETRY_MAX_MS = 5_000;
+
+/** Maximum attempts to store pending events after the stream ends. */
 export const FINAL_FLUSH_MAX_ATTEMPTS = 3;
 
 /** How long (ms) the last flush of an execution waits before each new attempt. */

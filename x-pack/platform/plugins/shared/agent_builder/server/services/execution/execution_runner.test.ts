@@ -56,7 +56,13 @@ import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { UserAttributes } from '@kbn/inference-tracing';
 import { collectAndWriteEvents, handleAgentExecution, setUserAttributes } from './execution_runner';
-import { FINAL_FLUSH_MAX_ATTEMPTS, FINAL_FLUSH_RETRY_DELAY_MS } from './constants';
+import {
+  EVENT_BATCH_MAX_EVENTS,
+  EVENT_BATCH_RETRY_INITIAL_MS,
+  EVENT_BATCH_RETRY_MAX_MS,
+  FINAL_FLUSH_MAX_ATTEMPTS,
+  FINAL_FLUSH_RETRY_DELAY_MS,
+} from './constants';
 import type { EventBatch } from './persistence';
 import {
   createAgentsServiceStartMock,
@@ -2884,6 +2890,90 @@ describe('collectAndWriteEvents', () => {
     expect(executionClient.createEventBatch.mock.calls).toEqual([
       ['execution-1', batch(0, [chunk('Hello world'), event])],
     ]);
+  });
+
+  describe('batch limits and retries', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const start = (executionClient: ReturnType<typeof createExecutionClient>) => {
+      const events$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      });
+      return { events$, written };
+    };
+
+    it.each(['createEventBatch', 'publishBatchCount'] as const)(
+      'retries a failed %s while the stream is idle',
+      async (method) => {
+        const executionClient = createExecutionClient();
+        executionClient[method].mockRejectedValueOnce(new Error('transient'));
+        const { events$, written } = start(executionClient);
+        events$.next(event);
+        await jest.advanceTimersByTimeAsync(EVENT_BATCH_RETRY_INITIAL_MS);
+
+        expect(executionClient[method]).toHaveBeenCalledTimes(2);
+        expect(executionClient.publishBatchCount).toHaveBeenLastCalledWith('execution-1', 1);
+        expect(executionClient.createEventBatch).toHaveBeenCalledTimes(
+          method === 'createEventBatch' ? 2 : 1
+        );
+        events$.complete();
+        await expect(written).resolves.toEqual({ batchCount: 1 });
+      }
+    );
+
+    it('backs off repeated publication failures and cancels retries when the stream ends', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.publishBatchCount.mockRejectedValue(new Error('offline'));
+      const { events$, written } = start(executionClient);
+      events$.next(event);
+      await jest.advanceTimersByTimeAsync(2 * EVENT_BATCH_RETRY_INITIAL_MS);
+      expect(executionClient.publishBatchCount).toHaveBeenCalledTimes(2);
+      events$.complete();
+      await written;
+      const attempts = executionClient.publishBatchCount.mock.calls.length;
+      await jest.advanceTimersByTimeAsync(EVENT_BATCH_RETRY_MAX_MS);
+      expect(executionClient.publishBatchCount).toHaveBeenCalledTimes(attempts);
+    });
+
+    it('preserves the failed batch and remaining events when splitting a large flush', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('transient'));
+      const { events$, written } = start(executionClient);
+      const events = Array.from(
+        { length: 2 * EVENT_BATCH_MAX_EVENTS + 1 },
+        (_, index): ChatEvent => ({
+          type: ChatEventType.messageChunk,
+          data: { message_id: String(index), text_chunk: 'a' },
+        })
+      );
+      for (const item of events) {
+        events$.next(item);
+      }
+      events$.complete();
+      await jest.advanceTimersByTimeAsync(FINAL_FLUSH_RETRY_DELAY_MS);
+
+      await expect(written).resolves.toEqual({ batchCount: 3 });
+      const batches = executionClient.createEventBatch.mock.calls.map(
+        ([, value]): EventBatch => value
+      );
+      expect(batches.map(({ sequence }) => sequence)).toEqual([0, 1, 1, 2]);
+      expect(batches[1]).toBe(batches[2]);
+      expect(batches.every((value) => value.events.length <= EVENT_BATCH_MAX_EVENTS)).toBe(true);
+      expect([batches[0], batches[2], batches[3]].flatMap((value) => value.events)).toEqual(events);
+      expect(executionClient.publishBatchCount).toHaveBeenLastCalledWith('execution-1', 3);
+    });
   });
 
   describe('when a write is slower than the batch interval', () => {
