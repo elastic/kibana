@@ -99,25 +99,23 @@ export const AssetCriticalitySection: React.FC<AssetCriticalitySectionProps> = (
         <EuiSkeletonRectangle width={220} height={16} borderRadius="m" contentAriaLabel={SUMMARY_SKELETON_LABEL} />
       );
     }
-    if (isError || !counts) return <StatusMessage>{COUNT_UNAVAILABLE}</StatusMessage>;
-    if (importantTotal === 0) return NO_IMPORTANT_ENTITIES;
+    if (isError || !counts) return <StatusMessage size="xs">{COUNT_UNAVAILABLE}</StatusMessage>;
+    if (importantTotal === 0) return <EuiText size="xs" color="subdued">{NO_IMPORTANT_ENTITIES}</EuiText>;
     return (
-      <FormattedMessage
-        id="xpack.securitySolution.entityAnalytics.overview.assetCriticality.summary"
-        defaultMessage="{severeTotal} of {importantTotal} high- and extreme-impact {importantTotal, plural, one {entity is} other {entities are}} critical- or high-risk"
-        values={{ severeTotal, importantTotal }}
-      />
+      <EuiText size="xs" color="subdued">
+        <FormattedMessage
+          id="xpack.securitySolution.entityAnalytics.overview.assetCriticality.summary"
+          defaultMessage="{severeTotal} of {importantTotal} high- and extreme-impact {importantTotal, plural, one {entity is} other {entities are}} critical- or high-risk"
+          values={{ severeTotal, importantTotal }}
+        />
+      </EuiText>
     );
   };
 
   return (
     <OverviewSection
       title={TITLE}
-      subtitle={
-        <EuiText size="s" color="subdued">
-          {getSummary()}
-        </EuiText>
-      }
+      subtitle={getSummary()}
       action={
         canAssignCriticality ? (
           <SettingsOrChatButton

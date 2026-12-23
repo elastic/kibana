@@ -94,22 +94,28 @@ export const WatchlistsSection: React.FC<WatchlistsSectionProps> = ({ timeRange 
         />
       );
     }
-    if (isListError) return <StatusMessage>{UNAVAILABLE}</StatusMessage>;
-    if (isEmpty) return <StatusMessage>{NO_WATCHLISTS}</StatusMessage>;
-    if (hasCountsError) return <StatusMessage>{COUNTS_UNAVAILABLE}</StatusMessage>;
+    if (isListError) return <StatusMessage size="xs">{UNAVAILABLE}</StatusMessage>;
+    if (isEmpty) return <StatusMessage size="xs">{NO_WATCHLISTS}</StatusMessage>;
+    if (hasCountsError) return <StatusMessage size="xs">{COUNTS_UNAVAILABLE}</StatusMessage>;
     if (memberTotal === 0) {
-      return i18n.translate(
-        'xpack.securitySolution.entityAnalytics.overview.watchlists.noMembers',
-        { defaultMessage: 'No members on any watchlist yet' }
-      );
+      return (
+        <EuiText size="xs" color="subdued">
+          <FormattedMessage
+            id="xpack.securitySolution.entityAnalytics.overview.watchlists.noMembers"
+            defaultMessage="No members on any watchlist yet"
+          />
+        </EuiText>
+      )
     }
 
     return (
-      <FormattedMessage
-        id="xpack.securitySolution.entityAnalytics.overview.watchlists.summary"
-        defaultMessage="{severeTotal} of {memberTotal} {memberTotal, plural, one {member is} other {members are}} critical or high risk"
-        values={{ severeTotal, memberTotal }}
-      />
+      <EuiText size="xs" color="subdued">
+        <FormattedMessage
+          id="xpack.securitySolution.entityAnalytics.overview.watchlists.summary"
+          defaultMessage="{severeTotal} of {memberTotal} {memberTotal, plural, one {member is} other {members are}} critical or high risk"
+          values={{ severeTotal, memberTotal }}
+        />
+      </EuiText>
     );
   };
 
@@ -147,11 +153,7 @@ export const WatchlistsSection: React.FC<WatchlistsSectionProps> = ({ timeRange 
   return (
     <OverviewSection
       title={TITLE}
-      subtitle={
-        <EuiText size="s" color="subdued">
-          {getSubtitle()}
-        </EuiText>
-      }
+      subtitle={getSubtitle()}
       action={
         <EuiButton
           size="s"

@@ -13,13 +13,13 @@ import {
   RESOLVED_TO_FIELD,
   RISK_LEVEL_FIELD,
 } from '../../home/entities_grid/common';
+import { ESQL_MAX_RESULT_ROWS } from '../../home/entities_grid/queries/esql';
 import {
   ENTITY_TYPE_FILTER,
-  ESQL_MAX_RESULT_ROWS,
   SET_UNMAPPED_NULLIFY,
   buildLookupJoinClause,
   getEntityAlias,
-} from '../../home/entities_grid/queries/esql';
+} from '../../home/entities_grid/queries/esql_fragments';
 import {
   buildCriticalityLevelExpression,
   buildCriticalityRankExpression,
