@@ -77,7 +77,9 @@ const storageSettings = {
           source: types.keyword({}),
         },
       }),
-      // Inline event storage, read for executions written before events moved to batch documents.
+      // Deprecated: previous versions stored events directly on the execution document.
+      // These fields are retained for backward compatibility only.
+      // New executions store events in the `.chat-agent-execution-event-batches` index.
       event_count: types.long({}),
       events: types.object({ dynamic: false, properties: {} }),
       batch_count: types.long({}),
@@ -103,7 +105,9 @@ export interface AgentExecutionProperties {
   agent_params: AgentExecutionParams;
   error?: SerializedExecutionError;
   abort_reason?: ExecutionAbortReason;
+  /** @deprecated Counts inline events on legacy executions. New executions count batches in `batch_count`. */
   event_count?: number;
+  /** @deprecated Inline events from legacy executions. New executions store events in separate batch documents. */
   events?: ChatEvent[];
   /** Number of event batches written. Its presence marks an execution stored in batches. */
   batch_count?: number;
