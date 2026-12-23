@@ -188,6 +188,28 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.vmray',
+    field: 'hash',
+    accepts: [
+      'd41d8cd98f00b204e9800998ecf8427e',
+      'DA39A3EE5E6B4B0D3255BFEF95601890AFD80709',
+      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    ],
+    rejects: ['d41d8cd98f00b204e9800998ecf8427', 'g41d8cd98f00b204e9800998ecf8427e', ''],
+  },
+  {
+    connector: '.vmray',
+    field: 'fileContent',
+    accepts: ['TVqQAAMAAAAEAAAA//8AALgAAAA=', 'QUJD'],
+    rejects: ['QUJ', 'QU JD', 'TVqQ-_8=', ''],
+  },
+  {
+    connector: '.vmray',
+    field: 'url',
+    accepts: ['https://example.com/login', 'http://203.0.113.7/payload.exe'],
+    rejects: ['example.com/login', 'ftp://example.com/file'],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);

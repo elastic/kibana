@@ -125,5 +125,10 @@
     "category": "permanent",
     "apiType": "no_public_spec",
     "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
+  },
+  ".vmray": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "VMRay publishes no public machine-readable spec. The User API Reference is HTML served by each VMRay instance (VMRay Cloud or the self-hosted appliance) behind the instance sign-in, and no licence or redistribution terms are stated for it."
   }
 }
