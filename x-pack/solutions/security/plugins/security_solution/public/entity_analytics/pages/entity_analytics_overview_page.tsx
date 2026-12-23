@@ -15,6 +15,8 @@ import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entit
 import { useSpaceId } from '../../common/hooks/use_space_id';
 import { useEntityAnalyticsUrlState } from '../components/home/entities_grid';
 import { EMPTY_ENTITY_FILTERS } from '../components/home/entities_grid/common';
+import { WatchlistsSection } from '../components/overview/watchlists_section/watchlists_section';
+import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
 import { useOverviewAiBriefAction } from '../components/overview/ai_brief/use_overview_ai_brief_action';
 import { useNeedsAttentionSignals } from '../components/needs_attention/use_needs_attention_signals';
@@ -22,14 +24,14 @@ import { RiskiestEntitiesSection } from '../components/overview/riskiest_entitie
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { EntityStoreDisabledEmptyPrompt } from './entity_store_disabled_empty_prompt';
 import { OVERVIEW_PAGE_TITLE } from './translations';
-import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
 
 export const EntityAnalyticsOverviewPage = React.memo(() => {
   const { euiTheme } = useEuiTheme();
+  const spaceId = useSpaceId();
   const { data: entityStoreStatus, isLoading } = useEntityStoreStatus();
   const { timeRange } = useEntityAnalyticsUrlState();
-  const spaceId = useSpaceId();
   const { readAccess } = useEntityAnalyticsReadAccess();
+
   const { cards: needsAttentionCards, signalsEntityIds: needsAttentionSignalsEntityIds } =
     useNeedsAttentionSignals({
       page: 'overview',
@@ -45,6 +47,7 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
     readAccess.alerts === undefined ||
     readAccess.anomalies === undefined ||
     readAccess.risk === undefined;
+
   const aiBriefAction = useOverviewAiBriefAction({
     cards: needsAttentionCards,
     timeRange,
@@ -77,6 +80,11 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
                     signalsEntityIds={needsAttentionSignalsEntityIds}
                     isWaitingForAccess={needsAttentionIsWaitingForAccess}
                   />
+                </EuiFlexGrid>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiFlexGrid columns={2} gutterSize="m">
+                  <WatchlistsSection timeRange={timeRange} />
                 </EuiFlexGrid>
               </EuiFlexItem>
             </EuiFlexGroup>
