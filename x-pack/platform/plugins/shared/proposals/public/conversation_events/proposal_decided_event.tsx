@@ -6,12 +6,13 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import { EuiLink, EuiModal, EuiModalBody, EuiText } from '@elastic/eui';
+import { EuiLink, EuiModal, EuiModalBody, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { EventActor } from '@kbn/agent-builder-common';
 import type { ProposalDecidedEventData } from '@kbn/proposals-common';
 import { formatDismissReason } from '@kbn/proposals-ui';
 import { ProposalApprovalCard } from '../components/proposal_approval_card';
+import { getProposalDecisionLabel } from './decision_label';
 
 export interface ProposalDecidedEventProps {
   data: ProposalDecidedEventData;
@@ -61,6 +62,10 @@ export const ProposalDecidedEvent = ({ data, actor }: ProposalDecidedEventProps)
 
   return (
     <>
+      <EuiText size="xs" color="subdued" data-test-subj="proposalDecidedEventOutcome">
+        {getProposalDecisionLabel(data)}
+      </EuiText>
+      <EuiSpacer size="xs" />
       <EuiText size="s" data-test-subj="proposalDecidedEvent">
         <p>
           <EuiLink onClick={open} data-test-subj="proposalDecidedEventTitle">
