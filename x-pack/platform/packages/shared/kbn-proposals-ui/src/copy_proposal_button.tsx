@@ -15,11 +15,15 @@ import type { ApprovalProposal } from './types';
 type CopyProposal = typeof copyProposal;
 
 let copyProposalPromise: Promise<CopyProposal> | undefined;
+let loadedCopyProposal: CopyProposal | undefined;
 
 // The formatter and its markdown renderer stay out of the page-load bundle until a button renders.
 const loadCopyProposal = (): Promise<CopyProposal> => {
   copyProposalPromise ??= import('./copy_proposal').then(
-    ({ copyProposal: loaded }) => loaded,
+    ({ copyProposal: loaded }) => {
+      loadedCopyProposal = loaded;
+      return loaded;
+    },
     (error) => {
       copyProposalPromise = undefined;
       throw error;
@@ -42,20 +46,31 @@ export const CopyProposalButton = memo<CopyProposalButtonProps>(
   ({ proposal, basePath, 'data-test-subj': dataTestSubj }) => {
     const [tooltip, setTooltip] = useState(APPROVAL_MODAL_TRANSLATIONS.copyTooltip);
     const tooltipRef = useRef<EuiToolTipRef>(null);
-    const copyProposalRef = useRef<CopyProposal>();
+    // Browsers only allow writing to the clipboard during the click, so the button waits for the
+    // formatter to load rather than letting a click wait for it.
+    const [isLoading, setIsLoading] = useState(loadedCopyProposal === undefined);
 
-    // Loads ahead of the click, because browsers only allow writing to the clipboard during it.
-    useEffect(() => {
-      loadCopyProposal().then(
-        (loaded) => {
-          copyProposalRef.current = loaded;
-        },
-        () => {}
-      );
+    const load = useCallback(() => {
+      setIsLoading(loadedCopyProposal === undefined);
+      return loadCopyProposal();
     }, []);
 
+    useEffect(() => {
+      let isMounted = true;
+      const settle = () => {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      };
+      if (loadedCopyProposal === undefined) {
+        load().then(settle, settle);
+      }
+      return () => {
+        isMounted = false;
+      };
+    }, [load]);
+
     const onClick = useCallback(() => {
-      const options = { basePath, origin: window.location.origin };
       const showResult = (copied: boolean) => {
         setTooltip(
           copied
@@ -65,16 +80,15 @@ export const CopyProposalButton = memo<CopyProposalButtonProps>(
         tooltipRef.current?.showToolTip();
       };
 
-      const { current: loaded } = copyProposalRef;
-      if (loaded) {
-        showResult(loaded(proposal, options));
+      if (!loadedCopyProposal) {
+        // Only reachable once loading failed: says so, and tries again for the next click.
+        showResult(false);
+        const settle = () => setIsLoading(false);
+        load().then(settle, settle);
         return;
       }
-      loadCopyProposal().then(
-        (copyNow) => showResult(copyNow(proposal, options)),
-        () => showResult(false)
-      );
-    }, [proposal, basePath]);
+      showResult(loadedCopyProposal(proposal, { basePath, origin: window.location.origin }));
+    }, [proposal, basePath, load]);
 
     const resetTooltip = useCallback(() => setTooltip(APPROVAL_MODAL_TRANSLATIONS.copyTooltip), []);
 
@@ -89,6 +103,7 @@ export const CopyProposalButton = memo<CopyProposalButtonProps>(
           size="xs"
           iconType="copy"
           flush="both"
+          isLoading={isLoading}
           onClick={onClick}
           data-test-subj={dataTestSubj}
         >
