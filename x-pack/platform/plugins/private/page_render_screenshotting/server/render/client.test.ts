@@ -95,6 +95,60 @@ describe('renderPage', () => {
     expect(result.renderErrors).toEqual(['2 panel(s) reported a render error']);
   });
 
+  describe('partial renders', () => {
+    const MISSING = '2 panel(s) did not load in time and are missing from this report';
+    const INCOMPLETE = '3 panel(s) were still loading when this report was captured';
+
+    it.each([
+      ['are absent', {}],
+      ['are 0', { 'x-render-missing-items': '0', 'x-render-incomplete-items': '0' }],
+      ['are empty', { 'x-render-missing-items': '', 'x-render-incomplete-items': '' }],
+      ['are not counts', { 'x-render-missing-items': 'many', 'x-render-incomplete-items': '-1' }],
+    ])('adds no warning when the headers %s', async (_, headers: Record<string, string>) => {
+      fetchMock.mockResolvedValue(pdfResponse({ headers }));
+
+      const result = await firstValueFrom(renderPage(payload, config, {}, logger));
+
+      expect(result.renderErrors).toEqual([]);
+    });
+
+    it('warns about panels missing from the report', async () => {
+      fetchMock.mockResolvedValue(pdfResponse({ headers: { 'x-render-missing-items': '2' } }));
+
+      const result = await firstValueFrom(renderPage(payload, config, {}, logger));
+
+      expect(result.renderErrors).toEqual([MISSING]);
+    });
+
+    it('warns about panels still loading when captured', async () => {
+      fetchMock.mockResolvedValue(pdfResponse({ headers: { 'x-render-incomplete-items': '3' } }));
+
+      const result = await firstValueFrom(renderPage(payload, config, {}, logger));
+
+      expect(result.renderErrors).toEqual([INCOMPLETE]);
+    });
+
+    it('reports every problem alongside panel render errors', async () => {
+      fetchMock.mockResolvedValue(
+        pdfResponse({
+          headers: {
+            'x-render-errors': '1',
+            'x-render-missing-items': '2',
+            'x-render-incomplete-items': '3',
+          },
+        })
+      );
+
+      const result = await firstValueFrom(renderPage(payload, config, {}, logger));
+
+      expect(result.renderErrors).toEqual([
+        '1 panel(s) reported a render error',
+        MISSING,
+        INCOMPLETE,
+      ]);
+    });
+  });
+
   it('accepts a content type with parameters', async () => {
     fetchMock.mockResolvedValue(
       new Response('bytes', { headers: { 'content-type': 'application/pdf; charset=binary' } })

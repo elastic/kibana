@@ -201,6 +201,33 @@ describe('overviewStatusReducer', () => {
       expect(next.status?.staleConfigs.mon1).toBeUndefined();
     });
 
+    it('promotes a cron monitor once its next planned run is overdue', () => {
+      const promote = (now: string) => {
+        jest.useFakeTimers().setSystemTime(new Date(now));
+        const mon1 = makeMeta({
+          configId: 'mon1',
+          schedule: '4320',
+          cron: '0 9 * * 1-5',
+          timezone: 'UTC',
+        });
+        const loaded = overviewStatusReducer(
+          undefined,
+          fetchOverviewStatusAction.success(makeStatus({ pendingConfigs: { mon1 } }))
+        );
+        const friday = stalePriorRun({ monitorQueryId: 'mon1', timestamp: '2026-12-11T09:00:05Z' });
+        return overviewStatusReducer(
+          loaded,
+          fetchStaleStatusAction.success({ priorRuns: [friday] })
+        ).status?.staleConfigs.mon1;
+      };
+      try {
+        expect(promote('2026-12-14T09:29:00Z')).toBeUndefined();
+        expect(promote('2026-12-14T09:31:00Z')).toBeDefined();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('moves the promoted monitor from pendingIds to staleIds (the statusFilter-scoped id arrays)', () => {
       // `useMonitorFilters` scopes a `statusFilter` via `pendingIds`/`staleIds`
       // directly, not via `pendingConfigs`/`staleConfigs` — those must move in
