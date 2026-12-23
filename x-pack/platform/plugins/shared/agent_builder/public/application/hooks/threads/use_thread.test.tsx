@@ -7,7 +7,7 @@
 
 import React from 'react';
 import type { PropsWithChildren } from 'react';
-import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { ConversationParentRelation, type Conversation } from '@kbn/agent-builder-common';
 import { useConversationContext } from '../../context/conversation/conversation_context';
@@ -257,6 +257,33 @@ describe('useThreadParentAttachments', () => {
       })
     );
     expect(getConversation).toHaveBeenCalledWith({ conversationId: 'parent-1' });
+  });
+
+  it('picks up an attachment added to the parent after the first read', async () => {
+    setState();
+    getConversation.mockResolvedValue({ id: 'parent-1', attachments: parentAttachments });
+    const { result } = renderHook(() => useThreadParentAttachments(), { wrapper });
+    await waitFor(() => expect(result.current?.attachments).toEqual(parentAttachments));
+
+    const newerAttachments = [
+      ...parentAttachments,
+      { id: 'parent-att-2' },
+    ] as VersionedAttachment[];
+    let finishRead: (parent: unknown) => void = () => {};
+    getConversation.mockReturnValue(new Promise((resolve) => (finishRead = resolve)));
+    act(() => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.byId('parent-1') });
+    });
+
+    await waitFor(() => expect(result.current?.isLoading).toBe(true));
+    act(() => finishRead({ id: 'parent-1', attachments: newerAttachments }));
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        conversationId: 'parent-1',
+        attachments: newerAttachments,
+        isLoading: false,
+      })
+    );
   });
 
   it('stops loading with no attachments when the parent cannot be read', async () => {

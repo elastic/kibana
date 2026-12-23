@@ -64,7 +64,7 @@ export const useThreadParentConversation = (
 export interface ThreadParentAttachments {
   conversationId: string;
   attachments: VersionedAttachment[];
-  /** True until the parent has been read once, so a missing id is not yet known to be missing. */
+  /** True while the parent is being read, so a missing id is not yet known to be missing. */
   isLoading: boolean;
 }
 
@@ -76,15 +76,15 @@ export const useThreadParentAttachments = (): ThreadParentAttachments | undefine
   const parentId = isThread(conversation) ? conversation.parent_conversation?.id : undefined;
   const { data: parentConversation, isFetching } = useThreadParentConversation(parentId);
   const attachments = parentConversation?.attachments ?? NO_ATTACHMENTS;
-  // Not `isLoading`: v4 reports it for disabled queries too.
-  const isLoading = !parentConversation && isFetching;
 
+  // `isFetching`, not `isLoading`: v4 reports `isLoading` for disabled queries, and a refresh after
+  // a run can bring an attachment the cached parent does not have yet.
   return useMemo(() => {
     if (!parentId) {
       return undefined;
     }
-    return { conversationId: parentId, attachments, isLoading };
-  }, [parentId, attachments, isLoading]);
+    return { conversationId: parentId, attachments, isLoading: isFetching };
+  }, [parentId, attachments, isFetching]);
 };
 
 export const useThreadParent = (): ThreadParent | undefined => {
