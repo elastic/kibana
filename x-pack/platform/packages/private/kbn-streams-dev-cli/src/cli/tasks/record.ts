@@ -18,11 +18,17 @@ import { DISTRIBUTOR_URL, PORTS } from '../../config/constants';
 import { getKibanaDevConfigPath } from '../../config/kibana_dev_config';
 import type { ServiceCredentials } from '../../config/settings';
 import type { DevEnvironment } from '../../lib/environment';
-import { findProxySetupProblem, readDistributorSslPaths } from '../../lib/recording/proxy_setup';
+import { KibanaRequestError } from '../../lib/clients/kibana_request_error';
+import {
+  findClientCertificateProblem,
+  probeRecordingProxy,
+  readDistributorSslPaths,
+} from '../../lib/recording/proxy_setup';
 import type { RecordFlags } from '../../lib/recording/record';
 import { resolveRecordOptions, runRecord } from '../../lib/recording/record';
 import { RECORD_STOP_PATH, startRecordingProxy } from '../../lib/recording/recording_proxy';
 import { saveArchive } from '../../lib/recording/save_archive';
+import { validateUnitThroughKibana } from '../../lib/units/publish_unit';
 import type { TrafficFlags } from '../traffic_flags';
 import type { UnitToPublish } from './publish';
 import { runPublish } from './publish';
@@ -65,6 +71,21 @@ const abortOnEnter = (stop: AbortController): (() => void) => {
   return () => lines.close();
 };
 
+/** Says what a failed validation means: Kibana is down, refused the user, or cannot reach the proxy. */
+const explainValidationFailure = (error: unknown, kibanaUrl: string): Error => {
+  if (error instanceof KibanaRequestError) {
+    return createFailError(
+      `Kibana could not validate the unit, so the recording proxy was not checked. ${error.message}\n` +
+        'A 502 or 503 here usually means Kibana reaches the proxy but the proxy cannot reach the ' +
+        'distributor. Run `status` to see what is missing.'
+    );
+  }
+  return createFailError(
+    `Kibana does not answer on ${kibanaUrl}, so the recording proxy was not checked. ` +
+      'Run `status` to see what to start.'
+  );
+};
+
 export interface RecordTaskInput extends Omit<RecordFlags, 'run'> {
   unitToPublish: UnitToPublish;
   trafficFlags: TrafficFlags;
@@ -87,9 +108,9 @@ export const runRecordTask = async (
   const devConfig: unknown = existsSync(devConfigPath)
     ? parse(readFileSync(devConfigPath, 'utf8'))
     : {};
-  const setupProblem = findProxySetupProblem(devConfig);
-  if (setupProblem) {
-    throw createFailError(setupProblem);
+  const certificateProblem = findClientCertificateProblem(devConfig);
+  if (certificateProblem) {
+    throw createFailError(certificateProblem);
   }
 
   const options = resolveRecordOptions({
@@ -147,6 +168,17 @@ export const runRecordTask = async (
         now: () => Date.now(),
         sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
         run: async () => {
+          const proxyProblem = await probeRecordingProxy({
+            validate: () =>
+              validateUnitThroughKibana(unitToPublish.unit, environment).catch((error) => {
+                throw explainValidationFailure(error, settings.kibana.url);
+              }),
+            getRecording: () => proxy.getRecording(),
+          });
+          if (proxyProblem) {
+            throw createFailError(proxyProblem);
+          }
+
           await runPublish(environment, unitToPublish);
           if (stop.signal.aborted) {
             throw createFailError('Stopped before traffic started. Nothing was recorded.');

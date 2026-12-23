@@ -167,7 +167,7 @@ node scripts/functional_tests \
 
 Use `streams_dev record`. It needs the local stack from the README of `@kbn/streams-dev-cli`.
 
-1. Set `xpack.streams.distributor.url: "http://localhost:18444"` in `config/kibana.dev.yml`, and restart Kibana. `record` starts the capture proxy on that port. `status` shows a warning while the setting holds the proxy URL.
+1. Point Kibana at the capture proxy that `record` starts on port 18444, and restart Kibana. Either set `xpack.streams.distributor.url: "http://localhost:18444"` in `config/kibana.dev.yml` (`status` shows a warning while the file holds the proxy URL), or start Kibana with `--xpack.streams.distributor.url=http://localhost:18444`.
 2. Run `record`. It takes the flags of `publish` and `traffic`:
 
    ```sh
@@ -181,8 +181,9 @@ Use `streams_dev record`. It needs the local stack from the README of `@kbn/stre
 
 `record` does these steps:
 
-- It checks `kibana.dev.yml`. It stops before it starts anything if Kibana does not send its distributor calls to the proxy.
-- It starts the capture proxy, publishes the unit and sends traffic, as `up` does.
+- It checks that `kibana.dev.yml` sets the client certificate, which the proxy presents to the distributor.
+- It starts the capture proxy, and has Kibana validate the unit. Validation calls the distributor and stores nothing. If the proxy did not see that call, Kibana does not reach it, and `record` stops before it publishes anything. This works however the URL was set.
+- It publishes the unit and sends traffic, as `up` does.
 - The run ends after `--duration`. Without `--duration`, it ends when you press Enter, or when something calls `POST http://localhost:18444/_record/stop`. Ctrl-C stops it and writes nothing.
 - It waits for the last metrics to reach Elasticsearch (`--flush-seconds`, default 45).
 - It writes `distributor.json`, and reads `unit.json` from the unit that the proxy saw.

@@ -5,12 +5,11 @@
  * 2.0.
  */
 
+import type { DistributorRecording, RecordedExchange } from '@kbn/streams-recordings';
 import { DISTRIBUTOR_URL, RECORDING_PROXY_URL } from '../../config/constants';
 import { flattenKibanaConfig } from '../../config/kibana_dev_config';
 
-export const DISTRIBUTOR_URL_SETTING = 'xpack.streams.distributor.url';
-
-/** File contents of the client certificate the distributor expects. */
+/** Paths of the client certificate the distributor expects. */
 export interface TlsPaths {
   certificate?: string;
   key?: string;
@@ -35,29 +34,43 @@ export const readDistributorSslPaths = (devConfig: unknown): TlsPaths => {
 };
 
 /**
- * What `record` needs from `kibana.dev.yml`: the distributor URL points at the proxy, so the
- * proxy sees the publish, and the client certificate is set, so the proxy can present it.
- * Returns what to fix, or nothing when the setup is right.
+ * The proxy presents Kibana's client certificate to the distributor, and only `kibana.dev.yml`
+ * says where it is. Returns what to fix, or nothing when the settings are there.
  */
-export const findProxySetupProblem = (devConfig: unknown): string | undefined => {
-  const flattened = flattenKibanaConfig(devConfig);
-  const actual = flattened[DISTRIBUTOR_URL_SETTING];
+export const findClientCertificateProblem = (devConfig: unknown): string | undefined => {
   const { certificate, key } = readDistributorSslPaths(devConfig);
+  return certificate === undefined || key === undefined
+    ? 'The proxy presents the client certificate of Kibana to the distributor, and ' +
+        'config/kibana.dev.yml sets no xpack.streams.distributor.ssl.certificate or ' +
+        'xpack.streams.distributor.ssl.key. Run `status` to see the settings the CLI expects.'
+    : undefined;
+};
 
-  if (actual !== RECORDING_PROXY_URL) {
-    return (
-      `Kibana sends its distributor calls to ${actual === undefined ? 'nothing' : String(actual)}, ` +
-      `so the recording proxy would see no publish. Set this in config/kibana.dev.yml, restart Kibana, ` +
-      `and set it back to ${DISTRIBUTOR_URL} when you are done:\n` +
-      `  ${DISTRIBUTOR_URL_SETTING}: "${RECORDING_PROXY_URL}"`
-    );
-  }
-  if (certificate === undefined || key === undefined) {
-    return (
-      'The proxy presents the client certificate of Kibana to the distributor, and ' +
-      'config/kibana.dev.yml sets no xpack.streams.distributor.ssl.certificate or ' +
-      'xpack.streams.distributor.ssl.key. Run `status` to see the settings the CLI expects.'
-    );
-  }
-  return undefined;
+const isValidateExchange = ({ method, pathTemplate }: RecordedExchange): boolean =>
+  method === 'POST' && pathTemplate === '/v1/units/validate';
+
+/** What to tell someone whose Kibana does not send its distributor calls to the proxy. */
+export const PROXY_NOT_REACHED_MESSAGE =
+  `Kibana did not send its distributor validation through the recording proxy (${RECORDING_PROXY_URL}), ` +
+  'so the recording would hold nothing. Point Kibana at the proxy and restart it, with either:\n' +
+  `  - this line in config/kibana.dev.yml (set it back to ${DISTRIBUTOR_URL} when you are done):\n` +
+  `      xpack.streams.distributor.url: "${RECORDING_PROXY_URL}"\n` +
+  '  - or this flag on the Kibana command line:\n' +
+  `      --xpack.streams.distributor.url=${RECORDING_PROXY_URL}`;
+
+/**
+ * Checks that Kibana really reaches the proxy, whichever way its distributor URL was set. Kibana
+ * validates the unit, which calls the distributor and stores nothing. The proxy captures that call
+ * before it answers, so it is in the recording by the time Kibana replies. Returns what to fix, or
+ * nothing when the proxy saw the call. A failure of the validation itself is thrown.
+ */
+export const probeRecordingProxy = async ({
+  validate,
+  getRecording,
+}: {
+  validate: () => Promise<unknown>;
+  getRecording: () => DistributorRecording;
+}): Promise<string | undefined> => {
+  await validate();
+  return getRecording().exchanges.some(isValidateExchange) ? undefined : PROXY_NOT_REACHED_MESSAGE;
 };

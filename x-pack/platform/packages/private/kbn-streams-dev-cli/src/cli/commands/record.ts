@@ -29,9 +29,11 @@ export const recordCommand: Command<CliContext> = {
     from a second terminal to break something while it records, and use --note to write
     down what you did and when.
 
-    Kibana must send its distributor calls to the recording proxy that record starts:
-    set xpack.streams.distributor.url to http://localhost:18444 in config/kibana.dev.yml and
-    restart Kibana. Record checks this first and says what to change.
+    Kibana must send its distributor calls to the recording proxy that record starts. Set
+    xpack.streams.distributor.url to http://localhost:18444 in config/kibana.dev.yml, or
+    start Kibana with --xpack.streams.distributor.url=http://localhost:18444, and restart
+    it. Record checks this before it publishes anything, by having Kibana validate the
+    unit, and says what to change.
   `,
   flags: mergeFlagOptions(mergeFlagOptions(PUBLISH_FLAGS, TRAFFIC_FLAGS), {
     string: ['description', 'flush-seconds', 'note'],
