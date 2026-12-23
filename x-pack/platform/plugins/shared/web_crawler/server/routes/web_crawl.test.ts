@@ -19,6 +19,7 @@ import {
   WEB_CRAWL_CANCEL_PATH,
   WEB_CRAWL_DEFAULT_MAX_DEPTH,
   WEB_CRAWL_DEFAULT_MAX_DOCUMENTS,
+  WEB_CRAWL_INDICES_PATH,
   WEB_CRAWL_INFERENCE_ENDPOINTS_PATH,
   WEB_CRAWL_MAX_DEPTH_LIMIT,
   WEB_CRAWL_MAX_DOCUMENTS_LIMIT,
@@ -35,6 +36,7 @@ import {
   listCrawls,
   startCrawl,
 } from '../web_crawl/crawl_service';
+import { listCrawlTargetNames } from '../web_crawl/crawl_index';
 import type { CrawlStorage, StoredCrawl } from '../web_crawl/crawl_storage';
 import { createCrawlStorage } from '../web_crawl/crawl_storage';
 import { listDocumentExtractionEndpoints } from '../web_crawl/document_extraction';
@@ -47,6 +49,10 @@ import {
 
 jest.mock('../web_crawl/crawl_storage');
 jest.mock('../web_crawl/document_extraction');
+jest.mock('../web_crawl/crawl_index', () => ({
+  ...jest.requireActual('../web_crawl/crawl_index'),
+  listCrawlTargetNames: jest.fn(),
+}));
 jest.mock('../web_crawl/crawl_service', () => ({
   ...jest.requireActual('../web_crawl/crawl_service'),
   startCrawl: jest.fn(),
@@ -63,6 +69,7 @@ const mockListCrawls = jest.mocked(listCrawls);
 const mockCancelCrawl = jest.mocked(cancelCrawl);
 const mockDeleteCrawl = jest.mocked(deleteCrawl);
 const mockListEndpoints = jest.mocked(listDocumentExtractionEndpoints);
+const mockListIndices = jest.mocked(listCrawlTargetNames);
 
 const CRAWL_URL = 'https://example.com/';
 const ENDPOINTS = [
@@ -184,9 +191,17 @@ describe('registerWebCrawlRoutes', () => {
 
   const getRoutes = () => {
     const [startRoute, cancelRoute] = router.post.mock.calls;
-    const [listRoute, getRoute, endpointsRoute] = router.get.mock.calls;
+    const [listRoute, getRoute, endpointsRoute, indicesRoute] = router.get.mock.calls;
     const [deleteRoute] = router.delete.mock.calls;
-    return { startRoute, cancelRoute, listRoute, getRoute, deleteRoute, endpointsRoute };
+    return {
+      startRoute,
+      cancelRoute,
+      listRoute,
+      getRoute,
+      deleteRoute,
+      endpointsRoute,
+      indicesRoute,
+    };
   };
 
   const getBodySchema = () => {
@@ -201,7 +216,7 @@ describe('registerWebCrawlRoutes', () => {
     return params;
   };
 
-  const callStart = async (body: object = { url: CRAWL_URL }) => {
+  const callStart = async (body: object = { url: CRAWL_URL, inferenceId: '.jina-reader' }) => {
     const request = httpServerMock.createKibanaRequest({ body: getBodySchema().validate(body) });
     const response = httpServerMock.createResponseFactory();
     await getRoutes().startRoute[1](createContext(), request, response);
@@ -211,6 +226,16 @@ describe('registerWebCrawlRoutes', () => {
   const callList = async () => {
     const response = httpServerMock.createResponseFactory();
     await getRoutes().listRoute[1](createContext(), httpServerMock.createKibanaRequest(), response);
+    return response;
+  };
+
+  const callIndices = async () => {
+    const response = httpServerMock.createResponseFactory();
+    await getRoutes().indicesRoute[1](
+      createContext(),
+      httpServerMock.createKibanaRequest(),
+      response
+    );
     return response;
   };
 
@@ -265,11 +290,12 @@ describe('registerWebCrawlRoutes', () => {
     mockCancelCrawl.mockResolvedValue(STORED);
     mockDeleteCrawl.mockResolvedValue(undefined);
     mockListEndpoints.mockResolvedValue(ENDPOINTS);
+    mockListIndices.mockResolvedValue(['docs', 'web-crawl-example.com']);
 
     registerWebCrawlRoutes(router, logger, getStartServices);
   });
 
-  it('registers six internal routes whose authorization is delegated to Elasticsearch', () => {
+  it('registers seven internal routes whose authorization is delegated to Elasticsearch', () => {
     const routes = getRoutes();
 
     expect(routes.startRoute[0].path).toBe('/internal/web_crawler/crawls');
@@ -278,6 +304,7 @@ describe('registerWebCrawlRoutes', () => {
     expect(routes.deleteRoute[0].path).toBe(WEB_CRAWL_PATH);
     expect(routes.cancelRoute[0].path).toBe(WEB_CRAWL_CANCEL_PATH);
     expect(routes.endpointsRoute[0].path).toBe(WEB_CRAWL_INFERENCE_ENDPOINTS_PATH);
+    expect(routes.indicesRoute[0].path).toBe(WEB_CRAWL_INDICES_PATH);
     expect(routes.listRoute[0].validate).toBe(false);
     expect(routes.endpointsRoute[0].validate).toBe(false);
     for (const [config] of Object.values(routes)) {
@@ -308,11 +335,14 @@ describe('registerWebCrawlRoutes', () => {
   });
 
   describe('request validation', () => {
-    const validateBody = (body: object) => () => getBodySchema().validate(body);
+    const validateBody = (body: object) => () =>
+      getBodySchema().validate({ inferenceId: '.jina-reader', ...body });
 
-    it('needs only a URL to start a crawl, and applies the default limits', () => {
+    it('needs a URL and an inference endpoint to start a crawl, and applies the default limits', () => {
+      expect(() => getBodySchema().validate({ url: CRAWL_URL })).toThrow(/\[inferenceId\]/);
       expect(validateBody({ url: CRAWL_URL })()).toEqual({
         url: CRAWL_URL,
+        inferenceId: '.jina-reader',
         maxDepth: WEB_CRAWL_DEFAULT_MAX_DEPTH,
         maxDocuments: WEB_CRAWL_DEFAULT_MAX_DOCUMENTS,
         includePaths: [],
@@ -431,7 +461,9 @@ describe('registerWebCrawlRoutes', () => {
 
     expect(mockListCrawls).toHaveBeenCalledWith(getExpectedDeps());
     expect(response.ok).toHaveBeenCalledWith({
-      body: { crawls: [WEB_CRAWL, { ...WEB_CRAWL, id: 'crawl-2', status: 'completed' }] },
+      body: {
+        crawls: [WEB_CRAWL, { ...WEB_CRAWL, id: 'crawl-2', status: 'completed' }],
+      },
     });
   });
 
@@ -440,6 +472,15 @@ describe('registerWebCrawlRoutes', () => {
 
     expect(mockListEndpoints).toHaveBeenCalledWith(core.elasticsearch.client.asCurrentUser);
     expect(response.ok).toHaveBeenCalledWith({ body: { endpoints: ENDPOINTS } });
+  });
+
+  it('lists the indices a crawl can go into, as the current user', async () => {
+    const response = await callIndices();
+
+    expect(mockListIndices).toHaveBeenCalledWith(core.elasticsearch.client.asCurrentUser);
+    expect(response.ok).toHaveBeenCalledWith({
+      body: { indices: ['docs', 'web-crawl-example.com'] },
+    });
   });
 
   it('returns a crawl', async () => {
@@ -472,6 +513,7 @@ describe('registerWebCrawlRoutes', () => {
     mockCancelCrawl,
     mockDeleteCrawl,
     mockListEndpoints,
+    mockListIndices,
   ];
 
   describe.each<[string, (error: Error) => void, () => Promise<MockResponse>]>([
@@ -501,6 +543,7 @@ describe('registerWebCrawlRoutes', () => {
       (error) => mockListEndpoints.mockRejectedValue(error),
       callEndpoints,
     ],
+    ['list the indices', (error) => mockListIndices.mockRejectedValue(error), callIndices],
   ])('failing to %s', (action, rejectWith, callRoute) => {
     it('answers not found, without acting, while the feature flag is off', async () => {
       core.featureFlags.getBooleanValue.mockResolvedValue(false);

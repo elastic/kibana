@@ -140,7 +140,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
             index={index}
             isActive={currentConversationId === conversation.id}
             routeConversationId={currentConversationId}
-            onItemClick={onItemClick ? () => onItemClick(conversation.id) : undefined}
+            onItemClick={onItemClick}
           />
         ))}
       </EuiDroppable>

@@ -81,7 +81,7 @@ const invalidateAgentKeyRoute = createApmServerRoute({
 const createAgentKeyRoute = createApmServerRoute({
   endpoint: routeDefinitions.agentKeys.createAgentKey.endpoint,
   params: routeDefinitions.agentKeys.createAgentKey.params,
-  options: { tags: ['oas-tag:APM agent keys'] },
+  options: { spaceIsolated: false, tags: ['oas-tag:APM agent keys'] },
   security: {
     authz: {
       requiredPrivileges: ['apm', 'apm_settings_write'],

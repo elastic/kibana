@@ -14,6 +14,7 @@ import {
   CATALOGUE_SNAPSHOT,
   mockComponentCatalogue,
 } from '../../../scout/common/ui/fixtures/component_catalogue_mocks';
+import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 
 const SOURCE_ID = 'canvas-processing-source';
 const DESTINATION_ID = 'canvas-processing-destination';
@@ -110,6 +111,7 @@ test.describe('Stream canvas - processing', { tag: tags.serverless.observability
     writes = [];
     await browserAuth.loginAsAdmin();
     await mockUnit(page, writes);
+    await mockUnitValidate(page);
     await mockComponentCatalogue(page);
     await streams.gotoStreamsLayoutTab('map');
   });
@@ -141,8 +143,8 @@ test.describe('Stream canvas - processing', { tag: tags.serverless.observability
     await expect(streams.canvasSaveChanges).toBeEnabled();
     expect(writes).toHaveLength(0);
 
-    await streams.canvasSaveChanges.click();
-    await expect(streams.canvasSaveChanges).toBeHidden();
+    await streams.saveCanvasChanges();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
     expect(writes).toHaveLength(1);
     const [{ unit }] = writes;
 
@@ -188,8 +190,8 @@ test.describe('Stream canvas - processing', { tag: tags.serverless.observability
     await expect(streams.canvasSaveChanges).toBeEnabled();
     expect(writes).toHaveLength(0);
 
-    await streams.canvasSaveChanges.click();
-    await expect(streams.canvasSaveChanges).toBeHidden();
+    await streams.saveCanvasChanges();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
     expect(writes).toHaveLength(1);
     const [{ unit }] = writes;
 

@@ -140,6 +140,7 @@ function makeClient(depsOverrides: Partial<KnowledgeIndicatorClientDeps> = {}): 
     findOwnedRuleIds: jest.fn().mockResolvedValue([]),
     findSourceIdsWithOwnedRules,
     findRuleIdsByTagPrefix: jest.fn().mockResolvedValue([]),
+    findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
   };
   const client = new KnowledgeIndicatorClient(
     deps,
@@ -872,6 +873,7 @@ describe('KnowledgeIndicatorClient.findIndicators search', () => {
       findOwnedRuleIds: jest.fn().mockResolvedValue([]),
       findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue([]),
       findRuleIdsByTagPrefix: jest.fn().mockResolvedValue([]),
+      findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
     };
     const client = new KnowledgeIndicatorClient(
       deps,
@@ -1252,7 +1254,6 @@ function createQueryDoc(
     description: 'desc',
     query: {
       esql: 'FROM logs-app | WHERE error == true',
-      query_type: 'match' as const,
       rule_backed: false,
       rule_id: 'rule-abc',
     },
@@ -1330,7 +1331,6 @@ describe('KnowledgeIndicatorClient.keepAlivePersistentIndicators', () => {
     const durableQuery = createQueryDoc({
       query: {
         esql: 'FROM logs-app | WHERE error == true',
-        query_type: 'match',
         category: 'error',
         rule_backed: true,
         rule_id: 'rule-xyz',

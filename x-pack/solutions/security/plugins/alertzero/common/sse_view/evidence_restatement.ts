@@ -16,6 +16,8 @@ import type { SseDetection } from './derive_detections';
 export const SSE_TIER1_HIT_BULLET_PREFIX = 'IOC Hunt matched ';
 export const SSE_TIER2_HIT_BULLET_PREFIX = 'Behavior Hunt executed ';
 export const SSE_CONFIRMED_HIT_BULLET_PREFIX = 'Environment hit confirmed';
+/** Opens the one bullet a "Needs review" finding carries. No detection row restates it. */
+export const SSE_NEEDS_REVIEW_BULLET_PREFIX = 'Needs review: ';
 
 /**
  * Hides the hit-count restatements that `detections` already covers, for display only: the

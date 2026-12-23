@@ -16,7 +16,7 @@ import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useConversation } from '../use_conversation';
 import { useNavigation } from '../use_navigation';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
-import { useIsThread, useThreadParent } from './use_thread';
+import { useIsThread, useThreadParent, useThreadParentConversation } from './use_thread';
 
 jest.mock('../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
@@ -25,7 +25,9 @@ jest.mock('../use_agent_builder_service', () => ({ useAgentBuilderServices: jest
 jest.mock('../use_conversation', () => ({ useConversation: jest.fn() }));
 jest.mock('./use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
 jest.mock('../use_navigation', () => ({ useNavigation: jest.fn() }));
+jest.mock('../use_report_ui_click', () => ({ useReportUiClick: () => mockReportUiClick }));
 
+const mockReportUiClick = jest.fn();
 const setConversationId: (conversationId?: string) => void = jest.fn();
 const getConversation = jest.fn();
 
@@ -136,6 +138,7 @@ describe('useThreadParent', () => {
       id: 'parent-1',
       title: 'Polishing ESQL Query',
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
+      onClick: expect.any(Function),
     });
   });
 
@@ -176,12 +179,16 @@ describe('useThreadParent', () => {
     );
     expect(getConversation).toHaveBeenCalledTimes(1);
     expect(result.current?.title).toBe('Parent conversation');
+
+    renderHook(() => useThreadParentConversation('parent-1'), { wrapper });
+    expect(getConversation).toHaveBeenCalledTimes(1);
   });
 
   it('returns nothing and loads nothing when threads are off', () => {
     setState({ isThreadsEnabled: false });
 
     expect(renderHook(() => useThreadParent(), { wrapper }).result.current).toBeUndefined();
+    renderHook(() => useThreadParentConversation('parent-1'), { wrapper });
     expect(getConversation).not.toHaveBeenCalled();
   });
 
@@ -200,6 +207,19 @@ describe('useThreadParent', () => {
 
     expect(isDefaultAllowed).toBe(false);
     expect(setConversationId).toHaveBeenCalledWith('parent-1');
+  });
+
+  it('reports the click on the way back to the parent', () => {
+    setState();
+    render(<ParentLink />, { wrapper });
+
+    fireEvent.click(screen.getByTestId('parentLink'));
+
+    expect(mockReportUiClick).toHaveBeenCalledWith({
+      ebt_element: 'agentBuilder.pageContent',
+      ebt_action: 'thread_go_to_parent',
+      element_kind: 'link',
+    });
   });
 
   it('leaves a modified click to the browser when embedded', () => {

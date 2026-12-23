@@ -32,6 +32,7 @@ export const listTypesRoute = (
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: `Get connector types`,
         description: 'You do not need any Kibana feature privileges to run this API.',

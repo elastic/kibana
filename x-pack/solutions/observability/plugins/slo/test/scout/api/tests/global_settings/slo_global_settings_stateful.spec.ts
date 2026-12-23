@@ -34,13 +34,14 @@ apiTest.describe('SLO global settings API (stateful)', { tag: ['@local-stateful-
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body).toStrictEqual({
-      sliRetention: {
-        enabled: false,
-        periodDays: 365,
-        updatedAt: null,
-        effective: { enabled: false, periodDays: 365, source: 'default' },
-      },
+    const { sliRetention, sliIndexRounding } = response.body;
+    expect(sliRetention).toStrictEqual({
+      enabled: false,
+      periodDays: 365,
+      updatedAt: null,
+      effective: { enabled: false, periodDays: 365, source: 'default' },
     });
+    // The resource installer creates the schedule independently of the saved settings.
+    expect(sliIndexRounding).toMatchObject({ source: 'default', updatedAt: null });
   });
 });

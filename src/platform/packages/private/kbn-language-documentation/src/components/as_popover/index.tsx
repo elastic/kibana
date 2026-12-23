@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { EuiButtonIconProps } from '@elastic/eui';
 import { EuiPopover, EuiToolTip, EuiButtonIcon, EuiOutsideClickDetector } from '@elastic/eui';
@@ -35,10 +35,6 @@ function DocumentationPopover({
 }: DocumentationPopoverProps) {
   const toggleDocumentationPopover = useCallback(() => {
     onHelpMenuVisibilityChange?.(!isHelpMenuOpen);
-  }, [isHelpMenuOpen, onHelpMenuVisibilityChange]);
-
-  useEffect(() => {
-    onHelpMenuVisibilityChange(isHelpMenuOpen ?? false);
   }, [isHelpMenuOpen, onHelpMenuVisibilityChange]);
 
   return (

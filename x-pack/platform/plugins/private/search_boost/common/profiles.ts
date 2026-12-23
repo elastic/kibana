@@ -7,11 +7,11 @@
 
 import type { BoostProfileBase, BoostProfileType } from './types';
 
-const LABELED_PROFILE_NAME = {
-  defaultIndices: 'default_indices',
-  dataStreams1d: 'data_streams_1d',
-  dataStreams3d: 'data_streams_3d',
-  defaultDataStreams7d: 'default_data_streams_7d',
+export const LABELED_PROFILE_NAME = {
+  defaultIndices: '_indices_boost_1',
+  dataStreams1d: '_data_streams_boost_1_1d',
+  dataStreams3d: '_data_streams_boost_1_3d',
+  defaultDataStreams7d: '_data_streams_boost_1_7d',
 } as const;
 
 /** An Elastic-managed profile with its own label and description. */

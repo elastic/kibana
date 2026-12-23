@@ -20,6 +20,11 @@ const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: EuiProvider 
 
 jest.mock('copy-to-clipboard');
 
+const mockReportUiClick = jest.fn();
+jest.mock('../../../../hooks/use_report_ui_click', () => ({
+  useReportUiClick: () => mockReportUiClick,
+}));
+
 jest.mock('../../../../hooks/use_toasts', () => ({
   useToasts: jest.fn(),
 }));
@@ -74,6 +79,12 @@ describe('ResponseActions', () => {
 
       expect(canStartThreadAt).toHaveBeenCalledWith('event-1');
       expect(openThread).toHaveBeenCalledWith('event-1');
+      expect(mockReportUiClick).toHaveBeenCalledWith({
+        ebt_element: 'agentBuilder.pageContent',
+        ebt_action: 'thread_open_from_message',
+        ebt_detail: 'agent_message',
+        element_kind: 'button',
+      });
     });
 
     it('renders no thread button when the server would refuse the cut', () => {
@@ -211,5 +222,27 @@ describe('ResponseActions', () => {
 
     expect(screen.getByRole('button', { name: 'Copy response' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Regenerate response' })).not.toBeInTheDocument();
+  });
+
+  it('shows the time after the actions only when asked to', () => {
+    const { rerender } = render(
+      <ResponseActions content="hi" isVisible startedAt="2020-03-04T10:48:00.000Z" />
+    );
+
+    const time = screen.getByText(/Mar 4, 2020 at \d{2}:\d{2} (AM|PM)/);
+    expect(time).toBeInTheDocument();
+    expect(screen.getByTestId('responseActionsTime')).toHaveStyleRule('opacity', '0');
+
+    rerender(
+      <ResponseActions content="hi" isVisible startedAt="2020-03-04T10:48:00.000Z" isTimeVisible />
+    );
+
+    expect(screen.getByTestId('responseActionsTime')).toHaveStyleRule('opacity', '1');
+  });
+
+  it('shows no time without a start time', () => {
+    render(<ResponseActions content="hi" isVisible />);
+
+    expect(screen.queryByText(/ at \d{2}:\d{2}/)).not.toBeInTheDocument();
   });
 });

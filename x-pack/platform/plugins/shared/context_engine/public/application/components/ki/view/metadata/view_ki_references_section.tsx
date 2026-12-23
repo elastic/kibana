@@ -8,11 +8,14 @@
 import { EuiButtonEmpty, EuiLink, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { useSelectedKi } from '../../../../hooks/use_selected_ki';
 import { parseKiUri } from '../../../../../../common/ki_uri';
-import type { KiReferenceGroup, KiReferenceItem } from './view_ki_document_helpers';
+import type { KiReferenceView } from '../../../../../../common/http_api/knowledge_indicators';
+import { KiFormattedDate } from '../../shared/ki_formatted_date';
+import { KiStatusBadge } from '../../shared/ki_status_badge';
+import type { KiReferenceGroup } from './view_ki_document_helpers';
 import { ViewKiSidebarUriLabel } from './view_ki_uri_label';
 import { getKiConversationHref, getKiUriHref, type KiGetUrlForApp } from './view_ki_uri_helpers';
 import {
@@ -48,41 +51,57 @@ const groupTitle = ({ relation }: KiReferenceGroup): string => {
   }
 };
 
+type KiLinkPropsGetter = ReturnType<typeof useSelectedKi>['getKiLinkProps'];
+
 interface KiReferenceItemContentProps {
-  item: KiReferenceItem;
-  onSelectKi?: (id: string) => void;
+  item: KiReferenceView;
+  getKiLinkProps: KiLinkPropsGetter;
   conversationHref?: string;
   uriHref?: string;
 }
 
 const KiReferenceItemContent = ({
   item,
-  onSelectKi,
+  getKiLinkProps,
   conversationHref,
   uriHref,
 }: KiReferenceItemContentProps) => {
-  const { uri, description } = item;
+  const { uri } = item;
 
   if (item.kind === 'ki') {
+    const { id, label, target } = item;
     const text = (
-      <ViewKiSidebarBreakableText title={description ? uri : undefined}>
-        {description || item.id}
+      <ViewKiSidebarBreakableText title={label ? uri : undefined}>
+        {label || id}
       </ViewKiSidebarBreakableText>
     );
-    if (onSelectKi) {
-      return (
-        <EuiLink onClick={() => onSelectKi(item.id)} data-test-subj="contextViewKiReferenceLink">
-          {text}
-        </EuiLink>
-      );
+    if (!target) {
+      return text;
     }
-    return text;
+    const link = (
+      <EuiLink
+        {...getKiLinkProps({ id, index: target.index })}
+        data-test-subj="contextViewKiReferenceLink"
+      >
+        {text}
+      </EuiLink>
+    );
+    if (target.status === 'active') {
+      return link;
+    }
+    return (
+      <>
+        {link}{' '}
+        <KiStatusBadge status={target.status} data-test-subj="contextViewKiReferenceStatus" />
+      </>
+    );
   }
 
   if (item.kind === 'conversation') {
+    const { id, label } = item;
     const text = (
-      <ViewKiSidebarBreakableText title={description ? uri : undefined}>
-        {description || item.id}
+      <ViewKiSidebarBreakableText title={label ? uri : undefined}>
+        {label || id}
       </ViewKiSidebarBreakableText>
     );
     if (conversationHref) {
@@ -95,8 +114,24 @@ const KiReferenceItemContent = ({
     return text;
   }
 
-  if (description) {
-    const text = <ViewKiSidebarBreakableText title={uri}>{description}</ViewKiSidebarBreakableText>;
+  if (item.kind === 'session_turn') {
+    return (
+      <span className="eui-textBreakWord" data-test-subj="contextViewKiReferenceSessionTurn">
+        <FormattedMessage
+          id="xpack.contextEngine.viewKi.references.sessionTurn"
+          defaultMessage="<turn>Conversation turn</turn> {date}"
+          values={{
+            turn: (chunks) => <span title={uri}>{chunks}</span>,
+            date: <KiFormattedDate value={item.date} />,
+          }}
+        />
+      </span>
+    );
+  }
+
+  const { label } = item;
+  if (label) {
+    const text = <ViewKiSidebarBreakableText title={uri}>{label}</ViewKiSidebarBreakableText>;
     if (uriHref) {
       return (
         <EuiLink href={uriHref} data-test-subj="contextViewKiReferenceLink">
@@ -122,11 +157,15 @@ const COLLAPSED_ITEMS_COUNT = 3;
 
 interface KiReferenceGroupItemsProps {
   group: KiReferenceGroup;
-  onSelectKi?: (id: string) => void;
+  getKiLinkProps: KiLinkPropsGetter;
   getUrlForApp: KiGetUrlForApp;
 }
 
-const KiReferenceGroupItems = ({ group, onSelectKi, getUrlForApp }: KiReferenceGroupItemsProps) => {
+const KiReferenceGroupItems = ({
+  group,
+  getKiLinkProps,
+  getUrlForApp,
+}: KiReferenceGroupItemsProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const { relation, items } = group;
   const collapsedHiddenCount = items.length - COLLAPSED_ITEMS_COUNT;
@@ -139,7 +178,7 @@ const KiReferenceGroupItems = ({ group, onSelectKi, getUrlForApp }: KiReferenceG
           {index > 0 ? <EuiSpacer size="s" /> : null}
           <KiReferenceItemContent
             item={item}
-            onSelectKi={onSelectKi}
+            getKiLinkProps={getKiLinkProps}
             conversationHref={
               item.kind === 'conversation'
                 ? getKiConversationHref(getUrlForApp, item.id)
@@ -174,23 +213,11 @@ const KiReferenceGroupItems = ({ group, onSelectKi, getUrlForApp }: KiReferenceG
 };
 
 export const ViewKiReferencesSection = ({ groups }: ViewKiReferencesSectionProps) => {
-  const { selectedKi, selectKi } = useSelectedKi();
+  const { getKiLinkProps } = useSelectedKi();
   const {
     services: { application },
   } = useKibana();
   const { getUrlForApp } = application;
-  const canSelectKi = Boolean(selectedKi?.index);
-
-  const onSelectKi = useCallback(
-    (id: string) => {
-      const index = selectedKi?.index;
-      if (!index) {
-        return;
-      }
-      selectKi({ id, index });
-    },
-    [selectKi, selectedKi?.index]
-  );
 
   const listItems = useMemo(
     () =>
@@ -199,12 +226,12 @@ export const ViewKiReferencesSection = ({ groups }: ViewKiReferencesSectionProps
         description: (
           <KiReferenceGroupItems
             group={group}
-            onSelectKi={canSelectKi ? onSelectKi : undefined}
+            getKiLinkProps={getKiLinkProps}
             getUrlForApp={getUrlForApp}
           />
         ),
       })),
-    [groups, canSelectKi, onSelectKi, getUrlForApp]
+    [groups, getKiLinkProps, getUrlForApp]
   );
 
   if (listItems.length === 0) {

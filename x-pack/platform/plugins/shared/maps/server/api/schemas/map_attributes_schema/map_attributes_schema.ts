@@ -7,10 +7,12 @@
 
 import { z, lazySchema } from '@kbn/zod';
 import { dataViewSpecSchema } from '@kbn/as-code-data-views-schema';
-import { storedFilterSchema, querySchema, timeRangeSchema } from '@kbn/es-query-server';
+import { asCodeFilterSchema } from '@kbn/as-code-filters-schema';
+import { querySchema, timeRangeSchema } from '@kbn/es-query-server';
 import { refreshIntervalSchema } from '@kbn/data-service-server';
-import { layersSchema } from '../layer_schemas';
+import { getLayersSchema } from '../layer_schemas';
 import { settingsSchema } from './settings_schema';
+import { zoomSchema } from '../zoom_schema';
 
 export const mapCenterSchema = lazySchema(() =>
   z
@@ -33,17 +35,17 @@ export const adhocDataViewSchema = lazySchema(() =>
   })
 );
 
-export const mapAttributesSchema = lazySchema(() =>
+export const getMapAttributesSchema = () =>
   z
     .object({
       adHocDataViews: z.array(adhocDataViewSchema).optional(),
       center: mapCenterSchema.optional(),
       description: z.string().optional(),
-      filters: z.array(storedFilterSchema).optional(),
+      filters: z.array(asCodeFilterSchema).optional(),
       isLayerTOCOpen: z.boolean().default(true).optional().meta({
         description: 'Set to false to display map with collapsed legend.',
       }),
-      layers: z.array(layersSchema).default([]).optional().meta({
+      layers: z.array(getLayersSchema()).default([]).optional().meta({
         description: 'Map layers. When not provided, map contain configured base map.',
       }),
       openTOCDetails: z
@@ -58,7 +60,6 @@ export const mapAttributesSchema = lazySchema(() =>
       settings: settingsSchema.optional(),
       timeFilters: timeRangeSchema.optional(),
       title: z.string(),
-      zoom: z.number().min(0).max(24).optional(),
+      zoom: zoomSchema.optional(),
     })
-    .strict()
-);
+    .strict();

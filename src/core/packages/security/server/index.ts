@@ -100,8 +100,10 @@ export {
   HTTPAuthorizationHeader,
 } from './src/authentication';
 export {
+  hasUiamCredential,
   isUiamCredential,
   isUiamBearerCredential,
+  isExpiredApiKey,
   isMissingApiKey,
   isRevokedApiKey,
   UIAM_ERROR_CODES,

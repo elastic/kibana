@@ -8,6 +8,7 @@
 export const PREFIX = 'cloudSecurityGraph' as const;
 
 export const GRAPH_INVESTIGATION_TEST_ID = `${PREFIX}GraphInvestigation` as const;
+export const GRAPH_INVESTIGATION_CANVAS_TEST_ID = `${GRAPH_INVESTIGATION_TEST_ID}Canvas` as const;
 export const GRAPH_NODE_EXPAND_POPOVER_TEST_ID =
   `${GRAPH_INVESTIGATION_TEST_ID}GraphNodeExpandPopover` as const;
 export const GRAPH_NODE_POPOVER_SHOW_RELATED_ITEM_ID =
@@ -85,6 +86,10 @@ export const GRAPH_ENTITY_NODE_RISK_BADGE_ID =
   `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeRiskBadge` as const;
 export const GRAPH_ENTITY_NODE_LAYERS_PANEL_ID =
   `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeLayersPanel` as const;
+export const GRAPH_ENTITY_NODE_AI_SUMMARY_ID =
+  `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeAiSummary` as const;
+export const GRAPH_ENTITY_NODE_AI_SUMMARY_VIEW_DETAILS_ID =
+  `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeAiSummaryViewDetails` as const;
 
 export const GRAPH_IPS_TEXT_ID = `${GRAPH_INVESTIGATION_TEST_ID}IpsText` as const;
 export const GRAPH_IPS_BUTTON_ID = `${GRAPH_INVESTIGATION_TEST_ID}IpsButton` as const;
@@ -123,6 +128,14 @@ export const GRAPH_EVENTS_POPOVER_ID = `${GRAPH_INVESTIGATION_TEST_ID}EventsPopo
 export const GRAPH_TAG_WRAPPER_ID = `${GRAPH_INVESTIGATION_TEST_ID}TagWrapper` as const;
 export const GRAPH_TAG_COUNT_ID = `${GRAPH_INVESTIGATION_TEST_ID}TagCount` as const;
 export const GRAPH_TAG_TEXT_ID = `${GRAPH_INVESTIGATION_TEST_ID}TagText` as const;
+
+export const GRAPH_CALLOUT_NO_DATA_ID = `${GRAPH_INVESTIGATION_TEST_ID}CalloutNoData` as const;
+export const GRAPH_CALLOUT_NO_RELATIONSHIPS_ID =
+  `${GRAPH_INVESTIGATION_TEST_ID}CalloutNoRelationships` as const;
+export const GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID =
+  `${GRAPH_INVESTIGATION_TEST_ID}CalloutMetadataUnavailable` as const;
+export const GRAPH_CALLOUT_UNKNOWN_ENTITIES_ID =
+  `${GRAPH_INVESTIGATION_TEST_ID}CalloutUnknownEntities` as const;
 
 export const GRAPH_POPOVER_PREVIEW_PANEL =
   `${GRAPH_INVESTIGATION_TEST_ID}PopoverPreviewPanel` as const;

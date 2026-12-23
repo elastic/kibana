@@ -8,6 +8,7 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 
 type JsonObject = Record<string, unknown>;
 
@@ -50,8 +51,8 @@ export const forescoutGet = async (
 
 /** A Forescout object without its HAL `links`. */
 export const withoutLinks = (item: unknown): unknown =>
-  item && typeof item === 'object' && !Array.isArray(item)
-    ? Object.fromEntries(Object.entries(item as JsonObject).filter(([key]) => key !== 'links'))
+  isRecord(item)
+    ? Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'links'))
     : item;
 
 /** The list under `key` of a Forescout body (or the body itself when it is a list), without links. */

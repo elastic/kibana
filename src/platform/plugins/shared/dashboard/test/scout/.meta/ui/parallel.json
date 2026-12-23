@@ -1,5 +1,5 @@
 {
-  "sha1": "0511471702cd4b86e4afd8fb605a3ad9b71fc641",
+  "sha1": "2f864991bae9b1018244c79b75817a86596a5d2b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -62,6 +62,34 @@
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_add_panel_flyout.spec.ts",
         "line": 75,
         "column": 71
+      }
+    },
+    {
+      "id": "c9db8fdd8899db4-58913cd77fe79e5",
+      "title": "Dashboard apply filters control selections wait for the Update button",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_apply_filters.spec.ts",
+        "line": 46,
+        "column": 23
+      }
+    },
+    {
+      "id": "c9db8fdd8899db4-43e55150b8de085",
+      "title": "Dashboard apply filters turning on auto-apply publishes staged selections",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_apply_filters.spec.ts",
+        "line": 80,
+        "column": 22
       }
     },
     {
@@ -390,21 +418,33 @@
     {
       "id": "2f77c8a4f7b7d8f-b8725518ab43ed8",
       "title": "Panel messages (dashboard) each panel shows the message for its state",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic",
         "@local-serverless-search",
-        "@cloud-serverless-search",
         "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_panel_messages.spec.ts",
-        "line": 99,
-        "column": 72
+        "line": 136,
+        "column": 54
+      }
+    },
+    {
+      "id": "2f77c8a4f7b7d8f-260a202fb56e6bc",
+      "title": "Panel messages (dashboard) an editor can open the visualization editor from the message",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search",
+        "@local-serverless-observability_complete",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_panel_messages.spec.ts",
+        "line": 159,
+        "column": 4
       }
     },
     {

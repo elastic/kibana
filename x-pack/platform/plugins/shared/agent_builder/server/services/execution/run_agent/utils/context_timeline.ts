@@ -8,6 +8,7 @@
 import type {
   AssistantResponse,
   AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   Conversation,
   ConversationRoundStep,
   ExecutionAbortedEvent,
@@ -22,6 +23,7 @@ import {
   TimelineEventType,
   interruptionOfTerminal,
   isAttachmentEvent,
+  isNoticeEvent,
   isCurrentFormatAttachmentEvent,
   isCustomConversationEvent,
   isEventsNativeVersion,
@@ -100,8 +102,11 @@ export type TimelineEntry<E extends AnyTimelineEvent = TimelineEvent> =
   | TimelineStandaloneUserMessage<E>
   | TimelineStandaloneEvent<E>;
 
-/** Folding gives a round one execution id; a resume's attachment events keep theirs unless re-stamped. */
-const foldedExecution = (event: AttachmentTimelineEvent): AttachmentTimelineEvent => {
+/**
+ * Folding gives a round one execution id; a resume's attachment events and skill loads keep theirs
+ * unless re-stamped.
+ */
+const foldedExecution = <E extends NoticeTimelineEvent>(event: E): E => {
   const parsed = event.execution_id ? parseExecutionId(event.execution_id) : undefined;
   return parsed ? { ...event, execution_id: timelineExecutionId(parsed.roundId, 0) } : event;
 };
@@ -126,7 +131,7 @@ export const eventsForContext = (conversation: Conversation): ContextTimelineEve
   }
   const timelineEvents = conversation.events.filter(isTimelineEvent);
   const custom = conversation.events.filter(isCustomConversationEvent);
-  const attachmentEvents = timelineEvents.filter(isAttachmentEvent).map(foldedExecution);
+  const noticeEvents = timelineEvents.filter(isNoticeEvent).map(foldedExecution);
   // A round carries no agent authorship, so folding rebuilds an agent's message as the owner's
   // `user_message`; the stored message, and its run's trigger type, stand in for the rebuilt ones.
   const folded = keepStoredAgentMessages(
@@ -135,15 +140,16 @@ export const eventsForContext = (conversation: Conversation): ContextTimelineEve
   );
   const positions = new Map(conversation.events.map((event, index) => [event.id, index]));
   const position = (id: string) => positions.get(id) ?? Number.MAX_SAFE_INTEGER;
-  // Folding drops the standalone messages, the attachment events and the executions that never
-  // terminated, so re-add the first two and restore the order they were stored in. Timestamps
+  // Folding drops the standalone messages, the attachment events, the skill loads and the
+  // executions that never terminated, so re-add all but the last and restore the order they were
+  // stored in. Timestamps
   // come first because folding also synthesizes events that were never stored; stored position
   // then breaks ties, keeping a message and a round sent in the same second apart. Interrupted
   // executions fold into rounds like any other, so nothing else is re-added.
   return [
     ...folded,
     ...standaloneUserMessages(timelineEvents),
-    ...attachmentEvents,
+    ...noticeEvents,
     ...timelineEvents.filter(isThreadEvent),
     ...custom,
   ].sort(
