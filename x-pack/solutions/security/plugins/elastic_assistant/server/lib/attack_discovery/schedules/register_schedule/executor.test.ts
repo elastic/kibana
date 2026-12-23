@@ -491,7 +491,7 @@ describe('attackDiscoveryScheduleExecutor', () => {
       context: {
         attack: expect.objectContaining({
           detailsUrl:
-            'http://fake-host.io/test/s/test-space/app/security/attack_discovery?id=fake-alert&timestamp=2023-01-01T00%3A00%3A00.000Z',
+            'http://fake-host.io/test/s/test-space/app/security/attacks/redirect/fake-alert?index=.alerts-security.attack.discovery.alerts-test-space&timestamp=2023-01-01T00%3A00%3A00.000Z',
         }),
       },
     });

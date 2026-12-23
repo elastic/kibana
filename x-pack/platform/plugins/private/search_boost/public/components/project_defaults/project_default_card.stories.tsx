@@ -88,6 +88,12 @@ export const CustomProfile: Story = {
   },
 };
 
+export const ConvertedProfile: Story = {
+  args: {
+    profile: { name: '_converted_indices', is_builtin: true },
+  },
+};
+
 export const NoMatches: Story = {
   args: {
     matches: [],
