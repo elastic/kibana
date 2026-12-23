@@ -7,7 +7,8 @@
 
 /**
  * What to call a service account where one label stands for it: its full name when it has one,
- * else its name. Every account has a name, so there is always something to show.
+ * else its name. Kibana sets `name` on every account it reads, so there is always something to
+ * show. On UIAM it is the same text as `fullName`, copied from UIAM's `name`.
  */
 export const getServiceAccountLabel = ({
   fullName,
@@ -16,18 +17,3 @@ export const getServiceAccountLabel = ({
   fullName?: string;
   name: string;
 }): string => fullName?.trim() || name;
-
-/**
- * The name to show after the label in subdued text. It is the account's name when that adds
- * something, so it is absent when there is no full name, no name, or both read the same.
- */
-export const getServiceAccountSecondaryName = ({
-  fullName,
-  name,
-}: {
-  fullName?: string;
-  name?: string;
-}): string | undefined => {
-  const trimmedFullName = fullName?.trim();
-  return trimmedFullName && name && name !== trimmedFullName ? name : undefined;
-};

@@ -77,7 +77,7 @@ describe('ServiceAccountDetails', () => {
   });
 
   describe('names', () => {
-    it('shows the full name first, with the name subdued beneath it', () => {
+    it('shows the full name first, then the ID, and no separate name', () => {
       render(
         <ServiceAccountDetails
           account={{ ...account, name: 'investigation-reader', fullName: 'Investigation Reader' }}
@@ -85,26 +85,15 @@ describe('ServiceAccountDetails', () => {
         />
       );
       const label = screen.getByText('Investigation Reader');
-      const secondary = screen.getByText('investigation-reader');
       const idLine = screen.getByText(/ID: opaque-id/);
 
       expect(label.tagName).toBe('STRONG');
-      expect(label.compareDocumentPosition(secondary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(secondary.compareDocumentPosition(idLine)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(label.compareDocumentPosition(idLine)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.queryByText('investigation-reader')).not.toBeInTheDocument();
     });
 
     it('shows only the name of an account with no full name', () => {
       render(<ServiceAccountDetails account={account} environment={{ isServerless: false }} />);
-      expect(screen.getAllByText('Investigation reader')).toHaveLength(1);
-    });
-
-    it('shows a full name that equals the name once', () => {
-      render(
-        <ServiceAccountDetails
-          account={{ ...account, fullName: account.name }}
-          environment={{ isServerless: false }}
-        />
-      );
       expect(screen.getAllByText('Investigation reader')).toHaveLength(1);
     });
   });

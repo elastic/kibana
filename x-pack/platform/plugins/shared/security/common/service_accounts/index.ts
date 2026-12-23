@@ -17,7 +17,7 @@ export {
   SERVICE_ACCOUNT_NAME_REGEX,
   SERVICE_ACCOUNT_TOKEN_MAX_LENGTH,
 } from './constants';
-export { getServiceAccountLabel, getServiceAccountSecondaryName } from './label';
+export { getServiceAccountLabel } from './label';
 export {
   getCreateServiceAccountParamsSchema,
   getServiceAccountRolesSchema,

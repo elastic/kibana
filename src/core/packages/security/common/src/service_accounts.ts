@@ -37,9 +37,10 @@ export interface CreateServiceAccountParams {
    * The name people read wherever the account is shown. Free text of up to 100 characters. Kibana
    * trims it. It is not an identifier.
    *
-   * On Elasticsearch it is stored as `full_name`, and is not unique. When it is omitted, nothing is
-   * stored, and the account is shown by its `name`. On UIAM it is the account's `name`, and must be
-   * unique in the project. When it is omitted, `name` is used.
+   * On Elasticsearch it is stored as `full_name`. When it is omitted, nothing is stored, and the
+   * account is shown by its `name`. On UIAM it is the account's `name`. When it is omitted, `name`
+   * is used. It is not unique on either backend: two accounts can have the same full name, so only
+   * the `id` tells them apart.
    *
    * Pass at least one of `name` and `fullName`.
    */
@@ -245,9 +246,9 @@ export interface ServiceAccount {
    */
   id: string;
   /**
-   * The account's short name. On Elasticsearch it is the part of `id` after `kibana/`. On UIAM
-   * there is no such part, so it is the same text as `fullName`. Use it to recognize an account
-   * your plugin created, not to build an ID.
+   * The account's short name. On Elasticsearch it is the part of `id` after `kibana/`, and it is
+   * unique. On UIAM there is no such part, so it is the same text as `fullName`, and it is not
+   * guaranteed to be unique. Never use it to build an ID.
    */
   name: string;
   /**

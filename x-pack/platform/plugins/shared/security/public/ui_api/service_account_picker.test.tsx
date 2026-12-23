@@ -84,13 +84,14 @@ describe('getServiceAccountPicker UI API', () => {
       onRetry: jest.fn(),
     });
 
-    it('shows the full name first, with the name subdued after it', async () => {
+    it('shows the full name first, with the ID subdued after it', async () => {
       const { render } = setup();
       await render({ directory: directoryOf(named) });
 
       const option = await screen.findByRole('option', { name: /Night Reader/ });
-      expect(option).toHaveTextContent(/^Night Reader investigation-reader/);
-      expect(within(option).getByText('investigation-reader')).toBeVisible();
+      expect(option).toHaveTextContent(/^Night Reader named-id/);
+      expect(within(option).getByText('named-id')).toBeVisible();
+      expect(option).not.toHaveTextContent('investigation-reader');
     });
 
     it.each(['investigation-reader', 'Night Reader', 'night'])(
@@ -110,21 +111,30 @@ describe('getServiceAccountPicker UI API', () => {
       expect(screen.queryByRole('option')).not.toBeInTheDocument();
     });
 
-    it('shows only the name of an account with no full name', async () => {
+    it('shows the name and the ID of an account with no full name', async () => {
       const { render } = setup();
-      await render({ directory: directoryOf({ ...account, name: 'plain-reader' }) });
+      await render({
+        directory: directoryOf({ ...account, id: 'plain-id', name: 'plain-reader' }),
+      });
 
       const option = await screen.findByRole('option', { name: /plain-reader/ });
-      expect(within(option).getAllByText(/plain-reader/)).toHaveLength(1);
+      expect(option).toHaveTextContent(/^plain-reader plain-id/);
       expect(option).not.toHaveTextContent('Night Reader');
     });
 
-    it('shows a full name that equals the name once', async () => {
+    it('shows the ID of two accounts that share a full name, so they can be told apart', async () => {
       const { render } = setup();
-      await render({ directory: directoryOf({ ...account, fullName: account.name }) });
+      await render({
+        directory: directoryOf(
+          { ...named, id: 'kibana/first' },
+          { ...named, id: 'kibana/second', name: 'second' }
+        ),
+      });
 
-      const option = await screen.findByRole('option', { name: /Investigation reader/ });
-      expect(within(option).getAllByText(/Investigation reader/)).toHaveLength(1);
+      const options = await screen.findAllByRole('option', { name: /Night Reader/ });
+      expect(options).toHaveLength(2);
+      expect(options[0]).toHaveTextContent('kibana/first');
+      expect(options[1]).toHaveTextContent('kibana/second');
     });
   });
 

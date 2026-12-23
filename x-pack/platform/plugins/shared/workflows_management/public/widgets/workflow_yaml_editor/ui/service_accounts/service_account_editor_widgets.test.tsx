@@ -192,7 +192,9 @@ describe('ServiceAccountEditorWidgets', () => {
       serviceAccounts: [account, { ...account, id: 'replacement', name: 'Different account' }],
     });
     await action('suggest');
-    const replacement = await screen.findByRole('option', { name: 'Different account viewer' });
+    const replacement = await screen.findByRole('option', {
+      name: 'Different account replacement viewer',
+    });
     fireEvent.click(replacement);
     expect(editor.executeEdits).toHaveBeenCalledWith('serviceAccount', [
       {
@@ -211,7 +213,7 @@ describe('ServiceAccountEditorWidgets', () => {
         { ...account, id: 'described', name: 'Auditor', description: 'Different team' },
       ],
     });
-    await screen.findByRole('option', { name: 'Investigation reader viewer' });
+    await screen.findByRole('option', { name: 'Investigation reader opaque-id viewer' });
     Object.assign(model, createMockMonacoModel('settings:\n  run_as: Different'));
     model.getVersionId = jest.fn(() => 2);
     const position = new monaco.Position(2, 20);
@@ -245,14 +247,20 @@ describe('ServiceAccountEditorWidgets', () => {
         source: 'keyboard',
       });
     });
-    await screen.findByRole('option', { name: 'Different account viewer' });
-    expect(screen.getByRole('option', { name: 'Auditor Different team viewer' })).toBeVisible();
+    await screen.findByRole('option', { name: 'Different account replacement viewer' });
     expect(
-      screen.queryByRole('option', { name: 'Investigation reader viewer' })
+      screen.getByRole('option', { name: 'Auditor described Different team viewer' })
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('option', { name: 'Investigation reader opaque-id viewer' })
     ).not.toBeInTheDocument();
     await action('suggest');
-    expect(screen.getByRole('option', { name: 'Investigation reader viewer' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Different account viewer' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'Investigation reader opaque-id viewer' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'Different account replacement viewer' })
+    ).toBeInTheDocument();
   });
 
   describe('full names', () => {
@@ -302,13 +310,13 @@ describe('ServiceAccountEditorWidgets', () => {
       });
     };
 
-    it('shows the full name first with the name after it, and inserts only the ID', async () => {
+    it('shows the full name first with the ID after it, and inserts only the ID', async () => {
       const setupResult = setup();
       setupResult.directory.list.mockResolvedValue({ serviceAccounts: [named] });
 
       const option = await screen.findByRole('option', { name: /Night Reader/ });
-      expect(option).toHaveTextContent(/^Night Reader incident-reader/);
-      expect(option).not.toHaveTextContent('named');
+      expect(option).toHaveTextContent(/^Night Reader named/);
+      expect(option).not.toHaveTextContent('incident-reader');
       fireEvent.click(option);
       expect(setupResult.editor.executeEdits).toHaveBeenCalledWith('serviceAccount', [
         expect.objectContaining({ text: '"named"' }),
@@ -322,13 +330,13 @@ describe('ServiceAccountEditorWidgets', () => {
         setupResult.directory.list.mockResolvedValue({
           serviceAccounts: [account, named],
         });
-        await screen.findByRole('option', { name: 'Investigation reader viewer' });
+        await screen.findByRole('option', { name: 'Investigation reader opaque-id viewer' });
 
         typeRunAs(setupResult, typed);
 
         expect(await screen.findByRole('option', { name: /Night Reader/ })).toBeVisible();
         expect(
-          screen.queryByRole('option', { name: 'Investigation reader viewer' })
+          screen.queryByRole('option', { name: 'Investigation reader opaque-id viewer' })
         ).not.toBeInTheDocument();
       }
     );
@@ -337,7 +345,9 @@ describe('ServiceAccountEditorWidgets', () => {
       const setupResult = setup();
       setupResult.directory.list.mockResolvedValue({ serviceAccounts: [account] });
 
-      const option = await screen.findByRole('option', { name: 'Investigation reader viewer' });
+      const option = await screen.findByRole('option', {
+        name: 'Investigation reader opaque-id viewer',
+      });
       expect(option).not.toHaveTextContent('Night Reader');
     });
   });
@@ -434,12 +444,12 @@ describe('ServiceAccountEditorWidgets', () => {
     }
   );
 
-  it('shows name and role badges, and clicking inserts only the stable ID', async () => {
+  it('shows name, ID and role badges, and clicking inserts only the stable ID', async () => {
     const { editor } = setup();
     const option = await screen.findByRole('option');
     expect(option).toHaveTextContent('Investigation reader');
+    expect(option).toHaveTextContent('opaque-id');
     expect(option).toHaveTextContent('viewer');
-    expect(option).not.toHaveTextContent('opaque-id');
     fireEvent.click(option);
     expect(editor.executeEdits).toHaveBeenCalledWith('serviceAccount', [
       {
@@ -490,10 +500,9 @@ describe('ServiceAccountEditorWidgets', () => {
     expect(screen.getByRole('option', { name: /Investigation reader/ })).toBeVisible();
     expect(screen.queryByText('Loading service accounts…')).not.toBeInTheDocument();
     await act(async () => resolveSecondPage());
-    expect(await screen.findByRole('option', { name: 'Second reader viewer' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(
+      await screen.findByRole('option', { name: 'Second reader second viewer' })
+    ).toHaveAttribute('aria-selected', 'true');
     expect(editor.executeEdits).not.toHaveBeenCalled();
     expect(
       screen.queryByRole('option', { name: 'Load more service accounts' })
@@ -513,7 +522,9 @@ describe('ServiceAccountEditorWidgets', () => {
         'Unable to load more service accounts.'
       )
     );
-    expect(screen.getByRole('option', { name: 'Investigation reader viewer' })).toBeVisible();
+    expect(
+      screen.getByRole('option', { name: 'Investigation reader opaque-id viewer' })
+    ).toBeVisible();
     expect(screen.getByRole('option', { name: 'Load more service accounts' })).toHaveAttribute(
       'aria-selected',
       'true'
@@ -544,7 +555,9 @@ describe('ServiceAccountEditorWidgets', () => {
     directory.list.mockResolvedValue({
       serviceAccounts: [{ ...account, id: 'other', name: 'Other' }, account],
     });
-    const assigned = await screen.findByRole('option', { name: 'Investigation reader viewer' });
+    const assigned = await screen.findByRole('option', {
+      name: 'Investigation reader opaque-id viewer',
+    });
     expect(assigned).toHaveAttribute('aria-current', 'true');
     expect(assigned).toHaveAttribute('aria-selected', 'true');
     await action('next');

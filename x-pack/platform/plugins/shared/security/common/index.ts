@@ -50,7 +50,6 @@ export type {
 } from '@kbn/security-plugin-types-common';
 export {
   getServiceAccountLabel,
-  getServiceAccountSecondaryName,
   serviceAccountFullNameSchema,
   serviceAccountIdSchema,
   serviceAccountNameSchema,

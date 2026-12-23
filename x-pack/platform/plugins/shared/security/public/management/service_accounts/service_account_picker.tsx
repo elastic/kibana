@@ -28,7 +28,6 @@ import { ServiceAccountPickerPanel } from './service_account_picker_panel';
 import type { ServiceAccountDirectoryEntry } from '../../../common/service_accounts';
 import {
   getServiceAccountLabel,
-  getServiceAccountSecondaryName,
   SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE,
 } from '../../../common/service_accounts';
 import { ServiceAccountsAPIClient } from '../../service_accounts';
@@ -44,24 +43,19 @@ type Props = ServiceAccountPickerProps & {
   roleManagementEnabled: boolean;
 };
 
-/** The account's label, followed by its name in subdued text when the name adds something. */
-const AccountLabel = ({ account }: { account: ServiceAccountDirectoryEntry }) => {
-  const label = getServiceAccountLabel(account);
-  const secondary = getServiceAccountSecondaryName(account);
-  return (
-    <span>
-      {label}
-      {secondary && (
-        <>
-          {' '}
-          <EuiText size="xs" color="subdued" component="span">
-            {secondary}
-          </EuiText>
-        </>
-      )}
-    </span>
-  );
-};
+/**
+ * The account's label, followed by its ID in subdued text. The ID is the one thing that tells two
+ * accounts with the same label apart: a full name is not unique. It wraps anywhere, because an
+ * Elasticsearch ID can run to 135 characters and a UIAM ID has no break points.
+ */
+const AccountLabel = ({ account }: { account: ServiceAccountDirectoryEntry }) => (
+  <span>
+    {getServiceAccountLabel(account)}{' '}
+    <EuiText size="xs" color="subdued" component="span" css={css({ overflowWrap: 'anywhere' })}>
+      {account.id}
+    </EuiText>
+  </span>
+);
 
 export const ServiceAccountPicker = ({
   core,

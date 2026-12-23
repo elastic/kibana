@@ -20,13 +20,14 @@ read this before you store or compare one.
   parse it and do not rebuild it from `name`.
 - **`name`** is a short identifier. On Elasticsearch it is the part of the `id` after `kibana/`,
   and it is unique: letters, digits, hyphens and underscores, up to 128 characters. On UIAM there
-  is no such identifier, so `name` is the same text as `fullName`. Use it to recognize an account
-  your plugin made, never to build an `id`.
+  is no such identifier, so `name` is the same text as `fullName`, and it is not guaranteed to be
+  unique. Never use it to build an `id`.
 - **`fullName`** is the display name: free text of up to 100 characters. It is not unique on
-  Elasticsearch. It is always present on UIAM, where it is the account's name and must be unique
-  in the project. It is absent on an Elasticsearch account that was created without one. Show it
+  either backend, so two accounts can share one. It is always present on UIAM, where it is the
+  account's name. It is absent on an Elasticsearch account that was created without one. Show it
   to people, and fall back to `name` when it is missing. `getServiceAccountLabel` from
-  `@kbn/security-plugin/public` does that.
+  `@kbn/security-plugin/public` does that. When people need to tell two accounts apart, show the
+  `id` as well.
 
 To create an account, pass `name`, `fullName` or both. Pass both to work on either backend with a
 readable name:
@@ -42,8 +43,8 @@ const { id } = await core.security.serviceAccounts.create(request, {
 An Elasticsearch create needs a `name`. A UIAM create needs a `name` or a `fullName`, and uses the
 `fullName` when both are given. A call that passes only `name` still works on both backends.
 
-To find an account you created earlier, keep the `id` that `create` returned. A plugin that cannot
-know the `id` ahead of time, because UIAM assigns it, can list accounts and match on `name`. That
-finds the account on both backends only when the plugin created it with only a `name`, or with a
-`fullName` that has the same text. UIAM keeps one name, so an account created there with different
-texts is listed with the `fullName` as its `name`.
+To find an account you created earlier, keep the `id` that `create` returned. It is the only safe
+key. On UIAM, `name` is free text that is not guaranteed to be unique, so matching on it can return
+more than one account, and creating when nothing matches can leave a second account with the same
+name. A plugin that has to look an account up before it has an `id` must handle several matches,
+and should store the `id` as soon as it has one.
