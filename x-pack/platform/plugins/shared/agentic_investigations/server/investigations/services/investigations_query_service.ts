@@ -613,6 +613,13 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
       )
     );
   }
+  if (filters.assignee) {
+    clauses.push(
+      nodeBuilder.or(
+        [...new Set(filters.assignee)].map((uid) => nodeBuilder.is('metadata.assignees', uid))
+      )
+    );
+  }
   if (filters.created_after) {
     clauses.push(nodeTypes.function.buildNode('range', 'created_at', 'gte', filters.created_after));
   }
@@ -649,6 +656,9 @@ const matchesFilters = (
   ) {
     return false;
   }
+  if (filters.assignee && !filters.assignee.some((uid) => metadata.assignees?.includes(uid))) {
+    return false;
+  }
   const createdAt = Date.parse(conversation.created_at);
   if (filters.created_after && !(createdAt >= Date.parse(filters.created_after))) {
     return false;
@@ -682,10 +692,7 @@ const matchesFilters = (
 const compareConversations =
   (field: ListInvestigationsQuery['sort_field'], order: ListInvestigationsQuery['sort_order']) =>
   (a: ConversationSummary, b: ConversationSummary): number => {
-    const primary =
-      field === 'severity'
-        ? severityRank(a) - severityRank(b)
-        : Date.parse(a[field]) - Date.parse(b[field]);
+    const primary = comparePrimary(field, a, b);
     const ordered = order === 'asc' ? primary : -primary;
     if (ordered !== 0) {
       return ordered;
@@ -693,6 +700,20 @@ const compareConversations =
     // Stable across pages: most recently updated first, then by id.
     return Date.parse(b.updated_at) - Date.parse(a.updated_at) || a.id.localeCompare(b.id);
   };
+
+const comparePrimary = (
+  field: ListInvestigationsQuery['sort_field'],
+  a: ConversationSummary,
+  b: ConversationSummary
+): number => {
+  if (field === 'severity') {
+    return severityRank(a) - severityRank(b);
+  }
+  if (field === 'title') {
+    return a.title.localeCompare(b.title, 'en', { sensitivity: 'accent' });
+  }
+  return Date.parse(a[field]) - Date.parse(b[field]);
+};
 
 const severityRank = (conversation: ConversationSummary): number => {
   const { severity } = toMetadata(conversation.metadata);
