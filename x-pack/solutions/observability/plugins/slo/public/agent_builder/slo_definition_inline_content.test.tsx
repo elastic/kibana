@@ -82,6 +82,45 @@ describe('SloDefinitionInlineContent', () => {
     expect(useGetPreviewDataMock.mock.calls[0][0].groupBy).toEqual(['service.name']);
   });
 
+  it.each(['*', '', ['*']])('treats a groupBy of %j as no grouping', (groupBy) => {
+    renderInlineContent(
+      buildSloDefinitionAttachment({ data: { definition: { ...sloDefinition, groupBy } } })
+    );
+
+    expect(screen.getByTestId('sloDefinitionSummary')).not.toHaveTextContent('Group by');
+    expect(useGetPreviewDataMock.mock.calls[0][0].groupBy).toEqual([]);
+  });
+
+  it('shows the slice window and target of a timeslices definition', () => {
+    renderInlineContent(
+      buildSloDefinitionAttachment({
+        data: {
+          definition: {
+            ...sloDefinition,
+            budgetingMethod: 'timeslices',
+            objective: { target: 0.99, timesliceTarget: 0.95, timesliceWindow: '5m' },
+          },
+        },
+      })
+    );
+
+    expect(screen.getByTestId('sloDefinitionSummary')).toHaveTextContent(
+      'Timeslices (5 minutes slices, 95% target)'
+    );
+  });
+
+  it.each([
+    [{ projectRoutings: '_alias:linked' }, '_alias:linked'],
+    [{ preventCrossProjectSearch: true }, '_alias:_origin'],
+    [undefined, undefined],
+  ])('previews the projects selected by the settings %j', (settings, expected) => {
+    renderInlineContent(
+      buildSloDefinitionAttachment({ data: { definition: { ...sloDefinition, settings } } })
+    );
+
+    expect(useGetPreviewDataMock.mock.calls[0][0].projectRoutings).toBe(expected);
+  });
+
   it('reports when the preview cannot be computed', () => {
     useGetPreviewDataMock.mockReturnValue(previewState({ isError: true }));
 

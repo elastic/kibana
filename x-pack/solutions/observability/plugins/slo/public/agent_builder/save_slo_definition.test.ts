@@ -95,6 +95,26 @@ describe('createSloDefinitionSaver', () => {
       ]);
     });
 
+    it('creates a new SLO for an attachment of another conversation that reuses the id', async () => {
+      const saver = createSaver();
+      const attachment = buildSloDefinitionAttachment();
+      const otherAttachment = buildSloDefinitionAttachment({
+        versionData: { version: 1, versionCount: 1, createdAt: '2026-12-23T12:00:00.000Z' },
+      });
+      fetch.mockResolvedValueOnce({ id: 'new-slo' }).mockResolvedValueOnce({ id: 'other-slo' });
+
+      await saver.save({ attachment, updateOrigin });
+
+      expect(saver.getTargetSloId(otherAttachment)).toBeUndefined();
+      expect(saver.isSaved(otherAttachment)).toBe(false);
+
+      await saver.save({ attachment: otherAttachment, updateOrigin });
+
+      expect(fetch.mock.calls.map(([route]) => route)).toEqual([CREATE_ROUTE, CREATE_ROUTE]);
+      expect(saver.getTargetSloId(attachment)).toBe('new-slo');
+      expect(saver.getTargetSloId(otherAttachment)).toBe('other-slo');
+    });
+
     it('ignores a save while another one is in flight', async () => {
       const saver = createSaver();
       const attachment = buildSloDefinitionAttachment();
@@ -119,8 +139,12 @@ describe('createSloDefinitionSaver', () => {
         .mockResolvedValueOnce({ updatedAt: '2026-12-23T09:00:00.000Z' })
         .mockResolvedValueOnce({});
 
-      await createSaver().save({ attachment, updateOrigin });
+      const saver = createSaver();
+      expect(saver.isSaved(attachment)).toBe(false);
 
+      await saver.save({ attachment, updateOrigin });
+
+      expect(saver.isSaved(attachment)).toBe(true);
       expect(fetch).toHaveBeenNthCalledWith(1, GET_ROUTE, {
         params: { path: { id: 'existing-slo' }, query: {} },
       });

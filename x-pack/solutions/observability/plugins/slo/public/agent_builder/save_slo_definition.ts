@@ -24,17 +24,25 @@ interface SaveParams {
   updateOrigin: (origin: string) => Promise<unknown>;
 }
 
+// Attachment ids can be chosen by the agent and are only unique within a conversation, while the
+// saver outlives conversations. The version date tells apart attachments that share an id.
+const toSavedKey = ({ id, versionData }: SloDefinitionAttachment): string =>
+  `${id}:${versionData?.createdAt ?? ''}`;
+
 export const createSloDefinitionSaver = ({
   sloClient,
   toasts,
   overlays,
 }: SloDefinitionSaverServices) => {
   // A rendered attachment may not reflect the origin set by its own save.
-  const createdSloIds = new Map<string, string>();
+  const savedSloIds = new Map<string, string>();
   const savingAttachmentIds = new Set<string>();
 
   const getTargetSloId = (attachment: SloDefinitionAttachment): string | undefined =>
-    attachment.data.sloId ?? attachment.origin ?? createdSloIds.get(attachment.id);
+    attachment.data.sloId ?? attachment.origin ?? savedSloIds.get(toSavedKey(attachment));
+
+  const isSaved = (attachment: SloDefinitionAttachment): boolean =>
+    attachment.origin !== undefined || savedSloIds.has(toSavedKey(attachment));
 
   const linkToSlo = async (
     { attachment, updateOrigin }: SaveParams,
@@ -57,7 +65,7 @@ export const createSloDefinitionSaver = ({
     const { id } = await sloClient.fetch('POST /api/observability/slos 2023-10-31', {
       params: { body: definition },
     });
-    createdSloIds.set(attachment.id, id);
+    savedSloIds.set(toSavedKey(attachment), id);
     await linkToSlo(params, id);
     toasts.addSuccess(
       i18n.translate('xpack.slo.agentBuilder.sloDefinition.createdToast', {
@@ -102,6 +110,7 @@ export const createSloDefinitionSaver = ({
     await sloClient.fetch('PUT /api/observability/slos/{id} 2023-10-31', {
       params: { path: { id: sloId }, body: omit(definition, ['id', 'revision']) },
     });
+    savedSloIds.set(toSavedKey(attachment), sloId);
     await linkToSlo(params, sloId);
     toasts.addSuccess(
       i18n.translate('xpack.slo.agentBuilder.sloDefinition.updatedToast', {
@@ -134,5 +143,5 @@ export const createSloDefinitionSaver = ({
       });
   };
 
-  return { getTargetSloId, save };
+  return { getTargetSloId, isSaved, save };
 };

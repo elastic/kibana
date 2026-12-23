@@ -78,6 +78,16 @@ describe('createSloDefinitionAttachmentDefinition', () => {
     expect(header?.badges).toEqual([expect.objectContaining({ label: 'Not saved' })]);
   });
 
+  it('flags a change to an existing SLO that is not saved', () => {
+    const header = createDefinition().getHeader?.({
+      attachment: buildSloDefinitionAttachment({
+        data: { sloId: 'existing-slo', definition: sloDefinition },
+      }),
+    });
+
+    expect(header?.badges).toEqual([expect.objectContaining({ label: 'Not saved' })]);
+  });
+
   it('does not flag an attachment linked to an SLO', () => {
     const header = createDefinition().getHeader?.({
       attachment: buildSloDefinitionAttachment({ origin: 'saved-slo' }),

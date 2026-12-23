@@ -17,9 +17,11 @@ import { i18n } from '@kbn/i18n';
 import type { CreateSLOInput } from '@kbn/slo-schema';
 import moment from 'moment';
 import React, { useState } from 'react';
+import { toPickerProjectRouting } from '../../common/project_routings';
 import { useGetPreviewData } from '../hooks/use_get_preview_data';
 import { useKibana } from '../hooks/use_kibana';
 import { PreviewChart } from '../pages/slo_edit/components/common/data_preview_chart';
+import { getGroupByFields } from './get_group_by_fields';
 
 interface Props {
   definition: CreateSLOInput;
@@ -27,7 +29,7 @@ interface Props {
 
 export function SloDefinitionPreviewChart({ definition }: Props) {
   const { charts, uiSettings } = useKibana().services;
-  const { indicator, groupBy } = definition;
+  const { indicator, groupBy, settings } = definition;
 
   const [range] = useState(() => ({
     from: moment().subtract(1, 'day').toDate(),
@@ -37,8 +39,12 @@ export function SloDefinitionPreviewChart({ definition }: Props) {
   const { data, isLoading, isSuccess, isError } = useGetPreviewData({
     isValid: true,
     indicator,
-    groupBy: [groupBy ?? []].flat(),
+    groupBy: getGroupByFields(groupBy),
     range,
+    projectRoutings: toPickerProjectRouting(
+      settings?.projectRoutings,
+      settings?.preventCrossProjectSearch
+    ),
   });
 
   const baseTheme = charts.theme.useChartsBaseTheme();

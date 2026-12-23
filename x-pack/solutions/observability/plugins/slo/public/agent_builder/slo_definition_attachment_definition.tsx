@@ -84,7 +84,7 @@ export const createSloDefinitionAttachmentDefinition = ({
     getLabel: (attachment) => attachment.data.definition.name,
     getIcon: () => 'chartGauge',
     getHeader: ({ attachment }) => ({
-      badges: saver.getTargetSloId(attachment) === undefined ? [NOT_SAVED_BADGE] : undefined,
+      badges: saver.isSaved(attachment) ? undefined : [NOT_SAVED_BADGE],
     }),
 
     renderInlineContent: (props) => <InlineContent {...props} />,

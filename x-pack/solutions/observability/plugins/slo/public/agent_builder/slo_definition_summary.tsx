@@ -18,11 +18,11 @@ import { i18n } from '@kbn/i18n';
 import type { CreateSLOInput } from '@kbn/slo-schema';
 import React from 'react';
 import {
-  BUDGETING_METHOD_OCCURRENCES,
-  BUDGETING_METHOD_TIMESLICES,
+  toBudgetingMethodLabel,
   toIndicatorTypeLabel,
   toTimeWindowLabel,
 } from '../utils/slo/labels';
+import { getGroupByFields } from './get_group_by_fields';
 
 const TARGET_FORMAT = '0.[000]%';
 
@@ -33,7 +33,7 @@ interface Props {
 export function SloDefinitionSummary({ definition }: Props) {
   const { description, indicator, objective, timeWindow, budgetingMethod, groupBy, tags } =
     definition;
-  const groupByFields = [groupBy ?? []].flat();
+  const groupByFields = getGroupByFields(groupBy);
 
   const items = [
     {
@@ -58,10 +58,7 @@ export function SloDefinitionSummary({ definition }: Props) {
       title: i18n.translate('xpack.slo.agentBuilder.sloDefinition.summary.budgetingMethod', {
         defaultMessage: 'Budgeting method',
       }),
-      description:
-        budgetingMethod === 'occurrences'
-          ? BUDGETING_METHOD_OCCURRENCES
-          : BUDGETING_METHOD_TIMESLICES,
+      description: toBudgetingMethodLabel({ budgetingMethod, indicator, objective }, TARGET_FORMAT),
     },
     ...(groupByFields.length > 0
       ? [

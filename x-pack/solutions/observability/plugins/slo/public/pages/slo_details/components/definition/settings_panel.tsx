@@ -23,8 +23,7 @@ import type { SLOWithSummaryResponse } from '@kbn/slo-schema';
 import React from 'react';
 import { useKibana } from '../../../../hooks/use_kibana';
 import {
-  BUDGETING_METHOD_OCCURRENCES,
-  BUDGETING_METHOD_TIMESLICES,
+  toBudgetingMethodLabel,
   toDurationLabel,
   toTimeWindowLabel,
 } from '../../../../utils/slo/labels';
@@ -74,33 +73,7 @@ export function SettingsPanel({ slo }: Props) {
           })}
         </EuiDescriptionListTitle>
         <EuiDescriptionListDescription>
-          {slo.budgetingMethod === 'occurrences' ? (
-            <EuiText size="s">{BUDGETING_METHOD_OCCURRENCES}</EuiText>
-          ) : (
-            <EuiText size="s">
-              {BUDGETING_METHOD_TIMESLICES}
-              {slo.indicator.type === 'sli.metric.timeslice'
-                ? ` (${i18n.translate(
-                    'xpack.slo.sloDetails.overview.timeslicesBudgetingMethodDetailsForTimesliceMetric',
-                    {
-                      defaultMessage: '{duration} slices',
-                      values: {
-                        duration: toDurationLabel(slo.objective.timesliceWindow!),
-                      },
-                    }
-                  )})`
-                : ` (${i18n.translate(
-                    'xpack.slo.sloDetails.overview.timeslicesBudgetingMethodDetails',
-                    {
-                      defaultMessage: '{duration} slices, {target} target',
-                      values: {
-                        duration: toDurationLabel(slo.objective.timesliceWindow!),
-                        target: numeral(slo.objective.timesliceTarget!).format(percentFormat),
-                      },
-                    }
-                  )})`}
-            </EuiText>
-          )}
+          <EuiText size="s">{toBudgetingMethodLabel(slo, percentFormat)}</EuiText>
         </EuiDescriptionListDescription>
 
         <EuiDescriptionListTitle>
