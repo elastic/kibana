@@ -364,8 +364,8 @@ describe('reportConsistentFailureIssues', () => {
     expect(scoutBody).toContain(
       '|  | Stateful&nbsp;·&nbsp;Local&nbsp;deployment |\n' +
         '|---|---|\n' +
-        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n` +
-        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n`
+        `| 16&nbsp;Oct&nbsp;(latest) | 🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n` +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n`
     );
     // the errors of the failing builds, by their share of the four failed runs
     expect(scoutBody).toContain(
@@ -395,7 +395,7 @@ describe('reportConsistentFailureIssues', () => {
     expect(ftrBody).toContain(
       '|  | `kibana-on-merge` |\n' +
         '|---|---|\n' +
-        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n`
+        `| 16&nbsp;Oct&nbsp;(latest) | 🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n`
     );
     expect(ftrBody).toContain(
       `**100% of failed runs** (2 / 2) · Latest: [#102](${BUILDS_URL}/102#job-102), 16 Oct.\n\n` +
@@ -460,12 +460,12 @@ describe('reportConsistentFailureIssues', () => {
       '|  | Serverless&nbsp;Observability&nbsp;(complete)&nbsp;·&nbsp;MKI | ' +
         'Serverless&nbsp;Search&nbsp;·&nbsp;MKI |\n' +
         '|---|---|---|\n' +
-        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) | ` +
-        `🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n` +
+        // the build only the second test failed in
+        `| 16&nbsp;Oct&nbsp;(latest) | - | 🟥&nbsp;Failed&nbsp;in&nbsp;[#103](${BUILDS_URL}/103#job-103) |\n` +
         `| 16&nbsp;Oct | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) | ` +
         `🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n` +
-        // the build only the second test failed in
-        `| 16&nbsp;Oct | - | 🟥&nbsp;Failed&nbsp;in&nbsp;[#103](${BUILDS_URL}/103#job-103) |\n`
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) | ` +
+        `🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n`
     );
     expect(body).toContain(
       `**67% of failed runs** (4 / 6) · Latest: [#103](${BUILDS_URL}/103#job-103), 16 Oct. ` +
@@ -529,8 +529,8 @@ describe('reportConsistentFailureIssues', () => {
     expect(summary.created).toHaveLength(1);
     const [[title, body]] = createIssue.mock.calls;
     expect(body).toContain(
-      `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#118331](${BUILDS_URL}/118331#job-118331) |\n` +
-        `| 16&nbsp;Oct | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;[#118332](${BUILDS_URL}/118332#job-118332) |\n`
+      `| 16&nbsp;Oct&nbsp;(latest) | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;[#118332](${BUILDS_URL}/118332#job-118332) |\n` +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#118331](${BUILDS_URL}/118331#job-118331) |\n`
     );
     expect(body).toContain(
       '[Changes since it last passed](https://github.com/elastic/kibana/compare/commit-118330...commit-118331).'
@@ -580,8 +580,8 @@ describe('reportConsistentFailureIssues', () => {
     });
     expect(found.created).toHaveLength(1);
     expect(createIssue.mock.calls[0][1]).toContain(
-      `| 16&nbsp;Oct | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n` +
-        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n`
+      `| 16&nbsp;Oct&nbsp;(latest) | 🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n` +
+        `| 16&nbsp;Oct | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n`
     );
   });
 
@@ -617,12 +617,13 @@ describe('reportConsistentFailureIssues', () => {
     expect(createIssue).not.toHaveBeenCalled();
     expect(addIssueComment).toHaveBeenCalledWith(
       42,
-      '🔴 `Discover ES|QL mode shows results` is failing on `main` in `kibana-on-merge`, after passing ' +
-        'in [#100](https://buildkite.com/elastic/kibana-on-merge/builds/100): ' +
-        '[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) and ' +
-        '[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102) failed every attempt. ' +
-        'Changes in between: ' +
-        '[`commit-...commit-`](https://github.com/elastic/kibana/compare/commit-100...commit-101).'
+      '🔴 **1 test failing on `main`** in 2 builds since 16 Oct\n\n' +
+        '|  | Stateful&nbsp;·&nbsp;Local&nbsp;deployment |\n' +
+        '|---|---|\n' +
+        `| 16&nbsp;Oct&nbsp;(latest) | 🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n` +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n` +
+        `| 16&nbsp;Oct | 🟩&nbsp;Passed&nbsp;in&nbsp;[#100](${BUILDS_URL}/100) |\n\n` +
+        '**Test:** `shows results`'
     );
     const [[number, { body, state }]] = editIssue.mock.calls;
     expect(number).toBe(42);
@@ -643,6 +644,18 @@ describe('reportConsistentFailureIssues', () => {
     expect(posted.addIssueComment).not.toHaveBeenCalled();
     expect(posted.editIssue).not.toHaveBeenCalled();
     expect(later.tracked).toEqual([{ filePath: SPEC, url: existing.html_url }]);
+
+    // once the day has passed, the next post says the tests are still failing
+    const nextDay = mockGithub([{ ...existing, body }]);
+    await report({
+      es,
+      github: nextDay.github,
+      failures,
+      now: new Date(NOW.getTime() + 25 * HOUR_MS),
+    });
+    expect(nextDay.addIssueComment.mock.calls[0][1]).toContain(
+      '🔴 **1 test still failing on `main`** in 2 builds since 16 Oct\n'
+    );
 
     // the same break on another branch is posted on its own
     const otherBranch = await report({

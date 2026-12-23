@@ -50,6 +50,7 @@ export const getTrackStyles = (euiTheme: EuiThemeComputed, grid: LifecycleTimeli
     minWidth: 0,
     paddingInline: euiTheme.size.xxs,
   }),
+  endMarkerCell: css({ paddingInline: 0 }),
 });
 
 export const getTicksStyles = (euiTheme: EuiThemeComputed, grid: LifecycleTimelineGrid) => ({
@@ -90,12 +91,14 @@ export const getPeriodBarStyles = ({
   backgroundColor,
   isHighlighted,
   isClickable,
+  isEndMarker,
 }: {
   euiTheme: EuiThemeComputed;
   isDarkMode: boolean;
   backgroundColor: string;
   isHighlighted: boolean;
   isClickable: boolean;
+  isEndMarker: boolean;
 }) => {
   const highlightColor = isDarkMode ? euiTheme.colors.plainLight : euiTheme.colors.plainDark;
   const ellipsis = {
@@ -108,11 +111,12 @@ export const getPeriodBarStyles = ({
     bar: css({
       display: 'flex',
       flexDirection: 'column',
-      alignItems: 'flex-start',
+      alignItems: isEndMarker ? 'center' : 'flex-start',
+      justifyContent: isEndMarker ? 'center' : undefined,
       boxSizing: 'border-box',
       width: '100%',
       minHeight: '48px',
-      padding: euiTheme.size.s,
+      padding: isEndMarker ? 0 : euiTheme.size.s,
       border: 'none',
       margin: 0,
       font: 'inherit',
@@ -138,5 +142,7 @@ export const getPeriodBarStyles = ({
       ...ellipsis,
       maxWidth: '100%',
     }),
+    withIcon: css({ maxWidth: '100%', minWidth: 0 }),
+    text: css({ minWidth: 0 }),
   };
 };
