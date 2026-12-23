@@ -265,7 +265,7 @@ export const createCostEvaluator = (): RuleEvaluator => ({
       explanation:
         cost === undefined
           ? `No EIS list price for ${output?.connectorId ?? 'an unknown model'}, or no usage`
-          : `draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}`,
+          : `Lower bound: draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}, with cache writes priced as uncached input because Agent Builder does not report them`,
       metadata: { model: output?.connectorId, priceSnapshot: PRICE_SNAPSHOT_DATE },
     };
   },

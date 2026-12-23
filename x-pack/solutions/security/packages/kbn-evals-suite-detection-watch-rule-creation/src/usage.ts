@@ -68,7 +68,7 @@ export const countRoundCalls = (source: unknown): number | undefined => {
 export const toPriceModel = (inferenceId: string): string =>
   inferenceId.replace(/^\./, '').replace(/-chat_completion$/, '');
 
-/** The draft's cost in USD at the EIS list prices of the bundled snapshot. */
+/** The draft's cost in USD at EIS list prices. A lower bound: the usage has no cache writes. */
 export const estimateDraftCost = (
   connectorId: string | undefined,
   usage: DraftUsage | undefined
