@@ -7,6 +7,7 @@
 
 import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
+import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import type { WorkflowAccessOperation } from '@kbn/workflows';
 import {
@@ -77,6 +78,8 @@ export interface WorkflowFormsClientDeps {
   /** Throws unless the caller can bind a service account to a workflow. */
   assertCanPublish: () => Promise<void>;
   audit: WorkflowFormAuditLog;
+  /** Counts rotations and unpublishes. Undefined without the usage collection plugin. */
+  usageCounter?: UsageCounter;
 }
 
 export class WorkflowFormsClientImpl implements WorkflowFormsClient {
@@ -144,6 +147,10 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
         { version, refresh: 'wait_for' }
       );
       audit.logFormSecretRotated(request, ref);
+      this.deps.usageCounter?.incrementCounter({
+        counterName: 'form_secret',
+        counterType: 'rotated',
+      });
       return secret;
     } catch (error) {
       audit.logFormSecretRotated(request, { ...ref, error });
@@ -159,7 +166,15 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
     return this.partialUpdate(
       ref,
       { access },
-      (error) => this.deps.audit.logFormAccessChanged(this.deps.request, { ...ref, access, error }),
+      (error, previous) => {
+        this.deps.audit.logFormAccessChanged(this.deps.request, { ...ref, access, error });
+        if (access === null && previous?.access != null) {
+          this.deps.usageCounter?.incrementCounter({
+            counterName: 'form',
+            counterType: 'unpublished',
+          });
+        }
+      },
       async () => {
         await this.authorize(ref, 'manageForm');
         await this.deps.assertCanPublish();
@@ -196,7 +211,8 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
   private async partialUpdate(
     ref: WorkflowFormRef,
     attributes: PartiallyUpdatableWorkflowFormAttributes,
-    audit: (error?: unknown) => void,
+    /** Gets the attributes before the update when it succeeds. */
+    audit: (error?: unknown, previous?: WorkflowFormAttributes) => void,
     authorize: () => Promise<void> = () => this.authorize(ref, 'manageForm')
   ): Promise<WorkflowFormDto> {
     const { scopedClient, canEncrypt } = this.deps;
@@ -212,7 +228,7 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
         version: existing.version,
         refresh: 'wait_for',
       });
-      audit();
+      audit(undefined, existing.attributes);
       return toFormDto(
         { ...existing, ...updated, attributes: { ...existing.attributes, ...attributes } },
         canEncrypt
