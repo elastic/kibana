@@ -217,7 +217,9 @@ describe('parseAgentSelection', () => {
 
     mockAgentService = {
       listAgents: jest.fn(),
-      getByIds: jest.fn(async (ids: string[]) => ids.map((id) => ({ id, policy_id: 'policy-1' }) as Agent)),
+      getByIds: jest.fn(async (ids: string[]) =>
+        ids.map((id) => ({ id, policy_id: 'policy-1' }) as Agent)
+      ),
     };
 
     mockPackagePolicyService = {
@@ -372,7 +374,9 @@ describe('parseAgentSelection', () => {
       );
 
       expect(result.agentIds).toHaveLength(4);
-      expect(result.agentIds).toEqual(expect.arrayContaining(['agent-1', 'agent-2', 'agent-3', 'agent-4']));
+      expect(result.agentIds).toEqual(
+        expect.arrayContaining(['agent-1', 'agent-2', 'agent-3', 'agent-4'])
+      );
       expect(new Set(result.agentIds).size).toBe(result.agentIds.length);
     });
 

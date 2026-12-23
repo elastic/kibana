@@ -249,7 +249,9 @@ export const parseAgentSelection = async (
     if (!osqueryPolicyIds) {
       context.logFactory
         .get()
-        .debug('Package policy service unavailable; explicit agent ids are not checked for Osquery Manager');
+        .debug(
+          'Package policy service unavailable; explicit agent ids are not checked for Osquery Manager'
+        );
     }
 
     requestedAgents.forEach((agent) => {
@@ -264,5 +266,8 @@ export const parseAgentSelection = async (
     });
   }
 
-  return { agentIds: Array.from(selectedAgents), ineligibleAgentIds: Array.from(ineligibleAgentIds) };
+  return {
+    agentIds: Array.from(selectedAgents),
+    ineligibleAgentIds: Array.from(ineligibleAgentIds),
+  };
 };

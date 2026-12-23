@@ -36,9 +36,12 @@ const PACK_RESULTS_TITLE = i18n.translate('xpack.osquery.liveQueryActionResults.
   defaultMessage: 'Query results',
 });
 
-const QUERY_NOT_RUN_TITLE = i18n.translate('xpack.osquery.liveQueryActionResults.queryNotRunTitle', {
-  defaultMessage: 'This query was not run',
-});
+const QUERY_NOT_RUN_TITLE = i18n.translate(
+  'xpack.osquery.liveQueryActionResults.queryNotRunTitle',
+  {
+    defaultMessage: 'This query was not run',
+  }
+);
 
 const LiveQueryDetailsPageComponent = () => {
   const { actionId } = useParams<{ actionId: string }>();
