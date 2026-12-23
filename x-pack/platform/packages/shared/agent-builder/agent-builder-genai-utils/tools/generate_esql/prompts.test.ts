@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { EsResourceType } from '@kbn/agent-builder-common';
 import type { ResolvedResourceWithSampling } from '../utils/resources';
 import type { Action } from './actions';
 import type { EsqlLoadedDocumentation } from './documentation';
@@ -17,6 +18,7 @@ import {
 
 const TS_DOC_CONTENT = 'ts queries documentation';
 const PROMQL_DOC_CONTENT = 'promql queries documentation';
+const DATASET_DOC_CONTENT = 'dataset queries documentation';
 
 const documentation: EsqlLoadedDocumentation = {
   getDocContent: (entry) => {
@@ -25,6 +27,8 @@ const documentation: EsqlLoadedDocumentation = {
         return TS_DOC_CONTENT;
       case EsqlDocEntry.promqlQueries:
         return PROMQL_DOC_CONTENT;
+      case EsqlDocEntry.datasetQueries:
+        return DATASET_DOC_CONTENT;
       default:
         return '';
     }
@@ -33,7 +37,14 @@ const documentation: EsqlLoadedDocumentation = {
 
 const resource: ResolvedResourceWithSampling = {
   name: 'metrics-test',
-  type: 'index' as ResolvedResourceWithSampling['type'],
+  type: EsResourceType.index,
+  fields: [],
+  isTsdb: false,
+};
+
+const datasetResource: ResolvedResourceWithSampling = {
+  name: 'waf_logs',
+  type: EsResourceType.dataset,
   fields: [],
   isTsdb: false,
 };
@@ -71,6 +82,36 @@ describe('createGenerateEsqlPrompt', () => {
 
     expect(systemPrompt).not.toContain(TS_DOC_CONTENT);
     expect(systemPrompt).not.toContain(PROMQL_DOC_CONTENT);
+  });
+
+  it('includes dataset documentation when the resource is a dataset', () => {
+    const previousActions: Action[] = [
+      { type: 'request_documentation', requestedKeywords: ['STATS'], fetchedDoc: {} },
+    ];
+    const [[, systemPrompt]] = createGenerateEsqlPrompt({
+      nlQuery: 'count rows',
+      resource: datasetResource,
+      documentation,
+      previousActions,
+    }) as Array<[string, string]>;
+
+    expect(systemPrompt).toContain(DATASET_DOC_CONTENT);
+    expect(systemPrompt).toContain('<dataset-documentation>');
+  });
+
+  it('does not include dataset documentation for a normal index', () => {
+    const previousActions: Action[] = [
+      { type: 'request_documentation', requestedKeywords: ['STATS'], fetchedDoc: {} },
+    ];
+    const [[, systemPrompt]] = createGenerateEsqlPrompt({
+      nlQuery: 'count rows',
+      resource,
+      documentation,
+      previousActions,
+    }) as Array<[string, string]>;
+
+    expect(systemPrompt).not.toContain(DATASET_DOC_CONTENT);
+    expect(systemPrompt).not.toContain('<dataset-documentation>');
   });
 });
 

@@ -59,13 +59,12 @@ describe('visualizationCreationSkill', () => {
     expect(visualizationCreationSkill.content).not.toContain('Write `target.esql` yourself');
   });
 
-  it('delegates external dataset format knowledge to product_documentation in referenced content', () => {
+  it('keeps discovery rules focused on the sampling workflow, not chart query rules', () => {
     const discoveryRef = visualizationCreationSkill.referencedContent?.find(
       ({ name }) => name === 'fds-dataset-discovery'
     );
     expect(discoveryRef).toBeDefined();
-    expect(discoveryRef!.content).toContain('product_documentation');
-    expect(discoveryRef!.content).toContain('file formats schema inference');
+    expect(discoveryRef!.content).not.toContain('ES|QL rules for external datasets');
   });
 
   it('makes the partition-column rule conditional on partition_spec', () => {
@@ -88,13 +87,12 @@ describe('visualizationCreationSkill', () => {
     expect(overridesRef!.content).toContain('`target.esql` from `platform.core.generate_esql`');
   });
 
-  it('includes the three external dataset referenced content entries', () => {
+  it('includes the two external dataset referenced content entries', () => {
     const fdsRefs = visualizationCreationSkill.referencedContent?.filter(
       ({ relativePath }) => relativePath === './fds'
     );
     expect(fdsRefs?.map(({ name }) => name)).toEqual([
       'fds-dataset-discovery',
-      'fds-esql-recipes',
       'fds-visualization-overrides',
     ]);
   });

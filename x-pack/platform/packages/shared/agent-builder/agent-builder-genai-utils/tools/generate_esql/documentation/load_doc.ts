@@ -14,6 +14,7 @@ export enum EsqlDocEntry {
   examples = 'examples.md',
   tsQueries = 'ts_queries.md',
   promqlQueries = 'promql_queries.md',
+  datasetQueries = 'dataset_queries.md',
 }
 
 export interface EsqlLoadedDocumentation {

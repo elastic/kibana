@@ -12,6 +12,7 @@ import { executeEsql } from '../esql';
 /** Dataset-level settings returned by the `_query/dataset` API. */
 export interface DatasetSettings {
   partition_spec?: string;
+  partition_path?: string;
   partition_detection?: string;
   schema_resolution?: string;
   format?: string;

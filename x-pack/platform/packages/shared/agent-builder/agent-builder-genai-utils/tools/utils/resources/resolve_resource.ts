@@ -32,6 +32,10 @@ export interface ResolveResourceResponse {
   query?: string;
   /** whether the resource is a TSDB resource (any field has tsDimension or tsMetric) */
   isTsdb: boolean;
+  /** Dataset settings (partition_spec, format, etc.) when the resource is an external dataset. */
+  datasetSettings?: import('../datasets').DatasetSettings;
+  /** Dataset resource URI (e.g. `s3://bucket/path`) when the resource is an external dataset. */
+  datasetResource?: string;
 }
 
 /**
@@ -174,7 +178,8 @@ const tryResolveDataset = async ({
     return undefined;
   }
   const datasets = await listDatasets({ esClient });
-  if (!datasets.some((dataset) => dataset.name === resourceName)) {
+  const matchingDataset = datasets.find((dataset) => dataset.name === resourceName);
+  if (!matchingDataset) {
     return undefined;
   }
   const fields = await getDatasetFields({ name: resourceName, esClient });
@@ -183,6 +188,8 @@ const tryResolveDataset = async ({
     type: EsResourceType.dataset,
     fields,
     isTsdb: false,
+    ...(matchingDataset.settings ? { datasetSettings: matchingDataset.settings } : {}),
+    ...(matchingDataset.resource ? { datasetResource: matchingDataset.resource } : {}),
   };
 };
 

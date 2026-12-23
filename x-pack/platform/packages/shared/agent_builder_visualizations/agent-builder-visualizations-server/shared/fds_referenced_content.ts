@@ -7,7 +7,6 @@
 
 import type { ReferencedContent } from '@kbn/agent-builder-server/skills/type_definition';
 import fdsDatasetDiscovery from './fds_dataset_discovery.md.text';
-import fdsEsqlRecipes from './fds_esql_recipes.md.text';
 import fdsDashboardOverrides from './fds_dashboard_overrides.md.text';
 import fdsVisualizationOverrides from './fds_visualization_overrides.md.text';
 
@@ -20,16 +19,6 @@ export const fdsDatasetDiscoveryReference: ReferencedContent = {
   relativePath: './fds',
   name: 'fds-dataset-discovery',
   content: fdsDatasetDiscovery,
-};
-
-/**
- * ES|QL query recipes for external datasets. The agent copies a recipe into
- * `target.esql` or the dashboard panel `esql` field.
- */
-export const fdsEsqlRecipesReference: ReferencedContent = {
-  relativePath: './fds',
-  name: 'fds-esql-recipes',
-  content: fdsEsqlRecipes,
 };
 
 /**
@@ -53,13 +42,11 @@ export const fdsVisualizationOverridesReference: ReferencedContent = {
 /** External dataset referenced content for the dashboards skill. */
 export const fdsDashboardReferencedContent: ReferencedContent[] = [
   fdsDatasetDiscoveryReference,
-  fdsEsqlRecipesReference,
   fdsDashboardOverridesReference,
 ];
 
 /** External dataset referenced content for the visualization-creation skill. */
 export const fdsVisualizationReferencedContent: ReferencedContent[] = [
   fdsDatasetDiscoveryReference,
-  fdsEsqlRecipesReference,
   fdsVisualizationOverridesReference,
 ];

@@ -168,13 +168,12 @@ describe('registerSkills', () => {
     expect(skill.content).not.toContain('ES|QL Data Federation — dashboard overrides');
   });
 
-  it('delegates external dataset format knowledge to product_documentation in referenced content', () => {
+  it('keeps discovery rules focused on the sampling workflow, not chart query rules', () => {
     const discoveryRef = skill.referencedContent?.find(
       ({ name }) => name === 'fds-dataset-discovery'
     );
     expect(discoveryRef).toBeDefined();
-    expect(discoveryRef!.content).toContain('product_documentation');
-    expect(discoveryRef!.content).toContain('file formats schema inference');
+    expect(discoveryRef!.content).not.toContain('ES|QL rules for external datasets');
   });
 
   it('makes the partition-column rule conditional on partition_spec', () => {
@@ -198,11 +197,10 @@ describe('registerSkills', () => {
     expect(overridesRef!.content).toContain('collapsed: true');
   });
 
-  it('includes the three external dataset referenced content entries', () => {
+  it('includes the two external dataset referenced content entries', () => {
     const fdsRefs = skill.referencedContent?.filter(({ relativePath }) => relativePath === './fds');
     expect(fdsRefs?.map(({ name }) => name)).toEqual([
       'fds-dataset-discovery',
-      'fds-esql-recipes',
       'fds-dashboard-overrides',
     ]);
   });

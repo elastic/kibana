@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { EsResourceType } from '@kbn/agent-builder-common';
 import { seriesStatisticsEsqlGuidance } from './series_statistics_prompt';
 
 /**
@@ -29,7 +30,10 @@ To restrict which documents are returned, add a \`WHERE\` clause; never narrow b
  * visualization-ready (readable aliases, time-picker compatible, properly
  * bucketed) regardless of which renderer ultimately consumes the result.
  */
-export const buildEsqlAdditionalInstructions = (index?: string): string => `
+export const buildEsqlAdditionalInstructions = (
+  index?: string,
+  resourceType?: EsResourceType
+): string => `
 You are generating an ES|QL query for a Kibana visualization. The query will be used to create a visualization in Kibana.
 
 For that purpose, follow these guidelines:
@@ -49,7 +53,11 @@ Use the event-time field. Do not hardcode times or \`now()\` ranges. On a time s
 
 ### FROM
 
-\`@timestamp\` — \`TBUCKET(100, ?_tstart, ?_tend)\`. A timestamp \`WHERE\` is not needed. The bounds size the buckets; Kibana binds \`?_tstart\` / \`?_tend\` when the chart renders:
+\`@timestamp\` — \`TBUCKET(100, ?_tstart, ?_tend)\`. A timestamp \`WHERE\` is not needed. The bounds size the buckets; Kibana binds \`?_tstart\` / \`?_tend\` when the chart renders:${
+  resourceType === EsResourceType.dataset
+    ? `\n\n**Exception — external dataset:** This target is an external dataset. Always include \`WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend\` even when bucketing, so the engine can prune files.`
+    : ''
+}
 
 \`\`\`esql
 FROM logs | STATS count = COUNT() BY bucket = TBUCKET(100, ?_tstart, ?_tend)

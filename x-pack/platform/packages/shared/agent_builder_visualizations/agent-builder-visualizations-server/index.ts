@@ -11,7 +11,6 @@ export { seriesStatisticsAgentGuidance } from './shared/series_statistics_prompt
 export { dataDiscoveryAgentGuidance } from './shared/data_discovery_prompt';
 export {
   fdsDatasetDiscoveryReference,
-  fdsEsqlRecipesReference,
   fdsDashboardOverridesReference,
   fdsVisualizationOverridesReference,
   fdsDashboardReferencedContent,
