@@ -1,0 +1,151 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { Document, LineCounter } from 'yaml';
+import { isValidSecretName } from '@kbn/secrets';
+import { WORKFLOW_VALIDATION_RULES } from '@kbn/workflows';
+import type { SecretExpressionInText, SecretUse, YamlValidationResult } from '@kbn/workflows-yaml';
+import { findSecretExpressionsInText, findSecretUses } from '@kbn/workflows-yaml';
+import type { SecretProblem } from '../../../../common/lib/find_secret_problems';
+import { findSecretProblems } from '../../../../common/lib/find_secret_problems';
+import { describeUnknownSecret } from '../../../../common/lib/secret_problem_messages';
+import type { EditorSecrets } from '../../../entities/secrets';
+
+type SourceRange = SecretUse['range'];
+
+// Valid names that match no secret, in uses that break no other rule.
+const findUnknownNames = ({
+  uses,
+  list,
+}: {
+  uses: readonly SecretUse[];
+  list: NonNullable<EditorSecrets['list']>;
+}): SecretProblem[] => {
+  const existing = new Set(list.map(({ name }) => name));
+  return uses
+    .filter(({ problem }) => !problem)
+    .flatMap((use) =>
+      use.names
+        .filter((name) => isValidSecretName(name) && !existing.has(name))
+        .map((name) => ({
+          ruleId: 'unknownSecret',
+          message: describeUnknownSecret(name),
+          use,
+          name,
+        }))
+    );
+};
+
+const findSecretExpressions = ({
+  yamlString,
+  use: { range },
+}: {
+  yamlString: string;
+  use: SecretUse;
+}): SecretExpressionInText[] =>
+  findSecretExpressionsInText(yamlString.slice(range.start, range.end)).map((expression) => ({
+    ...expression,
+    range: {
+      start: range.start + expression.range.start,
+      end: range.start + expression.range.end,
+    },
+  }));
+
+/** The expressions a problem is about, or the whole text when it is about none, as with a tag. */
+const getProblemRanges = ({
+  problem: { ruleId, name, use },
+  expressions,
+}: {
+  problem: SecretProblem;
+  expressions: readonly SecretExpressionInText[];
+}): SourceRange[] => {
+  const ranges = expressions
+    .filter(({ names, transformsSecrets }) => {
+      if (name !== undefined) {
+        return names.includes(name);
+      }
+      return ruleId !== 'secretTransformed' || transformsSecrets;
+    })
+    .map(({ range }) => range);
+  return ranges.length > 0 ? ranges : [use.range];
+};
+
+/**
+ * The secret rules the server checks on save, plus a warning for each unknown secret name. Each
+ * secret that exists and breaks no rule gets a result too, so that it is highlighted as a valid
+ * variable is.
+ */
+export const validateSecrets = ({
+  yamlString,
+  yamlDocument,
+  lineCounter,
+  secrets,
+}: {
+  yamlString: string;
+  yamlDocument: Document;
+  lineCounter: LineCounter;
+  secrets: EditorSecrets;
+}): YamlValidationResult[] => {
+  const uses = findSecretUses(yamlDocument);
+  const expressionsByUse = new Map(
+    uses.map((use) => [use, findSecretExpressions({ yamlString, use })])
+  );
+  const problems = [
+    ...findSecretProblems(uses),
+    ...(secrets.list ? findUnknownNames({ uses, list: secrets.list }) : []),
+  ];
+
+  const toPosition = ({ start, end }: SourceRange) => {
+    const startPosition = lineCounter.linePos(start);
+    const endPosition = lineCounter.linePos(end);
+    return {
+      startLineNumber: startPosition.line,
+      startColumn: startPosition.col,
+      endLineNumber: endPosition.line,
+      endColumn: endPosition.col,
+    };
+  };
+
+  const markedStarts = new Set<number>();
+  const problemResults = problems.flatMap((problem, index) =>
+    getProblemRanges({ problem, expressions: expressionsByUse.get(problem.use) ?? [] }).map(
+      (range): YamlValidationResult => {
+        markedStarts.add(range.start);
+        return {
+          // One expression can have several markers, which the index tells apart.
+          id: `secret-validation-${problem.ruleId}-${range.start}-${index}`,
+          owner: 'secret-validation',
+          ruleId: problem.ruleId,
+          severity: WORKFLOW_VALIDATION_RULES[problem.ruleId].defaultSeverity,
+          message: problem.message,
+          hoverMessage: null,
+          ...toPosition(range),
+        };
+      }
+    )
+  );
+
+  // Until the secrets load, whether a secret exists is not known, so none is shown as valid.
+  const validExpressions = secrets.list
+    ? uses
+        .filter(({ problem }) => !problem)
+        .flatMap((use) => expressionsByUse.get(use) ?? [])
+        .filter(({ range }) => !markedStarts.has(range.start))
+    : [];
+
+  return [
+    ...problemResults,
+    ...validExpressions.map(({ range }): YamlValidationResult => ({
+      id: `secret-validation-valid-${range.start}`,
+      owner: 'secret-validation',
+      severity: null,
+      message: null,
+      hoverMessage: null,
+      ...toPosition(range),
+    })),
+  ];
+};

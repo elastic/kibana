@@ -18,6 +18,7 @@ import { FLYOUT_TABLE_PIN_ACTION_TEST_ID } from '../../../shared/components/test
 import { TableFieldNameCell } from '../../../shared/components/table_field_name_cell';
 import { TableFieldValueCell } from '../../../shared/components/table_field_value_cell';
 import type { CellActionRenderer } from '../../../shared/components/cell_actions';
+import { FLYOUT_TYPE } from '../../../../common/lib/telemetry';
 
 jest.mock('../../../shared/components/table_field_name_cell', () => ({
   TableFieldNameCell: jest.fn(() => <div data-test-subj="nameCell" />),
@@ -43,6 +44,7 @@ const renderCellActions: jest.MockedFunction<CellActionRenderer> = jest.fn(({ ch
 
 const getColumns = () =>
   getTableTabColumns({
+    flyoutType: FLYOUT_TYPE.DOCUMENT,
     browserFields,
     eventId: 'event-id',
     scopeId: 'scope-id',
@@ -122,6 +124,7 @@ describe('getTableTabColumns', () => {
       values: ['my-host'],
       hit,
       renderFlyoutLink,
+      flyoutType: 'document',
     });
   });
 

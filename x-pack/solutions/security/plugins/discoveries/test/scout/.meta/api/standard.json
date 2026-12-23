@@ -1,5 +1,5 @@
 {
-  "sha1": "45867ff845c1f7ef8567b2635f9ce8dd0329b47e",
+  "sha1": "fb15dbadc9cc24f8b4fd8c24779dac889af59a58",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -349,6 +349,86 @@
         "file": "x-pack/solutions/security/plugins/discoveries/test/scout/api/tests/get.spec.ts",
         "line": 41,
         "column": 11
+      }
+    },
+    {
+      "id": "851a62613c18975-e6010bfb2247b95",
+      "title": "Workflow schedule API - RBAC, workflows execute without read should authorize generating discoveries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/discoveries/test/scout/api/tests/rbac_execute_without_read.spec.ts",
+        "line": 67,
+        "column": 65
+      }
+    },
+    {
+      "id": "851a62613c18975-d26fbba4e2271e1",
+      "title": "Workflow schedule API - RBAC, workflows execute without read should authorize creating a schedule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/discoveries/test/scout/api/tests/rbac_execute_without_read.spec.ts",
+        "line": 75,
+        "column": 7
+      }
+    },
+    {
+      "id": "851a62613c18975-8f2f543119ec20b",
+      "title": "Workflow schedule API - RBAC, workflows execute without read should authorize updating a schedule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/discoveries/test/scout/api/tests/rbac_execute_without_read.spec.ts",
+        "line": 80,
+        "column": 24
+      }
+    },
+    {
+      "id": "851a62613c18975-a9d7ace2438d54a",
+      "title": "Workflow schedule API - RBAC, workflows execute without read should authorize enabling a schedule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/discoveries/test/scout/api/tests/rbac_execute_without_read.spec.ts",
+        "line": 104,
+        "column": 31
+      }
+    },
+    {
+      "id": "851a62613c18975-6854ee2fa79c4e8",
+      "title": "Workflow schedule API - RBAC, workflows execute without read should return 403 when reading execution tracking",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/discoveries/test/scout/api/tests/rbac_execute_without_read.spec.ts",
+        "line": 116,
+        "column": 8
       }
     },
     {

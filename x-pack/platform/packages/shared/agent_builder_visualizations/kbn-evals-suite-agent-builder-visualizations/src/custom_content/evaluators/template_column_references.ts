@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import { Liquid, TokenKind, type Template } from 'liquidjs';
+import { TokenKind, type Template } from 'liquidjs';
 import { CUSTOM_CONTENT_LIQUID_OPTIONS } from '@kbn/custom-content-common';
+import { createSafeLiquidEngine } from '@kbn/liquid-engine';
 
-const liquid = new Liquid(CUSTOM_CONTENT_LIQUID_OPTIONS);
+const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
 
 type Segments = ReadonlyArray<unknown>;
 
@@ -134,7 +135,3 @@ export const readColumnReferencesByQuery = (template: string): Map<number, strin
     return new Map();
   }
 };
-
-/** The columns a template reads from the first query, the one it reads as `rows`. */
-export const readColumnReferences = (template: string): string[] =>
-  readColumnReferencesByQuery(template).get(0) ?? [];

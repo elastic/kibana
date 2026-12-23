@@ -59,8 +59,11 @@ import {
 
 export const ScheduleCodec = lazySchema(() =>
   z.looseObject({
+    // With `cron` set, number and unit hold the cadence, derived from it on write.
     number: z.string(),
     unit: ScheduleUnitCodec,
+    cron: z.string().optional(),
+    timezone: z.string().optional(),
   })
 );
 

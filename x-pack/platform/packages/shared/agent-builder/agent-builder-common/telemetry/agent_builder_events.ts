@@ -18,8 +18,10 @@ export const AGENT_BUILDER_EVENT_TYPES = {
   OptOut: `${TELEMETRY_PREFIX}_opt_out`,
   UiClick: `${TELEMETRY_PREFIX}_ui_click`,
   AddToChatClicked: `${TELEMETRY_PREFIX}_add_to_chat_clicked`,
-  ImageUploadRejected: `${TELEMETRY_PREFIX}_image_upload_rejected`,
-  ImageUploadSucceeded: `${TELEMETRY_PREFIX}_image_upload_succeeded`,
+  FileAdded: `${TELEMETRY_PREFIX}_file_added`,
+  FileUploadFinished: `${TELEMETRY_PREFIX}_file_upload_finished`,
+  FileRejected: `${TELEMETRY_PREFIX}_file_rejected`,
+  DocumentRead: `${TELEMETRY_PREFIX}_document_read`,
   AgentCreated: `${TELEMETRY_PREFIX}_agent_created`,
   AgentUpdated: `${TELEMETRY_PREFIX}_agent_updated`,
   ToolCreated: `${TELEMETRY_PREFIX}_tool_created`,
@@ -44,6 +46,7 @@ export const AGENT_BUILDER_EVENT_TYPES = {
   FeedbackRetracted: `${TELEMETRY_PREFIX}_feedback_retracted`,
   CompactionTriggered: `${TELEMETRY_PREFIX}_compaction_triggered`,
   ConversationFieldsChanged: `${TELEMETRY_PREFIX}_conversation_fields_changed`,
+  ThreadCreated: `${TELEMETRY_PREFIX}_thread_created`,
 } as const;
 
 export type OptInSource =
@@ -80,15 +83,53 @@ export interface ReportAddToChatClickedParams {
   item_count?: number;
 }
 
-export interface ReportImageUploadRejectedParams {
-  reason: 'too_large' | 'invalid_type' | 'too_many';
-  mime_type?: string;
-  file_size?: number;
-}
+/** Why a file was refused before it was added to the message. */
+export type FileRejectedReason =
+  | 'invalid_type'
+  | 'too_large'
+  | 'too_many'
+  | 'text_too_long'
+  | 'agent_running'
+  | 'model_unsupported';
 
-export interface ReportImageUploadSucceededParams {
+export type FileUploadOutcome = 'success' | 'failed' | 'cancelled';
+
+/** Why an added file could not be uploaded or read in the browser. */
+export type FileUploadFailureReason = 'upload_error' | 'invalid_content' | 'text_too_long';
+
+export interface ReportFileAddedParams {
   mime_type: string;
   file_size: number;
+}
+
+export interface ReportFileUploadFinishedParams {
+  outcome: FileUploadOutcome;
+  mime_type: string;
+  file_size: number;
+  reason?: FileUploadFailureReason;
+}
+
+export interface ReportFileRejectedParams {
+  reason: FileRejectedReason;
+  mime_type: string;
+  file_size: number;
+}
+
+export type DocumentReadOutcome =
+  | 'success'
+  | 'not_available'
+  | 'no_text'
+  | 'extraction_failed'
+  | 'timeout'
+  | 'text_too_long';
+
+export interface ReportDocumentReadParams {
+  outcome: DocumentReadOutcome;
+  mime_type: string;
+  file_size: number;
+  /** Absent when the reader was not called. */
+  duration_ms?: number;
+  text_length: number;
 }
 
 export type AgentBuilderUiClickElementKind =
@@ -110,6 +151,15 @@ export type TelemetryConversationOrigin = `${ConversationOriginType}`;
 const CONVERSATION_ORIGIN_DESCRIPTION =
   'External system the conversation round came from (e.g. Slack). Unset when the round is not attributed to an external system, which includes rounds from the UI, from the API, and from sub-agent runs.';
 
+/** Whether a round ran in a thread or in a conversation that is not one. */
+export type TelemetryConversationKind = 'parent' | 'thread';
+
+const CONVERSATION_KIND_DESCRIPTION =
+  'Whether the round ran in a thread (thread) or in a conversation that is not a thread (parent).';
+
+const PARENT_CONVERSATION_ID_DESCRIPTION =
+  'ID of the conversation the thread was started from. Set only when conversation_kind is thread.';
+
 const ROUND_WORKFLOW_EXECUTION_ID_DESCRIPTION =
   'For a round started by a workflow ai.agent step, or by a sub-agent of such a round, the ID of that workflow execution (the engine-generated workflowExecutionId). Unset for every other round.';
 
@@ -117,6 +167,8 @@ export interface ReportRoundCompleteParams {
   agent_id: string;
   attachments?: string[];
   conversation_id?: string;
+  conversation_kind: TelemetryConversationKind;
+  parent_conversation_id?: string;
   execution_id?: string;
   origin?: TelemetryConversationOrigin;
   input_tokens: number;
@@ -155,6 +207,8 @@ export interface ReportExecutionCompleteParams {
   agent_id: string;
   attachments?: string[];
   conversation_id?: string;
+  conversation_kind: TelemetryConversationKind;
+  parent_conversation_id?: string;
   execution_id?: string;
   round_id: string;
   round_number: number;
@@ -216,6 +270,18 @@ export interface ReportConversationFieldsChangedParams {
   changed_fields: Record<string, true>;
   /** One entry per changed field, with its values. */
   changes: ConversationFieldChange[];
+}
+
+/** Where a thread was started from: a message action, the `/thread` command, or neither. */
+export type ThreadEntryPoint = 'message' | 'command' | 'api';
+
+export interface ReportThreadCreatedParams {
+  thread_id: string;
+  parent_conversation_id: string;
+  agent_id: string;
+  entry_point: ThreadEntryPoint;
+  /** How many of the parent's rounds the thread copied. */
+  cut_round_number: number;
 }
 
 export interface ReportAgentCreatedParams {
@@ -475,8 +541,11 @@ export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.OptOut]: ReportOptOutParams;
   [AGENT_BUILDER_EVENT_TYPES.UiClick]: ReportUiClickParams;
   [AGENT_BUILDER_EVENT_TYPES.AddToChatClicked]: ReportAddToChatClickedParams;
-  [AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected]: ReportImageUploadRejectedParams;
-  [AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded]: ReportImageUploadSucceededParams;
+  [AGENT_BUILDER_EVENT_TYPES.FileAdded]: ReportFileAddedParams;
+  [AGENT_BUILDER_EVENT_TYPES.FileUploadFinished]: ReportFileUploadFinishedParams;
+  [AGENT_BUILDER_EVENT_TYPES.FileRejected]: ReportFileRejectedParams;
+  /** Fired once per PDF read on the server, for success and for read errors. Not for damaged files or stopped reads. */
+  [AGENT_BUILDER_EVENT_TYPES.DocumentRead]: ReportDocumentReadParams;
   [AGENT_BUILDER_EVENT_TYPES.AgentCreated]: ReportAgentCreatedParams;
   [AGENT_BUILDER_EVENT_TYPES.AgentUpdated]: ReportAgentUpdatedParams;
   [AGENT_BUILDER_EVENT_TYPES.ToolCreated]: ReportToolCreatedParams;
@@ -507,6 +576,8 @@ export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.CompactionTriggered]: ReportCompactionTriggeredParams;
   /** Fired once per write that changed a template field opted in with `report_changes`. */
   [AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged]: ReportConversationFieldsChangedParams;
+  /** Fired once per thread, after it is stored and recorded on its parent. */
+  [AGENT_BUILDER_EVENT_TYPES.ThreadCreated]: ReportThreadCreatedParams;
 }
 
 export type AgentBuilderTelemetryEvent =
@@ -514,8 +585,10 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportOptOutParams>
   | EventTypeOpts<ReportUiClickParams>
   | EventTypeOpts<ReportAddToChatClickedParams>
-  | EventTypeOpts<ReportImageUploadRejectedParams>
-  | EventTypeOpts<ReportImageUploadSucceededParams>
+  | EventTypeOpts<ReportFileAddedParams>
+  | EventTypeOpts<ReportFileUploadFinishedParams>
+  | EventTypeOpts<ReportFileRejectedParams>
+  | EventTypeOpts<ReportDocumentReadParams>
   | EventTypeOpts<ReportAgentCreatedParams>
   | EventTypeOpts<ReportAgentUpdatedParams>
   | EventTypeOpts<ReportToolCreatedParams>
@@ -528,6 +601,7 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportExecutionCompleteParams>
   | EventTypeOpts<ReportRoundErrorParams>
   | EventTypeOpts<ReportConversationFieldsChangedParams>
+  | EventTypeOpts<ReportThreadCreatedParams>
   | EventTypeOpts<ReportToolCallSuccessParams>
   | EventTypeOpts<ReportToolCallErrorParams>
   | EventTypeOpts<ReportManageEntityListViewParams>
@@ -546,8 +620,10 @@ export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.OptOut
   | typeof AGENT_BUILDER_EVENT_TYPES.UiClick
   | typeof AGENT_BUILDER_EVENT_TYPES.AddToChatClicked
-  | typeof AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected
-  | typeof AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded
+  | typeof AGENT_BUILDER_EVENT_TYPES.FileAdded
+  | typeof AGENT_BUILDER_EVENT_TYPES.FileUploadFinished
+  | typeof AGENT_BUILDER_EVENT_TYPES.FileRejected
+  | typeof AGENT_BUILDER_EVENT_TYPES.DocumentRead
   | typeof AGENT_BUILDER_EVENT_TYPES.AgentCreated
   | typeof AGENT_BUILDER_EVENT_TYPES.AgentUpdated
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCreated
@@ -560,6 +636,7 @@ export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.ExecutionComplete
   | typeof AGENT_BUILDER_EVENT_TYPES.RoundError
   | typeof AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged
+  | typeof AGENT_BUILDER_EVENT_TYPES.ThreadCreated
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCallSuccess
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCallError
   | typeof AGENT_BUILDER_EVENT_TYPES.ManageEntityListView
@@ -706,47 +783,127 @@ const ADD_TO_CHAT_CLICKED_EVENT: AgentBuilderTelemetryEvent = {
   },
 };
 
-const IMAGE_UPLOAD_REJECTED_EVENT: AgentBuilderTelemetryEvent = {
-  eventType: AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected,
+const FILE_ADDED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.FileAdded,
   schema: {
-    reason: {
+    mime_type: {
       type: 'keyword',
       _meta: {
-        description: 'Why the image was rejected before upload (too_large|invalid_type|too_many)',
+        description: 'MIME type of the added file',
+        optional: false,
+      },
+    },
+    file_size: {
+      type: 'long',
+      _meta: {
+        description: 'Size in bytes of the added file',
+        optional: false,
+      },
+    },
+  },
+};
+
+const FILE_UPLOAD_FINISHED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+  schema: {
+    outcome: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'How the upload or read of an added file ended (success|failed|cancelled). Sent once per file_added event.',
         optional: false,
       },
     },
     mime_type: {
       type: 'keyword',
       _meta: {
-        description: 'MIME type of the rejected file',
-        optional: true,
+        description: 'MIME type of the file',
+        optional: false,
       },
     },
     file_size: {
-      type: 'integer',
+      type: 'long',
       _meta: {
-        description: 'Size in bytes of the rejected file',
+        description: 'Size in bytes of the file',
+        optional: false,
+      },
+    },
+    reason: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Why the upload failed (upload_error|invalid_content|text_too_long). Only for outcome failed.',
         optional: true,
       },
     },
   },
 };
 
-const IMAGE_UPLOAD_SUCCEEDED_EVENT: AgentBuilderTelemetryEvent = {
-  eventType: AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded,
+const FILE_REJECTED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.FileRejected,
   schema: {
+    reason: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Why the file was refused before it was added (invalid_type|too_large|too_many|text_too_long|agent_running|model_unsupported). agent_running: pasted, dropped or picked while the agent answers. model_unsupported: an image pasted, dropped or picked while the model in use cannot read images.',
+        optional: false,
+      },
+    },
     mime_type: {
       type: 'keyword',
       _meta: {
-        description: 'MIME type of the successfully uploaded image',
+        description: 'MIME type of the rejected file. Empty when the browser does not know it.',
         optional: false,
       },
     },
     file_size: {
-      type: 'integer',
+      type: 'long',
       _meta: {
-        description: 'Size in bytes of the successfully uploaded image',
+        description: 'Size in bytes of the rejected file',
+        optional: false,
+      },
+    },
+  },
+};
+
+const DOCUMENT_READ_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.DocumentRead,
+  schema: {
+    outcome: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Result of reading the document on the server (success|not_available|no_text|extraction_failed|timeout|text_too_long). not_available: the deployment has no document reader. no_text: the read worked but returned no text, for example a scanned PDF.',
+        optional: false,
+      },
+    },
+    mime_type: {
+      type: 'keyword',
+      _meta: {
+        description: 'MIME type of the document',
+        optional: false,
+      },
+    },
+    file_size: {
+      type: 'long',
+      _meta: {
+        description: 'Size in bytes of the document',
+        optional: false,
+      },
+    },
+    duration_ms: {
+      type: 'long',
+      _meta: {
+        description:
+          'Time of the text extraction call in milliseconds. Absent when the reader was not called.',
+        optional: true,
+      },
+    },
+    text_length: {
+      type: 'long',
+      _meta: {
+        description: 'Length of the extracted text in characters. 0 when no text was extracted.',
         optional: false,
       },
     },
@@ -1051,6 +1208,20 @@ const ROUND_COMPLETE_EVENT: AgentBuilderTelemetryEvent = {
         optional: true,
       },
     },
+    conversation_kind: {
+      type: 'keyword',
+      _meta: {
+        description: CONVERSATION_KIND_DESCRIPTION,
+        optional: false,
+      },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description: PARENT_CONVERSATION_ID_DESCRIPTION,
+        optional: true,
+      },
+    },
     execution_id: {
       type: 'keyword',
       _meta: {
@@ -1250,6 +1421,14 @@ const EXECUTION_COMPLETE_EVENT: AgentBuilderTelemetryEvent = {
     conversation_id: {
       type: 'keyword',
       _meta: { description: 'Conversation ID', optional: true },
+    },
+    conversation_kind: {
+      type: 'keyword',
+      _meta: { description: CONVERSATION_KIND_DESCRIPTION, optional: false },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: { description: PARENT_CONVERSATION_ID_DESCRIPTION, optional: true },
     },
     execution_id: {
       type: 'keyword',
@@ -1600,6 +1779,50 @@ const CONVERSATION_FIELDS_CHANGED_EVENT: AgentBuilderTelemetryEvent = {
       _meta: {
         description:
           'One entry per changed field, with its values, in the template declaration order. A reopened Investigation reports only status: its close reason is unchanged.',
+        optional: false,
+      },
+    },
+  },
+};
+
+const THREAD_CREATED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.ThreadCreated,
+  schema: {
+    thread_id: {
+      type: 'keyword',
+      _meta: {
+        description: 'Conversation ID of the new thread',
+        optional: false,
+      },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description: 'ID of the conversation the thread was started from',
+        optional: false,
+      },
+    },
+    agent_id: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'ID of the agent (normalized: built-in agents keep ID, custom agents become "custom-<sha256_prefix>")',
+        optional: false,
+      },
+    },
+    entry_point: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Where the thread was started from: a message action in the UI (message), the /thread command (command), or anything else such as the workflow step (api)',
+        optional: false,
+      },
+    },
+    cut_round_number: {
+      type: 'integer',
+      _meta: {
+        description:
+          'Number of rounds the thread copied from its parent. 0 when the parent had no completed round.',
         optional: false,
       },
     },
@@ -2132,8 +2355,9 @@ export const agentBuilderPublicEbtEvents: Array<EventTypeOpts<Record<string, unk
   OPT_OUT_EVENT,
   UI_CLICK_EVENT,
   ADD_TO_CHAT_CLICKED_EVENT,
-  IMAGE_UPLOAD_REJECTED_EVENT,
-  IMAGE_UPLOAD_SUCCEEDED_EVENT,
+  FILE_ADDED_EVENT,
+  FILE_UPLOAD_FINISHED_EVENT,
+  FILE_REJECTED_EVENT,
   MANAGE_ENTITY_LIST_VIEW_EVENT,
   USED_BY_WARNING_SHOWN_EVENT,
   USED_BY_WARNING_PROCEEDED_EVENT,
@@ -2161,4 +2385,6 @@ export const agentBuilderServerEbtEvents: Array<EventTypeOpts<Record<string, unk
   TOOL_CALL_ERROR_EVENT,
   COMPACTION_TRIGGERED_EVENT,
   CONVERSATION_FIELDS_CHANGED_EVENT,
+  DOCUMENT_READ_EVENT,
+  THREAD_CREATED_EVENT,
 ];

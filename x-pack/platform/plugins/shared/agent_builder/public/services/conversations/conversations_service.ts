@@ -15,6 +15,7 @@ import type {
   AddConversationEventsResponse,
   GetConversationResponse,
   ListConversationsResponse,
+  ListThreadsResponse,
   SearchConversationsResponse,
   DeleteConversationResponse,
   MarkPinnedConversationResponse,
@@ -47,6 +48,7 @@ export class ConversationsService {
     perPage,
     sortOrder,
     pinned,
+    includeThreads,
   }: ConversationListOptions): Promise<ListConversationsResponse> {
     return await this.http.get<ListConversationsResponse>(
       buildPath(`${publicApiPath}/conversations`),
@@ -57,6 +59,7 @@ export class ConversationsService {
           per_page: perPage,
           sort_order: sortOrder,
           pinned,
+          include_threads: includeThreads || undefined,
         },
       }
     );
@@ -91,16 +94,31 @@ export class ConversationsService {
   async createThread({
     parentConversationId,
     cutEventId,
+    entryPoint,
   }: {
     parentConversationId: string;
     cutEventId?: string;
+    entryPoint?: CreateThreadRequest['entry_point'];
   }): Promise<CreateThreadResponse> {
-    const body: CreateThreadRequest = { cut_event_id: cutEventId };
+    const body: CreateThreadRequest = { cut_event_id: cutEventId, entry_point: entryPoint };
     return await this.http.post<CreateThreadResponse>(
       buildPath(`${internalApiPath}/conversations/{parentConversationId}/threads`, {
         parentConversationId,
       }),
       { body: JSON.stringify(body) }
+    );
+  }
+
+  /** Lists summaries of all threads started from a parent conversation. */
+  async listThreads({
+    parentConversationId,
+  }: {
+    parentConversationId: string;
+  }): Promise<ListThreadsResponse> {
+    return await this.http.get<ListThreadsResponse>(
+      buildPath(`${internalApiPath}/conversations/{parentConversationId}/threads`, {
+        parentConversationId,
+      })
     );
   }
 

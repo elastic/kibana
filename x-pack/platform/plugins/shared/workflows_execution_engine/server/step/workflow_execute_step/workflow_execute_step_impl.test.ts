@@ -9,6 +9,7 @@ import type { KibanaRequest } from '@kbn/core/server';
 import type { EsWorkflow, WorkflowRepository } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { WorkflowExecuteGraphNode } from '@kbn/workflows/graph';
+import { getManagedWorkflowDefinition } from '@kbn/workflows/managed';
 import { WorkflowExecuteStepImpl } from './workflow_execute_step_impl';
 import type { WorkflowExecuteStepImplInit } from './workflow_execute_step_impl';
 import type { WorkflowsExecutionEngineConfig } from '../../config';
@@ -20,6 +21,12 @@ import type { StepExecutionRuntime } from '../../workflow_context_manager/step_e
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger';
 import { isCancellableNode } from '../node_implementation';
+
+jest.mock('@kbn/workflows/managed', () => ({
+  getManagedWorkflowDefinition: jest.fn(),
+}));
+
+const mockGetManagedWorkflowDefinition = jest.mocked(getManagedWorkflowDefinition);
 
 const MAX_WORKFLOW_DEPTH = 10;
 
@@ -181,6 +188,97 @@ describe('WorkflowExecuteStepImpl', () => {
       expect(repo.getWorkflow).toHaveBeenCalledWith('child-workflow-id', 'default', {
         includeGlobal: false,
         managedFilter: 'unmanaged',
+      });
+    });
+
+    it('should not look up managed workflows again when a managed parent run finds nothing', async () => {
+      const init = createMockInit();
+      const repo = init.workflowRepository as jest.Mocked<WorkflowRepository>;
+      repo.getWorkflow.mockResolvedValue(null);
+      (init.stepExecutionRuntime as any).workflowExecution.managed = true;
+
+      const step = new WorkflowExecuteStepImpl(init);
+      await step.run();
+
+      expect(repo.getWorkflow).toHaveBeenCalledTimes(1);
+    });
+
+    describe('when an unmanaged parent targets a managed workflow', () => {
+      const managedWorkflow = createMockWorkflow({
+        managed: true,
+        originManagedWorkflowId: 'system-child-workflow',
+      });
+
+      beforeEach(() => {
+        mockGetManagedWorkflowDefinition.mockReset();
+      });
+
+      it('should run it when its definition opts in to unmanaged callers', async () => {
+        const init = createMockInit();
+        const repo = init.workflowRepository as jest.Mocked<WorkflowRepository>;
+        repo.getWorkflow.mockResolvedValueOnce(null).mockResolvedValueOnce(managedWorkflow);
+        mockGetManagedWorkflowDefinition.mockReturnValue({ callableFromUnmanaged: true } as any);
+
+        const step = new WorkflowExecuteStepImpl(init);
+        await step.run();
+
+        expect(repo.getWorkflow).toHaveBeenNthCalledWith(2, 'child-workflow-id', 'default', {
+          includeGlobal: true,
+          managedFilter: 'managed',
+        });
+        expect(mockGetManagedWorkflowDefinition).toHaveBeenCalledWith('system-child-workflow');
+        expect(init.workflowsExecutionEngine.executeWorkflow).toHaveBeenCalled();
+        expect((init.stepExecutionRuntime as any).failStep).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        { name: 'its definition does not opt in', definition: {} },
+        { name: 'it has no registered definition', definition: undefined },
+      ])('should fail as not found when $name', async ({ definition }) => {
+        const init = createMockInit();
+        const repo = init.workflowRepository as jest.Mocked<WorkflowRepository>;
+        repo.getWorkflow.mockResolvedValueOnce(null).mockResolvedValueOnce(managedWorkflow);
+        mockGetManagedWorkflowDefinition.mockReturnValue(definition as any);
+
+        const step = new WorkflowExecuteStepImpl(init);
+        await step.run();
+
+        expect((init.stepExecutionRuntime as any).failStep).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: expect.stringContaining('Workflow not found'),
+          })
+        );
+        expect(init.workflowsExecutionEngine.executeWorkflow).not.toHaveBeenCalled();
+      });
+
+      it('should not consult the registry when the managed workflow has no origin definition', async () => {
+        const init = createMockInit();
+        const repo = init.workflowRepository as jest.Mocked<WorkflowRepository>;
+        repo.getWorkflow
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(createMockWorkflow({ managed: true }));
+
+        const step = new WorkflowExecuteStepImpl(init);
+        await step.run();
+
+        expect(mockGetManagedWorkflowDefinition).not.toHaveBeenCalled();
+        expect((init.stepExecutionRuntime as any).failStep).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: expect.stringContaining('Workflow not found'),
+          })
+        );
+      });
+
+      it('should prefer an unmanaged workflow in the space without looking up managed ones', async () => {
+        const init = createMockInit();
+        const repo = init.workflowRepository as jest.Mocked<WorkflowRepository>;
+        repo.getWorkflow.mockResolvedValue(createMockWorkflow());
+
+        const step = new WorkflowExecuteStepImpl(init);
+        await step.run();
+
+        expect(repo.getWorkflow).toHaveBeenCalledTimes(1);
+        expect(mockGetManagedWorkflowDefinition).not.toHaveBeenCalled();
       });
     });
 

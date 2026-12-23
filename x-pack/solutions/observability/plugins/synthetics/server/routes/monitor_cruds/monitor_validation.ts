@@ -41,6 +41,12 @@ import { privateLocationCoversAllMonitorSpaces } from './monitor_locations_utils
 import { valueContainsVaultReference } from '../../synthetics_service/formatters/vault_param_formatter';
 import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
 import {
+  DEFAULT_CRON_TIMEZONE,
+  MAX_CRON_LENGTH,
+  MAX_TIMEZONE_LENGTH,
+  resolveCronSchedule,
+} from '../../../common/lib/cron_schedule';
+import {
   APIFieldsCodec,
   BrowserFieldsCodec,
   HTTPFieldsCodec,
@@ -208,7 +214,57 @@ export function validateMonitor(
     }
   }
 
-  if (!ALLOWED_SCHEDULES_IN_MINUTES.includes(monitorFields[ConfigKey.SCHEDULE].number)) {
+  const { cron, timezone } = monitorFields[ConfigKey.SCHEDULE];
+  // The bulk update API takes attributes without a schema, so these may not be strings here.
+  const untypedSchedule: { cron?: unknown; timezone?: unknown } = { cron, timezone };
+  if (
+    (untypedSchedule.cron !== undefined && typeof untypedSchedule.cron !== 'string') ||
+    (untypedSchedule.timezone !== undefined && typeof untypedSchedule.timezone !== 'string')
+  ) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: CRON_FIELDS_NOT_STRINGS,
+      payload: monitorFields,
+    };
+  }
+  if ((cron?.length ?? 0) > MAX_CRON_LENGTH || (timezone?.length ?? 0) > MAX_TIMEZONE_LENGTH) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: CRON_FIELDS_TOO_LONG,
+      payload: monitorFields,
+    };
+  }
+  if (cron !== undefined) {
+    const result = resolveCronSchedule({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE });
+    if (result.error !== undefined) {
+      return {
+        valid: false,
+        reason: INVALID_SCHEDULE_ERROR,
+        details: result.error,
+        payload: monitorFields,
+      };
+    }
+    // Heartbeat on a private location evaluates the cron expression. Whether the Elastic managed
+    // service honors a cron schedule is not confirmed yet.
+    if (monitorFields.locations.some((location) => location.isServiceManaged)) {
+      return {
+        valid: false,
+        reason: INVALID_SCHEDULE_ERROR,
+        details: CRON_PRIVATE_LOCATIONS_ONLY,
+        payload: monitorFields,
+      };
+    }
+    monitorFields[ConfigKey.SCHEDULE] = result.value.schedule;
+  } else if (timezone !== undefined) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: TIMEZONE_NEEDS_CRON,
+      payload: monitorFields,
+    };
+  } else if (!ALLOWED_SCHEDULES_IN_MINUTES.includes(monitorFields[ConfigKey.SCHEDULE].number)) {
     return {
       valid: false,
       reason: INVALID_SCHEDULE_ERROR,
@@ -842,6 +898,31 @@ const INVALID_SCHEDULE_ERROR = i18n.translate(
   'xpack.synthetics.server.monitors.invalidScheduleError',
   {
     defaultMessage: 'Monitor schedule is invalid',
+  }
+);
+
+const CRON_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.server.monitors.cronPrivateLocationsOnly',
+  {
+    defaultMessage: 'Cron schedules are only supported on private locations.',
+  }
+);
+
+const CRON_FIELDS_NOT_STRINGS = i18n.translate(
+  'xpack.synthetics.server.monitors.cronFieldsNotStrings',
+  { defaultMessage: 'schedule.cron and schedule.timezone must be strings.' }
+);
+
+const CRON_FIELDS_TOO_LONG = i18n.translate('xpack.synthetics.server.monitors.cronFieldsTooLong', {
+  defaultMessage:
+    'schedule.cron can have at most {maxCron} characters and schedule.timezone at most {maxTimezone}.',
+  values: { maxCron: MAX_CRON_LENGTH, maxTimezone: MAX_TIMEZONE_LENGTH },
+});
+
+export const TIMEZONE_NEEDS_CRON = i18n.translate(
+  'xpack.synthetics.server.monitors.timezoneNeedsCron',
+  {
+    defaultMessage: 'schedule.timezone can only be used together with schedule.cron.',
   }
 );
 

@@ -216,7 +216,7 @@ describe('GithubConnector', () => {
   });
 
   describe('listIssues action', () => {
-    it('applies defaults for state and first when omitted', async () => {
+    it('applies defaults for state and perPage when omitted', async () => {
       const input = parse('listIssues', { owner: 'elastic', repo: 'kibana' });
       await GithubConnector.actions.listIssues.handler(mockContext, input);
 
@@ -225,8 +225,8 @@ describe('GithubConnector', () => {
         arguments: {
           owner: 'elastic',
           repo: 'kibana',
-          state: 'open',
-          first: 10,
+          state: 'OPEN',
+          perPage: 10,
           after: undefined,
         },
       });
@@ -237,7 +237,7 @@ describe('GithubConnector', () => {
         owner: 'elastic',
         repo: 'kibana',
         state: 'closed',
-        first: 5,
+        perPage: 5,
         after: 'cursor123',
       });
 
@@ -246,16 +246,36 @@ describe('GithubConnector', () => {
         arguments: {
           owner: 'elastic',
           repo: 'kibana',
-          state: 'closed',
-          first: 5,
+          state: 'CLOSED',
+          perPage: 5,
           after: 'cursor123',
+        },
+      });
+    });
+
+    it('lists both states by leaving state out, which the tool has no value for', async () => {
+      await GithubConnector.actions.listIssues.handler(mockContext, {
+        owner: 'elastic',
+        repo: 'kibana',
+        state: 'all',
+        perPage: 10,
+      });
+
+      expect(mockCallTool).toHaveBeenCalledWith({
+        name: 'list_issues',
+        arguments: {
+          owner: 'elastic',
+          repo: 'kibana',
+          state: undefined,
+          perPage: 10,
+          after: undefined,
         },
       });
     });
   });
 
   describe('listPullRequests action', () => {
-    it('applies defaults for state and first when omitted', async () => {
+    it('applies defaults for state and paging when omitted', async () => {
       const input = parse('listPullRequests', { owner: 'elastic', repo: 'kibana' });
       await GithubConnector.actions.listPullRequests.handler(mockContext, input);
 
@@ -265,15 +285,15 @@ describe('GithubConnector', () => {
           owner: 'elastic',
           repo: 'kibana',
           state: 'open',
-          first: 10,
-          after: undefined,
+          page: 1,
+          perPage: 10,
         },
       });
     });
   });
 
   describe('listCommits action', () => {
-    it('applies default first when omitted', async () => {
+    it('applies default paging when omitted', async () => {
       const input = parse('listCommits', { owner: 'elastic', repo: 'kibana' });
       await GithubConnector.actions.listCommits.handler(mockContext, input);
 
@@ -283,45 +303,45 @@ describe('GithubConnector', () => {
           owner: 'elastic',
           repo: 'kibana',
           sha: undefined,
-          first: 10,
-          after: undefined,
+          page: 1,
+          perPage: 10,
         },
       });
     });
   });
 
   describe('listBranches action', () => {
-    it('applies default first when omitted', async () => {
+    it('applies default paging when omitted', async () => {
       const input = parse('listBranches', { owner: 'elastic', repo: 'kibana' });
       await GithubConnector.actions.listBranches.handler(mockContext, input);
 
       expect(mockCallTool).toHaveBeenCalledWith({
         name: 'list_branches',
-        arguments: { owner: 'elastic', repo: 'kibana', first: 10, after: undefined },
+        arguments: { owner: 'elastic', repo: 'kibana', page: 1, perPage: 10 },
       });
     });
   });
 
   describe('listReleases action', () => {
-    it('applies default first when omitted', async () => {
+    it('applies default paging when omitted', async () => {
       const input = parse('listReleases', { owner: 'elastic', repo: 'kibana' });
       await GithubConnector.actions.listReleases.handler(mockContext, input);
 
       expect(mockCallTool).toHaveBeenCalledWith({
         name: 'list_releases',
-        arguments: { owner: 'elastic', repo: 'kibana', first: 10, after: undefined },
+        arguments: { owner: 'elastic', repo: 'kibana', page: 1, perPage: 10 },
       });
     });
   });
 
   describe('listTags action', () => {
-    it('applies default first when omitted', async () => {
+    it('applies default paging when omitted', async () => {
       const input = parse('listTags', { owner: 'elastic', repo: 'kibana' });
       await GithubConnector.actions.listTags.handler(mockContext, input);
 
       expect(mockCallTool).toHaveBeenCalledWith({
         name: 'list_tags',
-        arguments: { owner: 'elastic', repo: 'kibana', first: 10, after: undefined },
+        arguments: { owner: 'elastic', repo: 'kibana', page: 1, perPage: 10 },
       });
     });
   });
@@ -456,6 +476,72 @@ describe('GithubConnector', () => {
         name: 'issue_read',
         arguments: { owner: 'elastic', repo: 'kibana', issue_number: 123, method: 'get_comments' },
       });
+    });
+  });
+
+  describe('input bounds', () => {
+    const repo = { owner: 'elastic', repo: 'kibana' };
+
+    it('accepts titles up to the 256 characters GitHub allows', () => {
+      expect(() => parse('createIssue', { ...repo, title: 'a'.repeat(256) })).not.toThrow();
+      expect(() => parse('createIssue', { ...repo, title: 'a'.repeat(257) })).toThrow();
+      expect(() =>
+        parse('createPullRequest', { ...repo, title: 'a'.repeat(256), head: 'f', base: 'main' })
+      ).not.toThrow();
+    });
+
+    it('limits assignees to the 10 GitHub allows', () => {
+      const logins = (n: number) => Array.from({ length: n }, (_, i) => `user${i}`);
+      expect(() =>
+        parse('addAssignee', { ...repo, issueNumber: 1, assignees: logins(10) })
+      ).not.toThrow();
+      expect(() =>
+        parse('addAssignee', { ...repo, issueNumber: 1, assignees: logins(11) })
+      ).toThrow();
+    });
+
+    it('accepts merge commit messages longer than 2,000 characters', () => {
+      expect(() =>
+        parse('mergePullRequest', { ...repo, pullNumber: 1, commitMessage: 'a'.repeat(10000) })
+      ).not.toThrow();
+    });
+
+    it('accepts Base64 content larger than 100,000 characters', () => {
+      expect(() =>
+        parse('createOrUpdateFile', {
+          ...repo,
+          path: 'big.txt',
+          message: 'add',
+          content: 'A'.repeat(1_000_000),
+        })
+      ).not.toThrow();
+    });
+
+    it('bounds file contents at 1 MB once Base64-decoded', () => {
+      const write = (bytes: number) =>
+        GithubConnector.actions.createOrUpdateFile.input.safeParse({
+          ...repo,
+          path: 'big.bin',
+          message: 'add',
+          content: Buffer.alloc(bytes).toString('base64'),
+        }).success;
+      const maxBytes = 1024 * 1024;
+      expect(write(maxBytes)).toBe(true);
+      expect(write(maxBytes + 1)).toBe(false);
+    });
+
+    it('bounds workflow_dispatch inputs by the 65,535 character payload of all inputs together', () => {
+      const dispatch = (inputs: Record<string, string>) =>
+        GithubConnector.actions.triggerWorkflow.input.safeParse({
+          ...repo,
+          workflowId: 'ci.yml',
+          ref: 'main',
+          inputs,
+        }).success;
+      const overhead = JSON.stringify({ payload: '' }).length;
+      expect(dispatch({ payload: 'a'.repeat(65_535 - overhead) })).toBe(true);
+      expect(dispatch({ payload: 'a'.repeat(65_536 - overhead) })).toBe(false);
+      expect(dispatch({ first: 'a'.repeat(40_000), second: 'b'.repeat(40_000) })).toBe(false);
     });
   });
 
@@ -1046,6 +1132,20 @@ describe('GithubConnector', () => {
           pullNumber: 42,
         })
       ).toThrow();
+    });
+
+    it('takes up to 25 users and 25 teams', () => {
+      const request = (users: number, teams: number) =>
+        GithubConnector.actions.requestReviewers.input.safeParse({
+          owner: 'elastic',
+          repo: 'kibana',
+          pullNumber: 42,
+          reviewers: Array.from({ length: users }, (_, i) => `user-${i}`),
+          teamReviewers: Array.from({ length: teams }, (_, i) => `team-${i}`),
+        }).success;
+      expect(request(25, 25)).toBe(true);
+      expect(request(26, 0)).toBe(false);
+      expect(request(0, 26)).toBe(false);
     });
   });
 
