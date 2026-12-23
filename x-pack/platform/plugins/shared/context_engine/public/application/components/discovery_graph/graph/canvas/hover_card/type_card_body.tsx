@@ -11,7 +11,6 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
 import { kiLabelCapitalizeCss } from '../../../../ki/shared/ki_type_display';
 import { useListKi } from '../../../../../hooks/use_list_ki';
-import { getKiKey } from '../../../helpers';
 import { GROUP_COLORS } from '../../levels';
 import { TYPE_CARD_SAMPLE_SIZE } from './constants';
 import { HoverCardError } from './hover_card_error';
@@ -79,12 +78,7 @@ export const TypeCardBody = ({
         {!isLoading && kis.length > 0 ? (
           <>
             {kis.map((ki) => (
-              <HoverCardRow
-                key={getKiKey(ki)}
-                shape="dot"
-                color={groupColor}
-                label={ki.title ?? ki.id}
-              />
+              <HoverCardRow key={ki.id} shape="dot" color={groupColor} label={ki.title ?? ki.id} />
             ))}
             {remainingCount > 0 ? <HoverCardMoreCount count={remainingCount} /> : null}
           </>
