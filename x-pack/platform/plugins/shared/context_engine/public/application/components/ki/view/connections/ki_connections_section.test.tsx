@@ -76,6 +76,7 @@ const renderSection = (result: Partial<HookResult> = {}) => {
 describe('KiConnectionsSection', () => {
   beforeEach(() => {
     mockOpenKi.mockReset();
+    mockGetKiLinkProps.mockClear();
   });
 
   it('asks for the connections of the open document', () => {
@@ -259,5 +260,49 @@ describe('KiConnectionsSection', () => {
     );
     expect(screen.queryByTestId('contextKiConnectionsList')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextKiMentionsSection')).not.toBeInTheDocument();
+  });
+
+  it('uses a custom link resolver without requiring index on the connection end', () => {
+    const onGraphOpen = jest.fn();
+    const getConnectionLinkProps = jest.fn((ki: KiConnectionEnd) => {
+      if (ki.id === 'gone') {
+        return undefined;
+      }
+      return { onClick: onGraphOpen };
+    });
+
+    mockUseKiConnections.mockReturnValue({
+      connections: [
+        connection('supplies', { id: 'linked', title: 'Linked', type: 'entity.product_category' }),
+        connection('supplies', { id: 'gone', title: 'Plain only' }),
+      ],
+      truncated: false,
+      isLoading: false,
+      error: undefined,
+    });
+
+    render(
+      <I18nProvider>
+        <EuiProvider>
+          <KiConnectionsSection
+            aiIndexId="sample-ki"
+            kiId="ki-1"
+            getConnectionLinkProps={getConnectionLinkProps}
+          />
+        </EuiProvider>
+      </I18nProvider>
+    );
+
+    expect(getConnectionLinkProps).toHaveBeenCalledWith(expect.objectContaining({ id: 'linked' }));
+    expect(mockGetKiLinkProps).not.toHaveBeenCalled();
+
+    const links = screen.getAllByTestId('contextKiConnectionsLink');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('Linked');
+    expect(links[0]).not.toHaveAttribute('href');
+    expect(screen.getByText('Plain only')).toBeInTheDocument();
+
+    fireEvent.click(links[0]);
+    expect(onGraphOpen).toHaveBeenCalledTimes(1);
   });
 });

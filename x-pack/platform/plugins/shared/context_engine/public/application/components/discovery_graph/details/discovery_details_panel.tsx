@@ -7,8 +7,9 @@
 
 import { EuiPanel, EuiSkeletonText, EuiSkeletonTitle, EuiSpacer } from '@elastic/eui';
 import React from 'react';
-import type { DiscoveryFocus, DiscoveryLayout } from '../types';
+import type { DiscoveryEdge, DiscoveryFocus, DiscoveryLayout, KiNode } from '../types';
 import { GroupView } from './views/group_view';
+import { KiView } from './views/ki_view';
 import { RootView } from './views/root_view';
 import { TypeView } from './views/type_view';
 
@@ -16,8 +17,11 @@ interface DetailsContentProps {
   aiIndexId: string;
   layout: DiscoveryLayout;
   focus: DiscoveryFocus;
+  selectedKi: KiNode | undefined;
   onFocusChange: (focus: string) => void;
   onKiSelect: (kiNodeId: string) => void;
+  onKiDeselect: () => void;
+  onNavigate: (destination: DiscoveryEdge['destination']) => void;
 }
 
 interface DiscoveryDetailsPanelProps extends DetailsContentProps {
@@ -36,9 +40,24 @@ const DetailsContent = ({
   aiIndexId,
   layout,
   focus,
+  selectedKi,
   onFocusChange,
   onKiSelect,
+  onKiDeselect,
+  onNavigate,
 }: DetailsContentProps): React.ReactElement => {
+  if (selectedKi !== undefined) {
+    return (
+      <KiView
+        aiIndexId={aiIndexId}
+        kiNode={selectedKi}
+        layout={layout}
+        onNavigate={onNavigate}
+        onClose={onKiDeselect}
+      />
+    );
+  }
+
   const focusedNode = focus === undefined ? undefined : layout.byId.get(focus);
 
   if (focusedNode?.level === 'group') {
@@ -56,25 +75,35 @@ const DetailsContent = ({
 
 export const DiscoveryDetailsPanel = ({
   isLoading,
+  selectedKi,
   ...contentProps
-}: DiscoveryDetailsPanelProps): React.ReactElement => (
-  <EuiPanel
-    hasBorder
-    hasShadow={false}
-    paddingSize="none"
-    css={{ overflow: 'hidden' }}
-    data-test-subj="contextDiscoveryGraphDetailsPanel"
-  >
-    {/* The border is a pseudo-element, so it would scroll away if the bordered panel scrolled. */}
-    {/* Keyed so each focused node starts scrolled to the top, with fresh view state. */}
+}: DiscoveryDetailsPanelProps): React.ReactElement => {
+  const scrollKey = selectedKi?.id ?? contentProps.focus;
+  const showSkeleton = isLoading && selectedKi === undefined;
+
+  return (
     <EuiPanel
-      key={contentProps.focus}
-      color="transparent"
-      hasBorder={false}
-      paddingSize="m"
-      className="eui-yScroll"
+      hasBorder
+      hasShadow={false}
+      paddingSize="none"
+      css={{ overflow: 'hidden' }}
+      data-test-subj="contextDiscoveryGraphDetailsPanel"
     >
-      {isLoading ? <DetailsSkeleton /> : <DetailsContent {...contentProps} />}
+      {/* The border is a pseudo-element, so it would scroll away if the bordered panel scrolled. */}
+      {/* Keyed so each focused node starts scrolled to the top, with fresh view state. */}
+      <EuiPanel
+        key={scrollKey}
+        color="transparent"
+        hasBorder={false}
+        paddingSize="m"
+        className="eui-yScroll"
+      >
+        {showSkeleton ? (
+          <DetailsSkeleton />
+        ) : (
+          <DetailsContent selectedKi={selectedKi} {...contentProps} />
+        )}
+      </EuiPanel>
     </EuiPanel>
-  </EuiPanel>
-);
+  );
+};

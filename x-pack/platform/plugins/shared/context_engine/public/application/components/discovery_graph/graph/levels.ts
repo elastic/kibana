@@ -70,6 +70,8 @@ interface GroupConfig {
   /** KI types starting with this belong to the group. */
   prefix: string;
   getLabel: () => string;
+  /** Names one document of the group, e.g. in the badge of a selected document. */
+  getSingularLabel: () => string;
 }
 
 /** In display order. */
@@ -81,6 +83,10 @@ export const GROUPS: readonly GroupConfig[] = [
       i18n.translate('xpack.contextEngine.discoveryGraph.factsGroupLabel', {
         defaultMessage: 'Facts',
       }),
+    getSingularLabel: () =>
+      i18n.translate('xpack.contextEngine.discoveryGraph.factGroupSingularLabel', {
+        defaultMessage: 'Fact',
+      }),
   },
   {
     id: 'entity',
@@ -88,6 +94,10 @@ export const GROUPS: readonly GroupConfig[] = [
     getLabel: () =>
       i18n.translate('xpack.contextEngine.discoveryGraph.entitiesGroupLabel', {
         defaultMessage: 'Entities',
+      }),
+    getSingularLabel: () =>
+      i18n.translate('xpack.contextEngine.discoveryGraph.entityGroupSingularLabel', {
+        defaultMessage: 'Entity',
       }),
   },
 ];

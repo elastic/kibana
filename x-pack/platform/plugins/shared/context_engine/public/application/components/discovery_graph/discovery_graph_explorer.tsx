@@ -66,8 +66,8 @@ export const DiscoveryGraphExplorer = ({
     [kiNodes, layout, focus, selectedKi?.id, edges]
   );
 
-  const handleEdgeNavigate = useCallback(
-    ({ destination: { focusId, kiNodeId } }: DiscoveryEdge) => {
+  const navigate = useCallback(
+    ({ focusId, kiNodeId }: DiscoveryEdge['destination']) => {
       if (focusId !== focus) {
         goToFocus(focusId);
       }
@@ -76,6 +76,11 @@ export const DiscoveryGraphExplorer = ({
       }
     },
     [focus, goToFocus, selectKi]
+  );
+
+  const handleEdgeNavigate = useCallback(
+    ({ destination }: DiscoveryEdge) => navigate(destination),
+    [navigate]
   );
 
   const typesCappedNotices = useMemo((): DiscoveryGraphNotice[] => {
@@ -141,8 +146,11 @@ export const DiscoveryGraphExplorer = ({
             aiIndexId={aiIndexId}
             layout={layout}
             focus={focus}
+            selectedKi={selectedKi}
             onFocusChange={goToFocus}
             onKiSelect={selectKi}
+            onKiDeselect={deselectKi}
+            onNavigate={navigate}
             isLoading={isLoading}
           />
         }
