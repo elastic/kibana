@@ -43,6 +43,16 @@ describe('tags', () => {
     expect(valid(tagsOf([{ tags: [{ text: ' ' }] }]))).toBe(false);
   });
 
+  it('rejects an item with nothing to draw, which Slack would refuse to post', () => {
+    const errorPaths = (item: TagsNode['items'][number]) =>
+      validate({ type: 'view', body: [tagsOf([item])] }).errors.map(({ path }) => path);
+
+    expect(errorPaths({})).toEqual(['body[0].items[0]']);
+    expect(errorPaths({ tags: [] })).toEqual(['body[0].items[0]']);
+    expect(errorPaths({ title: 'Roll back' })).toEqual([]);
+    expect(errorPaths({ tags: [], text: 'Unaffected.' })).toEqual([]);
+  });
+
   it('draws Slack tags in their colors, each titled item set apart by a blank line', () => {
     expect(surfaces.slack.renderNode(actions).blocks).toEqual([
       {

@@ -30,7 +30,11 @@ const itemSchema = z
     tags: z.array(tagSchema).max(5).optional().describe('Tags, in order. Up to 5.'),
     text: plainText(500).optional().describe('Plain text after the tags.'),
   })
-  .strict();
+  .strict()
+  .refine(({ title, tags: itemTags, text }) => Boolean(title || itemTags?.length || text), {
+    error: 'must have a title, a tag or text',
+  })
+  .describe('An item, with at least one of `title`, `tags` or `text`.');
 
 const tagsSchema = z.object({
   type: z.literal('tags'),
