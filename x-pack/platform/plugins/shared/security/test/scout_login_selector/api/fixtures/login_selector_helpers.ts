@@ -398,11 +398,16 @@ export function getOidcCallback(
   });
 }
 
-/** The ids of every session document, which lag behind writes until the session index is refreshed. */
+/**
+ * The ids of every session document, which lag behind writes until the session index is refreshed.
+ * The search reads up to the largest window that Elasticsearch allows by default (`index.max_result_window`),
+ * so a reused server with many sessions that earlier runs left behind is still read completely.
+ */
 export async function getSessionIds(esClient: EsClient) {
   const result = await esClient.search({
     index: '.kibana_security_session*',
-    size: 100,
+    size: 10_000,
+    _source: false,
     ignore_unavailable: true,
     expand_wildcards: 'all',
   });
