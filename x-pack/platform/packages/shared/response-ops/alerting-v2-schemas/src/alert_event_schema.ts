@@ -16,16 +16,25 @@ const alertEpisodeStatusSchema = lazySchema(() =>
   z.enum(['inactive', 'pending', 'active', 'recovering'])
 );
 const alertEpisodeStatusCountSchema = lazySchema(() => z.number().int().optional());
+const alertEventConfigTypeSchema = lazySchema(() => z.enum(['external_source']));
 
 export const alertEventStatus = alertEventStatusSchema.enum;
 export const alertEventType = alertEventTypeSchema.enum;
 export const alertEpisodeStatus = alertEpisodeStatusSchema.enum;
+export const alertEventConfigType = alertEventConfigTypeSchema.enum;
 
 export const alertEventSchema = lazySchema(() =>
   z.object({
     '@timestamp': z.string(),
     scheduled_timestamp: z.string().optional(),
     rule: z.object({ id: z.string().optional(), version: z.number().optional() }).optional(),
+    config: z
+      .object({
+        type: alertEventConfigTypeSchema,
+        id: z.string(),
+        version: z.number().int(),
+      })
+      .optional(),
     group_hash: z.string(),
     data: z.record(z.string(), z.unknown()),
     status: alertEventStatusSchema,
@@ -59,3 +68,4 @@ export type AlertEvent = z.infer<typeof alertEventSchema>;
 export type AlertEventDocument = Omit<AlertEvent, '@timestamp'> & { '@timestamp'?: string };
 export type AlertEventStatus = z.infer<typeof alertEventStatusSchema>;
 export type AlertEventType = z.infer<typeof alertEventTypeSchema>;
+export type AlertEventConfigType = z.infer<typeof alertEventConfigTypeSchema>;

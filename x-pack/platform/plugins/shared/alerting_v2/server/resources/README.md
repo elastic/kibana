@@ -54,6 +54,9 @@ This stream is the durable history of rule evaluation.
 | `scheduled_timestamp` | `date` | When the rule run was scheduled. |
 | `rule.id` | `keyword` | Rule identifier. |
 | `rule.version` | `long` | Rule version at execution time. |
+| `config.type` | `keyword` | Optional. The kind of config that produced an event with no rule. `external_source` for an external source. Not the vendor; the vendor stays on `source`. Mapped in v13. |
+| `config.id` | `keyword` | Optional. The id of that config. Mapped in v13. |
+| `config.version` | `long` | Optional. The config version in effect when the event was created. Mapped in v13. |
 | `group_hash` | `keyword` | Per-rule series identity. |
 | `data` | `flattened` | ES\|QL row payload. |
 | `status` | `keyword` | `breached`, `recovered`, or `no_data`. |
