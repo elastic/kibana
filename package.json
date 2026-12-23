@@ -344,6 +344,7 @@
     "@kbn/cloud-defend-plugin": "workspace:*",
     "@kbn/cloud-experiments-plugin": "workspace:*",
     "@kbn/cloud-full-story-plugin": "workspace:*",
+    "@kbn/cloud-iac-provisioner-plugin": "workspace:*",
     "@kbn/cloud-integration-saml-provider-plugin": "workspace:*",
     "@kbn/cloud-links-plugin": "workspace:*",
     "@kbn/cloud-plugin": "workspace:*",

@@ -7,15 +7,15 @@
 
 import { loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 
-import type { CloudConnectorSOAttributes } from '../../types/so_attributes';
-
 import {
   IacProvisionerRequestError,
   IacProvisionerUnavailableError,
-  PackageNotFoundError,
-} from '../../errors';
+} from '@kbn/cloud-iac-provisioner-plugin/server';
+
+import type { CloudConnectorSOAttributes } from '../../types/so_attributes';
+
+import { PackageNotFoundError } from '../../errors';
 import { appContextService } from '../app_context';
-import { iacProvisionerService } from '../iac_provisioner';
 import {
   reportIacProvisionerKeyVerificationCompleted,
   reportIacProvisionerRenderCompleted,
@@ -35,7 +35,6 @@ import {
 import { getIacKeyOutcome, verifyCloudConnectorIacKey } from './iac_key_verification';
 
 jest.mock('../app_context');
-jest.mock('../iac_provisioner', () => ({ iacProvisionerService: { renderTemplate: jest.fn() } }));
 jest.mock('../iac_provisioner_integrations', () => ({
   ...jest.requireActual('../iac_provisioner_integrations'),
   buildIacProvisionerIntegrations: jest.fn(),
@@ -47,7 +46,7 @@ jest.mock('./iac_integrations', () => ({
   getCloudConnectorIntegrationSelections: jest.fn(),
 }));
 
-const mockedRender = jest.mocked(iacProvisionerService.renderTemplate);
+const mockedRender = jest.fn();
 const mockedSupported = jest.mocked(isIacProvisionerSupportedFor);
 const mockedSelections = jest.mocked(getCloudConnectorIntegrationSelections);
 const mockedResolve = jest.mocked(buildIacProvisionerIntegrations);
@@ -107,6 +106,9 @@ describe('getIacKeyOutcome', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(appContextService, 'getLogger').mockReturnValue(loggingSystemMock.createLogger());
+    jest
+      .spyOn(appContextService, 'getCloudIacProvisioner')
+      .mockReturnValue({ isConfigured: () => true, renderTemplate: mockedRender });
     mockedSupported.mockResolvedValue(true);
     mockedResolve.mockResolvedValue(RESOLVED_AWS);
   });

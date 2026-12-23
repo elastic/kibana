@@ -48,6 +48,7 @@ import type {
 } from '@kbn/task-manager-plugin/server';
 import type { AlertingServerStart } from '@kbn/alerting-plugin/server/plugin';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
+import type { CloudIacProvisionerPluginStart } from '@kbn/cloud-iac-provisioner-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { SavedObjectTaggingStart } from '@kbn/saved-objects-tagging-plugin/server';
 import type { ReportingStart } from '@kbn/reporting-plugin/server';
@@ -200,6 +201,7 @@ export interface FleetStartDeps {
   spaces: SpacesPluginStart;
   alerting: AlertingServerStart;
   reporting: ReportingStart;
+  cloudIacProvisioner: CloudIacProvisionerPluginStart;
 }
 
 export interface FleetAppContext {
@@ -221,6 +223,7 @@ export interface FleetAppContext {
   kibanaBranch: PluginInitializerContext['env']['packageInfo']['branch'];
   kibanaInstanceId: PluginInitializerContext['env']['instanceUuid'];
   cloud?: CloudSetup;
+  cloudIacProvisioner?: CloudIacProvisionerPluginStart;
   logger?: Logger;
   httpSetup?: HttpServiceSetup;
   telemetryEventsSender: TelemetryEventsSender;
@@ -859,6 +862,7 @@ export class FleetPlugin implements Plugin<
       alertingStart: plugins.alerting,
       reportingStart: plugins.reporting,
       featureFlags: core.featureFlags,
+      cloudIacProvisioner: plugins.cloudIacProvisioner,
     });
     licenseService.start(plugins.licensing.license$);
     this.telemetryEventsSender.start(plugins.telemetry, core).catch(() => {});

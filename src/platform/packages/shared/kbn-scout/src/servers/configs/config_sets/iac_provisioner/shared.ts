@@ -16,13 +16,12 @@
  * `feature_flags.overrides`). Serverless satisfies the cloud gate on its own,
  * so enabling agentless here is enough for the environment check.
  *
- * No `iacProvisioner.api.url` is configured on purpose: the assertable tests
- * (schema 400s, unknown-package 404, privilege 403) never reach the outbound
- * provisioner call, and the live render path needs a real IaC Provisioner.
+ * No `xpack.cloudIacProvisioner.url` is configured on purpose: the assertable
+ * tests (schema 400s, unknown-package 404, privilege 403) never reach the
+ * outbound provisioner call, and the live render path needs a real IaC
+ * Provisioner.
  */
 export const iacProvisionerServerArgs = [
   '--xpack.fleet.agentless.enabled=true',
-  `--logging.loggers=${JSON.stringify([
-    { name: 'plugins.fleet.IacProvisionerService', level: 'debug' },
-  ])}`,
+  `--logging.loggers=${JSON.stringify([{ name: 'plugins.cloudIacProvisioner', level: 'debug' }])}`,
 ];
