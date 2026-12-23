@@ -45,7 +45,7 @@ const makeMonitor = (
   }: {
     origin?: SourceType;
     type?: MonitorTypeEnum;
-    schedule?: { number: string; unit: ScheduleUnit };
+    schedule?: { number: string; unit: ScheduleUnit; cron?: string; timezone?: string };
   } = {}
 ): EncryptedSyntheticsSavedMonitor =>
   ({
@@ -143,6 +143,37 @@ describe('<BulkScheduleFlyout />', () => {
     });
     expect(reloadPage).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces a cron schedule even when its derived cadence matches, and says so', async () => {
+    const monitors = [
+      makeMonitor('cron-1', 'Every 5 minutes on the clock', {
+        schedule: { number: '5', unit: ScheduleUnit.MINUTES, cron: '*/5 * * * *', timezone: 'UTC' },
+      }),
+    ];
+    fetchBulkUpdateMonitorsMock.mockResolvedValue({ result: [{ id: 'cron-1', updated: true }] });
+
+    const { getByTestId } = render(
+      <BulkScheduleFlyout monitors={monitors} onClose={onClose} reloadPage={reloadPage} />
+    );
+
+    expect(getByTestId('syntheticsBulkScheduleCronNotice')).toHaveTextContent(
+      '1 selected monitor runs on a cron schedule'
+    );
+    selectValue(getByTestId, '5');
+    clickSave(getByTestId);
+
+    await waitFor(() => {
+      expect(fetchBulkUpdateMonitorsMock).toHaveBeenCalledWith({
+        spaceId: 'default',
+        updates: [
+          {
+            id: 'cron-1',
+            attributes: { [ConfigKey.SCHEDULE]: { number: '5', unit: ScheduleUnit.MINUTES } },
+          },
+        ],
+      });
+    });
   });
 
   it('converts a seconds selection to the { number, unit } payload', async () => {

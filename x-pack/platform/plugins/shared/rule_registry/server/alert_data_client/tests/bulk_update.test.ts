@@ -344,6 +344,140 @@ describe('bulkUpdate()', () => {
       ]);
     });
 
+    describe('spaces', () => {
+      const indexName = '.alerts-observability.apm.alerts';
+
+      const buildDoc = (id: string, source: Record<string, unknown>) => ({
+        found: true,
+        _id: id,
+        _index: indexName,
+        _source: {
+          [ALERT_RULE_TYPE_ID]: 'apm.error_rate',
+          [ALERT_RULE_CONSUMER]: 'apm',
+          [ALERT_STATUS]: ALERT_STATUS_ACTIVE,
+          ...source,
+        },
+      });
+
+      test('throws and does not write when an alert belongs to another space', async () => {
+        const alertsClient = new AlertsClient(alertsClientParams);
+        esClientMock.mget.mockResponseOnce({
+          docs: [buildDoc(fakeAlertId, { [SPACE_IDS]: ['other-space'] })],
+        });
+
+        await expect(
+          alertsClient.bulkUpdate({
+            ids: [fakeAlertId],
+            query: undefined,
+            index: indexName,
+            status: 'closed',
+          })
+        ).rejects.toThrowErrorMatchingInlineSnapshot(
+          `"Unable to find alerts with id of \\"myfakeid1\\" in the current space and operation update"`
+        );
+
+        expect(esClientMock.bulk).not.toHaveBeenCalled();
+        expect(alertingAuthMock.ensureAuthorized).not.toHaveBeenCalled();
+        expect(auditLogger.log).toHaveBeenCalledWith({
+          message: `Failed attempt to update alert [id=${fakeAlertId}]`,
+          event: {
+            action: 'alert_update',
+            category: ['database'],
+            outcome: 'failure',
+            type: ['change'],
+          },
+          error: {
+            code: 'Error',
+            message: `Unable to find alerts with id of "${fakeAlertId}" in the current space and operation update`,
+          },
+        });
+      });
+
+      test('throws and does not write any alert when one of them belongs to another space', async () => {
+        const alertsClient = new AlertsClient(alertsClientParams);
+        esClientMock.mget.mockResponseOnce({
+          docs: [
+            buildDoc(successfulAuthzHit, { [SPACE_IDS]: [DEFAULT_SPACE] }),
+            buildDoc(fakeAlertId, { [SPACE_IDS]: ['other-space'] }),
+          ],
+        });
+
+        await expect(
+          alertsClient.bulkUpdate({
+            ids: [successfulAuthzHit, fakeAlertId],
+            query: undefined,
+            index: indexName,
+            status: 'closed',
+          })
+        ).rejects.toThrowErrorMatchingInlineSnapshot(
+          `"Unable to find alerts with id of \\"myfakeid1\\" in the current space and operation update"`
+        );
+
+        expect(esClientMock.bulk).not.toHaveBeenCalled();
+      });
+
+      test('throws and does not write when an alert has no space', async () => {
+        const alertsClient = new AlertsClient(alertsClientParams);
+        esClientMock.mget.mockResponseOnce({
+          docs: [buildDoc(fakeAlertId, {})],
+        });
+
+        await expect(
+          alertsClient.bulkUpdate({
+            ids: [fakeAlertId],
+            query: undefined,
+            index: indexName,
+            status: 'closed',
+          })
+        ).rejects.toThrowErrorMatchingInlineSnapshot(
+          `"Unable to find alerts with id of \\"myfakeid1\\" in the current space and operation update"`
+        );
+
+        expect(esClientMock.bulk).not.toHaveBeenCalled();
+      });
+
+      test('updates an alert that belongs to all spaces', async () => {
+        const alertsClient = new AlertsClient(alertsClientParams);
+        esClientMock.mget.mockResponseOnce({
+          docs: [buildDoc(fakeAlertId, { [SPACE_IDS]: ['*'] })],
+        });
+        esClientMock.bulk.mockResponseOnce({ errors: false, took: 1, items: [] });
+
+        await alertsClient.bulkUpdate({
+          ids: [fakeAlertId],
+          query: undefined,
+          index: indexName,
+          status: 'closed',
+        });
+
+        expect(esClientMock.bulk).toHaveBeenCalledWith({
+          refresh: 'wait_for',
+          body: [
+            { update: { _index: indexName, _id: fakeAlertId } },
+            { doc: { signal: { status: 'closed' } } },
+          ],
+        });
+      });
+
+      test('updates an alert of any space when spaces are disabled', async () => {
+        alertingAuthMock.getSpaceId.mockReturnValue(undefined);
+        const alertsClient = new AlertsClient(alertsClientParams);
+        esClientMock.mget.mockResponseOnce({
+          docs: [buildDoc(fakeAlertId, { [SPACE_IDS]: ['other-space'] })],
+        });
+        esClientMock.bulk.mockResponseOnce({ errors: false, took: 1, items: [] });
+
+        await alertsClient.bulkUpdate({
+          ids: [fakeAlertId],
+          query: undefined,
+          index: indexName,
+          status: 'closed',
+        });
+
+        expect(esClientMock.bulk).toHaveBeenCalled();
+      });
+    });
+
     // test('throws an error if ES client fetch fails', async () => {});
     // test('throws an error if ES client bulk update fails', async () => {});
     // test('throws an error if ES client updateByQuery fails', async () => {});
