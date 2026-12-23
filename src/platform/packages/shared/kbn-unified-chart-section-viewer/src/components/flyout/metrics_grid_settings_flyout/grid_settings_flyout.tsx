@@ -82,7 +82,7 @@ export const GridSettingsFlyout = ({
   const { euiTheme } = useEuiTheme();
   // EUI drops the size "s" width cap when maxWidth is omitted. This restores that cap.
   const maxWidth = Math.round(euiTheme.breakpoint.s * 0.7);
-  const { trackAggregationConfigChanged } = useTelemetry();
+  const { trackAggregationConfigChanged, trackExemplarsVisibilityChanged } = useTelemetry();
   const titleId = useGeneratedHtmlId({ prefix: 'metricsGridSettingsFlyoutTitle' });
   const aggregationAccordionId = useGeneratedHtmlId({
     prefix: 'metricsGridSettingsAggregationAccordion',
@@ -183,9 +183,19 @@ export const GridSettingsFlyout = ({
     getAggregationConfigChanges(gridSettings, pendingUpdate).forEach((event) =>
       trackAggregationConfigChanged(event)
     );
+    if (pendingUpdate.showExemplars !== undefined) {
+      trackExemplarsVisibilityChanged({ show_exemplars: pendingUpdate.showExemplars });
+    }
     onGridSettingsChange(pendingUpdate);
     onClose();
-  }, [gridSettings, onGridSettingsChange, onClose, pendingUpdate, trackAggregationConfigChanged]);
+  }, [
+    gridSettings,
+    onGridSettingsChange,
+    onClose,
+    pendingUpdate,
+    trackAggregationConfigChanged,
+    trackExemplarsVisibilityChanged,
+  ]);
 
   const counterAndGaugeFields = (
     <>

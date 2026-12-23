@@ -12,6 +12,7 @@ import {
   MAX_DIMENSIONS_REACHED_EVENT_TYPE,
   METRIC_AGGREGATION_CONFIG_CHANGED_EVENT_TYPE,
   METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE,
+  METRICS_GRID_EXEMPLARS_VISIBILITY_CHANGED_EVENT_TYPE,
   METRICS_INFO_EVENT_TYPE,
 } from './constants';
 
@@ -163,6 +164,19 @@ export const registerMetricsEbtEvents = (analytics: AnalyticsServiceSetup) => {
         type: 'keyword',
         _meta: {
           description: 'Discover profile that owns the failing chart section, to allow filtering',
+        },
+      },
+    },
+  });
+
+  analytics.registerEventType({
+    eventType: METRICS_GRID_EXEMPLARS_VISIBILITY_CHANGED_EVENT_TYPE,
+    schema: {
+      show_exemplars: {
+        type: 'boolean',
+        _meta: {
+          description:
+            'Whether exemplars are shown on the Metrics grid charts after the grid settings change',
         },
       },
     },

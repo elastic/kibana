@@ -28,3 +28,9 @@ Enable it locally with:
 feature_flags.overrides:
   observability.metricsExemplarsEnabled: true
 ```
+
+Clicking an exemplar reports a `metrics_exemplars_inspected` event. Its `has_trace` field says
+whether the flyout offers the Trace overview tab. Where the click happened, such as the Discover
+profile and the solution, comes from the event context. The flyout carries
+`data-test-subj="metricsExemplarsFlyout"`, so the doc viewer's own click events in it, such as Open
+in Discover, can be told apart from the same clicks in Discover.

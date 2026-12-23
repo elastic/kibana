@@ -30,10 +30,12 @@ jest.mock('@kbn/discover-utils', () => {
 });
 
 const mockTrackAggregationConfigChanged = jest.fn();
+const mockTrackExemplarsVisibilityChanged = jest.fn();
 
 jest.mock('../../../context/ebt_telemetry_context', () => ({
   useTelemetry: () => ({
     trackAggregationConfigChanged: mockTrackAggregationConfigChanged,
+    trackExemplarsVisibilityChanged: mockTrackExemplarsVisibilityChanged,
   }),
 }));
 
@@ -155,6 +157,7 @@ describe('GridSettingsFlyout', () => {
       previous_aggregation: 'sum',
       new_aggregation: 'max',
     });
+    expect(mockTrackExemplarsVisibilityChanged).not.toHaveBeenCalled();
     expect(onGridSettingsChange).toHaveBeenCalledWith({ counterAggregation: 'max' });
     expect(onClose).toHaveBeenCalled();
   });
@@ -392,6 +395,7 @@ describe('GridSettingsFlyout', () => {
 
     await userEvent.click(applyButton);
 
+    expect(mockTrackExemplarsVisibilityChanged).toHaveBeenCalledWith({ show_exemplars: true });
     expect(onGridSettingsChange).toHaveBeenCalledWith({ showExemplars: true });
     expect(onClose).toHaveBeenCalled();
   });
@@ -410,6 +414,7 @@ describe('GridSettingsFlyout', () => {
     await userEvent.click(screen.getByTestId('metricsExperienceGridSettingsExemplarsSwitch'));
     await userEvent.click(screen.getByTestId('metricsExperienceGridSettingsApplyButton'));
 
+    expect(mockTrackExemplarsVisibilityChanged).toHaveBeenCalledWith({ show_exemplars: false });
     expect(onGridSettingsChange).toHaveBeenCalledWith({ showExemplars: false });
   });
 
@@ -428,6 +433,7 @@ describe('GridSettingsFlyout', () => {
     await userEvent.click(screen.getByTestId('metricsExperienceGridSettingsExemplarsSwitch'));
     await userEvent.click(screen.getByTestId('metricsExperienceGridSettingsCancelButton'));
 
+    expect(mockTrackExemplarsVisibilityChanged).not.toHaveBeenCalled();
     expect(onGridSettingsChange).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });

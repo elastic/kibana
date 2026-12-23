@@ -5,30 +5,13 @@
  * 2.0.
  */
 
-import { getExemplarRecord, getSpanReference } from './exemplar_utils';
+import { getExemplarRecord } from './exemplar_utils';
 import type { Exemplar } from '../types';
 
 const getExemplar = (fields: Exemplar['fields']): Exemplar => ({
   timestamp: '2026-11-06T11:24:40.964Z',
   value: 0.015,
   fields,
-});
-
-describe('getSpanReference', () => {
-  it('returns the trace ID and span ID', () => {
-    expect(getSpanReference(getExemplar({ trace_id: 'abc', span_id: 'def' }))).toEqual({
-      traceId: 'abc',
-      spanId: 'def',
-    });
-  });
-
-  it.each([
-    ['the span ID', { trace_id: 'abc', span_id: null }],
-    ['the trace ID', { trace_id: null, span_id: 'def' }],
-    ['both IDs', {}],
-  ])('returns undefined without %s', (_, fields) => {
-    expect(getSpanReference(getExemplar(fields))).toBeUndefined();
-  });
 });
 
 describe('getExemplarRecord', () => {
