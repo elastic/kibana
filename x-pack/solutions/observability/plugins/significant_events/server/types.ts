@@ -50,7 +50,7 @@ import type {
 import type { KnowledgeIndicatorReader } from './lib/knowledge_indicators/contract/knowledge_indicator_reader';
 import type { TopologySnapshotReader } from './lib/knowledge_indicators/contract/topology_snapshot_reader';
 import type { SeveritySync } from './lib/significant_events/events/severity';
-import type { DiscoveryHandover } from './lib/maintenance/discovery_handover';
+import type { DiscoveryHandover } from './lib/maintenance/discovery_handover_types';
 
 /** What other plugins get at start. Read-only knowledge indicator access. */
 export interface SignificantEventsServerStart {

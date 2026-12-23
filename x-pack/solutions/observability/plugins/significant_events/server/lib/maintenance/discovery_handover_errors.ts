@@ -6,7 +6,7 @@
  */
 
 import type { SpaceId } from '@kbn/core-spaces-common';
-import type { DiscoveryHandoverState } from './discovery_handover';
+import type { DiscoveryHandoverState } from './discovery_handover_types';
 
 /**
  * Thrown by `purgeDiscovery` for a space whose Discovery isn't fully retired yet. Temporary: it

@@ -15,7 +15,8 @@ import { NIGHTSHIFT_METER_NAME } from '../telemetry/otel_metrics';
 import { DiscoveryNotRetiredError } from './discovery_handover_errors';
 import type { FeatureSettingsController } from './feature_settings';
 import { logFailures } from './log_failures';
-import type { InternalRuleBackedRules } from './maintenance_service';
+import type { InternalRuleBackedRules } from './internal_rule_backed_rules';
+import { isHandoverState, type DiscoveryHandover } from './discovery_handover_types';
 import { SCHEDULED_DISCOVERY_WORKFLOW_IDS } from './managed_workflow_targets';
 import { deleteV2Rules, runRulesInBatches } from './rules';
 import type { StoredDiscoveryHandover } from './saved_object';
@@ -27,34 +28,12 @@ import { disableAndCancelWorkflows, type ManagementApi } from './workflows';
 // Everything in this file is temporary: it hands detection from Discovery to the detection engine
 // one space at a time, and goes away with the legacy Discovery code.
 
+export type { DiscoveryHandover, DiscoveryHandoverState } from './discovery_handover_types';
+
+/** Counter of handover steps, with the state each one left its space in. */
 export const DISCOVERY_HANDOVER_METRIC = 'kibana.nightshift.discovery_handover.transitions';
 
-const DISCOVERY_HANDOVER_STATES = ['active', 'retiring', 'retired', 'purged'] as const;
-
-/**
- * A later build may add a state; treat one you don't know as `retiring`.
- * - `active`: Discovery watches the space.
- * - `retiring`: retire started or failed partway; Discovery may still run, purge is refused.
- * - `retired`: Discovery's per-space workflows and rules are off; the engine watches the space.
- * - `purged`: those workflows and rules are deleted.
- */
-export type DiscoveryHandoverState = (typeof DISCOVERY_HANDOVER_STATES)[number];
-
-/** Where a space stands in the handover of its detection from Discovery to the engine. */
-export interface DiscoveryHandover {
-  state: DiscoveryHandoverState;
-  /** Per-space Discovery workflow documents that retire turned off, for purge to uninstall. */
-  workflowIds: string[];
-  /** Rules behind the space's knowledge indicator queries that retire turned off. */
-  ruleIds: string[];
-  /** What the last retire, purge or reassert couldn't do. `target` is for logs, not to match on. */
-  failures: Array<{ target: string; error: string }>;
-}
-
 const ACTIVE: DiscoveryHandover = { state: 'active', workflowIds: [], ruleIds: [], failures: [] };
-
-const isHandoverState = (value: string): value is DiscoveryHandoverState =>
-  (DISCOVERY_HANDOVER_STATES as readonly string[]).includes(value);
 
 /**
  * Reads a stored handover. A state this node doesn't know, written by a newer one, reads as
@@ -80,6 +59,7 @@ const toStoredFailures = (
   failures: SignificantEventsMaintenanceFailure[]
 ): DiscoveryHandover['failures'] => failures.map(({ target, error }) => ({ target, error }));
 
+/** What retire, purge and reassert act through; injected so tests can fake each piece. */
 export interface DiscoveryHandoverDeps {
   log: Logger;
   store: Pick<IMaintenanceStateStore, 'readState' | 'writeHandover'>;
@@ -94,6 +74,13 @@ export interface DiscoveryHandoverDeps {
     spaceId: SpaceId
   ) => Promise<Pick<RulesClientApi, 'bulkDeleteRules'> | undefined>;
   counter?: Counter;
+}
+
+/** The handover steps for one space at a time. */
+export interface DiscoveryHandoverRunner {
+  retire: (spaceId: SpaceId) => Promise<DiscoveryHandover>;
+  purge: (params: { request: KibanaRequest; spaceId: SpaceId }) => Promise<DiscoveryHandover>;
+  reassert: (spaceId: SpaceId, stored: StoredDiscoveryHandover | undefined) => Promise<void>;
 }
 
 /**
@@ -112,7 +99,7 @@ export const createDiscoveryHandover = ({
     description:
       'Discovery handover steps, by the state each one left its space in. A retired or purged space is watched by the detection engine; an active or retiring one by Discovery.',
   }),
-}: DiscoveryHandoverDeps) => {
+}: DiscoveryHandoverDeps): DiscoveryHandoverRunner => {
   const write = async (spaceId: SpaceId, handover: DiscoveryHandover): Promise<void> => {
     await store.writeHandover(spaceId, { ...handover, updatedAt: new Date().toISOString() });
   };
@@ -284,5 +271,3 @@ export const createDiscoveryHandover = ({
 
   return { retire, purge, reassert };
 };
-
-export type DiscoveryHandoverRunner = ReturnType<typeof createDiscoveryHandover>;

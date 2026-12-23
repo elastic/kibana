@@ -23,7 +23,7 @@ export type { SignificantEventsServerStart } from './types';
 export type {
   DiscoveryHandover,
   DiscoveryHandoverState,
-} from './lib/maintenance/discovery_handover';
+} from './lib/maintenance/discovery_handover_types';
 export { DiscoveryNotRetiredError } from './lib/maintenance/discovery_handover_errors';
 export type { KnowledgeIndicatorReader } from './lib/knowledge_indicators/contract/knowledge_indicator_reader';
 export type { TopologySnapshotReader } from './lib/knowledge_indicators/contract/topology_snapshot_reader';

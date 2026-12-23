@@ -302,14 +302,20 @@ export function makeService(params?: {
   };
   const internalRuleBackedRules = {
     listRuleIds: jest.fn(async (_spaceId: string) => params?.ruleBackedRuleIds ?? []),
-    bulkDisableRules: jest.fn(async ({ ids }: { ids: string[] }) => {
-      if (ids.length > MAX_BULK_ITEMS) {
-        throw new Error(
-          `Received ${ids.length} rule ids, exceeding the maximum of ${MAX_BULK_ITEMS} per request.`
-        );
+    bulkDisableRules: jest.fn(
+      async ({
+        ids,
+      }: {
+        ids: string[];
+      }): Promise<{ affected_count: number; errors: BulkError[] }> => {
+        if (ids.length > MAX_BULK_ITEMS) {
+          throw new Error(
+            `Received ${ids.length} rule ids, exceeding the maximum of ${MAX_BULK_ITEMS} per request.`
+          );
+        }
+        return { affected_count: ids.length, errors: [] };
       }
-      return { affected_count: ids.length, errors: [] as BulkError[] };
-    }),
+    ),
   };
   const getSourceIdsWithKnowledgeIndicators = jest.fn(async () => params?.indicatorStreams ?? []);
   const findSourceIdsWithOwnedRules = jest.fn(async () => params?.ownedRuleStreams ?? []);

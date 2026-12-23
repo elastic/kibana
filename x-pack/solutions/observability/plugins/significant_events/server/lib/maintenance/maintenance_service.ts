@@ -6,7 +6,6 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import type { InternalRulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import type {
   SignificantEventsMaintenanceFailure,
@@ -42,6 +41,7 @@ import {
 import type { MaintenanceWorkflowTarget } from './managed_workflow_targets';
 import { createResetRunner } from './reset_maintenance';
 import type { MaintenanceAccess } from './maintenance_access';
+import type { InternalRuleBackedRules } from './internal_rule_backed_rules';
 import { createMaintenanceSystemRequest } from './system_request';
 import { toMessage } from './to_message';
 import { logFailures } from './log_failures';
@@ -68,12 +68,7 @@ import { reEnableWorkflow, sweepWorkflows, mergeTargets, targetKey } from './wor
  */
 type PauseRun = { mode: 'pause'; access: MaintenanceAccess } | { mode: 'reassert' };
 
-/** Lists and disables the rules backing KI queries without a user request. */
-export interface InternalRuleBackedRules {
-  /** Rule ids backing the queries of one space. */
-  listRuleIds: (spaceId: SpaceId) => Promise<string[]>;
-  bulkDisableRules: InternalRulesClientApi['bulkDisableRules'];
-}
+export type { InternalRuleBackedRules } from './internal_rule_backed_rules';
 
 /**
  * Pauses and resumes the Significant Events background activity of one space from

@@ -157,6 +157,7 @@ export type SignificantEventsMaintenanceStateAttributes = TypeOf<
   typeof maintenanceStateAttributesV5
 >;
 
+/** The handover as stored; `normalizeHandover` reads it into a `DiscoveryHandover`. */
 export type StoredDiscoveryHandover = NonNullable<
   SignificantEventsMaintenanceStateAttributes['handover']
 >;
