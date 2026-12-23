@@ -156,6 +156,16 @@ export type RenderParameterTemplates<Params extends ActionTypeParams> = (
   actionId?: string
 ) => Params;
 
+/** The stored connector, with its secrets decrypted. */
+export interface SavedConnector<
+  Config extends ActionTypeConfig = ActionTypeConfig,
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
+> {
+  config: Config;
+  secrets: Secrets;
+  isMissingSecrets: boolean;
+}
+
 export interface PreSaveConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
@@ -169,6 +179,12 @@ export interface PreSaveConnectorHookParams<
   isUpdate: boolean;
   /** The saved config that an update replaces. */
   previousConfig?: Config;
+  /**
+   * Set on updates. Reads the connector as it is stored now, or `undefined` if it was deleted.
+   * After a failed update, this is what anything the hooks changed must be restored to. It can
+   * differ from `previousConfig` when another update was saved in the meantime.
+   */
+  getSavedConnector?: () => Promise<SavedConnector<Config, Secrets> | undefined>;
   /** `false` when the connector is saved with its outbound actions turned off. */
   isOutboundActionsEnabled?: boolean;
 }
@@ -187,6 +203,12 @@ export interface PostSaveConnectorHookParams<
   wasSuccessful: boolean;
   /** The saved config that an update replaces. */
   previousConfig?: Config;
+  /**
+   * Set on updates. Reads the connector as it is stored now, or `undefined` if it was deleted.
+   * After a failed update, this is what anything the hooks changed must be restored to. It can
+   * differ from `previousConfig` when another update was saved in the meantime.
+   */
+  getSavedConnector?: () => Promise<SavedConnector<Config, Secrets> | undefined>;
   /** `false` when the connector is saved with its outbound actions turned off. */
   isOutboundActionsEnabled?: boolean;
 }
@@ -210,7 +232,7 @@ export interface PostDeleteConnectorHookParams<
 // secrets to external plugins.
 export type ConnectorLifecyclePostCreateParams = Omit<
   PostSaveConnectorHookParams,
-  'secrets' | 'isUpdate' | 'previousConfig' | 'isOutboundActionsEnabled'
+  'secrets' | 'isUpdate' | 'previousConfig' | 'getSavedConnector' | 'isOutboundActionsEnabled'
 > & {
   connectorType: string;
   connectorName: string;

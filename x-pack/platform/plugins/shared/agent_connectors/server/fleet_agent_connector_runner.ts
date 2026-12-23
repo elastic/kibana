@@ -74,6 +74,9 @@ const nullIfNotFound = async <T>(promise: Promise<T | null>): Promise<T | null> 
   }
 };
 
+const isIntegrationConflict = (error: Error): boolean =>
+  SavedObjectsErrorHelpers.isConflictError(error) || error.name === 'PackagePolicyNameExistsError';
+
 // Fleet names a package policy input `<type>-<policy template>-<package policy id>`.
 const getInputId = (connectorId: string) =>
   `${CEL_INPUT_TYPE}-${CONNECTOR_RUNNER_POLICY_TEMPLATE}-${getPackagePolicyId(connectorId)}`;
@@ -147,6 +150,7 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
     baseUrl,
     secrets,
     request,
+    isUpdate,
   }: AgentConnectorSyncParams): Promise<void> {
     const services = await this.getStartServices();
     const { fleet, esClient } = services;
@@ -161,6 +165,11 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
       throw Boom.badRequest(`agent policy "${agentPolicyId}" doesn't exist in this space`);
     }
 
+    const existing = await nullIfNotFound(fleet.packagePolicyService.get(soClient, id));
+    if (existing && !isUpdate) {
+      throw Boom.conflict(`an integration for connector ID "${connectorId}" already exists`);
+    }
+
     const newPolicy = await this.buildPackagePolicy(services, soClient, {
       connectorId,
       connectorTypeId,
@@ -168,7 +177,6 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
       vars: { url: baseUrl, ...toIntegrationAuthVars(secrets) },
     });
 
-    const existing = await nullIfNotFound(fleet.packagePolicyService.get(soClient, id));
     if (existing) {
       await fleet.packagePolicyService.update(
         soClient,
@@ -179,7 +187,19 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
       );
       this.logger.debug(`Connector "${connectorId}": updated package policy "${id}"`);
     } else {
-      await fleet.packagePolicyService.create(soClient, esClient, newPolicy, { id });
+      try {
+        await fleet.packagePolicyService.create(soClient, esClient, newPolicy, { id });
+      } catch (error) {
+        // Fleet can fail after it saved the integration. On a conflict, it is someone else's.
+        if (!isIntegrationConflict(error)) {
+          await this.deleteConnector({ connectorId, request }).catch((deleteError) =>
+            this.logger.error(
+              `Connector "${connectorId}": package policy "${id}" may be left behind: ${deleteError.message}`
+            )
+          );
+        }
+        throw error;
+      }
       this.logger.debug(`Connector "${connectorId}": created package policy "${id}"`);
     }
   }

@@ -33,6 +33,8 @@ export interface AgentConnectorSyncParams {
   baseUrl: string;
   secrets: Record<string, unknown>;
   request?: KibanaRequest;
+  /** `false` for a new connector: an integration that already exists is another connector's. */
+  isUpdate: boolean;
 }
 
 /**
@@ -55,7 +57,9 @@ export interface AgentConnectorRunner {
     kibanaRequest?: KibanaRequest;
     signal?: AbortSignal;
   }): Promise<AgentConnectorResponse>;
+  /** On an update, a failure can leave the integration changed. */
   syncConnector(params: AgentConnectorSyncParams): Promise<void>;
+  /** Succeeds when there is no integration. */
   deleteConnector(params: { connectorId: string; request?: KibanaRequest }): Promise<void>;
 }
 

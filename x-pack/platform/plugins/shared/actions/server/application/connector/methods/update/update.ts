@@ -13,6 +13,7 @@ import {
   connectorTypeIsDual,
 } from '@kbn/connector-specs';
 import { i18n } from '@kbn/i18n';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { isUndefined, omit, omitBy } from 'lodash';
 import type { Connector } from '../../types';
 import type { ConnectorUpdateParams } from './types';
@@ -27,9 +28,10 @@ import {
   resolveConnectorSpecVersion,
 } from '../../../../lib/resolve_connector_spec_version';
 import { getAuthMode, isConnectorDeprecated } from '../../lib';
-import type { RawAction, HookServices } from '../../../../types';
+import type { RawAction, HookServices, SavedConnector } from '../../../../types';
 import { tryCatch } from '../../../../lib';
 import {
+  getDecryptedAction,
   hasInboundEventIdentityAttributes,
   invalidateStoredConnectorEventIdentity,
   loadPreviousConnectorEventIdentity,
@@ -271,6 +273,46 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
     scopedClusterClient: context.scopedClusterClient,
   };
 
+  const getSavedConnector = async (): Promise<SavedConnector | undefined> => {
+    try {
+      const saved = await getDecryptedAction(context, id);
+      return {
+        config: saved.config,
+        secrets: saved.secrets,
+        isMissingSecrets: saved.isMissingSecrets,
+      };
+    } catch (error) {
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        return undefined;
+      }
+      throw error;
+    }
+  };
+
+  // Every failure after the pre-save hook must reach the post-save hook, which undoes its changes.
+  const runPostSaveHook = async (wasSuccessful: boolean) => {
+    try {
+      await actionType.postSaveHook?.({
+        connectorId: id,
+        config,
+        secrets,
+        logger: context.logger,
+        request: context.request,
+        services: hookServices,
+        isUpdate: true,
+        wasSuccessful,
+        previousConfig: attributes.config,
+        getSavedConnector,
+        isOutboundActionsEnabled,
+      });
+    } catch (err) {
+      context.logger.error(
+        `postSaveHook update error for connectorId: "${id}"; type: ${actionTypeId}: ${err.message}`,
+        { tags: ['post-save-hook', id] }
+      );
+    }
+  };
+
   if (actionType.preSaveHook) {
     try {
       await actionType.preSaveHook({
@@ -282,6 +324,7 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
         services: hookServices,
         isUpdate: true,
         previousConfig: attributes.config,
+        getSavedConnector,
         isOutboundActionsEnabled,
       });
     } catch (error) {
@@ -326,6 +369,7 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
     } catch (err) {
       previousIdentity = undefined;
       if (!shouldDisableInbound) {
+        await runPostSaveHook(false);
         throw err;
       }
       context.logger.error(
@@ -342,6 +386,9 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
     ? await mintInboundEventIdentityAttributes(context, {
         connectorId: id,
         actionTypeId,
+      }).catch(async (error) => {
+        await runPostSaveHook(false);
+        throw error;
       })
     : undefined;
 
@@ -399,29 +446,7 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
   }
 
   const wasSuccessful = !(result instanceof Error);
-  const label = `connectorId: "${id}"; type: ${actionTypeId}`;
-  const tags = ['post-save-hook', id];
-
-  if (actionType.postSaveHook) {
-    try {
-      await actionType.postSaveHook({
-        connectorId: id,
-        config,
-        secrets,
-        logger: context.logger,
-        request: context.request,
-        services: hookServices,
-        isUpdate: true,
-        wasSuccessful,
-        previousConfig: attributes.config,
-        isOutboundActionsEnabled,
-      });
-    } catch (err) {
-      context.logger.error(`postSaveHook update error for ${label}: ${err.message}`, {
-        tags,
-      });
-    }
-  }
+  await runPostSaveHook(wasSuccessful);
 
   if (!wasSuccessful) {
     throw result;

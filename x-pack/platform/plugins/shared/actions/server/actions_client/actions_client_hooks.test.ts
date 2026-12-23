@@ -212,6 +212,7 @@ describe('connector type hooks', () => {
         logger,
         isUpdate: true,
         previousConfig: ConnectorSavedObject.attributes.config,
+        getSavedConnector: expect.any(Function),
         isOutboundActionsEnabled: true,
       };
       const postParams = { ...preParams, wasSuccessful: true };
@@ -268,6 +269,7 @@ describe('connector type hooks', () => {
         logger,
         isUpdate: true,
         previousConfig: ConnectorSavedObject.attributes.config,
+        getSavedConnector: expect.any(Function),
         isOutboundActionsEnabled: true,
       };
       const postParams = { ...preParams, wasSuccessful: false };
@@ -353,6 +355,7 @@ describe('connector type hooks', () => {
         logger,
         isUpdate: true,
         previousConfig: ConnectorSavedObject.attributes.config,
+        getSavedConnector: expect.any(Function),
         isOutboundActionsEnabled: true,
       };
 
@@ -376,6 +379,7 @@ describe('connector type hooks', () => {
         logger,
         isUpdate: true,
         previousConfig: ConnectorSavedObject.attributes.config,
+        getSavedConnector: expect.any(Function),
         isOutboundActionsEnabled: true,
       };
       const postParams = { ...preParams, wasSuccessful: true };

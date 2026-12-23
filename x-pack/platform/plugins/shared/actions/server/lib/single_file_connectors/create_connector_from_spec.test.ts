@@ -880,6 +880,11 @@ describe('createConnectorTypeFromSpec', () => {
       request,
       services: { scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient() },
     };
+    const saved = (config: Record<string, unknown>) => ({
+      config,
+      secrets: { authType: 'bearer', token: 'old' },
+      isMissingSecrets: false,
+    });
     const forbidden = new Error('forbidden');
 
     beforeEach(() => {
@@ -920,6 +925,7 @@ describe('createConnectorTypeFromSpec', () => {
 
       await expect(createType().preSaveHook!({ ...base, ...params })).rejects.toThrow(forbidden);
       expect(runner.syncConnector).not.toHaveBeenCalled();
+      expect(runner.deleteConnector).not.toHaveBeenCalled();
     });
 
     it('does not let an unauthorized user delete the connector', async () => {
@@ -928,6 +934,7 @@ describe('createConnectorTypeFromSpec', () => {
       await expect(createType().preDeleteHook!({ ...base, config: onAgent })).rejects.toThrow(
         forbidden
       );
+      expect(runner.deleteConnector).not.toHaveBeenCalled();
     });
 
     it('does not involve Fleet for a connector that never ran on the agent', async () => {
@@ -937,41 +944,175 @@ describe('createConnectorTypeFromSpec', () => {
       await type.preSaveHook!(update);
       await type.postSaveHook!({ ...update, wasSuccessful: true });
       await type.preDeleteHook!({ ...base, config: direct });
-      await type.postDeleteHook!({ ...base, config: direct });
 
       expect(runner.ensureAuthorized).not.toHaveBeenCalled();
       expect(runner.syncConnector).not.toHaveBeenCalled();
       expect(runner.deleteConnector).not.toHaveBeenCalled();
     });
 
-    it('deletes the integration when the connector moves off the agent', async () => {
-      await createType().postSaveHook!({
-        ...base,
-        config: direct,
-        isUpdate: true,
-        previousConfig: onAgent,
-        wasSuccessful: true,
+    describe('moving off the agent', () => {
+      const moves = [
+        ['agentPolicyId is removed', { config: direct }],
+        [
+          'outbound actions are turned off without secrets',
+          {
+            config: onAgent,
+            secrets: undefined as unknown as Record<string, unknown>,
+            isOutboundActionsEnabled: false,
+          },
+        ],
+      ] as const;
+
+      it.each(moves)('deletes the integration before the save when %s', async (_, params) => {
+        await createType().preSaveHook!({
+          ...base,
+          isUpdate: true,
+          previousConfig: onAgent,
+          ...params,
+        });
+
+        expect(runner.syncConnector).not.toHaveBeenCalled();
+        expect(runner.deleteConnector).toHaveBeenCalledWith({
+          connectorId: 'connector-id',
+          request,
+        });
       });
 
-      expect(runner.deleteConnector).toHaveBeenCalledWith({ connectorId: 'connector-id', request });
+      it('fails the save when the integration cannot be deleted', async () => {
+        runner.deleteConnector.mockRejectedValue(new Error('Fleet is down'));
+
+        await expect(
+          createType().preSaveHook!({
+            ...base,
+            config: direct,
+            isUpdate: true,
+            previousConfig: onAgent,
+            getSavedConnector: async () => saved(onAgent),
+          })
+        ).rejects.toThrow('Fleet is down');
+      });
     });
 
-    it('deletes the integration when outbound actions are turned off without secrets', async () => {
-      const type = createType();
-      const update = {
+    describe('deleting the connector', () => {
+      it('deletes the integration first, and keeps the connector if that fails', async () => {
+        const type = createType();
+        runner.deleteConnector.mockRejectedValueOnce(new Error('Fleet is down'));
+
+        await expect(type.preDeleteHook!({ ...base, config: onAgent })).rejects.toThrow(
+          'Fleet is down'
+        );
+        await expect(type.preDeleteHook!({ ...base, config: onAgent })).resolves.toBeUndefined();
+        expect(runner.deleteConnector).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    describe('failed saves', () => {
+      const failedUpdate = {
         ...base,
-        secrets: undefined as unknown as Record<string, unknown>,
-        config: onAgent,
+        config: { ...onAgent, url: 'https://new.example.com' },
+        secrets: { authType: 'bearer', token: 'new' },
         isUpdate: true,
         previousConfig: onAgent,
-        isOutboundActionsEnabled: false,
+        wasSuccessful: false,
       };
+      const expectRestored = (url: string, token: string) =>
+        expect(runner.syncConnector).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            connectorId: 'connector-id',
+            agentPolicyId: 'policy-1',
+            baseUrl: url,
+            secrets: { authType: 'bearer', token },
+            isUpdate: true,
+          })
+        );
 
-      await type.preSaveHook!(update);
-      await type.postSaveHook!({ ...update, wasSuccessful: true });
+      it('restores the integration from the stored connector', async () => {
+        await createType().postSaveHook!({
+          ...failedUpdate,
+          getSavedConnector: async () => saved(onAgent),
+        });
 
-      expect(runner.syncConnector).not.toHaveBeenCalled();
-      expect(runner.deleteConnector).toHaveBeenCalledWith({ connectorId: 'connector-id', request });
+        expect(runner.syncConnector).toHaveBeenCalledTimes(1);
+        expectRestored('https://api.example.com', 'old');
+      });
+
+      it('retries, and reads the stored connector again each time', async () => {
+        runner.syncConnector.mockRejectedValueOnce(new Error('version conflict'));
+        const getSavedConnector = jest
+          .fn()
+          .mockResolvedValueOnce(saved(onAgent))
+          .mockResolvedValueOnce(saved({ ...onAgent, url: 'https://other.example.com' }));
+
+        await createType().postSaveHook!({ ...failedUpdate, getSavedConnector });
+
+        expect(runner.syncConnector).toHaveBeenCalledTimes(2);
+        expectRestored('https://other.example.com', 'old');
+      });
+
+      it('says how to fix the integration when it cannot be restored', async () => {
+        runner.syncConnector.mockRejectedValue(new Error('Fleet is down'));
+
+        await expect(
+          createType().postSaveHook!({
+            ...failedUpdate,
+            getSavedConnector: async () => saved(onAgent),
+          })
+        ).rejects.toThrow('Save the connector again to fix it: Fleet is down');
+      });
+
+      it.each([
+        ['does not run on the agent', saved(direct)],
+        ['was deleted', undefined],
+        ['has no secrets', { ...saved(onAgent), secrets: {}, isMissingSecrets: true }],
+      ])('deletes the integration when the stored connector %s', async (_, stored) => {
+        await createType().postSaveHook!({ ...failedUpdate, getSavedConnector: async () => stored });
+
+        expect(runner.syncConnector).not.toHaveBeenCalled();
+        expect(runner.deleteConnector).toHaveBeenCalledTimes(1);
+      });
+
+      it('restores the integration when Fleet fails during an update', async () => {
+        runner.syncConnector.mockRejectedValueOnce(new Error('policy update failed'));
+
+        await expect(
+          createType().preSaveHook!({
+            ...failedUpdate,
+            getSavedConnector: async () => saved(onAgent),
+          })
+        ).rejects.toThrow('policy update failed');
+        expect(runner.syncConnector).toHaveBeenCalledTimes(2);
+        expectRestored('https://api.example.com', 'old');
+      });
+
+      it('deletes the integration of a failed create, with retries', async () => {
+        runner.deleteConnector.mockRejectedValueOnce(new Error('Fleet is down'));
+
+        await createType().postSaveHook!({
+          ...base,
+          config: onAgent,
+          isUpdate: false,
+          wasSuccessful: false,
+        });
+
+        expect(runner.deleteConnector).toHaveBeenCalledTimes(2);
+        expect(runner.syncConnector).not.toHaveBeenCalled();
+      });
+
+      it('leaves the integration alone when Fleet rejects a create', async () => {
+        runner.syncConnector.mockRejectedValue(new Error('already exists'));
+
+        await expect(
+          createType().preSaveHook!({ ...base, config: onAgent, isUpdate: false })
+        ).rejects.toThrow('already exists');
+        expect(runner.deleteConnector).not.toHaveBeenCalled();
+      });
+
+      it('changes nothing after a successful save', async () => {
+        await createType().postSaveHook!({ ...failedUpdate, wasSuccessful: true });
+
+        expect(runner.syncConnector).not.toHaveBeenCalled();
+        expect(runner.deleteConnector).not.toHaveBeenCalled();
+      });
     });
   });
 });
