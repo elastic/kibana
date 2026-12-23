@@ -13,7 +13,7 @@ import type { CaseDetection } from '../../../common/detection_case';
 import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import { DependencyMap } from '../dependency_map/tokens';
 import type { AccountScope } from '../engine/account_scope';
-import { KnowledgeIndicators } from '../engine/tokens';
+import { KnowledgeIndicators, Sources } from '../engine/tokens';
 import type { DetectionAccountService } from '../service_account/detection_account';
 import { DetectionCaseBuilder } from './detection_case_builder';
 import type { EvidenceResult } from './evidence_types';
@@ -118,6 +118,7 @@ const setup = ({
   const tokens = new Map<unknown, unknown>([
     [KnowledgeIndicators, knowledge],
     [DependencyMap, dependencyMap],
+    [Sources, { list: async () => [{ id: 'source-1', view_name: '$.view-1' }] }],
   ]);
   const accountScope = {
     run: jest.fn(({ fn }) => fn({ get: (token: unknown) => tokens.get(token) })),
@@ -169,8 +170,20 @@ describe('DetectionCaseBuilder', () => {
         depth: 5,
       })
     ).rejects.toMatchObject({ statusCode: 403 });
+    await expect(
+      builder.viewOf({ request, spaceId: 'default', sourceId: 'source-1' })
+    ).rejects.toMatchObject({ statusCode: 403 });
     expect(asDetectionEngineAccount).not.toHaveBeenCalled();
     expect(runEvidenceMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['source-1', { view_name: '$.view-1', cps_enabled: false }],
+    ['elsewhere', undefined],
+  ])('looks up the view of the source %s', async (sourceId, view) => {
+    const { builder, request } = setup();
+
+    expect(await builder.viewOf({ request, spaceId: 'default', sourceId })).toEqual(view);
   });
 
   it('refuses a detection whose rule maps to no knowledge indicator, with the reason', async () => {
