@@ -237,42 +237,47 @@ describe('ai.agent workflow step (Agent Builder)', () => {
     expect(res).toHaveProperty('output.conversation_id', 'c-dash');
   });
 
-  it('reuses an existing conversation_id and updates it for follow-up prompts', async () => {
-    const events$ = of(
-      {
-        type: ChatEventType.conversationUpdated,
-        data: { conversation_id: 'c-1', title: 't' },
-      },
-      {
-        type: ChatEventType.roundComplete,
-        data: {
-          round: {
-            id: 'r-1',
-            response: { message: 'ok' },
+  it.each([undefined, 'my-agent'])(
+    'forwards agent-id %s unchanged for follow-up prompts',
+    async (agentId) => {
+      const events$ = of(
+        {
+          type: ChatEventType.conversationUpdated,
+          data: { conversation_id: 'c-1', title: 't' },
+        },
+        {
+          type: ChatEventType.roundComplete,
+          data: {
+            round: {
+              id: 'r-1',
+              response: { message: 'ok' },
+            },
           },
-        },
-      }
-    );
+        }
+      );
 
-    const execution = createExecutionMock(events$);
+      const execution = createExecutionMock(events$);
 
-    const serviceManager = {
-      internalStart: { execution },
-    } as any;
+      const serviceManager = {
+        internalStart: { execution },
+      } as any;
 
-    const step = getRunAgentStepDefinition(serviceManager);
-    const res = await step.handler(
-      createContext({
-        input: {
-          message: 'follow up',
-          conversation_id: 'c-1',
-        },
-      })
-    );
+      const step = getRunAgentStepDefinition(serviceManager);
+      const res = await step.handler(
+        createContext({
+          config: { 'agent-id': agentId },
+          input: {
+            message: 'follow up',
+            conversation_id: 'c-1',
+          },
+        })
+      );
 
-    expect(execution.executeAgent).toHaveBeenCalledTimes(1);
-    expect(res.output?.conversation_id).toBe('c-1');
-  });
+      expect(execution.executeAgent).toHaveBeenCalledTimes(1);
+      expect(execution.executeAgent.mock.calls[0][0].params.agentId).toBe(agentId);
+      expect(res.output?.conversation_id).toBe('c-1');
+    }
+  );
 
   it('does not create a conversation when create_conversation is false and no conversation_id is provided', async () => {
     const events$ = of({
@@ -1879,6 +1884,51 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       );
 
       expect(res.error?.message).toContain('does not match the output schema');
+    });
+
+    const runTemplateFollowUp = async (config: {
+      'agent-id'?: string;
+      'create-conversation'?: boolean;
+    }) => {
+      const { inference, chatComplete } = createInference({ content: 'plain answer' });
+      const client = {
+        exists: jest.fn().mockResolvedValue(true),
+        get: jest.fn().mockResolvedValue({
+          id: 'c-template',
+          agent_id: 'original',
+          user: { id: 'user-1', username: 'user' },
+        }),
+        create: jest.fn(),
+        appendEvents: jest.fn(),
+      };
+      const conversations = { getScopedClient: jest.fn().mockResolvedValue(client) };
+      const step = getRunAgentStepDefinition({
+        internalStart: { execution: createExecutionMock(of()), inference, conversations },
+      } as unknown as ServiceManager);
+
+      const res = await step.handler(
+        createContext({
+          input: { ...templateInput, conversation_id: 'c-template' },
+          config: { 'connector-id': 'daybreak', ...config },
+        })
+      );
+      return { res, client, chatComplete };
+    };
+
+    it('rejects a different agent before calling the template connector', async () => {
+      const { res, client, chatComplete } = await runTemplateFollowUp({ 'agent-id': 'other' });
+
+      expect(res.error?.message).toContain('agent');
+      expect(chatComplete).not.toHaveBeenCalled();
+      expect(client.appendEvents).not.toHaveBeenCalled();
+    });
+
+    it('continues an existing template conversation when auto-creation is enabled', async () => {
+      const { res, client } = await runTemplateFollowUp({ 'create-conversation': true });
+
+      expect(res.output?.conversation_id).toBe('c-template');
+      expect(client.create).not.toHaveBeenCalled();
+      expect(client.appendEvents).toHaveBeenCalledTimes(1);
     });
 
     it('stores a conversation when create-conversation is set', async () => {

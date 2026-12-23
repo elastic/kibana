@@ -13,8 +13,6 @@ import { firstValueFrom, toArray } from 'rxjs';
 import type { ServerSentEvent } from '@kbn/sse-utils';
 import { observableIntoEventSourceStream, cloudProxyBufferSize } from '@kbn/sse-utils-server';
 import {
-  agentBuilderDefaultAgentId,
-  agentIdMaxLength,
   CHAT_MESSAGE_MAX_LENGTH,
   CONVERSATION_ID_MAX_LENGTH,
   createNonInteractiveConfig,
@@ -34,7 +32,7 @@ import { AGENT_SOCKET_TIMEOUT_MS, getSSEResponseHeaders } from './utils';
 import { getConverseHelpers, filterEventsNativeApiEvents } from './converse_helpers';
 import { findConversationEvent } from '../services/execution/utils/chat_response';
 import { buildChatMessageResponseFromEvents } from '../services/execution/utils/chat_message_response';
-import { conversePayloadSchema } from './chat';
+import { chatAgentIdSchema, conversePayloadSchema } from './chat';
 
 export const chatPayloadSchema = conversePayloadSchema.extends({
   trigger_mode: schema.oneOf(
@@ -43,7 +41,7 @@ export const chatPayloadSchema = conversePayloadSchema.extends({
       defaultValue: ChatTriggerMode.Always,
       meta: {
         description:
-          'Use never to append a user message without executing the agent. The message is added to the conversation named by conversation_id, or to a conversation created for it when conversation_id is omitted. Only conversation_id, input and attachments are read; the execution options are ignored.',
+          'Use never to append a user message without executing the agent. The message is added to the conversation named by conversation_id, or to a conversation created for it when conversation_id is omitted. If provided, agent_id must match the existing conversation. Execution options are ignored.',
       },
     }
   ),
@@ -60,15 +58,7 @@ export const chatMessagePayloadSchema = schema.object({
     maxLength: CHAT_MESSAGE_MAX_LENGTH,
     meta: { description: 'The user message to send to the agent.' },
   }),
-  agent_id: schema.string({
-    defaultValue: agentBuilderDefaultAgentId,
-    minLength: 1,
-    maxLength: agentIdMaxLength,
-    meta: {
-      description:
-        'The ID of the agent to send the message to. Defaults to the default Elastic AI agent.',
-    },
-  }),
+  agent_id: chatAgentIdSchema,
   conversation_id: schema.maybe(
     schema.string({
       maxLength: CONVERSATION_ID_MAX_LENGTH,

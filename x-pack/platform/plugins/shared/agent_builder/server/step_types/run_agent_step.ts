@@ -40,8 +40,10 @@ import pRetry from 'p-retry';
 import { firstValueFrom, tap, toArray } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 import type { ServiceManager } from '../services';
+import type { ConversationClient } from '../services/conversation';
 import { roundToEvents } from '../services/conversation/client/rounds_to_events';
 import { buildExecutionTelemetryMetadata } from '../services/execution/utils/build_execution_telemetry_metadata';
+import { assertConversationAgent } from '../services/execution/utils/conversations';
 import {
   CONNECTOR_ID_BY_FEATURE_CONFLICT_MESSAGE_WORKFLOW,
   CONNECTOR_OR_INFERENCE_ID_CONFLICT_MESSAGE_WORKFLOW,
@@ -199,11 +201,10 @@ const completeWithPromptTemplate = async ({
 };
 
 const storeTemplateConversation = async ({
-  serviceManager,
-  request,
+  client,
+  existing,
   agentId,
   conversationId,
-  createConversation,
   accessControl,
   message,
   responseMessage,
@@ -211,11 +212,10 @@ const storeTemplateConversation = async ({
   usage,
   elapsedMs,
 }: {
-  serviceManager: ServiceManager;
-  request: KibanaRequest;
-  agentId: string;
+  client: ConversationClient | undefined;
+  existing: Conversation | undefined;
+  agentId: string | undefined;
   conversationId: string | undefined;
-  createConversation: boolean | undefined;
   accessControl: Pick<ConversationAccessControl, 'access_mode'> | undefined;
   message: string;
   responseMessage: string;
@@ -223,21 +223,17 @@ const storeTemplateConversation = async ({
   usage: { connectorId?: string; inputTokens: number; outputTokens: number; cachedTokens: number };
   elapsedMs: number;
 }): Promise<string> => {
-  const conversations = serviceManager.internalStart?.conversations;
-  if (!conversations) {
+  if (!client) {
     throw new Error(
       'Conversation service is not available, so the template result cannot be stored'
     );
   }
 
-  const client = await conversations.getScopedClient({ request });
-  const existing =
-    conversationId && !createConversation ? await client.get(conversationId) : undefined;
   const conversation: Conversation =
     existing ??
     (await client.create(
       {
-        agent_id: agentId,
+        agent_id: agentId ?? agentBuilderDefaultAgentId,
         ...(conversationId ? { id: conversationId } : {}),
         title: DEFAULT_CONVERSATION_TITLE,
         rounds: [],
@@ -358,7 +354,6 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           throw new Error('No request available in workflow context');
         }
 
-        const effectiveAgentId = (agentId as string | undefined) || agentBuilderDefaultAgentId;
         const effectiveConnectorId = resolveConnectorOrInferenceId(
           { connectorId: connectorIdRaw, inferenceId: inferenceIdRaw },
           CONNECTOR_OR_INFERENCE_ID_CONFLICT_MESSAGE_WORKFLOW
@@ -401,12 +396,28 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           workflowExecutionId: context.contextManager.getContext().execution.id,
         });
 
+        // Template calls bypass the execution service. Check the binding before running inference.
+        const templateId = normalizeOptionalStringParam(templateIdRaw);
+        const templateClient =
+          templateId && (storeConversation || conversationId)
+            ? await serviceManager.internalStart?.conversations?.getScopedClient({ request })
+            : undefined;
+        const existing =
+          templateClient &&
+          conversationId &&
+          (!createConversation || (await templateClient.exists(conversationId)))
+            ? await templateClient.get(conversationId)
+            : undefined;
+        if (existing) {
+          assertConversationAgent(existing, agentId);
+        }
+
         const templateResult = await completeWithPromptTemplate({
           inference: serviceManager.internalStart?.inference,
           request,
           connectorId: effectiveConnectorId,
           featureId: effectiveFeatureId,
-          templateId: normalizeOptionalStringParam(templateIdRaw),
+          templateId,
           templateVersion: templateVersionRaw,
           templateVariables: templateVariables ?? {},
           schema,
@@ -416,11 +427,10 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
         if (templateResult) {
           const outputConversationId = storeConversation
             ? await storeTemplateConversation({
-                serviceManager,
-                request,
-                agentId: effectiveAgentId,
+                client: templateClient,
+                existing,
+                agentId,
                 conversationId,
-                createConversation,
                 accessControl,
                 message: message ?? '',
                 responseMessage: templateResult.message,
@@ -445,9 +455,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           throw new Error('execution service is not available');
         }
 
-        context.logger.debug('Executing ai.agent step', {
-          agentId: effectiveAgentId,
-        });
+        context.logger.debug('Executing ai.agent step', { agentId, conversationId });
 
         const executeAgentOnce = () =>
           executionService.executeAgent({
@@ -459,7 +467,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
               approvals?.auto_approved_apis && toAutoApprovedApis(approvals.auto_approved_apis)
             ),
             params: {
-              agentId: effectiveAgentId,
+              agentId,
               connectorId: effectiveConnectorId,
               ...(effectiveFeatureId ? { inferenceFeatureId: effectiveFeatureId } : {}),
               conversationId,

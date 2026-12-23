@@ -35,6 +35,7 @@ import type { ConversationOperation } from '@kbn/agent-builder-server/execution'
 import {
   ConversationParentRelation,
   ConversationRoundStatus,
+  createBadRequestError,
   isConversationAlreadyExistsError,
   isEventsNativeVersion,
   isExecutionAbortReason,
@@ -66,6 +67,17 @@ import { getPendingResumeRound } from './pending_round';
 import { toClientError } from './convert_errors';
 import { serializeExecutionError } from './serialize_execution_error';
 import { interleaveNoticeEvents } from './interleave_notice_events';
+
+export const assertConversationAgent = (
+  conversation: Pick<Conversation, 'id' | 'agent_id'>,
+  agentId: string | undefined
+): void => {
+  if (agentId !== undefined && agentId !== conversation.agent_id) {
+    throw createBadRequestError(
+      `Cannot use agent "${agentId}" for conversation "${conversation.id}". Omit the agent ID or use "${conversation.agent_id}".`
+    );
+  }
+};
 
 /**
  * Resolves a persisted timeline event by id from the write result we just committed.
@@ -223,6 +235,8 @@ export const persistUserMessage = async ({
       if (!isConversationAlreadyExistsError(error)) {
         throw error;
       }
+      // A concurrent creator may have bound this ID to another agent.
+      assertConversationAgent(await conversationClient.get(conversation.id), conversation.agent_id);
     }
   }
 

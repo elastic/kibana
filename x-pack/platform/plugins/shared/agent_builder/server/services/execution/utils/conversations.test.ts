@@ -403,7 +403,9 @@ describe('conversations utils', () => {
 
     it('persistUserMessage passes the active execution to the append fallback when create finds an existing conversation', async () => {
       const conversationClient = createConversationClientMock();
-      const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'CREATE');
+      const existing = createEmptyConversation({ id: 'conv-1' });
+      const conversation = withOperation(existing, 'CREATE');
+      conversationClient.get.mockResolvedValueOnce(existing);
       conversationClient.create.mockRejectedValueOnce(
         createConversationAlreadyExistsError({ conversationId: 'conv-1' })
       );
@@ -508,9 +510,30 @@ describe('conversations utils', () => {
       expect(conversationClient.appendEvents).not.toHaveBeenCalled();
     });
 
+    it('does not append when a different agent wins a race to create the conversation', async () => {
+      const conversationClient = createConversationClientMock();
+      const conversation = withOperation(
+        createEmptyConversation({ id: 'conv-1', agent_id: 'agent-1' }),
+        'CREATE'
+      );
+      conversationClient.create.mockRejectedValueOnce(
+        createConversationAlreadyExistsError({ conversationId: 'conv-1' })
+      );
+      conversationClient.get.mockResolvedValueOnce(
+        createEmptyConversation({ id: 'conv-1', agent_id: 'agent-2' })
+      );
+
+      await expect(runReceipt({ conversation, conversationClient })).rejects.toMatchObject({
+        meta: { statusCode: 400 },
+      });
+      expect(conversationClient.appendEvents).not.toHaveBeenCalled();
+    });
+
     it('falls back to appendEvents when CREATE races another writer (conversationAlreadyExists)', async () => {
       const conversationClient = createConversationClientMock();
-      const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'CREATE');
+      const existing = createEmptyConversation({ id: 'conv-1' });
+      const conversation = withOperation(existing, 'CREATE');
+      conversationClient.get.mockResolvedValueOnce(existing);
       conversationClient.create.mockRejectedValueOnce(
         createConversationAlreadyExistsError({ conversationId: 'conv-1' })
       );
