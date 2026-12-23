@@ -14,6 +14,7 @@ import { i18n } from '@kbn/i18n';
 import { ML_ENTITY_FIELD_OPERATIONS, MLCATEGORY } from '@kbn/ml-anomaly-utils';
 import { useEntityCellStyles } from './entity_cell_styles';
 import { EMPTY_FIELD_VALUE_LABEL } from '../../timeseriesexplorer/components/entity_control/entity_control';
+import { blurButtonOnClick } from '../../util/component_utils';
 
 export type EntityCellFilter = (
   entityName: string,
@@ -48,9 +49,9 @@ const AddFilter: FC<EntityCellProps> = ({ entityName, entityValue, filter }) => 
         size="s"
         data-test-subj={`mlAnomaliesTableEntityCellAddFilterButton-${entityValue}`}
         css={filterButton}
-        onClick={() => {
+        onClick={blurButtonOnClick(() => {
           filter(entityName, entityValue, ML_ENTITY_FIELD_OPERATIONS.ADD);
-        }}
+        })}
         iconType="plusCircle"
         aria-label={i18n.translate('xpack.ml.anomaliesTable.entityCell.addFilterAriaLabel', {
           defaultMessage: 'Add filter',
@@ -80,9 +81,9 @@ const RemoveFilter: FC<EntityCellProps> = ({ entityName, entityValue, filter }) 
         size="s"
         data-test-subj={`mlAnomaliesTableEntityCellRemoveFilterButton-${entityValue}`}
         css={filterButton}
-        onClick={() => {
+        onClick={blurButtonOnClick(() => {
           filter(entityName, entityValue, ML_ENTITY_FIELD_OPERATIONS.REMOVE);
-        }}
+        })}
         iconType="minusCircle"
         aria-label={i18n.translate('xpack.ml.anomaliesTable.entityCell.removeFilterAriaLabel', {
           defaultMessage: 'Remove filter',
