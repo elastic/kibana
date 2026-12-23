@@ -675,4 +675,12 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+
+  [
+    '.threatconnect',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconThreatConnect" */ './specs/threatconnect/icon')
+    ),
+  ],
 ]);

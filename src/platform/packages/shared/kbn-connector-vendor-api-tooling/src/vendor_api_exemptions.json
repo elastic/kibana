@@ -125,5 +125,10 @@
     "category": "permanent",
     "apiType": "no_public_spec",
     "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
+  },
+  ".threatconnect": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "ThreatConnect publishes its REST API v3 reference only as HTML pages (https://docs.threatconnect.com/en/latest/rest_api/rest_api.html). The OpenAPI document is served only by each customer instance at /api/v3/openApi, behind an API user token, and matches that instance's version, so there is no public spec URL that the drift check could fetch."
   }
 }
