@@ -792,6 +792,7 @@ src/platform/packages/shared/kbn-visualization-utils @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-visualizations-common @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-visualizations-components @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-workflows @elastic/workflows-eng
+src/platform/packages/shared/kbn-workflows-form-renderer @elastic/workflows-eng
 src/platform/packages/shared/kbn-workflows-library @elastic/workflows-eng
 src/platform/packages/shared/kbn-workflows-topics @elastic/workflows-eng
 src/platform/packages/shared/kbn-workflows-ui @elastic/workflows-eng
@@ -4209,6 +4210,11 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 # Evals (Buildkite + scripts)
 /.buildkite/pipelines/evals/ @elastic/nightshift-context-and-research-team @elastic/security-generative-ai
 /.buildkite/scripts/steps/evals/ @elastic/nightshift-context-and-research-team @elastic/security-generative-ai
+
+# Nightshift evals (Buildkite + scripts)
+/.buildkite/pipelines/nightshift_evals/ @elastic/nightshift-context-and-research-team @elastic/nightshift-sre-agent-team
+/.buildkite/scripts/pipelines/nightshift_evals/ @elastic/nightshift-context-and-research-team @elastic/nightshift-sre-agent-team
+/.buildkite/scripts/steps/nightshift_evals/ @elastic/nightshift-context-and-research-team @elastic/nightshift-sre-agent-team
 
 # FTR config manifests have no single owner — touched by all solutions.
 # Leaving this unowned avoids routing every edit through Kibana Operations.
