@@ -87,7 +87,7 @@ Each action sends one request to the device. The actions that change the configu
 Both actions take a `direction` input. `source`, the default, uses the source-side address set. `destination` uses the destination-side address set in the connector configuration, and `both` uses the two in the same request. The call is refused when a set it needs isn't set. Both address sets must already be referenced by a deny policy you created. The device creates an address set that doesn't exist, and such a set blocks nothing.
 
 `blockIp`
-:   Stage a block for an IP address or prefix by adding an address entry to the security address book and making it a member of the containment address set that an existing deny security policy references. Returns the derived address entry name, the address sets, the statements staged, and any warnings from the device.
+:   Stage a block for an IP address or prefix by adding an address entry to the security address book and making it a member of the containment address set that an existing deny security policy references. The entry name is derived from the address, for example `192_0_2_250_32`, and an existing entry with that name gets the blocked prefix, so don't give other entries such names. Returns the derived address entry name, the address sets, the statements staged, and any warnings from the device.
 
 `unblockIp`
 :   Stage the removal of an IP address or prefix from the containment address set, with the same `direction` input as `blockIp`. Removes the set membership and leaves the address entry on the device, because a policy or a NAT rule can reference that entry. When the address isn't a member, the device returns the warning `statement not found`.
@@ -116,7 +116,7 @@ Agents can call `disableSecurityPolicy`. The change is only staged until `commit
 
 ### Commit and roll back [juniper-srx-commit]
 
-`commitConfig` makes the whole candidate configuration the running configuration, including edits staged by any other user or session, not only the edits made through this connector. The device does not record who staged a candidate edit. To see what a commit would publish, read the difference first with `executeRpc` (`get-configuration` with `compare`), or run `commitConfig` with `check`. The `comment` input is limited to 512 characters.
+`commitConfig` makes the whole candidate configuration the running configuration, including edits staged by any other user or session, not only the edits made through this connector. The device does not record who staged a candidate edit, and the connector doesn't show the whole difference a commit would publish. `executeRpc` (`get-configuration` with `compare`) shows the difference only for its allowed subtrees, so staged changes elsewhere, for example under `system`, don't appear. `commitConfig` with `check` validates the candidate and returns no difference. To review everything before committing, check the candidate on the device. The `comment` input is limited to 512 characters.
 
 `rollbackConfig` only loads a configuration into the candidate and never commits. To put a rolled-back configuration in force, run `commitConfig` after it in the same workflow.
 

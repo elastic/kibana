@@ -91,12 +91,11 @@ describe('rpcRequest', () => {
     expect(thrown.response.status).toBe(401);
   });
 
-  it('reads an empty body as an empty reply', async () => {
+  it('fails on an empty reply, which confirms nothing', async () => {
     const ctx = mockCtx({ request: jest.fn().mockResolvedValue({ status: 200, data: '' }) });
-    await expect(rpcRequest(ctx, 'getSystemInformation', '<x/>')).resolves.toEqual({
-      root: {},
-      warnings: [],
-    });
+    await expect(rpcRequest(ctx, 'blockIp', '<x/>')).rejects.toThrow(
+      'Juniper SRX blockIp: the device answered without a reply document.'
+    );
   });
 });
 

@@ -114,6 +114,10 @@ export const rpcRequest = async (
   }
   const parsed = (await parser.parseStringPromise(payloadOf(String(data ?? '')))) as XmlElement;
   const [name, value] = Object.entries(parsed ?? {})[0] ?? [];
+  // Every device reply carries a root element, so an empty answer is never a confirmation.
+  if (name === undefined) {
+    throw new Error(`Juniper SRX ${action}: the device answered without a reply document.`);
+  }
   const root = (value !== null && typeof value === 'object' ? value : {}) as XmlElement;
   const errors = name === 'xnm:error' ? [value] : list(root['xnm:error']);
   if (errors.length > 0) {

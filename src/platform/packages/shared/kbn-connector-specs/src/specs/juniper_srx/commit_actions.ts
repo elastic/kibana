@@ -23,7 +23,7 @@ export const commitActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Commit the candidate configuration of the device. This makes the WHOLE candidate the running configuration, INCLUDING edits staged by any other user or session, not only the edits made through this connector. To see what would go live first, read the difference per hierarchy with executeRpc (get-configuration with compare rollback). check validates the candidate without committing it. confirmed commits and lets the device roll the commit back unless this action is called again, without confirmed, before the deadline. Sends one request. Returns whether the device committed or passed the check, the new revision and any warnings from the device.',
+      'Commit the candidate configuration of the device. This makes the WHOLE candidate the running configuration, INCLUDING edits staged by any other user or session, not only the edits made through this connector. The connector does not return the difference: executeRpc (get-configuration with compare rollback) shows it only for its allowed subtrees, and check validates the candidate without showing it. check validates the candidate without committing it. confirmed commits and lets the device roll the commit back unless this action is called again, without confirmed, before the deadline. Sends one request. Returns whether the device committed or passed the check, the new revision and any warnings from the device.',
     input: CommitConfigInputSchema,
     handler: async (ctx, input: CommitConfigInput) => {
       const reply = await rpcRequest(

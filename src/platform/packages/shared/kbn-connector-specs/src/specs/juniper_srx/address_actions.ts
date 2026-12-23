@@ -59,7 +59,7 @@ export const addressActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'destroy',
     description:
-      'Stage a block for an IP address or prefix: adds an address entry named after the address to the address book and makes it a member of the containment address set that a deny security policy references. A single address is staged as its /32 prefix (/128 for IPv6). Nothing is enforced until the candidate configuration is committed, which this connector does not offer to agents. The address set must already be referenced by a deny policy: the device creates a set that does not exist, and such a set blocks nothing. Sends one request. Returns the address entry name, the address sets, the statements staged and any warnings from the device.',
+      'Stage a block for an IP address or prefix: adds an address entry named after the address to the address book and makes it a member of the containment address set that a deny security policy references. A single address is staged as its /32 prefix (/128 for IPv6). An existing address entry with the derived name gets that prefix, so do not give other entries such names. Nothing is enforced until the candidate configuration is committed, which this connector does not offer to agents. The address set must already be referenced by a deny policy: the device creates a set that does not exist, and such a set blocks nothing. Sends one request. Returns the address entry name, the address sets, the statements staged and any warnings from the device.',
     input: BlockIpInputSchema,
     handler: async (ctx, input: BlockIpInput) => {
       const action = 'blockIp';
