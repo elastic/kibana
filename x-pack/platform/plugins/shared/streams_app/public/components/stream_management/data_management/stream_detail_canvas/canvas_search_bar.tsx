@@ -30,6 +30,7 @@ export function CanvasSearchBar({ query, onQueryChange, append }: CanvasSearchBa
         <EuiFlexItem>
           <EuiFieldSearch
             fullWidth
+            compressed
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={i18n.translate('xpack.streams.canvas.searchPlaceholder', {
