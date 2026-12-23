@@ -68,6 +68,7 @@ import {
   getSpaceSettingsSnapshot,
 } from './lib/telemetry/detection_snapshot_contributor';
 import { createMaintenanceStateStore } from './lib/maintenance/state_store';
+import { createMaintenanceSystemRequest } from './lib/maintenance/system_request';
 import { significantEventsRouteRepository } from './routes';
 import type {
   GetScopedClients,
@@ -661,6 +662,15 @@ export class SignificantEventsPlugin implements Plugin<
           return rulesClient.bulkDisableRules(params);
         },
       },
+      uninstallScheduledDiscovery: async (spaceId) => {
+        if (!significantEventsScheduledWorkflowsService) {
+          throw new Error('Workflows management is required to uninstall scheduled discovery');
+        }
+        await significantEventsScheduledWorkflowsService.uninstall({
+          request: createMaintenanceSystemRequest(),
+          spaceId,
+        });
+      },
     });
 
     const sourceReconciliation = plugins.workflowsManagement?.management
@@ -937,7 +947,16 @@ export class SignificantEventsPlugin implements Plugin<
       });
     };
 
+    const getMaintenanceService = (): SignificantEventsMaintenanceService => {
+      if (!this.maintenanceService) {
+        throw new Error('Discovery is handed over only after the plugin is set up');
+      }
+      return this.maintenanceService;
+    };
+
     return {
+      retireDiscovery: (params) => getMaintenanceService().retireDiscovery(params),
+      purgeDiscovery: (params) => getMaintenanceService().purgeDiscovery(params),
       getKnowledgeIndicatorReader: ({ spaceId }) =>
         createKnowledgeIndicatorReader({ indicatorReader: getIndicatorReader(spaceId) }),
       getTopologySnapshotReader: ({ spaceId }) =>

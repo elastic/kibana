@@ -22,6 +22,9 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
  * stores the exact set of workflows and rules of its own space that were
  * disabled, so resume can re-enable precisely what was turned off (and nothing
  * that was already off). No data other than these enablement flags is affected.
+ *
+ * From model version 5 it also records the space's handover from Discovery to the detection
+ * engine (`handover`). That field is temporary and goes away with the legacy Discovery code.
  */
 export const SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE = 'significant-events-maintenance-state';
 
@@ -130,8 +133,32 @@ const maintenanceStateAttributesV4 = maintenanceStateAttributesV3.extends({
   lastSummary: schema.maybe(maintenanceSummarySchemaV4),
 });
 
+/**
+ * Where a space stands in the handover of its detection from Discovery to the detection engine.
+ * Temporary: removed with the legacy Discovery code once every space runs on the engine. Every
+ * field is written on each change, so a partial update replaces the whole object.
+ */
+const discoveryHandoverSchemaV5 = schema.object({
+  state: schema.string(),
+  updatedAt: schema.string(),
+  workflowIds: schema.arrayOf(schema.string(), { maxSize: MAINTENANCE_STATE_ARRAY_MAX_SIZE }),
+  ruleIds: schema.arrayOf(schema.string(), { maxSize: MAINTENANCE_STATE_ARRAY_MAX_SIZE }),
+  failures: schema.arrayOf(maintenanceFailureSchemaV1, {
+    maxSize: MAINTENANCE_STATE_ARRAY_MAX_SIZE,
+  }),
+});
+
+/** Optional, so nodes on version 4 read the document during a rolling upgrade. */
+const maintenanceStateAttributesV5 = maintenanceStateAttributesV4.extends({
+  handover: schema.maybe(discoveryHandoverSchemaV5),
+});
+
 export type SignificantEventsMaintenanceStateAttributes = TypeOf<
-  typeof maintenanceStateAttributesV4
+  typeof maintenanceStateAttributesV5
+>;
+
+export type StoredDiscoveryHandover = NonNullable<
+  SignificantEventsMaintenanceStateAttributes['handover']
 >;
 
 /**
@@ -195,6 +222,13 @@ export const getSignificantEventsMaintenanceStateSavedObjectType = (): SavedObje
       schemas: {
         forwardCompatibility: maintenanceStateAttributesV4.extends({}, { unknowns: 'ignore' }),
         create: maintenanceStateAttributesV4,
+      },
+    },
+    '5': {
+      changes: [],
+      schemas: {
+        forwardCompatibility: maintenanceStateAttributesV5.extends({}, { unknowns: 'ignore' }),
+        create: maintenanceStateAttributesV5,
       },
     },
   },

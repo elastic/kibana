@@ -31,8 +31,14 @@ import {
   requestForSpace,
   hasPausedSettings,
   isContinuousOnboardingWorkflowId,
+  isScheduledDiscoveryWorkflowId,
   shouldRestoreSettingsBackedWorkflow,
 } from './feature_settings';
+import {
+  createDiscoveryHandover,
+  normalizeHandover,
+  type DiscoveryHandover,
+} from './discovery_handover';
 import type { MaintenanceWorkflowTarget } from './managed_workflow_targets';
 import { createResetRunner } from './reset_maintenance';
 import type { MaintenanceAccess } from './maintenance_access';
@@ -147,9 +153,20 @@ export interface SignificantEventsMaintenanceService {
    * workflows, cancel their executions, keep the Settings toggles off, and merge
    * any newly disabled workflows into the snapshot. Runs without a user request,
    * so it uses internal clients, rules included. Spaces that are not paused are
-   * left alone.
+   * left alone. It also turns Discovery off again in every space it was retired in.
    */
   reassertPause(): Promise<void>;
+  /**
+   * Retires Discovery in a space so only the detection engine watches it: turns off the space's
+   * scheduled detection and review workflows, its scheduled discovery toggle and the rules behind
+   * its knowledge indicator queries, as the system. Temporary, like the rest of the handover.
+   */
+  retireDiscovery(params: { spaceId: SpaceId }): Promise<DiscoveryHandover>;
+  /**
+   * Deletes what `retireDiscovery` turned off. Rules are deleted as the caller. Throws
+   * `DiscoveryNotRetiredError` unless the space is retired. Temporary.
+   */
+  purgeDiscovery(params: { request: KibanaRequest; spaceId: SpaceId }): Promise<DiscoveryHandover>;
 }
 
 export const createSignificantEventsMaintenanceService = ({
@@ -157,16 +174,33 @@ export const createSignificantEventsMaintenanceService = ({
   server,
   getScopedClients,
   internalRuleBackedRules,
+  uninstallScheduledDiscovery,
 }: {
   logger: Logger;
   server: SignificantEventsServer;
   getScopedClients: GetScopedClients;
   internalRuleBackedRules: InternalRuleBackedRules;
+  /** Uninstalls a space's scheduled detection and review workflows, for the Discovery purge. */
+  uninstallScheduledDiscovery: (spaceId: SpaceId) => Promise<void>;
 }): SignificantEventsMaintenanceService => {
   const log = logger.get('significant-events-maintenance');
   const featureSettings = createFeatureSettingsController({ server, getScopedClients });
-  const { readVersionedState, readState, claimPausedIntent, writeState, deleteState } =
+  const { readVersionedState, readState, claimPausedIntent, writeState, writeHandover, deleteState } =
     createMaintenanceStateStore(server);
+  const discoveryHandover = createDiscoveryHandover({
+    log: logger.get('discovery-handover'),
+    store: { readState, writeHandover },
+    getManagementApi: () => server.workflowsManagement?.management,
+    featureSettings,
+    internalRuleBackedRules,
+    uninstallScheduledDiscovery,
+    getRulesClient: async (request, spaceId) => {
+      const { getSignificantEventsAlertingContext } = await getScopedClients({
+        request: requestForSpace(request, spaceId),
+      });
+      return (await getSignificantEventsAlertingContext()).alertingV2RulesClient;
+    },
+  });
 
   // Serialize pause/resume/reassert on this Kibana node so concurrent callers
   // cannot interleave sweeps and overwrites. Cross-node races on one space still rely on
@@ -675,8 +709,12 @@ export const createSignificantEventsMaintenanceService = ({
         const { spaceId } = request;
         const existing = await readState(spaceId);
         const currentState = normalizeState(existing?.state);
-        const recordedWorkflows = existing?.disabledWorkflows ?? [];
-        const recordedRules = existing?.disabledRules ?? [];
+        // Once Discovery is retired in the space, Resume leaves its workflows, toggle and rules off.
+        const isDiscoveryRetired = normalizeHandover(existing?.handover).state !== 'active';
+        const recordedWorkflows = (existing?.disabledWorkflows ?? []).filter(
+          ({ id }) => !isDiscoveryRetired || !isScheduledDiscoveryWorkflowId(id)
+        );
+        const recordedRules = isDiscoveryRetired ? [] : existing?.disabledRules ?? [];
         const hasRetryInventory =
           recordedWorkflows.length > 0 ||
           recordedRules.length > 0 ||
@@ -690,7 +728,10 @@ export const createSignificantEventsMaintenanceService = ({
 
         const failures: SignificantEventsMaintenanceFailure[] = [];
         const mgmt = server.workflowsManagement?.management;
-        const pausedSettings = existing?.pausedSettings;
+        const pausedSettings =
+          isDiscoveryRetired && existing?.pausedSettings
+            ? { ...existing.pausedSettings, scheduledDiscoveryEnabledSpaceIds: [] }
+            : existing?.pausedSettings;
         // First resume from paused gates settings-backed workflows. A retry of
         // leftover inventory already filtered those once — retry everything left.
         const isFirstResumeFromPaused = currentState === 'paused';
@@ -810,34 +851,41 @@ export const createSignificantEventsMaintenanceService = ({
         // space it could not list keeps its freshly installed workflows enabled.
         const spaceIds = await requireAllSpaceIds(server);
 
-        // Only the spaces whose document is paused are touched. Every space is tried even
-        // when one fails, and the failures are thrown afterwards.
+        // Only the spaces whose document is paused, or whose Discovery is retired, are touched.
+        // Every space is tried even when one fails, and the failures are thrown afterwards.
         const failures = await runForEachSpace({
           spaceIds,
           run: async (spaceId) => {
             const existing = await readState(spaceId);
-            if (normalizeState(existing?.state) !== 'paused') {
-              return;
-            }
+            if (normalizeState(existing?.state) === 'paused') {
+              const { summary, sweep } = await persistPause({
+                request,
+                spaceId,
+                existing,
+                run: { mode: 'reassert' },
+              });
 
-            const { summary, sweep } = await persistPause({
-              request,
-              spaceId,
-              existing,
-              run: { mode: 'reassert' },
-            });
-
-            if (sweep.workflowsDisabledThisSweep > 0 || summary.partialFailures.length > 0) {
-              logFailures(
-                log,
-                `Significant Events re-asserted pause in space "${spaceId}" after workflow install: disabled ${sweep.workflowsDisabledThisSweep} workflow(s), ${summary.partialFailures.length} failure(s)`,
-                summary.partialFailures
-              );
+              if (sweep.workflowsDisabledThisSweep > 0 || summary.partialFailures.length > 0) {
+                logFailures(
+                  log,
+                  `Significant Events re-asserted pause in space "${spaceId}" after workflow install: disabled ${sweep.workflowsDisabledThisSweep} workflow(s), ${summary.partialFailures.length} failure(s)`,
+                  summary.partialFailures
+                );
+              }
             }
+            await discoveryHandover.reassert(spaceId, existing?.handover);
           },
         });
         throwSpaceFailures({ action: 'Significant Events pause re-assert', failures });
       });
+    },
+
+    async retireDiscovery({ spaceId }) {
+      return withTransitionLock(() => discoveryHandover.retire(spaceId));
+    },
+
+    async purgeDiscovery({ request, spaceId }) {
+      return withTransitionLock(() => discoveryHandover.purge({ request, spaceId }));
     },
 
     async getStatus({ request }) {

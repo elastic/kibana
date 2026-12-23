@@ -20,5 +20,10 @@ export const plugin = async (ctx: PluginInitializerContext) => {
 export type { AcceptedQuery } from './agent_builder/skills/ki_query_generation';
 export type { SignificantEventsRouteRepository } from './routes';
 export type { SignificantEventsServerStart } from './types';
+export type {
+  DiscoveryHandover,
+  DiscoveryHandoverState,
+} from './lib/maintenance/discovery_handover';
+export { DiscoveryNotRetiredError } from './lib/maintenance/discovery_handover_errors';
 export type { KnowledgeIndicatorReader } from './lib/knowledge_indicators/contract/knowledge_indicator_reader';
 export type { TopologySnapshotReader } from './lib/knowledge_indicators/contract/topology_snapshot_reader';

@@ -13,7 +13,7 @@ import type {
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type { AlertingServerStart as AlertingV2ServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
-import type { CoreStart, Logger } from '@kbn/core/server';
+import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import type { AgentBuilderPluginSetup, AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type {
@@ -50,6 +50,7 @@ import type {
 import type { KnowledgeIndicatorReader } from './lib/knowledge_indicators/contract/knowledge_indicator_reader';
 import type { TopologySnapshotReader } from './lib/knowledge_indicators/contract/topology_snapshot_reader';
 import type { SeveritySync } from './lib/significant_events/events/severity';
+import type { DiscoveryHandover } from './lib/maintenance/discovery_handover';
 
 /** What other plugins get at start. Read-only knowledge indicator access. */
 export interface SignificantEventsServerStart {
@@ -67,6 +68,25 @@ export interface SignificantEventsServerStart {
    * {@link SignificantEventsServerStart.getKnowledgeIndicatorReader}, so the same caller rules apply.
    */
   getTopologySnapshotReader: (params: { spaceId: SpaceId }) => TopologySnapshotReader;
+  /**
+   * Retires Discovery in a space once the detection engine watches it: turns off the space's
+   * scheduled detection and review workflows, its scheduled discovery toggle and the rules behind
+   * its knowledge indicator queries, as the system. Knowledge indicator generation, onboarding and
+   * sync keep running. Does nothing in a retired or purged space; a space left `retiring` by a
+   * failure is retried, and every managed workflow install turns Discovery off there again.
+   *
+   * Temporary: removed with the legacy Discovery code once every space runs on the engine.
+   */
+  retireDiscovery: (params: { spaceId: SpaceId }) => Promise<DiscoveryHandover>;
+  /**
+   * Deletes what `retireDiscovery` turned off in a space: the per-space workflows, and the rules
+   * as the caller of `request`. Rejects with `DiscoveryNotRetiredError` unless the space is
+   * retired. Does nothing in a purged space. Temporary, like `retireDiscovery`.
+   */
+  purgeDiscovery: (params: {
+    request: KibanaRequest;
+    spaceId: SpaceId;
+  }) => Promise<DiscoveryHandover>;
 }
 
 export interface SignificantEventsPluginSetupDependencies {

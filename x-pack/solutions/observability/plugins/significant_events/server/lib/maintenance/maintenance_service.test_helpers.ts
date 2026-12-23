@@ -92,9 +92,13 @@ export function makeSoClient() {
     type: string,
     id: string,
     attributes: Record<string, unknown>,
-    options?: { version?: string }
+    options?: { version?: string; upsert?: Record<string, unknown> }
   ) {
     const stored = store.get(key(this.spaceId, type, id));
+    if (!stored && options?.upsert) {
+      put(this.spaceId, type, id, options.upsert);
+      return { id, type, references: [], attributes: options.upsert };
+    }
     if (!stored) {
       throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
     }
@@ -487,11 +491,14 @@ export function makeService(params?: {
     sourcesClient,
   }));
 
+  const uninstallScheduledDiscovery = jest.fn(async (_spaceId: string) => {});
+
   const service = createSignificantEventsMaintenanceService({
     logger: loggerMock.create(),
     server,
     getScopedClients: getScopedClients as unknown as GetScopedClients,
     internalRuleBackedRules,
+    uninstallScheduledDiscovery,
   });
 
   return {
@@ -503,6 +510,7 @@ export function makeService(params?: {
     v2RulesClient,
     getRuleBackedQueryLinks,
     internalRuleBackedRules,
+    uninstallScheduledDiscovery,
     getSourceIdsWithKnowledgeIndicators,
     findSourceIdsWithOwnedRules,
     countKnowledgeIndicators,
