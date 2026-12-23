@@ -19,7 +19,7 @@ import { useEnableDetection } from './always_on/use_enable_detection';
 
 const NO_CONFIGURE_PRIVILEGE_REASON = i18n.translate(
   'xpack.nightshift.homepageV2.noConfigurePrivilegeReason',
-  { defaultMessage: 'You need permission to configure Nightshift to turn on detection.' }
+  { defaultMessage: 'You need permission to configure nightshift to turn on detection.' }
 );
 
 /**
@@ -38,8 +38,8 @@ export function HomepageV2Page(): React.ReactElement {
       restrictWidth="1200px"
       data-test-subj="nightshiftHomepageV2Page"
     >
-      <NightshiftSetupChecklist />
       <AlwaysOnStatus detection={detection} />
+      <NightshiftSetupChecklist />
       <EuiHorizontalRule margin="xl" />
       <div id={HOME_SECTION_IDS.investigations}>
         <ActiveAlertsSection />

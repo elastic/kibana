@@ -42,33 +42,35 @@ const labels = {
     'xpack.nightshift.homepageV2.setup.enable.serviceAccountsOff',
     {
       defaultMessage:
-        'Service accounts are turned off in this deployment. Turn them on in kibana.yml, then come back to enable Nightshift.',
+        'Service accounts are turned off in this deployment. Turn them on in kibana.yml, then come back to enable nightshift.',
     }
   ),
   needsAdmin: i18n.translate('xpack.nightshift.homepageV2.setup.enable.needsAdmin', {
     defaultMessage:
-      'A space administrator with the manage_security privilege and permission to configure Nightshift has to enable it once for this space.',
+      'A space administrator with the manage_security privilege and permission to configure nightshift has to enable it once for this space.',
   }),
   runningTitle: i18n.translate('xpack.nightshift.homepageV2.setup.progress.runningTitle', {
-    defaultMessage: 'Setting up Nightshift',
+    defaultMessage: 'Setting up nightshift',
   }),
   runningBody: i18n.translate('xpack.nightshift.homepageV2.setup.progress.runningBody', {
     defaultMessage: 'This runs in the background. You can leave this page and come back.',
   }),
   failedTitle: i18n.translate('xpack.nightshift.homepageV2.setup.progress.failedTitle', {
-    defaultMessage: 'Nightshift setup did not finish',
+    defaultMessage: 'The nightshift setup did not finish',
   }),
   failedBody: i18n.translate('xpack.nightshift.homepageV2.setup.progress.failedBody', {
     defaultMessage: 'One step failed. Try it again.',
   }),
   finishTitle: i18n.translate('xpack.nightshift.homepageV2.setup.checklist.title', {
-    defaultMessage: 'Finish setting up Nightshift',
+    defaultMessage: 'Finish setting up nightshift',
   }),
   finishBody: i18n.translate('xpack.nightshift.homepageV2.setup.progress.finishBody', {
-    defaultMessage: 'Nightshift is working. Connect your tools to give it more to work with.',
+    defaultMessage:
+      'Elastic nightshift is working. Connect your tools to give it more to work with.',
   }),
   notStartedBody: i18n.translate('xpack.nightshift.homepageV2.setup.progress.notStartedBody', {
-    defaultMessage: 'Nightshift is enabled, but the automatic setup has not run in this space.',
+    defaultMessage:
+      'Elastic nightshift is enabled, but the automatic setup has not run in this space.',
   }),
   runSetup: i18n.translate('xpack.nightshift.homepageV2.setup.checklist.runSetup', {
     defaultMessage: 'Set up automatically',
@@ -223,7 +225,7 @@ const SetupProgress = ({ canConfigure }: { canConfigure: boolean }) => {
 };
 
 /**
- * The homepage setup: the "Set up Nightshift" call to action while the space is not set up, then
+ * The homepage setup: the "Set up nightshift" call to action while the space is not set up, then
  * the result of the automatic steps and the tools left for the user.
  */
 export const NightshiftSetupChecklist = (): React.ReactElement | null => {

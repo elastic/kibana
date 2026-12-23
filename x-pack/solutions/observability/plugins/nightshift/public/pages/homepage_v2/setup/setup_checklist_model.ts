@@ -53,7 +53,7 @@ const titles = {
 const descriptions: Record<AutomaticStepId, string> = {
   sources: i18n.translate('xpack.nightshift.homepageV2.setup.steps.sources.description', {
     defaultMessage:
-      'Nightshift looks through the data in this cluster and creates a source for each one it finds.',
+      'It looks through the data in this cluster and creates a source for each one it finds.',
   }),
   knowledge: i18n.translate('xpack.nightshift.homepageV2.setup.steps.knowledge.description', {
     defaultMessage: 'It learns the services, dependencies and technologies behind each source.',

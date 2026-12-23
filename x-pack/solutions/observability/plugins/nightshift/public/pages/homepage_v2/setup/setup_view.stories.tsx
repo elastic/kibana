@@ -81,7 +81,7 @@ const MockTools = ({
         name="GitHub"
         detail={
           isGithubEnabled
-            ? '1 of 1 connector enabled for Nightshift'
+            ? '1 of 1 connector enabled for nightshift'
             : '1 connector ready to enable'
         }
         badge={
@@ -119,7 +119,7 @@ const MockTools = ({
       <ToolRow
         iconType="logoSlack"
         name="Slack"
-        detail="Lets Nightshift post what it finds in a channel"
+        detail="Lets nightshift post what it finds in a channel"
         action={
           <EuiButton size="s" iconType="logoSlack" data-test-subj="storyConnectSlack">
             Connect Slack
@@ -137,7 +137,7 @@ interface StoryProps {
   disabledReason?: string;
 }
 
-/** "Set up Nightshift" plays a fake run of about 4 seconds, from the intro to the results. */
+/** "Set up nightshift" plays a fake run of about 4 seconds, from the intro to the results. */
 const SetupStory = ({ stage: initialStage, disabledReason }: StoryProps): React.ReactElement => {
   const [stage, setStage] = useState<Stage>(initialStage);
   const [isGithubEnabled, setIsGithubEnabled] = useState(false);
@@ -182,17 +182,17 @@ const SetupStory = ({ stage: initialStage, disabledReason }: StoryProps): React.
           <SetupProgressView
             title={
               isRunning
-                ? 'Setting up Nightshift'
+                ? 'Setting up nightshift'
                 : stage === 'failed'
-                  ? 'Nightshift setup did not finish'
-                  : 'Finish setting up Nightshift'
+                  ? 'The nightshift setup did not finish'
+                  : 'Finish setting up nightshift'
             }
             body={
               isRunning
                 ? 'This runs in the background. You can leave this page and come back.'
                 : stage === 'failed'
                   ? 'One step failed. Try it again.'
-                  : 'Nightshift is working. Connect your tools to give it more to work with.'
+                  : 'Elastic nightshift is working. Connect your tools to give it more to work with.'
             }
             isRunning={isRunning}
             items={items}
@@ -272,6 +272,6 @@ export const CannotEnable: Story = {
   args: {
     stage: 'before',
     disabledReason:
-      'A space administrator with the manage_security privilege and permission to configure Nightshift has to enable it once for this space.',
+      'A space administrator with the manage_security privilege and permission to configure nightshift has to enable it once for this space.',
   },
 };

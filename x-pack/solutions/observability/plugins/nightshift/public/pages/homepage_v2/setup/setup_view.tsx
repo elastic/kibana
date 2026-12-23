@@ -35,18 +35,18 @@ import type { AutomaticItem, AutomaticStepId, ChecklistItemStatus } from './setu
 
 const labels = {
   enableTitle: i18n.translate('xpack.nightshift.homepageV2.setup.enable.title', {
-    defaultMessage: 'Put Nightshift to work on this cluster',
+    defaultMessage: 'Put nightshift to work on this cluster',
   }),
   enableBody: i18n.translate('xpack.nightshift.homepageV2.setup.enable.body', {
     defaultMessage:
-      'One click sets Nightshift up for you. It finds your data sources, starts learning from them and investigates high and critical significant events on its own. You only connect what needs your accounts.',
+      'One click sets nightshift up for you. It finds your data sources, starts learning from them and investigates high and critical significant events on its own. You only connect what needs your accounts.',
   }),
   enableButton: i18n.translate('xpack.nightshift.homepageV2.setup.enable.button', {
-    defaultMessage: 'Set up Nightshift',
+    defaultMessage: 'Set up nightshift',
   }),
   toolsNote: i18n.translate('xpack.nightshift.homepageV2.setup.enable.toolsNote', {
     defaultMessage:
-      'After the setup you can connect GitHub and Slack, so Nightshift can read code changes and post what it finds.',
+      'After the setup you can connect GitHub and Slack, so nightshift can read code changes and post what it finds.',
   }),
   toolsTitle: i18n.translate('xpack.nightshift.homepageV2.setup.tools.title', {
     defaultMessage: 'Connect your tools',
@@ -204,7 +204,7 @@ const OutcomeCards = ({
 const usePanelStyles = () => {
   const { euiTheme } = useEuiTheme();
   return css`
-    margin-bottom: ${euiTheme.size.l};
+    margin-top: ${euiTheme.size.l};
     position: relative;
     overflow: hidden;
   `;

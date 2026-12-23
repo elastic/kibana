@@ -53,13 +53,13 @@ const labels = {
     defaultMessage: 'GitHub',
   }),
   githubPurpose: i18n.translate('xpack.nightshift.homepageV2.setup.tools.github.purpose', {
-    defaultMessage: 'Lets Nightshift read PRs, releases and commits',
+    defaultMessage: 'Lets nightshift read PRs, releases and commits',
   }),
   slackName: i18n.translate('xpack.nightshift.homepageV2.setup.tools.slack.name', {
     defaultMessage: 'Slack',
   }),
   slackPurpose: i18n.translate('xpack.nightshift.homepageV2.setup.tools.slack.purpose', {
-    defaultMessage: 'Lets Nightshift post what it finds in a channel',
+    defaultMessage: 'Lets nightshift post what it finds in a channel',
   }),
   slackAutomation: i18n.translate('xpack.nightshift.homepageV2.setup.tools.slack.automation', {
     defaultMessage: 'Post investigation results to a channel',
@@ -120,7 +120,7 @@ const GithubRow = () => {
       : enabledCount > 0
         ? i18n.translate('xpack.nightshift.homepageV2.setup.tools.github.enabled', {
             defaultMessage:
-              '{enabled} of {count, plural, one {# connector} other {# connectors}} enabled for Nightshift',
+              '{enabled} of {count, plural, one {# connector} other {# connectors}} enabled for nightshift',
             values: { enabled: enabledCount, count: connectorCount },
           })
         : i18n.translate('xpack.nightshift.homepageV2.setup.tools.github.readyToEnable', {
