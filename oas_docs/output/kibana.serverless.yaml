@@ -161315,6 +161315,12 @@ components:
                 type: object
           maxItems: 1000
           type: array
+        processors:
+          description: Heartbeat processors. Custom processors require private locations.
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
+          maxItems: 1000
+          type: array
         retest_on_failure:
           description: Turn retesting for when a monitor fails on or off. By default, monitors are automatically retested if the monitor goes from "up" to "down". If the result of the retest is also "down", an error is created and, if configured, an alert is sent. Using `retest_on_failure` can reduce noise related to transient problems.
           type: boolean
@@ -162437,6 +162443,12 @@ components:
                   - id
                 title: Location object
                 type: object
+          maxItems: 1000
+          type: array
+        processors:
+          description: Heartbeat processors. Custom processors require private locations.
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
           maxItems: 1000
           type: array
         retest_on_failure:
@@ -166488,6 +166500,12 @@ components:
                 type: object
           maxItems: 1000
           type: array
+        processors:
+          description: Heartbeat processors. Custom processors require private locations.
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
+          maxItems: 1000
+          type: array
         proxy_headers:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: Additional headers to send to proxies during CONNECT requests.
@@ -169171,6 +169189,12 @@ components:
                 type: object
           maxItems: 1000
           type: array
+        processors:
+          description: Heartbeat processors. Custom processors require private locations.
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
+          maxItems: 1000
+          type: array
         proxy_headers:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: Additional headers to send to proxies during CONNECT requests.
@@ -169427,6 +169451,12 @@ components:
                   - id
                 title: Location object
                 type: object
+          maxItems: 1000
+          type: array
+        processors:
+          description: Heartbeat processors. Custom processors require private locations.
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
           maxItems: 1000
           type: array
         retest_on_failure:
@@ -190147,6 +190177,9 @@ components:
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_ClassicStreamUpsertRequest'
     Kibana_HTTP_APIs_syntheticsJsonValue:
       description: Any JSON value.
+    Kibana_HTTP_APIs_syntheticsProcessor:
+      additionalProperties: true
+      type: object
     Kibana_HTTP_APIs_tagcloudLibItemNoESQL:
       additionalProperties: false
       properties:
@@ -190368,6 +190401,12 @@ components:
                   - id
                 title: Location object
                 type: object
+          maxItems: 1000
+          type: array
+        processors:
+          description: Heartbeat processors. Custom processors require private locations.
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
           maxItems: 1000
           type: array
         proxy_url:
