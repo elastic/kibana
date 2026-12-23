@@ -47,7 +47,7 @@ jest.mock('@kbn/language-documentation', () => {
   return {
     ...actual,
     LanguageDocumentationFlyout: (props: object) => {
-      mockFlyoutRender();
+      mockFlyoutRender(props);
       return <actual.LanguageDocumentationFlyout {...props} />;
     },
   };
@@ -391,7 +391,10 @@ describe('ESQLMenu', () => {
       fireEvent.click(screen.getByTestId('esql-help-popover-button'));
 
       expect(await screen.findByTestId('esqlInlineDocumentationFlyout')).toBeInTheDocument();
-      expect(mockFlyoutRender).toHaveBeenCalled();
+      // The Security timeline styles select on the class, which EUI's test build does not render.
+      expect(mockFlyoutRender).toHaveBeenCalledWith(
+        expect.objectContaining({ className: 'esqlInlineDocumentationFlyout' })
+      );
     });
 
     it('keeps the search text when the flyout is closed and reopened', async () => {
