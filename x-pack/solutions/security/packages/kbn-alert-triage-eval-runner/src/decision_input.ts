@@ -87,6 +87,7 @@ export interface DecisionOptions {
   history?: HistorySetting;
   enrichment?: EnrichmentSetting;
   priorLines?: ReadonlyMap<string, readonly FieldLine[]>;
+  corpusHistoryLines?: ReadonlyMap<string, readonly FieldLine[]>;
 }
 
 export interface DecisionRequest {
@@ -316,6 +317,7 @@ export const buildDecisionRequest = (
         : extraLines(record.alert, extraPrefixesOf(options.fields), excludedOf(options.fields))),
       ...(options.history ? historyLinesOf(record, options.history) : []),
       ...(options.enrichment ? enrichmentLinesOf(record, options.enrichment) : []),
+      ...(options.corpusHistoryLines?.get(record.id) ?? []),
       ...(options.priorLines?.get(record.id) ?? []),
     ];
     if (options.state === 'json') {

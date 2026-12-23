@@ -95,6 +95,7 @@ options:
   --verdict-type choice|predicate|score   question type of the verdict (default choice; predicate gives no confidence, so confidence is |2p-1|; score reads levels harmless..malicious and counts suspicious+malicious as attack)
   --extra-questions routine_admin,indicator_present,steering_attempt   more questions about each alert
   --history informative,partial,uninformative   add synthetic history lines (assumed recurrence rates by label; a sensitivity study, never a measurement)
+  --corpus-history   add history lines counted from the corpus itself: earlier alerts of the same rule and user, address or user agent in the 30 days before (needs a corpus rendered with --recurrence; with none the counts are 0 or 1)
   --priors routine,both,shuffled,routine_kind,both_kind,shuffled_kind   add prior verdicts of the same rule, or of the same kind with the _kind settings (dev records only, never the alert's own scenario or twin family; a sensitivity study)
   --enrichment informative,partial,uninformative   add synthetic source-address enrichment lines (assumed rates of suspicious networks by label; a sensitivity study, never a measurement)
   --kinds <kind,kind>   --include-middle
@@ -158,6 +159,7 @@ const optionsFromArgs = (): PlanOptions => {
       ? list<EnrichmentSetting>('--enrichment', ENRICHMENT_SETTING_NAMES, [])
       : [],
     priors: flag('--priors', '') ? list<PriorSetting>('--priors', PRIOR_SETTINGS, []) : [],
+    corpusHistory: args.includes('--corpus-history'),
     extraQuestions: flag('--extra-questions', '')
       ? list<ExtraQuestion>('--extra-questions', EXTRA_QUESTIONS, [])
       : [],
