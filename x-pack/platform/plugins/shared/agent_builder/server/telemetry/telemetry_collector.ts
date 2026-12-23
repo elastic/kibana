@@ -750,17 +750,16 @@ export function registerTelemetryCollector(
           const skillsMetrics = await queryUtils.getSkillsMetrics();
           const pluginsCount = await queryUtils.getPluginsCount();
 
-          const conversations = await queryUtils.getConversationMetrics();
+          const { threads: allTimeThreads, ...conversations } =
+            await queryUtils.getConversationMetrics();
 
           const dailyDateFilter = {
             gte: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
           };
-          const daily = await queryUtils.getConversationMetrics(dailyDateFilter);
+          const { threads: dailyThreads, ...daily } =
+            await queryUtils.getConversationMetrics(dailyDateFilter);
 
-          const threads = {
-            all_time: await queryUtils.getThreadMetrics(),
-            daily: await queryUtils.getThreadMetrics(dailyDateFilter),
-          };
+          const threads = { all_time: allTimeThreads, daily: dailyThreads };
 
           // Round-level metrics (daily — last 24h)
           const roundMetrics = await queryUtils.getAllRoundMetrics(dailyDateFilter);

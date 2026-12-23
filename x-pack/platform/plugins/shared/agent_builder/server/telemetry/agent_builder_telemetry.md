@@ -124,16 +124,19 @@ Thread usage, read from the conversations index. A thread is a conversation whos
     four buckets are always reported.
 - `threads.all_time.total_rounds`
   - What it is: Rounds run inside threads.
-  - How we count: ES scripted sum over the threads. A thread stores the rounds it copied from its
-    parent, so only rounds whose `started_at` is not before the thread's `created_at` count.
+  - How we count: ES scripted sum over the threads, in the same query as `conversations`. A thread
+    stores the rounds it copied from its parent, so only rounds whose `started_at` is not before
+    the thread's `created_at` count.
 - `threads.all_time.share_of_all_rounds`
   - What it is: Rounds run inside threads as a share of all rounds, from 0 to 1.
-  - How we count: `total_rounds / (total_rounds + rounds of every conversation that is not a
-    thread)`, rounded to four decimals. Copied rounds are left out of both sides.
+  - How we count: `threads.all_time.total_rounds / conversations.total_rounds`, rounded to four
+    decimals. Copied rounds are left out of both sides.
 - `threads.daily.*`
   - Same fields, over the conversations created in the last 24 hours.
 
-`conversations` and `daily` above count a thread as a conversation, with the rounds it copied.
+`conversations` and `daily` above count a thread as a conversation, with only the rounds that ran
+in it. The rounds it copied from its parent are left out of the round counts, the token sums and the
+round-level metrics below, so no round is counted twice.
 
 ### tokens_by_model[]
 - `tokens_by_model[].model`

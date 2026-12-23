@@ -96,6 +96,16 @@ const conversationKindFields = (
     ? { conversation_kind: 'thread', parent_conversation_id: parentConversation.id }
     : { conversation_kind: 'parent' };
 
+/** A thread that was stored and recorded on its parent. */
+export interface ThreadCreatedParams {
+  threadId: string;
+  parentConversationId: string;
+  agentId: string;
+  entryPoint: ThreadEntryPoint;
+  /** How many of the parent's rounds the thread copied. */
+  cutRoundNumber: number;
+}
+
 /**
  * Server-side analytics wrapper for Agent Builder telemetry.
  *
@@ -518,14 +528,7 @@ export class AnalyticsService {
     agentId,
     entryPoint,
     cutRoundNumber,
-  }: {
-    threadId: string;
-    parentConversationId: string;
-    agentId: string;
-    entryPoint: ThreadEntryPoint;
-    /** How many of the parent's rounds the thread copied. */
-    cutRoundNumber: number;
-  }): void {
+  }: ThreadCreatedParams): void {
     try {
       this.analytics.reportEvent<ReportThreadCreatedParams>(
         AGENT_BUILDER_EVENT_TYPES.ThreadCreated,

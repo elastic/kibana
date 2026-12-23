@@ -75,10 +75,7 @@ import type {
   SerializedMetadataValue,
   MetadataFieldValue,
 } from '@kbn/agent-builder-common';
-import type {
-  ReportConversationFieldsChangedParams,
-  ThreadEntryPoint,
-} from '@kbn/agent-builder-common/telemetry/agent_builder_events';
+import type { ReportConversationFieldsChangedParams } from '@kbn/agent-builder-common/telemetry/agent_builder_events';
 import type {
   ConversationWithPermissions,
   ConversationWithoutRoundsWithPermissions,
@@ -192,6 +189,7 @@ import {
   describeConversationWrite,
   diffMetadata,
 } from '../../../workflows/triggers/describe_conversation_write';
+import type { ThreadCreatedParams } from '../../../telemetry/analytics_service';
 import { describeConversationFieldsChanged } from '../../../telemetry/describe_conversation_fields_changed';
 import type { ConversationEventsServiceStart } from '../../conversation_events';
 import {
@@ -410,14 +408,7 @@ export type ConversationFieldsChangeReporter = (
 ) => void;
 
 /** Receives each thread once it is stored and recorded on its parent. */
-export type ThreadCreatedReporter = (params: {
-  threadId: string;
-  parentConversationId: string;
-  agentId: string;
-  entryPoint: ThreadEntryPoint;
-  /** How many of the parent's rounds the thread copied. */
-  cutRoundNumber: number;
-}) => void;
+export type ThreadCreatedReporter = (params: ThreadCreatedParams) => void;
 
 /**
  * Thrown from inside an OCC `fields` callback to turn the write into a no-op: the stored document

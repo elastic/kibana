@@ -545,6 +545,8 @@ describe('query_utils', () => {
         totalRounds = 745,
         inputTokens = 30000,
         outputTokens = 20000,
+        threads = 0,
+        threadRounds = 0,
       } = {}) => ({
         took: 1,
         timed_out: false,
@@ -555,8 +557,38 @@ describe('query_utils', () => {
           total_rounds: { value: totalRounds },
           total_input_tokens: { value: inputTokens },
           total_output_tokens: { value: outputTokens },
+          threads: { doc_count: threads, rounds: { value: threadRounds } },
         },
       });
+
+      const threadsByParent = (counts: number[], afterKey?: { parent: string }) => ({
+        took: 1,
+        timed_out: false,
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        hits: { total: { value: 0, relation: 'eq' as const }, hits: [] },
+        aggregations: {
+          parents: {
+            buckets: counts.map((count, index) => ({
+              key: { parent: `parent-${index}` },
+              doc_count: count,
+            })),
+            ...(afterKey ? { after_key: afterKey } : {}),
+          },
+        },
+      });
+
+      const noThreads = {
+        total: 0,
+        parents_with_threads: 0,
+        threads_per_parent: [
+          { bucket: '1', count: 0 },
+          { bucket: '2-3', count: 0 },
+          { bucket: '4-10', count: 0 },
+          { bucket: '11+', count: 0 },
+        ],
+        total_rounds: 0,
+        share_of_all_rounds: 0,
+      };
 
       it('returns conversation metrics with real round counts', async () => {
         esClient.search.mockResolvedValue(mockConversationResponse());
@@ -578,6 +610,7 @@ describe('query_utils', () => {
           tokens_input: 30000,
           tokens_output: 20000,
           average_tokens_per_conversation: 500,
+          threads: noThreads,
         });
       });
 
@@ -614,6 +647,7 @@ describe('query_utils', () => {
           tokens_input: 0,
           tokens_output: 0,
           average_tokens_per_conversation: 0,
+          threads: noThreads,
         });
       });
 
@@ -683,183 +717,129 @@ describe('query_utils', () => {
           tokens_input: 0,
           tokens_output: 0,
           average_tokens_per_conversation: 0,
+          threads: noThreads,
         });
         expect(logger.warn).toHaveBeenCalledWith('Failed to fetch conversation metrics: ES error');
       });
-    });
 
-    describe('getThreadMetrics', () => {
-      const searchResponse = (aggregations: object) => ({
-        took: 1,
-        timed_out: false,
-        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
-        hits: { total: { value: 0, relation: 'eq' as const }, hits: [] },
-        aggregations,
-      });
+      it('leaves out the rounds a thread copied from its parent', async () => {
+        esClient.search.mockResolvedValue(mockConversationResponse());
 
-      const roundsByKind = ({ threads = 7, threadRounds = 20, otherRounds = 180 } = {}) =>
-        searchResponse({
-          threads: { doc_count: threads, rounds: { value: threadRounds } },
-          other_conversations: { doc_count: 50, rounds: { value: otherRounds } },
-        });
+        await queryUtils.getConversationMetrics();
 
-      const threadsByParent = (counts: number[], afterKey?: { parent: string }) =>
-        searchResponse({
-          parents: {
-            buckets: counts.map((count, index) => ({
-              key: { parent: `parent-${index}` },
-              doc_count: count,
-            })),
-            ...(afterKey ? { after_key: afterKey } : {}),
+        const { aggs } = esClient.search.mock.calls[0][0] as {
+          aggs: Record<string, unknown>;
+        };
+        const ownRounds = expect.stringContaining('round.started_at.compareTo(source.created_at)');
+        const script = { script: { source: ownRounds, lang: 'painless' } };
+
+        expect(aggs).toEqual({
+          rounds_distribution: { terms: expect.objectContaining(script) },
+          total_rounds: { sum: script },
+          threads: {
+            filter: { term: { 'parent_conversation.relation': 'thread' } },
+            aggs: { rounds: { sum: script } },
           },
-        });
-
-      const emptyMetrics = {
-        total: 0,
-        parents_with_threads: 0,
-        threads_per_parent: [
-          { bucket: '1', count: 0 },
-          { bucket: '2-3', count: 0 },
-          { bucket: '4-10', count: 0 },
-          { bucket: '11+', count: 0 },
-        ],
-        total_rounds: 0,
-        share_of_all_rounds: 0,
-      };
-
-      it('returns the threads, their spread over parents and their share of all rounds', async () => {
-        esClient.search
-          .mockResolvedValueOnce(roundsByKind())
-          .mockResolvedValueOnce(threadsByParent([1, 1, 2, 3, 4, 10, 11, 40]));
-
-        const result = await queryUtils.getThreadMetrics();
-
-        expect(result).toEqual({
-          total: 7,
-          parents_with_threads: 8,
-          threads_per_parent: [
-            { bucket: '1', count: 2 },
-            { bucket: '2-3', count: 2 },
-            { bucket: '4-10', count: 2 },
-            { bucket: '11+', count: 2 },
-          ],
-          total_rounds: 20,
-          share_of_all_rounds: 0.1,
+          total_input_tokens: { sum: script },
+          total_output_tokens: { sum: script },
         });
       });
 
-      it("counts a thread's own rounds, and every round of the other conversations", async () => {
-        esClient.search
-          .mockResolvedValueOnce(roundsByKind())
-          .mockResolvedValueOnce(threadsByParent([7]));
+      describe('threads', () => {
+        it('returns the threads, their spread over parents and their share of all rounds', async () => {
+          esClient.search
+            .mockResolvedValueOnce(
+              mockConversationResponse({ totalRounds: 200, threads: 7, threadRounds: 20 })
+            )
+            .mockResolvedValueOnce(threadsByParent([1, 1, 2, 3, 4, 10, 11, 40]));
 
-        await queryUtils.getThreadMetrics();
+          const { threads } = await queryUtils.getConversationMetrics();
 
-        const isThread = { term: { 'parent_conversation.relation': 'thread' } };
-        const roundsScript = (source: unknown) => ({
-          rounds: { sum: { script: { source, lang: 'painless' } } },
+          expect(threads).toEqual({
+            total: 7,
+            parents_with_threads: 8,
+            threads_per_parent: [
+              { bucket: '1', count: 2 },
+              { bucket: '2-3', count: 2 },
+              { bucket: '4-10', count: 2 },
+              { bucket: '11+', count: 2 },
+            ],
+            total_rounds: 20,
+            share_of_all_rounds: 0.1,
+          });
         });
 
-        expect(esClient.search).toHaveBeenNthCalledWith(
-          1,
-          expect.objectContaining({
-            query: { bool: { filter: [] } },
-            aggs: {
-              threads: {
-                filter: isThread,
-                aggs: roundsScript(expect.stringContaining('started_at')),
+        it('looks for parents among the threads created since the date filter', async () => {
+          esClient.search
+            .mockResolvedValueOnce(mockConversationResponse({ threads: 7, threadRounds: 20 }))
+            .mockResolvedValueOnce(threadsByParent([7]));
+
+          await queryUtils.getConversationMetrics({ gte: '2024-01-01T00:00:00.000Z' });
+
+          expect(esClient.search).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+              query: {
+                bool: {
+                  filter: [
+                    { range: { created_at: { gte: '2024-01-01T00:00:00.000Z' } } },
+                    { term: { 'parent_conversation.relation': 'thread' } },
+                  ],
+                },
               },
-              other_conversations: {
-                filter: { bool: { must_not: [isThread] } },
-                aggs: roundsScript(expect.not.stringContaining('started_at')),
+            })
+          );
+        });
+
+        it('pages through the parents', async () => {
+          const fullPage = new Array(1000).fill(1);
+
+          esClient.search
+            .mockResolvedValueOnce(mockConversationResponse({ threads: 1002, threadRounds: 20 }))
+            .mockResolvedValueOnce(threadsByParent(fullPage, { parent: 'parent-999' }))
+            .mockResolvedValueOnce(threadsByParent([2]));
+
+          const { threads } = await queryUtils.getConversationMetrics();
+
+          expect(esClient.search).toHaveBeenNthCalledWith(
+            3,
+            expect.objectContaining({
+              aggs: {
+                parents: {
+                  composite: expect.objectContaining({ after: { parent: 'parent-999' } }),
+                },
               },
-            },
-          })
-        );
-      });
+            })
+          );
+          expect(threads.parents_with_threads).toBe(1001);
+          expect(threads.threads_per_parent).toEqual([
+            { bucket: '1', count: 1000 },
+            { bucket: '2-3', count: 1 },
+            { bucket: '4-10', count: 0 },
+            { bucket: '11+', count: 0 },
+          ]);
+        });
 
-      it('limits both searches to the conversations created since the date filter', async () => {
-        esClient.search
-          .mockResolvedValueOnce(roundsByKind())
-          .mockResolvedValueOnce(threadsByParent([7]));
-        const createdSince = { range: { created_at: { gte: '2024-01-01T00:00:00.000Z' } } };
+        it('returns zeros without looking for parents when there is no thread', async () => {
+          esClient.search.mockResolvedValueOnce(mockConversationResponse());
 
-        await queryUtils.getThreadMetrics({ gte: '2024-01-01T00:00:00.000Z' });
+          const { threads } = await queryUtils.getConversationMetrics();
 
-        expect(esClient.search).toHaveBeenNthCalledWith(
-          1,
-          expect.objectContaining({ query: { bool: { filter: [createdSince] } } })
-        );
-        expect(esClient.search).toHaveBeenNthCalledWith(
-          2,
-          expect.objectContaining({
-            query: {
-              bool: {
-                filter: [createdSince, { term: { 'parent_conversation.relation': 'thread' } }],
-              },
-            },
-          })
-        );
-      });
+          expect(threads).toEqual(noThreads);
+          expect(esClient.search).toHaveBeenCalledTimes(1);
+        });
 
-      it('pages through the parents', async () => {
-        const fullPage = new Array(1000).fill(1);
+        it('keeps the conversation metrics when the search for parents fails', async () => {
+          esClient.search
+            .mockResolvedValueOnce(mockConversationResponse({ threads: 7, threadRounds: 20 }))
+            .mockRejectedValueOnce(new Error('search failed'));
 
-        esClient.search
-          .mockResolvedValueOnce(roundsByKind({ threads: 1002 }))
-          .mockResolvedValueOnce(threadsByParent(fullPage, { parent: 'parent-999' }))
-          .mockResolvedValueOnce(threadsByParent([2]));
+          const { threads, ...conversations } = await queryUtils.getConversationMetrics();
 
-        const result = await queryUtils.getThreadMetrics();
-
-        expect(esClient.search).toHaveBeenNthCalledWith(
-          3,
-          expect.objectContaining({
-            aggs: {
-              parents: {
-                composite: expect.objectContaining({ after: { parent: 'parent-999' } }),
-              },
-            },
-          })
-        );
-        expect(result.parents_with_threads).toBe(1001);
-        expect(result.threads_per_parent).toEqual([
-          { bucket: '1', count: 1000 },
-          { bucket: '2-3', count: 1 },
-          { bucket: '4-10', count: 0 },
-          { bucket: '11+', count: 0 },
-        ]);
-      });
-
-      it('returns zeros without looking for parents when there is no thread', async () => {
-        esClient.search.mockResolvedValueOnce(roundsByKind({ threads: 0, threadRounds: 0 }));
-
-        const result = await queryUtils.getThreadMetrics();
-
-        expect(result).toEqual(emptyMetrics);
-        expect(esClient.search).toHaveBeenCalledTimes(1);
-      });
-
-      it('returns zeros quietly when the conversations index does not exist', async () => {
-        esClient.search.mockRejectedValue(
-          Object.assign(new Error('no such index'), {
-            meta: { body: { error: { type: 'index_not_found_exception' } } },
-          })
-        );
-
-        const result = await queryUtils.getThreadMetrics();
-
-        expect(result).toEqual(emptyMetrics);
-        expect(logger.warn).not.toHaveBeenCalled();
-      });
-
-      it('returns zeros and warns when the search fails', async () => {
-        esClient.search.mockRejectedValue(new Error('search failed'));
-
-        const result = await queryUtils.getThreadMetrics();
-
-        expect(result).toEqual(emptyMetrics);
-        expect(logger.warn).toHaveBeenCalledWith('Failed to fetch thread metrics: search failed');
+          expect(threads).toEqual(noThreads);
+          expect(conversations.total).toBe(100);
+          expect(logger.warn).toHaveBeenCalledWith('Failed to fetch thread metrics: search failed');
+        });
       });
     });
 

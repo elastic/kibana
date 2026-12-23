@@ -22,7 +22,6 @@ jest.mock('./query_utils', () => ({
     getConversationMetrics: jest.fn(),
     getCountersByPrefix: jest.fn(),
     getAllRoundMetrics: jest.fn(),
-    getThreadMetrics: jest.fn(),
   })),
   emptyThreadMetrics: jest.requireActual('./query_utils').emptyThreadMetrics,
   isIndexNotFoundError: jest.fn(),
@@ -262,8 +261,8 @@ describe('telemetry_collector', () => {
           tokens_input: 30000,
           tokens_output: 20000,
           average_tokens_per_conversation: 500,
+          threads: threadMetrics,
         }),
-        getThreadMetrics: jest.fn().mockResolvedValue(threadMetrics),
         getAllRoundMetrics: jest.fn().mockResolvedValue({
           ttft: {
             p50: 100,
@@ -544,18 +543,20 @@ describe('telemetry_collector', () => {
     });
 
     it('reports threads all time and for the last 24h', async () => {
+      const conversationMetrics = await mockQueryUtils.getConversationMetrics();
       const daily = { ...threadMetrics, total: 3 };
-      mockQueryUtils.getThreadMetrics.mockImplementation(async (dateFilter?: { gte: string }) =>
-        dateFilter ? daily : threadMetrics
+      mockQueryUtils.getConversationMetrics.mockImplementation(
+        async (dateFilter?: { gte: string }) => ({
+          ...conversationMetrics,
+          threads: dateFilter ? daily : threadMetrics,
+        })
       );
 
       const result: AgentBuilderTelemetry = await registeredCollector.fetch(mockContext);
 
       expect(result.threads).toEqual({ all_time: threadMetrics, daily });
-      expect(mockQueryUtils.getThreadMetrics).toHaveBeenCalledWith();
-      expect(mockQueryUtils.getThreadMetrics).toHaveBeenCalledWith({
-        gte: expect.any(String),
-      });
+      expect(result.conversations).not.toHaveProperty('threads');
+      expect(result.daily).not.toHaveProperty('threads');
     });
 
     it('maps skill_invocation and plugin_import usage counters into telemetry', async () => {
