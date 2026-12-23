@@ -47,8 +47,11 @@ export interface FetchGraphParams {
   pinnedIds?: string[];
   projectRouting?: ProjectRouting;
   integrationRuntimeEvalsEnabled?: boolean;
-  /** Enterprise license, required for the resolution group risk of the origin entities. */
-  hasEntityResolutionLicense?: boolean;
+  /**
+   * Resolved mode with an Enterprise license: origin entities others resolve to show their
+   * resolution group's risk.
+   */
+  isResolvedMode?: boolean;
   /**
    * Reads the persisted AI summary of the origin entity, and of the actors of the origin events,
    * as the current user. Set by the route only
@@ -94,7 +97,7 @@ export const fetchGraph = async ({
   pinnedIds,
   projectRouting,
   integrationRuntimeEvalsEnabled,
-  hasEntityResolutionLicense = false,
+  isResolvedMode = false,
   aiSummaryReader,
 }: FetchGraphParams): Promise<FetchGraphResult> => {
   // Only fetch events when originEventIds or esQuery are provided
@@ -209,7 +212,7 @@ export const fetchGraph = async ({
     spaceId,
     start,
     projectRouting,
-    hasEntityResolutionLicense,
+    isResolvedMode,
   });
 
   // A failing read (rejection or synchronous throw) only means no summary, never a failed graph.

@@ -98,16 +98,16 @@ export const defineGraphRoute = (router: CspRouter) =>
           });
         }
 
-        const { aiSummaryMode } = request.body;
+        const { isResolvedMode } = request.body;
         // The graph is opened either from an entity (origin entity) or from an event (origin events,
         // whose actor entities get the summary).
         const hasOriginEntity = entityIds?.some(({ isOrigin }) => isOrigin) ?? false;
         const hasOriginEvents = (originEventIds?.length ?? 0) > 0;
-        // Without an aiSummaryMode the caller did not ask for a summary: nothing is checked or read.
+        // Without an isResolvedMode the caller did not ask for a summary: nothing is checked or read.
         // The privilege check starts here and is awaited only before the graph is fetched, so it runs
         // alongside the ui settings reads. It never rejects: a failing check only means no summary.
         const canReadAiSummaryPromise =
-          aiSummaryMode != null &&
+          isResolvedMode != null &&
           (hasOriginEntity || hasOriginEvents) &&
           license.hasAtLeast(AI_SUMMARY_MINIMUM_LICENSE)
             ? hasEntityAnalyticsPrivilege(cspContext, request)
@@ -131,13 +131,13 @@ export const defineGraphRoute = (router: CspRouter) =>
             )
           : undefined;
         const aiSummaryReader: AiSummaryReader | undefined =
-          metadataClient && aiSummaryMode != null
+          metadataClient && isResolvedMode != null
             ? (entityId) =>
                 fetchEntityAiSummary({
                   metadataClient,
                   logger: cspContext.logger,
                   entityId,
-                  mode: aiSummaryMode,
+                  mode: isResolvedMode ? 'resolved' : 'single',
                 })
             : undefined;
 
@@ -162,7 +162,7 @@ export const defineGraphRoute = (router: CspRouter) =>
             nodesLimit,
             integrationRuntimeEvalsEnabled,
             // Entity resolution (resolution group risk) requires Enterprise, above the graph's Platinum.
-            hasEntityResolutionLicense: license.hasAtLeast('enterprise'),
+            isResolvedMode: isResolvedMode === true && license.hasAtLeast('enterprise'),
             aiSummaryReader,
           });
 

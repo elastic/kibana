@@ -235,19 +235,19 @@ describe('GraphInvestigation Component', () => {
     const getLastGraphRequest = (): UseFetchGraphDataParams['req'] =>
       JSON.parse(actionMocks[USE_FETCH_GRAPH_DATA_ACTION].mock.calls.at(-1)?.[0]).req;
 
-    it.each(['single', 'resolved'] as const)(
-      'asks for the %s AI summary when aiSummaryMode is set',
-      (aiSummaryMode) => {
-        renderStory({ aiSummaryMode });
+    it.each([true, false])(
+      'asks for the AI summary when isResolvedMode is %s',
+      (isResolvedMode) => {
+        renderStory({ isResolvedMode });
 
-        expect(getLastGraphRequest().aiSummaryMode).toBe(aiSummaryMode);
+        expect(getLastGraphRequest().isResolvedMode).toBe(isResolvedMode);
       }
     );
 
-    it('does not send aiSummaryMode when it is not set', () => {
+    it('does not send isResolvedMode when it is not set', () => {
       renderStory();
 
-      expect(getLastGraphRequest()).not.toHaveProperty('aiSummaryMode');
+      expect(getLastGraphRequest()).not.toHaveProperty('isResolvedMode');
     });
   });
 

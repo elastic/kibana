@@ -14,19 +14,19 @@ const baseQuery = {
 };
 
 describe('graph request schema', () => {
-  describe('aiSummaryMode', () => {
-    it('accepts a request without aiSummaryMode', () => {
+  describe('isResolvedMode', () => {
+    it('accepts a request without isResolvedMode', () => {
       expect(() => graphRequestSchema.validate({ query: baseQuery })).not.toThrow();
     });
 
-    it.each(['single', 'resolved'] as const)('accepts aiSummaryMode %s', (aiSummaryMode) => {
-      const validated = graphRequestSchema.validate({ aiSummaryMode, query: baseQuery });
-      expect(validated.aiSummaryMode).toBe(aiSummaryMode);
+    it.each([true, false])('accepts isResolvedMode %s', (isResolvedMode) => {
+      const validated = graphRequestSchema.validate({ isResolvedMode, query: baseQuery });
+      expect(validated.isResolvedMode).toBe(isResolvedMode);
     });
 
-    it('rejects an unknown aiSummaryMode', () => {
+    it('rejects a non-boolean isResolvedMode', () => {
       expect(() =>
-        graphRequestSchema.validate({ aiSummaryMode: 'group', query: baseQuery })
+        graphRequestSchema.validate({ isResolvedMode: 'resolved', query: baseQuery })
       ).toThrow();
     });
   });

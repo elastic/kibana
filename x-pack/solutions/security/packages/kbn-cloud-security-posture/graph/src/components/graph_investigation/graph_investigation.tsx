@@ -287,11 +287,11 @@ export interface GraphInvestigationProps {
   };
 
   /**
-   * Which entity AI summary to show on the origin entity card: the one of the single entity or of
-   * its resolution group, following the entity flyout the graph was opened from. When omitted no
-   * summary is requested (the server does not read one).
+   * Whether the entity flyout the graph was opened from is in resolved mode. It picks the AI
+   * summary of the single entity or of its resolution group, and whether entities others resolve
+   * to show their group's risk. When omitted no summary is requested (the server does not read one).
    */
-  aiSummaryMode?: GraphRequest['aiSummaryMode'];
+  isResolvedMode?: GraphRequest['isResolvedMode'];
 
   /**
    * Callback when "show entity/event preview" is clicked.
@@ -347,7 +347,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
       timeRange: initialTimeRange,
       projectRouting,
     },
-    aiSummaryMode,
+    isResolvedMode,
     showInvestigateInTimeline = false,
     showToggleSearch = false,
     onInvestigateInTimeline,
@@ -508,7 +508,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
           projectRouting,
         },
         nodesLimit: GRAPH_NODES_LIMIT,
-        ...(aiSummaryMode ? { aiSummaryMode } : {}),
+        ...(isResolvedMode != null ? { isResolvedMode } : {}),
       },
       options: {
         refetchOnWindowFocus: false,

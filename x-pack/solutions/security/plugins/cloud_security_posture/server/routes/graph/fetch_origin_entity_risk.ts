@@ -184,8 +184,8 @@ FROM ${getRiskScoreIndex(spaceId)}
 /**
  * Fetches the risk shown on the cards of the origin entities (the origin entity and the actors of
  * the origin events), aligned with the Entity Analytics grid and flyout: the risk level, the score
- * the change is measured from and, with an Enterprise license, the resolution group's score and
- * level for an entity other entities resolve to. Absent values are left out. A failure only drops
+ * the change is measured from and, in resolved mode (which requires an Enterprise license), the
+ * resolution group's score and level for an entity other entities resolve to. Absent values are left out. A failure only drops
  * these fields, never the graph.
  */
 export const fetchOriginEntityRisk = async ({
@@ -196,7 +196,7 @@ export const fetchOriginEntityRisk = async ({
   spaceId,
   start,
   projectRouting,
-  hasEntityResolutionLicense,
+  isResolvedMode,
 }: {
   esClient: IScopedClusterClient;
   logger: Logger;
@@ -205,7 +205,7 @@ export const fetchOriginEntityRisk = async ({
   spaceId: string;
   start: string | number;
   projectRouting?: ProjectRouting;
-  hasEntityResolutionLicense: boolean;
+  isResolvedMode: boolean;
 }): Promise<Map<string, OriginEntityRisk>> => {
   if (originEntityIds.length === 0 || entityStoreIndexName == null) return new Map();
 
@@ -213,7 +213,7 @@ export const fetchOriginEntityRisk = async ({
   try {
     const [entityRecords, idsWithAliases, referenceScores] = await Promise.all([
       fetchEntityRiskRecords(esClient, originEntityIds, entityStoreIndexName),
-      hasEntityResolutionLicense
+      isResolvedMode
         ? fetchIdsWithAliases(esClient, originEntityIds, entityStoreIndexName)
         : Promise.resolve(new Set<string>()),
       fetchReferenceScores({

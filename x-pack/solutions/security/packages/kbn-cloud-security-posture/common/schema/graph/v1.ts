@@ -133,10 +133,11 @@ export const entityIdSchema = schema.object({
 export const graphRequestSchema = schema.object({
   nodesLimit: schema.maybe(schema.number()),
   showUnknownTarget: schema.maybe(schema.boolean()),
-  // Which entity flyout variant's AI summary to show on the origin entity (the event graph always
-  // asks for `single`, for the actors of the origin events). Absent means no
-  // summary is read at all (no privilege check, no entity store read).
-  aiSummaryMode: schema.maybe(schema.oneOf([schema.literal('single'), schema.literal('resolved')])),
+  // Whether the entity flyout the graph follows is in resolved mode (the event graph always sends
+  // `false`, for the actors of the origin events). It picks the AI summary variant and, with an
+  // Enterprise license, shows the resolution group's risk on entities others resolve to. Absent
+  // means single mode and no summary read at all (no privilege check, no entity store read).
+  isResolvedMode: schema.maybe(schema.boolean()),
   query: schema.object({
     pinnedIds: schema.maybe(
       schema.arrayOf(schema.string({ maxLength: ENTITY_EUID_MAX_LENGTH }), {

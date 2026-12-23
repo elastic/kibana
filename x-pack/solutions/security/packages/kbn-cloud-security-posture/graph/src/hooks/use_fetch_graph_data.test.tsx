@@ -128,7 +128,7 @@ describe('useFetchGraphData', () => {
     });
   });
 
-  describe('aiSummaryMode', () => {
+  describe('isResolvedMode', () => {
     const baseReq = {
       query: {
         originEventIds: [],
@@ -137,33 +137,33 @@ describe('useFetchGraphData', () => {
       },
     };
 
-    it.each(['single', 'resolved'] as const)(
-      'sends aiSummaryMode %s in the request body',
-      async (aiSummaryMode) => {
+    it.each([true, false])(
+      'sends isResolvedMode %s in the request body',
+      async (isResolvedMode) => {
         mockHttpPost.mockResolvedValue({ nodes: [], edges: [] });
-        renderHook(() => useFetchGraphData({ req: { ...baseReq, aiSummaryMode } }));
+        renderHook(() => useFetchGraphData({ req: { ...baseReq, isResolvedMode } }));
 
         await (mockUseQuery.mock.calls[0][1] as () => Promise<unknown>)();
 
         const [, { body }] = mockHttpPost.mock.calls[0];
-        expect(JSON.parse(body).aiSummaryMode).toBe(aiSummaryMode);
+        expect(JSON.parse(body).isResolvedMode).toBe(isResolvedMode);
       }
     );
 
-    it('does not send aiSummaryMode when it is not requested', async () => {
+    it('does not send isResolvedMode when it is not requested', async () => {
       mockHttpPost.mockResolvedValue({ nodes: [], edges: [] });
       renderHook(() => useFetchGraphData({ req: baseReq }));
 
       await (mockUseQuery.mock.calls[0][1] as () => Promise<unknown>)();
 
       const [, { body }] = mockHttpPost.mock.calls[0];
-      expect(JSON.parse(body)).not.toHaveProperty('aiSummaryMode');
+      expect(JSON.parse(body)).not.toHaveProperty('isResolvedMode');
     });
 
     it('keeps requests with different modes in separate cache entries', () => {
       renderHook(() => useFetchGraphData({ req: baseReq }));
-      renderHook(() => useFetchGraphData({ req: { ...baseReq, aiSummaryMode: 'single' } }));
-      renderHook(() => useFetchGraphData({ req: { ...baseReq, aiSummaryMode: 'resolved' } }));
+      renderHook(() => useFetchGraphData({ req: { ...baseReq, isResolvedMode: false } }));
+      renderHook(() => useFetchGraphData({ req: { ...baseReq, isResolvedMode: true } }));
 
       const keys = mockUseQuery.mock.calls.map(([key]) => JSON.stringify(key));
       expect(new Set(keys).size).toBe(3);

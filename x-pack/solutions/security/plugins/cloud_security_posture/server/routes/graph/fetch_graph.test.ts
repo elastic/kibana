@@ -299,7 +299,7 @@ describe('fetchGraph', () => {
           { id: 'entity-1', isOrigin: true },
           { id: 'entity-2', isOrigin: false },
         ],
-        hasEntityResolutionLicense: true,
+        isResolvedMode: true,
       });
 
       expect(mockedFetchOriginEntityRisk).toHaveBeenCalledWith({
@@ -310,7 +310,7 @@ describe('fetchGraph', () => {
         spaceId: baseParams.spaceId,
         start: baseParams.start,
         projectRouting: undefined,
-        hasEntityResolutionLicense: true,
+        isResolvedMode: true,
       });
     });
 
@@ -383,11 +383,11 @@ describe('fetchGraph', () => {
       expect(enrichmentMap.get('target-1')).toEqual({ name: 'Target', riskScore: 10 });
     });
 
-    it('defaults the license flag to false and passes no origin without entityIds', async () => {
+    it('defaults to single mode and passes no origin without entityIds', async () => {
       await fetchGraph(baseParams);
 
       expect(mockedFetchOriginEntityRisk).toHaveBeenCalledWith(
-        expect.objectContaining({ originEntityIds: [], hasEntityResolutionLicense: false })
+        expect.objectContaining({ originEntityIds: [], isResolvedMode: false })
       );
     });
 

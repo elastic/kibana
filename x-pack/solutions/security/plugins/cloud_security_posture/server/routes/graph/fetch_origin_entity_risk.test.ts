@@ -44,7 +44,7 @@ describe('fetchOriginEntityRisk', () => {
     entityStoreIndexName: ENTITY_STORE_INDEX,
     spaceId: 'default',
     start: 'now-30d',
-    hasEntityResolutionLicense: true,
+    isResolvedMode: true,
   };
 
   /**
@@ -306,7 +306,7 @@ describe('fetchOriginEntityRisk', () => {
     });
   });
 
-  it('shows the own risk of a group target without an Enterprise license', async () => {
+  it('shows the own risk of a group target outside resolved mode', async () => {
     mockEsql({
       entities: {
         'user:alice@okta': {
@@ -320,7 +320,7 @@ describe('fetchOriginEntityRisk', () => {
     const result = await fetchOriginEntityRisk({
       ...baseParams,
       originEntityIds: ['user:alice@okta'],
-      hasEntityResolutionLicense: false,
+      isResolvedMode: false,
     });
 
     expect(result.get('user:alice@okta')).toEqual({ riskLevel: 'Moderate' });
