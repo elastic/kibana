@@ -49,11 +49,12 @@ export const IMPACT_ROLES = ['origin', 'affected', 'unknown'] as const;
 export const LOGS_REF_SET_PREFIX = 'logs-';
 
 /**
- * A row or pattern the triager cites: `<set>#<index>`, the index 1-based, such as `E1#2` or
- * `logs-1a2b3c#2`. The groups capture the set and the index; neither takes a leading zero, so
- * `E01#1` cannot stand in for `E1#1`.
+ * A row or pattern the triager cites: `<set>#<index>`, the index 1-based, such as `E1#2`,
+ * `E1-pattern#2` or `logs-1a2b3c#2`. The groups capture the set and the index; neither takes a
+ * leading zero, so `E01#1` cannot stand in for `E1#1`.
  */
-export const ROW_REF_PATTERN = /^(E[1-9][0-9]*|logs-[0-9a-f]{6})#([1-9][0-9]*)$/;
+export const ROW_REF_PATTERN =
+  /^(E[1-9][0-9]*(?:-(?:pattern|example))?|logs-[0-9a-f]{6})#([1-9][0-9]*)$/;
 
 const rowRefsSchema = lazySchema(() =>
   z.array(z.string().regex(ROW_REF_PATTERN)).max(TRIAGER_ANSWER_LIMITS.max_row_refs)
