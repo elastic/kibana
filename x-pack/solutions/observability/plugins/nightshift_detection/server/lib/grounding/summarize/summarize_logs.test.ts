@@ -48,6 +48,10 @@ const PATTERNS = tableOf(
   [3, '2026-12-01T10:01:00.000Z', '2026-12-01T10:20:00.000Z', 'bang', 'bang']
 );
 
+const MAPPED_TEXT = tableOf([
+  ['message', 'keyword'],
+  ['body.text', 'text'],
+]);
 const isNewest = (query: string) => /LIMIT 20(?!\d)/.test(query);
 const isPatterns = (query: string) => query.includes('CATEGORIZE');
 
@@ -146,6 +150,7 @@ describe('summarizeLogs', () => {
     );
     const { esClient } = createEsqlClient((query) => {
       if (isNewest(query)) return NEWEST;
+      if (query.endsWith('LIMIT 0')) return MAPPED_TEXT;
       return query.includes('CATEGORIZE(message)') ? nullGroup : PATTERNS;
     });
 
@@ -175,6 +180,7 @@ describe('summarizeLogs', () => {
     );
     const { esClient } = createEsqlClient((query) => {
       if (isNewest(query)) return NEWEST;
+      if (query.endsWith('LIMIT 0')) return MAPPED_TEXT;
       return query.includes('CATEGORIZE(body.text)') ? (other ?? nullGroup) : nullGroup;
     });
 
@@ -186,6 +192,30 @@ describe('summarizeLogs', () => {
         logger,
       })
     ).toMatchObject({ status: 'found', field: 'message', patterns: [] });
+  });
+
+  it('does not read a fallback column that is not mapped', async () => {
+    const nullGroup = tableOf(
+      [
+        ['count', 'long'],
+        ['pattern', 'keyword'],
+      ],
+      [10, null]
+    );
+    const { esClient, queries } = createEsqlClient((query) => {
+      if (isNewest(query)) return NEWEST;
+      return query.endsWith('LIMIT 0') ? tableOf([['message', 'keyword']]) : nullGroup;
+    });
+
+    expect(
+      await summarizeLogs({
+        scope: evidenceScope({ textFilterField: 'message' }),
+        esClient,
+        logger,
+      })
+    ).toMatchObject({ status: 'found', field: 'message', patterns: [] });
+    expect(queries.some((query) => query.includes('CATEGORIZE(body.text)'))).toBe(false);
+    expect(queries).toHaveLength(4);
   });
 
   it('does not try another text column when the scope holds no lines', async () => {

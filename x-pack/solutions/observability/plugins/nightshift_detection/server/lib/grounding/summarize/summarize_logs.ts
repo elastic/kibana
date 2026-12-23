@@ -206,7 +206,15 @@ export const summarizeLogs = async ({
     abortSignal,
   };
   const readText = async () => {
-    if (namedField === undefined) return readFirstWithText(mappedFields, params);
+    if (namedField === undefined) {
+      // With no text in any mapped field, the counts and span alone are the answer.
+      return (
+        (await readFirstWithText(mappedFields, params)) ?? {
+          textField: undefined,
+          grouping: await readAggregates(params),
+        }
+      );
+    }
     const grouping = await readAggregates({ ...params, textField: namedField });
     const named = { textField: namedField, grouping };
     // The indicator's filter can name a column these lines leave empty while another holds the text.
@@ -214,12 +222,16 @@ export const summarizeLogs = async ({
     if (!fromFilter || 'status' in grouping || hasText(grouping.aggregates)) return named;
     // A scope with no lines has no text in any column.
     if (grouping.aggregates.total === 0) return named;
+    // Only a mapped column can hold the text, and a failed column read must not lose the named answer.
+    const mapped = await readColumnNames({ scope, esClient, logger, abortSignal });
+    if ('result' in mapped) return named;
+    mappingPartial = mapped.partial;
     const fallback = await readFirstWithText(
-      TEXT_FIELD_FALLBACKS.filter((name) => name !== namedField),
+      TEXT_FIELD_FALLBACKS.filter((name) => name !== namedField && mapped.names.includes(name)),
       params
     );
     // The named field was read, so a failed look at another column must not lose that answer.
-    return fallback.textField === undefined || 'status' in fallback.grouping ? named : fallback;
+    return fallback === undefined || 'status' in fallback.grouping ? named : fallback;
   };
   const [{ textField, grouping }, series] = await Promise.all([
     readText(),
@@ -280,18 +292,18 @@ type Grouping = { aggregates: Aggregates; state: PatternsState } | GroundingOutc
 const hasText = ({ patterns, examples }: Aggregates): boolean =>
   patterns.length > 0 || examples.length > 0;
 
-/** Groups the first mapped field that holds text; when none does, reads the counts and span alone. */
+/** Groups the first mapped field that holds text or fails to be read; undefined when none holds text. */
 const readFirstWithText = async (
   textFields: string[],
   params: Omit<Parameters<typeof readAggregates>[0], 'textField' | 'fromMapping'>
-): Promise<{ textField?: string; grouping: Grouping }> => {
+): Promise<{ textField: string; grouping: Grouping } | undefined> => {
   for (const textField of textFields) {
     const grouping = await readAggregates({ ...params, textField, fromMapping: true });
     if ('status' in grouping || hasText(grouping.aggregates)) {
       return { textField, grouping };
     }
   }
-  return { grouping: await readAggregates(params) };
+  return undefined;
 };
 
 /**
