@@ -23,7 +23,7 @@ export function CanvasSearchBar({ query, onQueryChange, append }: CanvasSearchBa
     <div
       css={css`
         flex: 0 0 auto;
-        padding: ${euiTheme.size.base} ${euiTheme.size.m};
+        padding: ${euiTheme.size.base};
       `}
     >
       <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
