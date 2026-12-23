@@ -1,0 +1,123 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { StepCategory } from '@kbn/workflows';
+import type { BaseStepDefinition } from '@kbn/workflows';
+import { i18n } from '@kbn/i18n';
+import { z, lazySchema } from '@kbn/zod/v4';
+
+export const FindCoverageCandidatesStepId = 'security.findCoverageCandidates' as const;
+
+export const findCoverageCandidatesInputSchema = lazySchema(() =>
+  z.object({
+    techniques: z
+      .array(z.string().max(32))
+      .max(10)
+      .nullish()
+      .describe(
+        'MITRE ATT&CK technique or sub-technique ids, for example T1059.001. The first three count; a rule mapped to one scores higher than a rule mapped only to its parent'
+      ),
+    phrases: z
+      .array(z.string().max(500))
+      .max(10)
+      .nullish()
+      .describe(
+        'Behavior phrases. Each word of the first three counts on its own, more when few rules contain it'
+      ),
+    word: z
+      .string()
+      .max(100)
+      .optional()
+      .describe('The single most distinctive word of the gap: a product, protocol or tool'),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .default(8)
+      .describe('Most candidates returned of each kind: installed and installable'),
+  })
+);
+
+const candidateSchema = lazySchema(() =>
+  z.object({
+    rule_id: z.string(),
+    id: z.string().optional().describe('Saved object id. Installed rules only'),
+    name: z.string(),
+    installed: z.boolean(),
+    enabled: z.boolean().optional(),
+    version: z.number().optional(),
+    index: z.array(z.string()).optional(),
+    integrations: z.array(z.string()).optional(),
+    techniques: z.array(z.string()),
+    description: z.string(),
+    query: z.string().optional(),
+    score: z
+      .number()
+      .describe(
+        'How well the rule name, description and techniques match the search terms. It ranks candidates and is not evidence of a match'
+      ),
+  })
+);
+
+export type CoverageCandidate = z.infer<typeof candidateSchema>;
+
+export const findCoverageCandidatesOutputSchema = lazySchema(() =>
+  z.object({
+    candidates: z.array(candidateSchema),
+    installed_total: z
+      .number()
+      .int()
+      .describe('Installed rules that matched any term, before the limit'),
+    installable_total: z
+      .number()
+      .int()
+      .describe('Installable prebuilt rules that matched any term, before the limit'),
+  })
+);
+
+export const findCoverageCandidatesStepCommonDefinition: BaseStepDefinition<
+  typeof findCoverageCandidatesInputSchema,
+  typeof findCoverageCandidatesOutputSchema
+> = {
+  id: FindCoverageCandidatesStepId,
+  label: i18n.translate('xpack.securitySolution.workflows.steps.findCoverageCandidates.label', {
+    defaultMessage: 'Find Coverage Candidates',
+  }),
+  description: i18n.translate(
+    'xpack.securitySolution.workflows.steps.findCoverageCandidates.description',
+    {
+      defaultMessage:
+        'Scores installed detection rules and installable prebuilt rules against the search terms of a detection gap, and returns a short ranked list of candidate rules to judge.',
+    }
+  ),
+  category: StepCategory.KibanaSecurity,
+  inputSchema: findCoverageCandidatesInputSchema,
+  outputSchema: findCoverageCandidatesOutputSchema,
+  documentation: {
+    details: i18n.translate(
+      'xpack.securitySolution.workflows.steps.findCoverageCandidates.documentation.details',
+      {
+        defaultMessage:
+          'Reads every installed rule and every installable prebuilt rule, and scores each against the search terms: each word in its name or description, counting more when few rules contain it, the distinctive word, and its MITRE techniques. Returns the best installed rules first, then the best installable ones, with descriptions and queries shortened.',
+      }
+    ),
+    examples: [
+      `## Find candidate rules for a gap
+\`\`\`yaml
+- name: find_candidates
+  type: security.findCoverageCandidates
+  with:
+    techniques:
+      - T1059.001
+    phrases:
+      - "encoded command"
+    word: PowerShell
+\`\`\``,
+    ],
+  },
+};

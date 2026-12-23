@@ -13,6 +13,7 @@ import {
   WORKER_REVIEW_DECISIONS,
 } from '../../telemetry/constants';
 import {
+  countInput,
   defineReportableEvents,
   detectionRuleTypeInput,
   flagInput,
@@ -48,6 +49,32 @@ export const RULE_COVERAGE_PROPOSAL_KINDS = [
 
 export type RuleCoverageProposalKind = (typeof RULE_COVERAGE_PROPOSAL_KINDS)[number];
 
+/**
+ * How the coverage check found rules: `agent` searched with skills, `fixed` judged the rules the
+ * workflow's own searches returned.
+ */
+export const RULE_COVERAGE_REVIEW_MODES = ['agent', 'fixed'] as const;
+
+export type RuleCoverageReviewMode = (typeof RULE_COVERAGE_REVIEW_MODES)[number];
+
+const ruleCoverageCheckUsageInputSchema = lazySchema(() =>
+  z.strictObject({
+    event: z.literal('rule_coverage_check_usage'),
+    check_cached_tokens: countInput(
+      'Input tokens of the coverage check read from the prompt cache'
+    ),
+    check_input_tokens: countInput('Input tokens of the coverage check, over all its model calls'),
+    check_output_tokens: countInput('Output tokens of the coverage check'),
+    investigation_id: optionalInvestigationIdInput('Investigation the review opened'),
+    review_mode: oneOfInput(RULE_COVERAGE_REVIEW_MODES, 'How the coverage check found rules'),
+    search_terms_input_tokens: countInput('Input tokens of the search terms call; fixed mode only'),
+    search_terms_output_tokens: countInput(
+      'Output tokens of the search terms call; fixed mode only'
+    ),
+    verdict: oneOfInput(RULE_COVERAGE_VERDICTS, "The coverage check's verdict"),
+  })
+);
+
 const ruleCoverageReviewCompletedInputSchema = lazySchema(() =>
   z.strictObject({
     event: z.literal('rule_coverage_review_completed'),
@@ -80,5 +107,6 @@ export const RULE_COVERAGE_REPORTABLE_EVENTS = defineReportableEvents(
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
   {
     rule_coverage_review_completed: ruleCoverageReviewCompletedInputSchema,
+    rule_coverage_check_usage: ruleCoverageCheckUsageInputSchema,
   }
 );

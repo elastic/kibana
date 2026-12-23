@@ -11,6 +11,7 @@ The Worker's global sweep reports the run, and each review reports its own detec
 | `coverage_review.yaml` | `report_review_completed_declined` | `rule_coverage_review_completed` | Right before `stop_declined`, in the entry gate's `dismissed` arm |
 | `coverage_review.yaml` | `report_review_completed_undecided` | `rule_coverage_review_completed` | Right before `stop_expired`, in the entry gate's `expired` arm |
 | `coverage_review.yaml` | `report_review_completed` | `rule_coverage_review_completed` | Right before `emit_result` |
+| `coverage_review.yaml` | `report_check_usage` | `rule_coverage_check_usage` | Right after `report_review_completed`, when the check reported its usage |
 
 The review finds or creates its Investigation through `routes/investigations/find_or_create_investigation.ts`, which reports `worker_investigation_reopened` from TypeScript when a re-review lands on an Investigation an earlier review closed (see the [telemetry README](../../telemetry/README.md)). The route counts the reopen only after reading the execution the body names from workflows management and finding it is a run of the Worker's review workflow; a reopen made by calling the route by hand is not a Worker's and is not reported.
 
@@ -79,3 +80,18 @@ Emitted by a Rule Coverage review for one detection gap (a knowledge indicator),
 | `proposal_id` | keyword | no | The coverage proposal the review asked about: an enable, install, confirm, report or create-rule proposal. It joins to `proposals_proposal_decided`, see [Proposal id](#proposal-id). Absent when the review made none, including when the entry gate ended it |
 
 The review's free-text outputs (`check_error`, `creation_error`, `creation_skip_reason`, rule names) are reported only as the booleans above.
+
+### `alertzero_rule_coverage_check_usage`
+Emitted by a Rule Coverage review once its coverage check ran, right after `alertzero_rule_coverage_review_completed`. It reports what the check cost, so the `agent` and `fixed` review modes can be compared without the token usage setting. The step reports tokens per model step, not the number of model calls: the `ai.agent` step does not return that count.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| envelope | | | See [the envelope](../../telemetry/README.md#the-envelope) |
+| `review_mode` | keyword | yes | `agent` (the check's agent searched with skills) or `fixed` (the workflow ran the searches and the agent judged the results) |
+| `verdict` | keyword | yes | The coverage check's verdict, as in the review event |
+| `check_input_tokens` | long | yes | Input tokens of the coverage check, summed over every model call of its agent round |
+| `check_output_tokens` | long | yes | Output tokens of the coverage check |
+| `check_cached_tokens` | long | yes | Input tokens of the coverage check that the provider read from its prompt cache |
+| `search_terms_input_tokens` | long | yes | Input tokens of the call that picks the search terms. 0 in the `agent` mode |
+| `search_terms_output_tokens` | long | yes | Output tokens of that call. 0 in the `agent` mode |
+| `investigation_id` | keyword | no | The Investigation the review opened. It joins to the review event |

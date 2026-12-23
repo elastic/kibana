@@ -14,6 +14,20 @@ export { ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID as COVERAGE_REVIEW_WORKFLOW_ID } 
 /** Step id of the `ai.agent` step that returns the verdict (coverage_review.yaml). */
 export const COVERAGE_CHECK_STEP_ID = 'coverage_check';
 
+/** `ai.prompt` step that picks search terms before the check in the `fixed` review mode. */
+export const SEARCH_TERMS_STEP_ID = 'extract_search_terms';
+
+/**
+ * How the review searches for rules (`review_mode` input). `agent` lets the check's agent search
+ * with skills; `fixed` runs the searches in the workflow and asks the agent to judge the results.
+ * Set `COVERAGE_REVIEW_MODE` to compare the two on one stack.
+ */
+export const REVIEW_MODES = ['agent', 'fixed'] as const;
+export type ReviewMode = (typeof REVIEW_MODES)[number];
+
+/** Agent Builder stores the check's conversation here. Each round records its model calls. */
+export const CONVERSATIONS_INDEX = '.chat-conversations';
+
 /** Public workflows API version (`elastic-api-version` header). */
 export const WORKFLOWS_API_VERSION = '2023-10-31';
 

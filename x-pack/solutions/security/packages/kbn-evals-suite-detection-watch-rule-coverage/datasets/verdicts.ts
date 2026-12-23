@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import type { CoverageExample, CoverageIndicator } from '../src/types';
+import type { CoverageExample } from '../src/types';
 import type { FixtureRule } from '../src/fixture_rules';
+import { gap } from './gap';
 
 const ENDPOINT_PROCESS_INDEX = 'logs-endpoint.events.process-*';
 const WINDOWS_SECURITY_INDEX = 'winlogbeat-*';
@@ -60,51 +61,6 @@ export const FIXTURE_RULES: FixtureRule[] = [
 ];
 
 const [powershellRule, officeRule, smbRule, crontabRule] = FIXTURE_RULES;
-
-/** Builds an indicator in the shape the hunt producer writes. */
-const gap = ({
-  title,
-  threat,
-  techniques,
-  dataSources,
-  severity,
-  excerpt,
-}: {
-  title: string;
-  threat: string;
-  techniques: Array<{ id: string; name: string }>;
-  dataSources: string[];
-  severity: string;
-  excerpt?: string;
-}): CoverageIndicator => {
-  const summary = title.replace(/^.*?\(T[\d.]+\): /, '');
-  return {
-    type: 'security.coverage',
-    title,
-    description: `${summary}. Coverage review needed: which existing detection rule addresses this threat? ES|QL not executed.`,
-    content: [
-      `Threat:\n${threat}`,
-      `Techniques: ${techniques.map(({ id, name }) => `${id} ${name}`).join('; ')}`,
-      `Data sources: ${dataSources.join(', ')}`,
-      `Severity: ${severity}`,
-      'ES|QL: not executed',
-      ...(excerpt ? [`Report excerpt:\n"${excerpt}"`] : []),
-    ].join('\n\n'),
-    tags: ['consumer:detection', 'status:pending', 'watch:hunt'],
-    attributes: {
-      technique: techniques[0].id,
-      all_techniques: techniques.map(({ id }) => id),
-      severity,
-      data_sources: dataSources,
-      esql_status: 'not_executed',
-    },
-    references: dataSources.map((dataSource) => ({
-      uri: `index://${dataSource}`,
-      relation: 'derived_from',
-      description: 'Data source named by the gap',
-    })),
-  };
-};
 
 /**
  * One example for each verdict other than `prebuilt_available`. The world is the

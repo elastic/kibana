@@ -18,12 +18,15 @@ import {
 } from '../../../common/telemetry/constants';
 import {
   RULE_COVERAGE_PROPOSAL_KINDS,
+  RULE_COVERAGE_REVIEW_MODES,
   RULE_COVERAGE_VERDICTS,
   type RuleCoverageProposalKind,
+  type RuleCoverageReviewMode,
   type RuleCoverageVerdict,
 } from '../../../common/workers/rule_coverage/telemetry';
 import {
   ALERTZERO_TELEMETRY_PREFIX,
+  countField,
   ENVELOPE_SCHEMA,
   flagField,
   optionalInvestigationIdField,
@@ -35,7 +38,19 @@ import {
 
 export const RULE_COVERAGE_TELEMETRY_EVENTS = {
   RuleCoverageReviewCompleted: `${ALERTZERO_TELEMETRY_PREFIX}_rule_coverage_review_completed`,
+  RuleCoverageCheckUsage: `${ALERTZERO_TELEMETRY_PREFIX}_rule_coverage_check_usage`,
 } as const;
+
+export interface AlertZeroRuleCoverageCheckUsagePayload extends AlertZeroEnvelope {
+  check_cached_tokens: number;
+  check_input_tokens: number;
+  check_output_tokens: number;
+  investigation_id?: string;
+  review_mode: RuleCoverageReviewMode;
+  search_terms_input_tokens: number;
+  search_terms_output_tokens: number;
+  verdict: RuleCoverageVerdict;
+}
 
 export interface AlertZeroRuleCoverageReviewCompletedPayload extends AlertZeroEnvelope {
   applied: boolean;
@@ -57,6 +72,7 @@ export interface AlertZeroRuleCoverageReviewCompletedPayload extends AlertZeroEn
 
 export interface RuleCoverageTelemetryEventPayloads {
   [RULE_COVERAGE_TELEMETRY_EVENTS.RuleCoverageReviewCompleted]: AlertZeroRuleCoverageReviewCompletedPayload;
+  [RULE_COVERAGE_TELEMETRY_EVENTS.RuleCoverageCheckUsage]: AlertZeroRuleCoverageCheckUsagePayload;
 }
 
 export const ALERTZERO_RULE_COVERAGE_REVIEW_COMPLETED_EVENT: EventTypeOpts<AlertZeroRuleCoverageReviewCompletedPayload> =
@@ -103,6 +119,36 @@ export const ALERTZERO_RULE_COVERAGE_REVIEW_COMPLETED_EVENT: EventTypeOpts<Alert
     },
   };
 
+export const ALERTZERO_RULE_COVERAGE_CHECK_USAGE_EVENT: EventTypeOpts<AlertZeroRuleCoverageCheckUsagePayload> =
+  {
+    eventType: RULE_COVERAGE_TELEMETRY_EVENTS.RuleCoverageCheckUsage,
+    schema: {
+      ...ENVELOPE_SCHEMA,
+      check_cached_tokens: countField(
+        'Input tokens of the coverage check that the provider read from its prompt cache'
+      ),
+      check_input_tokens: countField(
+        'Input tokens of the coverage check, summed over every model call of its agent round'
+      ),
+      check_output_tokens: countField('Output tokens of the coverage check'),
+      investigation_id: optionalInvestigationIdField(
+        'The Investigation the review opened; joins to the review event'
+      ),
+      review_mode: vocabularyField(
+        'How the coverage check found rules: `agent` searched with skills, `fixed` judged the rules the workflow searches returned',
+        RULE_COVERAGE_REVIEW_MODES
+      ),
+      search_terms_input_tokens: countField(
+        'Input tokens of the call that picks the search terms; 0 in the `agent` mode'
+      ),
+      search_terms_output_tokens: countField(
+        'Output tokens of the call that picks the search terms; 0 in the `agent` mode'
+      ),
+      verdict: vocabularyField("The coverage check's verdict", RULE_COVERAGE_VERDICTS),
+    },
+  };
+
 export const RULE_COVERAGE_TELEMETRY_EVENT_TYPES = [
   ALERTZERO_RULE_COVERAGE_REVIEW_COMPLETED_EVENT,
+  ALERTZERO_RULE_COVERAGE_CHECK_USAGE_EVENT,
 ] as const;

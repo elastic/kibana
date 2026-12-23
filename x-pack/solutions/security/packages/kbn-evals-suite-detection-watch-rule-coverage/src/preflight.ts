@@ -235,11 +235,18 @@ const enableAlertZero = async ({
   fetch: HttpHandler;
   log: ToolingLog;
 }): Promise<() => Promise<void>> => {
-  const { settings } = await fetch<{ settings: Record<string, { userValue?: unknown }> }>(
-    UI_SETTINGS_PATH,
-    { method: 'GET' }
-  );
-  const previous = settings[ALERTZERO_ENABLED_SETTING_ID]?.userValue ?? null;
+  const { settings } = await fetch<{
+    settings: Record<string, { userValue?: unknown; isOverridden?: boolean }>;
+  }>(UI_SETTINGS_PATH, { method: 'GET' });
+  const setting = settings[ALERTZERO_ENABLED_SETTING_ID];
+  // A stack can pin the setting in kibana.yml, and then the API refuses every write.
+  if (setting?.isOverridden) {
+    if (setting.userValue !== true) {
+      throw new Error(`${ALERTZERO_ENABLED_SETTING_ID} is pinned off in kibana.yml`);
+    }
+    return async () => {};
+  }
+  const previous = setting?.userValue ?? null;
   log.info(`Turning on ${ALERTZERO_ENABLED_SETTING_ID} in space ${EVAL_SPACE_ID}`);
   await setUiSetting(fetch, ALERTZERO_ENABLED_SETTING_ID, true);
   return () => setUiSetting(fetch, ALERTZERO_ENABLED_SETTING_ID, previous);

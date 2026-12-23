@@ -141,7 +141,7 @@ describe('coverage evaluators', () => {
       evaluators,
       fetch: jest.fn(),
     }).filter(({ direction }) => direction === 'minimize');
-    const output = { ...check, usage: { inputTokens: 20, cachedTokens: 0 } };
+    const output = { ...check, usage: { inputTokens: 20, cachedTokens: 0, modelCalls: 3 } };
     const scores = await Promise.all(
       tokenEvaluators.map(async ({ name, evaluate }) => [
         name,
@@ -153,6 +153,7 @@ describe('coverage evaluators', () => {
       reported_input_tokens: 20,
       reported_output_tokens: null,
       reported_cached_tokens: 0,
+      model_calls: 3,
     });
   });
 });

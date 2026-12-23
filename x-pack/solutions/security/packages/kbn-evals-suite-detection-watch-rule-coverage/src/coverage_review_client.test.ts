@@ -8,8 +8,13 @@
 import { ToolingLog } from '@kbn/tooling-log';
 import { ExecutionStatus, type WorkflowStepExecutionDto } from '@kbn/workflows';
 import { verdictDataset } from '../datasets/verdicts';
-import { COVERAGE_CHECK_STEP_ID } from './constants';
-import { CoverageReviewClient, extractCoverageCheck } from './coverage_review_client';
+import { COVERAGE_CHECK_STEP_ID, SEARCH_TERMS_STEP_ID } from './constants';
+import {
+  CoverageReviewClient,
+  countRoundCalls,
+  extractCoverageCheck,
+  readReviewMode,
+} from './coverage_review_client';
 
 const step = (fields: Partial<WorkflowStepExecutionDto> = {}): WorkflowStepExecutionDto => ({
   id: 'step-execution',
@@ -72,6 +77,22 @@ describe('extractCoverageCheck', () => {
     });
   });
 
+  // In the `fixed` mode the search terms step is a model call of the check too.
+  it('adds the search terms step to the check usage', () => {
+    expect(
+      extractCoverageCheck([
+        step({
+          stepId: SEARCH_TERMS_STEP_ID,
+          output: { content: {}, metadata: { usage: { inputTokens: 900, outputTokens: 40 } } },
+        }),
+        step({ output }),
+      ])
+    ).toMatchObject({
+      connectorId: 'inference-id',
+      usage: { inputTokens: 1020, outputTokens: 70, cachedTokens: 0 },
+    });
+  });
+
   it('distinguishes a review without an executed check from a check without a verdict', () => {
     expect(extractCoverageCheck([step()])).toMatchObject({
       checkFailed: true,
@@ -92,10 +113,42 @@ describe('extractCoverageCheck', () => {
   });
 });
 
+describe('countRoundCalls', () => {
+  it('sums the model calls of every round', () => {
+    expect(
+      countRoundCalls({
+        conversation_rounds: [
+          { model_usage: { llm_calls: 11 } },
+          { model_usage: { llm_calls: 2 } },
+        ],
+      })
+    ).toBe(13);
+  });
+
+  it('is unknown without rounds', () => {
+    expect(countRoundCalls(undefined)).toBeUndefined();
+    expect(countRoundCalls({})).toBeUndefined();
+  });
+});
+
+describe('readReviewMode', () => {
+  it('keeps the workflow default when unset', () => {
+    expect(readReviewMode('')).toBeUndefined();
+  });
+
+  it('accepts a known mode and rejects others', () => {
+    expect(readReviewMode('fixed')).toBe('fixed');
+    expect(() => readReviewMode('fast')).toThrow('COVERAGE_REVIEW_MODE');
+  });
+});
+
 describe('CoverageReviewClient', () => {
   const esClient = {
     index: jest.fn().mockResolvedValue({}),
     delete: jest.fn().mockResolvedValue({}),
+    search: jest.fn().mockResolvedValue({
+      hits: { hits: [{ _source: { conversation_rounds: [{ model_usage: { llm_calls: 9 } }] } }] },
+    }),
   };
   const log = new ToolingLog();
   const { input } = verdictDataset[0];
@@ -119,7 +172,13 @@ describe('CoverageReviewClient', () => {
       .mockResolvedValue({});
     const client = new CoverageReviewClient(fetch, esClient, log, 'inference-id');
 
-    await expect(client.run(input)).resolves.toMatchObject({ checkFailed: false });
+    await expect(client.run(input)).resolves.toMatchObject({
+      checkFailed: false,
+      usage: { inputTokens: 120, modelCalls: 9 },
+    });
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({ query: { ids: { values: ['check-id'] } } })
+    );
     expect(fetch.mock.calls.map(([path, { method }]) => `${method} ${path}`)).toEqual([
       expect.stringMatching(/^POST .*\/run$/),
       'GET /api/workflows/executions/run-id',

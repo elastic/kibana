@@ -20,11 +20,15 @@ import {
   AGENT_BUILDER_CONVERSATIONS_PATH,
   AI_INDEX_ID,
   AI_INDEX_NAME,
+  CONVERSATIONS_INDEX,
   COVERAGE_CHECK_STEP_ID,
   COVERAGE_REVIEW_WORKFLOW_ID,
   EVAL_INDICATOR_TAG,
   EVAL_SPACE_ID,
   INVESTIGATION_STEP_ID,
+  REVIEW_MODES,
+  type ReviewMode,
+  SEARCH_TERMS_STEP_ID,
   WORKFLOWS_API_VERSION,
 } from './constants';
 import { ModelMismatchError } from './model_mismatch_error';
@@ -59,6 +63,61 @@ const stepOutput = (
 ): Record<string, unknown> | undefined =>
   asRecord(steps.find((record) => record.stepId === stepId && record.output != null)?.output);
 
+const usageOf = (
+  steps: WorkflowStepExecutionDto[],
+  stepId: string
+): Record<string, unknown> | undefined =>
+  asRecord(asRecord(stepOutput(steps, stepId)?.metadata)?.usage);
+
+/** The check's model steps. `extract_search_terms` runs only in the `fixed` review mode. */
+const CHECK_MODEL_STEP_IDS = [SEARCH_TERMS_STEP_ID, COVERAGE_CHECK_STEP_ID];
+
+const sumUsage = (steps: WorkflowStepExecutionDto[]): CoverageCheckResult['usage'] | undefined => {
+  const usages = CHECK_MODEL_STEP_IDS.flatMap((id): Array<Record<string, unknown>> => {
+    const usage = usageOf(steps, id);
+    return usage ? [usage] : [];
+  });
+  if (usages.length === 0) {
+    return undefined;
+  }
+  const total = (field: string): number | undefined =>
+    usages.reduce<number | undefined>((sum, usage) => {
+      const count = asTokenCount(usage[field]);
+      return count === undefined ? sum : (sum ?? 0) + count;
+    }, undefined);
+  return {
+    inputTokens: total('inputTokens'),
+    outputTokens: total('outputTokens'),
+    cachedTokens: total('cachedTokens'),
+  };
+};
+
+/** Sums the model calls of every round, as Agent Builder records them on the conversation. */
+export const countRoundCalls = (source: unknown): number | undefined => {
+  const rounds = asRecord(source)?.conversation_rounds;
+  if (!Array.isArray(rounds)) {
+    return undefined;
+  }
+  return rounds.reduce<number>(
+    (sum, round) => sum + (asTokenCount(asRecord(asRecord(round)?.model_usage)?.llm_calls) ?? 0),
+    0
+  );
+};
+
+/** The review mode to request, from `COVERAGE_REVIEW_MODE`. Unset keeps the workflow default. */
+export const readReviewMode = (
+  value = process.env.COVERAGE_REVIEW_MODE
+): ReviewMode | undefined => {
+  if (!value) {
+    return undefined;
+  }
+  const mode = REVIEW_MODES.find((m) => m === value);
+  if (!mode) {
+    throw new Error(`COVERAGE_REVIEW_MODE must be one of ${REVIEW_MODES.join(', ')}, got ${value}`);
+  }
+  return mode;
+};
+
 /**
  * Reads the verdict from the `coverage_check` step records. A step writes one record when it
  * starts (no output) and one with its result, so the record with an output is the result.
@@ -70,13 +129,8 @@ export const extractCoverageCheck = (
   const failedRecord = records.find(({ error }) => error != null);
   const output = stepOutput(steps, COVERAGE_CHECK_STEP_ID);
   const structured = asRecord(output?.structured_output);
-  const metadataUsage = asRecord(asRecord(output?.metadata)?.usage);
-  const connectorId = asString(metadataUsage?.connectorId);
-  const usage = metadataUsage && {
-    inputTokens: asTokenCount(metadataUsage.inputTokens),
-    outputTokens: asTokenCount(metadataUsage.outputTokens),
-    cachedTokens: asTokenCount(metadataUsage.cachedTokens),
-  };
+  const connectorId = asString(usageOf(steps, COVERAGE_CHECK_STEP_ID)?.connectorId);
+  const usage = sumUsage(steps);
 
   const verdict = asString(structured?.verdict);
   if (!structured || !verdict) {
@@ -136,6 +190,7 @@ interface OpenRun {
 interface CoverageIndexClient {
   index: OmitThisParameter<EsClient['index']>;
   delete: OmitThisParameter<EsClient['delete']>;
+  search: OmitThisParameter<EsClient['search']>;
 }
 
 /**
@@ -155,7 +210,8 @@ export class CoverageReviewClient {
     private readonly esClient: CoverageIndexClient,
     private readonly log: ToolingLog,
     /** Inference endpoint the check must run on. A run on any other model is an error. */
-    private readonly expectedConnectorId: string
+    private readonly expectedConnectorId: string,
+    private readonly reviewMode: ReviewMode | undefined = readReviewMode()
   ) {}
 
   /**
@@ -184,10 +240,13 @@ export class CoverageReviewClient {
         }
       );
       const steps = execution.stepExecutions ?? [];
+      const check = extractCoverageCheck(steps);
+      const modelCalls = check.usage && (await this.countModelCalls(steps));
       const result: CoverageCheckResult = {
         workflowExecutionId,
         executionStatus: execution.status,
-        ...extractCoverageCheck(steps),
+        ...check,
+        ...(check.usage && { usage: { ...check.usage, modelCalls } }),
       };
       if (!result.checkFailed && result.connectorId !== this.expectedConnectorId) {
         throw new ModelMismatchError(
@@ -269,10 +328,39 @@ export class CoverageReviewClient {
           ki_id: kiId,
           ai_index_id: AI_INDEX_ID,
           autonomy_level: 'assisted',
+          ...(this.reviewMode && { review_mode: this.reviewMode }),
         },
       }),
     });
     return workflowExecutionId;
+  }
+
+  /**
+   * One call per `extract_search_terms` run, plus the calls Agent Builder recorded on the check's
+   * conversation. The conversation API answers only its owner, and the run's owner is not the
+   * eval user, so the count is read from the index. Undefined when it can't be read.
+   */
+  private async countModelCalls(steps: WorkflowStepExecutionDto[]): Promise<number | undefined> {
+    const conversationId = asString(stepOutput(steps, COVERAGE_CHECK_STEP_ID)?.conversation_id);
+    if (!conversationId) {
+      return undefined;
+    }
+    try {
+      const { hits } = await this.esClient.search({
+        index: CONVERSATIONS_INDEX,
+        size: 1,
+        query: { ids: { values: [conversationId] } },
+        _source: ['conversation_rounds.model_usage.llm_calls'],
+      });
+      const agentCalls = countRoundCalls(hits.hits[0]?._source);
+      if (agentCalls === undefined) {
+        return undefined;
+      }
+      return agentCalls + (usageOf(steps, SEARCH_TERMS_STEP_ID) ? 1 : 0);
+    } catch (err) {
+      this.log.warning(`Could not read the model calls of ${conversationId}: ${errorMessage(err)}`);
+      return undefined;
+    }
   }
 
   private async deleteIndicator(kiId: string): Promise<void> {
