@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   EuiBadge,
+  EuiButton,
   EuiButtonEmpty,
-  EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
@@ -19,7 +19,10 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import { getNightshiftCapabilities, NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import { dynamic } from '@kbn/shared-ux-utility';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import {
@@ -27,8 +30,15 @@ import {
   type InvestigationLocatorParams,
 } from '@kbn/nightshift-investigations-plugin/common';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { getFormattedError } from '../../../common/errors';
+import { INVESTIGATE_BUTTON_LABEL } from '../../../common/messages';
+import { InvestigationsEmptyPrompt } from '../../../components/entities/investigation/investigations_empty_prompt';
 import { SeverityBadge } from '../../../components/ui/severity_badge';
+import {
+  isNightshiftSetUp,
+  useInvestigatorServiceAccount,
+} from '../../../data/service_accounts/use_investigator_service_account';
 import { useFormatTimestamp } from '../../../hooks/use_format_timestamp';
 import { useKibana } from '../../../hooks/use_kibana';
 import { formatRelativeTime } from '../significant_events/significant_event_fields';
@@ -56,14 +66,6 @@ const RETRY_LABEL = i18n.translate('xpack.nightshift.homepageV2.recentInvestigat
   defaultMessage: 'Try again',
 });
 
-const EMPTY_TITLE = i18n.translate('xpack.nightshift.homepageV2.recentInvestigations.emptyTitle', {
-  defaultMessage: 'No investigations yet',
-});
-
-const EMPTY_BODY = i18n.translate('xpack.nightshift.homepageV2.recentInvestigations.emptyBody', {
-  defaultMessage: 'Investigate an alert or a significant event and it shows up here.',
-});
-
 const UNTITLED_LABEL = i18n.translate('xpack.nightshift.homepageV2.recentInvestigations.untitled', {
   defaultMessage: 'Untitled investigation',
 });
@@ -79,6 +81,13 @@ const OPEN_LABEL = i18n.translate('xpack.nightshift.homepageV2.recentInvestigati
 const CLOSED_LABEL = i18n.translate('xpack.nightshift.homepageV2.recentInvestigations.closed', {
   defaultMessage: 'Closed',
 });
+
+// The modal loads when it first opens.
+const StartInvestigationPanel = dynamic(() =>
+  import('../../../components/start_investigation_panel').then(
+    ({ StartInvestigationPanel: Panel }) => ({ default: Panel })
+  )
+);
 
 const startedLabel = (relativeTime: string) =>
   i18n.translate('xpack.nightshift.homepageV2.recentInvestigations.started', {
@@ -110,7 +119,7 @@ const InvestigationStatusBadge = ({ investigation }: { investigation: Investigat
 
 /** The newest investigations, each linking to its flyout on the Investigations page. */
 export function RecentInvestigationsSection(): React.ReactElement {
-  const { application, share } = useKibana().services;
+  const { application, featureFlags, nightshiftInvestigations, share } = useKibana().services;
   const formatTimestamp = useFormatTimestamp();
   const investigationLocator = share.url.locators.get<InvestigationLocatorParams>(
     NIGHTSHIFT_INVESTIGATION_LOCATOR_ID
@@ -118,7 +127,29 @@ export function RecentInvestigationsSection(): React.ReactElement {
   const investigationsUrl = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
     path: '/investigations',
   });
+  const automationsUrl = application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/automations' });
   const { data: investigations, isLoading, error, refetch } = useRecentInvestigations();
+
+  // Same rule as the Investigations page: manage privilege and the investigations client. The
+  // homepage also renders before the setup, when nightshift cannot investigate yet. A failed
+  // status read does not hide the actions: only a space known to need the setup does.
+  const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
+  const serviceAccount = useInvestigatorServiceAccount();
+  const needsSetup =
+    serviceAccount.isLoading ||
+    (serviceAccount.isSuccess && !isNightshiftSetUp(serviceAccount.data));
+  const canStartInvestigation =
+    canManage && nightshiftInvestigations?.investigationsClient != null && !needsSetup;
+  const nightshiftEnabled = featureFlags.useBooleanValue(NIGHTSHIFT_ENABLED_FLAG, false);
+  const canCreateAutomation = canStartInvestigation && nightshiftEnabled;
+
+  const [isStartInvestigationOpen, setIsStartInvestigationOpen] = useState(false);
+  const openStartInvestigation = useCallback(() => setIsStartInvestigationOpen(true), []);
+  const closeStartInvestigation = useCallback(() => setIsStartInvestigationOpen(false), []);
+  const openAutomations = useCallback(
+    () => application.navigateToUrl(automationsUrl),
+    [application, automationsUrl]
+  );
 
   const renderBody = () => {
     if (isLoading) {
@@ -152,12 +183,10 @@ export function RecentInvestigationsSection(): React.ReactElement {
     }
     if (!investigations?.length) {
       return (
-        <EuiEmptyPrompt
-          iconType="magnify"
-          titleSize="xs"
-          title={<h3>{EMPTY_TITLE}</h3>}
-          body={<p>{EMPTY_BODY}</p>}
-          data-test-subj="nightshiftHomepageV2RecentInvestigationsEmpty"
+        <InvestigationsEmptyPrompt
+          onStartInvestigation={canStartInvestigation ? openStartInvestigation : undefined}
+          onCreateAutomation={canCreateAutomation ? openAutomations : undefined}
+          ebtElement={NIGHTSHIFT_EBT_ELEMENTS.HOMEPAGE_V2}
         />
       );
     }
@@ -212,7 +241,12 @@ export function RecentInvestigationsSection(): React.ReactElement {
 
   return (
     <section data-test-subj="nightshiftHomepageV2RecentInvestigations">
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
+      <EuiFlexGroup
+        alignItems="center"
+        justifyContent="spaceBetween"
+        gutterSize="s"
+        responsive={false}
+      >
         <EuiFlexItem>
           <EuiTitle size="s">
             <h2>{TITLE}</h2>
@@ -227,12 +261,32 @@ export function RecentInvestigationsSection(): React.ReactElement {
             {VIEW_ALL_LABEL}
           </EuiButtonEmpty>
         </EuiFlexItem>
+        {/* The empty prompt has its own button, so this one shows only above a list. */}
+        {canStartInvestigation && Boolean(investigations?.length) && (
+          <EuiFlexItem grow={false}>
+            <EuiButton
+              size="s"
+              iconType="inspect"
+              onClick={openStartInvestigation}
+              data-test-subj="nightshiftHomepageV2RecentInvestigationsInvestigate"
+              {...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.OPEN_START_INVESTIGATION,
+                element: NIGHTSHIFT_EBT_ELEMENTS.HOMEPAGE_V2,
+              })}
+            >
+              {INVESTIGATE_BUTTON_LABEL}
+            </EuiButton>
+          </EuiFlexItem>
+        )}
       </EuiFlexGroup>
       <EuiText size="s" color="subdued">
         <p>{DESCRIPTION}</p>
       </EuiText>
       <EuiSpacer size="m" />
       {renderBody()}
+      {canStartInvestigation && isStartInvestigationOpen && (
+        <StartInvestigationPanel onClose={closeStartInvestigation} />
+      )}
     </section>
   );
 }

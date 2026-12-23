@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { css } from '@emotion/react';
 import React, {
   forwardRef,
   useCallback,
@@ -15,27 +14,12 @@ import React, {
   useState,
 } from 'react';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIllustration,
-  EuiPanel,
-  EuiText,
-  useEuiTheme,
-} from '@elastic/eui';
-import { searchBarAnalytics } from '@elastic/eui-illustrations';
+import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
-import { getEbtProps } from '@kbn/ebt-click';
 import type { Severity } from '@kbn/nightshift-investigations-plugin/common';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
-import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
+import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import {
-  CREATE_AUTOMATION_BUTTON_LABEL,
-  INVESTIGATE_BUTTON_LABEL,
-  NO_INVESTIGATIONS_EMPTY_BODY,
   NO_INVESTIGATIONS_EMPTY_TITLE,
   NO_INVESTIGATIONS_FILTERED_EMPTY_TITLE,
 } from '../../../common/messages';
@@ -50,6 +34,7 @@ import {
   isInvestigationSectionVisible,
   STICKY_HEADER_HEIGHT_VAR,
 } from './investigation_section';
+import { InvestigationsEmptyPrompt } from './investigations_empty_prompt';
 import { scrollSectionIntoView } from './scroll_section_into_view';
 
 /** Per space: the base path carries the space prefix (`/s/<space id>`). */
@@ -175,86 +160,12 @@ export const InvestigationList = forwardRef<InvestigationListHandle, Investigati
         : NO_INVESTIGATIONS_EMPTY_TITLE;
 
       return (
-        <EuiPanel
-          hasBorder
-          hasShadow={false}
-          paddingSize="none"
-          data-test-subj="nightshiftInvestigationsEmpty"
-          css={css`
-            box-sizing: border-box;
-            overflow: hidden;
-            border-radius: ${euiTheme.border.radius.panel};
-          `}
-        >
-          <EuiEmptyPrompt
-            color="transparent"
-            titleSize="xs"
-            paddingSize="m"
-            css={css`
-              padding-block: ${euiTheme.size.l};
-            `}
-            icon={
-              <EuiIllustration
-                type={searchBarAnalytics}
-                alt=""
-                fullWidth={false}
-                css={css`
-                  max-inline-size: ${euiTheme.base * 5}px;
-                  margin-inline: auto;
-                `}
-              />
-            }
-            title={<h3>{emptyTitle}</h3>}
-            body={
-              <EuiText size="s">
-                <p>{NO_INVESTIGATIONS_EMPTY_BODY}</p>
-              </EuiText>
-            }
-            actions={
-              onStartInvestigation || onCreateAutomation ? (
-                <EuiFlexGroup
-                  gutterSize="s"
-                  alignItems="center"
-                  justifyContent="center"
-                  responsive={false}
-                  wrap={false}
-                >
-                  {onStartInvestigation && (
-                    <EuiFlexItem grow={false}>
-                      <EuiButton
-                        size="s"
-                        iconType="inspect"
-                        onClick={onStartInvestigation}
-                        data-test-subj="nightshiftInvestigationsEmptyInvestigate"
-                        {...getEbtProps({
-                          action: NIGHTSHIFT_EBT_ACTIONS.OPEN_START_INVESTIGATION,
-                          element: NIGHTSHIFT_EBT_ELEMENTS.INVESTIGATIONS_LIST,
-                        })}
-                      >
-                        {INVESTIGATE_BUTTON_LABEL}
-                      </EuiButton>
-                    </EuiFlexItem>
-                  )}
-                  {onCreateAutomation && (
-                    <EuiFlexItem grow={false}>
-                      <EuiButtonEmpty
-                        size="s"
-                        onClick={onCreateAutomation}
-                        data-test-subj="nightshiftInvestigationsEmptyCreateAutomation"
-                        {...getEbtProps({
-                          action: NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATIONS,
-                          element: NIGHTSHIFT_EBT_ELEMENTS.INVESTIGATIONS_LIST,
-                        })}
-                      >
-                        {CREATE_AUTOMATION_BUTTON_LABEL}
-                      </EuiButtonEmpty>
-                    </EuiFlexItem>
-                  )}
-                </EuiFlexGroup>
-              ) : undefined
-            }
-          />
-        </EuiPanel>
+        <InvestigationsEmptyPrompt
+          title={emptyTitle}
+          onStartInvestigation={onStartInvestigation}
+          onCreateAutomation={onCreateAutomation}
+          ebtElement={NIGHTSHIFT_EBT_ELEMENTS.INVESTIGATIONS_LIST}
+        />
       );
     }
 
