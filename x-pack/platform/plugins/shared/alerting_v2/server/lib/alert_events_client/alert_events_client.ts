@@ -174,6 +174,7 @@ export class AlertEventsClient {
       ...(event.routing != null && event.routing.tags.length > 0
         ? { routing: { tags: event.routing.tags } }
         : {}),
+      ...(event.config != null ? { config: event.config } : {}),
     };
 
     // `refresh: 'wait_for'` ensures the written doc is visible to the next

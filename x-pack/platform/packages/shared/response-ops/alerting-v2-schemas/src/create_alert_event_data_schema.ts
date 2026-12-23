@@ -7,6 +7,7 @@
 
 import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
 import { ALERT_EPISODE_STATUS } from './alert_action_schema';
+import { alertEventConfigTypeSchema } from './alert_event_schema';
 import { tagsSchema } from './common';
 import {
   ID_MAX_LENGTH,
@@ -108,10 +109,7 @@ const refineIdentityFields = (
   }
 };
 
-/**
- * Used as the input schema for the `alerting.create_alert` workflow step.
- */
-export const createAlertEventDataSchema = lazySchema(() =>
+const createAlertEventObjectSchema = lazySchema(() =>
   createAlertEventBodyBaseObjectSchema
     .extend({
       source: externalEventSourceSchema,
@@ -122,6 +120,33 @@ export const createAlertEventDataSchema = lazySchema(() =>
         .strict()
         .optional()
         .describe('Action-policy routing tags. Omit to leave routing unset.'),
+    })
+    .strict()
+);
+
+/**
+ * Used as the input schema for the `alerting.create_alert` workflow step.
+ */
+export const createAlertEventDataSchema = lazySchema(() =>
+  createAlertEventObjectSchema.superRefine(refineIdentityFields)
+);
+
+/**
+ * Used by `AlertEventsClient.createAlertEvent`. Adds `config`, the Kibana config that produced
+ * the alert (e.g. an external source), which only server code may set: the workflow step
+ * rejects it, so a workflow cannot attribute its alerts to a config it does not own.
+ */
+export const createAlertEventInternalDataSchema = lazySchema(() =>
+  createAlertEventObjectSchema
+    .extend({
+      config: z
+        .object({
+          type: alertEventConfigTypeSchema,
+          id: z.string().min(1).max(ID_MAX_LENGTH),
+          version: z.number().int().min(1).optional(),
+        })
+        .strict()
+        .optional(),
     })
     .strict()
     .superRefine(refineIdentityFields)
@@ -135,5 +160,5 @@ export const createAlertEventResponseSchema = lazySchema(() =>
 );
 
 /** Normalized ingest payload — `source` is always present past the HTTP edge. */
-export type CreateAlertEventData = z.infer<typeof createAlertEventDataSchema>;
+export type CreateAlertEventData = z.infer<typeof createAlertEventInternalDataSchema>;
 export type CreateAlertEventResponse = z.infer<typeof createAlertEventResponseSchema>;
