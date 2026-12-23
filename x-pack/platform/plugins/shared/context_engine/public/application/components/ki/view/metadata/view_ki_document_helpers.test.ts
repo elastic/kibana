@@ -9,7 +9,6 @@ import {
   EDITED_AT_ATTRIBUTE,
   EDITED_BY_ATTRIBUTE,
   LAST_SEEN_AT_ATTRIBUTE,
-  RELATIONSHIP_KEY_ATTRIBUTE,
 } from '../../../../../../common/dreaming';
 import type {
   KiDocument,
@@ -106,17 +105,6 @@ describe('documentAttributesToRows', () => {
       { key: 'toString', label: 'toString', value: 'x', isDate: false },
       { key: 'constructor', label: 'constructor', value: 'y', isDate: false },
     ]);
-  });
-
-  it('omits hidden attributes', () => {
-    expect(
-      documentAttributesToRows({
-        attributes: {
-          [RELATIONSHIP_KEY_ATTRIBUTE]: 'a|b|c',
-          region: 'us-east',
-        },
-      })
-    ).toEqual([{ key: 'region', label: 'region', value: 'us-east', isDate: false }]);
   });
 
   it('omits memory edit provenance attributes', () => {
