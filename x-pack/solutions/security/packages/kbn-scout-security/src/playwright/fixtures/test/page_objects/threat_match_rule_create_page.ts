@@ -257,9 +257,7 @@ export class ThreatMatchRuleCreatePage {
 
   /** Empties a query bar input, which has no clear button. */
   async clearQuery(input: Locator): Promise<void> {
-    await input.click();
-    await input.press('ControlOrMeta+a');
-    await input.press('Delete');
+    await input.clear();
     await this.closeSuggestions(input);
   }
 
