@@ -1,8 +1,10 @@
 /*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
- * or more contributor license agreements. Licensed under the Elastic License
- * 2.0; you may not use this file except in compliance with the Elastic License
- * 2.0.
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
 import type { RJSFSchema, UiSchema, Widget } from '@rjsf/utils';
@@ -130,6 +132,13 @@ export const toSentenceCase = (name: string): string => {
 type RootSchema = Parameters<typeof resolveRef>[1];
 
 /**
+ * How many schemas the ref inlining visits before it leaves the rest as refs. A schema whose refs
+ * fan out (A holds two Bs, each B two Cs...) grows with every level, so an author's input cannot
+ * make the page do unbounded work: RJSF still resolves a ref that stays when it renders it.
+ */
+const MAX_INLINED_SCHEMAS = 5000;
+
+/**
  * Puts the schema of each `$ref` in place of the ref, in fields, list items, and map values, so
  * the widget checks below see the `type` and `format`. Keys next to the ref, such as `title`,
  * win. A ref that points back to itself stays a ref: RJSF resolves it when it renders.
@@ -137,18 +146,20 @@ type RootSchema = Parameters<typeof resolveRef>[1];
 const inlineRefs = (
   field: JSONSchema7,
   root: RootSchema,
-  seen: ReadonlySet<string>
+  seen: ReadonlySet<string>,
+  budget: { remaining: number }
 ): JSONSchema7 => {
+  budget.remaining -= 1;
   const { $ref: ref, ...siblings } = field;
-  if (ref !== undefined && !seen.has(ref)) {
+  if (ref !== undefined && !seen.has(ref) && budget.remaining > 0) {
     const target = resolveRef(ref, root);
     if (target) {
-      return inlineRefs({ ...target, ...siblings }, root, new Set([...seen, ref]));
+      return inlineRefs({ ...target, ...siblings }, root, new Set([...seen, ref]), budget);
     }
   }
   const { properties, items, additionalProperties } = field;
   const inline = (child: JSONSchema7Definition): JSONSchema7Definition =>
-    isSchemaObject(child) ? inlineRefs(child, root, seen) : child;
+    isSchemaObject(child) ? inlineRefs(child, root, seen, budget) : child;
   return {
     ...field,
     ...(properties
@@ -170,7 +181,10 @@ const inlineRefs = (
 };
 
 const withInlineRefs = (inputs: FormInputs | undefined): FormInputs | undefined =>
-  inputs && (inlineRefs(inputs as JSONSchema7, inputs as RootSchema, new Set()) as FormInputs);
+  inputs &&
+  (inlineRefs(inputs as JSONSchema7, inputs as RootSchema, new Set(), {
+    remaining: MAX_INLINED_SCHEMAS,
+  }) as FormInputs);
 
 /** Titles the fields inside a field: an object's properties and a list's item fields. */
 const toFormField = (field: JSONSchema7): JSONSchema7 => {
@@ -274,7 +288,7 @@ export const toFormUiSchema = (
     ...ui,
     ...(order ? { 'ui:order': order.includes('*') ? order : [...order, '*'] } : {}),
     'ui:submitButtonOptions': {
-      submitText: i18n.translate('workflowsForms.form.submit', { defaultMessage: 'Submit' }),
+      submitText: i18n.translate('workflowsFormRenderer.submit', { defaultMessage: 'Submit' }),
       ...ui?.['ui:submitButtonOptions'],
     },
   };
