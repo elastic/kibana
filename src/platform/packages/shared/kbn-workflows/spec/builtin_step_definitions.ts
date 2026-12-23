@@ -324,14 +324,6 @@ export const builtInStepDefinitions: BaseStepDefinition[] = [
           default: medium
       required:
         - reason`,
-        `- name: ask_in_slack
-  type: waitForInput
-  with:
-    message: "Choose how to proceed"
-    channels:
-      slack_api:
-        connector-id: my-slack-api-connector
-        channels: ['C0123456789', '#alerts']`,
         `- name: ask_by_email
   type: waitForInput
   with:
@@ -400,11 +392,6 @@ export const builtInStepDefinitions: BaseStepDefinition[] = [
     approveLabel: Approve
     rejectLabel: Decline
     channels:
-      slack:
-        connector-id: my-slack-webhook-connector
-      slack_api:
-        connector-id: my-slack-api-connector
-        channels: ['C0123456789', '#alerts']
       email:
         connector-id: my-email-connector
         to: ['oncall@example.com']
