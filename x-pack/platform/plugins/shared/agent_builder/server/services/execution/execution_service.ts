@@ -544,9 +544,19 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     };
   }
 
-  async getExecution(executionId: string): Promise<AgentExecution | undefined> {
-    const executionClient = this.createExecutionClient();
-    return executionClient.get(executionId);
+  getExecution(
+    executionId: string,
+    options: { includeEvents: true }
+  ): Promise<(AgentExecution & { events: ChatEvent[] }) | undefined>;
+  getExecution(
+    executionId: string,
+    options?: { includeEvents?: boolean }
+  ): Promise<AgentExecution | undefined>;
+  async getExecution(
+    executionId: string,
+    options?: { includeEvents?: boolean }
+  ): Promise<AgentExecution | undefined> {
+    return this.createExecutionClient().get(executionId, options);
   }
 
   async abortExecution(

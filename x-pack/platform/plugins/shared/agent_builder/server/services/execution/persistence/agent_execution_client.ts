@@ -35,6 +35,13 @@ import { EVENT_BATCH_READ_PAGE_SIZE } from '../constants';
 
 const UPDATE_RETRY_ON_CONFLICT = 3;
 
+interface GetExecutionOptions {
+  signal?: AbortSignal;
+  includeEvents?: boolean;
+}
+
+type ExecutionSnapshot = AgentExecution & { events?: ChatEvent[] };
+
 type CreateExecutionParams = Pick<
   AgentExecution,
   | 'executionId'
@@ -149,7 +156,7 @@ export interface AgentExecutionClient {
    * Get an execution document by id (real-time GET). Returns undefined if not found. `signal`
    * aborts the read.
    */
-  get(executionId: string, options?: { signal?: AbortSignal }): Promise<AgentExecution | undefined>;
+  get(executionId: string, options?: GetExecutionOptions): Promise<ExecutionSnapshot | undefined>;
 
   /**
    * Updates the execution status. `aborted` is sticky against a later `failed` or `completed`.
@@ -286,13 +293,20 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
 
   async get(
     executionId: string,
-    { signal }: { signal?: AbortSignal } = {}
-  ): Promise<AgentExecution | undefined> {
+    { signal, includeEvents }: GetExecutionOptions = {}
+  ): Promise<ExecutionSnapshot | undefined> {
     const source = await this.getSource(executionId, signal);
     if (!source) {
       return undefined;
     }
-    return fromEs(source);
+    const execution = fromEs(source);
+    if (!includeEvents) {
+      return execution;
+    }
+
+    // Use the same document for the status and the published batch count.
+    const { events } = await this.readStoredEvents(executionId, source, 0);
+    return { ...execution, events };
   }
 
   async updateStatus(
@@ -484,7 +498,14 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
     if (!source) {
       throw new Error(`Execution ${executionId} not found`);
     }
+    return this.readStoredEvents(executionId, source, from);
+  }
 
+  private async readStoredEvents(
+    executionId: string,
+    source: Pick<AgentExecutionProperties, 'batch_count' | 'events'>,
+    from: number
+  ): Promise<{ events: ChatEvent[]; cursor: number }> {
     const { batch_count: batchCount, events: inlineEvents = [] } = source;
     if (batchCount === undefined) {
       const events = inlineEvents.slice(from);

@@ -431,7 +431,7 @@ describe('AgentExecutionClient', () => {
       expect((await getClient.get('exec-1'))?.response).toEqual({ message: 'old' });
     });
 
-    it('does not return the events of an execution', async () => {
+    it('omits inline events by default', async () => {
       esClient.get.mockResolvedValueOnce({
         _source: { ...baseSource, event_count: 1, events: [chunkEvent('a')] },
       } as never);
@@ -442,12 +442,37 @@ describe('AgentExecutionClient', () => {
       expect(execution).not.toHaveProperty('eventCount');
     });
 
+    it('includes legacy inline events on request without reading batches', async () => {
+      const events = [chunkEvent('a')];
+      esClient.get.mockResolvedValueOnce({ _source: { ...baseSource, events } } as never);
+
+      const execution = await getClient.get('exec-1', { includeEvents: true });
+
+      expect(execution?.events).toEqual(events);
+      expect(esClient.mget).not.toHaveBeenCalled();
+    });
+
+    it('includes the published batches of a running execution in order on request', async () => {
+      esClient.get.mockResolvedValueOnce({
+        _source: { ...baseSource, status: ExecutionStatus.running, batch_count: 2 },
+      } as never);
+      esClient.mget.mockResolvedValueOnce({
+        docs: ['a', 'b'].map((text) => ({ found: true, _source: { events: [chunkEvent(text)] } })),
+      } as never);
+
+      const execution = await getClient.get('exec-1', { includeEvents: true });
+
+      expect(execution?.events).toEqual([chunkEvent('a'), chunkEvent('b')]);
+      expect(esClient.get).toHaveBeenCalledTimes(1);
+    });
+
     it('has no response while the execution has not completed', async () => {
       esClient.get.mockResolvedValueOnce({
         _source: { ...baseSource, status: ExecutionStatus.running, batch_count: 1 },
       } as never);
 
       expect(await getClient.get('exec-1')).not.toHaveProperty('response');
+      expect(esClient.mget).not.toHaveBeenCalled();
     });
   });
 

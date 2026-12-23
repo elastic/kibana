@@ -32,12 +32,7 @@ import type { RunToolFn, ModelProvider } from './runner';
 import type { RunAgentFn } from './agents';
 import type { HooksServiceSetup } from './hooks/types';
 import type { BuiltInPluginDefinition, PluginRegistry } from './plugins';
-import type {
-  ExecuteAgentParams,
-  ExecuteAgentResult,
-  AgentExecution,
-  FindExecutionsOptions,
-} from './execution';
+import type { AgentExecutionService } from './execution';
 
 /**
  * AgentBuilder tool service's setup contract.
@@ -186,24 +181,10 @@ export interface AgentsStart {
 /**
  * AgentBuilder execution service's start contract.
  */
-export interface ExecutionStart {
-  /**
-   * Execute an agent.
-   */
-  executeAgent(params: ExecuteAgentParams): Promise<ExecuteAgentResult>;
-  /**
-   * Retrieve an agent execution by its ID. The events of the execution are not returned, and are
-   * not available through this contract.
-   */
-  getExecution(executionId: string): Promise<AgentExecution | undefined>;
-  /**
-   * Find executions matching the given filters.
-   */
-  findExecutions(
-    request: KibanaRequest,
-    options?: FindExecutionsOptions
-  ): Promise<AgentExecution[]>;
-}
+export type ExecutionStart = Pick<
+  AgentExecutionService,
+  'executeAgent' | 'getExecution' | 'findExecutions'
+>;
 
 export interface PluginsSetup {
   /**

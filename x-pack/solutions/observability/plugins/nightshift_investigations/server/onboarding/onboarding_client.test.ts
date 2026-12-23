@@ -72,7 +72,9 @@ const setup = ({
   };
   const agentExecutionService = {
     findExecutions: jest.fn().mockResolvedValue(agentExecutions),
-    getExecution: jest.fn().mockResolvedValue(agentExecution),
+    getExecution: jest.fn(async (_id: string, options?: { includeEvents?: boolean }) =>
+      options?.includeEvents ? agentExecution : undefined
+    ),
   };
   const agentAvailability = { kind: 'always' } as never;
   const actionsClient = actionsClientMock.create();
@@ -403,7 +405,9 @@ describe('createOnboardingClient', () => {
         sort: { field: '@timestamp', order: 'desc' },
         size: 1,
       });
-      expect(agentExecutionService.getExecution).toHaveBeenCalledWith('agent-1');
+      expect(agentExecutionService.getExecution).toHaveBeenCalledWith('agent-1', {
+        includeEvents: true,
+      });
     });
 
     it('keeps the newest 20 tool calls and caps long intents', async () => {

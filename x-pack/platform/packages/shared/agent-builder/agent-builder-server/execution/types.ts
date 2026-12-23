@@ -399,11 +399,16 @@ export interface AgentExecutionService {
    */
   assertCanRunAgent(params: { request: KibanaRequest; agentId: string }): Promise<void>;
 
-  /**
-   * Retrieve an agent execution by its ID. Does not return the events; use `followExecution` to
-   * read them.
-   */
-  getExecution(executionId: string): Promise<AgentExecution | undefined>;
+  /** Include a snapshot of the events stored so far, without waiting for the execution to finish. */
+  getExecution(
+    executionId: string,
+    options: { includeEvents: true }
+  ): Promise<(AgentExecution & { events: ChatEvent[] }) | undefined>;
+  /** Retrieve an execution by ID. Events are omitted by default. */
+  getExecution(
+    executionId: string,
+    options?: { includeEvents?: boolean }
+  ): Promise<AgentExecution | undefined>;
 
   /**
    * Abort an ongoing execution.
