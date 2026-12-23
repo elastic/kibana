@@ -52,9 +52,10 @@ export async function readPastReadings({
     abortSignal,
   });
 
-  return measured.map(({ measurements }, index) => ({
+  return measured.map(({ series, measurements }, index) => ({
     ...readPastMinutes({
       readings: readings.get(getSeriesKey(seriesOf[index].unusual)) ?? [],
+      series,
       ruleId: measurements[0].rule_id,
     }),
     reportedRises: new Set(
@@ -79,23 +80,27 @@ function getOldestMinute(measured: MeasuredKnownFailure[]): number {
 /**
  * The unusual minutes already reported for a knowledge indicator, and the event they left open.
  * Every reported minute counts, whichever rule reported it: the store keeps one reading per series
- * and minute, so a second one would hide the first. The open event counts only when the same rule
- * reported it: an edited query gets a new rule, and the threshold saved for the old query says
- * nothing about the new one.
+ * and minute, so a second one would hide the first. The open event counts only when it was measured
+ * on the same series: an edited filter gets a new series, and the threshold saved for the old one
+ * says nothing about the new one, while a rule replaced for a tuned setting keeps its series. A
+ * reading written before readings named their series counts when the same rule reported it.
  */
 function readPastMinutes({
   readings,
+  series,
   ruleId,
 }: {
   readings: DetectionSignalReading[];
+  series: string;
   ruleId: string;
 }): Pick<PastReadings, 'reported' | 'open'> {
   const breached = readings.filter(({ status }) => status === 'breached');
   const unusual = breached.filter(({ details }) => details.check === 'unusual_minute');
+  const isSameSeries = ({ rule_id: readingRuleId, details }: DetectionSignalReading) =>
+    details.series === undefined ? readingRuleId === ruleId : details.series === series;
   const last = sortBy(
     unusual.filter(
-      ({ rule_id: readingRuleId, details }) =>
-        readingRuleId === ruleId && typeof details.threshold === 'number'
+      (reading) => isSameSeries(reading) && typeof reading.details.threshold === 'number'
     ),
     ({ bucket_start: bucketStart }) => bucketStart
   ).pop();

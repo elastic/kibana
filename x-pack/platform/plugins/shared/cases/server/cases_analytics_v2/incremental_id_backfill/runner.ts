@@ -6,10 +6,8 @@
  */
 
 /**
- * Repairs `.cases` docs missing `case.incremental_id`. The id is applied with
- * a raw SO update that doesn't bump the `attributes.updated_at` reconciliation
- * filters on, so the cursor walks never re-emit a case just because it was
- * numbered.
+ * Repairs `.cases` docs missing `case.incremental_id`, including cases numbered
+ * before the reconciliation cursor tracked SO-framework updates.
  *
  * The incremental-id task mirrors newly numbered cases to `.cases`, but that
  * write isn't guaranteed (exhausted retries, a restart between numbering and

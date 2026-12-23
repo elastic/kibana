@@ -6,7 +6,16 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiIcon, EuiPanel, EuiSpacer, EuiText, EuiTextArea } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiIcon,
+  EuiIconTip,
+  EuiPanel,
+  EuiSpacer,
+  EuiSwitch,
+  EuiText,
+  EuiTextArea,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
   formatChannelValue,
@@ -91,6 +100,12 @@ export const SlackTriggerEditor = ({
 }) => {
   const connected = useAllRelayAppBindings();
   const unconnected = findUnconnectedChannels(trigger.channels, connected);
+  const messageFilter = trigger.messageFilter.trim();
+  const messageLabel = !messageFilter
+    ? triggerLabels.anyMessage
+    : trigger.messageFilterRegex
+      ? `/${messageFilter}/`
+      : messageFilter;
   return (
     <>
       <Sentence>
@@ -106,11 +121,11 @@ export const SlackTriggerEditor = ({
           readOnly={readOnly}
         />
         {readOnly ? (
-          <EuiBadge>{trigger.messageFilter || triggerLabels.anyMessage}</EuiBadge>
+          <EuiBadge>{messageLabel}</EuiBadge>
         ) : (
           <PillPopover
             ariaLabel={triggerLabels.anyMessage}
-            label={trigger.messageFilter.trim() || triggerLabels.anyMessage}
+            label={messageLabel}
             testSubject="automationSlackTriggerMessage"
           >
             {(close) => (
@@ -122,7 +137,11 @@ export const SlackTriggerEditor = ({
                   resize="none"
                   autoFocus
                   aria-label={triggerLabels.anyMessage}
-                  placeholder={triggerLabels.messageContains}
+                  placeholder={
+                    trigger.messageFilterRegex
+                      ? triggerLabels.messageMatches
+                      : triggerLabels.messageContains
+                  }
                   value={trigger.messageFilter}
                   onChange={(event) =>
                     onChange({
@@ -136,6 +155,26 @@ export const SlackTriggerEditor = ({
                     close();
                   }}
                   data-test-subj="automationSlackTriggerMessageInput"
+                />
+                <EuiSpacer size="s" />
+                <EuiSwitch
+                  compressed
+                  label={
+                    <>
+                      {triggerLabels.useRegex}{' '}
+                      <EuiIconTip
+                        type="info"
+                        size="s"
+                        content={triggerLabels.regexHelp}
+                        aria-label={triggerLabels.regexHelp}
+                      />
+                    </>
+                  }
+                  checked={trigger.messageFilterRegex}
+                  onChange={(event) =>
+                    onChange({ ...trigger, messageFilterRegex: event.target.checked })
+                  }
+                  data-test-subj="automationSlackTriggerMessageRegex"
                 />
               </EuiPanel>
             )}

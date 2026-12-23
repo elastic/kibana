@@ -12,16 +12,16 @@ import { listKiTestAiIndex, renderListKiWithProviders } from './list/test_helper
 
 const mockUseKiTypeCounts = jest.fn();
 
-jest.mock('../discovery_graph/panel/discovery_graph_panel', () => {
+jest.mock('../discovery_graph/discovery_graph', () => {
   const { KiViewModeToggle } =
     jest.requireActual<typeof import('./ki_view_mode_toggle')>('./ki_view_mode_toggle');
 
   return {
-    DiscoveryGraphPanel: ({
+    DiscoveryGraph: ({
       viewMode,
       onViewModeChange,
     }: React.ComponentProps<typeof KiViewModeToggle>) => (
-      <div data-test-subj="mockDiscoveryGraphPanel">
+      <div data-test-subj="mockDiscoveryGraph">
         <KiViewModeToggle viewMode={viewMode} onViewModeChange={onViewModeChange} />
       </div>
     ),
@@ -29,7 +29,7 @@ jest.mock('../discovery_graph/panel/discovery_graph_panel', () => {
 });
 
 jest.mock('../../hooks/use_ki_type_counts', () => ({
-  useKiTypeCounts: (...args: unknown[]) => mockUseKiTypeCounts(...args),
+  useKiTypeCounts: () => mockUseKiTypeCounts(),
 }));
 
 jest.mock('../../hooks/use_list_ki_by_type', () => ({
@@ -69,14 +69,14 @@ describe('KnowledgeDocumentsPanel', () => {
 
     fireEvent.click(screen.getByTestId('contextListKiViewMode-graph'));
 
-    expect(await screen.findByTestId('mockDiscoveryGraphPanel')).toBeInTheDocument();
+    expect(await screen.findByTestId('mockDiscoveryGraph')).toBeInTheDocument();
     expect(screen.queryByTestId('contextListKiHeader')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextListKiFilters')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextListKiList')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('contextListKiViewMode-list'));
 
-    expect(screen.queryByTestId('mockDiscoveryGraphPanel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockDiscoveryGraph')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextListKiList')).toBeInTheDocument();
   });
 
@@ -87,7 +87,7 @@ describe('KnowledgeDocumentsPanel', () => {
 
     fireEvent.click(screen.getByTestId('contextListKiViewMode-graph'));
 
-    expect(await screen.findByTestId('mockDiscoveryGraphPanel')).toBeInTheDocument();
+    expect(await screen.findByTestId('mockDiscoveryGraph')).toBeInTheDocument();
     expect(history.location.search).toBe('?mode=graph');
 
     fireEvent.click(screen.getByTestId('contextListKiViewMode-list'));
@@ -100,7 +100,7 @@ describe('KnowledgeDocumentsPanel', () => {
       initialPath: '/ai_index/sample-ki/knowledge_documents?mode=graph',
     });
 
-    expect(await screen.findByTestId('mockDiscoveryGraphPanel')).toBeInTheDocument();
+    expect(await screen.findByTestId('mockDiscoveryGraph')).toBeInTheDocument();
     expect(screen.queryByTestId('contextListKiList')).not.toBeInTheDocument();
   });
 });

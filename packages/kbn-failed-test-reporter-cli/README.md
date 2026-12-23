@@ -11,17 +11,40 @@ broke, by the Scout test events, in `elastic/kibana` or the `--failing-suites-re
 given: after 20 passing builds, they failed every attempt of one build and failed in another
 within 5 builds, whether that one passed on retry or not.
 A suite that already has an issue of its own, flaky
-or failing, gets a comment on it instead, with the builds the tests failed in and the commits
-since they last passed: at most once a day for each pipeline, branch and run scope while the break
-lasts (`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
-updated in the last 30 days, which reopens it. Each post also adds the break's tests, branch and
-pipeline to the issue's `flaky-test-suite` metadata, so `/skip` skips the suite on that branch too.
+or failing, gets a comment on it instead: at most once a day for each pipeline, branch and run scope
+while the break lasts (`failing.postedAt` in the issue's metadata), and right away when the issue is
+closed and was updated in the last 30 days, which reopens it. The comment opens with how many tests
+are failing, where and for how long ("🔴 **2 tests still failing on `main`** for 3 days (4 builds)
+since 20 Dec", "still" once the break was posted on the issue before), then has the failures table
+of the issue (below), with the last build the tests passed in as its last row, and the tests. Each
+post also adds the break's tests, branch and pipeline to the issue's `flaky-test-suite` metadata, so
+`/skip` skips the suite on that branch too.
 A build has failed every attempt once the job's retry reported the test too, and counts as the
 other failing build until then; on a pipeline whose jobs aren't retried, like the Elastic Cloud
 ones, `FAILING_SUITES_JOB_RETRIES=0` counts it on its one attempt.
 A build that declares a run scope (`SCOUT_TEST_RUN_SCOPE`) is only compared with the builds of
 that scope: an ES forward compatibility build with those of the same Elasticsearch minor.
 Builds of another repository than `elastic/kibana` get no link to the commits in between.
+
+A `Failing … suite` issue reads top to bottom as a flaky suite issue does (below):
+
+- one bold line with the number of failing tests, the suite and the branch. What sets the builds
+  apart follows the branch when no target says it: "with FIPS", "with Elasticsearch 9.7";
+- the failing tests, a row each: a button to the test's history dashboard and its title;
+- the owners and the issues it replaces ("Previously tracked in #N"), on one line;
+- the failures, in a table with a row per failing build, dated and newest first, the first marked
+  "(latest)", and a column per Scout target ("Serverless Search · MKI"). A cell says what the
+  build's runs did on the target, "🟥 Failed in #N", "🟨 Passed on retry in #N" or "⏳ Retry pending
+  in #N", and links to the job they failed in. A framework that records no target has one column,
+  named after the pipeline. Of more than 5 failing builds, the latest 4 and the first are named,
+  with the number of those in between;
+- the errors of those failures under "Errors", as in a flaky suite issue: each with its share of
+  the failed runs and its latest job, the most common in full and the rest collapsed, so it shows
+  whether every failure is the same one. An error names the tests that hit it and the targets it
+  was seen on when that is not all of them;
+- a warning that asks the owners to skip the tests, so CI stays stable, and to look into the
+  latest failing build to tell a product bug from a problem with the test: the link opens the job
+  the tests failed in. The changes since the tests last passed follow, when both commits are known.
 
 `REPORT_FAILED_TESTS_PER_TEST_ISSUES=false` keeps it from opening or updating per-test issues: a
 failure that a suite issue tracks still bumps it, and one that none tracks is indexed and written
@@ -131,7 +154,9 @@ Flaky tests are grouped into suites: one per framework, file and `describe` bloc
 a suite title in the report form one suite per file.
 
 A suite gets an issue when at least one of its tests is not tracked yet (below), worst suites
-first and at most `--max-new-issues` per run (default 10). The issue is titled
+first and at most `--max-new-issues` per run (default 10). The suite must also have failed in the
+last `--recent-failure-hours` of the report window (default 24, 0 disables), or it gets its issue
+once it fails again (`no-recent-failure`). The issue is titled
 `Flaky <Framework> [UI|API] suite: <suite title>` (`Flaky Scout API suite: …`,
 `Flaky Jest integration suite: …`) and labelled `failed-test` plus the owning teams' labels (in
 `elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report

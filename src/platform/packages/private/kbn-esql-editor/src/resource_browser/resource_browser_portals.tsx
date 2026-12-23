@@ -39,7 +39,8 @@ export const ResourceBrowserPortals = ({
         <DataSourceBrowser
           isOpen={dataSourceBrowser.isDataSourceBrowserOpen}
           isTimeseries={dataSourceBrowser.isTimeseries}
-          preloadedSources={dataSourceBrowser.preloadedSources}
+          getSources={dataSourceBrowser.getSources}
+          getTimeseriesIndices={dataSourceBrowser.getTimeseriesIndices}
           selectedSources={dataSourceBrowser.selectedSources}
           position={dataSourceBrowser.browserPopoverPosition}
           onSelect={dataSourceBrowser.handleDataSourceBrowserSelect}

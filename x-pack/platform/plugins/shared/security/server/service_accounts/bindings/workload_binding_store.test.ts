@@ -18,6 +18,8 @@ import {
   SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
 } from './binding_saved_object';
 import { WorkloadBindingStore } from './workload_binding_store';
+import type { ServiceAccountBindingReader } from '../metrics';
+import { getBindingFailureType, serviceAccountsMetrics } from '../metrics';
 
 const COORDINATES = {
   pluginId: 'alerting',
@@ -43,6 +45,7 @@ describe('WorkloadBindingStore', () => {
   let encryptedClient: ReturnType<typeof encryptedSavedObjectsMock.createClient>;
   let isEncryptionError: jest.Mock<boolean, [Error]>;
   let logger: MockedLogger;
+  let getWorkloadTypeName: jest.Mock<string | undefined, [string, string]>;
   let store: WorkloadBindingStore;
 
   beforeEach(() => {
@@ -50,11 +53,15 @@ describe('WorkloadBindingStore', () => {
     encryptedClient = encryptedSavedObjectsMock.createClient();
     isEncryptionError = jest.fn().mockReturnValue(false);
     logger = loggingSystemMock.createLogger();
+    getWorkloadTypeName = jest.fn((pluginId: string, workloadType: string) =>
+      pluginId === 'alerting' && workloadType === 'rule' ? 'Alerting rule' : undefined
+    );
     store = new WorkloadBindingStore({
       client,
       encryptedClient,
       isEncryptionError,
       logger,
+      workloadTypes: { getWorkloadTypeName },
     });
   });
 
@@ -352,7 +359,7 @@ describe('WorkloadBindingStore', () => {
         attributes: attributes(),
       });
 
-      await expect(store.getVerified(COORDINATES)).resolves.toEqual({
+      await expect(store.getVerified(COORDINATES, 'get')).resolves.toEqual({
         ...COORDINATES,
         serviceAccountId: 'service-account-id',
         boundBy: { type: 'user', userProfileId: 'profile-uid', username: 'elastic' },
@@ -374,7 +381,7 @@ describe('WorkloadBindingStore', () => {
         )
       );
 
-      await expect(store.getVerified(COORDINATES)).resolves.toBeNull();
+      await expect(store.getVerified(COORDINATES, 'get')).resolves.toBeNull();
     });
 
     it('fails closed when the stored document no longer verifies', async () => {
@@ -383,7 +390,7 @@ describe('WorkloadBindingStore', () => {
         new Error('Unable to decrypt attribute "canary"')
       );
 
-      await expect(store.getVerified(COORDINATES)).rejects.toMatchObject({
+      await expect(store.getVerified(COORDINATES, 'get')).rejects.toMatchObject({
         message: 'The service account binding for this workload failed integrity verification.',
         output: { statusCode: 403 },
       });
@@ -400,7 +407,7 @@ describe('WorkloadBindingStore', () => {
         attributes: withoutCanary as WorkloadBindingAttributes,
       });
 
-      await expect(store.getVerified(COORDINATES)).rejects.toMatchObject({
+      await expect(store.getVerified(COORDINATES, 'get')).rejects.toMatchObject({
         message: 'The service account binding for this workload failed integrity verification.',
         output: { statusCode: 403 },
       });
@@ -414,7 +421,7 @@ describe('WorkloadBindingStore', () => {
         attributes: attributes({ canary: '' }),
       });
 
-      await expect(store.getVerified(COORDINATES)).rejects.toMatchObject({
+      await expect(store.getVerified(COORDINATES, 'get')).rejects.toMatchObject({
         message: 'The service account binding for this workload failed integrity verification.',
         output: { statusCode: 403 },
       });
@@ -428,7 +435,7 @@ describe('WorkloadBindingStore', () => {
         attributes: attributes(),
       });
 
-      await expect(store.getVerified(COORDINATES)).resolves.toEqual(
+      await expect(store.getVerified(COORDINATES, 'get')).resolves.toEqual(
         expect.objectContaining({ ...COORDINATES, serviceAccountId: 'service-account-id' })
       );
       expect(logger.error).not.toHaveBeenCalled();
@@ -444,7 +451,7 @@ describe('WorkloadBindingStore', () => {
           attributes: attributes({ [coordinate]: 'something-else' }),
         });
 
-        await expect(store.getVerified(COORDINATES)).rejects.toMatchObject({
+        await expect(store.getVerified(COORDINATES, 'get')).rejects.toMatchObject({
           message: 'The service account binding for this workload is inconsistent.',
           output: { statusCode: 403 },
         });
@@ -467,7 +474,7 @@ describe('WorkloadBindingStore', () => {
         attributes: attributes({ workloadId: 'a-different-rule', spaceId: 'marketing' }),
       });
 
-      await expect(store.getVerified(COORDINATES)).rejects.toMatchObject({
+      await expect(store.getVerified(COORDINATES, 'get')).rejects.toMatchObject({
         output: { statusCode: 403 },
       });
       expect(logger.error).toHaveBeenCalledWith(
@@ -481,7 +488,141 @@ describe('WorkloadBindingStore', () => {
       encryptedClient.getDecryptedAsInternalUser.mockRejectedValue(
         new Error('cluster unavailable')
       );
-      await expect(store.getVerified(COORDINATES)).rejects.toThrow('cluster unavailable');
+      await expect(store.getVerified(COORDINATES, 'get')).rejects.toThrow('cluster unavailable');
+    });
+  });
+
+  describe('integrity failure metrics', () => {
+    let recordIntegrityFailure: jest.SpyInstance;
+
+    const storedDocument = (overrides: Partial<WorkloadBindingAttributes> = {}) =>
+      encryptedClient.getDecryptedAsInternalUser.mockResolvedValue({
+        id: getWorkloadBindingId(COORDINATES),
+        type: SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
+        references: [],
+        attributes: attributes(overrides),
+        version: VERSION,
+      });
+    const failures = {
+      decryption_failed: () => {
+        isEncryptionError.mockReturnValue(true);
+        encryptedClient.getDecryptedAsInternalUser.mockRejectedValue(new Error('cannot decrypt'));
+      },
+      canary_missing: () => storedDocument({ canary: '' }),
+      coordinates_mismatch: () => storedDocument({ workloadId: 'another-rule' }),
+    } as const;
+    const REASONS = Object.keys(failures) as Array<keyof typeof failures>;
+
+    beforeEach(() => {
+      recordIntegrityFailure = jest
+        .spyOn(serviceAccountsMetrics, 'recordBindingIntegrityFailure')
+        .mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      recordIntegrityFailure.mockRestore();
+    });
+
+    it.each(REASONS)('counts a read that fails with %s', async (reason) => {
+      failures[reason]();
+
+      const error = await store.getVerified(COORDINATES, 'assume').catch((e) => e);
+
+      expect(error).toMatchObject({ output: { statusCode: 403 } });
+      // Tagged for the renewal metrics, where it shares its 403 with a rebound workload.
+      expect(getBindingFailureType(error)).toBe('binding_integrity');
+      expect(recordIntegrityFailure).toHaveBeenCalledTimes(1);
+      expect(recordIntegrityFailure).toHaveBeenCalledWith({
+        workload: { pluginId: 'alerting', workloadType: 'rule' },
+        reason,
+        reader: 'assume',
+      });
+    });
+
+    it.each<ServiceAccountBindingReader>([
+      'assume',
+      'remint',
+      'get',
+      'prior_binding',
+      'bound_workloads',
+    ])('counts a failed read under the reader the caller names: %s', async (reader) => {
+      failures.canary_missing();
+
+      await expect(store.getVerified(COORDINATES, reader)).rejects.toMatchObject({
+        output: { statusCode: 403 },
+      });
+
+      expect(recordIntegrityFailure).toHaveBeenCalledWith(expect.objectContaining({ reader }));
+    });
+
+    it.each(REASONS)('counts a %s failure of the reaper’s check', async (reason) => {
+      failures[reason]();
+
+      await expect(
+        store.verifyUnchanged(
+          COORDINATES,
+          { serviceAccountId: 'service-account-id', boundAt: '2026-08-21T00:00:00.000Z' },
+          'reaper'
+        )
+      ).resolves.toBe('integrity_failed');
+
+      expect(recordIntegrityFailure).toHaveBeenCalledTimes(1);
+      expect(recordIntegrityFailure).toHaveBeenCalledWith({
+        workload: { pluginId: 'alerting', workloadType: 'rule' },
+        reason,
+        reader: 'reaper',
+      });
+    });
+
+    it('counts every read, not every binding', async () => {
+      failures.decryption_failed();
+
+      await expect(store.getVerified(COORDINATES, 'get')).rejects.toBeDefined();
+      await expect(store.getVerified(COORDINATES, 'get')).rejects.toBeDefined();
+
+      expect(recordIntegrityFailure).toHaveBeenCalledTimes(2);
+    });
+
+    it('counts a workload type this node has not registered as other', async () => {
+      const unregistered = { ...COORDINATES, pluginId: 'unknownPlugin', workloadType: 'job' };
+      isEncryptionError.mockReturnValue(true);
+      encryptedClient.getDecryptedAsInternalUser.mockRejectedValue(new Error('cannot decrypt'));
+
+      await expect(store.getVerified(unregistered, 'bound_workloads')).rejects.toBeDefined();
+
+      expect(getWorkloadTypeName).toHaveBeenCalledWith('unknownPlugin', 'job');
+      expect(recordIntegrityFailure).toHaveBeenCalledWith({
+        workload: { pluginId: '_OTHER', workloadType: '_OTHER' },
+        reason: 'decryption_failed',
+        reader: 'bound_workloads',
+      });
+    });
+
+    it.each([
+      [
+        'a missing document',
+        () =>
+          encryptedClient.getDecryptedAsInternalUser.mockRejectedValue(
+            SavedObjectsErrorHelpers.createGenericNotFoundError(
+              SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
+              'id'
+            )
+          ),
+      ],
+      [
+        'an unavailable cluster',
+        () =>
+          encryptedClient.getDecryptedAsInternalUser.mockRejectedValue(
+            new Error('cluster unavailable')
+          ),
+      ],
+      ['a binding that verifies', () => storedDocument()],
+    ])('counts nothing for %s', async (_name, arrange) => {
+      arrange();
+
+      await store.getVerified(COORDINATES, 'get').catch(() => undefined);
+
+      expect(recordIntegrityFailure).not.toHaveBeenCalled();
     });
   });
 
@@ -694,7 +835,7 @@ describe('WorkloadBindingStore', () => {
 
     it('returns the version from the same decrypted read for an unchanged binding', async () => {
       stored();
-      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toEqual({
+      await expect(store.verifyUnchanged(COORDINATES, expected, 'reaper')).resolves.toEqual({
         status: 'verified',
         version: VERSION,
       });
@@ -705,7 +846,9 @@ describe('WorkloadBindingStore', () => {
       ['empty', ''],
     ])('keeps an unchanged binding with %s version metadata', async (_description, version) => {
       stored({}, version);
-      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toBe('unverified');
+      await expect(store.verifyUnchanged(COORDINATES, expected, 'reaper')).resolves.toBe(
+        'unverified'
+      );
     });
 
     it.each([
@@ -713,7 +856,7 @@ describe('WorkloadBindingStore', () => {
       ['another bind time', { boundAt: '2026-10-25T00:00:00.000Z' }],
     ])('answers changed for %s', async (_, overrides) => {
       stored(overrides);
-      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toBe('changed');
+      await expect(store.verifyUnchanged(COORDINATES, expected, 'reaper')).resolves.toBe('changed');
     });
 
     it('answers absent when the binding is gone', async () => {
@@ -723,18 +866,22 @@ describe('WorkloadBindingStore', () => {
           'id'
         )
       );
-      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toBe('absent');
+      await expect(store.verifyUnchanged(COORDINATES, expected, 'reaper')).resolves.toBe('absent');
     });
 
     it('answers integrity_failed when the binding no longer verifies', async () => {
       isEncryptionError.mockReturnValue(true);
       encryptedClient.getDecryptedAsInternalUser.mockRejectedValue(new Error('cannot decrypt'));
-      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toBe('integrity_failed');
+      await expect(store.verifyUnchanged(COORDINATES, expected, 'reaper')).resolves.toBe(
+        'integrity_failed'
+      );
     });
 
     it('propagates other failures', async () => {
       encryptedClient.getDecryptedAsInternalUser.mockRejectedValue(new Error('unavailable'));
-      await expect(store.verifyUnchanged(COORDINATES, expected)).rejects.toThrow('unavailable');
+      await expect(store.verifyUnchanged(COORDINATES, expected, 'reaper')).rejects.toThrow(
+        'unavailable'
+      );
     });
   });
 

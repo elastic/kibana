@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type { ApdexThreshold } from '../apdex';
 import type { FrustrationCounts } from '../frustration';
 
 /** A page and the page loads of it. */
@@ -36,6 +37,10 @@ export interface TopPage {
   inpSamples: number | null;
   clsSamples: number | null;
   jsErrors: number | null;
+  /** The Apdex of the page's loads at the application's T, from 0 to 1; `null` without a timed page load. */
+  apdex: number | null;
+  /** The timed page loads `apdex` is over. */
+  apdexSamples: number;
 }
 
 /** A browser, operating system, device or country and the page loads from it. */
@@ -67,6 +72,10 @@ export interface Breakdowns {
    * enrichment at ingest.
    */
   countries: BreakdownItem[];
+  /** By page loads, descending. Empty unless GeoIP enrichment includes region names/codes. */
+  regions: BreakdownItem[];
+  /** By page loads, descending. Empty unless GeoIP enrichment includes city names. */
+  cities: BreakdownItem[];
 }
 
 /** The clicks on one element. */
@@ -119,7 +128,7 @@ export interface ApplicationUsage {
   frustratedPages: FrustratedPage[];
 }
 
-/** Counts in recorded sessions, not extrapolated for sampling or used for event row shares. */
+/** Counts from session summaries, extrapolated for sampling; not used for event row shares. */
 export interface SessionUsageTotals {
   /** Includes click spans and other click events beyond the selector breakdown. */
   clicks?: number;
@@ -130,6 +139,8 @@ export interface SessionUsageTotals {
 /** The usage of one application, with its environments. */
 export interface ApplicationUsageResponse extends ApplicationUsage {
   serviceName: string;
+  /** The application's Apdex target T, which `topPages[].apdex` is scored at. */
+  apdexThreshold: ApdexThreshold;
   sessionTotals?: SessionUsageTotals;
   /**
    * The sessions whose summaries the breakdowns, their segments and `hasCountryVitals` read, which
