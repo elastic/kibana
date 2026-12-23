@@ -209,21 +209,31 @@ describe('prefetch helpers', () => {
     });
   });
 
-  it('leaves out the legacy Slack connectors and their steps', async () => {
+  it('leaves out the legacy connectors and their steps', async () => {
     const deps = {
       api: buildApi({
         getAvailableConnectors: jest.fn().mockResolvedValue({
           connectorTypes: Object.fromEntries(
-            ['slack', 'slack_api', 'slack2'].map((type) => [
+            [
+              'slack',
+              'slack_api',
+              'slack2',
+              'teams',
+              'pagerduty',
+              'servicenow-itsm',
+              'servicenow_search',
+            ].map((type) => [
               `.${type}`,
               {
                 instances: [{ id: `${type}-1`, name: type }],
-                subActions: type === 'slack' ? [] : [{ name: 'post' }],
+                subActions: ['slack', 'teams', 'pagerduty'].includes(type)
+                  ? []
+                  : [{ name: 'post' }],
                 enabled: true,
               },
             ])
           ),
-          totalConnectors: 3,
+          totalConnectors: 7,
         }),
       }),
       spaceId: 'default',
@@ -233,10 +243,10 @@ describe('prefetch helpers', () => {
     const connectors = await prefetchConnectors(deps);
     const steps = await prefetchStepDefinitions(deps);
 
-    expect(connectors.map(({ id }) => id)).toEqual(['slack2-1']);
-    expect(steps.map(({ id }) => id).filter((id) => id.startsWith('slack'))).toEqual([
-      'slack2.post',
-    ]);
+    expect(connectors.map(({ id }) => id)).toEqual(['slack2-1', 'servicenow_search-1']);
+    expect(
+      steps.map(({ id }) => id).filter((id) => /^(slack|teams|pagerduty|servicenow)/.test(id))
+    ).toEqual(['slack2.post', 'servicenow_search.post']);
   });
 
   describe('prefetchTriggerDefinitions', () => {

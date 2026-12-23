@@ -13,6 +13,7 @@ import {
   getDeprecatedStepMessage,
   getStepDeprecationInfo,
   isDeprecatedStepType,
+  isLegacyConnectorType,
 } from './deprecated_step_metadata';
 
 describe('deprecated_step_metadata', () => {
@@ -61,7 +62,35 @@ describe('deprecated_step_metadata', () => {
       expect(getStepDeprecationInfo('crowdstrike2.getAgentDetails')).toBeUndefined();
       expect(getStepDeprecationInfo('sentinelone2.isolateHost')).toBeUndefined();
       expect(getStepDeprecationInfo('microsoft_defender_endpoint2.isolateHost')).toBeUndefined();
+      expect(getStepDeprecationInfo('microsoft-teams.sendWebhookMessage')).toBeUndefined();
+      expect(getStepDeprecationInfo('pagerduty_mcp.sendEvent')).toBeUndefined();
+      expect(getStepDeprecationInfo('servicenow_search.createIncident')).toBeUndefined();
     });
+  });
+
+  describe('isLegacyConnectorType', () => {
+    it.each([
+      ['.teams', 'teams'],
+      ['.pagerduty', 'pagerduty'],
+      ['.servicenow-itsm', 'servicenow-itsm.pushToService'],
+      ['.servicenow-sir', 'servicenow-sir.pushToService'],
+      ['.servicenow-itom', 'servicenow-itom.addEvent'],
+      ['.slack', 'slack'],
+      ['.slack_api', 'slack_api.postMessage'],
+      ['.crowdstrike', 'crowdstrike.getAgentDetails'],
+      ['.sentinelone', 'sentinelone.isolateHost'],
+      ['.microsoft_defender_endpoint', 'microsoft_defender_endpoint.isolateHost'],
+    ])('returns true for %s, and its steps are deprecated', (actionTypeId, stepType) => {
+      expect(isLegacyConnectorType(actionTypeId)).toBe(true);
+      expect(isDeprecatedStepType(stepType)).toBe(true);
+    });
+
+    it.each(['.microsoft-teams', '.pagerduty_mcp', '.servicenow_search', '.slack2', '.inference'])(
+      'returns false for %s',
+      (actionTypeId) => {
+        expect(isLegacyConnectorType(actionTypeId)).toBe(false);
+      }
+    );
   });
 
   describe('isDeprecatedStepType', () => {

@@ -190,13 +190,17 @@ and require a \`connector-id\` to specify which configured connector to use.
 **ALWAYS prefer connector steps over raw HTTP for integrations like Slack, Jira, etc.**
 Connector steps are simpler, more secure, and handle authentication automatically.
 
-Available connector types include: slack2, jira, pagerduty, email, webhook, servicenow, opsgenie, teams, and more.
+Available connector types include: slack2, jira, pagerduty_mcp, email, webhook, servicenow_search, opsgenie, microsoft-teams, and more.
 
 **Slack steps: ONLY use the \`slack2.*\` namespace.** Discovery may also surface
 \`slack\` (legacy webhook) and \`slack_api.*\` step types; these must NOT be used
 for new steps. Use \`slack2.sendMessage\`, \`slack2.listChannels\`,
 \`slack2.resolveChannelId\`, or \`slack2.searchMessages\` with a \`.slack2\`
 connector instance.
+
+**Other legacy steps:** do not use \`teams\`, \`pagerduty\`, \`servicenow-itsm.*\`,
+\`servicenow-sir.*\`, or \`servicenow-itom.*\` for new steps. Use \`microsoft-teams.*\`,
+\`pagerduty_mcp.*\`, or \`servicenow_search.*\` instead.
 
 **Slack connector example (PREFERRED):**
 \`\`\`yaml

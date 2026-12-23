@@ -119,6 +119,9 @@ describe('validateDeprecatedStepTypes', () => {
       'Microsoft Defender for Endpoint',
       'Microsoft Defender for Endpoint (v2)',
     ],
+    ['teams', 'Microsoft Teams', 'Microsoft Teams (v2)'],
+    ['pagerduty', 'PagerDuty', 'PagerDuty (MCP)'],
+    ['servicenow-itsm.pushToService', 'ServiceNow', 'current ServiceNow'],
   ])('returns a migration warning for legacy step type %s', (stepType, legacyName, name) => {
     const step = createStepInfo({
       stepId: 'respond',

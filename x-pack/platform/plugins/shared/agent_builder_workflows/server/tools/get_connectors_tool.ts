@@ -6,7 +6,7 @@
  */
 
 import { ToolType } from '@kbn/agent-builder-common';
-import { isLegacySlackConnectorType } from '@kbn/workflows';
+import { isLegacyConnectorType } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
@@ -68,7 +68,7 @@ The connector \`id\` is what you put in the \`connector-id\` field of a workflow
 
       let connectors = entries.flatMap(([type, typeInfo]) => {
         // Returned only when asked for by type, like deprecated steps in get_step_definitions.
-        if (!actionTypeId && !stepType && isLegacySlackConnectorType(type)) {
+        if (!actionTypeId && !stepType && isLegacyConnectorType(type)) {
           return [];
         }
 
