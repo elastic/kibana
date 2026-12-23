@@ -89,17 +89,6 @@ export const DiscoveryGraphMinimap = (): React.ReactElement => {
   const [isExpanded, setIsExpanded] = useState(true);
   const canvasWidth = useStore((state) => state.width);
   const canvasHeight = useStore((state) => state.height);
-
-  const cardCss = css({
-    position: 'relative',
-    overflow: 'hidden',
-    backgroundColor: isExpanded ? background : undefined,
-  });
-  const toggleCss = css({
-    position: 'absolute',
-    top: euiTheme.size.xxs,
-    right: euiTheme.size.xxs,
-  });
   const toggleLabel = isExpanded ? hideLabel : showLabel;
 
   return (
@@ -109,13 +98,15 @@ export const DiscoveryGraphMinimap = (): React.ReactElement => {
         paddingSize={isExpanded ? 'none' : 'xs'}
         borderRadius="m"
         grow={false}
-        css={[floatingShadow, cardCss]}
+        css={[floatingShadow, css({
+          position: 'relative',
+          overflow: 'hidden',
+          backgroundColor: isExpanded ? background : undefined,
+        })]}
       >
         {isExpanded ? (
           <MiniMap
             maskColor={transparentize(background, MASK_ALPHA)}
-            maskStrokeColor={euiTheme.colors.primary}
-            maskStrokeWidth={1}
             bgColor={background}
             // Undoes the floating panel placement, the card around it is the panel.
             style={{
@@ -130,7 +121,11 @@ export const DiscoveryGraphMinimap = (): React.ReactElement => {
           />
         ) : null}
         {/* The same button in both states, so it keeps keyboard focus. */}
-        <div css={isExpanded ? toggleCss : undefined}>
+        <div css={isExpanded ? css({
+          position: 'absolute',
+          top: euiTheme.size.xxs,
+          right: euiTheme.size.xxs,
+        }) : undefined}>
           <EuiToolTip content={toggleLabel} position="left" disableScreenReaderOutput>
             <EuiButtonIcon
               display="empty"
