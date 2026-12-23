@@ -49,9 +49,8 @@ export function registerRoutes({
     (router[method] as RouteRegistrar<typeof method, DatasetQualityRequestHandlerContext>)(
       {
         path: pathname,
-        validate: params
-          ? makeZodValidationObject(params as ZodParamsObject)
-          : noParamsValidationObject,
+        validate: () =>
+          params ? makeZodValidationObject(params as ZodParamsObject) : noParamsValidationObject,
         options,
         security: route.security as RouteSecurity,
       },

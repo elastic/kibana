@@ -15,7 +15,7 @@ import type {
 import type { LicensingApiRequestHandlerContext } from '@kbn/licensing-plugin/server';
 import { flatten } from 'lodash';
 
-export const alertDetailsContextRt = lazySchema(() =>
+export const alertDetailsContextSchema = lazySchema(() =>
   z.object({
     alert_started_at: boundedString({ maxLength: 128 }),
     // alert fields used for log rate analysis
@@ -35,7 +35,7 @@ export const alertDetailsContextRt = lazySchema(() =>
   })
 );
 
-export type AlertDetailsContextualInsightsHandlerQuery = z.infer<typeof alertDetailsContextRt>;
+export type AlertDetailsContextualInsightsHandlerQuery = z.infer<typeof alertDetailsContextSchema>;
 
 export interface AlertDetailsContextualInsight {
   key: string;

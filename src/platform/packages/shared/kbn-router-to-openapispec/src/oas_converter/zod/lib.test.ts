@@ -9,7 +9,7 @@
 
 import { z, lazySchema } from '@kbn/zod';
 import { z as z4, isoDateTime, savedObjectId, description } from '@kbn/zod/v4';
-import { BooleanFromString, PassThroughAny } from '@kbn/zod-helpers';
+import { BooleanFromString } from '@kbn/zod-helpers';
 import { DeepStrict } from '@kbn/zod-helpers/v4';
 import {
   convert,
@@ -349,34 +349,6 @@ describe('zod', () => {
         '[Zod converter] Input parser key: "a" must be ZodString, ZodNumber, ZodBoolean, ZodBigInt or ZodDate'
       );
     });
-    test('handles passThrough', () => {
-      expect(
-        convertPathParameters(PassThroughAny, {
-          a: { optional: false },
-          b: { optional: true },
-        })
-      ).toEqual({
-        params: [
-          {
-            in: 'path',
-            name: 'a',
-            required: true,
-            schema: {
-              type: 'string',
-            },
-          },
-          {
-            in: 'path',
-            name: 'b',
-            required: true,
-            schema: {
-              type: 'string',
-            },
-          },
-        ],
-        shared: {},
-      });
-    });
 
     test('handles DeepStrict-wrapped schemas', () => {
       const pathSchema = z.object({ name: z.string() });
@@ -617,13 +589,6 @@ describe('zod', () => {
           },
         },
       ]);
-    });
-
-    test('handles passThrough', () => {
-      expect(convertQuery(PassThroughAny)).toEqual({
-        query: [],
-        shared: {},
-      });
     });
   });
 

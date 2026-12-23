@@ -36,7 +36,7 @@ import { getHasLogs } from './get_has_logs';
 import { getKibanaUrl } from '../../lib/get_fallback_urls';
 import { getAgentVersionInfo } from '../../lib/get_agent_version';
 import type { ElasticAgentStepPayload, InstalledIntegration } from '../types';
-import { StepProgressPayloadRT } from '../types';
+import { StepProgressPayloadSchema } from '../types';
 import { createShipperApiKey } from '../../lib/api_key/create_shipper_api_key';
 import { createInstallApiKey } from '../../lib/api_key/create_install_api_key';
 import { hasLogMonitoringPrivileges } from '../../lib/api_key/has_log_monitoring_privileges';
@@ -62,7 +62,7 @@ const stepProgressUpdateRoute = createObservabilityOnboardingServerRoute({
         message: unboundedString({
           reason: 'Base64-encoded terminal error message may exceed 64KB',
         }).optional(),
-        payload: StepProgressPayloadRT.optional(),
+        payload: StepProgressPayloadSchema.optional(),
       }),
     })
   ),

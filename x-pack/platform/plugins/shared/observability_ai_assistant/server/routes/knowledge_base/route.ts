@@ -319,7 +319,6 @@ export const knowledgeBaseRoutes = {
   ...reIndexKnowledgeBase,
   ...startupMigrationsKnowledgeBase,
   ...setupKnowledgeBase,
-  ...reIndexKnowledgeBase,
   ...getKnowledgeBaseStatus,
   ...getKnowledgeBaseEntries,
   ...saveKnowledgeBaseUserInstruction,

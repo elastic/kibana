@@ -106,7 +106,7 @@ describe('registerRoutes', () => {
     expect(internalRoute.options).toEqual({
       access: 'internal',
     });
-    expect(internalRoute.validate).toEqual(noParamsValidationObject);
+    expect(internalRoute.validate()).toEqual(noParamsValidationObject);
 
     const [internalRouteWithSecurity] = post.mock.calls[1];
 
@@ -128,7 +128,7 @@ describe('registerRoutes', () => {
 
     const [versionedRoute] = postAddVersion.mock.calls[0];
     expect(versionedRoute.version).toEqual('version');
-    expect(versionedRoute.validate).toStrictEqual({
+    expect(versionedRoute.validate()).toStrictEqual({
       request: noParamsValidationObject,
     });
 
@@ -193,13 +193,13 @@ describe('registerRoutes', () => {
     } satisfies ServerRouteRepository);
 
     const [internalRoute] = post.mock.calls[0];
-    expect(internalRoute.validate).toEqual({
+    expect(internalRoute.validate()).toEqual({
       request: noParamsValidationObject,
       response: responses,
     });
 
     const [versionedRoute] = postAddVersion.mock.calls[0];
-    expect(versionedRoute.validate).toEqual({
+    expect(versionedRoute.validate()).toEqual({
       request: noParamsValidationObject,
       response: responses,
     });
@@ -369,7 +369,7 @@ describe('registerRoutes', () => {
       }),
     });
 
-    it('uses Core validation', () => {
+    it('defers Core validation schema construction until validate() is invoked', () => {
       callRegisterRoutes({
         'POST /internal/route': {
           endpoint: 'POST /internal/route',
@@ -379,8 +379,10 @@ describe('registerRoutes', () => {
       });
 
       const [internalRoute] = post.mock.calls[0];
+      expect(makeZodValidationObjectSpy).not.toHaveBeenCalled();
+      const validationObject = internalRoute.validate();
       expect(makeZodValidationObjectSpy).toHaveBeenCalledWith(zodParamsRt);
-      expect(internalRoute.validate).toEqual(makeZodValidationObjectSpy.mock.results[0].value);
+      expect(validationObject).toEqual(makeZodValidationObjectSpy.mock.results[0].value);
     });
 
     it('passes on params', async () => {

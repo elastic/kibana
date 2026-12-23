@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { alertDetailsContextRt } from '../../services';
+import { alertDetailsContextSchema } from '../../services';
 import { createObservabilityServerRoute } from '../create_observability_server_route';
 
 const getObservabilityAlertDetailsContextRoute = createObservabilityServerRoute({
@@ -21,7 +21,7 @@ const getObservabilityAlertDetailsContextRoute = createObservabilityServerRoute(
   },
   params: lazySchema(() =>
     z.object({
-      query: alertDetailsContextRt,
+      query: alertDetailsContextSchema,
     })
   ),
   handler: async ({ dependencies, params, context, request }) => {

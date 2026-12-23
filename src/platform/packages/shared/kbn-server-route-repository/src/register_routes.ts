@@ -27,7 +27,7 @@ import { merge, omit } from 'lodash';
 import type { Observable } from 'rxjs';
 import { isObservable } from 'rxjs';
 import { makeZodValidationObject } from './make_zod_validation_object';
-import { validateAndDecodeParams } from './validate_and_decode_params';
+import { stripNullishRequestParameters } from './strip_nullish_request_parameters';
 import { noParamsValidationObject } from './validation_objects';
 
 const CLIENT_CLOSED_REQUEST = {
@@ -69,7 +69,14 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
       response: KibanaResponseFactory
     ) => {
       try {
-        const validatedParams = validateAndDecodeParams(request, params);
+        const validatedParams =
+          params === undefined
+            ? undefined
+            : stripNullishRequestParameters({
+                params: request.params,
+                body: request.body,
+                query: request.query,
+              });
 
         const { aborted, result } = await Promise.race([
           handler({
@@ -164,7 +171,9 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
 
     logger.debug(`Registering endpoint ${endpoint}`);
 
-    const validationObject =
+    // Defer building the validation object to first request so lazySchema() proxies
+    // are not materialized synchronously during plugin.setup().
+    const makeValidationObject = () =>
       params === undefined
         ? noParamsValidationObject
         : makeZodValidationObject(params as ZodParamsObject);
@@ -182,8 +191,8 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
           },
           security,
           validate: responses
-            ? { request: validationObject, response: responses }
-            : validationObject,
+            ? () => ({ request: makeValidationObject(), response: responses })
+            : makeValidationObject,
         },
         wrappedHandler
       );
@@ -210,10 +219,10 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
         {
           version,
           options,
-          validate: {
-            request: validationObject,
+          validate: () => ({
+            request: makeValidationObject(),
             ...(responses ? { response: responses } : {}),
-          },
+          }),
         },
         wrappedHandler
       );

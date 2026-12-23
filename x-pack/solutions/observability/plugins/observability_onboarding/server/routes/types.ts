@@ -49,7 +49,7 @@ export interface ObservabilityOnboardingRouteCreateOptions {
   xsrfRequired?: boolean;
 }
 
-export const IntegrationRT = lazySchema(() =>
+export const IntegrationSchema = lazySchema(() =>
   z.object({
     installSource: z.union([z.literal('registry'), z.literal('custom')]),
     pkgName: boundedString({ maxLength: 256 }),
@@ -76,33 +76,35 @@ export const IntegrationRT = lazySchema(() =>
   })
 );
 
-export type InstalledIntegration = z.infer<typeof IntegrationRT>;
+export type InstalledIntegration = z.infer<typeof IntegrationSchema>;
 
-export const LogsDetectLoadingStepPayloadRT = lazySchema(() =>
+export const LogsDetectLoadingStepPayloadSchema = lazySchema(() =>
   z.object({
     os: boundedString({ maxLength: 128 }),
     arch: boundedString({ maxLength: 128 }),
   })
 );
 
-export const ElasticAgentStepPayloadRT = lazySchema(() =>
+export const ElasticAgentStepPayloadSchema = lazySchema(() =>
   z.object({
     agentId: boundedString({ maxLength: 256 }),
   })
 );
 
-export type ElasticAgentStepPayload = z.infer<typeof ElasticAgentStepPayloadRT>;
+export type ElasticAgentStepPayload = z.infer<typeof ElasticAgentStepPayloadSchema>;
 
-export const InstallIntegrationsStepPayloadRT = lazySchema(() => z.array(IntegrationRT).max(100));
+export const InstallIntegrationsStepPayloadSchema = lazySchema(() =>
+  z.array(IntegrationSchema).max(100)
+);
 
-export type InstallIntegrationsStepPayload = z.infer<typeof InstallIntegrationsStepPayloadRT>;
+export type InstallIntegrationsStepPayload = z.infer<typeof InstallIntegrationsStepPayloadSchema>;
 
-export const StepProgressPayloadRT = lazySchema(() =>
+export const StepProgressPayloadSchema = lazySchema(() =>
   z.union([
-    LogsDetectLoadingStepPayloadRT,
-    ElasticAgentStepPayloadRT,
-    InstallIntegrationsStepPayloadRT,
+    LogsDetectLoadingStepPayloadSchema,
+    ElasticAgentStepPayloadSchema,
+    InstallIntegrationsStepPayloadSchema,
   ])
 );
 
-export type StepProgressPayload = z.infer<typeof StepProgressPayloadRT>;
+export type StepProgressPayload = z.infer<typeof StepProgressPayloadSchema>;
