@@ -7,6 +7,7 @@
 
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import type { DetectionRulesAuthz } from '../../../../../../../common/detection_engine/rule_management/authz';
+import type { SecurityRuleChangeTracking } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import { invariant } from '../../../../../../../common/utils/invariant';
 import type { PromisePoolError } from '../../../../../../utils/promise_pool';
 import { withSecuritySpan } from '../../../../../../utils/with_security_span';
@@ -24,6 +25,7 @@ interface BulkEnableDisableRulesArgs {
   rulesClient: RulesClient;
   mlAuthz: MlAuthz;
   rulesAuthz: DetectionRulesAuthz;
+  changeTracking?: SecurityRuleChangeTracking<never>;
 }
 
 interface BulkEnableDisableRulesOutcome {
@@ -38,6 +40,7 @@ export const bulkEnableDisableRules = async ({
   action: operation,
   mlAuthz,
   rulesAuthz,
+  changeTracking,
 }: BulkEnableDisableRulesArgs): Promise<BulkEnableDisableRulesOutcome> =>
   withSecuritySpan(
     {
@@ -77,8 +80,8 @@ export const bulkEnableDisableRules = async ({
       // Perform actual update using the rulesClient
       const results =
         operation === 'enable'
-          ? await rulesClient.bulkEnableRules({ ids: ruleIds })
-          : await rulesClient.bulkDisableRules({ ids: ruleIds });
+          ? await rulesClient.bulkEnableRules({ ids: ruleIds, changeTracking })
+          : await rulesClient.bulkDisableRules({ ids: ruleIds, changeTracking });
 
       // Rule objects returned from the bulkEnableRules are not
       // compatible with the response type. So we need to map them to

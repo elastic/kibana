@@ -34,35 +34,75 @@ export type BulkActionError =
   | PromisePoolError<RuleAlertType>
   | BulkOperationError;
 
+/**
+ * Rules and errors from running a bulk action on one batch of rules.
+ */
+export interface BulkActionOutcome {
+  updated?: RuleAlertType[];
+  created?: RuleAlertType[];
+  deleted?: RuleAlertType[];
+  skipped?: BulkActionSkipResult[];
+  errors?: BulkActionError[];
+}
+
+/**
+ * Running totals of a bulk action, with rules already converted to the API response shape.
+ */
+export interface BulkActionTotals {
+  results: BulkEditActionResults;
+  errors: BulkActionError[];
+  succeeded: number;
+}
+
+export const createBulkActionTotals = (): BulkActionTotals => ({
+  results: { updated: [], created: [], deleted: [], skipped: [] },
+  errors: [],
+  succeeded: 0,
+});
+
+/**
+ * Adds one batch's outcome to the totals, converting its rules to the API shape as they come in.
+ */
+export const addBulkActionOutcome = (
+  totals: BulkActionTotals,
+  { updated = [], created = [], deleted = [], skipped = [], errors = [] }: BulkActionOutcome,
+  isDryRun?: boolean
+): void => {
+  totals.succeeded += updated.length + created.length + deleted.length;
+  totals.errors.push(...errors);
+  totals.results.skipped.push(...skipped);
+
+  // Dry runs only report counts, rules are not returned
+  if (isDryRun) {
+    return;
+  }
+
+  totals.results.updated.push(...updated.map((rule) => internalRuleToAPIResponse(rule)));
+  totals.results.created.push(...created.map((rule) => internalRuleToAPIResponse(rule)));
+  totals.results.deleted.push(...deleted.map((rule) => internalRuleToAPIResponse(rule)));
+};
+
 export const buildBulkResponse = (
   response: KibanaResponseFactory,
   {
     bulkAction,
     isDryRun = false,
-    errors = [],
-    updated = [],
-    created = [],
-    deleted = [],
-    skipped = [],
+    totals,
   }: {
     bulkAction?: BulkActionType;
     isDryRun?: boolean;
-    errors?: BulkActionError[];
-    updated?: RuleAlertType[];
-    created?: RuleAlertType[];
-    deleted?: RuleAlertType[];
-    skipped?: BulkActionSkipResult[];
+    totals: BulkActionTotals;
   }
 ): IKibanaResponse<BulkEditActionResponse> => {
-  const numSucceeded = updated.length + created.length + deleted.length;
-  const numSkipped = skipped.length;
+  const { errors, succeeded } = totals;
+  const numSkipped = totals.results.skipped.length;
   const numFailed = errors.length;
 
   const summary: BulkEditActionSummary = {
     failed: numFailed,
-    succeeded: numSucceeded,
+    succeeded,
     skipped: numSkipped,
-    total: numSucceeded + numFailed + numSkipped,
+    total: succeeded + numFailed + numSkipped,
   };
 
   // if response is for dry_run, empty lists of rules returned, as rules are not actually updated and stored within ES
@@ -74,12 +114,7 @@ export const buildBulkResponse = (
         deleted: [],
         skipped: [],
       }
-    : {
-        updated: updated.map((rule) => internalRuleToAPIResponse(rule)),
-        created: created.map((rule) => internalRuleToAPIResponse(rule)),
-        deleted: deleted.map((rule) => internalRuleToAPIResponse(rule)),
-        skipped,
-      };
+    : totals.results;
 
   if (numFailed > 0) {
     let message = summary.succeeded > 0 ? 'Bulk edit partially failed' : 'Bulk edit failed';

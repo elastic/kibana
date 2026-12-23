@@ -968,6 +968,26 @@ describe('bulkDisableRules', () => {
       );
     });
 
+    test('lets caller metadata override bulkCount', async () => {
+      const changeTrackingService = createChangeTrackingService();
+      const trackingClient = new RulesClient({ ...rulesClientParams, changeTrackingService });
+      setRuleType();
+      unsecuredSavedObjectsClient.bulkCreate.mockResolvedValue({
+        saved_objects: [disabledRuleForBulkDisable1, disabledRuleForBulkDisable2],
+      });
+
+      await trackingClient.bulkDisableRules({
+        filter: 'fake_filter',
+        changeTracking: { metadata: { bulkCount: 5000 } },
+      });
+
+      expect(changeTrackingService.logBulk).toHaveBeenCalledWith(expect.any(Array), {
+        action: 'rule_disable',
+        spaceId: 'default',
+        data: { metadata: { bulkCount: 5000 } },
+      });
+    });
+
     test('captures the full post-disable attributes of each rule', async () => {
       const changeTrackingService = createChangeTrackingService();
       const trackingClient = new RulesClient({ ...rulesClientParams, changeTrackingService });

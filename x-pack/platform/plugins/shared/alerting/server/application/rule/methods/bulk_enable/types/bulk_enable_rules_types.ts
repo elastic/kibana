@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import type { RuleChangeTracking } from '@kbn/alerting-types';
 import type { RuleParams } from '../../../types/rule';
 import type { SanitizedRule } from '../../../../../types';
 
 export interface BulkEnableRulesParams {
   filter?: string;
   ids?: string[];
+  changeTracking?: Omit<RuleChangeTracking, 'action'>;
 }
 
 export interface BulkEnableRulesError {
