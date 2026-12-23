@@ -182,6 +182,7 @@ export function ServiceMap({
     nodes: nodesForGraph,
     edges: edgesForGraph,
     countLine: groupingCountLine,
+    groupBy,
     openGroup,
     closeGroup,
   } = useServiceMapGroups({
@@ -310,6 +311,7 @@ export function ServiceMap({
               isFullscreen={isFullscreen}
               onToggleFullscreen={onToggleFullscreen}
               groupingCountLine={isLoading ? undefined : groupingCountLine}
+              groupBy={groupBy}
               onOpenGroup={openGroup}
               onCloseGroup={closeGroup}
             />

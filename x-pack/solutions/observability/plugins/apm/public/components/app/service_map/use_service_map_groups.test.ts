@@ -348,6 +348,79 @@ describe('useServiceMapGroups', () => {
       expect(result.current.groupBy).toBeUndefined();
     });
 
+    describe('while the map loads again', () => {
+      it('keeps the options of the last response, which cannot be changed', () => {
+        const { result, rerender } = renderGroups();
+
+        rerender(loading);
+
+        expect(result.current.groupBy).toEqual({
+          value: 'automatic',
+          drawnSource: 'namePrefix',
+          automatic: 'namePrefix',
+          strategies: [byNamePrefix, byNamespace],
+          isLoading: true,
+          onChange: expect.any(Function),
+        });
+        // Nothing is drawn grouped: there is no response to group.
+        expect(result.current.nodes).toBe(threeNodes);
+        expect(result.current.countLine).toBeUndefined();
+      });
+
+      it('shows the strategy picked', () => {
+        const { result, rerender } = renderGroups();
+        act(() => result.current.groupBy?.onChange('service.namespace'));
+
+        rerender(loading);
+
+        expect(result.current.groupBy).toMatchObject({
+          value: 'service.namespace',
+          drawnSource: 'service.namespace',
+          isLoading: true,
+        });
+      });
+
+      it('takes the options of the new response once it arrives', () => {
+        const { result, rerender } = renderGroups();
+        rerender(loading);
+
+        rerender({ serviceGrouping: { ...grouping, automatic: 'service.namespace' } });
+
+        expect(result.current.groupBy).toMatchObject({
+          automatic: 'service.namespace',
+          isLoading: false,
+        });
+      });
+
+      it('is missing while the map loads for the first time', () => {
+        const { result } = renderGroups(loading);
+
+        expect(result.current.groupBy).toBeUndefined();
+      });
+
+      it.each([
+        ['a successful response without grouping', tooFewServices],
+        ['a failed request', failed],
+      ])('is missing after %s, and while the map loads again after it', (_, response) => {
+        const { result, rerender } = renderGroups();
+
+        rerender(response);
+        expect(result.current.groupBy).toBeUndefined();
+
+        rerender(loading);
+        expect(result.current.groupBy).toBeUndefined();
+      });
+
+      it('is missing when the grouping flag is off', () => {
+        mockedUseServiceMapGroupingEnabled.mockReturnValue(false);
+        const { result, rerender } = renderGroups();
+
+        rerender(loading);
+
+        expect(result.current.groupBy).toBeUndefined();
+      });
+    });
+
     it('is missing when the response has no grouping', () => {
       const { result } = renderGroups({ serviceGrouping: undefined });
 
@@ -362,6 +435,7 @@ describe('useServiceMapGroups', () => {
         drawnSource: 'namePrefix',
         automatic: 'namePrefix',
         strategies: [byNamePrefix, byNamespace],
+        isLoading: false,
         onChange: expect.any(Function),
       });
       expect(drawnIds(result.current.nodes)).toEqual(drawnByNamePrefix);

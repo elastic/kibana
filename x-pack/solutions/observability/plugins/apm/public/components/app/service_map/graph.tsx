@@ -52,6 +52,7 @@ import {
 import { findElementByDataId } from './find_element_by_data_id';
 import { getServiceMapViewTarget } from './get_service_map_view_target';
 import type { GroupState, SwitchedGroup } from './get_switched_group';
+import type { ServiceMapGroupBy } from './use_service_map_groups';
 import { getSwitchedGroup } from './get_switched_group';
 import { ServiceNode } from '../../shared/service_map/service_node';
 import { ServiceGroupNode } from '../../shared/service_map/service_group_node';
@@ -187,6 +188,8 @@ interface GraphProps {
   rangeTo?: string;
   /** Closed-groups count line rendered as a ReactFlow Panel overlay. */
   groupingCountLine?: string;
+  /** Group by for the options panel. Missing when the map is not grouped. */
+  groupBy?: ServiceMapGroupBy;
   onOpenGroup?: (groupId: string) => void;
   onCloseGroup?: (groupId: string) => void;
 }
@@ -219,6 +222,7 @@ function GraphInner({
   rangeFrom,
   rangeTo,
   groupingCountLine,
+  groupBy,
   onOpenGroup,
   onCloseGroup,
 }: GraphProps) {
@@ -1123,6 +1127,7 @@ function GraphInner({
                     }
                     mapOrientation={mapOrientation}
                     onMapOrientationChange={setMapOrientation}
+                    groupBy={groupBy}
                     searchQuery={searchQuery}
                     onSearchQueryChange={setSearchQuery}
                   />

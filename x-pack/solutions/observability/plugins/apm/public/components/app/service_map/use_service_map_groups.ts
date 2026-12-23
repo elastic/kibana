@@ -29,6 +29,8 @@ export interface ServiceMapGroupBy {
   automatic: ServiceGroupingSource;
   /** Every strategy in the response, in the order the response lists them. */
   strategies: ReadonlyArray<Pick<ServiceGroupingStrategy, 'source' | 'passes'>>;
+  /** While the map loads again: the options are the last response's, and cannot be changed. */
+  isLoading: boolean;
   onChange: (value: ServiceMapGroupByValue) => void;
 }
 
@@ -36,13 +38,30 @@ export interface UseServiceMapGroupsResult {
   nodes: ServiceMapNode[];
   edges: ServiceMapEdge[];
   countLine?: string;
-  /** Missing when the map is not grouped: the flag is off, or the response has no grouping. */
+  /**
+   * Missing when the map is not grouped: the flag is off, or the response has no grouping. While
+   * a grouped map loads again, it keeps the last response's options.
+   */
   groupBy?: ServiceMapGroupBy;
   openGroup: (groupId: string) => void;
   closeGroup: (groupId: string) => void;
 }
 
 const NO_OPEN_GROUPS: ReadonlySet<string> = new Set();
+
+/** The strategy a grouping is drawn with: the one picked if it has it, otherwise its automatic one. */
+const getDrawnSource = (
+  grouping: ServiceMapGrouping | undefined,
+  pickedSource: ServiceGroupingSource | undefined
+): { drawnSource?: ServiceGroupingSource; isPickedSourceAvailable: boolean } => {
+  const isPickedSourceAvailable =
+    pickedSource !== undefined &&
+    Boolean(grouping?.strategies.some(({ source }) => source === pickedSource));
+  return {
+    drawnSource: grouping && (isPickedSourceAvailable ? pickedSource : grouping.automatic),
+    isPickedSourceAvailable,
+  };
+};
 
 /**
  * After badge merge: collapse groups of 2+ using API `serviceGrouping`, except the ones the user
@@ -70,12 +89,10 @@ export function useServiceMapGroups({
   const [openGroupIds, setOpenGroupIds] = useState<ReadonlySet<string>>(NO_OPEN_GROUPS);
   const [pickedSource, setPickedSource] = useState<ServiceGroupingSource | undefined>();
   const [lastDrawnSource, setLastDrawnSource] = useState<ServiceGroupingSource | undefined>();
+  const [lastGrouping, setLastGrouping] = useState<ServiceMapGrouping | undefined>();
 
   const grouping = isGroupingEnabled ? serviceGrouping : undefined;
-  const isPickedSourceAvailable =
-    pickedSource !== undefined &&
-    Boolean(grouping?.strategies.some(({ source }) => source === pickedSource));
-  const drawnSource = grouping && (isPickedSourceAvailable ? pickedSource : grouping.automatic);
+  const { drawnSource, isPickedSourceAvailable } = getDrawnSource(grouping, pickedSource);
 
   // Adjusted while rendering rather than in an effect. Setting state will cause React to discard the
   // current result and render again. The graph never gets the map grouped with a pick or open groups that no longer
@@ -94,6 +111,14 @@ export function useServiceMapGroups({
   if (isSettled && !grouping && lastDrawnSource !== undefined) {
     setLastDrawnSource(undefined);
     setOpenGroupIds(NO_OPEN_GROUPS);
+  }
+  // The last grouping is kept only to show Group by while the map loads again, so it does not
+  // disappear and come back on every refetch.
+  const isLoading = status === FETCH_STATUS.LOADING;
+  if (grouping && grouping !== lastGrouping) {
+    setLastGrouping(grouping);
+  } else if (!grouping && !isLoading && lastGrouping) {
+    setLastGrouping(undefined);
   }
 
   // The same set when nothing changes, so the map is not grouped and laid out again for nothing.
@@ -118,19 +143,27 @@ export function useServiceMapGroups({
     setPickedSource(value === 'automatic' ? undefined : value);
   }, []);
 
-  const groupByValue: ServiceMapGroupByValue = isPickedSourceAvailable ? pickedSource : 'automatic';
+  const shownGrouping = grouping ?? (isLoading ? lastGrouping : undefined);
+  const { drawnSource: shownSource, isPickedSourceAvailable: isPickedSourceShown } = getDrawnSource(
+    shownGrouping,
+    pickedSource
+  );
+  const groupByValue: ServiceMapGroupByValue =
+    isPickedSourceShown && pickedSource !== undefined ? pickedSource : 'automatic';
+  const isGroupByLoading = !grouping;
   const groupBy = useMemo<ServiceMapGroupBy | undefined>(
     () =>
-      grouping && drawnSource
+      shownGrouping && shownSource
         ? {
             value: groupByValue,
-            drawnSource,
-            automatic: grouping.automatic,
-            strategies: grouping.strategies,
+            drawnSource: shownSource,
+            automatic: shownGrouping.automatic,
+            strategies: shownGrouping.strategies,
+            isLoading: isGroupByLoading,
             onChange: onGroupByChange,
           }
         : undefined,
-    [grouping, drawnSource, groupByValue, onGroupByChange]
+    [shownGrouping, shownSource, groupByValue, isGroupByLoading, onGroupByChange]
   );
 
   const grouped = useMemo(() => {

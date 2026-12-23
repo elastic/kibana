@@ -11,6 +11,7 @@ import {
   EuiButtonIcon,
   EuiComboBox,
   EuiFlexGroup,
+  EuiFormRow,
   EuiHorizontalRule,
   EuiPanel,
   EuiSpacer,
@@ -35,6 +36,8 @@ import {
   getDecoratedSloStatusOptions,
 } from './service_map_filter_combobox_options';
 import { ServiceMapFindInPage } from './service_map_find_in_page';
+import { ServiceMapGroupBySelect } from './service_map_group_by_select';
+import type { ServiceMapGroupBy } from './use_service_map_groups';
 
 export type ServiceMapOrientation = 'horizontal' | 'vertical';
 
@@ -58,6 +61,8 @@ export interface ServiceMapOptionsPanelProps {
   onAnomalySeverityFilterChange: (next: ML_ANOMALY_SEVERITY[]) => void;
   mapOrientation: ServiceMapOrientation;
   onMapOrientationChange: (next: ServiceMapOrientation) => void;
+  /** Group by for a grouped map. Missing when the map is not grouped, and then not shown. */
+  groupBy?: ServiceMapGroupBy;
   /** Pass-through to ServiceMapFindInPage for controlled search query. */
   searchQuery?: string;
   /** Pass-through to ServiceMapFindInPage; called whenever the user edits the search field. */
@@ -186,6 +191,7 @@ export function ServiceMapOptionsPanel({
   onAnomalySeverityFilterChange,
   mapOrientation,
   onMapOrientationChange,
+  groupBy,
   searchQuery,
   onSearchQueryChange,
 }: ServiceMapOptionsPanelProps) {
@@ -222,6 +228,10 @@ export function ServiceMapOptionsPanel({
 
   const presentationLegend = i18n.translate('xpack.apm.serviceMap.controls.presentationSection', {
     defaultMessage: 'Presentation',
+  });
+
+  const layoutLabel = i18n.translate('xpack.apm.serviceMap.controls.layout', {
+    defaultMessage: 'Layout',
   });
 
   const mapLayoutOrientationOptions: EuiButtonGroupOptionProps[] = useMemo(
@@ -369,20 +379,24 @@ export function ServiceMapOptionsPanel({
         <h3>{presentationLegend}</h3>
       </EuiText>
       <EuiSpacer size="s" />
-      <EuiButtonGroup
-        isFullWidth
-        legend={presentationLegend}
-        buttonSize="compressed"
-        options={mapLayoutOrientationOptions}
-        idSelected={`${layoutOrientationIdPrefix}${mapOrientation}`}
-        onChange={(optionId) => {
-          const suffix = optionId.slice(layoutOrientationIdPrefix.length);
-          if (suffix === 'horizontal' || suffix === 'vertical') {
-            onMapOrientationChange(suffix);
-          }
-        }}
-        data-test-subj="serviceMapLayoutOrientationButtonGroup"
-      />
+      <EuiFormRow label={layoutLabel} fullWidth>
+        <EuiButtonGroup
+          isFullWidth
+          legend={layoutLabel}
+          buttonSize="s"
+          options={mapLayoutOrientationOptions}
+          idSelected={`${layoutOrientationIdPrefix}${mapOrientation}`}
+          onChange={(optionId) => {
+            const suffix = optionId.slice(layoutOrientationIdPrefix.length);
+            if (suffix === 'horizontal' || suffix === 'vertical') {
+              onMapOrientationChange(suffix);
+            }
+          }}
+          data-test-subj="serviceMapLayoutOrientationButtonGroup"
+        />
+      </EuiFormRow>
+      <EuiSpacer size="s" />
+      {groupBy && <ServiceMapGroupBySelect groupBy={groupBy} />}
     </EuiPanel>
   );
 }

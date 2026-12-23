@@ -334,6 +334,7 @@ export function ServiceMapEmbeddable({
     nodes: nodesForGraph,
     edges: edgesForGraph,
     countLine: groupingCountLine,
+    groupBy,
     openGroup,
     closeGroup,
   } = useServiceMapGroups({
@@ -572,6 +573,7 @@ export function ServiceMapEmbeddable({
             onViewFiltersChange={onViewFiltersChange}
             flyoutOptions={flyoutOptions}
             groupingCountLine={isLoading ? undefined : groupingCountLine}
+            groupBy={groupBy}
             onOpenGroup={openGroup}
             onCloseGroup={closeGroup}
           />
