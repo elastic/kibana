@@ -395,7 +395,7 @@ describe('ShapeNode', () => {
   });
 
   it('renders nothing for a dot node', () => {
-    const label = 'backing-1:ki-42';
+    const label = 'ki-42';
 
     renderShapeNode(
       createNodeProps('dot', {

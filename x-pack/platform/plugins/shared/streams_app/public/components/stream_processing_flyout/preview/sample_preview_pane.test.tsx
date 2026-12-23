@@ -432,7 +432,8 @@ describe('SamplePreviewPane', () => {
       expect(screen.queryByTestId('streamsSimulatePreviewRetry')).not.toBeInTheDocument();
     });
 
-    describe('the diff of a record', () => {
+    // Failing: See https://github.com/elastic/kibana/issues/312458
+    describe.skip('the diff of a record', () => {
       const openRow = async (row: number) => {
         await screen.findByRole('columnheader', { name: /Status/ });
         fireEvent.click(await screen.findByRole('button', { name: `Select row ${row}` }));

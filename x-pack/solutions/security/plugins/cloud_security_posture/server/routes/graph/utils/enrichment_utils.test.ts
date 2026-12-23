@@ -118,6 +118,37 @@ describe('rebuildDocData', () => {
     expect(doc.sourceFields).toBeUndefined();
   });
 
+  it('emits aiSummary on the entity when the enrichment carries one', () => {
+    const item = JSON.stringify({ id: 'user:alice', type: 'entity' });
+    const aiSummary = { text: 'Summary text' };
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      ['user:alice', { name: 'Alice', aiSummary }],
+    ]);
+
+    const doc = JSON.parse(rebuildDocData([item], enrichmentMap)[0]);
+
+    expect(doc.entity.aiSummary).toEqual(aiSummary);
+  });
+
+  it('omits the aiSummary key when the enrichment has none', () => {
+    const item = JSON.stringify({ id: 'user:alice', type: 'entity' });
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      ['user:alice', { name: 'Alice', riskScore: 0 }],
+    ]);
+
+    const doc = JSON.parse(rebuildDocData([item], enrichmentMap)[0]);
+
+    expect(doc.entity).not.toHaveProperty('aiSummary');
+  });
+
+  it('omits the aiSummary key when the entity is not in the enrichment map', () => {
+    const item = JSON.stringify({ id: 'user:alice', type: 'entity' });
+
+    const doc = JSON.parse(rebuildDocData([item], new Map())[0]);
+
+    expect(doc.entity).not.toHaveProperty('aiSummary');
+  });
+
   it('moves sourceFields from top-level into entity object (events docData format)', () => {
     const item = JSON.stringify({
       id: 'host:server1',

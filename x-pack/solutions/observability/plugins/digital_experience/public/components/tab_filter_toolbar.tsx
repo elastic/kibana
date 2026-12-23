@@ -25,7 +25,7 @@ import {
 } from '../../common/tab_facets';
 import { useEnvironment } from '../hooks/use_environment';
 import { useFilterDraft, useFilterFlyout } from '../hooks/use_filter_flyout';
-import type { UnsavedViewTab } from '../hooks/use_filter_scroll';
+import { isUnsavedViewTab, type UnsavedViewTab } from '../hooks/use_filter_scroll';
 import { useFittingCount } from '../hooks/use_fitting_count';
 import { useFormatters } from '../hooks/use_formatters';
 import { useOverviewFilters } from '../hooks/use_overview_filters';
@@ -140,8 +140,7 @@ export function FacetToolbar<Name extends string>({
     wrapBelow: 2,
     resetKey: JSON.stringify([environment, visible, filters]),
   });
-  const views =
-    tab === 'mobileNetwork' || tab === 'mobileSessions' ? undefined : <SavedViewsMenu tab={tab} />;
+  const views = isUnsavedViewTab(tab) ? undefined : <SavedViewsMenu tab={tab} />;
 
   return (
     <>
