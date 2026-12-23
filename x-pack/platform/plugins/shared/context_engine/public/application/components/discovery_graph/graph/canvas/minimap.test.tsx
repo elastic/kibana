@@ -7,11 +7,10 @@
 
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { MiniMapNodeProps, Viewport } from '@xyflow/react';
+import type { MiniMapNodeProps } from '@xyflow/react';
 import React from 'react';
-import { CAMERA_DURATION_MS } from '../../constants';
 import { DiscoveryGraphMinimap, DiscoveryGraphMinimapNode } from './minimap';
 import type { DiscoveryFlowNode } from './to_flow_node';
 
@@ -21,15 +20,9 @@ const mockFlowStoreState: {
   height: number;
   nodes: Array<{ selected: boolean; type: string }>;
 } = { width: 1280, height: 640, nodes: [] };
-const mockSetCenter = jest.fn<
-  Promise<boolean>,
-  [number, number, { zoom: number; duration: number }]
->();
-const mockGetViewport = jest.fn<Viewport, []>();
 
 interface MockMiniMapProps {
   style?: React.CSSProperties;
-  onClick?: (event: React.MouseEvent, position: { x: number; y: number }) => void;
 }
 
 let lastMiniMapProps: MockMiniMapProps | undefined;
@@ -46,20 +39,10 @@ jest.mock('@xyflow/react', () => {
         nodes: Array<{ selected: boolean; type: string }>;
       }) => T
     ) => selector(mockFlowStoreState),
-    useReactFlow: () => ({
-      setCenter: mockSetCenter,
-      getViewport: mockGetViewport,
-    }),
     Panel: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
     MiniMap: (props: MockMiniMapProps) => {
       lastMiniMapProps = props;
-      return (
-        <button
-          type="button"
-          data-test-subj="mockDiscoveryGraphMinimap"
-          onClick={(event) => props.onClick?.(event, { x: 10, y: 20 })}
-        />
-      );
+      return <div data-test-subj="mockDiscoveryGraphMinimap" />;
     },
   };
 });
@@ -93,11 +76,11 @@ const createInternalFlowNode = (
   ...overrides,
 });
 
-const renderMinimap = (onUserMove: (viewport: Viewport) => void = jest.fn()) =>
+const renderMinimap = () =>
   render(
     <EuiProvider>
       <I18nProvider>
-        <DiscoveryGraphMinimap onUserMove={onUserMove} />
+        <DiscoveryGraphMinimap />
       </I18nProvider>
     </EuiProvider>
   );
@@ -219,13 +202,9 @@ describe('DiscoveryGraphMinimapNode', () => {
 
 describe('DiscoveryGraphMinimap', () => {
   beforeEach(() => {
-    mockSetCenter.mockReset();
-    mockGetViewport.mockReset();
     lastMiniMapProps = undefined;
     mockFlowStoreState.width = 1280;
     mockFlowStoreState.height = 640;
-    mockSetCenter.mockResolvedValue(true);
-    mockGetViewport.mockReturnValue({ x: 0, y: 0, zoom: 1 });
   });
 
   it.each([
@@ -260,24 +239,5 @@ describe('DiscoveryGraphMinimap', () => {
     await user.click(screen.getByRole('button', { name: 'Show graph overview' }));
 
     expect(screen.getByTestId('mockDiscoveryGraphMinimap')).toBeInTheDocument();
-  });
-
-  it('centers on click and reports the viewport to onUserMove', async () => {
-    const onUserMove = jest.fn();
-    const user = userEvent.setup();
-    const viewportAfterMove: Viewport = { x: 50, y: 60, zoom: 1.25 };
-    mockGetViewport.mockReturnValue(viewportAfterMove);
-
-    renderMinimap(onUserMove);
-
-    await user.click(screen.getByTestId('mockDiscoveryGraphMinimap'));
-
-    expect(mockSetCenter).toHaveBeenCalledWith(10, 20, {
-      zoom: viewportAfterMove.zoom,
-      duration: CAMERA_DURATION_MS,
-    });
-    await waitFor(() => {
-      expect(onUserMove).toHaveBeenCalledWith(viewportAfterMove);
-    });
   });
 });

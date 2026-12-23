@@ -189,7 +189,7 @@ export const DiscoveryGraphCanvas = ({
             onUserMove={onUserMove}
           />
         </Panel>
-        <DiscoveryGraphMinimap onUserMove={onUserMove} />
+        <DiscoveryGraphMinimap />
       </ReactFlow>
     </DiscoveryGraphFrame>
   );

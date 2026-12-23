@@ -8,15 +8,8 @@
 import { EuiButtonIcon, EuiPanel, EuiToolTip, transparentize, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import {
-  MiniMap,
-  Panel,
-  useInternalNode,
-  useStore,
-  type MiniMapNodeProps,
-  type Viewport,
-} from '@xyflow/react';
-import React, {  useState } from 'react';
+import { MiniMap, Panel, useInternalNode, useStore, type MiniMapNodeProps } from '@xyflow/react';
+import React, { useState } from 'react';
 import { GROUP_COLORS, LEVELS } from '../levels';
 import { isFigureShape } from './shapes/shape_figure';
 import { SvgFigure } from './shapes/svg_figure';
@@ -89,14 +82,7 @@ export const DiscoveryGraphMinimapNode = ({
   );
 };
 
-export interface DiscoveryGraphMinimapProps {
-  /** Called with the new viewport once a click on the minimap has centered it. */
-  onUserMove: (viewport: Viewport) => void;
-}
-
-export const DiscoveryGraphMinimap = ({
-  onUserMove,
-}: DiscoveryGraphMinimapProps): React.ReactElement => {
+export const DiscoveryGraphMinimap = (): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const floatingShadow = useFloatingShadow();
   const { background } = useCanvasColors();
