@@ -6,6 +6,7 @@
  */
 
 import { getAxiosAuthStrategy } from './get_axios_auth_strategy';
+import { OAuthJwtBearerStrategy } from './oauth_jwt_bearer_strategy';
 import { OAuthPasswordStrategy } from './oauth_password_strategy';
 import { EarsStrategy } from './ears_strategy';
 import { OAuthAuthCodeStrategy } from './oauth_auth_code_strategy';
@@ -34,6 +35,10 @@ describe('getAxiosAuthStrategy', () => {
     expect(getAxiosAuthStrategy('oauth_client_credentials_private_key_jwt')).toBeInstanceOf(
       OAuthClientCredentialsPrivateKeyJwtStrategy
     );
+  });
+
+  it('returns OAuthJwtBearerStrategy for "oauth_jwt_bearer"', () => {
+    expect(getAxiosAuthStrategy('oauth_jwt_bearer')).toBeInstanceOf(OAuthJwtBearerStrategy);
   });
 
   it('returns OAuthClientCredentialsStrategy for "none"', () => {

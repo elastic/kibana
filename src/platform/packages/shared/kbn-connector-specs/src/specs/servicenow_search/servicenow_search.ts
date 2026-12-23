@@ -125,6 +125,31 @@ export const ServicenowSearch: ConnectorSpec = {
           },
         },
       },
+      {
+        type: 'oauth_jwt_bearer',
+        defaults: {},
+        overrides: {
+          meta: {
+            tokenUrl: {
+              placeholder: 'https://your-instance.service-now.com/oauth_token.do',
+            },
+            keyId: {
+              label: i18n.translate('connectorSpecs.servicenowSearch.auth.jwtBearer.keyId.label', {
+                defaultMessage: 'JWT verifier key ID',
+              }),
+            },
+            subject: {
+              helpText: i18n.translate(
+                'connectorSpecs.servicenowSearch.auth.jwtBearer.subject.helpText',
+                {
+                  defaultMessage:
+                    'The value of the user field that you selected for the OAuth JWT endpoint. For example, an email address.',
+                }
+              ),
+            },
+          },
+        },
+      },
       'basic',
     ],
   },
