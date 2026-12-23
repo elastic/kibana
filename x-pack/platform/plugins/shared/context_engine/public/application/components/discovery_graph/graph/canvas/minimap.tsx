@@ -98,11 +98,14 @@ export const DiscoveryGraphMinimap = (): React.ReactElement => {
         paddingSize={isExpanded ? 'none' : 'xs'}
         borderRadius="m"
         grow={false}
-        css={[floatingShadow, css({
-          position: 'relative',
-          overflow: 'hidden',
-          backgroundColor: isExpanded ? background : undefined,
-        })]}
+        css={[
+          floatingShadow,
+          css({
+            position: 'relative',
+            overflow: 'hidden',
+            backgroundColor: isExpanded ? background : undefined,
+          }),
+        ]}
       >
         {isExpanded ? (
           <MiniMap
@@ -121,11 +124,17 @@ export const DiscoveryGraphMinimap = (): React.ReactElement => {
           />
         ) : null}
         {/* The same button in both states, so it keeps keyboard focus. */}
-        <div css={isExpanded ? css({
-          position: 'absolute',
-          top: euiTheme.size.xxs,
-          right: euiTheme.size.xxs,
-        }) : undefined}>
+        <div
+          css={
+            isExpanded
+              ? css({
+                  position: 'absolute',
+                  top: euiTheme.size.xxs,
+                  right: euiTheme.size.xxs,
+                })
+              : undefined
+          }
+        >
           <EuiToolTip content={toggleLabel} position="left" disableScreenReaderOutput>
             <EuiButtonIcon
               display="empty"
