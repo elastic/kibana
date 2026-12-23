@@ -133,6 +133,8 @@ The ingest token only authenticates the POST. After it is accepted, Actions decr
 - Rotate ingest token does **not** remint that identity.
 - Missing or undecryptable identity still returns **202** and does **not** emit.
 
+Other plugins that handle connector events from the event bus get no request with them. To run follow-up work as this same identity, call `getConnectorEventRequest({ connectorId, spaceId })` on the Actions start contract. It returns `undefined` when inbound events are off, the connector is in memory or not found in that space, or it has no stored identity.
+
 ## Rotate (first mint and later rotations)
 
 Mints a new `connector_ingress_credential`, deletes the previous credential saved object (if any), and returns `{ "ingest_token": "<token>" }` once. Rotate is audited as a credential event, not a connector update. This is an internal UI route (`access: internal`); include `x-elastic-internal-origin` when calling it from curl. The Stack Management flyout rotates once after create to show the first token.

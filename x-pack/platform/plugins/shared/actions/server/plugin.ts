@@ -77,6 +77,7 @@ import type {
   ActionsRequestHandlerContext,
   UnsecuredServices,
   ConnectorLifecycleListener,
+  RawAction,
 } from './types';
 
 import type { ActionsConfigurationUtilities } from './actions_config';
@@ -86,6 +87,7 @@ import { defineRoutes } from './routes';
 import { setupInboundEvents, type ConnectorEventEmitter } from './inbound';
 import { registerConnectorEventTopics } from './inbound/register_connector_event_topics';
 import { setConnectorEventPublisher } from './inbound/publish_connector_event';
+import { getConnectorEventRequest } from './inbound/event_identity';
 import { initializeActionsTelemetry, scheduleActionsTelemetry } from './usage/task';
 import {
   initializeOAuthStateCleanupTask,
@@ -280,6 +282,17 @@ export interface PluginStartContract {
 
   /** Resolves when the first connector catalog load is done, failed, or timed out. Never rejects. */
   whenCatalogReady(): Promise<void>;
+
+  /**
+   * Returns a request that runs as the inbound connector's event identity in `spaceId`: the API
+   * key of the last user who saved the connector, the identity that connector events trigger
+   * workflows with. Returns `undefined` when inbound events are off, the connector is in memory or
+   * not found in the space, or it has no stored identity.
+   */
+  getConnectorEventRequest(params: {
+    connectorId: string;
+    spaceId: string;
+  }): Promise<KibanaRequest | undefined>;
 }
 
 export interface ActionsPluginsSetup {
@@ -978,6 +991,29 @@ export class ActionsPlugin implements Plugin<
         this.unregisterDynamicConnector(connectorId),
       getRelayClient: () => this.relayClient,
       whenCatalogReady: () => this.catalogReady,
+      getConnectorEventRequest: async ({ connectorId, spaceId }) => {
+        if (
+          !actionsConfig.inboundEvents.enabled ||
+          this.inMemoryConnectors.some((connector) => connector.id === connectorId)
+        ) {
+          return undefined;
+        }
+        return getConnectorEventRequest({
+          connectorId,
+          spaceId,
+          getDecryptedConnectorAttributes: async (id, space) => {
+            const namespace = spaceIdToNamespace(plugins.spaces, space);
+            const { attributes } =
+              await encryptedSavedObjectsClient.getDecryptedAsInternalUser<RawAction>(
+                ACTION_SAVED_OBJECT_TYPE,
+                id,
+                namespace ? { namespace } : {}
+              );
+            return attributes;
+          },
+          logger,
+        });
+      },
       getUsableUserOAuthConnectorIds: async (request: KibanaRequest, connectorIds: string[]) => {
         throwIfCannotEncrypt();
         const profileUid = await getCurrentUserProfileId(request);

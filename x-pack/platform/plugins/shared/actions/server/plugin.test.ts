@@ -40,6 +40,7 @@ import {
   DEFAULT_MICROSOFT_GRAPH_API_URL,
 } from '../common';
 import { cloudMock } from '@kbn/cloud-plugin/server/mocks';
+import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { slack2HitlAction } from '@kbn/connector-topics';
 import { getConnectorType } from './fixtures';
 import {
@@ -738,6 +739,111 @@ describe('Actions Plugin', () => {
         if (publisher) {
           expect([...publisher.topics.keys()]).toEqual([...topics.keys()]);
         }
+      });
+    });
+
+    describe('getConnectorEventRequest()', () => {
+      const storedApiKey = Buffer.from('es-id:es-secret').toString('base64');
+
+      const startWithInboundEvents = async (enabled: boolean) => {
+        const inboundPlugin = new ActionsPlugin(
+          coreMock.createPluginInitializerContext<ActionsConfig>(
+            getConfig({
+              inboundEvents: {
+                enabled,
+                maxBodyBytes: new ByteSizeValue(1024 * 1024),
+                maxEmitted: 25,
+                ...defaultInboundEventsLimitConfigs,
+              },
+            })
+          )
+        );
+        const esoClient = encryptedSavedObjectsMock.createClient();
+        const encryptedSavedObjects = encryptedSavedObjectsMock.createStart();
+        encryptedSavedObjects.getClient.mockReturnValue(esoClient);
+
+        await inboundPlugin.setup(coreSetup, pluginsSetup);
+        const pluginStart = inboundPlugin.start(coreStart, {
+          ...pluginsStart,
+          encryptedSavedObjects,
+          spaces: spacesMock.createStart(),
+        });
+        return { pluginStart, esoClient };
+      };
+
+      it('returns undefined without decrypting while inbound events are disabled', async () => {
+        const { pluginStart, esoClient } = await startWithInboundEvents(false);
+
+        await expect(
+          pluginStart.getConnectorEventRequest({ connectorId: 'connector-1', spaceId: 'sales' })
+        ).resolves.toBeUndefined();
+        expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+      });
+
+      it('returns undefined without decrypting for an in-memory connector', async () => {
+        const { pluginStart, esoClient } = await startWithInboundEvents(true);
+
+        await expect(
+          pluginStart.getConnectorEventRequest({
+            connectorId: 'preconfiguredServerLog',
+            spaceId: 'default',
+          })
+        ).resolves.toBeUndefined();
+        expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+      });
+
+      it('decrypts the connector in the space and builds a request from its stored key', async () => {
+        const { pluginStart, esoClient } = await startWithInboundEvents(true);
+        esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+          id: 'connector-1',
+          type: 'action',
+          references: [],
+          attributes: {
+            actionTypeId: '.inboundWebhook',
+            name: 'ingress',
+            isMissingSecrets: false,
+            config: {},
+            secrets: {},
+            hasInboundEventIdentity: true,
+            apiKey: storedApiKey,
+          },
+        });
+
+        const request = await pluginStart.getConnectorEventRequest({
+          connectorId: 'connector-1',
+          spaceId: 'sales',
+        });
+
+        expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledWith('action', 'connector-1', {
+          namespace: 'sales',
+        });
+        expect(request?.headers.authorization).toBe(`ApiKey ${storedApiKey}`);
+        expect(request?.spaceId).toBe('sales');
+      });
+
+      it('decrypts a default space connector without a namespace', async () => {
+        const { pluginStart, esoClient } = await startWithInboundEvents(true);
+        esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+          id: 'connector-1',
+          type: 'action',
+          references: [],
+          attributes: {
+            actionTypeId: '.inboundWebhook',
+            name: 'ingress',
+            isMissingSecrets: false,
+            config: {},
+            secrets: {},
+          },
+        });
+
+        await expect(
+          pluginStart.getConnectorEventRequest({ connectorId: 'connector-1', spaceId: 'default' })
+        ).resolves.toBeUndefined();
+        expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledWith(
+          'action',
+          'connector-1',
+          {}
+        );
       });
     });
 
