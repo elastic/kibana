@@ -6,6 +6,8 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { createEsqlClient, tableOf } from '../../../test_utils/esql_client';
 import { attachmentsOf, detectionBatchData } from '../../../test_utils/triager_case';
 import type { DetectionCaseData } from '../../judge_case/detection_case_builder';
 import type { DetectionCaseBuilder } from '../../judge_case/detection_case_builder';
@@ -45,10 +47,26 @@ const caseData = (overrides: Partial<DetectionCaseData> = {}): DetectionCaseData
     ...overrides,
   }) as unknown as DetectionCaseData;
 
+const COLUMNS = {
+  ...tableOf([]),
+  all_columns: [
+    { name: 'service.name', type: 'keyword' },
+    { name: 'cloud-region', type: 'keyword' },
+    { name: 'labels.app/name', type: 'text' },
+    { name: 'client.ip', type: 'ip' },
+    { name: 'http.status', type: 'long' },
+  ],
+};
+
 const setup = ({
   view = { view_name: '$.nightshift-view', cps_enabled: false },
-}: { view?: { view_name: string; cps_enabled: boolean } | null } = {}) => {
+  columns = COLUMNS,
+}: {
+  view?: { view_name: string; cps_enabled: boolean } | null;
+  columns?: Record<string, unknown> | Error;
+} = {}) => {
   const viewOf = jest.fn().mockResolvedValue(view ?? undefined);
+  const { esClient, queries } = createEsqlClient(() => columns);
   const getBuilder = () => ({ viewOf }) as unknown as DetectionCaseBuilder;
   const resolve = (scope: GroundingScope, cases: DetectionCaseData[] = [caseData()]) =>
     resolveScope(scope, {
@@ -56,8 +74,10 @@ const setup = ({
       request,
       spaceId: 'space-1',
       getBuilder,
+      esClient,
+      logger: loggingSystemMock.createLogger(),
     });
-  return { resolve, viewOf };
+  return { resolve, viewOf, queries };
 };
 
 const source = (overrides: Partial<Extract<GroundingScope, { type: 'source' }>> = {}) =>
@@ -136,7 +156,7 @@ describe('resolveScope, source scope', () => {
       projection: [],
     });
     const { population } = resolved as { population: string };
-    expect(population).toContain('service.name == "checkout"');
+    expect(population).toContain('MV_CONTAINS(service.name, "checkout")');
     expect(population).toContain('"2026-12-01T10:00:00.000Z"');
     expect(population).toContain('"2026-12-01T10:30:00.000Z"');
   });
@@ -154,8 +174,43 @@ describe('resolveScope, source scope', () => {
     );
 
     const { population } = resolved as { population: string };
-    expect(population).toContain('`cloud-region` == "eu"');
-    expect(population).toContain('labels.`app/name` == "cart"');
+    expect(population).toContain('MV_CONTAINS(`cloud-region`, "eu")');
+    expect(population).toContain('MV_CONTAINS(labels.`app/name`, "cart")');
+  });
+
+  it('keeps `==` for a string on a column that is not text, and reads the types of the view', async () => {
+    const { resolve, queries } = setup();
+
+    const resolved = await resolve(source({ where: [{ field: 'client.ip', value: '10.0.0.1' }] }));
+
+    expect((resolved as { population: string }).population).toContain('client.ip == "10.0.0.1"');
+    expect(queries).toEqual([expect.stringMatching(/^FROM \$\.nightshift-view \| LIMIT 0$/)]);
+  });
+
+  it('returns an error when the column types cannot be read', async () => {
+    const { resolve } = setup({ columns: new Error('shards failed') });
+
+    expect(await resolve(source())).toEqual({
+      status: 'error',
+      reason: expect.stringContaining('shards failed'),
+    });
+  });
+
+  it('matches a boolean within a multi-value column, and a number by equality', async () => {
+    const { resolve } = setup();
+
+    const resolved = await resolve(
+      source({
+        where: [
+          { field: 'retried', value: true },
+          { field: 'http.status', value: 503 },
+        ],
+      })
+    );
+
+    const { population } = resolved as { population: string };
+    expect(population).toContain('MV_CONTAINS(retried, TRUE)');
+    expect(population).toContain('http.status == 503');
   });
 
   it('keeps a value with quotes and pipes a string, not a command', async () => {
@@ -166,7 +221,7 @@ describe('resolveScope, source scope', () => {
     );
 
     expect((resolved as { population: string }).population).toContain(
-      'service.name == "x\\" | DROP y | WHERE \\"1"'
+      'MV_CONTAINS(service.name, "x\\" | DROP y | WHERE \\"1")'
     );
   });
 

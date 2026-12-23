@@ -7,9 +7,11 @@
 
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import { createEsqlClient, tableOf } from '../../test_utils/esql_client';
 import { attachmentsOf, readableBatchData } from '../../test_utils/triager_case';
 import { createDetectionSummarizeLogsTool, summarizeLogsInputSchema } from './tool';
 
@@ -18,7 +20,7 @@ jest.mock('../../lib/grounding/summarize/summarize_logs');
 const summarizeLogsMock = jest.mocked(summarizeLogs);
 const request = {} as KibanaRequest;
 const logger = loggingSystemMock.createLogger();
-const asCurrentUser = { name: 'caller client' };
+const { esClient: asCurrentUser } = createEsqlClient(() => tableOf([]));
 const FROM = '2026-12-01T10:00:00.000Z';
 const TO = '2026-12-01T10:30:00.000Z';
 const WHERE = [{ field: 'service.name', value: 'checkout' }];
@@ -42,7 +44,7 @@ const setup = () => {
         logger,
       } as unknown as ToolHandlerContext
     );
-    return 'results' in output ? output.results[0].data : undefined;
+    return 'results' in output ? output.results[0] : undefined;
   };
   return { call, viewOf };
 };
@@ -58,7 +60,7 @@ describe('detection_summarize_logs', () => {
 
     const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' }, field: 'message' });
 
-    expect(result).toEqual({ status: 'empty' });
+    expect(result?.data).toEqual({ status: 'empty' });
     expect(summarizeLogsMock).toHaveBeenCalledWith({
       scope: expect.objectContaining({
         origin: { type: 'evidence', detection_id: 'detection-1', evidence_id: 'E1' },
@@ -86,12 +88,24 @@ describe('detection_summarize_logs', () => {
     );
   });
 
+  it('returns a failed read as an error result', async () => {
+    summarizeLogsMock.mockResolvedValue({ status: 'error', reason: 'shards failed' });
+    const { call } = setup();
+
+    const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' } });
+
+    expect(result).toMatchObject({
+      type: ToolResultType.error,
+      data: { message: 'shards failed' },
+    });
+  });
+
   it('returns the refusal of a scope it cannot resolve, and reads nothing', async () => {
     const { call } = setup();
 
     const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' } }, null);
 
-    expect(result).toMatchObject({ status: 'no_case' });
+    expect(result?.data).toMatchObject({ status: 'no_case' });
     expect(summarizeLogsMock).not.toHaveBeenCalled();
   });
 

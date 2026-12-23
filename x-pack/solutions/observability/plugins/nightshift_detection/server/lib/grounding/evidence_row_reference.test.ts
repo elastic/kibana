@@ -9,11 +9,19 @@ import { ROW_REF_PATTERN } from '../../../common/detection_triager_answer';
 import { createEvidenceRowReference } from './evidence_row_reference';
 
 describe('createEvidenceRowReference', () => {
-  it('numbers within the evidence item of a summary', () => {
-    expect(createEvidenceRowReference({ evidenceId: 'E3', query: 'FROM a', index: 2 })).toBe(
-      'E3#2'
-    );
-  });
+  it.each(['pattern', 'example'] as const)(
+    'numbers a %s within the evidence item, apart from its stored rows, as the answer accepts',
+    (kind) => {
+      const ref = createEvidenceRowReference({
+        evidence: { id: 'E3', kind },
+        query: 'FROM a',
+        index: 2,
+      });
+
+      expect(ref).toBe(`E3-${kind}#2`);
+      expect(ref).toMatch(ROW_REF_PATTERN);
+    }
+  );
 
   it('numbers within a set derived from the query, in the form the answer accepts', () => {
     expect(createEvidenceRowReference({ query: 'FROM a', index: 4 })).toMatch(ROW_REF_PATTERN);

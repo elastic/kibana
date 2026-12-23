@@ -17,7 +17,9 @@ const wherePairSchema = lazySchema(() =>
     field: nameSchema.describe('Column to filter on.'),
     value: z
       .union([z.string().max(GROUNDING_BOUNDS.max_name_length), z.number(), z.boolean()])
-      .describe('Exact value observed in the rows, with its original type.'),
+      .describe(
+        'Exact value observed in the rows, with its original type. For a multi-value column, give one value: only text and boolean columns match multi-value cells.'
+      ),
   })
 );
 

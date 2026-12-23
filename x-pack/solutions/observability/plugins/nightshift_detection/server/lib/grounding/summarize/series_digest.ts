@@ -9,6 +9,7 @@ import { toRecords } from '../queries/run_esql_query';
 import type { EsqlTable } from '../queries/run_esql_query';
 import type { SeriesBucket, SeriesDigest } from '../types';
 
+const DATE_TYPES = new Set(['date', 'date_nanos']);
 const NUMERIC_TYPES = new Set(['long', 'integer', 'double', 'unsigned_long']);
 
 /**
@@ -20,7 +21,7 @@ export const toSeriesDigest = (
   table: EsqlTable
 ): { digest: SeriesDigest; buckets: SeriesBucket[] } | undefined => {
   const columns = table.columns ?? [];
-  const period = columns.find(({ type }) => type === 'date')?.name;
+  const period = columns.find(({ type }) => type !== undefined && DATE_TYPES.has(type))?.name;
   const matches = columns.find(({ type }) => type !== undefined && NUMERIC_TYPES.has(type))?.name;
   if (period === undefined || matches === undefined) return undefined;
 

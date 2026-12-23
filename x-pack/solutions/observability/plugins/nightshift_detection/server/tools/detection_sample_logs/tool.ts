@@ -7,7 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
-import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
+import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
 import type { BuiltinToolDefinition, ToolAvailabilityConfig } from '@kbn/agent-builder-server';
 import { GROUNDING_BOUNDS } from '../../lib/grounding/grounding_limits';
 import { fitGroundingResult } from '../../lib/grounding/fit_grounding_result';
@@ -42,9 +42,16 @@ export type SampleLogsInput = z.infer<typeof sampleLogsInputSchema>;
 
 export type SampleLogsToolResult = GroundingOutcome<SampledRows>;
 
-const toResult = (data: SampleLogsToolResult) => ({
-  results: [{ type: ToolResultType.other, data: fitGroundingResult(data) }],
-});
+const toResult = (data: SampleLogsToolResult) => {
+  const fitted = fitGroundingResult(data);
+  return {
+    results: [
+      fitted.status === 'error'
+        ? createErrorResult({ message: fitted.reason })
+        : createOtherResult(fitted),
+    ],
+  };
+};
 
 export const createDetectionSampleLogsTool = ({
   getBuilder,
@@ -74,7 +81,14 @@ Returns up to ${GROUNDING_BOUNDS.max_sample_rows} rows with non-null values, @ti
     { scope, fields, order },
     { attachments, request, spaceId, esClient, logger }
   ) => {
-    const resolved = await resolveScope(scope, { attachments, request, spaceId, getBuilder });
+    const resolved = await resolveScope(scope, {
+      attachments,
+      request,
+      spaceId,
+      getBuilder,
+      esClient: esClient.asCurrentUser,
+      logger,
+    });
     if ('status' in resolved) return toResult(resolved);
     return toResult(
       await sampleLogs({

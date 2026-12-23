@@ -38,6 +38,18 @@ describe('toSeriesDigest', () => {
     });
   });
 
+  it('digests a date_nanos bucket column', () => {
+    const table = tableOf(
+      [
+        ['bucket', 'date_nanos'],
+        ['errors', 'long'],
+      ],
+      ['2026-12-01T10:00:00.000Z', 5]
+    );
+
+    expect(toSeriesDigest(table)?.digest).toMatchObject({ buckets: 1, total: 5 });
+  });
+
   it('has no first or last bucket with a match for a series of zeros', () => {
     const table = tableOf(
       [

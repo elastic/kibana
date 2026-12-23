@@ -6,7 +6,8 @@
  */
 
 import { esql as composeEsql } from '@elastic/esql';
-import type { KibanaRequest } from '@kbn/core/server';
+import type { ComposerQuery } from '@elastic/esql';
+import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import { withAllProjectsRouting } from '@kbn/cps-server-utils';
 import {
   getBatchCase,
@@ -16,11 +17,14 @@ import { parseEvidenceQuery } from '../../strategies/known_failures/parse_eviden
 import type { DetectionCaseBuilder } from '../../judge_case/detection_case_builder';
 import { getErrorMessage } from '../../errors/get_error_message';
 import { toColumn } from '../queries/compose_queries';
+import { readColumnNames } from '../queries/run_esql_query';
 import { GROUNDING_BOUNDS } from '../grounding_limits';
 import type { GroundingScope } from './scope_schema';
-import type { GroundingRefusal, ResolvedScope } from '../types';
+import type { GroundingError, GroundingRefusal, ResolvedScope } from '../types';
 
 const MINUTE_MS = 60_000;
+/** ES|QL reports `wildcard`, `constant_keyword` and `match_only_text` as one of these. */
+const TEXT_COLUMN_TYPES = new Set(['keyword', 'text']);
 
 export interface ResolveScopeDeps {
   attachments: Parameters<typeof getBatchCase>[0];
@@ -28,6 +32,9 @@ export interface ResolveScopeDeps {
   spaceId: string;
   /** The builder, available once the plugin has started. */
   getBuilder: () => DetectionCaseBuilder;
+  /** The current user's client, which a source scope reads its column types with. */
+  esClient: ElasticsearchClient;
+  logger: Logger;
 }
 
 type EvidenceScope = Extract<GroundingScope, { type: 'evidence' }>;
@@ -41,7 +48,7 @@ type SourceScope = Extract<GroundingScope, { type: 'source' }>;
 export const resolveScope = async (
   scope: GroundingScope,
   deps: ResolveScopeDeps
-): Promise<ResolvedScope | GroundingRefusal> =>
+): Promise<ResolvedScope | GroundingRefusal | GroundingError> =>
   scope.type === 'evidence' ? resolveEvidenceScope(scope, deps) : resolveSourceScope(scope, deps);
 
 const resolveEvidenceScope = (
@@ -73,8 +80,8 @@ const resolveEvidenceScope = (
 
 const resolveSourceScope = async (
   { source_id: sourceId, from, to, where }: SourceScope,
-  { attachments, request, spaceId, getBuilder }: ResolveScopeDeps
-): Promise<ResolvedScope | GroundingRefusal> => {
+  { attachments, request, spaceId, getBuilder, esClient, logger }: ResolveScopeDeps
+): Promise<ResolvedScope | GroundingRefusal | GroundingError> => {
   const fromMs = Date.parse(from);
   const toMs = Date.parse(to);
   if (toMs <= fromMs) return { status: 'not_readable', reason: 'to is not after from' };
@@ -89,14 +96,8 @@ const resolveSourceScope = async (
   const target = await getBuilder().viewOf({ request, spaceId, sourceId });
   if (!target) return { status: 'unknown_source', source_id: sourceId };
 
-  try {
-    const filtered = where.reduce(
-      (piped, { field, value }) => piped.where`${toColumn(field)} == ${value}`,
-      composeEsql.from(target.view_name)
-    );
-    const query = filtered.where`@timestamp >= ${from} AND @timestamp < ${to}`;
-
-    // The project routing goes in as the engine's own queries get it, then apart again as a setting.
+  // The project routing goes in as the engine's own queries get it, then apart again as a setting.
+  const toLines = (query: ComposerQuery): ResolvedScope => {
     const routed = composeEsql(
       target.cps_enabled ? withAllProjectsRouting(query.print('basic')) : query.print('basic')
     );
@@ -108,6 +109,32 @@ const resolveSourceScope = async (
       settings,
       projection: [],
     };
+  };
+
+  try {
+    // `==` is null on a multi-value column, and `MV_CONTAINS` takes only the column's own type.
+    // So a string needs the column's type: text is matched by `MV_CONTAINS`, and any other column,
+    // such as `ip` or `date`, keeps `==`, which converts the literal. Both use the index.
+    let textColumns = new Set<string>();
+    if (where.some(({ value }) => typeof value === 'string')) {
+      const columns = await readColumnNames({
+        scope: toLines(composeEsql.from(target.view_name)),
+        esClient,
+        logger,
+      });
+      if ('result' in columns) return { status: 'error', reason: columns.message };
+      textColumns = new Set(
+        columns.names.filter((name) => TEXT_COLUMN_TYPES.has(columns.types.get(name) ?? ''))
+      );
+    }
+    const filtered = where.reduce((piped, { field, value }) => {
+      const column = toColumn(field);
+      return typeof value === 'boolean' || textColumns.has(field)
+        ? piped.where`MV_CONTAINS(${column}, ${value})`
+        : piped.where`${column} == ${value}`;
+    }, composeEsql.from(target.view_name));
+
+    return toLines(filtered.where`@timestamp >= ${from} AND @timestamp < ${to}`);
   } catch (error) {
     // The composer refuses a name it cannot make a column of, such as an empty path part.
     return {

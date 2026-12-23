@@ -7,6 +7,7 @@
 
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { sampleLogs } from '../../lib/grounding/sample/sample_logs';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
@@ -38,7 +39,7 @@ const setup = () => {
         logger,
       } as unknown as ToolHandlerContext
     );
-    return 'results' in output ? output.results[0].data : undefined;
+    return 'results' in output ? output.results[0] : undefined;
   };
   return { call };
 };
@@ -58,7 +59,7 @@ describe('detection_sample_logs', () => {
       order: 'oldest',
     });
 
-    expect(result).toEqual({ status: 'empty' });
+    expect(result?.data).toEqual({ status: 'empty' });
     expect(sampleLogsMock).toHaveBeenCalledWith({
       scope: expect.objectContaining({
         origin: { type: 'evidence', detection_id: 'detection-1', evidence_id: 'E1' },
@@ -70,6 +71,22 @@ describe('detection_sample_logs', () => {
     });
   });
 
+  it('returns a failed read as an error result', async () => {
+    sampleLogsMock.mockResolvedValue({ status: 'error', reason: 'shards failed' });
+    const { call } = setup();
+
+    const result = await call({
+      scope: { type: 'evidence', evidence_id: 'E1' },
+      fields: ['message'],
+      order: 'newest',
+    });
+
+    expect(result).toMatchObject({
+      type: ToolResultType.error,
+      data: { message: 'shards failed' },
+    });
+  });
+
   it('returns the refusal of a scope it cannot resolve, and reads nothing', async () => {
     const { call } = setup();
 
@@ -78,17 +95,17 @@ describe('detection_sample_logs', () => {
       null
     );
 
-    expect(result).toMatchObject({ status: 'no_case' });
+    expect(result?.data).toMatchObject({ status: 'no_case' });
     expect(sampleLogsMock).not.toHaveBeenCalled();
   });
 
   it.each([
     ['no column', []],
     ['more than ten columns', Array.from({ length: 11 }, (_, index) => `field_${index}`)],
-  ])('rejects %s at the schema, and defaults the order to newest', (_name, fields) => {
+  ])('rejects %s at the schema', (_name, fields) => {
     const scope = { type: 'evidence', evidence_id: 'E1' };
 
     expect(sampleLogsInputSchema.safeParse({ scope, fields }).success).toBe(false);
-    expect(sampleLogsInputSchema.parse({ scope, fields: ['message'] }).order).toBe('newest');
+    expect(sampleLogsInputSchema.safeParse({ scope, fields: ['message'] }).success).toBe(true);
   });
 });

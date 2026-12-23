@@ -211,7 +211,9 @@ export const readColumnNames = async ({
   esClient: ElasticsearchClient;
   logger: Logger;
   abortSignal?: AbortSignal;
-}): Promise<{ names: string[]; partial: boolean } | GroundingFailure> => {
+}): Promise<
+  { names: string[]; types: Map<string, string | undefined>; partial: boolean } | GroundingFailure
+> => {
   const run = await runGrounding({
     esClient,
     logger,
@@ -224,7 +226,11 @@ export const readColumnNames = async ({
   }
   // A query with no row has no column that holds a value, so the traced client lists them apart.
   const columns = run.table.all_columns ?? run.table.columns ?? [];
-  return { names: columns.map(({ name }) => name), partial: run.partial };
+  return {
+    names: columns.map(({ name }) => name),
+    types: new Map(columns.map(({ name, type }) => [name, type])),
+    partial: run.partial,
+  };
 };
 
 /** The refusal for a name that is not a column: the names to pick from, up to the listing bound. */

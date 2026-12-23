@@ -7,7 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
-import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
+import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
 import type { BuiltinToolDefinition, ToolAvailabilityConfig } from '@kbn/agent-builder-server';
 import { GROUNDING_BOUNDS } from '../../lib/grounding/grounding_limits';
 import { fitGroundingResult } from '../../lib/grounding/fit_grounding_result';
@@ -38,9 +38,16 @@ export type SummarizeLogsInput = z.infer<typeof summarizeLogsInputSchema>;
 
 export type SummarizeLogsToolResult = GroundingOutcome<LogSummary>;
 
-const toResult = (data: SummarizeLogsToolResult) => ({
-  results: [{ type: ToolResultType.other, data: fitGroundingResult(data) }],
-});
+const toResult = (data: SummarizeLogsToolResult) => {
+  const fitted = fitGroundingResult(data);
+  return {
+    results: [
+      fitted.status === 'error'
+        ? createErrorResult({ message: fitted.reason })
+        : createOtherResult(fitted),
+    ],
+  };
+};
 
 export const createDetectionSummarizeLogsTool = ({
   getBuilder,
@@ -55,7 +62,7 @@ export const createDetectionSummarizeLogsTool = ({
   type: ToolType.builtin,
   description: `Summarize what a scope holds: how many lines, over what span, and which kinds of message.
 
-Returns total, time span, up to ${GROUNDING_BOUNDS.max_patterns} patterns (count, span, example with available service and correlation context, ref for row_refs) and up to ${GROUNDING_BOUNDS.max_summary_columns} populated columns from the newest ${GROUNDING_BOUNDS.column_discovery_rows} rows. columns_omitted counts unlisted names. Series digests have no refs. Examples without patterns do not establish frequency.`,
+Returns total, time span, up to ${GROUNDING_BOUNDS.max_patterns} patterns (count, span, example with available service and correlation context, ref for row_refs) and up to ${GROUNDING_BOUNDS.max_summary_columns} populated columns from the newest ${GROUNDING_BOUNDS.column_discovery_rows} rows. columns_omitted counts unlisted names. lines_without_field counts lines with no value in the grouped field, so no pattern covers them. Series digests have no refs. Examples without patterns do not establish frequency.`,
   tags: ['nightshift', 'detection'],
   schema: summarizeLogsInputSchema,
   annotations: {
@@ -67,7 +74,14 @@ Returns total, time span, up to ${GROUNDING_BOUNDS.max_patterns} patterns (count
   },
   excludeFromMcp: true,
   handler: async ({ scope, field }, { attachments, request, spaceId, esClient, logger }) => {
-    const resolved = await resolveScope(scope, { attachments, request, spaceId, getBuilder });
+    const resolved = await resolveScope(scope, {
+      attachments,
+      request,
+      spaceId,
+      getBuilder,
+      esClient: esClient.asCurrentUser,
+      logger,
+    });
     if ('status' in resolved) return toResult(resolved);
     return toResult(
       await summarizeLogs({ scope: resolved, field, esClient: esClient.asCurrentUser, logger })

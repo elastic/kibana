@@ -42,7 +42,7 @@ const EXAMPLE_FIELDS = ['service.name', 'trace.id', 'transaction.id', 'http.requ
 
 interface Aggregates {
   total: number;
-  totalIsLowerBound: boolean;
+  withoutField?: number;
   firstSeen?: string;
   lastSeen?: string;
   patterns: Array<Omit<LogPattern, 'ref'>>;
@@ -72,14 +72,13 @@ const spanOf = (firsts: string[], lasts: string[]): { firstSeen?: string; lastSe
 /**
  * The rows of a grouped, examples or totals read. Each row carries `count` and, when the lines keep
  * a time, `first_seen` and `last_seen`; a grouped row also a `pattern` and an `example`, an
- * examples row `examples`. At `limit` rows the grouped read was cut, so its total is a lower bound.
+ * examples row `examples`.
  */
-const toAggregates = (run: ReadRun, contextFields: string[] = [], limit?: number): Aggregates => {
+const toAggregates = (run: ReadRun, contextFields: string[] = []): Aggregates => {
   const records = toRecords(run.table);
   const counts = records.map(({ count }) => (typeof count === 'number' ? count : 0));
   return {
     total: counts.reduce((sum, count) => sum + count, 0),
-    totalIsLowerBound: limit !== undefined && records.length >= limit,
     ...spanOf(
       records.flatMap(({ first_seen: seen }) => asText(seen) ?? []),
       records.flatMap(({ last_seen: seen }) => asText(seen) ?? [])
@@ -110,6 +109,23 @@ const toAggregates = (run: ReadRun, contextFields: string[] = [], limit?: number
     ),
     query: run.query,
     partial: run.partial,
+  };
+};
+
+/**
+ * A text field read with the scope's exact count and span. A grouped read cannot give them: it is
+ * cut at its limit, and counts a line once per value of a multi-value field.
+ */
+const withExactCounts = (grouping: Aggregates, counted: ReadRun): Aggregates => {
+  const { total, firstSeen, lastSeen } = toAggregates(counted);
+  const [{ without_field: withoutField } = {}] = toRecords(counted.table);
+  return {
+    ...grouping,
+    total,
+    firstSeen,
+    lastSeen,
+    ...(typeof withoutField === 'number' && withoutField > 0 ? { withoutField } : {}),
+    partial: grouping.partial || counted.partial,
   };
 };
 
@@ -189,13 +205,22 @@ export const summarizeLogs = async ({
     logger,
     abortSignal,
   };
-  const readText = async () =>
-    namedField === undefined
-      ? readFirstWithText(mappedFields, params)
-      : {
-          textField: namedField,
-          grouping: await readAggregates({ ...params, textField: namedField }),
-        };
+  const readText = async () => {
+    if (namedField === undefined) return readFirstWithText(mappedFields, params);
+    const grouping = await readAggregates({ ...params, textField: namedField });
+    const named = { textField: namedField, grouping };
+    // The indicator's filter can name a column these lines leave empty while another holds the text.
+    const fromFilter = field === undefined && namedField === scope.textFilterField;
+    if (!fromFilter || 'status' in grouping || hasText(grouping.aggregates)) return named;
+    // A scope with no lines has no text in any column.
+    if (grouping.aggregates.total === 0) return named;
+    const fallback = await readFirstWithText(
+      TEXT_FIELD_FALLBACKS.filter((name) => name !== namedField),
+      params
+    );
+    // The named field was read, so a failed look at another column must not lose that answer.
+    return fallback.textField === undefined || 'status' in fallback.grouping ? named : fallback;
+  };
   const [{ textField, grouping }, series] = await Promise.all([
     readText(),
     readSeries({ scope, esClient, logger, abortSignal }),
@@ -211,19 +236,25 @@ export const summarizeLogs = async ({
   // A summary of a field the agent names is another read of the item, so it gets its own refs.
   const evidenceId =
     scope.origin.type === 'evidence' && field === undefined ? scope.origin.evidence_id : undefined;
-  const refOf = (index: number) =>
-    createEvidenceRowReference({ evidenceId, query: aggregates.query, index });
+  const refOf = (kind: 'pattern' | 'example', index: number) =>
+    createEvidenceRowReference({
+      evidence: evidenceId === undefined ? undefined : { id: evidenceId, kind },
+      query: aggregates.query,
+      index,
+    });
   const patterns: LogPattern[] = aggregates.patterns.map((pattern, index) => ({
-    ref: refOf(index + 1),
+    ref: refOf('pattern', index + 1),
     ...pattern,
   }));
   const examples: LogExample[] = aggregates.examples.map((example, index) => ({
-    ref: refOf(index + 1),
+    ref: refOf('example', index + 1),
     ...example,
   }));
   const summary: LogSummary = {
     total: aggregates.total,
-    ...(aggregates.totalIsLowerBound ? { total_is_lower_bound: true as const } : {}),
+    ...(aggregates.withoutField !== undefined
+      ? { lines_without_field: aggregates.withoutField }
+      : {}),
     ...(aggregates.firstSeen !== undefined ? { first_seen: aggregates.firstSeen } : {}),
     ...(aggregates.lastSeen !== undefined ? { last_seen: aggregates.lastSeen } : {}),
     ...(state === 'no_text_field' || textField === undefined ? {} : { field: textField }),
@@ -246,6 +277,9 @@ export const summarizeLogs = async ({
 
 type Grouping = { aggregates: Aggregates; state: PatternsState } | GroundingOutcome<LogSummary>;
 
+const hasText = ({ patterns, examples }: Aggregates): boolean =>
+  patterns.length > 0 || examples.length > 0;
+
 /** Groups the first mapped field that holds text; when none does, reads the counts and span alone. */
 const readFirstWithText = async (
   textFields: string[],
@@ -253,11 +287,7 @@ const readFirstWithText = async (
 ): Promise<{ textField?: string; grouping: Grouping }> => {
   for (const textField of textFields) {
     const grouping = await readAggregates({ ...params, textField, fromMapping: true });
-    if (
-      'status' in grouping ||
-      grouping.aggregates.patterns.length > 0 ||
-      grouping.aggregates.examples.length > 0
-    ) {
+    if ('status' in grouping || hasText(grouping.aggregates)) {
       return { textField, grouping };
     }
   }
@@ -304,19 +334,27 @@ const readAggregates = async ({
   };
   if (textField === undefined) return totals();
 
-  const grouped = await runGrounding({
-    esClient,
-    logger,
-    toQuery: () => composePatterns(scope, { field: textField, hasTimestamp, contextFields }),
-    label: 'summary patterns',
-    abortSignal,
-  });
-  if (grouped.result === 'read') {
-    return {
-      aggregates: toAggregates(grouped, contextFields, GROUNDING_BOUNDS.patterns_query_limit),
-      state: 'ok',
-    };
-  }
+  const [grouped, counted] = await Promise.all([
+    runGrounding({
+      esClient,
+      logger,
+      toQuery: () => composePatterns(scope, { field: textField, hasTimestamp, contextFields }),
+      label: 'summary patterns',
+      abortSignal,
+    }),
+    runGrounding({
+      esClient,
+      logger,
+      toQuery: () => composePatterns(scope, { hasTimestamp, countWithout: textField }),
+      label: 'summary counts',
+      abortSignal,
+    }),
+  ]);
+  const toGrouping = (run: ReadRun, state: PatternsState): Grouping =>
+    counted.result === 'error'
+      ? toError(counted)
+      : { aggregates: withExactCounts(toAggregates(run, contextFields), counted), state };
+  if (grouped.result === 'read') return toGrouping(grouped, 'ok');
   if (explicitField && grouped.errorType === 'verification_exception') {
     const columns = await readColumnNames({ scope, esClient, logger, abortSignal });
     // A partial list may lack a skipped cluster's fields, so it cannot say a name is unknown.
@@ -332,9 +370,7 @@ const readAggregates = async ({
     label: 'summary examples',
     abortSignal,
   });
-  if (examples.result === 'read') {
-    return { aggregates: toAggregates(examples, contextFields), state: 'unavailable' };
-  }
+  if (examples.result === 'read') return toGrouping(examples, 'unavailable');
   // A mapped column that cannot be read, such as one with conflicting types, holds no text here.
   if (fromMapping && examples.errorType === 'verification_exception') return totals();
   // Only a column the indicator's projection hid leaves the counts as the true answer. Any other

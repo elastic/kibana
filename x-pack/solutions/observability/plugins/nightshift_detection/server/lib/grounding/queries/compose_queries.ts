@@ -18,6 +18,8 @@ interface PatternsParams {
   /** Whether the lines keep `@timestamp` after the indicator's projection. */
   hasTimestamp: boolean;
   contextFields?: readonly string[];
+  /** With no `field`: the column whose absence to count, as `without_field`. */
+  countWithout?: string;
 }
 
 /**
@@ -92,10 +94,16 @@ export const composeColumns = (scope: ResolvedScope): ComposerQuery =>
  */
 export const composePatterns = (
   scope: ResolvedScope,
-  { field, hasTimestamp, contextFields = [] }: PatternsParams
+  { field, hasTimestamp, contextFields = [], countWithout }: PatternsParams
 ): ComposerQuery => {
   const projected = applyProjection(startFromScope(scope), scope);
   if (field === undefined) {
+    if (countWithout !== undefined) {
+      const missing = toColumn(countWithout);
+      return hasTimestamp
+        ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), without_field = COUNT(*) WHERE ${missing} IS NULL`
+        : projected.pipe`STATS count = COUNT(*), without_field = COUNT(*) WHERE ${missing} IS NULL`;
+    }
     return hasTimestamp
       ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp)`
       : projected.pipe`STATS count = COUNT(*)`;
