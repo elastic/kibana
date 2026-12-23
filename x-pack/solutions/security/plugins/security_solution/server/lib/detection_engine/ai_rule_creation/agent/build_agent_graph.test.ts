@@ -65,6 +65,7 @@ describe('getBuildAgent', () => {
 
 const createState = (overrides: Partial<RuleCreationState> = {}): RuleCreationState => ({
   userQuery: 'detect suspicious PowerShell',
+  context: undefined,
   rule: {},
   errors: [],
   warnings: [],

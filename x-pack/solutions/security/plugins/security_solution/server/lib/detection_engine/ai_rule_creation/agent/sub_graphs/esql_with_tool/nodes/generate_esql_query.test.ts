@@ -22,6 +22,7 @@ const generateEsqlMock = generateEsql as jest.MockedFunction<typeof generateEsql
 
 const createState = (): RuleCreationState => ({
   userQuery: 'detect Langflow refresh requests with cross-origin credentials',
+  context: undefined,
   rule: {},
   errors: [],
   warnings: [],

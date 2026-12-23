@@ -6,7 +6,7 @@
  */
 
 import type { CoreSetup, Logger } from '@kbn/core/server';
-import type { InferenceCallbackCompleteEvent } from '@kbn/inference-common';
+import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import { ENABLE_ESQL } from '@kbn/esql-utils';
 import { RULES_UI_EDIT } from '@kbn/security-solution-features/constants';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
@@ -64,7 +64,7 @@ export const toDraftedRule = (rule: Partial<EsqlRuleCreateProps>): DraftedRule =
 });
 
 /** Counts one model call, the way Agent Builder sums a round: thinking is output. */
-export const addCall = (usage: Usage, { tokens }: InferenceCallbackCompleteEvent): void => {
+export const addCall = (usage: Usage, { tokens }: { tokens?: ChatCompletionTokenCount }): void => {
   usage.llmCalls += 1;
   usage.inputTokens += tokens?.prompt ?? 0;
   usage.outputTokens += (tokens?.completion ?? 0) + (tokens?.thinking ?? 0);

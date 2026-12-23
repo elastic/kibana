@@ -11,6 +11,7 @@ import { terminalValidationNode } from './terminal_validation';
 
 const createBaseState = (rule: RuleCreationState['rule']): RuleCreationState => ({
   userQuery: 'detect suspicious login activity',
+  context: undefined,
   rule,
   errors: [],
   warnings: [],

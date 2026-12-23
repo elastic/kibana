@@ -38,6 +38,7 @@ const { createRuleNameAndDescriptionNode } = jest.requireActual(
 
 const createState = (overrides: Partial<RuleCreationState> = {}): RuleCreationState => ({
   userQuery: 'detect brute force logins',
+  context: undefined,
   rule: {
     query: 'FROM logs-* | LIMIT 10',
     language: 'esql',
