@@ -103,7 +103,7 @@ export const EQL_METADATA_FIELDS = ['_index', '_id', '_source'];
 export const EQL_SEQUENCE_COLUMNS = [
   { name: '_sequence', type: 'long' },
   { name: '_sequence_stage', type: 'integer' },
-  { name: 'join_keys', type: 'keyword' },
+  { name: '_join_keys', type: 'keyword' },
 ] as const;
 
 const SEQUENCE_OR_SAMPLE_QUERY_REGEX = /^\s*(?:sequence|sample)\b/i;

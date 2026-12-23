@@ -15,7 +15,7 @@ describe('EQL command validation', () => {
   it.each([
     'EQL index "any where true" | KEEP keywordField',
     'EQL index "any where true" METADATA _id | KEEP _id, keywordField',
-    'EQL index "sequence [any where true] [any where true]" | KEEP _sequence, _sequence_stage, join_keys, keywordField',
+    'EQL index "sequence [any where true] [any where true]" | KEEP _sequence, _sequence_stage, _join_keys, keywordField',
     'EQL index "any where true" | FORK (WHERE keywordField == "a") (LIMIT 1)',
     'FROM index, (EQL other_index "any where true" | KEEP keywordField) | KEEP keywordField',
     'FROM index | WHERE keywordField IN (EQL other_index "any where true" | KEEP keywordField)',
