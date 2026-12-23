@@ -30,6 +30,7 @@ import { RuleSummaryQueryPreviewSection } from '../../components/rule/rule_summa
 import { OBSERVABILITY_ALERTING_HOST } from '../../../common/locators';
 import { RulesApi } from '../../services/rules_api';
 import {
+  getAttachmentSyncKey,
   recordAttachmentSync,
   syncAttachmentOrigin,
   useRecordedAttachmentSync,
@@ -59,7 +60,8 @@ export const RuleCanvasContent = ({
   const data = rawData as RuleCanvasData;
   const isPersisted = isPersistedSavedObject(savedObjectId);
   const summaryRule = useMemo(() => ({ ...data, id: undefined }), [data]);
-  const recordedSyncedAt = useRecordedAttachmentSync(attachment.id);
+  const syncKey = getAttachmentSyncKey(attachment);
+  const recordedSyncedAt = useRecordedAttachmentSync(syncKey);
 
   const [mounted, setMounted] = React.useState(false);
 
@@ -85,7 +87,7 @@ export const RuleCanvasContent = ({
             try {
               await rulesApi.upsertRule(data.id, buildRulePayload(data));
               // Linking the origin is what turns the draft into a saved rule, so a failure here is surfaced.
-              recordAttachmentSync(attachment.id, await updateOrigin(data.id));
+              recordAttachmentSync(syncKey, await updateOrigin(data.id));
               notifications.toasts.addSuccess(
                 i18n.translate('xpack.alertingV2.ruleAttachment.createdSuccess', {
                   defaultMessage: 'Rule "{name}" created',
@@ -128,7 +130,7 @@ export const RuleCanvasContent = ({
             return;
           }
           // The origin is unchanged; this refreshes origin_snapshot_at so the save counts as synced.
-          await syncAttachmentOrigin(attachment.id, () => updateOrigin(ruleId));
+          await syncAttachmentOrigin(syncKey, () => updateOrigin(ruleId));
           notifications.toasts.addSuccess(
             i18n.translate('xpack.alertingV2.ruleAttachment.updatedSuccess', {
               defaultMessage: 'Rule "{name}" updated',
@@ -161,7 +163,7 @@ export const RuleCanvasContent = ({
     share,
     notifications,
     data,
-    attachment.id,
+    syncKey,
     // Re-registering the buttons after a recorded sync redraws the canvas header, so getHeader
     // re-evaluates the unsaved changes badge against the new sync date.
     recordedSyncedAt,
