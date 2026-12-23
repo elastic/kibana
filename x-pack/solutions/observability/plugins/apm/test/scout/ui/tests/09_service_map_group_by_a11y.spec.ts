@@ -32,6 +32,12 @@ import { EXTENDED_TIMEOUT } from '../fixtures/constants';
  */
 const SPACE_ID = `service-map-group-by-${randomUUID()}`;
 
+/**
+ * Deleting the fixture's documents takes about 33 s on serverless, more than the Elasticsearch
+ * client's default request timeout of 30 s.
+ */
+const DELETE_FIXTURE_TIMEOUT_MS = 2 * 60_000;
+
 const [TEAM_ZERO_NAMESPACE] = testData.SERVICE_MAP_GROUPING_TEAM_NAMESPACES;
 const [TEAM_ZERO_KUBERNETES_NAMESPACE] = testData.SERVICE_MAP_GROUPING_TEAM_KUBERNETES_NAMESPACES;
 const namespaceIn = (namespace: string) =>
@@ -71,7 +77,8 @@ test.describe(
       await expect(serviceMapPage.groupBySelect).toBeEnabled({ timeout: EXTENDED_TIMEOUT });
     });
 
-    test.afterAll(async ({ apiServices, esClient }) => {
+    test.afterAll(async ({ apiServices, esClient }, testInfo) => {
+      test.setTimeout(testInfo.timeout + DELETE_FIXTURE_TIMEOUT_MS);
       // Each step runs even if the ones before it failed.
       try {
         await apiServices.spaces.delete(SPACE_ID);
@@ -79,12 +86,15 @@ test.describe(
         try {
           // Only this suite's documents: `apmSynthtraceEsClient.clean()` would also wipe the
           // opbeans data the other sequential suites read.
-          await esClient.deleteByQuery({
-            index: 'traces-apm*,metrics-apm*,logs-apm*',
-            query: { terms: { 'service.name': testData.SERVICE_MAP_GROUPING_SERVICES } },
-            refresh: true,
-            conflicts: 'proceed',
-          });
+          await esClient.deleteByQuery(
+            {
+              index: 'traces-apm*,metrics-apm*,logs-apm*',
+              query: { terms: { 'service.name': testData.SERVICE_MAP_GROUPING_SERVICES } },
+              refresh: true,
+              conflicts: 'proceed',
+            },
+            { requestTimeout: DELETE_FIXTURE_TIMEOUT_MS }
+          );
         } finally {
           // So the flag doesn't stay on for later suites
           await removeServiceMapGroupingOverride(apiServices);
