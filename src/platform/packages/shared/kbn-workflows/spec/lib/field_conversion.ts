@@ -620,6 +620,7 @@ export function applyBranchInputDefaults(
         ([name, value]) =>
           inputs?.[name] !== undefined ||
           required.has(name) ||
+          (isSchemaObject(fields[name]) && fields[name].default !== undefined) ||
           (inputsSchema !== undefined && hasPropertyDefault(fields[name], inputsSchema)) ||
           !(Array.isArray(value) && value.length === 0)
       )

@@ -718,6 +718,22 @@ describe('fourth review findings', () => {
     ).toEqual({ reason: 'r', tags: [] });
   });
 
+  it('keeps an empty-array default that a branch sets next to a `$ref`', () => {
+    const schema = {
+      definitions: { Tags: { type: 'array', items: { type: 'string' } } },
+      properties: { kind: { type: 'string' }, tags: { $ref: '#/definitions/Tags' } },
+      allOf: [
+        { if: kindIs('bug'), then: { properties: { tags: { default: [] } } } },
+        { if: { required: ['tags'] }, then: { required: ['reason'] } },
+      ],
+    };
+    expect(
+      resolveConditionalDefaults(schema, (resolved) =>
+        applyBranchInputDefaults({ kind: 'bug' }, resolved as never)
+      ).values
+    ).toEqual({ kind: 'bug', tags: [] });
+  });
+
   it('accepts an omitted required array, as a schema without rules does', () => {
     const schema = {
       properties: { kind: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } },
