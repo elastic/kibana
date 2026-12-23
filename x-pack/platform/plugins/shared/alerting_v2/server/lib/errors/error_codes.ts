@@ -153,6 +153,14 @@ export const ALERTING_ERROR_CODES = {
   EXTERNAL_SOURCE_VERSION_CONFLICT: 'EXTERNAL_SOURCE_VERSION_CONFLICT',
   /** The submitted external source body failed schema validation. */
   INVALID_EXTERNAL_SOURCE_DATA: 'INVALID_EXTERNAL_SOURCE_DATA',
+  /**
+   * An external source cannot be created because its type is not available on
+   * this cluster: inbound events are off, or its connector type is not
+   * registered, disabled in config, or not allowed by the license. Nothing is
+   * created. Existing external sources of that type can still be read,
+   * updated and deleted.
+   */
+  EXTERNAL_SOURCE_TYPE_UNAVAILABLE: 'EXTERNAL_SOURCE_TYPE_UNAVAILABLE',
 
   // ──────────────────────── Alert actions ────────────────────
   /**

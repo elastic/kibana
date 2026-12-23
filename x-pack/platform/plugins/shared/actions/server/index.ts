@@ -55,6 +55,7 @@ export type {
 } from './lib/relay';
 
 export {
+  ActionTypeDisabledError,
   asSavedObjectExecutionSource,
   asHttpRequestExecutionSource,
   asNotificationExecutionSource,

@@ -19,6 +19,15 @@ export const getExternalSourceImmutableFieldsChangedMessage = (fields: readonly 
 export const getExternalSourceVersionConflictMessage = (id: string): string =>
   `External source with ID "${id}" has already been updated by another user`;
 
+export const getExternalSourceTypeUnavailableMessage = ({
+  type,
+  connectorTypeId,
+}: {
+  type: string;
+  connectorTypeId: string;
+}): string =>
+  `External source type "${type}" is not available on this cluster. Connectors must be able to receive events (xpack.actions.inboundEvents.enabled), and the "${connectorTypeId}" connector type must be enabled in xpack.actions.enabledActionTypes and allowed by the current license.`;
+
 export const getInvalidExternalSourceDataMessage = (
   context: ExternalSourceValidationContext,
   zodError: string
