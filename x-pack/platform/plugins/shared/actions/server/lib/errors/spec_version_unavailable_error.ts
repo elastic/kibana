@@ -8,7 +8,7 @@
 /**
  * `not_loaded`: this node has not loaded the version (yet). A retry can succeed.
  * `cannot_build`: this node tried to build the version and failed. A retry cannot succeed.
- * `invalid_version`: the stored version string is not a valid "major.minor". A retry cannot succeed.
+ * `invalid_version`: the stored version string is not a valid "major.minor.patch". A retry cannot succeed.
  */
 export type SpecVersionUnavailableReason = 'not_loaded' | 'cannot_build' | 'invalid_version';
 
@@ -21,7 +21,7 @@ const getUnavailableMessage = (
     return `Spec version "${specVersion}" of connector type "${actionTypeId}" could not be built on this node.`;
   }
   if (reason === 'invalid_version') {
-    return `Spec version "${specVersion}" of connector type "${actionTypeId}" is not a valid "major.minor" version.`;
+    return `Spec version "${specVersion}" of connector type "${actionTypeId}" is not a valid "major.minor.patch" version.`;
   }
   return `Spec version "${specVersion}" of connector type "${actionTypeId}" is not loaded on this node.`;
 };

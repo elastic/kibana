@@ -253,7 +253,7 @@ describe('spec connector with API fetch', () => {
   });
 
   describe('spec version', () => {
-    const exactSpecVersion = '1.3';
+    const exactSpecVersion = '1.3.0';
 
     const fillAndSave = async () => {
       await userEvent.click(await screen.findByTestId('spec-connector-test-card'));

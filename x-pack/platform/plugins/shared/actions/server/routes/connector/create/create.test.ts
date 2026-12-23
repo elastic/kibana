@@ -112,12 +112,12 @@ describe('createConnectorRoute', () => {
     });
   });
 
-  it.each(['1', '1.3'])(
+  it.each(['1', '1.3.0'])(
     'forwards spec_version %s and returns the exact version from the application',
     async (specVersion) => {
       const { handler } = setupRoute({ catalogEnabled: true });
       const actionsClient = actionsClientMock.create();
-      actionsClient.create.mockResolvedValueOnce(createMockConnector({ specVersion: '1.3' }));
+      actionsClient.create.mockResolvedValueOnce(createMockConnector({ specVersion: '1.3.0' }));
 
       const body = createConnectorRequestBodySchemaV1.validate({
         name: 'Versioned connector',
@@ -146,7 +146,7 @@ describe('createConnectorRoute', () => {
         })
       );
       expect(res.ok).toHaveBeenCalledWith({
-        body: expect.objectContaining({ spec_version: '1.3' }),
+        body: expect.objectContaining({ spec_version: '1.3.0' }),
       });
     }
   );
@@ -154,7 +154,7 @@ describe('createConnectorRoute', () => {
   it('sets a default spec_version when it is not sent and catalog connectors are enabled', async () => {
     const { handler } = setupRoute({ catalogEnabled: true });
     const actionsClient = actionsClientMock.create();
-    actionsClient.create.mockResolvedValueOnce(createMockConnector({ specVersion: '1.3' }));
+    actionsClient.create.mockResolvedValueOnce(createMockConnector({ specVersion: '1.3.0' }));
     const body = createConnectorRequestBodySchemaV1.validate({
       name: 'Versioned connector',
       connector_type_id: '.test-connector-type',
@@ -181,7 +181,7 @@ describe('createConnectorRoute', () => {
       })
     );
     expect(res.ok).toHaveBeenCalledWith({
-      body: expect.objectContaining({ spec_version: '1.3' }),
+      body: expect.objectContaining({ spec_version: '1.3.0' }),
     });
   });
 

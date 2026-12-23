@@ -26,12 +26,12 @@ import type {
   StoredCatalogDefinition,
 } from './types';
 
-const abuseIpdbYaml = loadFixture('abuseipdb-1.1.yaml');
+const abuseIpdbYaml = loadFixture('abuseipdb-1.1.0.yaml');
 
 const createYaml = (id: string, version: string): string =>
   abuseIpdbYaml
     .replace('id: .abuseipdb', `id: ${id}`)
-    .replace('version: 1.1', `version: ${version}`);
+    .replace('version: 1.1.0', `version: ${version}`);
 
 const createDefinition = (
   id: string,
@@ -117,12 +117,12 @@ describe('loadCatalogConnectorTypes', () => {
   it('registers a type per seeded id and defines its task type without an outbound call', async () => {
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-a', version: '1.0' },
-        { id: '.declarative-b', version: '1.0' },
+        { id: '.declarative-a', version: '1.0.0' },
+        { id: '.declarative-b', version: '1.0.0' },
       ]),
       definitions: [
-        createDefinition('.declarative-a', '1.0'),
-        createDefinition('.declarative-b', '1.0'),
+        createDefinition('.declarative-a', '1.0.0'),
+        createDefinition('.declarative-b', '1.0.0'),
       ],
     });
 
@@ -163,24 +163,24 @@ describe('loadCatalogConnectorTypes', () => {
       manifest: {
         raw: JSON.stringify({
           connectors: [
-            { id: '.declarative-a', version: '1.0' },
-            { id: 42, version: '1.0' },
+            { id: '.declarative-a', version: '1.0.0' },
+            { id: 42, version: '1.0.0' },
             { id: '.declarative-b' },
             { id: '.declarative-c', version: 'not-a-version' },
-            { id: '.declarative-d', version: '1.0.0' },
+            { id: '.declarative-d', version: '1.0' },
             { id: '.declarative-e', version: '1' },
-            { id: '.declarative-f', version: '01.0' },
+            { id: '.declarative-f', version: '01.0.0' },
             null,
           ],
         }),
       },
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
 
     await expect(load(storage)).resolves.toBe(1);
 
     expect(storage.getDefinitions).toHaveBeenCalledWith(
-      [{ id: '.declarative-a', version: '1.0' }],
+      [{ id: '.declarative-a', version: '1.0.0' }],
       expect.anything()
     );
   });
@@ -196,12 +196,12 @@ describe('loadCatalogConnectorTypes', () => {
   it('skips a bad spec with a warning and registers the others', async () => {
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-good', version: '1.0' },
-        { id: '.declarative-bad', version: '1.0' },
+        { id: '.declarative-good', version: '1.0.0' },
+        { id: '.declarative-bad', version: '1.0.0' },
       ]),
       definitions: [
-        createDefinition('.declarative-good', '1.0'),
-        createDefinition('.declarative-bad', '1.0', 'id: [unclosed'),
+        createDefinition('.declarative-good', '1.0.0'),
+        createDefinition('.declarative-bad', '1.0.0', 'id: [unclosed'),
       ],
     });
 
@@ -219,12 +219,12 @@ describe('loadCatalogConnectorTypes', () => {
     const registeredBefore = registry.get('.declarative-a');
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-a', version: '1.0' },
-        { id: '.declarative-b', version: '1.0' },
+        { id: '.declarative-a', version: '1.0.0' },
+        { id: '.declarative-b', version: '1.0.0' },
       ]),
       definitions: [
-        createDefinition('.declarative-a', '1.0'),
-        createDefinition('.declarative-b', '1.0'),
+        createDefinition('.declarative-a', '1.0.0'),
+        createDefinition('.declarative-b', '1.0.0'),
       ],
     });
 
@@ -237,8 +237,8 @@ describe('loadCatalogConnectorTypes', () => {
   });
 
   it.each([
-    ['1.0', '2.0'],
-    ['2.0', '1.0'],
+    ['1.0.0', '2.0.0'],
+    ['2.0.0', '1.0.0'],
   ])(
     'tries the newest of two stored versions first: %s, %s',
     async (firstVersion, secondVersion) => {
@@ -270,11 +270,11 @@ describe('loadCatalogConnectorTypes', () => {
       expect(buildType).toHaveBeenCalledTimes(2);
       expect(buildType).toHaveBeenNthCalledWith(
         1,
-        definitions.find(({ version }) => version === '2.0')
+        definitions.find(({ version }) => version === '2.0.0')
       );
       expect(buildType).toHaveBeenNthCalledWith(
         2,
-        definitions.find(({ version }) => version === '1.0')
+        definitions.find(({ version }) => version === '1.0.0')
       );
       expect(registry.has('.declarative-a')).toBe(true);
       expect(logger.warn).toHaveBeenCalledTimes(1);
@@ -285,12 +285,12 @@ describe('loadCatalogConnectorTypes', () => {
   it('continues to another stored version when a version fails to build', async () => {
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-a', version: '2.0' },
-        { id: '.declarative-a', version: '1.0' },
+        { id: '.declarative-a', version: '2.0.0' },
+        { id: '.declarative-a', version: '1.0.0' },
       ]),
       definitions: [
-        createDefinition('.declarative-a', '2.0', 'id: [unclosed'),
-        createDefinition('.declarative-a', '1.0'),
+        createDefinition('.declarative-a', '2.0.0', 'id: [unclosed'),
+        createDefinition('.declarative-a', '1.0.0'),
       ],
     });
 
@@ -302,8 +302,8 @@ describe('loadCatalogConnectorTypes', () => {
 
   it('still throws when an existing id is registered again after the load', async () => {
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
     await load(storage);
 
@@ -316,8 +316,8 @@ describe('loadCatalogConnectorTypes', () => {
     const controller = new AbortController();
     controller.abort();
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
 
     await expect(load(storage, controller.signal)).resolves.toBe(0);
@@ -342,12 +342,12 @@ describe('loadCatalogConnectorTypes', () => {
   it('registers nothing when the signal aborts while the reads are pending', async () => {
     const controller = new AbortController();
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
     storage.getDefinitions.mockImplementation(async () => {
       controller.abort();
-      return [createDefinition('.declarative-a', '1.0')];
+      return [createDefinition('.declarative-a', '1.0.0')];
     });
 
     await expect(load(storage, controller.signal)).resolves.toBe(0);

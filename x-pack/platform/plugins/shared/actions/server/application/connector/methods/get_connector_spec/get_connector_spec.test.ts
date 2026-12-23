@@ -170,21 +170,21 @@ describe('getConnectorSpecAsJsonSchema', () => {
           id: catalogOnly.metadata.id,
           spec: catalogOnly,
           specs: new Map([
-            ['2.0', secondSpec],
-            ['1.9', secondSpec],
-            ['1.10', firstSpec],
-            ['1.3', firstSpec],
+            ['2.0.0', secondSpec],
+            ['1.9.0', secondSpec],
+            ['1.10.0', firstSpec],
+            ['1.3.0', firstSpec],
           ]),
         })
       );
     });
 
     it.each([
-      [undefined, '1.10', firstSpec, 'endpoint', 'api_key_header'],
-      ['1', '1.10', firstSpec, 'endpoint', 'api_key_header'],
-      ['1.3', '1.3', firstSpec, 'endpoint', 'api_key_header'],
-      ['1.9', '1.9', secondSpec, 'region', 'basic'],
-      ['2', '2.0', secondSpec, 'region', 'basic'],
+      [undefined, '1.10.0', firstSpec, 'endpoint', 'api_key_header'],
+      ['1', '1.10.0', firstSpec, 'endpoint', 'api_key_header'],
+      ['1.3.0', '1.3.0', firstSpec, 'endpoint', 'api_key_header'],
+      ['1.9.0', '1.9.0', secondSpec, 'region', 'basic'],
+      ['2', '2.0.0', secondSpec, 'region', 'basic'],
     ] as const)(
       'serves the schema and exact version for selector %s',
       async (specVersion, expectedVersion, spec, field, authType) => {
@@ -212,11 +212,11 @@ describe('getConnectorSpecAsJsonSchema', () => {
       }
     );
 
-    it.each(['2', '2.0'])('serves a versioned-only spec for selector %s', async (specVersion) => {
+    it.each(['2', '2.0.0'])('serves a versioned-only spec for selector %s', async (specVersion) => {
       actionTypeRegistry.get.mockReturnValue(
         getConnectorType({
           id: catalogOnly.metadata.id,
-          specs: new Map([['2.0', secondSpec]]),
+          specs: new Map([['2.0.0', secondSpec]]),
         })
       );
       actionTypeRegistry.getSpec.mockReturnValue(undefined);
@@ -228,14 +228,14 @@ describe('getConnectorSpecAsJsonSchema', () => {
         configurationUtilities: catalogConfigurationUtilities,
       });
 
-      expect(result.metadata).toEqual({ ...secondSpec.metadata, specVersion: '2.0' });
+      expect(result.metadata).toEqual({ ...secondSpec.metadata, specVersion: '2.0.0' });
       expect(result.authTypeIds).toEqual(['basic']);
       expect(result.schema).toHaveProperty(['properties', 'config', 'properties', 'region'], {
         type: 'string',
       });
     });
 
-    it.each(['', 'latest', '1.3.0', '01', '3', '1.2'])(
+    it.each(['', 'latest', '1.3.0.0', '01', '3', '1.2.0', '1.2'])(
       'rejects invalid or unavailable version %j without falling back',
       async (specVersion) => {
         await expect(
@@ -254,7 +254,7 @@ describe('getConnectorSpecAsJsonSchema', () => {
         getConnectorType({
           id: catalogOnly.metadata.id,
           spec: catalogOnly,
-          specs: new Map([['2.0', firstSpec]]),
+          specs: new Map([['2.0.0', firstSpec]]),
         })
       );
       const result = await getConnectorSpecAsJsonSchema({
@@ -313,7 +313,7 @@ describe('getConnectorSpecAsJsonSchema', () => {
         }
       );
 
-      it.each(['2', '9.9', '1.3'])(
+      it.each(['2', '9.9.0', '1.3.0'])(
         'rejects unavailable version %j instead of serving the unversioned spec',
         async (specVersion) => {
           await expect(

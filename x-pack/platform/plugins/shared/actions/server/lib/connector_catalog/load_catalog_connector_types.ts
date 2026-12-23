@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { ActionTypeRegistry } from '../../action_type_registry';
 import { ensureSufficientLicense } from '../ensure_sufficient_license';
-import { isExactSpecVersion, parseSpecVersion } from '../resolve_connector_spec_version';
+import { compareSpecVersions, isExactSpecVersion } from '../resolve_connector_spec_version';
 import { getErrorMessage } from './get_error_message';
 import type {
   CatalogActionType,
@@ -47,12 +47,6 @@ const parseManifestRows = (raw: string, logger: Logger): CatalogDefinitionRef[] 
     }
     return [{ id, version }];
   });
-};
-
-const compareSpecVersions = (left: string, right: string): number => {
-  const { major: leftMajor = 0, minor: leftMinor = 0 } = parseSpecVersion(left) ?? {};
-  const { major: rightMajor = 0, minor: rightMinor = 0 } = parseSpecVersion(right) ?? {};
-  return leftMajor - rightMajor || leftMinor - rightMinor;
 };
 
 // The registry holds 1 type per connector id. Trying the newest version first registers it, and the

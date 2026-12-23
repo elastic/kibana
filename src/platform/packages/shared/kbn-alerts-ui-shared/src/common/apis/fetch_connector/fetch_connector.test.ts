@@ -63,12 +63,12 @@ describe('fetchConnector', () => {
       name: 'Test',
       connector_type_id: 'test',
       config: {},
-      spec_version: '1.3',
+      spec_version: '1.3.0',
     });
 
     const result = await fetchConnector('test-connector', { http });
 
-    expect(result).toMatchObject({ specVersion: '1.3' });
+    expect(result).toMatchObject({ specVersion: '1.3.0' });
   });
 
   it('should map auth_mode from the API response to authMode', async () => {

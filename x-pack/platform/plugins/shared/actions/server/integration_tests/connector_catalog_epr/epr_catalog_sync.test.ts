@@ -41,7 +41,7 @@ const ICON = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
 const abuseIpdbYaml = readFileSync(
   join(
     REPO_ROOT,
-    'x-pack/platform/plugins/shared/actions/server/lib/declarative_connectors/__fixtures__/abuseipdb-1.1.yaml'
+    'x-pack/platform/plugins/shared/actions/server/lib/declarative_connectors/__fixtures__/abuseipdb-1.1.0.yaml'
   ),
   'utf8'
 )
@@ -93,7 +93,7 @@ describe('Connector catalog synced from an EPR package', () => {
     const zip = await buildCatalogPackageZip({
       packageName: PACKAGE_NAME,
       version,
-      definitions: [{ id: CATALOG_TYPE_ID, version: '1.1', yaml: abuseIpdbYaml }],
+      definitions: [{ id: CATALOG_TYPE_ID, version: '1.1.0', yaml: abuseIpdbYaml }],
       icons: { [CATALOG_TYPE_ID]: ICON },
       // The source checks the running Kibana against this range in the signed package.
       kibanaVersionRange: `^${kibanaPackageJson.version.split('-')[0]}`,

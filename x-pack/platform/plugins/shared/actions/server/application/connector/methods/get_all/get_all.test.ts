@@ -1664,7 +1664,7 @@ describe('getAll()', () => {
               actionTypeId: '.abuseipdb',
               isMissingSecrets: false,
               config: {},
-              specVersion: '1.3',
+              specVersion: '1.3.0',
             },
             score: 1,
             references: [],
@@ -1717,7 +1717,7 @@ describe('getAll()', () => {
 
       const pinnedConnector = result.find(({ id }) => id === 'pinned');
       const unpinnedConnector = result.find(({ id }) => id === 'unpinned');
-      expect(pinnedConnector?.specVersion).toBe('1.3');
+      expect(pinnedConnector?.specVersion).toBe('1.3.0');
       expect(unpinnedConnector).toBeDefined();
       expect(unpinnedConnector).not.toHaveProperty('specVersion');
     });

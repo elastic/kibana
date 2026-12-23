@@ -640,10 +640,10 @@ describe('create()', () => {
         source: ACTION_TYPE_SOURCES.spec,
         spec: secondSpec,
         specs: new Map([
-          ['2.0', secondSpec],
-          ['1.10', firstSpec],
-          ['1.9', firstSpec],
-          ['1.3', firstSpec],
+          ['2.0.0', secondSpec],
+          ['1.10.0', firstSpec],
+          ['1.9.0', firstSpec],
+          ['1.3.0', firstSpec],
         ]),
         validate: {
           config: { schema: z4.object({ unrelated: z4.string() }) },
@@ -667,9 +667,9 @@ describe('create()', () => {
     });
 
     test.each([
-      [undefined, '1.10'],
-      ['1', '1.10'],
-      ['1.3', '1.3'],
+      [undefined, '1.10.0'],
+      ['1', '1.10.0'],
+      ['1.3.0', '1.3.0'],
     ])(
       'resolves %s to %s and saves parsed config and secrets together',
       async (requested, exact) => {
@@ -695,7 +695,7 @@ describe('create()', () => {
       }
     );
 
-    test.each(['2', '2.0'])('uses the requested major schema for %s', async (specVersion) => {
+    test.each(['2', '2.0.0'])('uses the requested major schema for %s', async (specVersion) => {
       const result = await create({
         context: mockContext,
         action: {
@@ -707,12 +707,12 @@ describe('create()', () => {
       });
 
       expect(result).toMatchObject({
-        specVersion: '2.0',
+        specVersion: '2.0.0',
         config: { region: 'west', authType: 'basic' },
       });
     });
 
-    test.each(['3', '1.8'])(
+    test.each(['3', '1.8.0'])(
       'rejects unknown version %s before hooks or writes',
       async (specVersion) => {
         await expect(
@@ -737,8 +737,9 @@ describe('create()', () => {
       '*',
       '^1',
       '1.x',
-      '1.3.0',
+      '1.3.0.0',
       '1.3-beta',
+      '1.3.0-beta.1',
       '01',
       '1.03',
       ' 1',
@@ -757,7 +758,7 @@ describe('create()', () => {
       expect(preSaveHook).not.toHaveBeenCalled();
     });
 
-    test.each([new Map<string, ConnectorSpec>(), new Map([['2.0', secondSpec]])])(
+    test.each([new Map<string, ConnectorSpec>(), new Map([['2.0.0', secondSpec]])])(
       'rejects an omitted version when major 1 is unavailable',
       async (specs) => {
         jest.mocked(actionTypeRegistry.get).mockReturnValue({ ...registeredActionType, specs });
@@ -769,10 +770,11 @@ describe('create()', () => {
     );
 
     test('ignores malformed and oversized registered versions when resolving a major', async () => {
-      registeredActionType.specs?.set('1.99.0', firstSpec);
-      registeredActionType.specs?.set(`1.${'9'.repeat(31)}`, firstSpec);
+      registeredActionType.specs?.set('1.99', firstSpec);
+      registeredActionType.specs?.set('1.99.0.0', firstSpec);
+      registeredActionType.specs?.set(`1.0.${'9'.repeat(31)}`, firstSpec);
       const result = await create({ context: mockContext, action });
-      expect(result.specVersion).toBe('1.10');
+      expect(result.specVersion).toBe('1.10.0');
     });
 
     test.each([
@@ -786,7 +788,7 @@ describe('create()', () => {
       await expect(
         create({
           context: mockContext,
-          action: { ...action, config, secrets, specVersion: '1.3' },
+          action: { ...action, config, secrets, specVersion: '1.3.0' },
         })
       ).rejects.toMatchObject({
         output: {

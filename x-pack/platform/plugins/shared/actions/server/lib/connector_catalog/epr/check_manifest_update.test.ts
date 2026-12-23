@@ -26,7 +26,7 @@ const manifest = (
 });
 
 describe('checkEprManifestUpdate', () => {
-  const v1 = manifest('1.0.0', [row('.a', '1.0')]);
+  const v1 = manifest('1.0.0', [row('.a', '1.0.0')]);
 
   it('accepts a first catalog', () => {
     expect(() => checkEprManifestUpdate({ stored: undefined, incoming: v1 })).not.toThrow();
@@ -37,13 +37,13 @@ describe('checkEprManifestUpdate', () => {
   });
 
   it('accepts a newer catalog that keeps every published definition', () => {
-    const incoming = manifest('1.1.0', [row('.a', '1.0'), row('.b', '1.0', 'b')]);
+    const incoming = manifest('1.1.0', [row('.a', '1.0.0'), row('.b', '1.0.0', 'b')]);
 
     expect(() => checkEprManifestUpdate({ stored: v1, incoming })).not.toThrow();
   });
 
   it('rejects an older catalog', () => {
-    const stored = manifest('1.1.0', [row('.a', '1.0')]);
+    const stored = manifest('1.1.0', [row('.a', '1.0.0')]);
 
     expect(() => checkEprManifestUpdate({ stored, incoming: v1 })).toThrow(
       'The connector catalog version 1.0.0 is older than the stored version 1.1.0'
@@ -51,7 +51,7 @@ describe('checkEprManifestUpdate', () => {
   });
 
   it('rejects other content under the stored catalog version', () => {
-    const incoming = manifest('1.0.0', [row('.a', '1.0'), row('.b', '1.0')]);
+    const incoming = manifest('1.0.0', [row('.a', '1.0.0'), row('.b', '1.0.0')]);
 
     expect(() => checkEprManifestUpdate({ stored: v1, incoming })).toThrow(
       'The connector catalog version 1.0.0 is already stored with other content'
@@ -59,32 +59,32 @@ describe('checkEprManifestUpdate', () => {
   });
 
   it('rejects a catalog that drops a published definition', () => {
-    const incoming = manifest('1.1.0', [row('.b', '1.0')]);
+    const incoming = manifest('1.1.0', [row('.b', '1.0.0')]);
 
     expect(() => checkEprManifestUpdate({ stored: v1, incoming })).toThrow(
-      'The connector catalog version 1.1.0 drops published definitions: .a@1.0'
+      'The connector catalog version 1.1.0 drops published definitions: .a@1.0.0'
     );
   });
 
   it('rejects a catalog that changes a published definition', () => {
-    const incoming = manifest('1.1.0', [row('.a', '1.0', 'b')]);
+    const incoming = manifest('1.1.0', [row('.a', '1.0.0', 'b')]);
 
     expect(() => checkEprManifestUpdate({ stored: v1, incoming })).toThrow(
-      'The connector catalog version 1.1.0 changes published definitions: .a@1.0'
+      'The connector catalog version 1.1.0 changes published definitions: .a@1.0.0'
     );
   });
 
   it('accepts a new version of a stored connector id', () => {
-    const incoming = manifest('1.1.0', [row('.a', '1.0'), row('.a', '1.1', 'b')]);
+    const incoming = manifest('1.1.0', [row('.a', '1.0.0'), row('.a', '1.1.0', 'b')]);
 
     expect(() => checkEprManifestUpdate({ stored: v1, incoming })).not.toThrow();
   });
 
   it('rejects a catalog that lists an id@version twice', () => {
-    const incoming = manifest('1.0.0', [row('.a', '1.0'), row('.a', '1.0', 'b')]);
+    const incoming = manifest('1.0.0', [row('.a', '1.0.0'), row('.a', '1.0.0', 'b')]);
 
     expect(() => checkEprManifestUpdate({ stored: undefined, incoming })).toThrow(
-      'The connector catalog lists .a@1.0 more than once'
+      'The connector catalog lists .a@1.0.0 more than once'
     );
   });
 
@@ -95,7 +95,7 @@ describe('checkEprManifestUpdate', () => {
   });
 
   it('refuses an update of a stored catalog whose version is not semver', () => {
-    const stored = manifest('2026-11', [row('.a', '1.0')]);
+    const stored = manifest('2026-11', [row('.a', '1.0.0')]);
 
     expect(() => checkEprManifestUpdate({ stored, incoming: v1 })).toThrow(
       'The stored connector catalog version "2026-11" is not a semver version'

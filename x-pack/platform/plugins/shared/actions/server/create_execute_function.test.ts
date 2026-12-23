@@ -1518,7 +1518,7 @@ describe('bulkExecute()', () => {
         {
           id: '123',
           type: 'action',
-          attributes: { actionTypeId: 'mock-action', specVersion: '1.0' },
+          attributes: { actionTypeId: 'mock-action', specVersion: '1.0.0' },
           references: [],
         },
       ],

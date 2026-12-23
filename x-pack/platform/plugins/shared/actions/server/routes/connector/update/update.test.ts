@@ -114,7 +114,7 @@ describe('updateConnectorRoute', () => {
     expect(res.ok).toHaveBeenCalled();
   });
 
-  it.each(['1', '1.3'])(
+  it.each(['1', '1.3.0'])(
     'forwards spec_version %s and returns the exact version from the application',
     async (specVersion) => {
       const licenseState = licenseStateMock.create();
@@ -122,7 +122,7 @@ describe('updateConnectorRoute', () => {
       updateConnectorRoute(router, licenseState, actionsConfigUtils({ catalogEnabled: true }));
       const [, handler] = router.put.mock.calls[0];
       const actionsClient = actionsClientMock.create();
-      actionsClient.update.mockResolvedValueOnce(createMockConnector({ specVersion: '1.3' }));
+      actionsClient.update.mockResolvedValueOnce(createMockConnector({ specVersion: '1.3.0' }));
 
       const body = updateConnectorBodySchema.validate({
         name: 'Versioned connector',
@@ -148,7 +148,7 @@ describe('updateConnectorRoute', () => {
         },
       });
       expect(res.ok).toHaveBeenCalledWith({
-        body: expect.objectContaining({ spec_version: '1.3' }),
+        body: expect.objectContaining({ spec_version: '1.3.0' }),
       });
     }
   );
@@ -159,7 +159,7 @@ describe('updateConnectorRoute', () => {
     updateConnectorRoute(router, licenseState, actionsConfigUtils({ catalogEnabled: true }));
     const [, handler] = router.put.mock.calls[0];
     const actionsClient = actionsClientMock.create();
-    actionsClient.update.mockResolvedValueOnce(createMockConnector({ specVersion: '2.0' }));
+    actionsClient.update.mockResolvedValueOnce(createMockConnector({ specVersion: '2.0.0' }));
 
     const body = updateConnectorBodySchema.validate({
       name: 'Versioned connector',
@@ -194,7 +194,7 @@ describe('updateConnectorRoute', () => {
         name: 'Versioned connector',
         config: {},
         secrets: {},
-        spec_version: '1.0',
+        spec_version: '1.0.0',
       })
     ).toThrow(
       "[spec_version]: Additional properties are not allowed ('spec_version' was unexpected)"

@@ -27,9 +27,9 @@ import type {
 } from './types';
 import {
   DEFAULT_CONNECTOR_SPEC_VERSION,
+  findHighestSpecVersion,
   findSpecVersion,
   isExactSpecVersion,
-  parseSpecVersion,
 } from './lib/resolve_connector_spec_version';
 import { SpecVersionUnavailableError } from './lib/errors';
 import { serializeSpecSummary } from './specs_client/lib/serialize_spec_summary';
@@ -41,21 +41,7 @@ const findDefaultSpecVersion = (specs: Map<string, ConnectorSpec>): string | und
     return latestV1;
   }
 
-  let highest: { version: string; major: number; minor: number } | undefined;
-  for (const version of specs.keys()) {
-    const parsed = parseSpecVersion(version);
-    if (parsed?.minor === undefined) {
-      continue;
-    }
-    if (
-      !highest ||
-      parsed.major > highest.major ||
-      (parsed.major === highest.major && parsed.minor > highest.minor)
-    ) {
-      highest = { version, major: parsed.major, minor: parsed.minor };
-    }
-  }
-  return highest?.version;
+  return findHighestSpecVersion(specs.keys());
 };
 
 export interface ActionTypeRegistryOpts {
@@ -258,7 +244,7 @@ export class ActionTypeRegistry {
   }
 
   /**
-   * Registers an exact `major.minor` spec version for a connector type.
+   * Registers an exact `major.minor.patch` spec version for a connector type.
    * Adding an already registered version is a no-op.
    */
   public registerNewVersion<
@@ -272,7 +258,9 @@ export class ActionTypeRegistry {
       throw new Error(`Spec version "${version}" of connector type "${id}" has no spec.`);
     }
     if (!isExactSpecVersion(version)) {
-      throw new Error(`Spec version "${version}" of connector type "${id}" is not "major.minor".`);
+      throw new Error(
+        `Spec version "${version}" of connector type "${id}" is not "major.minor.patch".`
+      );
     }
 
     const existingVersions = this.actionTypeVersions.get(id);

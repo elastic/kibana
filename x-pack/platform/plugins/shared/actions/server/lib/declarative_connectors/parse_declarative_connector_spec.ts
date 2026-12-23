@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { Document } from 'yaml';
-import { isAlias, isScalar, parseDocument, Scalar } from 'yaml';
+import { parseDocument } from 'yaml';
 import type { AuthTypeDef } from '@kbn/connector-specs';
 import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import { authTypeSpecs } from '@kbn/connector-specs/server';
@@ -23,7 +22,7 @@ import { declarativeFieldMetaSchema, DeclarativeConnectorSpecError } from './typ
 const TEMPLATE_PATTERN = /\{\{\s*([a-zA-Z0-9_.]+)\??\s*\}\}/g;
 const UNSAFE_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
 const TEMPLATE_ROOTS = new Set<DeclarativeTemplateRoot>(['input', 'config']);
-const VERSION_FORMAT_MESSAGE = 'Expected a "major.minor" version such as "1.1".';
+const VERSION_FORMAT_MESSAGE = 'Expected a "major.minor.patch" version such as "1.1.0".';
 
 const featureIdSchema = lazySchema(() => z.enum(['workflows', 'agentBuilder']));
 
@@ -420,24 +419,6 @@ const formatIssues = (error: ZodError): string =>
     .map((issue) => `${issue.path.length > 0 ? issue.path.join('.') : '(root)'}: ${issue.message}`)
     .join(', ');
 
-// An unquoted `version: 1.10` is a YAML float that loads as 1.1, so the version is read as written,
-// following an alias (`version: *v`) to the scalar it points to.
-const withVersionAsWritten = (document: Document, parsed: unknown): unknown => {
-  const node = document.get('version', true);
-  const versionNode = isAlias(node) ? node.resolve(document) : node;
-  if (
-    !isScalar(versionNode) ||
-    versionNode.type !== Scalar.PLAIN ||
-    versionNode.source === undefined ||
-    parsed === null ||
-    typeof parsed !== 'object' ||
-    Array.isArray(parsed)
-  ) {
-    return parsed;
-  }
-  return { ...parsed, version: versionNode.source };
-};
-
 /** Parses a schemaVersion 1 YAML catalog contract into a declarative connector spec. */
 export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnectorSpec => {
   let parsed: unknown;
@@ -447,7 +428,7 @@ export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnector
     if (firstError) {
       throw firstError;
     }
-    parsed = withVersionAsWritten(document, document.toJS({ maxAliasCount: 100 }));
+    parsed = document.toJS({ maxAliasCount: 100 });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new DeclarativeConnectorSpecError(

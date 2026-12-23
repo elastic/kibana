@@ -303,7 +303,7 @@ describe('transform connector for export', () => {
 
   it('exports connectors with unavailable spec versions as missing secrets without failing', () => {
     actionTypeRegistry.get.mockImplementation((id, version) => {
-      if (version === '1.4') {
+      if (version === '1.4.0') {
         throw new SpecVersionUnavailableError({
           reason: 'not_loaded',
           actionTypeId: id,
@@ -320,7 +320,7 @@ describe('transform connector for export', () => {
         attributes: {
           actionTypeId: '.catalog-connector',
           name: 'unloaded pin',
-          specVersion: '1.4',
+          specVersion: '1.4.0',
           isMissingSecrets: false,
           config: {},
           secrets: 'encrypted',
@@ -335,7 +335,7 @@ describe('transform connector for export', () => {
     expect(exported).toHaveLength(2);
     expect(exported[0].attributes).toMatchObject({
       actionTypeId: '.catalog-connector',
-      specVersion: '1.4',
+      specVersion: '1.4.0',
       isMissingSecrets: true,
       secrets: {},
     });

@@ -127,7 +127,7 @@ describe('useActionTypeModel', () => {
     http.get
       .mockResolvedValueOnce({
         ...mockSpecResponse,
-        metadata: { ...mockSpecResponse.metadata, spec_version: '1.3' },
+        metadata: { ...mockSpecResponse.metadata, spec_version: '1.3.0' },
       })
       .mockResolvedValueOnce(mockSpecResponse);
     const initialProps: { specVersion?: string } = { specVersion: '1' };
@@ -142,7 +142,7 @@ describe('useActionTypeModel', () => {
         }),
       { wrapper: createWrapper(), initialProps }
     );
-    await waitFor(() => expect(result.current.actionTypeModel?.specVersion).toBe('1.3'));
+    await waitFor(() => expect(result.current.actionTypeModel?.specVersion).toBe('1.3.0'));
     expect(http.get).toHaveBeenLastCalledWith(
       '/internal/actions/connector_types/spec-connector/spec',
       {
@@ -160,7 +160,7 @@ describe('useActionTypeModel', () => {
     );
     expect(result.current.actionTypeModel?.specVersion).toBeUndefined();
     rerender({ specVersion: '1' });
-    await waitFor(() => expect(result.current.actionTypeModel?.specVersion).toBe('1.3'));
+    await waitFor(() => expect(result.current.actionTypeModel?.specVersion).toBe('1.3.0'));
     expect(http.get).toHaveBeenCalledTimes(2);
   });
 

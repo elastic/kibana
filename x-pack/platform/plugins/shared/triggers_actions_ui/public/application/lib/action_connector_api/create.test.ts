@@ -61,7 +61,7 @@ describe('createActionConnector', () => {
       name: 'Versioned connector',
       config: {},
       id: '123',
-      spec_version: '1.3',
+      spec_version: '1.3.0',
     });
 
     const result = await createActionConnector({
@@ -71,7 +71,7 @@ describe('createActionConnector', () => {
         name: 'Versioned connector',
         config: {},
         secrets: {},
-        specVersion: '1.3',
+        specVersion: '1.3.0',
       },
     });
 
@@ -81,10 +81,10 @@ describe('createActionConnector', () => {
         config: {},
         secrets: {},
         connector_type_id: 'test',
-        spec_version: '1.3',
+        spec_version: '1.3.0',
       }),
     });
-    expect(result.specVersion).toBe('1.3');
+    expect(result.specVersion).toBe('1.3.0');
     expect(result).not.toHaveProperty('spec_version');
   });
 

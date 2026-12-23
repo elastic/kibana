@@ -21,7 +21,7 @@ import { buildCatalogPackage } from './build_catalog_package';
 
 const SPEC_FIXTURE = join(
   REPO_ROOT,
-  'x-pack/platform/plugins/shared/actions/server/lib/declarative_connectors/__fixtures__/abuseipdb-1.1.yaml'
+  'x-pack/platform/plugins/shared/actions/server/lib/declarative_connectors/__fixtures__/abuseipdb-1.1.0.yaml'
 );
 const PACKAGE_NAME = 'kibana_connector_specs';
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg"/>';
@@ -66,7 +66,7 @@ describe('buildCatalogPackage', () => {
   it('builds a signed package that the catalog source reads', async () => {
     const { zipPath, publicKeyPath, connectors } = await build('1.0.0-dev.1');
 
-    expect(connectors).toEqual(['.abuseipdb@1.1']);
+    expect(connectors).toEqual(['.abuseipdb@1.1.0']);
     const zip = await readFile(zipPath);
     const signature = (await readFile(`${zipPath}.sig`)).toString('utf8');
     const source = createEprCatalogSource({
@@ -86,7 +86,7 @@ describe('buildCatalogPackage', () => {
     const manifest = JSON.parse(await source.getManifest());
     expect(manifest.catalogVersion).toBe('1.0.0-dev.1');
     const [{ id, version, definitionUrl, contentHash }] = manifest.connectors;
-    expect(definitionUrl).toBe('abuseipdb/1.1.yaml');
+    expect(definitionUrl).toBe('abuseipdb/1.1.0.yaml');
     // The package keeps the icon next to the definition.
     const definition = await source.getDefinition({
       id,

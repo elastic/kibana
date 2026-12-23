@@ -15,7 +15,7 @@ import type {
 } from './types';
 
 const id = '.example';
-const version = '1.0';
+const version = '1.0.0';
 const catalogVersion = '2026.11.1';
 const sha256 = 'a'.repeat(64);
 const contentHash = `sha256:${sha256}`;
@@ -187,7 +187,7 @@ describe('syncConnectorCatalog', () => {
   });
 
   it('only downloads and creates the new version of an existing id', async () => {
-    const newVersion = '2.0';
+    const newVersion = '2.0.0';
     source.getManifest.mockResolvedValue(
       JSON.stringify({
         catalogVersion,
@@ -241,7 +241,7 @@ describe('syncConnectorCatalog', () => {
         JSON.stringify({
           catalogVersion,
           connectors: [
-            { id, version: '2.0', definitionUrl: '/invalid.yaml', contentHash },
+            { id, version: '2.0.0', definitionUrl: '/invalid.yaml', contentHash },
             { id: '.other', version, definitionUrl, contentHash },
           ],
           typeMetadata: { '.other': { icon: { path: iconPath, contentHash } } },

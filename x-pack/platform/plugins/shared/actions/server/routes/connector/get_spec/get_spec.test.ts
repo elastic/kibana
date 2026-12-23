@@ -52,7 +52,7 @@ const createConnectorSpecResponseBody = (
     description: 'A test connector',
     minimum_license: 'basic',
     supported_feature_ids: ['alerting'],
-    ...(includeSpecVersion && { spec_version: '1.3' }),
+    ...(includeSpecVersion && { spec_version: '1.3.0' }),
   },
   schema: {},
   is_testable: true,
@@ -98,7 +98,7 @@ describe('getConnectorSpecRoute', () => {
     const actionsClient = actionsClientMock.create();
     const clientResult = {
       metadata: {
-        specVersion: '1.3',
+        specVersion: '1.3.0',
         id: 'test-connector',
         displayName: 'Test Connector',
         description: 'A test connector',
@@ -118,7 +118,7 @@ describe('getConnectorSpecRoute', () => {
     };
     const responseBody = {
       metadata: {
-        spec_version: '1.3',
+        spec_version: '1.3.0',
         id: 'test-connector',
         display_name: 'Test Connector',
         description: 'A test connector',
@@ -138,7 +138,7 @@ describe('getConnectorSpecRoute', () => {
 
     const [context, req, res] = mockHandlerArguments(
       { actionsClient },
-      { params: { id: 'test-connector' }, query: { version: '1.3' } },
+      { params: { id: 'test-connector' }, query: { version: '1.3.0' } },
       ['ok', 'notFound']
     );
 
@@ -148,7 +148,7 @@ describe('getConnectorSpecRoute', () => {
     expect(res.ok).toHaveBeenCalled();
     expect(actionsClient.getConnectorSpec).toHaveBeenCalledWith({
       id: 'test-connector',
-      specVersion: '1.3',
+      specVersion: '1.3.0',
       configurationUtilities: actionsConfigUtils,
     });
   });
@@ -359,8 +359,8 @@ describe('getConnectorSpecRoute', () => {
     expect(config.validate).toBeDefined();
     const validateConfig = config.validate as { request?: { query?: Type<unknown> } };
     expect(validateConfig.request?.query).toBeDefined();
-    expect(validateConfig.request?.query!.validate({ version: '1.0' })).toEqual({
-      version: '1.0',
+    expect(validateConfig.request?.query!.validate({ version: '1.0.0' })).toEqual({
+      version: '1.0.0',
     });
   });
 

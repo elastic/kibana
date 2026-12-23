@@ -21,7 +21,7 @@ describe('transformConnectorSpecResponse', () => {
         icon: 'logoElastic',
         docs_url: 'https://example.com/docs',
         is_technical_preview: true,
-        spec_version: '1.3',
+        spec_version: '1.3.0',
       },
       schema: { type: 'object', properties: {} },
       is_testable: true,
@@ -36,7 +36,7 @@ describe('transformConnectorSpecResponse', () => {
       icon: 'logoElastic',
       docsUrl: 'https://example.com/docs',
       isTechnicalPreview: true,
-      specVersion: '1.3',
+      specVersion: '1.3.0',
     });
     expect(result.schema).toEqual({ type: 'object', properties: {} });
     expect(result.isTestable).toBe(true);

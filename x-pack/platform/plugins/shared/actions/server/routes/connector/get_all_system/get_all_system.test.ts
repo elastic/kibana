@@ -139,7 +139,7 @@ describe('getAllConnectorsIncludingSystemRoute', () => {
   });
 
   it.each([
-    { catalogEnabled: true, expected: { spec_version: '1.3' } },
+    { catalogEnabled: true, expected: { spec_version: '1.3.0' } },
     { catalogEnabled: false, expected: {} },
   ])(
     'returns spec_version only when catalog connectors are enabled (catalogEnabled: $catalogEnabled)',
@@ -159,7 +159,7 @@ describe('getAllConnectorsIncludingSystemRoute', () => {
           id: '1',
           actionTypeId: '.abuseipdb',
           config: {},
-          specVersion: '1.3',
+          specVersion: '1.3.0',
         }),
       ]);
 

@@ -793,7 +793,7 @@ describe('get()', () => {
           actionTypeId: '.abuseipdb',
           config: {},
           isMissingSecrets: false,
-          specVersion: '1.3',
+          specVersion: '1.3.0',
         },
         references: [],
       });
@@ -803,7 +803,7 @@ describe('get()', () => {
         id: '1',
       });
 
-      expect(result.specVersion).toBe('1.3');
+      expect(result.specVersion).toBe('1.3.0');
     });
 
     test('omits specVersion when the connector has no pinned version', async () => {
