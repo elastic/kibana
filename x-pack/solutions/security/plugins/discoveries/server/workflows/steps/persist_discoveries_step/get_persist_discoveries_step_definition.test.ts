@@ -263,6 +263,21 @@ describe('getPersistDiscoveriesStepDefinition', () => {
       );
     });
 
+    it('forwards `serverBasePath`, so the stored attack URL keeps the base path without `publicBaseUrl`', async () => {
+      const stepDefinition = getPersistDiscoveriesStepDefinition({
+        adhocAttackDiscoveryDataClient: mockAdhocAttackDiscoveryDataClient,
+        getStartServices: mockGetStartServices,
+        logger: mockLogger,
+        serverBasePath: '/kbn',
+      });
+
+      await stepDefinition.handler(mockContext as never);
+
+      expect(mockValidateAttackDiscoveries).toHaveBeenCalledWith(
+        expect.objectContaining({ serverBasePath: '/kbn' })
+      );
+    });
+
     describe('generation_source', () => {
       it('forwards undefined when the step input does not set generation_source', async () => {
         const stepDefinition = getPersistDiscoveriesStepDefinition({

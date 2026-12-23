@@ -39,6 +39,10 @@ const DEFAULT_PER_PAGE = 10;
 
 type AttackDiscoveryDataClientParams = AIAssistantDataClientParams & {
   adhocAttackDiscoveryDataClient: IRuleDataClient | undefined;
+  /** `server.publicBaseUrl`, used to store absolute attack links (`kibana.alert.url`) */
+  publicBaseUrl?: string;
+  /** `server.basePath`, prefixed to the relative attack link (`kibana.alert.url`) when `publicBaseUrl` is not set */
+  serverBasePath?: string;
 };
 
 export class AttackDiscoveryDataClient extends AIAssistantDataClient {
@@ -81,6 +85,8 @@ export class AttackDiscoveryDataClient extends AIAssistantDataClient {
       createAttackDiscoveryAlertsParams,
       esClient,
       logger: this.options.logger,
+      publicBaseUrl: this.options.publicBaseUrl,
+      serverBasePath: this.options.serverBasePath,
       spaceId: this.spaceId,
     });
   };

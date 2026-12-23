@@ -148,6 +148,25 @@ describe('validateAttackDiscoveries', () => {
     );
   });
 
+  it('passes `serverBasePath` to the alert documents transform', async () => {
+    (transformToAlertDocuments as jest.Mock).mockReturnValue([]);
+
+    const { dataClient } = createAdhocAttackDiscoveryDataClient();
+    await validateAttackDiscoveries({
+      adhocAttackDiscoveryDataClient: dataClient,
+      authenticatedUser,
+      esClient,
+      logger,
+      serverBasePath: '/kbn',
+      validateRequestBody,
+      spaceId: 'default',
+    });
+
+    expect(transformToAlertDocuments).toHaveBeenCalledWith(
+      expect.objectContaining({ serverBasePath: '/kbn' })
+    );
+  });
+
   it('uses a generated uuid when the alert document is missing a uuid', async () => {
     (transformToAlertDocuments as jest.Mock).mockReturnValue([{}]);
 

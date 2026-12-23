@@ -42,23 +42,27 @@ export const buildAttackDetailPath = ({
  *
  * Pass `publicBaseUrl` (`server.publicBaseUrl`, which includes `server.basePath`) to get an absolute
  * URL that resolves when opened from outside Kibana. Without it the result is a path that is
- * relative to the Kibana origin and does not include the server base path.
+ * relative to the Kibana origin, prefixed with `serverBasePath` (`server.basePath`) when provided,
+ * so it still resolves on a deployment that serves Kibana under a base path.
  */
 export const getAttackDetailsUrl = ({
   attackId,
   index,
   publicBaseUrl,
+  serverBasePath,
   spaceId,
   timestamp,
 }: {
   attackId: string;
   index: string;
   publicBaseUrl?: string;
+  /** `server.basePath`: only used when `publicBaseUrl` is not set, because `publicBaseUrl` already includes it */
+  serverBasePath?: string;
   spaceId: string;
   timestamp?: string | null;
 }): string =>
   addSpaceIdToPath(
-    publicBaseUrl,
+    publicBaseUrl || serverBasePath,
     spaceId,
     `${SECURITY_APP_PATH}${buildAttackDetailPath({ attackId, index, timestamp })}`
   );
