@@ -34,7 +34,7 @@ apiTest.describe('security.suspendProcess', { tag: ['@local-stateful-classic'] }
       expect(Number.isInteger(result.pid)).toBe(true);
       expect(result.pid).toBeGreaterThanOrEqual(1);
       expect(result.command).toMatch(/.+/);
-      expect(result).not.toHaveProperty('entity_id');
+      expect(Object.keys(result)).not.toContain('entity_id');
     },
     privileges: [
       {
