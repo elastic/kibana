@@ -63,15 +63,40 @@ export interface WorkflowGraphAnchorRect {
 }
 
 /**
+ * What the user did to start an insert, next to where the step goes (`WorkflowGraphInsertionContext`):
+ * - `wire` / `terminal`: the `+` on a wire between two steps / at the end of a lane.
+ * - `keyboard`: the append shortcut.
+ * - `empty_state`: the trigger card on an empty workflow.
+ * - `trigger_button`: the `+` beside the triggers.
+ * - `group_body`: the add-first-step button inside an empty loop.
+ * - `failure_port`: the error-path port on a step.
+ */
+export type WorkflowGraphInsertEntryPoint =
+  | 'wire'
+  | 'terminal'
+  | 'keyboard'
+  | 'empty_state'
+  | 'trigger_button'
+  | 'group_body'
+  | 'failure_port';
+
+/** How the user started a delete: the node's menu, or the Delete / Backspace key. */
+export type WorkflowGraphDeleteVia = 'menu' | 'keyboard';
+
+/**
  * Editing callbacks. Their presence on the context switches the canvas into
  * edit mode (insertion controls, node action cluster, keyboard delete).
  * Every handler receives graph node ids; the caller maps them back to the
  * YAML document via `TransformResult.nodeRefs`.
  */
 export interface WorkflowGraphEditActions {
-  onInsert: (context: WorkflowGraphInsertionContext, anchor: WorkflowGraphAnchorRect) => void;
+  onInsert: (
+    context: WorkflowGraphInsertionContext,
+    anchor: WorkflowGraphAnchorRect,
+    entryPoint: WorkflowGraphInsertEntryPoint
+  ) => void;
   onEditStep: (nodeId: string) => void;
-  onDeleteNode: (nodeId: string) => void;
+  onDeleteNode: (nodeId: string, via: WorkflowGraphDeleteVia) => void;
 }
 
 /** Applied-state reason for the node warning badge tooltip. */

@@ -467,7 +467,23 @@ describe('WorkflowsBaseTelemetry', () => {
       );
     });
 
-    it('determines editorType as yaml when yaml is in the update', () => {
+    it('defaults editorType to yaml when yaml is in the update and none is provided', () => {
+      telemetry.reportWorkflowUpdated({
+        workflowId: 'wf-1',
+        workflowUpdate: { yaml: 'some yaml' },
+        hasValidationErrors: false,
+        validationErrorCount: 0,
+      });
+
+      expect(mockClient.reportEvent).toHaveBeenCalledWith(
+        WorkflowLifecycleEventTypes.WorkflowUpdated,
+        expect.objectContaining({
+          editorType: 'yaml',
+        })
+      );
+    });
+
+    it('uses the provided editorType even when yaml is in the update', () => {
       telemetry.reportWorkflowUpdated({
         workflowId: 'wf-1',
         workflowUpdate: { yaml: 'some yaml' },
@@ -479,7 +495,7 @@ describe('WorkflowsBaseTelemetry', () => {
       expect(mockClient.reportEvent).toHaveBeenCalledWith(
         WorkflowLifecycleEventTypes.WorkflowUpdated,
         expect.objectContaining({
-          editorType: 'yaml',
+          editorType: 'visual',
         })
       );
     });

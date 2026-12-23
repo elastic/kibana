@@ -7,7 +7,7 @@
 
 import type { AnalyticsServiceSetup } from '@kbn/core/public';
 import { loadLibraryTelemetryEventTypes, runWorkflowExecutedEventType } from '@kbn/workflows-ui';
-import { workflowsTelemetryEvents } from './events/workflows';
+import { workflowSetupTelemetryEvents } from './events/workflows/setup_events';
 import type { TelemetryServiceClient, TelemetryServiceSetupParams } from './types';
 
 /**
@@ -19,7 +19,18 @@ export class TelemetryService {
 
   public setup({ analytics }: TelemetryServiceSetupParams) {
     this.analytics = analytics;
-    workflowsTelemetryEvents.forEach((eventConfig) => analytics.registerEventType(eventConfig));
+    workflowSetupTelemetryEvents.forEach((eventConfig) => analytics.registerEventType(eventConfig));
+    // Reported by the visual editor, which loads long after setup.
+    // Loaded on demand to keep the event schemas out of the page-load bundle.
+    void import('./events/workflows/visual_editor')
+      .then(({ workflowVisualEditorTelemetryEvents }) =>
+        workflowVisualEditorTelemetryEvents.forEach((eventConfig) =>
+          analytics.registerEventType(eventConfig)
+        )
+      )
+      .catch(() => {
+        // Telemetry registration must not break plugin setup.
+      });
     // Reported by the shared RunWorkflowPanel that other plugins render, which cannot register it itself.
     analytics.registerEventType(runWorkflowExecutedEventType);
     // Reported by the shared Workflow Template library components, which load long after setup.

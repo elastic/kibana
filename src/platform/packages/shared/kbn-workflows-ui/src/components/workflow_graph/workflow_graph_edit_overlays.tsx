@@ -128,7 +128,7 @@ export function WorkflowGraphEditOverlays({
 
   const handleAddTrigger = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) =>
-      edit.onInsert({ mode: 'trigger' }, toAnchorRect(e.currentTarget)),
+      edit.onInsert({ mode: 'trigger' }, toAnchorRect(e.currentTarget), 'trigger_button'),
     [edit]
   );
 
@@ -302,7 +302,9 @@ export function WorkflowGraphEmptyAddTrigger({ edit }: { edit: WorkflowGraphEdit
     >
       <button
         type="button"
-        onClick={(e) => edit.onInsert({ mode: 'trigger' }, toAnchorRect(e.currentTarget))}
+        onClick={(e) =>
+          edit.onInsert({ mode: 'trigger' }, toAnchorRect(e.currentTarget), 'empty_state')
+        }
         data-test-subj="workflowGraphEmptyAddTrigger"
         css={{
           pointerEvents: 'all',

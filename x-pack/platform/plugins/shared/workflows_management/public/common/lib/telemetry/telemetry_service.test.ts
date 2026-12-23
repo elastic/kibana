@@ -15,10 +15,11 @@ import {
   RUN_WORKFLOW_EXECUTED_EVENT_TYPE,
 } from '@kbn/workflows-ui';
 import { workflowsTelemetryEvents } from './events/workflows';
+import { WorkflowVisualEditorEventTypes } from './events/workflows/visual_editor/types';
 import { TelemetryService } from './telemetry_service';
 
 describe('TelemetryService', () => {
-  it('registers workflow, run workflow panel, template library, and change history event types', async () => {
+  it('registers workflow, visual editor, run workflow panel, template library, and change history event types', async () => {
     const analytics = analyticsServiceMock.createAnalyticsServiceSetup();
     const service = new TelemetryService();
 
@@ -36,6 +37,9 @@ describe('TelemetryService', () => {
     expect(analytics.registerEventType).toHaveBeenCalledTimes(expectedEventCount);
     expect(analytics.registerEventType).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: RUN_WORKFLOW_EXECUTED_EVENT_TYPE })
+    );
+    expect(analytics.registerEventType).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: WorkflowVisualEditorEventTypes.GraphStepInserted })
     );
     expect(analytics.registerEventType).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'workflows_template_viewed' })

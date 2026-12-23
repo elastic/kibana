@@ -901,6 +901,10 @@ export const flattenDataReferenceLeaves = (
 
 export const formatDataReferenceToken = (path: string): string => `{{ ${path} }}`;
 
+/** The path in a token made by {@link formatDataReferenceToken}; undefined when the text is not one. */
+export const referencePathOfToken = (token: string): string | undefined =>
+  /^\{\{\s*(\S.*?)\s*\}\}$/.exec(token.trim())?.[1];
+
 /** Value form: keeps the referenced data's type (list stays a list), only valid as a whole value. */
 export const formatValueReferenceToken = (path: string): string => `\${{ ${path} }}`;
 

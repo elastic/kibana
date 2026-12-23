@@ -113,6 +113,10 @@ export interface WorkflowDetailState {
   hasYamlSchemaValidationErrors: boolean;
   /** Whether the user has accepted at least one AI proposal in the current editing session */
   aiAssisted: boolean;
+  /** Whether the canvas wrote to the YAML since the workflow was loaded or last saved */
+  graphEdited: boolean;
+  /** Whether the user typed in the YAML editor since the workflow was loaded or last saved */
+  yamlEdited: boolean;
   /** Template a new workflow was remixed from ("Remix with AI"); saving records it as the template origin */
   remixTemplate?: WorkflowsCreateRouteTemplate;
   /** Connector flyout state */

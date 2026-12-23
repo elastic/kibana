@@ -27,6 +27,7 @@ import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { WorkflowAccessControlModal } from './workflow_access_control_modal';
 import { WorkflowSettingsFlyout } from './workflow_settings_flyout';
 import { PLUGIN_ID, WORKFLOWS_DOCUMENTATION_URL } from '../../../../common';
+import { WorkflowVisualEditorEventTypes } from '../../../common/lib/telemetry/events/workflows';
 import { useUpdateWorkflow } from '../../../entities/workflows/model/use_update_workflow';
 import {
   selectEditorWorkflowDefinition,
@@ -50,6 +51,7 @@ import {
   getDependentsBadge,
 } from '../../../features/workflow_dependents/ui/get_dependents_badge';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useTelemetry } from '../../../hooks/use_telemetry';
 import { useWorkflowEditorReadOnly } from '../../../hooks/use_workflow_editor_read_only';
 import { useWorkflowUrlState } from '../../../hooks/use_workflow_url_state';
 import { useWorkflowsExperimentalUiSetting } from '../../../hooks/use_workflows_experimental_ui_setting';
@@ -162,6 +164,7 @@ export const WorkflowDetailHeader = React.memo(
     const isVisualEditorEnabled = useWorkflowsExperimentalUiSetting(
       WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID
     );
+    const telemetry = useTelemetry();
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     // The settings flyout is always reachable, but only editable with the visual editor on and
     // when the user can edit the workflow.
@@ -192,7 +195,13 @@ export const WorkflowDetailHeader = React.memo(
 
     const openSettings = useCallback(() => {
       setIsSettingsOpen(true);
-    }, []);
+      // Only the editable flyout is graph authoring: a read-only one reports nothing.
+      if (!isSettingsReadOnly) {
+        telemetry.reportGraphEvent(WorkflowVisualEditorEventTypes.GraphSettingsFlyoutOpened, {
+          workflowId,
+        });
+      }
+    }, [isSettingsReadOnly, telemetry, workflowId]);
     const closeSettings = useCallback(() => {
       setIsSettingsOpen(false);
     }, []);

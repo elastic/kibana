@@ -17,6 +17,7 @@ import type { WorkflowYAMLEditorProps } from './workflow_yaml_editor';
 import { WorkflowYAMLEditor } from './workflow_yaml_editor';
 import { useSaveYaml } from '../../../entities/workflows/model/use_save_yaml';
 import {
+  selectEditedEditorType,
   setActiveTab,
   setExecution,
   setWorkflow,
@@ -36,6 +37,7 @@ import { getCompletionItemProvider } from '../lib/autocomplete/get_completion_it
 import { MINIMAP_RESERVE_PX } from '../styles/constants';
 
 let mockYamlEditorOptions: { scrollbar?: { vertical?: string } } | undefined;
+let mockYamlEditorOnChange: ((value: string) => void) | undefined;
 
 // Mock the YamlEditor component to avoid Monaco complexity in tests.
 // Uses createMockMonacoEditor (which includes getVisibleRanges, onDid* listeners,
@@ -50,6 +52,7 @@ jest.mock('../../../shared/ui/yaml_editor', () => {
   return {
     YamlEditor: ({ value, onChange, editorDidMount, options }: any) => {
       mockYamlEditorOptions = options;
+      mockYamlEditorOnChange = onChange;
       return createElement(
         'div',
         { 'data-testid': 'yaml-editor' },
@@ -59,9 +62,10 @@ jest.mock('../../../shared/ui/yaml_editor', () => {
               // getModel returns undefined so handleEditorDidMount skips provider
               // registration (the `if (!model) return` guard). This keeps the
               // YamlEditor mock minimal — provider registration is separately mocked.
-              editorDidMount?.(
-                createMockMonacoEditor(value ?? '', { getModel: jest.fn() } as any).editor
-              );
+              const { editor } = createMockMonacoEditor(value ?? '', {
+                getModel: jest.fn(),
+              } as any);
+              editorDidMount?.(editor);
             }
           },
           value: value || '',
@@ -344,6 +348,7 @@ describe('WorkflowYAMLEditor', () => {
     mockUseWorkflowsCapabilities.mockReturnValue(mockWorkflowsManagementCapabilities);
     mockUseParams.mockReturnValue({ id: 'test-123' });
     mockYamlEditorOptions = undefined;
+    mockYamlEditorOnChange = undefined;
   });
 
   describe('experimental step minimap', () => {
@@ -569,6 +574,63 @@ describe('WorkflowYAMLEditor', () => {
     // Wait for the store to be updated (the component uses setTimeout to defer state updates)
     await waitFor(() => {
       expect(store.getState().detail.yamlString).toBe(newValue);
+    });
+  });
+
+  describe('editor type of the edits', () => {
+    const renderEditor = (store: ReturnType<typeof createMockStore>) => {
+      renderWithProviders(<WorkflowYAMLEditor {...defaultProps} />, store);
+      return document.querySelector('[data-testid="yaml-textarea"]') as HTMLTextAreaElement;
+    };
+
+    it('counts a change that differs from what the editor was handed as a YAML edit', async () => {
+      const store = createMockStore();
+      store.dispatch(setWorkflow(mockWorkflow));
+      store.dispatch(setActiveTab('workflow'));
+      const textarea = renderEditor(store);
+
+      const newValue = 'version: "1"\nname: "typed"';
+      fireEvent.change(textarea, { target: { value: newValue } });
+
+      await waitFor(() => expect(store.getState().detail.yamlString).toBe(newValue));
+      expect(selectEditedEditorType(store.getState())).toBe('yaml');
+    });
+
+    it('does not count the editor adopting a value it was handed, such as a canvas write', async () => {
+      const store = createMockStore();
+      store.dispatch(setWorkflow(mockWorkflow));
+      store.dispatch(setActiveTab('workflow'));
+      const textarea = renderEditor(store);
+      const handedToEditor = textarea.value;
+
+      act(() => mockYamlEditorOnChange?.(handedToEditor));
+
+      expect(selectEditedEditorType(store.getState())).toBeUndefined();
+    });
+
+    it('does not count an adopted value that the editor sanitizes', async () => {
+      const store = createMockStore();
+      store.dispatch(setWorkflow(mockWorkflow));
+      store.dispatch(setYamlString('version: "1"\nname: \u2018canvas\u2019'));
+      store.dispatch(setActiveTab('workflow'));
+      renderEditor(store);
+
+      act(() => mockYamlEditorOnChange?.('version: "1"\nname: \'canvas\''));
+
+      expect(selectEditedEditorType(store.getState())).toBeUndefined();
+    });
+
+    it('does not count a change to a read-only workflow', async () => {
+      const store = createMockStore();
+      store.dispatch(setWorkflow({ ...mockWorkflow, managed: true }));
+      store.dispatch(setYamlString(mockWorkflow.yaml));
+      store.dispatch(setActiveTab('workflow'));
+      const textarea = renderEditor(store);
+
+      fireEvent.change(textarea, { target: { value: 'version: "1"\nname: "changed"' } });
+      await waitFor(() => expect(store.getState().detail.yamlString).toBe(mockWorkflow.yaml));
+
+      expect(selectEditedEditorType(store.getState())).toBeUndefined();
     });
   });
 

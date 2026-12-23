@@ -26,6 +26,7 @@ import {
   formatDataReferenceToken,
   isDataReferenceInsertable,
 } from '../lib/build_data_reference_catalog';
+import { useGraphTelemetry } from '../model/graph_telemetry';
 
 const PICKER_MAX_HEIGHT = 400;
 /** Fixed floating-layer width — must not match the panel field width. */
@@ -126,6 +127,7 @@ export function DataReferencePicker({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [typedSearch, setSearch] = useState('');
   const isTypeahead = typeahead !== undefined;
+  const graphTelemetry = useGraphTelemetry();
   const search = typeahead ? typeahead.query : typedSearch;
   // A dropdown opens at the point it is given, or else under the control, not over the text being
   // typed in. The caret of a popover for an input is measured below.
@@ -266,10 +268,15 @@ export function DataReferencePicker({
         return;
       }
       if (!isDataReferenceInsertable(item)) return;
+      graphTelemetry.reportDataReferenceInserted({
+        source: isTypeahead ? 'typeahead' : 'picker',
+        surface: fillHeight ? 'expanded' : 'inline',
+        path: item.path,
+      });
       onInsert(formatDataReferenceToken(item.path));
       onClose();
     },
-    [onClose, onInsert]
+    [onClose, onInsert, graphTelemetry, isTypeahead, fillHeight]
   );
 
   const activateEntry = useCallback(

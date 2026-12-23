@@ -17,7 +17,9 @@ export type {
   NodeConfigWarningReason,
   RenderStepIcon,
   WorkflowGraphAnchorRect,
+  WorkflowGraphDeleteVia,
   WorkflowGraphEditActions,
+  WorkflowGraphInsertEntryPoint,
   WorkflowGraphInsertionContext,
 } from './workflow_graph_actions_context';
 export type { PendingInsertVisual, PendingInsertStepContext } from './pending_insert';

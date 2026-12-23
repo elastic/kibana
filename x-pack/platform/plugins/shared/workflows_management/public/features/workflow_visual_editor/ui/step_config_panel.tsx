@@ -44,6 +44,7 @@ import { StepErrorHandlingSection } from './step_error_handling_section';
 import { StepFieldRow } from './step_field_row';
 import { StepForm } from './step_form';
 import { StepFormReadOnlyContext } from './step_form_read_only_context';
+import { usePanelTelemetry } from './use_panel_telemetry';
 import { useStepFragment } from './use_step_fragment';
 import { useStepNameEditor } from './use_step_name_editor';
 import {
@@ -62,11 +63,13 @@ import { parseJsonDraft } from '../lib/reference_value';
 import {
   fieldId,
   formUiFieldOf,
+  getStepConfigWarningReason,
   getStepFormSchema,
   isEmptyFieldValue,
   type StepFormField,
   stepNameField,
 } from '../lib/step_form_schema';
+import { useGraphTelemetry } from '../model/graph_telemetry';
 
 ensureWorkflowGraphEuiIcons();
 
@@ -264,6 +267,19 @@ export function StepConfigPanel({
   const typeInYaml = parsed.read(['type']);
   const stepType =
     typeof typeInYaml === 'string' && typeInYaml !== '' ? typeInYaml : openedStepType;
+
+  const graphTelemetry = useGraphTelemetry();
+  const { noteOptionalFieldAdded } = usePanelTelemetry({
+    target: 'step',
+    type: stepType,
+    origin: mode,
+    tab: parametersMode,
+    fragment,
+    externalFragment: syncedFragment?.fragment,
+    hasValidationErrors: () =>
+      parsed.hasErrors ||
+      (parsed.js !== undefined && getStepConfigWarningReason(parsed.js, connectors) !== undefined),
+  });
 
   const siblingStepNames = useMemo(
     () => collectStepNames(workflowDefinition?.steps),
@@ -502,6 +518,7 @@ export function StepConfigPanel({
 
   const handleExpandField = useCallback(
     (field: StepFormField) => {
+      graphTelemetry.reportFieldEditorExpanded({ fieldKind: field.kind });
       typedExpandedJsonRef.current = undefined;
       // A list that is not tags is a JSON editor in its row, so it is one when expanded too.
       const isJsonList = field.kind === 'list' && !isTagValue(parsed.read(field.path));
@@ -509,7 +526,7 @@ export function StepConfigPanel({
       // cannot take as they are, as JSON.
       setExpandedField(field.kind === 'form' || isJsonList ? asJsonField(field) : field);
     },
-    [parsed]
+    [parsed, graphTelemetry]
   );
 
   // Back drops the draft, so a draft the step could not take is asked about first, as on Close.
@@ -780,6 +797,7 @@ export function StepConfigPanel({
                           findAnswerReferences={findAnswerReferences}
                           onDraftErrorChange={handleDraftErrorChange}
                           onExpandField={handleExpandField}
+                          onOptionalFieldAdded={noteOptionalFieldAdded}
                           readOnly={readOnly}
                         />
                       </fieldset>

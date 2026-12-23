@@ -48,7 +48,7 @@ export const useAppendStepShortcut = ({
       const insertContext = resolveAppendInsertTarget(insertionPoints, selectedStepId);
       if (!insertContext) return;
       event.preventDefault();
-      edit.onInsert(insertContext, { left: 0, top: 0, width: 0, height: 0 });
+      edit.onInsert(insertContext, { left: 0, top: 0, width: 0, height: 0 }, 'keyboard');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

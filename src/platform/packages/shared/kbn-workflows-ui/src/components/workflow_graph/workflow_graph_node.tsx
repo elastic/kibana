@@ -324,7 +324,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
           }
           if (editMode && (e.key === 'Delete' || e.key === 'Backspace')) {
             e.preventDefault();
-            edit.onDeleteNode(node.id);
+            edit.onDeleteNode(node.id, 'keyboard');
           }
         }}
         onContextMenu={(e) => {

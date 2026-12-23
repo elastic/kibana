@@ -12,6 +12,7 @@ import {
   isStructurallyEmptyWorkflowYaml,
 } from './utils/is_structurally_empty_workflow_yaml';
 import { getOmittedStepExecutionsCount } from '../../../../../common';
+import type { WorkflowEditorType } from '../../../../common/lib/telemetry/events/workflows/types';
 import {
   buildStepDurations,
   EMPTY_STEP_DURATIONS,
@@ -110,6 +111,17 @@ export const selectHasYamlSchemaValidationErrors = createSelector(
   selectDetail,
   (detail): boolean => detail.hasYamlSchemaValidationErrors
 );
+
+/** The editor the edits since the last save were made in, or undefined when there were none. */
+export const selectEditedEditorType = (
+  state: RootState
+): Extract<WorkflowEditorType, 'visual' | 'yaml' | 'both'> | undefined => {
+  const { graphEdited, yamlEdited } = state.detail;
+  if (graphEdited && yamlEdited) return 'both';
+  if (graphEdited) return 'visual';
+  if (yamlEdited) return 'yaml';
+  return undefined;
+};
 
 export const selectAiAssisted = createSelector(
   selectDetail,

@@ -12,10 +12,13 @@ import { useCanvasUndo } from './use_canvas_undo';
 
 type Editor = monaco.editor.IStandaloneCodeEditor;
 
-const makeEditor = (modelText: string | null) => {
-  const trigger = jest.fn();
+const makeEditor = (modelText: string | null, textAfterUndo = modelText) => {
+  let text = modelText;
+  const trigger = jest.fn(() => {
+    text = textAfterUndo;
+  });
   const editor = {
-    getModel: () => (modelText === null ? null : { getValue: () => modelText }),
+    getModel: () => (text === null ? null : { getValue: () => text }),
     trigger,
   } as unknown as Editor;
   return { editor, trigger };
@@ -231,6 +234,62 @@ describe('useCanvasUndo', () => {
       expect(event.defaultPrevented).toBe(true);
       expect(trigger).toHaveBeenCalledWith('graph-gesture', 'undo', null);
       button.remove();
+    });
+  });
+
+  describe('onUndo', () => {
+    const renderWithOnUndo = (editor: Editor | null, store: string, onUndo: () => void) => {
+      const editorRef: MutableRefObject<Editor | null> = { current: editor };
+      const yamlStringRef: MutableRefObject<string> = { current: store };
+      return renderHook(() => useCanvasUndo(editorRef, yamlStringRef, true, onUndo));
+    };
+
+    it('is called once the editor undid something, while the store still holds the YAML before it', () => {
+      const { editor } = makeEditor('name: a\n', 'name: before\n');
+      const yamlStringRef: MutableRefObject<string> = { current: 'name: a\n' };
+      const seenByOnUndo: string[] = [];
+      const onUndo = jest.fn(() => seenByOnUndo.push(yamlStringRef.current));
+      renderHook(() => useCanvasUndo({ current: editor }, yamlStringRef, true, onUndo));
+
+      press({ key: 'z', metaKey: true });
+
+      expect(onUndo).toHaveBeenCalledTimes(1);
+      expect(seenByOnUndo).toEqual(['name: a\n']);
+    });
+
+    it('is not called when the undo changed nothing, since there was nothing to undo', () => {
+      const { editor, trigger } = makeEditor('name: a\n');
+      const onUndo = jest.fn();
+      renderWithOnUndo(editor, 'name: a\n', onUndo);
+
+      press({ key: 'z', metaKey: true });
+
+      expect(trigger).toHaveBeenCalledTimes(1);
+      expect(onUndo).not.toHaveBeenCalled();
+    });
+
+    it('is not called while the editor trails the store, since nothing is undone', () => {
+      const { editor } = makeEditor('name: old\n');
+      const onUndo = jest.fn();
+      renderWithOnUndo(editor, 'name: newer\n', onUndo);
+
+      press({ key: 'z', metaKey: true });
+
+      expect(onUndo).not.toHaveBeenCalled();
+    });
+
+    it('is not called for redo, or when the focus has its own undo', () => {
+      const { editor } = makeEditor('name: a\n');
+      const onUndo = jest.fn();
+      renderWithOnUndo(editor, 'name: a\n', onUndo);
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+
+      press({ key: 'Z', metaKey: true, shiftKey: true });
+      press({ key: 'z', metaKey: true }, input);
+
+      expect(onUndo).not.toHaveBeenCalled();
+      input.remove();
     });
   });
 });

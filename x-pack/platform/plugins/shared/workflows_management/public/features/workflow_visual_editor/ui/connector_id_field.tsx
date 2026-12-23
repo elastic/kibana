@@ -27,6 +27,7 @@ import {
   getConnectorInstancesForType,
 } from '../../../widgets/workflow_yaml_editor/lib/autocomplete/suggestions/connector_id/get_connector_id_suggestions_items';
 import type { StepFormField } from '../lib/step_form_schema';
+import { useGraphTelemetry } from '../model/graph_telemetry';
 
 /** Value of the entry that opens the create-connector flyout; it is never written to the step. */
 const CREATE_CONNECTOR_VALUE = '__workflowsCreateConnector__';
@@ -68,13 +69,15 @@ export function ConnectorIdField({
   const connectors = useAvailableConnectors();
   const requestId = useGeneratedHtmlId({ prefix: 'workflowConnectorIdField' });
   const lastCreated = useSelector(selectLastCreatedConnector);
+  const graphTelemetry = useGraphTelemetry();
 
   // The connector this field asked for has been created: take its id.
   useEffect(() => {
     if (lastCreated?.requestId !== requestId) return;
+    graphTelemetry.reportConnectorCreated();
     onChange(lastCreated.id);
     dispatch(clearCreatedConnector());
-  }, [lastCreated, requestId, onChange, dispatch]);
+  }, [lastCreated, requestId, onChange, dispatch, graphTelemetry]);
 
   const canCreate = isCreateConnectorEnabledForStepType(stepType);
   const options = useMemo<Array<EuiComboBoxOptionOption<string>>>(() => {
@@ -119,6 +122,7 @@ export function ConnectorIdField({
       return;
     }
     if (option.value === CREATE_CONNECTOR_VALUE) {
+      graphTelemetry.reportConnectorCreateStarted();
       dispatch(
         openCreateConnectorFlyout({
           connectorType: getActionTypeIdFromStepType(getConnectorTypesFromStepType(stepType)[0]),

@@ -57,6 +57,7 @@ import {
   type StepFormField,
   validateStepField,
 } from '../lib/step_form_schema';
+import { useGraphTelemetry } from '../model/graph_telemetry';
 
 /** A value the form cannot edit (it uses `$map`): its YAML, read-only, and where to edit it. */
 function YamlOnlyValue({
@@ -122,6 +123,7 @@ export function StepFieldRow({
   ) => React.ReactElement;
 }) {
   const { euiTheme } = useEuiTheme();
+  const graphTelemetry = useGraphTelemetry();
   const switchId = useGeneratedHtmlId({ prefix: `workflowStepConfigSwitch-${fieldId(field)}` });
   const [accused, setAccused] = useState(
     accuseEmptyRequired && field.required && isEmptyFieldValue(value)
@@ -233,6 +235,9 @@ export function StepFieldRow({
   };
 
   const handleSourceChange = (next: ValueSource) => {
+    if (next !== source) {
+      graphTelemetry.reportFieldSourceChanged({ to: next, fieldKind: field.kind });
+    }
     if (next === 'data') {
       setForcedData(true);
       return;

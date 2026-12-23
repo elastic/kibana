@@ -34,6 +34,7 @@ import {
   type WorkflowGraphAnchorRect,
   WorkflowGraphCanvasWithoutProvider,
   type WorkflowGraphEditActions,
+  type WorkflowGraphInsertEntryPoint,
   type WorkflowGraphInsertionContext,
 } from '@kbn/workflows-ui';
 import {
@@ -52,12 +53,14 @@ import { useCanvasUndo } from './use_canvas_undo';
 import { useStepFragmentYamlSupport } from './use_step_fragment_yaml_support';
 import { createWorkflowContextRegistry } from '../../../../common/lib/create_workflow_context_registry';
 import { getAllConnectorsWithDynamic } from '../../../../common/schema';
+import type { GraphEditKind } from '../../../common/lib/telemetry/events/workflows/visual_editor/types';
 import {
   selectConnectors,
   selectEditorWorkflowDefinition,
   selectEditorWorkflowGraph,
   selectEditorYaml,
   selectExecution,
+  selectHasYamlSchemaValidationErrors,
   selectIsExecutionsTab,
   selectIsYamlSyntaxValid,
   selectStepExecutions,
@@ -68,6 +71,7 @@ import {
 import {
   applyYamlEdit,
   HIGHLIGHTED_STEP_TRIGGER,
+  markGraphEdited,
   setHighlightedStepId,
   setYamlString,
 } from '../../../entities/workflows/store/workflow_detail/slice';
@@ -114,6 +118,11 @@ import {
   setStepFallback,
   uniqueStepName,
 } from '../lib/yaml_mutations';
+import {
+  GraphTelemetryProvider,
+  NO_OP_GRAPH_TELEMETRY,
+  useGraphTelemetryReporter,
+} from '../model/graph_telemetry';
 
 const getMutationErrorMessage = (error: MutationError): string => {
   switch (error.code) {
@@ -208,6 +217,8 @@ const FLASH_TOTAL_MS = INSERT_LAYOUT_MS + INSERT_FLASH_MS;
 interface InsertionState {
   readonly context: WorkflowGraphInsertionContext;
   readonly anchor: WorkflowGraphAnchorRect;
+  /** What the user did to start the insert, for telemetry. */
+  readonly entryPoint: WorkflowGraphInsertEntryPoint;
 }
 
 type PanelState =
@@ -384,6 +395,14 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   // authoring never outpaces what YAML allows.
   const canEdit = isVisualEditorEnabled && !isExecutionsTab && !isEditorReadOnly;
 
+  // Nothing is reported while the graph cannot edit. The panels and pickers below reach this through
+  // context, so they follow the same gate.
+  const graphTelemetryReporter = useGraphTelemetryReporter();
+  const graphTelemetry = canEdit ? graphTelemetryReporter : NO_OP_GRAPH_TELEMETRY;
+  // The edit actions keep their identity across edits (see `editStateRef`), so they read it from a ref.
+  const graphTelemetryRef = useRef(graphTelemetry);
+  graphTelemetryRef.current = graphTelemetry;
+
   // Same contract set that generates the YAML schema, including dynamic connector types.
   const connectors = useMemo(
     () => getAllConnectorsWithDynamic(loadedConnectors?.connectorTypes),
@@ -412,6 +431,25 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   /** Full YAML immediately after this session's last own write — lets Remove node
    * tell "nothing else touched the YAML since" from "something else did". */
   const lastAppliedYamlRef = useRef<string | null>(null);
+  /**
+   * The latest canvas insert or delete, kept until the YAML it wrote is validated or written over:
+   * a write that leaves the workflow invalid, where it was valid, is what `edit_invalid` reports.
+   */
+  const pendingEditCheckRef = useRef<{
+    readonly kind: GraphEditKind;
+    readonly yaml: string;
+    readonly wasInvalid: boolean;
+  } | null>(null);
+  /** The YAML a canvas delete wrote, so a ⌘Z that undoes exactly that delete can be told apart. */
+  const lastDeletedYamlRef = useRef<string | null>(null);
+  // The validation result reaches the store a moment after the YAML does, from the YAML editor.
+  const hasYamlSchemaErrors = useSelector(selectHasYamlSchemaValidationErrors);
+  const isYamlInvalid = !isYamlValid || hasYamlSchemaErrors;
+  const isYamlInvalidRef = useRef(isYamlInvalid);
+  isYamlInvalidRef.current = isYamlInvalid;
+  const armEditValidityCheck = useCallback((kind: GraphEditKind, yaml: string) => {
+    pendingEditCheckRef.current = { kind, yaml, wasInvalid: isYamlInvalidRef.current };
+  }, []);
   /** Whether the YAML changed from outside the open panel since it opened (an undo, the settings
    * flyout, the YAML tab): Remove node then deletes its step instead of restoring a snapshot. */
   const externalEditInSessionRef = useRef(false);
@@ -610,6 +648,8 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       } else {
         dispatch(setYamlString(result.yaml));
       }
+      // Tells the workflow created/updated events that the canvas wrote to the YAML.
+      dispatch(markGraphEdited());
       return true;
     },
     [dispatch, notifications.toasts]
@@ -687,6 +727,12 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         setPendingInsert(null);
         const result = insertFragment(insertion.context, fragment, undefined);
         if (!result.success) return;
+        graphTelemetryRef.current.reportStepInserted({
+          insertionMode: 'trigger',
+          entryPoint: insertion.entryPoint,
+          type: action.id,
+        });
+        armEditValidityCheck('insert', result.yaml);
         lastAppliedStepFragmentRef.current = fragment;
         lastAppliedYamlRef.current = result.yaml;
         const triggerIndex = countTriggers(result.yaml) - 1;
@@ -712,6 +758,12 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       if (!name) return;
       const result = insertFragment(context, fragment, name);
       if (!result.success) return;
+      graphTelemetryRef.current.reportStepInserted({
+        insertionMode: context.mode,
+        entryPoint: insertion.entryPoint,
+        type: action.id,
+      });
+      armEditValidityCheck('insert', result.yaml);
       lastAppliedStepFragmentRef.current = fragment;
       lastAppliedYamlRef.current = result.yaml;
       externalEditInSessionRef.current = false;
@@ -729,7 +781,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       // once `transformed` catches up (see pendingSelectStepNameRef above).
       pendingSelectStepNameRef.current = name;
     },
-    [insertion, defaultFragmentFor, insertFragment, yamlString]
+    [insertion, defaultFragmentFor, insertFragment, yamlString, armEditValidityCheck]
   );
 
   /**
@@ -1041,19 +1093,19 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const editActions = useMemo<WorkflowGraphEditActions | undefined>(() => {
     if (!canEdit) return undefined;
     return {
-      onInsert: (context, anchor) => {
+      onInsert: (context, anchor, entryPoint) => {
         const { setSelectedStep: clearSelection, nodeIdForStepName: idForName } =
           editStateRef.current;
         setPanel(null);
         clearSelection(null);
-        setInsertion({ context, anchor });
+        setInsertion({ context, anchor, entryPoint });
         const pendingContext = toPendingContext(context, idForName);
         setPendingInsert(pendingContext ? { phase: 'choosing', context: pendingContext } : null);
       },
       onEditStep: (nodeId) => {
         editStateRef.current.requestStepSelect(nodeId);
       },
-      onDeleteNode: (nodeId) => {
+      onDeleteNode: (nodeId, via) => {
         const {
           nodeRefs,
           fallbackNodeIds: fallbackIds,
@@ -1071,6 +1123,12 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
             ? deleteTrigger(yamlBeforeDelete, ref.triggerIndex)
             : deleteStepByName(yamlBeforeDelete, ref.stepName);
         if (!apply(result)) return;
+        graphTelemetryRef.current.reportStepDeleted({
+          target: ref.kind === 'trigger' ? 'trigger' : 'step',
+          via,
+        });
+        lastDeletedYamlRef.current = result.yaml;
+        armEditValidityCheck('delete', result.yaml);
         if (currentSelectedStepId === nodeId) clearSelection(null);
         if (
           currentPanel?.mode === 'edit' &&
@@ -1114,7 +1172,11 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                   // Restoring the pre-delete YAML would silently discard anything edited since
                   // (the toast stays up for 10s), so only restore an untouched document.
                   if (yamlStringRef.current === result.yaml) {
-                    apply({ success: true, yaml: yamlBeforeDelete });
+                    if (apply({ success: true, yaml: yamlBeforeDelete })) {
+                      graphTelemetryRef.current.reportStepDeleteUndone({ via: 'toast' });
+                      lastDeletedYamlRef.current = null;
+                      armEditValidityCheck('undo_delete', yamlBeforeDelete);
+                    }
                     return;
                   }
                   notifications.toasts.addWarning({
@@ -1135,7 +1197,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         );
       },
     };
-  }, [canEdit, notifications.toasts]);
+  }, [canEdit, notifications.toasts, armEditValidityCheck]);
 
   const renderStepIcon = useCallback<RenderStepIcon>(
     ({ stepType, isTrigger: _isTrigger, color }) => (
@@ -1153,7 +1215,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const handleDeleteStep = useCallback(() => {
     if (panel?.mode !== 'edit') return;
     const nodeId = nodeIdForStepName(panel.stepName);
-    if (nodeId) editActions?.onDeleteNode(nodeId);
+    if (nodeId) editActions?.onDeleteNode(nodeId, 'menu');
   }, [editActions, nodeIdForStepName, panel]);
 
   const handleOpenInYaml = useCallback(() => {
@@ -1199,7 +1261,42 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   }, []);
 
   // The canvas stays mounted read-only (flag off, executions tab) and behind the YAML view.
-  useCanvasUndo(editorRef, yamlStringRef, canEdit && editorView === 'graph');
+  const handleCanvasUndo = useCallback(() => {
+    // Only a ⌘Z that undoes the latest canvas delete is an undone delete: the YAML is still the one
+    // that delete wrote. The toast's Undo is reported where it restores the YAML.
+    if (
+      lastDeletedYamlRef.current === null ||
+      yamlStringRef.current !== lastDeletedYamlRef.current
+    ) {
+      return;
+    }
+    lastDeletedYamlRef.current = null;
+    graphTelemetryRef.current.reportStepDeleteUndone({ via: 'shortcut' });
+  }, []);
+  useCanvasUndo(editorRef, yamlStringRef, canEdit && editorView === 'graph', handleCanvasUndo);
+
+  // Once per editor: the graph shown, and editable.
+  const editorOpenedReportedRef = useRef(false);
+  const isEditableGraphShown = canEdit && editorView === 'graph' && Boolean(workflow);
+  useEffect(() => {
+    if (!isEditableGraphShown || editorOpenedReportedRef.current) return;
+    editorOpenedReportedRef.current = true;
+    graphTelemetryRef.current.reportEditorOpened({ isNewWorkflow: !workflowId });
+  }, [isEditableGraphShown, workflowId]);
+
+  // A canvas insert or delete that leaves the workflow invalid, where it was valid. The check ends
+  // once the YAML it wrote is written over, by the panel or the YAML editor.
+  useEffect(() => {
+    const pending = pendingEditCheckRef.current;
+    if (!pending) return;
+    if (yamlString !== pending.yaml) {
+      pendingEditCheckRef.current = null;
+      return;
+    }
+    if (!isYamlInvalid || pending.wasInvalid) return;
+    pendingEditCheckRef.current = null;
+    graphTelemetryRef.current.reportEditInvalid({ editKind: pending.kind });
+  }, [yamlString, isYamlInvalid]);
 
   if (!workflow) {
     return (
@@ -1218,118 +1315,122 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   }
 
   return (
-    <div
-      ref={wrapperRef}
-      css={{ position: 'relative', width: '100%', height: '100%', minHeight: 0 }}
-    >
-      <WorkflowGraphCanvasWithoutProvider
-        workflow={workflow}
-        transformed={transformed}
-        stepExecutions={stepExecutions}
-        triggeredBy={triggeredBy}
-        isYamlValid={isYamlValid}
-        selectedStepId={selectedStepId}
-        selectedNodePanelInset={floatingPanelOpen ? panelWidth + PANEL_MARGIN : undefined}
-        onStepSelect={requestStepSelect}
-        colorMode={toColorMode(colorMode)}
-        direction={direction}
-        renderStepIcon={renderStepIcon}
-        onStepRun={handleStepRun}
-        canRunSteps={canRunSteps}
-        showZoomControls
-        edit={editActions}
-        nodeConfigWarnings={nodeConfigWarnings}
-        flashNodeId={flashNodeId}
-        pendingInsert={pendingInsert ?? undefined}
-        suppressInsertionControls={insertion != null}
-      />
-      {insertion && (
-        <ActionsMenuPopover
-          isOpen
-          closePopover={closeInsertion}
-          insertionContext={toMenuInsertionContext(insertion.context, workflow?.steps)}
-          disabledTriggerIds={disabledTriggerIds}
-          onActionSelected={handleInsertAction}
+    <GraphTelemetryProvider value={graphTelemetry}>
+      <div
+        ref={wrapperRef}
+        css={{ position: 'relative', width: '100%', height: '100%', minHeight: 0 }}
+      >
+        <WorkflowGraphCanvasWithoutProvider
+          workflow={workflow}
+          transformed={transformed}
+          stepExecutions={stepExecutions}
+          triggeredBy={triggeredBy}
+          isYamlValid={isYamlValid}
+          selectedStepId={selectedStepId}
+          selectedNodePanelInset={floatingPanelOpen ? panelWidth + PANEL_MARGIN : undefined}
+          onStepSelect={requestStepSelect}
+          colorMode={toColorMode(colorMode)}
+          direction={direction}
+          renderStepIcon={renderStepIcon}
+          onStepRun={handleStepRun}
+          canRunSteps={canRunSteps}
+          showZoomControls
+          edit={editActions}
+          nodeConfigWarnings={nodeConfigWarnings}
+          flashNodeId={flashNodeId}
+          pendingInsert={pendingInsert ?? undefined}
+          suppressInsertionControls={insertion != null}
         />
-      )}
-      {panel && panel.mode === 'edit' && (
-        <CanvasConfigPanelShell
-          width={panelWidth}
-          onWidthChange={setStoredPanelWidth}
-          canvasWidth={canvasWidth}
-          focusKey={panel.sessionId}
-        >
-          <KibanaSectionErrorBoundary
-            key={panel.sessionId}
-            sectionName={i18n.translate(
-              'workflows.visualEditor.stepConfigPanelErrorBoundarySectionName',
-              { defaultMessage: 'Step configuration panel' }
-            )}
+        {insertion && (
+          <ActionsMenuPopover
+            isOpen
+            closePopover={closeInsertion}
+            insertionContext={toMenuInsertionContext(insertion.context, workflow?.steps)}
+            disabledTriggerIds={disabledTriggerIds}
+            onActionSelected={handleInsertAction}
+          />
+        )}
+        {panel && panel.mode === 'edit' && (
+          <CanvasConfigPanelShell
+            width={panelWidth}
+            onWidthChange={setStoredPanelWidth}
+            canvasWidth={canvasWidth}
+            focusKey={panel.sessionId}
           >
-            <LastRunWorkflowIdProvider value={workflowId}>
-              <StepConfigPanel
+            <KibanaSectionErrorBoundary
+              key={panel.sessionId}
+              sectionName={i18n.translate(
+                'workflows.visualEditor.stepConfigPanelErrorBoundarySectionName',
+                { defaultMessage: 'Step configuration panel' }
+              )}
+            >
+              <LastRunWorkflowIdProvider value={workflowId}>
+                <StepConfigPanel
+                  mode={panel.origin}
+                  stepType={panel.stepType}
+                  stepName={panel.stepName}
+                  actionLabel={panel.actionLabel}
+                  initialFragment={panel.fragment}
+                  syncedFragment={
+                    syncedStepFragment?.sessionId === panel.sessionId
+                      ? syncedStepFragment
+                      : undefined
+                  }
+                  connectors={connectors}
+                  workflowDefinition={workflow}
+                  workflowYaml={editorYaml}
+                  resolveStepScope={resolveStepScope}
+                  registry={contextRegistry}
+                  onClose={handleStepClose}
+                  onRevert={handleStepRevert}
+                  isFallbackStep={panelIsFallbackStep}
+                  onExpandedChange={setFieldEditorExpanded}
+                  settingsOpen={settingsAccordionOpen}
+                  onSettingsOpenChange={setSettingsAccordionOpen}
+                  onFragmentChange={handleStepDraftChange}
+                  onYamlEditorMount={fragmentYamlEditorMount}
+                  runControls={referenceTreeRunControls}
+                  readOnly={!canEdit}
+                  onRunStep={canRunSteps ? handleRunStep : undefined}
+                  onDeleteStep={canEdit ? handleDeleteStep : undefined}
+                  onOpenInYaml={handleOpenInYaml}
+                />
+              </LastRunWorkflowIdProvider>
+            </KibanaSectionErrorBoundary>
+          </CanvasConfigPanelShell>
+        )}
+        {panel && panel.mode === 'edit-trigger' && (
+          <CanvasConfigPanelShell
+            width={panelWidth}
+            onWidthChange={setStoredPanelWidth}
+            canvasWidth={canvasWidth}
+            focusKey={panel.sessionId}
+            data-test-subj="workflowTriggerConfigPanelContainer"
+          >
+            <KibanaSectionErrorBoundary
+              key={panel.sessionId}
+              sectionName={i18n.translate(
+                'workflows.visualEditor.triggerConfigPanelErrorBoundarySectionName',
+                { defaultMessage: 'Trigger configuration panel' }
+              )}
+            >
+              <TriggerConfigPanel
                 mode={panel.origin}
-                stepType={panel.stepType}
-                stepName={panel.stepName}
-                actionLabel={panel.actionLabel}
+                triggerType={panel.triggerType}
+                triggerLabel={panel.triggerLabel}
                 initialFragment={panel.fragment}
-                syncedFragment={
-                  syncedStepFragment?.sessionId === panel.sessionId ? syncedStepFragment : undefined
-                }
-                connectors={connectors}
-                workflowDefinition={workflow}
                 workflowYaml={editorYaml}
-                resolveStepScope={resolveStepScope}
-                registry={contextRegistry}
                 onClose={handleStepClose}
-                onRevert={handleStepRevert}
-                isFallbackStep={panelIsFallbackStep}
-                onExpandedChange={setFieldEditorExpanded}
-                settingsOpen={settingsAccordionOpen}
-                onSettingsOpenChange={setSettingsAccordionOpen}
-                onFragmentChange={handleStepDraftChange}
-                onYamlEditorMount={fragmentYamlEditorMount}
-                runControls={referenceTreeRunControls}
+                onRevert={handleTriggerRevert}
+                onFragmentChange={handleTriggerDraftChange}
                 readOnly={!canEdit}
-                onRunStep={canRunSteps ? handleRunStep : undefined}
-                onDeleteStep={canEdit ? handleDeleteStep : undefined}
                 onOpenInYaml={handleOpenInYaml}
+                onYamlEditorMount={fragmentYamlEditorMount}
               />
-            </LastRunWorkflowIdProvider>
-          </KibanaSectionErrorBoundary>
-        </CanvasConfigPanelShell>
-      )}
-      {panel && panel.mode === 'edit-trigger' && (
-        <CanvasConfigPanelShell
-          width={panelWidth}
-          onWidthChange={setStoredPanelWidth}
-          canvasWidth={canvasWidth}
-          focusKey={panel.sessionId}
-          data-test-subj="workflowTriggerConfigPanelContainer"
-        >
-          <KibanaSectionErrorBoundary
-            key={panel.sessionId}
-            sectionName={i18n.translate(
-              'workflows.visualEditor.triggerConfigPanelErrorBoundarySectionName',
-              { defaultMessage: 'Trigger configuration panel' }
-            )}
-          >
-            <TriggerConfigPanel
-              mode={panel.origin}
-              triggerType={panel.triggerType}
-              triggerLabel={panel.triggerLabel}
-              initialFragment={panel.fragment}
-              workflowYaml={editorYaml}
-              onClose={handleStepClose}
-              onRevert={handleTriggerRevert}
-              onFragmentChange={handleTriggerDraftChange}
-              readOnly={!canEdit}
-              onOpenInYaml={handleOpenInYaml}
-              onYamlEditorMount={fragmentYamlEditorMount}
-            />
-          </KibanaSectionErrorBoundary>
-        </CanvasConfigPanelShell>
-      )}
-    </div>
+            </KibanaSectionErrorBoundary>
+          </CanvasConfigPanelShell>
+        )}
+      </div>
+    </GraphTelemetryProvider>
   );
 };

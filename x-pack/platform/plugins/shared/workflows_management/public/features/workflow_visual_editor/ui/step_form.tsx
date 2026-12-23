@@ -41,6 +41,7 @@ export function StepForm({
   findAnswerReferences,
   onDraftErrorChange,
   onExpandField,
+  onOptionalFieldAdded,
   readOnly = false,
 }: {
   stepType: string;
@@ -59,6 +60,8 @@ export function StepForm({
   findAnswerReferences?: (name: string) => string[];
   onDraftErrorChange: (id: string, error: string | undefined) => void;
   onExpandField: (field: StepFormField) => void;
+  /** Called when the user adds a field with "Add optional field". */
+  onOptionalFieldAdded?: () => void;
   /** Shows the form without offering to add or remove optional fields. */
   readOnly?: boolean;
 }) {
@@ -194,11 +197,15 @@ export function StepForm({
     );
   };
 
-  const addOptionalField = useCallback((field: StepFormField) => {
-    const id = fieldId(field);
-    setRevealedOptionalIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setOptionalPickerOpen(false);
-  }, []);
+  const addOptionalField = useCallback(
+    (field: StepFormField) => {
+      const id = fieldId(field);
+      setRevealedOptionalIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      setOptionalPickerOpen(false);
+      onOptionalFieldAdded?.();
+    },
+    [onOptionalFieldAdded]
+  );
 
   const optionalPickerItems = availableOptionalFields.map((field) => (
     <EuiContextMenuItem

@@ -35,9 +35,11 @@ import { ContainerInSentenceCallout } from './reference_container_callout';
 import { useStepFormReadOnly } from './step_form_read_only_context';
 import { caretAfterChange, typedCharacter, useReferenceEditor } from './use_reference_editor';
 import type { DataReferenceCatalog } from '../lib/build_data_reference_catalog';
+import { referencePathOfToken } from '../lib/build_data_reference_catalog';
 import { insertTokenAsJsonText } from '../lib/reference_tokens';
 import { referenceInsertion } from '../lib/reference_value';
 import type { StepFieldLanguage } from '../lib/step_form_schema';
+import { useGraphTelemetry } from '../model/graph_telemetry';
 
 type Editor = monaco.editor.IStandaloneCodeEditor;
 
@@ -109,6 +111,7 @@ export function FieldEditorSubFlyout({
   onCloseStack,
 }: FieldEditorSubFlyoutProps) {
   const { euiTheme } = useEuiTheme();
+  const graphTelemetry = useGraphTelemetry();
   const readOnly = useStepFormReadOnly();
   const titleId = useGeneratedHtmlId({ prefix: 'workflowFieldEditorTitle' });
   const valueLabelId = useGeneratedHtmlId({ prefix: 'workflowFieldEditorValue' });
@@ -394,6 +397,14 @@ export function FieldEditorSubFlyout({
                 setIsDragOver(false);
                 const token = e.dataTransfer.getData('text/plain');
                 if (!token || readOnly) return;
+                const path = referencePathOfToken(token);
+                if (path !== undefined) {
+                  graphTelemetry.reportDataReferenceInserted({
+                    source: 'drag',
+                    surface: 'expanded',
+                    path,
+                  });
+                }
                 const offset = offsetAtPointer(e.clientX, e.clientY);
                 if (offset === undefined) {
                   insertAtCaret(token);

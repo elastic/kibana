@@ -163,7 +163,7 @@ export function NodeActionCluster({
       })}
       deleteLabel={deleteLabel}
       onEdit={run(() => edit.onEditStep(nodeId))}
-      onDelete={run(() => edit.onDeleteNode(nodeId))}
+      onDelete={run(() => edit.onDeleteNode(nodeId, 'menu'))}
       editTestSubj="workflowGraphNodeMenuEdit"
       deleteTestSubj="workflowGraphNodeMenuDelete"
     />
