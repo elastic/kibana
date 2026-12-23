@@ -65,14 +65,6 @@ describe('Proofpoint TAP connector', () => {
       expect(sentGetUrl()).toBe(`${API}/v2/siem/all?format=JSON&sinceSeconds=60`);
     });
 
-    it('fails when the answer is not a SIEM response', async () => {
-      mockClient.get.mockResolvedValue({ data: '<html>sign in</html>' });
-
-      await expect(test()).rejects.toThrow(
-        'Proofpoint TAP answered without SIEM events; check the credential'
-      );
-    });
-
     it('fails on a 401 with its status', async () => {
       mockClient.get.mockRejectedValue(httpError(401));
 

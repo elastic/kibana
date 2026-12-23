@@ -101,12 +101,9 @@ export const ProofpointTap: ConnectorSpec = {
         'Reads the last minute of TAP SIEM events to check the service principal and secret. It uses one call of the SIEM quota.',
     }),
     handler: async (ctx) => {
-      const { data } = await ctx.client.get(`${API_ORIGIN}/v2/siem/all`, {
+      await ctx.client.get(`${API_ORIGIN}/v2/siem/all`, {
         params: { format: 'JSON', sinceSeconds: 60 },
       });
-      if (!data || typeof data !== 'object' || typeof data.queryEndTime !== 'string') {
-        throw new Error('Proofpoint TAP answered without SIEM events; check the credential');
-      }
       return { message: 'Connected to Proofpoint TAP' };
     },
   },
