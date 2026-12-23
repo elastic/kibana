@@ -10,7 +10,10 @@
  * goes away with the legacy Discovery code.
  */
 export class DiscoveryNotRetiredError extends Error {
-  constructor(public readonly spaceId: string, public readonly state: string) {
+  constructor(
+    public readonly spaceId: string,
+    public readonly state: string
+  ) {
     super(
       `Discovery can't be purged in space "${spaceId}": it is ${state}, and only a retired space can be purged`
     );

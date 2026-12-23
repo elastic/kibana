@@ -546,7 +546,10 @@ export const createFeatureSettingsController = ({
           OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED
         )
       ) {
-        await spaceClient.set(OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED, false);
+        await spaceClient.set(
+          OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED,
+          false
+        );
       }
     } catch (error) {
       failures.push({

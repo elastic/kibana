@@ -185,8 +185,14 @@ export const createSignificantEventsMaintenanceService = ({
 }): SignificantEventsMaintenanceService => {
   const log = logger.get('significant-events-maintenance');
   const featureSettings = createFeatureSettingsController({ server, getScopedClients });
-  const { readVersionedState, readState, claimPausedIntent, writeState, writeHandover, deleteState } =
-    createMaintenanceStateStore(server);
+  const {
+    readVersionedState,
+    readState,
+    claimPausedIntent,
+    writeState,
+    writeHandover,
+    deleteState,
+  } = createMaintenanceStateStore(server);
   const discoveryHandover = createDiscoveryHandover({
     log: logger.get('discovery-handover'),
     store: { readState, writeHandover },
@@ -714,7 +720,7 @@ export const createSignificantEventsMaintenanceService = ({
         const recordedWorkflows = (existing?.disabledWorkflows ?? []).filter(
           ({ id }) => !isDiscoveryRetired || !isScheduledDiscoveryWorkflowId(id)
         );
-        const recordedRules = isDiscoveryRetired ? [] : existing?.disabledRules ?? [];
+        const recordedRules = isDiscoveryRetired ? [] : (existing?.disabledRules ?? []);
         const hasRetryInventory =
           recordedWorkflows.length > 0 ||
           recordedRules.length > 0 ||
