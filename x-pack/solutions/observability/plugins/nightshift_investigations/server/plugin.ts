@@ -248,7 +248,8 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     );
     registerInvestigationsWorkflowTriggers(plugins.workflowsExtensions);
     // Only Nightshift's own runs fail its investigations: AlertZero's batch runs are recorded on
-    // the same conversations. Runs before the space entry point started the static workflow.
+    // the same conversations. The space entry point runs the static investigation workflow as a
+    // child, and both record themselves on the investigation.
     plugins.agenticInvestigations?.registerInvestigationRunWorkflows(
       (workflowId, spaceId) =>
         workflowId === getBoundInvestigationWorkflowId(spaceId) ||
