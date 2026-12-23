@@ -6,7 +6,7 @@
  */
 
 import { buildResolvedValueBuckets } from './resolved_entities';
-import { ESQL_MAX_RESULT_ROWS } from './esql';
+import { ESQL_MAX_RESULT_ROWS } from './esql_fragments';
 import { fetchResolvedValueGroups } from './resolved_value_groups';
 
 const ARGS = { namespace: 'default', concreteEntityIndexName: '.entities.v2.latest.default-00001' };
