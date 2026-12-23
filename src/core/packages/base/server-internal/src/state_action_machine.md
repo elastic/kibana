@@ -88,16 +88,16 @@ step back to the same control state, a report in `event`, a delay in `wait`, ter
 returning `null`, and the loop that consumes the steps. The first yield is the initial state, with
 event `{ type: 'initial' }`, before any action runs.
 
-`run(machine, clock, signal)` is an async generator. It first yields
-`{ state: initialState, event: { type: 'initial' }, wait: 0 }`. When resumed, it returns the
-current state if `signal` has aborted; otherwise it calls `next(state)` *before* waiting, and
-returns the state if that is `null`. Otherwise it sleeps for a positive `wait`, runs the action
-through `attempt(action, clock.now, signal)` (a rejection becomes `{ ok: false, error }`; both
-responses are stamped with `completedAt`), passes the response to `model` and yields the new step. If
-`signal` aborts during the sleep or while an action is in flight, `run` returns the last state and
-drops any late response without calling `model`; the action's external effects are not undone, and
-an in-flight action must settle first. A throw in `next` or `model` rejects the generator and ends
-the run. The caller logs the yielded `event`s; nothing in the machine logs directly.
+`run(machine, clock, signal)` is an async generator. It first yields `{ state: initialState, event:
+{ type: 'initial' }, wait: 0 }`. When resumed, it returns the current state if `signal` has
+aborted; otherwise it calls `next(state)` *before* waiting, and returns the state if that is
+`null`. Otherwise it sleeps for a positive `wait`, runs the action through `attempt(action,
+clock.now, signal)` (a rejection becomes `{ ok: false, error }`; both responses are stamped with
+`completedAt`), passes the response to `model` and yields the new step. If `signal` aborts during
+the sleep or while an action is in flight, `run` returns the last state and drops any late response
+without calling `model`; the action's external effects are not undone, and an in-flight action must
+settle first. A throw in `next` or `model` rejects the generator and ends the run. The caller logs
+the yielded `event`s; nothing in the machine logs directly.
 
 The consumer paces the run: after a yield nothing happens until the consumer asks for the next
 step, and `wait` counts from that request, not from `completedAt`. Keep the loop body quick and
@@ -105,9 +105,8 @@ never pace a machine from it; use `wait`. Leaving the loop early ends the machin
 to take a fixed number of steps (`take(run(…), n)`) on virtual time (`virtualClock()`).
 
 **Vocabulary.** A *transition* is `model` for one control state. The action's *response* is the
-`ActionResult` the driver passes to `model` (the parameter is called `result`);
-an *outcome* is the typed value inside it. An *edge* is a pair of control states a transition may
-connect.
+`ActionResult` the driver passes to `model` (the parameter is called `result`); an *outcome* is the
+typed value inside it. An *edge* is a pair of control states a transition may connect.
 
 ### How it maps to the paper
 
@@ -127,12 +126,11 @@ describe guards, data updates or central bug recovery.
 
 ## Rules for a new machine
 
-1. **Name the control states and draw the graph first.** For each control state, list the states
-   it may move to. Keep that table in code (`SUCCESSORS`), make each transition's type depend on
-   its row, and snapshot the table in a test. The snapshot
-   makes route changes visible; guards, data updates and waits need their own tests. List every
-   edge an individual transition can choose, including recovery (e.g. `FAILED`). For the example
-   above:
+1. **Name the control states and draw the graph first.** For each control state, list the states it
+   may move to. Keep that table in code (`SUCCESSORS`), make each transition's type depend on its
+   row, and snapshot the table in a test. The snapshot makes route changes visible; guards, data
+   updates and waits need their own tests. List every edge an individual transition can choose,
+   including recovery (e.g. `FAILED`). For the example above:
 
    ```ts
    const SUCCESSORS = {
