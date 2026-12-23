@@ -275,14 +275,15 @@ export function parseExternalResumeFormFields(
       }
     }
   }
-  // A `false` box can switch branches on or off, so repeat until the set of boxes is stable.
+  // A `false` box can switch branches on or off, so repeat until a set of boxes comes back:
+  // a stable set, or a cycle that the final validation rejects.
   let filled: string[] = [];
-  for (let round = 0; schema && round <= uncheckedBranchBoxes.length; round++) {
+  const seen = new Set<string>();
+  while (schema && !seen.has(JSON.stringify(filled))) {
+    seen.add(JSON.stringify(filled));
     const values = { ...input, ...Object.fromEntries(filled.map((name) => [name, false])) };
     const active = resolveConditionalSchema(schema, values).properties ?? {};
-    const next = uncheckedBranchBoxes.filter((name) => Object.hasOwn(active, name));
-    if (next.join() === filled.join()) break;
-    filled = next;
+    filled = uncheckedBranchBoxes.filter((name) => Object.hasOwn(active, name));
   }
   for (const name of filled) input[name] = false;
 
