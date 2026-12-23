@@ -12,14 +12,17 @@ import { i18n } from '@kbn/i18n';
 import type { ServiceGroupingSource } from '../../../../common/service_map';
 import type { ServiceMapGroupBy, ServiceMapGroupByValue } from './use_service_map_groups';
 
-/** The order strategies are listed in, whatever their score, so the list does not shuffle. */
-const STRATEGY_ORDER: readonly ServiceGroupingSource[] = [
-  'savedGroups',
-  'service.namespace',
-  'kubernetes.namespace',
-  'namePrefix',
-  'calls',
-];
+/**
+ * Where each strategy is listed, whatever its score, so the list does not shuffle. Every strategy
+ * needs a rank, so a new one can't be left out of the list.
+ */
+const STRATEGY_RANK: Readonly<Record<ServiceGroupingSource, number>> = {
+  savedGroups: 0,
+  'service.namespace': 1,
+  'kubernetes.namespace': 2,
+  namePrefix: 3,
+  calls: 4,
+};
 
 /** The name of a strategy, in the list and in the control. */
 export const getStrategyLabel = (source: ServiceGroupingSource): string => {
@@ -72,7 +75,9 @@ export function ServiceMapGroupBySelect({
     const noneLabel = i18n.translate('xpack.apm.serviceMap.groupBy.none', {
       defaultMessage: 'None',
     });
-    const passesBySource = new Map(strategies.map(({ source, passes }) => [source, passes]));
+    const rankedStrategies = [...strategies].sort(
+      (a, b) => STRATEGY_RANK[a.source] - STRATEGY_RANK[b.source]
+    );
 
     return [
       {
@@ -92,7 +97,7 @@ export function ServiceMapGroupBySelect({
         ),
         'data-test-subj': 'serviceMapGroupByOption-automatic',
       },
-      ...STRATEGY_ORDER.filter((source) => passesBySource.has(source)).map((source) => {
+      ...rankedStrategies.map(({ source, passes }) => {
         const label = getStrategyLabel(source);
         return {
           value: source,
@@ -101,7 +106,7 @@ export function ServiceMapGroupBySelect({
             <OptionDisplay
               title={label}
               description={
-                passesBySource.get(source)
+                passes
                   ? undefined
                   : i18n.translate('xpack.apm.serviceMap.groupBy.doesNotGroupWell', {
                       defaultMessage: "Doesn't group this map well",
