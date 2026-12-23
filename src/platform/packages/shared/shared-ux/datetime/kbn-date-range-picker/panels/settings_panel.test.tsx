@@ -117,6 +117,10 @@ describe('SettingsPanel', () => {
       const secondsButton = screen.getByRole('button', { name: 'Seconds' });
 
       expect(secondsButton).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', { name: 'Minutes' })).toHaveAttribute(
+        'aria-pressed',
+        'false'
+      );
 
       secondsButton.focus();
       expect(secondsButton).toHaveFocus();
@@ -184,14 +188,14 @@ describe('SettingsPanel', () => {
       );
     });
 
-    it('names a custom date format that cannot be used', () => {
+    it('shows the pattern of a custom date format that cannot be used', () => {
       renderSettingsPanel({
         settings: { roundRelativeTime: false, timePrecision: 'm' },
-        dateFormat: 'MMM D HH:mm',
+        dateFormat: 'DD.MM.YYYY hh:mm',
       });
 
       expect(getTimePrecisionDescription()).toBe(
-        "Dates are shown as Dec 22, 2026, 14:30, the default format. The custom format set by your administrator (Dec 22 14:30) is not compatible with this time picker because it's missing important parts."
+        "Dates are shown as Dec 22, 2026, 14:30, the default format. The custom format set by your administrator (DD.MM.YYYY hh:mm) is not compatible with this time picker because it's missing important parts."
       );
     });
 

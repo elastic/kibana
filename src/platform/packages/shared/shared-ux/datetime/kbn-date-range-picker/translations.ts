@@ -307,13 +307,13 @@ export const settingsPanelTexts = {
       defaultMessage: 'Dates are shown as `{example}`, a custom format set by your administrator.',
       values: { example },
     }),
-  incompatibleDateFormatDescription: (example: string, customExample: string) =>
+  incompatibleDateFormatDescription: (example: string, customFormat: string) =>
     i18n.translate(
       'sharedUXPackages.dateRangePicker.settingsPanel.incompatibleDateFormatDescription',
       {
         defaultMessage:
-          "Dates are shown as `{example}`, the default format. The custom format set by your administrator (`{customExample}`) is not compatible with this time picker because it's missing important parts.",
-        values: { example, customExample },
+          "Dates are shown as `{example}`, the default format. The custom format set by your administrator (`{customFormat}`) is not compatible with this time picker because it's missing important parts.",
+        values: { example, customFormat },
       }
     ),
   timePrecisionCustomDateFormat: i18n.translate(

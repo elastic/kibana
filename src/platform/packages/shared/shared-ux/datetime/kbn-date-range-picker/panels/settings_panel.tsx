@@ -51,9 +51,9 @@ const getTimeZoneDescription = (timeZone: string | undefined, offset: string | n
 };
 
 /**
- * Describes the date format in use with an example, and names a custom
- * `dateFormat` the picker can't use. `timePrecision` is `undefined` when there
- * is no precision control.
+ * Describes the date format in use with an example, and shows the pattern of a
+ * custom `dateFormat` the picker can't use. `timePrecision` is `undefined` when
+ * there is no precision control.
  */
 const getDateFormatDescription = (
   sampleDate: Date,
@@ -75,10 +75,7 @@ const getDateFormatDescription = (
   const defaultExample = sample.format(applyTimePrecision(DEFAULT_DATE_FORMAT, timePrecision));
   const unusableFormat = dateFormat?.trim();
   if (unusableFormat) {
-    return settingsPanelTexts.incompatibleDateFormatDescription(
-      defaultExample,
-      sample.format(unusableFormat)
-    );
+    return settingsPanelTexts.incompatibleDateFormatDescription(defaultExample, unusableFormat);
   }
   return settingsPanelTexts.defaultDateFormatDescription(defaultExample);
 };
@@ -169,7 +166,7 @@ export function SettingsPanel() {
                   <EuiButtonGroup
                     legend={settingsPanelTexts.timePrecisionLabel}
                     options={timePrecisionOptions}
-                    idSelected={timePrecision}
+                    idSelected={isCustomDateFormatUsed ? '' : timePrecision}
                     onChange={handleTimePrecisionChange}
                     isDisabled={isCustomDateFormatUsed}
                     hasAriaDisabled
