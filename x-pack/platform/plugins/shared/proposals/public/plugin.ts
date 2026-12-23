@@ -6,6 +6,7 @@
  */
 
 import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
+import { registerProposalConversationEventUiDefinitions } from './conversation_events';
 import { registerProposalsPublicStepDefinitions } from './step_types';
 import type {
   ProposalsPublicPluginSetup,
@@ -29,6 +30,9 @@ export class ProposalsPublicPlugin implements Plugin<
   start(core: CoreStart, startDeps: ProposalsPublicStartDependencies): ProposalsPublicPluginStart {
     if (startDeps.agentBuilder) {
       const agentBuilder = startDeps.agentBuilder;
+      // Synchronously, unlike the attachments: the timeline does not re-render for an event type
+      // registered after it mounted. The definition itself loads its content lazily.
+      registerProposalConversationEventUiDefinitions(agentBuilder.conversationEvents);
       void import('./attachments').then(({ registerProposalAttachmentTypes }) => {
         registerProposalAttachmentTypes(agentBuilder);
       });
