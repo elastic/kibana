@@ -6,10 +6,17 @@
  */
 
 import expect from 'expect';
+import type { TinesStoryExport } from '@kbn/security-solution-plugin/common/siem_migrations/model/vendor/workflows/tines.gen';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import { deleteAllWorkflowMigrations } from '../../../utils/es_queries_workflows';
 import { tinesStoryExport } from '../../../utils/workflow_mocks';
 import { workflowMigrationRouteFactory } from '../../../utils/workflows';
+
+const storyNamed = (name: string, guid: string): TinesStoryExport => ({
+  ...tinesStoryExport,
+  name,
+  guid,
+});
 
 export default ({ getService }: FtrProviderContext) => {
   const es = getService('es');
@@ -35,7 +42,10 @@ export default ({ getService }: FtrProviderContext) => {
       });
       await workflowMigrationRoutes.addTinesWorkflowsToMigration({
         migrationId: second.body.migration_id,
-        body: [tinesStoryExport, tinesStoryExport],
+        body: [
+          storyNamed('Send notification', 'story-send-notification'),
+          storyNamed('Close ticket', 'story-close-ticket'),
+        ],
       });
 
       const response = await workflowMigrationRoutes.statsAll({});

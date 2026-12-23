@@ -25,6 +25,7 @@
     "@kbn/embeddable-plugin",
     "@kbn/files-plugin",
     "@kbn/home-plugin",
+    "@kbn/human-readable-id",
     "@kbn/inspector-plugin",
     "@kbn/ui-actions-plugin",
     "@kbn/newsfeed-plugin",

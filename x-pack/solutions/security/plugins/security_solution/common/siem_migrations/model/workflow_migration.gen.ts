@@ -73,9 +73,12 @@ export type OriginalWorkflowFormat = z.infer<typeof OriginalWorkflowFormat>;
 export const OriginalWorkflow = lazySchema(() =>
   z.object({
     /**
-     * The original workflow id.
-     */
-    id: NonEmptyString.describe('The original workflow id.'),
+      * Stable id for the stored story. It is built from the vendor, the Kibana space, and the story slug. The Tines guid is appended only when another story in the space already uses that slug.
+
+      */
+    id: NonEmptyString.describe(
+      'Stable id for the stored story. It is built from the vendor, the Kibana space, and the story slug. The Tines guid is appended only when another story in the space already uses that slug.\n'
+    ),
     /**
      * The original workflow vendor identifier.
      */
@@ -88,6 +91,17 @@ export const OriginalWorkflow = lazySchema(() =>
      * The original workflow description.
      */
     description: z.string().max(10000).optional().describe('The original workflow description.'),
+    /**
+      * The source system's guid for this story, when the export includes one. Stored so a re-upload can find the story without reading the export.
+
+      */
+    guid: z
+      .string()
+      .max(256)
+      .optional()
+      .describe(
+        "The source system's guid for this story, when the export includes one. Stored so a re-upload can find the story without reading the export.\n"
+      ),
     /**
      * Raw workflow export from source system.
      */

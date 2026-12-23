@@ -19,8 +19,10 @@ export const createWorkflowMigrationsDataClientMock = () => ({
   },
   items: {
     create: jest.fn(),
+    createWithStableIds: jest.fn().mockResolvedValue({ conflicts: [] }),
     get: jest.fn().mockResolvedValue({ total: 0, data: [] }),
     update: jest.fn(),
+    replaceOriginalWorkflow: jest.fn(),
     getStats: jest.fn().mockResolvedValue({
       id: 'mig-1',
       items: { total: 0, pending: 0, processing: 0, completed: 0, failed: 0 },
@@ -39,6 +41,13 @@ export const createWorkflowMigrationsDataClientMock = () => ({
         },
         failed: 0,
       },
+    }),
+    getSpaceStories: jest.fn().mockResolvedValue([]),
+  },
+  resources: {
+    create: jest.fn(),
+    searchBatches: jest.fn().mockReturnValue({
+      next: jest.fn().mockResolvedValue([]),
     }),
   },
   deleteMigration: jest.fn(),
