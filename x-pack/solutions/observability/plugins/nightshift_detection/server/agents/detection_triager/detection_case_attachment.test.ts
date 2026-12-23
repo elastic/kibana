@@ -109,6 +109,24 @@ describe('detection case attachment', () => {
       await attachmentType.validate(detectionBatchData([detectionCaseData(), detectionCaseData()]))
     ).toMatchObject({ valid: false });
   });
+
+  it('accepts an earlier batch whose skipped item has no query', async () => {
+    const { attachmentType } = setup();
+    const { case: judgeCase } = detectionCaseData();
+
+    expect(
+      await attachmentType.validate(
+        detectionBatchData([
+          detectionCaseData({
+            case: {
+              ...judgeCase,
+              evidence: [...judgeCase.evidence, { id: 'E9', result: 'skipped' } as never],
+            },
+          }),
+        ])
+      )
+    ).toMatchObject({ valid: true });
+  });
 });
 
 describe('getBatchCase', () => {

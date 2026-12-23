@@ -16,7 +16,8 @@ import { AvailabilityService } from '../lib/availability/availability_service';
 import { DetectionCaseBuilder } from '../lib/judge_case/detection_case_builder';
 import { DetectionCaseBuilderRef } from '../lib/judge_case/detection_case_builder_ref';
 import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
-import { createDetectionReadCaseEvidenceTool } from '../tools/detection_read_case_evidence/tool';
+import { createDetectionSampleLogsTool } from '../tools/detection_sample_logs/tool';
+import { createDetectionSummarizeLogsTool } from '../tools/detection_summarize_logs/tool';
 import { createLookupServiceTopologyTool } from '../tools/lookup_service_topology/tool';
 import { createToolAvailability } from '../tools/tool_availability';
 
@@ -51,7 +52,8 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
           typeof agentBuilder.attachments.registerType
         >[0]
       );
-      agentBuilder.tools.register(createDetectionReadCaseEvidenceTool({ availability }));
+      agentBuilder.tools.register(createDetectionSummarizeLogsTool({ getBuilder, availability }));
+      agentBuilder.tools.register(createDetectionSampleLogsTool({ getBuilder, availability }));
       agentBuilder.tools.register(createLookupServiceTopologyTool({ getBuilder, availability }));
     },
     [DetectionCaseBuilderRef, Logger]

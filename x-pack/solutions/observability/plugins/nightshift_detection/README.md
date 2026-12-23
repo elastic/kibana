@@ -27,7 +27,7 @@ Enterprise license.
 
 Server code is grouped by what it does, so a new feature adds a folder instead of growing a shared one:
 
-- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` runs a signal's evidence queries and builds the case the judge reads, within a size budget. A query that returned rows is a pointer, its `id` and `query`, which the judge reads by id. The case never holds row values or column names.
+- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` plans the case the judge reads, capping candidates, members per event and string length, and `grounding/` reads the data of a case's evidence for the tools. A case runs no query: an evidence item is its `id` and `query`, and never holds row values or column names.
 - `server/agents/<agent>/` and `server/tools/<tool>/`: the Agent Builder agents and the tools they call, laid out as in `nightshift_investigations`.
 - `server/utils/`: small helpers that more than one domain uses, one function per file, as in other Kibana plugins. A helper only one domain uses stays in that domain's folder.
 - `server/routes/<feature>/`: one folder of routes per feature, built on `BaseEngineRoute`.
@@ -66,12 +66,13 @@ attachment type sorts them oldest first, rejects an empty batch, more than the c
   triaged; the message fails only when no detection maps. The triager and the reply never show
   `unmapped`, so a missing answer may be a skipped detection: sending it alone returns the reason.
 - Knowledge indicators and the dependency map are read as the space's detection service account,
-  as the engine reads them. Evidence queries run as the caller, so a case never holds rows the
-  caller can't read.
+  as the engine reads them. Building a case runs no evidence query: the data tools read evidence as
+  the caller, so the triager never sees rows the caller can't read.
 - Outside the engine there are no stored events to join: a case can only join an earlier case of
   the same batch (see below), and the earliest case is a `new_event` case.
-- The rows of every `found` evidence item are read then and kept on the attachment, so the tools
-  never run an evidence query.
+- An evidence item whose query an earlier item of the batch already has carries `same_as`. When
+  the triager reads that original, it skips the repeat and cites the original's refs under the
+  repeat's evidence id.
 
 ```json
 POST /api/agent_builder/converse
@@ -88,11 +89,27 @@ the two are compared on the same detections.
 
 ### Tools and joins
 
-The two tools are read-only and read the conversation's cases. Both take the `detection_id` of the
-case and put it in their result, because evidence ids (`E1`) repeat across cases:
+The three tools are read-only and read the conversation's cases. The topology tool takes the
+`detection_id` of the case and puts it in its result, and an evidence scope names it, because
+evidence ids (`E1`) repeat across cases:
 
-- `platform.nightshift.detection_read_case_evidence`: the rows of a `found` evidence item, each with a `row_ref` such as `E1#3`.
-- `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology. It runs as the detection service account, under the same privilege check as the case.
+- `platform.nightshift.detection_summarize_logs`: the total, first and last seen, up to 10 message patterns (count, span, an example and a ref) and, for a series item, its digest. The `CATEGORIZE` grouping needs a platinum or trial license; without one the summary falls back to examples. Each example can carry `service.name`, `trace.id`, `transaction.id` and `http.request.id` from that same row. These values do not describe the whole pattern. Column discovery requests names, not values, from the newest 20 rows. The summary suggests up to 20 populated names and reports `columns_omitted`.
+- `platform.nightshift.detection_sample_logs`: up to 20 rows of the named columns, newest or oldest first, each with a ref the triager cites in `row_refs`. Omit `fields` to preview up to 10 populated fields per row after the indicator's projection. The preview favors fields that vary across rows and reports `fields_omitted` when it leaves out populated fields. Use explicit names to focus a follow-up.
+- `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology. It runs as the detection service account, under the same privilege check as the case. Cases in a batch can reuse a lookup for the same name and source.
+
+When join scoring reads the dependency map, `case.topology` reuses those reads. It shows
+the signal's `roots`, direct callers and dependencies, then earlier signals in the same
+source calling those dependencies. Each edge's `from` depends on `to`. `coverage` describes
+the map reads; `omitted_edges` counts relevant edges cut for the 3,000-character snapshot
+budget. If the roots alone exceed the budget, the snapshot is absent. Use the topology
+tool for deeper paths and individual name checks.
+
+Each tool's serialized data is limited to 3,000 characters. The map reports omitted edges.
+If a log result cannot fit without losing required metadata, the tool returns an error instead of a partial citation.
+
+The triager assigns impact roles from evidence, independently of topology coverage. An unmapped
+component can be the origin. `impact.gaps` records missing names and relationships with evidence
+for later knowledge extraction; the triager does not write knowledge indicators.
 
 Batch cases join each other through the engine's join scoring. The builder maps each detection that
 has a signal to it, orders them by signal time, and scores each signal against the earlier ones as open
@@ -102,6 +119,12 @@ signal with candidates is a `join` case: it carries the best few, with `relation
 case's `detection_id`, and the triager picks one with `join_event_id` after reading both sides'
 rows, or none. The earliest signal has no candidates and is a `new_event` case. Candidates only
 point backwards, so a join cannot loop or name itself.
+
+Both ends of a failing path can come before its middle, and then neither end relates to the other. A
+signal with no earlier `same_entity` or `ki_edge` candidate is also offered the earlier signals it
+reaches through others of the batch, as `linked_signals`, in the places its weaker candidates leave.
+Every step must be a `same_entity` or `ki_edge` relation between two signals, so a service without a
+signal links nothing. The engine's own scoring does not do this.
 
 The engine does not call the triager. A `/converse` reply is chat text: Agent Builder's system
 prompt asks the model to write for a person, in Markdown with JSON in code blocks, while the

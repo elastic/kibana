@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
+import { httpServerMock } from '@kbn/core/server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
@@ -15,22 +15,9 @@ import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import { DependencyMap } from '../dependency_map/tokens';
 import type { AccountScope } from '../engine/account_scope';
 import { KnowledgeIndicators, Sources } from '../engine/tokens';
+import { GROUNDING_BOUNDS } from '../grounding/grounding_limits';
 import type { DetectionAccountService } from '../service_account/detection_account';
 import { DetectionCaseBuilder } from './detection_case_builder';
-import type { EvidenceResult } from './evidence_types';
-import { runEvidence } from './run_evidence';
-
-jest.mock('./run_evidence');
-
-const runEvidenceMock = jest.mocked(runEvidence);
-
-const FOUND: EvidenceResult = {
-  result: 'found',
-  rows: [{ message: 'boom' }],
-  rows_read: 1,
-  rows_truncated: false,
-  cells_truncated: false,
-};
 
 const KNOWLEDGE_INDICATOR = {
   source_id: 'source-1',
@@ -76,6 +63,48 @@ const PAYMENT_SERVICE = {
   properties: { name: 'payment' },
 } as unknown as Feature;
 
+const ORDERS_KNOWLEDGE_INDICATOR = {
+  source_id: 'source-1',
+  rule_backed: true,
+  rule_id: 'rule-3',
+  query: {
+    id: 'orders-errors',
+    title: 'Orders errors',
+    description: 'Orders logged an error',
+    type: 'match',
+    features: [{ id: 'orders' }],
+    esql: { query: 'FROM logs-* | WHERE service.name == "orders"' },
+  },
+} as unknown as QueryLink;
+
+const ORDERS_SERVICE = {
+  ...CHECKOUT_SERVICE,
+  id: 'orders',
+  title: 'Orders',
+  properties: { name: 'orders' },
+} as unknown as Feature;
+
+const CART_KNOWLEDGE_INDICATOR = {
+  source_id: 'source-1',
+  rule_backed: true,
+  rule_id: 'rule-4',
+  query: {
+    id: 'cart-errors',
+    title: 'Cart errors',
+    description: 'Cart logged an error',
+    type: 'match',
+    features: [{ id: 'cart' }],
+    esql: { query: 'FROM logs-* | WHERE service.name == "cart"' },
+  },
+} as unknown as QueryLink;
+
+const CART_SERVICE = {
+  ...CHECKOUT_SERVICE,
+  id: 'cart',
+  title: 'Cart',
+  properties: { name: 'cart' },
+} as unknown as Feature;
+
 const CHECKOUT_CALLS_PAYMENT: DependencyEdge = {
   source: 'checkout',
   target: 'payment',
@@ -101,7 +130,6 @@ const setup = ({
   edges = [],
   cpsEnabled,
 }: { canManage?: boolean; edges?: DependencyEdge[]; cpsEnabled?: boolean } = {}) => {
-  const core = coreMock.createStart();
   const request = httpServerMock.createKibanaRequest();
   const asDetectionEngineAccount = jest.fn(({ fn }) => fn(request));
   const account = {
@@ -110,8 +138,17 @@ const setup = ({
     asDetectionEngineAccount,
   } as unknown as DetectionAccountService;
   const knowledge = {
-    listQueries: jest.fn().mockResolvedValue([KNOWLEDGE_INDICATOR, PAYMENT_KNOWLEDGE_INDICATOR]),
-    listFeatures: jest.fn().mockResolvedValue([CHECKOUT_SERVICE, PAYMENT_SERVICE]),
+    listQueries: jest
+      .fn()
+      .mockResolvedValue([
+        KNOWLEDGE_INDICATOR,
+        PAYMENT_KNOWLEDGE_INDICATOR,
+        ORDERS_KNOWLEDGE_INDICATOR,
+        CART_KNOWLEDGE_INDICATOR,
+      ]),
+    listFeatures: jest
+      .fn()
+      .mockResolvedValue([CHECKOUT_SERVICE, PAYMENT_SERVICE, ORDERS_SERVICE, CART_SERVICE]),
   };
   const dependencyMap = {
     edgesOf: jest.fn().mockResolvedValue({ edges, coverage: 'complete', in_topology: true }),
@@ -128,24 +165,17 @@ const setup = ({
   const builder = new DetectionCaseBuilder(
     account,
     accountScope,
-    core.elasticsearch,
     cpsEnabled === undefined
       ? undefined
       : ({ getCpsEnabled: () => cpsEnabled } as unknown as CPSServerSetup),
     loggingSystemMock.createLogger()
   );
-  const callerClient = core.elasticsearch.client.asScoped(request).asCurrentUser;
-  return { builder, request, callerClient, asDetectionEngineAccount };
+  return { builder, request, asDetectionEngineAccount, dependencyMap };
 };
 
 describe('DetectionCaseBuilder', () => {
-  beforeEach(() => {
-    runEvidenceMock.mockReset();
-    runEvidenceMock.mockResolvedValue(FOUND);
-  });
-
-  it("builds the detection's case with the rows of its found evidence, queried as the caller", async () => {
-    const { builder, request, callerClient } = setup();
+  it("builds the detection's case with its evidence planned as a query, and runs none", async () => {
+    const { builder, request } = setup();
 
     const {
       cases: [data],
@@ -153,10 +183,43 @@ describe('DetectionCaseBuilder', () => {
 
     expect(data).toMatchObject({ source_id: 'source-1', detection_id: 'detection-1' });
     expect(data.case.kind).toBe('new_event');
-    expect(data.rows.E1).toEqual([{ message: 'boom' }]);
-    expect(runEvidenceMock).toHaveBeenCalledWith(
-      expect.objectContaining({ esClient: callerClient })
-    );
+    expect(data.case.evidence).toEqual([
+      expect.objectContaining({ id: 'E1', query: expect.stringContaining('FROM') }),
+    ]);
+    expect(data).not.toHaveProperty('rows');
+  });
+
+  it.each([{ coverage: 'unavailable' }, { coverage: 'partial', reason: 'no_topology' }])(
+    'keeps the evidence when the map is $coverage',
+    async (status) => {
+      const { builder, request, dependencyMap } = setup();
+      dependencyMap.edgesOf.mockResolvedValue({ edges: [], ...status });
+      const { cases } = await builder.buildBatch({
+        request,
+        spaceId: 'default',
+        detections: [detection()],
+      });
+      expect(cases[0].case.topology).toMatchObject({ ...status, edges: [] });
+      expect(cases[0].case.evidence[0].id).toBe('E1');
+    }
+  );
+
+  it('bounds a large neighborhood and counts omitted edges without another graph read', async () => {
+    const edges = Array.from({ length: 100 }, (_, index) => ({
+      ...CHECKOUT_CALLS_PAYMENT,
+      target: `payment-${index}`,
+    }));
+    const { builder, request, dependencyMap } = setup({ edges });
+    const { cases } = await builder.buildBatch({
+      request,
+      spaceId: 'default',
+      detections: [detection()],
+    });
+    const { topology } = cases[0].case;
+    expect(topology?.omitted_edges).toBeGreaterThan(0);
+    expect(topology?.edges).toHaveLength(edges.length - (topology?.omitted_edges ?? 0));
+    expect(JSON.stringify(topology).length).toBeLessThanOrEqual(GROUNDING_BOUNDS.max_result_chars);
+    expect(dependencyMap.neighborhoodOf).not.toHaveBeenCalled();
   });
 
   it('refuses a caller without the manage privilege, before anything is read as the account', async () => {
@@ -178,7 +241,6 @@ describe('DetectionCaseBuilder', () => {
       builder.viewOf({ request, spaceId: 'default', sourceId: 'source-1' })
     ).rejects.toMatchObject({ statusCode: 403 });
     expect(asDetectionEngineAccount).not.toHaveBeenCalled();
-    expect(runEvidenceMock).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -201,7 +263,6 @@ describe('DetectionCaseBuilder', () => {
         detections: [detection({ rule_uuid: 'unknown-rule' })],
       })
     ).rejects.toMatchObject({ statusCode: 400 });
-    expect(runEvidenceMock).not.toHaveBeenCalled();
   });
 
   describe('buildBatch', () => {
@@ -241,6 +302,181 @@ describe('DetectionCaseBuilder', () => {
       expect(batch.cases.map(({ case: { kind } }) => kind)).toEqual(['new_event', 'new_event']);
     });
 
+    it('shows direct callers and shared targets but not unrelated edges from scoring', async () => {
+      const { builder, request } = setup({
+        edges: [
+          { ...CHECKOUT_CALLS_PAYMENT, target: 'ledger' },
+          { ...CHECKOUT_CALLS_PAYMENT, source: 'payment', target: 'ledger' },
+          { ...CHECKOUT_CALLS_PAYMENT, source: 'frontend' },
+          { ...CHECKOUT_CALLS_PAYMENT, target: 'cart' },
+        ],
+      });
+      const { cases } = await builder.buildBatch({
+        request,
+        spaceId: 'default',
+        detections: [
+          checkoutAt('checkout', '2026-11-13T10:01:00.000Z'),
+          paymentAt('payment', '2026-11-13T10:05:00.000Z'),
+        ],
+      });
+      expect(cases[1].case.topology).toEqual({
+        roots: ['payment'],
+        coverage: 'complete',
+        omitted_edges: 0,
+        edges: [
+          { from: 'payment', to: 'ledger', kind: 'ki' },
+          { from: 'frontend', to: 'payment', kind: 'ki' },
+          { from: 'checkout', to: 'ledger', kind: 'ki' },
+        ],
+      });
+    });
+
+    describe('a path of services that depend on each other', () => {
+      const AT = '2026-11-13T10:01:00.000Z';
+      const PATH = [
+        { ...CHECKOUT_CALLS_PAYMENT, target: 'orders' },
+        { ...CHECKOUT_CALLS_PAYMENT, source: 'orders' },
+      ];
+      const ordersAt = (id: string, changePointAt: string) =>
+        detection({ detection_id: id, rule_uuid: 'rule-3', change_point_at: changePointAt });
+
+      // Ids break the tie of one minute, so each row is another order of the same three failures.
+      it.each([
+        ['1', '2', '3'],
+        ['1', '3', '2'],
+        ['2', '1', '3'],
+        ['2', '3', '1'],
+        ['3', '1', '2'],
+        ['3', '2', '1'],
+      ])(
+        'offers every later signal a join when all fail, with checkout %s, orders %s, payment %s',
+        async (checkout, orders, payment) => {
+          const { builder, request } = setup({ edges: PATH });
+
+          const { cases } = await builder.buildBatch({
+            request,
+            spaceId: 'default',
+            detections: [checkoutAt(checkout, AT), ordersAt(orders, AT), paymentAt(payment, AT)],
+          });
+
+          expect(cases.map(({ case: { kind } }) => kind)).toEqual(['new_event', 'join', 'join']);
+        }
+      );
+
+      it('names the failing service between the two', async () => {
+        const { builder, request } = setup({ edges: PATH });
+
+        const { cases } = await builder.buildBatch({
+          request,
+          spaceId: 'default',
+          detections: [checkoutAt('1', AT), paymentAt('2', AT), ordersAt('3', AT)],
+        });
+
+        expect(cases[1].case.candidates).toEqual([
+          expect.objectContaining({
+            relation: 'linked_signals',
+            via: 'orders',
+            event: expect.objectContaining({ id: '1' }),
+          }),
+        ]);
+      });
+
+      it('keeps offering the path when the only direct candidate is a weak one', async () => {
+        const { builder, request } = setup({
+          edges: [
+            ...PATH,
+            { ...CHECKOUT_CALLS_PAYMENT, source: 'payment', target: 'ledger' },
+            { ...CHECKOUT_CALLS_PAYMENT, source: 'cart', target: 'ledger' },
+          ],
+        });
+
+        const { cases } = await builder.buildBatch({
+          request,
+          spaceId: 'default',
+          detections: [
+            checkoutAt('1', AT),
+            detection({ detection_id: '2', rule_uuid: 'rule-4', change_point_at: AT }),
+            paymentAt('3', AT),
+            ordersAt('4', AT),
+          ],
+        });
+
+        expect(cases[2].case.candidates).toEqual([
+          expect.objectContaining({
+            relation: 'shared_dependency',
+            event: expect.objectContaining({ id: '2' }),
+          }),
+          expect.objectContaining({
+            relation: 'linked_signals',
+            event: expect.objectContaining({ id: '1' }),
+          }),
+        ]);
+      });
+
+      it('fills only the free places, without repeating a direct candidate, and counts the rest', async () => {
+        const { builder, request } = setup({
+          edges: [
+            ...PATH,
+            { ...CHECKOUT_CALLS_PAYMENT, source: 'cart', target: 'orders' },
+            { ...CHECKOUT_CALLS_PAYMENT, source: 'payment', target: 'ledger' },
+            { ...CHECKOUT_CALLS_PAYMENT, source: 'cart', target: 'ledger' },
+          ],
+        });
+
+        const { cases } = await builder.buildBatch({
+          request,
+          spaceId: 'default',
+          detections: [
+            detection({ detection_id: '1', rule_uuid: 'rule-4', change_point_at: AT }),
+            checkoutAt('2', AT),
+            checkoutAt('3', AT),
+            checkoutAt('4', AT),
+            paymentAt('5', AT),
+            ordersAt('6', AT),
+          ],
+        });
+
+        const { candidates = [], omitted_candidates: omitted } = cases[4].case;
+        expect(candidates.map(({ relation }) => relation)).toEqual([
+          'shared_dependency',
+          'linked_signals',
+          'linked_signals',
+        ]);
+        expect(new Set(candidates.map(({ event }) => event.id)).size).toBe(3);
+        expect(omitted).toBe(1);
+      });
+
+      it('does not chain through a shared dependency', async () => {
+        const { builder, request } = setup({
+          edges: [
+            { ...CHECKOUT_CALLS_PAYMENT, target: 'ledger' },
+            { ...CHECKOUT_CALLS_PAYMENT, source: 'orders', target: 'ledger' },
+            { ...CHECKOUT_CALLS_PAYMENT, source: 'orders' },
+          ],
+        });
+
+        const { cases } = await builder.buildBatch({
+          request,
+          spaceId: 'default',
+          detections: [checkoutAt('1', AT), paymentAt('2', AT), ordersAt('3', AT)],
+        });
+
+        expect(cases[1].case.kind).toBe('new_event');
+      });
+
+      it('offers nothing when the service between them has no signal', async () => {
+        const { builder, request } = setup({ edges: PATH });
+
+        const { cases } = await builder.buildBatch({
+          request,
+          spaceId: 'default',
+          detections: [checkoutAt('1', AT), paymentAt('2', AT)],
+        });
+
+        expect(cases.map(({ case: { kind } }) => kind)).toEqual(['new_event', 'new_event']);
+      });
+    });
+
     it('turns an earlier signal the join scoring relates into a candidate event, by detection id', async () => {
       const { builder, request } = setup({ edges: [CHECKOUT_CALLS_PAYMENT] });
 
@@ -269,9 +505,12 @@ describe('DetectionCaseBuilder', () => {
         }),
       ]);
       expect(second.case.evidence.map(({ id }) => id)).toEqual(['E1', 'E2']);
-      expect(second.rows.E2).toEqual([{ message: 'boom' }]);
-      // The join case's E2 is the checkout case's E1 query, read once for the batch.
-      expect(runEvidenceMock).toHaveBeenCalledTimes(2);
+      // The join case's E2 is the checkout case's E1 query, so it points at it.
+      expect(second.case.evidence[1].same_as).toEqual({
+        detection_id: 'checkout',
+        evidence_id: 'E1',
+      });
+      expect(first.case.evidence[0]).not.toHaveProperty('same_as');
     });
 
     it('builds the cases that map and lists the others with why, when only some map', async () => {
@@ -340,7 +579,6 @@ describe('DetectionCaseBuilder', () => {
         builder.buildBatch({ request, spaceId: 'default', detections })
       ).rejects.toMatchObject({ statusCode: 400 });
       expect(asDetectionEngineAccount).not.toHaveBeenCalled();
-      expect(runEvidenceMock).not.toHaveBeenCalled();
     });
   });
 });

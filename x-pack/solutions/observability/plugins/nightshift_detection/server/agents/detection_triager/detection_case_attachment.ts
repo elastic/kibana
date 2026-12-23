@@ -21,44 +21,38 @@ import {
 } from '../../../common/detection_triager_answer';
 import { getInvalidCaseOriginMessage } from '../../lib/error_messages';
 import { UNMAPPED_REASON_MAX_LENGTH } from '../../lib/judge_case/detection_case_builder';
-import type {
-  DetectionBatchData,
-  DetectionCaseBuilder,
-  DetectionCaseData,
-} from '../../lib/judge_case/detection_case_builder';
-import { EVIDENCE_MAX_ROWS } from '../../lib/judge_case/evidence_types';
+import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
 
-/** One case, its evidence budget included, and the answer schema fit under it. */
+/** One case, with its planned evidence queries, and the answer schema fit under it. */
 const MAX_CASE_CONTENT_LENGTH = 120_000;
-/** A batch holds up to `TRIAGER_BATCH_MAX` cases, each within its own budget. */
+/** A batch holds up to `TRIAGER_BATCH_MAX` cases, each within its own limit. */
 const MAX_CONTENT_LENGTH = MAX_CASE_CONTENT_LENGTH * TRIAGER_BATCH_MAX;
 const MAX_ID_LENGTH = 1_024;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+/**
+ * A case as the builder writes it: a kind, a signal and evidence items with an id and a query.
+ * `query` is optional because an item skipped for the budget in an earlier attachment has none.
+ */
+const judgeCaseShape = lazySchema(() =>
+  z.looseObject({
+    kind: z.string(),
+    signal: z.looseObject({}),
+    evidence: z.array(z.looseObject({ id: z.string(), query: z.string().optional() })),
+  })
+);
 
-/** A case as the builder writes it: a kind, a signal and evidence items with an id and a result. */
-const isJudgeCase = (value: unknown): value is JudgeCase =>
-  isRecord(value) &&
-  typeof value.kind === 'string' &&
-  isRecord(value.signal) &&
-  Array.isArray(value.evidence) &&
-  value.evidence.every(
-    (item) => isRecord(item) && typeof item.id === 'string' && typeof item.result === 'string'
-  );
+type AttachedJudgeCase = Omit<JudgeCase, 'evidence'> & {
+  evidence: Array<{ id: string; query?: string }>;
+};
 
 const detectionCaseDataSchema = lazySchema(() =>
   z.object({
     source_id: z.string().min(1).max(MAX_ID_LENGTH),
     detection_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
-    case: z.custom<JudgeCase>(isJudgeCase, { message: 'case is not a judge case' }),
-    rows: z.record(
-      z.string(),
-      z
-        .array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])))
-        .max(EVIDENCE_MAX_ROWS)
-    ),
+    case: z.custom<AttachedJudgeCase>((value) => judgeCaseShape.safeParse(value).success, {
+      message: 'case is not a judge case',
+    }),
   })
 );
 
@@ -85,6 +79,8 @@ const detectionBatchDataSchema = lazySchema(() =>
     })
 );
 
+type AttachedBatch = z.infer<typeof detectionBatchDataSchema>;
+
 const parseOrigin = (origin: string): unknown => {
   try {
     return JSON.parse(origin);
@@ -100,7 +96,7 @@ const parseOrigin = (origin: string): unknown => {
  * their own `detection_id`. An attachment whose data is not a valid batch (too many cases, or two
  * cases that share an id) is left out.
  */
-export const getDetectionBatches = (attachments: AttachmentStateManager): DetectionBatchData[] =>
+export const getDetectionBatches = (attachments: AttachmentStateManager): AttachedBatch[] =>
   attachments
     .getActive()
     .filter(({ type }) => type === NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE)
@@ -118,7 +114,7 @@ export const getDetectionBatches = (attachments: AttachmentStateManager): Detect
 export const getBatchCase = (
   attachments: AttachmentStateManager,
   detectionId?: string
-): DetectionCaseData | undefined => {
+): AttachedBatch['cases'][number] | undefined => {
   const cases = getDetectionBatches(attachments).flatMap((batch) => batch.cases);
   if (detectionId === undefined) {
     return cases.length === 1 ? cases[0] : undefined;
@@ -129,18 +125,16 @@ export const getBatchCase = (
 /**
  * The triager's input. A caller adds it with its detections as its `origin`: a JSON array of up to
  * `TRIAGER_BATCH_MAX` detections, or one detection, which is a batch of one. The server builds
- * each case and reads the rows of its evidence then, so the tools read rows from the attachment
- * and never run a query. Read-only: nothing in a run may change the cases it is judged on.
+ * each case then and runs no query: the evidence items are plans, and the triager reads their data
+ * with the grounding tools, as the caller. Read-only: nothing in a run may change the cases it is
+ * judged on.
  */
 export const createDetectionCaseAttachmentType = ({
   getBuilder,
 }: {
   /** The builder, available once the plugin has started. */
   getBuilder: () => DetectionCaseBuilder;
-}): AttachmentTypeDefinition<
-  typeof NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE,
-  DetectionBatchData
-> => ({
+}): AttachmentTypeDefinition<typeof NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE, AttachedBatch> => ({
   id: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE,
   isReadonly: true,
   maxContentLength: MAX_CONTENT_LENGTH,
@@ -164,14 +158,15 @@ export const createDetectionCaseAttachmentType = ({
     getRepresentation: () => ({
       type: 'text',
       value: [
-        'The detection cases to triage, as JSON, each with its detection_id. Read the rows of a `found` evidence item with `detection_read_case_evidence`, passing the detection_id of its case.',
+        `Triage ${data.cases.length} cases. Each evidence item is a query, not a result. Use the native log tools with its case's detection_id. same_as marks a repeated query.`,
         JSON.stringify(
-          data.cases.map(({ detection_id: detectionId, case: judgeCase }) => ({
+          data.cases.map(({ detection_id: detectionId, source_id: sourceId, case: judgeCase }) => ({
             detection_id: detectionId,
+            source_id: sourceId,
             case: judgeCase,
           }))
         ),
-        'Answer with one JSON object that matches this schema, and nothing else:',
+        `Return one JSON object with an answers array, including joined cases. Expected detection_ids in order: ${JSON.stringify(data.cases.map(({ detection_id: id }) => id))}. Schema:`,
         JSON.stringify(getTriagerBatchOutputSchema()),
       ].join('\n\n'),
     }),

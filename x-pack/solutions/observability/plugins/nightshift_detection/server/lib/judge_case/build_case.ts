@@ -7,7 +7,6 @@
 
 import { cutText } from '../../utils/string_utils';
 import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
-import type { FoundEvidence, ReadEvidenceResult } from './evidence_types';
 import type {
   BuildCaseParams,
   CaseCandidate,
@@ -19,11 +18,8 @@ import type {
   CaseOmitted,
   CaseSignal,
   CaseSignalView,
-  CaseSkippedEvidence,
   BuiltCase,
-  FoundRowsCaseEvidence,
 } from './judge_case_types';
-import { trimToBudget } from './trim_to_budget';
 
 const {
   max_candidates: MAX_CANDIDATES,
@@ -33,23 +29,10 @@ const {
   text_max_length: TEXT_MAX_LENGTH,
 } = JUDGE_CASE_SETTINGS;
 
-/** A query to read, in the order of its evidence id. */
-interface PlannedItem {
-  id: string;
-  /** A member's title; E1 has none. */
-  title?: string;
-  /** The knowledge indicator the query comes from, when the signal or the member says. */
-  ki_id?: string;
-  query: string;
-}
-
-/** A read result as an evidence item carries it. */
-type CaseReadResult = FoundRowsCaseEvidence | Exclude<ReadEvidenceResult, FoundEvidence>;
-
-/** An event as the case shows it, and what reading its members asks for. */
+/** An event as the case shows it, and the evidence its members plan. */
 interface PlannedEvent {
   summary: CaseEventSummary;
-  items: PlannedItem[];
+  items: CaseEvidence[];
   omittedMembers: number;
 }
 
@@ -92,7 +75,7 @@ const planEvent = ({
       kept.push(member);
     }
   }
-  const items = kept.map((member: CaseMember, index): PlannedItem => ({
+  const items = kept.map((member: CaseMember, index): CaseEvidence => ({
     id: `E${firstNumber + index}`,
     title: cutFreeText(member.title),
     ...(member.ki_id === undefined ? {} : { ki_id: member.ki_id }),
@@ -121,31 +104,6 @@ const planEvent = ({
     omittedMembers: others.length - kept.length,
   };
 };
-
-/**
- * A read result as the case shows it, never with row values or column names: the judge reads the
- * rows the reader holds, every column included, with a tool. A found result is `result: 'found'`
- * and nothing else: a pointer, with its `id` and `query`. `empty`, `error` and `skipped` keep their
- * `result`, which is all they say.
- */
-const toCaseResult = (result: ReadEvidenceResult): CaseReadResult =>
-  result.result === 'found' ? { result: 'found' } : result;
-
-const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
-  id: item.id,
-  ...(item.title === undefined ? {} : { title: item.title }),
-  ...(item.ki_id === undefined ? {} : { ki_id: item.ki_id }),
-  query: item.query,
-  ...toCaseResult(result),
-});
-
-/** How many items were not read, by why. */
-const countSkippedEvidence = (evidence: CaseEvidence[]): CaseSkippedEvidence => ({
-  query_cap: evidence.filter((item) => item.result === 'skipped' && item.reason === 'query_cap')
-    .length,
-  case_budget: evidence.filter((item) => item.result === 'skipped' && item.reason === 'case_budget')
-    .length,
-});
 
 /**
  * Projects the stored signal for the judge: a denylist, because strategies other than Known failures
@@ -213,19 +171,15 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
 };
 
 /**
- * Builds the case the judge reads for one signal: its own evidence as E1, the evidence of up to
- * two members of each candidate event (or of the closed event) as E2 to En, within a size
- * budget. All evidence is read in the same tick, in id order, so a query cap
- * that falls inside the case skips its last items and never E1 before a member. A query already
- * read in the run is not run again: that is the reader's memo. It does not throw for a failed,
- * empty or skipped item; they stay in the case with their status. With an `activity` log, a case
- * that has items skipped for the query cap records one entry naming its signal.
+ * Builds the case the judge reads for one signal: its own evidence as E1 and the evidence of up to
+ * two members of each candidate event (or of the closed event) as E2 to En. It plans the queries
+ * and runs none: the judge reads the data it needs with the grounding tools, as the caller.
  */
-export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => {
-  const { kind, signal, reader, maxEvidenceChars, activity } = params;
+export const buildCase = (params: BuildCaseParams): BuiltCase => {
+  const { kind, signal } = params;
 
   const { ki_id: kiId } = signal.data.details;
-  const planned: PlannedItem[] = [
+  const planned: CaseEvidence[] = [
     {
       id: SIGNAL_EVIDENCE_ID,
       ...(typeof kiId === 'string' ? { ki_id: kiId } : {}),
@@ -286,31 +240,6 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
     closedEvent = plan.summary;
   }
 
-  // Probably temporary. The case runs every evidence query only to tell found, empty, error and
-  // skipped, and to warm the run's reader for the judge's tools. What the case runs, if anything,
-  // depends on what the judge needs (#2077): this can move out of the case and into those tools.
-  const results = await Promise.all(planned.map(({ query }) => reader.read(query)));
-  const evidence = planned.map((item, index) => toEvidence(item, results[index]));
-
-  const { evidence: fitted, budget } = trimToBudget({
-    evidence,
-    maxEvidenceChars,
-  });
-
-  const skippedEvidence = countSkippedEvidence(fitted);
-  if (activity && skippedEvidence.query_cap > 0) {
-    activity.record({
-      step: 'cap',
-      action: 'evidence_query_cap',
-      message: `Evidence query cap of ${reader.stats().max_queries} reached: ${
-        skippedEvidence.query_cap
-      } of ${fitted.length} evidence items of the ${kind} case for "${signal.data.title}" were not read`,
-      strategy: signal.data.strategy,
-      signal_group_hash: signal.group_hash,
-      count: skippedEvidence.query_cap,
-    });
-  }
-
   return {
     case: {
       kind,
@@ -318,12 +247,8 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
       ...(candidates.length > 0 ? { candidates } : {}),
       ...(omittedCandidates > 0 ? { omitted_candidates: omittedCandidates } : {}),
       ...(closedEvent ? { closed_event: closedEvent } : {}),
-      evidence: fitted,
+      evidence: planned,
     },
-    diagnostics: {
-      omitted,
-      skipped_evidence: skippedEvidence,
-      budget,
-    },
+    diagnostics: { omitted },
   };
 };
