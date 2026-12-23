@@ -96,9 +96,9 @@ const LOWER_LIMITS = new Set([
 
 /**
  * Merges a branch into a base schema. `properties` merge field by field and deep into nested
- * objects, `required` lists join, a numeric limit keeps the stricter value, and any other keyword
- * of the branch replaces the base one. The final spec check applies both schemas in full, so a
- * replaced keyword is still checked.
+ * objects, so do object `items`, `required` lists join, a numeric limit keeps the stricter
+ * value, and any other keyword of the branch replaces the base one. The final spec check
+ * applies both schemas in full, so a replaced keyword is still checked.
  */
 export const mergeSchemas = (
   base: SchemaRecord,
@@ -117,6 +117,8 @@ export const mergeSchemas = (
           isRecord(current) && isRecord(field) ? mergeSchemas(current, field) : field;
       }
       merged.properties = properties;
+    } else if (key === 'items' && isRecord(value) && isRecord(base.items)) {
+      merged.items = mergeSchemas(base.items, value);
     } else if (key === 'required' && Array.isArray(value)) {
       const required = Array.isArray(base.required) ? (base.required as unknown[]) : [];
       merged.required = [...new Set([...required, ...value])];

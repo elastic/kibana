@@ -7,7 +7,11 @@
 
 import type { JSONSchema7 } from 'json-schema';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
-import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
+import {
+  getAllConditionalFields,
+  isRecord,
+  resolveConditionalSchema,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 
 type FlatFieldSchema = JSONSchema7 & {
@@ -249,8 +253,18 @@ export function parseExternalResumeFormFields(
     return { input, errors };
   }
 
+  const rootFields = isRecord(schema?.properties) ? schema.properties : {};
+  // An unchecked box sends nothing. A box of a branch is `false` only while its branch applies.
+  const uncheckedBranchBoxes: string[] = [];
   for (const [name, propertySchema] of Object.entries(properties)) {
-    if (propertySchema != null && typeof propertySchema === 'object') {
+    if (
+      isRecord(propertySchema) &&
+      propertySchema.type === 'boolean' &&
+      body[name] === undefined &&
+      !Object.hasOwn(rootFields, name)
+    ) {
+      uncheckedBranchBoxes.push(name);
+    } else if (propertySchema != null && typeof propertySchema === 'object') {
       try {
         const parsed = parseFieldValue(name, propertySchema as FlatFieldSchema, body[name]);
         if (parsed !== undefined || (propertySchema as FlatFieldSchema).type === 'boolean') {
@@ -258,6 +272,14 @@ export function parseExternalResumeFormFields(
         }
       } catch (error) {
         errors[name] = error instanceof Error ? error.message : String(error);
+      }
+    }
+  }
+  if (schema && uncheckedBranchBoxes.length > 0) {
+    const active = resolveConditionalSchema(schema, input).properties ?? {};
+    for (const name of uncheckedBranchBoxes) {
+      if (Object.hasOwn(active, name)) {
+        input[name] = false;
       }
     }
   }

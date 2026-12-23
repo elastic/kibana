@@ -161,6 +161,7 @@ describe('external_resume_form_fields', () => {
 });
 
 describe('external resume form with if/then/else rules', () => {
+  const kindIs = (kind: string) => ({ properties: { kind: { const: kind } }, required: ['kind'] });
   const schema = {
     properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
     required: ['kind'],
@@ -180,5 +181,20 @@ describe('external resume form with if/then/else rules', () => {
     expect(() =>
       validateExternalResumeInput(parseExternalResumeFormBody({ kind: 'bug' }, schema), schema)
     ).toThrow();
+  });
+
+  it('sets an unchecked box of a branch to `false` only while its branch applies', () => {
+    const withBox = {
+      properties: { kind: { type: 'string' } },
+      allOf: [
+        { if: kindIs('bug'), then: { properties: { urgent: { type: 'boolean' } } } },
+        { if: { required: ['urgent'] }, then: { required: ['owner'] } },
+      ],
+    } as unknown as JsonModelSchemaType;
+    expect(parseExternalResumeFormBody({ kind: 'idea' }, withBox)).toEqual({ kind: 'idea' });
+    expect(parseExternalResumeFormBody({ kind: 'bug' }, withBox)).toEqual({
+      kind: 'bug',
+      urgent: false,
+    });
   });
 });

@@ -296,6 +296,31 @@ describe('generateSchema', () => {
     expect(generateSchema({ workflow }).safeParse({}).success).toBe(false);
   });
 
+  it('does not require a root field whose default a branch gives', () => {
+    const workflow = buildWorkflow({
+      definition: {
+        name: 'Test',
+        version: '1',
+        enabled: true,
+        steps: [],
+        triggers: [
+          {
+            type: 'manual',
+            inputs: {
+              properties: { kind: { type: 'string' }, severity: { type: 'string' } },
+              required: ['kind', 'severity'],
+              if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+              then: { properties: { severity: { default: 'low' } } },
+            },
+          },
+        ],
+      } as WorkflowDetailDto['definition'],
+    });
+
+    expect(generateSchema({ workflow }).safeParse({ kind: 'bug' }).success).toBe(true);
+    expect(generateSchema({ workflow }).safeParse({}).success).toBe(false);
+  });
+
   it('keeps the nested fields that a branch adds to a root object', () => {
     const workflow = buildWorkflow({
       definition: {

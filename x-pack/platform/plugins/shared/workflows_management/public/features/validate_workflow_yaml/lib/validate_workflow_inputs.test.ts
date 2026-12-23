@@ -431,6 +431,22 @@ describe('validateWorkflowInputs', () => {
       expect(results).toEqual([]);
     });
 
+    it('checks a schema that declares its fields only in branches', () => {
+      const results = validateWith(
+        {
+          if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+          then: {
+            properties: { kind: { type: 'string' }, steps: { type: 'string' } },
+            required: ['steps'],
+          },
+        },
+        { kind: 'bug' }
+      );
+      expect(results).toEqual([
+        expect.objectContaining({ message: expect.stringContaining('steps') }),
+      ]);
+    });
+
     it('does not require a branch field that has a default', () => {
       const results = validateWith(
         {

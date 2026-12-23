@@ -747,6 +747,21 @@ describe('fourth review findings', () => {
     });
   });
 
+  it('merges the object `items` of a branch into the root items', () => {
+    expect(
+      mergeSchemas(
+        { items: { type: 'object', properties: { a: { type: 'string' } }, required: ['a'] } },
+        { items: { properties: { b: { type: 'string' } }, required: ['b'] } }
+      )
+    ).toEqual({
+      items: {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' } },
+        required: ['a', 'b'],
+      },
+    });
+  });
+
   it('renders the undeclared keys of an array item', () => {
     const schema = {
       properties: {

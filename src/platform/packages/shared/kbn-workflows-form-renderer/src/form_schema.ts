@@ -14,6 +14,7 @@ import { mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema } from '@kbn/w
 import {
   getConditionalRules,
   hasConditionalRules,
+  mergeSchemas,
   resolveConditionalSchema,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
@@ -159,7 +160,9 @@ const inlineRefs = (
   if (ref !== undefined && !seen.has(ref) && budget.remaining > 0) {
     const target = resolveRef(ref, root);
     if (target) {
-      return inlineRefs({ ...target, ...siblings }, root, new Set([...seen, ref]), budget);
+      // A branch that extends a referenced object keeps the definition's fields.
+      const merged = mergeSchemas({ ...target }, siblings) as JSONSchema7;
+      return inlineRefs(merged, root, new Set([...seen, ref]), budget);
     }
   }
   const { properties, items, additionalProperties } = field;

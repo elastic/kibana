@@ -437,7 +437,9 @@ function getStepValidationContext(
   if (typeof workflowId !== 'string' || !workflowId || isDynamicValue(workflowId)) return null;
   const childWorkflow = workflows[workflowId];
   const schema = childWorkflow?.inputsSchema;
-  if (!schema?.properties || typeof schema.properties !== 'object') return null;
+  if (!schema) return null;
+  // A schema can declare all its fields in `if`/`then`/`else` branches.
+  if (typeof schema.properties !== 'object' && !hasConditionalRules(schema)) return null;
   return { step, childWorkflow, schema };
 }
 
