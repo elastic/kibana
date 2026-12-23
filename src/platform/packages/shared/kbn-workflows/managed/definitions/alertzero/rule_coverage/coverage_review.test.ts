@@ -938,6 +938,25 @@ describe('Detection Coverage review', () => {
       );
     });
 
+    it("passes Hunt's query and data sources to rule creation", () => {
+      const inputs = inputsOf(stepByName('run_rule_creation'));
+      const ki = (attributes: Record<string, unknown>) => ({
+        steps: { read_ki: { output: { hits: { hits: [{ _source: { attributes } }] } } } },
+      });
+      const evaluate = (expression: string, context: Record<string, unknown>) =>
+        createWorkflowLiquidEngine().evalValueSync(expression.trim().slice(3, -2).trim(), context);
+      const sources = ['logs-okta.system-*', 'logs-o365.audit-*'];
+
+      expect(evaluate(String(inputs.data_sources), ki({ data_sources: sources }))).toEqual(sources);
+      expect(evaluate(String(inputs.data_sources), ki({}))).toBeUndefined();
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(
+          String(inputs.validated_esql),
+          ki({ validated_esql: 'FROM logs-* | LIMIT 5' })
+        )
+      ).toBe('FROM logs-* | LIMIT 5');
+    });
+
     // The review parks in WAITING_FOR_CHILD while the gate holds the decision, and the
     // engine's default 6h workflow timeout would cancel it under the analyst. What it
     // has to outlive is the deadline its own proposals get, not the gate workflow's

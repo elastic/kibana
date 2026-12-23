@@ -29,7 +29,37 @@ describe('extractUsage', () => {
       )
     ).toEqual({
       connectorId: SOL,
-      usage: { inputTokens: 1000, outputTokens: 200, cachedTokens: 400 },
+      usage: {
+        inputTokens: 1000,
+        outputTokens: 200,
+        cachedTokens: 400,
+        cacheWriteTokens: undefined,
+        modelCalls: undefined,
+      },
+    });
+  });
+
+  it('reads the cache writes and calls the direct drafting step reports', () => {
+    expect(
+      extractUsage(
+        draftWith({
+          metadata: {
+            usage: {
+              inputTokens: 10,
+              outputTokens: 2,
+              cachedTokens: 4,
+              cacheWriteTokens: 5,
+              llmCalls: 3,
+            },
+          },
+        })
+      ).usage
+    ).toEqual({
+      inputTokens: 10,
+      outputTokens: 2,
+      cachedTokens: 4,
+      cacheWriteTokens: 5,
+      modelCalls: 3,
     });
   });
 
@@ -40,7 +70,13 @@ describe('extractUsage', () => {
   it('drops counts that are not whole non-negative numbers', () => {
     expect(
       extractUsage(draftWith({ metadata: { usage: { inputTokens: -1, outputTokens: '5' } } })).usage
-    ).toEqual({ inputTokens: undefined, outputTokens: undefined, cachedTokens: undefined });
+    ).toEqual({
+      inputTokens: undefined,
+      outputTokens: undefined,
+      cachedTokens: undefined,
+      cacheWriteTokens: undefined,
+      modelCalls: undefined,
+    });
   });
 });
 
@@ -76,6 +112,18 @@ describe('estimateDraftCost', () => {
         outputTokens: 10_000,
       })
     ).toBeCloseTo(0.6 * 3 + 0.4 * 0.3 + 0.01 * 14);
+  });
+
+  it('prices cache writes at the cache write rate when the step reports them', () => {
+    // $3.75 per 1M cache write tokens.
+    expect(
+      estimateDraftCost(SOL, {
+        inputTokens: 1_000_000,
+        cachedTokens: 400_000,
+        cacheWriteTokens: 500_000,
+        outputTokens: 0,
+      })
+    ).toBeCloseTo(0.1 * 3 + 0.4 * 0.3 + 0.5 * 3.75);
   });
 
   it('returns undefined for a model with no price or for missing usage', () => {

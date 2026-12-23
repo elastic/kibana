@@ -13,6 +13,8 @@ export interface DraftUsage {
   inputTokens?: number;
   outputTokens?: number;
   cachedTokens?: number;
+  /** Reported by the direct drafting step only. */
+  cacheWriteTokens?: number;
   modelCalls?: number;
 }
 
@@ -48,6 +50,8 @@ export const extractUsage = (
       inputTokens: asCount(usage.inputTokens),
       outputTokens: asCount(usage.outputTokens),
       cachedTokens: asCount(usage.cachedTokens),
+      cacheWriteTokens: asCount(usage.cacheWriteTokens),
+      modelCalls: asCount(usage.llmCalls),
     },
   };
 };
@@ -68,22 +72,22 @@ export const countRoundCalls = (source: unknown): number | undefined => {
 export const toPriceModel = (inferenceId: string): string =>
   inferenceId.replace(/^\./, '').replace(/-chat_completion$/, '');
 
-/** The draft's cost in USD at EIS list prices. A lower bound: the usage has no cache writes. */
+/** The draft's cost in USD at EIS list prices. A lower bound when the usage has no cache writes. */
 export const estimateDraftCost = (
   connectorId: string | undefined,
   usage: DraftUsage | undefined
 ): number | undefined => {
   const price = connectorId ? getModelPrice(toPriceModel(connectorId)) : undefined;
-  const { inputTokens, outputTokens, cachedTokens = 0 } = usage ?? {};
+  const { inputTokens, outputTokens, cachedTokens = 0, cacheWriteTokens = 0 } = usage ?? {};
   if (!price || inputTokens === undefined || outputTokens === undefined) {
     return undefined;
   }
-  if (cachedTokens > inputTokens) {
+  if (cachedTokens + cacheWriteTokens > inputTokens) {
     return undefined;
   }
   // The usage is a sum over calls, so the long prompt tier can't be told apart; it starts at 272k.
   return estimateCostUsd(
-    { inputTokens, cachedTokens, cacheWriteTokens: 0, outputTokens },
+    { inputTokens, cachedTokens, cacheWriteTokens, outputTokens },
     getTokenRates(price, 0)
   );
 };

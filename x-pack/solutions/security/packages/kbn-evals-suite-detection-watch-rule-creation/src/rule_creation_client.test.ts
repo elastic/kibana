@@ -99,7 +99,7 @@ describe('readDraftingMode', () => {
   });
 
   it('accepts a known mode', () => {
-    expect(readDraftingMode('fixed')).toBe('fixed');
+    expect(readDraftingMode('direct')).toBe('direct');
   });
 
   it('rejects an unknown mode', () => {
@@ -108,21 +108,15 @@ describe('readDraftingMode', () => {
 });
 
 describe('toWorkflowInputs', () => {
-  it('sends only the inputs the workflow declares when no mode is set', () => {
+  it("sends the gap with Hunt's attributes, as the coverage review does, and no mode by default", () => {
     expect(toWorkflowInputs(gap, 'inv-1', undefined)).toEqual({
-      technique: 'T1548.002',
-      gap_description: 'fodhelper UAC bypass',
-      evidence: 'Threat: ...',
+      ...gap,
       investigation_id: 'inv-1',
     });
   });
 
-  it("passes the mode and Hunt's attributes when a mode is set", () => {
-    expect(toWorkflowInputs(gap, 'inv-1', 'fixed')).toMatchObject({
-      drafting_mode: 'fixed',
-      validated_esql: gap.validated_esql,
-      data_sources: gap.data_sources,
-    });
+  it('passes the mode when one is set', () => {
+    expect(toWorkflowInputs(gap, 'inv-1', 'direct')).toMatchObject({ drafting_mode: 'direct' });
   });
 });
 
@@ -164,6 +158,7 @@ describe('RuleCreationClient.run', () => {
     const result = await clientFor(SOL).run({ input: gap, pollIntervalMs: 1 });
     expect(result).toMatchObject({
       connectorId: SOL,
+      draftingMode: 'agent',
       draftReady: true,
       usage: { inputTokens: 100, outputTokens: 10, cachedTokens: 40, modelCalls: 7 },
     });

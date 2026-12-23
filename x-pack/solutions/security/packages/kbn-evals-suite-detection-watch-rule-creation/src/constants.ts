@@ -51,11 +51,10 @@ export const PREVIEW_STEP_ID = 'preview_creation';
 export const CONVERSATIONS_INDEX = '.chat-conversations';
 
 /**
- * How the workflow drafts the rule (`drafting_mode` input), from `RULE_DRAFTING_MODE`. `agent` is
- * today's agent loop; `fixed` is the planned pipeline. The workflow has no such input yet and
- * rejects unknown inputs, so leave it unset until it does.
+ * How the workflow drafts the rule (`drafting_mode` input), from `RULE_DRAFTING_MODE`. `agent`
+ * lets an agent call the rule creation tool; `direct` runs the tool's rule graph as a step.
  */
-export const DRAFTING_MODES = ['agent', 'fixed'] as const;
+export const DRAFTING_MODES = ['agent', 'direct'] as const;
 export type DraftingMode = (typeof DRAFTING_MODES)[number];
 
 /** Settings route that pins an inference feature to an endpoint. Not exported from a package. */

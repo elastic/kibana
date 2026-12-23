@@ -231,7 +231,7 @@ describe('Detection Rule Creation worker', () => {
     });
 
     it('asks the agent to copy the tool rejection code into a required field', () => {
-      const draft = stepByName('draft_creation');
+      const draft = stepByName('draft_agent');
       const schema = draft?.with?.schema as JSONSchema7;
       expect(schema.required).toContain('rejection_code');
       expect((schema.properties?.rejection_code as JSONSchema7).enum).toEqual([
@@ -249,9 +249,7 @@ describe('Detection Rule Creation worker', () => {
     // reject. Empty strings in every field would not: several are enums, a number
     // or lists.
     it('asks for a no-draft answer the schema accepts and draft_ready rejects', () => {
-      const schema = convertJsonSchemaToZod(
-        stepByName('draft_creation')?.with?.schema as JSONSchema7
-      );
+      const schema = convertJsonSchemaToZod(stepByName('draft_agent')?.with?.schema as JSONSchema7);
       const noDraft = {
         attachment_id: '',
         reason: 'The data source does not exist.',
@@ -408,6 +406,76 @@ describe('Detection Rule Creation worker', () => {
 
       expect(String(worker.settings?.timeout)).toMatch(/^\d+h$/);
       expect(hours(worker.settings?.timeout)).toBeGreaterThan(72);
+    });
+  });
+
+  describe('drafting modes', () => {
+    const runs = (mode: string | undefined) => (name: string) =>
+      Boolean(
+        evaluate(String(stepByName(name)?.if), {
+          inputs: mode === undefined ? {} : { drafting_mode: mode },
+        })
+      );
+
+    it.each([
+      ['the agent by default', undefined, true],
+      ['the agent', 'agent', true],
+      ['the direct step', 'direct', false],
+    ])('runs %s', (_name, mode, agent) => {
+      expect(runs(mode)('draft_agent')).toBe(agent);
+      expect(runs(mode)('draft_direct')).toBe(!agent);
+    });
+
+    it('hands the steps below the draft of whichever mode ran, in the agent shape', () => {
+      const copy = stepByName('draft_creation')?.with as {
+        structured_output: string;
+        metadata: { usage: string };
+      };
+      const rule = { name: 'n', query: 'FROM x' };
+      const direct = {
+        steps: { draft_direct: { output: { rule, rejection_code: '', usage: { llmCalls: 3 } } } },
+      };
+      const agent = {
+        steps: {
+          draft_agent: {
+            output: { structured_output: { rule }, metadata: { usage: { inputTokens: 9 } } },
+          },
+        },
+      };
+
+      expect(evaluate(copy.structured_output, direct)).toMatchObject({ rule });
+      expect(evaluate(copy.metadata.usage, direct)).toEqual({ llmCalls: 3 });
+      expect(evaluate(copy.structured_output, agent)).toEqual({ rule });
+      expect(evaluate(copy.metadata.usage, agent)).toEqual({ inputTokens: 9 });
+    });
+
+    it('needs no attachment from the direct step', () => {
+      const ready = flagOf('draft_ready', 'ok');
+      const rule = { query: 'FROM x', name: 'n', description: 'd', interval: '5m' };
+
+      expect(
+        evaluate(ready, { ...draftContext({ rule }), inputs: { drafting_mode: 'direct' } })
+      ).toBe(true);
+      expect(
+        evaluate(ready, { ...draftContext({ rule }), inputs: { drafting_mode: 'agent' } })
+      ).toBe(false);
+    });
+
+    it("passes Hunt's data to the direct step as a hint, and nothing without it", () => {
+      const context = String(stepByName('draft_direct')?.with?.context);
+      const render = (inputs: Record<string, unknown>) =>
+        createWorkflowLiquidEngine().parseAndRenderSync(context, { inputs });
+
+      const hinted = render({
+        data_sources: ['logs-okta.system-*', 'logs-o365.audit-*'],
+        validated_esql: 'FROM logs-okta.system-* | LIMIT 10',
+      });
+      expect(hinted).toContain(
+        'Data sources a threat hunt named for this gap: logs-okta.system-*, logs-o365.audit-*. Prefer them'
+      );
+      expect(hinted).toContain('FROM logs-okta.system-* | LIMIT 10');
+      expect(render({}).trim()).toBe('');
+      expect(render({ data_sources: [] }).trim()).toBe('');
     });
   });
 

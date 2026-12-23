@@ -26,6 +26,7 @@ import { addScheduleNode } from './nodes/add_schedule';
 import { addMitreMappingsNode } from './nodes/add_mitre_mappings';
 import { terminalValidationNode } from './nodes/terminal_validation';
 import { addSeverityAndRiskScoreNode } from './nodes/add_severity_and_risk_score';
+import { addRuleMetadataNode } from './nodes/add_rule_metadata';
 
 export const BUILD_AGENT_NODE_NAMES = {
   ESQL_QUERY_CREATION: 'esqlQueryCreation',
@@ -34,6 +35,7 @@ export const BUILD_AGENT_NODE_NAMES = {
   ADD_MITRE_MAPPINGS: 'addMitreMappings',
   ADD_SEVERITY_AND_RISK_SCORE: 'addSeverityAndRiskScore',
   ADD_SCHEDULE: 'addSchedule',
+  ADD_RULE_METADATA: 'addRuleMetadata',
   TERMINAL_VALIDATION: 'terminalValidation',
   REJECTION: 'rejection',
 } as const;
@@ -45,6 +47,7 @@ const {
   ADD_MITRE_MAPPINGS,
   ADD_SEVERITY_AND_RISK_SCORE,
   ADD_SCHEDULE,
+  ADD_RULE_METADATA,
   TERMINAL_VALIDATION,
   REJECTION,
 } = BUILD_AGENT_NODE_NAMES;
@@ -61,6 +64,8 @@ export interface GetBuildAgentParams {
   events?: ToolEventEmitter;
   /** Resolved managed MITRE data client. Absent when xpack.mitreAttack.managedSourceEnabled is off. */
   mitreDataClient?: MitreAttackDataClient;
+  /** Writes all rule metadata in one model call instead of five. */
+  combineMetadata?: boolean;
 }
 
 export const getBuildAgent = async ({
@@ -74,20 +79,58 @@ export const getBuildAgent = async ({
   rulesClient,
   events,
   mitreDataClient,
+  combineMetadata = false,
 }: GetBuildAgentParams) => {
-  const buildAgentGraph = new StateGraph(RuleCreationAnnotation)
-    .addNode(
-      ESQL_QUERY_CREATION,
-      await getEsqlQueryGraphWithTool({
-        model,
-        esClient,
-        connectorId,
-        inference,
-        logger,
-        request,
-        events,
+  const esqlQueryGraph = await getEsqlQueryGraphWithTool({
+    model,
+    esClient,
+    connectorId,
+    inference,
+    logger,
+    request,
+    events,
+  });
+
+  if (combineMetadata) {
+    const graph = new StateGraph(RuleCreationAnnotation)
+      .addNode(ESQL_QUERY_CREATION, esqlQueryGraph)
+      .addNode(
+        ADD_RULE_METADATA,
+        addRuleMetadataNode({
+          model,
+          logger,
+          savedObjectsClient,
+          rulesClient,
+          mitreDataClient,
+          events,
+        })
+      )
+      .addNode(TERMINAL_VALIDATION, terminalValidationNode())
+      .addNode(REJECTION, rejectionNode)
+      .addEdge(START, ESQL_QUERY_CREATION)
+      .addConditionalEdges(ESQL_QUERY_CREATION, resolveRejectionRoute, {
+        continue: ADD_RULE_METADATA,
+        end: END,
+        rejection: REJECTION,
       })
-    )
+      .addConditionalEdges(ADD_RULE_METADATA, resolveRejectionRoute, {
+        continue: TERMINAL_VALIDATION,
+        end: END,
+        rejection: REJECTION,
+      })
+      .addConditionalEdges(TERMINAL_VALIDATION, resolveRejectionRoute, {
+        continue: END,
+        end: END,
+        rejection: REJECTION,
+      })
+      .addEdge(REJECTION, END)
+      .compile({ checkpointer: undefined });
+    graph.name = 'Detection Engine AI Rule Creation Graph';
+    return graph;
+  }
+
+  const buildAgentGraph = new StateGraph(RuleCreationAnnotation)
+    .addNode(ESQL_QUERY_CREATION, esqlQueryGraph)
     .addNode(GET_TAGS, getTagsNode({ rulesClient, savedObjectsClient, model, events }))
     .addNode(CREATE_RULE_NAME_AND_DESCRIPTION, createRuleNameAndDescriptionNode({ model, events }))
     .addNode(ADD_MITRE_MAPPINGS, addMitreMappingsNode({ model, events, mitreDataClient }))

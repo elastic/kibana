@@ -63,6 +63,19 @@ const skipNoRule = (evaluator: RuleEvaluator): RuleEvaluator => ({
   },
 });
 
+const NO_AGENT_NA = {
+  score: null as null,
+  label: 'N/A' as const,
+  explanation: 'The direct drafting mode runs no agent, so it calls no tool to score',
+};
+
+/** Tool and trajectory scores judge the agent's tool calls, which the direct mode does not make. */
+const skipWithoutAgent = (evaluator: RuleEvaluator): RuleEvaluator => ({
+  ...evaluator,
+  evaluate: async (args) =>
+    args.output?.draftingMode === 'direct' ? NO_AGENT_NA : evaluator.evaluate(args),
+});
+
 // ---------------------------------------------------------------------------
 // CODE evaluators — deterministic, no LLM required
 // ---------------------------------------------------------------------------
@@ -266,7 +279,9 @@ export const createCostEvaluator = (): RuleEvaluator => ({
       explanation:
         cost === undefined
           ? `No EIS list price for ${output?.connectorId ?? 'an unknown model'}, or no usage`
-          : `Lower bound: draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}, with cache writes priced as uncached input because Agent Builder does not report them`,
+          : output?.usage?.cacheWriteTokens === undefined
+            ? `Lower bound: draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}, with cache writes priced as uncached input because Agent Builder does not report them`
+            : `draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}`,
       metadata: { model: output?.connectorId, priceSnapshot: PRICE_SNAPSHOT_DATE },
     };
   },
@@ -276,6 +291,7 @@ export const createUsageEvaluators = (): RuleEvaluator[] => [
   createUsageEvaluator('reported_input_tokens', 'inputTokens'),
   createUsageEvaluator('reported_output_tokens', 'outputTokens'),
   createUsageEvaluator('reported_cached_tokens', 'cachedTokens'),
+  createUsageEvaluator('reported_cache_write_tokens', 'cacheWriteTokens'),
   createUsageEvaluator('model_calls', 'modelCalls'),
   createCostEvaluator(),
 ];
@@ -451,8 +467,10 @@ export const createEvaluateDataset =
         createLookbackGapEvaluator(),
         createQueryExecutabilityEvaluator(esClient),
         createIgnoresBenignEvaluator(esClient),
-        createToolRoutingEvaluator({ traceEsClient, log }),
-        ...createTrajectoryEvaluators({ traceEsClient, log }),
+        ...[
+          createToolRoutingEvaluator({ traceEsClient, log }),
+          ...createTrajectoryEvaluators({ traceEsClient, log }),
+        ].map(skipWithoutAgent),
         createGapAddressedEvaluator(evaluators, judgeProvenance),
       ]),
       ...createUsageEvaluators(),

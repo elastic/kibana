@@ -26,7 +26,7 @@ interface AddSeverityAndRiskScoreNodeParams {
 
 const VALID_SEVERITY_VALUES = Object.keys(defaultRiskScoreBySeverity) as Severity[];
 
-const isValidSeverity = (value: string): value is Severity =>
+export const isValidSeverity = (value: string): value is Severity =>
   VALID_SEVERITY_VALUES.includes(value as Severity);
 
 /**

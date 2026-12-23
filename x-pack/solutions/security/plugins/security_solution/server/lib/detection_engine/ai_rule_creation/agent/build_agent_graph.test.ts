@@ -5,8 +5,63 @@
  * 2.0.
  */
 
+import type { GetBuildAgentParams } from './build_agent_graph';
 import type { RuleCreationState } from './state';
-import { rejectionNode, resolveRejectionRoute } from './build_agent_graph';
+import { getBuildAgent, rejectionNode, resolveRejectionRoute } from './build_agent_graph';
+
+const mockCalls: string[] = [];
+const mockNode =
+  (name: string, update: Partial<RuleCreationState> = {}) =>
+  async () => {
+    mockCalls.push(name);
+    return update;
+  };
+
+jest.mock('./sub_graphs/esql_with_tool/esql_query_graph', () => ({
+  getEsqlQueryGraphWithTool: async () =>
+    mockNode('esql', { rule: { query: 'FROM logs-* | LIMIT 1', language: 'esql', type: 'esql' } }),
+}));
+jest.mock('./nodes/create_rule_name_and_description', () => ({
+  createRuleNameAndDescriptionNode: () => mockNode('nameAndDescription'),
+}));
+jest.mock('./nodes/get_tags', () => ({ getTagsNode: () => mockNode('tags') }));
+jest.mock('./nodes/add_mitre_mappings', () => ({ addMitreMappingsNode: () => mockNode('mitre') }));
+jest.mock('./nodes/add_severity_and_risk_score', () => ({
+  addSeverityAndRiskScoreNode: () => mockNode('severity'),
+}));
+jest.mock('./nodes/add_schedule', () => ({ addScheduleNode: () => mockNode('schedule') }));
+jest.mock('./nodes/add_rule_metadata', () => ({ addRuleMetadataNode: () => mockNode('metadata') }));
+jest.mock('./nodes/terminal_validation', () => ({
+  terminalValidationNode: () => mockNode('validation'),
+}));
+
+describe('getBuildAgent', () => {
+  beforeEach(() => {
+    mockCalls.length = 0;
+  });
+
+  it('runs the five metadata nodes by default', async () => {
+    const graph = await getBuildAgent({} as GetBuildAgentParams);
+    await graph.invoke({ userQuery: 'detect UAC bypass' });
+
+    expect(mockCalls).toEqual([
+      'esql',
+      'nameAndDescription',
+      'tags',
+      'mitre',
+      'severity',
+      'schedule',
+      'validation',
+    ]);
+  });
+
+  it('runs one metadata node with combineMetadata', async () => {
+    const graph = await getBuildAgent({ combineMetadata: true } as GetBuildAgentParams);
+    await graph.invoke({ userQuery: 'detect UAC bypass' });
+
+    expect(mockCalls).toEqual(['esql', 'metadata', 'validation']);
+  });
+});
 
 const createState = (overrides: Partial<RuleCreationState> = {}): RuleCreationState => ({
   userQuery: 'detect suspicious PowerShell',

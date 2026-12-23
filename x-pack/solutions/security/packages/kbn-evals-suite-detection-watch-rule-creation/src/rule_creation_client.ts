@@ -93,6 +93,7 @@ export interface RuleCreationResult {
   noMatchingIndices?: boolean;
   /** Inference endpoint `draft_creation` ran on. */
   connectorId?: string;
+  draftingMode?: DraftingMode;
   usage?: DraftUsage;
   /** True when the v3 quality gate refused to draft (distinct from a failed draft). */
   skipped: boolean;
@@ -119,14 +120,13 @@ export const readDraftingMode = (
 };
 
 export const toWorkflowInputs = (
-  { validated_esql: validatedEsql, data_sources: dataSources, ...gap }: RuleCreationInput,
+  input: RuleCreationInput,
   investigationId: string,
   mode: DraftingMode | undefined
 ): Record<string, unknown> => ({
-  ...gap,
+  ...input,
   investigation_id: investigationId,
-  // The workflow rejects inputs it doesn't declare, so Hunt's attributes go only with a mode.
-  ...(mode && { drafting_mode: mode, validated_esql: validatedEsql, data_sources: dataSources }),
+  ...(mode && { drafting_mode: mode }),
 });
 
 interface ConversationSearchClient {
@@ -222,14 +222,11 @@ export class RuleCreationClient {
     const steps = execution.stepExecutions ?? [];
     const { rule, skipped, skipReason } = extractDraftFromSteps(steps);
     const { connectorId, usage } = extractUsage(steps);
-    const ran = rule !== undefined || skipped || connectorId !== undefined;
-    if (ran && connectorId !== this.expectedConnectorId) {
-      throw new ModelMismatchError(
-        `Workflow ${workflowExecutionId}: draft_creation ran on ${
-          connectorId ?? 'an unknown connector'
-        }, not on ${this.expectedConnectorId}`
-      );
-    }
+    this.assertModel({
+      workflowExecutionId,
+      connectorId,
+      ran: rule !== undefined || skipped || connectorId !== undefined,
+    });
 
     if (skipped) {
       this.log.info(
@@ -252,13 +249,34 @@ export class RuleCreationClient {
       rejectionCode: asString(asRecord(draft?.structured_output)?.rejection_code),
       noMatchingIndices: stepOutput(steps, PREVIEW_STEP_ID)?.no_matching_indices === true,
       connectorId,
-      ...(usage && { usage: { ...usage, modelCalls: await this.countModelCalls(draft) } }),
+      ...(usage && {
+        usage: { ...usage, modelCalls: usage.modelCalls ?? (await this.countModelCalls(draft)) },
+      }),
+      draftingMode: this.draftingMode ?? 'agent',
       pendingApproval: execution.status === ExecutionStatus.WAITING_FOR_INPUT,
       traceId: execution.traceId,
       workflowExecutionId,
       stepExecutions: steps,
     };
     return result;
+  }
+
+  private assertModel({
+    workflowExecutionId,
+    connectorId,
+    ran,
+  }: {
+    workflowExecutionId: string;
+    connectorId: string | undefined;
+    ran: boolean;
+  }): void {
+    if (ran && connectorId !== this.expectedConnectorId) {
+      throw new ModelMismatchError(
+        `Workflow ${workflowExecutionId}: draft_creation ran on ${
+          connectorId ?? 'an unknown connector'
+        }, not on ${this.expectedConnectorId}`
+      );
+    }
   }
 
   /**

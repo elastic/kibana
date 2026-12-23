@@ -48,6 +48,30 @@ triggers:
           description: >-
             Investigation the proposal is recorded on. The caller opened it for the gap,
             so the analyst sees a single record whichever route the gap takes.
+        drafting_mode:
+          type: string
+          enum: [agent, direct]
+          maxLength: 16
+          default: agent
+          description: >-
+            How the rule is drafted. With "agent", an agent loads the rule skill and calls
+            the rule creation tool. With "direct", the workflow runs the same rule creation
+            logic itself, without the agent, and writes the metadata in one model call.
+        validated_esql:
+          type: string
+          maxLength: 32000
+          description: >-
+            Query a threat hunt ran for the gap. In the direct mode it is a hint for the
+            query, not the rule.
+        data_sources:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 512
+          description: >-
+            Index patterns a threat hunt named for the gap. In the direct mode they are a
+            hint: the index is still picked from the data that exists.
         review_context:
           type: string
           maxLength: 20000
@@ -80,8 +104,9 @@ consts:
   author_name: "Rule Coverage worker"
 
 steps:
-  - name: draft_creation
+  - name: draft_agent
     type: ai.agent
+    if: "${{ inputs.drafting_mode != 'direct' }}"
     agent-id: alertzero-thin-agent
     # Keep in sync with ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
     connector-id-by-feature: alertzero_frontier
@@ -207,7 +232,43 @@ steps:
           - attachment_id
           - rejection_code
 
-  # A draft missing its query, name, description or attachment is not reviewable, so
+  # The rule creation logic of the agent's tool, run without the agent. Hunt's data
+  # sources and query go in as a hint only, since the data can live elsewhere.
+  - name: draft_direct
+    type: security.draftDetectionRule
+    if: "${{ inputs.drafting_mode == 'direct' }}"
+    with:
+      user_query: |-
+        Create an ES|QL detection rule for this detection gap.
+        {% if inputs.technique != blank %}ATT&CK technique: {{ inputs.technique }}
+        {% endif %}Detection gap: {{ inputs.gap_description }}
+        Evidence: {{ inputs.evidence }}
+        {% if inputs.confidence != blank %}Confidence: {{ inputs.confidence }}
+        {% endif %}
+      context: |-
+        {% if inputs.data_sources != blank and inputs.data_sources.size > 0 %}Data sources a threat hunt named for this gap: {{ inputs.data_sources | join: ', ' }}. Prefer them when they hold the events the rule needs; otherwise pick the index that does.
+        {% endif %}{% if inputs.validated_esql != blank %}A query the threat hunt ran for this gap. Use it as a reference for fields and logic, not as the rule: leave out its time filters, LIMIT and display-only commands.
+        ~~~esql
+        {{ inputs.validated_esql | replace: '~~~', '~ ~ ~' }}
+        ~~~
+        {% endif %}
+      # Keep in sync with ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
+      feature_id: alertzero_frontier
+      plugin_id: alertzero_rule_creation
+      aggregate_by: alertzero_parent
+      combine_metadata: true
+
+  # The draft of either mode, in the agent step's shape, so the steps below and the
+  # callers read one place.
+  - name: draft_creation
+    type: data.set
+    with:
+      structured_output: "${{ steps.draft_direct.output | default: steps.draft_agent.output.structured_output }}"
+      metadata:
+        usage: "${{ steps.draft_direct.output.usage | default: steps.draft_agent.output.metadata.usage }}"
+      conversation_id: "${{ steps.draft_agent.output.conversation_id }}"
+
+  # A draft missing its query, name, description or, from the agent, its attachment is not reviewable, so
   # nothing below runs for it and `reviewed` stays false: the caller keeps the gap
   # open. When the tool built nothing the prompt asks for exactly those four empty,
   # and plain values everywhere else so the structured output still validates. The
@@ -232,8 +293,9 @@ steps:
           and not (steps.draft_creation.output.structured_output.rule.interval contains 'unknown')
           and not (steps.draft_creation.output.structured_output.rule.interval contains 'UNKNOWN')
           and not (steps.draft_creation.output.structured_output.rule.interval contains 'Unknown')
-          and steps.draft_creation.output.structured_output.attachment_id != null
-          and steps.draft_creation.output.structured_output.attachment_id != '' }}
+          and (inputs.drafting_mode == 'direct'
+            or (steps.draft_creation.output.structured_output.attachment_id != null
+              and steps.draft_creation.output.structured_output.attachment_id != '')) }}
       # The tool rejected the request for a reason another run would not change: no
       # index fits the gap. Any other unusable draft, such as a model mistake or a tool
       # error, can pass on the next sweep.

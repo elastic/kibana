@@ -10,6 +10,8 @@ import type { RuleCreationExample } from '../../datasets/golden';
 import type { RuleCreationResult } from '../rule_creation_client';
 import { draftRuleSchema } from '../types';
 import {
+  createEvaluateDataset,
+  type RuleEvaluator,
   createCostEvaluator,
   createFieldCoverageEvaluator,
   createIgnoresBenignEvaluator,
@@ -283,6 +285,7 @@ describe('usage evaluators', () => {
       100,
       10,
       40,
+      null,
       3,
       (60 * 3 + 40 * 0.3 + 10 * 14) / 1_000_000,
     ]);
@@ -347,5 +350,34 @@ describe('Ignores Benign Events', () => {
 
   it('is N/A when the query does not run', async () => {
     expect((await run(new Error('Unknown column [tags]'))).score).toBeNull();
+  });
+});
+
+describe('agent scores in the direct mode', () => {
+  it('scores Tool Routing and Trajectory N/A when no agent ran', async () => {
+    const evaluators: RuleEvaluator[] = [];
+    const executorClient = {
+      runExperiment: jest.fn(async (_experiment: unknown, list: RuleEvaluator[]) => {
+        evaluators.push(...list);
+      }),
+    };
+    await createEvaluateDataset({
+      ruleCreationClient: {} as never,
+      evaluators: { traceBasedEvaluators: {} } as never,
+      executorClient: executorClient as never,
+      esClient: {} as EsClient,
+      traceEsClient: {} as never,
+      log: { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as never,
+    })({ dataset: { name: 'd', description: '', examples: [] } });
+
+    const agentScores = evaluators.filter(({ name }) => /^(Tool Routing|Trajectory)/.test(name));
+    expect(agentScores.length).toBeGreaterThan(0);
+    for (const evaluator of agentScores) {
+      const args = {
+        ...noRule,
+        output: { ...noRule.output, draftingMode: 'direct' } as RuleCreationResult,
+      };
+      expect((await evaluator.evaluate(args)).score).toBeNull();
+    }
   });
 });
