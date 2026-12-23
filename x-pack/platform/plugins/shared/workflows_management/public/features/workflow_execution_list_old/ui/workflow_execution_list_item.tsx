@@ -76,6 +76,7 @@ export const WorkflowExecutionListItem = React.memo<WorkflowExecutionListItemPro
     const styles = useMemoCss(componentStyles);
     const getFormattedDate = useGetFormattedDateTime();
     const formattedDate = startedAt ? getFormattedDate(startedAt) : null;
+    const scheduleLabel = scheduleStarter({ executedBy, triggeredBy });
     const executedByDisplayName = executedByProfile?.user
       ? getUserDisplayName(executedByProfile.user)
       : executedByLabel;
@@ -175,7 +176,13 @@ export const WorkflowExecutionListItem = React.memo<WorkflowExecutionListItemPro
                   />
                 </EuiFlexItem>
               )}
-              {scheduleStarter({ executedBy, triggeredBy })}
+              {scheduleLabel && (
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued">
+                    {scheduleLabel}
+                  </EuiText>
+                </EuiFlexItem>
+              )}
               {showExecutor && executedByDisplayName && (
                 <EuiFlexItem grow={false} css={styles.executedByContainer}>
                   <EuiFlexGroup

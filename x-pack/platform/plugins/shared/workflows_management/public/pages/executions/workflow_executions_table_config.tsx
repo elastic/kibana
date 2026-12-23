@@ -108,10 +108,18 @@ const SORTABLE_COLUMNS = new Set<WorkflowExecutionsTableColumnId>([
   'duration',
 ]);
 
+export const getWorkflowExecutionsTableColumns = (
+  showExecutor: boolean
+): readonly WorkflowExecutionsTableColumnId[] =>
+  showExecutor
+    ? DEFAULT_WORKFLOW_EXECUTIONS_TABLE_COLUMNS
+    : DEFAULT_WORKFLOW_EXECUTIONS_TABLE_COLUMNS.filter((columnId) => columnId !== 'executedBy');
+
 export const buildWorkflowExecutionsGridColumns = (
-  columnWidths: Partial<Record<string, number>>
+  columnWidths: Partial<Record<string, number>>,
+  showExecutor = true
 ): EuiDataGridProps['columns'] =>
-  DEFAULT_WORKFLOW_EXECUTIONS_TABLE_COLUMNS.map((columnId) => {
+  getWorkflowExecutionsTableColumns(showExecutor).map((columnId) => {
     const settings = WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS[columnId];
     const column: EuiDataGridColumn = {
       id: columnId,

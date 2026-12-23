@@ -7,7 +7,7 @@
 
 import type { CoreStart } from '@kbn/core/server';
 import type { EsWorkflowExecution, WorkflowContext } from '@kbn/workflows';
-import { pickWorkflowDocumentVersion } from '@kbn/workflows';
+import { isScheduleStartedExecution, pickWorkflowDocumentVersion } from '@kbn/workflows';
 import {
   applyInputDefaults,
   getInputsFromDefinition,
@@ -24,17 +24,15 @@ const buildExecutionContext = (
 ): WorkflowContext['execution'] => {
   const { id, isTestRun, startedAt, createdAt, executedBy, triggeredBy, effectiveIdentity, usage } =
     execution;
-  const isScheduledOwner =
-    triggeredBy === 'scheduled' &&
-    effectiveIdentity?.type === 'user' &&
-    effectiveIdentity.mode === 'owner';
 
   return {
     id,
     isTestRun: !!isTestRun,
     startedAt: new Date(startedAt ?? createdAt),
     url,
-    executedBy: executedBy ?? (isScheduledOwner ? 'schedule' : 'unknown'),
+    executedBy:
+      executedBy ??
+      (isScheduleStartedExecution({ executedBy, triggeredBy }) ? 'schedule' : 'unknown'),
     effectiveIdentity,
     triggeredBy,
     usage,

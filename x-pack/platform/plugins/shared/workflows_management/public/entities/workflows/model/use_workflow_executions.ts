@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useInfiniteQuery, type UseInfiniteQueryOptions } from '@kbn/react-query';
 import type {
+  ExecutionIdentityFilters,
   ExecutionStatus,
   ExecutionType,
   WorkflowExecutionListDto,
@@ -15,7 +16,6 @@ import type {
   WorkflowExecutionSortOrder,
 } from '@kbn/workflows';
 import { useWorkflowsApi } from '@kbn/workflows-ui';
-import type { ExecutionIdentityFilters } from '../../../../common/execution_identity_filters';
 
 /** Window size for cursor-based infinite scroll (newest-first). */
 const DEFAULT_PAGE_SIZE = 50;

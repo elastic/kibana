@@ -56,7 +56,8 @@ describe('searchWorkflowExecutions', () => {
                 },
                 managed: true,
                 triggeredBy: 'manual',
-                executedBy: 'bob',
+                executedBy: 'u_bob',
+                executedByUser: { name: 'Bob Smith', username: 'bob', profileUid: 'u_bob' },
                 admittedProfileUid: 'u_bob',
                 effectiveIdentity,
                 concurrencyGroupKey: 'streams-ki-onboarding-my-stream',
@@ -86,13 +87,15 @@ describe('searchWorkflowExecutions', () => {
           runName: 'Report for October',
           tags: ['reporting'],
           managed: true,
-          executedBy: 'bob',
+          executedBy: 'u_bob',
+          executedByName: 'Bob Smith',
           effectiveIdentity,
           concurrencyGroupKey: 'streams-ki-onboarding-my-stream',
         })
       );
       expect(result.results[0]).not.toHaveProperty('admittedProfileUid');
       expect(result.results[1].executedBy).toBeUndefined();
+      expect(result.results[1]).not.toHaveProperty('executedByName');
       expect(result.results[1].effectiveIdentity).toEqual(effectiveIdentity);
       expect(result.results[2].executedBy).toBe('legacy-user');
       expect(result.results[2].effectiveIdentity).toBeUndefined();

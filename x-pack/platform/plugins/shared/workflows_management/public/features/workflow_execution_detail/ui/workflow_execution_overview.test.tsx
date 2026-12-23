@@ -140,7 +140,7 @@ describe('WorkflowExecutionOverview', () => {
     renderWithIntl(
       <WorkflowExecutionOverview stepExecution={buildOverviewStepExecutionFromContext(execution)} />
     );
-    expect(screen.getByText('Triggered by')).toBeInTheDocument();
+    expect(screen.getByText('Started by')).toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('Run as')).toBeInTheDocument();
     expect(screen.getByText('sa-proof')).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe('WorkflowExecutionOverview', () => {
       },
     });
     renderWithIntl(<WorkflowExecutionOverview stepExecution={stepExecution} />);
-    expect(screen.getByText('Triggered by')).toBeInTheDocument();
+    expect(screen.getByText('Started by')).toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('Run as')).toBeInTheDocument();
     expect(screen.getByText('sa-proof')).toBeInTheDocument();

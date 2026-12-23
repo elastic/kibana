@@ -81,22 +81,32 @@ describe('buildWorkflowContext', () => {
       profileUid: 'u_alice',
     } as const;
 
-    it('identifies the schedule as the starter of an owner run without a user', () => {
-      const execution: EsWorkflowExecution = {
-        ...baseExecution,
-        triggeredBy: 'scheduled',
-        effectiveIdentity: owner,
-      };
+    it.each([
+      { label: 'owner', effectiveIdentity: owner },
+      {
+        label: 'service account',
+        effectiveIdentity: { type: 'service_account' as const, id: 'kibana/reader' },
+      },
+      { label: 'unrecorded identity', effectiveIdentity: undefined },
+    ])(
+      'identifies the schedule as the starter of a scheduled $label run without a user',
+      ({ effectiveIdentity }) => {
+        const execution: EsWorkflowExecution = {
+          ...baseExecution,
+          triggeredBy: 'scheduled',
+          effectiveIdentity,
+        };
 
-      const context = buildWorkflowRenderContext(execution, undefined, dependencies);
+        const context = buildWorkflowRenderContext(execution, undefined, dependencies);
 
-      expect(context.execution).toMatchObject({
-        executedBy: 'schedule',
-        triggeredBy: 'scheduled',
-        effectiveIdentity: owner,
-      });
-      expect(execution.executedBy).toBeUndefined();
-    });
+        expect(context.execution).toMatchObject({
+          executedBy: 'schedule',
+          triggeredBy: 'scheduled',
+          effectiveIdentity,
+        });
+        expect(execution.executedBy).toBeUndefined();
+      }
+    );
 
     it('keeps the starter distinct from the owner without exposing the admission profile', () => {
       const context = buildWorkflowContext(
@@ -117,10 +127,13 @@ describe('buildWorkflowContext', () => {
     });
 
     it.each([
-      { triggeredBy: 'scheduled', effectiveIdentity: undefined },
-      { triggeredBy: 'scheduled', effectiveIdentity: { ...owner, mode: 'initiator' as const } },
       { triggeredBy: 'manual', effectiveIdentity: owner },
-    ])('keeps an unknown starter for %j', (run) => {
+      {
+        triggeredBy: 'manual',
+        effectiveIdentity: { type: 'service_account' as const, id: 'kibana/reader' },
+      },
+      { triggeredBy: undefined, effectiveIdentity: undefined },
+    ])('keeps an unknown starter for non-scheduled runs without executedBy: %j', (run) => {
       const context = buildWorkflowContext({ ...baseExecution, ...run }, undefined, dependencies);
       expect(context.execution.executedBy).toBe('unknown');
     });

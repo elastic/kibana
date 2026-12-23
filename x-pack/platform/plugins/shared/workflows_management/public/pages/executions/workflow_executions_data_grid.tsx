@@ -193,6 +193,7 @@ export interface WorkflowExecutionsDataGridProps {
   ariaLabelledBy: string;
   executions: WorkflowExecutionListItemDto[];
   visibleColumns: string[];
+  showExecutor?: boolean;
   columnWidths: Partial<Record<string, number>>;
   sort: ExecutionTableSortOrder;
   selectedExecutionId?: string;
@@ -221,6 +222,7 @@ export const WorkflowExecutionsDataGrid = ({
   ariaLabelledBy,
   executions,
   visibleColumns,
+  showExecutor = true,
   columnWidths,
   sort,
   selectedExecutionId,
@@ -250,8 +252,8 @@ export const WorkflowExecutionsDataGrid = ({
   );
 
   const gridColumns = useMemo(
-    () => buildWorkflowExecutionsGridColumns(columnWidths),
-    [columnWidths]
+    () => buildWorkflowExecutionsGridColumns(columnWidths, showExecutor),
+    [columnWidths, showExecutor]
   );
 
   const sorting = useMemo<EuiDataGridSorting>(
