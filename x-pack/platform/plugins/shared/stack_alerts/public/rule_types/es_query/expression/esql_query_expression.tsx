@@ -146,6 +146,9 @@ export const EsqlQueryExpression: React.FC<
   const [radioIdSelected, setRadioIdSelected] = useState(groupBy ?? ALL_DOCUMENTS);
   const [keepWarning, setKeepWarning] = useState<string | undefined>(undefined);
   const [touched, setTouched] = useState<boolean>(false);
+  // An unset time field is only reported once a query was checked and no time field could be
+  // selected for it, so a new rule does not start with an error.
+  const [timeFieldMissing, setTimeFieldMissing] = useState<boolean>(false);
 
   useDebounce(
     () => {
@@ -299,6 +302,7 @@ export const EsqlQueryExpression: React.FC<
         setParam('timeField', timestampField);
         return;
       }
+      setTimeFieldMissing(true);
       clearParam('timeField');
     },
     [timeField, setParam, clearParam, http, cps]
@@ -335,7 +339,7 @@ export const EsqlQueryExpression: React.FC<
         id="timeField"
         fullWidth
         // @ts-expect-error upgrade typescript v5.1.6
-        isInvalid={errors.timeField.length > 0 && timeField !== undefined}
+        isInvalid={errors.timeField.length > 0 && (timeField !== undefined || timeFieldMissing)}
         error={errors.timeField as string[]}
         label={
           <FormattedMessage
@@ -347,7 +351,7 @@ export const EsqlQueryExpression: React.FC<
         <EuiSelect
           options={timeFieldOptions}
           // @ts-expect-error upgrade typescript v5.1.6
-          isInvalid={errors.timeField.length > 0 && timeField !== undefined}
+          isInvalid={errors.timeField.length > 0 && (timeField !== undefined || timeFieldMissing)}
           fullWidth
           name="timeField"
           data-test-subj="timeFieldSelect"

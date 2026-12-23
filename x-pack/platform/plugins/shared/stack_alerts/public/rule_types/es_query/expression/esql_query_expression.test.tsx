@@ -395,6 +395,60 @@ describe('EsqlQueryRuleTypeExpression', () => {
     expect(timeFieldCalls).toEqual(expectedTimeFieldCalls);
   });
 
+  describe('time field error', () => {
+    const TIME_FIELD_ERROR = 'Time field is required.';
+
+    const renderWithoutTimeField = async (esql: string) => {
+      esqlUtilsMock.getESQLTimeField.mockResolvedValue('missing');
+      await act(async () => {
+        render(
+          <EsqlQueryExpression
+            unifiedSearch={unifiedSearchMock}
+            ruleInterval="1m"
+            ruleThrottle="1m"
+            alertNotifyWhen="onThrottleInterval"
+            ruleParams={{
+              ...defaultEsqlQueryExpressionParams,
+              // The form clears the time field when none can be selected for the query
+              timeField: undefined as unknown as string,
+              esqlQuery: { esql },
+            }}
+            setRuleParams={jest.fn()}
+            setRuleProperty={() => {}}
+            errors={{
+              esqlQuery: [],
+              timeField: [TIME_FIELD_ERROR],
+              timeWindowSize: [],
+              groupBy: [],
+            }}
+            data={dataMock}
+            dataViews={dataViewMock}
+            defaultActionGroupId=""
+            actionGroups={[]}
+            charts={chartsStartMock}
+            onChangeMetaData={() => {}}
+          />,
+          {
+            wrapper: AppWrapper,
+          }
+        );
+      });
+    };
+
+    it('shows the error when no time field can be selected for the query', async () => {
+      await renderWithoutTimeField('FROM my_index');
+
+      expect(await screen.findByText(TIME_FIELD_ERROR)).toBeInTheDocument();
+      expect(screen.getByTestId('timeFieldSelect')).toBeInvalid();
+    });
+
+    it('does not show the error before a query was checked', async () => {
+      await renderWithoutTimeField('');
+
+      expect(screen.queryByText(TIME_FIELD_ERROR)).not.toBeInTheDocument();
+    });
+  });
+
   it('should render EsqlQueryRuleTypeExpression with expected components', () => {
     const result = render(
       <EsqlQueryExpression
