@@ -154,7 +154,9 @@ Flaky tests are grouped into suites: one per framework, file and `describe` bloc
 a suite title in the report form one suite per file.
 
 A suite gets an issue when at least one of its tests is not tracked yet (below), worst suites
-first and at most `--max-new-issues` per run (default 10). The issue is titled
+first and at most `--max-new-issues` per run (default 10). The suite must also have failed in the
+last `--recent-failure-hours` of the report window (default 24, 0 disables), or it gets its issue
+once it fails again (`no-recent-failure`). The issue is titled
 `Flaky <Framework> [UI|API] suite: <suite title>` (`Flaky Scout API suite: …`,
 `Flaky Jest integration suite: …`) and labelled `failed-test` plus the owning teams' labels (in
 `elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
