@@ -27,16 +27,28 @@ const indent = (text: string): string =>
     .map((line) => `    ${line}`)
     .join('\n');
 
-const formatHypothesis = ({ candidate, confidence, status, reason, evidence = [] }: Hypothesis) =>
+const formatHypothesis = ({
+  candidate,
+  confidence,
+  status,
+  reason,
+  evidence = [],
+  checks = [],
+  unknowns = [],
+}: Hypothesis) =>
   [
     `- [${status}, confidence ${Math.round(confidence * 100)}%] ${candidate}`,
     reason ? `  Reason: ${reason}` : undefined,
     ...evidence.map((item) => `  Evidence:\n${indent(formatEvidenceForAgent(item))}`),
+    ...checks.map(
+      ({ expected, found, outcome }) => `  Check (${outcome}): expected ${expected}; found ${found}`
+    ),
+    ...unknowns.map((unknown) => `  Blind spot: ${unknown}`),
   ]
     .filter((line): line is string => line !== undefined)
     .join('\n');
 
-/** Text the LLM sees: every hypothesis with its status, confidence, reason, and evidence summary. */
+/** Text the LLM sees: every hypothesis with its status, confidence, reason, evidence summary, checks and blind spots. */
 export const formatHypothesesForAgent = ({
   conversationId,
   hypotheses,

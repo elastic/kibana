@@ -243,4 +243,42 @@ describe('agentic_investigations.set_hypotheses', () => {
     expect(JSON.stringify(representation)).toContain('[dismissed, confidence 10%]');
     expect(JSON.stringify(representation)).not.toContain('2026-07-28T14:00:00Z');
   });
+
+  it('formats the checks and blind spots for the agent, so a rewrite of the full list keeps them', async () => {
+    const { definition, call, storage } = setup();
+    await call([
+      {
+        ...deploy,
+        checks: [
+          {
+            expected: 'slow query logs after 14:00',
+            found: '120 slow queries',
+            outcome: 'supports',
+          },
+          {
+            expected: 'a rollback restores latency',
+            found: 'not rolled back',
+            outcome: 'not_tested',
+          },
+        ],
+        unknowns: ['Who approved the deploy is not visible'],
+      },
+    ]);
+    const data = { id: HYPOTHESES_ID, ...storage.entries.get(HYPOTHESES_ID)?.source };
+
+    const formatted = await definition.format(
+      { id: HYPOTHESES_ID, type: HYPOTHESES_ATTACHMENT_TYPE, data },
+      { request: httpServerMock.createKibanaRequest(), spaceId: SPACE_ID }
+    );
+    const representation = await formatted.getRepresentation?.();
+    const text = representation?.type === 'text' ? representation.value : '';
+
+    expect(text).toContain(
+      'Check (supports): expected slow query logs after 14:00; found 120 slow queries'
+    );
+    expect(text).toContain(
+      'Check (not_tested): expected a rollback restores latency; found not rolled back'
+    );
+    expect(text).toContain('Blind spot: Who approved the deploy is not visible');
+  });
 });
