@@ -20,6 +20,7 @@ import { LEVELS } from '../levels';
 import { DiscoveryGraphControls } from './discovery_graph_controls';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
 import { DiscoveryGraphLegend } from './discovery_graph_legend';
+import { DiscoveryGraphMinimap } from './minimap';
 import { useHoverCardFlowHandlers } from './hover_card/hover_card_context';
 import { DotNode } from './shapes/dot_node';
 import { ShapeNode } from './shapes/shape_node';
@@ -188,6 +189,7 @@ export const DiscoveryGraphCanvas = ({
             onUserMove={onUserMove}
           />
         </Panel>
+        <DiscoveryGraphMinimap onUserMove={onUserMove} />
       </ReactFlow>
     </DiscoveryGraphFrame>
   );
