@@ -22,6 +22,7 @@ import {
 } from '../../components/home/entities_table/constants';
 import { ENTITY_GRID_QUERY_KEY } from '../../components/home/entities_grid/common';
 import { WATCHLIST_RISK_COUNTS_QUERY_KEY } from '../../components/overview/watchlists_section/use_watchlist_risk_counts';
+import { ASSET_CRITICALITY_DISTRIBUTION_QUERY_KEY } from '../../components/overview/asset_criticality_section/use_asset_criticality_distribution';
 import { useOnAssetCriticalityToolEvent } from '../../hooks/use_on_asset_criticality_tool_event';
 
 interface UseEntityRiskScoreRecalculationParams<T extends EntityType> {
@@ -86,6 +87,8 @@ export const useEntityRiskScoreRecalculation = <T extends EntityType>({
     queryClient.invalidateQueries({ queryKey: [RESOLUTION_GROUP_QUERY_KEY] });
     // New entity analytics home grid (rows, counts, enrichment).
     queryClient.invalidateQueries({ queryKey: [ENTITY_GRID_QUERY_KEY] });
+    // Overview asset criticality: resolved entities by criticality and risk level.
+    queryClient.invalidateQueries({ queryKey: [ASSET_CRITICALITY_DISTRIBUTION_QUERY_KEY] });
     // Overview watchlists: members by risk level.
     queryClient.invalidateQueries({ queryKey: [WATCHLIST_RISK_COUNTS_QUERY_KEY] });
     // Entity analytics home table rows (flat grid + the leaf tables inside expanded groups).

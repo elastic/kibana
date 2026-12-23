@@ -44,6 +44,7 @@ import { AssetCriticalityBadge } from './asset_criticality_badge';
 import type { Entity, State } from './use_asset_criticality';
 import { useAssetCriticalityData, useAssetCriticalityPrivileges } from './use_asset_criticality';
 import { ENTITY_GRID_QUERY_KEY } from '../home/entities_grid/common';
+import { ASSET_CRITICALITY_DISTRIBUTION_QUERY_KEY } from '../overview/asset_criticality_section/use_asset_criticality_distribution';
 import { ENTITY_STORE_ENTITIES_LIST } from '../entity_store/hooks/use_entities_list_query';
 import type {
   CriticalityLevel,
@@ -207,6 +208,7 @@ const AssetCriticalityAccordionComponent: React.FC<Props> = ({
       // its own cache TTL.
       queryClient.invalidateQueries({ queryKey: [ENTITY_STORE_ENTITIES_LIST] });
       queryClient.invalidateQueries({ queryKey: [ENTITY_GRID_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [ASSET_CRITICALITY_DISTRIBUTION_QUERY_KEY] });
       onChange?.();
     },
   });

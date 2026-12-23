@@ -7,17 +7,21 @@
 
 import { useQueryClient } from '@kbn/react-query';
 import { useOnAssetCriticalityToolEvent } from '../../hooks/use_on_asset_criticality_tool_event';
+import { ENTITY_GRID_QUERY_KEY } from '../home/entities_grid/common';
+import { ASSET_CRITICALITY_DISTRIBUTION_QUERY_KEY } from './asset_criticality_section/use_asset_criticality_distribution';
+import { WATCHLIST_RISK_COUNTS_QUERY_KEY } from './watchlists_section/use_watchlist_risk_counts';
 
 /**
- * Query key prefix for overview data that depends on asset criticality.
- * Start the query key of every such section with it so it refreshes when
- * criticality is assigned from the chat.
+ * Refreshes the overview sections that show criticality or the risk it drives after "Assign with AI" action.
  */
-export const OVERVIEW_CRITICALITY_QUERY_KEY = 'overview-criticality';
-
 export const useRefreshOnCriticalityChange = (): void => {
   const queryClient = useQueryClient();
   useOnAssetCriticalityToolEvent(() => {
-    queryClient.invalidateQueries([OVERVIEW_CRITICALITY_QUERY_KEY]);
+    // Asset criticality section.
+    queryClient.invalidateQueries({ queryKey: [ASSET_CRITICALITY_DISTRIBUTION_QUERY_KEY] });
+    // Top riskiest entities (reads the entity grid).
+    queryClient.invalidateQueries({ queryKey: [ENTITY_GRID_QUERY_KEY] });
+    // Watchlists: members by risk level.
+    queryClient.invalidateQueries({ queryKey: [WATCHLIST_RISK_COUNTS_QUERY_KEY] });
   });
 };

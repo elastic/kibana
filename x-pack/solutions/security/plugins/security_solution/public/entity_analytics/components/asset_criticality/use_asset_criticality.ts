@@ -21,6 +21,7 @@ import type { AssetCriticalityRecord } from '../../../../common/api/entity_analy
 import type { AssetCriticality, DeleteAssetCriticalityResponse } from '../../api/api';
 import { useEntityAnalyticsRoutes } from '../../api/api';
 import { ENTITY_GRID_QUERY_KEY } from '../home/entities_grid/common';
+import { ASSET_CRITICALITY_DISTRIBUTION_QUERY_KEY } from '../overview/asset_criticality_section/use_asset_criticality_distribution';
 import { ENTITY_STORE_ENTITIES_LIST } from '../entity_store/hooks/use_entities_list_query';
 
 const ASSET_CRITICALITY_KEY = 'ASSET_CRITICALITY';
@@ -130,6 +131,7 @@ export const useAssetCriticalityData = ({
       // refetch rather than relying on its own cache TTL.
       QC.invalidateQueries({ queryKey: [ENTITY_STORE_ENTITIES_LIST] });
       QC.invalidateQueries({ queryKey: [ENTITY_GRID_QUERY_KEY] });
+      QC.invalidateQueries({ queryKey: [ASSET_CRITICALITY_DISTRIBUTION_QUERY_KEY] });
       onChange?.();
     },
   });

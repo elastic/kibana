@@ -16,6 +16,7 @@ import { useEntityAnalyticsUrlState } from '../components/home/entities_grid';
 import { AssetCriticalitySection } from '../components/overview/asset_criticality_section/asset_criticality_section';
 import { WatchlistsSection } from '../components/overview/watchlists_section/watchlists_section';
 import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
+import { useRefreshOnCriticalityChange } from '../components/overview/use_refresh_on_criticality_change';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
 import { RiskiestEntitiesSection } from '../components/overview/riskiest_entities_section/riskiest_entities_section';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
@@ -27,6 +28,7 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
   const { data: entityStoreStatus, isLoading } = useEntityStoreStatus();
   const { timeRange } = useEntityAnalyticsUrlState();
   const { readAccess } = useEntityAnalyticsReadAccess();
+  useRefreshOnCriticalityChange();
 
   if (isLoading || entityStoreStatus?.status === 'installing') return <PageLoader />;
 
