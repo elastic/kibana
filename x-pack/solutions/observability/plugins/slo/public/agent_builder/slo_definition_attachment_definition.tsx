@@ -19,10 +19,10 @@ import { sloFeatureId } from '@kbn/observability-plugin/common';
 import { ALL_VALUE } from '@kbn/slo-constants';
 import { paths } from '@kbn/slo-shared-plugin/common/locators/paths';
 import React, { type ComponentType } from 'react';
+import type { SloDefinitionAttachment } from '../../common/agent_builder/slo_definition_attachment';
 import type { SLORepositoryClient } from '../types';
 import { createUnwrappingSloClient } from '../utils/unwrap_slo_client';
 import { createSloDefinitionSaver } from './save_slo_definition';
-import type { SloDefinitionAttachment } from './types';
 
 type ContentComponent = ComponentType<AttachmentRenderProps<SloDefinitionAttachment>>;
 
@@ -42,7 +42,6 @@ const NOT_SAVED_BADGE: HeaderBadge = {
   iconType: 'save',
 };
 
-/** Creates the Agent Builder card for an SLO definition, saved through the SLO API from its buttons. */
 export const createSloDefinitionAttachmentDefinition = ({
   core,
   licensing,
@@ -85,7 +84,6 @@ export const createSloDefinitionAttachmentDefinition = ({
     getLabel: (attachment) => attachment.data.definition.name,
     getIcon: () => 'chartGauge',
     getHeader: ({ attachment }) => ({
-      icon: 'chartGauge',
       badges: saver.getTargetSloId(attachment) === undefined ? [NOT_SAVED_BADGE] : undefined,
     }),
 
@@ -95,53 +93,49 @@ export const createSloDefinitionAttachmentDefinition = ({
     getActionButtons: ({ attachment, updateOrigin, openCanvas }) => {
       const sloId = saver.getTargetSloId(attachment);
       const disabledReason = getDisabledReason();
-      const saveButton: ActionButton = {
-        label:
-          sloId === undefined
-            ? i18n.translate('xpack.slo.agentBuilder.sloDefinition.createButton', {
-                defaultMessage: 'Create SLO',
-              })
-            : i18n.translate('xpack.slo.agentBuilder.sloDefinition.updateButton', {
-                defaultMessage: 'Update SLO',
-              }),
-        icon: 'save',
-        type: ActionButtonType.PRIMARY,
-        disabled: disabledReason !== undefined,
-        disabledReason,
-        handler: () => saver.save({ attachment, updateOrigin }),
-      };
-
-      // The canvas is the only place showing the full definition; `openCanvas` is undefined inside it.
-      const viewDefinitionButtons: ActionButton[] =
-        openCanvas === undefined
-          ? []
-          : [
-              {
-                label: i18n.translate('xpack.slo.agentBuilder.sloDefinition.viewDefinitionButton', {
-                  defaultMessage: 'View definition',
+      const buttons: ActionButton[] = [
+        {
+          label:
+            sloId === undefined
+              ? i18n.translate('xpack.slo.agentBuilder.sloDefinition.createButton', {
+                  defaultMessage: 'Create SLO',
+                })
+              : i18n.translate('xpack.slo.agentBuilder.sloDefinition.updateButton', {
+                  defaultMessage: 'Update SLO',
                 }),
-                icon: 'eye',
-                type: ActionButtonType.SECONDARY,
-                handler: openCanvas,
-              },
-            ];
-      const viewSloButtons: ActionButton[] =
-        sloId === undefined
-          ? []
-          : [
-              {
-                label: i18n.translate('xpack.slo.agentBuilder.sloDefinition.viewButton', {
-                  defaultMessage: 'View SLO',
-                }),
-                icon: 'popout',
-                type: ActionButtonType.SECONDARY,
-                href: http.basePath.prepend(paths.sloDetails(sloId, ALL_VALUE)),
-                openInNewTab: true,
-                handler: () => {},
-              },
-            ];
+          icon: 'save',
+          type: ActionButtonType.PRIMARY,
+          disabled: disabledReason !== undefined,
+          disabledReason,
+          handler: () => saver.save({ attachment, updateOrigin }),
+        },
+      ];
 
-      return [saveButton, ...viewDefinitionButtons, ...viewSloButtons];
+      if (openCanvas) {
+        buttons.push({
+          label: i18n.translate('xpack.slo.agentBuilder.sloDefinition.viewDefinitionButton', {
+            defaultMessage: 'View definition',
+          }),
+          icon: 'eye',
+          type: ActionButtonType.SECONDARY,
+          handler: openCanvas,
+        });
+      }
+
+      if (sloId !== undefined) {
+        buttons.push({
+          label: i18n.translate('xpack.slo.agentBuilder.sloDefinition.viewButton', {
+            defaultMessage: 'View SLO',
+          }),
+          icon: 'popout',
+          type: ActionButtonType.SECONDARY,
+          href: http.basePath.prepend(paths.sloDetails(sloId, ALL_VALUE)),
+          openInNewTab: true,
+          handler: () => {},
+        });
+      }
+
+      return buttons;
     },
   };
 };

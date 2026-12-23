@@ -7,7 +7,6 @@
 
 import type { Locator, ScoutPage } from '@kbn/scout-oblt';
 
-/** Drives the attachment card that an Agent Builder conversation renders inline. */
 export class AgentChat {
   public readonly attachmentCard: Locator;
   public readonly primaryAction: Locator;
@@ -29,7 +28,7 @@ export class AgentChat {
     return this.attachmentCard.getByTestId(testSubj);
   }
 
-  /** An action kept behind the card's "More actions" menu, which renders in a portal. */
+  // The menu renders in a portal, outside of the card.
   async openMoreAction(label: string): Promise<Locator> {
     await this.moreActions.click();
     const action = this.page.getByRole('menuitem', { name: label });

@@ -5,15 +5,13 @@
  * 2.0.
  */
 
-import type { UpdateOriginResponse } from '@kbn/agent-builder-common/attachments';
 import type { CoreStart, IHttpFetchError, ResponseErrorBody } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { omit } from 'lodash';
+import type { SloDefinitionAttachment } from '../../common/agent_builder/slo_definition_attachment';
 import type { SLORepositoryClient } from '../types';
-import type { SloDefinitionAttachment } from './types';
 
 type ServerError = IHttpFetchError<ResponseErrorBody>;
-type UpdateOrigin = (origin: string) => Promise<UpdateOriginResponse | undefined>;
 
 interface SloDefinitionSaverServices {
   sloClient: SLORepositoryClient;
@@ -23,20 +21,14 @@ interface SloDefinitionSaverServices {
 
 interface SaveParams {
   attachment: SloDefinitionAttachment;
-  updateOrigin: UpdateOrigin;
+  updateOrigin: (origin: string) => Promise<unknown>;
 }
 
-export interface SloDefinitionSaver {
-  getTargetSloId: (attachment: SloDefinitionAttachment) => string | undefined;
-  save: (params: SaveParams) => Promise<void>;
-}
-
-/** Creates the handlers that save an SLO definition attachment through the SLO API. */
 export const createSloDefinitionSaver = ({
   sloClient,
   toasts,
   overlays,
-}: SloDefinitionSaverServices): SloDefinitionSaver => {
+}: SloDefinitionSaverServices) => {
   // A rendered attachment may not reflect the origin set by its own save.
   const createdSloIds = new Map<string, string>();
   const savingAttachmentIds = new Set<string>();
@@ -44,7 +36,6 @@ export const createSloDefinitionSaver = ({
   const getTargetSloId = (attachment: SloDefinitionAttachment): string | undefined =>
     attachment.data.sloId ?? attachment.origin ?? createdSloIds.get(attachment.id);
 
-  // The SLO is saved when this runs: a failed link is reported on its own, not as a failed save.
   const linkToSlo = async (
     { attachment, updateOrigin }: SaveParams,
     sloId: string

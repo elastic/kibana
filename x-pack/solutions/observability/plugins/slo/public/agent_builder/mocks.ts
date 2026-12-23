@@ -6,8 +6,10 @@
  */
 
 import type { CreateSLOInput } from '@kbn/slo-schema';
-import { SLO_DEFINITION_ATTACHMENT_TYPE } from '../../common/agent_builder/slo_definition_attachment';
-import type { SloDefinitionAttachment } from './types';
+import {
+  SLO_DEFINITION_ATTACHMENT_TYPE,
+  type SloDefinitionAttachment,
+} from '../../common/agent_builder/slo_definition_attachment';
 
 export const sloDefinition: CreateSLOInput = {
   name: 'Checkout availability',

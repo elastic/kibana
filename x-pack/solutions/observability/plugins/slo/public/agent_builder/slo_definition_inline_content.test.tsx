@@ -10,7 +10,7 @@ import React from 'react';
 import { useGetPreviewData, type UseGetPreviewData } from '../hooks/use_get_preview_data';
 import { render } from '../utils/test_helper';
 import { buildSloDefinitionAttachment, sloDefinition } from './mocks';
-import { SloDefinitionInlineContent } from './slo_definition_inline_content';
+import SloDefinitionInlineContent from './slo_definition_inline_content';
 
 jest.mock('../hooks/use_get_preview_data');
 jest.mock('../hooks/use_kibana', () => ({

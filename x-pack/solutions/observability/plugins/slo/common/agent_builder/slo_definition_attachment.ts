@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { CreateSLOInput } from '@kbn/slo-schema';
 
 export const SLO_DEFINITION_ATTACHMENT_TYPE = 'observability.slo_definition';
@@ -13,3 +14,8 @@ export interface SloDefinitionAttachmentData {
   definition: CreateSLOInput;
   sloId?: string;
 }
+
+export type SloDefinitionAttachment = Attachment<
+  typeof SLO_DEFINITION_ATTACHMENT_TYPE,
+  SloDefinitionAttachmentData
+>;

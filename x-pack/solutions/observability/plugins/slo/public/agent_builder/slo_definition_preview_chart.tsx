@@ -13,7 +13,6 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
-import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { CreateSLOInput } from '@kbn/slo-schema';
 import moment from 'moment';
@@ -21,10 +20,6 @@ import React, { useState } from 'react';
 import { useGetPreviewData } from '../hooks/use_get_preview_data';
 import { useKibana } from '../hooks/use_kibana';
 import { PreviewChart } from '../pages/slo_edit/components/common/data_preview_chart';
-
-const CHART_HEIGHT = 160;
-
-const centeredStyles = css({ height: CHART_HEIGHT });
 
 interface Props {
   definition: CreateSLOInput;
@@ -42,7 +37,7 @@ export function SloDefinitionPreviewChart({ definition }: Props) {
   const { data, isLoading, isSuccess, isError } = useGetPreviewData({
     isValid: true,
     indicator,
-    groupBy: groupBy === undefined ? undefined : [groupBy].flat(),
+    groupBy: [groupBy ?? []].flat(),
     range,
   });
 
@@ -81,7 +76,7 @@ export function SloDefinitionPreviewChart({ definition }: Props) {
               baseTheme={baseTheme}
             />
           ) : (
-            <EuiFlexGroup justifyContent="center" alignItems="center" css={centeredStyles}>
+            <EuiFlexGroup justifyContent="center" alignItems="center" css={{ height: 160 }}>
               <EuiFlexItem grow={false}>
                 {isLoading && <EuiLoadingChart size="m" />}
                 {isError && (

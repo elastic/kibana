@@ -25,15 +25,15 @@ import type { GetPreviewDataResponse } from '@kbn/slo-schema';
 import type { StoryFn } from '@storybook/react';
 import React, { useMemo, useState } from 'react';
 import { of } from 'rxjs';
+import type { SloDefinitionAttachment } from '../../common/agent_builder/slo_definition_attachment';
 import { PluginContext } from '../context/plugin_context';
 import { usePluginContext } from '../hooks/use_plugin_context';
 import type { SLORepositoryClient } from '../types';
 import { KibanaReactStorybookDecorator } from '../utils/kibana_react.storybook_decorator';
 import { buildSloDefinitionAttachment, sloDefinition } from './mocks';
 import { createSloDefinitionAttachmentDefinition } from './slo_definition_attachment_definition';
-import { SloDefinitionCanvasContent } from './slo_definition_canvas_content';
-import { SloDefinitionInlineContent } from './slo_definition_inline_content';
-import type { SloDefinitionAttachment } from './types';
+import SloDefinitionCanvasContent from './slo_definition_canvas_content';
+import SloDefinitionInlineContent from './slo_definition_inline_content';
 
 type PreviewState = 'data' | 'empty' | 'error';
 
@@ -154,7 +154,7 @@ function AttachmentCard({
           <EuiSplitPanel.Inner color="subdued" paddingSize="s">
             <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
               <EuiFlexItem grow={false}>
-                <EuiIcon type={header?.icon ?? 'chartGauge'} aria-hidden={true} />
+                <EuiIcon type={definition.getIcon?.() ?? 'empty'} aria-hidden={true} />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiTitle size="xxs">

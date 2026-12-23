@@ -25,8 +25,8 @@ import { useKibana } from '../../../../hooks/use_kibana';
 import {
   BUDGETING_METHOD_OCCURRENCES,
   BUDGETING_METHOD_TIMESLICES,
-  toDurationAdverbLabel,
   toDurationLabel,
+  toTimeWindowLabel,
 } from '../../../../utils/slo/labels';
 import { ProjectScopeRow } from './project_scope_row';
 
@@ -173,22 +173,4 @@ export function SettingsPanel({ slo }: Props) {
       </EuiDescriptionList>
     </EuiPanel>
   );
-}
-
-function toTimeWindowLabel(timeWindow: SLOWithSummaryResponse['timeWindow']): string {
-  if (timeWindow.type === 'rolling') {
-    return i18n.translate('xpack.slo.sloDetails.overview.rollingTimeWindow', {
-      defaultMessage: '{duration} rolling',
-      values: {
-        duration: toDurationLabel(timeWindow.duration),
-      },
-    });
-  }
-
-  return i18n.translate('xpack.slo.sloDetails.overview.calendarAlignedTimeWindow', {
-    defaultMessage: '{duration} calendar aligned',
-    values: {
-      duration: toDurationAdverbLabel(timeWindow.duration),
-    },
-  });
 }

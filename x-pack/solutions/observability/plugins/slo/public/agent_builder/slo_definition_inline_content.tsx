@@ -8,11 +8,12 @@
 import { EuiFlexGroup, EuiFlexItem, EuiPanel } from '@elastic/eui';
 import type { AttachmentRenderProps } from '@kbn/agent-builder-browser/attachments';
 import React from 'react';
+import type { SloDefinitionAttachment } from '../../common/agent_builder/slo_definition_attachment';
 import { SloDefinitionPreviewChart } from './slo_definition_preview_chart';
 import { SloDefinitionSummary } from './slo_definition_summary';
-import type { SloDefinitionAttachment } from './types';
 
-export function SloDefinitionInlineContent({
+// eslint-disable-next-line import/no-default-export
+export default function SloDefinitionInlineContent({
   attachment,
 }: AttachmentRenderProps<SloDefinitionAttachment>) {
   const { definition } = attachment.data;

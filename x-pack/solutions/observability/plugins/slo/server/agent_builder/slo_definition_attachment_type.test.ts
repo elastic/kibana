@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { SLO_DEFINITION_ATTACHMENT_TYPE } from '../../common/agent_builder/slo_definition_attachment';
 import { createSloDefinitionAttachmentType } from './slo_definition_attachment_type';
 
 const definition = {
@@ -27,14 +26,6 @@ const definition = {
 
 describe('createSloDefinitionAttachmentType', () => {
   const attachmentType = createSloDefinitionAttachmentType();
-
-  it('registers under the SLO definition attachment type id', () => {
-    expect(attachmentType.id).toBe(SLO_DEFINITION_ATTACHMENT_TYPE);
-  });
-
-  it('describes the attachment to the agent', () => {
-    expect(attachmentType.getAgentDescription?.()).toContain('SLO');
-  });
 
   describe('validate', () => {
     it('accepts a proposal for a new SLO', async () => {

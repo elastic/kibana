@@ -25,7 +25,6 @@ const formatIssues = (issues: z.core.$ZodIssue[]): string =>
     .map(({ path, message }) => (path.length > 0 ? `${path.join('.')}: ${message}` : message))
     .join('\n');
 
-/** Creates the attachment type holding an SLO definition that the user saves from its card. */
 export const createSloDefinitionAttachmentType = (): AttachmentTypeDefinition => ({
   id: SLO_DEFINITION_ATTACHMENT_TYPE,
 

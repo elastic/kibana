@@ -184,19 +184,11 @@ export class SLOPlugin implements Plugin<
         licensing: plugins.licensing,
         sloClient,
         InlineContent: lazyWithContextProviders(
-          lazy(() =>
-            import('./agent_builder/slo_definition_inline_content').then(
-              ({ SloDefinitionInlineContent }) => ({ default: SloDefinitionInlineContent })
-            )
-          ),
+          lazy(() => import('./agent_builder/slo_definition_inline_content')),
           { spinnerSize: 'm' }
         ),
         CanvasContent: lazyWithContextProviders(
-          lazy(() =>
-            import('./agent_builder/slo_definition_canvas_content').then(
-              ({ SloDefinitionCanvasContent }) => ({ default: SloDefinitionCanvasContent })
-            )
-          ),
+          lazy(() => import('./agent_builder/slo_definition_canvas_content')),
           { spinnerSize: 'm' }
         ),
       })

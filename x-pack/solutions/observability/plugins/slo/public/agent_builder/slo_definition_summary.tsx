@@ -20,8 +20,8 @@ import React from 'react';
 import {
   BUDGETING_METHOD_OCCURRENCES,
   BUDGETING_METHOD_TIMESLICES,
-  toDurationLabel,
   toIndicatorTypeLabel,
+  toTimeWindowLabel,
 } from '../utils/slo/labels';
 
 const TARGET_FORMAT = '0.[000]%';
@@ -30,21 +30,10 @@ interface Props {
   definition: CreateSLOInput;
 }
 
-const toTimeWindowLabel = ({ duration, type }: CreateSLOInput['timeWindow']): string =>
-  type === 'rolling'
-    ? i18n.translate('xpack.slo.agentBuilder.sloDefinition.summary.rollingTimeWindow', {
-        defaultMessage: '{duration} rolling',
-        values: { duration: toDurationLabel(duration) },
-      })
-    : i18n.translate('xpack.slo.agentBuilder.sloDefinition.summary.calendarAlignedTimeWindow', {
-        defaultMessage: '{duration} calendar aligned',
-        values: { duration: toDurationLabel(duration) },
-      });
-
 export function SloDefinitionSummary({ definition }: Props) {
   const { description, indicator, objective, timeWindow, budgetingMethod, groupBy, tags } =
     definition;
-  const groupByFields = groupBy === undefined ? [] : [groupBy].flat();
+  const groupByFields = [groupBy ?? []].flat();
 
   const items = [
     {
@@ -114,13 +103,7 @@ export function SloDefinitionSummary({ definition }: Props) {
         </EuiFlexItem>
       )}
       <EuiFlexItem grow={false}>
-        <EuiDescriptionList
-          compressed
-          type="column"
-          columnWidths={[1, 2]}
-          listItems={items}
-          data-test-subj="sloDefinitionSummaryList"
-        />
+        <EuiDescriptionList compressed type="column" columnWidths={[1, 2]} listItems={items} />
       </EuiFlexItem>
     </EuiFlexGroup>
   );
