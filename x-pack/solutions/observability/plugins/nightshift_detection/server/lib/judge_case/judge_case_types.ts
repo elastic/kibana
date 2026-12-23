@@ -62,8 +62,8 @@ export type CaseSignalView = Omit<CaseSignal, DroppedSignalField | 'data'> &
 export interface CaseMember {
   /**
    * The member's series. In a join a member with the signal's own `group_hash` is not read again;
-   * in a new episode a member of that series is an earlier reading, so it stays unless its query
-   * is already planned.
+   * in a new episode a member of that series is an earlier reading, so it stays. A member whose
+   * query is already planned is shown under that query's evidence id.
    */
   group_hash: DetectionSignal['group_hash'];
   title: string;

@@ -36,9 +36,16 @@ const MAX_ID_LENGTH = 1_024;
  */
 const judgeCaseShape = lazySchema(() =>
   z.looseObject({
-    kind: z.string(),
+    kind: z.string().max(64),
     signal: z.looseObject({}),
-    evidence: z.array(z.looseObject({ id: z.string(), query: z.string().optional() })),
+    evidence: z
+      .array(
+        z.looseObject({
+          id: z.string().max(TRIAGER_ANSWER_LIMITS.evidence_id_max_length),
+          query: z.string().max(MAX_CASE_CONTENT_LENGTH).optional(),
+        })
+      )
+      .max(TRIAGER_ANSWER_LIMITS.max_verdicts),
   })
 );
 

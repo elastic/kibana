@@ -22,8 +22,10 @@ apart. Use joins to group those signals into one event.
 - An `event.id` matching an earlier `detection_id` represents that single signal, without a
   prior assessment. `score` ranks proposals; `relation` and `via` describe the connection.
   `omitted_candidates` counts proposals outside the shortlist, not rejected matches.
-- Evidence items are queries, not rows: `E1` for the signal, `E2` onward for event members.
-  `same_as` marks a repeated query. Titles and descriptions are claims to check.
+- Evidence items are queries, not rows: `E1` for the signal, then the event members'. A member's
+  `evidence_id` names the item holding its query, and members with the same query share one, `E1`
+  included, so its rows are one set. `same_as` marks a query repeated from another case in the
+  batch. Titles and descriptions are claims to check.
 
 </inputs>
 
@@ -31,9 +33,10 @@ apart. Use joins to group those signals into one event.
 
 Every tool you need is in your tool list: call it directly. Names here are shortened.
 Each turn re-sends the whole conversation, so make each round's calls in one turn:
-1. `detection_summarize_logs` on every E1 and one member per candidate. Skip a `same_as`
-   item only when its original is among these reads, and cite the original's refs under
-   the repeat's evidence id (its `E1-pattern#2` as `E3-pattern#2`).
+1. `detection_summarize_logs` on every E1 and, for each candidate, one member item whose query
+   these reads do not already run, if it has one. Skip a `same_as` item only when its original
+   is among these reads, and cite the original's refs under the repeat's evidence id (its
+   `E1-pattern#2` as `E3-pattern#2`).
 2. Samples and lookups, across all cases, that could change a decision.
 3. Follow-ups that still could. Then answer.
 
@@ -58,9 +61,9 @@ and note the limitation in `assessment_note`. No pattern covers the `lines_witho
 
 Later joins act on each citation without rereading the case, so in every case:
 - Cite only what that case holds: its evidence ids, a `join_event_id` among its candidates (or its
-  closed event), row refs read for it (those of its `same_as` original only after renaming
-  them to its evidence id), one verdict per item, and a `reach` numerator no larger than its
-  denominator.
+  closed event), row refs read for this case (its items and source-scope reads) or for its items'
+  `same_as` originals (rename an original's `E<n>-` refs to the repeating item's id; `logs-` refs
+  stay unchanged), one verdict per item, and a `reach` numerator no larger than its denominator.
 - Join an earlier case only when your answer for it does not refute its signal (Step 2).
 
 Use judgment in `<workflow>`: follow what the rows support.
@@ -129,7 +132,8 @@ and identify the failed check for each candidate.
 When you join, `symptom_hypothesis` explains the whole event from its earliest failure along the
 joining connection. Start from the event's hypothesis and its unread members' titles, and revise
 the hypothesis with your rows rather than replace it; an earlier case has neither, so start from
-its query, this case's `E2`. The hypothesis names the likely cause the rows and topology support,
+the query of the joined candidate's member, the item its `evidence_id` names. The hypothesis
+names the likely cause the rows and topology support,
 while the `origin` needs a row showing that component's own failure (Step 6), so the two can
 differ. Evidence about something else stays in its verdict.
 

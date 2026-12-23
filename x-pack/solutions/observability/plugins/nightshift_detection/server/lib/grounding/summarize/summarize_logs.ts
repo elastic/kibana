@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { esql as composeEsql } from '@elastic/esql';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import {
   readColumnNames,
+  runEsqlQuery,
   runGrounding,
   toRecords,
   toUnknownField,
@@ -414,10 +414,11 @@ const readSeries = async ({
 }> => {
   const { seriesQuery } = scope;
   if (scope.kind !== 'series' || seriesQuery === undefined) return { partial: false };
-  const run = await runGrounding({
+  const run = await runEsqlQuery({
     esClient,
     logger,
-    toQuery: () => composeEsql(seriesQuery),
+    // Not reprinted, so the filters run as the indicator wrote them.
+    toQuery: () => seriesQuery,
     label: 'summary series',
     abortSignal,
   });

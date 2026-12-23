@@ -699,6 +699,22 @@ describe('summarizeLogs', () => {
       });
     });
 
+    it('runs the series query as written', async () => {
+      const seriesQuery =
+        'FROM logs-* | WHERE id == 9223372036854775807 | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)';
+      const { esClient, queries } = createEsqlClient((query) =>
+        isNewest(query) ? NEWEST : PATTERNS
+      );
+
+      await summarizeLogs({
+        scope: evidenceScope({ kind: 'series', seriesQuery }),
+        esClient,
+        logger,
+      });
+
+      expect(queries).toContain(seriesQuery);
+    });
+
     it('marks the summary partial when only the series read skipped a cluster', async () => {
       const { esClient } = createEsqlClient((query) => {
         if (query === SERIES_QUERY) return { ...series, is_partial: true };

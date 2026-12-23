@@ -182,6 +182,8 @@ const getLinkedCandidates = (
           .map((step) => getNodes(toJoinSignal(ordered[step].signal, nodes)).join(', '))
           .join(' > ');
         const ids = between.map((step) => ordered[step].detection.detection_id).join(', ');
+        // Unlike a scored candidate, a linked offer has no age limit: each step passes its own
+        // window, so the total can exceed `max_event_age_minutes`.
         const gap = signal.data.bucket_end - ordered[index].signal.data.bucket_end;
         return {
           relation: 'linked_signals' as const,

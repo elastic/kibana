@@ -45,15 +45,15 @@ interface PlanEventParams {
   firstNumber: number;
   /** Keeps the signal's own series: true for a new episode, and for a batch's join case. */
   earlierEpisode: boolean;
-  /** The queries already planned in the case, E1's included; shared across events and updated here. */
-  plannedQueries: Set<string>;
+  /** The evidence id of each query already planned in the case, E1's included; updated here. */
+  plannedQueries: Map<string, string>;
 }
 
 /**
  * Plans the evidence of up to {@link MEMBERS_PER_EVENT} members of the event, numbering from
  * `firstNumber`. In a join the signal's own series is skipped: its evidence is E1. In a new episode
  * a member of that series is an earlier reading, so it stays. A member whose query is already
- * planned is skipped and counted as omitted: its rows would repeat under a second id.
+ * planned is shown under that query's evidence id and takes no evidence slot, up to the same limit.
  */
 const planEvent = ({
   event,
@@ -65,26 +65,32 @@ const planEvent = ({
   const others = event.members.filter(
     (member) => earlierEpisode || member.group_hash !== signal.group_hash
   );
-  const kept: CaseMember[] = [];
+  const items: CaseEvidence[] = [];
+  const kept: Array<{ member: CaseMember; evidenceId: string }> = [];
+  let repeats = 0;
   for (const member of others) {
-    if (kept.length >= MEMBERS_PER_EVENT) {
-      break;
-    }
-    if (!plannedQueries.has(member.evidence_esql)) {
-      plannedQueries.add(member.evidence_esql);
-      kept.push(member);
+    const plannedId = plannedQueries.get(member.evidence_esql);
+    if (plannedId !== undefined) {
+      if (repeats < MEMBERS_PER_EVENT) {
+        repeats++;
+        kept.push({ member, evidenceId: plannedId });
+      }
+    } else if (items.length < MEMBERS_PER_EVENT) {
+      const id = `E${firstNumber + items.length}`;
+      plannedQueries.set(member.evidence_esql, id);
+      items.push({
+        id,
+        title: cutFreeText(member.title),
+        ...(member.ki_id === undefined ? {} : { ki_id: member.ki_id }),
+        query: member.evidence_esql,
+      });
+      kept.push({ member, evidenceId: id });
     }
   }
-  const items = kept.map((member: CaseMember, index): CaseEvidence => ({
-    id: `E${firstNumber + index}`,
-    title: cutFreeText(member.title),
-    ...(member.ki_id === undefined ? {} : { ki_id: member.ki_id }),
-    query: member.evidence_esql,
-  }));
   const { members: _members, symptom_hypothesis: hypothesis, ...eventFields } = event;
   // A member whose query is planned under another id is a repeat, not an unread one.
   const unreadTitles = others
-    .filter((member) => !kept.includes(member) && !plannedQueries.has(member.evidence_esql))
+    .filter((member) => !plannedQueries.has(member.evidence_esql))
     .slice(0, UNREAD_MEMBER_TITLES_PER_EVENT)
     .map(({ title }) => cutFreeText(title));
   return {
@@ -94,11 +100,13 @@ const planEvent = ({
       summary: cutFreeText(event.summary),
       ...(hypothesis === undefined ? {} : { symptom_hypothesis: cutFreeText(hypothesis) }),
       ...(unreadTitles.length === 0 ? {} : { unread_member_titles: unreadTitles }),
-      members: kept.map(({ evidence_esql: _query, ki_id: _kiId, ...member }, index) => ({
-        ...member,
-        title: cutFreeText(member.title),
-        evidence_id: items[index].id,
-      })),
+      members: kept.map(
+        ({ member: { evidence_esql: _query, ki_id: _kiId, ...member }, evidenceId }) => ({
+          ...member,
+          title: cutFreeText(member.title),
+          evidence_id: evidenceId,
+        })
+      ),
     },
     items,
     omittedMembers: others.length - kept.length,
@@ -186,7 +194,7 @@ export const buildCase = (params: BuildCaseParams): BuiltCase => {
       query: signal.data.evidence_esql,
     },
   ];
-  const plannedQueries = new Set([signal.data.evidence_esql]);
+  const plannedQueries = new Map([[signal.data.evidence_esql, SIGNAL_EVIDENCE_ID]]);
   const omitted: CaseOmitted = {
     candidates: 0,
     members: 0,

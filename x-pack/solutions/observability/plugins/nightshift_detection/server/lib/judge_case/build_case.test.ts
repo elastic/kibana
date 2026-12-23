@@ -142,7 +142,7 @@ describe('buildCase', () => {
     ]);
   });
 
-  it('new_episode keeps an earlier reading of the signal series and skips one with its query', () => {
+  it('new_episode keeps an earlier reading of the signal series and shows one with its query under E1', () => {
     const earlier = { ...member('own'), evidence_esql: 'FROM own earlier' };
     const sameReading = { ...member('own'), evidence_esql: 'FROM signal' };
     const otherSeries = { ...member('other'), evidence_esql: 'FROM signal' };
@@ -156,7 +156,24 @@ describe('buildCase', () => {
 
     expect(queriesOf(result.evidence)).toEqual(['FROM signal', 'FROM own earlier']);
     expect(result.evidence.map(({ id }) => id)).toEqual(['E1', 'E2']);
-    expect(diagnostics.omitted.members).toBe(2);
+    expect(result.closed_event?.members.map((m) => m.evidence_id)).toEqual(['E2', 'E1', 'E1']);
+    expect(diagnostics.omitted.members).toBe(0);
+  });
+
+  it('counts repeats past the limit as omitted', () => {
+    const repeats = ['a', 'b', 'c'].map((hash) => ({
+      ...member(hash),
+      evidence_esql: 'FROM signal',
+    }));
+
+    const { case: result, diagnostics } = buildCase({
+      ...base,
+      kind: 'join',
+      candidates: [candidate(event('ev1', repeats))],
+    });
+
+    expect(result.candidates?.[0].event.members).toHaveLength(2);
+    expect(diagnostics.omitted.members).toBe(1);
   });
 
   it('join plans a query once across candidates, so a repeat does not take a member slot', () => {
@@ -173,7 +190,12 @@ describe('buildCase', () => {
 
     expect(queriesOf(result.evidence)).toEqual(['FROM signal', 'FROM shared', 'FROM c', 'FROM d']);
     expect(result.evidence.map(({ id }) => id)).toEqual(['E1', 'E2', 'E3', 'E4']);
-    expect(diagnostics.omitted.members).toBe(1);
+    expect(diagnostics.omitted.members).toBe(0);
+    expect(result.candidates?.[1].event.members.map((m) => m.evidence_id)).toEqual([
+      'E2',
+      'E3',
+      'E4',
+    ]);
     // The repeat is not unread: its query is already planned as E2.
     expect(result.candidates?.[1].event.unread_member_titles).toBeUndefined();
   });
@@ -353,7 +375,7 @@ describe('buildCase', () => {
     expect(kept.case.candidates?.[0].event.unread_member_titles).toBeUndefined();
   });
 
-  it('counts an own-series member that repeats E1’s query as omitted, not as a second item', () => {
+  it('shows an own-series member that repeats E1’s query under E1, not as a second item', () => {
     const repeat = { ...member('own'), evidence_esql: 'FROM signal' };
 
     const { case: result, diagnostics } = buildCase({
@@ -364,7 +386,8 @@ describe('buildCase', () => {
     });
 
     expect(result.evidence).toHaveLength(1);
-    expect(diagnostics.omitted.members).toBe(1);
+    expect(result.candidates?.[0].event.members).toMatchObject([{ evidence_id: 'E1' }]);
+    expect(diagnostics.omitted.members).toBe(0);
   });
 
   it.each([
