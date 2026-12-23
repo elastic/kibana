@@ -15,6 +15,7 @@ import {
   INVESTIGATIONS_PATH,
   INVESTIGATIONS_PRIVILEGES_PATH,
   INVESTIGATIONS_READ_ROLE,
+  INVESTIGATIONS_SEVERITY_BUCKETS_PATH,
   INVESTIGATIONS_SEVERITY_COUNTS_PATH,
   NO_INVESTIGATIONS_ROLE,
   deleteConversations,
@@ -27,6 +28,15 @@ interface InvestigationsPrivilegesResponse {
 }
 
 const RUN = `scout-access-${Date.now()}`;
+
+const bucketsPath = () => {
+  const now = Date.now();
+  return `${INVESTIGATIONS_SEVERITY_BUCKETS_PATH}?created_after=${new Date(
+    now - 3600 * 1000
+  ).toISOString()}&created_before=${new Date(
+    now + 3600 * 1000
+  ).toISOString()}&bucket_size_seconds=7200`;
+};
 
 apiTest.describe(
   'Investigation query API access control',
@@ -69,6 +79,7 @@ apiTest.describe(
           INVESTIGATION_BY_ID_PATH(investigationId),
           INVESTIGATIONS_PATH,
           INVESTIGATIONS_SEVERITY_COUNTS_PATH,
+          bucketsPath(),
         ]) {
           const response = await apiClient.get(path, { headers, responseType: 'json' });
           expect(response).toHaveStatusCode(403);
@@ -107,6 +118,15 @@ apiTest.describe(
         });
         expect(counts).toHaveStatusCode(200);
         expect(counts.body).toStrictEqual({ low: 0, medium: 1, high: 0, critical: 0 });
+
+        const buckets = await apiClient.get(`${bucketsPath()}&query=${RUN}`, {
+          headers,
+          responseType: 'json',
+        });
+        expect(buckets).toHaveStatusCode(200);
+        expect(buckets.body.buckets).toMatchObject([
+          { counts: { low: 0, medium: 1, high: 0, critical: 0 } },
+        ]);
       }
     );
 
