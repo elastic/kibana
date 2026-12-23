@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { CASE_OBSERVABLE_VALUE_SEARCH_FIELD } from '../../common/constants';
 import type { AllCasesTableState } from '../components/all_cases/types';
 import type { FilterOptions, QueryParams, SingleCaseMetricsFeature } from './types';
 import { SortFieldCase } from './types';
@@ -44,6 +45,8 @@ export const casesQueriesKeys = {
   case: (id: string) => [...casesQueriesKeys.caseView(), id] as const,
   caseFiles: (id: string, params: unknown) =>
     [...casesQueriesKeys.case(id), 'files', params] as const,
+  caseObservables: (id: string, params: unknown) =>
+    [...casesQueriesKeys.case(id), 'observables', params] as const,
   caseFileStatsAll: (id: string) => [...casesQueriesKeys.case(id), 'files', 'stats'] as const,
   caseFileStats: (id: string, params?: unknown) =>
     [...casesQueriesKeys.caseFileStatsAll(id), params] as const,
@@ -75,6 +78,9 @@ export const casesQueriesKeys = {
     [...casesQueriesKeys.alerts, 'features', alertIds] as const,
   configuration: (params: unknown) => [...casesQueriesKeys.all, 'configuration', params] as const,
   workflowTagAggs: () => [...casesQueriesKeys.all, 'workflow-tag-aggs'] as const,
+  savedObjectInAppUrlsAll: () => [...casesQueriesKeys.all, 'saved-object-in-app-url'] as const,
+  savedObjectInAppUrls: (soType: string, idsKey: string) =>
+    [...casesQueriesKeys.savedObjectInAppUrlsAll(), soType, idsKey] as const,
 };
 
 export const casesMutationsKeys = {
@@ -114,7 +120,7 @@ const DEFAULT_SEARCH_FIELDS = [
   'cases.title',
   'cases.description',
   'cases.incremental_id.text',
-  'cases.observables.value',
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   'cases.customFields.value',
   'cases-comments.comment',
   'cases-comments.alertId',

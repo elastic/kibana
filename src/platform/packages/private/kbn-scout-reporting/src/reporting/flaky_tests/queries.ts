@@ -10,7 +10,13 @@
 import type { Client as ESClient } from '@elastic/elasticsearch';
 import { SCOUT_TEST_EVENTS_INDEX_PATTERN } from '@kbn/scout-info';
 import type { BuildOutcome, SetupBuilds } from './breakages';
-import { ESQL_ROW_LIMIT, inList, quoteEsqlString } from './esql';
+import {
+  INFRA_FAILURE_RULES,
+  type InfraFailureRule,
+  type InfraFailureRunner,
+  type InfraFailureSource,
+} from '../infra_failure_rules';
+import { ESQL_ROW_LIMIT, inList, likeContaining, quoteEsqlString } from './esql';
 import { buildExecutionModels } from './execution_model';
 import { scopeKey, type JudgedScope } from './judged_scope';
 import type {
@@ -735,6 +741,87 @@ export const fetchSetupBuilds = async (
   return { byTest, truncated };
 };
 
+/** The framework each runner of the infra failure rules reports its test events as. */
+const INFRA_RULE_FRAMEWORKS: Readonly<Record<InfraFailureRunner, TestFramework>> = {
+  scout: 'playwright',
+  ftr: 'ftr',
+};
+
+/**
+ * Where a failed attempt carries what the infra failure rules read. The error is in the stack
+ * trace or, without one, in the message, so both are read. The console errors are mapped as
+ * `keyword` in some indices and `text` in others, so they are cast, and joined as an attempt can
+ * record several.
+ */
+const INFRA_RULE_SOURCES: Readonly<Record<InfraFailureSource, readonly string[]>> = {
+  error: ['event.error.stack_trace', 'event.error.message'],
+  consoleErrors: ['MV_CONCAT(test.console_errors::keyword, "\\n")'],
+};
+
+/** ES|QL for whether a failed attempt matches the rule, on the runs it applies to. */
+const infraRuleCondition = ({ appliesTo, sources, substrings }: InfraFailureRule): string => {
+  const runs = (Object.keys(appliesTo) as InfraFailureRunner[]).map((runner) => {
+    const framework = `reporter.type == ${quoteEsqlString(INFRA_RULE_FRAMEWORKS[runner])}`;
+    return appliesTo[runner] === 'cloud'
+      ? `(${framework} AND test_run.target.type == "cloud")`
+      : framework;
+  });
+  const matches = sources
+    .flatMap((source) => INFRA_RULE_SOURCES[source])
+    .flatMap((field) =>
+      substrings.map((substring) => `${field} LIKE ${likeContaining(substring)}`)
+    );
+  return `((${runs.join(' OR ')}) AND (${matches.join(' OR ')}))`;
+};
+
+/**
+ * Per test, the builds where every failed attempt matches an infra failure rule
+ * (`INFRA_FAILURE_RULES`): the test failed there on infrastructure only. Failures are attempt-level
+ * `test-end` documents, for every framework (Playwright's per-run outcome documents carry no
+ * error). A build with one failure matching no rule is left out: that failure still counts.
+ */
+export const buildInfraFailureBuildsQuery = (
+  scope: FlakyTestQueryScope,
+  testIds: readonly string[]
+): string =>
+  [
+    `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
+    `WHERE ${[
+      ...scopeClauses(scope),
+      'event.action == "test-end"',
+      `reporter.type IN (${inList(Object.values(INFRA_RULE_FRAMEWORKS))})`,
+      'test.status IN ("failed", "timedOut")',
+      `test.id IN (${inList(testIds)})`,
+    ].join(' AND ')}`,
+    `EVAL infra = CASE(${INFRA_FAILURE_RULES.map(infraRuleCondition).join(' OR ')}, 1, 0)`,
+    'STATS failures = COUNT(*), infra_failures = SUM(infra) BY test.id, buildkite.build.id',
+    'WHERE infra_failures == failures',
+    'STATS build_ids = VALUES(buildkite.build.id) BY test.id',
+    'RENAME test.id AS test_id',
+    `LIMIT ${ESQL_ROW_LIMIT}`,
+  ].join(' | ');
+
+/** The ids of the builds each test failed in on infrastructure only, keyed by test id. */
+export const fetchInfraFailureBuilds = async (
+  es: ESClient,
+  scope: FlakyTestQueryScope,
+  tests: ReadonlyArray<{ testId: string; framework: TestFramework }>
+): Promise<Map<string, Set<string>>> => {
+  const frameworks = Object.values(INFRA_RULE_FRAMEWORKS);
+  const testIds = tests
+    .filter(({ framework }) => frameworks.includes(framework))
+    .map(({ testId }) => testId);
+  if (testIds.length === 0) {
+    return new Map();
+  }
+
+  const records = await runEsql<{ test_id: string; build_ids: string | string[] | null }>(
+    es,
+    buildInfraFailureBuildsQuery(scope, testIds)
+  );
+  return new Map(records.map((record) => [record.test_id, new Set(asArray(record.build_ids))]));
+};
+
 /** What the reporters record when a run has no Scout target; a missing field is grouped with it. */
 const UNKNOWN_TARGET = 'unknown';
 
@@ -847,7 +934,7 @@ export const fetchTargetStats = async (
 const ERROR_HEAD_LINES = 3;
 const ERROR_HEAD_CHARACTERS = 300;
 /** The representative message is bounded; the longest seen so far was 24k characters. */
-const ERROR_MESSAGE_CHARACTERS = 12_000;
+export const ERROR_MESSAGE_CHARACTERS = 12_000;
 
 const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 /** Stops at a space or a line break, so a URL ending one line cannot swallow the next. */
@@ -858,7 +945,7 @@ const URL_PATTERN = 'https?://[^ \\n]+';
  * numbers replaced by placeholders so that messages differing only in an id or a count group
  * together.
  */
-const errorHeadExpression = (): string => {
+export const errorHeadExpression = (): string => {
   const lines = Array.from({ length: ERROR_HEAD_LINES }, (_, index) =>
     index === 0 ? 'MV_FIRST(lines)' : `COALESCE(MV_SLICE(lines, ${index}, ${index}), "")`
   ).join(', "\\n", ');

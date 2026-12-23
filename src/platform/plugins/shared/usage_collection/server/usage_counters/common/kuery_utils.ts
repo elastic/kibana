@@ -12,7 +12,7 @@ import { USAGE_COUNTERS_SAVED_OBJECT_TYPE } from '../saved_objects';
 import type { UsageCountersSearchFilters } from '../types';
 
 export function usageCountersSearchParamsToKueryFilter(
-  params: Omit<UsageCountersSearchFilters, 'namespace'>
+  params: Partial<Omit<UsageCountersSearchFilters, 'namespace'>>
 ): KueryNode {
   const { domainId, counterName, counterType, source, from, to } = params;
 

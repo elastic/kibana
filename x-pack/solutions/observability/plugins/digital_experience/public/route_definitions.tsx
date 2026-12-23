@@ -16,10 +16,12 @@ import {
   mobilePlatformRt,
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
+import { REMOTE_CLUSTER_NAME_MAX_LENGTH, REMOTE_CLUSTER_NAME_PATTERN } from '../common/indices';
 import { MAX_SCHEDULE_ID_LENGTH } from '../common/types/scheduled_reports';
 import { decodeTabFacets, type FilterTab } from '../common/tab_facets';
 import { mobileFiltersParam } from '../common/mobile/mobile_filters';
 import { filtersParamRt } from './utils/filters_param_rt';
+import { journeyUrlQueryProps } from './utils/journey_url_query';
 import { overviewQueryProps } from './utils/overview_filters_query';
 import { sessionDetailFocusRt } from './utils/session_detail_focus';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
@@ -28,6 +30,16 @@ import { MAX_ENVIRONMENT_LENGTH } from '../common/filter_lengths';
 const tabFacetsParam = (tab: FilterTab) =>
   t.refinement(t.string, (value) => decodeTabFacets(tab, value) !== undefined);
 
+/**
+ * A remote cluster alias as the routes accept it, so the router drops a value that would add
+ * sources to an index expression, such as `a,some-index`, before a page reads it.
+ */
+const remoteClusterNameRt = t.refinement(
+  boundedParamRt(REMOTE_CLUSTER_NAME_MAX_LENGTH),
+  (name) => REMOTE_CLUSTER_NAME_PATTERN.test(name),
+  'RemoteClusterName'
+);
+
 export interface DigitalExperienceRouteElements {
   layout: ReactElement;
   applicationOutlet: ReactElement;
@@ -35,6 +47,7 @@ export interface DigitalExperienceRouteElements {
   frustration: ReactElement;
   versions: ReactElement;
   sessions: ReactElement;
+  journeys: ReactElement;
   errors: ReactElement;
   network: ReactElement;
   reportsScorecard: ReactElement;
@@ -53,6 +66,7 @@ const emptyElements: DigitalExperienceRouteElements = {
   frustration: emptyElement,
   versions: emptyElement,
   sessions: emptyElement,
+  journeys: emptyElement,
   errors: emptyElement,
   network: emptyElement,
   reportsScorecard: emptyElement,
@@ -109,6 +123,9 @@ export const createDigitalExperienceRoutes = (
                 // What the Crashes tab groups: freezes, or crashes when unset. Here rather than on
                 // the tab, so the page's Discover link lists what the tab does.
                 crashKind: t.literal('freezes'),
+                // The Sessions tab's KQL query, apart from the Overview's: a term with no field
+                // matches a part of a session's ID, user, install ID or device there.
+                sessionsKuery: overviewQueryProps.kuery,
                 // The Crashes tab's KQL query, apart from the Overview's: other fields.
                 crashesKuery: overviewQueryProps.kuery,
                 // The Network tab's KQL query, apart from the Overview's: the request spans' fields.
@@ -126,7 +143,12 @@ export const createDigitalExperienceRoutes = (
                 path: t.type({ sessionId: t.string }),
                 query: t.intersection([
                   sessionsListQueryRt,
-                  t.partial({ focus: sessionDetailFocusRt }),
+                  t.partial({
+                    focus: sessionDetailFocusRt,
+                    // Crash group fingerprint when opened from the mobile Crashes flyout.
+                    fromCrash: boundedParamRt(MAX_CRASH_FINGERPRINT_LENGTH),
+                    cluster: remoteClusterNameRt,
+                  }),
                 ]),
               }),
             },
@@ -140,6 +162,11 @@ export const createDigitalExperienceRoutes = (
               element: elements.sessions,
               // Kept in the URL by `useSessionsListQuery`, so a link or reload shows the same list.
               params: t.type({ query: sessionsListQueryRt }),
+            },
+            '/{serviceName}/journeys': {
+              element: elements.journeys,
+              // Kept in the URL by `useJourneySettings`, so a link or reload shows the same journey.
+              params: t.type({ query: t.partial(journeyUrlQueryProps) }),
             },
             '/{serviceName}/errors': {
               element: elements.errors,

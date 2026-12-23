@@ -29,6 +29,7 @@ import { AgentsTableField } from './agents_table_field';
 import { PackFieldWrapper } from '../../shared_components/osquery_response_action_type/pack_field_wrapper';
 import { AlertAttachmentContext } from '../../common/contexts';
 import { PackQueriesStatusTable } from './pack_queries_status_table';
+import { canRunStoredQueries } from '../../common/permissions';
 
 export interface LiveQueryFormFields {
   alertIds?: string[];
@@ -80,8 +81,7 @@ const LiveQueryFormComponent: React.FC<LiveQueryFormProps> = ({
   const { application } = useKibana().services;
   const permissions = application.capabilities.osquery;
   const canRunPacks = useMemo(
-    () =>
-      !!((permissions.runSavedQueries || permissions.writeLiveQueries) && permissions.readPacks),
+    () => canRunStoredQueries(permissions) && !!permissions.readPacks,
     [permissions]
   );
 
@@ -135,7 +135,7 @@ const LiveQueryFormComponent: React.FC<LiveQueryFormProps> = ({
             // Single-query fields must not ride along in pack mode. `defaultValue` suppresses
             // the reset effect below, so a saved query picked before switching to Pack would
             // otherwise still be posted and get compared against the pack's queries server-side.
-            saved_query_id: !isPackMode ? values.savedQueryId : undefined,
+            saved_query_id: !isPackMode ? values.savedQueryId || undefined : undefined,
             query: !isPackMode ? query : undefined,
             alert_ids: values.alertIds,
             pack_id: isPackMode && values?.packId?.length ? values?.packId[0] : undefined,

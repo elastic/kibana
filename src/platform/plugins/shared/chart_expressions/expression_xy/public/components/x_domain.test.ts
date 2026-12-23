@@ -7,25 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getAdjustedInterval } from '@kbn/charts-plugin/public';
 import type { DatatableUtilitiesService } from '@kbn/data-plugin/common';
 import type { CommonXYDataLayerConfig } from '../../common';
 import { getXDomain } from './x_domain';
-
-const ADJUSTED_INTERVAL = 1618; // arbitrary value returned by the getAdjustedInterval mock
-
-jest.mock('@kbn/charts-plugin/public', () => ({
-  Endzones: () => null,
-  getAdjustedInterval: jest.fn(() => ADJUSTED_INTERVAL),
-}));
-
-const getAdjustedIntervalMock = getAdjustedInterval as jest.MockedFunction<
-  typeof getAdjustedInterval
->;
-
-beforeEach(() => {
-  getAdjustedIntervalMock.mockClear();
-});
 
 interface DateHistogramMeta {
   timeRange?: { from: string; to: string };
@@ -104,6 +88,58 @@ describe('getXDomain', () => {
       expect(extendedDomain).toEqual({ min: 500, max: 8500, minInterval: 1000 });
     });
 
+    it('extends the max by one interval when there are no bars', () => {
+      const { extendedDomain } = getXDomain(
+        datatableUtilities,
+        [createLayer([2000, 5000])],
+        1000,
+        true,
+        false,
+        false,
+        'UTC'
+      );
+
+      expect(extendedDomain).toEqual({ min: 0, max: 10000, minInterval: 1000 });
+    });
+
+    it('keeps the last row value as the max when it is past the end of the range', () => {
+      const withBars = getXDomain(
+        datatableUtilities,
+        [createLayer([2000, 9500])],
+        1000,
+        true,
+        false,
+        true,
+        'UTC'
+      );
+      const withoutBars = getXDomain(
+        datatableUtilities,
+        [createLayer([2000, 9500])],
+        1000,
+        true,
+        false,
+        false,
+        'UTC'
+      );
+
+      expect(withBars.extendedDomain).toHaveProperty('max', 9500);
+      expect(withoutBars.extendedDomain).toHaveProperty('max', 10500);
+    });
+
+    it('extends the precomputed max by one interval when there are no bars', () => {
+      const { extendedDomain } = getXDomain(
+        datatableUtilities,
+        [createLayer([2000, 5000], { min: 500, max: 8500 })],
+        1000,
+        true,
+        false,
+        false,
+        'UTC'
+      );
+
+      expect(extendedDomain).toEqual({ min: 500, max: 9500, minInterval: 1000 });
+    });
+
     it('merges precomputed extents across layers', () => {
       const { extendedDomain } = getXDomain(
         datatableUtilities,
@@ -134,23 +170,31 @@ describe('getXDomain', () => {
         'UTC'
       );
 
-      expect(getAdjustedIntervalMock).not.toHaveBeenCalled();
       expect(extendedDomain).toHaveProperty('minInterval', 1000);
     });
 
     it('adjusts the interval from the data for calendar units', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      const months = ['2026-01-01', '2026-02-01', '2026-03-01'].map((day) =>
+        Date.parse(`${day}T00:00:00.000Z`)
+      );
+      const monthlyUtilities = createDatatableUtilities({
+        timeRange: { from: '2026-01-01T00:00:00.000Z', to: '2026-03-30T00:00:00.000Z' },
+        dropPartials: false,
+      });
+
       const { extendedDomain } = getXDomain(
-        datatableUtilities,
-        [createLayer([2000, 5000])],
-        1000 * 60 * 60 * 24, // 1 day in milliseconds
+        monthlyUtilities,
+        [createLayer(months)],
+        30 * DAY,
         true,
         false,
         true,
         'UTC'
       );
 
-      expect(getAdjustedIntervalMock).toHaveBeenCalledTimes(1);
-      expect(extendedDomain).toHaveProperty('minInterval', ADJUSTED_INTERVAL);
+      // The shortest bucket in the data (February) wins over the nominal 30 days.
+      expect(extendedDomain).toEqual({ min: months[0], max: months[2], minInterval: 28 * DAY });
     });
   });
 

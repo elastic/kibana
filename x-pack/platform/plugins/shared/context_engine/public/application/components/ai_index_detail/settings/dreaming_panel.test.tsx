@@ -39,7 +39,7 @@ jest.mock('../../../hooks/use_ki_type_counts', () => ({
         { type: 'fact.preference', count: 100 },
         { type: 'fact.decision', count: 28 },
         { type: 'entity.customer', count: 31 },
-        { type: 'memory.relationship', count: 44 },
+        { type: 'relationship', count: 44 },
       ],
       truncated: false,
     },

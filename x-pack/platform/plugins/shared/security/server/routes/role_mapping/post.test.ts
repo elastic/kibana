@@ -7,11 +7,57 @@
 
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
+import type { ZodType } from '@kbn/zod';
 
 import { defineRoleMappingPostRoutes } from './post';
 import { routeDefinitionParamsMock } from '../index.mock';
 
 describe('POST role mappings', () => {
+  describe('request validation', () => {
+    const getBodySchema = () => {
+      const routeParams = routeDefinitionParamsMock.create();
+      defineRoleMappingPostRoutes(routeParams);
+      const [[{ validate }]] = routeParams.router.post.mock.calls;
+      return (validate as { body: ZodType }).body;
+    };
+
+    it('applies defaults and preserves arbitrary Elasticsearch rules and metadata', () => {
+      const body = getBodySchema();
+      expect(body.parse({ enabled: 'TRUE' })).toEqual({
+        enabled: true,
+        roles: [],
+        role_templates: [],
+        rules: {},
+        metadata: {},
+      });
+      const input = {
+        enabled: false,
+        rules: { all: [{ field: { username: 'test' } }] },
+        metadata: { arbitrary: { value: 1 } },
+        role_templates: [{ template: null, format: 'json' }],
+      };
+      expect(body.parse(input)).toEqual({ ...input, roles: [] });
+    });
+
+    it('rejects invalid fields, unknown keys, and arrays over the existing limit', () => {
+      const body = getBodySchema();
+      expect(body.safeParse({ enabled: true, extra: true }).success).toBe(false);
+      expect(body.safeParse({ enabled: true, role_templates: [{}] }).success).toBe(false);
+      expect(
+        body.safeParse({ enabled: true, role_templates: [{ template: {}, extra: 1 }] }).success
+      ).toBe(false);
+      expect(
+        body.safeParse({ enabled: true, role_templates: [{ template: {}, format: 'yaml' }] })
+          .success
+      ).toBe(false);
+      expect(body.safeParse({ enabled: true, roles: Array(101).fill('role') }).success).toBe(false);
+      expect(
+        body.safeParse({ enabled: true, role_templates: Array(101).fill({ template: {} }) }).success
+      ).toBe(false);
+      expect(body.safeParse({ enabled: 'yes' }).success).toBe(false);
+    });
+  });
+
   it('allows a role mapping to be created', async () => {
     const mockRouteDefinitionParams = routeDefinitionParamsMock.create();
     const mockContext = {

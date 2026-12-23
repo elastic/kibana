@@ -31,7 +31,13 @@ describe('startConnectorCatalog', () => {
     getManifest: jest.fn(),
     getDefinitions: jest.fn(),
   };
-  const actionTypeRegistry = { has: jest.fn(), register: jest.fn() };
+  const actionTypeRegistry = {
+    has: jest.fn(),
+    isVersioned: jest.fn(),
+    hasVersion: jest.fn(),
+    registerNewVersion: jest.fn(),
+    markUnbuildableVersion: jest.fn(),
+  };
   const buildType = jest.fn();
 
   const startCatalog = (overrides: Partial<Parameters<typeof startConnectorCatalog>[0]> = {}) =>
@@ -49,6 +55,8 @@ describe('startConnectorCatalog', () => {
     storage.getManifest.mockResolvedValue(manifest);
     storage.getDefinitions.mockResolvedValue([definition]);
     actionTypeRegistry.has.mockReturnValue(false);
+    actionTypeRegistry.isVersioned.mockReturnValue(false);
+    actionTypeRegistry.hasVersion.mockReturnValue(false);
     buildType.mockReturnValue(
       getConnectorType({
         id: '.catalog-test',
@@ -69,14 +77,18 @@ describe('startConnectorCatalog', () => {
 
     expect(storage.getManifest).not.toHaveBeenCalled();
     expect(storage.getDefinitions).not.toHaveBeenCalled();
-    expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+    expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
   });
 
   it('loads and logs the count at info', async () => {
     await startCatalog().ready;
 
     expect(storage.getManifest).toHaveBeenCalledTimes(1);
-    expect(actionTypeRegistry.register).toHaveBeenCalledTimes(1);
+    expect(actionTypeRegistry.registerNewVersion).toHaveBeenCalledTimes(1);
+    expect(actionTypeRegistry.registerNewVersion).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '.catalog-test' }),
+      definition.version
+    );
     expect(logger.info).toHaveBeenCalledWith(
       expect.stringMatching(/^Registered 1 connector type\(s\) from the connector catalog\.$/)
     );
@@ -103,7 +115,7 @@ describe('startConnectorCatalog', () => {
     expect(writableStorage.createDefinition).not.toHaveBeenCalled();
     expect(writableStorage.createAsset).not.toHaveBeenCalled();
     expect(writableStorage.replaceManifest).not.toHaveBeenCalled();
-    expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+    expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
@@ -129,7 +141,7 @@ describe('startConnectorCatalog', () => {
 
       const [options] = storage.getManifest.mock.calls[0];
       expect(sync).toHaveBeenCalledWith(options?.signal);
-      expect(actionTypeRegistry.register).toHaveBeenCalledTimes(1);
+      expect(actionTypeRegistry.registerNewVersion).toHaveBeenCalledTimes(1);
     });
 
     it('warns once and registers the stored type when sync fails', async () => {
@@ -141,7 +153,7 @@ describe('startConnectorCatalog', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         'The connector catalog sync failed: source unavailable'
       );
-      expect(actionTypeRegistry.register).toHaveBeenCalledTimes(1);
+      expect(actionTypeRegistry.registerNewVersion).toHaveBeenCalledTimes(1);
     });
 
     it('stops during a hung sync without reading storage or logging', async () => {
@@ -154,7 +166,7 @@ describe('startConnectorCatalog', () => {
       const [[signal]] = sync.mock.calls;
       expect(signal.aborted).toBe(true);
       expect(storage.getManifest).not.toHaveBeenCalled();
-      expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+      expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
       expect(logger.warn).not.toHaveBeenCalled();
     });
@@ -171,7 +183,7 @@ describe('startConnectorCatalog', () => {
       resolve();
       await ready;
 
-      expect(actionTypeRegistry.register).toHaveBeenCalledTimes(1);
+      expect(actionTypeRegistry.registerNewVersion).toHaveBeenCalledTimes(1);
       expect(logger.warn).not.toHaveBeenCalled();
       expect(jest.getTimerCount()).toBe(0);
     });
@@ -194,7 +206,7 @@ describe('startConnectorCatalog', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('load timed out after 100 ms')
       );
-      expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+      expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
     });
 
     it('times out a hung sync, warns, and still loads the stored catalog', async () => {
@@ -218,7 +230,7 @@ describe('startConnectorCatalog', () => {
         { signal: AbortSignal },
       ];
       expect(loadSignal.aborted).toBe(false);
-      expect(actionTypeRegistry.register).toHaveBeenCalledTimes(1);
+      expect(actionTypeRegistry.registerNewVersion).toHaveBeenCalledTimes(1);
       expect(jest.getTimerCount()).toBe(0);
     });
 
@@ -237,7 +249,7 @@ describe('startConnectorCatalog', () => {
 
       expect(logger.warn).toHaveBeenCalledTimes(1);
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('sync timed out'));
-      expect(actionTypeRegistry.register).toHaveBeenCalledTimes(1);
+      expect(actionTypeRegistry.registerNewVersion).toHaveBeenCalledTimes(1);
     });
 
     it('does not run sync when the catalog is disabled', async () => {
@@ -295,7 +307,7 @@ describe('startConnectorCatalog', () => {
       await jest.advanceTimersByTimeAsync(0);
 
       expect(storage.getDefinitions).not.toHaveBeenCalled();
-      expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+      expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
     });
 
@@ -324,7 +336,7 @@ describe('startConnectorCatalog', () => {
       expect(signal.aborted).toBe(true);
       expect(logger.warn).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
-      expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+      expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
       expect(jest.getTimerCount()).toBe(0);
     });
   });

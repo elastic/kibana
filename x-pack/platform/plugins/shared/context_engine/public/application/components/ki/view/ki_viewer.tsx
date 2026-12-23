@@ -23,18 +23,22 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useState } from 'react';
-import { readKiDocumentLifecycleStatus } from '../../../../../common/ki_lifecycle_status';
+import { isDreamedKiType } from '../../../../../common/dreaming';
+import {
+  readKiDocumentLifecycleStatus,
+  resolveKiStatus,
+} from '../../../../../common/ki_lifecycle_status';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../common/telemetry';
 import type { KiDocument } from '../../../../../common/http_api/knowledge_indicators';
 import { useCanWriteContextEngine } from '../../../hooks/use_can_write_context_engine';
 import { useKi } from '../../../hooks/use_ki';
 import type { SelectedKi } from '../../../hooks/use_selected_ki';
-import { resolveKiStatus } from '../../../utils/ki_expiry';
 import { getKiDisplayTitle } from '../list/list_ki_helpers';
 import { KiFormattedDate } from '../shared/ki_formatted_date';
 import { KiStatusBadge } from '../shared/ki_status_badge';
 import { KiTypeDisplay } from '../shared/ki_type_display';
-import { getKiTypePath } from '../shared/ki_type_groups';
+import { getKiTreeType, getKiTypePath } from '../shared/ki_type_groups';
+import { KiConnectionsSection } from './connections/ki_connections_section';
 import { KiContentPanel } from './content/ki_content_panel';
 import { ViewKiRawJsonPanel } from './content/view_ki_raw_json_panel';
 import { ViewKiMetadataPanel } from './metadata/view_ki_metadata_panel';
@@ -220,6 +224,10 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
   const canEdit = canWrite && !isDeleted;
   const showActions = canWrite && document !== undefined && !isEditing;
   const shownMode: KiViewerMode = isEditing ? 'content' : mode;
+  const showConnections =
+    shownMode === 'content' &&
+    document !== undefined &&
+    isDreamedKiType(getKiTreeType(document.type));
 
   return (
     <EuiPanel hasBorder paddingSize="l" css={styles.panel} data-test-subj="contextKiViewer">
@@ -277,6 +285,10 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
         />
       )}
 
+      {showConnections ? (
+        <KiConnectionsSection aiIndexId={aiIndexId} kiId={ki?.id ?? kiId} />
+      ) : null}
+
       <EuiAccordion
         id={detailsId}
         initialIsOpen={false}
@@ -292,7 +304,12 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
         data-test-subj="contextKiViewerDetails"
       >
         <EuiSpacer size="m" />
-        <ViewKiMetadataPanel kiId={ki?.id ?? kiId} document={document} isLoading={isLoading} />
+        <ViewKiMetadataPanel
+          kiId={ki?.id ?? kiId}
+          document={document}
+          references={ki?.resolved_references}
+          isLoading={isLoading}
+        />
       </EuiAccordion>
 
       {showActions ? (

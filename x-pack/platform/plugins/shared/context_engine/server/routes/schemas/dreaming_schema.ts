@@ -283,7 +283,7 @@ export const dreamingConfigSchema = schema.object(
             maxSize: MAX_DREAMING_RELATIONSHIP_TYPES,
             meta: {
               description:
-                'Relationship types between the entities dreaming builds, each stored as a `memory.relationship` KI. When set, facts also link to the entities they are about with the built-in `about` type, which cannot be configured. Omitted or empty: no relationships.',
+                'Relationship types between the entities dreaming builds, each stored as a `relationship` KI. When set, facts also link to the entities they are about with the built-in `about` type, which cannot be configured. Omitted or empty: no relationships.',
             },
           }
         )

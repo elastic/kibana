@@ -54,7 +54,7 @@ export function ReferenceChip({
   const content = (
     <>
       <span aria-hidden css={{ display: 'inline-flex', flex: '0 0 auto' }}>
-        <ReferenceTypeIcon type={toReferenceIconType(resolvedType)} color="gray" />
+        <ReferenceTypeIcon type={toReferenceIconType(resolvedType)} color="gray" size={14} />
       </span>
       <span css={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {expression}

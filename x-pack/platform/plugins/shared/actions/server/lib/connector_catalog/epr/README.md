@@ -20,7 +20,7 @@ A catalog update must never change a saved connector. Elastic does not upgrade a
 - it lists an `id@version` twice.
 - the stored manifest no longer parses, or its `catalogVersion` is not a semver version. A catalog that cannot be compared could hide a rollback.
 
-A package may list several versions of a connector id. The actions plugin registers 1 type per id, so it tries the newest stored version first, and an older one only when the newest fails to build. Saved connectors run that version until each connector runs its pinned version (elastic/kibana#302078).
+A package may list several versions of a connector id. The actions plugin registers every stored version on one versioned type per id, and each connector runs the version it is pinned to. A version that fails to build is marked unbuildable and does not stop the others.
 
 ## Local development
 

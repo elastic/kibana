@@ -23,19 +23,19 @@ import type {
  */
 class TriggerSchemas {
   private extensions: WorkflowsExtensionsPublicPluginStart | null = null;
-  private pageTriggerEnabled = false;
+  private formTriggerEnabled = false;
 
   public initialize(
     workflowsExtensions: WorkflowsExtensionsPublicPluginStart,
-    { pagesEnabled = false }: { pagesEnabled?: boolean } = {}
+    { formsEnabled = false }: { formsEnabled?: boolean } = {}
   ): void {
     this.extensions = workflowsExtensions;
-    this.pageTriggerEnabled = pagesEnabled;
+    this.formTriggerEnabled = formsEnabled;
   }
 
-  /** Built-in trigger options for YAML schema generation (`workflowsManagement.pages.enabled`). */
+  /** Built-in trigger options for YAML schema generation (`workflowsManagement.forms.enabled`). */
   public getTriggerSchemaOptions(): TriggerSchemaOptions {
-    return { includePageTrigger: this.pageTriggerEnabled };
+    return { includeFormTrigger: this.formTriggerEnabled };
   }
 
   /**

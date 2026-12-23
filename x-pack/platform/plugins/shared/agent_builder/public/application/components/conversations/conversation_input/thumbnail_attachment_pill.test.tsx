@@ -33,4 +33,11 @@ describe('ThumbnailAttachmentPill', () => {
 
     expect(screen.queryByTestId('agentBuilderAttachmentPillView-img1')).not.toBeInTheDocument();
   });
+
+  it('shows an uploading status and no view button while the image is uploading', () => {
+    render(<ThumbnailAttachmentPill {...baseProps} onClick={jest.fn()} isLoading />);
+
+    expect(screen.getByRole('status', { name: 'Uploading photo.png' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View image photo.png' })).not.toBeInTheDocument();
+  });
 });
