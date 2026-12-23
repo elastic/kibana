@@ -34,7 +34,6 @@ import {
   ALL_LEVELS_HEADLINE,
   COUNTS_FAILED,
   FAILED_TITLE,
-  LEVEL_LABEL,
   NOT_ENOUGH_HISTORY_BODY,
   NOT_ENOUGH_HISTORY_TITLE,
   PRIVILEGES_FAILED,
@@ -42,6 +41,7 @@ import {
   STORE_UNAVAILABLE,
   VS_PREVIOUS_PERIOD,
   getHeadlineLabel,
+  getHeadlineLevelPart,
   getHeadlineLinkLabel,
   getSubtitle,
   getTimedOutTitle,
@@ -77,14 +77,12 @@ const getLevelsLabel = (levels: readonly PostureLevel[]): string => {
   const sorted = sortLevels(levels);
   const locale = i18n.getLocale();
   if (sorted.length === POSTURE_LEVELS.length) return ALL_LEVELS_HEADLINE;
-  // the first level is capitalised, the others are not, and every level but the last keeps its hyphen.
-  const names = sorted.map((level, index) =>
-    index === 0 ? LEVEL_LABEL[level] : LEVEL_LABEL[level].toLocaleLowerCase(locale)
+  const parts = sorted.map((level, index) =>
+    getHeadlineLevelPart(level, index === sorted.length - 1)
   );
-  const list = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(
-    names.map((name, index) => (index < names.length - 1 ? `${name}-` : name))
-  );
-  return getHeadlineLabel(list);
+  const list = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(parts);
+  const label = getHeadlineLabel(list);
+  return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
 };
 
 interface RiskPostureSectionProps {

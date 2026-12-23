@@ -122,9 +122,21 @@ export const ALL_LEVELS_HEADLINE = i18n.translate(
   }
 );
 
-/** `levels` reads like "Critical- and high": every level but the last has a hyphen of its own. */
+/**
+ * One level in the headline, in the form the list needs: "critical-" before another level and
+ * "high-risk" for the last one, so "Critical- and high-risk entities". The hyphen, the ending and
+ * the casing are the translators' to choose.
+ */
+export const getHeadlineLevelPart = (level: PostureLevel, isLast: boolean): string =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.headline.levelPart', {
+    defaultMessage:
+      '{level, select, Critical {critical} High {high} Moderate {moderate} Low {low} other {}}{isLast, select, true {-risk} other {-}}',
+    values: { level, isLast: String(isLast) },
+  });
+
+/** `levels` is the joined list of the level parts, like "critical- and high-risk". */
 export const getHeadlineLabel = (levels: string): string =>
   i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.headline.levels', {
-    defaultMessage: '{levels}-risk entities',
+    defaultMessage: '{levels} entities',
     values: { levels },
   });
