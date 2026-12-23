@@ -240,11 +240,15 @@ export async function markExecutionFailedTaskRecovery(
       | 'TaskAttemptsExhaustedError'
       | typeof MISSING_EXECUTION_IDENTITY_ERROR_TYPE;
   },
-  options: { refresh?: boolean | 'wait_for'; releaseQuota?: boolean } = {},
+  options: { refresh?: boolean | 'wait_for' } = {},
   sourceExecution?: Partial<EsWorkflowExecution>
 ): Promise<void> {
   const error = { type, message };
   const finishedAt = new Date().toISOString();
+  // A pending run never started, so it gives its quota back. A replacement run can start right
+  // away, so its quota search must already see this update.
+  const releasesQuota =
+    sourceExecution?.status === ExecutionStatus.PENDING && Boolean(sourceExecution.quotaKey);
 
   await workflowExecutionRepository.updateWorkflowExecution(
     {
@@ -252,9 +256,9 @@ export async function markExecutionFailedTaskRecovery(
       status: ExecutionStatus.FAILED,
       error,
       finishedAt,
-      ...(options.releaseQuota && sourceExecution?.quotaKey && { quotaKey: null }),
+      ...(releasesQuota && { quotaKey: null }),
     },
-    { refresh: options.refresh ?? false }
+    { refresh: options.refresh ?? (releasesQuota ? 'wait_for' : false) }
   );
 
   await publishFinishedWorkflowExecution(sourceExecution, {

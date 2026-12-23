@@ -282,8 +282,33 @@ describe('WorkflowDetailHeader', () => {
       }
     );
 
+    it('refreshes usage when the quota window resets', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-17T23:58:00.000Z') });
+      mockUseWorkflowsCapabilities.mockReturnValue(defaultWorkflowsCapabilities);
+      getTriggerQuotaUsage
+        .mockResolvedValueOnce({ 'test-123': [{ ...usage, used: 5 }] })
+        .mockResolvedValueOnce({
+          'test-123': [{ ...usage, used: 0, resetsAt: '2026-12-19T00:00:00.000Z' }],
+        });
+      const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+      act(() => {
+        store.dispatch(setWorkflow(savedWorkflow));
+      });
+      expect(await screen.findByText('Quota: 5 / 5 (manual)')).toBeInTheDocument();
+      const calls = getTriggerQuotaUsage.mock.calls.length;
+
+      act(() => {
+        jest.advanceTimersByTime(121_000);
+      });
+      expect(await screen.findByText('Quota: 0 / 5 (manual)')).toBeInTheDocument();
+      act(() => {
+        jest.advanceTimersByTime(60 * 60_000);
+      });
+      expect(getTriggerQuotaUsage).toHaveBeenCalledTimes(calls + 1);
+    });
+
     it('loads usage for the saved trigger quotas and refreshes it on focus instead of polling', async () => {
-      jest.useFakeTimers();
+      jest.useFakeTimers({ now: new Date('2026-12-17T12:00:00.000Z') });
       mockUseWorkflowsCapabilities.mockReturnValue({
         ...defaultWorkflowsCapabilities,
         canReadManagedWorkflowExecution: false,

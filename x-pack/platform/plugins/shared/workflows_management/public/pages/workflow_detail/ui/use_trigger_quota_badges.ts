@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 import type { AppHeaderBadge } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { useQuery } from '@kbn/react-query';
-import type { WorkflowDetailDto } from '@kbn/workflows';
+import type { TriggerQuotaUsage, WorkflowDetailDto } from '@kbn/workflows';
 import { useWorkflowsApi } from '@kbn/workflows-ui';
 
 const resetTimeOptions: Intl.DateTimeFormatOptions = {
@@ -30,6 +30,17 @@ const formatResetTime = (resetsAt: string): string => {
   }).format(date);
 };
 
+// Keeps a browser clock that is ahead of the server from sending a request each millisecond.
+const MIN_REFETCH_MS = 30_000;
+
+const getMsUntilReset = (usage: TriggerQuotaUsage[] | undefined): number | false =>
+  usage?.length
+    ? Math.max(
+        Math.min(...usage.map(({ resetsAt }) => Date.parse(resetsAt))) - Date.now(),
+        MIN_REFETCH_MS
+      )
+    : false;
+
 export const useTriggerQuotaBadges = (
   workflowId: string | undefined,
   workflow: WorkflowDetailDto | undefined,
@@ -48,6 +59,8 @@ export const useTriggerQuotaBadges = (
     queryKey: ['workflows', workflowId, 'quotas'],
     enabled,
     queryFn: ({ signal }) => api.getTriggerQuotaUsage({ ids, signal }),
+    // Usage goes back to zero when the window resets, so refresh it then.
+    refetchInterval: (usage) => getMsUntilReset(workflowId ? usage?.[workflowId] : undefined),
   });
 
   return useMemo<AppHeaderBadge[]>(() => {
