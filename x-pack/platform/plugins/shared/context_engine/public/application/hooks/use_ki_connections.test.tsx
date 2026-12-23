@@ -53,6 +53,7 @@ describe('useKiConnections', () => {
         {
           relationship: { id: 'rel-1' },
           relation: 'hosts',
+          direction: 'outgoing',
           ki: { id: 'ki-2', type: 'entity.service' },
         },
       ],

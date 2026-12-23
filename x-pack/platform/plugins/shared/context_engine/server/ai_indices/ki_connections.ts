@@ -8,25 +8,31 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { MAX_KI_CONNECTIONS } from '../../common/constants';
-import { RELATIONSHIP_KI_TYPE, RELATIONSHIP_RELATION_ATTRIBUTE } from '../../common/dreaming';
+import {
+  RELATIONSHIP_FROM_ATTRIBUTE,
+  RELATIONSHIP_KI_TYPE,
+  RELATIONSHIP_RELATION_ATTRIBUTE,
+  RELATIONSHIP_TO_ATTRIBUTE,
+} from '../../common/dreaming';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import type {
   KiConnection,
+  KiConnectionDirection,
   KiConnectionEnd,
   KiDocument,
   ListKiConnectionsResponse,
 } from '../../common/http_api/knowledge_indicators';
 import { readKiDocumentLifecycleStatus } from '../../common/ki_lifecycle_status';
-import { kiIdFromUri, kiUri } from '../../common/ki_uri';
+import { kiUri } from '../../common/ki_uri';
 import { pickCurrentRevision, REVISION_TIE_WINDOW } from './ki_get';
 import { findReferenceTargets, isKiDocumentVisible } from './ki_reference_targets';
+import { relationshipEndsFilter } from './ki_relationships';
 
 const CONNECTION_SOURCE = [
   'id',
   'type',
   'title',
   'attributes',
-  'references',
   'governance.lifecycle.status',
   'permissions',
   'updated_at',
@@ -47,6 +53,7 @@ type RelationshipHit = estypes.SearchHit<KiDocument>;
 
 interface RelationshipLink {
   relation: string;
+  direction: KiConnectionDirection;
   otherId: string;
 }
 
@@ -57,7 +64,7 @@ interface LinkedRelationship {
 }
 
 /**
- * The current revision of each relationship that references the KI, most recently updated first.
+ * The current revision of each relationship that goes from or to the KI, most recently updated first.
  * Deleted relationships are kept. On a data stream the tombstone is the current revision, and
  * filtering it out in the query would surface the live revision before it.
  */
@@ -75,10 +82,7 @@ const searchLinkingRelationships = async (
     sort: NEWEST_UPDATED_FIRST,
     query: {
       bool: {
-        filter: [
-          { term: { type: RELATIONSHIP_KI_TYPE } },
-          { term: { 'references.uri': kiUri(kiId) } },
-        ],
+        filter: [{ term: { type: RELATIONSHIP_KI_TYPE } }, relationshipEndsFilter([kiId])],
       },
     },
     collapse: {
@@ -107,24 +111,19 @@ const isCurrent = (document: KiDocument | undefined, spaceId: string): document 
   readKiDocumentLifecycleStatus(document) !== 'deleted' &&
   isKiDocumentVisible(document, spaceId);
 
-const endIds = (document: KiDocument): string[] =>
-  (document.references ?? []).flatMap(({ uri, relation }) =>
-    relation === 'relates_to' && uri !== undefined ? (kiIdFromUri(uri) ?? []) : []
-  );
-
-/**
- * The id of the other `relates_to` end of a relationship whose one end is `kiId`. The search matches
- * `references.uri` under any relation, so a relationship `derived_from` the KI is not a link to it.
- */
-const otherEndId = (document: KiDocument, kiId: string): string | undefined => {
-  const ends = endIds(document);
-  return ends.includes(kiId) ? ends.find((id) => id !== kiId) : undefined;
-};
-
 const linkOf = (document: KiDocument, kiId: string): RelationshipLink | undefined => {
-  const relation = document.attributes?.[RELATIONSHIP_RELATION_ATTRIBUTE];
-  const otherId = otherEndId(document, kiId);
-  return typeof relation === 'string' && otherId !== undefined ? { relation, otherId } : undefined;
+  const {
+    [RELATIONSHIP_RELATION_ATTRIBUTE]: relation,
+    [RELATIONSHIP_FROM_ATTRIBUTE]: from,
+    [RELATIONSHIP_TO_ATTRIBUTE]: to,
+  } = document.attributes ?? {};
+  if (typeof relation !== 'string' || typeof from !== 'string' || typeof to !== 'string') {
+    return undefined;
+  }
+  if (from === kiId) {
+    return { relation, direction: 'outgoing', otherId: to };
+  }
+  return to === kiId ? { relation, direction: 'incoming', otherId: from } : undefined;
 };
 
 const linkedRelationship = (
@@ -189,6 +188,7 @@ export const findKiConnections = async (
     return {
       relationship: { id, ...(typeof title === 'string' && { title }) },
       relation: link.relation,
+      direction: link.direction,
       ki,
     };
   });

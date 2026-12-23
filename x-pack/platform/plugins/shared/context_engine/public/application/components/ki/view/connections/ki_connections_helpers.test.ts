@@ -11,6 +11,7 @@ import { getKiRelationLabel, splitKiConnections } from './ki_connections_helpers
 const connection = (relation: string, id: string, type?: string): KiConnection => ({
   relationship: { id: `rel-${id}` },
   relation,
+  direction: 'outgoing',
   ki: { id, index: 'backing-1', status: 'active', ...(type !== undefined ? { type } : {}) },
 });
 

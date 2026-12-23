@@ -56,6 +56,7 @@ if (sourceKi === undefined || drawnTargetKi === undefined) {
 const connectionToDrawnTarget: KiConnection = {
   relationship: { id: 'rel-1' },
   relation: 'relates_to',
+  direction: 'outgoing',
   ki: { id: 'drawn-target', type: `${FACT_TYPE_PREFIX}query` },
 };
 
