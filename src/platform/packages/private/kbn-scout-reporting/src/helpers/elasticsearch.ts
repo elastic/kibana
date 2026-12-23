@@ -32,6 +32,8 @@ export async function getValidatedESClient(
   const es = new ESClient({
     Connection: HttpConnection,
     requestTimeout: 60_000,
+    // THROWAWAY: the client ignores HTTPS_PROXY on its own; route through the Citadel proxy when set
+    proxy: process.env.HTTPS_PROXY || undefined,
     ...esClientOptions,
   });
 

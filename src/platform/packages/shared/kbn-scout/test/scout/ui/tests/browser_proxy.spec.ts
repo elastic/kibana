@@ -26,4 +26,12 @@ test.describe('Browser proxy environment', { tag: ['@local-stateful-classic'] },
 
     expect(await visitSite(launchOptions)).toStrictEqual({ http: 'site', https: 'site' });
   });
+
+  test('uses the proxy when launched with the Scout launch options and proxy', async ({
+    visitSite,
+  }) => {
+    const { launchOptions, proxy } = createPlaywrightConfig({ testDir: '.' }).use ?? {};
+
+    expect(await visitSite(launchOptions, proxy)).toStrictEqual({ http: 'proxy', https: 'proxy' });
+  });
 });

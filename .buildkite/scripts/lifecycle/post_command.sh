@@ -54,6 +54,17 @@ if [[ "$IS_TEST_EXECUTION_STEP" == "true" ]]; then
   buildkite-agent artifact upload "$(printf '%s;' "${ARTIFACT_PATTERNS[@]}")"
 
   if [[ $BUILDKITE_COMMAND_EXIT_STATUS -ne 0 ]]; then
+    # THROWAWAY: find out why the reporter's fetch() to ci-stats.kibana.dev connects directly on a
+    # Citadel enforced-egress agent. Proxy credentials are masked.
+    echo "--- THROWAWAY: proxy diagnostics for the Failed Test Reporter"
+    env | grep -iE '^(https?_proxy|no_proxy|node_use_env_proxy|node_extra_ca_certs|node_options)=' |
+      sed -E 's#//[^@/]*@#//***@#' || true
+    node -e "console.log(process.version, process.execArgv, 'NODE_USE_ENV_PROXY=' + process.env.NODE_USE_ENV_PROXY)" || true
+    echo "plain node fetch:"
+    node -e "fetch('https://ci-stats.kibana.dev/', { signal: AbortSignal.timeout(20000) }).then((r) => console.log('status', r.status)).catch((e) => console.log('error', e.cause?.message ?? e.message))" || true
+    echo "curl:"
+    curl -sS -o /dev/null -m 20 -w 'status %{http_code}\n' https://ci-stats.kibana.dev/ 2>&1 || true
+
     if [[ $BUILDKITE_TRIGGERED_FROM_BUILD_PIPELINE_SLUG == 'elasticsearch-serverless-intake' ]]; then
       echo "--- Run Failed Test Reporter (only junit)"
       node scripts/report_failed_tests --build-url="${BUILDKITE_BUILD_URL}#${BUILDKITE_JOB_ID}" 'target/junit/**/*.xml'\
