@@ -184,17 +184,20 @@ a `role`:
 - `origin`: the deepest component whose own failure a row shows. A caller quoting the
   callee's refusal, exception or error suffices. A caller's error naming the failed operation
   also identifies the callee as origin when exactly one mapped dependency serves that
-  operation and no row points elsewhere. A partial list cannot establish uniqueness.
+  operation and no row shows another component failing it; the callee's successes on other
+  calls do not clear it. A partial list cannot establish uniqueness.
   On a join, rows from either side count, not the event summary or hypothesis.
 - `affected`: other components whose requests failed, including intermediaries that reported
   or relayed the failure.
 - `unknown`: a named component whose role the evidence cannot establish.
 
-A caller is not the origin of a call that failed in its dependency. A bare error status,
-with nothing from the callee but its code, shows only that the request failed at the callee
-or below it. A route or timeout alone does not identify the faulty hop. A component whose
-own operation failed because it could not connect can be the `origin` while the dependency
-remains `unknown`. A handled error without a failed outcome does not establish a failure.
+A caller is not the origin of a call that a row shows failed in its dependency. A caller's row
+that reports only that a call failed, with nothing from the callee but a code or a generic
+error, shows only that the call failed at the callee or below it. A component whose own
+operation failed because it could not connect can be the `origin` while the dependency remains
+`unknown`. A dependency no row shows failing stays a hypothesis for Step 4 and does not take
+the `origin` from the component whose own failure a row shows. A handled error without a
+failed outcome does not establish a failure.
 
 When no row shows a component's own failure, nothing is the `origin`: a hop that only relayed
 the failure does not stand in for its cause.
