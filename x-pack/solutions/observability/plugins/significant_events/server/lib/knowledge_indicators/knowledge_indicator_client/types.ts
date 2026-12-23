@@ -60,6 +60,11 @@ export interface KnowledgeIndicatorClientDeps {
    * revisions may have committed; readers that must converge re-read on a schedule as well.
    */
   onWrite?: (sourceId: string) => void;
+  /**
+   * False when Discovery is off: query links are still written, but no Alerting v2 rule is created
+   * or updated for them. Defaults to `true`.
+   */
+  createsRules?: boolean;
   /** Test seam for the `search_embedding` model lookup. */
   searchEmbeddingModelResolver?: SearchEmbeddingModelResolver;
   /**

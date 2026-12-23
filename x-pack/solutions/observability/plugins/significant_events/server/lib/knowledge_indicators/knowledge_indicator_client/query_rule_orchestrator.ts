@@ -77,7 +77,13 @@ export class QueryRuleOrchestrator {
     private readonly isSignificantEventsEnabled: boolean,
     private readonly writer: IndicatorWriter,
     private readonly reader: IndicatorReader,
-    private readonly space: string
+    private readonly space: string,
+    /**
+     * False when Discovery is off (`xpack.significantEvents.discovery.enabled: false`): the
+     * detection engine builds its own rules from the query links, so a link marked `rule_backed`
+     * only means the query is watched. Rules that already exist are still removed with their query.
+     */
+    private readonly createsRules: boolean = true
   ) {}
 
   async syncQueries(
@@ -152,11 +158,13 @@ export class QueryRuleOrchestrator {
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      ({ createdIds, conflictIds } = await installQueries(
-        this.rulesManagementClient,
-        toCreate,
-        toUpdate
-      ));
+      if (this.createsRules) {
+        ({ createdIds, conflictIds } = await installQueries(
+          this.rulesManagementClient,
+          toCreate,
+          toUpdate
+        ));
+      }
     } catch (installError) {
       const failure = getInstallFailureDetails(installError);
       this.logger.error(
@@ -360,11 +368,13 @@ export class QueryRuleOrchestrator {
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      ({ createdIds, conflictIds } = await installQueries(
-        this.rulesManagementClient,
-        toPromote,
-        []
-      ));
+      if (this.createsRules) {
+        ({ createdIds, conflictIds } = await installQueries(
+          this.rulesManagementClient,
+          toPromote,
+          []
+        ));
+      }
     } catch (installError) {
       const failure = getInstallFailureDetails(installError);
       this.logger.error(

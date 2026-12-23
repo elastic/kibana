@@ -38,8 +38,11 @@ const makeLink = (
 
 function createOrchestrator({
   currentLinks = [] as QueryLink[],
+  createsRules = true,
 }: {
   currentLinks?: QueryLink[];
+  /** False when Discovery is off and the query link alone marks a query as watched. */
+  createsRules?: boolean;
 } = {}) {
   const rulesManagementClient = {
     createRule: jest.fn().mockResolvedValue(undefined),
@@ -67,7 +70,8 @@ function createOrchestrator({
     true,
     writer,
     reader,
-    SPACE
+    SPACE,
+    createsRules
   );
 
   return { orchestrator, rulesManagementClient, writer, reader, logger };
@@ -404,6 +408,62 @@ describe('QueryRuleOrchestrator', () => {
 
       expect(result).toEqual({ promoted: 0, skipped_ineligible: 1 });
       expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with rule creation off', () => {
+    it('writes new and changed queries as watched without creating or updating a rule', async () => {
+      const kept = makeLink({ id: 'kept', severity_score: 80, ruleBacked: true });
+      const removed = makeLink({ id: 'removed', severity_score: 80, ruleBacked: true });
+      const { orchestrator, rulesManagementClient, writer } = createOrchestrator({
+        currentLinks: [kept, removed],
+        createsRules: false,
+      });
+
+      await orchestrator.syncQueries(SOURCE, [
+        { ...kept.query, title: 'Renamed' },
+        makeQuery({ id: 'new-high', severity_score: 80 }),
+      ]);
+
+      expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
+      expect(rulesManagementClient.createRule).not.toHaveBeenCalled();
+      expect(rulesManagementClient.updateRule).not.toHaveBeenCalled();
+      const bulkOps = (writer.bulk as jest.Mock).mock.calls[0][1];
+      expect(bulkOps).toEqual(
+        expect.arrayContaining([
+          { index: { query: expect.objectContaining({ id: 'kept', rule_backed: true }) } },
+          { index: { query: expect.objectContaining({ id: 'new-high', rule_backed: true }) } },
+        ])
+      );
+    });
+
+    it('still removes the rule of a query that is no longer generated', async () => {
+      const removed = makeLink({ id: 'removed', severity_score: 80, ruleBacked: true });
+      const { orchestrator, rulesManagementClient } = createOrchestrator({
+        currentLinks: [removed],
+        createsRules: false,
+      });
+
+      await orchestrator.syncQueries(SOURCE, []);
+
+      expect(rulesManagementClient.bulkDeleteRules).toHaveBeenCalledWith(['rule-removed']);
+    });
+
+    it('promotes a query to watched without creating a rule', async () => {
+      const unbacked = makeLink({ id: 'low-sev', severity_score: 25, ruleBacked: false });
+      const { orchestrator, rulesManagementClient, writer } = createOrchestrator({
+        currentLinks: [unbacked],
+        createsRules: false,
+      });
+
+      const result = await orchestrator.promoteQueries(SOURCE, ['low-sev']);
+
+      expect(result).toEqual({ promoted: 1, skipped_ineligible: 0 });
+      expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
+      const bulkOps = (writer.bulk as jest.Mock).mock.calls[0][1];
+      expect(bulkOps[0].index.query).toEqual(
+        expect.objectContaining({ id: 'low-sev', rule_backed: true })
+      );
     });
   });
 

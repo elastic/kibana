@@ -5,8 +5,20 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { schema, type TypeOf } from '@kbn/config-schema';
 
 export const ConfigSchema = schema.object({
   enabled: schema.boolean({ defaultValue: true }),
+  /**
+   * Discovery, the scheduled detection pipeline. With `false`, scheduled discovery can't be turned
+   * on in any space and no Alerting v2 rule is created for knowledge indicator queries, because the
+   * detection engine (`xpack.nightshiftDetection.enabled`) builds its own. Spaces keep the
+   * Discovery workflows and rules they already have until they are handed over to the engine.
+   */
+  discovery: schema.object({
+    enabled: schema.boolean({ defaultValue: true }),
+  }),
 });
+
+/** The plugin's validated config, `xpack.significantEvents`. */
+export type SignificantEventsConfig = TypeOf<typeof ConfigSchema>;
