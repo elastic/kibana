@@ -31,6 +31,7 @@ import type {
 } from '@kbn/security-plugin-types-server';
 import { lazySchema, z } from '@kbn/zod';
 
+import { toAvatarFields } from './avatar_fields';
 import { bestEffortUserProfileIdResolver, resolveWorkloadBinder } from './bindings';
 import { ensureClusterPrivilege } from './cluster_privilege';
 import { auditableName, parseCreateServiceAccountParams } from './create_params';
@@ -110,16 +111,22 @@ const userManagedEntrySchema = z.object({ type: z.literal('user_managed') });
  *
  * The roles are bounded by what Elasticsearch allows, the same limits Kibana sends with. An
  * account written outside Kibana can hold that much, and it must still read as "taken" rather
- * than as unreadable. The description is left unbounded for the same reason.
+ * than as unreadable. The description, initials and color are left unbounded for the same reason.
  */
-const accountEntrySchema = z.object({
-  roles: z
-    .array(z.string().min(1).max(ES_SERVICE_ACCOUNT_ROLE_NAME_MAX_LENGTH))
-    .max(ES_SERVICE_ACCOUNT_MAX_ROLES),
-  enabled: z.boolean(),
-  // codeql[js/kibana/unbounded-string-in-schema] Elasticsearch caps it at 1,000 characters on write.
-  description: z.string().optional(),
-});
+const accountEntrySchema = lazySchema(() =>
+  z.object({
+    roles: z
+      .array(z.string().min(1).max(ES_SERVICE_ACCOUNT_ROLE_NAME_MAX_LENGTH))
+      .max(ES_SERVICE_ACCOUNT_MAX_ROLES),
+    enabled: z.boolean(),
+    // codeql[js/kibana/unbounded-string-in-schema] Elasticsearch caps it at 1,000 characters on write.
+    description: z.string().optional(),
+    // codeql[js/kibana/unbounded-string-in-schema] Elasticsearch caps it at two grapheme clusters on write.
+    initials: z.string().optional(),
+    // codeql[js/kibana/unbounded-string-in-schema] Elasticsearch accepts only a hex color on write.
+    color: z.string().optional(),
+  })
+);
 
 /**
  * The longest name Kibana reads from a recorded creator. Elasticsearch allows 1,024 characters
@@ -159,6 +166,8 @@ interface QueriedServiceAccount {
   roles: string[];
   enabled: boolean;
   description?: string;
+  initials?: string;
+  color?: string;
   created_by?: unknown;
   created_by_profile_uid?: unknown;
 }
@@ -171,6 +180,8 @@ interface ElasticsearchServiceAccount {
   roles: string[];
   enabled: boolean;
   description?: string;
+  initials?: string;
+  color?: string;
   createdBy?: ElasticsearchServiceAccountCreator;
 }
 
@@ -220,7 +231,16 @@ const UNREADABLE_CREATORS_LOGGED = 10;
 
 /** Narrows an account to the directory entry. */
 const toDirectoryEntry = (
-  { id, name, roles, enabled, description, createdBy }: ElasticsearchServiceAccount,
+  {
+    id,
+    name,
+    roles,
+    enabled,
+    description,
+    initials,
+    color,
+    createdBy,
+  }: ElasticsearchServiceAccount,
   assumable: boolean,
   fullNames: ReadonlyMap<string, string>
 ): ServiceAccountDirectoryEntry => ({
@@ -228,6 +248,7 @@ const toDirectoryEntry = (
   name,
   roles,
   ...toDescriptionField(description),
+  ...toAvatarFields({ initials, color }),
   enabled,
   assumable,
   ...(createdBy ? { createdBy: toCreatedBy(createdBy, fullNames) } : {}),
@@ -399,10 +420,8 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
     }
 
     const namespace = ES_SERVICE_ACCOUNT_NAMESPACE;
-    const { name, roles, description, platformAssumers } = parseCreateServiceAccountParams(
-      params,
-      ES_SERVICE_ACCOUNT_ROLE_LIMITS
-    );
+    const { name, roles, description, initials, color, platformAssumers } =
+      parseCreateServiceAccountParams(params, ES_SERVICE_ACCOUNT_ROLE_LIMITS);
     // Elasticsearch service accounts cannot be assumed by anything outside this Kibana. Dropping
     // the assumers would hand back an account the platform service cannot use.
     if (platformAssumers?.length) {
@@ -428,7 +447,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
       await esClient.transport.request({
         method: 'PUT',
         path: `/_security/service/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
-        body: { roles, ...toDescriptionField(description) },
+        body: { roles, ...toDescriptionField(description), ...toAvatarFields({ initials, color }) },
         querystring: { refresh: 'wait_for' },
       });
     } catch (e) {
@@ -493,6 +512,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
       name,
       roles,
       ...toDescriptionField(description),
+      ...toAvatarFields({ initials, color }),
     };
   }
 
@@ -567,6 +587,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
             roles,
             enabled,
             description,
+            ...toAvatarFields(rawAccount),
             ...(createdBy && { createdBy }),
           },
         ];
@@ -1350,6 +1371,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
       roles: parsed.data.roles,
       enabled: parsed.data.enabled,
       ...toDescriptionField(parsed.data.description),
+      ...toAvatarFields(parsed.data),
       ...(createdBy && { createdBy }),
     };
   }
