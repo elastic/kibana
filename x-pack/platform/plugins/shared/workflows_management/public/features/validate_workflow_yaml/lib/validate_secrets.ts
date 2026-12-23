@@ -6,6 +6,7 @@
  */
 
 import type { Document, LineCounter } from 'yaml';
+import type { SecretMetadata } from '@kbn/secrets';
 import { isValidSecretName } from '@kbn/secrets';
 import { WORKFLOW_VALIDATION_RULES } from '@kbn/workflows';
 import type { SecretExpressionInText, SecretUse, YamlValidationResult } from '@kbn/workflows-yaml';
@@ -54,6 +55,11 @@ const findSecretExpressions = ({
       end: range.start + expression.range.end,
     },
   }));
+
+// The editor renders hovers as trusted Markdown with HTML, and any user who manages secrets writes
+// descriptions, so all punctuation is escaped to show them as plain text.
+const describeSecret = ({ description }: SecretMetadata): string | null =>
+  description ? description.replace(/[!-/:-@[-`{-~]/g, '\\$&') : null;
 
 /** The expressions a problem is about, or the whole text when it is about none, as with a tag. */
 const getProblemRanges = ({
@@ -130,6 +136,9 @@ export const validateSecrets = ({
   );
 
   // Until the secrets load, whether a secret exists is not known, so none is shown as valid.
+  const secretsByName = new Map<string, SecretMetadata>(
+    secrets.list?.map((secret) => [secret.name, secret])
+  );
   const validExpressions = secrets.list
     ? uses
         .filter(({ problem }) => !problem)
@@ -139,13 +148,16 @@ export const validateSecrets = ({
 
   return [
     ...problemResults,
-    ...validExpressions.map(({ range }): YamlValidationResult => ({
-      id: `secret-validation-valid-${range.start}`,
-      owner: 'secret-validation',
-      severity: null,
-      message: null,
-      hoverMessage: null,
-      ...toPosition(range),
-    })),
+    ...validExpressions.map(({ names: [name], range }): YamlValidationResult => {
+      const secret = secretsByName.get(name);
+      return {
+        id: `secret-validation-valid-${range.start}`,
+        owner: 'secret-validation',
+        severity: null,
+        message: null,
+        hoverMessage: secret ? describeSecret(secret) : null,
+        ...toPosition(range),
+      };
+    }),
   ];
 };

@@ -66,7 +66,12 @@ describe('validateSecrets', () => {
     const yaml = workflow({ stepType: 'http', text: 'Bearer {{ secrets.token }}' });
 
     expect(validate(yaml, [createSecretMetadataMock('token')])).toEqual([
-      expect.objectContaining({ owner: 'secret-validation', severity: null, message: null }),
+      expect.objectContaining({
+        owner: 'secret-validation',
+        severity: null,
+        message: null,
+        hoverMessage: null,
+      }),
     ]);
     expect(getMarkedSource(yaml, [createSecretMetadataMock('token')])).toEqual([
       { severity: null, source: '{{ secrets.token }}' },
@@ -141,6 +146,17 @@ describe('validateSecrets', () => {
 
     expect(validate(yaml, [createSecretMetadataMock('token')])).toEqual([
       expect.objectContaining({ severity: null, startLineNumber: 7, startColumn: 15 }),
+    ]);
+  });
+
+  it('shows the description of a valid secret on hover, as plain text', () => {
+    const yaml = workflow({ stepType: 'http', text: '{{ secrets.token }}' });
+    const description = 'Prod <img src=x> [key](command:run)';
+
+    expect(validate(yaml, [createSecretMetadataMock('token', { description })])).toEqual([
+      expect.objectContaining({
+        hoverMessage: String.raw`Prod \<img src\=x\> \[key\]\(command\:run\)`,
+      }),
     ]);
   });
 
