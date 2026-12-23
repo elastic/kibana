@@ -20,24 +20,21 @@ export const lineClamp = () =>
 
 export type LineClamp = z.infer<ReturnType<typeof lineClamp>>;
 
-const clamp = (lines: number) => `
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: ${lines};
-`;
+const { handles } = isomerDistillery.createStyleModule('componentsLineClamp', ({ css }) => {
+  const clamp = (lines: number) => css`
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: ${lines};
 
-const { handles } = isomerDistillery.createStyleModule('componentsLineClamp', ({ css }) => ({
-  lines1: css`
-    ${clamp(1)}
-  `,
-  lines2: css`
-    ${clamp(2)}
-  `,
-  lines3: css`
-    ${clamp(3)}
-  `,
-}));
+    /* A clipped link must be visible while it has keyboard focus. */
+    &:has(:focus-visible) {
+      overflow: visible;
+      -webkit-line-clamp: none;
+    }
+  `;
+  return { lines1: clamp(1), lines2: clamp(2), lines3: clamp(3) };
+});
 
 /** The style handle that clamps a block to `lines`, if any. */
 export const lineClampHandle = (lines: LineClamp): StyleHandle | undefined =>

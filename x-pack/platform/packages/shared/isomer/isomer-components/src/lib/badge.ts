@@ -43,13 +43,15 @@ const { handles } = isomerDistillery.createStyleModule(
   ({ css, tokens: { border, color, font, size } }) => ({
     badge: css`
       display: inline-block;
+      box-sizing: border-box;
+      max-width: 100%;
       margin-inline-end: ${size.xs};
       padding: 0 calc(${size.s} - ${border.width.thin});
       border: ${border.width.thin} solid transparent;
       border-radius: ${size.l};
       font-weight: ${font.weight.medium};
       line-height: calc(${font.lineHeight.xs} + 2 * ${border.width.thin});
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     `,
     hollow: css`
       border-color: ${color.border.plain};

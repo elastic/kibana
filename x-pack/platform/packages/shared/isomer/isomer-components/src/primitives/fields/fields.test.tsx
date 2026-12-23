@@ -79,6 +79,16 @@ describe('fields', () => {
     expect(surfaces.text.renderNode(node)).toBe('Severity: Critical\nOwner: SRE');
   });
 
+  it('wraps a long badge within its container', () => {
+    const node = fieldsOf({ label: 'Note', value: 'x'.repeat(1000), badge: 'danger' });
+    const { html } = surfaces.html.render({ type: 'view', body: [node] });
+    const [, badge] = html.match(/\.componentsBadge-badge\s*{([^}]*)}/) ?? [];
+
+    expect(badge).toMatch(/max-width:\s*100%/);
+    expect(badge).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(badge).not.toContain('nowrap');
+  });
+
   it('clamps an escaped value to the field limit without cutting an entity', () => {
     const [field] = slackFields(fieldsOf({ label: 'Note', value: '&'.repeat(1000) }));
 

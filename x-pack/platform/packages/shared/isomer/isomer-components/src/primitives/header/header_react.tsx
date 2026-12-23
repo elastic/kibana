@@ -62,7 +62,7 @@ const { handles } = isomerDistillery.createStyleModule(
       box-shadow: 0 0 0 ${border.width.thick} ${color.background.plain};
     `,
     lead: css`
-      color: ${color.text.disabled};
+      color: ${color.text.subdued};
     `,
     level1: css`
       font-size: ${font.size.xl};
