@@ -7,7 +7,11 @@
 
 import type { ApiClientFixture, ApiClientResponse } from '@kbn/scout';
 import type { Client } from '@elastic/elasticsearch';
-import { DEFAULT_PROPOSAL_TITLE, type ProposalOrigin } from '@kbn/proposals-common';
+import {
+  DEFAULT_PROPOSAL_TITLE,
+  PROPOSAL_CATEGORY_TODO,
+  type ProposalOrigin,
+} from '@kbn/proposals-common';
 import { v4 as uuidv4 } from 'uuid';
 import { COMMON_HEADERS } from './constants';
 
@@ -105,6 +109,7 @@ const ensureProposalsIndex = (esClient: Client): Promise<void> => {
                   comment: { type: 'text' },
                   actionWorkflowId: { type: 'keyword' },
                   actionInput: { type: 'flattened' },
+                  actionExecutionId: { type: 'keyword', index: false },
                   status: { type: 'keyword' },
                   decision: { type: 'keyword' },
                   supersededBy: { type: 'keyword' },
@@ -114,6 +119,7 @@ const ensureProposalsIndex = (esClient: Client): Promise<void> => {
                   impact: { type: 'keyword' },
                   confidence: { type: 'keyword' },
                   category: { type: 'keyword' },
+                  skipDiscardReason: { type: 'boolean' },
                   origin: { type: 'keyword' },
                   expiresAt: { type: 'date', format: 'strict_date_optional_time' },
                   ranks: {
@@ -133,11 +139,16 @@ const ensureProposalsIndex = (esClient: Client): Promise<void> => {
                     },
                   },
                   decidedAt: { type: 'date', format: 'strict_date_optional_time' },
+                  decisionMode: { type: 'keyword' },
                   dismissReason: { type: 'keyword' },
                   rationale: { type: 'text' },
                   executionError: { type: 'text' },
                   previousExecutionError: { type: 'text' },
+                  gate: { type: 'keyword' },
                   workflowExecutionId: { type: 'keyword' },
+                  gateReleasedAt: { type: 'date', format: 'strict_date_optional_time' },
+                  resolveExecutionId: { type: 'keyword' },
+                  liftedGateReleasedAt: { type: 'date', format: 'strict_date_optional_time' },
                   createdAt: { type: 'date', format: 'strict_date_optional_time' },
                   createdBy: {
                     type: 'object',
@@ -222,6 +233,17 @@ export interface SeedProposalOptions {
    * rejects revising something already settled, without needing a real
    * workflow execution to transition it there. */
   status?: string;
+  /**
+   * Seeds a gateless to-do, which the service decides itself on approve or
+   * dismiss, so a decision can be made without a real gate workflow.
+   */
+  todo?: boolean;
+  /**
+   * Used as is rather than namespaced, for a proposal that has to live in a
+   * real conversation (whose id must be a UUID). The suite's cleanup does not
+   * find it: delete the conversation, which deletes its proposals with it.
+   */
+  existingConversationId?: string;
 }
 
 export const seedProposal = async (
@@ -244,7 +266,9 @@ export const seedProposal = async (
       spaceId: options.spaceId ?? 'default',
       // Namespaced whatever the caller asked for, so teardown can find the whole
       // chain by query while distinct inputs stay distinct.
-      conversationId: `${SUITE_NAMESPACE}-${options.conversationId ?? 'conversation'}`,
+      conversationId:
+        options.existingConversationId ??
+        `${SUITE_NAMESPACE}-${options.conversationId ?? 'conversation'}`,
       // Required by `proposalSchema` and always resolved by `create()`, so a
       // seed without one is a shape this plugin never writes.
       title: options.title ?? DEFAULT_PROPOSAL_TITLE,
@@ -255,12 +279,17 @@ export const seedProposal = async (
       impact,
       confidence,
       ranks: { impact: IMPACT_RANK[impact], confidence: CONFIDENCE_RANK[confidence] },
-      category: 'tune',
+      category: options.todo ? PROPOSAL_CATEGORY_TODO : 'tune',
       // Required by `proposalSchema` and always stamped by `create()`, so a seed
       // without it is a shape this plugin never writes in production.
       origin: options.origin ?? 'alertzero',
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      workflowExecutionId: `scout-fake-execution-${Date.now()}`,
+      // A gateless proposal has no execution to park and no deadline to settle.
+      ...(options.todo
+        ? { gate: 'none' }
+        : {
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+            workflowExecutionId: `scout-fake-execution-${Date.now()}`,
+          }),
       createdAt: now,
     },
     refresh: 'wait_for',
@@ -299,6 +328,55 @@ export const reviseProposal = (
   apiClient.post(spaceUrl(`${PROPOSALS_PATH}/${id}/revisions`, spaceId), {
     headers: { ...COMMON_HEADERS, ...cookieHeader },
     body,
+    responseType: 'json',
+  });
+
+export const approveProposal = (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>,
+  id: string,
+  spaceId: string = 'default'
+): Promise<ApiClientResponse> =>
+  apiClient.post(spaceUrl(`${PROPOSALS_PATH}/${id}/approve`, spaceId), {
+    headers: { ...COMMON_HEADERS, ...cookieHeader },
+    body: {},
+    responseType: 'json',
+  });
+
+const CONVERSATIONS_PATH = 'api/agent_builder/conversations';
+const AGENT_BUILDER_HEADERS = { 'kbn-xsrf': 'true', 'elastic-api-version': '2023-10-31' };
+
+/** Creates an empty Agent Builder conversation with the given UUID. */
+export const createConversation = (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>,
+  conversationId: string
+): Promise<ApiClientResponse> =>
+  apiClient.post(CONVERSATIONS_PATH, {
+    headers: { ...AGENT_BUILDER_HEADERS, ...cookieHeader },
+    body: { conversation_id: conversationId },
+    responseType: 'json',
+  });
+
+/** Reads a conversation, with its event timeline. */
+export const getConversation = (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>,
+  conversationId: string
+): Promise<ApiClientResponse> =>
+  apiClient.get(`${CONVERSATIONS_PATH}/${conversationId}`, {
+    headers: { ...AGENT_BUILDER_HEADERS, ...cookieHeader },
+    responseType: 'json',
+  });
+
+/** Deletes a conversation; the proposals plugin deletes its proposals with it. */
+export const deleteConversation = (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>,
+  conversationId: string
+): Promise<ApiClientResponse> =>
+  apiClient.delete(`${CONVERSATIONS_PATH}/${conversationId}`, {
+    headers: { ...AGENT_BUILDER_HEADERS, ...cookieHeader },
     responseType: 'json',
   });
 
