@@ -203,7 +203,7 @@ export const PolicyArtifactsFlyout = React.memo<PolicyArtifactsFlyoutProps>(
         aria-labelledby={artifactsAssignFlyoutTitleId}
       >
         <EuiFlyoutHeader hasBorder>
-          <EuiTitle size="m">
+          <EuiTitle size="s">
             <h2 id={artifactsAssignFlyoutTitleId}>{labels.flyoutTitle}</h2>
           </EuiTitle>
           <EuiSpacer size="m" />
@@ -234,7 +234,7 @@ export const PolicyArtifactsFlyout = React.memo<PolicyArtifactsFlyoutProps>(
           {noItemsMessage}
         </EuiFlyoutBody>
         <EuiFlyoutFooter>
-          <EuiFlexGroup justifyContent="spaceBetween">
+          <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty data-test-subj="artifacts-assign-cancel-button" onClick={onClose}>
                 {labels.flyoutCancelButtonTitle}

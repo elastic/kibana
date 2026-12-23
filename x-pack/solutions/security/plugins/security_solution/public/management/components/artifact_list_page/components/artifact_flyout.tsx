@@ -229,6 +229,7 @@ export const ArtifactFlyout = memo<ArtifactFlyoutProps>(
       () => css`
         @container ${FOOTER_CONTAINER_NAME} (max-width: ${STACKED_FOOTER_BUTTONS_MAX_WIDTH}px) {
           flex-direction: column;
+          align-items: flex-end;
           gap: ${euiTheme.size.s};
         }
       `,
@@ -519,6 +520,15 @@ export const ArtifactFlyout = memo<ArtifactFlyoutProps>(
       return null;
     }
 
+    const submitButtonLabel = showCreateWithoutEnablingButton
+      ? labels.flyoutCreateAndEnableSubmitButtonLabel
+      : isEditFlow
+        ? labels.flyoutEditSubmitButtonLabel
+        : labels.flyoutCreateSubmitButtonLabel;
+    const handlePrimarySubmitClick = showCreateWithoutEnablingButton
+      ? handleCreateAndEnableSubmitClick
+      : handleSubmitClick;
+
     return (
       <EuiFlyout
         session="never"
@@ -529,7 +539,7 @@ export const ArtifactFlyout = memo<ArtifactFlyoutProps>(
         maskProps={maskProps}
       >
         <EuiFlyoutHeader hasBorder>
-          <EuiTitle size="m">
+          <EuiTitle size="s">
             <h2 id={artifactFlyoutTitleId}>
               {isEditFlow ? labels.flyoutEditTitle : labels.flyoutCreateTitle}
             </h2>
@@ -564,7 +574,9 @@ export const ArtifactFlyout = memo<ArtifactFlyoutProps>(
         {!isInitializing && (
           <EuiFlyoutFooter css={footerCss}>
             <EuiFlexGroup
-              justifyContent="spaceBetween"
+              justifyContent="flexEnd"
+              gutterSize="s"
+              responsive={false}
               css={showCreateWithoutEnablingButton ? stackedFooterButtonsCss : undefined}
             >
               <EuiFlexItem grow={false}>
@@ -576,49 +588,28 @@ export const ArtifactFlyout = memo<ArtifactFlyoutProps>(
                   {labels.flyoutCancelButtonLabel}
                 </EuiButtonEmpty>
               </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                {showCreateWithoutEnablingButton ? (
-                  <EuiFlexGroup
-                    gutterSize="s"
-                    responsive={false}
-                    justifyContent="flexEnd"
-                    css={stackedFooterButtonsCss}
-                  >
-                    <EuiFlexItem grow={false}>
-                      <EuiButton
-                        data-test-subj={getTestId('submitWithoutEnablingButton')}
-                        disabled={!formState.isValid || isSubmittingData}
-                        onClick={handleCreateWithoutEnablingSubmitClick}
-                        isLoading={isSubmittingData}
-                      >
-                        {labels.flyoutCreateWithoutEnablingSubmitButtonLabel}
-                      </EuiButton>
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <EuiButton
-                        data-test-subj={getTestId('submitButton')}
-                        fill
-                        disabled={!formState.isValid || isSubmittingData}
-                        onClick={handleCreateAndEnableSubmitClick}
-                        isLoading={isSubmittingData}
-                      >
-                        {labels.flyoutCreateAndEnableSubmitButtonLabel}
-                      </EuiButton>
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
-                ) : (
+              {showCreateWithoutEnablingButton && (
+                <EuiFlexItem grow={false}>
                   <EuiButton
-                    data-test-subj={getTestId('submitButton')}
-                    fill
+                    data-test-subj={getTestId('submitWithoutEnablingButton')}
                     disabled={!formState.isValid || isSubmittingData}
-                    onClick={handleSubmitClick}
+                    onClick={handleCreateWithoutEnablingSubmitClick}
                     isLoading={isSubmittingData}
                   >
-                    {isEditFlow
-                      ? labels.flyoutEditSubmitButtonLabel
-                      : labels.flyoutCreateSubmitButtonLabel}
+                    {labels.flyoutCreateWithoutEnablingSubmitButtonLabel}
                   </EuiButton>
-                )}
+                </EuiFlexItem>
+              )}
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  data-test-subj={getTestId('submitButton')}
+                  fill
+                  disabled={!formState.isValid || isSubmittingData}
+                  onClick={handlePrimarySubmitClick}
+                  isLoading={isSubmittingData}
+                >
+                  {submitButtonLabel}
+                </EuiButton>
               </EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlyoutFooter>

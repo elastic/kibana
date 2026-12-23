@@ -281,7 +281,7 @@ const ArtifactViewFlyoutHeader = memo<{
   return (
     <>
       <EuiToolTip content={item.name} anchorClassName="eui-textTruncate">
-        <EuiTitle size="m">
+        <EuiTitle size="s">
           <h2 id={titleId} className="eui-textTruncate" data-test-subj={getTestId('title')}>
             {item.name}
           </h2>

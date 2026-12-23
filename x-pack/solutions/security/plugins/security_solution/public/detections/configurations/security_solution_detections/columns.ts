@@ -63,6 +63,22 @@ const getBaseColumns = (
   return [
     {
       columnHeaderType: defaultColumnHeaderType,
+      id: 'host.name',
+    },
+    {
+      columnHeaderType: defaultColumnHeaderType,
+      id: 'user.name',
+    },
+    {
+      columnHeaderType: defaultColumnHeaderType,
+      id: 'source.ip',
+    },
+    {
+      columnHeaderType: defaultColumnHeaderType,
+      id: 'destination.ip',
+    },
+    {
+      columnHeaderType: defaultColumnHeaderType,
       displayAsText: i18n.ALERTS_HEADERS_SEVERITY,
       id: 'kibana.alert.severity',
       initialWidth: 105,
@@ -78,14 +94,6 @@ const getBaseColumns = (
       displayAsText: i18n.ALERTS_HEADERS_REASON,
       id: 'kibana.alert.reason',
       initialWidth: 450,
-    },
-    {
-      columnHeaderType: defaultColumnHeaderType,
-      id: 'host.name',
-    },
-    {
-      columnHeaderType: defaultColumnHeaderType,
-      id: 'user.name',
     },
     isPlatinumPlus ? hostRiskLevelColumn : null,
     isPlatinumPlus ? userRiskLevelColumn : null,
@@ -119,14 +127,6 @@ const getBaseColumns = (
       columnHeaderType: defaultColumnHeaderType,
       id: 'file.name',
     },
-    {
-      columnHeaderType: defaultColumnHeaderType,
-      id: 'source.ip',
-    },
-    {
-      columnHeaderType: defaultColumnHeaderType,
-      id: 'destination.ip',
-    },
   ].filter((column) => column != null) as Array<
     Pick<EuiDataGridColumn, 'display' | 'displayAsText' | 'id' | 'initialWidth'> &
       ColumnHeaderOptions
@@ -140,22 +140,36 @@ const getBaseColumns = (
 export type AlertColumnHeaders = Array<
   Pick<EuiDataGridColumn, 'display' | 'displayAsText' | 'id' | 'initialWidth'> & ColumnHeaderOptions
 >;
-export const getColumns = (license?: LicenseService): AlertColumnHeaders => [
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: '@timestamp',
-    initialWidth: DEFAULT_DATE_COLUMN_MIN_WIDTH + 10,
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    displayAsText: i18n.ALERTS_HEADERS_RULE,
-    id: 'kibana.alert.rule.name',
-    initialWidth: DEFAULT_COLUMN_MIN_WIDTH,
-    linkField: 'kibana.alert.rule.uuid',
-  },
-  assigneesColumn,
-  ...getBaseColumns(license),
-];
+const INTERACTIVE_ALERT_COLUMN_IDS = ['host.name', 'user.name', 'source.ip', 'destination.ip'];
+
+export const getColumns = (license?: LicenseService): AlertColumnHeaders => {
+  const baseColumns = getBaseColumns(license);
+  const interactiveColumns = INTERACTIVE_ALERT_COLUMN_IDS.flatMap((id) => {
+    const column = baseColumns.find((candidate) => candidate.id === id);
+    return column != null ? [column] : [];
+  });
+  const remainingColumns = baseColumns.filter(
+    (column) => !INTERACTIVE_ALERT_COLUMN_IDS.includes(column.id)
+  );
+
+  return [
+    ...interactiveColumns,
+    {
+      columnHeaderType: defaultColumnHeaderType,
+      id: '@timestamp',
+      initialWidth: DEFAULT_DATE_COLUMN_MIN_WIDTH + 10,
+    },
+    {
+      columnHeaderType: defaultColumnHeaderType,
+      displayAsText: i18n.ALERTS_HEADERS_RULE,
+      id: 'kibana.alert.rule.name',
+      initialWidth: DEFAULT_COLUMN_MIN_WIDTH,
+      linkField: 'kibana.alert.rule.uuid',
+    },
+    assigneesColumn,
+    ...remainingColumns,
+  ];
+};
 
 export const getRulePreviewColumns = (
   license?: LicenseService

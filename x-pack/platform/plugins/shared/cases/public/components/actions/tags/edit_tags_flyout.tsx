@@ -18,6 +18,7 @@ import {
   EuiFlyoutHeader,
   euiFullHeight,
   EuiLoadingSpinner,
+  EuiSpacer,
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
@@ -74,11 +75,12 @@ const EditTagsFlyoutComponent: React.FC<Props> = ({
       focusTrapProps={focusTrapProps}
     >
       <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m">
+        <EuiTitle size="s">
           <h2 data-test-subj="cases-edit-tags-flyout-title">{i18n.EDIT_TAGS}</h2>
         </EuiTitle>
-        <EuiText color="subdued">
-          <p>{headerSubtitle}</p>
+        <EuiSpacer size="xs" />
+        <EuiText size="s" color="subdued">
+          {headerSubtitle}
         </EuiText>
       </EuiFlyoutHeader>
       <EuiFlyoutBody css={FlyoutBodyCss}>
@@ -94,13 +96,9 @@ const EditTagsFlyoutComponent: React.FC<Props> = ({
         )}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween">
+        <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
           <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              onClick={onClose}
-              flush="left"
-              data-test-subj="cases-edit-tags-flyout-cancel"
-            >
+            <EuiButtonEmpty onClick={onClose} data-test-subj="cases-edit-tags-flyout-cancel">
               {i18n.CANCEL}
             </EuiButtonEmpty>
           </EuiFlexItem>

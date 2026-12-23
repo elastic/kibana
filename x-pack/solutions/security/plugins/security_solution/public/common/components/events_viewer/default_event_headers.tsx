@@ -9,37 +9,11 @@ import type { ColumnHeaderOptions } from '../../../../common/types';
 import { defaultColumnHeaderType } from '../../../timelines/components/timeline/body/column_headers/default_headers';
 import { DEFAULT_DATE_COLUMN_MIN_WIDTH } from '../../../timelines/components/timeline/body/constants';
 
-export const defaultEventHeaders: ColumnHeaderOptions[] = [
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: '@timestamp',
-    initialWidth: DEFAULT_DATE_COLUMN_MIN_WIDTH,
-    esTypes: ['date'],
-    type: 'date',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'message',
-  },
+// Names and IPs open the entity flyouts, so they lead the grid and stay in the default viewport.
+const interactiveEventHeaders: ColumnHeaderOptions[] = [
   {
     columnHeaderType: defaultColumnHeaderType,
     id: 'host.name',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'event.module',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'agent.type',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'event.dataset',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'event.action',
   },
   {
     columnHeaderType: defaultColumnHeaderType,
@@ -55,17 +29,49 @@ export const defaultEventHeaders: ColumnHeaderOptions[] = [
   },
 ];
 
+const timestampHeader: ColumnHeaderOptions = {
+  columnHeaderType: defaultColumnHeaderType,
+  id: '@timestamp',
+  initialWidth: DEFAULT_DATE_COLUMN_MIN_WIDTH,
+  esTypes: ['date'],
+  type: 'date',
+};
+
+export const defaultEventHeaders: ColumnHeaderOptions[] = [
+  ...interactiveEventHeaders,
+  timestampHeader,
+  {
+    columnHeaderType: defaultColumnHeaderType,
+    id: 'event.action',
+  },
+  {
+    columnHeaderType: defaultColumnHeaderType,
+    id: 'message',
+  },
+  {
+    columnHeaderType: defaultColumnHeaderType,
+    id: 'event.module',
+  },
+  {
+    columnHeaderType: defaultColumnHeaderType,
+    id: 'agent.type',
+  },
+  {
+    columnHeaderType: defaultColumnHeaderType,
+    id: 'event.dataset',
+  },
+];
+
 /**
  * Default columns for Hosts Events table and embeddable.
  * Includes all fields required by the Host entity identifier (host.entity.id, host.id, host.name, host.domain, host.hostname).
  */
 export const hostEventsDefaultHeaders: ColumnHeaderOptions[] = [
+  ...interactiveEventHeaders,
+  timestampHeader,
   {
     columnHeaderType: defaultColumnHeaderType,
-    id: '@timestamp',
-    initialWidth: DEFAULT_DATE_COLUMN_MIN_WIDTH,
-    esTypes: ['date'],
-    type: 'date',
+    id: 'event.action',
   },
   {
     columnHeaderType: defaultColumnHeaderType,
@@ -74,10 +80,6 @@ export const hostEventsDefaultHeaders: ColumnHeaderOptions[] = [
   {
     columnHeaderType: defaultColumnHeaderType,
     id: 'host.id',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'host.name',
   },
   {
     columnHeaderType: defaultColumnHeaderType,
@@ -98,21 +100,5 @@ export const hostEventsDefaultHeaders: ColumnHeaderOptions[] = [
   {
     columnHeaderType: defaultColumnHeaderType,
     id: 'event.dataset',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'event.action',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'user.name',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'source.ip',
-  },
-  {
-    columnHeaderType: defaultColumnHeaderType,
-    id: 'destination.ip',
   },
 ];

@@ -21,11 +21,13 @@ export const HostIsolationPanel = React.memo(
     cancelCallback,
     successCallback,
     isolateAction,
+    actionsContainer,
   }: {
     details: TimelineEventsDetailsItem[] | null;
     cancelCallback: () => void;
     successCallback?: () => void;
     isolateAction: string;
+    actionsContainer?: HTMLElement | null;
   }) => {
     const {
       isSupported: alertHostSupportsResponseActions,
@@ -48,8 +50,17 @@ export const HostIsolationPanel = React.memo(
         agentType,
         cancelCallback,
         successCallback,
+        actionsContainer,
       };
-    }, [agentId, agentType, cancelCallback, casesInfo, hostName, successCallback]);
+    }, [
+      actionsContainer,
+      agentId,
+      agentType,
+      cancelCallback,
+      casesInfo,
+      hostName,
+      successCallback,
+    ]);
 
     if (!alertHostSupportsResponseActions) {
       return (
