@@ -7,31 +7,6 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 
-/**
- * Shared API-key credential payload, aligned with the ResponseOps shared
- * execution credential model (`ExecutionCredential`).
- */
-export interface ApiKeys {
-  /** True when the caller supplied their own API key and Kibana must not invalidate it. */
-  createdByUser: boolean;
-  es?: { id: string; encoded: string };
-  uiam?: { id?: string; secret: string; external: boolean };
-}
-
-/**
- * Discriminated union for stored execution credentials.
- * Currently only `api_keys` is written; `service_account` is reserved for future alignment.
- */
-export type ExecutionCredential =
-  | { type: 'api_keys'; keys: ApiKeys }
-  | {
-      type: 'service_account';
-      workloadType: string;
-      workloadId: string;
-      spaceId: string;
-      expectedServiceAccountId: string | null;
-    };
-
 /** Binding metadata describing the owner and domain object a credential belongs to. */
 export interface ExecutionCredentialExpectation {
   /** Must be registered via `taskManager.registerCredentialOwner`. */

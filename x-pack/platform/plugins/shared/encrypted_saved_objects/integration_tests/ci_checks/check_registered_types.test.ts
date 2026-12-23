@@ -77,7 +77,7 @@ describe('checking changes on all registered encrypted SO types', () => {
         "cloud-connect-api-key": "8c0ae7a780c411145ae4aaf7a70235672c9ccfb56d011c322da3c4eeb258f32d",
         "connector_signing_key": "8e057274baed93aeb5f595f55856a8a1b225000c8d9be5cea78831b93ef9a374",
         "connector_token": "e446f5ff0fbf516f63398e474f126332b4c31e316daa613c6cb8c863400110c5",
-        "execution-credential": "13fcd89d0f8b56dff5646ec4c549f928e35ffb905fe1a64116bd9a65eccb860f",
+        "execution-credential": "a7a75f59eec5718079b5b4b27ce1a1391db7559bf6c11bfa82153c46f00e25eb",
         "fleet-fleet-server-host": "3b8d0809aaf8a133596307bc29328207c7ceee1dc72233da75141ec47ad8d327",
         "fleet-message-signing-keys": "5cdcf6bf85247267f8876bda4226e871dbfefe01f050e898db7cbc267d57a275",
         "fleet-uninstall-tokens": "6e7d75921dcce46e566f175eab1b0e3825fe565f20cdb3c984e7037934d61e23",

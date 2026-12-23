@@ -19,6 +19,7 @@ import { isUiamCredential } from '@kbn/core-security-server';
 import { brandSpaceId } from '@kbn/core-spaces-common';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
 import type { ApiKeySOFields, ApiKeyStrategy, InvalidationTarget } from '../api_key_strategy';
+import { markApiKeysForInvalidationStrict } from '../api_key_strategy';
 import { getUiamApiKeySecret } from '../lib/api_key_utils';
 import { EXECUTION_CREDENTIAL_SO_NAME, INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
 import type {
@@ -169,6 +170,7 @@ const toStrategyTaskView = (
 };
 
 const getInvalidationTargets = (
+  id: string,
   attributes: ExecutionCredentialAttributes,
   logger: Logger
 ): InvalidationTarget[] => {
@@ -181,12 +183,19 @@ const getInvalidationTargets = (
   if (apiKeys.esKeyId) {
     targets.push({ apiKeyId: apiKeys.esKeyId });
   }
-  if (apiKeys.uiamKeyId && secrets?.uiam?.secret) {
-    if (isUiamCredential(secrets.uiam.secret)) {
-      targets.push({ apiKeyId: apiKeys.uiamKeyId, uiamApiKey: secrets.uiam.secret });
+  if (apiKeys.uiamKeyId) {
+    const uiamSecret = secrets?.uiam?.secret;
+    if (!uiamSecret) {
+      // Recovery limitation: UIAM revocation requires the API key secret, which is unavailable when
+      // the encrypted `secrets` payload could not be decrypted (e.g., after an encryption key change).
+      logger.error(
+        `UIAM API key "${apiKeys.uiamKeyId}" on execution credential "${id}" cannot be queued for invalidation because its encrypted secret could not be decrypted.`
+      );
+    } else if (isUiamCredential(uiamSecret)) {
+      targets.push({ apiKeyId: apiKeys.uiamKeyId, uiamApiKey: uiamSecret });
     } else {
       logger.error(
-        `UIAM API key "${apiKeys.uiamKeyId}" will not be invalidated because its stored value is not a UIAM credential.`
+        `UIAM API key "${apiKeys.uiamKeyId}" on execution credential "${id}" will not be invalidated because its stored value is not a UIAM credential.`
       );
     }
   }
@@ -363,9 +372,23 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
     }
 
     const { granted, createdTargets } = await this.grantKeys(id, expected.ownerType, opts);
-    const nextAttributes = toStoredAttributes(expected, current.attributes.spaceId, granted);
+    // Preserve the full stored binding during rotation; `expected.params` may be a verified subset.
+    const nextAttributes = toStoredAttributes(
+      {
+        ownerType: current.attributes.ownerType,
+        params: current.attributes.params,
+      },
+      current.attributes.spaceId,
+      granted
+    );
+    const previousTargets = getInvalidationTargets(id, current.attributes, this.opts.logger);
 
     try {
+      // Queue previous keys strictly before overwriting the credential so a crash after `update`
+      // cannot orphan them. While `current` is still live, `invalidate_api_keys_task`'s in-use
+      // guard on `execution-credential` prevents premature revocation (rollout keeps consumers
+      // disabled until mixed-version nodes without that guard have upgraded).
+      await markApiKeysForInvalidationStrict(previousTargets, this.invalidationSoClient);
       await this.credentialSoClient.update(EXECUTION_CREDENTIAL_SO_NAME, id, nextAttributes, {
         version: current.version,
         mergeAttributes: false,
@@ -379,15 +402,6 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
         );
       }
       throw error;
-    }
-
-    const previousTargets = getInvalidationTargets(current.attributes, this.opts.logger);
-    if (previousTargets.length > 0) {
-      await this.opts.apiKeyStrategy.markForInvalidation(
-        previousTargets,
-        this.opts.logger,
-        this.invalidationSoClient
-      );
     }
   }
 
@@ -414,21 +428,19 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
       );
     }
 
+    const targets = getInvalidationTargets(id, current.attributes, this.opts.logger);
+    // Queue strictly before deleting so a crash after `delete` cannot orphan keys; while the
+    // credential still exists, `invalidate_api_keys_task`'s in-use guard protects live keys.
+    await markApiKeysForInvalidationStrict(targets, this.invalidationSoClient);
+
     try {
-      await this.credentialSoClient.delete(EXECUTION_CREDENTIAL_SO_NAME, id);
+      await this.credentialSoClient.delete(EXECUTION_CREDENTIAL_SO_NAME, id, {
+        version: current.version,
+      });
     } catch (error) {
       if (!SavedObjectsErrorHelpers.isNotFoundError(error)) {
         throw error;
       }
-    }
-
-    const targets = getInvalidationTargets(current.attributes, this.opts.logger);
-    if (targets.length > 0) {
-      await this.opts.apiKeyStrategy.markForInvalidation(
-        targets,
-        this.opts.logger,
-        this.invalidationSoClient
-      );
     }
   }
 

@@ -17,6 +17,8 @@ import { isExternalUiamCredential } from '@kbn/core-security-server';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
 import type { ApiKeySOFields, ApiKeyStrategy, InvalidationTarget } from '../api_key_strategy';
+import { EsAndUiamApiKeyStrategy } from '../api_key_strategy';
+import { ApiKeyType } from '../config';
 import { EXECUTION_CREDENTIAL_SO_NAME, INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
 import type { ExecutionCredentialAttributes } from '../saved_objects/schemas/execution_credential';
 import { ExecutionCredentialError } from './errors';
@@ -40,16 +42,19 @@ const setupStore = ({
   registerEsoClient = true,
   isEncryptionError,
   enrichFakeRequest = jest.fn(),
+  apiKeyStrategy: customApiKeyStrategy,
 }: {
   registeredOwners?: Set<string>;
   canEncrypt?: boolean;
   registerEsoClient?: boolean;
   isEncryptionError?: (error: Error) => boolean;
   enrichFakeRequest?: jest.Mock;
+  apiKeyStrategy?: ApiKeyStrategy;
 } = {}) => {
   const coreStart = coreMock.createStart();
   const credentialSoClient = savedObjectsClientMock.create();
   const invalidationSoClient = savedObjectsClientMock.create();
+  invalidationSoClient.bulkCreate.mockResolvedValue({ saved_objects: [] });
   coreStart.savedObjects.getUnsafeInternalClient.mockImplementation((opts) => {
     if (opts?.includedHiddenTypes?.includes(EXECUTION_CREDENTIAL_SO_NAME)) {
       return credentialSoClient;
@@ -73,7 +78,7 @@ const setupStore = ({
   const store = new ExecutionCredentialStore({
     savedObjectsService: coreStart.savedObjects,
     security: coreStart.security,
-    apiKeyStrategy,
+    apiKeyStrategy: customApiKeyStrategy ?? apiKeyStrategy,
     logger,
     registeredOwners,
     canEncryptSavedObjects: () => canEncrypt,
@@ -319,9 +324,18 @@ describe('ExecutionCredentialStore', () => {
       },
     };
 
-    it('replaces the full key set with mergeAttributes: false and invalidates previous keys', async () => {
+    it('replaces the full key set with mergeAttributes: false and queues previous keys before update', async () => {
       const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
         setupStore();
+      const callOrder: string[] = [];
+      invalidationSoClient.bulkCreate.mockImplementation(async () => {
+        callOrder.push('queueInvalidation');
+        return { saved_objects: [] };
+      });
+      credentialSoClient.update.mockImplementation(async () => {
+        callOrder.push('updateCredential');
+        return {} as never;
+      });
       esoClient.getDecryptedAsInternalUser.mockResolvedValue({
         id: CREDENTIAL_ID,
         type: EXECUTION_CREDENTIAL_SO_NAME,
@@ -354,6 +368,7 @@ describe('ExecutionCredentialStore', () => {
         { request: createRequest('team-a'), cloneApiKey: true }
       );
 
+      expect(callOrder).toEqual(['queueInvalidation', 'updateCredential']);
       expect(credentialSoClient.update).toHaveBeenCalledWith(
         EXECUTION_CREDENTIAL_SO_NAME,
         CREDENTIAL_ID,
@@ -375,11 +390,136 @@ describe('ExecutionCredentialStore', () => {
         { version: 'v1', mergeAttributes: false }
       );
 
-      expect(apiKeyStrategy.markForInvalidation).toHaveBeenCalledWith(
-        [{ apiKeyId: 'old-es-id' }, { apiKeyId: 'old-uiam-id', uiamApiKey: 'essu_old_uiam' }],
-        expect.anything(),
-        invalidationSoClient
+      expect(invalidationSoClient.bulkCreate).toHaveBeenCalledWith([
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({ apiKeyId: 'old-es-id' }),
+        },
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({
+            apiKeyId: 'old-uiam-id',
+            uiamApiKey: 'essu_old_uiam',
+          }),
+        },
+      ]);
+    });
+
+    it('preserves the complete stored binding when rotating with a subset of expected params', async () => {
+      const { store, esoClient, credentialSoClient, apiKeyStrategy } = setupStore();
+      esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+        id: CREDENTIAL_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: 'v1',
+        attributes: existingAttributes,
+        references: [],
+      });
+      apiKeyStrategy.grantApiKeys.mockResolvedValue(
+        new Map<string, ApiKeySOFields>([
+          [
+            CREDENTIAL_ID,
+            {
+              apiKey: 'bmV3LWVzOnNlY3JldA==',
+              userScope: {
+                apiKeyId: 'new-es-id',
+                spaceId: asSpaceId('team-a'),
+                apiKeyCreatedByUser: false,
+              },
+            },
+          ],
+        ])
       );
+
+      await store.replace(
+        CREDENTIAL_ID,
+        { ownerType: OWNER_TYPE, params: { workflowUid: 'uid-1' } },
+        { request: createRequest('team-a'), cloneApiKey: true }
+      );
+
+      expect(credentialSoClient.update).toHaveBeenCalledWith(
+        EXECUTION_CREDENTIAL_SO_NAME,
+        CREDENTIAL_ID,
+        expect.objectContaining({
+          ownerType: OWNER_TYPE,
+          params: BASE_PARAMS,
+        }),
+        { version: 'v1', mergeAttributes: false }
+      );
+    });
+
+    it('aborts replace and rolls back newly granted keys if invalidation queue throws or returns partial errors', async () => {
+      const newTarget: InvalidationTarget = { apiKeyId: 'new-es-id' };
+
+      const runWithInvalidationMock = async (
+        setupInvalidation: (
+          bulkCreate: ReturnType<typeof savedObjectsClientMock.create>['bulkCreate']
+        ) => void
+      ) => {
+        const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
+          setupStore();
+        esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+          id: CREDENTIAL_ID,
+          type: EXECUTION_CREDENTIAL_SO_NAME,
+          version: 'v1',
+          attributes: existingAttributes,
+          references: [],
+        });
+        apiKeyStrategy.grantApiKeys.mockImplementation(async (_tasks, _req, _sec, opts) => {
+          opts?.onApiKeyCreated?.(newTarget);
+          return new Map([
+            [
+              CREDENTIAL_ID,
+              {
+                apiKey: 'bmV3LWVzOnNlY3JldA==',
+                userScope: {
+                  apiKeyId: 'new-es-id',
+                  spaceId: asSpaceId('team-a'),
+                  apiKeyCreatedByUser: false,
+                },
+              },
+            ],
+          ]);
+        });
+        setupInvalidation(invalidationSoClient.bulkCreate);
+
+        await expect(
+          store.replace(
+            CREDENTIAL_ID,
+            { ownerType: OWNER_TYPE, params: BASE_PARAMS },
+            { request: createRequest('team-a'), cloneApiKey: true }
+          )
+        ).rejects.toThrow();
+
+        expect(credentialSoClient.update).not.toHaveBeenCalled();
+        expect(apiKeyStrategy.markForInvalidation).toHaveBeenCalledWith(
+          [newTarget],
+          expect.anything(),
+          invalidationSoClient
+        );
+      };
+
+      await runWithInvalidationMock((mock) => {
+        mock.mockRejectedValue(new Error('ES unavailable'));
+      });
+      await runWithInvalidationMock((mock) => {
+        mock.mockResolvedValue({
+          saved_objects: [
+            {
+              id: 'inv-1',
+              type: INVALIDATE_API_KEY_SO_NAME,
+              attributes: {},
+              references: [],
+            },
+            {
+              id: 'inv-2',
+              type: INVALIDATE_API_KEY_SO_NAME,
+              attributes: {},
+              references: [],
+              error: { statusCode: 429, error: 'Too Many Requests', message: 'rejected' },
+            },
+          ],
+        });
+      });
     });
 
     it('rejects spaceId mismatch without granting keys', async () => {
@@ -403,7 +543,7 @@ describe('ExecutionCredentialStore', () => {
       expect(apiKeyStrategy.grantApiKeys).not.toHaveBeenCalled();
     });
 
-    it('rolls back newly granted keys on version conflict without invalidating previous keys', async () => {
+    it('rolls back newly granted keys on version conflict', async () => {
       const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
         setupStore();
       esoClient.getDecryptedAsInternalUser.mockResolvedValue({
@@ -450,9 +590,9 @@ describe('ExecutionCredentialStore', () => {
       );
     });
 
-    it('allows replacing an undecryptable credential when isEncryptionError matches', async () => {
+    it('allows replacing an undecryptable credential, queues ES key, and logs an error for undecryptable UIAM key', async () => {
       const encryptionErr = new Error('decryption failed');
-      const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
+      const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy, logger } =
         setupStore({ isEncryptionError: (err) => err === encryptionErr });
       esoClient.getDecryptedAsInternalUser.mockRejectedValue(encryptionErr);
       credentialSoClient.get.mockResolvedValue({
@@ -495,17 +635,22 @@ describe('ExecutionCredentialStore', () => {
         }),
         { version: 'v2', mergeAttributes: false }
       );
-      expect(apiKeyStrategy.markForInvalidation).toHaveBeenCalledWith(
-        [{ apiKeyId: 'old-es-id' }],
-        expect.anything(),
-        invalidationSoClient
+      expect(invalidationSoClient.bulkCreate).toHaveBeenCalledWith([
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({ apiKeyId: 'old-es-id' }),
+        },
+      ]);
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringMatching(new RegExp(`old-uiam-id.*${CREDENTIAL_ID}`))
       );
+      expect(logger.error).not.toHaveBeenCalledWith(expect.stringContaining('essu_'));
     });
   });
 
   describe('removeIfExists', () => {
     it('is a no-op when the credential does not exist', async () => {
-      const { store, esoClient, credentialSoClient, apiKeyStrategy } = setupStore();
+      const { store, esoClient, credentialSoClient, invalidationSoClient } = setupStore();
       esoClient.getDecryptedAsInternalUser.mockRejectedValue(
         SavedObjectsErrorHelpers.createGenericNotFoundError(
           EXECUTION_CREDENTIAL_SO_NAME,
@@ -517,7 +662,7 @@ describe('ExecutionCredentialStore', () => {
         store.removeIfExists(CREDENTIAL_ID, { ownerType: OWNER_TYPE })
       ).resolves.toBeUndefined();
       expect(credentialSoClient.delete).not.toHaveBeenCalled();
-      expect(apiKeyStrategy.markForInvalidation).not.toHaveBeenCalled();
+      expect(invalidationSoClient.bulkCreate).not.toHaveBeenCalled();
     });
 
     it('refuses to delete a credential belonging to a different ownerType', async () => {
@@ -525,6 +670,7 @@ describe('ExecutionCredentialStore', () => {
       esoClient.getDecryptedAsInternalUser.mockResolvedValue({
         id: CREDENTIAL_ID,
         type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: 'v1',
         attributes: {
           credentialType: 'api_keys',
           ownerType: 'other:owner',
@@ -540,12 +686,21 @@ describe('ExecutionCredentialStore', () => {
       expect(credentialSoClient.delete).not.toHaveBeenCalled();
     });
 
-    it('deletes the saved object and queues Kibana-owned keys for invalidation', async () => {
-      const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
-        setupStore();
+    it('queues Kibana-owned keys before deleting the saved object with optimistic version check', async () => {
+      const { store, esoClient, credentialSoClient, invalidationSoClient } = setupStore();
+      const callOrder: string[] = [];
+      invalidationSoClient.bulkCreate.mockImplementation(async () => {
+        callOrder.push('queueInvalidation');
+        return { saved_objects: [] };
+      });
+      credentialSoClient.delete.mockImplementation(async () => {
+        callOrder.push('deleteCredential');
+        return {};
+      });
       esoClient.getDecryptedAsInternalUser.mockResolvedValue({
         id: CREDENTIAL_ID,
         type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: 'v3',
         attributes: {
           credentialType: 'api_keys',
           ownerType: OWNER_TYPE,
@@ -566,22 +721,230 @@ describe('ExecutionCredentialStore', () => {
 
       await store.removeIfExists(CREDENTIAL_ID, { ownerType: OWNER_TYPE });
 
+      expect(callOrder).toEqual(['queueInvalidation', 'deleteCredential']);
+      expect(invalidationSoClient.bulkCreate).toHaveBeenCalledWith([
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({ apiKeyId: 'es-1' }),
+        },
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({
+            apiKeyId: 'uiam-1',
+            uiamApiKey: 'essu_secret_1',
+          }),
+        },
+      ]);
       expect(credentialSoClient.delete).toHaveBeenCalledWith(
         EXECUTION_CREDENTIAL_SO_NAME,
-        CREDENTIAL_ID
+        CREDENTIAL_ID,
+        { version: 'v3' }
       );
-      expect(apiKeyStrategy.markForInvalidation).toHaveBeenCalledWith(
-        [{ apiKeyId: 'es-1' }, { apiKeyId: 'uiam-1', uiamApiKey: 'essu_secret_1' }],
-        expect.anything(),
-        invalidationSoClient
+    });
+
+    it('propagates version conflict when a concurrent replace updates the credential before delete', async () => {
+      const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
+        setupStore();
+      let storedVersion = 'v1';
+      let storedAttributes: ExecutionCredentialAttributes = {
+        credentialType: 'api_keys',
+        ownerType: OWNER_TYPE,
+        spaceId: 'team-a',
+        params: { ...BASE_PARAMS },
+        apiKeys: {
+          createdByUser: false,
+          esKeyId: 'es-v1',
+        },
+        secrets: {
+          es: { id: 'es-v1', encoded: 'ZXMtdjE6c2VjcmV0' },
+        },
+      };
+
+      esoClient.getDecryptedAsInternalUser.mockImplementation(async () => ({
+        id: CREDENTIAL_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: storedVersion,
+        attributes: storedAttributes,
+        references: [],
+      }));
+
+      let releaseDelete!: () => void;
+      const deleteGate = new Promise<void>((resolve) => {
+        releaseDelete = resolve;
+      });
+      let enteredRemoveQueue!: () => void;
+      const removeQueued = new Promise<void>((resolve) => {
+        enteredRemoveQueue = resolve;
+      });
+
+      let bulkCreateCalls = 0;
+      invalidationSoClient.bulkCreate.mockImplementation(async () => {
+        bulkCreateCalls += 1;
+        if (bulkCreateCalls === 1) {
+          enteredRemoveQueue();
+          await deleteGate;
+        }
+        return { saved_objects: [] };
+      });
+
+      apiKeyStrategy.grantApiKeys.mockResolvedValue(
+        new Map<string, ApiKeySOFields>([
+          [
+            CREDENTIAL_ID,
+            {
+              apiKey: 'ZXMtdjI6c2VjcmV0',
+              userScope: {
+                apiKeyId: 'es-v2',
+                spaceId: asSpaceId('team-a'),
+                apiKeyCreatedByUser: false,
+              },
+            },
+          ],
+        ])
+      );
+
+      credentialSoClient.update.mockImplementation(async (_type, _id, attributes, opts) => {
+        if (opts?.version !== storedVersion) {
+          throw SavedObjectsErrorHelpers.createConflictError(
+            EXECUTION_CREDENTIAL_SO_NAME,
+            CREDENTIAL_ID
+          );
+        }
+        storedVersion = 'v2';
+        storedAttributes = attributes as ExecutionCredentialAttributes;
+        return {} as never;
+      });
+
+      credentialSoClient.delete.mockImplementation(async (_type, _id, opts) => {
+        if (opts?.version !== storedVersion) {
+          throw SavedObjectsErrorHelpers.createConflictError(
+            EXECUTION_CREDENTIAL_SO_NAME,
+            CREDENTIAL_ID
+          );
+        }
+        return {};
+      });
+
+      // Start removeIfExists on v1; pause after it queues v1 for invalidation
+      const removePromise = store.removeIfExists(CREDENTIAL_ID, { ownerType: OWNER_TYPE });
+      await removeQueued;
+
+      // Concurrent replace reads v1 and advances the stored document to v2
+      await store.replace(
+        CREDENTIAL_ID,
+        { ownerType: OWNER_TYPE, params: BASE_PARAMS },
+        { request: createRequest('team-a'), cloneApiKey: true }
+      );
+      expect(storedVersion).toBe('v2');
+
+      // Resume removeIfExists: its version-checked delete must fail with conflict, leaving v2 intact
+      releaseDelete();
+      await expect(removePromise).rejects.toThrow(/conflict/i);
+      expect(storedVersion).toBe('v2');
+      expect(storedAttributes.apiKeys?.esKeyId).toBe('es-v2');
+    });
+
+    it('aborts removeIfExists without deleting if invalidation queue throws or returns partial errors', async () => {
+      const runWithInvalidationMock = async (
+        setupInvalidation: (
+          bulkCreate: ReturnType<typeof savedObjectsClientMock.create>['bulkCreate']
+        ) => void
+      ) => {
+        const { store, esoClient, credentialSoClient, invalidationSoClient } = setupStore();
+        esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+          id: CREDENTIAL_ID,
+          type: EXECUTION_CREDENTIAL_SO_NAME,
+          version: 'v1',
+          attributes: {
+            credentialType: 'api_keys',
+            ownerType: OWNER_TYPE,
+            spaceId: 'team-a',
+            params: BASE_PARAMS,
+            apiKeys: {
+              createdByUser: false,
+              esKeyId: 'es-1',
+            },
+            secrets: {
+              es: { id: 'es-1', encoded: 'ZXMtMTpzZWNyZXQ=' },
+            },
+          },
+          references: [],
+        });
+        setupInvalidation(invalidationSoClient.bulkCreate);
+
+        await expect(
+          store.removeIfExists(CREDENTIAL_ID, { ownerType: OWNER_TYPE })
+        ).rejects.toThrow();
+
+        expect(credentialSoClient.delete).not.toHaveBeenCalled();
+      };
+
+      await runWithInvalidationMock((mock) => {
+        mock.mockRejectedValue(new Error('ES unavailable'));
+      });
+      await runWithInvalidationMock((mock) => {
+        mock.mockResolvedValue({
+          saved_objects: [
+            {
+              id: 'inv-1',
+              type: INVALIDATE_API_KEY_SO_NAME,
+              attributes: {},
+              references: [],
+              error: { statusCode: 503, error: 'Service Unavailable', message: 'failed' },
+            },
+          ],
+        });
+      });
+    });
+
+    it('logs an error for an undecryptable UIAM key on removal while still queueing ES key and deleting', async () => {
+      const encryptionErr = new Error('decryption failed');
+      const { store, esoClient, credentialSoClient, invalidationSoClient, logger } = setupStore({
+        isEncryptionError: (err) => err === encryptionErr,
+      });
+      esoClient.getDecryptedAsInternalUser.mockRejectedValue(encryptionErr);
+      credentialSoClient.get.mockResolvedValue({
+        id: CREDENTIAL_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: 'v4',
+        attributes: {
+          credentialType: 'api_keys',
+          ownerType: OWNER_TYPE,
+          spaceId: 'team-a',
+          params: BASE_PARAMS,
+          apiKeys: {
+            createdByUser: false,
+            esKeyId: 'es-corrupt',
+            uiamKeyId: 'uiam-corrupt',
+          },
+        },
+        references: [],
+      });
+
+      await store.removeIfExists(CREDENTIAL_ID, { ownerType: OWNER_TYPE });
+
+      expect(invalidationSoClient.bulkCreate).toHaveBeenCalledWith([
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({ apiKeyId: 'es-corrupt' }),
+        },
+      ]);
+      expect(credentialSoClient.delete).toHaveBeenCalledWith(
+        EXECUTION_CREDENTIAL_SO_NAME,
+        CREDENTIAL_ID,
+        { version: 'v4' }
+      );
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringMatching(new RegExp(`uiam-corrupt.*${CREDENTIAL_ID}`))
       );
     });
 
     it('never invalidates user-created API keys on removal', async () => {
-      const { store, esoClient, credentialSoClient, apiKeyStrategy } = setupStore();
+      const { store, esoClient, credentialSoClient, invalidationSoClient } = setupStore();
       esoClient.getDecryptedAsInternalUser.mockResolvedValue({
         id: CREDENTIAL_ID,
         type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: 'v1',
         attributes: {
           credentialType: 'api_keys',
           ownerType: OWNER_TYPE,
@@ -602,9 +965,10 @@ describe('ExecutionCredentialStore', () => {
 
       expect(credentialSoClient.delete).toHaveBeenCalledWith(
         EXECUTION_CREDENTIAL_SO_NAME,
-        CREDENTIAL_ID
+        CREDENTIAL_ID,
+        { version: 'v1' }
       );
-      expect(apiKeyStrategy.markForInvalidation).not.toHaveBeenCalled();
+      expect(invalidationSoClient.bulkCreate).not.toHaveBeenCalled();
     });
   });
 
@@ -756,6 +1120,81 @@ describe('ExecutionCredentialStore', () => {
       await expect(
         store.getFakeRequest(CREDENTIAL_ID, { ownerType: OWNER_TYPE, params: BASE_PARAMS })
       ).rejects.toBe(notFound);
+    });
+
+    it('selects the right ES or UIAM key through the real EsAndUiamApiKeyStrategy', async () => {
+      const coreStart = coreMock.createStart();
+      const logger = loggingSystemMock.createLogger();
+
+      const uiamStrategy = new EsAndUiamApiKeyStrategy(ApiKeyType.UIAM, coreStart.security, logger);
+      const { store: uiamStore, esoClient: uiamEsoClient } = setupStore({
+        apiKeyStrategy: uiamStrategy,
+      });
+
+      // Dual ES + UIAM with typeToUse = uiam selects UIAM
+      uiamEsoClient.getDecryptedAsInternalUser.mockResolvedValue({
+        id: CREDENTIAL_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        attributes: storedAttributes,
+        references: [],
+      });
+      const uiamReq = await uiamStore.getFakeRequest(CREDENTIAL_ID, {
+        ownerType: OWNER_TYPE,
+        params: BASE_PARAMS,
+      });
+      expect(uiamReq.headers.authorization).toBe('ApiKey essu_uiam_secret');
+
+      // ES-only with typeToUse = uiam falls back to ES
+      uiamEsoClient.getDecryptedAsInternalUser.mockResolvedValue({
+        id: CREDENTIAL_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        attributes: {
+          ...storedAttributes,
+          apiKeys: { createdByUser: false, esKeyId: 'es-id' },
+          secrets: { es: { id: 'es-id', encoded: 'ZXMtaWQ6ZXMtc2VjcmV0' } },
+        },
+        references: [],
+      });
+      const fallbackEsReq = await uiamStore.getFakeRequest(CREDENTIAL_ID, {
+        ownerType: OWNER_TYPE,
+        params: BASE_PARAMS,
+      });
+      expect(fallbackEsReq.headers.authorization).toBe('ApiKey ZXMtaWQ6ZXMtc2VjcmV0');
+
+      const esStrategy = new EsAndUiamApiKeyStrategy(ApiKeyType.ES, coreStart.security, logger);
+      const { store: esStore, esoClient: esEsoClient } = setupStore({
+        apiKeyStrategy: esStrategy,
+      });
+
+      // Dual ES + UIAM with typeToUse = es selects ES
+      esEsoClient.getDecryptedAsInternalUser.mockResolvedValue({
+        id: CREDENTIAL_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        attributes: storedAttributes,
+        references: [],
+      });
+      const esReq = await esStore.getFakeRequest(CREDENTIAL_ID, {
+        ownerType: OWNER_TYPE,
+        params: BASE_PARAMS,
+      });
+      expect(esReq.headers.authorization).toBe('ApiKey ZXMtaWQ6ZXMtc2VjcmV0');
+
+      // UIAM-only with typeToUse = es falls back to UIAM
+      esEsoClient.getDecryptedAsInternalUser.mockResolvedValue({
+        id: CREDENTIAL_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        attributes: {
+          ...storedAttributes,
+          apiKeys: { createdByUser: false, uiamKeyId: 'uiam-id' },
+          secrets: { uiam: { id: 'uiam-id', secret: 'essu_uiam_secret', external: false } },
+        },
+        references: [],
+      });
+      const fallbackUiamReq = await esStore.getFakeRequest(CREDENTIAL_ID, {
+        ownerType: OWNER_TYPE,
+        params: BASE_PARAMS,
+      });
+      expect(fallbackUiamReq.headers.authorization).toBe('ApiKey essu_uiam_secret');
     });
   });
 });

@@ -72,8 +72,6 @@ export type {
 export { TaskAlreadyRunningError } from './lib/errors';
 export { ExecutionCredentialError } from './execution_credentials';
 export type {
-  ApiKeys,
-  ExecutionCredential,
   ExecutionCredentialExpectation,
   ExecutionCredentialStoreContract,
   ExecutionCredentialWriteOpts,
