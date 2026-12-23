@@ -4,12 +4,15 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import type { Schedule } from '@kbn/response-ops-scheduling-types';
+import { isIntervalSchedule, isRruleSchedule } from '@kbn/response-ops-scheduling-types';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../../saved_objects';
 import type { RulesClientContext } from '../../../../rules_client/types';
 import type { RuleDomain } from '../../types';
 import { convertDurationToFrequency } from '../../../../../common/parse_duration';
 import type { GetScheduleFrequencyResult } from './types';
 import { getSchemaFrequencyResultSchema } from './schema';
+import { getRruleFrequency } from './get_rrule_frequency';
 
 export interface SchedulesIntervalAggregationResult {
   schedule_intervals: {
@@ -35,6 +38,46 @@ const convertIntervalToFrequency = (context: RulesClientContext, schedule: strin
   return scheduleFrequency;
 };
 
+const convertScheduleToFrequency = (context: RulesClientContext, schedule: Schedule) => {
+  if (isIntervalSchedule(schedule)) {
+    return convertIntervalToFrequency(context, schedule.interval);
+  }
+  if (isRruleSchedule(schedule)) {
+    return getRruleFrequency(schedule.rrule);
+  }
+  return 0;
+};
+
+const RRULE_RULES_PER_PAGE = 1000;
+
+// The rrule fields aren't mapped, so we can't aggregate them like the intervals: we load the
+// schedules of the enabled rules without an interval and add up their frequencies instead
+const getRruleSchedulesPerMinute = async (context: RulesClientContext) => {
+  const finder = await context.internalSavedObjectsRepository.createPointInTimeFinder<
+    Pick<RuleDomain, 'schedule'>
+  >({
+    type: RULE_SAVED_OBJECT_TYPE,
+    filter: 'alert.attributes.enabled: true AND NOT alert.attributes.schedule.interval: *',
+    namespaces: ['*'],
+    fields: ['schedule'],
+    perPage: RRULE_RULES_PER_PAGE,
+  });
+
+  let total = 0;
+  try {
+    for await (const response of finder.find()) {
+      for (const { attributes } of response.saved_objects) {
+        if (isRruleSchedule(attributes.schedule)) {
+          total += getRruleFrequency(attributes.schedule.rrule);
+        }
+      }
+    }
+  } finally {
+    await finder.close();
+  }
+  return total;
+};
+
 export const getScheduleFrequency = async (
   context: RulesClientContext
 ): Promise<GetScheduleFrequencyResult> => {
@@ -56,12 +99,15 @@ export const getScheduleFrequency = async (
 
   const buckets = response.aggregations?.schedule_intervals.buckets ?? [];
 
-  const totalScheduledPerMinute = buckets.reduce((result, { key, doc_count: occurrence }) => {
+  const intervalSchedulesPerMinute = buckets.reduce((result, { key, doc_count: occurrence }) => {
     const scheduleFrequency = convertIntervalToFrequency(context, key);
 
     // Sum up all of the frequencies, since this is an aggregation.
     return result + scheduleFrequency * occurrence;
   }, 0);
+
+  const totalScheduledPerMinute =
+    intervalSchedulesPerMinute + (await getRruleSchedulesPerMinute(context));
 
   const result = {
     totalScheduledPerMinute,
@@ -82,29 +128,25 @@ export const getScheduleFrequency = async (
 
 interface ValidateScheduleLimitParams {
   context: RulesClientContext;
-  prevInterval?: string | string[];
-  updatedInterval: string | string[];
+  prevSchedule?: Schedule | Schedule[];
+  updatedSchedule: Schedule | Schedule[];
 }
 
 export type ValidateScheduleLimitResult = { interval: number; intervalAvailable: number } | null;
 
+const sumFrequencies = (context: RulesClientContext, schedules: Schedule | Schedule[]) =>
+  (Array.isArray(schedules) ? schedules : [schedules]).reduce(
+    (result, schedule) => result + convertScheduleToFrequency(context, schedule),
+    0
+  );
+
 export const validateScheduleLimit = async (
   params: ValidateScheduleLimitParams
 ): Promise<ValidateScheduleLimitResult> => {
-  const { context, prevInterval = [], updatedInterval = [] } = params;
+  const { context, prevSchedule = [], updatedSchedule = [] } = params;
 
-  const prevIntervalArray = Array.isArray(prevInterval) ? prevInterval : [prevInterval];
-  const updatedIntervalArray = Array.isArray(updatedInterval) ? updatedInterval : [updatedInterval];
-
-  const prevSchedulePerMinute = prevIntervalArray.reduce((result, interval) => {
-    const scheduleFrequency = convertIntervalToFrequency(context, interval);
-    return result + scheduleFrequency;
-  }, 0);
-
-  const updatedSchedulesPerMinute = updatedIntervalArray.reduce((result, interval) => {
-    const scheduleFrequency = convertIntervalToFrequency(context, interval);
-    return result + scheduleFrequency;
-  }, 0);
+  const prevSchedulePerMinute = sumFrequencies(context, prevSchedule);
+  const updatedSchedulesPerMinute = sumFrequencies(context, updatedSchedule);
 
   const { remainingSchedulesPerMinute } = await getScheduleFrequency(context);
 
