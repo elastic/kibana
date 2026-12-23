@@ -9,7 +9,7 @@
 
 import type { AxiosError } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import { orgPath, segment, toSearchPage, vendorRequest } from './client';
+import { orgPath, segment, vendorRequest } from './client';
 import { VENDOR } from './constants';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
@@ -48,7 +48,7 @@ export const searchPage = async (ctx: ActionContext, route: string, input: Searc
     params: { limit: input.limit, cursor: input.cursor, sort: input.sort },
     data: { conditions: input.conditions ?? [] },
   });
-  return toSearchPage(data, input.cursor);
+  return data;
 };
 
 /** A get-by-ID read of a v1 or v2 route; a 404 names the resource and the ID. */
@@ -98,24 +98,12 @@ export const inventoryActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.updateAsset,
     input: UpdateAssetInputSchema,
     handler: async (ctx, input: UpdateAssetInput) => {
-      const { assetId, customTags } = input;
-      try {
-        const { data } = await vendorRequest<{ items: Array<{ id?: string }> }>(ctx, {
-          method: 'PATCH',
-          path: orgPath(ctx, 'v2', `/inventory/assets/${segment(assetId)}`),
-          data: { custom_tags: customTags },
-        });
-        // The answer lists the changed asset: report updated only when it is there.
-        if (!data.items.some(({ id }) => id === assetId)) {
-          throw new Error(`${VENDOR} did not confirm the custom tags of asset ${assetId}`);
-        }
-        return { requested: [assetId], notFound: [], outcome: 'updated', items: data.items };
-      } catch (error) {
-        if ((error as AxiosError)?.response?.status === 404) {
-          throw new Error(`${VENDOR} found none of the requested assets: ${assetId}`);
-        }
-        throw error;
-      }
+      const { data } = await vendorRequest(ctx, {
+        method: 'PATCH',
+        path: orgPath(ctx, 'v2', `/inventory/assets/${segment(input.assetId)}`),
+        data: { custom_tags: input.customTags },
+      });
+      return data;
     },
   },
 

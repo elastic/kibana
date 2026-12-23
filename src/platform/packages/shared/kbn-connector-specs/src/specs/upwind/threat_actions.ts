@@ -8,15 +8,8 @@
  */
 
 import type { AxiosError } from 'axios';
-import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import {
-  failOnUpstreamErrors,
-  orgPath,
-  segment,
-  toSearchPage,
-  unexpectedResponse,
-  vendorRequest,
-} from './client';
+import type { ConnectorSpec } from '../../connector_spec';
+import { orgPath, segment, vendorRequest } from './client';
 import { VENDOR } from './constants';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
@@ -36,16 +29,6 @@ import {
   UpdateStoryInputSchema,
 } from './types';
 
-interface Detection {
-  id?: string;
-  status?: string;
-}
-interface Story {
-  id?: string;
-  status?: string;
-  status_reason?: string | null;
-}
-
 const statusOf = (error: unknown): number | undefined => (error as AxiosError)?.response?.status;
 
 /** The time and filter query keys shared by the detections and threat events lists. */
@@ -58,20 +41,6 @@ const seenTimeParams = (input: ListDetectionsInput | ListThreatEventsInput) => (
   'min-last-seen-time': input.minLastSeenTime,
   'max-last-seen-time': input.maxLastSeenTime,
 });
-
-/** Reads one story ({items:[story]}). */
-const readStory = async (
-  ctx: ActionContext,
-  action: string,
-  storyId: string
-): Promise<{ items: Story[] }> => {
-  const { data } = await vendorRequest<{ items: Story[] }>(ctx, {
-    method: 'GET',
-    path: orgPath(ctx, 'v2', `/threats/stories/${segment(storyId)}`),
-  });
-  failOnUpstreamErrors(action, data);
-  return data;
-};
 
 export const threatActions: ConnectorSpec['actions'] = {
   listDetections: {
@@ -91,7 +60,6 @@ export const threatActions: ConnectorSpec['actions'] = {
           ...seenTimeParams(input),
         },
       });
-      if (!Array.isArray(data)) throw unexpectedResponse(data);
       return { count: data.length, detections: data };
     },
   },
@@ -123,50 +91,12 @@ export const threatActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.updateDetection,
     input: DetectionIdInputSchema,
     handler: async (ctx, input: DetectionIdInput) => {
-      const { detectionId } = input;
-      const path = orgPath(ctx, 'v1', `/threat-detections/${segment(detectionId)}`);
-      const base = { requested: [detectionId], notFound: [] as string[] };
-      let current: Detection;
-      try {
-        ({ data: current } = await vendorRequest<Detection>(ctx, {
-          method: 'GET',
-          path,
-        }));
-      } catch (error) {
-        if (statusOf(error) === 404) {
-          throw new Error(`${VENDOR} found none of the requested detections: ${detectionId}`);
-        }
-        throw error;
-      }
-      failOnUpstreamErrors('updateDetection', current);
-      if (current.status === 'ARCHIVED') {
-        return {
-          ...base,
-          outcome: 'skipped',
-          skipped: [detectionId],
-          id: detectionId,
-          status: 'ARCHIVED',
-          detection: current,
-        };
-      }
-      const { data } = await vendorRequest<Detection>(ctx, {
+      const { data } = await vendorRequest(ctx, {
         method: 'PATCH',
-        path,
+        path: orgPath(ctx, 'v1', `/threat-detections/${segment(input.detectionId)}`),
         data: { status: 'ARCHIVED' },
       });
-      if (data.status !== 'ARCHIVED') {
-        throw new Error(
-          `${VENDOR} did not confirm that detection ${detectionId} is archived (status ${data.status})`
-        );
-      }
-      return {
-        ...base,
-        outcome: 'archived',
-        skipped: [],
-        id: detectionId,
-        status: data.status,
-        detection: data,
-      };
+      return data;
     },
   },
 
@@ -188,7 +118,6 @@ export const threatActions: ConnectorSpec['actions'] = {
           ...seenTimeParams(input),
         },
       });
-      if (!Array.isArray(data)) throw unexpectedResponse(data);
       // The API returns no total or next link: a short page is the last one.
       return { page, perPage, count: data.length, isLastPage: data.length < perPage, events: data };
     },
@@ -206,7 +135,7 @@ export const threatActions: ConnectorSpec['actions'] = {
         params: { limit: input.limit, cursor: input.cursor, sort: input.sort },
         data: { conditions: input.conditions },
       });
-      return toSearchPage(data, input.cursor);
+      return data;
     },
   },
 
@@ -217,7 +146,11 @@ export const threatActions: ConnectorSpec['actions'] = {
     input: StoryIdInputSchema,
     handler: async (ctx, input: StoryIdInput) => {
       try {
-        return await readStory(ctx, 'getStory', input.storyId);
+        const { data } = await vendorRequest(ctx, {
+          method: 'GET',
+          path: orgPath(ctx, 'v2', `/threats/stories/${segment(input.storyId)}`),
+        });
+        return data;
       } catch (error) {
         if (statusOf(error) === 404) {
           throw new Error(`${VENDOR} found no story with ID ${input.storyId}`);
@@ -234,25 +167,6 @@ export const threatActions: ConnectorSpec['actions'] = {
     input: UpdateStoryInputSchema,
     handler: async (ctx, input: UpdateStoryInput) => {
       const { storyId, status } = input;
-      const base = { requested: [storyId], notFound: [] as string[] };
-      let current: { items: Story[] };
-      try {
-        current = await readStory(ctx, 'updateStories', storyId);
-      } catch (error) {
-        if (statusOf(error) === 404) {
-          throw new Error(`${VENDOR} found none of the requested stories: ${storyId}`);
-        }
-        throw error;
-      }
-      const story = current.items[0];
-      if (!story) {
-        throw new Error(`${VENDOR} found none of the requested stories: ${storyId}`);
-      }
-      const target = status === 'ARCHIVE' ? 'ARCHIVED' : 'OPEN';
-      // Upwind returns the story status in lower case (archived, open).
-      if (story.status?.toUpperCase() === target) {
-        return { ...base, outcome: 'skipped', skipped: [storyId], items: current.items };
-      }
       const item =
         status === 'ARCHIVE'
           ? {
@@ -262,29 +176,12 @@ export const threatActions: ConnectorSpec['actions'] = {
               detections_action: input.detectionsAction,
             }
           : { id: storyId, status };
-      let data: { items: Story[] };
-      try {
-        ({ data } = await vendorRequest<{ items: Story[] }>(ctx, {
-          method: 'PATCH',
-          path: orgPath(ctx, 'v2', '/threats/stories/bulk'),
-          data: { items: [item] },
-        }));
-      } catch (error) {
-        if (statusOf(error) === 409) {
-          throw new Error(
-            `${VENDOR} refused to change story ${storyId} to ${target} (409 Conflict): it may already be in that state or have changed since it was read; check it with getStory`
-          );
-        }
-        throw error;
-      }
-      // The bulk answer lists the stories it changed: report updated only for a confirmed change.
-      const updated = data.items.find(({ id }) => id === storyId);
-      if (updated?.status?.toUpperCase() !== target) {
-        throw new Error(
-          `${VENDOR} did not confirm that story ${storyId} is ${target} (status ${updated?.status})`
-        );
-      }
-      return { ...base, outcome: 'updated', skipped: [], items: data.items };
+      const { data } = await vendorRequest(ctx, {
+        method: 'PATCH',
+        path: orgPath(ctx, 'v2', '/threats/stories/bulk'),
+        data: { items: [item] },
+      });
+      return data;
     },
   },
 };

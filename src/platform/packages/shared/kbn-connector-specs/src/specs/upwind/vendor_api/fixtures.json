@@ -1,18 +1,19 @@
 {
   "listDetections": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
-      "status": ["OPEN", "ARCHIVED"],
+      "status": [
+        "OPEN",
+        "ARCHIVED"
+      ],
       "severity": "HIGH",
       "minLastSeenTime": "2026-11-01T00:00:00Z"
     }
   },
   "getDetection": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -21,23 +22,12 @@
   },
   "updateDetection": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
       "detectionId": "det-0001"
     },
     "responses": [
-      {
-        "method": "GET",
-        "path": "/v1/organizations/{organization-id}/threat-detections/{detection-id}",
-        "status": 200,
-        "body": {
-          "id": "det-0001",
-          "status": "OPEN",
-          "severity": "HIGH"
-        }
-      },
       {
         "method": "PATCH",
         "path": "/v1/organizations/{organization-id}/threat-detections/{detection-id}",
@@ -52,7 +42,6 @@
   },
   "listThreatEvents": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -63,7 +52,6 @@
   },
   "searchStories": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -71,7 +59,9 @@
         {
           "field": "status",
           "operator": "eq",
-          "value": ["OPEN"]
+          "value": [
+            "OPEN"
+          ]
         }
       ],
       "limit": 10
@@ -86,7 +76,6 @@
   },
   "getStory": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -95,7 +84,6 @@
   },
   "updateStories": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -105,20 +93,6 @@
       "detectionsAction": "KEEP"
     },
     "responses": [
-      {
-        "method": "GET",
-        "path": "/v2/organizations/{organization-id}/threats/stories/{story-id}",
-        "status": 200,
-        "body": {
-          "items": [
-            {
-              "id": "story-0001",
-              "status": "OPEN",
-              "severity": "HIGH"
-            }
-          ]
-        }
-      },
       {
         "method": "PATCH",
         "path": "/v2/organizations/{organization-id}/threats/stories/bulk",
@@ -137,7 +111,6 @@
   },
   "getAsset": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -146,7 +119,6 @@
   },
   "searchAssets": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -154,7 +126,9 @@
         {
           "field": "cloud_provider",
           "operator": "eq",
-          "value": ["aws"]
+          "value": [
+            "aws"
+          ]
         }
       ],
       "limit": 20
@@ -169,7 +143,6 @@
   },
   "updateAsset": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -199,7 +172,6 @@
   },
   "searchConfigurationFindings": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -207,7 +179,9 @@
         {
           "field": "status",
           "operator": "eq",
-          "value": ["fail"]
+          "value": [
+            "fail"
+          ]
         }
       ],
       "limit": 50
@@ -222,7 +196,6 @@
   },
   "getConfigurationFinding": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -231,7 +204,6 @@
   },
   "listVulnerabilityFindings": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -239,7 +211,10 @@
         {
           "field": "severity",
           "operator": "in",
-          "value": ["critical", "high"]
+          "value": [
+            "critical",
+            "high"
+          ]
         }
       ],
       "limit": 30
@@ -254,7 +229,6 @@
   },
   "getVulnerabilityFinding": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -263,7 +237,6 @@
   },
   "searchApiEndpoints": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -271,7 +244,9 @@
         {
           "field": "has_internet_ingress",
           "operator": "eq",
-          "value": [true]
+          "value": [
+            true
+          ]
         }
       ],
       "limit": 50
@@ -286,7 +261,6 @@
   },
   "searchAsmFindings": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -294,7 +268,9 @@
         {
           "field": "type",
           "operator": "eq",
-          "value": ["cloud_exposure"]
+          "value": [
+            "cloud_exposure"
+          ]
         }
       ],
       "limit": 50
@@ -309,7 +285,6 @@
   },
   "createMalwareIndicators": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -322,15 +297,6 @@
       ]
     },
     "responses": [
-      {
-        "method": "POST",
-        "path": "/v2/organizations/{organization-id}/threats/management/indicators/malware/search",
-        "status": 200,
-        "body": {
-          "items": [],
-          "metadata": {}
-        }
-      },
       {
         "method": "POST",
         "path": "/v2/organizations/{organization-id}/threats/management/indicators/malware/bulk",
@@ -349,7 +315,6 @@
   },
   "searchMalwareIndicators": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -357,7 +322,9 @@
         {
           "field": "hash",
           "operator": "eq",
-          "value": ["da39a3ee5e6b4b0d3255bfef95601890afd80709"]
+          "value": [
+            "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+          ]
         }
       ]
     },
@@ -371,7 +338,6 @@
   },
   "listPolicies": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -379,7 +345,9 @@
         {
           "field": "is_enabled",
           "operator": "eq",
-          "value": [true]
+          "value": [
+            true
+          ]
         }
       ],
       "limit": 50
@@ -394,7 +362,6 @@
   },
   "updatePolicy": {
     "config": {
-      "region": "US",
       "organizationId": "org_fixture01"
     },
     "input": {
@@ -402,21 +369,6 @@
       "isEnabled": true
     },
     "responses": [
-      {
-        "method": "POST",
-        "path": "/v2/organizations/{organization-id}/threats/policies/search",
-        "status": 200,
-        "body": {
-          "items": [
-            {
-              "policy_id": "pol-0001",
-              "name": "Crypto mining",
-              "is_enabled": false
-            }
-          ],
-          "metadata": {}
-        }
-      },
       {
         "method": "PATCH",
         "path": "/v2/organizations/{organization-id}/threats/policies/bulk",

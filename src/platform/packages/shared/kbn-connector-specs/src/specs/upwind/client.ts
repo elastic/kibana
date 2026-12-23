@@ -9,27 +9,11 @@
 
 import type { AxiosError, AxiosResponse } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import type { Region } from './constants';
-import { DEFAULT_REGION, ORG_ID_MAX, REGION_SERVERS, TOKEN_URLS, VENDOR } from './constants';
+import { ORG_ID_MAX, VENDOR } from './constants';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH';
 /** Query parameters; a list is sent as repeated keys (status=OPEN&status=ARCHIVED). */
 export type Params = Record<string, string | number | readonly string[] | undefined>;
-
-/**
- * Returns the API origin of the region selected in the connector config. A token URL of another
- * region fails before any request: its token would only get 401 answers from this region.
- */
-export const getApiOrigin = (ctx: ActionContext): string => {
-  const region = (ctx.config?.region as Region | undefined) ?? DEFAULT_REGION;
-  const tokenUrl = ctx.secrets?.tokenUrl;
-  if (typeof tokenUrl === 'string' && tokenUrl !== TOKEN_URLS[region]) {
-    throw new Error(
-      `${VENDOR} token URL ${tokenUrl} is not the one of region ${region}: choose ${TOKEN_URLS[region]}`
-    );
-  }
-  return REGION_SERVERS[region];
-};
 
 const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
 /** Characters an identifier placed in a URL path may not hold: separators, query, fragment, escapes, spaces, controls. */
@@ -54,7 +38,7 @@ export const orgIdProblem = (raw: string): string | undefined => {
   return problem ? `${VENDOR} organization ID ${problem}` : undefined;
 };
 
-/** The path below the API origin for one organization: /v1|v2/organizations/{organization-id}{rest}. */
+/** The path below the API URL for one organization: /v1|v2/organizations/{organization-id}{rest}. */
 export const orgPath = (ctx: ActionContext, version: 'v1' | 'v2', rest: string): string => {
   const raw = typeof ctx.config?.organizationId === 'string' ? ctx.config.organizationId : '';
   const problem = orgIdProblem(raw);
@@ -77,23 +61,15 @@ const vendorText = (text: string): string => {
   return line.length > VENDOR_TEXT_MAX ? `${line.slice(0, VENDOR_TEXT_MAX - 3)}...` : line;
 };
 
-/** Fails a read whose answer carries an upstream errors array (never reported as "not found"). */
-export const failOnUpstreamErrors = (action: string, data: unknown): void => {
-  const errors = (data as { errors?: unknown } | undefined)?.errors;
-  if (Array.isArray(errors) && errors.length > 0) {
-    throw new Error(`${VENDOR} ${action} returned errors: ${vendorText(JSON.stringify(errors))}`);
-  }
-};
-
 export interface VendorRequest {
   method: HttpMethod;
-  /** Path below the API origin with every caller value already encoded (see orgPath and segment). */
+  /** Path below the API URL with every caller value already encoded (see orgPath and segment). */
   path: string;
   params?: Params;
   data?: unknown;
 }
 
-/** Statuses whose message stays as it is: the actions name the 404 and 409 cases, and 401, 403 and 429 are clear. */
+/** Statuses whose message stays as it is: the status alone is clear. */
 const KEEP_MESSAGE_STATUSES: ReadonlySet<number> = new Set([401, 403, 404, 409, 429]);
 
 /** The code, message and field of each entry of a vendor errors body, as plain text of at most 300 characters. */
@@ -109,15 +85,10 @@ export const vendorErrorDetail = (data: unknown): string | undefined => {
   return parts.length > 0 ? vendorText(parts.join('; ')) : undefined;
 };
 
-/** The error for a 200 answer without the documented list (an errors body or an HTML page), with the vendor detail. */
-export const unexpectedResponse = (data: unknown): Error => {
-  const detail = vendorErrorDetail(data);
-  return new Error(`${VENDOR} returned an unexpected response${detail ? `: ${detail}` : ''}`);
-};
-
 /**
- * Sends one request; a failure is thrown as the platform error with its HTTP status. A 4xx answer other than
- * 401, 403, 404, 409 and 429 gets the vendor's error code, message and field appended to its message.
+ * Sends one request to the selected regional API URL, which is also the token audience. A failure is thrown
+ * as the platform error with its HTTP status. A 4xx answer other than 401, 403, 404, 409 and 429 gets the
+ * vendor's error code, message and field appended to its message.
  */
 export const vendorRequest = <T = unknown>(
   ctx: ActionContext,
@@ -126,7 +97,7 @@ export const vendorRequest = <T = unknown>(
   ctx.client
     .request<T>({
       method,
-      url: `${getApiOrigin(ctx)}${path}`,
+      url: `${ctx.secrets?.audience}${path}`,
       params,
       // The vendor spec sends a list as repeated keys (status=OPEN&status=ARCHIVED), never key[]=a.
       paramsSerializer: { indexes: null },
@@ -145,23 +116,3 @@ export const vendorRequest = <T = unknown>(
       }
       throw error;
     });
-
-export interface SearchPage {
-  items: unknown[];
-  metadata: Record<string, unknown>;
-}
-
-/**
- * Shapes one page of a v2 search: items and metadata. A next_cursor equal to the cursor that was
- * sent is dropped (the caller would read the same page again) and flagged as repeatedCursor.
- */
-export const toSearchPage = (data: unknown, sentCursor: string | undefined): SearchPage => {
-  const body = data as { items?: unknown; metadata?: Record<string, unknown> } | undefined;
-  if (!Array.isArray(body?.items)) throw unexpectedResponse(data);
-  const metadata = { ...body.metadata };
-  if (sentCursor !== undefined && metadata.next_cursor === sentCursor) {
-    delete metadata.next_cursor;
-    metadata.repeatedCursor = true;
-  }
-  return { items: body.items, metadata };
-};

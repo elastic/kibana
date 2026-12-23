@@ -10,24 +10,14 @@
 export const UPWIND_CONNECTOR_TYPE_ID = '.upwind';
 export const VENDOR = 'Upwind';
 
-export const REGIONS = ['US', 'EU', 'ME'] as const;
-export type Region = (typeof REGIONS)[number];
-/** The regional API servers of the Upwind API; the first region is the default. */
-export const REGION_SERVERS: Readonly<Record<Region, string>> = {
-  US: 'https://api.upwind.io',
-  EU: 'https://api.eu.upwind.io',
-  ME: 'https://api.me.upwind.io',
-};
-export const DEFAULT_REGION: Region = 'US';
-/**
- * One Upwind token endpoint serves every region; the audience names the API server of the region,
- * and Upwind refuses a token issued for another or no audience.
- */
-export const TOKEN_URLS = {
-  US: 'https://auth.upwind.io/oauth/token?audience=https://api.upwind.io',
-  EU: 'https://auth.upwind.io/oauth/token?audience=https://api.eu.upwind.io',
-  ME: 'https://auth.upwind.io/oauth/token?audience=https://api.me.upwind.io',
-} as const satisfies Readonly<Record<Region, string>>;
+/** One Upwind token endpoint serves every region; the audience names the regional API. */
+export const TOKEN_URL = 'https://auth.upwind.io/oauth/token';
+/** The regional API URLs (US, EU, ME), each also the audience of the tokens it accepts. */
+export const API_URLS = [
+  'https://api.upwind.io',
+  'https://api.eu.upwind.io',
+  'https://api.me.upwind.io',
+] as const;
 
 /** Connector input-safety bounds (not vendor limits). */
 export const ID_MAX = 128;
@@ -71,10 +61,6 @@ export const STORY_REASON_MAX = 120;
 export const INDICATORS_MAX = 1000;
 export const INDICATOR_REASON_MAX = 256;
 export const DETECTION_STATUSES = ['OPEN', 'ARCHIVED'] as const;
-
-/** Page size of the indicator lookup before a create, and the most pages it reads. */
-export const INDICATOR_LOOKUP_LIMIT = 100;
-export const INDICATOR_LOOKUP_MAX_PAGES = 12;
 
 export const STORY_FIELDS = ['severity', 'status', 'create_time', 'update_time'] as const;
 export const STORY_OPERATORS = ['eq', 'in', 'gte', 'lte'] as const;

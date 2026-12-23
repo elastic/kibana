@@ -14,7 +14,7 @@ export const ACTION_DESCRIPTIONS = {
   getDetection:
     'Get one Upwind threat detection by ID with its triggers, evidences, MITRE attacks and affected resource. A threat event ID from listThreatEvents is also a detection ID.',
   updateDetection:
-    'Archive one Upwind threat detection by ID (only reopening its story with updateStories reopens it). Returns the detection and outcome archived or skipped (already archived). Fails when the answer does not show the detection archived.',
+    'Archive one Upwind threat detection by ID (only reopening its story with updateStories reopens it). Returns the detection as Upwind answers it.',
   listThreatEvents:
     'List Upwind threat events (PENDING detections) by cloud account, category, severity, asset and first or last seen time. One page per call: page and perPage (50 by default, at most 100); a page shorter than perPage is the last, and a full last page is followed by an empty one. Use it to page through pending events; for open detections use listDetections.',
   searchStories:
@@ -22,13 +22,13 @@ export const ACTION_DESCRIPTIONS = {
   getStory:
     'Get one Upwind threat story by ID with its description, severity, status (open or archived), status_reason and detection_ids.',
   updateStories:
-    'Archive (with statusReason and detectionsAction) or reopen one Upwind threat story; reopening also reopens its archived detections. Returns the story and outcome updated or skipped (already in that state). Fails when the answer does not show the story in the new state.',
+    'Archive (with statusReason and detectionsAction) or reopen one Upwind threat story; reopening also reopens its archived detections. Returns the Upwind answer with the changed story in items. Use getStory first to read the current status.',
   getAsset:
     'Get one Upwind inventory asset by its Upwind asset ID (for example resource.upwind_asset_id of a detection). Returns id, resource_type and raw_data.',
   searchAssets:
     'Search Upwind inventory assets with attribute conditions such as id, name, resource_type, cloud_provider or cloud_account_id. Values are case-sensitive (cloud_provider aws, not AWS). Returns one page ordered by id, with custom tags in custom_tags (key=value strings), and metadata.next_cursor; stop paging when a page has no items.',
   updateAsset:
-    'Replace all custom tags of one Upwind inventory asset with the list given ([] removes them). Read the current tags first with searchAssets (condition id eq the asset ID; custom_tags lists them as key=value strings) and send the full list. Fails when the answer does not list the asset.',
+    'Replace all custom tags of one Upwind inventory asset with the list given ([] removes them). Read the current tags first with searchAssets (condition id eq the asset ID; custom_tags lists them as key=value strings) and send the full list. Returns the Upwind answer with the changed asset in items.',
   searchConfigurationFindings:
     'Search Upwind configuration (posture) findings by status, severity, asset, rule, compliance framework or cloud provider. Returns one page of findings (10 by default, about 5 KB each) and metadata.next_cursor.',
   getConfigurationFinding:
@@ -42,11 +42,11 @@ export const ACTION_DESCRIPTIONS = {
   searchAsmFindings:
     'Search Upwind attack surface findings (types api and cloud_exposure) by impact level (such as public_exposure, not a severity), mode (such as read), asset, cloud account, domain or endpoint. Returns findings one page at a time with metadata.next_cursor.',
   createMalwareIndicators:
-    'Create SHA-1 file hash indicators in Upwind: allow marks a file as clean, detect as malicious. Hashes that already exist with the same action are skipped; one with the other action fails the call before anything is created. Returns created and skipped hashes. Fails, naming the hashes, when the answer does not list every hash it was asked to create.',
+    'Create SHA-1 file hash indicators in Upwind: allow marks a file as clean, detect as malicious. Returns the Upwind answer with the created indicators in items. Use searchMalwareIndicators first to check which hashes already exist.',
   searchMalwareIndicators:
     'Search Upwind malware file hash indicators by hash, action (allow, detect) or create_time; use it to check whether a hash is already an indicator. Returns one page of indicators and metadata.next_cursor.',
   listPolicies:
     'Search Upwind threat policies by name, policy_id, source_type, severity or is_enabled. Returns policy_id, name, severity and is_enabled, one page with metadata.next_cursor.',
   updatePolicy:
-    'Enable or disable one Upwind threat policy for the whole organization; only the enabled flag changes. Returns the policy and outcome updated or skipped (already in that state). Fails when the answer does not show the new enabled flag.',
+    'Enable or disable one Upwind threat policy for the whole organization; only the enabled flag changes. Returns the Upwind answer with the changed policy in items. Use listPolicies first to read the policy_id and the current flag.',
 } as const;

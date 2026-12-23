@@ -137,14 +137,6 @@ describe.each(SEARCHES)('Upwind %s', (action, route) => {
     expect(second).toEqual({ items: [], metadata: {} });
   });
 
-  it('flags a cursor that comes back unchanged instead of returning it', async () => {
-    request.mockResolvedValueOnce(ok({ items: [], metadata: { next_cursor: 'c-1' } }));
-    await expect(run(action, { cursor: 'c-1' })).resolves.toEqual({
-      items: [],
-      metadata: { repeatedCursor: true },
-    });
-  });
-
   it('sends several sort fields as one comma-separated sort parameter', async () => {
     request.mockResolvedValueOnce(ok({ items: [], metadata: {} }));
     await run(action, { sort: SORTS[action] });

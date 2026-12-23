@@ -8,9 +8,10 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import { getApiOrigin, idProblem, orgIdProblem, toSearchPage, vendorErrorDetail } from './client';
-import { TOKEN_URLS } from './constants';
+import { idProblem, orgIdProblem, vendorErrorDetail } from './client';
+import { API_URLS } from './constants';
 import {
+  ctx,
   ctxWithConfig,
   httpError,
   ok,
@@ -23,42 +24,11 @@ import {
 
 resetMocksAroundEachTest();
 
-describe('Upwind API host from the region', () => {
-  it.each([
-    ['US', 'https://api.upwind.io'],
-    ['EU', 'https://api.eu.upwind.io'],
-    ['ME', 'https://api.me.upwind.io'],
-  ])('builds the %s host', (region, host) => {
-    expect(getApiOrigin(ctxWithConfig({ region }))).toBe(host);
-  });
-
-  it('uses the US host when the config has no region', () => {
-    expect(getApiOrigin(ctxWithConfig({ organizationId: 'o' }))).toBe('https://api.upwind.io');
-  });
-
-  it('fails before any request when the token URL is not the one of the selected region', async () => {
-    const context = {
-      ...ctxWithConfig({ region: 'EU', organizationId: 'o' }),
-      secrets: { tokenUrl: TOKEN_URLS.US },
-    } as ActionContext;
-    await expect(run('listDetections', {}, context)).rejects.toThrow(
-      `Upwind token URL ${TOKEN_URLS.US} is not the one of region EU: choose ${TOKEN_URLS.EU}`
-    );
-    expect(request).not.toHaveBeenCalled();
-  });
-
-  it('accepts the token URL of the selected region', () => {
-    const context = {
-      ...ctxWithConfig({ region: 'ME' }),
-      secrets: { tokenUrl: TOKEN_URLS.ME },
-    } as ActionContext;
-    expect(getApiOrigin(context)).toBe('https://api.me.upwind.io');
-  });
-
-  it('sends the request to the host of the selected region', async () => {
+describe('Upwind API host', () => {
+  it.each(API_URLS)('sends the request to the selected audience %s', async (audience) => {
     request.mockResolvedValue(ok([]));
-    await run('listDetections', {}, ctxWithConfig({ region: 'ME', organizationId: 'o' }));
-    expect(sent().url).toBe('https://api.me.upwind.io/v1/organizations/o/threat-detections');
+    await run('listDetections', {}, { ...ctx, secrets: { audience } } as ActionContext);
+    expect(sent().url).toBe(`${audience}/v1/organizations/org_unit01/threat-detections`);
   });
 });
 
@@ -83,7 +53,7 @@ describe('Upwind identifier and organization ID checks', () => {
   });
 
   it('fails an action before any request when the organization ID is missing', async () => {
-    await expect(run('listDetections', {}, ctxWithConfig({ region: 'US' }))).rejects.toThrow(
+    await expect(run('listDetections', {}, ctxWithConfig({}))).rejects.toThrow(
       'Upwind organization ID must not be empty'
     );
     expect(request).not.toHaveBeenCalled();
@@ -146,13 +116,6 @@ describe('Upwind requests', () => {
     expect(detail?.endsWith('...')).toBe(true);
   });
 
-  it('cuts the errors list of a 200 answer at 300 characters as well', async () => {
-    request.mockResolvedValueOnce(ok({ items: [], errors: [{ message: 'x'.repeat(400) }] }));
-    await expect(run('getStory', { storyId: 's-1' })).rejects.toThrow(
-      new Error(`Upwind getStory returned errors: [{"message":"${'x'.repeat(284)}...`)
-    );
-  });
-
   it('sets no connector timeout and no redirect rule', async () => {
     request.mockResolvedValueOnce(ok([]));
     await run('listDetections', {});
@@ -162,43 +125,10 @@ describe('Upwind requests', () => {
 });
 
 describe('Upwind search pages', () => {
-  it('keeps items and metadata of one page', () => {
-    expect(toSearchPage({ items: [1], metadata: { next_cursor: 'n' } }, undefined)).toEqual({
-      items: [1],
-      metadata: { next_cursor: 'n' },
-    });
+  it('returns the vendor body unchanged, also when the cursor comes back again', async () => {
+    const body = { items: [{ id: 1 }], metadata: { next_cursor: 'c-1' }, extra: true };
+    request.mockResolvedValueOnce(ok(body));
+    await expect(run('listPolicies', { cursor: 'c-1' })).resolves.toEqual(body);
+    expect(request).toHaveBeenCalledTimes(1);
   });
-
-  it('drops a next_cursor equal to the cursor that was sent and flags it', () => {
-    expect(toSearchPage({ items: [], metadata: { next_cursor: 'c-1' } }, 'c-1')).toEqual({
-      items: [],
-      metadata: { repeatedCursor: true },
-    });
-  });
-
-  it.each([
-    ['listDetections', {}],
-    ['listThreatEvents', {}],
-    ['searchAssets', { conditions: [{ field: 'id', operator: 'eq', value: ['a'] }] }],
-    ['listVulnerabilityFindings', {}],
-  ])('fails %s on a 200 answer without the documented list', async (action, input) => {
-    request.mockResolvedValueOnce(ok({ errors: [{ code: 'Internal', message: 'busy' }] }));
-    await expect(run(action, input)).rejects.toThrow(
-      new Error('Upwind returned an unexpected response: Internal: busy')
-    );
-  });
-
-  it.each(['listDetections', 'searchStories'])(
-    'fails %s on an HTML page with status 200',
-    async (action) => {
-      request.mockResolvedValueOnce(ok('<html><body>Sign in</body></html>'));
-      const input =
-        action === 'searchStories'
-          ? { conditions: [{ field: 'status', operator: 'eq', value: ['open'] }] }
-          : {};
-      await expect(run(action, input)).rejects.toThrow(
-        new Error('Upwind returned an unexpected response')
-      );
-    }
-  );
 });

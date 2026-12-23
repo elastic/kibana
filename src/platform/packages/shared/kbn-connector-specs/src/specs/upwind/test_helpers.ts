@@ -20,8 +20,8 @@ export const SHA1_B = '2fd4e1c67a2d28fced849ee1bb76e7391b93eb12';
 export const request = jest.fn();
 export const ctx = {
   client: { request },
-  config: { region: 'EU', organizationId: ORG },
-  secrets: { authType: 'oauth_client_credentials' },
+  config: { organizationId: ORG },
+  secrets: { authType: 'oauth_client_credentials', audience: ORIGIN },
   log: { debug: jest.fn(), error: jest.fn(), warn: jest.fn() },
 } as unknown as ActionContext;
 

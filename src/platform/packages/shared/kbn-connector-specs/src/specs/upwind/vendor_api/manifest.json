@@ -6,23 +6,6 @@
         "method": "post",
         "path": "/v2/organizations/{organization-id}/threats/management/indicators/malware/bulk",
         "source": "v2"
-      },
-      {
-        "method": "post",
-        "pagination": {
-          "defaultSize": 50,
-          "request": {
-            "cursorParam": "cursor",
-            "sizeParam": "limit"
-          },
-          "response": {
-            "itemsPath": "items",
-            "nextPath": "metadata.next_cursor"
-          },
-          "style": "cursor"
-        },
-        "path": "/v2/organizations/{organization-id}/threats/management/indicators/malware/search",
-        "source": "v2"
       }
     ],
     "getAsset": [
@@ -247,11 +230,6 @@
     ],
     "updateDetection": [
       {
-        "method": "get",
-        "path": "/v1/organizations/{organization-id}/threat-detections/{detection-id}",
-        "source": "v1"
-      },
-      {
         "method": "patch",
         "path": "/v1/organizations/{organization-id}/threat-detections/{detection-id}",
         "source": "v1"
@@ -262,34 +240,12 @@
         "method": "patch",
         "path": "/v2/organizations/{organization-id}/threats/policies/bulk",
         "source": "v2"
-      },
-      {
-        "method": "post",
-        "pagination": {
-          "defaultSize": 50,
-          "request": {
-            "cursorParam": "cursor",
-            "sizeParam": "limit"
-          },
-          "response": {
-            "itemsPath": "items",
-            "nextPath": "metadata.next_cursor"
-          },
-          "style": "cursor"
-        },
-        "path": "/v2/organizations/{organization-id}/threats/policies/search",
-        "source": "v2"
       }
     ],
     "updateStories": [
       {
         "method": "patch",
         "path": "/v2/organizations/{organization-id}/threats/stories/bulk",
-        "source": "v2"
-      },
-      {
-        "method": "get",
-        "path": "/v2/organizations/{organization-id}/threats/stories/{story-id}",
         "source": "v2"
       }
     ]
