@@ -132,7 +132,7 @@ These exports cross the security boundaries described in the plugin README. Read
 
 | Plugin | Uses |
 |--------|------|
-| `elastic_assistant` | Graphs, event logging, hallucination detection, graph types |
+| `elastic_assistant` | Graphs (the legacy `_generate` API and legacy schedules build the same Attack Discovery graph as the workflow path), event logging, hallucination detection, graph types |
 | `discoveries` | Orchestration, event logging, schedule transforms, telemetry, traced logger |
 
 ## OpenAPI generation
