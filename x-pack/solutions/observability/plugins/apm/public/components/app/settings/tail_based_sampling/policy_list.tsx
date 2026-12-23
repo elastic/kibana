@@ -164,7 +164,18 @@ function describePolicy(policy: TailSamplingPolicy): string {
       });
     }
     case 'latency': {
-      const thresholdMs = (policy.latency as { threshold_ms?: number } | undefined)?.threshold_ms;
+      const latency = policy.latency as
+        | { threshold_ms?: number; upper_threshold_ms?: number }
+        | undefined;
+      const thresholdMs = latency?.threshold_ms;
+      const upperThresholdMs = latency?.upper_threshold_ms;
+      // Without an upper bound, the collector keeps every trace at or above threshold_ms.
+      if (upperThresholdMs) {
+        return i18n.translate('xpack.apm.tailBasedSampling.policyList.latencyRange', {
+          defaultMessage: 'Duration is between {thresholdMs}ms and {upperThresholdMs}ms',
+          values: { thresholdMs, upperThresholdMs },
+        });
+      }
       return i18n.translate('xpack.apm.tailBasedSampling.policyList.latency', {
         defaultMessage: 'Duration is at least {thresholdMs}ms',
         values: { thresholdMs },
