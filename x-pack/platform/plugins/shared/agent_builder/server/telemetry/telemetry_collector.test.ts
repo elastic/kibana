@@ -38,6 +38,7 @@ const threadMetrics = {
   ],
   total_rounds: 40,
   share_of_all_rounds: 0.08,
+  parents_truncated: false,
 };
 
 const emptyThreadMetrics = {
@@ -51,6 +52,7 @@ const emptyThreadMetrics = {
   ],
   total_rounds: 0,
   share_of_all_rounds: 0,
+  parents_truncated: false,
 };
 
 describe('telemetry_collector', () => {
@@ -192,6 +194,7 @@ describe('telemetry_collector', () => {
         expect(block.threads_per_parent.items.count.type).toBe('long');
         expect(block.total_rounds.type).toBe('long');
         expect(block.share_of_all_rounds.type).toBe('float');
+        expect(block.parents_truncated.type).toBe('boolean');
       }
     });
 

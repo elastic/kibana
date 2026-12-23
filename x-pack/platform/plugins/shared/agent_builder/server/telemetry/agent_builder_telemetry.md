@@ -78,7 +78,8 @@ All-time conversation metrics (no date filter).
 - `conversations.rounds_distribution[]`
   - What it is: Distribution of conversations by number of rounds.
   - How we count: ES scripted terms aggregation using `conversation_rounds` (or `rounds` fallback)
-    and bucket labels `1-5`, `6-10`, `11-20`, `21-50`, `51+`.
+    and bucket labels `0`, `1-5`, `6-10`, `11-20`, `21-50`, `51+`. A thread that was opened and
+    never used has no rounds of its own, so it lands in `0`.
 - `conversations.total_rounds`
   - What it is: Exact total number of rounds across all conversations.
   - How we count: ES scripted sum aggregation that counts the actual size of each conversation's
@@ -122,6 +123,12 @@ Thread usage, read from the conversations index. A thread is a conversation whos
   - What it is: Distribution of those parents by how many threads they have.
   - How we count: The same composite aggregation, bucketed as `1`, `2-3`, `4-10` and `11+`. All
     four buckets are always reported.
+- `threads.all_time.parents_truncated`
+  - What it is: Whether the two parent fields above are incomplete.
+  - How we count: One collection reads at most 100,000 parents. `true` when there were more, so
+    `parents_with_threads` and `threads_per_parent[]` undercount. `total` and `total_rounds` are
+    never truncated. If the search for parents fails, the two parent fields report zero and the
+    other thread fields keep their values.
 - `threads.all_time.total_rounds`
   - What it is: Rounds run inside threads.
   - How we count: ES scripted sum over the threads, in the same query as `conversations`. A thread

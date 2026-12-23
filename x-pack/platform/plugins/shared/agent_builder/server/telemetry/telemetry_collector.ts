@@ -302,7 +302,7 @@ export function registerTelemetryCollector(
             items: {
               bucket: {
                 type: 'keyword',
-                _meta: { description: 'Round count bucket (1-5, 6-10, 11-20, 21-50, 51+)' },
+                _meta: { description: 'Round count bucket (0, 1-5, 6-10, 11-20, 21-50, 51+)' },
               },
               count: {
                 type: 'long',
@@ -345,7 +345,7 @@ export function registerTelemetryCollector(
             items: {
               bucket: {
                 type: 'keyword',
-                _meta: { description: 'Round count bucket (1-5, 6-10, 11-20, 21-50, 51+)' },
+                _meta: { description: 'Round count bucket (0, 1-5, 6-10, 11-20, 21-50, 51+)' },
               },
               count: {
                 type: 'long',
@@ -409,6 +409,13 @@ export function registerTelemetryCollector(
                   'Rounds run inside threads as a share of all rounds, from 0 to 1 (all-time)',
               },
             },
+            parents_truncated: {
+              type: 'boolean',
+              _meta: {
+                description:
+                  'True when there are more parents than one collection reads, so parents_with_threads and threads_per_parent undercount (all-time)',
+              },
+            },
           },
           daily: {
             total: {
@@ -449,6 +456,13 @@ export function registerTelemetryCollector(
               _meta: {
                 description:
                   'Rounds run inside threads as a share of all rounds, from 0 to 1 (daily, threads created in the last 24h)',
+              },
+            },
+            parents_truncated: {
+              type: 'boolean',
+              _meta: {
+                description:
+                  'True when there are more parents than one collection reads, so parents_with_threads and threads_per_parent undercount (daily, threads created in the last 24h)',
               },
             },
           },

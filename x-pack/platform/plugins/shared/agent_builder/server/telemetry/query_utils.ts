@@ -34,6 +34,7 @@ export interface ThreadMetrics {
   threads_per_parent: Array<{ bucket: string; count: number }>;
   total_rounds: number;
   share_of_all_rounds: number;
+  parents_truncated: boolean;
 }
 
 const THREADS_PER_PARENT_BUCKETS = [
@@ -49,6 +50,7 @@ export const emptyThreadMetrics = (): ThreadMetrics => ({
   threads_per_parent: THREADS_PER_PARENT_BUCKETS.map(({ bucket }) => ({ bucket, count: 0 })),
   total_rounds: 0,
   share_of_all_rounds: 0,
+  parents_truncated: false,
 });
 
 const PARENTS_PAGE_SIZE = 1000;
@@ -344,6 +346,7 @@ export class QueryUtils {
                 source: `${OWN_ROUNDS_PRELUDE}
                 def count = rounds.size();
 
+                if (count == 0) return '0';
                 if (count <= 5) return '1-5';
                 if (count <= 10) return '6-10';
                 if (count <= 20) return '11-20';
@@ -780,29 +783,41 @@ export class QueryUtils {
       return emptyThreadMetrics();
     }
 
+    const threadRounds = Math.round(threads?.rounds.value ?? 0);
+    const counted = {
+      ...emptyThreadMetrics(),
+      total,
+      total_rounds: threadRounds,
+      share_of_all_rounds:
+        totalRounds > 0 ? Math.round((threadRounds / totalRounds) * 10000) / 10000 : 0,
+    };
+
     try {
-      const threadRounds = Math.round(threads?.rounds.value ?? 0);
-      const threadCounts = await this.getThreadCountsByParent(filter);
+      const { counts, truncated } = await this.getThreadCountsByParent(filter);
 
       return {
-        total,
-        parents_with_threads: threadCounts.length,
+        ...counted,
+        parents_with_threads: counts.length,
         threads_per_parent: THREADS_PER_PARENT_BUCKETS.map(({ bucket, min, max }) => ({
           bucket,
-          count: threadCounts.filter((count) => count >= min && count <= max).length,
+          count: counts.filter((count) => count >= min && count <= max).length,
         })),
-        total_rounds: threadRounds,
-        share_of_all_rounds:
-          totalRounds > 0 ? Math.round((threadRounds / totalRounds) * 10000) / 10000 : 0,
+        parents_truncated: truncated,
       };
     } catch (error) {
-      this.logger.warn(`Failed to fetch thread metrics: ${error.message}`);
-      return emptyThreadMetrics();
+      // The thread and round counts came with the conversation metrics, so they are kept.
+      this.logger.warn(`Failed to fetch the parents of threads: ${error.message}`);
+      return counted;
     }
   }
 
-  /** The number of threads of each parent that has any, one entry per parent. */
-  private async getThreadCountsByParent(filter: QueryDslQueryContainer[]): Promise<number[]> {
+  /**
+   * The number of threads of each parent that has any, one entry per parent. `truncated` is true
+   * when the page limit was reached with parents left to read.
+   */
+  private async getThreadCountsByParent(
+    filter: QueryDslQueryContainer[]
+  ): Promise<{ counts: number[]; truncated: boolean }> {
     const counts: number[] = [];
     let after: AggregationsCompositeAggregateKey | undefined;
 
@@ -826,12 +841,12 @@ export class QueryUtils {
       counts.push(...buckets.map(({ doc_count: count }) => count));
 
       if (buckets.length < PARENTS_PAGE_SIZE || !afterKey) {
-        break;
+        return { counts, truncated: false };
       }
       after = afterKey;
     }
 
-    return counts;
+    return { counts, truncated: true };
   }
 
   /**
