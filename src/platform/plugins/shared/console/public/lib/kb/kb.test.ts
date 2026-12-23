@@ -429,4 +429,49 @@ describe('Knowledge base', () => {
       ]);
     });
   });
+
+  describe('Kibana API definitions', () => {
+    afterEach(() => {
+      kb._test.setKibanaApi(kb._test.loadApisFromJson({}, undefined, undefined, {}));
+    });
+
+    it('keeps Kibana endpoints separate from ES and omits ES default URL params', () => {
+      const kibanaApi = kb._test.loadApisFromJson(
+        {
+          kibana: {
+            endpoints: {
+              'GET api/spaces/space': {
+                patterns: ['api/spaces/space'],
+                methods: ['GET'],
+                url_params: { include: '' },
+              },
+              'POST api/spaces/space': {
+                patterns: ['api/spaces/space'],
+                methods: ['POST'],
+                data_autocomplete_rules: { id: '', name: '' },
+              },
+            },
+          },
+        },
+        undefined,
+        undefined,
+        {}
+      );
+      kb._test.setKibanaApi(kibanaApi);
+
+      expect(kb.getKibanaEndpointMethods('api/spaces/space')).toEqual(['GET', 'POST']);
+      const getEndpoint = kb.getEndpointDescriptionByEndpoint('GET api/spaces/space', true);
+      const paramNames = getEndpoint?.paramsAutocomplete
+        ?.getTopLevelComponents()
+        .flatMap((c) =>
+          (c.getTerms({} as AutoCompleteContext, null) ?? []).map((t) =>
+            typeof t === 'string' ? t : t.name
+          )
+        );
+      expect(paramNames).toEqual(['include']);
+      expect(paramNames).not.toContain('pretty');
+      expect(paramNames).not.toContain('format');
+      expect(paramNames).not.toContain('filter_path');
+    });
+  });
 });

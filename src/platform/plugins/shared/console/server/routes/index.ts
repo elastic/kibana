@@ -10,7 +10,7 @@
 import type { CoreSetup, IRouter, Logger } from '@kbn/core/server';
 
 import type { EsLegacyConfigService, SpecDefinitionsService } from '../services';
-import type { ESConfigForProxy } from '../types';
+import type { ESConfigForProxy, SpecDefinitionsJson } from '../types';
 import type { handleEsError } from '../shared_imports';
 
 import { registerEsConfigRoute } from './api/console/es_config';
@@ -27,6 +27,7 @@ export interface RouteDependencies {
   router: IRouter;
   log: Logger;
   getStartServices: CoreSetup['getStartServices'];
+  getKibanaApiSpec?: () => SpecDefinitionsJson;
   proxy: ProxyDependencies;
   services: {
     esLegacyConfigService: EsLegacyConfigService;

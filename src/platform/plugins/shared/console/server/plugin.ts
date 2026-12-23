@@ -12,6 +12,7 @@ import type { CloudSetup } from '@kbn/cloud-plugin/server';
 
 import { SpecDefinitionsService, EsLegacyConfigService } from './services';
 import type { ConsoleConfig } from './config';
+import { buildKibanaApiSpec } from './lib/kibana_api_spec';
 
 import { registerRoutes } from './routes';
 
@@ -49,6 +50,10 @@ export class ConsoleServerPlugin implements Plugin<ConsoleSetup, ConsoleStart> {
       router,
       log: this.log,
       getStartServices: core.getStartServices,
+      getKibanaApiSpec: () =>
+        buildKibanaApiSpec(
+          core.http.getRegisteredRoutes({ includeInternal: this.ctx.env.mode.dev })
+        ),
       services: {
         esLegacyConfigService: this.esLegacyConfigService,
         specDefinitionService: this.specDefinitionsService,

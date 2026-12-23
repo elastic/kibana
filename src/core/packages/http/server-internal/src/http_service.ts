@@ -15,7 +15,9 @@ import { schema } from '@kbn/config-schema';
 
 import { pick, Semaphore } from '@kbn/std';
 import {
+  extractRouteSchemas,
   generateOpenApiDocument,
+  type ExtractedRouteSchemas,
   type GenerateOpenApiDocumentOptionsFilters,
 } from '@kbn/router-to-openapispec';
 import type { Logger } from '@kbn/logging';
@@ -25,10 +27,15 @@ import type { PluginOpaqueId } from '@kbn/core-base-common';
 import type { InternalExecutionContextSetup } from '@kbn/core-execution-context-server-internal';
 import type { InternalUserActivityServiceSetup } from '@kbn/core-user-activity-server-internal';
 import type {
+  GetRegisteredRoutesOptions,
   RequestHandlerContextBase,
   IContextContainer,
   IContextProvider,
   IRouter,
+  RegisteredRouteInfo,
+  RouteMethod,
+  RouterRoute,
+  VersionedRouterRoute,
   HttpSelfUnauthorizedErrorHandler,
   HttpSelfCredentialRefresher,
 } from '@kbn/core-http-server';
@@ -260,6 +267,7 @@ export class HttpService implements CoreService<
         Router.on('onPostValidate', cb);
       },
       getRegisteredDeprecatedApis: () => serverContract.getDeprecatedRoutes(),
+      getRegisteredRoutes: (options) => this.getRegisteredRoutes(options),
       setSelfClientUnauthorizedErrorHandler: (handler) => {
         if (this.selfClientUnauthorizedErrorHandler) {
           throw new Error('The self client unauthorized error handler was already set');
@@ -372,6 +380,55 @@ export class HttpService implements CoreService<
     }
 
     return this.getStartContract();
+  }
+
+  private getRegisteredRoutes(options?: GetRegisteredRoutesOptions): RegisteredRouteInfo[] {
+    const includeInternal = options?.includeInternal ?? false;
+    const isServerless = this.env.packageInfo.buildFlavor === 'serverless';
+    const { routers, versionedRouters } = this.httpServer.getRouters();
+    const allRoutes: Array<RouterRoute | VersionedRouterRoute> = [
+      ...routers.flatMap((router) => router.getRoutes({ excludeVersionedRoutes: true })),
+      ...versionedRouters.flatMap((router) => router.getRoutes()),
+    ];
+
+    const results: RegisteredRouteInfo[] = [];
+    for (const route of allRoutes) {
+      const access = route.options.access ?? 'internal';
+      if (!includeInternal && access !== 'public') {
+        continue;
+      }
+
+      const extracted = this.extractSchemasForRoute(route, isServerless);
+      results.push({
+        path: route.path,
+        method: route.method as RouteMethod,
+        access,
+        ...(extracted?.pathParams && extracted.pathParams.length > 0
+          ? { pathParams: extracted.pathParams }
+          : {}),
+        ...(extracted?.queryParams && extracted.queryParams.length > 0
+          ? { queryParams: extracted.queryParams }
+          : {}),
+        ...(extracted?.requestBody ? { requestBody: extracted.requestBody } : {}),
+      });
+    }
+
+    return results;
+  }
+
+  // Best-effort per route so one unsupported schema doesn't drop autocomplete for every other route.
+  private extractSchemasForRoute(
+    route: RouterRoute | VersionedRouterRoute,
+    serverless: boolean
+  ): ExtractedRouteSchemas | undefined {
+    try {
+      return extractRouteSchemas(route, { serverless });
+    } catch (e) {
+      this.log.debug(
+        `Unable to extract autocomplete schemas for route '${route.method} ${route.path}': ${e.message}`
+      );
+      return undefined;
+    }
   }
 
   private generateOas({ pluginId, baseUrl, filters }: GenerateOasArgs) {
