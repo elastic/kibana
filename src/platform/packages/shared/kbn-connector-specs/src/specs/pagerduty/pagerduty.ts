@@ -12,12 +12,19 @@
  *
  * An MCP-native v2 connector that connects to the PagerDuty MCP server.
  *
- * Auth: API Key (Authorization: Token token=<key>)
+ * Auth:
+ * - API key (Authorization: Token token=<key>) for the MCP server and the REST API
+ * - Integration key (X-Routing-Key) for the Events API v2, which only sendEvent uses
  */
 
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
-import { UISchemas, type ConnectorSpec } from '../../connector_spec';
+import {
+  getConnectorAuthType,
+  UISchemas,
+  type ActionContext,
+  type ConnectorSpec,
+} from '../../connector_spec';
 import { pagerdutySkillFile } from './skills/pagerduty_skill';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import type {
@@ -26,6 +33,7 @@ import type {
   CallToolInput,
   ListServicesInput,
   ResolveIncidentInput,
+  SendEventInput,
   TriggerIncidentInput,
   UpdateIncidentInput,
   BrowseIncidentsInput,
@@ -53,6 +61,7 @@ import {
   CallToolInputSchema,
   ListServicesInputSchema,
   ResolveIncidentInputSchema,
+  SendEventInputSchema,
   TriggerIncidentInputSchema,
   UpdateIncidentInputSchema,
   ListToolsInputSchema,
@@ -78,9 +87,22 @@ import {
 
 const PAGERDUTY_MCP_SERVER_URL = 'https://mcp.pagerduty.com/mcp';
 const PAGERDUTY_REST_API_BASE_URL = 'https://api.pagerduty.com';
+const PAGERDUTY_EVENTS_API_URL = 'https://events.pagerduty.com/v2/enqueue';
+
+const API_KEY_AUTH_TYPES = ['api_key_header'] as const;
+const INTEGRATION_KEY_AUTH_TYPE = 'pagerduty_integration_key';
 
 /** Headers required by the PagerDuty v2 REST API for all requests. */
 const PD_ACCEPT_HEADER = 'application/vnd.pagerduty+json;version=2';
+
+const postEvent = async (ctx: ActionContext, event: Record<string, unknown>): Promise<unknown> => {
+  const eventsUrl = ctx.config?.eventsUrl;
+  const response = await ctx.client.post(
+    typeof eventsUrl === 'string' && eventsUrl ? eventsUrl : PAGERDUTY_EVENTS_API_URL,
+    event
+  );
+  return response.data;
+};
 
 export const PagerdutyConnector: ConnectorSpec = {
   metadata: {
@@ -115,6 +137,23 @@ export const PagerdutyConnector: ConnectorSpec = {
           },
         },
       },
+      {
+        type: INTEGRATION_KEY_AUTH_TYPE,
+        defaults: {},
+        overrides: {
+          meta: {
+            routingKey: {
+              helpText: i18n.translate(
+                'connectorSpecs.pagerduty.auth.integrationKey.routingKey.helpText',
+                {
+                  defaultMessage:
+                    'The integration key of an Events API v2 integration on a PagerDuty service. It can only send events.',
+                }
+              ),
+            },
+          },
+        },
+      },
     ],
   },
 
@@ -134,17 +173,50 @@ export const PagerdutyConnector: ConnectorSpec = {
             defaultMessage: 'The URL of the PagerDuty MCP server.',
           }),
         }),
+      eventsUrl: UISchemas.url(PAGERDUTY_EVENTS_API_URL)
+        .max(2048)
+        .optional()
+        .describe('PagerDuty Events API URL')
+        .meta({
+          widget: 'text',
+          placeholder: PAGERDUTY_EVENTS_API_URL,
+          validate: { allowedHosts: true },
+          label: i18n.translate('connectorSpecs.pagerduty.config.eventsUrl.label', {
+            defaultMessage: 'Events API URL',
+          }),
+          helpText: i18n.translate('connectorSpecs.pagerduty.config.eventsUrl.helpText', {
+            defaultMessage:
+              'Only used with an integration key. Leave empty to use the default PagerDuty URL.',
+          }),
+        }),
     })
   ),
 
   validateUrls: {
-    fields: ['serverUrl'],
+    fields: ['serverUrl', 'eventsUrl'],
   },
 
   actions: {
+    sendEvent: {
+      isTool: true,
+      scope: 'destroy',
+      supportedAuthTypes: [INTEGRATION_KEY_AUTH_TYPE],
+      description:
+        'Send an event to the PagerDuty Events API v2 to trigger, acknowledge, or resolve an alert. Returns the dedup_key, which later events use to acknowledge or resolve the same alert.',
+      input: SendEventInputSchema,
+      handler: async (ctx, input: SendEventInput) => {
+        const { event_action, dedup_key, links, ...payload } = input;
+        if (event_action !== 'trigger') {
+          return postEvent(ctx, { event_action, dedup_key });
+        }
+        return postEvent(ctx, { event_action, dedup_key, links, payload });
+      },
+    },
+
     browseUsers: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         "Read PagerDuty users. Set request.action to get (the current authenticated user's profile; no other fields) or list (optional query and team_ids).",
       input: BrowseUsersInputSchema,
@@ -156,6 +228,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     triggerIncident: {
       isTool: true,
       scope: 'write',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Create a new PagerDuty incident. Requires a service ID (use listServices to find one), an incident title, and the from email of the acting user (call browseUsers with request.action get to retrieve it). Returns the full incident object including incident.id, which downstream steps can use to acknowledge, resolve, or update the incident. Optionally accepts urgency, a detailed body, an escalation policy override, and direct user assignments.',
       input: TriggerIncidentInputSchema,
@@ -194,6 +267,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     acknowledgeIncident: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Acknowledge an active PagerDuty incident by its ID. Moves the incident status from "triggered" to "acknowledged". Requires the incident ID and the from email of the acting user. Returns the updated incident object.',
       input: AcknowledgeIncidentInputSchema,
@@ -210,6 +284,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     resolveIncident: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Resolve a PagerDuty incident by its ID. Moves the incident status to "resolved". Requires the incident ID and the from email of the acting user. Returns the updated incident object. Use this as the final step of an automated remediation workflow.',
       input: ResolveIncidentInputSchema,
@@ -226,6 +301,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     updateIncident: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Update one or more fields on an existing PagerDuty incident (title, status, urgency, priority, or assignments). At least one updatable field must be provided. Requires the incident ID and the from email of the acting user. Returns the updated incident object.',
       input: UpdateIncidentInputSchema,
@@ -260,6 +336,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     manageIncidents: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Modify PagerDuty incidents. Set request.action to create (incident.title and incident.service.id), update (manage_request.incident_ids with status acknowledged or resolved, urgency, assignment, or escalation_level), add_note, add_responders, or start_workflow.',
       input: ManageIncidentsInputSchema,
@@ -271,6 +348,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     listServices: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         "List PagerDuty services. Supports free-text search across name and description, and filtering by team IDs. Returns each service's id, name, description, status, and escalation policy. Use this to look up a service ID before triggering an incident.",
       input: ListServicesInputSchema,
@@ -297,6 +375,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseServices: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty services. Set request.action to list (optional query and team_ids) or get (service_id). Use list to find a service ID before creating an incident.',
       input: BrowseServicesInputSchema,
@@ -308,6 +387,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     manageServices: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Create or update PagerDuty services. Set request.action to create (service_data.service with name and escalation_policy.id) or update (service_id and service_data).',
       input: ManageServicesInputSchema,
@@ -319,6 +399,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     addResponders: {
       isTool: true,
       scope: 'write',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Request additional responders for an active PagerDuty incident. Notifies the specified users or escalation policy on-call responders that their help is needed. Requires the incident ID, your PagerDuty user ID (call browseUsers with request.action get to retrieve it), a message, and at least one user ID or escalation policy ID to notify. Returns the responder request object.',
       input: AddRespondersInputSchema,
@@ -350,6 +431,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseSchedules: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty schedules and on-call data. Set request.action to list, get, list_users, list_oncalls (who is on call, filterable by schedule, user, escalation policy, or service), or, for shift-based (v3) schedules, list_rotations, get_rotation, list_rotation_events, get_rotation_event, list_custom_shifts, get_custom_shift, list_overrides, get_override.',
       input: BrowseSchedulesInputSchema,
@@ -361,6 +443,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseEscalationPolicies: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty escalation policies. Set request.action to list (optional query, user_ids, team_ids, include) or get (policy_id).',
       input: BrowseEscalationPoliciesInputSchema,
@@ -372,6 +455,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseIncidents: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty incident data. Set request.action to one of: list (filter by request_scope, statuses, urgencies, priorities, service_ids, team_ids, since/until), get (incident_id), list_alerts, get_alert, list_notes, context (context_type: related, past, or outlier), list_change_events, list_workflows, get_workflow.',
       input: BrowseIncidentsInputSchema,
@@ -383,6 +467,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseTeams: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty teams. Set request.action to list (scope all or my, optional query), get (team_id), or list_members (team_id).',
       input: BrowseTeamsInputSchema,
@@ -394,6 +479,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     manageSchedules: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Create, update, or delete PagerDuty schedules. Legacy (v2) schedules use create, update, and create_override. Shift-based (v3) schedules use create, update, delete_schedule_v3, create_rotation, delete_rotation, create_rotation_event, update_rotation_event, delete_rotation_event, create_custom_shifts, update_custom_shift, delete_custom_shift, create_overrides, update_override, and delete_override.',
       input: ManageSchedulesInputSchema,
@@ -405,6 +491,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     manageTeams: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Create, update, or delete PagerDuty teams and membership. Set request.action to create, update, delete, add_member (member_data.user_id and role), or remove_member.',
       input: ManageTeamsInputSchema,
@@ -416,6 +503,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseEventOrchestrations: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty event orchestrations. Set request.action to list, get (orchestration_id), get_router (orchestration_id), get_service (service_id), or get_global (orchestration_id).',
       input: BrowseEventOrchestrationsInputSchema,
@@ -427,6 +515,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     manageEventOrchestrations: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Modify PagerDuty event orchestration routing. Set request.action to update_router (replaces the full router config) or append_router_rule (adds a rule to the end of the router).',
       input: ManageEventOrchestrationsInputSchema,
@@ -438,6 +527,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseAlertGrouping: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty alert grouping settings. Set request.action to list (optional service_ids, cursor pagination with after/before) or get (setting_id).',
       input: BrowseAlertGroupingInputSchema,
@@ -449,6 +539,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     manageAlertGrouping: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Create, update, or delete PagerDuty alert grouping settings. Set request.action to create, update, or delete (setting_id).',
       input: ManageAlertGroupingInputSchema,
@@ -460,6 +551,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseChangeEvents: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty change events. Set request.action to list (filter by since/until, team_ids, integration_ids), get (change_event_id), or list_service (service_id).',
       input: BrowseChangeEventsInputSchema,
@@ -471,6 +563,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseStatusPages: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty status pages. Set request.action to list, list_severities, list_impacts, list_statuses (each needs status_page_id), get_post, or list_post_updates (status_page_id and post_id). Use the severity, impact, and status IDs when creating posts.',
       input: BrowseStatusPagesInputSchema,
@@ -482,6 +575,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     manageStatusPages: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Create status page posts and post updates. Set request.action to create_post (needs at least one update) or create_post_update.',
       input: ManageStatusPagesInputSchema,
@@ -493,6 +587,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     browseActivity: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Read PagerDuty account activity. Set request.action to list_log_entries (since/until default to the last 7 days) or get_log_entry (log_entry_id).',
       input: BrowseActivityInputSchema,
@@ -504,6 +599,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     listTools: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'List all tools available on the PagerDuty MCP server. Use this to discover available capabilities.',
       input: ListToolsInputSchema,
@@ -518,6 +614,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     callTool: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: API_KEY_AUTH_TYPES,
       description:
         'Call any tool on the PagerDuty MCP server directly by name. Use this as an escape hatch when a specific tool is not yet exposed as a named action.',
       input: CallToolInputSchema,
@@ -532,7 +629,13 @@ export const PagerdutyConnector: ConnectorSpec = {
     description: i18n.translate('connectorSpecs.pagerduty.test.description', {
       defaultMessage: 'Verifies the PagerDuty connection.',
     }),
+    scope: 'write',
     handler: async (ctx) => {
+      if (getConnectorAuthType(ctx) === INTEGRATION_KEY_AUTH_TYPE) {
+        // PagerDuty ignores a resolve event that matches no open alert, so nobody is paged.
+        await postEvent(ctx, { event_action: 'resolve', dedup_key: 'kibana-connector-test' });
+        return {};
+      }
       return withMcpClient(ctx, async (mcp) => {
         await mcp.listTools();
         return {};
@@ -546,6 +649,11 @@ export const PagerdutyConnector: ConnectorSpec = {
     '## PagerDuty Connector Usage Guide',
     '',
     'If the `/connector-pagerduty` skill is available, prefer it for on-call by schedule name, incident, escalation policy and user lookups: its workflows return compact results that fit the context window. The steps below work without it.',
+    '',
+    '### Integration Key Connectors',
+    '',
+    'A connector that uses an integration key supports only `sendEvent`. Every other action needs an API key.',
+    'Keep the `dedup_key` from the `trigger` response and pass it with `event_action` set to `acknowledge` or `resolve` to update the same alert.',
     '',
     '### Identifying the Authenticated User',
     '',
