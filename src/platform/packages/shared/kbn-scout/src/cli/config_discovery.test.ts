@@ -803,6 +803,79 @@ describe('runDiscoverPlaywrightConfigs', () => {
     ).toBe(true);
   });
 
+  it('never lists upgrade scenario configs, also when custom servers are included', () => {
+    flagsReader.enum.mockReturnValue('all');
+    flagsReader.boolean.mockImplementation((flag) => flag === 'include-custom-servers');
+
+    mockTestableModules.modules = [
+      {
+        name: 'pluginUpgrade',
+        group: 'groupUpgrade',
+        type: 'plugin' as const,
+        visibility: 'private' as const,
+        root: 'x-pack/platform/plugins/private/pluginUpgrade',
+        configs: [
+          {
+            path: 'x-pack/platform/plugins/private/pluginUpgrade/test/scout_upgrade/api/playwright.config.ts',
+            category: 'api',
+            type: 'playwright',
+            namespace: undefined,
+            manifest: {
+              path: 'x-pack/platform/plugins/private/pluginUpgrade/test/scout_upgrade/.meta/api/standard.json',
+              exists: true,
+              sha1: 'upgrade1',
+              testChannels: [],
+              tests: [
+                {
+                  id: 'upgrade1',
+                  title: 'Test upgrade1',
+                  expectedStatus: 'passed',
+                  location: { file: 'some.spec.ts', line: 1, column: 1 },
+                  tags: ['@local-stateful-classic'],
+                },
+              ],
+            },
+            server: {
+              configSet: 'upgrade',
+            },
+          },
+          {
+            path: 'x-pack/platform/plugins/private/pluginUpgrade/test/scout/api/playwright.config.ts',
+            category: 'api',
+            type: 'playwright',
+            namespace: undefined,
+            manifest: {
+              path: 'x-pack/platform/plugins/private/pluginUpgrade/test/scout/.meta/api/standard.json',
+              exists: true,
+              sha1: 'normal1',
+              testChannels: [],
+              tests: [
+                {
+                  id: 'normal1',
+                  title: 'Test normal1',
+                  expectedStatus: 'passed',
+                  location: { file: 'some.spec.ts', line: 1, column: 1 },
+                  tags: ['@local-stateful-classic'],
+                },
+              ],
+            },
+            server: {
+              configSet: 'default',
+            },
+          },
+        ],
+      },
+    ];
+
+    runDiscoverPlaywrightConfigs(flagsReader, log);
+
+    const configLogs = log.info.mock.calls.filter((call) => call[0].startsWith('- '));
+    expect(configLogs.some((call) => call[0].includes('/pluginUpgrade/test/scout/api/'))).toBe(
+      true
+    );
+    expect(configLogs.some((call) => call[0].includes('/test/scout_upgrade/'))).toBe(false);
+  });
+
   it('excludes configs listed in scout_ci_config.yml when running in CI', () => {
     const originalCi = process.env.CI;
     process.env.CI = 'true';
