@@ -8,7 +8,6 @@
 import type { Document, LineCounter } from 'yaml';
 import { isScalar } from 'yaml';
 import { i18n } from '@kbn/i18n';
-import { getServiceAccountLabel } from '@kbn/security-plugin/common';
 import type { RunAsMode } from '@kbn/workflows';
 import { findRunAsMode } from '@kbn/workflows';
 import type { WorkflowDiagnostic } from '@kbn/workflows/types/v1';
@@ -130,7 +129,10 @@ const collectServiceAccountIssues = async (
       message: i18n.translate('workflows.validateServiceAccount.unavailableMessage', {
         defaultMessage:
           'Service account "{name}" is disabled or cannot be assumed. The workflow cannot run as this account.',
-        values: { name: getServiceAccountLabel(result.account) },
+        // The rule of `getServiceAccountLabel` in the security plugin: the full name, else the name.
+        // This is common code that the browser bundle includes, and the bundle cannot import
+        // `@kbn/security-plugin/common`, because the plugin does not declare it in `extraPublicDirs`.
+        values: { name: result.account.fullName?.trim() || result.account.name },
       }),
     },
   ];
