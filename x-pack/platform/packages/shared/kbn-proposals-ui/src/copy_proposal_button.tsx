@@ -62,13 +62,13 @@ export const CopyProposalButton = memo<CopyProposalButtonProps>(
           setIsLoading(false);
         }
       };
-      if (loadedCopyProposal === undefined) {
-        load().then(settle, settle);
-      }
+      // Waits on the shared load even when it is done: another button's load can finish between
+      // this one's render and this effect, and the spinner must still clear.
+      loadCopyProposal().then(settle, settle);
       return () => {
         isMounted = false;
       };
-    }, [load]);
+    }, []);
 
     const onClick = useCallback(() => {
       const showResult = (copied: boolean) => {
