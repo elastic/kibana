@@ -12,10 +12,7 @@ import type {
   ConversationEventHeaderData,
   ConversationEventUIDefinition,
 } from '@kbn/agent-builder-browser';
-import {
-  PROPOSAL_DECIDED_EVENT_TYPE,
-  type ProposalDecidedEventData,
-} from '@kbn/proposals-common';
+import { PROPOSAL_DECIDED_EVENT_TYPE, type ProposalDecidedEventData } from '@kbn/proposals-common';
 
 // The event renders the live proposal card when opened, which is too much to load with the plugin.
 const LazyProposalDecidedEvent = lazy(() =>
@@ -49,7 +46,11 @@ export const getProposalDecidedEventHeader = ({
 }: ProposalDecidedEventData): ConversationEventHeaderData => {
   switch (outcome) {
     case 'applied':
-      return { icon: 'checkCircle', iconTitle: HEADER_LABELS.applied, label: HEADER_LABELS.applied };
+      return {
+        icon: 'checkCircle',
+        iconTitle: HEADER_LABELS.applied,
+        label: HEADER_LABELS.applied,
+      };
     case 'approved': {
       const label = decisionMode === 'auto' ? HEADER_LABELS.autoApproved : HEADER_LABELS.approved;
       return { icon: 'checkCircle', iconTitle: label, label };
