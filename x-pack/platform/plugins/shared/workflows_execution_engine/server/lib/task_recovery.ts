@@ -126,8 +126,7 @@ export async function resolveInterruptedWorkflowRunTask({
     {
       message: taskRecoveryMessages.workflowRunInterrupted,
     },
-    // The queue drain that follows counts slots through search, so it must see this write.
-    { refresh: 'wait_for' },
+    getRecoveryWriteRefresh(execution),
     execution
   );
 
@@ -222,8 +221,7 @@ export async function resolveInterruptedWorkflowResumeTask({
     {
       message: taskRecoveryMessages.workflowResumeInterrupted,
     },
-    // The queue drain that follows counts slots through search, so it must see this write.
-    { refresh: 'wait_for' },
+    getRecoveryWriteRefresh(execution),
     execution
   );
 
@@ -345,6 +343,15 @@ export async function resolveExhaustedWorkflowRunTask({
     );
   }
 }
+
+/**
+ * Concurrency counts slots through search, so the failed status of a run in a concurrency group must
+ * be searchable before the drain or concurrency check that follows. Other runs need no wait.
+ */
+export const getRecoveryWriteRefresh = ({
+  concurrencyGroupKey,
+}: Pick<EsWorkflowExecution, 'concurrencyGroupKey'>): { refresh?: 'wait_for' } =>
+  concurrencyGroupKey ? { refresh: 'wait_for' } : {};
 
 /** For `workflow:run` retry path after `taskAttempts > 1` with a loaded execution; exported for tests. */
 export function shouldFailOnWorkflowRunRetry(execution: EsWorkflowExecution): boolean {

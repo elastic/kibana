@@ -466,6 +466,7 @@ describe('checkAndSkipIfExistingScheduledExecution', () => {
           status: ExecutionStatus.PENDING,
           triggeredBy: 'scheduled',
           taskRunAt: matchingRunAt,
+          concurrencyGroupKey: 'g1',
         },
       };
 

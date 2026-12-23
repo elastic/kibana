@@ -217,6 +217,7 @@ describe('resolveInterruptedWorkflowRunTask', () => {
       spaceId: 'default',
       workflowId: 'w',
       status: ExecutionStatus.RUNNING,
+      concurrencyGroupKey: 'g1',
     } as EsWorkflowExecution);
 
     await expect(
@@ -245,6 +246,25 @@ describe('resolveInterruptedWorkflowRunTask', () => {
     });
     expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
       expect.objectContaining({ refresh: 'wait_for' })
+    );
+
+    // Outside a concurrency group nothing counts this run's slot, so the write does not wait.
+    mockExecutionLookup(workflowExecutionsDataClient, {
+      id: 'x',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.RUNNING,
+    } as EsWorkflowExecution);
+    await resolveInterruptedWorkflowRunTask({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'x',
+      spaceId: 'default',
+      taskAttempts: 2,
+      logger,
+    });
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenLastCalledWith(
+      expect.objectContaining({ refresh: false })
     );
   });
 
@@ -447,6 +467,7 @@ describe('resolveInterruptedWorkflowResumeTask', () => {
       spaceId: 'default',
       workflowId: 'w',
       status: ExecutionStatus.RUNNING,
+      concurrencyGroupKey: 'g1',
     } as EsWorkflowExecution);
 
     await expect(

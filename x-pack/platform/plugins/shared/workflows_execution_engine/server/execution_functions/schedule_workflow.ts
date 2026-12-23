@@ -15,7 +15,11 @@ import {
   pickTemplateOriginFields,
 } from '@kbn/workflows';
 
-import { markExecutionFailedTaskRecovery, taskRecoveryMessages } from '../lib/task_recovery';
+import {
+  getRecoveryWriteRefresh,
+  markExecutionFailedTaskRecovery,
+  taskRecoveryMessages,
+} from '../lib/task_recovery';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
@@ -135,8 +139,7 @@ export async function checkAndSkipIfExistingScheduledExecution(
         {
           message: taskRecoveryMessages.scheduledStale,
         },
-        // The queue drain and concurrency check that follow count slots through search, so they must see this write.
-        { refresh: 'wait_for' },
+        getRecoveryWriteRefresh(existingExecution),
         existingExecution
       );
       return { skipped: false };
