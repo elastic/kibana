@@ -6,20 +6,21 @@
  */
 
 import type { RuleResponse } from '../../../../common/api/detection_engine/model/rule_schema';
-import { isEmpty, scoreRules, tokenize, toSearchTerms } from './score_rules';
+import { isEmpty, scoreRules, stem, tokenize, toSearchTerms } from './score_rules';
 
 const rule = (
   ruleId: string,
   name: string,
   description = '',
-  techniques: string[] = []
+  techniques: string[] = [],
+  query = ''
 ): RuleResponse =>
   ({
     rule_id: ruleId,
     name,
     description,
     type: 'query',
-    query: '',
+    query,
     threat: techniques.map((id) => ({
       framework: 'MITRE ATT&CK',
       tactic: { id: 'TA0001', name: 'Tactic', reference: 'r' },
@@ -31,10 +32,53 @@ const filler = Array.from({ length: 40 }, (_, i) =>
   rule(`filler-${i}`, `Generic rule ${i}`, 'Detects a shell spawned by a service.')
 );
 
+describe('stem', () => {
+  it.each([
+    [['delete', 'deleted', 'deletes', 'deletion'], 'delet'],
+    [['share', 'shares', 'shared'], 'shar'],
+    [['create', 'creating', 'creation'], 'creat'],
+    [['escalate', 'escalation'], 'escalat'],
+    [['policy', 'policies'], 'policy'],
+    [['run', 'running'], 'run'],
+  ])('reduces %j to %s', (forms, expected) => {
+    expect(forms.map(stem)).toEqual(forms.map(() => expected));
+  });
+
+  it('leaves short words, identifiers and words ending in ss, us or is alone', () => {
+    expect(['dns', 'access', 'status', 'analysis', 'vssadmin.exe', 'T1059'].map(stem)).toEqual([
+      'dns',
+      'access',
+      'status',
+      'analysis',
+      'vssadmin.exe',
+      'T1059',
+    ]);
+  });
+});
+
 describe('tokenize', () => {
-  it('keeps tool names and identifiers whole', () => {
+  it('keeps tool names and identifiers whole, and adds their pieces', () => {
     expect(tokenize('Set GLIBC_TUNABLES; run snap-confine and vssadmin.exe!')).toEqual(
-      new Set(['set', 'glibc_tunables', 'run', 'snap-confine', 'and', 'vssadmin.exe'])
+      new Set([
+        'set',
+        'glibc_tunables',
+        'glibc',
+        'tunabl',
+        'run',
+        'snap-confine',
+        'snap',
+        'confin',
+        'and',
+        'vssadmin.exe',
+        'vssadmin',
+        'exe',
+      ])
+    );
+  });
+
+  it('splits camelCase words', () => {
+    expect(tokenize('event.action == "CreateAccessKey"')).toEqual(
+      new Set(['event', 'act', 'event.action', 'creat', 'access', 'key', 'createaccesskey'])
     );
   });
 });
@@ -48,10 +92,23 @@ describe('toSearchTerms', () => {
     expect([...terms.related]).toEqual(['T1490', 'T1059.003', 'T1059']);
   });
 
-  it('drops words that say nothing about the behavior', () => {
-    const terms = toSearchTerms({ phrases: ['suspicious shadow copy deletion'], word: 'vssadmin' });
-    expect(terms.words).toEqual(['shadow', 'copy', 'deletion', 'vssadmin']);
+  it('drops words that say nothing about the behavior, and stems the rest', () => {
+    const terms = toSearchTerms({
+      phrases: ['suspicious shadow copy deletion', 'new access key'],
+      word: 'vssadmin',
+    });
+    expect(terms.words).toEqual(['shadow', 'copy', 'delet', 'access', 'key', 'vssadmin']);
+    expect(terms.phrases).toEqual([
+      ['shadow', 'copy', 'delet'],
+      ['access', 'key'],
+    ]);
     expect(terms.distinct).toEqual(['vssadmin']);
+  });
+
+  it('keeps only phrases with two or more words', () => {
+    expect(toSearchTerms({ phrases: ['suspicious vssadmin', 'shadow copy'] }).phrases).toEqual([
+      ['shadow', 'copy'],
+    ]);
   });
 
   it('is empty without ids or words', () => {
@@ -86,6 +143,30 @@ describe('scoreRules', () => {
     const alone = scoreRules([target], terms, [target]);
     const inCorpus = scoreRules([target], terms, [target, ...filler]);
     expect(inCorpus[0].score).toBeGreaterThan(alone[0].score);
+  });
+
+  it('matches other forms of a word', () => {
+    const target = rule('target', 'Lateral Movement via Admin Shares');
+    const [match] = scoreRules([...filler, target], toSearchTerms({ phrases: ['shared admin'] }));
+    expect(match.rule.rule_id).toBe('target');
+  });
+
+  it('counts a word in the query, at less weight than in the description', () => {
+    const inQuery = rule('query', 'A', '', [], 'event.action: "CreateAccessKey"');
+    const inDescription = rule('description', 'B', 'Creates an access key.');
+    const ranked = scoreRules(
+      [...filler, inQuery, inDescription],
+      toSearchTerms({ phrases: ['access key'] })
+    );
+    expect(ranked.map(({ rule: r }) => r.rule_id)).toEqual(['description', 'query']);
+  });
+
+  it('adds a bonus when a rule holds every word of a phrase', () => {
+    const target = rule('target', 'Admin Share Access');
+    const rules = [...filler, target];
+    const [together] = scoreRules(rules, toSearchTerms({ phrases: ['admin share'] }));
+    const [apart] = scoreRules(rules, toSearchTerms({ phrases: ['admin', 'share'] }));
+    expect(together.score - apart.score).toBeCloseTo(2);
   });
 
   it('leaves out rules that match nothing', () => {
