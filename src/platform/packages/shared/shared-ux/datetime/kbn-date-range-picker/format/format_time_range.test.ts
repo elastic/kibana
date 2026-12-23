@@ -321,6 +321,12 @@ describe('custom dateFormat', () => {
     );
   });
 
+  it('shows the time of a range within a day when the format has none', () => {
+    expect(timeRangeToDisplayText(sameDayRange, { dateFormat: 'DD.MM.YYYY' })).toBe(
+      '19.10.2020 14:30 → 19.10.2020 16:05'
+    );
+  });
+
   it('leaves relative ranges alone', () => {
     expect(timeRangeToDisplayText(textToTimeRange('-15m'), { dateFormat })).toBe('Last 15 minutes');
   });

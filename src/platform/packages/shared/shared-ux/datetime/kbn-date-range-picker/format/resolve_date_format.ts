@@ -11,7 +11,10 @@ import moment from 'moment';
 
 /** Formats derived from a custom `dateFormat`, see {@link resolveDateFormat}. */
 export interface ResolvedDateFormat {
-  /** The format as written, shown on the button and in list labels. */
+  /**
+   * The format as written, shown on the button and in list labels. A format without time gets
+   * `HH:mm`, so ranges within a day stay apart.
+   */
   display: string;
   /** `display` extended to millisecond precision, written into the main input and the tooltip. */
   input: string;
@@ -145,9 +148,9 @@ const readsBackAs = (format: string, expected: moment.Moment): boolean => {
   return parsed.isValid() && parsed.valueOf() === expected.valueOf();
 };
 
-/** Builds the input and parse formats for `display`, or nothing when it can't carry a date exactly. */
-const buildResolvedDateFormat = (display: string): ResolvedDateFormat | undefined => {
-  const expanded = expandLocaleTokens(display);
+/** Builds the formats for `dateFormat`, or nothing when it can't carry a date exactly. */
+const buildResolvedDateFormat = (dateFormat: string): ResolvedDateFormat | undefined => {
+  const expanded = expandLocaleTokens(dateFormat);
   const input = extendToMilliseconds(expanded);
   if (!readsBackAs(input, getSampleDate())) return undefined;
 
@@ -167,6 +170,7 @@ const buildResolvedDateFormat = (display: string): ResolvedDateFormat | undefine
   ];
 
   const hasTime = /[Hhk]/.test(stripEscapedText(expanded));
+  const display = hasTime ? dateFormat : `${dateFormat} HH:mm`;
 
   return {
     display,
@@ -186,12 +190,12 @@ const resolvedFormats = new Map<string, ResolvedDateFormat | undefined>();
  * The picker then keeps its own format.
  */
 export function resolveDateFormat(dateFormat?: string): ResolvedDateFormat | undefined {
-  const display = dateFormat?.trim();
-  if (!display) return undefined;
+  const trimmed = dateFormat?.trim();
+  if (!trimmed) return undefined;
 
-  const cacheKey = `${moment.locale()}|${display}`;
+  const cacheKey = `${moment.locale()}|${trimmed}`;
   if (!resolvedFormats.has(cacheKey)) {
-    resolvedFormats.set(cacheKey, buildResolvedDateFormat(display));
+    resolvedFormats.set(cacheKey, buildResolvedDateFormat(trimmed));
   }
   return resolvedFormats.get(cacheKey);
 }

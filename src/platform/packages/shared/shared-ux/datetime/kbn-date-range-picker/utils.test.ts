@@ -332,14 +332,18 @@ describe('custom dateFormat', () => {
   };
   const dateFormat = 'DD.MM.YYYY';
 
-  it('labels an option with the format as written', () => {
-    expect(getOptionDisplayLabel(option, { dateFormat })).toBe('19.10.2020 → 19.10.2020');
+  it('labels an option with the format, adding the time it lacks', () => {
+    expect(getOptionDisplayLabel(option, { dateFormat })).toBe(
+      '19.10.2020 00:00 → 19.10.2020 23:59'
+    );
   });
 
   it('labels a preset saved with input text in the format from its bounds', () => {
     const preset = { ...option, label: '19.10.2020 00:00:00.000 to 19.10.2020 23:59:59.999' };
 
-    expect(getOptionDisplayLabel(preset, { dateFormat })).toBe('19.10.2020 → 19.10.2020');
+    expect(getOptionDisplayLabel(preset, { dateFormat })).toBe(
+      '19.10.2020 00:00 → 19.10.2020 23:59'
+    );
   });
 
   it('writes input text that parses back to the exact bounds', () => {

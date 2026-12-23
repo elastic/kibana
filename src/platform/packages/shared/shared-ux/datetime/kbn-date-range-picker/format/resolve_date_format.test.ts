@@ -17,9 +17,14 @@ describe('resolveDateFormat', () => {
     expect(resolveDateFormat('  ')).toBeUndefined();
   });
 
-  it('keeps the format as written for display', () => {
-    expect(resolveDateFormat('DD.MM.YYYY HH:mm')?.display).toBe('DD.MM.YYYY HH:mm');
-    expect(resolveDateFormat('LLL')?.display).toBe('LLL');
+  it.each([
+    ['DD.MM.YYYY HH:mm', 'DD.MM.YYYY HH:mm'],
+    ['LLL', 'LLL'],
+    ['DD.MM.YYYY', 'DD.MM.YYYY HH:mm'],
+    ['DD.MM.YYYY [h]', 'DD.MM.YYYY [h] HH:mm'],
+    ['L', 'L HH:mm'],
+  ])('displays %s as %s, adding the time it lacks', (dateFormat, display) => {
+    expect(resolveDateFormat(dateFormat)?.display).toBe(display);
   });
 
   it.each([
@@ -115,7 +120,7 @@ describe('resolveDateFormat', () => {
   });
 
   it.each([
-    ['DD.MM.YYYY', new Date(2026, 9, 19)],
+    ['DD.MM.YYYY', new Date(2026, 9, 19, 14, 30)],
     ['DD.MM.YY HH:mm', new Date(2026, 9, 19, 14, 30)],
     ['D/M/YYYY h:mm A', new Date(2026, 9, 19, 14, 30)],
     ['DD.MM.YYYY [um] HH:mm [Uhr]', new Date(2026, 9, 19, 14, 30)],
