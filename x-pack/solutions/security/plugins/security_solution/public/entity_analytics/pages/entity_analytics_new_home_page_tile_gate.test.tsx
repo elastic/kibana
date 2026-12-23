@@ -7,7 +7,10 @@
 
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG } from '../../../common/constants';
+import { createStartServicesMock } from '../../common/lib/kibana/kibana_react.mock';
 import { TestProviders } from '../../common/mock';
+import type { StartServices } from '../../types';
 import { EntityAnalyticsNewHomePage } from './entity_analytics_new_home_page';
 import { SecurityPageName } from '../../app/types';
 import * as tileHooks from '../components/home/needs_attention_tiles/hooks';
@@ -129,6 +132,13 @@ jest.mock('../components/home/entities_table', () => ({
   EntitiesTableSection: () => null,
 }));
 jest.mock('./entity_analytics_home_header', () => ({ EntityAnalyticsHomeHeader: () => null }));
+const mockBriefButton = jest.fn();
+jest.mock('../components/home/ai_brief/generate_ai_brief_button', () => ({
+  GenerateAiBriefButton: (props: unknown) => {
+    mockBriefButton(props);
+    return null;
+  },
+}));
 jest.mock('./entity_store_disabled_empty_prompt', () => ({
   EntityStoreDisabledEmptyPrompt: () => null,
 }));
@@ -210,6 +220,11 @@ const mockPrivileges = ({
 
 const getCard = (id: SignalCardData['id']): SignalCardData | undefined => {
   const { calls } = (SignalCards as jest.Mock).mock;
+  return calls[calls.length - 1][0].cards.find((card: SignalCardData) => card.id === id);
+};
+
+const getBriefCard = (id: SignalCardData['id']): SignalCardData | undefined => {
+  const { calls } = mockBriefButton.mock;
   return calls[calls.length - 1][0].cards.find((card: SignalCardData) => card.id === id);
 };
 
@@ -1023,6 +1038,33 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
     expect(mockAddWarning).toHaveBeenCalledTimes(1);
   });
 
+  it('gives the brief the searched count and entities of each tile', () => {
+    (useSearchBarExpression as jest.Mock).mockReturnValue({
+      searchExpression: 'KQL("host.name: a")',
+      isSearchOverridesPending: false,
+      applicableFilters: [],
+      ignoredFields: [],
+    });
+    hooks.useSearchedTileEntityIds.mockReturnValue({
+      searchedTileEntityIds: {
+        entitiesWithAlerts: ['host:a'],
+        entitiesWithAnomalies: [],
+        riskMovers: [],
+        newlyHighCritical: [],
+        watchlisted: [],
+        newEntity: [],
+      },
+      isPending: false,
+    });
+    render(<HomePage />, { wrapper: TestProviders });
+
+    expect(getBriefCard('entitiesWithAlerts')).toMatchObject({
+      value: 1,
+      entityIds: ['host:a'],
+      delta: undefined,
+    });
+  });
+
   it('leaves the tiles as they are on individual rows, which show the aliases the search matches', () => {
     mockRowsMode = 'individual';
     (useSearchBarExpression as jest.Mock).mockReturnValue({
@@ -1206,5 +1248,44 @@ describe('EntityAnalyticsNewHomePage: the open entity graph row action', () => {
     getRowActions().onOpenEntityGraph({ 'entity.name': 'host-1' });
 
     expect(mockOpenEntityGraphView).not.toHaveBeenCalled();
+  });
+});
+
+describe('EntityAnalyticsNewHomePage: the AI brief button', () => {
+  const renderWithNewNavigation = (isNewNavigationEnabled: boolean) => {
+    const startServices = createStartServicesMock();
+    jest
+      .mocked(startServices.featureFlags.useBooleanValue)
+      .mockImplementation((flag, fallback) =>
+        flag === ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG ? isNewNavigationEnabled : fallback
+      );
+    return render(<HomePage />, {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <TestProviders startServices={startServices as StartServices}>{children}</TestProviders>
+      ),
+    });
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRowsMode = 'resolved';
+    mockPrivileges();
+    (useEntityStoreStatus as jest.Mock).mockReturnValue({
+      data: { status: 'running' },
+      isLoading: false,
+    });
+    mockTiles();
+  });
+
+  it('is offered here without the new navigation, which has no Overview', () => {
+    renderWithNewNavigation(false);
+
+    expect(mockBriefButton).toHaveBeenCalled();
+  });
+
+  it('moves to the Overview with the new navigation', () => {
+    renderWithNewNavigation(true);
+
+    expect(mockBriefButton).not.toHaveBeenCalled();
   });
 });

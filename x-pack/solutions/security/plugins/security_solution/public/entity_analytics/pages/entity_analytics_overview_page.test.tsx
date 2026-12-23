@@ -17,7 +17,7 @@ import { useAgentBuilderAvailability } from '../../agent_builder/hooks/use_agent
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
 import type { SignalCardData } from '../components/home/needs_attention_tiles/data';
 import { OVERVIEW_AI_BRIEF_TEST_ID } from '../components/overview/ai_brief/use_overview_ai_brief_action';
-import { useNeedsAttentionAccess } from '../components/needs_attention/use_needs_attention_access';
+import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
 import { useNeedsAttentionSignals } from '../components/needs_attention/use_needs_attention_signals';
 import { EntityAnalyticsOverviewPage } from './entity_analytics_overview_page';
 
@@ -26,11 +26,18 @@ jest.mock('../../agent_builder/hooks/use_agent_builder_attachment');
 jest.mock('../components/entity_store/hooks/use_entity_store', () => ({
   useEntityStoreStatus: jest.fn(),
 }));
-jest.mock('../components/needs_attention/use_needs_attention_access');
+jest.mock('../components/needs_attention/use_entity_analytics_read_access');
 jest.mock('../components/needs_attention/use_needs_attention_signals');
 jest.mock('../../common/hooks/use_space_id', () => ({ useSpaceId: () => 'default' }));
+// The other sections have their own tests; this one is about the header's AI brief.
 jest.mock('../components/overview/needs_attention_section/needs_attention_section', () => ({
   NeedsAttentionSection: () => null,
+}));
+jest.mock('../components/overview/riskiest_entities_section/riskiest_entities_section', () => ({
+  RiskiestEntitiesSection: () => null,
+}));
+jest.mock('../components/overview/watchlists_section/watchlists_section', () => ({
+  WatchlistsSection: () => null,
 }));
 const mockUrlState: { timeRange: TimeRange } = { timeRange: '7d' };
 jest.mock('../components/home/entities_grid', () => ({
@@ -55,7 +62,7 @@ const card = (overrides: Partial<SignalCardData>): SignalCardData => ({
 });
 
 const mockSignals = (cards: SignalCardData[], isWaitingForAccess = false) => {
-  (useNeedsAttentionAccess as jest.Mock).mockReturnValue({
+  (useEntityAnalyticsReadAccess as jest.Mock).mockReturnValue({
     readAccess: {
       alerts: true,
       anomalies: true,
@@ -141,6 +148,17 @@ describe('EntityAnalyticsOverviewPage: Generate AI brief', () => {
 
     expect(await screen.findByTestId(OVERVIEW_AI_BRIEF_TEST_ID)).toBeDisabled();
   });
+
+  it.each(['not_installed', 'stopped', 'installing'])(
+    'reads no signals while the entity store is %s',
+    (status) => {
+      (useEntityStoreStatus as jest.Mock).mockReturnValue({ data: { status }, isLoading: false });
+      renderPage();
+
+      const { calls } = (useNeedsAttentionSignals as jest.Mock).mock;
+      expect(calls.every(([options]) => options.skip === true)).toBe(true);
+    }
+  );
 
   it('is not offered to users who cannot use Agent Builder', async () => {
     (useAgentBuilderAvailability as jest.Mock).mockReturnValue({ isAgentBuilderEnabled: false });

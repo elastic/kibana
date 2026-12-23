@@ -32,6 +32,12 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
   const { timeRange } = useEntityAnalyticsUrlState();
   const { readAccess } = useEntityAnalyticsReadAccess();
 
+  // Nothing is shown, so nothing is read, until the entity store is on.
+  const isEntityStoreDisabled =
+    entityStoreStatus?.status === 'not_installed' || entityStoreStatus?.status === 'stopped';
+  const isEntityStoreReady =
+    !isLoading && entityStoreStatus?.status !== 'installing' && !isEntityStoreDisabled;
+
   const { cards: needsAttentionCards, signalsEntityIds: needsAttentionSignalsEntityIds } =
     useNeedsAttentionSignals({
       page: 'overview',
@@ -39,7 +45,7 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
       timeRange,
       entityFilters: EMPTY_ENTITY_FILTERS,
       readAccess,
-      skip: !spaceId,
+      skip: !spaceId || !isEntityStoreReady,
       withTrends: false,
     });
   const needsAttentionIsWaitingForAccess =
@@ -55,9 +61,6 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
   });
 
   if (isLoading || entityStoreStatus?.status === 'installing') return <PageLoader />;
-
-  const isEntityStoreDisabled =
-    entityStoreStatus?.status === 'not_installed' || entityStoreStatus?.status === 'stopped';
 
   return (
     <>
