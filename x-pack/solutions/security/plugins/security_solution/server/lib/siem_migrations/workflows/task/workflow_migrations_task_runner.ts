@@ -42,40 +42,48 @@ export class WorkflowMigrationTaskRunner extends SiemMigrationTaskRunner<
     public readonly abortController: AbortController,
     protected readonly data: WorkflowMigrationsDataClient,
     protected readonly logger: Logger,
-    protected readonly dependencies: SiemMigrationsClientDependencies
+    protected readonly dependencies: SiemMigrationsClientDependencies,
+    /** Space the migration runs in: the generator and stable workflow ids use it. */
+    protected readonly spaceId: string
   ) {
     super(migrationId, vendor, request, startedBy, abortController, data, logger, dependencies);
   }
 
-  /** Resolves the selected connector and installs the placeholder translation graph. */
+  /** Resolves the connector model and installs the translation graph. */
   public async setup(connectorId: string): Promise<void> {
+    const { workflowsManagement } = this.dependencies;
+    if (!workflowsManagement) {
+      throw new Error('Workflows management is not available');
+    }
     const model = await this.actionsClientChat.createModel({
       connectorId,
       migrationType: 'workflows',
       migrationId: this.migrationId,
       abortController: this.abortController,
     });
-    const modelName = this.actionsClientChat.getModelName(model);
-
     this.telemetry = new WorkflowMigrationTelemetryClient(
       this.dependencies.telemetry,
       this.logger,
       this.migrationId,
-      modelName,
+      this.actionsClientChat.getModelName(model),
       this.vendor
     );
-    const agent = getWorkflowMigrationAgent({ modelName });
+    const agent = getWorkflowMigrationAgent({
+      model,
+      workflowsApi: workflowsManagement,
+      dataClient: this.data,
+      migrationId: this.migrationId,
+      request: this.request,
+      spaceId: this.spaceId,
+      logger: this.logger,
+    });
     this.task = (input, config) => agent.invoke(input, config);
   }
 
   protected async prepareTaskInput(
     migrationWorkflow: StoredWorkflowMigrationWorkflow
   ): Promise<WorkflowMigrationTaskInput> {
-    const { id, vendor, title, description, format } = migrationWorkflow.original_workflow;
-    return {
-      id: migrationWorkflow.id,
-      original_workflow: { id, vendor, title, description, format },
-    };
+    return { id: migrationWorkflow.id, original_workflow: migrationWorkflow.original_workflow };
   }
 
   protected processTaskOutput(

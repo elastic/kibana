@@ -51,6 +51,11 @@ export type OverlaySystemFlyoutOpenOptions = Omit<
    * pixel width, so a reset can return to the default.
    */
   defaultSize?: EuiFlyoutProps['size'];
+  /**
+   * Mount the flyout with React 18 `createRoot` instead of legacy `ReactDOM.render`.
+   * @default false
+   */
+  concurrentRoot?: boolean;
 };
 
 /**
@@ -127,6 +132,11 @@ export type OverlayFlyoutTemplateOpenOptions = Omit<FlyoutTemplateProps, 'childr
    * be idempotent.
    */
   ref?: FlyoutTemplateRef;
+  /**
+   * Mount the flyout with React 18 `createRoot` instead of legacy `ReactDOM.render`.
+   * @default false
+   */
+  concurrentRoot?: boolean;
 };
 
 /**
