@@ -32,6 +32,7 @@ import { registerValidateWorkflowTool } from './tools/validate_workflow_tool';
 import { registerWorkflowExecuteStepTool } from './tools/workflow_execute_step_tool';
 import { getWorkflowExecutionStatusTool } from './tools/get_workflow_execution_status';
 import { listWorkflowExecutionsTool } from './tools/list_workflow_executions';
+import { findWorkflowsTool } from './tools/find_workflows';
 import { resumeWorkflowExecutionTool } from './tools/resume_workflow_execution';
 import { generateWorkflowTool } from './tools/generate_workflow';
 import { executeWorkflowTool } from './tools/execute_workflow';
@@ -90,6 +91,7 @@ export class AgentBuilderWorkflowsPlugin implements Plugin<
       getWorkflowExecutionStatusTool({ workflowsManagement, getSecurity }),
       resumeWorkflowExecutionTool({ workflowsManagement, getSecurity }),
       listWorkflowExecutionsTool({ workflowsManagement, getSecurity }),
+      findWorkflowsTool({ workflowsManagement, getSecurity }),
       generateWorkflowTool({ workflowsManagement, aiTelemetryClient }),
       executeWorkflowTool({ workflowsManagement, getSecurity, getActions, logger: this.logger }),
     ];
