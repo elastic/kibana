@@ -4209,6 +4209,11 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.buildkite/pipelines/evals/ @elastic/nightshift-context-and-research-team @elastic/security-generative-ai
 /.buildkite/scripts/steps/evals/ @elastic/nightshift-context-and-research-team @elastic/security-generative-ai
 
+# Nightshift evals (Buildkite + scripts)
+/.buildkite/pipelines/nightshift_evals/ @elastic/nightshift-context-and-research-team @elastic/nightshift-sre-agent-team
+/.buildkite/scripts/pipelines/nightshift_evals/ @elastic/nightshift-context-and-research-team @elastic/nightshift-sre-agent-team
+/.buildkite/scripts/steps/nightshift_evals/ @elastic/nightshift-context-and-research-team @elastic/nightshift-sre-agent-team
+
 # FTR config manifests have no single owner — touched by all solutions.
 # Leaving this unowned avoids routing every edit through Kibana Operations.
 /.buildkite/ftr-manifests/
