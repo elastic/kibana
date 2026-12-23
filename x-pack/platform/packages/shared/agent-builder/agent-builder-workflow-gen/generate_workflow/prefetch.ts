@@ -97,7 +97,12 @@ export const prefetchStepDefinitions = async ({
   const allConnectorIds = new Set<string>();
   const allConnectorSummaries: StepDefinitionSummary[] = [];
   for (const c of allConnectors) {
-    if (builtInIds.has(c.type) || c.deprecation || getStepExposure(c.type) === 'managed_only') {
+    if (
+      builtInIds.has(c.type) ||
+      c.deprecation ||
+      isDeprecatedStepType(c.type) ||
+      getStepExposure(c.type) === 'managed_only'
+    ) {
       continue;
     }
     allConnectorIds.add(c.type);
