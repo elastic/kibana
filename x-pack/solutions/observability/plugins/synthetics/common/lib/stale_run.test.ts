@@ -22,6 +22,13 @@ describe('getCronRunDeadline', () => {
     expect(deadline(cron, '2026-12-16T09:00:05Z', type)).toBe(expected);
   });
 
+  it('expects runs in the hour that repeats when clocks go back', () => {
+    // New York clocks go back at 06:00 UTC on 7 November 2027.
+    expect(deadline('*/15 * * * *', '2027-11-07T05:45:00Z', 'http', 'America/New_York')).toBe(
+      '2027-11-07T06:07:30.000Z'
+    );
+  });
+
   it('is undefined for a schedule that cannot be read', () => {
     expect(deadline('nope', '2026-12-16T09:00:00Z')).toBeUndefined();
     expect(deadline('0 9 * * *', '2026-12-16T09:00:00Z', 'http', 'Nowhere')).toBeUndefined();

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { act, fireEvent } from '@testing-library/react';
 import moment from 'moment-timezone';
 import { useController, useForm } from 'react-hook-form';
@@ -58,6 +58,28 @@ describe('<CronScheduleField />', () => {
       target: { value: '0 9 * * 1-5' },
     });
     expect(onChange).toHaveBeenCalledWith('0 9 * * 1-5');
+  });
+
+  it('keeps "Custom" selected until a preset is picked or the schedule is turned off', () => {
+    const FormField = () => {
+      const [cron, setCron] = useState<string | null>('*/5 * * * *');
+      return <CronScheduleField cron={cron} onChange={setCron} />;
+    };
+    const { getByTestId } = render(<FormField />);
+    const pick = (value: string) =>
+      fireEvent.change(getByTestId('syntheticsCronSchedulePreset'), { target: { value } });
+
+    pick('custom');
+    expect(getByTestId('syntheticsCronSchedulePreset')).toHaveValue('custom');
+    expect(getByTestId('syntheticsCronScheduleExpression')).toHaveValue('*/5 * * * *');
+
+    pick('0 9 * * 1-5');
+    expect(getByTestId('syntheticsCronSchedulePreset')).toHaveValue('0 9 * * 1-5');
+
+    pick('custom');
+    fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
+    fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
+    expect(getByTestId('syntheticsCronSchedulePreset')).toHaveValue('*/5 * * * *');
   });
 
   it('edits the expression', () => {

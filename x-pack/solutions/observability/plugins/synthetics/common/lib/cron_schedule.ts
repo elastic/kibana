@@ -24,6 +24,8 @@ import { ScheduleUnit } from '../runtime_types/monitor_management/monitor_config
  */
 
 export const DEFAULT_CRON_TIMEZONE = 'UTC';
+export const MAX_CRON_LENGTH = 100;
+export const MAX_TIMEZONE_LENGTH = 64;
 
 export interface CronSchedule {
   cron: string;
@@ -506,10 +508,17 @@ export const getNextCronRuns = (
 
 const findNextRuns = (
   { minutes, hours, daysOfMonth, months, daysOfWeek }: ParsedCron,
-  timezone: string,
+  scheduleTimezone: string,
   afterMs: number,
   count: number
 ): number[] => {
+  const runsEveryHour =
+    isFull(hours, 1) && isFull(daysOfMonth, 2) && isFull(months, 3) && isFull(daysOfWeek, 4);
+  // Its UTC cron is the same, and also runs in the hour that repeats when clocks go back.
+  const timezone =
+    runsEveryHour && moment.tz(afterMs, scheduleTimezone).utcOffset() % 60 === 0
+      ? DEFAULT_CRON_TIMEZONE
+      : scheduleTimezone;
   const after = moment.tz(afterMs, timezone);
   const day = after.clone().startOf('day');
   const runs: number[] = [];

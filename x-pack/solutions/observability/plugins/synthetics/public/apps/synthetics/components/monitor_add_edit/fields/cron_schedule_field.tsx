@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { EuiComboBox, EuiFieldText, EuiSelect, EuiSpacer, EuiSwitch, EuiText } from '@elastic/eui';
 import moment from 'moment-timezone';
 import { i18n } from '@kbn/i18n';
@@ -124,7 +124,10 @@ const CronScheduleInput = (
   ref: React.ForwardedRef<HTMLInputElement>
 ) => {
   const enabled = typeof cron === 'string';
-  const preset = CRON_PRESETS.find((item) => item.cron === cron)?.cron ?? CUSTOM_PRESET;
+  // Keeps "Custom" selected while the expression still matches a preset.
+  const [isCustom, setIsCustom] = useState(false);
+  const matchingPreset = CRON_PRESETS.find((item) => item.cron === cron)?.cron;
+  const preset = isCustom || !matchingPreset ? CUSTOM_PRESET : matchingPreset;
 
   return (
     <>
@@ -135,7 +138,10 @@ const CronScheduleInput = (
         })}
         checked={enabled}
         disabled={isDisabled}
-        onChange={(event) => onChange(event.target.checked ? DEFAULT_CRON : null)}
+        onChange={(event) => {
+          setIsCustom(false);
+          onChange(event.target.checked ? DEFAULT_CRON : null);
+        }}
       />
       {enabled && (
         <>
@@ -158,8 +164,10 @@ const CronScheduleInput = (
               },
             ]}
             onChange={(event) => {
-              if (event.target.value !== CUSTOM_PRESET) {
-                onChange(event.target.value);
+              const { value } = event.target;
+              setIsCustom(value === CUSTOM_PRESET);
+              if (value !== CUSTOM_PRESET) {
+                onChange(value);
               }
             }}
           />

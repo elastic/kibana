@@ -189,7 +189,7 @@ export const MonitorDetailsPanel = ({
             <EuiDescriptionListDescription>
               {cronSchedule ? describeCronSchedule(cronSchedule) : frequencyStr(schedule)}
             </EuiDescriptionListDescription>
-            {cronSchedule && (
+            {cronSchedule && savedMonitor?.[ConfigKey.ENABLED] && (
               <>
                 <EuiDescriptionListTitle>{NEXT_PLANNED_RUN_LABEL}</EuiDescriptionListTitle>
                 <EuiDescriptionListDescription>

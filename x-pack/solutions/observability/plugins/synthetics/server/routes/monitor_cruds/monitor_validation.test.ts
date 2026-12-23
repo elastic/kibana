@@ -311,6 +311,18 @@ describe('validateMonitor', () => {
         });
       });
 
+      it.each([
+        ['cron', { cron: `${'0,'.repeat(60)}0 9 * * *` }],
+        ['time zone', { cron: '0 9 * * *', timezone: 'A'.repeat(65) }],
+      ])('when the %s is too long', (_, schedule) => {
+        expect(validateMonitor(withCron(schedule, [privateLocation]), 'default')).toMatchObject({
+          valid: false,
+          reason: 'Monitor schedule is invalid',
+          details:
+            'schedule.cron can have at most 100 characters and schedule.timezone at most 64.',
+        });
+      });
+
       it('when a time zone is sent without a cron expression', () => {
         const result = validateMonitor(
           withCron({ timezone: 'Asia/Kolkata' }, [privateLocation]),

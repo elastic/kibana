@@ -207,6 +207,38 @@ describe('cron_schedule', () => {
       ]);
     });
 
+    it('runs in the repeated hour when the schedule runs every hour', () => {
+      // New York clocks go back at 06:00 UTC on 1 November 2026.
+      const lastBefore = Date.UTC(2026, 10, 1, 5, 45);
+      expect(iso(getNextCronRuns(newYork('*/15 * * * *'), lastBefore, 5))).toEqual([
+        '2026-11-01T06:00:00.000Z',
+        '2026-11-01T06:15:00.000Z',
+        '2026-11-01T06:30:00.000Z',
+        '2026-11-01T06:45:00.000Z',
+        '2026-11-01T07:00:00.000Z',
+      ]);
+    });
+
+    it.each(['America/New_York', 'Asia/Kolkata', 'Asia/Kathmandu', 'Australia/Lord_Howe'])(
+      'follows the local minutes of an every hour schedule in %s away from a clock change',
+      (timezone) => {
+        const minutesAfter = [0, 7, 30, 59];
+        for (let month = 0; month < 12; month++) {
+          for (const minute of minutesAfter) {
+            const after = Date.UTC(2026, month, 15, 4, minute);
+            const runs = getNextCronRuns({ cron: '10,40 * * * *', timezone }, after, 4);
+            const expected: number[] = [];
+            for (let at = after + 60_000; expected.length < 4; at += 60_000) {
+              if ([10, 40].includes(moment.tz(at, timezone).minute())) {
+                expected.push(at);
+              }
+            }
+            expect(iso(runs)).toEqual(iso(expected));
+          }
+        }
+      }
+    );
+
     it('honors days of week and days of month', () => {
       // 15 January 2026 is a Thursday
       expect(iso(getNextCronRuns(utc('0 9 * * 1-5'), WINTER, 3))).toEqual([

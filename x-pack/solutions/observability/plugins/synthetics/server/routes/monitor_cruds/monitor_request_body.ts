@@ -9,6 +9,7 @@ import { has, isPlainObject } from 'lodash';
 import { z, lazySchema } from '@kbn/zod';
 import { DEFAULT_FIELDS } from '../../../common/constants/monitor_defaults';
 import { ConfigKey } from '../../../common/constants/monitor_management';
+import { MAX_CRON_LENGTH, MAX_TIMEZONE_LENGTH } from '../../../common/lib/cron_schedule';
 import { AlertConfigsCodec } from '../../../common/runtime_types/schemas/alert_config';
 import { MonitorTypeEnum } from '../../../common/runtime_types/monitor_management/monitor_configs';
 import { NameSpaceString } from '../../../common/runtime_types/schemas/common';
@@ -88,9 +89,6 @@ const locationInput = z.union([
 const locationsField = z
   .array(locationInput)
   .max(MAX_MONITOR_FANOUT_SIZE, { error: maxArraySizeMessage(MAX_MONITOR_FANOUT_SIZE) });
-
-const MAX_CRON_LENGTH = 100;
-const MAX_TIMEZONE_LENGTH = 64;
 
 const scheduleField = lazySchema(() => {
   const cron = z.string().max(MAX_CRON_LENGTH).meta({

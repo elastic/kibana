@@ -40,7 +40,12 @@ import {
 import { privateLocationCoversAllMonitorSpaces } from './monitor_locations_utils';
 import { valueContainsVaultReference } from '../../synthetics_service/formatters/vault_param_formatter';
 import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
-import { DEFAULT_CRON_TIMEZONE, resolveCronSchedule } from '../../../common/lib/cron_schedule';
+import {
+  DEFAULT_CRON_TIMEZONE,
+  MAX_CRON_LENGTH,
+  MAX_TIMEZONE_LENGTH,
+  resolveCronSchedule,
+} from '../../../common/lib/cron_schedule';
 import {
   APIFieldsCodec,
   BrowserFieldsCodec,
@@ -220,6 +225,14 @@ export function validateMonitor(
       valid: false,
       reason: INVALID_SCHEDULE_ERROR,
       details: CRON_FIELDS_NOT_STRINGS,
+      payload: monitorFields,
+    };
+  }
+  if ((cron?.length ?? 0) > MAX_CRON_LENGTH || (timezone?.length ?? 0) > MAX_TIMEZONE_LENGTH) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: CRON_FIELDS_TOO_LONG,
       payload: monitorFields,
     };
   }
@@ -871,6 +884,12 @@ const CRON_FIELDS_NOT_STRINGS = i18n.translate(
   'xpack.synthetics.server.monitors.cronFieldsNotStrings',
   { defaultMessage: 'schedule.cron and schedule.timezone must be strings.' }
 );
+
+const CRON_FIELDS_TOO_LONG = i18n.translate('xpack.synthetics.server.monitors.cronFieldsTooLong', {
+  defaultMessage:
+    'schedule.cron can have at most {maxCron} characters and schedule.timezone at most {maxTimezone}.',
+  values: { maxCron: MAX_CRON_LENGTH, maxTimezone: MAX_TIMEZONE_LENGTH },
+});
 
 export const TIMEZONE_NEEDS_CRON = i18n.translate(
   'xpack.synthetics.server.monitors.timezoneNeedsCron',
