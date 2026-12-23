@@ -13,8 +13,10 @@ import {
   CONTEXT_ENGINE_PATHS,
   KI_DOC_QUERY_PARAM,
   getAiIndexKnowledgeDocumentsPath,
+  getKiViewModeParams,
   getKnowledgeDocumentLocation,
 } from '../paths';
+import { useKiViewMode } from './use_ki_view_mode';
 
 export interface SelectedKi {
   kiId: string;
@@ -39,10 +41,12 @@ interface UseSelectedKiResult {
 /**
  * Reads and writes the Knowledge document selected on the tab:
  * `/ai_index/<id>/knowledge_documents?doc=<kiId>`.
+ * On the graph, the URL also has `&mode=graph`.
  */
 export const useSelectedKi = (): UseSelectedKiResult => {
   const history = useHistory();
   const { search } = useLocation();
+  const { viewMode } = useKiViewMode();
   const match = useRouteMatch<{ id: string }>({
     path: CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments,
     exact: true,
@@ -60,10 +64,10 @@ export const useSelectedKi = (): UseSelectedKiResult => {
   const kiLocation = useCallback(
     ({ id }: Pick<KiListItem, 'id'>) => {
       // A fresh query: the document is the only page state in the URL.
-      const { path, params } = getKnowledgeDocumentLocation(aiIndexId, id);
-      return { pathname: path, search: `?${new URLSearchParams(params)}` };
+      const { path, params } = getKnowledgeDocumentLocation(aiIndexId, id, viewMode);
+      return { pathname: path, search: new URLSearchParams(params).toString() };
     },
-    [aiIndexId]
+    [aiIndexId, viewMode]
   );
 
   const selectKi = useCallback(
@@ -84,8 +88,11 @@ export const useSelectedKi = (): UseSelectedKiResult => {
   );
 
   const clearSelectedKi = useCallback(() => {
-    history.replace({ pathname: getAiIndexKnowledgeDocumentsPath(aiIndexId), search: '' });
-  }, [aiIndexId, history]);
+    history.replace({
+      pathname: getAiIndexKnowledgeDocumentsPath(aiIndexId),
+      search: new URLSearchParams(getKiViewModeParams(viewMode)).toString(),
+    });
+  }, [aiIndexId, history, viewMode]);
 
   return { selectedKi, selectKi, getKiLinkProps, clearSelectedKi };
 };
