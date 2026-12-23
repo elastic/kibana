@@ -11,11 +11,10 @@ import type { Client } from '@elastic/elasticsearch';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { Topic } from '@kbn/core-pubsub-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import {
+  createCheckpointActions,
   createEventReader,
   EVENTS_INDEX,
-  GlobalCheckpointService,
   PubSubService,
 } from '@kbn/core-pubsub-server-internal';
 import type {
@@ -80,20 +79,28 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
       esCapabilities: serverlessKibana.coreStart.elasticsearch.getCapabilities(),
     });
     const globalCheckpoints = jest.spyOn(client.fleet, 'globalCheckpoints');
-    const checkpoints = new GlobalCheckpointService({
-      client,
-      logger: loggingSystemMock.createLogger(),
-    });
+    const { readCheckpoint, waitForChange } = createCheckpointActions(client);
+    const machine = new AbortController();
     try {
-      const after = await checkpoints.readCheckpoint();
-      const pending = checkpoints.waitForCheckpoint(after);
+      const read = await readCheckpoint(machine.signal);
+      if (read.type !== 'checkpoint') {
+        throw new Error(`Unexpected ${read.type}`);
+      }
+      const after = read.checkpoint;
+      const pending = waitForChange(after)(machine.signal);
       while (!globalCheckpoints.mock.calls.some(([params]) => params?.wait_for_advance === true)) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
 
       await publish('ordersPlugin', ordersTopic, { id: 'order-2', data: { amount: 5 } });
-      const upTo = await pending;
-      const result = await createEventReader(client).read({ topic: ordersTopic.name, after, upTo });
+      const change = await pending;
+      if (change.type !== 'changed') {
+        throw new Error(`Unexpected ${change.type}`);
+      }
+      const upTo = change.checkpoint;
+      const result = await createEventReader(client).read({ topic: ordersTopic.name, after, upTo })(
+        machine.signal
+      );
 
       expect(upTo).toBeGreaterThan(after);
       expect(result).toEqual({
@@ -102,7 +109,7 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
         nextAfter: upTo,
       });
     } finally {
-      checkpoints.stop();
+      machine.abort();
       globalCheckpoints.mockRestore();
       service.stop();
     }

@@ -8,6 +8,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { errors as esErrors } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { createEventReader, MAX_READ_PAGE_SIZE } from './event_reader';
 import type { EventDocument } from './events_index';
@@ -41,7 +42,7 @@ describe('createEventReader', () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.fleet.search.mockResolvedValue(searchResponse([storedHit(3), storedHit(5)]));
 
-    const result = await createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 });
+    const result = await createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 })();
 
     expect(result).toEqual({
       type: 'events',
@@ -62,7 +63,7 @@ describe('createEventReader', () => {
       after: 2,
       upTo: 9,
       size: 2,
-    });
+    })();
 
     expect(result).toEqual(expect.objectContaining({ type: 'events', nextAfter: 5 }));
   });
@@ -71,26 +72,20 @@ describe('createEventReader', () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.fleet.search.mockResolvedValue(searchResponse([]));
 
-    const result = await createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 });
+    const result = await createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 })();
 
     expect(result).toEqual({ type: 'events', events: [], nextAfter: 9 });
   });
 
-  it('has nothing to read when the position is the checkpoint', async () => {
+  it.each([
+    [4, 4],
+    [7, 4],
+  ])('rejects a read after %s up to %s without searching', async (after, upTo) => {
     const client = elasticsearchClientMock.createElasticsearchClient();
 
-    const result = await createEventReader(client).read({ topic: 'orders', after: 4, upTo: 4 });
-
-    expect(result).toEqual({ type: 'events', events: [], nextAfter: 4 });
-    expect(client.fleet.search).not.toHaveBeenCalled();
-  });
-
-  it('reports a position ahead of the checkpoint without searching', async () => {
-    const client = elasticsearchClientMock.createElasticsearchClient();
-
-    const result = await createEventReader(client).read({ topic: 'orders', after: 7, upTo: 4 });
-
-    expect(result).toEqual({ type: 'position_ahead_of_checkpoint', position: 7, checkpoint: 4 });
+    await expect(
+      createEventReader(client).read({ topic: 'orders', after, upTo })()
+    ).rejects.toThrow('A read needs after below upTo');
     expect(client.fleet.search).not.toHaveBeenCalled();
   });
 
@@ -98,7 +93,7 @@ describe('createEventReader', () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.fleet.search.mockResolvedValue(searchResponse([]));
 
-    await createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 });
+    await createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 })();
 
     expect(client.fleet.search).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -111,8 +106,58 @@ describe('createEventReader', () => {
           },
         },
         sort: [{ _seq_no: 'asc' }],
-      })
+      }),
+      expect.anything()
     );
+  });
+
+  it('passes the signal on to the search', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.fleet.search.mockResolvedValue(searchResponse([]));
+    const { signal } = new AbortController();
+
+    await createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 })(signal);
+
+    expect(client.fleet.search).toHaveBeenCalledWith(expect.anything(), { signal });
+  });
+
+  it.each([
+    [
+      'a transient error as retryable',
+      new esErrors.ConnectionError(
+        'connect ECONNREFUSED',
+        elasticsearchClientMock.createApiResponse()
+      ),
+      { type: 'retryable_error', error: expect.any(esErrors.ConnectionError) },
+    ],
+    [
+      'a missing events index',
+      new esErrors.ResponseError(
+        elasticsearchClientMock.createApiResponse({
+          statusCode: 404,
+          body: { error: { type: 'index_not_found_exception' } },
+        })
+      ),
+      { type: 'index_not_found' },
+    ],
+  ])('reports %s', async (_, error, expected) => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.fleet.search.mockRejectedValue(error);
+
+    await expect(
+      createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 })()
+    ).resolves.toEqual(expected);
+  });
+
+  it('throws an error a machine is not expected to handle', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.fleet.search.mockRejectedValue(
+      new esErrors.ResponseError(elasticsearchClientMock.createApiResponse({ statusCode: 400 }))
+    );
+
+    await expect(
+      createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 })()
+    ).rejects.toThrow(esErrors.ResponseError);
   });
 
   it.each([
@@ -122,16 +167,16 @@ describe('createEventReader', () => {
   ])('rejects the positions after %s and upTo %s', async (after, upTo) => {
     const client = elasticsearchClientMock.createElasticsearchClient();
 
-    await expect(createEventReader(client).read({ topic: 'orders', after, upTo })).rejects.toThrow(
-      'Positions must be integers'
-    );
+    await expect(
+      createEventReader(client).read({ topic: 'orders', after, upTo })()
+    ).rejects.toThrow('Positions must be integers');
   });
 
   it.each([0, -1, 1.5, MAX_READ_PAGE_SIZE + 1])('rejects a page size of %s', async (size) => {
     const client = elasticsearchClientMock.createElasticsearchClient();
 
     await expect(
-      createEventReader(client).read({ topic: 'orders', after: -1, upTo: 4, size })
+      createEventReader(client).read({ topic: 'orders', after: -1, upTo: 4, size })()
     ).rejects.toThrow(`Page size must be an integer between 1 and ${MAX_READ_PAGE_SIZE}`);
   });
 
@@ -144,7 +189,7 @@ describe('createEventReader', () => {
     client.fleet.search.mockResolvedValue(searchResponse([storedHit(2), withoutSource]));
 
     await expect(
-      createEventReader(client).read({ topic: 'orders', after: -1, upTo: 4 })
+      createEventReader(client).read({ topic: 'orders', after: -1, upTo: 4 })()
     ).rejects.toThrow('has no source or sequence number');
   });
 });

@@ -26,5 +26,10 @@ export type {
   ReadEventsResult,
   StoredEvent,
 } from './src/durable/event_reader';
-export { GlobalCheckpointService } from './src/durable/global_checkpoint';
-export type { GlobalCheckpointServiceOptions } from './src/durable/global_checkpoint';
+export type { Action, ExpectedFailure } from './src/durable/action';
+export { createCheckpointActions } from './src/durable/checkpoint_actions';
+export type {
+  CheckpointActions,
+  ReadCheckpointResult,
+  WaitForChangeResult,
+} from './src/durable/checkpoint_actions';

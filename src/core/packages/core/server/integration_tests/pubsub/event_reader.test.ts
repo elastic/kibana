@@ -9,14 +9,13 @@
 
 import { Client } from '@elastic/elasticsearch';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { Topic } from '@kbn/core-pubsub-server';
 import {
+  createCheckpointActions,
   createEventReader,
   EVENTS_CONCRETE_INDEX,
   EVENTS_INDEX,
-  GlobalCheckpointService,
   PubSubService,
   type InternalPubSubStart,
   type StoredEvent,
@@ -76,7 +75,7 @@ describe('reading durable events from Elasticsearch', () => {
     let after = -1;
     let reads = 0;
     while (after < upTo) {
-      const result = await reader.read({ topic, after, upTo, size });
+      const result = await reader.read({ topic, after, upTo, size })();
       reads += 1;
       if (result.type !== 'events') {
         throw new Error(`Unexpected ${result.type}`);
@@ -155,21 +154,15 @@ describe('reading durable events from Elasticsearch', () => {
     expect(upToSecond.map(({ id }) => id)).toEqual(['order-1', 'order-2']);
   });
 
-  it('reports a position ahead of the checkpoint', async () => {
-    await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
-    const checkpoint = await readCheckpoint();
+  it('reports a missing events index to both the checkpoint read and the event read', async () => {
+    await nodeA.indices.delete({ index: EVENTS_CONCRETE_INDEX });
 
-    await expect(
-      createEventReader(nodeB).read({
-        topic: ordersTopic.name,
-        after: checkpoint + 5,
-        upTo: checkpoint,
-      })
-    ).resolves.toEqual({
-      type: 'position_ahead_of_checkpoint',
-      position: checkpoint + 5,
-      checkpoint,
+    await expect(createCheckpointActions(nodeB).readCheckpoint()).resolves.toEqual({
+      type: 'index_not_found',
     });
+    await expect(
+      createEventReader(nodeB).read({ topic: ordersTopic.name, after: -1, upTo: 0 })()
+    ).resolves.toEqual({ type: 'index_not_found' });
   });
 
   it('fails, without returning events, when upTo is past every position the index issued', async () => {
@@ -177,22 +170,25 @@ describe('reading durable events from Elasticsearch', () => {
     const checkpoint = await readCheckpoint();
 
     await expect(
-      createEventReader(nodeB).read({ topic: ordersTopic.name, after: -1, upTo: checkpoint + 5 })
+      createEventReader(nodeB).read({ topic: ordersTopic.name, after: -1, upTo: checkpoint + 5 })()
     ).rejects.toThrow('Cannot wait for unissued seqNo checkpoint');
   });
 
   it('wakes up a node when another node stores an event', async () => {
     const globalCheckpoints = jest.spyOn(nodeB.fleet, 'globalCheckpoints');
-    const checkpoints = new GlobalCheckpointService({
-      client: nodeB,
-      logger: loggingSystemMock.createLogger(),
-    });
+    const checkpoints = createCheckpointActions(nodeB);
+    const machine = new AbortController();
     try {
-      const after = await checkpoints.readCheckpoint();
+      const read = await checkpoints.readCheckpoint(machine.signal);
+      if (read.type !== 'checkpoint') {
+        throw new Error(`Unexpected ${read.type}`);
+      }
       let settled = false;
-      const pending = checkpoints.waitForCheckpoint(after).finally(() => {
-        settled = true;
-      });
+      const next = checkpoints
+        .waitForChange(read.checkpoint)(machine.signal)
+        .finally(() => {
+          settled = true;
+        });
       await waitFor(() =>
         globalCheckpoints.mock.calls.some(([params]) => params?.wait_for_advance === true)
       );
@@ -202,9 +198,10 @@ describe('reading durable events from Elasticsearch', () => {
 
       await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
 
-      await expect(pending).resolves.toBeGreaterThan(after);
+      const change = await next;
+      expect(change.type === 'changed' && change.checkpoint > read.checkpoint).toBe(true);
     } finally {
-      checkpoints.stop();
+      machine.abort();
       globalCheckpoints.mockRestore();
     }
   }, 30_000);
