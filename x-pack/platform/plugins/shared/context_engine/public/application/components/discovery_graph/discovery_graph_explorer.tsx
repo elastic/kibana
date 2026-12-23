@@ -19,6 +19,8 @@ import { getRenderedNodes } from './graph/focus/get_rendered_nodes';
 import { useDiscoveryFocus } from './hooks/use_discovery_focus';
 import { useDiscoveryKiEdges } from './hooks/use_discovery_ki_edges';
 import { useDiscoveryKiNodes } from './hooks/use_discovery_ki_nodes';
+import { useFlyToLinkedKi } from './hooks/use_fly_to_linked_ki';
+import { useLinkedKi } from './hooks/use_linked_ki';
 import { useSelectedKiNode } from './hooks/use_selected_ki_node';
 import { SidePanelLayout } from './side_panel_layout';
 import type { DiscoveryEdge, DiscoveryLayout } from './types';
@@ -47,7 +49,19 @@ export const DiscoveryGraphExplorer = ({
 
   const { kiNodes, isPending, notices: kiNotices } = useDiscoveryKiNodes(aiIndexId, layout, focus);
 
-  const { selectedKi, selectKi, deselectKi } = useSelectedKiNode(kiNodes, isPending);
+  const { selectedKiId, selectedKi, selectKi, deselectKi } = useSelectedKiNode(kiNodes, isPending);
+
+  const isKiShown = selectedKi !== undefined;
+
+  const { linkedTypeId, notices: linkedKiNotices } = useLinkedKi({
+    aiIndexId,
+    // A drawn KI, or one that may still be drawn once the list loads, needs no lookup.
+    kiId: isKiShown || isPending ? undefined : selectedKiId,
+    layout,
+    focus,
+  });
+
+  useFlyToLinkedKi({ kiId: selectedKiId, linkedTypeId, isShown: isKiShown, focus, goToFocus });
 
   const {
     edges,
@@ -106,8 +120,15 @@ export const DiscoveryGraphExplorer = ({
   );
 
   const mergedNotices = useMemo(
-    () => [...notices, ...typesCappedNotices, ...kiNotices, ...edgeNotices, ...hoverCardNotices],
-    [notices, typesCappedNotices, kiNotices, edgeNotices, hoverCardNotices]
+    () => [
+      ...notices,
+      ...typesCappedNotices,
+      ...linkedKiNotices,
+      ...kiNotices,
+      ...edgeNotices,
+      ...hoverCardNotices,
+    ],
+    [notices, typesCappedNotices, linkedKiNotices, kiNotices, edgeNotices, hoverCardNotices]
   );
 
   return (
