@@ -17,6 +17,9 @@ export const GROUNDING_BOUNDS = {
   min_cell_chars: 40,
   max_cell_chars: 500,
   max_example_chars: 300,
+  max_pattern_chars: 300,
+  /** Characters of an error message, so a long one cannot crowd out the data returned with it. */
+  max_message_chars: 500,
   max_sample_rows: MAX_SAMPLE_ROWS,
   /** Discover populated columns over the same window as a newest-first sample. */
   column_discovery_rows: MAX_SAMPLE_ROWS,

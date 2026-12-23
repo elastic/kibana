@@ -60,6 +60,23 @@ describe('sampleLogs', () => {
     expect(JSON.stringify(sample).length).toBeLessThanOrEqual(3_000);
   });
 
+  it('previews a varying field ahead of arrays that repeat on every row', async () => {
+    const repeated = Array.from({ length: 10 }, (_, i) => `repeated.${i}`);
+    const { esClient } = createEsqlClient(() =>
+      tableOf(
+        [...repeated, 'outcome'].map((name): [string, string] => [name, 'keyword']),
+        [...repeated.map(() => ['a', 'b']), 'success'],
+        [...repeated.map(() => ['a', 'b']), 'failed']
+      )
+    );
+
+    const sample = await sampleLogs({ scope: scope(), order: 'newest', esClient, logger });
+
+    expect(sample).toMatchObject({
+      rows: [{ row: { outcome: 'success' } }, { row: { outcome: 'failed' } }],
+    });
+  });
+
   it('returns the named columns of each row with its ref, and no cell that is null', async () => {
     const { esClient, queries } = createEsqlClient(() => ROWS);
 
@@ -167,6 +184,18 @@ describe('sampleLogs', () => {
     expect((sample as { columns: string[] }).columns).toHaveLength(50);
   });
 
+  it('returns the original error when the column list is partial, not an unknown field', async () => {
+    const { esClient } = createEsqlClient((query) =>
+      isColumnsRead(query)
+        ? { ...tableOf([['message', 'keyword']]), is_partial: true }
+        : verificationError()
+    );
+
+    expect(
+      await sampleLogs({ scope: scope(), fields: ['remote'], order: 'newest', esClient, logger })
+    ).toEqual({ status: 'error', reason: expect.stringContaining('verification_exception') });
+  });
+
   it('reads the rows without the time when the projection hides it', async () => {
     const { esClient, queries } = createEsqlClient((query) => {
       if (isColumnsRead(query)) return tableOf([['message', 'keyword']]);
@@ -253,18 +282,18 @@ describe('sampleLogs', () => {
     });
   });
 
-  it('answers empty for a scope with no row, and keeps the partial mark', async () => {
+  it.each([
+    { status: 'empty', values: [] },
+    { status: 'found', values: [['boom']] },
+  ])('keeps the partial mark on a read that is $status', async ({ status, values }) => {
     const { esClient } = createEsqlClient(() => ({
-      ...tableOf([['message', 'keyword']]),
+      ...tableOf([['message', 'keyword']], ...values),
       is_partial: true,
     }));
 
     expect(
       await sampleLogs({ scope: scope(), fields: ['message'], order: 'newest', esClient, logger })
-    ).toEqual({
-      status: 'empty',
-      partial: true,
-    });
+    ).toMatchObject({ status, partial: true });
   });
 
   it('returns the error of a read that failed for another reason', async () => {

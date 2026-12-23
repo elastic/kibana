@@ -10,6 +10,7 @@ import type { ComposerQuery } from '@elastic/esql';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { timeoutSignal } from '@kbn/std';
 import { createTracedEsClient } from '@kbn/traced-es-client';
+import { cutText } from '../../../utils/string_utils';
 import { getErrorMessage } from '../../errors/get_error_message';
 import { GROUNDING_BOUNDS } from '../grounding_limits';
 import type { GroundingRefusal, ResolvedScope } from '../types';
@@ -153,15 +154,16 @@ export const runEsqlQuery = async ({
         message: `${label} exceeded ${ESQL_QUERY_TIMEOUT_MS} ms`,
       };
     }
+    const message = cutText(getErrorMessage(error), GROUNDING_BOUNDS.max_message_chars).text;
     // The client's own request timeout can fire first, when it is set shorter than this one.
     if (error instanceof errors.TimeoutError) {
-      return { result: 'error', reason: 'timeout', message: getErrorMessage(error) };
+      return { result: 'error', reason: 'timeout', message };
     }
     const errorType = getErrorType(error);
     return {
       result: 'error',
       reason: 'query_failed',
-      message: getErrorMessage(error),
+      message,
       ...(errorType ? { errorType } : {}),
     };
   } finally {
@@ -196,7 +198,8 @@ export const runGrounding = async ({
 /**
  * Settles why a query that named a field failed to verify: the scope's mapped columns, after the
  * indicator's projection, say whether the name is one. A column that no recent line has a value
- * for is still a column, so this is a read of the mapping, not of the newest line.
+ * for is still a column, so this is a read of the mapping, not of the newest line. `partial` says a
+ * remote cluster or linked project was skipped, so its columns may be missing.
  */
 export const readColumnNames = async ({
   scope,
@@ -208,7 +211,7 @@ export const readColumnNames = async ({
   esClient: ElasticsearchClient;
   logger: Logger;
   abortSignal?: AbortSignal;
-}): Promise<{ names: string[] } | GroundingFailure> => {
+}): Promise<{ names: string[]; partial: boolean } | GroundingFailure> => {
   const run = await runGrounding({
     esClient,
     logger,
@@ -220,7 +223,8 @@ export const readColumnNames = async ({
     return run;
   }
   // A query with no row has no column that holds a value, so the traced client lists them apart.
-  return { names: (run.table.all_columns ?? run.table.columns ?? []).map(({ name }) => name) };
+  const columns = run.table.all_columns ?? run.table.columns ?? [];
+  return { names: columns.map(({ name }) => name), partial: run.partial };
 };
 
 /** The refusal for a name that is not a column: the names to pick from, up to the listing bound. */

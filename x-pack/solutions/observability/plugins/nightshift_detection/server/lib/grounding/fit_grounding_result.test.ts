@@ -132,7 +132,22 @@ describe('fitSummaryToBudget', () => {
       example: 'failure',
       context: { 'http.request.id': '\n'.repeat(250), 'service.name': '\t'.repeat(250) },
     }));
-    const fitted = fitSummaryToBudget(summary({ patterns_state: 'unavailable', examples }));
+    const wide = summary({ patterns_state: 'unavailable', examples });
+    const fitted = fitSummaryToBudget(wide);
     expect(fitted.examples).toEqual(['a', 'b', 'c'].map((ref) => ({ ref, example: 'failure' })));
+    expect(fitted.columns).toEqual(wide.columns);
+    expect(fitted.columns_omitted).toBe(0);
+  });
+
+  it('cuts a long pattern, so the summary is not refused', () => {
+    const fitted = fitSummaryToBudget(
+      summary({ patterns: [{ ...pattern(0, 'boom'), pattern: 'x'.repeat(5_000) }] })
+    );
+
+    expect(fitGroundingResult({ status: 'found', ...fitted })).toMatchObject({
+      status: 'found',
+      patterns: [{ ref: 'E1#1', count: 100 }],
+      columns: [{ prefix: 'host', names: ['name', 'ip'] }],
+    });
   });
 });

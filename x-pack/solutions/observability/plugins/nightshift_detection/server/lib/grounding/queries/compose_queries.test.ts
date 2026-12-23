@@ -11,6 +11,7 @@ import {
   composeNewestRows,
   composePatterns,
   composeSample,
+  readExample,
 } from './compose_queries';
 import type { ResolvedScope } from '../types';
 
@@ -28,8 +29,6 @@ const scope = (overrides: Partial<ResolvedScope> = {}): ResolvedScope => ({
 
 const text = (query: { print: (mode: 'basic') => string }) => query.print('basic');
 
-// The reads themselves run against Elasticsearch in the grounding integration test; these cover
-// what a single local cluster cannot show.
 describe('composeNewestRows and composeColumns', () => {
   it('keeps the project routing as the query header on every read', () => {
     const routed = scope({ settings: { project_routing: '_alias:*' } });
@@ -64,6 +63,33 @@ describe('composeExamples', () => {
     expect(text(composeExamples(scope(), { field: 'message', hasTimestamp: true }))).toBe(
       `${POPULATION} | STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), examples = SAMPLE(message, 3)`
     );
+  });
+});
+
+describe('readExample', () => {
+  const contextFields = ['http.request.id', 'service.name'];
+
+  it('reads the context fields in the order the query writes them', () => {
+    expect(
+      text(composeExamples(scope(), { field: 'message', hasTimestamp: false, contextFields }))
+    ).toContain(
+      'CONCAT(COALESCE(TO_BASE64(TO_STRING(http.request.id)), ""), ":", CONCAT(COALESCE(TO_BASE64(TO_STRING(service.name)), ""), ":", message))'
+    );
+
+    const encode = (value: string) => Buffer.from(value).toString('base64');
+    expect(readExample(`${encode('req-1')}:${encode('api')}:boom`, contextFields)).toEqual({
+      example: 'boom',
+      context: { 'http.request.id': 'req-1', 'service.name': 'api' },
+    });
+  });
+
+  it('leaves out a missing field and keeps the colons of the message', () => {
+    const service = Buffer.from('api').toString('base64');
+
+    expect(readExample(`:${service}:error: boom`, contextFields)).toEqual({
+      example: 'error: boom',
+      context: { 'service.name': 'api' },
+    });
   });
 });
 

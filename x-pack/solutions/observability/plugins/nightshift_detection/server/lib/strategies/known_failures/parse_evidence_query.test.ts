@@ -51,6 +51,7 @@ describe('parseEvidenceQuery', () => {
 
   it.each([
     ['a MATCH filter', 'FROM logs-* | WHERE MATCH(error.message, "boom")', 'error.message'],
+    ['a match operator', 'FROM logs-* | WHERE error.message : "boom"', 'error.message'],
     [
       'a function whose name is quoted',
       'FROM logs-* | WHERE `MATCH_PHRASE`(error.message, "boom")',

@@ -61,7 +61,8 @@ export const sampleLogs = async ({
   let run = await read(true);
   if (fields && run.result === 'error' && run.errorType === 'verification_exception') {
     const columns = await readColumnNames({ scope, esClient, logger, abortSignal });
-    if (!('result' in columns)) {
+    // A partial list may lack a skipped cluster's fields, so it cannot say a name is unknown.
+    if (!('result' in columns) && !columns.partial) {
       const missing = fields.find((field) => !columns.names.includes(field));
       if (missing !== undefined) return toUnknownField(missing, columns.names);
       // The indicator's projection hides the time: the rows come without it.
@@ -79,7 +80,9 @@ export const sampleLogs = async ({
   if (!fields) {
     const priority = new Set(
       names.filter(
-        (name) => name === '@timestamp' || records.some((row) => row[name] !== records[0][name])
+        (name) =>
+          name === '@timestamp' ||
+          records.some((row) => toCell(row[name]) !== toCell(records[0][name]))
       )
     );
     names.sort((a, b) => Number(priority.has(b)) - Number(priority.has(a)));

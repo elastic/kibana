@@ -62,7 +62,7 @@ const startFromScope = ({ population, settings }: ResolvedScope): ComposerQuery 
   return query;
 };
 
-/** The indicator's own `KEEP`/`DROP`, so a field it hid is in no read. */
+/** The `KEEP`/`DROP` the scope carries, so a field they hid is in no read. A series scope has none. */
 const applyProjection = (query: ComposerQuery, { projection }: ResolvedScope): ComposerQuery =>
   projection.reduce((piped, command) => piped.pipe(command), query);
 

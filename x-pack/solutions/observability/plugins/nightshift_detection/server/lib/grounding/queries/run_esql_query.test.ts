@@ -59,6 +59,16 @@ describe('runEsqlQuery', () => {
     });
   });
 
+  it('cuts a long error message', async () => {
+    const esClient = createClient();
+    esClient.esql.query.mockRejectedValue(new Error('x'.repeat(5_000)));
+
+    expect(await run(esClient)).toMatchObject({
+      reason: 'query_failed',
+      message: 'x'.repeat(500),
+    });
+  });
+
   it('turns a throw while building the query into a failed query, not a throw', async () => {
     const esClient = createClient();
 
@@ -89,6 +99,23 @@ describe('runEsqlQuery', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('stops a query in flight when the run is cancelled, and reports an abort', async () => {
+    const esClient = createClient();
+    const caller = new AbortController();
+    esClient.esql.query.mockImplementation(
+      ((_params: object, options?: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(new Error('socket closed')));
+          caller.abort();
+        })) as never
+    );
+
+    expect(await run(esClient, { abortSignal: caller.signal })).toMatchObject({
+      result: 'error',
+      reason: 'aborted',
+    });
   });
 
   it('reports an abort, and sends nothing when the run was already cancelled', async () => {

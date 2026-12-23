@@ -24,7 +24,10 @@ export interface EvidenceLines {
   /** FROM, filters and time range as text so each read can build its own mutable query. */
   population: string;
   settings: Record<string, string | number | boolean>;
-  /** Reapply the indicator's KEEP and DROP to every read. */
+  /**
+   * The query's KEEP and DROP, to reapply to every read. Empty for a `series`: its query counts
+   * lines, so it does not carry the indicator's field choice and its reads show every field.
+   */
   projection: string[];
   kind: 'lines' | 'series';
   textFilterField?: string;
@@ -39,7 +42,10 @@ const findTextFilterField = (filters: ESQLCommand[]): string | undefined => {
       filter,
       // The parser lowercases function names but preserves quoting backticks.
       (node) =>
-        isFunctionExpression(node) && TEXT_FILTER_FUNCTIONS.has(node.name.replaceAll('`', ''))
+        isFunctionExpression(node) &&
+        (TEXT_FILTER_FUNCTIONS.has(node.name.replaceAll('`', '')) ||
+          // `:` is also other syntax; only its binary form is the match operator.
+          (node.name === ':' && node.subtype === 'binary-expression'))
     );
     const [column] = match && isFunctionExpression(match) ? match.args : [];
     if (column && !Array.isArray(column) && isColumn(column)) {

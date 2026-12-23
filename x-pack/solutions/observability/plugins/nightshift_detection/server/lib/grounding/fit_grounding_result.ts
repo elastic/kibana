@@ -81,23 +81,23 @@ const withinBudget = (summary: LogSummary): boolean =>
   sizeOf({ status: 'found', partial: true, ...summary }) <= GROUNDING_BOUNDS.max_result_chars;
 
 /**
- * Cuts a summary to `max_result_chars`: patterns beyond the top ten, then examples cut short, then
- * series buckets (newest kept), then patterns beyond the top three, then column names (the last
- * groups first), then the rest of the patterns but one, recording what was left out. The counts,
- * the span and the series digest always stay.
+ * Cuts a summary to `max_result_chars`: patterns beyond the top ten, then pattern and example text
+ * cut short, then series buckets (newest kept), then patterns beyond the top three, then the
+ * examples' context when column names alone cannot make room, then column names (the last groups
+ * first), then the rest of the patterns but one, recording the patterns, buckets and names left
+ * out. The counts, the span and the series digest always stay.
  */
 export const fitSummaryToBudget = (summary: LogSummary): LogSummary => {
   const topPatterns = summary.patterns.slice(0, GROUNDING_BOUNDS.max_patterns);
   const fitted: LogSummary = {
     ...summary,
-    patterns: topPatterns.map((pattern) =>
-      pattern.example === undefined
-        ? pattern
-        : {
-            ...pattern,
-            example: cutText(pattern.example, GROUNDING_BOUNDS.max_example_chars, ELLIPSIS).text,
-          }
-    ),
+    patterns: topPatterns.map(({ example, ...pattern }) => ({
+      ...pattern,
+      pattern: cutText(pattern.pattern, GROUNDING_BOUNDS.max_pattern_chars, ELLIPSIS).text,
+      ...(example === undefined
+        ? {}
+        : { example: cutText(example, GROUNDING_BOUNDS.max_example_chars, ELLIPSIS).text }),
+    })),
     patterns_omitted: summary.patterns_omitted + summary.patterns.length - topPatterns.length,
     ...(summary.examples
       ? {
@@ -129,6 +129,21 @@ export const fitSummaryToBudget = (summary: LogSummary): LogSummary => {
     fitted.patterns_omitted += 1;
   }
 
+  // When dropping every name would not be enough, the examples' context goes first, whole: two
+  // distinct requests could share a shortened identifier.
+  const columnCount = fitted.columns.reduce((count, { names }) => count + names.length, 0);
+  const withoutColumns = {
+    ...fitted,
+    columns: [],
+    columns_omitted: fitted.columns_omitted + columnCount,
+  };
+  if (!withinBudget(withoutColumns)) {
+    fitted.patterns = fitted.patterns.map(({ context, ...pattern }) => pattern);
+    if (fitted.examples) {
+      fitted.examples = fitted.examples.map(({ context, ...example }) => example);
+    }
+  }
+
   let columns = fitted.columns.map((group) => ({ ...group, names: [...group.names] }));
   let columnsOmitted = fitted.columns_omitted;
   while (
@@ -146,13 +161,6 @@ export const fitSummaryToBudget = (summary: LogSummary): LogSummary => {
   while (fitted.patterns.length > 1 && !withinBudget(fitted)) {
     fitted.patterns = fitted.patterns.slice(0, -1);
     fitted.patterns_omitted += 1;
-  }
-  // Never shorten an identifier: two distinct requests could acquire the same prefix.
-  if (!withinBudget(fitted)) {
-    fitted.patterns = fitted.patterns.map(({ context, ...pattern }) => pattern);
-    if (fitted.examples) {
-      fitted.examples = fitted.examples.map(({ context, ...example }) => example);
-    }
   }
   return fitted;
 };
