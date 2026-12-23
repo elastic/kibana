@@ -13,7 +13,7 @@ import {
   GET_FILE_STEP_PATH_MAX_LENGTH,
   GET_FILE_STEP_FILE_NAME_MAX_LENGTH,
   GET_FILE_STEP_TYPE_MAX_LENGTH,
-  GET_FILE_STEP_SHA256_MAX_LENGTH,
+  GET_FILE_STEP_SHA256_PATTERN,
   GET_FILE_STEP_DOWNLOAD_URI_MAX_LENGTH,
 } from '../../../../../../common/workflows/step_types/endpoint/response_actions/get_file/get_file_step_common';
 import type { ToResultFields } from '../shared/poll';
@@ -36,8 +36,7 @@ const normaliseEntry = (entry: unknown): FileEntry | undefined => {
   if (
     'sha256' in entry &&
     typeof entry.sha256 === 'string' &&
-    entry.sha256.length > 0 &&
-    entry.sha256.length <= GET_FILE_STEP_SHA256_MAX_LENGTH
+    GET_FILE_STEP_SHA256_PATTERN.test(entry.sha256)
   )
     file.sha256 = entry.sha256;
   if ('size' in entry && isSize(entry.size)) file.size = entry.size;
@@ -62,15 +61,19 @@ export const buildGetFileResultFields =
       ).replace('{file_id}', encodeURIComponent(fileId));
       if (uri.length <= GET_FILE_STEP_DOWNLOAD_URI_MAX_LENGTH) fields.download_uri = uri;
     }
+    // The host already cut the list before it reached Kibana.
+    if ('contents_truncated' in content && content.contents_truncated === true)
+      fields.files_truncated = true;
     if (!('contents' in content) || !Array.isArray(content.contents)) return fields;
     const files: FileEntry[] = [];
+    // Malformed entries are skipped: only a valid entry past the limit means a file was left out.
     for (const entry of content.contents) {
-      if (files.length === GET_FILE_STEP_MAX_FILES) {
-        fields.files_truncated = true;
-        break;
-      }
       const file = normaliseEntry(entry);
       if (file) {
+        if (files.length === GET_FILE_STEP_MAX_FILES) {
+          fields.files_truncated = true;
+          break;
+        }
         const cost = Buffer.byteLength(JSON.stringify(file), 'utf8') + 1;
         if (cost > budget.remainingBytes) {
           budget.remainingBytes = 0;

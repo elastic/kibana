@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { z } from '@kbn/zod/v4';
 import {
   getEndpointFileInputSchema,
   getEndpointFileOutputSchema,
@@ -28,6 +29,15 @@ describe('security.getEndpointFile', () => {
 
   it.each(['', ' \t\n', 'x'.repeat(4097)])('rejects invalid path case %#', (path) => {
     expect(getEndpointFileInputSchema.safeParse({ ...hosts, path }).success).toBe(false);
+  });
+
+  it('keeps the blank-path check in the JSON schema the workflow editor validates with', () => {
+    const jsonSchema = z.toJSONSchema(getEndpointFileInputSchema, { io: 'input' }) as {
+      properties: { path: { pattern?: string } };
+    };
+    const pattern = new RegExp(jsonSchema.properties.path.pattern ?? '');
+    expect(pattern.test(' \t\n')).toBe(false);
+    expect(pattern.test(' /etc/hosts')).toBe(true);
   });
 
   it('allows 25 hosts and rejects 26', () => {
@@ -69,10 +79,33 @@ describe('security.getEndpointFile', () => {
     expect(getEndpointFileOutputSchema.safeParse(output(101)).success).toBe(false);
   });
 
-  it.each(['download_uri', 'File Operations (All)', 'Enterprise', '100 MB'])(
-    'documents %s',
-    (term) => {
-      expect(getEndpointFileStepCommonDefinition.documentation?.details).toContain(term);
-    }
-  );
+  it('rejects a sha256 that is not 64 hex characters', () => {
+    const withSha = (sha256: string) => ({
+      status: 'success',
+      action_ids: ['action'],
+      started_at: '2026-12-17T10:00:00.000Z',
+      dropped_endpoint_ids: [],
+      results: [
+        {
+          endpoint_id: 'host',
+          agent_type: 'endpoint',
+          status: 'success',
+          files: [{ path: input.path, sha256 }],
+        },
+      ],
+    });
+    expect(getEndpointFileOutputSchema.safeParse(withSha('A'.repeat(64))).success).toBe(true);
+    for (const sha256 of ['abc', 'g'.repeat(64), 'a'.repeat(65)])
+      expect(getEndpointFileOutputSchema.safeParse(withSha(sha256)).success).toBe(false);
+  });
+
+  it.each([
+    'download_uri',
+    'File Operations (All)',
+    'Enterprise',
+    '100 MB',
+    'dropped_endpoint_ids',
+  ])('documents %s', (term) => {
+    expect(getEndpointFileStepCommonDefinition.documentation?.details).toContain(term);
+  });
 });

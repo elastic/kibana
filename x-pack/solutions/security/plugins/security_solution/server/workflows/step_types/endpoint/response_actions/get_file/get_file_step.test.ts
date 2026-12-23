@@ -19,10 +19,10 @@ import {
   RESPONSE_ACTION_STEP_POLL_POLICY,
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
 } from '../poll_settings';
+import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 import type { ResponseActionStepState } from '../shared/dispatch';
 import { createGetEndpointFileStepDefinition } from './get_file_step';
 
-import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 const apiError = (status: number, attributes?: object) =>
   new KibanaApiCallError({
     status,
@@ -178,7 +178,8 @@ describe('get file operations step', () => {
                 content: {
                   contents: [{ path }],
                   zip_size: 10,
-                  code: succeeded(id) ? 'success' : 'ra_get-file_error_too-big',
+                  // A failed host can still carry content: the mapper must drop it by status.
+                  code: succeeded(id) ? 'ra_get-file_success_done' : 'ra_get-file_error_too-big',
                 },
               },
             ])

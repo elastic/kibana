@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-// The assertions live in `run` callbacks that step_suite.ts executes inside its own test blocks.
-/* oxlint-disable playwright/no-standalone-expect */
-
+import type { ApiClientFixture } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { ExecutionStatus } from '@kbn/workflows/types/latest';
 import {
@@ -20,7 +18,47 @@ import {
   deleteLeftoverWorkflows,
   responseActionStepCases,
 } from '../fixtures';
-import { stepOf } from '../fixtures/workflows_client';
+import { stepOf, type WorkflowExecution } from '../fixtures/workflows_client';
+
+/** Checks the step output; on a partial case the second host is the failed one. Returns the successful host. */
+const assertGetFileOutput = (
+  execution: WorkflowExecution,
+  stepName: string,
+  { actionId, agentIds, partial }: { actionId: string; agentIds: string[]; partial: boolean }
+) => {
+  expect(execution.status).toBe(ExecutionStatus.COMPLETED);
+  const output = getEndpointFileOutputSchema.parse(stepOf(execution, stepName).output);
+  expect(output.status).toBe(partial ? 'partial' : 'success');
+  expect(output.results).toHaveLength(agentIds.length);
+
+  const [agentId, failedAgentId] = agentIds;
+  const success = output.results.find(({ endpoint_id: id }) => id === agentId);
+  expect(success?.status).toBe('success');
+  expect(success?.files?.[0]?.path).toBe('/etc/hosts');
+  expect(success?.files?.[0]?.sha256).toMatch(/^[a-f0-9]{64}$/i);
+  expect(success?.download_uri).toBe(
+    `/api/endpoint/action/${actionId}/file/${actionId}.${agentId}/download`
+  );
+  if (partial) {
+    const failed = output.results.find(({ endpoint_id: id }) => id === failedAgentId);
+    expect(failed?.status).toBe('failed');
+    expect(failed?.download_uri).toBeUndefined();
+    expect(failed?.files).toBeUndefined();
+  }
+  return success;
+};
+
+/** The returned download_uri must work for the run's user in the workflow's space. */
+const assertDownloadable = async (
+  apiClient: ApiClientFixture,
+  spaceId: string,
+  downloadUri: string | undefined,
+  headers: Record<string, string>
+) => {
+  expect(downloadUri).toBeDefined();
+  const download = await apiClient.get(`s/${spaceId}${downloadUri}`, { headers });
+  expect(download).toHaveStatusCode(200);
+};
 
 const cases = responseActionStepCases({
   stepType: GetEndpointFileStepId,
@@ -72,32 +110,13 @@ const cases = responseActionStepCases({
           )
         );
         const execution = await workflows.waitForEnd(executionId);
-        expect(execution.status).toBe(ExecutionStatus.COMPLETED);
-        const output = getEndpointFileOutputSchema.parse(stepOf(execution, stepName).output);
-        expect(output.status).toBe(partial ? 'partial' : 'success');
-        expect(output.results).toHaveLength(partial ? 2 : 1);
-
-        const [{ agentId }, secondHost] = selectedHosts;
-        const success = output.results.find(({ endpoint_id }) => endpoint_id === agentId);
-        expect(success?.status).toBe('success');
-        expect(success?.files?.[0]?.path).toBe('/etc/hosts');
-        expect(success?.files?.[0]?.sha256?.length).toBeGreaterThan(0);
-        expect(success?.download_uri).toBe(
-          `/api/endpoint/action/${actionId}/file/${actionId}.${agentId}/download`
-        );
-
-        if (partial) {
-          const failed = output.results.find(
-            ({ endpoint_id }) => endpoint_id === secondHost.agentId
-          );
-          expect(failed?.status).toBe('failed');
-          expect(failed?.download_uri).toBeUndefined();
-          expect(failed?.files).toBeUndefined();
-        } else {
-          const download = await apiClient.get(`s/${env.spaceId}${success?.download_uri}`, {
-            headers,
-          });
-          expect(download).toHaveStatusCode(200);
+        const success = assertGetFileOutput(execution, stepName, {
+          actionId,
+          agentIds: selectedHosts.map(({ agentId }) => agentId),
+          partial,
+        });
+        if (!partial) {
+          await assertDownloadable(apiClient, env.spaceId, success?.download_uri, headers);
         }
         await workflows.delete(workflowId);
       },
