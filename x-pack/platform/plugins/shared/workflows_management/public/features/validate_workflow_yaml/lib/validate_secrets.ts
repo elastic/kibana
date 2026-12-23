@@ -49,7 +49,10 @@ const findSecretExpressions = ({
   yamlString: string;
   use: SecretUse;
 }): SecretExpressionInText[] => {
-  const source = yamlString.slice(range.start, range.end);
+  // The first line of a block, `|` or `>`, is not in the text but can have a comment with braces.
+  const source = yamlString
+    .slice(range.start, range.end)
+    .replace(/^[|>].*/, (header) => ' '.repeat(header.length));
   // Quotes and whitespace can differ between the text and its source, but braces do not: the nth
   // `{{` or `}}` of one is the nth of the other.
   const findInSource = ({ braces, textEnd }: { braces: string; textEnd: number }): number => {

@@ -134,12 +134,12 @@ describe('validateSecrets', () => {
     ).toEqual([{ severity: 'error', source: "{{ secrets.two | append: 'x' }}" }]);
   });
 
-  it('marks a secret at its place in a block of several lines', () => {
+  it('marks a secret at its place in a block of several lines, whatever the comment on the first', () => {
     const yaml = `steps:
   - name: call
     type: http
     with:
-      body: |
+      body: | # {{ inputs.id }}
         first line
         token={{
           secrets.token
