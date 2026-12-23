@@ -144,7 +144,7 @@ export const disclosure = definePrimitive<DisclosureNode, typeof disclosureSchem
         {
           ...(subtitle ? { subtitle: { type: 'plain_text', text: oneLine(subtitle) } } : {}),
           is_collapsible: true,
-          ...(open !== undefined ? { default_collapsed: !open } : {}),
+          default_collapsed: !open,
           fallbackLevel: 3,
         }
       );

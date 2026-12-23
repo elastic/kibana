@@ -30,13 +30,14 @@ describe('disclosure', () => {
     expect(errors.map(({ path }) => path).sort()).toEqual(['body[0].body', 'body[0].title']);
   });
 
-  it('renders a collapsible Slack container', () => {
+  it('renders a Slack container that starts collapsed', () => {
     expect(surfaces.slack.render({ type: 'view', body: [node] }).blocks).toEqual([
       expect.objectContaining({
         type: 'container',
         title: { type: 'plain_text', text: 'Details', emoji: true },
         subtitle: { type: 'plain_text', text: 'Evidence' },
         is_collapsible: true,
+        default_collapsed: true,
       }),
     ]);
   });
