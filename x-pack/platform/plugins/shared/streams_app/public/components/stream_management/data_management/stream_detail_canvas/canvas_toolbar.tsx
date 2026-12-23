@@ -147,7 +147,7 @@ export function CanvasToolbar({
         left: 50%;
         transform: translateX(-50%);
         z-index: ${euiTheme.levels.menu};
-        border-radius: ${euiTheme.border.radius.medium};
+        border-radius: ${euiTheme.border.radius.panel};
       `}
     >
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
