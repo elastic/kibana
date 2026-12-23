@@ -32,6 +32,7 @@ export const DISCOVERY_HANDOVER_METRIC = 'kibana.nightshift.discovery_handover.t
 const DISCOVERY_HANDOVER_STATES = ['active', 'retiring', 'retired', 'purged'] as const;
 
 /**
+ * A later build may add a state; treat one you don't know as `retiring`.
  * - `active`: Discovery watches the space.
  * - `retiring`: retire started or failed partway; Discovery may still run, purge is refused.
  * - `retired`: Discovery's per-space workflows and rules are off; the engine watches the space.
@@ -46,7 +47,7 @@ export interface DiscoveryHandover {
   workflowIds: string[];
   /** Rules behind the space's knowledge indicator queries that retire turned off. */
   ruleIds: string[];
-  /** What the last retire, purge or reassert couldn't do. */
+  /** What the last retire, purge or reassert couldn't do. `target` is for logs, not to match on. */
   failures: Array<{ target: string; error: string }>;
 }
 

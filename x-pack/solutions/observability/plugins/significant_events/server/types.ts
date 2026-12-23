@@ -71,17 +71,22 @@ export interface SignificantEventsServerStart {
   /**
    * Retires Discovery in a space once the detection engine watches it: turns off the space's
    * scheduled detection and review workflows, its scheduled discovery toggle and the rules behind
-   * its knowledge indicator queries, as the system. Knowledge indicator generation, onboarding and
-   * sync keep running. Does nothing in a retired or purged space; a space left `retiring` by a
-   * failure is retried, and every managed workflow install turns Discovery off there again.
+   * its knowledge indicator queries, as the system, so no user's privileges are checked: the caller
+   * decides whether the space may be handed over. Brand the space with `asSpaceId`. Knowledge
+   * indicator generation, onboarding and sync keep running. Does nothing in a retired or purged
+   * space. A partial failure doesn't throw: the space comes back `retiring` with `failures`, a
+   * second call retries it, and every managed workflow install turns Discovery off there again.
    *
    * Temporary: removed with the legacy Discovery code once every space runs on the engine.
    */
   retireDiscovery: (params: { spaceId: SpaceId }) => Promise<DiscoveryHandover>;
   /**
    * Deletes what `retireDiscovery` turned off in a space: the per-space workflows, and the rules
-   * as the caller of `request`. Rejects with `DiscoveryNotRetiredError` unless the space is
-   * retired. Does nothing in a purged space. Temporary, like `retireDiscovery`.
+   * as the caller of `request`, who needs the privilege to delete alerting v2 rules there. Rejects
+   * with `DiscoveryNotRetiredError` unless the space is retired, and does nothing in a purged one.
+   * Any other failure, a missing privilege included, doesn't throw: the space stays `retired`
+   * with `failures` and what is left, and purging again retries it. Temporary, like
+   * `retireDiscovery`.
    */
   purgeDiscovery: (params: {
     request: KibanaRequest;
