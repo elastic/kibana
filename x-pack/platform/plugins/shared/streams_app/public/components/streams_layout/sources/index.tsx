@@ -117,7 +117,6 @@ export const SourcesTab = () => {
         `}
       >
         <EuiFlexItem grow={false}>
-          <EuiSpacer size="m" />
           {!canManage && (
             <>
               <UnitReadOnlyCallout />

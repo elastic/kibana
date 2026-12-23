@@ -133,7 +133,6 @@ export const DestinationsTab = () => {
         `}
       >
         <EuiFlexItem grow={false}>
-          <EuiSpacer size="m" />
           {!canManage && (
             <>
               <UnitReadOnlyCallout />
