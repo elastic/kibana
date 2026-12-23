@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getTimeRangeLimitPeriod, getTimeRangeLimitWarning } from './time_range_limit_warning';
+import { getTimeRangeLimitPeriod } from './time_range_limit_warning';
 
 const limitWarning =
   '299 Elasticsearch-9.3.0 "METRICS_INFO and TS_INFO are limited to the most recent [1d]"';
@@ -22,14 +22,6 @@ describe('time range limit warning', () => {
 
   it('ignores a header that only has the default row-limit warning', () => {
     expect(getTimeRangeLimitPeriod(defaultLimitWarning)).toBeUndefined();
-    expect(getTimeRangeLimitWarning(defaultLimitWarning)).toBeUndefined();
-    expect(getTimeRangeLimitWarning(undefined)).toBeUndefined();
-  });
-
-  it('keeps the time-range warning and drops the default row-limit warning', () => {
-    const warning = getTimeRangeLimitWarning(`${defaultLimitWarning}, ${limitWarning}`);
-
-    expect(warning).toContain('limited to the most recent [1d]');
-    expect(warning).not.toContain('No limit defined');
+    expect(getTimeRangeLimitPeriod(undefined)).toBeUndefined();
   });
 });

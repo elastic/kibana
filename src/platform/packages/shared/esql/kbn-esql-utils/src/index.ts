@@ -83,10 +83,7 @@ export { appendStatsByToQuery } from './utils/append_to_query/append_stats_by';
 export { appendWhereClauseToESQLQuery } from './utils/append_to_query/append_where';
 export { appendLimitToQuery } from './utils/append_to_query/append_limit';
 export { buildMetricsInfoQuery } from './utils/append_to_query/append_metrics_info';
-export {
-  getTimeRangeLimitPeriod,
-  getTimeRangeLimitWarning,
-} from './utils/time_range_limit_warning';
+export { getTimeRangeLimitPeriod } from './utils/time_range_limit_warning';
 
 export { getESQLControlVariablesFromState } from './utils/get_esql_control_variables';
 export { castESQLValue } from './utils/cast_esql_value';

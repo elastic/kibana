@@ -10,16 +10,6 @@
 const TIME_RANGE_LIMIT_WARNING =
   /METRICS_INFO and TS_INFO are limited to the most recent \[([^\]]+)\]/;
 
-const DEFAULT_ROW_LIMIT_WARNING = /"No limit defined, adding default limit of \[\d+\]"/g;
-
 /** Interval Elasticsearch narrowed a METRICS_INFO lookup to, such as "1d". */
 export const getTimeRangeLimitPeriod = (warning?: string): string | undefined =>
   warning?.match(TIME_RANGE_LIMIT_WARNING)?.[1];
-
-/** Header text for the time-range limit warning, without the default row-limit warning. */
-export const getTimeRangeLimitWarning = (warning?: string): string | undefined => {
-  if (!warning || !getTimeRangeLimitPeriod(warning)) {
-    return undefined;
-  }
-  return warning.replace(DEFAULT_ROW_LIMIT_WARNING, '');
-};

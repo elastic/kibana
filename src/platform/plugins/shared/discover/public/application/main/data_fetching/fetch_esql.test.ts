@@ -69,42 +69,6 @@ describe('fetchEsql', () => {
     expect(resolveDocumentProfileSpy).toHaveBeenCalledWith({ record: records[1] });
   });
 
-  it('drops the default row-limit warning and keeps the time-range limit warning', async () => {
-    const limitWarning =
-      '299 Elasticsearch-9.3.0 "METRICS_INFO and TS_INFO are limited to the most recent [1d]"';
-    jest.mocked(discoverServiceMock.data.search.esql).mockResolvedValueOnce({
-      rawResponse: { columns: [], values: [] },
-      datatable: {
-        type: 'datatable',
-        columns: toColumns(['_id', 'foo']),
-        rows: [{ _index: 'i', _id: '1', foo: 'bar' }],
-        warning: `299 Elasticsearch-9.3.0 "No limit defined, adding default limit of [1000]", ${limitWarning}`,
-      },
-    } as unknown as Awaited<ReturnType<typeof discoverServiceMock.data.search.esql>>);
-
-    const result = await fetchEsql(fetchEsqlMockProps);
-
-    expect(result.esqlHeaderWarning).toContain(limitWarning);
-    expect(result.esqlHeaderWarning).not.toContain('No limit defined');
-    expect(result.records).toHaveLength(1);
-  });
-
-  it('does not pass a default row-limit warning on its own', async () => {
-    jest.mocked(discoverServiceMock.data.search.esql).mockResolvedValueOnce({
-      rawResponse: { columns: [], values: [] },
-      datatable: {
-        type: 'datatable',
-        columns: toColumns(['_id', 'foo']),
-        rows: [{ _index: 'i', _id: '1', foo: 'bar' }],
-        warning: '299 Elasticsearch-9.3.0 "No limit defined, adding default limit of [1000]"',
-      },
-    } as unknown as Awaited<ReturnType<typeof discoverServiceMock.data.search.esql>>);
-
-    const result = await fetchEsql(fetchEsqlMockProps);
-
-    expect(result.esqlHeaderWarning).toBeUndefined();
-  });
-
   it('falls back to generated ids when row metadata is missing', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 4, 7, 22, 34, 46));

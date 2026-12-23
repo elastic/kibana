@@ -27,7 +27,7 @@ import type { EsqlSource } from '@kbn/data-source';
 import type { SearchResponseWarning } from '@kbn/search-response-warnings';
 import moment from 'moment';
 import type { ESQLColumnsWithHighlights } from '@kbn/esql-utils';
-import { getColumnsWithHighlights, getTimeRangeLimitWarning } from '@kbn/esql-utils';
+import { getColumnsWithHighlights } from '@kbn/esql-utils';
 import type { RecordsFetchResponse } from '../../types';
 import type { ScopedProfilesManager } from '../../../context_awareness';
 
@@ -158,7 +158,7 @@ export async function fetchEsql({
       records,
       dataSource: esqlSourceWithColumns(esqlSource, finalColumns),
       interceptedWarnings,
-      esqlHeaderWarning: getTimeRangeLimitWarning(datatable?.warning),
+      esqlHeaderWarning: datatable?.warning ?? undefined,
       approximationApplied: datatable?.meta?.approximationApplied,
     };
   } catch (err) {
