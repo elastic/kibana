@@ -58,7 +58,7 @@ it('creates the enabled default triage automation without Slack on first setup',
   expect(soClient.create).toHaveBeenCalledWith(
     'nightshift-automation',
     expect.objectContaining({
-      name: 'Triage new alerts',
+      name: 'Investigate high and critical alerts',
       isEnabled: true,
       automationType: 'managed',
       completions: [],

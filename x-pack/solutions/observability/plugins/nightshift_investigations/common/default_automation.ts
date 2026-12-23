@@ -23,7 +23,7 @@ interface DefaultTriageAutomation {
 export const DEFAULT_TRIAGE_AUTOMATION: DefaultTriageAutomation = {
   id: DEFAULT_TRIAGE_AUTOMATION_ID,
   name: i18n.translate('xpack.nightshiftInvestigations.defaultAutomation.name', {
-    defaultMessage: 'Triage new alerts',
+    defaultMessage: 'Investigate high and critical alerts',
   }),
   description: i18n.translate('xpack.nightshiftInvestigations.defaultAutomation.description', {
     defaultMessage:
