@@ -83,6 +83,24 @@ describe('utils', () => {
       `);
     });
 
+    it('sends a valid owner and rejects an unknown one', () => {
+      expect(prepareAdditionalFieldsForCreation(resilientFields, { owner_id: 40 })).toEqual({
+        owner_id: 40,
+      });
+      expect(() => prepareAdditionalFieldsForCreation(resilientFields, { owner_id: 1337 }))
+        .toThrowErrorMatchingInlineSnapshot(`
+        "Invalid values provided to owner_id: [
+          1337
+        ]. Accepted values: 40 (for \\"QRadar APIUser\\"),50 (for \\"SOC Tier 1\\")"
+      `);
+    });
+
+    it('does not reject an empty select value', () => {
+      expect(() =>
+        prepareAdditionalFieldsForCreation(resilientFields, { test_select: null })
+      ).not.toThrow();
+    });
+
     it('should not throw for unknown fields', () => {
       const additionalFields = {
         unknown123: 'field',
@@ -473,6 +491,52 @@ describe('utils', () => {
             },
           },
         ]),
+      });
+    });
+
+    test('sends the owner by id', () => {
+      expect(
+        formatUpdateRequest({
+          oldIncident: { owner_id: 40 },
+          newIncident: { additionalFields: { owner_id: 50 } },
+          fields: resilientFields,
+        })
+      ).toEqual({
+        changes: [{ field: { name: 'owner_id' }, old_value: { id: 40 }, new_value: { id: 50 } }],
+      });
+    });
+
+    test('throws for an owner that does not exist', () => {
+      expect(() =>
+        formatUpdateRequest({
+          oldIncident: { owner_id: 40 },
+          newIncident: { additionalFields: { owner_id: 1337 } },
+          fields: resilientFields,
+        })
+      ).toThrow('Invalid values provided to owner_id');
+    });
+
+    test('does not reject a current select value that is no longer an option', () => {
+      expect(() =>
+        formatUpdateRequest({
+          oldIncident: { severity_code: 999 },
+          newIncident: { severityCode: 6 },
+          fields: resilientFields,
+        })
+      ).not.toThrow();
+    });
+
+    test('does not send fields with an unsupported input type', () => {
+      expect(
+        formatUpdateRequest({
+          oldIncident: { name: 'title', properties: { test_unsupported: 'old' } },
+          newIncident: { name: 'title', additionalFields: { test_unsupported: 'new' } },
+          fields: resilientFields,
+        })
+      ).toEqual({
+        changes: [
+          { field: { name: 'name' }, old_value: { text: 'title' }, new_value: { text: 'title' } },
+        ],
       });
     });
 

@@ -265,6 +265,41 @@ export const resilientFields: ResilientFieldMetadata[] = [
     internal: true,
     prefix: null,
   },
+  {
+    name: 'owner_id',
+    input_type: 'select_owner',
+    read_only: false,
+    values: [
+      {
+        default: false,
+        enabled: true,
+        hidden: false,
+        value: 40,
+        label: 'QRadar APIUser',
+      },
+      {
+        default: false,
+        enabled: true,
+        hidden: false,
+        value: 50,
+        label: 'SOC Tier 1',
+      },
+    ],
+    required: null,
+    text: 'Owner',
+    internal: true,
+    prefix: null,
+  },
+  {
+    name: 'test_unsupported',
+    input_type: 'unsupported_type',
+    read_only: false,
+    values: [],
+    required: null,
+    text: 'Test unsupported',
+    internal: false,
+    prefix: 'properties',
+  },
 ];
 
 const responseData = resilientFields.reduce<GetFieldsData>(

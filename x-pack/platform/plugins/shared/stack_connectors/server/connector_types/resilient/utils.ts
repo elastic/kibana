@@ -27,6 +27,7 @@ const getValueFromOldField = (
         : (value as ResilientTextAreaField['textarea']);
     case 'multiselect':
     case 'select':
+    case 'select_owner':
     case 'datetimepicker':
     case 'datepicker':
     case 'boolean':
@@ -57,6 +58,29 @@ export function validateValues(
   return true;
 }
 
+const SELECT_INPUT_TYPES: ReadonlySet<string> = new Set(['select', 'select_owner', 'multiselect']);
+
+const SUPPORTED_INPUT_TYPES: ReadonlySet<string> = new Set([
+  ...SELECT_INPUT_TYPES,
+  'textarea',
+  'datetimepicker',
+  'datepicker',
+  'boolean',
+  'number',
+  'text',
+]);
+
+/**
+ * Checks a value supplied by the user against the options of a select-like field. Empty values are
+ * valid: they mean that nothing was selected.
+ */
+const validateSelectedValue = (fieldMeta: ResilientFieldMeta, value: unknown) => {
+  if (!SELECT_INPUT_TYPES.has(fieldMeta.input_type) || value === null || value === undefined) {
+    return;
+  }
+  validateValues(fieldMeta, Array.isArray(value) ? value : [value as ResilientFieldPrimitives]);
+};
+
 function getValueFieldShape(
   fieldMeta: ResilientFieldMeta,
   value: ResilientFieldPrimitives,
@@ -85,17 +109,13 @@ function getValueFieldShape(
       if (value === null || value === undefined) {
         return {};
       }
-      const ids = Array.isArray(value) ? value.map((item) => item) : [value];
-      if (validateValues(fieldMeta, ids)) {
-        return { ids };
-      }
+      return { ids: Array.isArray(value) ? value : [value] };
     case 'select':
+    case 'select_owner':
       if (value === null || value === undefined) {
         return {};
       }
-      if (validateValues(fieldMeta, [value])) {
-        return { id: value };
-      }
+      return { id: value };
     case 'datetimepicker':
     case 'datepicker':
       return isNumber(value) ? { date: value } : {};
@@ -125,7 +145,7 @@ export const formatUpdateRequest = ({
   const updates: Record<string, unknown> = { ...(additionalFields || {}), ...root };
   const fieldsRecord = transformFieldMetadataToRecord(fields);
   return {
-    changes: Object.keys(updates).map((key) => {
+    changes: Object.keys(updates).flatMap((key) => {
       let name = key;
 
       if (key === 'incidentTypes') {
@@ -142,6 +162,11 @@ export const formatUpdateRequest = ({
         throw new Error(`No metadata found for field ${name}`);
       }
 
+      // We don't know the shape Resilient expects for these, so we leave the field untouched
+      if (!SUPPORTED_INPUT_TYPES.has(fieldMeta.input_type)) {
+        return [];
+      }
+
       let oldValue = oldIncident[name] ? oldIncident[name] : oldIncident[key];
       if (fieldMeta.prefix) {
         oldValue = oldIncident[fieldMeta.prefix]
@@ -150,6 +175,8 @@ export const formatUpdateRequest = ({
       }
 
       const newValue = (updates[name] ? updates[name] : updates[key]) as ResilientFieldPrimitives;
+      // Only the new value is validated, the current one may no longer be an option in Resilient
+      validateSelectedValue(fieldMeta, newValue);
 
       const oldValueShape = getValueFieldShape(
         fieldMeta,
@@ -160,11 +187,13 @@ export const formatUpdateRequest = ({
         newValue,
         oldValue as ResilientFieldPrimitives
       );
-      return {
-        field: { name },
-        old_value: oldValueShape,
-        new_value: newValueShape,
-      };
+      return [
+        {
+          field: { name },
+          old_value: oldValueShape,
+          new_value: newValueShape,
+        },
+      ];
     }),
   };
 };
@@ -198,9 +227,8 @@ export function prepareAdditionalFieldsForCreation(
   Object.entries(flattenedAdditionalFields).forEach(([key, value]) => {
     const fieldMeta = fieldsMetaData[key];
 
-    // validate `select` and `multiselect` values
-    if (fieldMeta?.input_type === 'select' || fieldMeta?.input_type === 'multiselect') {
-      validateValues(fieldMeta, Array.isArray(value) ? value : [value]);
+    if (fieldMeta) {
+      validateSelectedValue(fieldMeta, value);
     }
 
     // Some fields need to be prefixed

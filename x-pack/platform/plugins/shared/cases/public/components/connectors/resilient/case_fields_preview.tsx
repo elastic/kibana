@@ -133,7 +133,8 @@ function renderAddtionalFieldsDescription(
       ) : (
         fieldValue
       );
-    case 'select': {
+    case 'select':
+    case 'select_owner': {
       const option =
         fieldValue &&
         fieldMetaData.values?.find((item) => item.value.toString() === fieldValue.toString());
