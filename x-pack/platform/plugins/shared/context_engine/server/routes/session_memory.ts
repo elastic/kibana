@@ -6,7 +6,7 @@
  */
 
 import path from 'node:path';
-import { schema } from '@kbn/config-schema';
+import { schema, type Type } from '@kbn/config-schema';
 import type { IRouter, KibanaRequest, RouteSecurity } from '@kbn/core/server';
 import {
   MAX_KI_CONTENT_LENGTH,
@@ -15,6 +15,9 @@ import {
   MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH,
   MAX_SESSION_MEMORY_FORGET_IDS,
+  RECALL_AI_INDEX_PREFIX,
+  type AiIndexRecallResult,
+  type ForgetResponse,
   type SessionMemoryExistsResponse,
 } from '@kbn/context-engine-common';
 import {
@@ -24,13 +27,16 @@ import {
   MAX_AI_INDEX_ID_LENGTH,
   MAX_MEMORY_AI_INDEX_IDS,
   MAX_MEMORY_USER_ID_LENGTH,
+  MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_SESSION_EVENT_TIMESTAMP_LENGTH,
   SESSION_MEMORY_FORGET_PATH,
   SESSION_MEMORY_REMEMBER_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
+import { MAX_KI_ID_LENGTH } from '../../common/step_types/ki';
 import { validateAiIndexId, validateNonBlank, validateStoredDate } from '../../common/validation';
 import type { SessionMemoryClient } from '../session_memory_client/client';
+import { validateForgetAiIndexSource } from '../session_memory_client/forget_items';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
 import { MEMORY_WRITE_SECURITY, toMemoryErrorResponse } from './memory_write';
 import { aiIndexIdParamsSchema, errorResponseSchema } from './schemas/ai_indices_schema';
@@ -130,28 +136,51 @@ const rememberResponseSchema = () =>
     }),
   });
 
+const aiIndexSource = schema.boundedString({
+  minLength: RECALL_AI_INDEX_PREFIX.length + 1,
+  maxLength: MAX_RECALL_INCLUDE_ENTRY_LENGTH,
+  validate: validateForgetAiIndexSource,
+  meta: { description: 'A concrete AI index from `_recall`, as `ai_index:<ai_index_id>`.' },
+}) as Type<AiIndexRecallResult['source']>;
+
 const forgetBodySchema = schema.object({
   user_id: schema.maybe(
-    schema.string({
+    schema.boundedString({
       minLength: 1,
       maxLength: MAX_MEMORY_USER_ID_LENGTH,
       validate: validateNonBlank,
       meta: {
         description:
-          'The user the memories belong to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.',
+          'The owner of the session memories. Defaults to the caller. Naming another user requires `contextEngine:manage_memory`. This field does not restrict KI deletion.',
       },
     })
   ),
-  ids: schema.arrayOf(
-    schema.string({
-      minLength: 1,
-      maxLength: MAX_MEMORY_ID_LENGTH,
-      validate: validateNonBlank,
-    }),
+  items: schema.arrayOf(
+    schema.oneOf([
+      schema.object({
+        source: schema.literal('session_memory'),
+        id: schema.boundedString({
+          minLength: 1,
+          maxLength: MAX_MEMORY_ID_LENGTH,
+          validate: validateNonBlank,
+        }),
+      }),
+      schema.object({
+        source: aiIndexSource,
+        id: schema.boundedString({
+          minLength: 1,
+          maxLength: MAX_KI_ID_LENGTH,
+          validate: validateNonBlank,
+        }),
+      }),
+    ]),
     {
       minSize: 1,
       maxSize: MAX_SESSION_MEMORY_FORGET_IDS,
-      meta: { description: 'The ids of the memories to forget. The route collapses duplicates.' },
+      meta: {
+        description:
+          'The `source` and `id` of each item to forget. The limit applies before duplicate pairs are removed.',
+      },
     }
   ),
 });
@@ -171,7 +200,8 @@ const forgetResponseSchema = () =>
     {
       results: schema.arrayOf(
         schema.object({
-          id: schema.string({ meta: { description: 'The memory id.' } }),
+          source: schema.oneOf([schema.literal('session_memory'), aiIndexSource]),
+          id: schema.string({ meta: { description: 'The session memory or KI id.' } }),
           outcome: schema.oneOf(
             [
               schema.literal('forgotten'),
@@ -182,25 +212,25 @@ const forgetResponseSchema = () =>
             {
               meta: {
                 description:
-                  'What happened to the memory: `forgotten` if a tombstone was written, `already_forgotten` if it was already tombstoned, `not_found` if it does not exist or belongs to another user or space, or `failed` if Elasticsearch rejected the tombstone.',
+                  '`forgotten` if the item was soft-deleted, `already_forgotten` if it was already deleted, `not_found` if missing or inaccessible, or `failed` if the operation failed.',
               },
             }
           ),
           error: schema.maybe(
             schema.string({
               meta: {
-                description: 'Why the tombstone failed when `outcome` is `failed`.',
+                description: 'The error for an item with outcome `failed`.',
               },
             })
           ),
         }),
         {
           maxSize: MAX_SESSION_MEMORY_FORGET_IDS,
-          meta: { description: 'One result per unique id, in request order.' },
+          meta: { description: 'One result per unique `source` and `id` pair, in request order.' },
         }
       ),
     },
-    { meta: { description: 'The outcome for every requested memory.' } }
+    { meta: { description: 'The outcome for each requested session memory or KI.' } }
   );
 
 /** Registers the public `_remember` and `_forget` routes and the internal `_exists` route. */
@@ -297,12 +327,13 @@ export const registerSessionMemoryRoutes = ({
       path: SESSION_MEMORY_FORGET_PATH,
       security: MEMORY_WRITE_SECURITY,
       access: 'public',
-      summary: 'Forget session memories',
+      summary: 'Forget session memories and Knowledge Indicators',
       description: [
-        'Forgets session memories by ID for the target user. The route reports a memory of another user or another space as `not_found`, so it does not reveal whether the memory exists.',
-        "Requires the `contextEngine:write` privilege. Without `user_id`, the route forgets the caller's own memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.",
-        'Forgetting writes a tombstone so reads stop returning the memory after the next Elasticsearch refresh, while Elasticsearch keeps its revisions until retention removes them. A read immediately after forgetting can still return the memory, and forgetting a memory right after writing it can return `not_found` until that write is visible. If Elasticsearch rejects a tombstone, the route returns `failed` with `error` and the caller can retry that ID.',
-        'After authorization, validation, and feature-flag checks pass, the route writes one `memory_forget` audit event per unique memory ID. Forgetting still works when memory is turned off.',
+        'Requires `contextEngine:write`. Pass the `source` and `id` from `_recall` for each session memory or Knowledge Indicator (KI). Session events and `ai_index:*` are not valid targets.',
+        "For `session_memory`, `user_id` defaults to the caller's user profile UID or `service_account:<id>`. Naming another user requires `contextEngine:manage_memory`. Memories outside the target user and space return `not_found`. A tombstone hides the memory after the next Elasticsearch refresh. A recently saved memory can return `not_found` until its write is visible.",
+        'For `ai_index:<ai_index_id>`, the route soft-deletes the KI as the caller, who needs permission to read and modify the backing document. Deleting a shared KI affects everyone, regardless of `user_id`. With memory enabled, deleting a dreamed fact or entity also deletes its linked relationships.',
+        'The route returns an outcome for each distinct item. A failed item does not roll back other deletions. If the entire session store operation fails, a memory-only request fails, but a mixed request reports `failed` for the memories and still attempts the KIs.',
+        'The route audits session memories as `memory_forget` and KIs as `ki_delete`. Forgetting still works when memory is turned off.',
         'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`).',
         CONTEXT_ENGINE_DOCS_NOTE,
       ].join('\n\n'),
@@ -319,12 +350,12 @@ export const registerSessionMemoryRoutes = ({
           response: {
             200: {
               body: forgetResponseSchema,
-              description: 'The outcome for every requested memory.',
+              description: 'The outcome for each distinct session memory or KI.',
             },
             403: {
               body: errorResponseSchema,
               description:
-                '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.',
+                'The caller lacks `contextEngine:write`, or a session memory request cannot resolve or authorize the target user.',
             },
             404: {
               body: errorResponseSchema,
@@ -337,11 +368,11 @@ export const registerSessionMemoryRoutes = ({
         },
       },
       async (_ctx, request, response) => {
-        const { user_id: userId, ids } = request.body;
+        const { user_id: userId, items } = request.body;
         try {
           const client = await getSessionMemoryClient(request);
-          const results = await client.forget({ userId, ids });
-          return response.ok({ body: { results } });
+          const body: ForgetResponse = { results: await client.forget({ userId, items }) };
+          return response.ok({ body });
         } catch (error) {
           return toMemoryErrorResponse(error, response);
         }

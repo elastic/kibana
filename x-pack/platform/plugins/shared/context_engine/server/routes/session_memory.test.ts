@@ -26,6 +26,7 @@ import {
   SESSION_MEMORY_REMEMBER_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
+import { MAX_KI_ID_LENGTH } from '../../common/step_types/ki';
 import type { SessionMemoryClient } from '../session_memory_client/client';
 import {
   ContextEngineDisabledError,
@@ -69,7 +70,7 @@ describe('session memory routes', () => {
     routes = {};
     client = {
       remember: jest.fn(async ({ id }) => ({ id: id ?? 'generated-id' })),
-      forget: jest.fn(async ({ ids }) => ids.map((id) => ({ id, outcome: 'forgotten' as const }))),
+      forget: jest.fn(),
       hasMemories: jest.fn().mockResolvedValue(true),
     };
     getSessionMemoryClient = jest.fn(async () => client);
@@ -104,66 +105,77 @@ describe('session memory routes', () => {
   );
 
   describe('_forget', () => {
-    it('forgets through the client of the request and answers with its results', async () => {
-      client.forget.mockResolvedValueOnce([
-        { id: 'b', outcome: 'forgotten' },
-        { id: 'a', outcome: 'not_found' },
-        { id: 'd', outcome: 'failed', error: 'index_read_only_allow_delete_block' },
-      ]);
+    const memory = { source: 'session_memory', id: 'a' } as const;
+    const ki = { source: 'ai_index:operations', id: 'a' } as const;
 
-      await callRoute({ user_id: 'jdoe', ids: ['b', 'a', 'd', 'b'] });
+    it('forgets through the client of the request and answers with its results', async () => {
+      const other = { source: 'ai_index:other', id: 'd' } as const;
+      const items = [ki, memory, other, ki];
+      const results = [
+        { ...ki, outcome: 'forgotten' as const },
+        { ...memory, outcome: 'not_found' as const },
+        { ...other, outcome: 'failed' as const, error: 'Could not forget the KI' },
+      ];
+      client.forget.mockResolvedValueOnce(results);
+
+      await callRoute({ user_id: 'jdoe', items });
 
       expect(getSessionMemoryClient).toHaveBeenCalledTimes(1);
-      expect(client.forget).toHaveBeenCalledWith({ userId: 'jdoe', ids: ['b', 'a', 'd', 'b'] });
-      expect(response.ok).toHaveBeenCalledWith({
-        body: {
-          results: [
-            { id: 'b', outcome: 'forgotten' },
-            { id: 'a', outcome: 'not_found' },
-            { id: 'd', outcome: 'failed', error: 'index_read_only_allow_delete_block' },
-          ],
-        },
-      });
+      expect(client.forget).toHaveBeenCalledWith({ userId: 'jdoe', items });
+      expect(response.ok).toHaveBeenCalledWith({ body: { results } });
     });
 
     it('rethrows unexpected client errors', async () => {
       const error = new Error('shard unavailable');
       client.forget.mockRejectedValueOnce(error);
 
-      await expect(callRoute({ ids: ['a'] })).rejects.toBe(error);
+      await expect(callRoute({ items: [memory] })).rejects.toBe(error);
       expect(response.ok).not.toHaveBeenCalled();
     });
 
     describe('request validation', () => {
       it('accepts a request without user_id', () => {
-        expect(validateBody({ ids: ['a'] })).toEqual({ ids: ['a'] });
+        expect(validateBody({ items: [memory] })).toEqual({ items: [memory] });
       });
 
       it('accepts a request with user_id', () => {
-        expect(validateBody({ user_id: 'jdoe', ids: ['a'] })).toEqual({
+        expect(validateBody({ user_id: 'jdoe', items: [ki] })).toEqual({
           user_id: 'jdoe',
-          ids: ['a'],
+          items: [ki],
         });
       });
 
       it.each([
-        ['no ids', { user_id: 'jdoe', ids: [] }],
+        ['the old ids array', { ids: ['a'] }],
+        ['no items', { items: [] }],
         [
-          'too many ids',
-          {
-            user_id: 'jdoe',
-            ids: Array.from({ length: MAX_SESSION_MEMORY_FORGET_IDS + 1 }, (_, i) => `m${i}`),
-          },
+          'too many items before deduplication',
+          { items: Array(MAX_SESSION_MEMORY_FORGET_IDS + 1).fill(ki) },
         ],
-        ['an empty user_id', { user_id: '', ids: ['a'] }],
-        ['a blank user_id', { user_id: '   ', ids: ['a'] }],
+        ['an empty user_id', { user_id: '', items: [memory] }],
+        ['a blank user_id', { user_id: '   ', items: [memory] }],
         [
           'an over-long user_id',
-          { user_id: 'u'.repeat(MAX_MEMORY_USER_ID_LENGTH + 1), ids: ['a'] },
+          { user_id: 'u'.repeat(MAX_MEMORY_USER_ID_LENGTH + 1), items: [memory] },
         ],
-        ['an empty id', { user_id: 'jdoe', ids: [''] }],
-        ['a blank id', { user_id: 'jdoe', ids: ['  '] }],
-        ['an over-long id', { user_id: 'jdoe', ids: ['i'.repeat(MAX_MEMORY_ID_LENGTH + 1)] }],
+        ['an empty id', { items: [{ ...memory, id: '' }] }],
+        ['a blank id', { items: [{ ...ki, id: '  ' }] }],
+        [
+          'an over-long memory id',
+          { items: [{ ...memory, id: 'i'.repeat(MAX_MEMORY_ID_LENGTH + 1) }] },
+        ],
+        ['an over-long KI id', { items: [{ ...ki, id: 'i'.repeat(MAX_KI_ID_LENGTH + 1) }] }],
+        ['a missing source', { items: [{ id: 'a' }] }],
+        ['a missing id', { items: [{ source: 'session_memory' }] }],
+        ['a session event', { items: [memory, { source: 'session_events', id: 'e' }] }],
+        ['a wildcard', { items: [{ source: 'ai_index:*', id: 'a' }] }],
+        ['an empty index id', { items: [{ source: 'ai_index:', id: 'a' }] }],
+        ['an invalid index id', { items: [{ source: 'ai_index:Bad!', id: 'a' }] }],
+        ['an unknown source', { items: [{ source: 'other', id: 'a' }] }],
+        [
+          'an over-long index id',
+          { items: [{ source: `ai_index:${'i'.repeat(MAX_AI_INDEX_ID_LENGTH + 1)}`, id: 'a' }] },
+        ],
       ])('rejects %s', (_name, body) => {
         expect(() => validateBody(body)).toThrow();
       });
@@ -172,8 +184,13 @@ describe('session memory routes', () => {
         expect(() =>
           validateBody({
             user_id: 'u'.repeat(MAX_MEMORY_USER_ID_LENGTH),
-            ids: Array.from({ length: MAX_SESSION_MEMORY_FORGET_IDS }, () =>
-              'i'.repeat(MAX_MEMORY_ID_LENGTH)
+            items: Array.from({ length: MAX_SESSION_MEMORY_FORGET_IDS }, (_, i) =>
+              i % 2 === 0
+                ? { ...memory, id: 'i'.repeat(MAX_MEMORY_ID_LENGTH) }
+                : {
+                    source: `ai_index:${'i'.repeat(MAX_AI_INDEX_ID_LENGTH)}`,
+                    id: 'i'.repeat(MAX_KI_ID_LENGTH),
+                  }
             ),
           })
         ).not.toThrow();

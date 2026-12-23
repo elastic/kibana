@@ -149,7 +149,7 @@ export const createCleanup = ({
     if (state.rememberId && forgottenId !== state.rememberId) {
       const id = state.rememberId;
       forgottenId = id;
-      await step('forget the memory', () => flow.forget([id]));
+      await step('forget the memory', () => flow.forget([{ source: 'session_memory', id }]));
     }
     let aiIndexAbsent = aiIndexGone;
     if (state.aiIndexAttempted && !aiIndexGone) {

@@ -47,7 +47,27 @@ describe('buildOwnAgentPrompt', () => {
     );
     expect(prompt).toContain('POST /api/context_engine/memory/_remember');
     expect(prompt).toContain('POST /api/context_engine/memory/_forget');
+    expect(prompt).toContain(
+      '{ "items": [{ "source": "session_memory", "id": "<memory id>" }, { "source": "ai_index:my-ai-index", "id": "<knowledge id>" }] }'
+    );
+    expect(prompt).not.toContain('"ids":');
     expect(prompt).toContain('do not record personal details or individual user preferences');
+  });
+
+  it('guards mixed forget against invalid sources, invented ids and unauthorized shared deletes', () => {
+    const prompt = buildOwnAgentPrompt(params);
+
+    expect(prompt).toContain('`session_events` and wildcards like `ai_index:*` are invalid');
+    expect(prompt).toContain(
+      'Deleting an `ai_index:my-ai-index` item removes it for everyone who uses this index, so only pass one when the user explicitly asks to delete that shared knowledge.'
+    );
+    expect(prompt).toContain(
+      'In a many-user app, restrict the tool to `"session_memory"` unless the current end user is authorized to delete shared knowledge.'
+    );
+    expect(prompt).toContain(
+      'On `_forget`, `user_id` applies only to `session_memory` items: AI index knowledge indicators are shared across all users.'
+    );
+    expect(prompt).toContain('Forgetting does not remove derived data in other stores');
   });
 
   it('sends user_id from code only when the app has many users', () => {

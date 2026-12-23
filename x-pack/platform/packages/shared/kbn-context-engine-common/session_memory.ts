@@ -5,12 +5,18 @@
  * 2.0.
  */
 
+import type { AiIndexRecallResult, SessionMemoryRecallResult } from './recall';
+
+export type ForgetItem = Pick<SessionMemoryRecallResult | AiIndexRecallResult, 'source' | 'id'>;
+
 export type ForgetSessionMemoryResult =
   | { id: string; outcome: 'forgotten' | 'already_forgotten' | 'not_found' }
   | { id: string; outcome: 'failed'; error: string };
 
-export interface ForgetSessionMemoriesResponse {
-  results: ForgetSessionMemoryResult[];
+export type ForgetResult = ForgetItem & ForgetSessionMemoryResult;
+
+export interface ForgetResponse {
+  results: ForgetResult[];
 }
 
 export interface RememberSessionMemoryResponse {

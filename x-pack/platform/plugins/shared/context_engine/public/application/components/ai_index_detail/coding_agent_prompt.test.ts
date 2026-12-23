@@ -57,6 +57,14 @@ describe('buildCodingAgentPrompt', () => {
     expect(prompt).toContain('POST /api/context_engine/memory/_remember');
     expect(prompt).toContain('"session_id": "<one random UUID per session>"');
     expect(prompt).toContain('POST /api/context_engine/memory/_forget');
+    expect(prompt).toContain(
+      '{ "items": [{ "source": "session_memory", "id": "<memory id>" }, { "source": "ai_index:my-ai-index", "id": "<knowledge id>" }] }'
+    );
+    expect(prompt).not.toContain('"ids":');
+    expect(prompt).toContain('`session_events` and wildcards like `ai_index:*` are invalid');
+    expect(prompt).toContain(
+      'Only call `_forget` on an `ai_index:my-ai-index` item when the user explicitly asks to delete that shared knowledge (it removes it for everyone).'
+    );
     expect(prompt).toContain('## Step 3: Save the first memory');
     expect(prompt).toContain('Ask the user for one thing about this project');
     expect(prompt).toContain('## Step 4: Keep using it in later sessions');

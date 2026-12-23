@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { memoize, once } from 'lodash';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import {
@@ -13,16 +14,24 @@ import {
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { CheckPrivilegesResponse, SecurityPluginStart } from '@kbn/security-plugin/server';
-import type {
-  ForgetSessionMemoryResult,
-  RememberSessionMemoryResponse,
+import {
+  RECALL_AI_INDEX_PREFIX,
+  type ForgetItem,
+  type ForgetResult,
+  type ForgetSessionMemoryResult,
+  type RememberSessionMemoryResponse,
 } from '@kbn/context-engine-common';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
 import { MAX_SESSION_MEMORY_LIST_SIZE } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import { takesMemories } from '../../common/memory';
-import { AiIndexWriteForbiddenError } from '../ai_indices/errors';
+import { deleteKi } from '../ai_indices/delete_ki';
+import {
+  AiIndexNotFoundError,
+  AiIndexWriteForbiddenError,
+  KiNotFoundError,
+} from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
 import {
   sessionEventsSaveAuditEvent,
@@ -41,6 +50,7 @@ import type { ContextEngineAnalyticsService } from '../telemetry';
 import { errorTypeForTelemetry } from '../telemetry';
 import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
 import { resolveSpaceId } from '../utils/resolve_space_id';
+import { forgetItems, groupForgetItems } from './forget_items';
 import {
   ContextEngineDisabledError,
   MANAGE_MEMORY_REQUIRED_MESSAGE,
@@ -91,10 +101,10 @@ export interface ListSessionMemoriesInput {
 /** The fields of an AI index that decide whether a caller can write memories to it. */
 export type MemoryWriteCandidate = Pick<AiIndexItem, 'id' | 'dreaming' | 'dest'>;
 
-export interface ForgetSessionMemoriesInput {
-  /** The user the memories belong to. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
+export interface ForgetInput {
+  /** Applies only to session memories. KIs are always deleted as the caller. */
   userId?: string;
-  ids: readonly string[];
+  items: readonly ForgetItem[];
 }
 
 /**
@@ -111,8 +121,8 @@ export interface SessionMemoryClient {
    * failed background write is logged and audited, not thrown.
    */
   remember(input: RememberSessionMemoryInput): Promise<RememberSessionMemoryResponse>;
-  /** Forgets each memory and returns one result per unique id, in input order. Works while memory is off. */
-  forget(input: ForgetSessionMemoriesInput): Promise<ForgetSessionMemoryResult[]>;
+  /** Forgets session memories and KIs once per source and id, in input order. Works while memory is off. */
+  forget(input: ForgetInput): Promise<ForgetResult[]>;
   /**
    * Whether the caller saved a memory for the AI index in this space that retention has not
    * removed yet, forgotten ones included. Reads only the caller's own memories, so it needs only
@@ -136,7 +146,10 @@ export interface SessionMemoryClient {
 }
 
 export interface SessionMemoryClientDeps {
-  core: Pick<CoreStart, 'uiSettings' | 'savedObjects' | 'userProfile' | 'security'>;
+  core: Pick<
+    CoreStart,
+    'uiSettings' | 'savedObjects' | 'userProfile' | 'security' | 'elasticsearch'
+  >;
   authz: Pick<SecurityPluginStart['authz'], 'checkPrivilegesDynamicallyWithRequest' | 'actions'>;
   aiIndexService: Pick<AiIndexService, 'get'>;
   sessionEvents: Pick<SessionEventsService, 'saveEvents'>;
@@ -144,7 +157,7 @@ export interface SessionMemoryClientDeps {
   backgroundWrites: BackgroundWriteTracker;
   analyticsService: Pick<
     ContextEngineAnalyticsService,
-    'reportRemember' | 'reportSaveEvent' | 'reportForget' | 'reportListMemories'
+    'reportRemember' | 'reportSaveEvent' | 'reportForget' | 'reportListMemories' | 'reportKiWrite'
   >;
   logger: Logger;
 }
@@ -236,31 +249,36 @@ export const createSessionMemoryClient = (
   const manageMemoryAction = authz.actions.api.get(apiPrivileges.manageMemory);
   // Checks the request's space, or globally without Spaces, like route authorization does.
   const checkPrivileges = authz.checkPrivilegesDynamicallyWithRequest(request);
+  const getScopedClient = once(() => core.savedObjects.getScopedClient(request));
+
+  const isMemoryEnabled = async (): Promise<boolean> => {
+    const settings = core.uiSettings.globalAsScopedToClient(getScopedClient());
+    return (await settings.get<boolean>(CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID)) ?? false;
+  };
 
   const assertEnabled = async ({ memory }: { memory: boolean }): Promise<void> => {
-    const soClient = core.savedObjects.getScopedClient(request);
     const contextEngineEnabled = await core.uiSettings
-      .asScopedToClient(soClient)
+      .asScopedToClient(getScopedClient())
       .get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID);
     if (!contextEngineEnabled) {
       throw new ContextEngineDisabledError();
     }
-    const memoryEnabled =
-      !memory ||
-      (await core.uiSettings
-        .globalAsScopedToClient(soClient)
-        .get<boolean>(CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID));
-    if (!memoryEnabled) {
+    if (memory && !(await isMemoryEnabled())) {
       throw new MemoryDisabledError();
     }
   };
 
-  /** Returns the user to write for: `requestedUserId`, else the caller. */
-  const resolveTargetUser = async (requestedUserId: string | undefined): Promise<string> => {
+  const checkWritePrivileges = async (): Promise<Privileges> => {
     const { privileges } = await checkPrivileges({ kibana: [writeAction, manageMemoryAction] });
     if (!isKibanaPrivilegeAuthorized(privileges, writeAction)) {
       throw new MemoryForbiddenError(WRITE_REQUIRED_MESSAGE);
     }
+    return privileges;
+  };
+
+  /** Returns the user to write for: `requestedUserId`, else the caller. */
+  const resolveTargetUser = async (requestedUserId: string | undefined): Promise<string> => {
+    const privileges = await checkWritePrivileges();
     if (
       requestedUserId !== undefined &&
       isKibanaPrivilegeAuthorized(privileges, manageMemoryAction)
@@ -446,21 +464,85 @@ export const createSessionMemoryClient = (
       return { id: memoryId };
     },
 
-    async forget({ userId: requestedUserId, ids }) {
+    async forget({ userId: requestedUserId, items }) {
       const startedAt = Date.now();
       await assertEnabled({ memory: false });
-      const uniqueIds = unique(ids);
+      const batch = groupForgetItems(items);
+      const memoryIds = batch.memories.map(([, { id }]) => id);
       let targetUserId = requestedUserId;
       const audit = (memoryId: string, failure?: 'not_found' | Error) =>
         auditLogger.log(sessionMemoryForgetAuditEvent({ memoryId, targetUserId, failure }));
 
-      let results: ForgetSessionMemoryResult[];
+      const getAiIndex = memoize(async (id: string) => {
+        const aiIndex = await aiIndexService.get(id, space);
+        const { dest } = aiIndex;
+        // An already-deleted KI skips the write. Check the same update or append permission on retries.
+        const required = dest.type === 'data_stream' ? 'create_doc' : 'index';
+        const { privileges } = await checkPrivileges({
+          elasticsearch: { cluster: [], index: { [dest.value]: [required] } },
+        });
+        const canDelete = privileges.elasticsearch.index[dest.value]?.some(
+          ({ privilege, authorized }) => privilege === required && authorized
+        );
+        if (!canDelete) {
+          throw new AiIndexWriteForbiddenError(id);
+        }
+        return aiIndex;
+      });
+      const memoryEnabled = once(isMemoryEnabled);
+      const getEsClient = once(() => core.elasticsearch.client.asScoped(request).asCurrentUser);
+      const forgetKi = async ({ source, id }: ForgetItem): Promise<ForgetSessionMemoryResult> => {
+        try {
+          const { alreadyDeleted } = await deleteKi({
+            aiIndexId: source.slice(RECALL_AI_INDEX_PREFIX.length),
+            kiId: id,
+            spaceId: space,
+            esClient: getEsClient(),
+            getAiIndex,
+            isMemoryEnabled: memoryEnabled,
+            auditLogger,
+            analyticsService,
+            logger,
+          });
+          return { id, outcome: alreadyDeleted ? 'already_forgotten' : 'forgotten' };
+        } catch (error) {
+          if (
+            error instanceof AiIndexNotFoundError ||
+            error instanceof AiIndexWriteForbiddenError ||
+            error instanceof KiNotFoundError ||
+            (isResponseError(error) && (error.statusCode === 403 || error.statusCode === 404))
+          ) {
+            return { id, outcome: 'not_found' };
+          }
+          const { message } = toSafeWriteError(error);
+          logger.error(`Failed to forget KI [source=${source}, id=${id}]: ${message}`);
+          return { id, outcome: 'failed', error: message };
+        }
+      };
+
+      let results: ForgetResult[];
       try {
-        targetUserId = await resolveTargetUser(requestedUserId);
-        results = await sessionMemory.forget({ space, userId: targetUserId }, uniqueIds);
+        let memoryResults: ForgetSessionMemoryResult[] = [];
+        if (memoryIds.length === 0) {
+          await checkWritePrivileges();
+        } else {
+          targetUserId = await resolveTargetUser(requestedUserId);
+          const write = sessionMemory.forget({ space, userId: targetUserId }, memoryIds);
+          memoryResults = await write.catch((error) => {
+            if (batch.indices.length === 0) {
+              throw error;
+            }
+            const { message } = toSafeWriteError(error);
+            logger.error(
+              `Failed to forget session memories [count=${memoryIds.length}]: ${message}`
+            );
+            return memoryIds.map((id) => ({ id, outcome: 'failed' as const, error: message }));
+          });
+        }
+        results = await forgetItems(batch, memoryResults, forgetKi);
       } catch (error) {
         const failure = toError(error);
-        uniqueIds.forEach((memoryId) => audit(memoryId, failure));
+        memoryIds.forEach((id) => audit(id, failure));
         analyticsService.reportForget({
           outcome: 'failure',
           totalMs: Date.now() - startedAt,
@@ -469,7 +551,11 @@ export const createSessionMemoryClient = (
         throw error;
       }
 
-      results.forEach((result) => audit(result.id, auditFailureForResult(result)));
+      for (const result of results) {
+        if (result.source === 'session_memory') {
+          audit(result.id, auditFailureForResult(result));
+        }
+      }
       const countOf = (outcome: ForgetSessionMemoryResult['outcome']) =>
         results.filter((result) => result.outcome === outcome).length;
       analyticsService.reportForget({

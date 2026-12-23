@@ -8,6 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
@@ -15,6 +16,7 @@ import {
 } from '@kbn/management-settings-ids';
 import type { CheckPrivilegesPayload } from '@kbn/security-plugin/server';
 import { MAX_SESSION_MEMORY_LIST_SIZE } from '../../common/constants';
+import { RELATIONSHIP_KI_TYPE } from '../../common/dreaming';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
@@ -72,6 +74,7 @@ describe('session memory client', () => {
   let getCurrentProfileId: jest.Mock<Promise<string | null>>;
   let checkPrivileges: jest.Mock;
   let aiIndexService: { get: jest.Mock };
+  let esClient: { search: jest.Mock; index: jest.Mock };
   let sessionEvents: jest.Mocked<Pick<SessionEventsService, 'saveEvents'>>;
   let sessionMemory: jest.Mocked<
     Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny' | 'list'>
@@ -92,6 +95,7 @@ describe('session memory client', () => {
     };
     const deps = {
       core: {
+        elasticsearch: { client: { asScoped: () => ({ asCurrentUser: esClient }) } },
         savedObjects: { getScopedClient: jest.fn(() => ({})) },
         uiSettings: {
           asScopedToClient: jest.fn(() => uiSettingsClient),
@@ -145,15 +149,19 @@ describe('session memory client', () => {
         elasticsearch: {
           cluster: [],
           index: Object.fromEntries(
-            Object.keys(payload.elasticsearch?.index ?? {}).map((name) => [
+            Object.entries(payload.elasticsearch?.index ?? {}).map(([name, requested]) => [
               name,
-              [{ privilege: 'write', authorized: !notWritableDests.has(name) }],
+              requested.map((privilege) => ({
+                privilege,
+                authorized: !notWritableDests.has(name),
+              })),
             ])
           ),
         },
       },
     }));
     aiIndexService = { get: jest.fn(async (id: string) => aiIndex(id)) };
+    esClient = { search: jest.fn(), index: jest.fn() };
     sessionEvents = {
       saveEvents: jest.fn(async (_scope, { events }) => ({
         results: events.map(({ id }) => ({ id, status: 'created' as const })),
@@ -178,6 +186,7 @@ describe('session memory client', () => {
     backgroundWrites = new BackgroundWriteTracker({ logger });
     auditLog = jest.fn();
     analyticsService = {
+      reportKiWrite: jest.fn(),
       reportRemember: jest.fn(),
       reportSaveEvent: jest.fn(),
       reportForget: jest.fn(),
@@ -988,7 +997,251 @@ describe('session memory client', () => {
   });
 
   describe('forget', () => {
-    const forget = (input: { userId?: string; ids: string[] }) => createClient().forget(input);
+    const memory = (id: string) => ({ source: 'session_memory' as const, id });
+    const forget = ({ userId, ids }: { userId?: string; ids: string[] }) =>
+      createClient().forget({ userId, items: ids.map(memory) });
+    const ki = { source: 'ai_index:ops', id: 'a' } as const;
+    const otherKi = { source: 'ai_index:other', id: 'a' } as const;
+
+    const kiHit = (deleted = false, id: string = ki.id) => ({
+      hits: {
+        hits: [
+          {
+            _index: '.ds-ai-index-ds-ops-000001',
+            _id: 'doc',
+            _source: {
+              id,
+              type: 'document',
+              governance: { lifecycle: { status: deleted ? 'deleted' : 'active' } },
+            },
+          },
+        ],
+      },
+    });
+
+    it('returns each source and id once in first-seen order and audits only the requested operations', async () => {
+      sessionMemory.forget.mockResolvedValue([
+        { id: 'a', outcome: 'forgotten' },
+        { id: 'b', outcome: 'not_found' },
+      ]);
+      esClient.search.mockImplementation(async ({ index }) => kiHit(index === 'ai-index-ds-other'));
+
+      await expect(
+        createClient().forget({
+          items: [ki, memory('a'), ki, otherKi, memory('b'), memory('a')],
+        })
+      ).resolves.toEqual([
+        { ...ki, outcome: 'forgotten' },
+        { ...memory('a'), outcome: 'forgotten' },
+        { ...otherKi, outcome: 'already_forgotten' },
+        { ...memory('b'), outcome: 'not_found' },
+      ]);
+      expect(sessionMemory.forget).toHaveBeenCalledTimes(1);
+      expect(sessionMemory.forget).toHaveBeenCalledWith({ space: 'marketing', userId: 'jdoe' }, [
+        'a',
+        'b',
+      ]);
+      expect(aiIndexService.get).toHaveBeenCalledWith('ops', 'marketing');
+      expect(esClient.index).toHaveBeenCalledTimes(1);
+      expect(esClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: 'ai-index-ds-ops',
+          document: expect.objectContaining({
+            id: 'a',
+            governance: expect.objectContaining({ lifecycle: { status: 'deleted' } }),
+          }),
+        }),
+        expect.anything()
+      );
+      expect(
+        auditedEvents()
+          .map(({ event }) => event.action)
+          .sort()
+      ).toEqual(['ki_delete', 'ki_delete', 'memory_forget', 'memory_forget']);
+      expect(analyticsService.reportForget).toHaveBeenCalledWith(
+        expect.objectContaining({
+          memoriesForgotten: 2,
+          memoriesAlreadyForgotten: 1,
+          memoriesNotFound: 1,
+          memoriesFailed: 0,
+        })
+      );
+    });
+
+    it('finishes each delete in an index before the next, even across interleaved memories', async () => {
+      const nextKi = { ...ki, id: 'b' };
+      const completed: string[] = [];
+      esClient.search.mockResolvedValueOnce(kiHit()).mockResolvedValueOnce(kiHit(false, 'b'));
+      esClient.index.mockImplementation(async ({ document }) => {
+        if (document.id === ki.id) {
+          await flushPromises();
+        }
+        completed.push(document.id);
+      });
+      sessionMemory.forget.mockResolvedValue([{ id: 'b', outcome: 'not_found' }]);
+
+      await expect(createClient().forget({ items: [ki, memory('b'), nextKi] })).resolves.toEqual([
+        { ...ki, outcome: 'forgotten' },
+        { ...memory('b'), outcome: 'not_found' },
+        { ...nextKi, outcome: 'forgotten' },
+      ]);
+      expect(completed).toEqual(['a', 'b']);
+      expect(aiIndexService.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report a successful retry for a read-only caller', async () => {
+      notWritableDests.add('ai-index-ds-ops');
+      esClient.search.mockResolvedValueOnce(kiHit(true));
+      await expect(createClient().forget({ items: [ki] })).resolves.toEqual([
+        { ...ki, outcome: 'not_found' },
+      ]);
+      expect(esClient.index).not.toHaveBeenCalled();
+      expect(auditedEvents()).toMatchObject([
+        { event: { action: 'ki_delete', outcome: 'failure' } },
+      ]);
+    });
+
+    it('does not require a profile, manage_memory or enabled memory for KI deletion', async () => {
+      callerUserId = null;
+      settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+      esClient.search.mockResolvedValueOnce(kiHit());
+      await expect(createClient().forget({ userId: 'other', items: [ki] })).resolves.toEqual([
+        { ...ki, outcome: 'forgotten' },
+      ]);
+      expect(getCurrentProfileId).not.toHaveBeenCalled();
+      expect(sessionMemory.forget).not.toHaveBeenCalled();
+    });
+
+    it('requires contextEngine:write for a KI-only request before looking up the index', async () => {
+      grantedPrivileges.clear();
+      await expect(createClient().forget({ items: [ki] })).rejects.toThrow(MemoryForbiddenError);
+      expect(aiIndexService.get).not.toHaveBeenCalled();
+      expect(esClient.search).not.toHaveBeenCalled();
+    });
+
+    it('checks the session owner before any mixed-batch writes', async () => {
+      await expect(
+        createClient().forget({ userId: 'other', items: [ki, memory('a')] })
+      ).rejects.toThrow(MemoryForbiddenError);
+      expect(sessionMemory.forget).not.toHaveBeenCalled();
+      expect(aiIndexService.get).not.toHaveBeenCalled();
+      expect(esClient.index).not.toHaveBeenCalled();
+    });
+
+    it('audits linked relationships and reports deleted KIs without writing them again', async () => {
+      const entity = {
+        ...kiHit(true).hits.hits[0],
+        _source: {
+          id: 'a',
+          type: 'entity.customer',
+          governance: { lifecycle: { status: 'deleted' } },
+        },
+      };
+      esClient.search
+        .mockResolvedValueOnce({ hits: { hits: [entity] } })
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                sort: ['rel'],
+                inner_hits: { latest: { hits: { hits: [{ _source: { id: 'rel' } }] } } },
+              },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _index: entity._index,
+                _id: 'r',
+                _source: { id: 'rel', type: RELATIONSHIP_KI_TYPE },
+              },
+            ],
+          },
+        });
+      await expect(createClient().forget({ items: [ki, ki] })).resolves.toEqual([
+        { ...ki, outcome: 'already_forgotten' },
+      ]);
+      expect(esClient.index).toHaveBeenCalledTimes(1);
+      expect(esClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({
+          document: expect.objectContaining({
+            id: 'rel',
+            governance: expect.objectContaining({ lifecycle: { status: 'deleted' } }),
+          }),
+        }),
+        expect.anything()
+      );
+      expect(
+        auditedEvents().map(({ event, kibana }) => [event.action, kibana.saved_object.id])
+      ).toEqual([
+        ['ki_delete', 'a'],
+        ['ki_delete', 'rel'],
+      ]);
+    });
+
+    it('checks the submitted item count before deduplication or writes', async () => {
+      const items = Array.from({ length: MAX_SESSION_MEMORY_FORGET_IDS + 1 }, () => ki);
+      await expect(createClient().forget({ items })).rejects.toThrow();
+      expect(aiIndexService.get).not.toHaveBeenCalled();
+    });
+
+    it('rejects wildcard sources before writing any part of an in-process request', async () => {
+      await expect(
+        createClient().forget({ items: [memory('a'), ki, { source: 'ai_index:*', id: 'b' }] })
+      ).rejects.toThrow();
+      expect(sessionMemory.forget).not.toHaveBeenCalled();
+      expect(aiIndexService.get).not.toHaveBeenCalled();
+    });
+
+    it('hides inaccessible and missing indices, reports a write failure and continues the batch', async () => {
+      const missing = { source: 'ai_index:missing', id: 'm' } as const;
+      aiIndexService.get.mockImplementation(async (id: string) => {
+        if (id === 'missing') {
+          throw new AiIndexNotFoundError(id);
+        }
+        return aiIndex(id);
+      });
+      esClient.search.mockImplementation(async ({ index }) => {
+        if (index === 'ai-index-ds-ops') {
+          throw new errors.ResponseError(
+            elasticsearchClientMock.createApiResponse({ statusCode: 403, body: {} })
+          );
+        }
+        return kiHit();
+      });
+      esClient.index.mockRejectedValueOnce(new Error('sensitive Elasticsearch details'));
+      sessionMemory.forget.mockResolvedValue([{ id: 'a', outcome: 'forgotten' }]);
+      await expect(
+        createClient().forget({ items: [missing, ki, otherKi, memory('a')] })
+      ).resolves.toEqual([
+        { ...missing, outcome: 'not_found' },
+        { ...ki, outcome: 'not_found' },
+        { ...otherKi, outcome: 'failed', error: expect.not.stringContaining('sensitive') },
+        { ...memory('a'), outcome: 'forgotten' },
+      ]);
+      expect(
+        auditedEvents().filter(
+          ({ event }) => event.action === 'ki_delete' && event.outcome === 'failure'
+        )
+      ).toHaveLength(3);
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to forget KI [source=ai_index:other, id=a]: Error'
+      );
+    });
+
+    it('still forgets KIs when the session store fails', async () => {
+      sessionMemory.forget.mockRejectedValue(new Error('sensitive store details'));
+      esClient.search.mockResolvedValueOnce(kiHit());
+      await expect(createClient().forget({ items: [memory('a'), ki] })).resolves.toEqual([
+        { ...memory('a'), outcome: 'failed', error: expect.not.stringContaining('sensitive') },
+        { ...ki, outcome: 'forgotten' },
+      ]);
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to forget session memories [count=1]: Error'
+      );
+    });
 
     it('throws and audits nothing while Context Engine is turned off in the space', async () => {
       settings[CONTEXT_ENGINE_ENABLED_SETTING_ID] = false;
@@ -1002,7 +1255,9 @@ describe('session memory client', () => {
       settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
       sessionMemory.forget.mockResolvedValue([{ id: 'a', outcome: 'forgotten' }]);
 
-      await expect(forget({ ids: ['a'] })).resolves.toEqual([{ id: 'a', outcome: 'forgotten' }]);
+      await expect(forget({ ids: ['a'] })).resolves.toEqual([
+        { ...memory('a'), outcome: 'forgotten' },
+      ]);
       expect(sessionMemory.forget).toHaveBeenCalledWith({ space: 'marketing', userId: 'jdoe' }, [
         'a',
       ]);
@@ -1018,7 +1273,7 @@ describe('session memory client', () => {
       sessionMemory.forget.mockResolvedValue(results);
 
       await expect(forget({ userId: 'jdoe', ids: ['a', 'b', 'c', 'd', 'a'] })).resolves.toEqual(
-        results
+        results.map((result) => ({ ...result, source: 'session_memory' }))
       );
 
       expect(sessionMemory.forget).toHaveBeenCalledWith({ space: 'marketing', userId: 'jdoe' }, [

@@ -21,6 +21,7 @@ import {
 import {
   DEFAULT_RECALL_TOKEN_BUDGET,
   RECALL_AI_INDEX_PREFIX,
+  type ForgetResult,
   type ForgetSessionMemoryResult,
   type RecallIncludeEntry,
 } from '@kbn/context-engine-common';
@@ -87,13 +88,12 @@ export const createContextEngineService = ({
     }
   };
 
-  /** A failed forget carries the store's own error, so its details stay in the logs too. */
-  const hideFailureDetail = (result: ForgetSessionMemoryResult): ForgetSessionMemoryResult => {
+  const toSessionMemoryForgetResult = (result: ForgetResult): ForgetSessionMemoryResult => {
     if (result.outcome !== 'failed') {
-      return result;
+      return { id: result.id, outcome: result.outcome };
     }
     logger.error(`Context Engine forget failed for memory [${result.id}]: ${result.error}`);
-    return { ...result, error: UNEXPECTED_ERROR_MESSAGE };
+    return { id: result.id, outcome: 'failed', error: UNEXPECTED_ERROR_MESSAGE };
   };
 
   return {
@@ -121,8 +121,10 @@ export const createContextEngineService = ({
       callContextEngine({
         operation: 'forget',
         call: async (plugin) => {
-          const results = await plugin.getSessionMemoryClient(request).forget({ ids });
-          return results.map(hideFailureDetail);
+          const results = await plugin.getSessionMemoryClient(request).forget({
+            items: ids.map((id) => ({ source: 'session_memory' as const, id })),
+          });
+          return results.map(toSessionMemoryForgetResult);
         },
       }),
   };

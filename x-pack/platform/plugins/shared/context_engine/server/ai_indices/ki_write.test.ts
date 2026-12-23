@@ -502,7 +502,7 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: true,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [] });
+    expect(result).toEqual({ id: 'ki-1', alreadyDeleted: false, deletedRelationshipIds: [] });
     expect(esClient.delete).not.toHaveBeenCalled();
     expectEsRequest(esClient.update as jest.Mock, {
       index: 'ai-index-idx-my-ai-index',
@@ -566,7 +566,7 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: true,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [] });
+    expect(result).toEqual({ id: 'ki-1', alreadyDeleted: false, deletedRelationshipIds: [] });
     expect(esClient.delete).not.toHaveBeenCalled();
     expectEsRequest(esClient.index as jest.Mock, {
       index: 'ai-index-ds-my-ai-index',
@@ -599,7 +599,7 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: true,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [] });
+    expect(result).toEqual({ id: 'ki-1', alreadyDeleted: true, deletedRelationshipIds: [] });
     expect(esClient.update).not.toHaveBeenCalled();
     expect(esClient.index).not.toHaveBeenCalled();
   });
@@ -673,7 +673,11 @@ describe('softDeleteKi', () => {
       refresh: false,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: ['rel-1'] });
+    expect(result).toEqual({
+      id: 'ki-1',
+      alreadyDeleted: false,
+      deletedRelationshipIds: ['rel-1'],
+    });
     expect((esClient.update as jest.Mock).mock.calls.map(([{ id }]) => id)).toEqual([
       'doc-ki-1',
       'doc-rel-1',
@@ -694,7 +698,7 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: true,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: ['rel-1'] });
+    expect(result).toEqual({ id: 'ki-1', alreadyDeleted: true, deletedRelationshipIds: ['rel-1'] });
     expect((esClient.update as jest.Mock).mock.calls.map(([{ id }]) => id)).toEqual(['doc-rel-1']);
   });
 
@@ -709,7 +713,7 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: false,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [] });
+    expect(result).toEqual({ id: 'ki-1', alreadyDeleted: false, deletedRelationshipIds: [] });
     expect((esClient.update as jest.Mock).mock.calls.map(([{ id }]) => id)).toEqual(['doc-ki-1']);
   });
 

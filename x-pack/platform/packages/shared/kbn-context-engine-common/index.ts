@@ -21,8 +21,10 @@ export type {
   RecallResponse,
 } from './recall';
 export type {
+  ForgetItem,
+  ForgetResult,
+  ForgetResponse,
   ForgetSessionMemoryResult,
-  ForgetSessionMemoriesResponse,
   RememberSessionMemoryResponse,
   SessionMemoryExistsResponse,
 } from './session_memory';

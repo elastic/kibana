@@ -3,50 +3,74 @@ requestBody:
     application/json:
       examples:
         forgetRequestExample:
-          summary: "Forget memories"
-          description: "Example request to forget two of the caller's memories, keeping their revisions until retention removes them"
+          summary: "Forget a session memory and a knowledge indicator"
+          description: "Example request to forget one session memory and soft-delete one knowledge indicator from an AI index, echoing `source` and `id` from `_recall`. Deleting a knowledge indicator affects every user of that AI index"
           value:
-            ids:
-              - 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
-              - 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
+            items:
+              - source: session_memory
+                id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+              - source: ai_index:ops-memory
+                id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+        forgetKiRequestExample:
+          summary: "Forget a knowledge indicator"
+          description: "Example request to soft-delete a knowledge indicator from an AI index without touching session memory. Does not require a user profile or `contextEngine:manage_memory`"
+          value:
+            items:
+              - source: ai_index:ops-memory
+                id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
 responses:
   200:
     content:
       application/json:
         examples:
           forgetResponseExample:
-            summary: "Memories forgotten"
-            description: "One memory was forgotten, and the other does not exist for this user"
+            summary: "Items forgotten"
+            description: "The session memory was forgotten, and the knowledge indicator was soft-deleted for every user of the AI index"
             value:
               results:
-                - id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                - source: session_memory
+                  id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
                   outcome: forgotten
-                - id: 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
+                - source: ai_index:ops-memory
+                  id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                  outcome: forgotten
+          notFoundForgetResponseExample:
+            summary: "Item not found"
+            description: "The session memory was forgotten, and the knowledge indicator was missing or not accessible to the caller in this space"
+            value:
+              results:
+                - source: session_memory
+                  id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                  outcome: forgotten
+                - source: ai_index:ops-memory
+                  id: 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
                   outcome: not_found
           failedForgetResponseExample:
-            summary: "Failed to forget a memory"
-            description: "One memory was forgotten and Elasticsearch rejected the other tombstone"
+            summary: "Failed to forget an item"
+            description: "The session memory was forgotten, and Elasticsearch rejected the knowledge indicator write"
             value:
               results:
-                - id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                - source: session_memory
+                  id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
                   outcome: forgotten
-                - id: 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
+                - source: ai_index:ops-memory
+                  id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
                   outcome: failed
-                  error: "index [.ds-.context-engine-session-memory-2026.11.16-000001] blocked by: [TOO_MANY_REQUESTS/12/disk usage exceeded flood-stage watermark, index has read-only-allow-delete block];"
+                  error: "ResponseError (status 429, cluster_block_exception)"
   403:
     content:
       application/json:
         examples:
           manageMemoryRequiredExample:
             summary: "Missing manage memory privilege"
-            description: "The request names another user in `user_id` and the caller lacks the manage memory privilege"
+            description: "The request includes a `session_memory` item, names another user in `user_id`, and the caller lacks `contextEngine:manage_memory`"
             value:
               statusCode: 403
               error: Forbidden
               message: "Acting on the memory of another user requires the [contextEngine:manage_memory] privilege."
           noUserProfileExample:
             summary: "No user profile"
-            description: "`user_id` is missing and the caller has no user profile"
+            description: "The request includes a `session_memory` item, `user_id` is missing, and the caller has no user profile"
             value:
               statusCode: 403
               error: Forbidden
@@ -71,11 +95,17 @@ x-codeSamples:
         -H "Content-Type: application/json" \
         -H "kbn-xsrf: true" \
         -d '{
-          "ids": ["7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10", "0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44"]
+          "items": [
+            { "source": "session_memory", "id": "7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10" },
+            { "source": "ai_index:ops-memory", "id": "3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11" }
+          ]
         }'
   - lang: Console
     source: |
       POST kbn:/api/context_engine/memory/_forget
       {
-        "ids": ["7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10", "0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44"]
+        "items": [
+          { "source": "session_memory", "id": "7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10" },
+          { "source": "ai_index:ops-memory", "id": "3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11" }
+        ]
       }
