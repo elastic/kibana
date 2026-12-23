@@ -29,6 +29,7 @@ import {
   MAX_INVESTIGATION_ID_FILTER_VALUES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
   MAX_SEVERITY_BUCKETS,
+  MIN_SEVERITY_BUCKET_SECONDS,
 } from './constants';
 
 const MAX_ID_LENGTH = 256;
@@ -110,8 +111,6 @@ export const listInvestigationsQuerySchema = investigationFiltersSchema
   });
 export type ListInvestigationsQueryInput = z.input<typeof listInvestigationsQuerySchema>;
 export type ListInvestigationsQuery = z.output<typeof listInvestigationsQuerySchema>;
-
-const MIN_SEVERITY_BUCKET_SECONDS = 60;
 
 /** The list filters plus a required time range split into buckets of `bucket_size_seconds`. */
 export const severityBucketsQuerySchema = lazySchema(() =>

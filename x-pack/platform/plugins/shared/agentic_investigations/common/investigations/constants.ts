@@ -41,6 +41,9 @@ export const INVESTIGATIONS_SEVERITY_BUCKETS_URL =
 /** Bound on the time buckets one severity buckets call returns. */
 export const MAX_SEVERITY_BUCKETS = 200;
 
+/** Smallest `bucket_size_seconds` one severity buckets call accepts. */
+export const MIN_SEVERITY_BUCKET_SECONDS = 60;
+
 export const INVESTIGATION_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 
 /** Severity filter value for investigations whose severity has not been set. */
