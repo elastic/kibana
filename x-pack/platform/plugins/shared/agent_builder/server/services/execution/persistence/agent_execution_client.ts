@@ -23,14 +23,14 @@ import type { AgentExecution, FindExecutionsOptions } from '@kbn/agent-builder-s
 import type { AgentExecutionProperties, AgentExecutionStorage } from './agent_execution_storage';
 import { agentExecutionIndexName, createStorage } from './agent_execution_storage';
 import type {
-  AgentExecutionBatchProperties,
-  AgentExecutionBatchStorage,
-} from './agent_execution_batch_storage';
+  AgentExecutionEventBatchProperties,
+  AgentExecutionEventBatchStorage,
+} from './agent_execution_event_batch_storage';
 import {
-  agentExecutionBatchId,
-  agentExecutionBatchIndexName,
+  agentExecutionEventBatchId,
+  agentExecutionEventBatchIndexName,
   createBatchStorage,
-} from './agent_execution_batch_storage';
+} from './agent_execution_event_batch_storage';
 import { EVENT_BATCH_READ_PAGE_SIZE } from '../constants';
 
 const UPDATE_RETRY_ON_CONFLICT = 3;
@@ -220,7 +220,7 @@ export const createAgentExecutionClient = ({
 
 class AgentExecutionClientImpl implements AgentExecutionClient {
   private readonly storage: AgentExecutionStorage;
-  private readonly batchStorage: AgentExecutionBatchStorage;
+  private readonly batchStorage: AgentExecutionEventBatchStorage;
   private readonly esClient: ElasticsearchClient;
   private mappingsReconciliation?: Promise<void>;
   private batchIndexReady = false;
@@ -231,7 +231,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
     esClient,
   }: {
     storage: AgentExecutionStorage;
-    batchStorage: AgentExecutionBatchStorage;
+    batchStorage: AgentExecutionEventBatchStorage;
     esClient: ElasticsearchClient;
   }) {
     this.storage = storage;
@@ -355,8 +355,8 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
     executionId: string,
     { sequence, timestamp, events }: EventBatch
   ): Promise<void> {
-    const id = agentExecutionBatchId(executionId, sequence);
-    const document: AgentExecutionBatchProperties = {
+    const id = agentExecutionEventBatchId(executionId, sequence);
+    const document: AgentExecutionEventBatchProperties = {
       execution_id: executionId,
       sequence,
       '@timestamp': timestamp,
@@ -368,7 +368,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
         // Written directly: the storage adapter puts the index template and reads the index back
         // before every write, which a write happening several times a second cannot afford.
         await this.esClient.create({
-          index: agentExecutionBatchIndexName,
+          index: agentExecutionEventBatchIndexName,
           id,
           refresh: false,
           require_alias: true,
@@ -530,13 +530,13 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
       const pageEnd = Math.min(cursor + EVENT_BATCH_READ_PAGE_SIZE, batchCount);
       const ids: string[] = [];
       for (let sequence = cursor; sequence < pageEnd; sequence++) {
-        ids.push(agentExecutionBatchId(executionId, sequence));
+        ids.push(agentExecutionEventBatchId(executionId, sequence));
       }
 
       let docs;
       try {
-        ({ docs } = await this.esClient.mget<AgentExecutionBatchProperties>({
-          index: agentExecutionBatchIndexName,
+        ({ docs } = await this.esClient.mget<AgentExecutionEventBatchProperties>({
+          index: agentExecutionEventBatchIndexName,
           ids,
         }));
       } catch (error) {

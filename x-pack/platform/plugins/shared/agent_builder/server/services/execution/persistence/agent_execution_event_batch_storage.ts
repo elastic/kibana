@@ -11,10 +11,10 @@ import { StorageIndexAdapter, types } from '@kbn/storage-adapter';
 import { chatSystemIndex } from '@kbn/agent-builder-server';
 import type { ChatEvent } from '@kbn/agent-builder-common';
 
-export const agentExecutionBatchIndexName = chatSystemIndex('agent-execution-batches');
+export const agentExecutionEventBatchIndexName = chatSystemIndex('agent-execution-event-batches');
 
 const storageSettings = {
-  name: agentExecutionBatchIndexName,
+  name: agentExecutionEventBatchIndexName,
   schema: {
     properties: {
       execution_id: types.keyword({}),
@@ -26,22 +26,22 @@ const storageSettings = {
 } satisfies IndexStorageSettings;
 
 /** One flush of an execution's events: written once, never updated. */
-export interface AgentExecutionBatchProperties {
+export interface AgentExecutionEventBatchProperties {
   execution_id: string;
   sequence: number;
   '@timestamp': string;
   events: ChatEvent[];
 }
 
-export type AgentExecutionBatchStorageSettings = typeof storageSettings;
+export type AgentExecutionEventBatchStorageSettings = typeof storageSettings;
 
-export type AgentExecutionBatchStorage = StorageIndexAdapter<
-  AgentExecutionBatchStorageSettings,
-  AgentExecutionBatchProperties
+export type AgentExecutionEventBatchStorage = StorageIndexAdapter<
+  AgentExecutionEventBatchStorageSettings,
+  AgentExecutionEventBatchProperties
 >;
 
 /** Builds the document id of a batch, so that readers can fetch batches by id, in order. */
-export const agentExecutionBatchId = (executionId: string, sequence: number): string =>
+export const agentExecutionEventBatchId = (executionId: string, sequence: number): string =>
   `${executionId}:${sequence}`;
 
 export const createBatchStorage = ({
@@ -50,10 +50,9 @@ export const createBatchStorage = ({
 }: {
   logger: Logger;
   esClient: ElasticsearchClient;
-}): AgentExecutionBatchStorage => {
-  return new StorageIndexAdapter<AgentExecutionBatchStorageSettings, AgentExecutionBatchProperties>(
-    esClient,
-    logger,
-    storageSettings
-  );
+}): AgentExecutionEventBatchStorage => {
+  return new StorageIndexAdapter<
+    AgentExecutionEventBatchStorageSettings,
+    AgentExecutionEventBatchProperties
+  >(esClient, logger, storageSettings);
 };

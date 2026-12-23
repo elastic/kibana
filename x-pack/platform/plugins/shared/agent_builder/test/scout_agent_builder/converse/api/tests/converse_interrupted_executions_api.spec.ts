@@ -53,7 +53,7 @@ import { createToolViaKbn } from '../../../../scout_agent_builder_shared/lib/too
 import { createSystemIndicesEsClient } from '../../../../scout_agent_builder_shared/lib/system_indices_es_client';
 import {
   AGENT_EXECUTIONS_INDEX,
-  AGENT_EXECUTION_BATCHES_INDEX,
+  AGENT_EXECUTION_EVENT_BATCHES_INDEX,
 } from '../../../../scout_agent_builder_shared/lib/constants';
 import {
   apiTest,
@@ -182,7 +182,7 @@ apiTest.describe(
       // batches go first, selected by execution so that none is deleted while its execution stays.
       // Both are refreshed first: the search and the deletions only see refreshed documents.
       await sysEsClient.indices.refresh({
-        index: [AGENT_EXECUTIONS_INDEX, AGENT_EXECUTION_BATCHES_INDEX],
+        index: [AGENT_EXECUTIONS_INDEX, AGENT_EXECUTION_EVENT_BATCHES_INDEX],
         ignore_unavailable: true,
       });
       const { hits } = await sysEsClient.search({
@@ -196,7 +196,7 @@ apiTest.describe(
       );
       if (executionIds.length > 0) {
         await sysEsClient.deleteByQuery({
-          index: AGENT_EXECUTION_BATCHES_INDEX,
+          index: AGENT_EXECUTION_EVENT_BATCHES_INDEX,
           query: { terms: { execution_id: executionIds } },
           refresh: true,
           conflicts: 'proceed',

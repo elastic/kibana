@@ -27,15 +27,15 @@ jest.mock('./agent_execution_storage', () => ({
   createStorage: () => ({ getClient: () => mockStorageClient }),
 }));
 
-jest.mock('./agent_execution_batch_storage', () => ({
-  ...jest.requireActual('./agent_execution_batch_storage'),
+jest.mock('./agent_execution_event_batch_storage', () => ({
+  ...jest.requireActual('./agent_execution_event_batch_storage'),
   createBatchStorage: () => ({ getClient: () => mockBatchStorageClient }),
 }));
 
 import type { AgentExecutionClient } from './agent_execution_client';
 import { createAgentExecutionClient } from './agent_execution_client';
 import { agentExecutionIndexName } from './agent_execution_storage';
-import { agentExecutionBatchIndexName } from './agent_execution_batch_storage';
+import { agentExecutionEventBatchIndexName } from './agent_execution_event_batch_storage';
 import { EVENT_BATCH_READ_PAGE_SIZE } from '../constants';
 
 type MockEsClient = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
@@ -285,7 +285,7 @@ describe('AgentExecutionClient', () => {
 
       expect(mockBatchStorageClient.index).toHaveBeenCalledTimes(1);
       expect(esClient.create).toHaveBeenCalledWith({
-        index: agentExecutionBatchIndexName,
+        index: agentExecutionEventBatchIndexName,
         id: 'exec-1:1',
         refresh: false,
         require_alias: true,
@@ -486,7 +486,7 @@ describe('AgentExecutionClient', () => {
       esClient.get.mockResolvedValueOnce({ _source: source } as never);
 
     const batchDoc = (sequence: number, events: ChatEvent[]) => ({
-      _index: agentExecutionBatchIndexName,
+      _index: agentExecutionEventBatchIndexName,
       _id: `exec-1:${sequence}`,
       found: true,
       _source: {
@@ -538,7 +538,7 @@ describe('AgentExecutionClient', () => {
         cursor: 3,
       });
       expect(esClient.mget).toHaveBeenCalledWith({
-        index: agentExecutionBatchIndexName,
+        index: agentExecutionEventBatchIndexName,
         ids: ['exec-1:1', 'exec-1:2'],
       });
     });
@@ -561,7 +561,7 @@ describe('AgentExecutionClient', () => {
       esClient.mget.mockResolvedValueOnce({
         docs: [
           batchDoc(1, [e1]),
-          { _index: agentExecutionBatchIndexName, _id: 'exec-1:2', found: false },
+          { _index: agentExecutionEventBatchIndexName, _id: 'exec-1:2', found: false },
           batchDoc(3, [e3]),
         ],
       } as never);
@@ -577,7 +577,7 @@ describe('AgentExecutionClient', () => {
       esClient.mget.mockResolvedValueOnce({
         docs: [
           {
-            _index: agentExecutionBatchIndexName,
+            _index: agentExecutionEventBatchIndexName,
             _id: 'exec-1:0',
             error: { type: 'index_not_found_exception', reason: 'no such index' },
           },
@@ -592,7 +592,7 @@ describe('AgentExecutionClient', () => {
       esClient.mget.mockResolvedValueOnce({
         docs: [
           {
-            _index: agentExecutionBatchIndexName,
+            _index: agentExecutionEventBatchIndexName,
             _id: 'exec-1:0',
             error: { type: 'shard_failure', reason: 'boom' },
           },

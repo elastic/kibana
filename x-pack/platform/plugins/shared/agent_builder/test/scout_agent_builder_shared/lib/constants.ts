@@ -33,5 +33,5 @@ export const CHAT_AGENTS_INDEX = '.chat-agents';
 /** Agent executions system index (`agentExecutionIndexName` = `chatSystemIndex('agent-executions')`). */
 export const AGENT_EXECUTIONS_INDEX = '.chat-agent-executions';
 
-/** Event batches of agent executions (`agentExecutionBatchIndexName` = `chatSystemIndex('agent-execution-batches')`). */
-export const AGENT_EXECUTION_BATCHES_INDEX = '.chat-agent-execution-batches';
+/** Matches `chatSystemIndex('agent-execution-event-batches')` from `@kbn/agent-builder-server`. */
+export const AGENT_EXECUTION_EVENT_BATCHES_INDEX = '.chat-agent-execution-event-batches';

@@ -15,7 +15,7 @@ import { AgentExecutionMode, ChatEventType, ExecutionStatus } from '@kbn/agent-b
 import type { AgentExecutionClient } from '../agent_execution_client';
 import { createAgentExecutionClient } from '../agent_execution_client';
 import { agentExecutionIndexName } from '../agent_execution_storage';
-import { agentExecutionBatchIndexName } from '../agent_execution_batch_storage';
+import { agentExecutionEventBatchIndexName } from '../agent_execution_event_batch_storage';
 
 const timestamp = '2026-01-01T00:00:00.000Z';
 
@@ -72,7 +72,9 @@ describe('AgentExecutionClient against Elasticsearch', () => {
   let client: AgentExecutionClient;
 
   // The test cluster refuses wildcard deletions, so the indices are resolved first.
-  const deleteIndices = async (names = [agentExecutionIndexName, agentExecutionBatchIndexName]) => {
+  const deleteIndices = async (
+    names = [agentExecutionIndexName, agentExecutionEventBatchIndexName]
+  ) => {
     const indices = await esClient.indices.get({
       index: names.map((name) => `${name}-*`),
       allow_no_indices: true,
@@ -174,7 +176,7 @@ describe('AgentExecutionClient against Elasticsearch', () => {
   it('recreates the batch index when it was deleted during a run', async () => {
     await client.create(createParams('exec-1'));
     await client.createEventBatch('exec-1', { sequence: 0, timestamp, events: [e0] });
-    await deleteIndices([agentExecutionBatchIndexName]);
+    await deleteIndices([agentExecutionEventBatchIndexName]);
 
     await expect(
       client.createEventBatch('exec-1', { sequence: 1, timestamp, events: [e1] })
