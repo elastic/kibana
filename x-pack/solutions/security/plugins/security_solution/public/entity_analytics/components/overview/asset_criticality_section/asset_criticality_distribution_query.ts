@@ -77,7 +77,12 @@ export const buildGroupsWithHigherCriticalityQuery = (
   `| LIMIT ${ESQL_MAX_RESULT_ROWS}`,
 ];
 
-const addCount = (counts: CriticalityRiskCounts, criticality: unknown, level: unknown, n: number) => {
+const addCount = (
+  counts: CriticalityRiskCounts,
+  criticality: unknown,
+  level: unknown,
+  n: number
+) => {
   if (typeof criticality !== 'string' || typeof level !== 'string') return;
   const byLevel = counts[criticality] ?? {};
   counts[criticality] = { ...byLevel, [level]: Math.max(0, (byLevel[level] ?? 0) + n) };
@@ -94,10 +99,12 @@ export const fetchCriticalityRiskCounts = async (
   ]);
   const counts: CriticalityRiskCounts = {};
   own.forEach(({ criticality, level, n }) => addCount(counts, criticality, level, Number(n)));
-  groupsWithHigherCriticality.forEach(({ own_criticality: from, group_criticality: to, level, n }) => {
-    addCount(counts, from, level, -Number(n));
-    addCount(counts, to, level, Number(n));
-  });
+  groupsWithHigherCriticality.forEach(
+    ({ own_criticality: from, group_criticality: to, level, n }) => {
+      addCount(counts, from, level, -Number(n));
+      addCount(counts, to, level, Number(n));
+    }
+  );
   // Remove levels with no counts left after merging the main entities and groups counts.
   return Object.fromEntries(
     Object.entries(counts).map(([criticality, byLevel]) => [

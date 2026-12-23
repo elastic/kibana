@@ -57,43 +57,43 @@ export const AssetCriticalityRow: React.FC<AssetCriticalityRowProps> = ({
   const { euiTheme } = useEuiTheme();
 
   return (
-  <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-    <EuiFlexItem>
-      <EuiHealth color={getCriticalityLevelColor(euiTheme, level)} textSize="s">
-        <span>
-          <EuiLink {...linkProps} title={SHOW_IN_ALL_ENTITIES} css={stretchedLinkCss}>
-            {CRITICALITY_LEVEL_TITLE[level]}
-          </EuiLink>
-          {status === 'ready' && <EuiTextColor color="subdued">{` (${total})`}</EuiTextColor>}
-        </span>
-      </EuiHealth>
-    </EuiFlexItem>
-    {status === 'loading' && (
-      <EuiFlexItem grow={false}>
-        <EuiSkeletonRectangle
-          width={144}
-          height={5}
-          borderRadius="m"
-          contentAriaLabel={COUNT_SKELETON_LABEL}
-        />
+    <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
+      <EuiFlexItem>
+        <EuiHealth color={getCriticalityLevelColor(euiTheme, level)} textSize="s">
+          <span>
+            <EuiLink {...linkProps} title={SHOW_IN_ALL_ENTITIES} css={stretchedLinkCss}>
+              {CRITICALITY_LEVEL_TITLE[level]}
+            </EuiLink>
+            {status === 'ready' && <EuiTextColor color="subdued">{` (${total})`}</EuiTextColor>}
+          </span>
+        </EuiHealth>
       </EuiFlexItem>
-    )}
-    {status === 'unavailable' && (
-      <EuiFlexItem grow={false} css={aboveStretchedLinkCss}>
-        <EuiIconTip
-          type="warning"
-          color="warning"
-          size="s"
-          aria-label={COUNT_UNAVAILABLE}
-          content={COUNT_UNAVAILABLE}
-        />
-      </EuiFlexItem>
-    )}
-    {status === 'ready' && total > 0 && (
-      <EuiFlexItem grow={false} css={aboveStretchedLinkCss}>
-        <RiskDistributionBar byLevel={byRiskLevel} onPartClick={onRiskClick} />
-      </EuiFlexItem>
-    )}
-  </EuiFlexGroup>
-);
+      {status === 'loading' && (
+        <EuiFlexItem grow={false}>
+          <EuiSkeletonRectangle
+            width={144}
+            height={5}
+            borderRadius="m"
+            contentAriaLabel={COUNT_SKELETON_LABEL}
+          />
+        </EuiFlexItem>
+      )}
+      {status === 'unavailable' && (
+        <EuiFlexItem grow={false} css={aboveStretchedLinkCss}>
+          <EuiIconTip
+            type="warning"
+            color="warning"
+            size="s"
+            aria-label={COUNT_UNAVAILABLE}
+            content={COUNT_UNAVAILABLE}
+          />
+        </EuiFlexItem>
+      )}
+      {status === 'ready' && total > 0 && (
+        <EuiFlexItem grow={false} css={aboveStretchedLinkCss}>
+          <RiskDistributionBar byLevel={byRiskLevel} onPartClick={onRiskClick} />
+        </EuiFlexItem>
+      )}
+    </EuiFlexGroup>
+  );
 };

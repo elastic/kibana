@@ -98,7 +98,9 @@ describe('AssetCriticalitySection', () => {
     expect(getRow('Unassigned')).toHaveTextContent('Unassigned (3)');
 
     const region = screen.getByRole('region', { name: 'Asset criticality' });
-    expect(region).toHaveTextContent('2 of 2 high- and extreme-impact entities are critical- or high-risk');
+    expect(region).toHaveTextContent(
+      '2 of 2 high- and extreme-impact entities are critical- or high-risk'
+    );
   });
 
   it('opens All entities filtered by the criticality, and by the risk level for a part of the bar', async () => {

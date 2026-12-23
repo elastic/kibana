@@ -105,7 +105,7 @@ export const WatchlistsSection: React.FC<WatchlistsSectionProps> = ({ timeRange 
             defaultMessage="No members on any watchlist yet"
           />
         </EuiText>
-      )
+      );
     }
 
     return (

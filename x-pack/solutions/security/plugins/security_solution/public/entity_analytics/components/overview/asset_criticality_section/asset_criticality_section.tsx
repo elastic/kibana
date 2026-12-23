@@ -90,17 +90,29 @@ export const AssetCriticalitySection: React.FC<AssetCriticalitySectionProps> = (
   const importantLevelCounts = IMPORTANT_LEVELS.map((level) => counts?.[level] ?? {});
   const importantTotal = sum(importantLevelCounts.flatMap((byLevel) => Object.values(byLevel)));
   const severeTotal = sum(
-    importantLevelCounts.flatMap((byLevel) => SEVERE_RISK_LEVELS.map((level) => byLevel[level] ?? 0))
+    importantLevelCounts.flatMap((byLevel) =>
+      SEVERE_RISK_LEVELS.map((level) => byLevel[level] ?? 0)
+    )
   );
 
   const getSummary = (): React.ReactNode => {
     if (isLoading) {
       return (
-        <EuiSkeletonRectangle width={220} height={16} borderRadius="m" contentAriaLabel={SUMMARY_SKELETON_LABEL} />
+        <EuiSkeletonRectangle
+          width={220}
+          height={16}
+          borderRadius="m"
+          contentAriaLabel={SUMMARY_SKELETON_LABEL}
+        />
       );
     }
     if (isError || !counts) return <StatusMessage size="xs">{COUNT_UNAVAILABLE}</StatusMessage>;
-    if (importantTotal === 0) return <EuiText size="xs" color="subdued">{NO_IMPORTANT_ENTITIES}</EuiText>;
+    if (importantTotal === 0)
+      return (
+        <EuiText size="xs" color="subdued">
+          {NO_IMPORTANT_ENTITIES}
+        </EuiText>
+      );
     return (
       <EuiText size="xs" color="subdued">
         <FormattedMessage

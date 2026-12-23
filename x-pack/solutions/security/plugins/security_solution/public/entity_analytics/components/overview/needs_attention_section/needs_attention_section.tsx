@@ -77,7 +77,7 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
           borderRadius="m"
           contentAriaLabel={SUMMARY_SKELETON_LABEL}
         />
-      )
+      );
     }
 
     const readyCards = cards.filter((_, index) => statuses[index] === 'ready');
@@ -103,19 +103,14 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
         />
       </EuiText>
     );
-  }
+  };
 
   return (
     <OverviewSection
       title={NEEDS_ATTENTION_TITLE}
       subtitle={getSummary()}
       action={
-        <EuiButton
-          size="s"
-          color="text"
-          iconType="listBullet"
-          {...getAllEntitiesLink({})}
-        >
+        <EuiButton size="s" color="text" iconType="listBullet" {...getAllEntitiesLink({})}>
           {i18n.translate(
             'xpack.securitySolution.entityAnalytics.overview.needsAttention.browseAllEntities',
             {
