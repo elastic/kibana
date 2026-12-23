@@ -351,6 +351,13 @@ export const EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP = (count: number) =>
     values: { count },
   });
 
+export const ALERTS_LIST_ROW_HEIGHT_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.rowHeightLabel',
+  {
+    defaultMessage: 'Body cell lines',
+  }
+);
+
 /** --- Alerts grouping --- */
 export const ALERTS_GROUP_BY_OPTION_RULE = i18n.translate(
   'xpack.alertingV2EpisodesUi.alerts.grouping.ruleDropDownOptionLabel',

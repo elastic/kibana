@@ -5,9 +5,15 @@
  * 2.0.
  */
 
-import React, { Fragment, useCallback, useMemo, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { EuiDataGridColumn, EuiThemeComputed } from '@elastic/eui';
+import type {
+  EuiDataGridColumn,
+  EuiDataGridSchema,
+  EuiDataGridSchemaDetector,
+  EuiDataGridSorting,
+  EuiThemeComputed,
+} from '@elastic/eui';
 import {
   EuiFlexGroup,
   EuiFlexItem,
@@ -17,6 +23,8 @@ import {
   EuiToolTip,
   logicalCSS,
   useDataGridColumnSelector,
+  useDataGridColumnSorting,
+  useDataGridDisplaySelector,
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -48,6 +56,8 @@ import type { RowControlColumn, RowControlRowProps } from '@kbn/discover-utils';
 import type { RenderDocumentViewCallback, SortOrder } from '@kbn/unified-data-table';
 import {
   DataLoadingState,
+  ROWS_HEIGHT_OPTIONS,
+  RowHeightSettings,
   UnifiedDataTable,
   getRenderCustomToolbarWithElements,
   getRowHeight,
@@ -82,7 +92,7 @@ import {
 } from '../classic_alert_details_flyout';
 import { OPEN_ALERT_EVENTS_HISTORY_ACTION_ID, type EpisodeAction } from '../../actions';
 import { ALERT_EPISODES_LIST_PAGE_SIZE } from '../../constants';
-import { episodeSupportsTimeline } from '../../queries/episodes_query';
+import { episodeSupportsTimeline, type AlertEpisode } from '../../queries/episodes_query';
 import { useAlertingRulesCache } from '../../hooks/use_alerting_rules_cache';
 import { useAlertingRuleSourceDataViews } from '../../hooks/use_alerting_rule_source_data_views';
 import { useEpisodeActions } from '../../hooks/use_episode_actions';
@@ -97,6 +107,13 @@ import { EpisodesFetchErrorCallOut } from '../episodes_fetch_error_callout';
 import { useInvalidateEpisodeQueries } from '../../hooks/use_invalidate_episode_queries';
 import { alertEpisodeToDataTableRecord } from '../../utils/alert_episode_to_data_table_record';
 import { dataTableRecordToEpisode } from '../../utils/data_table_record_to_episode';
+import {
+  buildAlertGroupTree,
+  getExtraClassicSourceFields,
+  normalizeGroupByFields,
+} from '../../utils/alert_grouping';
+import { AlertsGroupBySelector } from '../grouping/alerts_group_by_selector';
+import { GroupedAlertsCascadeView } from '../grouping/grouped_alerts_cascade_view';
 import { getFlyoutPagination } from '../../utils/get_flyout_pagination';
 import {
   DEFAULT_EPISODES_TABLE_COLUMN_SETTINGS,
@@ -116,6 +133,7 @@ import {
 } from './episodes_table_columns';
 import { createAlertsTableValueConverters } from './create_alerts_table_value_converters';
 import {
+  ALERTS_LIST_ROW_HEIGHT_LABEL,
   EPISODES_LIST_COLUMN_ALERT_TAGS,
   EPISODES_LIST_COLUMN_ASSIGNEES,
   EPISODES_LIST_COLUMN_GROUPING,
@@ -132,7 +150,26 @@ import {
 
 const SUPPRESSED_COLUMN_ID = 'suppressed';
 
+const NON_SORTABLE_COLUMN_IDS: ReadonlySet<string> = new Set([
+  'tags',
+  'rule_tags',
+  'alerting_source',
+  SUPPRESSED_COLUMN_ID,
+  'reason',
+  'grouping',
+]);
+
+const SORT_COLUMN_LABELS: Record<string, string> = {
+  [EPISODES_TABLE_TIME_COLUMN_ID]: EPISODES_TABLE_TIME_COLUMN_ID,
+  ...EPISODES_TABLE_COLUMN_LABELS,
+};
+
+const EMPTY_GRID_SCHEMA: EuiDataGridSchema = {};
+const EMPTY_GRID_SCHEMA_DETECTORS: EuiDataGridSchemaDetector[] = [];
+
 const EPISODES_TABLE_CONSUMER = 'alertingV2Alerts';
+const LEAF_TABLE_MIN_HEIGHT = 180;
+const LEAF_TABLE_MAX_HEIGHT = 400;
 
 /*
  * Some fields are not in the episodes query's `ALLOWLISTED_SORT_FIELDS`, so a
@@ -279,6 +316,8 @@ export interface EpisodesTableProps {
   onRowHeightChange?: (rowHeight: number) => void;
   columnSettings?: EpisodesTableColumnSettings;
   onColumnResize?: (resize: { columnId: string; width: number | undefined }) => void;
+  groupBy?: string[];
+  onGroupByChange?: (groupBy: string[]) => void;
 
   height?: CSSProperties['height'];
   minHeight?: number;
@@ -298,6 +337,95 @@ export interface EpisodesTableProps {
 const noRuleDetailsHref = (): string | undefined => undefined;
 const noEpisodeDetailsHref = (): string => '';
 
+const GRID_STYLE_OVERRIDE = {
+  stripes: false,
+  cellPadding: 'l' as const,
+  header: 'shade' as const,
+};
+
+type SharedAlertsGridProps = Omit<
+  React.ComponentProps<typeof UnifiedDataTable>,
+  | 'css'
+  | 'rows'
+  | 'totalHits'
+  | 'loadingState'
+  | 'expandedDoc'
+  | 'externalAdditionalControls'
+  | 'renderCustomToolbar'
+>;
+
+interface LeafAlertsDataTableProps {
+  alerts: AlertEpisode[];
+  rowHeight: number;
+  expandedDoc: DataTableRecord | undefined;
+  sharedGridProps: SharedAlertsGridProps;
+}
+
+const LeafAlertsDataTable = ({
+  alerts,
+  rowHeight,
+  expandedDoc,
+  sharedGridProps,
+}: LeafAlertsDataTableProps) => {
+  const { euiTheme } = useEuiTheme();
+
+  const leafRows = useMemo(() => alerts.map(alertEpisodeToDataTableRecord), [alerts]);
+
+  const leafHeight = useMemo(
+    () =>
+      resolveTableHeight({
+        height: 'auto',
+        minHeight: LEAF_TABLE_MIN_HEIGHT,
+        maxHeight: LEAF_TABLE_MAX_HEIGHT,
+        rowHeightLines: rowHeight,
+        rowCount: alerts.length,
+        defaultRowHeightLines: DEFAULT_EPISODES_TABLE_CONFIG.rowHeight,
+      }),
+    [rowHeight, alerts.length]
+  );
+
+  const leafToolbar = useCallback<UnifiedDataTableRenderCustomToolbar>(
+    ({ gridProps: { additionalControls } }) =>
+      additionalControls ? (
+        <EuiFlexGroup
+          alignItems="center"
+          justifyContent="flexEnd"
+          responsive={false}
+          gutterSize="s"
+          css={css`
+            padding: ${euiTheme.size.s};
+          `}
+          data-test-subj="alertsCascadeLeafToolbar"
+        >
+          <EuiFlexItem grow={false}>{additionalControls}</EuiFlexItem>
+        </EuiFlexGroup>
+      ) : (
+        <></>
+      ),
+    [euiTheme.size.s]
+  );
+
+  const leafExpandedDoc = useMemo(
+    () =>
+      expandedDoc && alerts.some((alert) => alert['episode.id'] === expandedDoc.id)
+        ? expandedDoc
+        : undefined,
+    [alerts, expandedDoc]
+  );
+
+  return (
+    <UnifiedDataTable
+      {...sharedGridProps}
+      css={getTableCss(euiTheme, leafHeight)}
+      rows={leafRows}
+      totalHits={alerts.length}
+      loadingState={DataLoadingState.loaded}
+      expandedDoc={leafExpandedDoc}
+      renderCustomToolbar={leafToolbar}
+    />
+  );
+};
+
 export const EpisodesTable = ({
   services,
   filterState,
@@ -312,6 +440,8 @@ export const EpisodesTable = ({
   onRowHeightChange,
   columnSettings: columnSettingsProp,
   onColumnResize,
+  groupBy: groupByProp,
+  onGroupByChange,
   height = '100%',
   minHeight,
   maxHeight,
@@ -335,6 +465,12 @@ export const EpisodesTable = ({
   const getEpisodeDetailsHref =
     getEpisodeDetailsHrefProp ?? host.getEpisodeDetailsHref ?? noEpisodeDetailsHref;
   const invalidateEpisodeQueries = useInvalidateEpisodeQueries();
+
+  const effectiveGroupBy = useMemo(() => normalizeGroupByFields(groupByProp), [groupByProp]);
+  const extraSourceFields = useMemo(
+    () => getExtraClassicSourceFields(effectiveGroupBy),
+    [effectiveGroupBy]
+  );
 
   const [visibleColumnsState, setVisibleColumnsState] = useState(
     DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS
@@ -400,6 +536,7 @@ export const EpisodesTable = ({
     filterState,
     sortState: episodesSort,
     timeRange,
+    ...(extraSourceFields.length > 0 ? { extraSourceFields } : {}),
   });
 
   const loadedEpisodesCount = episodesData?.length ?? 0;
@@ -517,6 +654,102 @@ export const EpisodesTable = ({
     SELECTOR_OPTIONS,
     EPISODES_TABLE_COLUMN_LABELS
   );
+
+  const groupTree = useMemo(
+    () =>
+      effectiveGroupBy.length > 0 && episodesData
+        ? buildAlertGroupTree(episodesData, effectiveGroupBy, {
+            rulesCache,
+            sourceDataViewsByRule,
+            additionalSource: additionalDataSource,
+          })
+        : [],
+    [effectiveGroupBy, episodesData, rulesCache, sourceDataViewsByRule, additionalDataSource]
+  );
+
+  const groupBySelector = useMemo(
+    () =>
+      onGroupByChange ? (
+        <AlertsGroupBySelector
+          groupBy={effectiveGroupBy}
+          onGroupByChange={onGroupByChange}
+          http={services.http}
+          alerts={episodesData}
+        />
+      ) : null,
+    [effectiveGroupBy, episodesData, onGroupByChange, services.http]
+  );
+
+  const sortableColumns = useMemo<EuiDataGridColumn[]>(
+    () =>
+      [EPISODES_TABLE_TIME_COLUMN_ID, ...visibleColumns].map((id) => ({
+        id,
+        ...(NON_SORTABLE_COLUMN_IDS.has(id) ? { isSortable: false } : {}),
+      })),
+    [visibleColumns]
+  );
+
+  const outerSorting = useMemo<EuiDataGridSorting>(
+    () => ({
+      columns: [{ id: episodesSort.sortField, direction: episodesSort.sortDirection }],
+      onSort: (nextSortingColumns) => {
+        onSort(nextSortingColumns.map(({ id, direction }) => [id, direction]));
+      },
+    }),
+    [episodesSort.sortDirection, episodesSort.sortField, onSort]
+  );
+
+  const sortingControl = useDataGridColumnSorting({
+    columns: sortableColumns,
+    displayValues: SORT_COLUMN_LABELS,
+    schema: EMPTY_GRID_SCHEMA,
+    schemaDetectors: EMPTY_GRID_SCHEMA_DETECTORS,
+    sorting: outerSorting,
+  });
+
+  const [rowHeightInput, setRowHeightInput] = useState<number | undefined>(() =>
+    rowHeight > 0 ? rowHeight : DEFAULT_EPISODES_TABLE_CONFIG.rowHeight
+  );
+
+  useEffect(() => {
+    if (rowHeight > 0) {
+      setRowHeightInput(rowHeight);
+    }
+  }, [rowHeight]);
+
+  const displaySelectorOptions = useMemo(
+    () => ({
+      allowDensity: false,
+      allowRowHeight: true,
+      allowResetButton: false,
+      customRender: () => (
+        <RowHeightSettings
+          rowHeight={rowHeight === ROWS_HEIGHT_OPTIONS.auto ? 'auto' : 'custom'}
+          label={ALERTS_LIST_ROW_HEIGHT_LABEL}
+          lineCountInput={rowHeightInput}
+          onChangeRowHeight={(mode) => {
+            setRowHeight(
+              mode === 'auto'
+                ? ROWS_HEIGHT_OPTIONS.auto
+                : rowHeightInput && rowHeightInput > 0
+                  ? rowHeightInput
+                  : DEFAULT_EPISODES_TABLE_CONFIG.rowHeight
+            );
+          }}
+          onChangeLineCountInput={(nextLines, isValid) => {
+            if (isValid) {
+              setRowHeight(nextLines);
+            }
+            setRowHeightInput(nextLines === 0 ? undefined : nextLines);
+          }}
+          data-test-subj="alertsCascadeRowHeightSettings"
+        />
+      ),
+    }),
+    [rowHeight, rowHeightInput, setRowHeight]
+  );
+
+  const [displaySelector] = useDataGridDisplaySelector(displaySelectorOptions, GRID_STYLE_OVERRIDE);
 
   const renderCustomToolbar = useMemo<UnifiedDataTableRenderCustomToolbar>(() => {
     const renderToolbar = getRenderCustomToolbarWithElements({
@@ -747,6 +980,78 @@ export const EpisodesTable = ({
     [rulesCache, severityRegistryMap, alertSources, queryClient, sourceDataViewsByRule]
   );
 
+  const sharedGridProps = useMemo<SharedAlertsGridProps | undefined>(
+    () =>
+      dataView
+        ? {
+            ariaLabelledBy: ariaLabelId,
+            consumer: EPISODES_TABLE_CONSUMER,
+            settings,
+            gridStyleOverride: GRID_STYLE_OVERRIDE,
+            rowLineHeightOverride: TABLE_ROW_LINE_HEIGHT,
+            dataView,
+            columns: gridColumns,
+            onSetColumns: applyVisibleColumns,
+            isColumnSelectorEnabled: false,
+            showTimeCol: !!dataView.timeFieldName,
+            customGridColumnsConfiguration: CUSTOM_GRID_COLUMNS_CONFIGURATION,
+            externalCustomRenderers,
+            copyValueConverters,
+            isPaginationEnabled: true,
+            paginationMode: 'singlePage',
+            sampleSizeState: fetchSize,
+            isSortEnabled: true,
+            sort,
+            onSort,
+            onResize: handleColumnResize,
+            rowHeightState: rowHeight,
+            onUpdateRowHeight: setRowHeight,
+            configRowHeight: DEFAULT_EPISODES_TABLE_CONFIG.rowHeight,
+            customBulkActions,
+            hideDefaultBulkActions: true,
+            rowAdditionalLeadingControls,
+            visibleRowLeadingControls: 3,
+            enableComparisonMode: false,
+            services,
+            setExpandedDoc: expandDoc,
+            renderDocumentView,
+          }
+        : undefined,
+    [
+      applyVisibleColumns,
+      ariaLabelId,
+      copyValueConverters,
+      customBulkActions,
+      dataView,
+      expandDoc,
+      externalCustomRenderers,
+      fetchSize,
+      gridColumns,
+      handleColumnResize,
+      onSort,
+      renderDocumentView,
+      rowAdditionalLeadingControls,
+      rowHeight,
+      services,
+      setRowHeight,
+      settings,
+      sort,
+    ]
+  );
+
+  const renderLeafTable = useCallback(
+    (leafAlerts: AlertEpisode[]) =>
+      sharedGridProps ? (
+        <LeafAlertsDataTable
+          alerts={leafAlerts}
+          rowHeight={rowHeight}
+          expandedDoc={expandedDoc}
+          sharedGridProps={sharedGridProps}
+        />
+      ) : null,
+    [expandedDoc, rowHeight, sharedGridProps]
+  );
+
   return (
     <CellActionsProvider
       getTriggerCompatibleActions={services.uiActions.getTriggerCompatibleActions}
@@ -761,50 +1066,37 @@ export const EpisodesTable = ({
           data-test-subj="alertingV2EpisodesListFetchError"
         />
       )}
-      {!dataView ? (
+      {!sharedGridProps ? (
         <EuiLoadingSpinner data-test-subj="alertingV2EpisodesListTable-loading" />
+      ) : effectiveGroupBy.length > 0 ? (
+        <GroupedAlertsCascadeView
+          groups={groupTree}
+          groupBy={effectiveGroupBy}
+          totalAlertsCount={loadedEpisodesCount}
+          isAlertListCapped={isEpisodeListCapped}
+          fetchSize={fetchSize}
+          isLoading={isLoading}
+          isLoadingRules={isLoadingRules}
+          rulesCache={rulesCache}
+          sourceDataViewsByRule={sourceDataViewsByRule}
+          actions={tableActions}
+          onActionSuccess={invalidateEpisodeQueries}
+          groupBySelector={groupBySelector}
+          columnControl={columnSelector}
+          columnSortingControl={sortingControl}
+          displayControl={displaySelector}
+          renderAdditionalToolbarControls={renderAdditionalToolbarControls}
+          renderLeafTable={renderLeafTable}
+        />
       ) : (
         <UnifiedDataTable
-          ariaLabelledBy={ariaLabelId}
-          consumer={EPISODES_TABLE_CONSUMER}
-          settings={settings}
+          {...sharedGridProps}
           css={getTableCss(euiTheme, resolvedHeight)}
-          gridStyleOverride={{
-            stripes: false,
-            cellPadding: 'l',
-            header: 'shade',
-          }}
-          rowLineHeightOverride={TABLE_ROW_LINE_HEIGHT}
-          dataView={dataView}
-          columns={gridColumns}
-          onSetColumns={applyVisibleColumns}
-          isColumnSelectorEnabled={false}
-          showTimeCol={!!dataView.timeFieldName}
-          customGridColumnsConfiguration={CUSTOM_GRID_COLUMNS_CONFIGURATION}
-          externalCustomRenderers={externalCustomRenderers}
-          copyValueConverters={copyValueConverters}
           rows={rows}
           totalHits={totalHits}
           loadingState={isLoading ? DataLoadingState.loading : DataLoadingState.loaded}
-          isPaginationEnabled
-          paginationMode="singlePage"
-          sampleSizeState={fetchSize}
-          isSortEnabled
-          sort={sort}
-          onSort={onSort}
-          onResize={handleColumnResize}
-          rowHeightState={rowHeight}
-          onUpdateRowHeight={setRowHeight}
-          configRowHeight={DEFAULT_EPISODES_TABLE_CONFIG.rowHeight}
-          customBulkActions={customBulkActions}
-          hideDefaultBulkActions
-          rowAdditionalLeadingControls={rowAdditionalLeadingControls}
-          visibleRowLeadingControls={3}
-          enableComparisonMode={false}
-          services={services}
           expandedDoc={expandedDoc}
-          setExpandedDoc={expandDoc}
-          renderDocumentView={renderDocumentView}
+          externalAdditionalControls={groupBySelector}
           renderCustomToolbar={renderCustomToolbar}
         />
       )}
