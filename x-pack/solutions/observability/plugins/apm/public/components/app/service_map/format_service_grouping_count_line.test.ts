@@ -21,20 +21,20 @@ const grouping: ServiceMapGrouping = {
         { id: 'namePrefix:cart', kind: 'attribute', attribute: 'namePrefix', value: 'cart' },
         { id: 'namePrefix:opbeans', kind: 'attribute', attribute: 'namePrefix', value: 'opbeans' },
       ],
-      // Two closed groups in the payload. The caller passes how many squares were drawn.
+      // Two groups in the payload. The caller passes how many groups were drawn.
       assignment: [0, 0, 1, 1],
     },
   ],
 };
 
 describe('formatServiceGroupingCountLine', () => {
-  it('uses the closed-group count that was actually drawn', () => {
+  it('uses the count of groups that were actually drawn', () => {
     expect(formatServiceGroupingCountLine(grouping, 'namePrefix', 1)).toBe(
       '4 services in 1 group, by name prefix'
     );
   });
 
-  it('still formats when closedGroupCount is 0 (caller decides whether to show it)', () => {
+  it('still formats when drawnGroupCount is 0 (caller decides whether to show it)', () => {
     expect(formatServiceGroupingCountLine(grouping, 'namePrefix', 0)).toBe(
       '4 services in 0 groups, by name prefix'
     );

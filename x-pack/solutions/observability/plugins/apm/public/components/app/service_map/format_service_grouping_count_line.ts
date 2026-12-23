@@ -11,17 +11,18 @@ import type { ServiceGroupingSource, ServiceMapGrouping } from '../../../../comm
 /**
  * Count line for the map, e.g. "20 services in 3 groups, by name prefix".
  *
- * - `source` is the strategy the map is grouped by; nothing when the response does
- *   not have it.
+ * - `source` is the strategy the map is grouped by. Returns `undefined` when
+ *   `grouping.strategies` has no strategy with that source.
  * - `serviceCount` is `grouping.services.length` from the payload (every service
  *   the server assigned), not how many service/group nodes are on the graph.
- * - `closedGroupCount` is how many group squares were actually drawn (members that
- *   resolved to nodes and collapsed). Groups of 1 stay service nodes.
+ * - `drawnGroupCount` is how many groups were actually drawn, closed ones and open
+ *   ones (a box around their members). Groups of 1 stay service nodes, so they
+ *   don't count.
  */
 export function formatServiceGroupingCountLine(
   grouping: ServiceMapGrouping,
   source: ServiceGroupingSource,
-  closedGroupCount: number
+  drawnGroupCount: number
 ): string | undefined {
   if (!grouping.strategies.some((strategy) => strategy.source === source)) {
     return undefined;
@@ -32,7 +33,7 @@ export function formatServiceGroupingCountLine(
       '{serviceCount} {serviceCount, plural, one {service} other {services}} in {groupCount} {groupCount, plural, one {group} other {groups}}, by {groupingBy}',
     values: {
       serviceCount: grouping.services.length,
-      groupCount: closedGroupCount,
+      groupCount: drawnGroupCount,
       groupingBy: formatServiceGroupingSource(source),
     },
   });
