@@ -54,25 +54,30 @@ export interface UseServiceMapGroupsResult {
 
 const NO_OPEN_GROUPS: ReadonlySet<string> = new Set();
 
+/** Whether a grouping offers the pick: `automatic` and `none` are in every grouping. */
+const isPickAvailableIn = (
+  grouping: ServiceMapGrouping | undefined,
+  picked: ServiceMapGroupByValue
+): boolean =>
+  grouping !== undefined &&
+  (picked === 'automatic' ||
+    picked === 'none' ||
+    grouping.strategies.some(({ source }) => source === picked));
+
 /**
- * What a grouping is drawn with: the pick if the grouping has it, otherwise its automatic strategy.
- * `automatic` and `none` are in every grouping. Nothing is drawn without a grouping.
+ * What a grouping is drawn with: the pick if the grouping offers it, otherwise its automatic
+ * strategy. Nothing is drawn without a grouping.
  */
 const getDrawnGrouping = (
   grouping: ServiceMapGrouping | undefined,
   picked: ServiceMapGroupByValue
-): { drawn?: DrawnGrouping; isPickAvailable: boolean } => {
+): DrawnGrouping | undefined => {
   if (!grouping) {
-    return { isPickAvailable: false };
+    return undefined;
   }
-  const isPickAvailable =
-    picked === 'automatic' ||
-    picked === 'none' ||
-    grouping.strategies.some(({ source }) => source === picked);
-  return {
-    drawn: picked === 'automatic' || !isPickAvailable ? grouping.automatic : picked,
-    isPickAvailable,
-  };
+  return picked !== 'automatic' && isPickAvailableIn(grouping, picked)
+    ? picked
+    : grouping.automatic;
 };
 
 /**
@@ -104,14 +109,14 @@ export function useServiceMapGroups({
   const [lastGrouping, setLastGrouping] = useState<ServiceMapGrouping | undefined>();
 
   const grouping = isGroupingEnabled ? serviceGrouping : undefined;
-  const { drawn, isPickAvailable } = getDrawnGrouping(grouping, picked);
+  const drawn = getDrawnGrouping(grouping, picked);
 
   // Adjusted while rendering rather than in an effect. Setting state will cause React to discard the
   // current result and render again. The graph never gets the map grouped with a pick or open groups that no longer
   // apply, avoiding a costly stale render.
   // See https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
   const isSuccess = status === FETCH_STATUS.SUCCESS;
-  if (isSuccess && picked !== 'automatic' && !isPickAvailable) {
+  if (isSuccess && picked !== 'automatic' && !isPickAvailableIn(grouping, picked)) {
     setPicked('automatic');
   }
   if (drawn !== undefined && drawn !== lastDrawn) {
@@ -152,8 +157,9 @@ export function useServiceMapGroups({
   }, []);
 
   const shownGrouping = grouping ?? (isLoading ? lastGrouping : undefined);
-  const { isPickAvailable: isPickShown } = getDrawnGrouping(shownGrouping, picked);
-  const groupByValue: ServiceMapGroupByValue = isPickShown ? picked : 'automatic';
+  const groupByValue: ServiceMapGroupByValue = isPickAvailableIn(shownGrouping, picked)
+    ? picked
+    : 'automatic';
   const groupBy = useMemo<ServiceMapGroupBy | undefined>(
     () =>
       shownGrouping
