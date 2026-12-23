@@ -20,6 +20,11 @@ import {
 import type {
   ClientCertificate,
   ClientCertificateHttp2Client,
+  ClientCertificateRequest,
+} from '../../../scout/api/fixtures/client_certificate';
+import {
+  apiTest as certificateApiTest,
+  requestOverHttp1,
 } from '../../../scout/api/fixtures/client_certificate';
 
 /** The client certificate of the `first_client` user, which the `pki1` realm trusts. */
@@ -70,14 +75,15 @@ const CURRENT_USER_KEYS = [
 
 /**
  * Asserts that `cookie` is a live session cookie, and that it authenticates the `expected` user.
+ * `client` reads the session. Pass the `sessionClient` fixture, which presents the client certificate
+ * together with the cookie, so a certificate that the PKI realm trusts cannot take over a session.
  * The PKI provider ties a session to the client certificate, so a PKI session has to be read through
  * the `client` that logged in.
  */
 export async function assertSession(
-  apiClient: ApiClientFixture,
+  client: LoginClient,
   cookie: Cookie | undefined,
-  expected: ExpectedSession,
-  client: LoginClient = withoutCertificate(apiClient)
+  expected: ExpectedSession
 ) {
   expect(cookie).toBeDefined();
   expect(cookie!.key).toBe('sid');
@@ -167,6 +173,26 @@ export const withCertificate = (client: ClientCertificateHttp2Client): LoginClie
   },
 });
 
+/**
+ * A client that presents the certificate over HTTP/1.1 with TLS. The login selector runs on an HTTP/2
+ * server, which also serves HTTP/1.1 clients, as the FTR suite ran Kibana over HTTP/1.1.
+ */
+export const withCertificateOverHttp1 = (
+  kibanaUrl: string,
+  certificate: ClientCertificate
+): LoginClient => {
+  const send = async (request: ClientCertificateRequest): Promise<LoginResponse> => {
+    const { statusCode, headers, body } = await requestOverHttp1(kibanaUrl, certificate, request);
+    return { statusCode, headers, body: parseBody(body) };
+  };
+
+  return {
+    get: (path, headers) => send({ method: 'GET', path, headers }),
+    post: (path, body, headers) =>
+      send({ method: 'POST', path, body, headers: { ...INTERNAL_API_HEADERS, ...headers } }),
+  };
+};
+
 /** Returns a client that presents the `first_client` certificate, or the plain `apiClient`. */
 export async function createLoginClient(
   fixtures: {
@@ -181,6 +207,26 @@ export async function createLoginClient(
     ? withCertificate(await fixtures.connectWithClientCertificate(CLIENT_CERTIFICATE))
     : withoutCertificate(fixtures.apiClient);
 }
+
+export interface LoginSelectorApiTestFixtures {
+  /** A client that presents the client certificate on every request over HTTP/2, for the session checks. */
+  sessionClient: LoginClient;
+  /** A client that presents the client certificate on every request over HTTP/1.1. */
+  http1Client: LoginClient;
+}
+
+/**
+ * `apiTest` plus the certificate clients. The FTR suite sent the certificate with every session check,
+ * so a session of any provider is read together with a certificate that the PKI realm trusts.
+ */
+export const apiTest = certificateApiTest.extend<LoginSelectorApiTestFixtures>({
+  sessionClient: async ({ connectWithClientCertificate }, use) => {
+    await use(withCertificate(await connectWithClientCertificate(CLIENT_CERTIFICATE)));
+  },
+  http1Client: async ({ config }, use) => {
+    await use(withCertificateOverHttp1(config.hosts.kibana, CLIENT_CERTIFICATE));
+  },
+});
 
 /** The login request of `providerName`, which a client with a certificate also sends. */
 export function postProviderLogin(client: LoginClient, providerType: string, providerName: string) {

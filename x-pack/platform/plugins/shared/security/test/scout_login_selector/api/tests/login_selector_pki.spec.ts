@@ -8,14 +8,13 @@
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import { apiTest } from '../../../scout/api/fixtures/client_certificate';
 import {
+  apiTest,
   assertSession,
   CLIENT_CERTIFICATE,
   HANDSHAKE_URL,
   LOGIN_SELECTOR_REDIRECT,
   postProviderLogin,
-  withCertificate,
 } from '../fixtures/login_selector_helpers';
 
 apiTest.describe('Login Selector: PKI', { tag: ['@local-stateful-classic'] }, () => {
@@ -36,26 +35,20 @@ apiTest.describe('Login Selector: PKI', { tag: ['@local-stateful-classic'] }, ()
     }
   );
 
-  apiTest(
-    'should be able to log in from Login Selector',
-    async ({ apiClient, connectWithClientCertificate }) => {
-      const client = withCertificate(await connectWithClientCertificate(CLIENT_CERTIFICATE));
+  apiTest('should be able to log in from Login Selector', async ({ sessionClient }) => {
+    const authenticationResponse = await postProviderLogin(sessionClient, 'pki', 'pki1');
 
-      const authenticationResponse = await postProviderLogin(client, 'pki', 'pki1');
-
-      expect(authenticationResponse.statusCode).toBe(200);
-      // The session is tied to the certificate that created it, so it is read through the same connection.
-      await assertSession(
-        apiClient,
-        findSessionCookie(authenticationResponse.headers['set-cookie']),
-        {
-          username: 'first_client',
-          provider: { type: 'pki', name: 'pki1' },
-          realm: { name: 'pki1', type: 'pki' },
-          authenticationType: 'token',
-        },
-        client
-      );
-    }
-  );
+    expect(authenticationResponse.statusCode).toBe(200);
+    // The session is tied to the certificate that created it, so it is read through the same connection.
+    await assertSession(
+      sessionClient,
+      findSessionCookie(authenticationResponse.headers['set-cookie']),
+      {
+        username: 'first_client',
+        provider: { type: 'pki', name: 'pki1' },
+        realm: { name: 'pki1', type: 'pki' },
+        authenticationType: 'token',
+      }
+    );
+  });
 });

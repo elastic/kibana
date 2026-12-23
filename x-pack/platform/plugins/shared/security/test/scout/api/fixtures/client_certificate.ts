@@ -8,6 +8,7 @@
 import { readFileSync } from 'fs';
 import http2 from 'http2';
 import type { IncomingHttpHeaders } from 'http2';
+import https from 'https';
 
 import { CA_CERT_PATH } from '@kbn/dev-utils';
 import { apiTest as baseApiTest } from '@kbn/scout';
@@ -87,6 +88,62 @@ export class ClientCertificateHttp2Client {
       stream.end(payload);
     });
   }
+}
+
+export interface ClientCertificateRequest {
+  method: 'GET' | 'POST';
+  path: string;
+  headers?: Record<string, string>;
+  /** Sent as JSON. */
+  body?: unknown;
+}
+
+/**
+ * Sends one request over HTTP/1.1 with TLS, and presents the client certificate. The HTTP/2 listener of
+ * Kibana also serves HTTP/1.1 clients, and Kibana reads the client certificate from a different socket
+ * for each protocol, so a spec that covers PKI can send the same request over both.
+ */
+export function requestOverHttp1(
+  kibanaUrl: string,
+  certificate: ClientCertificate,
+  { method, path, headers = {}, body }: ClientCertificateRequest
+): Promise<ClientCertificateResponse> {
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const request = https.request(
+      // HTTP rejects a space in the path, while `apiClient` encodes it for the caller.
+      new URL(path.replaceAll(' ', '%20'), kibanaUrl),
+      {
+        method,
+        headers: {
+          ...(payload === undefined
+            ? {}
+            : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }),
+          ...headers,
+        },
+        ...certificate,
+        // A PKCS#12 bundle from the test fixtures has an empty password.
+        ...('pfx' in certificate ? { passphrase: '' } : {}),
+        ca: readFileSync(CA_CERT_PATH),
+        // A new connection for each request, so that the certificate is read from the HTTP/1.1 socket.
+        agent: false,
+      },
+      (response) => {
+        let responseBody = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk) => (responseBody += chunk));
+        response.on('end', () =>
+          resolve({
+            statusCode: response.statusCode ?? 0,
+            headers: response.headers,
+            body: responseBody,
+          })
+        );
+      }
+    );
+    request.on('error', reject);
+    request.end(payload);
+  });
 }
 
 export interface ClientCertificateApiTestFixtures {

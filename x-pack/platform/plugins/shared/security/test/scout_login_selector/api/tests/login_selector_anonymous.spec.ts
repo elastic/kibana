@@ -8,9 +8,9 @@
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import { apiTest } from '../../../scout/api/fixtures/client_certificate';
 import {
   ANONYMOUS_USERNAME,
+  apiTest,
   assertSession,
   createAnonymousUser,
   createLoginClient,
@@ -32,7 +32,7 @@ apiTest.describe('Login Selector: anonymous', { tag: ['@local-stateful-classic']
       `should be able to log in from Login Selector${
         withClientCertificate ? ' even if client provides certificate and PKI is enabled' : ''
       }`,
-      async ({ apiClient, connectWithClientCertificate }) => {
+      async ({ apiClient, connectWithClientCertificate, sessionClient }) => {
         const client = await createLoginClient(
           { apiClient, connectWithClientCertificate },
           withClientCertificate
@@ -42,7 +42,7 @@ apiTest.describe('Login Selector: anonymous', { tag: ['@local-stateful-classic']
 
         expect(authenticationResponse.statusCode).toBe(200);
         await assertSession(
-          apiClient,
+          sessionClient,
           findSessionCookie(authenticationResponse.headers['set-cookie']),
           {
             username: ANONYMOUS_USERNAME,

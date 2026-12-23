@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import {
+  apiTest,
   assertSession,
   finishSamlHandshake,
   postSamlCallback,
@@ -38,7 +38,7 @@ apiTest.describe(
     for (const providerName of SAML_PROVIDERS) {
       apiTest(
         `should be able to log in via SP initiated login with ${providerName}`,
-        async ({ apiClient, config }) => {
+        async ({ apiClient, config, sessionClient }) => {
           const handshake = await startSamlHandshake(
             apiClient,
             providerName,
@@ -54,14 +54,14 @@ apiTest.describe(
 
           // User should be redirected to the URL that initiated handshake.
           expect(response.headers.location).toBe('/abc/xyz/handshake?one=two three#/workpad');
-          await assertSession(apiClient, cookie, samlSession(providerName));
+          await assertSession(sessionClient, cookie, samlSession(providerName));
         }
       );
     }
 
     apiTest(
       'should be able to log in via SP initiated login even if intermediate session with other SAML provider exists',
-      async ({ apiClient, config }) => {
+      async ({ apiClient, config, sessionClient }) => {
         // First start authentication flow with `saml1`.
         const saml1Handshake = await startSamlHandshake(
           apiClient,
@@ -85,7 +85,7 @@ apiTest.describe(
         );
 
         expect(response.headers.location).toBe('/abc/xyz/handshake?one=two three#/saml2');
-        await assertSession(apiClient, cookie, samlSession('saml2'));
+        await assertSession(sessionClient, cookie, samlSession('saml2'));
       }
     );
   }

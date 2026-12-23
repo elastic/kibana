@@ -12,8 +12,8 @@ import {
   getSPNEGOToken,
 } from '@kbn/security-api-integration-helpers/kerberos/kerberos_tools';
 
-import { apiTest } from '../../../scout/api/fixtures/client_certificate';
 import {
+  apiTest,
   assertSession,
   createLoginClient,
   postProviderLogin,
@@ -25,7 +25,7 @@ apiTest.describe('Login Selector: Kerberos', { tag: ['@local-stateful-classic'] 
       `should be able to log in from Login Selector${
         withClientCertificate ? ' even if client provides certificate and PKI is enabled' : ''
       }`,
-      async ({ apiClient, connectWithClientCertificate }) => {
+      async ({ apiClient, connectWithClientCertificate, sessionClient }) => {
         const client = await createLoginClient(
           { apiClient, connectWithClientCertificate },
           withClientCertificate
@@ -55,7 +55,7 @@ apiTest.describe('Login Selector: Kerberos', { tag: ['@local-stateful-classic'] 
         );
 
         await assertSession(
-          apiClient,
+          sessionClient,
           findSessionCookie(authenticationResponse.headers['set-cookie']),
           {
             username: 'tester@TEST.ELASTIC.CO',

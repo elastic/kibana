@@ -11,7 +11,7 @@ import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import { clearAllSessions, refreshSessionIndex } from '../../../scout_session_management/helpers';
+import { refreshSessionIndex } from '../../../scout_session_management/helpers';
 import {
   createSAMLResponse,
   getSessionIds,
@@ -21,16 +21,20 @@ import {
 const TAB_COUNT = 10;
 
 apiTest.describe('Login Selector: SAML multi tab', { tag: ['@local-stateful-classic'] }, () => {
-  // The spec counts the session documents, so it starts from an empty session index.
-  apiTest.beforeEach(async ({ apiClient, config, esClient }) => {
-    await clearAllSessions(apiClient, config, esClient);
-  });
-
   apiTest(
     'should be able to have many pending SP initiated logins all successfully succeed',
     async ({ apiClient, config, esClient }) => {
       const pendingLogins: Array<{ index: number; samlResponse: string; cookie: Cookie }> = [];
       let sharedCookie: Cookie | undefined;
+
+      // The spec counts the session documents that it creates. Sessions that exist already, such as those
+      // of other users on a reused server, stay in place and are not counted.
+      await refreshSessionIndex(apiClient, config);
+      const existingSessionIds = new Set(await getSessionIds(esClient));
+      const getNewSessionIds = async () => {
+        await refreshSessionIndex(apiClient, config);
+        return (await getSessionIds(esClient)).filter((id) => !existingSessionIds.has(id));
+      };
 
       // Start multiple login attempts that share one intermediate session.
       for (let index = 0; index < TAB_COUNT; index++) {
@@ -50,8 +54,7 @@ apiTest.describe('Login Selector: SAML multi tab', { tag: ['@local-stateful-clas
       }
 
       // There should be only one intermediate session with all requestIds in it.
-      await refreshSessionIndex(apiClient, config);
-      const intermediateSessionIds = await getSessionIds(esClient);
+      const intermediateSessionIds = await getNewSessionIds();
       expect(intermediateSessionIds).toHaveLength(1);
 
       const postCallback = (samlResponse: string, cookie: Cookie) =>
@@ -88,8 +91,7 @@ apiTest.describe('Login Selector: SAML multi tab', { tag: ['@local-stateful-clas
       // - 1 authenticated session that 5 of the callbacks used from the first callback that was "successful"
       // - 5 authenticated sessions created by the other 5 callbacks that used intermediate cookies
       // - 1 intermediate session
-      await refreshSessionIndex(apiClient, config);
-      const finalSessionIds = await getSessionIds(esClient);
+      const finalSessionIds = await getNewSessionIds();
       expect(finalSessionIds).toHaveLength(7);
       expect(finalSessionIds).toContain(intermediateSessionIds[0]);
     }
