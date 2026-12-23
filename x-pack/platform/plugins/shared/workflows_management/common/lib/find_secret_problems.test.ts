@@ -67,6 +67,7 @@ describe('findSecretProblems', () => {
         ruleId: 'tooManySecrets',
         message: `This workflow uses ${SECRETS_MAX_PER_RESOLVE + 2} secrets. A workflow can use at most ${SECRETS_MAX_PER_RESOLVE}.`,
         use: expect.objectContaining({ path: ['steps', 1, 'with', 'text_0'] }),
+        name: names[SECRETS_MAX_PER_RESOLVE],
       },
     ]);
   });

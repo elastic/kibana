@@ -121,8 +121,14 @@ export {
   findSecretUses,
   isInSecretsInput,
 } from './common/validation/secrets/secret_uses';
-export { analyzeSecretsInText } from './common/validation/secrets/secret_templates';
-export type { SecretsInText } from './common/validation/secrets/secret_templates';
+export {
+  analyzeSecretsInText,
+  findSecretExpressionsInText,
+} from './common/validation/secrets/secret_templates';
+export type {
+  SecretExpressionInText,
+  SecretsInText,
+} from './common/validation/secrets/secret_templates';
 export type {
   SecretUse,
   SecretUsePlace,

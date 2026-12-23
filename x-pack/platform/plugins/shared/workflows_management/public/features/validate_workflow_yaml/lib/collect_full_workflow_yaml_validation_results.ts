@@ -107,7 +107,9 @@ export async function collectFullWorkflowYamlValidationResults({
   });
 
   if (context.secrets) {
-    results.push(...validateSecrets({ yamlDocument, lineCounter, secrets: context.secrets }));
+    results.push(
+      ...validateSecrets({ yamlString, yamlDocument, lineCounter, secrets: context.secrets })
+    );
   }
 
   const asyncValidations: Array<Promise<YamlValidationResult[]>> = [];

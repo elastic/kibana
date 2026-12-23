@@ -20,11 +20,20 @@ const workflow = ({ stepType, text }: { stepType: string; text: string }) => `st
 const validate = (yaml: string, list?: SecretMetadata[]) => {
   const lineCounter = new LineCounter();
   const yamlDocument = parseDocument(yaml, { lineCounter });
-  return validateSecrets({ yamlDocument, lineCounter, secrets: { list } });
+  return validateSecrets({ yamlString: yaml, yamlDocument, lineCounter, secrets: { list } });
+};
+
+/** The source each result covers, with its severity: null for a valid secret. */
+const getMarkedSource = (yaml: string, list?: SecretMetadata[]) => {
+  const lines = yaml.split('\n');
+  return validate(yaml, list).map(({ severity, startLineNumber, startColumn, endColumn }) => ({
+    severity,
+    source: lines[startLineNumber - 1].slice(startColumn - 1, endColumn - 1),
+  }));
 };
 
 describe('validateSecrets', () => {
-  it('marks a broken rule as an error over the text, without warning about the name', () => {
+  it('marks a broken rule as an error over the expression, without warning about the name', () => {
     expect(validate(workflow({ stepType: 'console', text: '{{ secrets.token }}' }), [])).toEqual([
       expect.objectContaining({
         owner: 'secret-validation',
@@ -33,9 +42,9 @@ describe('validateSecrets', () => {
         message:
           'Secrets can only be used in the inputs of http steps. Found in step "call" (console).',
         startLineNumber: 5,
-        startColumn: 13,
+        startColumn: 14,
         endLineNumber: 5,
-        endColumn: 34,
+        endColumn: 33,
       }),
     ]);
   });
@@ -49,10 +58,93 @@ describe('validateSecrets', () => {
         severity: 'warning',
         message: 'No secret named "two" exists in this space. The run fails unless it is created.',
       }),
+      expect.objectContaining({ severity: null }),
     ]);
   });
 
-  it('does not warn about names while the secrets are not loaded', () => {
+  it('marks a secret that exists as valid, over its expression only', () => {
+    const yaml = workflow({ stepType: 'http', text: 'Bearer {{ secrets.token }}' });
+
+    expect(validate(yaml, [createSecretMetadataMock('token')])).toEqual([
+      expect.objectContaining({ owner: 'secret-validation', severity: null, message: null }),
+    ]);
+    expect(getMarkedSource(yaml, [createSecretMetadataMock('token')])).toEqual([
+      { severity: null, source: '{{ secrets.token }}' },
+    ]);
+  });
+
+  it('marks each expression of a text on its own, and leaves other variables alone', () => {
+    const yaml = workflow({
+      stepType: 'http',
+      text: '{{ secrets.one }} {{ inputs.id }} {{ secrets.two }} {{ secrets.two }}',
+    });
+
+    expect(getMarkedSource(yaml, [createSecretMetadataMock('one')])).toEqual([
+      { severity: 'warning', source: '{{ secrets.two }}' },
+      { severity: 'warning', source: '{{ secrets.two }}' },
+      { severity: null, source: '{{ secrets.one }}' },
+    ]);
+  });
+
+  it('marks no secret as valid in a text that breaks a rule', () => {
+    const list = [createSecretMetadataMock('one'), createSecretMetadataMock('two')];
+
+    expect(
+      getMarkedSource(
+        workflow({ stepType: 'http', text: '{{ secrets.one }} {{ secrets.two | upcase }}' }),
+        list
+      )
+    ).toEqual([{ severity: 'error', source: '{{ secrets.two | upcase }}' }]);
+  });
+
+  it('marks the whole text when no expression breaks the rule by itself', () => {
+    const text = '{% if inputs.id %}{{ secrets.one }}{% endif %}';
+
+    expect(
+      getMarkedSource(workflow({ stepType: 'http', text }), [createSecretMetadataMock('one')])
+    ).toEqual([{ severity: 'error', source: `"${text}"` }]);
+  });
+
+  it('marks trimmed outputs, hyphenated names, and filter arguments over their own expressions', () => {
+    const list = [createSecretMetadataMock('one'), createSecretMetadataMock('two')];
+
+    expect(
+      getMarkedSource(
+        workflow({ stepType: 'http', text: '{{- secrets.one -}} {{ secrets.my-key }}' }),
+        list
+      )
+    ).toEqual([
+      { severity: 'error', source: '{{ secrets.my-key }}' },
+      { severity: null, source: '{{- secrets.one -}}' },
+    ]);
+
+    expect(
+      getMarkedSource(
+        workflow({
+          stepType: 'http',
+          text: "{{ secrets.one }} {{ secrets.two | append: 'x' }}",
+        }),
+        list
+      )
+    ).toEqual([{ severity: 'error', source: "{{ secrets.two | append: 'x' }}" }]);
+  });
+
+  it('marks a secret at its place in a block of several lines', () => {
+    const yaml = `steps:
+  - name: call
+    type: http
+    with:
+      body: |
+        first line
+        token={{ secrets.token }}
+`;
+
+    expect(validate(yaml, [createSecretMetadataMock('token')])).toEqual([
+      expect.objectContaining({ severity: null, startLineNumber: 7, startColumn: 15 }),
+    ]);
+  });
+
+  it('neither warns about a name nor marks it as valid while the secrets are not loaded', () => {
     expect(validate(workflow({ stepType: 'http', text: '{{ secrets.token }}' }))).toEqual([]);
   });
 

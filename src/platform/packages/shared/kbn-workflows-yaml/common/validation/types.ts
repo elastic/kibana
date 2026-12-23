@@ -182,6 +182,11 @@ interface YamlValidationResultSecret extends YamlValidationDiagnosticBase {
   owner: 'secret-validation';
 }
 
+interface YamlValidationResultSecretValid extends YamlValidationDecorationBase {
+  severity: null;
+  owner: 'secret-validation';
+}
+
 export const CUSTOM_YAML_VALIDATION_MARKER_OWNERS = [
   'step-name-validation',
   'variable-validation',
@@ -239,7 +244,8 @@ export type YamlValidationDiagnostic =
 export type YamlValidationDecoration =
   | YamlValidationResultVariableValid
   | YamlValidationResultConnectorIdValid
-  | YamlValidationResultStepPropertyValid;
+  | YamlValidationResultStepPropertyValid
+  | YamlValidationResultSecretValid;
 
 export type YamlValidationResult = YamlValidationDiagnostic | YamlValidationDecoration;
 

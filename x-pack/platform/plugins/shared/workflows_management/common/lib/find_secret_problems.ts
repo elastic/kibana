@@ -19,6 +19,8 @@ export interface SecretProblem {
   readonly ruleId: WorkflowValidationRuleId;
   readonly message: string;
   readonly use: SecretUse;
+  /** The secret name the problem is about, when it is about one. */
+  readonly name?: string;
 }
 
 const RULE_ID_BY_USE_PROBLEM: Readonly<Record<SecretUseProblem, WorkflowValidationRuleId>> = {
@@ -27,26 +29,26 @@ const RULE_ID_BY_USE_PROBLEM: Readonly<Record<SecretUseProblem, WorkflowValidati
   transformed: 'secretTransformed',
 };
 
-// At the use that adds a name past the limit, so that the editor has a place to mark.
+// At the use and name that go past the limit, so that the editor has a place to mark.
 const findTooManySecrets = (uses: readonly SecretUse[]): SecretProblem[] => {
   const names = new Set<string>();
-  let firstUseOverLimit: SecretUse | undefined;
+  let firstOverLimit: { readonly use: SecretUse; readonly name: string } | undefined;
   for (const use of uses) {
     for (const name of use.names) {
       names.add(name);
-      if (names.size > SECRETS_MAX_PER_RESOLVE && !firstUseOverLimit) {
-        firstUseOverLimit = use;
+      if (names.size > SECRETS_MAX_PER_RESOLVE && !firstOverLimit) {
+        firstOverLimit = { use, name };
       }
     }
   }
-  if (!firstUseOverLimit) {
+  if (!firstOverLimit) {
     return [];
   }
   return [
     {
       ruleId: 'tooManySecrets',
       message: describeTooManySecrets({ count: names.size, max: SECRETS_MAX_PER_RESOLVE }),
-      use: firstUseOverLimit,
+      ...firstOverLimit,
     },
   ];
 };
@@ -74,6 +76,7 @@ export const findSecretProblems = (uses: readonly SecretUse[]): SecretProblem[] 
         ruleId: 'invalidSecretName',
         message: describeInvalidSecretName(name),
         use,
+        name,
       }))
   );
 

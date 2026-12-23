@@ -28,8 +28,10 @@ one text. The rules on names and on their count, the rule IDs and the messages a
 Nothing is checked while secrets are disabled: `secrets` is then an unknown variable, as before.
 The server tells the browser that secrets are enabled with the `workflowsSecrets` UI capability.
 
-- **Editor:** a marker of owner `secret-validation` for each broken rule, at the text that breaks
-  it. References to secrets get no unknown-variable marker.
+- **Editor:** a marker of owner `secret-validation` for each broken rule, at the `{{ }}` that breaks
+  it, or at the whole text when no single one does, as with a `{% %}` tag. A secret that exists and
+  breaks no rule is highlighted as a valid variable is. References to secrets get no
+  unknown-variable marker.
 - **Save and import:** a broken rule makes the workflow invalid, so it is saved disabled. The
   validation API reports the same problems.
 - **A workflow shared across all spaces:** saving one that uses a secret fails with a
