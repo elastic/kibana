@@ -249,6 +249,31 @@ describe('prefetch helpers', () => {
     ).toEqual(['slack2.post', 'servicenow_search.post']);
   });
 
+  it('leaves out the legacy Slack steps when the connector cache has them', async () => {
+    getAllConnectorsMock.mockReturnValue(
+      ['slack', 'slack_api.postMessage', 'slack2.sendMessage'].map(
+        (type) =>
+          ({
+            type,
+            summary: type,
+            description: type,
+            paramsSchema: {},
+            outputSchema: {},
+          }) as unknown as ConnectorContractUnion
+      )
+    );
+
+    const steps = await prefetchStepDefinitions({
+      api: buildApi(),
+      spaceId: 'default',
+      request: {} as any,
+    });
+
+    expect(steps.map(({ id }) => id).filter((id) => id.startsWith('slack'))).toEqual([
+      'slack2.sendMessage',
+    ]);
+  });
+
   describe('prefetchTriggerDefinitions', () => {
     it('returns id/label/description for the built-in triggers', async () => {
       const result = await prefetchTriggerDefinitions({ api: buildApi() });
