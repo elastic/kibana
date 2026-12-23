@@ -308,7 +308,7 @@ export function makeService(params?: {
           `Received ${ids.length} rule ids, exceeding the maximum of ${MAX_BULK_ITEMS} per request.`
         );
       }
-      return { affected_count: ids.length, errors: [] };
+      return { affected_count: ids.length, errors: [] as BulkError[] };
     }),
   };
   const getSourceIdsWithKnowledgeIndicators = jest.fn(async () => params?.indicatorStreams ?? []);
