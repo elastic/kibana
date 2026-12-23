@@ -19,6 +19,7 @@ import {
   type AlertRow,
   type SlackRow,
 } from './generate_workflow_yaml';
+import { MESSAGE_FILTER_RULE_TYPE_IDS, supportsMessageFilter } from '../../../common';
 import type { NightshiftAutomationAttributes, NightshiftTriggerRow } from './types';
 
 /** Matching time grows with compiled program size times message length. */
@@ -53,9 +54,19 @@ const getClassicOnlyFiltersMessage = () =>
       'Rule type, action group and message filters only apply to Kibana rule alerts. Include Kibana rule alerts in the alert sources, or remove these filters.',
   });
 
+const getUnsupportedMessageFilterRuleTypesMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.automations.unsupportedReasonFilterRuleTypes', {
+    defaultMessage:
+      'Reason filters only apply to these rule types: {ruleTypeIds}. Select only these rule types, or remove the reason filter.',
+    values: { ruleTypeIds: MESSAGE_FILTER_RULE_TYPE_IDS.join(', ') },
+  });
+
+const hasMessageFilter = (row: MessageFilterRow): boolean => Boolean(row.messageFilter?.trim());
+
 /**
  * Rejects regex message filters that RE2 cannot compile (no lookarounds or backreferences)
- * or that compile too large to match synchronously, and alert filters no selected source carries.
+ * or that compile too large to match synchronously, alert filters no selected source carries,
+ * and alert reason filters for rule types whose alerts the automations account cannot read.
  */
 export const validateTriggerFilters = ({
   trigger,
@@ -63,6 +74,9 @@ export const validateTriggerFilters = ({
   for (const row of trigger.rows) {
     if (isAlertRow(row) && hasClassicOnlyFilters(row) && !passesClassic(row)) {
       throw badRequest(getClassicOnlyFiltersMessage());
+    }
+    if (isAlertRow(row) && hasMessageFilter(row) && !supportsMessageFilter(row.ruleTypeIds)) {
+      throw badRequest(getUnsupportedMessageFilterRuleTypesMessage());
     }
     if (!isSlackRow(row) && !isAlertRow(row)) continue;
     const pattern = regexFilterOf(row);
@@ -101,25 +115,41 @@ export const matchesSlackMessageFilters = (
 const classicAlertRowsOf = (rows: NightshiftTriggerRow[]): AlertRow[] =>
   rows.filter(isAlertRow).filter(passesClassic);
 
-/** Whether a classic alert must be looked up to check an alert row's message filter. */
-export const hasAlertMessageFilters = (rows: NightshiftTriggerRow[]): boolean =>
-  classicAlertRowsOf(rows).some((row) => Boolean(row.messageFilter?.trim()));
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Checks the classic alert rows again against the alert event and the alert's reason, since the
- * event has no reason, so the trigger condition cannot include the message filter, and the alert
- * may have matched another row instead.
+ * What an alert row message filter needs to decide whether a classic alert starts a run, since the
+ * alert status changed event has no reason, so the trigger condition cannot include the filter:
+ * - `match`: no filter applies, or a matching row has no filter. Nothing to look up.
+ * - `no_match`: only filtered rows match, and the alert's rule type cannot be filtered by reason,
+ *   because the automations account cannot read its alerts. Nothing to look up.
+ * - `check_reason`: look up the alert's reason and check it against `rows`.
  */
-export const matchesAlertMessageFilters = (
+export type AlertMessageFilterPlan =
+  | { kind: 'match' }
+  | { kind: 'no_match' }
+  | { kind: 'check_reason'; rows: AlertRow[] };
+
+export const planAlertMessageFilters = (
   rows: NightshiftTriggerRow[],
-  event: Record<string, unknown>,
-  reason: string | undefined
-): boolean => {
+  event: Record<string, unknown>
+): AlertMessageFilterPlan => {
   const alertRows = classicAlertRowsOf(rows);
-  if (!alertRows.some((row) => Boolean(row.messageFilter?.trim()))) return true;
-  return alertRows.some(
-    (row) =>
-      evaluateKql(buildClassicAlertRowCondition(row), { event }) &&
-      matchesMessageFilter(row, reason)
+  if (!alertRows.some(hasMessageFilter)) return { kind: 'match' };
+  // The alert may have matched another row instead.
+  const matching = alertRows.filter((row) =>
+    evaluateKql(buildClassicAlertRowCondition(row), { event })
   );
+  if (matching.some((row) => !hasMessageFilter(row))) return { kind: 'match' };
+  const rule = isRecord(event.rule) ? event.rule : {};
+  const ruleTypeId = typeof rule.ruleTypeId === 'string' ? rule.ruleTypeId : undefined;
+  if (!matching.length || !ruleTypeId || !MESSAGE_FILTER_RULE_TYPE_IDS.includes(ruleTypeId)) {
+    return { kind: 'no_match' };
+  }
+  return { kind: 'check_reason', rows: matching };
 };
+
+/** Whether the alert reason matches the message filter of any row. A missing reason never matches. */
+export const matchesAlertReason = (rows: AlertRow[], reason: string | undefined): boolean =>
+  rows.some((row) => matchesMessageFilter(row, reason));

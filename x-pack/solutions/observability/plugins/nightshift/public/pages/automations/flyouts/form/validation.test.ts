@@ -140,6 +140,7 @@ describe('automation validation', () => {
     it('blocks rule type, action group and reason filters when Kibana rule alerts are excluded', () => {
       const trigger = {
         ...(createTriggerFormValues('alert') as Extract<TriggerFormValues, { kind: 'alert' }>),
+        ruleTypeIds: ['slo.rules.burnRate'],
         messageFilter: '^CRITICAL:',
       };
       expect(canSaveAutomation({ ...values, trigger })).toBe(true);
@@ -147,6 +148,27 @@ describe('automation validation', () => {
       expect(canSaveAutomation({ ...values, trigger: universalOnly })).toBe(false);
       expect(getSaveBlocker({ ...values, trigger: universalOnly })).toContain(
         'only apply to Kibana rule alerts'
+      );
+    });
+
+    it.each([
+      ['no rule type', []],
+      ['a rule type the automations account cannot read', ['apm.error_rate']],
+      [
+        'an unsupported rule type next to a supported one',
+        ['slo.rules.burnRate', 'apm.error_rate'],
+      ],
+    ])('blocks a reason filter for %s', (_name, ruleTypeIds) => {
+      const trigger = {
+        ...(createTriggerFormValues('alert') as Extract<TriggerFormValues, { kind: 'alert' }>),
+        ruleTypeIds,
+        messageFilter: '^CRITICAL:',
+      };
+      expect(getSaveBlocker({ ...values, trigger })).toBe(
+        'The reason filter does not support the selected rule types. Select only supported rule types, or remove the reason filter.'
+      );
+      expect(getSaveBlocker({ ...values, trigger: { ...trigger, messageFilter: ' ' } })).toBe(
+        undefined
       );
     });
 

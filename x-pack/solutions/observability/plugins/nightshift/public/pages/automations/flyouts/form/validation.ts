@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import {
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
   parsePresetSchedule,
+  supportsMessageFilter,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { MAX_DAILY_LIMIT, UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
 import type { CatalogRule } from '../../../../data/rules/use_rule_catalog';
@@ -52,6 +53,17 @@ export const getClassicOnlyFiltersError = (
     ? i18n.translate('xpack.nightshift.automations.alertFilters.classicOnlyErrorMessage', {
         defaultMessage:
           'Rule type, action group and message filters only apply to Kibana rule alerts. Include Kibana rule alerts in the alert sources, or remove these filters.',
+      })
+    : undefined;
+
+/** A reason filter needs rule types whose alerts the automations account can read. */
+export const getUnsupportedReasonFilterError = (
+  trigger: Extract<TriggerFormValues, { kind: 'alert' }>
+): string | undefined =>
+  trigger.messageFilter.trim() && !supportsMessageFilter(trigger.ruleTypeIds)
+    ? i18n.translate('xpack.nightshift.automations.alertFilters.unsupportedReasonErrorMessage', {
+        defaultMessage:
+          'The reason filter does not support the selected rule types. Select only supported rule types, or remove the reason filter.',
       })
     : undefined;
 
@@ -122,6 +134,8 @@ export const getSaveBlocker = (
     if (severityError) return severityError;
     const classicOnlyError = getClassicOnlyFiltersError(values.trigger);
     if (classicOnlyError) return classicOnlyError;
+    const reasonError = getUnsupportedReasonFilterError(values.trigger);
+    if (reasonError) return reasonError;
   }
   if (values.instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
     return validationLabels.instructionsTooLong;

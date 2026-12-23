@@ -1254,4 +1254,76 @@ describe('automation budget enforcement before dispatch', () => {
       }
     }
   );
+
+  describe('an alert the reason filter cannot check', () => {
+    const runFilteredAlert = async (ruleTypeId: string) => {
+      const { definition, start, soClient } = setup(2, 0);
+      soClient.get.mockResolvedValueOnce({
+        id: 'a1',
+        type: 'nightshift-automation',
+        references: [],
+        attributes: {
+          workflowId: 'wf-1',
+          trigger: {
+            rows: [{ kind: 'alert', messageFilter: '^CRITICAL:', messageFilterMatchMode: 'regex' }],
+          },
+          runtime: {},
+        },
+      });
+      const result = await definition.handler(
+        createContext(
+          { automation_id: 'a1', subject_type: 'alert', subject_id: 'alert-1' },
+          'alerting.v1.alertStatusChanged',
+          {},
+          {
+            rule: { id: 'rule-1', name: 'Checkout latency', ruleTypeId },
+            alert: { uuid: 'alert-1', status: 'active', actionGroup: 'threshold_met' },
+          }
+        )
+      );
+      return { result, start };
+    };
+
+    beforeEach(() => {
+      jest.mocked(fetchInvestigationAlertSnapshots).mockReset();
+    });
+
+    it('skips a rule type it does not support as a non-match, without a lookup', async () => {
+      const { result, start } = await runFilteredAlert('apm.transaction_duration');
+      expect(result).toEqual({ output: { skip_reason: 'message_filter' } });
+      expect(fetchInvestigationAlertSnapshots).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('skips an alert the lookup cannot find as a non-match, without failing', async () => {
+      jest
+        .mocked(fetchInvestigationAlertSnapshots)
+        .mockRejectedValue(Boom.notFound('Alert with id alert-1 not found'));
+      const { result, start } = await runFilteredAlert('slo.rules.burnRate');
+      expect(result).toEqual({ output: { skip_reason: 'message_filter' } });
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a forbidden lookup', Boom.forbidden('Unauthorized to find alerts')],
+      [
+        'an Elasticsearch security exception',
+        Object.assign(new Error('security_exception'), {
+          statusCode: 403,
+        }),
+      ],
+    ])('skips %s as unreadable, without failing or retrying', async (_name, error) => {
+      jest.mocked(fetchInvestigationAlertSnapshots).mockRejectedValue(error);
+      const { result, start } = await runFilteredAlert('slo.rules.burnRate');
+      expect(result).toEqual({ output: { skip_reason: 'alert_unreadable' } });
+      expect(fetchInvestigationAlertSnapshots).toHaveBeenCalledTimes(1);
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('still fails on other lookup errors', async () => {
+      const failure = new Error('lookup failed');
+      jest.mocked(fetchInvestigationAlertSnapshots).mockRejectedValue(failure);
+      await expect(runFilteredAlert('slo.rules.burnRate')).rejects.toBe(failure);
+    });
+  });
 });

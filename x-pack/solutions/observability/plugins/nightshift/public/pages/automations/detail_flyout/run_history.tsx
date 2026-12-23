@@ -130,6 +130,12 @@ const getSkippedRunSummary = (run: Run, fallbackSource: string) => {
       values: { source },
     });
   }
+  if (skipReason === 'alert_unreadable') {
+    return i18n.translate('xpack.nightshift.automations.detail.skippedAlertUnreadableSummary', {
+      defaultMessage: '{source} · Alert reason could not be read',
+      values: { source },
+    });
+  }
   if (skipReason === 'no_open_investigation') {
     return i18n.translate('xpack.nightshift.automations.detail.skippedNoOpenInvestigationSummary', {
       defaultMessage: '{source} · Alert recovered with no open investigations to link it to',

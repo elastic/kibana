@@ -6,11 +6,22 @@
  */
 
 import React from 'react';
+import { getEbtProps } from '@kbn/ebt-click';
 import { EuiBadge, EuiIconTip, EuiPanel, EuiSpacer, EuiSwitch, EuiTextArea } from '@elastic/eui';
+import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../../../../common/ebt_constants';
+import { getEbtLabelProps } from '../../../../../../common/ebt_label_props';
 import { triggerLabels } from '../translations';
 import { PillPopover } from './pill_popover';
 
-/** A message filter with a regex switch, shared by the Slack and alert triggers. */
+const regexEbt = (action: string) => ({
+  action,
+  element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
+});
+
+/**
+ * A message filter with a regex switch, shared by the Slack and alert triggers. The switch reports
+ * a click as `regexEbtAction` when it is set.
+ */
 export const MessageFilterPill = ({
   value,
   isRegex,
@@ -19,6 +30,8 @@ export const MessageFilterPill = ({
   containsPlaceholder,
   regexPlaceholder,
   testSubject,
+  regexEbtAction,
+  isDisabled = false,
   readOnly = false,
 }: {
   value: string;
@@ -28,13 +41,20 @@ export const MessageFilterPill = ({
   containsPlaceholder: string;
   regexPlaceholder: string;
   testSubject: string;
+  regexEbtAction?: string;
+  isDisabled?: boolean;
   readOnly?: boolean;
 }) => {
   const trimmed = value.trim();
   const label = !trimmed ? emptyLabel : isRegex ? `/${trimmed}/` : trimmed;
   if (readOnly) return <EuiBadge>{label}</EuiBadge>;
   return (
-    <PillPopover ariaLabel={emptyLabel} label={label} testSubject={testSubject}>
+    <PillPopover
+      ariaLabel={emptyLabel}
+      label={label}
+      testSubject={testSubject}
+      isDisabled={isDisabled}
+    >
       {(close) => (
         <EuiPanel paddingSize="s" hasShadow={false} color="transparent" css={{ width: 340 }}>
           <EuiTextArea
@@ -78,6 +98,8 @@ export const MessageFilterPill = ({
               onChange({ messageFilter: value, messageFilterRegex: event.target.checked })
             }
             data-test-subj={`${testSubject}Regex`}
+            {...(regexEbtAction && getEbtProps(regexEbt(regexEbtAction)))}
+            labelProps={regexEbtAction ? getEbtLabelProps(regexEbt(regexEbtAction)) : undefined}
           />
         </EuiPanel>
       )}

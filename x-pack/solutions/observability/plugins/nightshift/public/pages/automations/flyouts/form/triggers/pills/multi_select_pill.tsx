@@ -6,12 +6,15 @@
  */
 
 import React from 'react';
+import { getEbtProps } from '@kbn/ebt-click';
 import { EuiBadge, EuiPopoverTitle, EuiSelectable, EuiText } from '@elastic/eui';
+import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../../../../common/ebt_constants';
 import { PillPopover } from './pill_popover';
 
 /**
  * Picks several values from a list. Selected values missing from the options, for example a rule
- * type that is no longer registered, stay listed so they can be removed.
+ * type that is no longer registered, stay listed so they can be removed. Each option reports a
+ * click as `ebtAction`, with its value as the detail.
  */
 export const MultiSelectPill = ({
   ariaLabel,
@@ -22,6 +25,7 @@ export const MultiSelectPill = ({
   searchPlaceholder,
   emptyMessage,
   testSubject,
+  ebtAction,
   readOnly = false,
 }: {
   ariaLabel: string;
@@ -32,6 +36,7 @@ export const MultiSelectPill = ({
   searchPlaceholder: string;
   emptyMessage?: string;
   testSubject: string;
+  ebtAction: string;
   readOnly?: boolean;
 }) => {
   if (readOnly) return <EuiBadge>{label}</EuiBadge>;
@@ -50,6 +55,11 @@ export const MultiSelectPill = ({
             value: option.value,
             label: option.label,
             checked: values.includes(option.value) ? 'on' : undefined,
+            ...getEbtProps({
+              action: ebtAction,
+              element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
+              detail: option.value,
+            }),
           }))}
           onChange={(next) =>
             onChange(next.filter(({ checked }) => checked === 'on').map(({ value }) => value))

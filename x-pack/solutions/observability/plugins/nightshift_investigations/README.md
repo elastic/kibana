@@ -57,6 +57,14 @@ severities and alert sources:
   filters use RE2, so they have no lookarounds, and are capped at 1,000 compiled instructions. A
   miss is a skipped run with `skip_reason: message_filter`.
 
+  The step reads the alert as the automations service account, so a reason filter only applies to
+  rule types whose alerts that account can read: `MESSAGE_FILTER_RULE_TYPE_IDS` in
+  `common/automation_limits.ts`, today SLO burn rate (`feature_slo.read`, on stateful and
+  Serverless). A row with a reason filter must set `ruleTypeIds`, all from that list, or saving it
+  fails. At run time, an alert of another rule type, or one the lookup cannot find, is a non-match
+  (`skip_reason: message_filter`), and a lookup the account is denied is skipped with
+  `skip_reason: alert_unreadable`. Neither fails nor retries the workflow.
+
 These three filters need fields only classic (Kibana rule) alerts carry, so a row that sets any of
 them matches classic alerts only, and is rejected when its alert sources exclude classic alerts.
 

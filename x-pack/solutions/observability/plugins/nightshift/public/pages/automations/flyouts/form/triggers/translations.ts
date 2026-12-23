@@ -457,6 +457,12 @@ export const alertFilterLabels = {
   reasonMatches: i18n.translate('xpack.nightshift.automations.alertFilters.reasonMatches', {
     defaultMessage: 'Regular expression, for example ^CRITICAL:',
   }),
+  reasonUnsupported: (ruleTypes: string) =>
+    i18n.translate('xpack.nightshift.automations.alertFilters.reasonUnsupported', {
+      defaultMessage:
+        'Reason filters work for these rule types only: {ruleTypes}. Select only these rule types to filter by reason.',
+      values: { ruleTypes },
+    }),
   help: i18n.translate('xpack.nightshift.automations.alertFilters.help', {
     defaultMessage:
       'Rule type, action group and reason filters apply to Kibana rule alerts only. The reason is the alert message, for example "CRITICAL: The burn rate…". A rule type sets its action group when the alert becomes active.',

@@ -60,9 +60,9 @@ import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../saved_objects/automation_saved
 import type { NightshiftAutomationAttributes } from '../lib/automations/types';
 import { createAutomationBudget, readAutomationUsage } from '../lib/automations/automation_budget';
 import {
-  hasAlertMessageFilters,
-  matchesAlertMessageFilters,
+  matchesAlertReason,
   matchesSlackMessageFilters,
+  planAlertMessageFilters,
 } from '../lib/automations/message_filter';
 import { ALERT_TRIGGER_TYPE } from '../lib/automations/generate_workflow_yaml';
 import { AutomationDailyLimitReachedError, InvestigationQuotaDeniedError } from '../client/errors';
@@ -106,12 +106,51 @@ const resolveAlerts = async ({
   }, ALERT_VISIBILITY_RETRY_OPTIONS);
 };
 
-/** The reason of a classic alert, which the alert status changed event does not carry. */
+const statusCodeOf = (error: unknown): number | undefined => {
+  if (isBoom(error)) return error.output.statusCode;
+  const statusCode = (error as { statusCode?: unknown } | undefined)?.statusCode;
+  return typeof statusCode === 'number' ? statusCode : undefined;
+};
+
+/**
+ * The reason of a classic alert, which the alert status changed event does not carry. `not_found`
+ * when no alert the automations account can read has this id, and `forbidden` when the lookup
+ * itself is denied.
+ */
 const resolveAlertReason = async (
   params: Parameters<typeof resolveAlerts>[0]
-): Promise<string | undefined> => {
-  const [alert] = await resolveAlerts(params);
-  return alert && alert.alert_version !== 'v2' ? alert.reason : undefined;
+): Promise<{ reason?: string } | 'not_found' | 'forbidden'> => {
+  try {
+    const [alert] = await resolveAlerts(params);
+    return { reason: alert && alert.alert_version !== 'v2' ? alert.reason : undefined };
+  } catch (error) {
+    const statusCode = statusCodeOf(error);
+    if (statusCode === 404) return 'not_found';
+    if (statusCode === 403) return 'forbidden';
+    throw error;
+  }
+};
+
+/**
+ * Why an alert does not start a run under the automation's alert reason filters, or undefined when
+ * it does. A filtered alert the lookup cannot find or read is a non-match, not a failure: the run is
+ * skipped, and is neither failed nor retried.
+ */
+const getAlertMessageFilterSkipReason = async ({
+  rows,
+  event,
+  ...lookup
+}: Parameters<typeof resolveAlerts>[0] & {
+  rows: NightshiftAutomationAttributes['trigger']['rows'];
+  event: Record<string, unknown>;
+}): Promise<'message_filter' | 'alert_unreadable' | undefined> => {
+  const plan = planAlertMessageFilters(rows, event);
+  if (plan.kind === 'match') return undefined;
+  if (plan.kind === 'no_match') return 'message_filter';
+  const resolved = await resolveAlertReason(lookup);
+  if (resolved === 'forbidden') return 'alert_unreadable';
+  if (resolved === 'not_found') return 'message_filter';
+  return matchesAlertReason(plan.rows, resolved.reason) ? undefined : 'message_filter';
 };
 
 const resolveAlertWithContext = async ({
@@ -259,24 +298,23 @@ export const triggerInvestigationStepDefinition = (
         if (
           execution.triggeredBy === ALERT_TRIGGER_TYPE &&
           input.subject_type === 'alert' &&
-          input.subject_id &&
-          hasAlertMessageFilters(automation.trigger.rows) &&
-          !matchesAlertMessageFilters(
-            automation.trigger.rows,
-            isRecord(event) ? event : {},
-            await resolveAlertReason({
-              subjectId: input.subject_id,
-              request,
-              spaceId,
-              getAlertsClient,
-              getEpisodeLookup,
-            })
-          )
+          input.subject_id
         ) {
-          context.logger.debug(
-            `Skipped alert ${input.subject_id} for automation ${input.automation_id}: no message filter matched its reason`
-          );
-          return { output: { skip_reason: 'message_filter' as const } };
+          const skipReason = await getAlertMessageFilterSkipReason({
+            rows: automation.trigger.rows,
+            event: isRecord(event) ? event : {},
+            subjectId: input.subject_id,
+            request,
+            spaceId,
+            getAlertsClient,
+            getEpisodeLookup,
+          });
+          if (skipReason) {
+            context.logger.debug(
+              `Skipped alert ${input.subject_id} for automation ${input.automation_id}: ${skipReason}`
+            );
+            return { output: { skip_reason: skipReason } };
+          }
         }
         if (!isManualAutomationRun) {
           const { dailyDispatchLimit } = automation.runtime;

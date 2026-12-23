@@ -8,9 +8,9 @@
 import type { AlertRow, SlackRow } from './generate_workflow_yaml';
 import type { NightshiftTriggerRow } from './types';
 import {
-  hasAlertMessageFilters,
-  matchesAlertMessageFilters,
+  matchesAlertReason,
   matchesSlackMessageFilters,
+  planAlertMessageFilters,
   validateTriggerFilters,
 } from './message_filter';
 
@@ -53,44 +53,67 @@ const alertEvent = (ruleTypeId = 'slo.rules.burnRate') => ({
 const CRITICAL_REASON = 'CRITICAL: The burn rate for the past 1h is 20.1';
 const HIGH_REASON = 'HIGH: The burn rate for the past 6h is 6.94';
 
-describe('matchesAlertMessageFilters', () => {
-  it.each<[string, NightshiftTriggerRow[], string | undefined, boolean]>([
-    ['matches the regex on the reason', [burnRateRow()], CRITICAL_REASON, true],
-    ['skips a reason the regex does not match', [burnRateRow()], HIGH_REASON, false],
-    ['skips an alert without a reason', [burnRateRow()], undefined, false],
+describe('planAlertMessageFilters', () => {
+  it.each<[string, NightshiftTriggerRow[], string, ReturnType<typeof planAlertMessageFilters>]>([
     [
-      'matches a substring case sensitively',
-      [burnRateRow({ messageFilter: 'CRITICAL', messageFilterMatchMode: undefined })],
-      'critical burn rate',
-      false,
+      'checks the reason of a filtered row',
+      [burnRateRow()],
+      'slo.rules.burnRate',
+      {
+        kind: 'check_reason',
+        rows: [burnRateRow()],
+      },
+    ],
+    [
+      'passes when no row has a message filter',
+      [{ kind: 'alert' }],
+      'slo.rules.burnRate',
+      {
+        kind: 'match',
+      },
+    ],
+    [
+      'passes an alert another row matched, without a lookup',
+      [burnRateRow(), { kind: 'alert', ruleNames: ['checkout burn rate'] }],
+      'slo.rules.burnRate',
+      { kind: 'match' },
     ],
     [
       'checks the row filters again',
       [burnRateRow({ ruleTypeIds: ['apm.error_rate'] })],
-      CRITICAL_REASON,
-      false,
+      'slo.rules.burnRate',
+      { kind: 'no_match' },
     ],
     [
-      'passes an alert another row matched',
-      [burnRateRow(), { kind: 'alert', ruleNames: ['checkout burn rate'] }],
-      HIGH_REASON,
-      true,
+      'does not look up a rule type the reason filter does not support',
+      [burnRateRow({ ruleTypeIds: undefined })],
+      'apm.error_rate',
+      { kind: 'no_match' },
     ],
-    ['passes when no row has a message filter', [{ kind: 'alert' }], HIGH_REASON, true],
-  ])('%s', (_name, rows, reason, expected) => {
-    expect(matchesAlertMessageFilters(rows, alertEvent(), reason)).toBe(expected);
+    [
+      'ignores rows that exclude classic alerts and Slack rows',
+      [regexRow('^FIRING'), burnRateRow({ alertSources: ['classic'], alertSourceMode: 'exclude' })],
+      'slo.rules.burnRate',
+      { kind: 'match' },
+    ],
+  ])('%s', (_name, rows, ruleTypeId, expected) => {
+    expect(planAlertMessageFilters(rows, alertEvent(ruleTypeId))).toEqual(expected);
   });
 });
 
-describe('hasAlertMessageFilters', () => {
-  it('ignores rows that exclude classic alerts and Slack rows', () => {
-    expect(
-      hasAlertMessageFilters([
-        regexRow('^FIRING'),
-        burnRateRow({ alertSources: ['classic'], alertSourceMode: 'exclude' }),
-      ])
-    ).toBe(false);
-    expect(hasAlertMessageFilters([burnRateRow()])).toBe(true);
+describe('matchesAlertReason', () => {
+  it.each<[string, AlertRow, string | undefined, boolean]>([
+    ['matches the regex on the reason', burnRateRow(), CRITICAL_REASON, true],
+    ['skips a reason the regex does not match', burnRateRow(), HIGH_REASON, false],
+    ['skips an alert without a reason', burnRateRow(), undefined, false],
+    [
+      'matches a substring case sensitively',
+      burnRateRow({ messageFilter: 'CRITICAL', messageFilterMatchMode: undefined }),
+      'critical burn rate',
+      false,
+    ],
+  ])('%s', (_name, row, reason, expected) => {
+    expect(matchesAlertReason([row], reason)).toBe(expected);
   });
 });
 
@@ -116,6 +139,21 @@ describe('validateTriggerFilters', () => {
       'alert filters on a row without classic alerts',
       burnRateRow({ messageFilter: undefined, alertSources: ['internal'] }),
       'Rule type, action group and message filters only apply to Kibana rule alerts. Include Kibana rule alerts in the alert sources, or remove these filters.',
+    ],
+    [
+      'a reason filter without a rule type',
+      burnRateRow({ ruleTypeIds: undefined }),
+      'Reason filters only apply to these rule types: slo.rules.burnRate.',
+    ],
+    [
+      'a reason filter on a rule type it does not support',
+      burnRateRow({ ruleTypeIds: ['slo.rules.burnRate', 'apm.error_rate'] }),
+      'Reason filters only apply to these rule types: slo.rules.burnRate.',
+    ],
+    [
+      'a rule type filter without a reason filter',
+      burnRateRow({ ruleTypeIds: ['apm.error_rate'], messageFilter: undefined }),
+      undefined,
     ],
   ])('%s', (_name, row, error) => {
     const validate = () => validateTriggerFilters({ trigger: { rows: [row] } });

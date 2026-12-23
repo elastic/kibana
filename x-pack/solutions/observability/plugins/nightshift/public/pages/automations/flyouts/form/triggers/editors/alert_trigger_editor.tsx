@@ -8,6 +8,11 @@
 import React from 'react';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import {
+  MESSAGE_FILTER_RULE_TYPE_IDS,
+  supportsMessageFilter,
+} from '@kbn/nightshift-investigations-plugin/common';
+import { NIGHTSHIFT_EBT_ACTIONS } from '../../../../../../common/ebt_constants';
 import type { TriggerFormValues } from '../../automation_form_values';
 import { PillPopover } from '../pills/pill_popover';
 import { Sentence, SentenceIcon } from '../pills/sentence';
@@ -26,7 +31,11 @@ import { rulePillLabel } from './rule_selection';
 import { AlertSeverityPicker } from './alert_severity_picker';
 import { AlertSourcePicker, alertSourcePillLabel } from './alert_source_picker';
 import { getSupportedAlertSeverities } from '../../alert_severity';
-import { getAlertSeverityError, getClassicOnlyFiltersError } from '../../validation';
+import {
+  getAlertSeverityError,
+  getClassicOnlyFiltersError,
+  getUnsupportedReasonFilterError,
+} from '../../validation';
 
 type AlertTrigger = Extract<TriggerFormValues, { kind: 'alert' }>;
 
@@ -95,6 +104,15 @@ export const AlertTriggerEditor = ({
   const showActionGroups =
     trigger.actionGroups.length > 0 || (!readOnly && trigger.ruleTypeIds.length > 0);
   const showReason = !readOnly || trigger.messageFilter.trim() !== '';
+  const reasonSupported = supportsMessageFilter(trigger.ruleTypeIds);
+  const reasonError = getUnsupportedReasonFilterError(trigger);
+  const showReasonUnsupported = showReason && !readOnly && !reasonSupported;
+  const reasonRuleTypeNames = i18n.formatList(
+    'disjunction',
+    MESSAGE_FILTER_RULE_TYPE_IDS.map(
+      (id) => (ruleTypes ?? []).find((ruleType) => ruleType.id === id)?.name ?? id
+    )
+  );
   const showFilterHelp =
     !readOnly &&
     (trigger.ruleTypeIds.length > 0 ||
@@ -141,6 +159,7 @@ export const AlertTriggerEditor = ({
                 searchPlaceholder={alertFilterLabels.searchRuleTypes}
                 emptyMessage={isRuleTypesError ? alertFilterLabels.ruleTypesLoadError : undefined}
                 testSubject="automationAlertRuleTypes"
+                ebtAction={NIGHTSHIFT_EBT_ACTIONS.SELECT_AUTOMATION_RULE_TYPE}
                 readOnly={readOnly}
               />
             </EuiFlexItem>
@@ -190,6 +209,7 @@ export const AlertTriggerEditor = ({
                 onChange={(actionGroups) => onChange({ ...trigger, actionGroups })}
                 searchPlaceholder={alertFilterLabels.searchActionGroups}
                 testSubject="automationAlertActionGroups"
+                ebtAction={NIGHTSHIFT_EBT_ACTIONS.SELECT_AUTOMATION_ACTION_GROUP}
                 readOnly={readOnly}
               />
             </EuiFlexItem>
@@ -209,6 +229,9 @@ export const AlertTriggerEditor = ({
                 containsPlaceholder={alertFilterLabels.reasonContains}
                 regexPlaceholder={alertFilterLabels.reasonMatches}
                 testSubject="automationAlertReason"
+                regexEbtAction={NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTOMATION_REASON_REGEX}
+                // Keep an unsupported filter editable, so it can be cleared.
+                isDisabled={!reasonSupported && !trigger.messageFilter.trim()}
                 readOnly={readOnly}
               />
             </EuiFlexItem>
@@ -220,6 +243,22 @@ export const AlertTriggerEditor = ({
           <EuiSpacer size="s" />
           <EuiText size="xs" color="danger" role="alert">
             {classicOnlyError}
+          </EuiText>
+        </>
+      )}
+      {reasonError && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs" color="danger" role="alert">
+            {reasonError}
+          </EuiText>
+        </>
+      )}
+      {showReasonUnsupported && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs" color="subdued" data-test-subj="automationAlertReasonUnsupported">
+            {alertFilterLabels.reasonUnsupported(reasonRuleTypeNames)}
           </EuiText>
         </>
       )}
