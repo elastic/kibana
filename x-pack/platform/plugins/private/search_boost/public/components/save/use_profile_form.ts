@@ -42,7 +42,7 @@ export const useProfileForm = <Context = undefined>() => {
   };
 
   const saveProfile = async (input: BoostProfileInput) => {
-    if (await save(input, true)) {
+    if (await save(input, { isNew: true })) {
       closeProfileForm(input.name);
     }
   };

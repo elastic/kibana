@@ -19,6 +19,7 @@ import { useKibana } from '../../common/lib/kibana';
 import { ECSMappingEditorField } from '../../packs/queries/lazy_ecs_mapping_editor_field';
 import type { SavedQueriesDropdownProps } from '../../saved_queries/saved_queries_dropdown';
 import { SavedQueriesDropdown } from '../../saved_queries/saved_queries_dropdown';
+import { canRunStoredQueries } from '../../common/permissions';
 
 const euiCodeBlockCss = {
   minHeight: '100px',
@@ -42,7 +43,8 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
   disabled,
   handleSubmitForm,
 }) => {
-  const { formState, watch, resetField, setValue } = useFormContext<LiveQueryFormFields>();
+  const { formState, watch, resetField, setValue, getValues } =
+    useFormContext<LiveQueryFormFields>();
   const [advancedContentState, setAdvancedContentState] = useState<EuiAccordionProps['forceState']>(
     () => (isEmpty(formState.defaultValues?.ecs_mapping) ? 'closed' : 'open')
   );
@@ -106,11 +108,20 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
           setAdvancedContentState('open');
         }
       } else {
-        resetField('savedQueryId');
+        // The bind branch registered these as field defaults, so a bare resetField() would restore
+        // the cleared saved query's id, mapping and timeout and the server would run its stored SQL.
+        // The SQL stays editable, so keep the current text but drop it (and the id) as defaults;
+        // otherwise a later resetField() from the parent (mode switch) would resurrect them.
+        const currentQuery = getValues('query');
+        resetField('savedQueryId', { defaultValue: null });
+        resetField('query', { defaultValue: '' });
+        setValue('query', currentQuery);
+        resetField('ecs_mapping', { defaultValue: {} });
+        resetField('timeout', { defaultValue: QUERY_TIMEOUT.DEFAULT });
         boundSqlRef.current = null;
       }
     },
-    [resetField]
+    [getValues, resetField, setValue]
   );
 
   const handleToggle = useCallback((isOpen: any) => {
@@ -133,9 +144,9 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
       ),
     [permissions.readSavedQueries, permissions.runSavedQueries, permissions.writeLiveQueries]
   );
-  const isSavedQueryDisabled = useMemo(
-    () => !permissions.runSavedQueries || !permissions.readSavedQueries,
-    [permissions.readSavedQueries, permissions.runSavedQueries]
+  const canPickSavedQuery = useMemo(
+    () => !!permissions.readSavedQueries && canRunStoredQueries(permissions),
+    [permissions]
   );
 
   const commands = useMemo(
@@ -153,9 +164,7 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
 
   return (
     <>
-      {!isSavedQueryDisabled && (
-        <SavedQueriesDropdown disabled={isSavedQueryDisabled} onChange={handleSavedQueryChange} />
-      )}
+      {canPickSavedQuery && <SavedQueriesDropdown onChange={handleSavedQueryChange} />}
 
       <EuiFormRow
         isInvalid={!!error?.message}

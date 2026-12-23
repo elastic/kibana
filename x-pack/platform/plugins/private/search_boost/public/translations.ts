@@ -876,6 +876,13 @@ export const SAVED_TOAST_TEXT = i18n.translate('xpack.searchBoost.save.successTo
     'Changes take effect as resources are provisioned, which can take a while for larger projects.',
 });
 
+export const SAVED_AS_NEW_TOAST_TEXT = i18n.translate(
+  'xpack.searchBoost.saveAsNew.successToastText',
+  {
+    defaultMessage: 'No boost rules use it yet.',
+  }
+);
+
 export const getProfileSavedToast = (name: string): string =>
   i18n.translate('xpack.searchBoost.saveProfile.successToast', {
     defaultMessage: 'Saved boost profile "{name}"',
