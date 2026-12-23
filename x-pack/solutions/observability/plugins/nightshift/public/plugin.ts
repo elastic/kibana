@@ -227,6 +227,7 @@ export class NightshiftPlugin implements Plugin<
             pluginsStart,
             ensureEbtEvents: this.ensureEbtEvents,
             canOpen: () =>
+              pluginsStart.nightshiftInvestigations !== undefined &&
               getNightshiftCapabilities(coreStart.application.capabilities.nightshift).canShow,
           });
         }

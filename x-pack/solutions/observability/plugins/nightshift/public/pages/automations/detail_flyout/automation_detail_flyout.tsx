@@ -166,6 +166,50 @@ const labels = {
   }),
 };
 
+interface SharedDetailFlyoutProps {
+  automations: Automation[];
+  automation: Automation;
+  canManage: boolean;
+  /** Why editing is not possible, shown on the disabled controls instead of hiding them. */
+  editDisabledReason?: string;
+  usedToday: number;
+  runRange: RunRange;
+  rangeLabel: string;
+  onClose: () => void;
+  /** When omitted, Actions → Clone is hidden. */
+  onClone?: (automation: Automation) => void;
+  /**
+   * Embedded (onboarding) hosts select another automation without routing. When set, prev/next
+   * and keyboard shortcuts call this instead of `history.push`.
+   */
+  onSelectAutomation?: (automation: Automation) => void;
+  /**
+   * Keep Overview / Run history off `/automations/:id[/runs]` routes, so the flyout can sit on a
+   * page that is not the Automations list. Tab state is owned by the host so prev/next keep it.
+   */
+  embedded?: boolean;
+  embeddedRunsTab?: boolean;
+  onEmbeddedRunsTabChange?: (isRunsTab: boolean) => void;
+}
+
+interface ManagedDetailFlyoutProps extends SharedDetailFlyoutProps {
+  historyKey?: undefined;
+  onRun: (automation: Automation) => void;
+  isRunPending: boolean;
+  onDelete: (automation: Automation) => void;
+}
+
+interface HostedDetailFlyoutProps extends SharedDetailFlyoutProps {
+  /** Stacks a read-only flyout in the history group of another flyout, so its menu offers Back. */
+  historyKey: symbol;
+  canManage: false;
+  onRun?: undefined;
+  isRunPending?: undefined;
+  onDelete?: undefined;
+}
+
+type AutomationDetailFlyoutProps = ManagedDetailFlyoutProps | HostedDetailFlyoutProps;
+
 export const AutomationDetailFlyout = ({
   automations,
   automation,
@@ -184,36 +228,7 @@ export const AutomationDetailFlyout = ({
   embeddedRunsTab = false,
   onEmbeddedRunsTabChange,
   historyKey,
-}: {
-  automations: Automation[];
-  automation: Automation;
-  canManage: boolean;
-  /** Why editing is not possible, shown on the disabled controls instead of hiding them. */
-  editDisabledReason?: string;
-  usedToday: number;
-  runRange: RunRange;
-  rangeLabel: string;
-  onClose: () => void;
-  onRun?: (automation: Automation) => void;
-  isRunPending?: boolean;
-  /** When omitted, Actions → Clone is hidden. */
-  onClone?: (automation: Automation) => void;
-  onDelete?: (automation: Automation) => void;
-  /**
-   * Embedded (onboarding) hosts select another automation without routing. When set, prev/next
-   * and keyboard shortcuts call this instead of `history.push`.
-   */
-  onSelectAutomation?: (automation: Automation) => void;
-  /**
-   * Keep Overview / Run history off `/automations/:id[/runs]` routes, so the flyout can sit on a
-   * page that is not the Automations list. Tab state is owned by the host so prev/next keep it.
-   */
-  embedded?: boolean;
-  embeddedRunsTab?: boolean;
-  onEmbeddedRunsTabChange?: (isRunsTab: boolean) => void;
-  /** Stacks a read-only flyout in the history group of another flyout, so its menu offers Back. */
-  historyKey?: symbol;
-}) => {
+}: AutomationDetailFlyoutProps) => {
   const titleId = useGeneratedHtmlId();
   const runTitleId = useGeneratedHtmlId();
   const { euiTheme } = useEuiTheme();
@@ -475,7 +490,7 @@ export const AutomationDetailFlyout = ({
             css={css`
               display: flex;
               align-items: center;
-              gap: 8px;
+              gap: ${euiTheme.size.s};
               padding: 0 ${isEditing ? euiTheme.size.base : euiTheme.size.s};
               min-height: ${euiTheme.size.xxxl};
               border-bottom: ${euiTheme.border.thin};

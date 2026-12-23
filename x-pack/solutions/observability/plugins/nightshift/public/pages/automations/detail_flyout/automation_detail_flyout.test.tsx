@@ -129,17 +129,15 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
           <AutomationDetailFlyout
             automations={[currentAutomation]}
             automation={currentAutomation}
-            canManage={canManage}
             editDisabledReason={editDisabledReason}
             usedToday={usedToday}
             runRange={runRange}
             rangeLabel="Last 24 hours"
             onClose={onClose}
             onClone={jest.fn()}
-            onDelete={jest.fn()}
-            onRun={onRun}
-            isRunPending={isRunPending}
-            historyKey={historyKey}
+            {...(historyKey
+              ? { historyKey, canManage: false as const }
+              : { canManage, onDelete: jest.fn(), onRun, isRunPending })}
           />
         </Router>
       </I18nProvider>
@@ -476,7 +474,7 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
   });
 
   it('stacked in another flyout, offers only a link to the Automations page', () => {
-    renderFlyout({ canManage: false, historyKey: Symbol('host') });
+    renderFlyout({ historyKey: Symbol('host') });
 
     expect(screen.getByTestId('automationOpenInAppButton')).toHaveAttribute(
       'href',

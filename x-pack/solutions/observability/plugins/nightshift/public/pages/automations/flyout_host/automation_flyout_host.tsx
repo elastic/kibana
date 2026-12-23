@@ -52,12 +52,13 @@ const AutomationFlyoutById = ({
   const { data, isError } = useFetchAutomations({ enabled: isReady });
   const automations = useMemo(() => data?.automations ?? [], [data?.automations]);
   const [openedAt] = useState(() => Date.now());
+  const automation = automations.find(({ id }) => id === automationId);
+  const usageAutomations = useMemo(() => (automation ? [automation] : []), [automation]);
   const { runRange, usedToday } = useAutomationUsage(
-    automations,
+    usageAutomations,
     { start: 'now-48h', end: 'now' },
     openedAt
   );
-  const automation = automations.find(({ id }) => id === automationId);
 
   if (!automation) {
     const isUnavailable = isError || automationId === undefined || data !== undefined;
