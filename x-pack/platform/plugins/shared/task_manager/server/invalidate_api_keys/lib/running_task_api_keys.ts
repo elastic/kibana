@@ -78,16 +78,24 @@ interface CollectProtectedApiKeyIdsOpts {
   apiKeyIds: string[];
   savedObjectsClient: SavedObjectsClientContract;
   savedObjectType: string;
+  /**
+   * Epoch timestamp (`now - removalDelay`). Any pending invalidation marker with
+   * `createdAt > gracePeriodCutoffMs` protects its `apiKeyId` so an older marker
+   * from a prior failed mutation cannot bypass the grace period of a newer marker.
+   */
+  gracePeriodCutoffMs?: number;
 }
 
 /**
- * Returns apiKeyIds that still belong to a live run.
+ * Returns apiKeyIds that still belong to a live run or have a newer pending invalidation marker
+ * still within the removal delay grace period.
  * Every pending object for those ids is read, including objects newer than the removal delay.
  */
 export async function collectApiKeyIdsProtectedByRunningTasks({
   apiKeyIds,
   savedObjectsClient,
   savedObjectType,
+  gracePeriodCutoffMs,
 }: CollectProtectedApiKeyIdsOpts): Promise<Set<string>> {
   // Only api_key_to_invalidate maps a plaintext apiKeyId and stores a running-task marker.
   // Alerting encrypts apiKeyId. Alerting v2 does not map it, so this filter is rejected
@@ -102,6 +110,7 @@ export async function collectApiKeyIdsProtectedByRunningTasks({
   }
 
   const markers: RunningTaskMarker[] = [];
+  const protectedApiKeyIds = new Set<string>();
   for (let offset = 0; offset < uniqueApiKeyIds.length; offset += PAGE_SIZE) {
     const batch = uniqueApiKeyIds.slice(offset, offset + PAGE_SIZE);
     const finder = savedObjectsClient.createPointInTimeFinder<ApiKeyToInvalidate>({
@@ -119,6 +128,14 @@ export async function collectApiKeyIdsProtectedByRunningTasks({
     try {
       for await (const response of finder.find()) {
         markers.push(...markersFromSavedObjects(response.saved_objects));
+        if (gracePeriodCutoffMs !== undefined) {
+          for (const savedObject of response.saved_objects) {
+            const { apiKeyId, createdAt } = savedObject.attributes;
+            if (apiKeyId && Date.parse(createdAt) > gracePeriodCutoffMs) {
+              protectedApiKeyIds.add(apiKeyId);
+            }
+          }
+        }
       }
     } finally {
       await finder.close();
@@ -129,7 +146,6 @@ export async function collectApiKeyIdsProtectedByRunningTasks({
     markers.map((marker) => marker.taskId),
     savedObjectsClient
   );
-  const protectedApiKeyIds = new Set<string>();
   for (const marker of markers) {
     const startedAt = startedAtByTaskId.get(marker.taskId);
     if (startedAt && Date.parse(startedAt) === Date.parse(marker.taskStartedAt)) {

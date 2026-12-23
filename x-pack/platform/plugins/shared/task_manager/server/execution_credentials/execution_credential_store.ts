@@ -280,6 +280,44 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
     return this.esoClient;
   }
 
+  private async rollbackCreatedKeys(
+    id: string,
+    createdTargets: InvalidationTarget[]
+  ): Promise<void> {
+    if (createdTargets.length === 0) {
+      return;
+    }
+
+    try {
+      await markApiKeysForInvalidationStrict(createdTargets, this.invalidationSoClient);
+    } catch (rollbackError) {
+      const keyIds = createdTargets.map((target) => target.apiKeyId).join(', ');
+      this.opts.logger.error(
+        `Failed to queue newly minted API keys [${keyIds}] for invalidation while rolling back execution credential "${id}": ${(rollbackError as Error).message}`
+      );
+    }
+  }
+
+  private async cleanupQueuedMarkers(id: string, markerIds: string[]): Promise<void> {
+    if (markerIds.length === 0) {
+      return;
+    }
+
+    await Promise.all(
+      markerIds.map(async (markerId) => {
+        try {
+          await this.invalidationSoClient.delete(INVALIDATE_API_KEY_SO_NAME, markerId);
+        } catch (cleanupError) {
+          if (!SavedObjectsErrorHelpers.isNotFoundError(cleanupError)) {
+            this.opts.logger.warn(
+              `Failed to clean up pending invalidation marker "${markerId}" for execution credential "${id}": ${(cleanupError as Error).message}`
+            );
+          }
+        }
+      })
+    );
+  }
+
   private async grantKeys(
     id: string,
     ownerType: string,
@@ -311,13 +349,7 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
       }
       return { granted, createdTargets };
     } catch (error) {
-      if (createdTargets.length > 0) {
-        await this.opts.apiKeyStrategy.markForInvalidation(
-          createdTargets,
-          this.opts.logger,
-          this.invalidationSoClient
-        );
-      }
+      await this.rollbackCreatedKeys(id, createdTargets);
       throw error;
     }
   }
@@ -341,13 +373,7 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
         overwrite: false,
       });
     } catch (error) {
-      if (createdTargets.length > 0) {
-        await this.opts.apiKeyStrategy.markForInvalidation(
-          createdTargets,
-          this.opts.logger,
-          this.invalidationSoClient
-        );
-      }
+      await this.rollbackCreatedKeys(id, createdTargets);
       throw error;
     }
   }
@@ -371,7 +397,27 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
       );
     }
 
-    const { granted, createdTargets } = await this.grantKeys(id, expected.ownerType, opts);
+    const previousTargets = getInvalidationTargets(id, current.attributes, this.opts.logger);
+    // Queue previous keys strictly BEFORE minting replacement keys so an unavailable invalidation
+    // queue aborts without creating any untracked keys. While `current` remains live,
+    // `invalidate_api_keys_task`'s in-use guard on `execution-credential` prevents premature
+    // revocation (rollout keeps consumers disabled until mixed-version nodes have upgraded).
+    const queuedMarkerIds = await markApiKeysForInvalidationStrict(
+      previousTargets,
+      this.invalidationSoClient
+    );
+
+    let granted: ApiKeySOFields;
+    let createdTargets: InvalidationTarget[];
+    try {
+      ({ granted, createdTargets } = await this.grantKeys(id, expected.ownerType, opts));
+    } catch (error) {
+      // `update` was never attempted, so `current` is guaranteed unchanged; clean up the markers
+      // we just created best-effort.
+      await this.cleanupQueuedMarkers(id, queuedMarkerIds);
+      throw error;
+    }
+
     // Preserve the full stored binding during rotation; `expected.params` may be a verified subset.
     const nextAttributes = toStoredAttributes(
       {
@@ -381,26 +427,14 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
       current.attributes.spaceId,
       granted
     );
-    const previousTargets = getInvalidationTargets(id, current.attributes, this.opts.logger);
 
     try {
-      // Queue previous keys strictly before overwriting the credential so a crash after `update`
-      // cannot orphan them. While `current` is still live, `invalidate_api_keys_task`'s in-use
-      // guard on `execution-credential` prevents premature revocation (rollout keeps consumers
-      // disabled until mixed-version nodes without that guard have upgraded).
-      await markApiKeysForInvalidationStrict(previousTargets, this.invalidationSoClient);
       await this.credentialSoClient.update(EXECUTION_CREDENTIAL_SO_NAME, id, nextAttributes, {
         version: current.version,
         mergeAttributes: false,
       });
     } catch (error) {
-      if (createdTargets.length > 0) {
-        await this.opts.apiKeyStrategy.markForInvalidation(
-          createdTargets,
-          this.opts.logger,
-          this.invalidationSoClient
-        );
-      }
+      await this.rollbackCreatedKeys(id, createdTargets);
       throw error;
     }
   }

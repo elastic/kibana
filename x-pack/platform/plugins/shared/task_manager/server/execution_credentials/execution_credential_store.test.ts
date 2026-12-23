@@ -36,6 +36,17 @@ const BASE_PARAMS = {
 const createRequest = (spaceId = 'team-a'): KibanaRequest =>
   httpServerMock.createKibanaRequest({ spaceId });
 
+const createBulkCreateSuccessResponse = (
+  objects: Array<{ type: string; attributes: unknown }>
+) => ({
+  saved_objects: objects.map((obj, index) => ({
+    id: `inv-${index + 1}`,
+    type: obj.type,
+    attributes: obj.attributes,
+    references: [],
+  })),
+});
+
 const setupStore = ({
   registeredOwners = new Set([OWNER_TYPE]),
   canEncrypt = true,
@@ -54,7 +65,9 @@ const setupStore = ({
   const coreStart = coreMock.createStart();
   const credentialSoClient = savedObjectsClientMock.create();
   const invalidationSoClient = savedObjectsClientMock.create();
-  invalidationSoClient.bulkCreate.mockResolvedValue({ saved_objects: [] });
+  invalidationSoClient.bulkCreate.mockImplementation(async (objects) =>
+    createBulkCreateSuccessResponse(objects)
+  );
   coreStart.savedObjects.getUnsafeInternalClient.mockImplementation((opts) => {
     if (opts?.includedHiddenTypes?.includes(EXECUTION_CREDENTIAL_SO_NAME)) {
       return credentialSoClient;
@@ -242,8 +255,9 @@ describe('ExecutionCredentialStore', () => {
       });
     });
 
-    it('rolls back newly created API keys if saved object creation fails', async () => {
-      const { store, credentialSoClient, invalidationSoClient, apiKeyStrategy } = setupStore();
+    it('rolls back newly created API keys if saved object creation fails and logs if rollback fails', async () => {
+      const { store, credentialSoClient, invalidationSoClient, apiKeyStrategy, logger } =
+        setupStore();
       const createdTarget: InvalidationTarget = { apiKeyId: 'es-new' };
       apiKeyStrategy.grantApiKeys.mockImplementation(async (_tasks, _req, _sec, opts) => {
         opts?.onApiKeyCreated?.(createdTarget);
@@ -273,10 +287,37 @@ describe('ExecutionCredentialStore', () => {
         )
       ).rejects.toThrow(/conflict/i);
 
-      expect(apiKeyStrategy.markForInvalidation).toHaveBeenCalledWith(
-        [createdTarget],
-        expect.anything(),
-        invalidationSoClient
+      expect(invalidationSoClient.bulkCreate).toHaveBeenCalledWith([
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({ apiKeyId: 'es-new' }),
+        },
+      ]);
+      expect(logger.error).not.toHaveBeenCalled();
+
+      // When rollback itself fails (per-item error), log explicitly without masking the original error
+      invalidationSoClient.bulkCreate.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: 'inv-1',
+            type: INVALIDATE_API_KEY_SO_NAME,
+            attributes: {},
+            references: [],
+            error: { statusCode: 429, error: 'Too Many Requests', message: 'rejected' },
+          },
+        ],
+      });
+
+      await expect(
+        store.create(
+          CREDENTIAL_ID,
+          { ownerType: OWNER_TYPE, params: BASE_PARAMS },
+          { request: createRequest('team-a'), cloneApiKey: true }
+        )
+      ).rejects.toThrow(/conflict/i);
+
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringMatching(new RegExp(`es-new.*${CREDENTIAL_ID}`))
       );
     });
 
@@ -324,13 +365,13 @@ describe('ExecutionCredentialStore', () => {
       },
     };
 
-    it('replaces the full key set with mergeAttributes: false and queues previous keys before update', async () => {
+    it('queues previous keys before granting replacement keys and updating with mergeAttributes: false', async () => {
       const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
         setupStore();
       const callOrder: string[] = [];
-      invalidationSoClient.bulkCreate.mockImplementation(async () => {
+      invalidationSoClient.bulkCreate.mockImplementation(async (objects) => {
         callOrder.push('queueInvalidation');
-        return { saved_objects: [] };
+        return createBulkCreateSuccessResponse(objects);
       });
       credentialSoClient.update.mockImplementation(async () => {
         callOrder.push('updateCredential');
@@ -343,8 +384,9 @@ describe('ExecutionCredentialStore', () => {
         attributes: existingAttributes,
         references: [],
       });
-      apiKeyStrategy.grantApiKeys.mockResolvedValue(
-        new Map<string, ApiKeySOFields>([
+      apiKeyStrategy.grantApiKeys.mockImplementation(async () => {
+        callOrder.push('grantKeys');
+        return new Map<string, ApiKeySOFields>([
           [
             CREDENTIAL_ID,
             {
@@ -359,8 +401,8 @@ describe('ExecutionCredentialStore', () => {
               },
             },
           ],
-        ])
-      );
+        ]);
+      });
 
       await store.replace(
         CREDENTIAL_ID,
@@ -368,7 +410,7 @@ describe('ExecutionCredentialStore', () => {
         { request: createRequest('team-a'), cloneApiKey: true }
       );
 
-      expect(callOrder).toEqual(['queueInvalidation', 'updateCredential']);
+      expect(callOrder).toEqual(['queueInvalidation', 'grantKeys', 'updateCredential']);
       expect(credentialSoClient.update).toHaveBeenCalledWith(
         EXECUTION_CREDENTIAL_SO_NAME,
         CREDENTIAL_ID,
@@ -447,9 +489,7 @@ describe('ExecutionCredentialStore', () => {
       );
     });
 
-    it('aborts replace and rolls back newly granted keys if invalidation queue throws or returns partial errors', async () => {
-      const newTarget: InvalidationTarget = { apiKeyId: 'new-es-id' };
-
+    it('aborts replace before granting replacement keys if invalidation queue throws, returns partial errors, or omits results', async () => {
       const runWithInvalidationMock = async (
         setupInvalidation: (
           bulkCreate: ReturnType<typeof savedObjectsClientMock.create>['bulkCreate']
@@ -464,22 +504,6 @@ describe('ExecutionCredentialStore', () => {
           attributes: existingAttributes,
           references: [],
         });
-        apiKeyStrategy.grantApiKeys.mockImplementation(async (_tasks, _req, _sec, opts) => {
-          opts?.onApiKeyCreated?.(newTarget);
-          return new Map([
-            [
-              CREDENTIAL_ID,
-              {
-                apiKey: 'bmV3LWVzOnNlY3JldA==',
-                userScope: {
-                  apiKeyId: 'new-es-id',
-                  spaceId: asSpaceId('team-a'),
-                  apiKeyCreatedByUser: false,
-                },
-              },
-            ],
-          ]);
-        });
         setupInvalidation(invalidationSoClient.bulkCreate);
 
         await expect(
@@ -490,12 +514,8 @@ describe('ExecutionCredentialStore', () => {
           )
         ).rejects.toThrow();
 
+        expect(apiKeyStrategy.grantApiKeys).not.toHaveBeenCalled();
         expect(credentialSoClient.update).not.toHaveBeenCalled();
-        expect(apiKeyStrategy.markForInvalidation).toHaveBeenCalledWith(
-          [newTarget],
-          expect.anything(),
-          invalidationSoClient
-        );
       };
 
       await runWithInvalidationMock((mock) => {
@@ -520,6 +540,34 @@ describe('ExecutionCredentialStore', () => {
           ],
         });
       });
+      await runWithInvalidationMock((mock) => {
+        mock.mockResolvedValue({ saved_objects: [] });
+      });
+    });
+
+    it('cleans up pre-queued markers when grantKeys fails before update is attempted', async () => {
+      const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
+        setupStore();
+      esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+        id: CREDENTIAL_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: 'v1',
+        attributes: existingAttributes,
+        references: [],
+      });
+      apiKeyStrategy.grantApiKeys.mockRejectedValue(new Error('grant failed'));
+
+      await expect(
+        store.replace(
+          CREDENTIAL_ID,
+          { ownerType: OWNER_TYPE, params: BASE_PARAMS },
+          { request: createRequest('team-a'), cloneApiKey: true }
+        )
+      ).rejects.toThrow('grant failed');
+
+      expect(credentialSoClient.update).not.toHaveBeenCalled();
+      expect(invalidationSoClient.delete).toHaveBeenCalledWith(INVALIDATE_API_KEY_SO_NAME, 'inv-1');
+      expect(invalidationSoClient.delete).toHaveBeenCalledWith(INVALIDATE_API_KEY_SO_NAME, 'inv-2');
     });
 
     it('rejects spaceId mismatch without granting keys', async () => {
@@ -543,7 +591,7 @@ describe('ExecutionCredentialStore', () => {
       expect(apiKeyStrategy.grantApiKeys).not.toHaveBeenCalled();
     });
 
-    it('rolls back newly granted keys on version conflict', async () => {
+    it('rolls back newly granted keys on version conflict via strict invalidation queue', async () => {
       const { store, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
         setupStore();
       esoClient.getDecryptedAsInternalUser.mockResolvedValue({
@@ -582,12 +630,13 @@ describe('ExecutionCredentialStore', () => {
         )
       ).rejects.toThrow(/conflict/i);
 
-      expect(apiKeyStrategy.markForInvalidation).toHaveBeenCalledTimes(1);
-      expect(apiKeyStrategy.markForInvalidation).toHaveBeenCalledWith(
-        [newTarget],
-        expect.anything(),
-        invalidationSoClient
-      );
+      expect(invalidationSoClient.bulkCreate).toHaveBeenCalledTimes(2);
+      expect(invalidationSoClient.bulkCreate).toHaveBeenLastCalledWith([
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({ apiKeyId: 'new-es-id' }),
+        },
+      ]);
     });
 
     it('allows replacing an undecryptable credential, queues ES key, and logs an error for undecryptable UIAM key', async () => {
@@ -689,9 +738,9 @@ describe('ExecutionCredentialStore', () => {
     it('queues Kibana-owned keys before deleting the saved object with optimistic version check', async () => {
       const { store, esoClient, credentialSoClient, invalidationSoClient } = setupStore();
       const callOrder: string[] = [];
-      invalidationSoClient.bulkCreate.mockImplementation(async () => {
+      invalidationSoClient.bulkCreate.mockImplementation(async (objects) => {
         callOrder.push('queueInvalidation');
-        return { saved_objects: [] };
+        return createBulkCreateSuccessResponse(objects);
       });
       credentialSoClient.delete.mockImplementation(async () => {
         callOrder.push('deleteCredential');
@@ -778,13 +827,13 @@ describe('ExecutionCredentialStore', () => {
       });
 
       let bulkCreateCalls = 0;
-      invalidationSoClient.bulkCreate.mockImplementation(async () => {
+      invalidationSoClient.bulkCreate.mockImplementation(async (objects) => {
         bulkCreateCalls += 1;
         if (bulkCreateCalls === 1) {
           enteredRemoveQueue();
           await deleteGate;
         }
-        return { saved_objects: [] };
+        return createBulkCreateSuccessResponse(objects);
       });
 
       apiKeyStrategy.grantApiKeys.mockResolvedValue(
@@ -894,6 +943,9 @@ describe('ExecutionCredentialStore', () => {
             },
           ],
         });
+      });
+      await runWithInvalidationMock((mock) => {
+        mock.mockResolvedValue({ saved_objects: [] });
       });
     });
 
