@@ -915,7 +915,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
         <div
           css={css`
             flex: 0 0 auto;
-            padding: ${euiTheme.size.m};
+            padding: 0 ${euiTheme.size.base} ${euiTheme.size.base};
           `}
         >
           <UnitReadOnlyCallout />

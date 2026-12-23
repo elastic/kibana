@@ -9,24 +9,24 @@ import type {
   BulkResponseItem,
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
-import type { SessionEventRole } from '@kbn/context-engine-common';
+import { MAX_RECALL_SESSION_IDS, type SessionEventRole } from '@kbn/context-engine-common';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import {
-  MAX_RECALL_SESSION_IDS,
   MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
   MAX_SESSION_EVENTS_SEARCH_SIZE,
 } from '../../common/constants';
 import { SESSION_EVENTS_DATA_STREAM } from './data_streams';
-import type {
-  SaveEventResult,
-  SearchSessionEventsInput,
-  SessionEventInput,
-  SessionEventSearchResult,
-  SessionEventsScope,
-  SessionEventsService,
-  StoredSessionEvent,
-  StoredSessionEventTypeFields,
+import {
+  MISSING_SEQ,
+  type SaveEventResult,
+  type SearchSessionEventsInput,
+  type SessionEventInput,
+  type SessionEventSearchResult,
+  type SessionEventsScope,
+  type SessionEventsService,
+  type StoredSessionEvent,
+  type StoredSessionEventTypeFields,
 } from './types';
 
 const SEARCHABLE_EVENT_ROLES: readonly SessionEventRole[] = ['user', 'assistant'];
@@ -252,9 +252,16 @@ export const createSessionEventsService = (
       ignore_unavailable: true,
       allow_partial_search_results: false,
       size,
-      sort: [{ '@timestamp': 'asc' }, { session_id: 'asc' }, { id: 'asc' }],
-      ...(after && { search_after: [Date.parse(since), after.sessionId, after.eventId] }),
-      _source: ['@timestamp', 'session_id', 'turn_id', 'id'],
+      sort: [
+        { '@timestamp': 'asc' },
+        { session_id: 'asc' },
+        { seq: { order: 'asc', missing: MISSING_SEQ } },
+        { id: 'asc' },
+      ],
+      ...(after && {
+        search_after: [Date.parse(since), after.sessionId, after.seq, after.eventId],
+      }),
+      _source: ['@timestamp', 'session_id', 'turn_id', 'id', 'seq'],
       query: {
         bool: {
           filter: [
@@ -274,6 +281,7 @@ export const createSessionEventsService = (
             {
               savedAt: _source['@timestamp'],
               sessionId: _source.session_id,
+              seq: _source.seq ?? MISSING_SEQ,
               eventId: _source.id,
               turnId: _source.turn_id,
             },
