@@ -508,6 +508,7 @@ describe('checkAndSkipIfExistingScheduledExecution', () => {
               }),
             }),
           ],
+          refresh: 'wait_for',
         })
       );
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Found stale execution'));

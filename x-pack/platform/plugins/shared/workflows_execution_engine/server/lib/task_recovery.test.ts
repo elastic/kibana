@@ -248,6 +248,34 @@ describe('resolveInterruptedWorkflowRunTask', () => {
     );
   });
 
+  it('lets a retried task expire a queued run past its queue-ttl and leaves a younger one alone', async () => {
+    const resolveQueuedCreatedAt = (createdAt: string) => {
+      mockExecutionLookup(workflowExecutionsDataClient, {
+        id: 'x',
+        spaceId: 'default',
+        workflowId: 'w',
+        status: ExecutionStatus.QUEUED,
+        createdAt,
+        workflowDefinition: { settings: { concurrency: { 'queue-ttl': '5m' } } },
+      } as EsWorkflowExecution);
+      return resolveInterruptedWorkflowRunTask({
+        workflowExecutionRepository: repository,
+        stepExecutionRepository,
+        workflowRunId: 'x',
+        spaceId: 'default',
+        taskAttempts: 2,
+        logger,
+      });
+    };
+
+    await expect(
+      resolveQueuedCreatedAt(new Date(Date.now() - 10 * 60_000).toISOString())
+    ).resolves.toEqual({ action: 'run_workflow' });
+    await expect(resolveQueuedCreatedAt(new Date().toISOString())).resolves.toEqual(
+      expect.objectContaining({ action: 'task_complete', reason: 'noop' })
+    );
+  });
+
   it('returns run_workflow when execution is missing on retry and logs a warning', async () => {
     mockExecutionLookup(workflowExecutionsDataClient, null);
     const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});

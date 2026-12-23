@@ -77,6 +77,10 @@ describe('drainConcurrencyQueueSlots', () => {
     jest.clearAllMocks();
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('promotes at most one queued execution per drain when max is 1', async () => {
     const countMock = jest.fn().mockResolvedValueOnce(0).mockResolvedValue(1);
     const workflowExecutionRepository = {
@@ -295,7 +299,29 @@ describe('drainConcurrencyQueueSlots', () => {
       ]);
     });
 
-    it('fails it when it has no expiry task, so it does not stay queued', async () => {
+    it('leaves it queued for its task when that task cannot be reached right now', async () => {
+      jest.useFakeTimers();
+      const { statuses, workflowExecutionRepository } = createExpiredHeadRepository();
+      promoteQueuedRunTask.mockImplementation(async ({ executionId }: { executionId: string }) => {
+        if (executionId === 'exec-expired') {
+          throw SavedObjectsErrorHelpers.decorateEsUnavailableError(new Error('ES unavailable'));
+        }
+      });
+
+      const drainPromise = drainConcurrencyQueueSlots({
+        ...baseParams,
+        workflowExecutionRepository,
+      });
+      await jest.advanceTimersByTimeAsync(2_000);
+      await drainPromise;
+
+      expect(Object.fromEntries(statuses)).toEqual({
+        'exec-expired': ExecutionStatus.QUEUED,
+        'exec-valid': ExecutionStatus.PENDING,
+      });
+    });
+
+    it('skips it itself when it has no expiry task, without promoting it', async () => {
       jest.useFakeTimers();
       const { statuses, workflowExecutionRepository } = createExpiredHeadRepository();
       promoteQueuedRunTask.mockImplementation(async ({ executionId }: { executionId: string }) => {
@@ -310,13 +336,39 @@ describe('drainConcurrencyQueueSlots', () => {
       });
       await jest.advanceTimersByTimeAsync(2_000);
       await drainPromise;
-      jest.useRealTimers();
 
       expect(Object.fromEntries(statuses)).toEqual({
-        'exec-expired': ExecutionStatus.FAILED,
+        'exec-expired': ExecutionStatus.SKIPPED,
         'exec-valid': ExecutionStatus.PENDING,
       });
     });
+  });
+
+  it('looks past a run that search still returns as queued after it left the queue', async () => {
+    const promoteMock = jest.fn().mockResolvedValue(false);
+    const workflowExecutionRepository = {
+      // Bounds the drain when the stale run is not looked past.
+      countExecutionsByConcurrencyGroupAndStatuses: jest
+        .fn()
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValue(1),
+      getOldestQueuedExecutionIdByConcurrencyGroup: jest.fn(
+        async (_key: string, _spaceId: string, excludedIds: string[] = []) =>
+          excludedIds.includes('exec-stale') ? null : 'exec-stale'
+      ),
+      tryCasPromoteQueuedWorkflowExecutionToPending: promoteMock,
+      getWorkflowExecutionById: jest.fn().mockResolvedValue({
+        id: 'exec-stale',
+        spaceId: 'default',
+        status: ExecutionStatus.SKIPPED,
+      }),
+    } as unknown as WorkflowExecutionRepository;
+
+    await drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository });
+
+    expect(promoteMock).toHaveBeenCalledTimes(1);
   });
 
   it('defaults missing triggeredBy to manual when promoting', async () => {

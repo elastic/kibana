@@ -135,7 +135,8 @@ export async function checkAndSkipIfExistingScheduledExecution(
         {
           message: taskRecoveryMessages.scheduledStale,
         },
-        {},
+        // The queue drain and concurrency check that follow count slots through search, so they must see this write.
+        { refresh: 'wait_for' },
         existingExecution
       );
       return { skipped: false };
