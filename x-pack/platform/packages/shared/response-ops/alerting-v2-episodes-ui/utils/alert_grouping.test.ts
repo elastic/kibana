@@ -560,6 +560,46 @@ describe('alert_grouping', () => {
       );
       expect(tree).toHaveLength(1);
       expect(tree[0]).toMatchObject({ label: 'web-01', count: 2 });
+
+      const classicKeywordGroupingAlert = makeClassicAlert({
+        'episode.id': 'c-kw-stored',
+        source_grouping: { 'host.name.keyword': 'web-01' },
+      });
+      const baseTree = buildAlertGroupTree(
+        [universalAlert, classicKeywordGroupingAlert],
+        ['data.host.name'],
+        context
+      );
+      expect(baseTree).toHaveLength(1);
+      expect(baseTree[0]).toMatchObject({ label: 'web-01', count: 2 });
+
+      expect(
+        extractGroupValue(classicKeywordGroupingAlert, 'kibana.alert.grouping.host.name', context)
+      ).toMatchObject({
+        key: 'value:web-01',
+        label: 'web-01',
+      });
+      expect(
+        extractGroupValue(
+          classicKeywordGroupingAlert,
+          'kibana.alert.grouping.host.name.keyword',
+          context
+        )
+      ).toMatchObject({
+        key: 'value:web-01',
+        label: 'web-01',
+      });
+
+      const bothKeysAlert = makeClassicAlert({
+        'episode.id': 'c-both',
+        source_grouping: { 'host.name': 'base-val', 'host.name.keyword': 'kw-val' },
+      });
+      expect(extractGroupValue(bothKeysAlert, 'data.host.name', context)).toMatchObject({
+        label: 'base-val',
+      });
+      expect(extractGroupValue(bothKeysAlert, 'data.host.name.keyword', context)).toMatchObject({
+        label: 'kw-val',
+      });
     });
 
     it('extracts kibana.alert.grouping sub-fields and bare kibana.alert.grouping on classic alerts', () => {

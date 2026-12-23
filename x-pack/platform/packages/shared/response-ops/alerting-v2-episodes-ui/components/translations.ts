@@ -379,3 +379,78 @@ export const ALERTS_GROUP_BY_UNGROUPED_LABEL = i18n.translate(
     defaultMessage: 'Ungrouped',
   }
 );
+
+export const ALERTS_GROUP_BY_BUTTON_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.groupByButtonLabel',
+  {
+    defaultMessage: 'Group by',
+  }
+);
+
+export const getAlertsGroupByButtonTooltip = (selected: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.alerts.grouping.groupByButtonTooltip', {
+    defaultMessage: 'Group alerts by: {selected}',
+    values: { selected },
+  });
+
+export const ALERTS_GROUP_BY_POPOVER_ARIA_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.popoverAriaLabel',
+  {
+    defaultMessage: 'Group alerts by',
+  }
+);
+
+export const getAlertsGroupByPanelTitle = (maxLevels: number) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.alerts.grouping.selectGroupingsTitle', {
+    defaultMessage: 'Select up to {maxLevels} groupings',
+    values: { maxLevels },
+  });
+
+export const ALERTS_GROUP_BY_OPTION_NONE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.noneDropDownOptionLabel',
+  {
+    defaultMessage: 'None',
+  }
+);
+
+export const ALERTS_GROUP_BY_OPTION_CUSTOM_FIELD = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldDropDownOptionLabel',
+  {
+    defaultMessage: 'Custom field',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_PANEL_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldPanelTitle',
+  {
+    defaultMessage: 'Group by custom field',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldLabel',
+  {
+    defaultMessage: 'Field',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_FIELD_HELP_TEXT = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldDescription',
+  {
+    defaultMessage: 'Select an alert data field or classic alert field to group by.',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_FIELD_PLACEHOLDER = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldPlaceholder',
+  {
+    defaultMessage: 'Select a field',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_FIELD_ADD_BUTTON = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldAddButtonLabel',
+  {
+    defaultMessage: 'Add',
+  }
+);
