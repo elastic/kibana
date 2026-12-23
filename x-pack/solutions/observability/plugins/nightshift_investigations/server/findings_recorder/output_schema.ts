@@ -637,7 +637,7 @@ export const FINDINGS_JSON_SCHEMA = {
                   type: 'string',
                   enum: HYPOTHESIS_CHECK_OUTCOMES,
                   description:
-                    'Compares the data with expected, never with the status: supports when the data matched expected, contradicts when it did not, not_tested only when the data for it was not looked at. Once it was, supports or contradicts by whether expected held, even when that does not settle the hypothesis. The checks that ruled out a dismissed hypothesis are contradicts.',
+                    'Compares the data with expected, never with the status: supports when the data matched expected, contradicts when it did not, inconclusive when it was looked at but cannot show either way, not_tested only when the data for it was not looked at. Once it was, supports or contradicts whenever the data shows whether expected held, even when that does not settle the hypothesis; inconclusive only when it cannot, such as a search that returned nothing where absence proves nothing. The checks that ruled out a dismissed hypothesis are contradicts.',
                 },
               },
               required: ['expected', 'found', 'outcome'],

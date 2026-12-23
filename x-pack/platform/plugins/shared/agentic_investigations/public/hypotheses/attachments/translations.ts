@@ -57,6 +57,9 @@ export const HYPOTHESIS_CHECK_OUTCOME_LABELS: Record<HypothesisCheckOutcome, str
   contradicts: i18n.translate('xpack.agenticInvestigations.hypotheses.checkOutcome.contradicts', {
     defaultMessage: 'Contradicts the hypothesis',
   }),
+  inconclusive: i18n.translate('xpack.agenticInvestigations.hypotheses.checkOutcome.inconclusive', {
+    defaultMessage: 'Inconclusive',
+  }),
   not_tested: i18n.translate('xpack.agenticInvestigations.hypotheses.checkOutcome.notTested', {
     defaultMessage: 'Not tested',
   }),

@@ -1630,6 +1630,9 @@ describe('runFindingsPass with workspace files', () => {
       expect(prompt).toContain('outcome compares the data with expected, never with the status');
       expect(prompt).toContain('The checks that ruled out a dismissed hypothesis are contradicts.');
       expect(prompt).toContain('not_tested only when the data for it was not looked at');
+      expect(prompt).toContain(
+        'inconclusive when the data was looked at but cannot show either way'
+      );
       expect(prompt).toContain('  - unknowns: the blind spots');
       expect(prompt).toContain("Every card shows it as '90% likely the cause'");
       expect(prompt).toContain('never "I checked..."');

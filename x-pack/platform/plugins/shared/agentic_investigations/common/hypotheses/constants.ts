@@ -26,7 +26,12 @@ export const MAX_HYPOTHESIS_UNKNOWNS = 3;
 export const HYPOTHESIS_STATUSES = ['investigating', 'dismissed', 'confirmed'] as const;
 
 /** What one check found: the expectation held, it did not, or it was not tested. */
-export const HYPOTHESIS_CHECK_OUTCOMES = ['supports', 'contradicts', 'not_tested'] as const;
+export const HYPOTHESIS_CHECK_OUTCOMES = [
+  'supports',
+  'contradicts',
+  'inconclusive',
+  'not_tested',
+] as const;
 
 /** Agent Builder builtin tool that records an investigation's hypotheses. */
 export const SET_HYPOTHESES_TOOL_ID = 'agentic_investigations.set_hypotheses' as const;

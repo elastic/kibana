@@ -173,10 +173,11 @@ const Row = ({
 
 const CHECK_OUTCOME_ICONS: Record<
   HypothesisCheckOutcome,
-  { type: string; color: 'success' | 'danger' | 'subdued' }
+  { type: string; color: 'success' | 'danger' | 'warning' | 'subdued' }
 > = {
   supports: { type: 'check', color: 'success' },
   contradicts: { type: 'cross', color: 'danger' },
+  inconclusive: { type: 'dotInCircle', color: 'warning' },
   not_tested: { type: 'minus', color: 'subdued' },
 };
 

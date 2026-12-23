@@ -160,6 +160,11 @@ describe('HypothesesView', () => {
               outcome: 'contradicts',
             },
             {
+              expected: 'Slow query logs name the new query',
+              found: 'No slow query logs in the window.',
+              outcome: 'inconclusive',
+            },
+            {
               expected: 'Latency recovers on rollback',
               found: 'No rollback yet.',
               outcome: 'not_tested',
@@ -199,6 +204,11 @@ describe('HypothesesView', () => {
       expect(
         within(screen.getByTestId('investigationHypothesisCheck-contradicts')).getByText(
           'Contradicts the hypothesis'
+        )
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId('investigationHypothesisCheck-inconclusive')).getByText(
+          'Inconclusive'
         )
       ).toBeInTheDocument();
       expect(screen.getByTestId('investigationHypothesisCheck-not_tested')).toHaveTextContent(
