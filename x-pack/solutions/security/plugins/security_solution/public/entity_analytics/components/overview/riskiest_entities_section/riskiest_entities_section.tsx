@@ -28,13 +28,12 @@ import {
   getString,
 } from '../../home/entities_grid';
 import type { ReadAccess, Row } from '../../home/entities_grid';
-import { CRITICALITY_FIELD } from '../../home/entities_grid/common';
+import { CRITICALITY_FIELD, WATCHLISTS_FIELD } from '../../home/entities_grid/common';
 import { useEntityGridData } from '../../home/entities_grid/hooks/use_entity_grid_data';
 import type { UseEntityGridDataOptions } from '../../home/entities_grid/hooks/use_entity_grid_context';
 import { useEntityRowActions } from '../../home/entities_grid/hooks/use_entity_row_actions';
 import { ALERT_COUNT_FIELD } from '../../home/entities_grid/queries/alerts';
 import { buildEntityFiltersExpression } from '../../home/entities_grid/queries/entity_filters';
-import { WATCHLISTS_FIELD } from '../../home/entities_grid/queries/resolved_entities';
 import { RISK_SCORE_CHANGE_FIELD } from '../../home/entities_grid/queries/risk_score_change';
 import { OverviewSection } from '../overview_section';
 import { RiskiestEntityRow } from './riskiest_entity_row';
@@ -157,7 +156,7 @@ export const RiskiestEntitiesSection: React.FC<RiskiestEntitiesSectionProps> = (
       return (
         <EuiSkeletonRectangle
           width={220}
-          height={14}
+          height={16}
           borderRadius="m"
           contentAriaLabel={ENTITY_COUNT_SKELETON_LABEL}
         />
@@ -186,12 +185,12 @@ export const RiskiestEntitiesSection: React.FC<RiskiestEntitiesSectionProps> = (
               <div>
                 <EuiFlexGroup aria-hidden="true">
                   <EuiFlexItem grow={false}>
-                    <EuiSkeletonRectangle width={40} height={40} borderRadius="m" />
+                    <EuiSkeletonRectangle width={36} height={36} borderRadius="m" />
                   </EuiFlexItem>
                   <EuiFlexItem>
                     <EuiFlexGroup direction="column" gutterSize="xs">
                       <EuiFlexItem>
-                        <EuiSkeletonRectangle width={140} height={18} borderRadius="m" />
+                        <EuiSkeletonRectangle width={140} height={16} borderRadius="m" />
                       </EuiFlexItem>
                       <EuiFlexItem>
                         <EuiSkeletonRectangle width={80} height={16} borderRadius="m" />
