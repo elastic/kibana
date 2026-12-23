@@ -10,6 +10,7 @@ import { useEuiTheme } from '@elastic/eui';
 import { Chart, LayoutDirection, Metric } from '@elastic/charts';
 import type { HealthData } from './types';
 import * as i18n from './translations';
+import { humanizeMs } from './humanize_ms';
 
 export const HealthOverviewCards = memo(function HealthOverviewCards({
   health,
@@ -118,26 +119,3 @@ export const HealthOverviewCards = memo(function HealthOverviewCards({
     </Chart>
   );
 });
-
-function humanizeMs(ms: number): string {
-  if (ms < 1000) {
-    return `${ms} ms`;
-  }
-
-  const totalSeconds = ms / 1000;
-  if (totalSeconds < 60) {
-    return `${totalSeconds.toFixed(1)}s`;
-  }
-
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = Math.round(totalSeconds % 60);
-
-  if (minutes < 60) {
-    return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-
-  return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
-}
