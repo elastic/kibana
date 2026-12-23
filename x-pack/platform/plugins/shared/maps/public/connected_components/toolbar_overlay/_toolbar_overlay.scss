@@ -1,7 +1,7 @@
 .mapToolbarOverlay {
   position: absolute;
-  top: ($euiSizeM + $euiSizeS) + ($euiSizeXL * 2); // Position and height of mapbox controls plus margin
-  left: $euiSizeM;
+  top: ($mapToolbarOffset + $euiSizeS) + ($mapToolbarButtonSize * 2); // Position and height of mapbox controls plus margin
+  left: $mapToolbarOffset;
   z-index: 2; // Sit on top of mapbox controls shadow
 }
 
@@ -33,7 +33,7 @@
 }
 
 .mapToolbarOverlay__button {
-  @include size($euiSizeXL);
+  @include size($mapToolbarButtonSize);
   overflow: hidden;
 
   .mapToolbarOverlay__buttonAnchor--fill {
