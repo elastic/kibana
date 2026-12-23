@@ -153,6 +153,7 @@ export {
   INVESTIGATION_STATUS_URL,
   INVESTIGATIONS_INTERNAL_URL,
   INVESTIGATIONS_PRIVILEGES_URL,
+  INVESTIGATIONS_SEVERITY_BUCKETS_URL,
   INVESTIGATIONS_SEVERITY_COUNTS_URL,
   INVESTIGATIONS_UI_CAPABILITY_MANAGE,
   INVESTIGATIONS_UI_CAPABILITY_READ,
@@ -186,6 +187,8 @@ export type {
   InvestigationMetadataStatus,
   InvestigationProposalSummary,
   InvestigationSeverity,
+  InvestigationSeverityBucket,
+  InvestigationSeverityBucketsResponse,
   InvestigationSeverityCounts,
   InvestigationSeverityFilterValue,
   InvestigationsSortField,
@@ -194,6 +197,8 @@ export type {
   ListInvestigationsQuery,
   ListInvestigationsQueryInput,
   ListInvestigationsResponse,
+  SeverityBucketsQuery,
+  SeverityBucketsQueryInput,
 } from './investigations/investigation';
 
 export {

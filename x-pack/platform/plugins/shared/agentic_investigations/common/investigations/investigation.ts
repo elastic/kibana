@@ -28,6 +28,7 @@ import {
   MAX_INVESTIGATION_FILTER_VALUES,
   MAX_INVESTIGATION_ID_FILTER_VALUES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
+  MAX_SEVERITY_BUCKETS,
 } from './constants';
 
 const MAX_ID_LENGTH = 256;
@@ -109,6 +110,29 @@ export const listInvestigationsQuerySchema = investigationFiltersSchema
   });
 export type ListInvestigationsQueryInput = z.input<typeof listInvestigationsQuerySchema>;
 export type ListInvestigationsQuery = z.output<typeof listInvestigationsQuerySchema>;
+
+const MIN_SEVERITY_BUCKET_SECONDS = 60;
+
+/** The list filters plus a required time range split into buckets of `bucket_size_seconds`. */
+export const severityBucketsQuerySchema = lazySchema(() =>
+  investigationFiltersSchema
+    .extend({
+      created_after: isoDateTime({ offset: true }),
+      created_before: isoDateTime({ offset: true }),
+      bucket_size_seconds: z.coerce.number().int().min(MIN_SEVERITY_BUCKET_SECONDS),
+    })
+    .refine(
+      ({ created_after: start, created_before: end }) => Date.parse(end) > Date.parse(start),
+      { message: 'created_before must be after created_after' }
+    )
+    .refine(
+      ({ created_after: start, created_before: end, bucket_size_seconds: size }) =>
+        Math.ceil((Date.parse(end) - Date.parse(start)) / (size * 1000)) <= MAX_SEVERITY_BUCKETS,
+      { message: `the range must not span more than ${MAX_SEVERITY_BUCKETS} buckets` }
+    )
+);
+export type SeverityBucketsQueryInput = z.input<typeof severityBucketsQuerySchema>;
+export type SeverityBucketsQuery = z.output<typeof severityBucketsQuerySchema>;
 
 /** The investigation template fields this API reads. A missing status reads as open. */
 export interface InvestigationMetadata {
@@ -215,3 +239,14 @@ export interface ListInvestigationsResponse {
 
 /** Filtered investigations per severity. Investigations without a severity are not counted. */
 export type InvestigationSeverityCounts = Record<InvestigationSeverity, number>;
+
+/** Filtered investigations created in `[start, start + bucket size)`, per severity. */
+export interface InvestigationSeverityBucket {
+  start: string;
+  counts: InvestigationSeverityCounts;
+}
+
+/** One bucket per step of the range, in ascending time order. Empty buckets are present. */
+export interface InvestigationSeverityBucketsResponse {
+  buckets: InvestigationSeverityBucket[];
+}
