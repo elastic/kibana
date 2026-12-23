@@ -33,6 +33,7 @@ describe('ConcurrencyManager', () => {
       getRunningExecutionsByConcurrencyGroup: jest.fn(),
       getWorkflowExecutionStatusesByIds: jest.fn(),
       getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
+      getWorkflowExecutionsByIds: jest.fn().mockResolvedValue(new Map()),
       countExecutionsByConcurrencyGroupAndStatuses: jest.fn(),
       bulkUpdateWorkflowExecutions: jest.fn().mockResolvedValue(undefined),
       updateWorkflowExecution: jest.fn(),
@@ -457,7 +458,9 @@ describe('ConcurrencyManager', () => {
           cancelledBy: 'system',
         },
       ]);
-      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1');
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1', {
+        spaceId: 'default',
+      });
       expect(publishFinishedWorkflowExecution).not.toHaveBeenCalled();
     });
 
@@ -499,8 +502,12 @@ describe('ConcurrencyManager', () => {
           cancelledBy: 'system',
         },
       ]);
-      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1');
-      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-2');
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1', {
+        spaceId: 'default',
+      });
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-2', {
+        spaceId: 'default',
+      });
     });
 
     it('keeps two slots when cancel-in-progress admissions run one after another', async () => {
@@ -547,7 +554,105 @@ describe('ConcurrencyManager', () => {
         },
       ]);
       expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledTimes(1);
-      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1');
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1', {
+        spaceId: 'default',
+      });
+    });
+
+    it('preserves existing cancelledAt on repeated cancel-in-progress collisions', async () => {
+      const settings: ConcurrencySettings = {
+        key: 'server-1',
+        strategy: 'cancel-in-progress',
+        max: 1,
+      };
+      mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup.mockResolvedValue([
+        'exec-1',
+      ]);
+      mockWorkflowExecutionRepository.getWorkflowExecutionsByIds.mockResolvedValue(
+        new Map([
+          [
+            'exec-1',
+            {
+              id: 'exec-1',
+              spaceId: 'default',
+              workflowId: 'wf-1',
+              cancelRequested: true,
+              cancelledAt: '2026-01-01T00:00:00.000Z',
+            } as any,
+          ],
+        ])
+      );
+
+      const result = await concurrencyManager.checkConcurrency(
+        settings,
+        'server-1',
+        'exec-2',
+        'default'
+      );
+
+      expect(result).toBe(true);
+      expect(mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions).not.toHaveBeenCalled();
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1', {
+        spaceId: 'default',
+      });
+    });
+
+    it('uses a bound displaced execution own runAs and passes only spaceId for unbound runs', async () => {
+      const settings: ConcurrencySettings = {
+        key: 'server-1',
+        strategy: 'cancel-in-progress',
+        max: 1,
+      };
+      mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup.mockResolvedValue([
+        'exec-bound',
+        'exec-unbound',
+      ]);
+      mockWorkflowExecutionRepository.getWorkflowExecutionsByIds.mockResolvedValue(
+        new Map([
+          [
+            'exec-bound',
+            {
+              id: 'exec-bound',
+              spaceId: 'sec-space',
+              workflowId: 'wf-bound',
+              workflowDefinition: {
+                settings: {
+                  run_as: 'sa-displaced',
+                },
+              },
+            } as any,
+          ],
+          [
+            'exec-unbound',
+            {
+              id: 'exec-unbound',
+              spaceId: 'sec-space',
+              workflowId: 'wf-unbound',
+            } as any,
+          ],
+        ])
+      );
+
+      const result = await concurrencyManager.checkConcurrency(
+        settings,
+        'server-1',
+        'exec-incoming',
+        'sec-space'
+      );
+
+      expect(result).toBe(true);
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-bound', {
+        spaceId: 'sec-space',
+        runAs: {
+          workloadType: 'workflow',
+          workloadId: 'wf-bound',
+          spaceId: 'sec-space',
+          expectedServiceAccountId: 'sa-displaced',
+        },
+      });
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-unbound', {
+        spaceId: 'sec-space',
+      });
     });
 
     it('should use default max concurrency of 1 when not specified', async () => {
@@ -902,7 +1007,9 @@ describe('ConcurrencyManager', () => {
           1
         );
         // Verify that forceRunIdleTasks was called and the error is propagated
-        expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1');
+        expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1', {
+          spaceId: 'default',
+        });
       });
 
       it('should throw error when forceRunIdleTasks fails for all executions', async () => {

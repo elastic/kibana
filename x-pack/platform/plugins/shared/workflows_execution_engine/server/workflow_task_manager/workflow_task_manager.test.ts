@@ -1692,6 +1692,85 @@ describe('WorkflowTaskManager', () => {
         getWorkflowImmediateResumeTaskId('test-execution-id')
       );
     });
+
+    it('schedules a credential-free immediate resume when called with only spaceId and no tasks exist', async () => {
+      const executionId = 'taskless-exec-id';
+      mockTaskManager.fetch
+        .mockResolvedValueOnce({ docs: [] } as any)
+        .mockResolvedValueOnce({ docs: [] } as any);
+
+      await workflowTaskManager.forceRunIdleTasks(executionId, {
+        spaceId: 'default',
+      });
+
+      expect(mockTaskManager.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: getWorkflowImmediateResumeTaskId(executionId),
+          taskType: WORKFLOW_RESUME_TASK_TYPE,
+          params: { workflowRunId: executionId, spaceId: 'default' },
+        }),
+        undefined
+      );
+      expect(mockTaskManager.ensureScheduled.mock.calls[0][0]).not.toHaveProperty('runAs');
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith(
+        getWorkflowImmediateResumeTaskId(executionId)
+      );
+    });
+
+    it('uses explicit runAs without looking up or cloning caller credentials when scheduling recovery', async () => {
+      const executionId = 'bound-taskless-exec-id';
+      const displacedRunAs = {
+        workloadType: 'workflow',
+        workloadId: 'wf-bound',
+        spaceId: 'sec-space',
+        expectedServiceAccountId: 'sa-displaced',
+      };
+      mockTaskManager.fetch
+        .mockResolvedValueOnce({ docs: [] } as any)
+        .mockResolvedValueOnce({ docs: [] } as any);
+
+      await workflowTaskManager.forceRunIdleTasks(executionId, {
+        spaceId: 'sec-space',
+        runAs: displacedRunAs,
+      });
+
+      expect(mockTaskManager.bulkGet).not.toHaveBeenCalled();
+      expect(mockTaskManager.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: getWorkflowImmediateResumeTaskId(executionId),
+          taskType: WORKFLOW_RESUME_TASK_TYPE,
+          params: { workflowRunId: executionId, spaceId: 'sec-space' },
+          runAs: displacedRunAs,
+        }),
+        undefined
+      );
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith(
+        getWorkflowImmediateResumeTaskId(executionId)
+      );
+    });
+
+    it('hasActiveExecutionTask excludes specified task IDs', async () => {
+      const executionId = 'exec-exclude-self';
+      const selfTaskId = getWorkflowImmediateResumeTaskId(executionId);
+      mockTaskManager.fetch.mockResolvedValueOnce({
+        docs: [{ id: selfTaskId }],
+      } as any);
+
+      const hasOtherActive = await workflowTaskManager.hasActiveExecutionTask(executionId, {
+        excludeTaskIds: [selfTaskId],
+      });
+
+      expect(hasOtherActive).toBe(false);
+      expect(mockTaskManager.fetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.objectContaining({
+            bool: expect.objectContaining({
+              must_not: [{ terms: { _id: [selfTaskId] } }],
+            }),
+          }),
+        })
+      );
+    });
   });
 
   describe('queued workflow run tasks', () => {

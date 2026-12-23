@@ -367,7 +367,7 @@ export class WorkflowTaskManager {
         state: {},
         scope: [`workflow:execution:${executionId}`],
         priority,
-        ...runAsFields(fakeRequest, runAs),
+        ...(runAs ? { runAs } : {}),
       },
       runAs
         ? undefined
@@ -492,8 +492,12 @@ export class WorkflowTaskManager {
     isUserInteractive?: boolean;
     regenerateApiKey?: boolean;
     requestImmediateClaim?: boolean;
+    runAs?: WorkflowTaskRunAs;
   }): Promise<void> {
-    const runAs = await this.getHandoffRunAs(params.executionId, params.fakeRequest);
+    const runAs =
+      'runAs' in params
+        ? params.runAs
+        : await this.getHandoffRunAs(params.executionId, params.fakeRequest);
     if (await this.tryRunImmediateResume({ ...params, runAs })) return;
     await this.handOffToWakeTask({ ...params, runAs });
   }
@@ -565,6 +569,10 @@ export class WorkflowTaskManager {
     runAt?: Date;
     runAs?: WorkflowTaskRunAs;
   }): Promise<void> {
+    const runAs =
+      'runAs' in params
+        ? params.runAs
+        : params.fakeRequest && getWorkflowTaskRunAs(params.fakeRequest);
     await this.taskManager.ensureScheduled(
       {
         id: getWorkflowWakeTaskId(params.executionId),
@@ -574,9 +582,9 @@ export class WorkflowTaskManager {
         state: {},
         runAt: params.runAt ?? new Date(Date.now() + 1000),
         scope: [`workflow:execution:${params.executionId}`],
-        ...runAsFields(params.fakeRequest, params.runAs),
+        ...(runAs ? { runAs } : {}),
       },
-      params.runAs ? undefined : cloneApiKeyOptions(params.fakeRequest)
+      runAs ? undefined : cloneApiKeyOptions(params.fakeRequest)
     );
   }
 
@@ -652,7 +660,11 @@ export class WorkflowTaskManager {
   }
 
   /** True when a task for this execution is running or claiming, so its loop can still finalize. */
-  async hasActiveExecutionTask(workflowExecutionId: string): Promise<boolean> {
+  async hasActiveExecutionTask(
+    workflowExecutionId: string,
+    options?: { excludeTaskIds?: string[] }
+  ): Promise<boolean> {
+    const excludeTaskIds = options?.excludeTaskIds?.filter(Boolean) ?? [];
     const { docs } = await this.taskManager.fetch({
       query: {
         bool: {
@@ -668,15 +680,20 @@ export class WorkflowTaskManager {
               },
             },
           ],
+          ...(excludeTaskIds.length > 0
+            ? {
+                must_not: [{ terms: { _id: excludeTaskIds } }],
+              }
+            : {}),
         },
       },
     });
-    return docs.length > 0;
+    return docs.some((doc) => !excludeTaskIds.includes(doc.id));
   }
 
   async forceRunIdleTasks(
     workflowExecutionId: string,
-    options?: { spaceId: string; fakeRequest: KibanaRequest }
+    options?: { spaceId: string; fakeRequest?: KibanaRequest; runAs?: WorkflowTaskRunAs }
   ): Promise<void> {
     const scopeTerm = {
       term: {
@@ -726,6 +743,7 @@ export class WorkflowTaskManager {
         executionId: workflowExecutionId,
         spaceId: options.spaceId,
         fakeRequest: options.fakeRequest,
+        ...('runAs' in options ? { runAs: options.runAs } : {}),
       });
     }
   }
