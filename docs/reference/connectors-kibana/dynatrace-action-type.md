@@ -1,7 +1,7 @@
 ---
 navigation_title: "Dynatrace"
 type: reference
-description: "Use the Dynatrace connector to triage Davis problems, ingest events, query metrics and entities, and manage maintenance windows."
+description: "Use the Dynatrace connector to triage Davis problems, ingest events, query metrics and entities, manage maintenance windows, and start a workflow from a problem notification."
 applies_to:
   stack: preview 9.6
   serverless: preview
@@ -9,7 +9,7 @@ applies_to:
 
 # Dynatrace connector [dynatrace-action-type]
 
-The Dynatrace connector connects directly to the Dynatrace Environment API v2. It lets a workflow or agent triage Davis problems — list, read, comment, and close — plus ingest events, query metrics and entities, and manage maintenance windows, without opening the Dynatrace console.
+The Dynatrace connector connects directly to the Dynatrace Environment API v2. It lets a workflow or agent triage Davis problems — list, read, comment, and close — plus ingest events, query metrics and entities, and manage maintenance windows, without opening the Dynatrace console. It can also start a workflow from a Dynatrace problem notification webhook.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -28,6 +28,181 @@ Environment URL
 
 Authentication
 :   API token. Paste the raw Dynatrace API token value only (for example `dt0c01....`) — do not include a prefix. The connector sends `Authorization: Api-Token <token>` automatically. Required scopes: `problems.read`, `problems.write`, `events.read`, `events.ingest`, `metrics.read`, `entities.read`, `settings.read`, `settings.write`.
+
+## Receive Dynatrace problem notifications [dynatrace-inbound-events]
+
+The connector can start a workflow from a Dynatrace problem notification webhook. A saved connector does not receive events until **Receive events** is turned on for that connector. After you save a new connector, {{kib}} shows the **Webhook URL** and the ingest token once, so copy them then. For an existing connector, save it, then select **Rotate ingest token**. A new token stops the previous one from working. This toggle appears when `xpack.actions.inboundEvents.enabled` is `true`.
+
+In Dynatrace, you need permission to create a workflow with an HTTP request action, or a classic problem notification that uses a webhook. Dynatrace must be able to reach a {{kib}} URL. Dynatrace cannot call `localhost`.
+
+In {{kib}}, you need an Enterprise license and `server.publicBaseUrl` set to the host that Dynatrace uses to reach {{kib}}. `xpack.actions.inboundEvents.enabled` defaults to `true`. Set it to `false` to turn receive events off.
+
+{{kib}} starts the workflows that are enabled and subscribed to the matching event. To send problems from Dynatrace, refer to [Start a workflow from Dynatrace problems](#dynatrace-inbound-howto).
+
+The connector supports one event. A workflow subscribes to it by using `dynatrace.alert` as the trigger `type`. The webhook JSON is on `event.body`. A body without `PID` or `State` does not start a workflow.
+
+| Workflow event | When it runs | Fields |
+| --- | --- | --- |
+| `dynatrace.alert` | A problem notification includes `PID` and `State` | The raw JSON payload on `event.body` |
+
+The webhook body is JSON. Only `PID` and `State` are required. The other fields fill the alert. The sections that follow show the payload to configure in Dynatrace.
+
+The managed Dynatrace alert translation workflow creates and recovers an {{kib}} alert for each problem:
+
+| Dynatrace field | {{kib}} alert |
+| --- | --- |
+| `PID` | The alert fingerprint. Every notification for the same problem updates the same alert. |
+| `State` | The alert status. `RESOLVED` sets the alert to `inactive`. Any other state, such as `OPEN`, sets it to `active`. A Dynatrace workflow reports a closed problem as `CLOSED`, so the payload in [Send problems with a Dynatrace workflow](#dynatrace-inbound-workflows) converts it to `RESOLVED`. |
+| `ProblemTitle` | `data.rule_name` |
+| `ProblemURL` | `data.source_alert_url` |
+| `ProblemSeverity` | `data.priority` |
+| `ProblemID`, `ProblemImpact`, `ImpactedEntity`, `ImpactedEntities`, `Tags` | `data.display_id`, `data.impact`, `data.impacted_entity`, `data.impacted_entities`, `data.tags` |
+
+Dynatrace does not send a notification time, so the alert event time is when {{kib}} receives the notification. {{kib}} handles notifications for one problem one at a time, so notifications that arrive together update one alert.
+
+### Webhook URL and authentication [dynatrace-inbound-url]
+
+Dynatrace does not send the ingest token unless you add it. In a Dynatrace workflow, store the token in a credential and authenticate the HTTP request with it, as described in [Send problems with a Dynatrace workflow](#dynatrace-inbound-workflows). In a classic webhook, add `Authorization` with the value `Bearer <ingest-token>` to **Additional HTTP headers**. Or append `?token=<ingest-token>` to the webhook URL. The **Webhook URL** field in {{kib}} does not include the token.
+
+The URL has one of these shapes. The default space has no `/s/<space-id>` prefix.
+
+```text
+https://<kibana-host>/api/actions/events/.dynatrace/<connector-id>
+https://<kibana-host>/s/<space-id>/api/actions/events/.dynatrace/<connector-id>
+```
+
+The ingest token authenticates the webhook request. The workflow runs with the identity of the last user who saved the connector. The token is separate from the connector's API token.
+
+## Start a workflow from Dynatrace problems [dynatrace-inbound-howto]
+
+To run a {{kib}} workflow when Dynatrace opens or resolves a problem, make Dynatrace call the connector's webhook. {{kib}} does not set this up in Dynatrace for you. Use a Dynatrace workflow, or a classic problem notification if your environment still has them.
+
+Before you start, meet the requirements in [Receive Dynatrace problem notifications](#dynatrace-inbound-events) and turn on **Receive events** on the connector. Create the Dynatrace workflow or notification after the connector is saved.
+
+### Send problems with a Dynatrace workflow [dynatrace-inbound-workflows]
+
+Use this option in current Dynatrace environments. Dynatrace recommends workflows over classic problem notifications, and some newer environments, such as new trials, do not offer the classic ones.
+
+1. Store the ingest token in the Dynatrace credential vault. Create a credential of the **Token** type, and paste the raw ingest token only. Do not add the word `Bearer`, because the request action adds it. Make the credential available to workflows.
+2. If Dynatrace blocks outgoing requests to hosts that are not allowed, add the {{kib}} host to the allowed hosts for external requests in the Dynatrace settings.
+3. Create a workflow with the **Davis problem trigger**:
+   - Set **Event state** to **active or closed**, so the workflow runs when a problem opens and when it closes.
+   - Set **Event category** to include every category of problem that you want to forward. The field is required and filters problems. For example, a problem from a custom alert is not forwarded when only **Availability** is selected.
+4. Add an **HTTP request** action and configure it:
+   - **Method**: `POST`.
+   - **URL**: the webhook URL from the connector.
+   - **Authentication**: use the credential from the vault. Select the **Token** type and the `Bearer` scheme.
+   - **Headers**: `Content-Type: application/json`.
+   - **Payload**: the JSON in the following example.
+   - **Fail on HTTP response codes**: turn it on for `400-599`, so a rejected notification fails the task instead of looking like a success.
+5. Deploy the workflow. A workflow that is only saved as a draft does not run.
+
+This payload sends the fields that the {{kib}} workflow reads. It converts the Dynatrace `CLOSED` status to `RESOLVED`, and sends an empty entity list for problems that are not tied to an entity, such as a custom alert for the environment. It does not send `Tags`.
+
+```jinja2
+{
+  "State": {{ ('RESOLVED' if event().get('event.status') == 'CLOSED' else 'OPEN') | to_json }},
+  "PID": {{ event().get('event.id') | to_json }},
+  "ProblemID": {{ event().get('display_id') | to_json }},
+  "ProblemTitle": {{ event().get('event.name') | to_json }},
+  "ProblemURL": {{ problem_link() | to_json }},
+  "ProblemSeverity": {{ event().get('event.category') | to_json }},
+  "ProblemImpact": {{ event().get('dt.davis.impact_level') | to_json }},
+  "ImpactedEntities": {{ (event().get('smartscape.affected_entities') or []) | to_json }}
+}
+```
+
+Keep these points in mind:
+
+- **Repeated notifications.** Dynatrace can run the workflow again each time an open problem changes. {{kib}} applies every notification to the same alert, because they share the same `PID`. {{kib}} handles notifications for one problem one at a time, so notifications that arrive together still update one alert.
+- **Running the workflow by hand.** An on-demand run has no problem to read, so `PID` is empty and {{kib}} creates no alert. Use a real problem, or the test in [Test with a sample event](#dynatrace-inbound-example).
+
+### Send problems with a classic problem notification [dynatrace-inbound-webhook]
+
+Use this option only when your Dynatrace environment still has classic problem notifications. In Dynatrace, add a problem notification that uses a webhook integration. For the Dynatrace steps, refer to [Send Dynatrace notifications via webhooks](https://docs.dynatrace.com/docs/analyze-explore-automate/notifications-and-alerting/problem-notifications/webhook-integration).
+
+- **Webhook URL**: the webhook URL from the connector.
+- **Additional HTTP headers**: `Authorization: Bearer <ingest-token>`. Do not set a `Content-Type` header. If you set a different content type, Dynatrace skips JSON validation and does not escape the payload.
+- **Custom payload**: the following JSON. `PID` and `State` are required. A body without them does not start a workflow. Leave `{ImpactedEntities}` without quotes, because Dynatrace fills it with a JSON array.
+
+```json
+{
+  "State": "{State}",
+  "PID": "{PID}",
+  "ProblemID": "{ProblemID}",
+  "ProblemTitle": "{ProblemTitle}",
+  "ProblemURL": "{ProblemURL}",
+  "ProblemSeverity": "{ProblemSeverity}",
+  "ProblemImpact": "{ProblemImpact}",
+  "ImpactedEntity": "{ImpactedEntity}",
+  "ImpactedEntities": {ImpactedEntities},
+  "Tags": "{Tags}"
+}
+```
+
+Dynatrace sends a notification when a problem is detected and when it is resolved. Select **Call webhook if new events merge into existing problems** to also send a notification when new events merge into an open problem. {{kib}} applies each notification to the same alert. A problem that opened before the notification existed is not delivered.
+
+### Confirm that Dynatrace calls {{kib}} [dynatrace-inbound-confirm]
+
+Send a test notification from Dynatrace, or wait for a problem. In a Dynatrace workflow, open the execution and its **HTTP request** task, then read the status code in the result. Then open the {{kib}} workflow execution.
+
+- **A connection error.** The URL is not reachable from Dynatrace. Use a public host, and set `server.publicBaseUrl` to that host.
+- **HTTP 404.** The ingest token does not match the connector, or **Receive events** was not saved before the token was rotated. If you rotated the token, update the credential in Dynatrace as well.
+- **HTTP 429.** {{kib}} is limiting how many requests the connector accepts at once. Wait for the `Retry-After` interval, and then send the notification again.
+- **HTTP 202 and no workflow run.** The body has no `PID` or `State`, or the workflow is not enabled and subscribed to `dynatrace.alert`.
+- **HTTP 202 and a workflow run.** {{kib}} accepted the notification.
+
+### Subscribe a workflow to an event [dynatrace-inbound-subscribe]
+
+This workflow runs for `dynatrace.alert`. Replace `<connector-id>` with the connector instance id. `"*"` subscribes to every connector of this type.
+
+```yaml
+version: "1"
+name: Dynatrace problem notification
+enabled: true
+triggers:
+  - type: dynatrace.alert
+    connector-id: "<connector-id>"
+steps:
+  - name: log_problem
+    type: console
+    with:
+      message: "Problem {{ event.body.ProblemID }} is {{ event.body.State }}: {{ event.body.ProblemTitle }}"
+```
+
+### Test with a sample event [dynatrace-inbound-example]
+
+POST this body to the ingest URL. It starts `dynatrace.alert` with `PID` `-5125468176648254814_1684144800000V2` and `State` `OPEN`.
+
+```bash
+curl -X POST \
+  'https://<kibana-host>/api/actions/events/.dynatrace/<connector-id>' \
+  -H 'Authorization: Bearer <ingest-token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "State": "OPEN",
+    "PID": "-5125468176648254814_1684144800000V2",
+    "ProblemID": "P-2307288",
+    "ProblemTitle": "High CPU on web-01",
+    "ProblemSeverity": "RESOURCE_CONTENTION",
+    "ImpactedEntities": [{ "type": "HOST", "name": "web-01", "entity": "HOST-1" }]
+  }'
+```
+
+Send the same body with `"State": "RESOLVED"` and the alert becomes inactive.
+
+When you test the trigger in the workflow editor, use the emitted fields as the sample event:
+
+```json
+{
+  "body": {
+    "State": "OPEN",
+    "PID": "-5125468176648254814_1684144800000V2",
+    "ProblemID": "P-2307288",
+    "ProblemTitle": "High CPU on web-01"
+  }
+}
+```
 
 ## Available actions [dynatrace-available-actions]
 

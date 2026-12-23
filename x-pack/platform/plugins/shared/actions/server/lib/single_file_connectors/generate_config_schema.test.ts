@@ -261,6 +261,7 @@ describe('generateConfigSchema', () => {
     it('covers the 5 dual specs', () => {
       expect(dualSpecs.map((spec) => spec.metadata.id).sort()).toEqual([
         '.datadog',
+        '.dynatrace',
         '.github',
         '.microsoft-teams',
         '.servicenow_search',

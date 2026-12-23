@@ -1,0 +1,34 @@
+name: Dynatrace alert translation
+description: Creates and recovers Elastic alerts from Dynatrace problem notification webhook events.
+enabled: true
+triggers:
+  - type: dynatrace.alert
+    connector-id: "*"
+# One run at a time per problem: overlapping notifications would each open their own episode.
+settings:
+  concurrency:
+    # Groups are shared by every workflow of the space, so the key carries the workflow id.
+    key: "system-dynatrace-alert-translation:{{ event.body.PID }}"
+    strategy: queue
+    max: 1
+steps:
+  - name: create_dynatrace_alert
+    type: alerting.create_alert
+    with:
+      source: dynatrace
+      fingerprint: "{{ event.body.PID }}"
+      alert_status: '{% if event.body.State == "RESOLVED" %}inactive{% else %}active{% endif %}'
+      data:
+        rule_name: "{{ event.body.ProblemTitle }}"
+        problem_id: "{{ event.body.PID }}"
+        display_id: "{{ event.body.ProblemID }}"
+        state: "{{ event.body.State }}"
+        source_alert_url: "{{ event.body.ProblemURL }}"
+        priority: "{{ event.body.ProblemSeverity }}"
+        impact: "{{ event.body.ProblemImpact }}"
+        impacted_entity: "{{ event.body.ImpactedEntity }}"
+        # `${{ }}` keeps the entity list a list; `{{ }}` would join its items with no separator.
+        impacted_entities: "${{ event.body.ImpactedEntities }}"
+        tags: "{{ event.body.Tags }}"
+    on-failure:
+      continue: true

@@ -165,6 +165,10 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
     schemaHash: '7c96173386337514269164d21db906ce5308554fdd79ebab6694e990269af578',
   },
   {
+    id: 'dynatrace.alert',
+    schemaHash: 'a91435ec965db4c362b933ed74eae69d3653638e6aebdb51a83684271ecc1155',
+  },
+  {
     id: 'entityStore.entityAssetCriticalityUpdated',
     schemaHash: 'ef5a71ccf64832ea19fda336a36fbf0b8200a1bd4f703d78417075deedb77c3f',
   },

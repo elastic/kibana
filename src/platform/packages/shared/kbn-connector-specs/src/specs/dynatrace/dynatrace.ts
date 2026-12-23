@@ -11,6 +11,8 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError } from 'axios';
 import { UISchemas, type ActionContext, type ConnectorSpec } from '../../connector_spec';
+import { DYNATRACE_CONNECTOR_TYPE_ID } from './constants';
+import { dynatraceEvents } from './events';
 import {
   DynatraceAddProblemCommentInputSchema,
   DynatraceCloseProblemInputSchema,
@@ -166,7 +168,7 @@ const dtDelete = async <T>(ctx: ActionContext, path: string, extras: RequestExtr
 
 export const Dynatrace: ConnectorSpec = {
   metadata: {
-    id: '.dynatrace',
+    id: DYNATRACE_CONNECTOR_TYPE_ID,
     displayName: 'Dynatrace',
     description: i18n.translate('connectorSpecs.dynatrace.metadata.description', {
       defaultMessage:
@@ -598,6 +600,8 @@ export const Dynatrace: ConnectorSpec = {
       },
     },
   },
+
+  events: dynatraceEvents,
 
   test: {
     enabled: true,
