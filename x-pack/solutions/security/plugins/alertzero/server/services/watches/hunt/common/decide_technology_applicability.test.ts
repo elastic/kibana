@@ -13,6 +13,7 @@ import {
   decideTechnologyApplicability,
   decideTechnologyApplicabilityPreSearch,
   isGenericDataset,
+  MIN_SKIP_TEXT_CHARS,
 } from './decide_technology_applicability';
 
 /** Every condition holds: a device-only report, first scheduled hunt, a plain data-stream environment. */
@@ -26,7 +27,9 @@ const noDataInput = (): TechnologyApplicabilityInput => ({
       entries: [{ vendor: 'Siemens', product: 'RUGGEDCOM APE1808' }],
     },
     categories: ['vulnerability', 'ot-ics'],
-    hasTechniqueIds: false,
+    mayDescribeAttack: false,
+    textLength: MIN_SKIP_TEXT_CHARS,
+    hasDeferredIocs: false,
     huntedBefore: false,
   },
   trigger: 'scheduled',
@@ -135,7 +138,14 @@ describe('decideTechnologyApplicability', () => {
         }),
         'unknown',
       ],
-      ['a technique id on the report alone', inReport({ hasTechniqueIds: true }), 'unknown'],
+      ['a report that may describe an attack', inReport({ mayDescribeAttack: true }), 'unknown'],
+      ['a report with no text', inReport({ textLength: 0 }), 'unknown'],
+      [
+        'a report text just below the minimum',
+        inReport({ textLength: MIN_SKIP_TEXT_CHARS - 1 }),
+        'unknown',
+      ],
+      ['an indicator no model has reviewed yet', inReport({ hasDeferredIocs: true }), 'unknown'],
       ...[
         'apt',
         'nation-state',
@@ -314,6 +324,10 @@ describe('isGenericDataset', () => {
     ['udp.generic-prod'],
     ['generic-prod-eu'],
     ['cef.log'],
+    ['cef.log-prod'],
+    ['cel.cel'],
+    ['syslog_router.log'],
+    ['awsfirehose.logs'],
   ])('reads %s as generic logs', (name) => {
     expect(isGenericDataset(dataset(name))).toBe(true);
   });
@@ -325,12 +339,15 @@ describe('isGenericDataset', () => {
     }
   );
 
-  it.each([['endpoint.events.process'], ['system.auth'], ['aws.cloudtrail'], ['fortinet.log']])(
-    'does not read %s as generic logs',
-    (name) => {
-      expect(isGenericDataset(dataset(name))).toBe(false);
-    }
-  );
+  it.each([
+    ['endpoint.events.process'],
+    ['system.auth'],
+    ['aws.cloudtrail'],
+    ['fortinet.log'],
+    ['kafka.log'],
+  ])('does not read %s as generic logs', (name) => {
+    expect(isGenericDataset(dataset(name))).toBe(false);
+  });
 });
 
 describe('a dataset-match answer that saw only part of the input', () => {
@@ -392,8 +409,13 @@ describe('decideTechnologyApplicabilityPreSearch', () => {
     ['caller inputs', (input) => ({ ...input, callerSuppliedInputs: true })],
     ['already hunted', (input) => ({ ...input, report: { ...input.report, huntedBefore: true } })],
     [
-      'technique ids',
-      (input) => ({ ...input, report: { ...input.report, hasTechniqueIds: true } }),
+      'a possible attack',
+      (input) => ({ ...input, report: { ...input.report, mayDescribeAttack: true } }),
+    ],
+    ['a short text', (input) => ({ ...input, report: { ...input.report, textLength: 200 } })],
+    [
+      'deferred indicators',
+      (input) => ({ ...input, report: { ...input.report, hasDeferredIocs: true } }),
     ],
     ['no categories', (input) => ({ ...input, report: { ...input.report, categories: [] } })],
     [

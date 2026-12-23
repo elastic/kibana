@@ -33,7 +33,10 @@ const dataset = (name: string, vendor: string) => ({
 const reportContext: PreSearchGateParams['reportContext'] = {
   technologies: named,
   categories: ['vulnerability'],
-  has_behaviors: false,
+  text: 'advisory text',
+  has_technique_behaviors: false,
+  adversary_activity: 'potential',
+  has_deferred_iocs: false,
   hunted_before: false,
 };
 
@@ -65,7 +68,9 @@ describe('buildPreSearchGateInput', () => {
       report: {
         technologies: named,
         categories: ['vulnerability'],
-        hasTechniqueIds: false,
+        mayDescribeAttack: false,
+        textLength: 13,
+        hasDeferredIocs: false,
         huntedBefore: false,
       },
       trigger: 'scheduled',
@@ -93,20 +98,63 @@ describe('buildPreSearchGateInput', () => {
     expect(report).toEqual({
       technologies: { status: 'not_assessed' },
       categories: [],
-      hasTechniqueIds: false,
+      mayDescribeAttack: true,
+      textLength: 0,
+      hasDeferredIocs: false,
       huntedBefore: true,
     });
   });
 
-  it('counts the techniques the run hunts and the behaviors enrich mapped as technique ids', () => {
-    expect(
-      buildPreSearchGateInput({ ...params, techniques: ['T1190'] }).report.hasTechniqueIds
-    ).toBe(true);
+  describe('mayDescribeAttack', () => {
+    it.each([
+      [undefined, false, true],
+      ['potential', false, false],
+      ['observed', false, true],
+      [undefined, true, true],
+      ['potential', true, true],
+      ['observed', true, true],
+    ] as const)(
+      'with activity %s and a behavior mapped to ATT&CK %s, is %s',
+      (activity, mapped, expected) => {
+        const { report } = buildPreSearchGateInput({
+          ...params,
+          reportContext: {
+            ...reportContext,
+            has_technique_behaviors: mapped,
+            adversary_activity: activity,
+          },
+        });
+        expect(report.mayDescribeAttack).toBe(expected);
+      }
+    );
+
+    it('is true when the run hunts techniques, whatever enrich answered', () => {
+      const { report } = buildPreSearchGateInput({
+        ...params,
+        techniques: ['T1190'],
+      });
+      expect(report.mayDescribeAttack).toBe(true);
+    });
+  });
+
+  it.each([
+    ['missing', undefined, 0],
+    ['only whitespace', ' \n '.repeat(500), 0],
+    ['padded with whitespace', '  advisory \n', 8],
+  ])('measures a report text that is %s', (_label, text, expected) => {
+    const { report } = buildPreSearchGateInput({
+      ...params,
+      reportContext: { ...reportContext, text },
+    });
+    expect(report.textLength).toBe(expected);
+  });
+
+  it('passes on that the report has indicators no model has reviewed yet', () => {
     expect(
       buildPreSearchGateInput({
         ...params,
-        reportContext: { ...reportContext, has_behaviors: true },
-      }).report.hasTechniqueIds
+        reportContext: { ...reportContext, has_deferred_iocs: true },
+      }).report.hasDeferredIocs
     ).toBe(true);
   });
 

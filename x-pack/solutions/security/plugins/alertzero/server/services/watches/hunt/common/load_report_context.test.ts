@@ -927,51 +927,65 @@ describe('loadReportHuntContext', () => {
     });
   });
 
-  describe('the behaviors the report describes', () => {
-    const withBehaviors = (behaviors: unknown) =>
+  describe('the behaviors enrich found', () => {
+    const withExtracted = (fields: Record<string, unknown>) =>
       respond([
         {
           ...reportHit,
           _source: {
             ...reportHit._source,
-            extracted: { ...reportHit._source.extracted, behaviors },
+            extracted: { ...reportHit._source.extracted, ...fields },
           },
         },
       ]);
+    const withBehaviors = (behaviors: unknown) => withExtracted({ behaviors });
     const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
 
-    it('is false when the report has no behaviors', async () => {
-      expect((await load())?.has_behaviors).toBe(false);
-    });
-
-    it('is true when a behavior carries a technique id', async () => {
-      esClient.search.mockResolvedValue(
-        withBehaviors([{ description: 'lateral movement', technique_id: 'T1021.001' }])
-      );
-      expect((await load())?.has_behaviors).toBe(true);
+    it('has no technique when the report has no behaviors', async () => {
+      expect((await load())?.has_technique_behaviors).toBe(false);
     });
 
     it.each([
-      ['an empty technique id, which enrich stores for a behavior it could not map', ''],
-      ['a technique id that is not ATT&CK', 'CVE-2026-1'],
-      ['a technique id of the wrong type', 7],
-    ])(
-      'is true for %s, since the behavior is still adversary activity',
-      async (_label, techniqueId) => {
-        esClient.search.mockResolvedValue(withBehaviors([{ technique_id: techniqueId }]));
-        expect((await load())?.has_behaviors).toBe(true);
+      ['the list is empty', []],
+      ['the field is null', null],
+    ])('has no technique when %s', async (_label, behaviors) => {
+      esClient.search.mockResolvedValue(withBehaviors(behaviors));
+      expect((await load())?.has_technique_behaviors).toBe(false);
+    });
+
+    it.each([
+      ['an ATT&CK technique id', 'T1021.001', true],
+      ['an empty technique id, which enrich stores for a behavior it could not map', '', false],
+      ['a technique id that is not ATT&CK', 'CVE-2026-1', false],
+    ])('reads whether a behavior with %s is mapped', async (_label, techniqueId, mapped) => {
+      esClient.search.mockResolvedValue(withBehaviors([{ technique_id: techniqueId }]));
+      expect((await load())?.has_technique_behaviors).toBe(mapped);
+    });
+
+    it('reads a single behavior stored without a list', async () => {
+      esClient.search.mockResolvedValue(withBehaviors({ technique_id: 'T1190' }));
+      expect((await load())?.has_technique_behaviors).toBe(true);
+    });
+
+    it.each(['observed', 'potential'])('passes on the adversary activity %s', async (activity) => {
+      esClient.search.mockResolvedValue(withExtracted({ adversary_activity: activity }));
+      expect((await load())?.adversary_activity).toBe(activity);
+    });
+
+    it.each([[undefined], [null], ['likely'], [['potential']]])(
+      'reads the stored adversary activity %j as not assessed',
+      async (activity) => {
+        esClient.search.mockResolvedValue(withExtracted({ adversary_activity: activity }));
+        expect(await load()).not.toHaveProperty('adversary_activity');
       }
     );
 
-    it('is false when behaviors is not a list', async () => {
-      esClient.search.mockResolvedValue(withBehaviors({ technique_id: 'T1190' }));
-      expect((await load())?.has_behaviors).toBe(false);
-    });
-
-    it('asks the index for the technique id of the behaviors', async () => {
+    it('asks the index for the behaviors and the adversary activity', async () => {
       await load();
       const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
-      expect(source).toEqual(expect.arrayContaining(['extracted.behaviors.technique_id']));
+      expect(source).toEqual(
+        expect.arrayContaining(['extracted.behaviors.technique_id', 'extracted.adversary_activity'])
+      );
     });
   });
 

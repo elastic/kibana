@@ -73,11 +73,17 @@ export interface ReportHuntContext {
   /** The report's `extracted.categories`, unknown values included. */
   categories: string[];
   /**
-   * The report describes at least one attacker behavior (`extracted.behaviors[]`), mapped to an
-   * ATT&CK technique or not. Enrich leaves `technique_id` empty when no mapping is clear, and
-   * such a behavior is still adversary activity. Enrich writes this rather than `ttps.techniques`.
+   * Enrich mapped at least one behavior of the report (`extracted.behaviors[]`) to an ATT&CK
+   * technique. Unmapped ones are not reported: enrich stores an advisory's exploit scenario as a
+   * behavior too, so they do not say that anyone did it. See `adversary_activity`.
    */
-  has_behaviors: boolean;
+  has_technique_behaviors: boolean;
+  /**
+   * What enrich answered for the whole report: it describes something an attacker did (`observed`)
+   * or only what a flaw could allow (`potential`). Undefined when it was not assessed, which
+   * includes every report enriched before the field existed.
+   */
+  adversary_activity?: 'observed' | 'potential';
   /** An IOC no model has reviewed yet (`deferred_unreviewed`), so the report may hold indicators. */
   has_deferred_iocs: boolean;
   /**
@@ -121,6 +127,7 @@ interface StoredReportSource {
     technologies?: unknown;
     technologies_version?: unknown;
     behaviors?: unknown;
+    adversary_activity?: unknown;
     iocs?: Array<{ type?: string; value?: string; tier?: unknown; deferred_unreviewed?: unknown }>;
     ttps?: { techniques?: string[] };
     vulnerability?: { vendor?: string; product?: string };
@@ -173,6 +180,21 @@ const asLabel = (value: unknown): string | undefined =>
 
 const isHuntTechnique = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= MAX_HUNT_TECHNIQUE_CHARS;
+
+/**
+ * A stored behavior mapped to ATT&CK. The prefix is enough: enrich only stores a normalized
+ * technique id (`T1190`, `T1021.001`), or an empty string for a behavior it could not map.
+ */
+const isTechniqueBehavior = (behavior: unknown): boolean =>
+  typeof behavior === 'object' &&
+  behavior !== null &&
+  'technique_id' in behavior &&
+  typeof behavior.technique_id === 'string' &&
+  behavior.technique_id.startsWith('T');
+
+/** Any other stored value reads as not assessed. */
+const readAdversaryActivity = (value: unknown): ReportHuntContext['adversary_activity'] =>
+  value === 'observed' || value === 'potential' ? value : undefined;
 
 /** A stored vendor or product label, or undefined when it is absent, blank, or not a string. */
 const readVendorProduct = (value: unknown): string | undefined => {
@@ -233,6 +255,7 @@ export const loadReportHuntContext = async ({
       'extracted.technologies',
       'extracted.technologies_version',
       'extracted.behaviors.technique_id',
+      'extracted.adversary_activity',
       'extracted.iocs',
       'extracted.ttps.techniques',
       'extracted.vulnerability.vendor',
@@ -345,8 +368,10 @@ export const loadReportHuntContext = async ({
     ((typeof ledger.last_hunted_at === 'string' && !staleSkip) ||
       alreadySearched.length > 0 ||
       pending.length > 0);
-  const hasBehaviors =
-    Array.isArray(source.extracted?.behaviors) && source.extracted.behaviors.length > 0;
+  // Elasticsearch accepts a lone object where a list is mapped, and `_source` returns it as written.
+  const storedBehaviors = source.extracted?.behaviors ?? [];
+  const behaviors: unknown[] = Array.isArray(storedBehaviors) ? storedBehaviors : [storedBehaviors];
+  const adversaryActivity = readAdversaryActivity(source.extracted?.adversary_activity);
   const categories = (
     Array.isArray(source.extracted?.categories) ? source.extracted.categories : []
   ).filter((category): category is string => typeof category === 'string' && category.length > 0);
@@ -357,7 +382,8 @@ export const loadReportHuntContext = async ({
       source.extracted?.technologies_version
     ),
     categories,
-    has_behaviors: hasBehaviors,
+    has_technique_behaviors: behaviors.some(isTechniqueBehavior),
+    ...(adversaryActivity !== undefined ? { adversary_activity: adversaryActivity } : {}),
     has_deferred_iocs: searchableIocs.some((ioc) => ioc.deferred_unreviewed === true),
     hunted_before: huntedBefore,
     already_searched_technique_ids: alreadySearched,

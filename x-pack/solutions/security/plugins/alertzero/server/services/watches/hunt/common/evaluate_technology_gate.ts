@@ -40,7 +40,13 @@ import { unsearchedGaps } from './unsearched_patterns';
 export interface PreSearchGateParams {
   reportContext: Pick<
     ReportHuntContext,
-    'technologies' | 'categories' | 'has_behaviors' | 'hunted_before'
+    | 'technologies'
+    | 'categories'
+    | 'text'
+    | 'has_technique_behaviors'
+    | 'adversary_activity'
+    | 'has_deferred_iocs'
+    | 'hunted_before'
   > | null;
   /** The technique ids the run hunts: the report's own, or the caller's. */
   techniques: readonly string[];
@@ -51,6 +57,19 @@ export interface PreSearchGateParams {
   /** Patterns the scope could not resolve or search. */
   scopeGapCount: number;
 }
+
+/**
+ * Whether the report may describe something an attacker did: always, unless enrich answered that it
+ * only describes what a flaw could allow. A missing answer says nothing either way, and smaller
+ * models leave it out on reports of real attacks too. A technique id counts whatever the answer.
+ */
+const mayDescribeAttack = (
+  reportContext: PreSearchGateParams['reportContext'],
+  techniques: readonly string[]
+): boolean =>
+  techniques.length > 0 ||
+  reportContext?.adversary_activity !== 'potential' ||
+  reportContext.has_technique_behaviors;
 
 /** What the technology decision reads before IOC Hunt or the model run. */
 export const buildPreSearchGateInput = ({
@@ -68,7 +87,9 @@ export const buildPreSearchGateInput = ({
     report: {
       technologies,
       categories: reportContext?.categories ?? [],
-      hasTechniqueIds: techniques.length > 0 || (reportContext?.has_behaviors ?? false),
+      mayDescribeAttack: mayDescribeAttack(reportContext, techniques),
+      textLength: reportContext?.text?.trim().length ?? 0,
+      hasDeferredIocs: reportContext?.has_deferred_iocs ?? false,
       // A report without a loaded context has no history to read, which is not "never hunted".
       huntedBefore: reportContext?.hunted_before ?? true,
     },

@@ -42,8 +42,12 @@ export interface TechnologyApplicabilityInput {
   report: {
     technologies: ReportTechnologies;
     categories: readonly string[];
-    /** The run hunts ATT&CK technique ids: the report's own, behaviors enrich mapped, or the caller's. */
-    hasTechniqueIds: boolean;
+    /** The run hunts ATT&CK technique ids (the report's own or the caller's), or what enrich found may be something an attacker did. */
+    mayDescribeAttack: boolean;
+    /** Characters of report text enrich read. */
+    textLength: number;
+    /** The report holds indicators no model has reviewed yet, which IOC Hunt does not search. */
+    hasDeferredIocs: boolean;
     /** This space already hunted the report. */
     huntedBefore: boolean;
   };
@@ -84,6 +88,12 @@ export interface TechnologyApplicabilityInput {
 }
 
 /**
+ * The shortest report text that can skip. A shorter one is usually a summary of an article enrich
+ * never saw, and models do answer `potential` for a short notice that only hints at an attack.
+ */
+export const MIN_SKIP_TEXT_CHARS = 1_000;
+
+/**
  * The only categories a product advisory carries. A report skips only when it has categories and
  * every one is here, so a category added later, or none, never reads as "no adversary activity".
  */
@@ -117,7 +127,7 @@ const OT_PROTOCOL_DATASETS: ReadonlySet<string> = new Set([
   'zeek.iec104',
 ]);
 
-/** Dataset vendor tokens of network sensors, which see the traffic of a network appliance. */
+/** Dataset vendor tokens of network sensors and flow records, which see the traffic of a network appliance. */
 const NETWORK_TELEMETRY_VENDORS: ReadonlySet<string> = new Set([
   'zeek',
   'suricata',
@@ -125,6 +135,22 @@ const NETWORK_TELEMETRY_VENDORS: ReadonlySet<string> = new Set([
   'corelight',
   'networktraffic',
   'netflow',
+]);
+
+/**
+ * Dataset vendor tokens that name a log format, a transport or nothing at all rather than a
+ * product, so any vendor's logs can sit behind them: CEF (`cef.log`), the custom API input
+ * (`cel.cel`), Syslog Router and Amazon Data Firehose. Most other custom inputs default to
+ * `<input>.generic`, which `isGenericDataset` already reads by name.
+ */
+const GENERIC_DATASET_VENDORS: ReadonlySet<string> = new Set([
+  'generic',
+  'log',
+  'logs',
+  'cef',
+  'cel',
+  'syslogrouter',
+  'awsfirehose',
 ]);
 
 /** A dataset is its ICS protocol dataset, or a namespace that leaked into its name (`zeek.modbus-prod`). */
@@ -150,7 +176,7 @@ export const curatedNetworkDatasets = (datasets: readonly DiscoveredDataset[]): 
     .map(({ dataset }) => dataset);
 
 /**
- * A dataset of arbitrary logs (custom logs, UDP, TCP, filestream): its name does not say which
+ * A dataset of arbitrary logs (custom logs, UDP, TCP, filestream, CEF): its name does not say which
  * product wrote them, so an appliance's syslog can sit in one.
  */
 export const isGenericDataset = ({ dataset, vendor }: DiscoveredDataset): boolean =>
@@ -160,7 +186,7 @@ export const isGenericDataset = ({ dataset, vendor }: DiscoveredDataset): boolea
   // `generic` as a dataset or its last segment, with or without a namespace that leaked into the
   // name (`udp.generic-prod`).
   /(^|\.)generic(-|$)/.test(dataset) ||
-  ['generic', 'log', 'logs', 'cef'].includes(normalizeVendorToken(vendor));
+  GENERIC_DATASET_VENDORS.has(normalizeVendorToken(vendor));
 
 /** How many datasets the report's technologies match by vendor or product. */
 export const countTechnologyDatasetMatches = (
@@ -207,11 +233,17 @@ const readReportConditions = ({
     return unknown('the report names software, an operating system or a service, not only devices');
   }
   if (
-    report.hasTechniqueIds ||
+    report.mayDescribeAttack ||
     report.categories.length === 0 ||
     !report.categories.every((category) => ADVISORY_CATEGORIES.has(category))
   ) {
     return unknown('the report may describe adversary activity');
+  }
+  if (report.textLength < MIN_SKIP_TEXT_CHARS) {
+    return unknown('the report text is too short to rule out adversary activity');
+  }
+  if (report.hasDeferredIocs) {
+    return unknown('the report has indicators no model has reviewed yet');
   }
 
   // 2. A manual run names the report and always hunts it, and so does a run with inputs of its own.

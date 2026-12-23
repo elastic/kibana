@@ -3964,13 +3964,14 @@ describe('huntCoordinator: a report about a technology this environment holds no
   const otReport = (overrides: Record<string, unknown> = {}) => ({
     iocs: [{ type: 'ip', value: '192.0.2.30' }],
     techniques: [],
-    text: 'advisory text',
+    text: 'advisory text '.repeat(100),
     extraction_pending: false,
     already_searched_technique_ids: [],
     pending_technique_ids: [],
     technologies: deviceTechnologies(),
     categories: ['vulnerability', 'ot-ics'],
-    has_behaviors: false,
+    has_technique_behaviors: false,
+    adversary_activity: 'potential',
     has_deferred_iocs: false,
     hunted_before: false,
     ...overrides,
@@ -4322,7 +4323,9 @@ describe('huntCoordinator: a report about a technology this environment holds no
 
     it.each([
       ['carries technique ids', { techniques: ['T1190'] }],
-      ['describes behaviors, mapped to a technique or not', { has_behaviors: true }],
+      ['has a behavior mapped to ATT&CK', { has_technique_behaviors: true }],
+      ['has no answer on adversary activity', { adversary_activity: undefined }],
+      ['describes an attack that took place', { adversary_activity: 'observed' }],
       ['has the category apt', { categories: ['ot-ics', 'apt'] }],
       ['has the category zero-day', { categories: ['vulnerability', 'zero-day'] }],
       ['has no category', { categories: [] }],
@@ -4330,6 +4333,12 @@ describe('huntCoordinator: a report about a technology this environment holds no
       setUp({ report: otReport(overrides) });
       await hunts();
       decisionLogged('unknown', /the report may describe adversary activity/);
+    });
+
+    it('hunts a report whose text is too short to rule out an attack', async () => {
+      setUp({ report: otReport({ text: 'advisory text' }) });
+      await hunts();
+      decisionLogged('unknown', /the report text is too short/);
     });
 
     it('keeps no_inference when no model is configured', async () => {
