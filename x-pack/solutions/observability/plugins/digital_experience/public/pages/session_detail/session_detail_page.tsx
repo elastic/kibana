@@ -21,7 +21,6 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
-import type { IHttpFetchError } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import { useAbortableAsync } from '@kbn/react-hooks';
@@ -44,6 +43,7 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { ANONYMOUS_USER, OPEN_IN_DISCOVER_LABEL, SESSIONS_LABEL } from '../../labels';
 import { sessionSignals, shortSessionId, type SessionSignal } from '../../utils/describe_session';
 import { formatSessionDuration } from '../../utils/format_session_duration';
+import { isNotFoundError } from '../../utils/is_not_found_error';
 import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
 import {
@@ -75,7 +75,7 @@ import {
 } from './utils/journey_navigation';
 import { layoutWaterfall } from './utils/session_timeline';
 import { createVisibleRangeStore } from './utils/visible_range';
-import { ACTIVITY_KINDS, type ActivityFilters } from './utils/visit_activity';
+import { ACTIVITY_KINDS, ALL_ACTIVITY_FILTERS, type ActivityFilters } from './utils/visit_activity';
 
 const BACK_TO_SESSIONS = i18n.translate(
   'xpack.digitalExperience.sessionDetail.backToSessionsButtonLabel',
@@ -230,8 +230,6 @@ const loadingPrompt = (
   />
 );
 
-const isNotFound = (error: Error): boolean => (error as IHttpFetchError).response?.status === 404;
-
 function SessionDetail({
   detail,
   formatters,
@@ -259,6 +257,7 @@ function SessionDetail({
     kinds: new Set(ACTIVITY_KINDS),
     search: '',
   }));
+  const showAllActivity = useCallback(() => setFilters(ALL_ACTIVITY_FILTERS), []);
   // A long session starts with its visits closed, so that its page is not a wall of them.
   const [openVisits, setOpenVisits] = useState<ReadonlySet<number>>(() =>
     initialOpenVisits(pageVisits)
@@ -640,6 +639,7 @@ function SessionDetail({
               onToggleVisit={toggleVisit}
               onRequestDetails={requestDetails}
               onRetryDetails={retryDetails}
+              onShowAllActivity={showAllActivity}
               rangeStore={rangeStore}
               topEdge={toolbarRef}
             />
@@ -706,7 +706,7 @@ export function SessionDetailPage({
   );
 
   const renderContent = () => {
-    if (error && isNotFound(error)) {
+    if (error && isNotFoundError(error)) {
       return (
         <EuiEmptyPrompt
           data-test-subj="digitalExperienceSessionNotFound"
