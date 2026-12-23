@@ -37,4 +37,16 @@ describe('AnimatedSearchBarContainer', () => {
 
     expect(getByTestId('container')).toHaveStyleRule('grid-template-rows', '1fr');
   });
+
+  it('does not draw its own top border, the flyout header already provides the divider', () => {
+    const { getByTestId } = renderContainer();
+
+    expect(getByTestId('container')).not.toHaveStyleRule('border-top', expect.anything());
+  });
+
+  it('only pads below, the flyout body already provides the space above and at the sides', () => {
+    const { getByTestId } = renderContainer();
+
+    expect(getByTestId('container')).toHaveStyleRule('padding', '0 0 16px');
+  });
 });
