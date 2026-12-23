@@ -111,14 +111,16 @@ export function useServiceMapGroups({
   const grouping = isGroupingEnabled ? serviceGrouping : undefined;
   const drawn = getDrawnGrouping(grouping, picked);
 
-  // Adjusted while rendering rather than in an effect. Setting state will cause React to discard the
-  // current result and render again. The graph never gets the map grouped with a pick or open groups that no longer
-  // apply, avoiding a costly stale render.
+  // Adjusted while rendering rather than in an effect. Setting state will cause React to discard
+  // the current result and render again. The graph never gets the map grouped with a pick or open
+  // groups that no longer apply, avoiding a costly stale render.
   // See https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
   const isSuccess = status === FETCH_STATUS.SUCCESS;
+  // A pick the successful response doesn't offer goes back to Automatic.
   if (isSuccess && picked !== 'automatic' && !isPickAvailableIn(grouping, picked)) {
     setPicked('automatic');
   }
+  // Group ids belong to the strategy that drew them, so a new strategy closes every open group.
   if (drawn !== undefined && drawn !== lastDrawn) {
     setLastDrawn(drawn);
     setOpenGroupIds(NO_OPEN_GROUPS);
