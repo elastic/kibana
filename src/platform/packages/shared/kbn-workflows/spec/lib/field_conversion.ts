@@ -611,7 +611,7 @@ export function applyBranchInputDefaults(
   renderInputValue?: RenderInputValue
 ): Record<string, unknown> | undefined {
   const values = applyInputDefaults(inputs, inputsSchema, renderInputValue);
-  const fields = (inputsSchema?.properties ?? {}) as Record<string, JSONSchema7>;
+  const fields = (inputsSchema?.properties ?? {}) as Record<string, JSONSchema7Definition>;
   const required = new Set(inputsSchema?.required ?? []);
   return (
     values &&
@@ -620,7 +620,7 @@ export function applyBranchInputDefaults(
         ([name, value]) =>
           inputs?.[name] !== undefined ||
           required.has(name) ||
-          fields[name]?.default !== undefined ||
+          (inputsSchema !== undefined && hasPropertyDefault(fields[name], inputsSchema)) ||
           !(Array.isArray(value) && value.length === 0)
       )
     )

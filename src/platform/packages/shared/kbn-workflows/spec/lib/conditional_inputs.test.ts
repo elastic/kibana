@@ -20,10 +20,11 @@ import {
   getConditionalRules,
   matchesCondition,
   mergeSchemas,
+  resolveConditionalDefaults,
   resolveConditionalSchema,
   validateAgainstSpec,
 } from './conditional_inputs';
-import { normalizeFieldsToJsonSchema } from './field_conversion';
+import { applyBranchInputDefaults, normalizeFieldsToJsonSchema } from './field_conversion';
 import { FORM_INPUT_REQUIRED_MESSAGE, validateFormInputs } from './form_inputs';
 import { JsonModelSchema } from '../schema/common/json_model_schema';
 
@@ -700,6 +701,21 @@ describe('fourth review findings', () => {
     };
     const inputs = { kind: 'idea', headers: { 'x-bug': { value: '1' } } };
     expect(resolveInputValues(schema as never, inputs)).toEqual({ success: true, values: inputs });
+  });
+
+  it('keeps an empty-array default that a `$ref` gives', () => {
+    const schema = {
+      definitions: { Tags: { type: 'array', items: { type: 'string' }, default: [] } },
+      properties: { tags: { $ref: '#/definitions/Tags' } },
+      if: { required: ['tags'] },
+      then: { properties: { reason: { type: 'string' } } },
+      else: { properties: { comment: { type: 'string' } } },
+    };
+    expect(
+      resolveConditionalDefaults(schema, (resolved) =>
+        applyBranchInputDefaults({ reason: 'r' }, resolved as never)
+      ).values
+    ).toEqual({ reason: 'r', tags: [] });
   });
 
   it('accepts an omitted required array, as a schema without rules does', () => {
