@@ -222,7 +222,7 @@ export const AlwaysOnStatus = ({
           isOn={true}
           isLoading={false}
           detail={labels.investigationsOn}
-          openPath="/"
+          openPath="/investigations"
           openAction={NIGHTSHIFT_EBT_ACTIONS.VIEW_INVESTIGATIONS}
         />
         <Tile

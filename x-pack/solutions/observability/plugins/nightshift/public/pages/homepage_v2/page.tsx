@@ -13,6 +13,7 @@ import { AlwaysOnStatus } from './always_on/always_on_status';
 import { RecentInvestigationsSection } from './recent_investigations/recent_investigations_section';
 import { SignificantEventsSection } from './significant_events/significant_events_section';
 import { NightshiftSetupChecklist } from './setup/setup_checklist';
+import { StartInvestigationBox } from './start_investigation/start_investigation_box';
 import { useEnableDetection } from './always_on/use_enable_detection';
 
 const NO_CONFIGURE_PRIVILEGE_REASON = i18n.translate(
@@ -37,10 +38,11 @@ export function HomepageV2Page(): React.ReactElement {
       data-test-subj="nightshiftHomepageV2Page"
     >
       <AlwaysOnStatus detection={detection} setup={<NightshiftSetupChecklist />} />
-      <EuiHorizontalRule margin="xl" />
-      <SignificantEventsSection />
+      <StartInvestigationBox />
       <EuiHorizontalRule margin="xl" />
       <RecentInvestigationsSection />
+      <EuiHorizontalRule margin="xl" />
+      <SignificantEventsSection />
     </EuiPageTemplate.Section>
   );
 }

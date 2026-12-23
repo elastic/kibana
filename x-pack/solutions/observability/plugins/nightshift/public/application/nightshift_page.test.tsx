@@ -254,6 +254,7 @@ describe('NightshiftPage', () => {
       renderPage('/');
 
       expect(await screen.findByTestId('homepageV2PageStub')).toBeInTheDocument();
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('nightshift');
       expect(screen.queryByTestId('nightshiftOnboardingStub')).not.toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
     });
@@ -343,7 +344,7 @@ describe('NightshiftPage', () => {
     renderPage();
     expect(navigateToApp).not.toHaveBeenCalled();
     await waitFor(() =>
-      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('nightshift')
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('Investigations')
     );
     expect(await screen.findByTestId('nightshiftAppStub')).toBeInTheDocument();
   });

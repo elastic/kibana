@@ -29,6 +29,7 @@ import { NIGHTSHIFT_APP_ROUTE } from '../../common/constants';
 import { getNightshiftPageBackground } from '../common/page_background';
 import {
   DETECTION_PAGE_TITLE,
+  INVESTIGATIONS_PAGE_TITLE,
   KNOWLEDGE_PAGE_TITLE,
   NightshiftAppHeader,
   SETTINGS_PAGE_TITLE,
@@ -258,6 +259,8 @@ export function NightshiftPage(): React.ReactElement | null {
   const isSourcesPage = pathname === '/sources' || pathname.startsWith('/sources/');
   const isDetectionPage = pathname === '/detections' || pathname.startsWith('/detections/');
   const isSettingsPage = pathname === '/settings' || pathname.startsWith('/settings/');
+  const isInvestigationsPage =
+    pathname === '/investigations' || pathname.startsWith('/investigations/');
   // The root is the homepage. The investigation locator and old shared links open the
   // Investigations page's flyout at `/?investigationId=...`; those redirect to `/investigations`.
   const isRootPath = pathname === '/' || pathname === '';
@@ -361,6 +364,7 @@ export function NightshiftPage(): React.ReactElement | null {
               : []),
           ]
         : []),
+      ...(isInvestigationsPage ? [{ text: INVESTIGATIONS_PAGE_TITLE }] : []),
       ...(isSettingsPage ? [{ text: SETTINGS_PAGE_TITLE }] : []),
       ...(isKnowledgePage ? [{ text: KNOWLEDGE_PAGE_TITLE }] : []),
       ...(isSourcesPage ? [{ text: SOURCES_PAGE_TITLE }] : []),
@@ -547,7 +551,7 @@ export function NightshiftPage(): React.ReactElement | null {
       ) : (
         <>
           <NightshiftAppHeader
-            page={canUseAutomationsPage ? 'automations' : 'landing'}
+            page={canUseAutomationsPage ? 'automations' : 'investigations'}
             onKnowledgeClick={navigateToKnowledge}
             knowledgeHref={knowledgeHref}
             onSettingsClick={
@@ -571,14 +575,10 @@ export function NightshiftPage(): React.ReactElement | null {
             onDetectionsClick={!hidesHeaderActions ? navigateToDetections : undefined}
             detectionsHref={!hidesHeaderActions ? detectionsHref : undefined}
             onStartInvestigationClick={canStartInvestigation ? toggleStartInvestigation : undefined}
-            back={
-              canUseAutomationsPage
-                ? {
-                    href: application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/' }),
-                    label: 'nightshift',
-                  }
-                : undefined
-            }
+            back={{
+              href: application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/' }),
+              label: 'nightshift',
+            }}
           />
           <EuiPageTemplate.Section
             component="div"

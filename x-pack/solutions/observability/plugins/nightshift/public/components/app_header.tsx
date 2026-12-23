@@ -21,7 +21,7 @@ const automationsLabel = i18n.translate('xpack.nightshift.automationsLabel', {
   defaultMessage: 'Automations',
 });
 
-const investigationsLabel = i18n.translate('xpack.nightshift.investigationsLabel', {
+export const INVESTIGATIONS_PAGE_TITLE = i18n.translate('xpack.nightshift.investigationsLabel', {
   defaultMessage: 'Investigations',
 });
 
@@ -110,7 +110,15 @@ const applyEbtProps = (
 };
 
 export interface NightshiftAppHeaderProps {
-  page?: 'landing' | 'automations' | 'detection' | 'knowledge' | 'settings' | 'sources';
+  /** `investigations` is the landing header with the Investigations title. */
+  page?:
+    | 'landing'
+    | 'investigations'
+    | 'automations'
+    | 'detection'
+    | 'knowledge'
+    | 'settings'
+    | 'sources';
   hideMenu?: boolean;
   onSourcesClick?: () => void | Promise<void>;
   sourcesHref?: string;
@@ -149,7 +157,7 @@ export function NightshiftAppHeader({
   tabs,
   back,
 }: NightshiftAppHeaderProps): React.ReactElement {
-  const isLandingPage = page === 'landing';
+  const isLandingPage = page === 'landing' || page === 'investigations';
   const isAutomationsPage = page === 'automations';
   const isDetectionPage = page === 'detection';
   const menu = useMemo<AppMenuConfig>(
@@ -172,7 +180,7 @@ export function NightshiftAppHeader({
           ? [
               {
                 id: 'nightshiftInvestigations',
-                label: investigationsLabel,
+                label: INVESTIGATIONS_PAGE_TITLE,
                 iconType: 'listBullet' as const,
                 href: investigationsHref,
                 run: (params?: AppMenuRunActionParams) => {
@@ -308,15 +316,17 @@ export function NightshiftAppHeader({
       title={
         page === 'automations'
           ? automationsLabel
-          : isDetectionPage
-            ? DETECTION_PAGE_TITLE
-            : page === 'knowledge'
-              ? KNOWLEDGE_PAGE_TITLE
-              : page === 'settings'
-                ? SETTINGS_PAGE_TITLE
-                : page === 'sources'
-                  ? SOURCES_PAGE_TITLE
-                  : nightshiftPageTitle
+          : page === 'investigations'
+            ? INVESTIGATIONS_PAGE_TITLE
+            : isDetectionPage
+              ? DETECTION_PAGE_TITLE
+              : page === 'knowledge'
+                ? KNOWLEDGE_PAGE_TITLE
+                : page === 'settings'
+                  ? SETTINGS_PAGE_TITLE
+                  : page === 'sources'
+                    ? SOURCES_PAGE_TITLE
+                    : nightshiftPageTitle
       }
       back={back}
       tabs={tabs}
