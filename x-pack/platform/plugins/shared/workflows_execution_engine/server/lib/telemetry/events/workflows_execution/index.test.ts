@@ -204,10 +204,51 @@ describe('workflowExecutionEventSchemas', () => {
         expect(logger.error).not.toHaveBeenCalled();
         expect(reportEventSpy).toHaveBeenCalledWith(
           expect.any(String),
-          expect.objectContaining({ runAs: 'service_account', runAsInherited: true })
+          expect.objectContaining({
+            runAs: 'service_account',
+            runAsMode: 'service_account',
+            runAsInherited: true,
+          })
         );
       }
     );
+
+    it.each(['owner', 'initiator'] as const)(
+      'accepts terminal events carrying runAsMode %s',
+      (mode) => {
+        const client = new WorkflowExecutionTelemetryClient(analytics, logger);
+        const reportEventSpy = jest.spyOn(analytics, 'reportEvent');
+
+        client.reportWorkflowExecutionTerminated({
+          finalStatus: ExecutionStatus.COMPLETED,
+          stepExecutions: [],
+          workflowExecution: {
+            ...createChildWorkflowExecution(ExecutionStatus.COMPLETED),
+            effectiveIdentity: {
+              type: 'user',
+              mode,
+              username: 'alice',
+              realm: 'native',
+            },
+          },
+        });
+
+        expect(logger.error).not.toHaveBeenCalled();
+        expect(reportEventSpy).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ runAs: 'user', runAsMode: mode })
+        );
+      }
+    );
+
+    it('accepts a suppressed event carrying runAsMode owner', () => {
+      expect(() =>
+        analytics.reportEvent(WorkflowExecutionTelemetryEventTypes.EventDrivenExecutionSuppressed, {
+          ...suppressedEventData,
+          runAsMode: 'owner',
+        })
+      ).not.toThrow();
+    });
 
     it('accepts a suppressed event without lineage ids', () => {
       expect(() =>

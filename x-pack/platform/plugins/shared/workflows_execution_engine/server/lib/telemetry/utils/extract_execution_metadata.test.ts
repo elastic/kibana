@@ -444,7 +444,7 @@ describe('extractRunAs', () => {
           effectiveIdentity: { type: 'service_account', id: 'sa-1' },
         })
       )
-    ).toEqual({ runAs: 'service_account', runAsInherited: false });
+    ).toEqual({ runAs: 'service_account', runAsMode: 'service_account', runAsInherited: false });
   });
 
   it('reports a service account inherited from the parent workflow', () => {
@@ -459,7 +459,7 @@ describe('extractRunAs', () => {
           },
         })
       )
-    ).toEqual({ runAs: 'service_account', runAsInherited: true });
+    ).toEqual({ runAs: 'service_account', runAsMode: 'service_account', runAsInherited: true });
   });
 
   it("reports an inherited service account that overrides the child's own settings.run_as", () => {
@@ -474,10 +474,10 @@ describe('extractRunAs', () => {
           },
         })
       )
-    ).toEqual({ runAs: 'service_account', runAsInherited: true });
+    ).toEqual({ runAs: 'service_account', runAsMode: 'service_account', runAsInherited: true });
   });
 
-  it('reports user when a non-inherited identity has no settings.run_as, as the runner does', () => {
+  it('reports user without runAsMode when a non-inherited identity has no settings.run_as, as the runner does', () => {
     expect(
       extractRunAs(
         createMockWorkflowExecution({
@@ -489,12 +489,12 @@ describe('extractRunAs', () => {
   });
 
   it.each(['owner', 'initiator'] as const)(
-    'treats an explicit user effectiveIdentity (%s) as authoritative over settings.run_as',
+    'reports runAs user with runAsMode %s for an explicit user effectiveIdentity',
     (mode) => {
       expect(
         extractRunAs(
           createMockWorkflowExecution({
-            workflowDefinition: definitionWithRunAs(mode),
+            workflowDefinition: definitionWithRunAs('sa-1'),
             effectiveIdentity: {
               type: 'user',
               mode,
@@ -503,7 +503,23 @@ describe('extractRunAs', () => {
             },
           })
         )
-      ).toEqual({ runAs: 'user' });
+      ).toEqual({ runAs: 'user', runAsMode: mode });
+    }
+  );
+
+  it.each([
+    ['owner', ' Owner '],
+    ['initiator', 'INITIATOR'],
+  ] as const)(
+    'reports runAs user with runAsMode %s from settings.run_as when effectiveIdentity is absent',
+    (mode, rawValue) => {
+      expect(
+        extractRunAs(
+          createMockWorkflowExecution({
+            workflowDefinition: definitionWithRunAs(rawValue),
+          })
+        )
+      ).toEqual({ runAs: 'user', runAsMode: mode });
     }
   );
 
@@ -513,7 +529,11 @@ describe('extractRunAs', () => {
         createMockWorkflowExecution({ workflowDefinition: definitionWithRunAs('sa-1') }),
         []
       )
-    ).toMatchObject({ runAs: 'service_account', runAsInherited: false });
+    ).toMatchObject({
+      runAs: 'service_account',
+      runAsMode: 'service_account',
+      runAsInherited: false,
+    });
   });
 });
 
