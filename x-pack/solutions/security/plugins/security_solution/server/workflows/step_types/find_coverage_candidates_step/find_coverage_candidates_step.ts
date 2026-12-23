@@ -32,8 +32,9 @@ const PAGE_SIZE = 500;
 // Ten pages hold every rule of today's catalog four times over.
 const MAX_PAGES = 10;
 const RETRIES = 5;
-const DESCRIPTION_LENGTH = 500;
-const QUERY_LENGTH = 400;
+// Long enough for a whole query: a cut one can hide a condition or turn an exclusion into a restriction.
+const DESCRIPTION_LENGTH = 1000;
+const QUERY_LENGTH = 1500;
 const INSTALLABLE_FIELDS = [
   'description',
   'query',

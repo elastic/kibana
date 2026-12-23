@@ -35,8 +35,8 @@ const smb = rule({ rule_id: 'smb', name: 'SMB Admin Share Access', enabled: true
 const installableSmb = rule({
   rule_id: 'smb-prebuilt',
   name: 'Lateral Movement via SMB Admin Shares',
-  description: 'x'.repeat(900),
-  query: 'y'.repeat(900),
+  description: 'x'.repeat(1200),
+  query: 'y'.repeat(1700),
 });
 const unrelated = rule({ rule_id: 'dns', name: 'DNS Tunneling' });
 
@@ -73,8 +73,8 @@ describe('findCoverageCandidatesStepDefinition', () => {
     });
     const [, installable] = result.output?.candidates ?? [];
     expect(installable).not.toHaveProperty('id');
-    expect(installable.description.length).toBe(501);
-    expect(installable.query?.length).toBe(401);
+    expect(installable.description.length).toBe(1001);
+    expect(installable.query?.length).toBe(1501);
     expect(installable.score).toBeGreaterThan(0);
   });
 
