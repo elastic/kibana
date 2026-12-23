@@ -11,11 +11,8 @@ import { uniqBy } from 'lodash';
 import { toStoredTags } from '@kbn/as-code-shared-transforms';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
 import type { DiscoverSessionApiData } from '@kbn/as-code-discover-schema';
-import {
-  discoverSessionGetDataSchema,
-  MAX_RELATED_ITEMS,
-  type DiscoverSessionSanitizeResponse,
-} from './schema';
+import { discoverSessionGetDataSchema } from '@kbn/as-code-discover-schema';
+import { MAX_RELATED_ITEMS, type DiscoverSessionSanitizeResponse } from './schema';
 import { transformDiscoverSessionIn, transformDiscoverSessionOut } from './transforms';
 
 export interface DiscoverSessionSanitizeRequest {
