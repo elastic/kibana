@@ -37,6 +37,20 @@ describe('markdown', () => {
     expect(validate({ type: 'view', body: [tooMany] }).valid).toBe(false);
   });
 
+  it.each([1, 2, 3] as const)('lifts a %i-line clamp while a link has keyboard focus', (lines) => {
+    const clamped: MarkdownNode = {
+      ...node('First.\n\n[Second](https://www.elastic.co)'),
+      lines,
+    };
+    const { html: markup } = surfaces.html.render({ type: 'view', body: [clamped] });
+    const rule = (selector: string) => markup.split(`.${selector}{`)[1]?.split('}')[0];
+
+    expect(rule(`componentsLineClamp-lines${lines}`)).toContain(`-webkit-line-clamp:${lines}`);
+    expect(rule(`componentsLineClamp-lines${lines}:has(:focus-visible)`)).toBe(
+      'overflow:visible;-webkit-line-clamp:none'
+    );
+  });
+
   it('renders GFM tables and emphasis to React', () => {
     const markup = structure('**bold**\n\n| a | b |\n| - | - |\n| 1 | 2 |');
 
