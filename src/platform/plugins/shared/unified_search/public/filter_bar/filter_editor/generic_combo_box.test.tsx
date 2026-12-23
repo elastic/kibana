@@ -13,7 +13,7 @@ import { EMPTY_LABEL } from '@kbn/field-formats-common';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { GenericComboBox } from './generic_combo_box';
-import { getValueDisplayLabel, renderValueOption } from './value_display_label';
+import { getValueDisplayLabel, getValueOptionClassName } from './value_display_label';
 
 describe('empty filter values', () => {
   it('displays an empty suggestion and preserves its value', async () => {
@@ -27,7 +27,7 @@ describe('empty filter values', () => {
           selectedOptions={[]}
           getLabel={(value: string) => value}
           getDisplayLabel={getValueDisplayLabel}
-          renderOption={renderValueOption}
+          getOptionClassName={getValueOptionClassName}
           onChange={onChange}
         />
       </EuiProvider>
@@ -50,7 +50,7 @@ describe('empty filter values', () => {
           selectedOptions={[]}
           getLabel={(value: string) => value}
           getDisplayLabel={getValueDisplayLabel}
-          renderOption={renderValueOption}
+          getOptionClassName={getValueOptionClassName}
           onChange={onChange}
         />
       </EuiProvider>
@@ -58,8 +58,8 @@ describe('empty filter values', () => {
 
     await user.click(screen.getByRole('combobox'));
     const options = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(within(options[0]).getByText(EMPTY_LABEL).tagName).toBe('EM');
-    expect(within(options[1]).getByText(EMPTY_LABEL).tagName).not.toBe('EM');
+    expect(getComputedStyle(options[0]).fontStyle).toBe('italic');
+    expect(getComputedStyle(options[1]).fontStyle).not.toBe('italic');
     await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
     expect(onChange).toHaveBeenCalledWith([EMPTY_LABEL]);
   });
@@ -80,6 +80,28 @@ describe('empty filter values', () => {
     );
 
     expect(screen.getByRole('combobox')).toHaveProperty('value', EMPTY_LABEL);
+  });
+
+  it('retains search highlighting for ordinary suggestions', async () => {
+    const user = userEvent.setup();
+    render(
+      <EuiProvider>
+        <GenericComboBox
+          aria-label="Filter value"
+          options={['', 'css']}
+          selectedOptions={[]}
+          getLabel={(value: string) => value}
+          getDisplayLabel={getValueDisplayLabel}
+          getOptionClassName={getValueOptionClassName}
+          truncationProps={{ truncation: 'middle' }}
+          onChange={jest.fn()}
+        />
+      </EuiProvider>
+    );
+
+    await user.type(screen.getByRole('combobox'), 'cs');
+    const option = await screen.findByRole('option', { name: /cs/ });
+    expect(option.querySelector('mark')).not.toBeNull();
   });
 
   it('preserves selected objects without a custom display label', async () => {

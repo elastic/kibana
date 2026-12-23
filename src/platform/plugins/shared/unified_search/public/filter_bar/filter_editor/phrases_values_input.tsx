@@ -21,7 +21,7 @@ import type { PhraseSuggestorProps } from './phrase_suggestor';
 import { PhraseSuggestorUI } from './phrase_suggestor';
 import { phrasesValuesComboboxCss } from './phrases_values_input.styles';
 import { MIDDLE_TRUNCATION_PROPS } from './lib/helpers';
-import { getValueDisplayLabel, renderValueOption } from './value_display_label';
+import { getValueDisplayLabel, getValueOptionClassName } from './value_display_label';
 
 interface Props {
   values?: string[];
@@ -60,7 +60,7 @@ class PhrasesValuesInputUI extends PhraseSuggestorUI<PhrasesValuesInputProps> {
         options={options}
         getLabel={(option) => option}
         getDisplayLabel={getValueDisplayLabel}
-        renderOption={renderValueOption}
+        getOptionClassName={getValueOptionClassName}
         selectedOptions={values || []}
         onSearchChange={this.onSearchChange}
         onCreateOption={(option: string) => {

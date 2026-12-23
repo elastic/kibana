@@ -19,7 +19,7 @@ import type { PhraseSuggestorProps } from './phrase_suggestor';
 import { PhraseSuggestorUI } from './phrase_suggestor';
 import { ValueInputType } from './value_input_type';
 import { MIDDLE_TRUNCATION_PROPS, SINGLE_SELECTION_AS_TEXT_PROPS } from './lib/helpers';
-import { getValueDisplayLabel, renderValueOption } from './value_display_label';
+import { getValueDisplayLabel, getValueOptionClassName } from './value_display_label';
 
 interface PhraseValueInputProps extends PhraseSuggestorProps {
   value?: string;
@@ -89,7 +89,7 @@ class PhraseValueInputUI extends PhraseSuggestorUI<PhraseValueInputProps> {
         options={options}
         getLabel={(option) => option}
         getDisplayLabel={getValueDisplayLabel}
-        renderOption={renderValueOption}
+        getOptionClassName={getValueOptionClassName}
         selectedOptions={value !== undefined ? [valueAsStr] : []}
         onChange={([newValue]) => {
           onChange(newValue);

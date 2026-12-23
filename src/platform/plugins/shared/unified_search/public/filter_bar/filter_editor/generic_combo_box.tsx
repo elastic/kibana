@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { EuiComboBoxOptionOption, EuiComboBoxProps } from '@elastic/eui';
+import type { EuiComboBoxOptionOption, EuiComboBoxProps, EuiThemeComputed } from '@elastic/eui';
 import { EuiComboBox, useEuiTheme } from '@elastic/eui';
 import React from 'react';
 import { genericComboBoxStyle } from './generic_combo_box.styles';
@@ -18,6 +18,7 @@ export interface GenericComboBoxProps<T> {
   getLabel: (value: T) => string;
   /** Display text when it differs from the value's identifying label. */
   getDisplayLabel?: (value: T) => string;
+  getOptionClassName?: (value: T, theme: EuiThemeComputed) => string | undefined;
   /**
    * Returns a stable `data-test-subj` for each option.
    *
@@ -49,6 +50,7 @@ export function GenericComboBox<T>(props: GenericComboBoxProps<T>) {
     selectedOptions,
     getLabel,
     getDisplayLabel,
+    getOptionClassName,
     getOptionTestSubj,
     onChange,
     ...otherProps
@@ -60,6 +62,7 @@ export function GenericComboBox<T>(props: GenericComboBoxProps<T>) {
     return {
       label: getDisplayLabel ? getDisplayLabel(option) : labels[idx],
       key: `option-${labels[idx]}`,
+      className: getOptionClassName?.(option, euiTheme),
       ...(testSubj ? { 'data-test-subj': testSubj } : {}),
     };
   });
