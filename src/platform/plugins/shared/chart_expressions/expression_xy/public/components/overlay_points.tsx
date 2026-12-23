@@ -143,6 +143,7 @@ export const OverlayPoints = ({
               yAccessors={[overlay.yAccessor]}
               data={overlay.data}
               hideInLegend
+              pointBuffer={0}
               customTooltip={
                 overlay.getPointTooltip
                   ? (props) => <OverlayPointTooltip {...props} overlay={overlay} />
@@ -152,7 +153,7 @@ export const OverlayPoints = ({
               bubbleSeriesStyle={{
                 point: {
                   shape: PointShape.Diamond,
-                  radius: 3.5,
+                  radius: 4,
                   strokeWidth: 1,
                   fill: color,
                   stroke: euiTheme.colors.backgroundBasePlain,
