@@ -20,6 +20,7 @@ import {
   SLI_COMPONENT_TEMPLATE_SETTINGS_NAME,
   SLI_DESTINATION_INDEX_NAME,
   SLI_INDEX_TEMPLATE_NAME,
+  SLI_ROUTING_PIPELINE_NAME,
   SLO_RESOURCES_VERSION,
   SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME,
   SUMMARY_COMPONENT_TEMPLATE_SETTINGS_NAME,
@@ -27,12 +28,41 @@ import {
   SUMMARY_INDEX_TEMPLATE_NAME,
   SUMMARY_TEMP_INDEX_NAME,
 } from '../../common/constants';
+import { getSLIRoutingPipelineTemplate } from '../assets/ingest_templates/sli_routing_pipeline_template';
 import { DefaultResourceInstaller } from './resource_installer';
+import type { SLOGlobalSettingsRepository } from './global_settings/slo_global_settings_repository';
+import type { RoundingSchedule } from './sli_rounding_schedule/rounding_schedule';
 
 type EsClientMock = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 
-const createInstaller = (esClient: EsClientMock) =>
-  new DefaultResourceInstaller(esClient, loggerMock.create());
+const NOW = new Date('2026-12-10T10:00:00.000Z');
+const SCHEDULE: RoundingSchedule = [
+  { from: null, rounding: 'legacy' },
+  { from: '2027-01-01T00:00:00.000Z', rounding: 'M' },
+];
+
+// The stored schedule already applies the default rounding: installing does not change it.
+const createSettingsRepository = (): jest.Mocked<
+  Pick<SLOGlobalSettingsRepository, 'getRoundingState' | 'saveInternal'>
+> => ({
+  getRoundingState: jest.fn().mockResolvedValue({
+    requested: undefined,
+    internal: { defaultRounding: 'M', roundingSchedule: SCHEDULE },
+    version: 'v1',
+  }),
+  saveInternal: jest.fn().mockResolvedValue(undefined),
+});
+
+const createInstaller = (esClient: EsClientMock, settingsRepository = createSettingsRepository()) =>
+  new DefaultResourceInstaller(esClient, loggerMock.create(), {
+    settingsRepository,
+    now: () => NOW,
+  });
+
+const installedRoutingPipeline = (schedule: RoundingSchedule) => {
+  const { id, ...pipeline } = getSLIRoutingPipelineTemplate(schedule);
+  return { [id]: pipeline };
+};
 
 const mockTemplatesUpToDate = (esClient: EsClientMock) => {
   esClient.cluster.getComponentTemplate.mockImplementation((params) => {
@@ -176,6 +206,78 @@ describe('resourceInstaller', () => {
     expect(esClient.indices.createDataStream).toHaveBeenCalledTimes(2);
   });
 
+  it('installs the routing pipeline rendered from the rounding schedule when it is missing', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue({});
+
+    await createInstaller(esClient).install();
+
+    expect(esClient.ingest.putPipeline).toHaveBeenCalledWith(
+      getSLIRoutingPipelineTemplate(SCHEDULE),
+      { signal: undefined }
+    );
+  });
+
+  it('keeps an installed routing pipeline rendered from the same schedule', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue(installedRoutingPipeline(SCHEDULE));
+
+    await createInstaller(esClient).install();
+
+    expect(esClient.ingest.getPipeline).toHaveBeenCalledWith(
+      { id: SLI_ROUTING_PIPELINE_NAME },
+      expect.objectContaining({ ignore: [404] })
+    );
+    expect(esClient.ingest.putPipeline).not.toHaveBeenCalled();
+  });
+
+  it('updates the routing pipeline when the schedule changed', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue(
+      installedRoutingPipeline([{ from: null, rounding: 'legacy' }])
+    );
+
+    await createInstaller(esClient).install();
+
+    expect(esClient.ingest.putPipeline).toHaveBeenCalledWith(
+      getSLIRoutingPipelineTemplate(SCHEDULE),
+      { signal: undefined }
+    );
+  });
+
+  it('measures the SLI data volume when the schedule is created', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const settingsRepository = createSettingsRepository();
+    settingsRepository.getRoundingState.mockResolvedValue({
+      requested: undefined,
+      internal: {},
+      version: undefined,
+    });
+    const { signal } = new AbortController();
+
+    await createInstaller(esClient, settingsRepository).install(signal);
+
+    expect(esClient.indices.stats).toHaveBeenCalledWith(
+      expect.objectContaining({ metric: 'docs' }),
+      { signal }
+    );
+    expect(settingsRepository.saveInternal).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultRounding: expect.any(String) }),
+      undefined
+    );
+  });
+
+  it('does not install the routing pipeline when the schedule cannot be stored, naming it', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const settingsRepository = createSettingsRepository();
+    settingsRepository.getRoundingState.mockRejectedValue(new Error('conflict'));
+
+    await expect(createInstaller(esClient, settingsRepository).install()).rejects.toThrow(
+      'Failed to install SLO resource [SLI index rounding schedule]: conflict'
+    );
+    expect(esClient.ingest.putPipeline).not.toHaveBeenCalled();
+  });
+
   it('passes the abort signal to every Elasticsearch call', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     const { signal } = new AbortController();
@@ -190,6 +292,8 @@ describe('resourceInstaller', () => {
       ...esClient.indices.create.mock.calls,
       ...esClient.indices.putMapping.mock.calls,
       ...esClient.indices.createDataStream.mock.calls,
+      ...esClient.ingest.getPipeline.mock.calls,
+      ...esClient.ingest.putPipeline.mock.calls,
     ];
     expect(calls.length).toBeGreaterThan(0);
     calls.forEach((call) => {

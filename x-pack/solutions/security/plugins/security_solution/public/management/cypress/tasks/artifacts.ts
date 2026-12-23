@@ -14,25 +14,11 @@ import type {
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import {
   ENDPOINT_ARTIFACT_LISTS,
-  ENDPOINT_ARTIFACT_LIST_IDS,
   EXCEPTION_LIST_ITEM_URL,
   EXCEPTION_LIST_URL,
 } from '@kbn/securitysolution-list-constants';
-import type { GetEndpointExceptionsPerPolicyOptInResponse } from '../../../../common/api/endpoint/endpoint_exceptions_per_policy_opt_in/endpoint_exceptions_per_policy_opt_in.gen';
 import { APP_BLOCKLIST_PATH } from '../../../../common/constants';
 import { loadPage, request } from './common';
-import { ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE } from '../../../../common/endpoint/constants';
-
-export const removeAllArtifacts = () => {
-  for (const listId of ENDPOINT_ARTIFACT_LIST_IDS) {
-    removeExceptionsList(listId);
-  }
-};
-
-export const removeAllArtifactsPromise = (): PromiseLike<number> =>
-  Cypress.Promise.all(ENDPOINT_ARTIFACT_LIST_IDS.map(removeExceptionsListPromise)).then(
-    (result) => result.filter(Boolean).length
-  );
 
 export const removeExceptionsList = (listId: string) => {
   request({
@@ -41,19 +27,6 @@ export const removeExceptionsList = (listId: string) => {
     failOnStatusCode: false,
   }).then(({ status }) => {
     expect(status).to.be.oneOf([200, 404]); // should either be success or not found
-  });
-};
-
-const removeExceptionsListPromise = (listId: string) => {
-  return new Cypress.Promise((resolve) => {
-    request({
-      method: 'DELETE',
-      url: `${EXCEPTION_LIST_URL}?list_id=${listId}&namespace_type=agnostic`,
-      failOnStatusCode: false,
-    }).then(({ status }) => {
-      expect(status).to.be.oneOf([200, 404]); // should either be success or not found
-      resolve(status === 200);
-    });
   });
 };
 
@@ -193,11 +166,3 @@ export const blocklistFormSelectors = {
     cy.getByTestSubj('blocklistPage-deleteModal-submitButton').click();
   },
 };
-
-export const enableEndpointExceptionPerPolicyOptIn = () =>
-  request<GetEndpointExceptionsPerPolicyOptInResponse>({
-    method: 'POST',
-    url: ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE,
-    headers: { 'elastic-api-version': '1' },
-    failOnStatusCode: false,
-  });

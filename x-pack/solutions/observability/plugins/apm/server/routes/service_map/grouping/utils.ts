@@ -48,6 +48,87 @@ export function groupSizes(groups: ReadonlyMap<string, number>): Map<number, num
   return sizes;
 }
 
+/**
+ * Newman modularity at resolution 1: how much more weight stays inside groups than chance gives.
+ * Edges with a service missing from `groups` are left out.
+ */
+export function computeGroupingModularity({
+  groups,
+  edges,
+}: {
+  groups: ReadonlyMap<string, number>;
+  edges: readonly WeightedEdge[];
+}): number {
+  let total = 0;
+  let inside = 0;
+  const groupDegree = new Map<number, number>();
+  for (const { source, target, weight } of edges) {
+    const a = groups.get(source);
+    const b = groups.get(target);
+    if (a === undefined || b === undefined) {
+      continue;
+    }
+    total += weight;
+    if (a === b) {
+      inside += weight;
+    }
+    groupDegree.set(a, (groupDegree.get(a) ?? 0) + weight);
+    groupDegree.set(b, (groupDegree.get(b) ?? 0) + weight);
+  }
+  if (total === 0) {
+    return 0;
+  }
+  let expected = 0;
+  for (const degree of groupDegree.values()) {
+    expected += (degree / (2 * total)) ** 2;
+  }
+  return inside / total - expected;
+}
+
+/** Share of the weight of the edges between grouped services that stays inside a group. */
+export function computeGroupingLocality({
+  groups,
+  edges,
+}: {
+  groups: ReadonlyMap<string, number>;
+  edges: readonly WeightedEdge[];
+}): number {
+  let total = 0;
+  let inside = 0;
+  for (const { source, target, weight } of edges) {
+    const a = groups.get(source);
+    const b = groups.get(target);
+    if (a === undefined || b === undefined) {
+      continue;
+    }
+    total += weight;
+    if (a === b) {
+      inside += weight;
+    }
+  }
+  return total ? inside / total : 0;
+}
+
+/** Entropy of the group sizes over its maximum: 1 when every group is the same size. */
+export function computeGroupingBalance({
+  sizes,
+  covered,
+}: {
+  sizes: readonly number[];
+  /** The services in these groups, the sum of `sizes`. */
+  covered: number;
+}): number {
+  if (sizes.length < 2) {
+    return 0;
+  }
+  let entropy = 0;
+  for (const size of sizes) {
+    const share = size / covered;
+    entropy -= share * Math.log(share);
+  }
+  return entropy / Math.log(sizes.length);
+}
+
 /** The edges whose services are both among the given ones. */
 export function edgesBetween({
   edges,

@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import '@kbn/code-editor-mock/jest_helper';
 import type { WorkflowMigrationWorkflow } from '../../../../../common/siem_migrations/model/workflow_migration.gen';
 import { TestProviders } from '../../../../common/mock';
 import type { FlyoutPrevNextNavigation } from '../../../../common/flyout_prev_next_nav';
@@ -122,21 +123,54 @@ describe('WorkflowMigrationDetailsFlyout', () => {
     });
   });
 
+  const renderWithYaml = () =>
+    renderFlyout({
+      migrationWorkflow: getWorkflow({
+        elastic_workflow: { title: 'Phishing triage', yaml: 'name: Phishing triage\nsteps: []' },
+      }),
+    });
+
+  it.each([undefined, ''])('should show only Summary when YAML is %p', (yaml) => {
+    renderFlyout({
+      migrationWorkflow: getWorkflow({
+        translation_result: 'untranslatable',
+        elastic_workflow: { title: 'Phishing triage', yaml },
+      }),
+    });
+
+    expect(screen.queryByTestId('tabTranslation')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tabSummary')).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('should show the Translation and the Summary tabs', () => {
-    renderFlyout();
+    renderWithYaml();
 
     expect(screen.getByTestId('tabTranslation')).toHaveTextContent('Translation');
     expect(screen.getByTestId('tabSummary')).toHaveTextContent('Summary');
   });
 
-  it('should open on the Translation tab', () => {
-    renderFlyout();
+  it('should open on the Translation tab with the graph selected', async () => {
+    renderWithYaml();
 
     expect(screen.getByTestId('tabTranslation')).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('button', { name: 'Visual builder' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  it('should show read-only YAML when the workflow cannot be graphed', async () => {
+    const yaml = 'steps: [';
+    renderFlyout({
+      migrationWorkflow: getWorkflow({ elastic_workflow: { title: 'Phishing triage', yaml } }),
+    });
+
+    expect(await screen.findByRole('textbox')).toHaveValue(yaml);
+    expect(screen.queryByRole('button', { name: 'Visual builder' })).not.toBeInTheDocument();
   });
 
   it('should switch to the Summary tab when it is clicked', () => {
-    renderFlyout();
+    renderWithYaml();
 
     fireEvent.click(screen.getByTestId('tabSummary'));
 

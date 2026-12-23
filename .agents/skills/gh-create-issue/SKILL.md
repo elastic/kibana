@@ -68,7 +68,7 @@ For **feature requests**, also probe for these common gaps (even if the field is
 
 ## Step 7 — Collect and validate labels
 
-Ask the user for a **team label** (e.g. `Team:Visualizations`) and any **additional labels** (e.g. `accessibility`, `performance`). Accept "none" for either. The type label (`bug` or `enhancement`) is added automatically.
+Ask the user for a **team label** (e.g. `Team:Dashboards`) and any **additional labels** (e.g. `accessibility`, `performance`). Accept "none" for either. The type label (`bug` or `enhancement`) is added automatically.
 
 **End your response and wait for the user to reply before proceeding.**
 

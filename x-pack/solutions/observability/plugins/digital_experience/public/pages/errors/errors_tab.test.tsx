@@ -26,6 +26,7 @@ import { ErrorsTab } from './errors_tab';
 jest.mock('@kbn/server-route-repository-client');
 jest.mock('../../hooks/use_application_links');
 jest.mock('../../hooks/use_trace_href', () => ({
+  useTraceDiscoverHref: () => () => undefined,
   useTraceHref: () => (traceId: string | null) => (traceId ? `/trace/${traceId}` : undefined),
 }));
 jest.mock('./components/error_timeline', () => ({
@@ -390,7 +391,8 @@ describe('ErrorsTab', () => {
     fireEvent.click(await screen.findByTestId('digitalExperienceError'));
     fireEvent.click(screen.getByRole('tab', { name: 'Group overview' }));
     expect(fetch).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole('tab', { name: 'Occurrences' }));
+    fireEvent.click(screen.getByTestId('digitalExperienceInspectOccurrences'));
+    expect(screen.getByRole('tab', { name: 'Occurrences' })).toHaveFocus();
     expect(await screen.findByText('#pay')).toBeVisible();
     expect(screen.getByRole('link', { name: 'View trace' })).toHaveAttribute(
       'href',

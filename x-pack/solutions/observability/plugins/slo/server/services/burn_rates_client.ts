@@ -43,12 +43,19 @@ interface CalculateBatchParams {
   remoteName?: string;
 }
 
+export interface CalculateOptions {
+  /** The instant the lookback ends at, minus the SLO delay. Defaults to now. */
+  at?: Date;
+  signal?: AbortSignal;
+}
+
 export interface BurnRatesClient {
   calculate(
     slo: SLODefinition,
     instanceId: string,
     lookbackWindows: LookbackWindow[],
-    remoteName?: string
+    remoteName?: string,
+    options?: CalculateOptions
   ): Promise<BurnRateResult[]>;
   calculateBatch(params: CalculateBatchParams[]): Promise<BurnRateResult[][]>;
 }
@@ -71,7 +78,8 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     slo: SLODefinition,
     instanceId: string,
     lookbackWindows: LookbackWindow[],
-    remoteName?: string
+    remoteName?: string,
+    { at = new Date(), signal }: CalculateOptions = {}
   ): Promise<Array<{ burnRate: number; sli: number; name: WindowName }>> {
     const sortedLookbackWindows = [...lookbackWindows].sort((a, b) =>
       a.duration.isShorterThan(b.duration) ? 1 : -1
@@ -79,7 +87,7 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     const longestLookbackWindow = sortedLookbackWindows[0];
     const delayInSeconds = getDelayInSecondsFromSLO(slo);
     const longestDateRange = getLookbackDateRange(
-      new Date(),
+      at,
       longestLookbackWindow.duration,
       delayInSeconds
     );
@@ -88,14 +96,17 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
       ? `${remoteName}:${SLI_DESTINATION_INDEX_PATTERN}`
       : SLI_DESTINATION_INDEX_PATTERN;
 
-    const result = await this.esClient.search<unknown, EsAggregations>({
-      ...commonQuery(slo, instanceId, longestDateRange),
-      index,
-      aggs:
-        slo.budgetingMethod === 'occurrences'
-          ? toLookbackWindowsAggregationsQuery(longestDateRange.to, sortedLookbackWindows)
-          : toLookbackWindowsSlicedAggregationsQuery(longestDateRange.to, sortedLookbackWindows),
-    });
+    const result = await this.esClient.search<unknown, EsAggregations>(
+      {
+        ...commonQuery(slo, instanceId, longestDateRange),
+        index,
+        aggs:
+          slo.budgetingMethod === 'occurrences'
+            ? toLookbackWindowsAggregationsQuery(longestDateRange.to, sortedLookbackWindows)
+            : toLookbackWindowsSlicedAggregationsQuery(longestDateRange.to, sortedLookbackWindows),
+      },
+      { signal }
+    );
 
     return handleWindowedResult(result.aggregations, lookbackWindows, slo);
   }

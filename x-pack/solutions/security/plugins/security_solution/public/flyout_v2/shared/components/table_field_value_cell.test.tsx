@@ -21,6 +21,7 @@ import {
   FLYOUT_FORMATTED_LINK_TEST_ID,
   FLYOUT_FORMATTED_VALUE_TEST_ID,
 } from './flyout_formatted_value';
+import { FLYOUT_TYPE } from '../../../common/lib/telemetry';
 
 const mockedTelemetry = createTelemetryServiceMock();
 jest.mock('../../../common/lib/kibana', () => {
@@ -45,7 +46,7 @@ const panelContextValue = {
 } as unknown as DocumentDetailsContext;
 
 const scopeId = 'scopeId';
-
+const flyoutType = FLYOUT_TYPE.DOCUMENT;
 const eventId = 'TUWyf3wBFCFU0qRJTauW';
 
 const hostIpData: EventFieldsData = {
@@ -78,6 +79,7 @@ describe('TableFieldValueCell', () => {
               eventId={eventId}
               values={hostIpValues}
               ruleId="ruleId"
+              flyoutType={flyoutType}
             />
           </DocumentDetailsContext.Provider>
         </TestProviders>
@@ -101,6 +103,7 @@ describe('TableFieldValueCell', () => {
               fieldFromBrowserField={undefined} // <-- no metadata
               values={hostIpValues}
               ruleId="ruleId"
+              flyoutType={flyoutType}
             />
           </DocumentDetailsContext.Provider>
         </TestProviders>
@@ -148,6 +151,7 @@ describe('TableFieldValueCell', () => {
               fieldFromBrowserField={messageFieldFromBrowserField}
               values={messageValues}
               ruleId="ruleId"
+              flyoutType={flyoutType}
             />
           </DocumentDetailsContext.Provider>
         </TestProviders>
@@ -185,6 +189,7 @@ describe('TableFieldValueCell', () => {
               fieldFromBrowserField={hostIpFieldFromBrowserField} // <-- metadata
               values={hostIpValues}
               ruleId="ruleId"
+              flyoutType={flyoutType}
             />
           </DocumentDetailsContext.Provider>
         </TestProviders>
@@ -217,6 +222,7 @@ describe('TableFieldValueCell', () => {
               eventId={eventId}
               values={['"C:\\PROGRAMM\\test" ']}
               ruleId="ruleId"
+              flyoutType={flyoutType}
             />
           </DocumentDetailsContext.Provider>
         </TestProviders>
@@ -254,6 +260,7 @@ describe('TableFieldValueCell', () => {
               values={hostIpValues}
               ruleId="ruleId"
               renderFlyoutLink={renderFlyoutLink}
+              flyoutType={flyoutType}
             />
           </DocumentDetailsContext.Provider>
         </TestProviders>
@@ -308,6 +315,7 @@ describe('TableFieldValueCell', () => {
             ruleId="ruleId"
             hit={hit}
             formatDataView={formatDataView}
+            flyoutType={flyoutType}
           />
         </TestProviders>
       );
@@ -425,6 +433,7 @@ describe('TableFieldValueCell', () => {
             ruleId="ruleId"
             hit={hit}
             formatDataView={formatDataView}
+            flyoutType={flyoutType}
           />
         </TestProviders>
       );
