@@ -108,8 +108,6 @@ interface ResolvedEpisode {
   readonly episodeId: string;
   /** Last status of the series, or `null` when it has none yet. */
   readonly previousStatus: AlertEpisodeStatus | null;
-  /** The event is older than the latest event of its series, so it arrived out of order. */
-  readonly isLate: boolean;
 }
 
 @injectable()
@@ -138,10 +136,9 @@ export class AlertEventsClient {
     const groupHash = getGroupHash(event, this.spaceId);
 
     const episodeStatus = event.alert_status ?? alertEpisodeStatus.active;
-    const { episodeId, previousStatus, isLate } = await this.resolveEpisode(
+    const { episodeId, previousStatus } = await this.resolveEpisode(
       groupHash,
       episodeStatus,
-      event.timestamp,
       abortSignal
     );
 
@@ -195,9 +192,8 @@ export class AlertEventsClient {
       });
     }
 
-    // Same as the rule executor: only a genuine status change fires the trigger. A late event
-    // does not change the current status of the series.
-    if (!isLate && previousStatus !== episodeStatus) {
+    // Same as the rule executor: only a genuine status change fires the trigger.
+    if (previousStatus !== episodeStatus) {
       await this.publishAlertStatusChange({
         source,
         groupHash,
@@ -325,21 +321,18 @@ export class AlertEventsClient {
   private async resolveEpisode(
     groupHash: string,
     nextStatus: AlertEpisodeStatus,
-    timestamp: string | undefined,
     abortSignal?: AbortSignal
   ): Promise<ResolvedEpisode> {
     const rows = await this.queryService.executeQuery<{
       last_episode_id: string;
       last_episode_status: AlertEpisodeStatus;
-      last_timestamp: string;
     }>({
       query: `FROM ${ALERT_EVENTS_DATA_STREAM}
           | WHERE type == "alert" AND group_hash == "${groupHash}" AND alert.status IS NOT NULL
           | STATS last_episode_id = LAST(alert.id, @timestamp),
-                  last_episode_status = LAST(alert.status, @timestamp),
-                  last_timestamp = MAX(@timestamp)
+                  last_episode_status = LAST(alert.status, @timestamp)
             BY group_hash
-          | KEEP last_episode_id, last_episode_status, last_timestamp
+          | KEEP last_episode_id, last_episode_status
           | LIMIT 1`,
       abortSignal,
     });
@@ -348,23 +341,12 @@ export class AlertEventsClient {
     const previousStatus = row?.last_episode_status ?? null;
 
     if (!row?.last_episode_id) {
-      return { episodeId: uuidv4(), previousStatus, isLate: false };
-    }
-
-    // A caller-supplied timestamp older than the latest event of the series means the event
-    // arrived out of order. It joins the latest episode instead of opening a new lifecycle, so
-    // an active event that arrives after the recovery does not leave a second, active episode.
-    const isLate =
-      timestamp != null &&
-      row.last_timestamp != null &&
-      Date.parse(timestamp) < Date.parse(row.last_timestamp);
-    if (isLate) {
-      return { episodeId: row.last_episode_id, previousStatus, isLate };
+      return { episodeId: uuidv4(), previousStatus };
     }
 
     const isNewLifecycle =
       previousStatus === alertEpisodeStatus.inactive && nextStatus !== alertEpisodeStatus.inactive;
 
-    return { episodeId: isNewLifecycle ? uuidv4() : row.last_episode_id, previousStatus, isLate };
+    return { episodeId: isNewLifecycle ? uuidv4() : row.last_episode_id, previousStatus };
   }
 }

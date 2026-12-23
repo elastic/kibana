@@ -180,54 +180,12 @@ apiTest.describe('New Relic inbound alert events', { tag: testData.API_ENGINE_TA
   );
 
   apiTest(
-    'orders alert events by the New Relic updatedAt so a late ACTIVATED does not reopen a CLOSED issue',
-    async ({ apiClient, apiServices }) => {
-      const { ruleEvents } = apiServices.alertingV2;
-      const issueId = newIssueId();
-      const activatedAt = Date.now() - 120_000;
-      const closedAt = activatedAt + 60_000;
-
-      // The CLOSED notification is processed first, the older ACTIVATED one after it.
-      expect(
-        await postHub(
-          apiClient,
-          buildIssuePayload(issueId, {
-            state: 'CLOSED',
-            trigger: 'INCIDENT_CLOSED',
-            updatedAt: closedAt,
-          })
-        )
-      ).toHaveStatusCode(202);
-      await waitForIssueEvents(ruleEvents, issueId, 1);
-
-      expect(
-        await postHub(apiClient, buildIssuePayload(issueId, { updatedAt: activatedAt }))
-      ).toHaveStatusCode(202);
-      // Events come back ordered by `@timestamp`, so the last one is the latest state of the issue.
-      const [activated, closed] = await waitForIssueEvents(ruleEvents, issueId, 2);
-
-      expect(activated).toMatchObject({
-        '@timestamp': new Date(activatedAt).toISOString(),
-        alert: { status: 'active' },
-        data: { state: 'ACTIVATED' },
-      });
-      expect(closed).toMatchObject({
-        '@timestamp': new Date(closedAt).toISOString(),
-        group_hash: activated.group_hash,
-        alert: { status: 'inactive' },
-        data: { state: 'CLOSED' },
-      });
-      // The late ACTIVATED joins the closed episode, so no second, active episode is left.
-      expect(activated.alert?.id).toBe(closed.alert?.id);
-    }
-  );
-
-  apiTest(
     'keeps notifications sent at the same time for one issue in one episode',
     async ({ apiClient, apiServices }) => {
       const { ruleEvents } = apiServices.alertingV2;
       const issueId = newIssueId();
       const activatedAt = Date.now() - 60_000;
+      const closedAt = activatedAt + 30_000;
 
       const responses = await Promise.all([
         postHub(apiClient, buildIssuePayload(issueId, { updatedAt: activatedAt })),
@@ -247,14 +205,17 @@ apiTest.describe('New Relic inbound alert events', { tag: testData.API_ENGINE_TA
           buildIssuePayload(issueId, {
             state: 'CLOSED',
             trigger: 'INCIDENT_CLOSED',
-            updatedAt: activatedAt + 30_000,
+            updatedAt: closedAt,
           })
         )
       ).toHaveStatusCode(202);
       const [first, second, closed] = await waitForIssueEvents(ruleEvents, issueId, 3);
 
       expect(second.alert?.id).toBe(first.alert?.id);
-      expect(closed).toMatchObject({ alert: { id: first.alert?.id, status: 'inactive' } });
+      expect(closed).toMatchObject({
+        '@timestamp': new Date(closedAt).toISOString(),
+        alert: { id: first.alert?.id, status: 'inactive' },
+      });
     }
   );
 

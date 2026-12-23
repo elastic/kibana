@@ -76,7 +76,7 @@ The managed New Relic alert translation workflow creates Elastic alerts with sou
 
 - The issue `id` is the alert fingerprint.
 - The alert event status is `inactive` when `state` is `CLOSED`, and `active` for other states. A New Relic issue sends several notifications over its life, for example when an incident is added or the priority changes. Each notification that isn't a close adds an `active` alert event to the same alert.
-- The alert event time is `updatedAt`, which New Relic sends as epoch milliseconds. Notifications that arrive out of order keep their New Relic order. Without `updatedAt`, the workflow uses the time the notification is processed.
+- The alert event time is `updatedAt`, which New Relic sends as epoch milliseconds. Without `updatedAt`, the workflow uses the time the notification is processed.
 - The New Relic `priority` is kept in the alert data. It doesn't set the alert severity.
 
 ### Webhook URL and authentication [new-relic-inbound-url]

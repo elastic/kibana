@@ -18,7 +18,7 @@ steps:
       source: new_relic
       fingerprint: "{{ event.body.id }}"
       alert_status: '{% if event.body.state == "CLOSED" %}inactive{% else %}active{% endif %}'
-      # New Relic sends updatedAt as epoch milliseconds. Ordering by it keeps a late ACTIVATED from reopening a CLOSED issue.
+      # New Relic sends updatedAt as epoch milliseconds.
       timestamp: '{% if event.body.updatedAt %}{% assign occurred_at = event.body.updatedAt | divided_by: 1000.0 %}{% else %}{% assign occurred_at = "now" %}{% endif %}{{ occurred_at | date: "%Y-%m-%dT%H:%M:%S.%LZ", "UTC" }}'
       data:
         rule_name: "{{ event.body.title }}"
