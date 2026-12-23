@@ -4079,8 +4079,9 @@ paths:
                     - regenerate
                   type: string
                 agent_id:
-                  default: elastic-ai-agent
-                  description: The ID of the agent to chat with. Defaults to the default Elastic AI agent.
+                  description: The agent to chat with. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.
+                  maxLength: 64
+                  minLength: 1
                   type: string
                 attachments:
                   description: Optional attachments to send with the message.
@@ -4593,8 +4594,9 @@ paths:
                     - regenerate
                   type: string
                 agent_id:
-                  default: elastic-ai-agent
-                  description: The ID of the agent to chat with. Defaults to the default Elastic AI agent.
+                  description: The agent to chat with. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.
+                  maxLength: 64
+                  minLength: 1
                   type: string
                 attachments:
                   description: Optional attachments to send with the message.
@@ -22991,8 +22993,7 @@ paths:
               type: object
               properties:
                 agent_id:
-                  default: elastic-ai-agent
-                  description: The ID of the agent to send the message to. Defaults to the default Elastic AI agent.
+                  description: The agent to chat with. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.
                   maxLength: 64
                   minLength: 1
                   type: string
