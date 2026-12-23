@@ -14,6 +14,7 @@ import { InProgressResolver, type InProgressCandidate } from './in_progress';
 
 const request = httpServerMock.createKibanaRequest();
 const SPACE_ID = 'space-1';
+const INVESTIGATION_WORKFLOW_ID = 'investigation-workflow';
 
 const investigation = (
   id: string,
@@ -41,6 +42,7 @@ const setup = ({
   descendants = [],
   withWorkflowsManagement = true,
   details = {},
+  workflowIds = {},
 }: {
   /** Status of each readable workflow execution, by id. Any other id reads as not found. */
   statuses?: Record<string, ExecutionStatus>;
@@ -49,6 +51,8 @@ const setup = ({
   withWorkflowsManagement?: boolean;
   /** `error` and `title` input of readable executions, by id. */
   details?: Record<string, { error?: string; title?: string } | Error>;
+  /** Workflow of each execution, by id. Unlisted ones run the registered investigation workflow. */
+  workflowIds?: Record<string, string>;
 } = {}) => {
   const getWorkflowExecution = jest.fn(async (id: string) => {
     const detail = details[id];
@@ -64,7 +68,11 @@ const setup = ({
   const getWorkflowExecutionStatuses = jest.fn(async (ids: string[]) =>
     ids
       .filter((id) => statuses[id] !== undefined)
-      .map((id) => ({ id, workflowId: 'workflow-1', status: statuses[id] }))
+      .map((id) => ({
+        id,
+        workflowId: workflowIds[id] ?? INVESTIGATION_WORKFLOW_ID,
+        status: statuses[id],
+      }))
   );
   const getDescendantExecutionStatusCounts = jest.fn(
     async ({ executionIds, statuses: wanted }: { executionIds: string[]; statuses?: string[] }) => {
@@ -93,6 +101,8 @@ const setup = ({
             getDescendantExecutionStatusCounts,
           } as unknown as WorkflowsServerPluginSetup['management'])
         : undefined,
+    isInvestigationRun: (workflowId, spaceId) =>
+      workflowId === INVESTIGATION_WORKFLOW_ID && spaceId === SPACE_ID,
     logger,
   });
   return {
@@ -393,6 +403,34 @@ describe('InProgressResolver', () => {
 
       expect(states.get('recovered')).toEqual({ inProgress: false });
       expect(states.get('retrying')).toEqual({ inProgress: true });
+    });
+
+    it('reports only runs of registered workflows as unsuccessful, and still counts the others as in progress', async () => {
+      const { resolver } = setup({
+        statuses: {
+          'batch-failed': ExecutionStatus.FAILED,
+          'batch-running': ExecutionStatus.RUNNING,
+          'investigation-failed': ExecutionStatus.FAILED,
+          'batch-completed': ExecutionStatus.COMPLETED,
+        },
+        workflowIds: {
+          'batch-failed': 'batch-workflow',
+          'batch-running': 'batch-workflow',
+          'batch-completed': 'batch-workflow',
+        },
+      });
+
+      const states = await resolver.findRunStates(request, SPACE_ID, [
+        investigation('triaged', { workflow_execution_ids: ['batch-failed'] }),
+        investigation('triaging', { workflow_execution_ids: ['batch-running'] }),
+        investigation('failed', {
+          workflow_execution_ids: ['investigation-failed', 'batch-completed'],
+        }),
+      ]);
+
+      expect(states.get('triaged')).toEqual({ inProgress: false });
+      expect(states.get('triaging')).toEqual({ inProgress: true });
+      expect(states.get('failed')?.lastUnsuccessfulRun?.executionId).toBe('investigation-failed');
     });
 
     it('skips executions that cannot be read when finding the latest run', async () => {

@@ -43,14 +43,22 @@ export interface UnsuccessfulRun {
 
 export interface RunState {
   inProgress: boolean;
-  /** Set when the investigation is open, not in progress, and its latest run did not succeed. */
+  /**
+   * Set when the investigation is open, not in progress, and the latest run of a registered
+   * investigation workflow did not succeed.
+   */
   lastUnsuccessfulRun?: UnsuccessfulRun;
 }
 
 type WorkflowsManagement = WorkflowsServerPluginSetup['management'];
 
+/** Whether a workflow's runs work on investigations, so a run of it that ends unsuccessfully fails one. */
+export type IsInvestigationRun = (workflowId: string, spaceId: string) => boolean;
+
 export interface InProgressResolverDeps {
   getWorkflowsManagement: () => WorkflowsManagement | undefined;
+  /** Only the latest run a registered workflow started can make an investigation unsuccessful. */
+  isInvestigationRun: IsInvestigationRun;
   logger: Logger;
 }
 
@@ -100,6 +108,11 @@ export class InProgressResolver {
       candidates.flatMap(({ executionIds }) => executionIds)
     );
     const statusById = new Map(executions.map(({ id, status }) => [id, status]));
+    const investigationRunIds = new Set(
+      executions
+        .filter(({ workflowId }) => this.deps.isInvestigationRun(workflowId, spaceId))
+        .map(({ id }) => id)
+    );
     const running = executions.filter(
       ({ status }) => !isTerminalStatus(status) && status !== ExecutionStatus.WAITING_FOR_INPUT
     );
@@ -120,7 +133,7 @@ export class InProgressResolver {
       }
       const latestExecutionId = [...executionIds]
         .reverse()
-        .find((executionId) => statusById.has(executionId));
+        .find((executionId) => investigationRunIds.has(executionId));
       const status = toUnsuccessfulRunStatus(
         latestExecutionId === undefined ? undefined : statusById.get(latestExecutionId)
       );
@@ -201,7 +214,7 @@ export class InProgressResolver {
     request: KibanaRequest,
     spaceId: string,
     executionIds: string[]
-  ): Promise<Array<{ id: string; status: ExecutionStatus }>> {
+  ): Promise<Array<{ id: string; workflowId: string; status: ExecutionStatus }>> {
     try {
       return await workflowsManagement.getWorkflowExecutionStatuses(
         [...new Set(executionIds)],

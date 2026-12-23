@@ -20,6 +20,7 @@ import type { SubjectsClient } from './subjects/services/subjects_client';
 import type { EscalationsService } from './escalations/services/escalations_service';
 import type { DeleteInvestigationDataAcrossSpacesResult } from './investigations/services/delete_investigation_data_across_spaces';
 import type { InvestigationsClient } from './investigations/services/investigations_client';
+import type { IsInvestigationRun } from './investigations/services/in_progress';
 
 export interface AgenticInvestigationsSetupDependencies {
   features: FeaturesPluginSetup;
@@ -102,4 +103,11 @@ export interface AgenticInvestigationsPluginStart {
   getFindingsWriter: (request: KibanaRequest) => FindingsWriter;
 }
 
-export type AgenticInvestigationsPluginSetup = Record<string, never>;
+export interface AgenticInvestigationsPluginSetup {
+  /**
+   * Registers the workflows whose runs work on investigations. Only the latest run of one of them
+   * marks an investigation failed or incomplete when it ends unsuccessfully; runs of other
+   * workflows recorded on the investigation, such as a batch run, still count towards in progress.
+   */
+  registerInvestigationRunWorkflows: (isInvestigationRun: IsInvestigationRun) => void;
+}

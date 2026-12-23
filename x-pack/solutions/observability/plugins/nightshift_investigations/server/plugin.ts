@@ -29,6 +29,7 @@ import type { InvestigationAttachmentDocService } from '@kbn/agentic-investigati
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { LockManagerService } from '@kbn/lock-manager';
 import { NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
@@ -246,6 +247,13 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       new NightshiftAutomationLocatorDefinition()
     );
     registerInvestigationsWorkflowTriggers(plugins.workflowsExtensions);
+    // Only Nightshift's own runs fail its investigations: AlertZero's batch runs are recorded on
+    // the same conversations. Runs before the space entry point started the static workflow.
+    plugins.agenticInvestigations?.registerInvestigationRunWorkflows(
+      (workflowId, spaceId) =>
+        workflowId === getBoundInvestigationWorkflowId(spaceId) ||
+        workflowId === NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID
+    );
     plugins.actions?.registerConnectorLifecycleListener(
       createLocalElasticsearchConnectorLifecycleListener({
         getInternalEsClient: async () => {
