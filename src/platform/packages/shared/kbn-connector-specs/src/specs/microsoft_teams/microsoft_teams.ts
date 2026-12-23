@@ -9,7 +9,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
-import type { ConnectorSpec } from '../../connector_spec';
+import { getConnectorAuthType, type ActionContext, type ConnectorSpec } from '../../connector_spec';
 import { MICROSOFT_TEAMS_CONNECTOR_TYPE_ID } from './constants';
 import { microsoftTeamsEvents } from './events';
 import {
@@ -21,6 +21,7 @@ import {
   SearchMessagesInputSchema,
   SendChannelMessageInputSchema,
   SendChatMessageInputSchema,
+  SendWebhookMessageInputSchema,
   UpdateMessageInputSchema,
   GetUserInputSchema,
   CreateChatInputSchema,
@@ -34,10 +35,20 @@ import type {
   SearchMessagesInput,
   SendChannelMessageInput,
   SendChatMessageInput,
+  SendWebhookMessageInput,
   UpdateMessageInput,
   GetUserInput,
   CreateChatInput,
 } from './types';
+
+const GRAPH_AUTH_TYPES = [
+  'ears',
+  'oauth_authorization_code',
+  'oauth_client_credentials',
+  'oauth_client_credentials_private_key_jwt',
+  'bearer',
+] as const;
+
 const userPath = (userId?: string): string =>
   userId ? `/users/${encodeURIComponent(userId)}` : '/me';
 
@@ -52,6 +63,19 @@ const GraphCollectionOutputSchema = lazySchema(() =>
     '@odata.nextLink': z.string().optional().describe('URL to fetch next page of results'),
   })
 );
+
+const postToWebhook = async (ctx: ActionContext, text: string): Promise<{ ok: true }> => {
+  const webhookUrl = ctx.secrets?.webhookUrl;
+  if (typeof webhookUrl !== 'string') {
+    throw new Error('webhookUrl is required for webhook authentication');
+  }
+  const { data } = await ctx.client.post(webhookUrl, { text });
+  // Teams can report a rate limit in the body of a 200 response.
+  if (typeof data === 'string' && data.includes('ErrorCode:ApplicationThrottled')) {
+    throw new Error('Microsoft Teams rate limit reached. Try again later.');
+  }
+  return { ok: true };
+};
 
 export const MicrosoftTeams: ConnectorSpec = {
   metadata: {
@@ -171,6 +195,23 @@ export const MicrosoftTeams: ConnectorSpec = {
           },
         },
       },
+      {
+        type: 'webhook',
+        defaults: {},
+        overrides: {
+          meta: {
+            webhookUrl: {
+              helpText: i18n.translate(
+                'connectorSpecs.microsoftTeams.auth.webhook.webhookUrl.helpText',
+                {
+                  defaultMessage:
+                    'The HTTP POST URL of a workflow in the Teams Workflows app. Messages go to the channel set in that workflow.',
+                }
+              ),
+            },
+          },
+        },
+      },
       // Hidden, but retained so existing connectors created with bearer (delegated)
       // auth continue to pass schema validation. The runtime handler still supports
       // bearer as a delegated auth mode; it is no longer offered in the picker.
@@ -183,6 +224,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     listJoinedTeams: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         "List the Microsoft Teams that the authenticated user (or a specified user) has joined. Use this to discover available teams before drilling into channels or messages. With delegated auth (bearer token or OAuth authorization code), omit userId to list the signed-in user's teams. With app-only auth (client credentials), userId is required.",
       input: ListJoinedTeamsInputSchema,
@@ -212,6 +254,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     listChannels: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         'List all channels in a Microsoft Teams team. Use this to discover channel IDs before fetching messages with listChannelMessages. Requires the team ID (obtainable via listJoinedTeams).',
       input: ListChannelsInputSchema,
@@ -234,6 +277,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     listChannelMessages: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         'Retrieve recent messages from a Microsoft Teams channel. Returns message content, sender, timestamp, and web URL for each message. Use listJoinedTeams and listChannels first to obtain teamId and channelId. Use the top parameter to control how many messages are returned (max 50).',
       input: ListChannelMessagesInputSchema,
@@ -260,6 +304,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     listChats: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         'List Microsoft Teams chats (direct messages and group chats) for the authenticated user or a specified user. Use this to discover chat IDs before fetching messages with listChatMessages. With delegated auth (bearer token or OAuth authorization code), omit userId. With app-only auth (client credentials), userId is required.',
       input: ListChatsInputSchema,
@@ -287,6 +332,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     listChatMessages: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         'Retrieve recent messages from a Microsoft Teams direct message or group chat. Returns message content, sender, timestamp, and web URL. Use listChats first to obtain the chatId. Use the top parameter to control how many messages are returned (max 50).',
       input: ListChatMessagesInputSchema,
@@ -309,6 +355,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     searchMessages: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         'Search Teams messages using the Microsoft Graph Search API. Requires delegated authentication (bearer token or OAuth authorization code). Not supported with app-only (client credentials) auth — Microsoft does not allow application permissions for chatMessage search.',
       input: SearchMessagesInputSchema,
@@ -361,10 +408,27 @@ export const MicrosoftTeams: ConnectorSpec = {
       },
     },
 
+    sendWebhookMessage: {
+      isTool: true,
+      scope: 'write',
+      supportedAuthTypes: ['webhook'],
+      description:
+        'Send a text message through the configured Microsoft Teams webhook. The webhook decides which channel gets the message.',
+      input: SendWebhookMessageInputSchema,
+      output: lazySchema(() =>
+        z.object({ ok: z.literal(true).describe('True when the webhook accepted the message') })
+      ),
+      handler: async (ctx, input: SendWebhookMessageInput) => {
+        ctx.log.debug('Microsoft Teams sending message using a webhook');
+        return postToWebhook(ctx, input.content);
+      },
+    },
+
     // https://learn.microsoft.com/en-us/graph/api/channel-post-messages
     sendChannelMessage: {
       isTool: true,
       scope: 'write',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         'Post a new message to a Microsoft Teams channel. Returns the created message object including its id and webUrl. Use listJoinedTeams → listChannels to obtain teamId and channelId. Requires ChannelMessage.Send delegated permission or ChannelMessage.ReadWrite.All application permission (for app-only auth, grant via Azure AD app registration).',
       input: SendChannelMessageInputSchema,
@@ -409,6 +473,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     sendChatMessage: {
       isTool: true,
       scope: 'write',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         'Send a message to a Microsoft Teams 1:1 or group chat. Returns the created message object. Use listChats to obtain an existing chatId, or createChat to open a new chat first. With delegated auth (bearer/OAuth authorization code/ears) the sender is the signed-in user. With app-only (client credentials) the tenant admin must grant Chat.ReadWrite.All application permission to the Azure AD app registration.',
       input: SendChatMessageInputSchema,
@@ -446,6 +511,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     updateMessage: {
       isTool: true,
       scope: 'destroy',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         'Update the body of an existing Teams message. Works for both channel messages (provide teamId + channelId + messageId) and chat messages (provide chatId + messageId). Only the message body content can be changed — sender, timestamp, and other fields are immutable. The API returns no content on success.',
       input: UpdateMessageInputSchema,
@@ -489,6 +555,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     getUser: {
       isTool: true,
       scope: 'read',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         "Retrieve a Microsoft Teams / Azure AD user by their user ID (GUID) or user principal name (UPN, e.g. alice@contoso.com). Returns the user's id, displayName, mail, and userPrincipalName. Use the returned id with createChat or listChats (userId parameter). Works with all auth types.",
       input: GetUserInputSchema,
@@ -522,6 +589,7 @@ export const MicrosoftTeams: ConnectorSpec = {
     createChat: {
       isTool: true,
       scope: 'write',
+      supportedAuthTypes: GRAPH_AUTH_TYPES,
       description:
         "Create a new Microsoft Teams chat (1:1 or group). Returns the created chat object with its id, which can be passed to sendChatMessage. For a 1:1 chat, provide both your own user ID and the other person's user ID in memberIds (two total). For a group chat, include your own ID plus two or more other user IDs. Use getUser to resolve an email or UPN to a user ID before calling this action. Note: guest accounts cannot create chats; all members must belong to the tenant.",
       input: CreateChatInputSchema,
@@ -584,6 +652,9 @@ export const MicrosoftTeams: ConnectorSpec = {
     '- After a channel_message event, call listChannelMessages with teamId set to event.team_id and channelId set to event.channel_id. Select the item whose id equals event.message_id. The action returns the newest root messages, at most 50. A reply is not in that page.',
     '- After a chat_message event, call listChatMessages with chatId set to event.chat_id. Select the item whose id equals event.message_id.',
     '',
+    'WEBHOOK CONNECTORS:',
+    '- A connector that uses a webhook URL supports only sendWebhookMessage. Every other action needs a Microsoft Graph auth type.',
+    '',
     'AUTH DIFFERENCES (delegated vs app-only):',
     '- Delegated auth (bearer token or oauth_authorization_code or ears): userId is optional — omit it to operate as the signed-in user.',
     '- App-only auth (oauth_client_credentials or private_key_jwt): userId is REQUIRED for listJoinedTeams and listChats.',
@@ -596,10 +667,17 @@ export const MicrosoftTeams: ConnectorSpec = {
   test: {
     enabled: true,
     description: i18n.translate('connectorSpecs.microsoftTeams.test.description', {
-      defaultMessage: 'Verifies Microsoft Teams connection by listing joined teams',
+      defaultMessage:
+        'Verifies Microsoft Teams connection by listing joined teams, or by sending a test message to the webhook',
     }),
+    // The webhook test sends a message.
+    scope: 'write',
     handler: async (ctx) => {
       ctx.log.debug('Microsoft Teams test handler');
+      if (getConnectorAuthType(ctx) === 'webhook') {
+        await postToWebhook(ctx, 'Kibana connector test');
+        return {};
+      }
       const url = isAppOnlyAuth(ctx.secrets?.authType)
         ? 'https://graph.microsoft.com/v1.0/teams'
         : 'https://graph.microsoft.com/v1.0/me/joinedTeams';
