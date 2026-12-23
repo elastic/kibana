@@ -7,9 +7,14 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { lazyObject } from '@kbn/lazy-object';
+import type { ExecutionCredentialStoreContract } from './execution_credentials';
 import type { TaskManagerSetupContract, TaskManagerStartContract } from './plugin';
 import type { ConcreteTaskInstance, RunContext } from './task';
 import { TaskStatus } from './task';
+
+export type TaskManagerStartMock = Omit<jest.Mocked<TaskManagerStartContract>, 'credentials'> & {
+  credentials: jest.Mocked<ExecutionCredentialStoreContract>;
+};
 
 const createSetupMock = () => {
   const mock: jest.Mocked<TaskManagerSetupContract> = lazyObject({
@@ -25,7 +30,7 @@ const createSetupMock = () => {
 };
 
 const createStartMock = () => {
-  const mock: jest.Mocked<TaskManagerStartContract> = lazyObject({
+  const mock: TaskManagerStartMock = lazyObject({
     fetch: jest.fn(),
     get: jest.fn(),
     bulkGet: jest.fn(),
