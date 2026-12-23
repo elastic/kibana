@@ -17,8 +17,8 @@ import { useKiConnections } from '../../../../hooks/use_ki_connections';
 import { KiConnectionsSection } from './ki_connections_section';
 
 const mockOpenKi = jest.fn();
-const mockGetKiLinkProps = jest.fn(({ id, index }: { id: string; index: string }) => ({
-  href: `/kd/${index}?doc=${id}`,
+const mockGetKiLinkProps = jest.fn(({ id }: { id: string }) => ({
+  href: `/kd?doc=${id}`,
   onClick: mockOpenKi,
 }));
 
@@ -111,7 +111,7 @@ describe('KiConnectionsSection', () => {
     const links = screen.getAllByTestId('contextKiConnectionsLink');
     expect(links).toHaveLength(2);
     expect(links[0]).toHaveTextContent("Men's Clothing");
-    expect(links[0]).toHaveAttribute('href', '/kd/backing-1?doc=cat-1');
+    expect(links[0]).toHaveAttribute('href', '/kd?doc=cat-1');
     expect(links[0]).toHaveAttribute('title', "Elitelligence supplies Men's Clothing");
     expect(links[0]).toHaveAttribute('data-ebt-action', 'open_connection');
     expect(links[1]).toHaveTextContent('Acme');
@@ -201,7 +201,7 @@ describe('KiConnectionsSection', () => {
       'Login fails',
       'Slow checkout',
     ]);
-    expect(links[0]).toHaveAttribute('href', '/kd/backing-1?doc=f1');
+    expect(links[0]).toHaveAttribute('href', '/kd?doc=f1');
   });
 
   it('uses the singular for one mention', () => {
