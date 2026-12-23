@@ -16,6 +16,7 @@ export enum SecurityCellActionType {
   COPY = 'security-cellAction-type-copyToClipboard',
   ADD_TO_TIMELINE = 'security-cellAction-type-addToTimeline',
   INVESTIGATE_IN_NEW_TIMELINE = 'security-cellAction-type-investigateInNewTimeline',
+  ADD_TO_DISCOVER = 'security-cellAction-type-addToDiscover',
   SHOW_TOP_N = 'security-cellAction-type-showTopN',
   TOGGLE_COLUMN = 'security-cellAction-type-toggleColumn',
 }
