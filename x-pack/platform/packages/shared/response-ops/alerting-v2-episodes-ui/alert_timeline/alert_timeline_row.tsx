@@ -208,18 +208,20 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
 }) => {
   const { euiTheme, colorMode } = useEuiTheme();
 
-  const segmentsByStatus = useMemo(
-    () => groupBy<AlertTimelineSegment, AlertEpisodeStatus>(row.segments, (s) => s.status),
-    [row.segments]
-  );
-
-  const fadedSegments = useMemo(
-    () =>
-      row.segments
-        .filter((s) => s.status in STATUS_PRIORITY && isFaded(s))
-        .sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status]),
-    [row.segments]
-  );
+  const barsByStatus = useMemo(() => {
+    const segmentsByStatus = groupBy<AlertTimelineSegment, AlertEpisodeStatus>(
+      row.segments,
+      (s) => s.status
+    );
+    return STATUS_ORDER.map((status) => {
+      const segments = segmentsByStatus[status] ?? [];
+      return {
+        status,
+        solid: segments.filter((s) => !isFaded(s)),
+        faded: segments.filter(isFaded),
+      };
+    });
+  }, [row.segments]);
 
   const openEpisodeIds = useMemo(() => new Set(row.openEpisodeIds), [row.openEpisodeIds]);
 
@@ -373,23 +375,21 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
           }}
         />
         <Axis id="left" position={Position.Left} hide domain={{ min: 0, max: 1, fit: false }} />
-        {STATUS_ORDER.flatMap((status) => {
-          const statusSegments = segmentsByStatus[status] ?? [];
-          const solidSegments = statusSegments.filter((s) => !isFaded(s));
+        {barsByStatus.flatMap(({ status, solid, faded }) => {
           const variants = [
             {
               key: 'ended',
-              segments: solidSegments.filter((s) => !openEpisodeIds.has(s.episodeId)),
+              segments: solid.filter((s) => !openEpisodeIds.has(s.episodeId)),
               style: { fill: getBarFill(status, false), strokeWidth: 0, opacity: 1 },
             },
             {
               key: 'closed',
-              segments: solidSegments.filter((s) => openEpisodeIds.has(s.episodeId)),
+              segments: solid.filter((s) => openEpisodeIds.has(s.episodeId)),
               style: { fill: getBarFill(status, true), strokeWidth: 0, opacity: 1 },
             },
             {
               key: 'faded',
-              segments: statusSegments.filter(isFaded),
+              segments: faded,
               style: { strokeWidth: 0, opacity: 0 },
             },
           ];
@@ -405,43 +405,44 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
               />
             ));
         })}
-        {fadedSegments.map((s) => {
-          const fill = getBarFill(s.status, openEpisodeIds.has(s.episodeId));
-          return (
-            <AreaSeries
-              key={`faded-${s.episodeId}-${s.x0Ms}`}
-              id={`alert-timeline-row-${row.groupHash}-faded-${s.episodeId}-${s.x0Ms}`}
-              xScaleType={ScaleType.Time}
-              yScaleType={ScaleType.Linear}
-              xAccessor="x"
-              yAccessors={['y1']}
-              y0Accessors={['y0']}
-              data={[
-                { x: s.x0Ms, y0: RECT_Y0, y1: RECT_Y1 },
-                { x: s.x1Ms, y0: RECT_Y0, y1: RECT_Y1 },
-              ]}
-              color={fill}
-              hideInLegend
-              filterSeriesInTooltip={() => false}
-              areaSeriesStyle={{
-                area: {
-                  fill,
-                  opacity: 1,
-                  gradient: {
-                    type: 'linear',
-                    x0: 0,
-                    y0: 0,
-                    x1: 1,
-                    y1: 0,
-                    stops: getEdgeFadeStops(s, fill, windowStartMs, windowEndMs),
+        {barsByStatus
+          .flatMap(({ faded }) => faded)
+          .map((s) => {
+            const fill = getBarFill(s.status, openEpisodeIds.has(s.episodeId));
+            return (
+              <AreaSeries
+                key={`faded-${s.episodeId}-${s.x0Ms}`}
+                id={`alert-timeline-row-${row.groupHash}-faded-${s.episodeId}-${s.x0Ms}`}
+                xScaleType={ScaleType.Time}
+                yScaleType={ScaleType.Linear}
+                xAccessor="x"
+                yAccessors={['y1']}
+                y0Accessors={['y0']}
+                data={[
+                  { x: s.x0Ms, y0: RECT_Y0, y1: RECT_Y1 },
+                  { x: s.x1Ms, y0: RECT_Y0, y1: RECT_Y1 },
+                ]}
+                color={fill}
+                hideInLegend
+                filterSeriesInTooltip={() => false}
+                areaSeriesStyle={{
+                  area: {
+                    opacity: 1,
+                    gradient: {
+                      type: 'linear',
+                      x0: 0,
+                      y0: 0,
+                      x1: 1,
+                      y1: 0,
+                      stops: getEdgeFadeStops(s, fill, windowStartMs, windowEndMs),
+                    },
                   },
-                },
-                line: { visible: false },
-                point: { visible: 'never', radius: 0 },
-              }}
-            />
-          );
-        })}
+                  line: { visible: false },
+                  point: { visible: 'never', radius: 0 },
+                }}
+              />
+            );
+          })}
         <LineSeries
           id={`alert-timeline-row-${row.groupHash}-anchor`}
           xScaleType={ScaleType.Time}

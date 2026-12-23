@@ -25,11 +25,11 @@ const mockRectAnnotation = jest.fn((_props: MockRectAnnotationProps) => null);
 
 interface MockAreaSeriesProps {
   id: string;
+  color: string;
   data: Array<{ x: number; y0: number; y1: number }>;
   areaSeriesStyle: {
     point: { visible: string; radius: number };
     area: {
-      fill: string;
       gradient: { stops: Array<{ offset: number; color: string; opacity?: number }> };
     };
   };
@@ -303,7 +303,7 @@ describe('AlertTimelineRow', () => {
 
     expect(mockAreaSeries).toHaveBeenCalledTimes(1);
     const [[area]] = mockAreaSeries.mock.calls;
-    const { fill } = area.areaSeriesStyle.area;
+    const { color: fill } = area;
     expect(area.areaSeriesStyle.area.gradient.stops).toEqual([
       { offset: 0, color: fill, opacity: 0 },
       { offset: expect.closeTo(0.15), color: fill },
@@ -338,7 +338,7 @@ describe('AlertTimelineRow', () => {
     );
 
     const [[area]] = mockAreaSeries.mock.calls;
-    const { fill } = area.areaSeriesStyle.area;
+    const { color: fill } = area;
     expect(area.areaSeriesStyle.area.gradient.stops).toEqual([
       { offset: 0, color: fill, opacity: 0 },
       { offset: expect.closeTo(0.06), color: fill },
@@ -459,7 +459,7 @@ describe('AlertTimelineRow', () => {
 
     expect(mockAreaSeries).toHaveBeenCalledTimes(1);
     const [[area]] = mockAreaSeries.mock.calls;
-    expect(area.areaSeriesStyle.area.fill).toBe(endedPending?.style.fill);
+    expect(area.areaSeriesStyle.area.gradient.stops[0].color).toBe(endedPending?.style.fill);
     expect(area.areaSeriesStyle.area.gradient.stops.at(-1)).toEqual(
       expect.objectContaining({ offset: 1, opacity: 0 })
     );
@@ -471,8 +471,9 @@ describe('AlertTimelineRow', () => {
     expect(screen.getByText(formatDuration(2_600_000 - 1_500))).toBeInTheDocument();
   });
 
-  it('does not fade an open segment whose status the lane does not draw', () => {
+  it('draws neither a faded bar nor a hover target for a status the lane does not draw', () => {
     mockAreaSeries.mockClear();
+    mockRectAnnotation.mockClear();
     render(
       <AlertTimelineRow
         row={{
@@ -496,6 +497,7 @@ describe('AlertTimelineRow', () => {
     );
 
     expect(mockAreaSeries).not.toHaveBeenCalled();
+    expect(mockRectAnnotation).not.toHaveBeenCalled();
   });
 
   it('draws the row separator without reducing the chart content height', () => {
