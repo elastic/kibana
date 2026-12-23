@@ -8,8 +8,9 @@
 import { streamOf } from './event_builders';
 import type { Fields, PackScenario } from './pack';
 import { PACK_LABEL } from './pack';
-import { BASE_DAY_MS, DAY_MS, planRecords, toRecord } from './render';
+import { BASE_DAY_MS, DAY_MS, isEarlierOccurrence, planRecords, toRecord } from './render';
 import type { PlannedRecord } from './render';
+import type { RecurrenceProfile } from './recurrence';
 import type { CorpusRecord } from './schema';
 import type { Stack } from './stack';
 
@@ -58,6 +59,7 @@ export interface RenderResult {
   previewErrors: string[];
   previewWarnings: string[];
   dropped: string[];
+  occurrences: { plannedEarlier: number; firedEarlier: number };
 }
 
 export type PrebuiltRule = Fields;
@@ -298,6 +300,7 @@ export const renderPack = async (
     resetStreams?: boolean;
     customRules?: Map<string, PrebuiltRule>;
     enrichment?: boolean;
+    recurrence?: RecurrenceProfile;
   } = {}
 ): Promise<RenderResult> => {
   const { customRules = new Map<string, PrebuiltRule>() } = options;
@@ -320,7 +323,10 @@ export const renderPack = async (
     if (problem) dropped.push(problem);
     return !problem;
   });
-  const planned = planRecords(usable, { enrichment: options.enrichment });
+  const planned = planRecords(usable, {
+    enrichment: options.enrichment,
+    recurrence: { profile: options.recurrence ?? 'none', seed },
+  });
   const ruleIds = new Set(usable.map((scenario) => scenario.rule.ruleId));
 
   const streams = [...new Set(usable.map((scenario) => streamOf(scenario.builder)))];
@@ -386,13 +392,14 @@ export const renderPack = async (
     log(`${rule.name}: ${hitsOf(response).length} alerts`);
   }
 
-  const indexedEntries = planned.filter((entry) => !rejected.has(entry.key));
+  const primaries = planned.filter((entry) => !isEarlierOccurrence(entry));
+  const indexedEntries = primaries.filter((entry) => !rejected.has(entry.key));
   const { keepScenarios, dropped: droppedRules } = pruneOptional(
-    planned.filter((entry) => !rejected.has(entry.key) || !entry.scenario.optional),
+    primaries.filter((entry) => !rejected.has(entry.key) || !entry.scenario.optional),
     firedKeys
   );
   const rejectedScenarios = new Set(
-    planned.filter((entry) => rejected.has(entry.key)).map((entry) => entry.scenario.id)
+    primaries.filter((entry) => rejected.has(entry.key)).map((entry) => entry.scenario.id)
   );
   const kept = records.filter(
     (record) => keepScenarios.has(record.scenarioId) && !rejectedScenarios.has(record.scenarioId)
@@ -413,5 +420,13 @@ export const renderPack = async (
     previewErrors,
     previewWarnings,
     dropped: [...dropped, ...droppedRules],
+    occurrences: {
+      plannedEarlier: planned.filter(
+        (entry) => isEarlierOccurrence(entry) && keepScenarios.has(entry.scenario.id)
+      ).length,
+      firedEarlier: kept.filter(
+        (record) => record.occurrence && record.occurrence.index < record.occurrence.total - 1
+      ).length,
+    },
   };
 };

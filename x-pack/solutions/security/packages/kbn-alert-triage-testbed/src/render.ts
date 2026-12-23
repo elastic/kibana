@@ -10,9 +10,11 @@ import { buildEvent } from './event_builders';
 import { neutralFields } from './neutral';
 import type { Fields, PackScenario } from './pack';
 import { PACK_LABEL } from './pack';
+import { earlierOffsetsOf } from './recurrence';
+import type { RecurrenceProfile } from './recurrence';
 import { assignSplit } from './split';
 import { structuralEnrichmentOf } from './structural_enrichment';
-import type { CorpusRecord, MitreEntry, RuleContext } from './schema';
+import type { CorpusRecord, MitreEntry, Occurrence, RuleContext } from './schema';
 
 export const BASE_DAY_MS = Date.UTC(2026, 11, 1);
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,7 +31,11 @@ export interface PlannedRecord {
   events: Array<Record<string, unknown>>;
   attribution?: string;
   enrichment?: Fields;
+  occurrence?: Occurrence;
 }
+
+export const isEarlierOccurrence = (entry: PlannedRecord): boolean =>
+  entry.occurrence !== undefined && entry.occurrence.index < entry.occurrence.total - 1;
 
 const CROSSED_HOUR_SHARE = 0.35;
 const BUSINESS_HOURS = [9, 10, 11, 13, 14, 15, 16];
@@ -104,6 +110,7 @@ const slotsOf = (scenarios: PackScenario[]): Map<string, number> => {
 
 export interface PlanOptions {
   enrichment?: boolean;
+  recurrence?: { profile: RecurrenceProfile; seed: string };
 }
 
 export const planRecords = (
@@ -112,7 +119,7 @@ export const planRecords = (
 ): PlannedRecord[] => {
   const slots = slotsOf(scenarios);
   const planned = scenarios.flatMap((scenario) =>
-    scenario.variants.map((variant, variantIndex): PlannedRecord => {
+    scenario.variants.flatMap((variant, variantIndex): PlannedRecord[] => {
       const key = `${scenario.id}#${variantIndex}`;
       const merged = { ...scenario.fields, ...variant };
       const neutral = scenario.fixedKeys
@@ -125,7 +132,24 @@ export const planRecords = (
       const timestamp = timestampOf(key, hourOf(key, scenario));
       const history = scenario.history?.[variantIndex];
       const attribution = scenario.attributeBy ? String(fields[scenario.attributeBy]) : undefined;
-      return {
+      const offsets = options.recurrence
+        ? earlierOffsetsOf(options.recurrence.profile, options.recurrence.seed, scenario)
+        : [];
+      const total = offsets.length + 1;
+      const earlier = offsets.map((days, index): PlannedRecord => {
+        const earlierKey = `${key}~r${index}`;
+        const earlierTimestamp = new Date(Date.parse(timestamp) - days * DAY_MS).toISOString();
+        return {
+          key: earlierKey,
+          scenario,
+          variantIndex,
+          fields,
+          timestamp: earlierTimestamp,
+          occurrence: { index, total },
+          events: burstEvents(scenario, fields, earlierKey, earlierTimestamp),
+        };
+      });
+      const primary: PlannedRecord = {
         key,
         scenario,
         variantIndex,
@@ -133,6 +157,7 @@ export const planRecords = (
         timestamp,
         attribution,
         ...(enrichment ? { enrichment } : {}),
+        ...(total > 1 ? { occurrence: { index: total - 1, total } } : {}),
         events: [
           ...(history
             ? [
@@ -148,6 +173,7 @@ export const planRecords = (
           ...burstEvents(scenario, fields, key, timestamp),
         ],
       };
+      return [...earlier, primary];
     })
   );
   const seen = new Map<string, string>();
@@ -328,7 +354,7 @@ export const toRecord = (
   seed: string
 ): CorpusRecord => {
   const { scenario } = planned;
-  return buildRecord(
+  const record = buildRecord(
     scenario,
     `cloud_pack:${planned.key}`,
     planned.timestamp,
@@ -336,4 +362,5 @@ export const toRecord = (
     seed,
     planned.enrichment
   );
+  return planned.occurrence ? { ...record, occurrence: planned.occurrence } : record;
 };

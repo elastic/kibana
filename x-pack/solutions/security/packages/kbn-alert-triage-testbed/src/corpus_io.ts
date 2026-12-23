@@ -8,6 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import { canonicalJson, sha256 } from './canonical';
+import { ASSUMED_PROFILES } from './recurrence';
 import { SCHEMA_VERSION } from './schema';
 import type { CorpusRecord, Manifest } from './schema';
 
@@ -23,9 +24,21 @@ const tally = (values: string[]): Record<string, number> => {
 const sortedById = (records: CorpusRecord[]): CorpusRecord[] =>
   [...records].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
-export const buildManifest = (records: CorpusRecord[], seed: string): Manifest => ({
+export const buildManifest = (
+  records: CorpusRecord[],
+  seed: string,
+  recurrenceProfile?: string
+): Manifest => ({
   schemaVersion: SCHEMA_VERSION,
   seed,
+  ...(recurrenceProfile && recurrenceProfile !== 'none'
+    ? {
+        recurrence: {
+          profile: recurrenceProfile,
+          assumed: ASSUMED_PROFILES.some((name) => name === recurrenceProfile),
+        },
+      }
+    : {}),
   recordCount: records.length,
   corpusHash: sha256(sortedById(records).map(canonicalJson).join('\n')),
   counts: {
@@ -36,9 +49,14 @@ export const buildManifest = (records: CorpusRecord[], seed: string): Manifest =
   },
 });
 
-export const writeCorpus = (records: CorpusRecord[], dir: string, seed: string): Manifest => {
+export const writeCorpus = (
+  records: CorpusRecord[],
+  dir: string,
+  seed: string,
+  recurrenceProfile?: string
+): Manifest => {
   fs.mkdirSync(dir, { recursive: true });
-  const manifest = buildManifest(records, seed);
+  const manifest = buildManifest(records, seed, recurrenceProfile);
   fs.writeFileSync(
     path.join(dir, CORPUS_FILE),
     `${sortedById(records).map(canonicalJson).join('\n')}\n`

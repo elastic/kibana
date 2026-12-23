@@ -111,10 +111,16 @@ export interface Variant {
   twinClass?: TwinClass;
 }
 
+export interface Occurrence {
+  index: number;
+  total: number;
+}
+
 export interface CorpusRecord {
   id: string;
   scenarioId: string;
   chainId?: string;
+  occurrence?: Occurrence;
   truth: Truth;
   provenance: Provenance;
   split: Split;
@@ -131,6 +137,7 @@ export interface CorpusRecord {
 export interface Manifest {
   schemaVersion: number;
   seed: string;
+  recurrence?: { profile: string; assumed: boolean };
   recordCount: number;
   corpusHash: string;
   counts: {

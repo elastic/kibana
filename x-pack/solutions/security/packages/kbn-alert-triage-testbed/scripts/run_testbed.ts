@@ -17,6 +17,7 @@ import {
   blindItemOf,
   blindOrder,
   checkReview,
+  checkRecurrenceGate,
   checkShortcutGates,
   checkTestCriteria,
   crudeScoreLines,
@@ -29,6 +30,7 @@ import {
   stackConfigFrom,
   assertStackAllowed,
   connectStack,
+  recurrenceProfileOf,
   renderPack,
   renderReplay,
   countByCode,
@@ -49,7 +51,7 @@ const USAGE = `usage:
   testbed render-replay <corpus dir> --es <url> --kibana <url> [--user <user>] [--password <password>] [--seed <seed>] [--allow-remote]
   testbed derive-injection <corpus dir> <out dir> [--per-attack <1 to 6>] [--seed <seed>]
   testbed merge <out dir> <corpus dir> <corpus dir> [...] [--seed <seed>]
-  testbed render-pack <corpus dir> --es <url> --kibana <url> [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty] [--enrich] [--allow-remote] [--allow-remote-reset]`;
+  testbed render-pack <corpus dir> --es <url> --kibana <url> [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty] [--recurrence none|independent|routine_heavy] [--enrich] [--allow-remote] [--allow-remote-reset]`;
 
 const DEFAULT_SEED = 'alert-triage-testbed-v1';
 
@@ -123,7 +125,10 @@ const reportCommand = (withCriteria: boolean, corpusDir: string, args: string[])
         `\nFamily ${family}: ${gated.length} records (family plus attacks on its rules): exact values are gated on the whole corpus, field presence and the crude rule on this slice\n`
       );
     }
-    const gates = checkShortcutGates(records, gated);
+    const gates = [
+      ...checkShortcutGates(records, gated),
+      ...checkRecurrenceGate(records, manifest.recurrence),
+    ];
     for (const result of [...results, ...gates]) {
       process.stdout.write(
         `${result.pass ? 'PASS' : 'MISS'}  ${result.id}  ${result.description}\n      required: ${result.required}\n      actual:   ${result.actual}\n`
@@ -195,6 +200,7 @@ const renderCloudPack = async (corpusDir: string, args: string[]): Promise<numbe
   const seed = seedFrom(args);
   const stack = stackFrom(args);
   const novelty = packNameOf(flagFrom(args, '--pack', 'main')) === 'novelty';
+  const recurrence = recurrenceProfileOf(flagFrom(args, '--recurrence', 'none'));
   const result = await renderPack(
     stack,
     novelty ? NOVELTY_PACK : [...CLOUD_PACK, ...THIN_PACK, ...GENEVE_PACK],
@@ -203,12 +209,14 @@ const renderCloudPack = async (corpusDir: string, args: string[]): Promise<numbe
     {
       resetStreams: args.includes('--reset-streams'),
       enrichment: args.includes('--enrich'),
+      recurrence,
       ...(novelty ? { customRules: noveltyRuleBodies() } : {}),
     }
   );
-  const manifest = writeCorpus(result.records, corpusDir, seed);
+  const manifest = writeCorpus(result.records, corpusDir, seed, recurrence);
   process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
   const problems = {
+    occurrences: result.occurrences,
     notFired: result.notFired,
     crossFired: result.crossFired,
     duplicates: result.duplicates,

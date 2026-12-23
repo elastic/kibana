@@ -222,10 +222,19 @@ export const validateRecords = (records: CorpusRecord[]): Issue[] => {
 };
 
 export const validateManifest = (records: CorpusRecord[], manifest: Manifest): Issue[] => {
-  const rebuilt = buildManifest(records, manifest.seed);
-  return sha256(canonicalJson(rebuilt)) === sha256(canonicalJson(manifest))
+  const rebuilt = buildManifest(records, manifest.seed, manifest.recurrence?.profile);
+  const undeclared =
+    !manifest.recurrence && records.some((record) => record.occurrence !== undefined);
+  return sha256(canonicalJson(rebuilt)) === sha256(canonicalJson(manifest)) && !undeclared
     ? []
-    : [issue('manifest_mismatch', 'manifest does not match the records')];
+    : [
+        issue(
+          'manifest_mismatch',
+          undeclared
+            ? 'records carry occurrences but the manifest declares no recurrence profile'
+            : 'manifest does not match the records'
+        ),
+      ];
 };
 
 export const countByCode = (issues: Issue[]): Record<string, number> => {

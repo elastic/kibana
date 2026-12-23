@@ -6,7 +6,8 @@
  */
 
 import { CLOUD_KINDS, isModelProvenance } from './schema';
-import type { CorpusRecord, Kind } from './schema';
+import { GATE_BAND, recurrenceSignals } from './recurrence';
+import type { CorpusRecord, Kind, Manifest } from './schema';
 import {
   corpusGiveaways,
   corpusPresenceGiveaways,
@@ -293,3 +294,25 @@ export const crudeScoreLines = (corpus: CorpusRecord[]): string[] =>
       .join(', ');
     return `${split}: ${pct(overallPairAccuracy(rankings))} of ${rankings.reduce((sum, item) => sum + item.pairs, 0)} pairs (${kinds})`;
   });
+
+export const checkRecurrenceGate = (
+  corpus: CorpusRecord[],
+  recurrence: Manifest['recurrence']
+): CriterionResult[] => {
+  if (!recurrence) return [];
+  const signals = recurrenceSignals(corpus);
+  const [low, high] = GATE_BAND;
+  const actual = signals.map((signal) => `${signal.name} ${signal.auc.toFixed(3)}`).join(', ');
+  return [
+    {
+      id: 'G3',
+      description: recurrence.assumed
+        ? `recurrence counts do not predict the label (profile ${recurrence.profile} is assumed to link them, shown for information)`
+        : 'recurrence counts do not predict the label',
+      required: `AUC of attack against benign within ${low} to ${high} on the test split`,
+      actual,
+      pass:
+        recurrence.assumed || signals.every((signal) => signal.auc >= low && signal.auc <= high),
+    },
+  ];
+};

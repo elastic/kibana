@@ -23,6 +23,7 @@ export {
 export { countByCode, validateManifest, validateRecords } from './src/validate';
 export type { Issue, IssueCode } from './src/validate';
 export {
+  checkRecurrenceGate,
   checkShortcutGates,
   checkTestCriteria,
   crudeScoreLines,
@@ -46,6 +47,14 @@ export { THIN_PACK } from './src/packs/thin_pack';
 export { GENEVE_PACK } from './src/packs/geneve_pack';
 export { NOVELTY_PACK, noveltyRuleBodies } from './src/packs/novelty_rules';
 export { packNameOf, renderPack } from './src/render_pack';
+export {
+  ASSUMED_PROFILES,
+  RECURRENCE_PROFILES,
+  earlierOffsetsOf,
+  recurrenceProfileOf,
+  recurrenceSignals,
+} from './src/recurrence';
+export type { RecurrenceProfile } from './src/recurrence';
 export { renderReplay } from './src/render_replay';
 export type { RenderResult } from './src/render_pack';
 export { planRecords, normalizeAlert, toRecord } from './src/render';

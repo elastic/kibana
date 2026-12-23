@@ -24,6 +24,7 @@ Variants of the render:
 |---|---|
 | The six novelty rules (custom new-terms rules written for the test bed) | `render-pack ./novelty --pack novelty` |
 | Entity context on every cloud record (user risk, criticality, group names, a managed-address flag) | `render-pack ./enriched --enrich` |
+| Recurring entities: each scenario also fires on earlier days, so counts such as alerts per rule and entity exist in the data | `render-pack ./recurring --recurrence independent` |
 | Endpoint episodes replayed with edited hosts and users | `render-replay ./replay` (needs the endpoint episode data from `security_solution/scripts/data` in the same cluster) |
 
 Combine corpora with `merge <out dir> <corpus dir> <corpus dir> ...`.
@@ -32,7 +33,7 @@ Combine corpora with `merge <out dir> <corpus dir> <corpus dir> ...`.
 
 | Command | What it does |
 |---|---|
-| `render-pack <corpus dir>` | Indexes the pack events and runs the rules in Rule Preview. `--seed <seed>`, `--pack novelty`, `--enrich`, and `--reset-streams`, which first deletes the whole standard data streams the pack writes to (for example the CloudTrail, Okta, GitHub and Kubernetes streams), including data that is not the test bed's, and clears preview alerts for the pack rules. It prints the stream names first. Without `--reset-streams`, only events labelled as the test bed's are removed, and the command stops if other events remain in a stream. |
+| `render-pack <corpus dir>` | Indexes the pack events and runs the rules in Rule Preview. `--seed <seed>`, `--pack novelty`, `--enrich`, `--recurrence none|independent|routine_heavy`, and `--reset-streams`, which first deletes the whole standard data streams the pack writes to (for example the CloudTrail, Okta, GitHub and Kubernetes streams), including data that is not the test bed's, and clears preview alerts for the pack rules. It prints the stream names first. Without `--reset-streams`, only events labelled as the test bed's are removed, and the command stops if other events remain in a stream. |
 | `render-replay <corpus dir>` | Replays recorded endpoint events against the stack. Changes the stack (clones hosts). |
 | `validate <corpus dir>` | Checks the manifest and every record: enum values, that each twin differs from its base in a declared indicator and has an attack as base, and that rule context is present. |
 | `report <corpus dir>` | Prints the acceptance criteria and the shortcut gates (see below), plus a crude no-model indicator rule for reference. `--family <variant kind>` scopes the gates to one twin family. `--reviews <file>` and `--leaks <file>` feed the label-review criterion. |
@@ -50,6 +51,7 @@ Each line of `corpus.jsonl` is one alert: its fields (`alert`), the rule context
 - **Provenance:** `authored`, `replay`, `replay-edit`, `generated`, `llm-drafted`, or `real` (analyst-labelled production alerts, imported later).
 - **Split:** `dev` or `test`, assigned by rule, so a rule never appears in both. Use `dev` to choose designs and `test` for a final check.
 - **Routine templates:** harmless alerts with no linked attack (`routine_template`). They never enter pair ranking.
+- **Recurrence** (`--recurrence`) is `none` by default, which leaves the corpus and its hash unchanged. `independent` gives each scenario 0 to 7 earlier occurrences (mean 2) of the same event on the 1 to 14 days before it, with the same count and days for a base and its twins, so the number of repeats cannot tell an attack from its twin. Each occurrence is a corpus record of the same scenario, split and label, with an `occurrence` field (`index` and `total`, the last one is the scenario's own alert). New-terms rules get none, because a repeated value is no longer new and does not fire. An occurrence that does not fire is dropped on its own, and the render prints planned against fired. The manifest names the profile, and `report` adds gate G3: within 0.45 to 0.55 AUC of attack against benign for alerts per rule and entity and distinct days per rule and entity on the test split. `routine_heavy` makes routine benign scenarios repeat more (mean 4 earlier) and attacks less (mean 0.3). It is an assumption about real recurrence, the manifest marks it `assumed`, and G3 shows its numbers without failing. Rates by label in real alerts are not measured yet.
 - **Enrichment** (`--enrich`) is off by default. The managed-address flag is filed as `kibana.alert.context.source_ip.managed`. It stands in for a possible detection-engine feature, and the rates per label are assumptions, so results on it are sensitivity checks, not measurements.
 
 ## What `report` checks
