@@ -114,6 +114,21 @@ export const recordTaskRunCredentialUsage = (taskInstance: ConcreteTaskInstance)
   };
 };
 
+const buildInvalidationSavedObjects = (targets: InvalidationTarget[]) => {
+  const createdAt = new Date().toISOString();
+  return targets.map((target) => ({
+    attributes: {
+      apiKeyId: target.apiKeyId,
+      createdAt,
+      ...(target.uiamApiKey ? { uiamApiKey: target.uiamApiKey } : {}),
+      ...(target.taskId && target.taskStartedAt
+        ? { taskId: target.taskId, taskStartedAt: target.taskStartedAt }
+        : {}),
+    },
+    type: INVALIDATE_API_KEY_SO_NAME,
+  }));
+};
+
 export const markApiKeysForInvalidation = async (
   targets: InvalidationTarget[],
   logger: Logger,
@@ -124,50 +139,33 @@ export const markApiKeysForInvalidation = async (
   }
 
   try {
-    await savedObjectsClient.bulkCreate(
-      targets.map((target) => ({
-        attributes: {
-          apiKeyId: target.apiKeyId,
-          createdAt: new Date().toISOString(),
-          ...(target.uiamApiKey ? { uiamApiKey: target.uiamApiKey } : {}),
-          ...(target.taskId && target.taskStartedAt
-            ? { taskId: target.taskId, taskStartedAt: target.taskStartedAt }
-            : {}),
-        },
-        type: INVALIDATE_API_KEY_SO_NAME,
-      }))
-    );
+    await savedObjectsClient.bulkCreate(buildInvalidationSavedObjects(targets));
   } catch (e) {
     logger.error(`Failed to bulk mark ${targets.length} API keys for invalidation: ${e.message}`);
   }
 };
 
 /**
- * Queues API keys for invalidation and throws if the bulk write fails or reports per-item errors.
+ * Queues API keys for invalidation and throws if the bulk write fails, returns a mismatched
+ * number of results, or reports any per-item error. Returns the created marker saved object IDs.
  */
 export const markApiKeysForInvalidationStrict = async (
   targets: InvalidationTarget[],
   savedObjectsClient: SavedObjectsClientContract
-): Promise<void> => {
+): Promise<string[]> => {
   if (targets.length === 0) {
-    return;
+    return [];
   }
 
-  const response = await savedObjectsClient.bulkCreate(
-    targets.map((target) => ({
-      attributes: {
-        apiKeyId: target.apiKeyId,
-        createdAt: new Date().toISOString(),
-        ...(target.uiamApiKey ? { uiamApiKey: target.uiamApiKey } : {}),
-        ...(target.taskId && target.taskStartedAt
-          ? { taskId: target.taskId, taskStartedAt: target.taskStartedAt }
-          : {}),
-      },
-      type: INVALIDATE_API_KEY_SO_NAME,
-    }))
-  );
+  const response = await savedObjectsClient.bulkCreate(buildInvalidationSavedObjects(targets));
+  const savedObjects = response?.saved_objects;
+  if (!Array.isArray(savedObjects) || savedObjects.length !== targets.length) {
+    throw new Error(
+      `Failed to mark ${targets.length} API keys for invalidation: expected ${targets.length} results, got ${savedObjects?.length ?? 0}`
+    );
+  }
 
-  const failedObjects = (response?.saved_objects ?? []).filter(isSavedObjectErrorResult);
+  const failedObjects = savedObjects.filter(isSavedObjectErrorResult);
   if (failedObjects.length > 0) {
     const details = failedObjects
       .map((so) => `${so.error.statusCode}: ${so.error.message}`)
@@ -176,4 +174,6 @@ export const markApiKeysForInvalidationStrict = async (
       `Failed to mark ${failedObjects.length} of ${targets.length} API keys for invalidation: ${details}`
     );
   }
+
+  return savedObjects.map((so) => so.id);
 };
