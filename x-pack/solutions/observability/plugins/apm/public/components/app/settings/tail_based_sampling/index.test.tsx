@@ -21,6 +21,7 @@ let mockFlagEnabled = true;
 let mockCanSave = true;
 const mockToasts = {
   addSuccess: jest.fn(),
+  addInfo: jest.fn(),
   addWarning: jest.fn(),
   addDanger: jest.fn(),
 };
@@ -258,6 +259,34 @@ describe('TailBasedSamplingSettings', () => {
       expect(mockToasts.addSuccess).toHaveBeenCalled();
       // The policies are kept.
       expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
+    });
+
+    it('warns instead of confirming when disabling saved but could not be applied', async () => {
+      mockCallApmApi.mockResolvedValueOnce({
+        ...savedAndEnabled,
+        enabled: false,
+        policyState: 'failed',
+      });
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(getSwitch());
+
+      await waitFor(() => expect(mockToasts.addWarning).toHaveBeenCalled());
+      expect(mockToasts.addSuccess).not.toHaveBeenCalled();
+      expect(screen.getByTestId('apmTailBasedSamplingSavedStatus')).toHaveTextContent(
+        'Failed to apply'
+      );
+    });
+
+    it('says the change is being applied when it is still pending', async () => {
+      mockCallApmApi.mockResolvedValueOnce({ ...savedAndEnabled, policyState: 'pending' });
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(screen.getAllByTestId('apmTailBasedSamplingDeletePolicyButton')[0]);
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
+
+      await waitFor(() => expect(mockToasts.addInfo).toHaveBeenCalled());
+      expect(mockToasts.addSuccess).not.toHaveBeenCalled();
     });
 
     it('reloads the settings when disabling hits a conflict', async () => {

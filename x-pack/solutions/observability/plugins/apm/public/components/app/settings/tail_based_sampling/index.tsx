@@ -27,6 +27,7 @@ import { TailBasedSamplingEmptyState } from './empty_state';
 import { EnableSamplingModal } from './enable_sampling_modal';
 import { PolicyList } from './policy_list';
 import { getRecommendedPolicies } from './recommended_policies';
+import { notifySaveResult } from './notify_save_result';
 import { SamplingSwitch } from './sampling_switch';
 import { SavedStatus, StatusBadge } from './summary';
 
@@ -104,11 +105,17 @@ export function TailBasedSamplingSettings() {
       });
       setCurrent(response);
       setDraft(undefined);
-      toasts.addSuccess(
-        i18n.translate('xpack.apm.tailBasedSampling.apply.succeeded', {
+      notifySaveResult({
+        toasts,
+        policyState: response.policyState,
+        successMessage: i18n.translate('xpack.apm.tailBasedSampling.apply.succeeded', {
           defaultMessage: 'Sampling policies saved.',
-        })
-      );
+        }),
+        failedMessage: i18n.translate('xpack.apm.tailBasedSampling.apply.notApplied', {
+          defaultMessage:
+            'The previous policies may still be in use. Try applying your changes again in a moment.',
+        }),
+      });
     } catch (error) {
       if (error.body?.statusCode === 409) {
         // The draft is a full copy of the policy list. Applying it on top of the newer save

@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import type { TailSamplingResponse } from '@kbn/apm-api-shared';
 import { useApmPluginContext } from '../../../../context/apm_plugin/use_apm_plugin_context';
 import { callApmApi } from '../../../../services/rest/create_call_apm_api';
+import { notifySaveResult } from './notify_save_result';
 
 interface Props {
   data: TailSamplingResponse;
@@ -47,15 +48,24 @@ export function SamplingSwitch({ data, hasUnsavedChanges, onChange, onConflict }
           })
         : await callApmApi('POST /internal/tail_sampling/_disable', { signal: null });
       onChange(response);
-      toasts.addSuccess(
-        enable
+      notifySaveResult({
+        toasts,
+        policyState: response.policyState,
+        successMessage: enable
           ? i18n.translate('xpack.apm.tailBasedSampling.switch.enabled', {
               defaultMessage: 'Tail-based sampling is on.',
             })
           : i18n.translate('xpack.apm.tailBasedSampling.switch.disabled', {
               defaultMessage: 'Tail-based sampling is off. All traces are kept.',
+            }),
+        failedMessage: enable
+          ? i18n.translate('xpack.apm.tailBasedSampling.switch.enableNotApplied', {
+              defaultMessage: 'Sampling may not be running yet. Try again in a moment.',
             })
-      );
+          : i18n.translate('xpack.apm.tailBasedSampling.switch.disableNotApplied', {
+              defaultMessage: 'Sampling may still be running. Try again in a moment.',
+            }),
+      });
     } catch (error) {
       if (error.body?.statusCode === 409) {
         toasts.addWarning(
