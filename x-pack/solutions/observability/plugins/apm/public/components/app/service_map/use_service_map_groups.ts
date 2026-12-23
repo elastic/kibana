@@ -110,8 +110,8 @@ export function useServiceMapGroups({
   // current result and render again. The graph never gets the map grouped with a pick or open groups that no longer
   // apply, avoiding a costly stale render.
   // See https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
-  const isSettled = status === FETCH_STATUS.SUCCESS;
-  if (isSettled && picked !== 'automatic' && !isPickAvailable) {
+  const isSuccess = status === FETCH_STATUS.SUCCESS;
+  if (isSuccess && picked !== 'automatic' && !isPickAvailable) {
     setPicked('automatic');
   }
   if (drawn !== undefined && drawn !== lastDrawn) {
@@ -120,7 +120,7 @@ export function useServiceMapGroups({
   }
   // A successful response without grouping starts over, so the groups open before it do not
   // reopen when a later response is grouped by the same strategy.
-  if (isSettled && !grouping && lastDrawn !== undefined) {
+  if (isSuccess && !grouping && lastDrawn !== undefined) {
     setLastDrawn(undefined);
     setOpenGroupIds(NO_OPEN_GROUPS);
   }
