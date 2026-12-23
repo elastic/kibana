@@ -45,8 +45,9 @@ type Props = ServiceAccountPickerProps & {
 
 /**
  * The account's label, followed by its ID in subdued text. The ID is the one thing that tells two
- * accounts with the same label apart: a full name is not unique. It wraps anywhere, because an
- * Elasticsearch ID can run to 135 characters and a UIAM ID has no break points.
+ * accounts with the same label apart: a full name is not guaranteed to be unique. It wraps
+ * anywhere, because an Elasticsearch ID can run to 135 characters and a UIAM ID has no break
+ * points.
  */
 const AccountLabel = ({ account }: { account: ServiceAccountDirectoryEntry }) => (
   <span>

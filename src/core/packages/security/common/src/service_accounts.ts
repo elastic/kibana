@@ -39,8 +39,9 @@ export interface CreateServiceAccountParams {
    *
    * On Elasticsearch it is stored as `full_name`. When it is omitted, nothing is stored, and the
    * account is shown by its `name`. On UIAM it is the account's `name`. When it is omitted, `name`
-   * is used. It is not unique on either backend: two accounts can have the same full name, so only
-   * the `id` tells them apart.
+   * is used. It is not unique on Elasticsearch: two accounts can have the same full name. UIAM
+   * refuses a name that another account in the project already uses today, but that is not a
+   * guarantee and can change. Only the `id` tells accounts apart.
    *
    * Pass at least one of `name` and `fullName`.
    */
@@ -247,8 +248,9 @@ export interface ServiceAccount {
   id: string;
   /**
    * The account's short name. On Elasticsearch it is the part of `id` after `kibana/`, and it is
-   * unique. On UIAM there is no such part, so it is the same text as `fullName`, and it is not
-   * guaranteed to be unique. Never use it to build an ID.
+   * unique. On UIAM there is no such part, so it is the same text as `fullName`. UIAM keeps it
+   * unique within a project today, but there is no guarantee that it stays unique. Never use it to
+   * build an ID.
    */
   name: string;
   /**
