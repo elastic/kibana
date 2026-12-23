@@ -1081,9 +1081,11 @@ describe('ApprovalContent', () => {
       jest.mocked(copy).mockReturnValue(true);
       renderContent({ proposal: { ...baseProposal, comment: 'Run:\n\n```\nblock 10.0.0.4\n```' } });
 
+      // Enabled once the formatter has loaded, then copies within the click itself.
+      await waitFor(() => expect(screen.getByTestId('approvalContent-copy')).toBeEnabled());
       fireEvent.click(screen.getByTestId('approvalContent-copy'));
 
-      await waitFor(() => expect(copy).toHaveBeenCalledTimes(1));
+      expect(copy).toHaveBeenCalledTimes(1);
       const [html, options] = jest.mocked(copy).mock.calls[0];
       expect(options?.format).toBe('text/html');
       expect(html).toContain('<strong>Block IP 10.0.0.4</strong>');
@@ -1102,6 +1104,7 @@ describe('ApprovalContent', () => {
       jest.mocked(copy).mockReturnValue(false);
       renderContent();
 
+      await waitFor(() => expect(screen.getByTestId('approvalContent-copy')).toBeEnabled());
       fireEvent.click(screen.getByTestId('approvalContent-copy'));
 
       expect(await screen.findByRole('tooltip')).toHaveTextContent('Could not copy');
