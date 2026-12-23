@@ -75,15 +75,7 @@ const getOpenSegmentFadeStart = (
   return 1 - fadeMs / spanMs;
 };
 
-interface SegmentDetails {
-  kind: 'segment';
-  episodeId: string;
-  status: AlertEpisodeStatus;
-  x0Ms: number;
-  x1Ms: number;
-  trueStartMs: number;
-  isOngoing: boolean;
-}
+type SegmentDetails = AlertTimelineSegment & { kind: 'segment' };
 
 interface TransitionDatum {
   x: number;
@@ -106,15 +98,7 @@ const groupBy = <T, K extends string>(items: T[], key: (item: T) => K): Record<K
 };
 
 const toSegmentDatum = (s: AlertTimelineSegment): RectAnnotationDatum => {
-  const details: SegmentDetails = {
-    kind: 'segment',
-    episodeId: s.episodeId,
-    status: s.status,
-    x0Ms: s.x0Ms,
-    x1Ms: s.x1Ms,
-    trueStartMs: s.trueStartMs,
-    isOngoing: s.isOngoing,
-  };
+  const details: SegmentDetails = { kind: 'segment', ...s };
   return {
     coordinates: { x0: s.x0Ms, x1: s.x1Ms, y0: RECT_Y0, y1: RECT_Y1 },
     details: details as unknown as string,
@@ -210,7 +194,7 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
   getEpisodeHref,
   showEpisodeId = true,
 }) => {
-  const { euiTheme } = useEuiTheme();
+  const { euiTheme, colorMode } = useEuiTheme();
 
   const segmentsByStatus = useMemo(
     () => groupBy<AlertTimelineSegment, AlertEpisodeStatus>(row.segments, (s) => s.status),
@@ -220,15 +204,12 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
   const openSegments = useMemo(
     () =>
       row.segments
-        .filter((s) => s.isOngoing)
-        .sort((a, b) => (STATUS_PRIORITY[a.status] ?? 0) - (STATUS_PRIORITY[b.status] ?? 0)),
+        .filter((s) => s.isOngoing && s.status in STATUS_PRIORITY)
+        .sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status]),
     [row.segments]
   );
 
-  const openEpisodeIds = useMemo(
-    () => new Set(openSegments.map(({ episodeId }) => episodeId)),
-    [openSegments]
-  );
+  const openEpisodeIds = useMemo(() => new Set(row.openEpisodeIds), [row.openEpisodeIds]);
 
   const sortedTransitions = useMemo(
     () => [...row.transitions].sort((a, b) => a.tsMs - b.tsMs),
@@ -278,6 +259,7 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
     ({ details }: { details?: string }) => {
       const d = details as unknown as SegmentDetails | undefined;
       if (!d) return null;
+      const endMs = d.isOngoing ? undefined : (d.trueEndMs ?? d.x1Ms);
       const listItems = [
         {
           title: i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.fromLabel', {
@@ -289,22 +271,21 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
           title: i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.toLabel', {
             defaultMessage: 'To',
           }),
-          description: d.isOngoing
-            ? i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.ongoing', {
-                defaultMessage: 'Ongoing',
-              })
-            : formatTimestamp(d.x1Ms, timeZone),
+          description:
+            endMs === undefined
+              ? i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.ongoing', {
+                  defaultMessage: 'Ongoing',
+                })
+              : formatTimestamp(endMs, timeZone),
         },
       ];
-      // Only show a duration when the episode has ended; an open end
-      // would make the span the in-view portion, not the true duration.
-      // Measure from the true start, not the clamped render edge.
-      if (!d.isOngoing) {
+      // Measure between the true start and end, not the window-clipped render edges.
+      if (endMs !== undefined) {
         listItems.push({
           title: i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.durationLabel', {
             defaultMessage: 'Duration',
           }),
-          description: formatDuration(d.x1Ms - d.trueStartMs),
+          description: formatDuration(endMs - d.trueStartMs),
         });
       }
       return (
@@ -384,7 +365,11 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
             {
               key: 'ended',
               segments: closedSegments.filter((s) => !openEpisodeIds.has(s.episodeId)),
-              style: { fill: alertTimelineEndedEpisodeColor(euiTheme), strokeWidth: 0, opacity: 1 },
+              style: {
+                fill: alertTimelineEndedEpisodeColor(euiTheme, colorMode),
+                strokeWidth: 0,
+                opacity: 1,
+              },
             },
             {
               key: 'closed',

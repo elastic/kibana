@@ -6,6 +6,7 @@
  */
 
 import { ALERT_EPISODE_STATUS, type AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
+import { makeEpisodeStartKey } from './apply_episode_starts';
 import type {
   AlertTimelineData,
   AlertTimelineGroupingValues,
@@ -18,6 +19,30 @@ import type {
 } from './types';
 
 const EMPTY_GROUPING_VALUES: Record<string, string | null> = {};
+const EMPTY_STARTS: ReadonlyMap<string, number> = new Map();
+const EPISODE_STATUSES = Object.values(ALERT_EPISODE_STATUS);
+
+/**
+ * End of an alert's last in-window phase: when the alert changed its status after
+ * `windowEndMs`, no later than its recovery. `undefined` if it hasn't recovered.
+ * Approximate for flapping alerts, since starts are per-status `MIN(@timestamp)`.
+ */
+const resolveTailEndMs = (
+  startsMs: ReadonlyMap<string, number>,
+  episodeId: string,
+  status: AlertEpisodeStatus,
+  windowEndMs: number
+): number | undefined => {
+  const getStartMs = (s: AlertEpisodeStatus) => startsMs.get(makeEpisodeStartKey(episodeId, s));
+
+  const recoveredAtMs = getStartMs(ALERT_EPISODE_STATUS.INACTIVE);
+  if (recoveredAtMs === undefined) return undefined;
+
+  const startsAfterWindow = EPISODE_STATUSES.filter((s) => s !== status)
+    .map(getStartMs)
+    .filter((startMs): startMs is number => startMs !== undefined && startMs > windowEndMs);
+  return Math.min(recoveredAtMs, ...startsAfterWindow);
+};
 
 const isOpenStatus = (status: AlertEpisodeStatus): boolean =>
   status !== ALERT_EPISODE_STATUS.INACTIVE;
@@ -62,7 +87,8 @@ export const deriveAlertTimelineData = (
   sort: AlertTimelineSortPolicy,
   windowStartMs: number,
   windowEndMs: number,
-  summary: AlertTimelineSummary
+  summary: AlertTimelineSummary,
+  startsMs: ReadonlyMap<string, number> = EMPTY_STARTS
 ): AlertTimelineData => {
   const phasesBySeries = new Map<string, ParsedPhase[]>();
 
@@ -97,7 +123,7 @@ export const deriveAlertTimelineData = (
 
     const segments: AlertTimelineSegment[] = [];
     const transitions: AlertTimelineTransition[] = [];
-    let hasOpenEpisode = false;
+    const openEpisodeIds: string[] = [];
     let longestOpenDurationMs = 0;
     let seriesFirstMs = Infinity;
     let seriesLastMs = -Infinity;
@@ -106,6 +132,13 @@ export const deriveAlertTimelineData = (
       episodePhases.sort((a, b) => a.startMs - b.startMs);
 
       const earliestStartMs = episodePhases[0].startMs;
+      const isEpisodeOpen =
+        !episodePhases.some((phase) => phase.status === ALERT_EPISODE_STATUS.INACTIVE) &&
+        !startsMs.has(makeEpisodeStartKey(episodeId, ALERT_EPISODE_STATUS.INACTIVE));
+      if (isEpisodeOpen) {
+        openEpisodeIds.push(episodeId);
+        longestOpenDurationMs = Math.max(longestOpenDurationMs, windowEndMs - earliestStartMs);
+      }
 
       for (let i = 0; i < episodePhases.length; i++) {
         const phase = episodePhases[i];
@@ -123,25 +156,20 @@ export const deriveAlertTimelineData = (
               x0Ms: phase.startMs,
               x1Ms: next.startMs,
               trueStartMs: phase.startMs,
+              trueEndMs: next.startMs,
               isOngoing: false,
             });
           }
-        } else if (isOpenStatus(phase.status)) {
-          // Last phase, still open: tail to the window edge. (Could cap at `endMs`
-          // to avoid overstating a stopped rule — follow-up.)
-          if (windowEndMs > phase.startMs) {
-            segments.push({
-              episodeId,
-              status: phase.status,
-              x0Ms: phase.startMs,
-              x1Ms: windowEndMs,
-              trueStartMs: phase.startMs,
-              isOngoing: true,
-            });
-          }
-          hasOpenEpisode = true;
-          const openDuration = Math.max(0, windowEndMs - earliestStartMs);
-          if (openDuration > longestOpenDurationMs) longestOpenDurationMs = openDuration;
+        } else if (isOpenStatus(phase.status) && windowEndMs > phase.startMs) {
+          segments.push({
+            episodeId,
+            status: phase.status,
+            x0Ms: phase.startMs,
+            x1Ms: windowEndMs,
+            trueStartMs: phase.startMs,
+            trueEndMs: resolveTailEndMs(startsMs, episodeId, phase.status, windowEndMs),
+            isOngoing: isEpisodeOpen,
+          });
         }
         // A terminal INACTIVE last phase draws nothing (recovery marker only).
 
@@ -167,7 +195,8 @@ export const deriveAlertTimelineData = (
       transitions: clippedTransitions,
       firstEventMs: seriesFirstMs,
       lastEventMs: seriesLastMs,
-      hasOpenEpisode,
+      hasOpenEpisode: openEpisodeIds.length > 0,
+      openEpisodeIds,
       longestOpenDurationMs,
       episodeCount: phasesByEpisode.size,
     });

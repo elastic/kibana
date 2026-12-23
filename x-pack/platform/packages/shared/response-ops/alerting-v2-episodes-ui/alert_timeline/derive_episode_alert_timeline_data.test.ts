@@ -39,6 +39,7 @@ describe('deriveEpisodeAlertTimelineData', () => {
         x0Ms: Date.parse('2025-01-01T00:00:00.000Z'),
         x1Ms: Date.parse('2025-01-01T00:05:00.000Z'),
         trueStartMs: Date.parse('2025-01-01T00:00:00.000Z'),
+        trueEndMs: Date.parse('2025-01-01T00:05:00.000Z'),
         isOngoing: false,
       },
       {
@@ -66,6 +67,7 @@ describe('deriveEpisodeAlertTimelineData', () => {
     expect(result?.row.segments[0]).toEqual(
       expect.objectContaining({
         status: ALERT_EPISODE_STATUS.ACTIVE,
+        trueEndMs: Date.parse('2025-01-01T00:07:00.000Z'),
         isOngoing: false,
       })
     );
@@ -74,6 +76,23 @@ describe('deriveEpisodeAlertTimelineData', () => {
       status: ALERT_EPISODE_STATUS.INACTIVE,
       tsMs: Date.parse('2025-01-01T00:07:00.000Z'),
     });
+    expect(result?.row.openEpisodeIds).toEqual([]);
+  });
+
+  it('keeps an episode open when its newest status change is at or after the current time', () => {
+    const result = deriveEpisodeAlertTimelineData(
+      [
+        createEvent('2025-01-01T00:00:00.000Z', ALERT_EPISODE_STATUS.PENDING),
+        createEvent('2025-01-01T00:05:00.000Z', ALERT_EPISODE_STATUS.ACTIVE),
+      ],
+      Date.parse('2025-01-01T00:04:00.000Z')
+    );
+
+    expect(result?.row.segments).toEqual([
+      expect.objectContaining({ status: ALERT_EPISODE_STATUS.PENDING, isOngoing: false }),
+    ]);
+    expect(result?.row.openEpisodeIds).toEqual(['episode-1']);
+    expect(result?.row.hasOpenEpisode).toBe(true);
   });
 
   it('ends a flapping open episode on the status it resumed, not the last status first seen', () => {

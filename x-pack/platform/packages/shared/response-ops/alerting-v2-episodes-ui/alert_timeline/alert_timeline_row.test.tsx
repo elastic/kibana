@@ -8,14 +8,17 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { LIGHT_THEME, type SettingsSpec } from '@elastic/charts';
+import type { AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 import type { AlertTimelineSeries } from './types';
 import { AlertTimelineRow } from './alert_timeline_row';
+import { formatDuration } from './alert_timeline_format';
 
 const mockSettings = jest.fn((_props: SettingsSpec) => null);
 interface MockRectAnnotationProps {
   id: string;
   dataValues: unknown[];
   style: { fill?: string; stroke?: string; strokeWidth?: number; opacity?: number };
+  customTooltip: (args: { details?: string }) => React.ReactNode;
 }
 
 const mockRectAnnotation = jest.fn((_props: MockRectAnnotationProps) => null);
@@ -90,6 +93,7 @@ const mockRow: AlertTimelineSeries = {
   firstEventMs: 1_000,
   lastEventMs: 1_000,
   hasOpenEpisode: true,
+  openEpisodeIds: ['episode-id'],
   longestOpenDurationMs: 0,
   episodeCount: 1,
 };
@@ -154,6 +158,7 @@ describe('AlertTimelineRow', () => {
               x0Ms: 1_000,
               x1Ms: 2_000,
               trueStartMs: 1_000,
+              trueEndMs: 2_000,
               isOngoing: false,
             },
           ],
@@ -183,6 +188,7 @@ describe('AlertTimelineRow', () => {
       <AlertTimelineRow
         row={{
           ...mockRow,
+          openEpisodeIds: ['open-episode'],
           segments: [
             {
               episodeId: 'open-episode',
@@ -190,6 +196,7 @@ describe('AlertTimelineRow', () => {
               x0Ms: 1_000,
               x1Ms: 1_200,
               trueStartMs: 1_000,
+              trueEndMs: 1_200,
               isOngoing: false,
             },
             {
@@ -247,6 +254,7 @@ describe('AlertTimelineRow', () => {
       <AlertTimelineRow
         row={{
           ...mockRow,
+          openEpisodeIds: ['open-episode'],
           segments: [
             {
               episodeId: 'ended-episode',
@@ -254,6 +262,7 @@ describe('AlertTimelineRow', () => {
               x0Ms: 1_000,
               x1Ms: 1_100,
               trueStartMs: 1_000,
+              trueEndMs: 1_100,
               isOngoing: false,
             },
             {
@@ -262,6 +271,7 @@ describe('AlertTimelineRow', () => {
               x0Ms: 1_100,
               x1Ms: 1_300,
               trueStartMs: 1_100,
+              trueEndMs: 1_300,
               isOngoing: false,
             },
             {
@@ -270,6 +280,7 @@ describe('AlertTimelineRow', () => {
               x0Ms: 1_400,
               x1Ms: 1_500,
               trueStartMs: 1_400,
+              trueEndMs: 1_500,
               isOngoing: false,
             },
             {
@@ -308,6 +319,99 @@ describe('AlertTimelineRow', () => {
     ]);
     expect(openPending?.style.fill).not.toBe(endedPending?.style.fill);
     expect(byId('-rect-active-closed')).toBeUndefined();
+  });
+
+  it('draws a tail clipped by the window as ended, with its true duration, once the alert has recovered', () => {
+    const recoveredLater = {
+      episodeId: 'recovered-later',
+      status: 'active' as const,
+      x0Ms: 1_500,
+      x1Ms: 2_000,
+      trueStartMs: 1_500,
+      trueEndMs: 2_600_000,
+      isOngoing: false,
+    };
+    mockRectAnnotation.mockClear();
+    mockAreaSeries.mockClear();
+    render(
+      <AlertTimelineRow
+        row={{ ...mockRow, openEpisodeIds: [], segments: [recoveredLater] }}
+        windowStartMs={1_000}
+        windowEndMs={2_000}
+        height={44}
+        baseTheme={LIGHT_THEME}
+      />
+    );
+
+    const rects = mockRectAnnotation.mock.calls.map(([props]) => props);
+    const ended = rects.find(({ id }) => id.endsWith('-rect-active-ended'));
+    expect(ended?.dataValues).toHaveLength(1);
+    expect(rects.find(({ id }) => id.endsWith('-rect-active-open'))).toBeUndefined();
+    expect(mockAreaSeries.mock.calls.some(([{ id }]) => id.includes('-open-'))).toBe(false);
+
+    const [datum] = ended?.dataValues as Array<{ details: string }>;
+    render(<>{ended?.customTooltip({ details: datum.details })}</>);
+    expect(screen.queryByText('Ongoing')).not.toBeInTheDocument();
+    expect(screen.getByText('Duration')).toBeInTheDocument();
+    expect(screen.getByText(formatDuration(2_600_000 - 1_500))).toBeInTheDocument();
+  });
+
+  it('keeps an open episode colored when its open phase has no bar in the window', () => {
+    mockRectAnnotation.mockClear();
+    render(
+      <AlertTimelineRow
+        row={{
+          ...mockRow,
+          openEpisodeIds: ['still-open'],
+          segments: [
+            {
+              episodeId: 'still-open',
+              status: 'pending',
+              x0Ms: 1_500,
+              x1Ms: 2_000,
+              trueStartMs: 1_500,
+              trueEndMs: 2_000,
+              isOngoing: false,
+            },
+          ],
+        }}
+        windowStartMs={1_000}
+        windowEndMs={2_000}
+        height={44}
+        baseTheme={LIGHT_THEME}
+      />
+    );
+
+    const ids = mockRectAnnotation.mock.calls.map(([props]) => props.id);
+    expect(ids.some((id) => id.endsWith('-rect-pending-closed'))).toBe(true);
+    expect(ids.some((id) => id.endsWith('-rect-pending-ended'))).toBe(false);
+  });
+
+  it('does not fade an open segment whose status the lane does not draw', () => {
+    mockAreaSeries.mockClear();
+    render(
+      <AlertTimelineRow
+        row={{
+          ...mockRow,
+          segments: [
+            {
+              episodeId: 'episode-id',
+              status: 'unknown' as AlertEpisodeStatus,
+              x0Ms: 1_500,
+              x1Ms: 2_000,
+              trueStartMs: 1_500,
+              isOngoing: true,
+            },
+          ],
+        }}
+        windowStartMs={1_000}
+        windowEndMs={2_000}
+        height={44}
+        baseTheme={LIGHT_THEME}
+      />
+    );
+
+    expect(mockAreaSeries).not.toHaveBeenCalled();
   });
 
   it('draws the row separator without reducing the chart content height', () => {

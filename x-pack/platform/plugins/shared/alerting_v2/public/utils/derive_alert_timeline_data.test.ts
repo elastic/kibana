@@ -8,6 +8,7 @@
 import { ALERT_EPISODE_STATUS, type AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 import {
   deriveAlertTimelineData,
+  makeEpisodeStartKey,
   type AlertTimelineSummary,
   type AlertTimelinePhaseRow,
 } from '@kbn/alerting-v2-episodes-ui/alert_timeline';
@@ -76,6 +77,7 @@ describe('deriveAlertTimelineData', () => {
         x0Ms: T0,
         x1Ms: T0 + HOUR_MS,
         trueStartMs: T0,
+        trueEndMs: T0 + HOUR_MS,
         isOngoing: false,
       },
       {
@@ -84,6 +86,7 @@ describe('deriveAlertTimelineData', () => {
         x0Ms: T0 + HOUR_MS,
         x1Ms: T0 + 2 * HOUR_MS,
         trueStartMs: T0 + HOUR_MS,
+        trueEndMs: T0 + 2 * HOUR_MS,
         isOngoing: false,
       },
       {
@@ -92,6 +95,7 @@ describe('deriveAlertTimelineData', () => {
         x0Ms: T0 + 2 * HOUR_MS,
         x1Ms: T0 + 3 * HOUR_MS,
         trueStartMs: T0 + 2 * HOUR_MS,
+        trueEndMs: T0 + 3 * HOUR_MS,
         isOngoing: false,
       },
     ]);
@@ -135,6 +139,44 @@ describe('deriveAlertTimelineData', () => {
       isOngoing: true,
     });
     expect(result.summary.stillOpen).toBe(2);
+    expect([...row.openEpisodeIds].sort()).toEqual(['open-long', 'open-short']);
+  });
+
+  it('resolves the true end of a tail clipped by the window from the untimed starts', () => {
+    const windowEndMs = T0 + 2 * HOUR_MS;
+    const recoveringAtMs = T0 + 3 * HOUR_MS;
+    const recoveredAtMs = T0 + 4 * HOUR_MS;
+    const phases: AlertTimelinePhaseRow[] = [
+      phase({ episodeId: 'recovered-later', status: ALERT_EPISODE_STATUS.ACTIVE, startMs: T0 }),
+      phase({ episodeId: 'still-open', status: ALERT_EPISODE_STATUS.ACTIVE, startMs: T0 }),
+    ];
+    const startsMs = new Map([
+      [makeEpisodeStartKey('recovered-later', ALERT_EPISODE_STATUS.ACTIVE), T0],
+      [makeEpisodeStartKey('recovered-later', ALERT_EPISODE_STATUS.RECOVERING), recoveringAtMs],
+      [makeEpisodeStartKey('recovered-later', ALERT_EPISODE_STATUS.INACTIVE), recoveredAtMs],
+      [makeEpisodeStartKey('still-open', ALERT_EPISODE_STATUS.ACTIVE), T0],
+    ]);
+
+    const row = deriveAlertTimelineData(
+      phases,
+      {},
+      'started_asc',
+      T0,
+      windowEndMs,
+      STUB_SUMMARY,
+      startsMs
+    ).rows[0];
+
+    // The ACTIVE phase ends at the next transition (RECOVERING), not at recovery.
+    expect(row.segments.find((s) => s.episodeId === 'recovered-later')).toMatchObject({
+      x1Ms: windowEndMs,
+      trueEndMs: recoveringAtMs,
+      isOngoing: false,
+    });
+    const stillOpen = row.segments.find((s) => s.episodeId === 'still-open');
+    expect(stillOpen).toMatchObject({ x1Ms: windowEndMs, isOngoing: true });
+    expect(stillOpen?.trueEndMs).toBeUndefined();
+    expect(row.openEpisodeIds).toEqual(['still-open']);
   });
 
   it('groups phases by group_hash into separate lanes', () => {
@@ -198,6 +240,7 @@ describe('deriveAlertTimelineData', () => {
       x0Ms: T0 + HOUR_MS,
       x1Ms: T0 + 3 * HOUR_MS,
       trueStartMs: T0 + HOUR_MS,
+      trueEndMs: T0 + 3 * HOUR_MS,
       isOngoing: false,
     });
     expect(row.segments.find((s) => s.episodeId === 'ep-new')).toEqual({
@@ -359,6 +402,7 @@ describe('deriveAlertTimelineData', () => {
         x0Ms: WINDOW_START_MS,
         x1Ms: T0 + 6 * HOUR_MS,
         trueStartMs: T0 + 2 * HOUR_MS,
+        trueEndMs: T0 + 6 * HOUR_MS,
         isOngoing: false,
       },
       {
@@ -367,6 +411,7 @@ describe('deriveAlertTimelineData', () => {
         x0Ms: T0 + 6 * HOUR_MS,
         x1Ms: T0 + 7 * HOUR_MS,
         trueStartMs: T0 + 6 * HOUR_MS,
+        trueEndMs: T0 + 7 * HOUR_MS,
         isOngoing: false,
       },
     ]);
@@ -404,6 +449,7 @@ describe('deriveAlertTimelineData', () => {
           x0Ms: T0,
           x1Ms: T0 + 2 * HOUR_MS,
           trueStartMs: T0,
+          trueEndMs: T0 + 2 * HOUR_MS,
           isOngoing: false,
         },
         {

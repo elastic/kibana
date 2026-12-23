@@ -34,6 +34,9 @@ export interface AlertTimelineSegment {
    * its real start.
    */
   trueStartMs: number;
+  /** Epoch ms the phase ended (next status start); may exceed `x1Ms`. `undefined` while open. */
+  trueEndMs?: number;
+  /** The alert is still open now, not only at the window's right edge. */
   isOngoing: boolean;
 }
 
@@ -52,6 +55,8 @@ export interface AlertTimelineSeries {
   firstEventMs: number;
   lastEventMs: number;
   hasOpenEpisode: boolean;
+  /** Episodes in this lane that have not recovered (no `inactive` event yet). */
+  openEpisodeIds: string[];
   longestOpenDurationMs: number;
   /** Number of distinct episodes contributing to this series in the visible window. */
   episodeCount: number;

@@ -262,6 +262,7 @@ export const useFetchRuleEvents = ({
 
   return {
     phases,
+    startsMs,
     groupingValuesByHash: groupingValuesQuery.data ?? EMPTY_GROUPING_VALUES,
     summary: summaryQuery.data ?? EMPTY_SUMMARY,
     isLoading,
