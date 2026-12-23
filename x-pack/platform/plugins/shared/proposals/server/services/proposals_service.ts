@@ -26,17 +26,20 @@ import {
 import { RESOLVE_PROPOSAL_WORKFLOW_ID } from '@kbn/workflows/managed';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { ActionMetadata, WorkflowDetailDto, WorkflowExecutionDto } from '@kbn/workflows';
-import type { AttachmentPublicClient } from '@kbn/agent-builder-server';
+import type { AttachmentPublicClient, ConversationPublicClient } from '@kbn/agent-builder-server';
 import {
   DEFAULT_PROPOSAL_TITLE,
+  getProposalDecisionOutcome,
   isGatelessProposal,
   isTodoProposal,
   isTerminal,
   OPEN_PROPOSAL_STATUSES,
   PROPOSAL_CATEGORY_TODO,
   PROPOSAL_ATTACHMENT_TYPE,
+  PROPOSAL_DECIDED_EVENT_TYPE,
   PROPOSALS_INDEX_NAME,
   PROPOSALS_RESUME_CHANNEL,
+  toProposalDecidedEventData,
   undecidedEndStatus,
 } from '@kbn/proposals-common';
 import type {
@@ -50,6 +53,7 @@ import type {
   ProposalChartsSummaryResponse,
   ProposalDecision,
   ProposalDecisionMode,
+  ProposalDecisionOutcome,
   ProposalFilters,
   ProposalGate,
   ProposalStatus,
@@ -160,6 +164,8 @@ export interface ProposalsServiceDeps {
   analytics: AnalyticsServiceStart;
   getWorkflowsApi: () => WorkflowsManagementApi;
   getAttachmentsClient: (request: KibanaRequest) => Promise<AttachmentPublicClient>;
+  /** Notes each decision in the proposal's conversation, as the request's user. */
+  getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
   conversationExists: (conversationId: string) => Promise<boolean>;
   /**
    * Who is acting, derived from the request. A gateless decision is written
@@ -489,6 +495,50 @@ export class ProposalsService {
     } catch (error) {
       this.deps.logger.warn(
         `Failed to attach proposal ${proposalId} to conversation ${conversationId}: ${error}`
+      );
+    }
+  }
+
+  /**
+   * Notes a decision in the proposal's conversation, so the people reading it and the agent
+   * continuing it see when, and by whom, the proposed action was taken.
+   *
+   * Best-effort, like the card: the decision is the record and has already landed, so a note
+   * that cannot be written (the conversation is gone, or the user may not write to it) is worth
+   * a warning, not a failed decision.
+   */
+  private async recordDecisionInConversation(
+    proposal: Pick<
+      Proposal,
+      | 'id'
+      | 'title'
+      | 'conversationId'
+      | 'decisionMode'
+      | 'decidedBy'
+      | 'dismissReason'
+      | 'rationale'
+    >,
+    outcome: ProposalDecisionOutcome,
+    request: KibanaRequest
+  ): Promise<void> {
+    const conversationId = blankToUndefined(proposal.conversationId);
+    if (conversationId === undefined) {
+      return;
+    }
+    try {
+      const client = await this.deps.getConversationClient(request);
+      await client.addEvents({
+        conversationId,
+        events: [
+          {
+            type: PROPOSAL_DECIDED_EVENT_TYPE,
+            data: toProposalDecidedEventData(proposal, outcome),
+          },
+        ],
+      });
+    } catch (error) {
+      this.deps.logger.warn(
+        `Failed to note the decision on proposal ${proposal.id} in conversation ${conversationId}: ${error}`
       );
     }
   }
@@ -870,7 +920,7 @@ export class ProposalsService {
         dismissReason,
         rationale,
       },
-      { refresh: fastResume }
+      { refresh: fastResume, request }
     );
   }
 
@@ -1186,7 +1236,7 @@ export class ProposalsService {
       (params.decision !== undefined ? params.decisionMode : stored.proposal.decisionMode) ===
       'manual';
     try {
-      return await this.applyUpdate(stored, update, { refresh });
+      return await this.applyUpdate(stored, update, { refresh, request: caller.request });
     } catch (error) {
       if (
         !(error instanceof ProposalWriteConflictError) ||
@@ -1206,7 +1256,7 @@ export class ProposalsService {
       ) {
         throw error;
       }
-      return this.applyUpdate(current, update, { refresh });
+      return this.applyUpdate(current, update, { refresh, request: caller.request });
     }
   }
 
@@ -1250,7 +1300,14 @@ export class ProposalsService {
   private async applyUpdate(
     { proposal, seqNo, primaryTerm }: StoredProposal,
     params: UpdateProposalParams & { actionExecutionId?: string; resolveExecutionId?: string },
-    { refresh = false }: { refresh?: boolean } = {}
+    {
+      refresh = false,
+      request,
+    }: {
+      refresh?: boolean;
+      /** Writes the decision's note in the conversation; only a write that decides needs it. */
+      request?: KibanaRequest;
+    } = {}
   ): Promise<Proposal> {
     const { id } = params;
 
@@ -1337,6 +1394,10 @@ export class ProposalsService {
     // landed, so a refused or conflicting decision is never counted.
     if (params.decision !== undefined) {
       reportProposalDecided(this.deps.analytics, this.deps.logger, updated);
+      const outcome = getProposalDecisionOutcome(updated);
+      if (request !== undefined && outcome !== undefined) {
+        await this.recordDecisionInConversation(updated, outcome, request);
+      }
     }
 
     return stripRanks(updated);
@@ -1545,6 +1606,13 @@ export class ProposalsService {
       proposal,
       successorId,
     });
+
+    // Attributed to whoever took the mark back, who is also the successor's creator.
+    await this.recordDecisionInConversation(
+      { ...proposal, decidedBy: document.createdBy, decisionMode: 'manual' },
+      'reopened',
+      request
+    );
 
     return { proposalId: successorId };
   }

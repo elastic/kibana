@@ -180,6 +180,8 @@ export class ProposalsPlugin implements Plugin<
       getWorkflowsApi: () => this.requireWorkflowsApi(),
       getAttachmentsClient: (request) =>
         plugins.agentBuilder.attachments.getScopedClient({ request }),
+      getConversationClient: (request) =>
+        plugins.agentBuilder.conversations.getScopedClient({ request }),
       // Internal user: the step's acting user may lack access, and only existence matters.
       conversationExists: createConversationExists({
         esClient: coreStart.elasticsearch.client.asInternalUser,
