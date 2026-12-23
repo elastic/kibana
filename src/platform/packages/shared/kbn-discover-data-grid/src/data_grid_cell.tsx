@@ -164,17 +164,17 @@ const DataGridCellComponent = <TRow extends object>({
   const hasActionControls = showsActions && (actions.length > 0 || hasDetails);
   const onMouseEnter = useCallback(() => setIsHovered(true), []);
   const onMouseLeave = useCallback(() => setIsHovered(false), []);
-  // A press that moves focus into the cell scrolls the cell into view once the click ends, with room
-  // above it for its actions tab, as EuiDataGrid does. Scrolling during the press would move the cell
-  // under the pointer. A press that selects text scrolls nothing.
+  // A press that moves focus into the cell scrolls its actions tab into view once the click ends, by
+  // as little as the tab needs.
+  const actionsContainerRef = useRef<HTMLDivElement>(null);
   const pressFocusesCellRef = useRef(false);
   const onPointerDown = useCallback(() => {
     pressFocusesCellRef.current = cellFocus === 'outside';
   }, [cellFocus]);
   const onClick = useCallback(() => {
-    const { current: cellElement } = cellRef;
-    if (pressFocusesCellRef.current && cellElement && !hasExplicitTextSelection()) {
-      scrollElementIntoView(cellElement);
+    const { current: actionsContainer } = actionsContainerRef;
+    if (pressFocusesCellRef.current && actionsContainer && !hasExplicitTextSelection()) {
+      scrollElementIntoView(actionsContainer);
     }
     pressFocusesCellRef.current = false;
   }, []);
@@ -357,6 +357,7 @@ const DataGridCellComponent = <TRow extends object>({
           isHoverOnly={cellFocus === 'outside' && !isDetailsOpen}
           isDetailsOpen={isDetailsOpen}
           cellRef={cellRef}
+          containerRef={actionsContainerRef}
           onOpenDetails={openDetails}
           onCloseDetails={closeDetailsAndRestoreFocus}
           onReturnFocusToCell={returnFocusToCell}

@@ -32,6 +32,8 @@ interface DataGridCellActionsProps {
   readonly isHoverOnly: boolean;
   readonly isDetailsOpen: boolean;
   readonly cellRef: RefObject<HTMLDivElement>;
+  /** The tab's container above the cell, which a click that focuses the cell scrolls into view. */
+  readonly containerRef: RefObject<HTMLDivElement>;
   readonly onOpenDetails: () => void;
   readonly onCloseDetails: () => void;
   /** Returns focus to the cell after a click runs an action. */
@@ -65,13 +67,13 @@ export const DataGridCellActions = ({
   isHoverOnly,
   isDetailsOpen,
   cellRef,
+  containerRef,
   onOpenDetails,
   onCloseDetails,
   onReturnFocusToCell,
   getBoundary,
 }: DataGridCellActionsProps): React.ReactElement => {
   const styles = useEuiMemoizedStyles(getDataGridCellActionsStyles);
-  const containerRef = useRef<HTMLDivElement>(null);
   const tabRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -84,7 +86,7 @@ export const DataGridCellActions = ({
     }
     const shift = getInlineShift(cell, tab.offsetWidth, boundary);
     container.style.setProperty(INLINE_SHIFT_PROPERTY, `${shift}px`);
-  }, [actions, cellRef, getBoundary, hasDetails]);
+  }, [actions, cellRef, containerRef, getBoundary, hasDetails]);
 
   const runAction = useCallback(
     ({ detail }: MouseEvent<HTMLButtonElement>, onExecute: () => void) => {
@@ -93,7 +95,7 @@ export const DataGridCellActions = ({
         onReturnFocusToCell();
       }
     },
-    [onReturnFocusToCell]
+    [containerRef, onReturnFocusToCell]
   );
 
   const expandLabel = i18n.translate('discoverDataGrid.cellActions.expandCellAriaLabel', {
