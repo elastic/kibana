@@ -27,6 +27,7 @@ import { useAgentBuilderServices } from '../../../../hooks/use_agent_builder_ser
 import { useStepsFromSavedTurns } from '../../../../hooks/use_steps_from_saved_turns';
 import { useThreadParentAttachments } from '../../../../hooks/threads/use_thread';
 import { useConversationStatus } from '../../../../hooks/use_conversation';
+import { useIsCurrentConversationRunSettling } from '../../../../hooks/use_is_current_conversation_streaming';
 import { useConversationContext } from '../../../../context/conversation/conversation_context';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
@@ -86,6 +87,10 @@ jest.mock('../../../../hooks/threads/use_thread', () => ({
 
 jest.mock('../../../../hooks/use_conversation', () => ({
   useConversationStatus: jest.fn(),
+}));
+
+jest.mock('../../../../hooks/use_is_current_conversation_streaming', () => ({
+  useIsCurrentConversationRunSettling: jest.fn(),
 }));
 
 jest.mock('./attachments/attachment_unavailable', () => {
@@ -190,6 +195,7 @@ describe('chat_message_text', () => {
     } as ReturnType<typeof useAgentBuilderServices>);
     useStepsFromSavedTurnsMock.mockReturnValue([]);
     jest.mocked(useThreadParentAttachments).mockReturnValue(undefined);
+    jest.mocked(useIsCurrentConversationRunSettling).mockReturnValue(false);
     jest.mocked(useConversationStatus).mockReturnValue({
       isLoading: false,
       isFetching: false,
@@ -631,6 +637,44 @@ Area Chart
         expect(screen.getAllByText(/Anything else\?/)).toHaveLength(1);
       });
 
+      // A new element each time, or React skips the re-render.
+      const replyWithCard = (conversationId: string) => (
+        <ChatMessageText
+          content={'<render_attachment id="a1" />'}
+          steps={[toolCallStep]}
+          conversationAttachments={[attachment]}
+          conversationId={conversationId}
+        />
+      );
+
+      it('keeps the attachment mounted when the conversation refetches', () => {
+        const { rerender } = render(replyWithCard('conversation-1'));
+        const card = screen.getByTestId('inline-attachment-card');
+
+        for (const isFetching of [true, false]) {
+          jest.mocked(useConversationStatus).mockReturnValue({
+            isLoading: false,
+            isFetching,
+            isFetched: true,
+          });
+          rerender(replyWithCard('conversation-1'));
+
+          expect(screen.getByTestId('inline-attachment-card')).toBe(card);
+        }
+      });
+
+      it("keeps the attachment mounted when the thread's parent finishes loading", () => {
+        const parent = { conversationId: 'parent-1', attachments: [] };
+        jest.mocked(useThreadParentAttachments).mockReturnValue({ ...parent, isLoading: true });
+        const { rerender } = render(replyWithCard('thread-1'));
+        const card = screen.getByTestId('inline-attachment-card');
+
+        jest.mocked(useThreadParentAttachments).mockReturnValue({ ...parent, isLoading: false });
+        rerender(replyWithCard('thread-1'));
+
+        expect(screen.getByTestId('inline-attachment-card')).toBe(card);
+      });
+
       const renderMissing = () =>
         render(
           <ChatMessageText
@@ -654,6 +698,15 @@ Area Chart
           isFetching: true,
           isFetched: true,
         });
+
+        renderMissing();
+
+        expect(screen.getByTestId('attachment-loading-skeleton')).toBeInTheDocument();
+        expect(screen.queryByTestId('attachment-unavailable')).not.toBeInTheDocument();
+      });
+
+      it('shows a skeleton for a missing attachment between the end of a stream and the refetch', () => {
+        jest.mocked(useIsCurrentConversationRunSettling).mockReturnValue(true);
 
         renderMissing();
 

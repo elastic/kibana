@@ -13,7 +13,8 @@ import type {
 } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentsService } from '../../../../../../services/attachments/attachements_service';
 import {
-  createRenderAttachmentRenderer,
+  RenderAttachment,
+  type RenderAttachmentProps,
   renderAttachmentTagParser,
   resolveAttachmentVersion,
 } from './render_attachment_plugin';
@@ -188,7 +189,12 @@ describe('resolveAttachmentVersion', () => {
   });
 });
 
-describe('createRenderAttachmentRenderer', () => {
+describe('RenderAttachment', () => {
+  const createRenderer =
+    (props: Omit<RenderAttachmentProps, 'attachmentId' | 'version'>) =>
+    (tag: Pick<RenderAttachmentProps, 'attachmentId' | 'version'>) =>
+      RenderAttachment({ ...props, ...tag });
+
   const attachmentId = 'attachment-1';
   const conversationId = 'conversation-1';
   const attachmentsService = {
@@ -202,7 +208,7 @@ describe('createRenderAttachmentRenderer', () => {
   ]);
 
   it('renders a skeleton when isStreaming is true, even if the attachment is in the cache', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [baseAttachment],
       attachmentRefs: undefined,
@@ -217,7 +223,7 @@ describe('createRenderAttachmentRenderer', () => {
   });
 
   it('renders a skeleton when isStreaming is true and the attachment is missing from the cache', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [],
       attachmentRefs: undefined,
@@ -231,7 +237,7 @@ describe('createRenderAttachmentRenderer', () => {
   });
 
   it('renders the inline attachment card when isStreaming is false and the attachment is in the cache', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [baseAttachment],
       attachmentRefs: undefined,
@@ -245,7 +251,7 @@ describe('createRenderAttachmentRenderer', () => {
   });
 
   it('still falls back to a skeleton when not streaming but the attachment is missing while the conversation loads', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [],
       attachmentRefs: undefined,
@@ -260,7 +266,7 @@ describe('createRenderAttachmentRenderer', () => {
   });
 
   it('shows the attachment as unavailable when it is missing and nothing is loading', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [],
       attachmentRefs: undefined,
@@ -280,7 +286,7 @@ describe('createRenderAttachmentRenderer', () => {
     ]);
 
     it('renders an attachment the thread does not have from the parent, read-only', () => {
-      const renderer = createRenderAttachmentRenderer({
+      const renderer = createRenderer({
         attachmentsService,
         conversationAttachments: [],
         attachmentRefs: undefined,
@@ -301,7 +307,7 @@ describe('createRenderAttachmentRenderer', () => {
     });
 
     it("prefers the thread's own attachment when both have the id", () => {
-      const renderer = createRenderAttachmentRenderer({
+      const renderer = createRenderer({
         attachmentsService,
         conversationAttachments: [baseAttachment],
         attachmentRefs: undefined,
@@ -323,7 +329,7 @@ describe('createRenderAttachmentRenderer', () => {
     });
 
     it('shows a skeleton while the parent is still loading', () => {
-      const renderer = createRenderAttachmentRenderer({
+      const renderer = createRenderer({
         attachmentsService,
         conversationAttachments: [],
         attachmentRefs: undefined,
@@ -341,7 +347,7 @@ describe('createRenderAttachmentRenderer', () => {
     });
 
     it('shows the attachment as unavailable once the parent has loaded without it', () => {
-      const renderer = createRenderAttachmentRenderer({
+      const renderer = createRenderer({
         attachmentsService,
         conversationAttachments: [],
         attachmentRefs: undefined,
@@ -359,7 +365,7 @@ describe('createRenderAttachmentRenderer', () => {
     });
 
     it('keeps the skeleton while streaming even after the parent has loaded without it', () => {
-      const renderer = createRenderAttachmentRenderer({
+      const renderer = createRenderer({
         attachmentsService,
         conversationAttachments: [],
         attachmentRefs: undefined,
@@ -378,7 +384,7 @@ describe('createRenderAttachmentRenderer', () => {
   });
 
   it('returns null when attachmentId or conversationId is missing (regardless of streaming)', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [baseAttachment],
       attachmentRefs: undefined,
