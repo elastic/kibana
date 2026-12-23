@@ -38,8 +38,7 @@ export function HomepageV2Page(): React.ReactElement {
       restrictWidth="1200px"
       data-test-subj="nightshiftHomepageV2Page"
     >
-      <AlwaysOnStatus detection={detection} />
-      <NightshiftSetupChecklist />
+      <AlwaysOnStatus detection={detection} setup={<NightshiftSetupChecklist />} />
       <EuiHorizontalRule margin="xl" />
       <div id={HOME_SECTION_IDS.investigations}>
         <ActiveAlertsSection />

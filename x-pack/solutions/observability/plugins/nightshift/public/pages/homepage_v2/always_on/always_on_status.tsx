@@ -210,11 +210,16 @@ const ScrollButton = ({
   </EuiButton>
 );
 
-/** The homepage's first view: what Nightshift runs on its own, each part one click from on. */
+/**
+ * The homepage's first view: what Nightshift runs on its own, each part one click from on. The
+ * setup section sits between the heading and the tiles.
+ */
 export const AlwaysOnStatus = ({
   detection,
+  setup,
 }: {
   detection: EnableDetection;
+  setup?: React.ReactNode;
 }): React.ReactElement => {
   const isMobile = useIsMobile();
   const { euiTheme } = useEuiTheme();
@@ -238,6 +243,7 @@ export const AlwaysOnStatus = ({
         <p>{labels.subtitle}</p>
       </EuiText>
       <EuiSpacer size="l" />
+      {setup}
       <div
         css={css`
           display: grid;

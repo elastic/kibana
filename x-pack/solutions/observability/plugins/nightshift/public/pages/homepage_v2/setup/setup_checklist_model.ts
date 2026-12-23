@@ -37,7 +37,7 @@ const titles = {
     defaultMessage: 'Generate knowledge indicators',
   }),
   automation: i18n.translate('xpack.nightshift.homepageV2.setup.steps.automation.title', {
-    defaultMessage: 'Investigate high and critical significant events',
+    defaultMessage: 'Investigate high and critical significant events and alerts',
   }),
   github: i18n.translate('xpack.nightshift.homepageV2.setup.steps.github.title', {
     defaultMessage: 'Connect GitHub',
@@ -60,7 +60,7 @@ const descriptions: Record<AutomaticStepId, string> = {
   }),
   automation: i18n.translate('xpack.nightshift.homepageV2.setup.steps.automation.description', {
     defaultMessage:
-      'It investigates high and critical significant events on its own. Lower severities stay manual.',
+      'It investigates high and critical significant events and alerts on its own. Lower severities stay manual.',
   }),
 };
 

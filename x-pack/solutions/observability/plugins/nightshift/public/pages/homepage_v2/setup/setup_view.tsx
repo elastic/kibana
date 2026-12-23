@@ -39,7 +39,7 @@ const labels = {
   }),
   enableBody: i18n.translate('xpack.nightshift.homepageV2.setup.enable.body', {
     defaultMessage:
-      'One click sets nightshift up for you. It finds your data sources, starts learning from them and investigates high and critical significant events on its own. You only connect what needs your accounts.',
+      'One click sets nightshift up for you. It finds your data sources, starts learning from them and investigates high and critical significant events and alerts on its own. You only connect what needs your accounts.',
   }),
   enableButton: i18n.translate('xpack.nightshift.homepageV2.setup.enable.button', {
     defaultMessage: 'Set up nightshift',
@@ -94,6 +94,13 @@ export interface OutcomeLink {
   ebtAction: string;
 }
 
+const GROW = css`
+  flex-grow: 1;
+`;
+const NO_GROW = css`
+  flex-grow: 0;
+`;
+
 /** One thing Nightshift does: what it will do before the setup, what it did after. */
 const OutcomeCard = ({
   item,
@@ -119,9 +126,11 @@ const OutcomeCard = ({
       data-status={isPreview ? undefined : item.status}
       css={css`
         height: 100%;
+        display: flex;
+        flex-direction: column;
       `}
     >
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} css={NO_GROW}>
         <EuiFlexItem grow={false}>
           <IconMark icon={STEP_ICON[item.id]} isLogo />
         </EuiFlexItem>
@@ -140,7 +149,8 @@ const OutcomeCard = ({
         )}
       </EuiFlexGroup>
       <EuiSpacer size="m" />
-      <EuiTitle size="xxs">
+      {/* A result sits at the bottom, so the results line up when one title wraps. */}
+      <EuiTitle size="xxs" css={isDone && item.result ? GROW : undefined}>
         <h3>{item.title}</h3>
       </EuiTitle>
       <EuiSpacer size="xs" />
@@ -204,7 +214,7 @@ const OutcomeCards = ({
 const usePanelStyles = () => {
   const { euiTheme } = useEuiTheme();
   return css`
-    margin-top: ${euiTheme.size.l};
+    margin-bottom: ${euiTheme.size.l};
     position: relative;
     overflow: hidden;
   `;
