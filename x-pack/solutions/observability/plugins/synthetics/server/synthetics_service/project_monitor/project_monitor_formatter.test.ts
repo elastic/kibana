@@ -8,7 +8,12 @@ import { fromKueryExpression } from '@kbn/es-query';
 import { loggerMock } from '@kbn/logging-mocks';
 import { savedObjectsClientMock, savedObjectsServiceMock } from '@kbn/core/server/mocks';
 import { ProjectMonitorFormatter } from './project_monitor_formatter';
-import type { Locations, PrivateLocation, SyntheticsMonitor } from '../../../common/runtime_types';
+import type {
+  Locations,
+  PrivateLocation,
+  ProjectMonitor,
+  SyntheticsMonitor,
+} from '../../../common/runtime_types';
 import { ConfigKey, MonitorTypeEnum, LocationStatus } from '../../../common/runtime_types';
 import { DEFAULT_FIELDS } from '../../../common/constants/monitor_defaults';
 import { times } from 'lodash';
@@ -234,6 +239,87 @@ describe('ProjectMonitorFormatter', () => {
         },
       ],
       updatedMonitors: [],
+    });
+  });
+
+  describe('cron schedules', () => {
+    const validate = async (monitor: object) => {
+      const pushMonitorFormatter = new ProjectMonitorFormatter({
+        projectId: 'test-project',
+        spaceId: 'default',
+        routeContext,
+        monitors: [{ ...testMonitors[0], ...monitor }] as ProjectMonitor[],
+      });
+      await pushMonitorFormatter.init();
+      const decoded = pushMonitorFormatter.validateProjectMonitor({
+        monitor: { ...testMonitors[0], ...monitor } as ProjectMonitor,
+        publicLocations,
+        privateLocations,
+        isNewMonitor: true,
+      });
+      return { decoded, failedMonitors: pushMonitorFormatter.failedMonitors };
+    };
+
+    beforeEach(() => {
+      soClient.find.mockResolvedValue({ saved_objects: [], total: 0, per_page: 0, page: 1 });
+    });
+
+    it('derives number and unit from the cron expression', async () => {
+      const { decoded, failedMonitors } = await validate({
+        schedule: { cron: '30 9 * * 1-5', timezone: 'Asia/Kolkata' },
+      });
+
+      expect(failedMonitors).toEqual([]);
+      expect(decoded?.[ConfigKey.SCHEDULE]).toEqual({
+        number: '4320',
+        unit: 'm',
+        cron: '30 9 * * 1-5',
+        timezone: 'Asia/Kolkata',
+      });
+    });
+
+    it('defaults the time zone to UTC', async () => {
+      const { decoded } = await validate({ schedule: { cron: '*/5 * * * *' } });
+
+      expect(decoded?.[ConfigKey.SCHEDULE]).toEqual({
+        number: '5',
+        unit: 'm',
+        cron: '*/5 * * * *',
+        timezone: 'UTC',
+      });
+    });
+
+    it('rejects Elastic managed locations', async () => {
+      const { decoded, failedMonitors } = await validate({
+        schedule: { cron: '*/5 * * * *' },
+        locations: ['loc-1'],
+      });
+
+      expect(decoded).toBeNull();
+      expect(failedMonitors).toEqual([
+        expect.objectContaining({
+          id: testMonitors[0].id,
+          details: 'Cron schedules are only supported on private locations.',
+        }),
+      ]);
+    });
+
+    it.each([
+      ['an invalid expression', { cron: '0 9 * *' }, 'A cron expression has 5 fields'],
+      ['a cron that is not a string', { cron: 5 }, 'supplied to "schedule"'],
+      ['a time zone without a cron', { timezone: 'UTC' }, 'supplied to "schedule"'],
+      ['an interval sent as an object', { number: '3', unit: 'm' }, 'supplied to "schedule"'],
+      ['a cron that is too long', { cron: `${'0,'.repeat(60)}0 9 * * *` }, '<=100 characters'],
+    ])('rejects %s', async (_, schedule, details) => {
+      const { decoded, failedMonitors } = await validate({ schedule });
+
+      expect(decoded).toBeNull();
+      expect(failedMonitors).toEqual([
+        expect.objectContaining({
+          id: testMonitors[0].id,
+          details: expect.stringContaining(details),
+        }),
+      ]);
     });
   });
 
