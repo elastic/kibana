@@ -13,6 +13,13 @@ import { EuiButtonEmpty, EuiPopover, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { TimeRangeLimitExplanation } from './time_range_limit_explanation';
 
+const timeRangeLimitInfoAriaLabel = i18n.translate(
+  'metricsExperience.grid.timeRangeLimitInfoButtonAriaLabel',
+  {
+    defaultMessage: 'About the time range limit',
+  }
+);
+
 /** Opens the time-range explanation. Focus stays in the panel so Learn more can be activated. */
 export const TimeRangeLimitInfo = ({
   learnMoreHref,
@@ -23,21 +30,15 @@ export const TimeRangeLimitInfo = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
 
-  const label = i18n.translate('metricsExperience.grid.timeRangeLimitExplanationAriaLabel', {
-    defaultMessage:
-      'Elasticsearch sets how far back to scan to find the list of metrics that are ingesting data. Metrics that only sent data earlier are not included.',
-  });
-
   return (
     <EuiPopover
-      aria-label={label}
       button={
         <EuiButtonEmpty
           iconType="info"
           size="s"
           color="text"
           flush="both"
-          aria-label={label}
+          aria-label={timeRangeLimitInfoAriaLabel}
           data-test-subj="metricsExperienceTimeRangeLimitInfo"
           onClick={() => setIsOpen((open) => !open)}
         />

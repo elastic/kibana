@@ -25,6 +25,8 @@ jest.mock('../utils/get_esql_query', () => ({
   getEsqlQuery: jest.fn((query: { esql?: string } | undefined) => query?.esql),
 }));
 jest.mock('@kbn/esql-utils', () => ({
+  getTimeRangeLimitPeriod: (warning?: string) =>
+    warning?.match(/METRICS_INFO and TS_INFO are limited to the most recent \[([^\]]+)\]/)?.[1],
   buildMetricsInfoQuery: jest.fn((esql: string, dims?: string[], postFilter?: string) => {
     if (!esql?.trim()) return '';
     const preFilter = dims?.length ? ' | WHERE dim IS NOT NULL' : '';

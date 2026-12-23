@@ -11,7 +11,12 @@ import useAsyncFn from 'react-use/lib/useAsyncFn';
 import useLatest from 'react-use/lib/useLatest';
 import { useEffect, useMemo } from 'react';
 import type { ChartSectionProps } from '@kbn/unified-histogram/types';
-import { buildJoinedFilter, buildMetricsInfoQuery, escapeStringValue } from '@kbn/esql-utils';
+import {
+  buildJoinedFilter,
+  buildMetricsInfoQuery,
+  escapeStringValue,
+  getTimeRangeLimitPeriod,
+} from '@kbn/esql-utils';
 import { getFieldIconType } from '@kbn/field-utils';
 import type { Dimension, MetricsESQLResponse, MetricsInfo, ParsedMetrics } from '../../../../types';
 import { useTelemetry } from '../../../../context/ebt_telemetry_context';
@@ -25,10 +30,6 @@ import {
 } from '../utils/execution_context_enums';
 import { useReportChartSectionError } from '../../../chart/hooks/use_report_chart_section_error';
 import { buildEsqlQueryFailureEvent } from '../telemetry/build_esql_query_failure_event';
-
-/** METRICS_INFO warns when Elasticsearch narrows the lookup. The bracketed value is the interval. */
-const TIME_RANGE_LIMIT_WARNING =
-  /METRICS_INFO and TS_INFO are limited to the most recent \[([^\]]+)\]/;
 
 /**
  * Fetches METRICS_INFO when in Metrics Experience (non-transformational ES|QL, chart visible).
@@ -130,9 +131,7 @@ export function useFetchMetricsData({
       };
 
       const parsed = parseMetricsWithTelemetry(documents, getFieldType);
-      const timeRangeLimitPeriod = warning
-        ? TIME_RANGE_LIMIT_WARNING.exec(warning)?.[1]
-        : undefined;
+      const timeRangeLimitPeriod = getTimeRangeLimitPeriod(warning);
 
       if (!signal.aborted) {
         trackMetricsInfo(parsed.telemetry);
