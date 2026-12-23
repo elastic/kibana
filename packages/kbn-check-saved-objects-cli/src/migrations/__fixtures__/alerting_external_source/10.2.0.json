@@ -1,0 +1,39 @@
+{
+  "10.1.0": [
+    {
+      "type": "datadog",
+      "kind": "alert",
+      "metadata": {
+        "name": "Datadog production",
+        "description": "Alerts from the production Datadog account",
+        "tags": ["datadog"],
+        "routing_tags": ["team-a"]
+      },
+      "connector_id": "connector-1",
+      "version": 1,
+      "createdBy": { "profile_uid": "u_1" },
+      "updatedBy": { "profile_uid": "u_1" },
+      "createdAt": "2025-01-01T00:00:00.000Z",
+      "updatedAt": "2025-01-01T00:00:00.000Z"
+    }
+  ],
+  "10.2.0": [
+    {
+      "type": "datadog",
+      "kind": "alert",
+      "metadata": {
+        "name": "Datadog production",
+        "description": "Alerts from the production Datadog account",
+        "tags": ["datadog"],
+        "routing_tags": ["team-a"]
+      },
+      "connector_id": "connector-1",
+      "version": 1,
+      "createdBy": { "profile_uid": "u_1" },
+      "updatedBy": { "profile_uid": "u_1" },
+      "createdAt": "2025-01-01T00:00:00.000Z",
+      "updatedAt": "2025-01-01T00:00:00.000Z",
+      "enabled": true
+    }
+  ]
+}

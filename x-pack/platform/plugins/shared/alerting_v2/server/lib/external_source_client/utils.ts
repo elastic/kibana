@@ -61,6 +61,7 @@ export const buildCreateExternalSourceAttributes = ({
 }): ExternalSourceSavedObjectAttributes => ({
   type: data.type,
   kind: data.kind,
+  enabled: data.enabled ?? true,
   metadata: toStoredMetadata(data.metadata),
   connector_id: connectorId,
   version: 1,
@@ -85,6 +86,8 @@ export const buildUpdateExternalSourceAttributes = ({
 }): ExternalSourceSavedObjectAttributes => ({
   type: existing.type,
   kind: existing.kind,
+  // The enabled state is kept unless the write sets it.
+  enabled: data.enabled ?? existing.enabled,
   metadata: toStoredMetadata(data.metadata),
   connector_id: connectorId,
   version: existing.version + 1,
@@ -104,6 +107,7 @@ export const toExternalSourceData = (
 ): Omit<ExternalSourceData, 'type'> & { type: string } => ({
   type: attributes.type,
   kind: attributes.kind,
+  enabled: attributes.enabled,
   metadata: toStoredMetadata(attributes.metadata),
 });
 
@@ -128,6 +132,7 @@ export const transformExternalSourceToApiResponse = ({
   id,
   type,
   kind: attributes.kind,
+  enabled: attributes.enabled,
   metadata: toStoredMetadata(attributes.metadata),
   connector_id: connectorId,
   version: attributes.version,

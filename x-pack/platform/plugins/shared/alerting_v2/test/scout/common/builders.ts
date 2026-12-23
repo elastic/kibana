@@ -298,6 +298,7 @@ export const buildExternalSourceAttributes = (
 ): ExternalSourceSavedObjectAttributes => ({
   type: 'datadog',
   kind: 'alert',
+  enabled: true,
   metadata: { name: 'Scout external source' },
   connector_id: 'scout-connector',
   version: 1,

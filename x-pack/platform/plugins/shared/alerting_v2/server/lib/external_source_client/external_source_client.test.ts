@@ -49,6 +49,7 @@ const storedAttributes = (
 ): ExternalSourceSavedObjectAttributes => ({
   type: 'datadog',
   kind: 'alert',
+  enabled: true,
   metadata: {
     name: 'Datadog production',
     description: 'Alerts from the production Datadog account',
@@ -127,6 +128,7 @@ describe('ExternalSourceClient', () => {
         attrs: {
           type: 'datadog',
           kind: 'alert',
+          enabled: true,
           metadata: {
             name: 'Datadog production',
             description: 'Alerts from the production Datadog account',
@@ -146,6 +148,7 @@ describe('ExternalSourceClient', () => {
         id: 'external-source-1',
         type: 'datadog',
         kind: 'alert',
+        enabled: true,
         metadata: {
           name: 'Datadog production',
           description: 'Alerts from the production Datadog account',
@@ -176,6 +179,29 @@ describe('ExternalSourceClient', () => {
       );
       expect(result.id).toBe('generated-id');
       expect(result.metadata).toEqual({ name: 'Signals only' });
+    });
+
+    it('creates the external source enabled when enabled is omitted', async () => {
+      savedObjectService.create.mockResolvedValue({ id: 'generated-id' });
+
+      const result = await client.createExternalSource({ data: createData() });
+
+      expect(savedObjectService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ attrs: expect.objectContaining({ enabled: true }) })
+      );
+      expect(result.enabled).toBe(true);
+    });
+
+    it('creates the external source disabled, with its connector, when enabled is false', async () => {
+      savedObjectService.create.mockResolvedValue({ id: 'generated-id' });
+
+      const result = await client.createExternalSource({ data: createData({ enabled: false }) });
+
+      expect(connectorService.create).toHaveBeenCalledTimes(1);
+      expect(savedObjectService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ attrs: expect.objectContaining({ enabled: false }) })
+      );
+      expect(result.enabled).toBe(false);
     });
 
     it('does not look up the id when it is omitted', async () => {
@@ -329,6 +355,7 @@ describe('ExternalSourceClient', () => {
         id: 'external-source-1',
         type: 'datadog',
         kind: 'alert',
+        enabled: true,
         metadata: {
           name: 'Datadog production',
           description: 'Alerts from the production Datadog account',
@@ -417,6 +444,7 @@ describe('ExternalSourceClient', () => {
         attrs: {
           type: 'datadog',
           kind: 'alert',
+          enabled: true,
           metadata: { name: 'Datadog prod', tags: ['datadog'], routing_tags: ['team-a'] },
           connector_id: 'connector-1',
           version: 4,
@@ -451,6 +479,61 @@ describe('ExternalSourceClient', () => {
           references: [{ ...CONNECTOR_REFERENCE, id: 'connector-after-copy' }],
         })
       );
+    });
+
+    it('disables an enabled external source', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
+
+      const result = await client.updateExternalSource({
+        id: 'external-source-1',
+        data: { enabled: false },
+      });
+
+      expect(savedObjectService.update).toHaveBeenCalledWith(
+        expect.objectContaining({ attrs: expect.objectContaining({ enabled: false, version: 4 }) })
+      );
+      expect(result.enabled).toBe(false);
+    });
+
+    it('enables a disabled external source', async () => {
+      savedObjectService.get.mockResolvedValue(
+        storedDoc({ attributes: storedAttributes({ enabled: false }) })
+      );
+
+      const result = await client.updateExternalSource({
+        id: 'external-source-1',
+        data: { enabled: true },
+      });
+
+      expect(savedObjectService.update).toHaveBeenCalledWith(
+        expect.objectContaining({ attrs: expect.objectContaining({ enabled: true }) })
+      );
+      expect(result.enabled).toBe(true);
+    });
+
+    it('keeps a disabled external source disabled when the patch does not set enabled', async () => {
+      savedObjectService.get.mockResolvedValue(
+        storedDoc({ attributes: storedAttributes({ enabled: false }) })
+      );
+
+      const result = await client.updateExternalSource({
+        id: 'external-source-1',
+        data: { metadata: { name: 'Renamed' } },
+      });
+
+      expect(savedObjectService.update).toHaveBeenCalledWith(
+        expect.objectContaining({ attrs: expect.objectContaining({ enabled: false }) })
+      );
+      expect(result.enabled).toBe(false);
+    });
+
+    it('does not accept clearing enabled with null', async () => {
+      const error = await client
+        .updateExternalSource({ id: 'external-source-1', data: { enabled: null } as never })
+        .catch((e) => e);
+
+      expect(error.output.statusCode).toBe(400);
+      expect(savedObjectService.update).not.toHaveBeenCalled();
     });
 
     it('does not accept a new kind', async () => {
@@ -627,6 +710,7 @@ describe('ExternalSourceClient', () => {
         attrs: {
           type: 'datadog',
           kind: 'alert',
+          enabled: true,
           metadata: { name: 'Replaced' },
           connector_id: 'connector-1',
           version: 4,
@@ -640,6 +724,53 @@ describe('ExternalSourceClient', () => {
       expect(externalSource).toEqual(
         expect.objectContaining({ id: 'external-source-1', kind: 'alert', version: 4 })
       );
+    });
+
+    it('creates a disabled external source when it does not exist and enabled is false', async () => {
+      savedObjectService.get.mockRejectedValue(notFound());
+      savedObjectService.create.mockResolvedValue({ id: 'external-source-1', version: 'WzEsMV0=' });
+
+      const { externalSource } = await client.upsertExternalSource({
+        id: 'external-source-1',
+        data: createData({ enabled: false }),
+      });
+
+      expect(savedObjectService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ attrs: expect.objectContaining({ enabled: false }) })
+      );
+      expect(externalSource.enabled).toBe(false);
+    });
+
+    it('keeps the stored enabled state when it replaces an external source without enabled', async () => {
+      savedObjectService.get.mockResolvedValue(
+        storedDoc({ attributes: storedAttributes({ enabled: false }) })
+      );
+
+      const { externalSource } = await client.upsertExternalSource({
+        id: 'external-source-1',
+        data: createData(),
+      });
+
+      expect(savedObjectService.update).toHaveBeenCalledWith(
+        expect.objectContaining({ attrs: expect.objectContaining({ enabled: false }) })
+      );
+      expect(externalSource.enabled).toBe(false);
+    });
+
+    it('sets the enabled state when it replaces an external source with enabled', async () => {
+      savedObjectService.get.mockResolvedValue(
+        storedDoc({ attributes: storedAttributes({ enabled: false }) })
+      );
+
+      const { externalSource } = await client.upsertExternalSource({
+        id: 'external-source-1',
+        data: createData({ enabled: true }),
+      });
+
+      expect(savedObjectService.update).toHaveBeenCalledWith(
+        expect.objectContaining({ attrs: expect.objectContaining({ enabled: true }) })
+      );
+      expect(externalSource.enabled).toBe(true);
     });
 
     it('rejects a kind that differs from the stored one', async () => {

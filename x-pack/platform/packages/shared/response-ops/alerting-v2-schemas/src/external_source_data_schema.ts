@@ -26,6 +26,21 @@ const METADATA_ROUTING_TAGS_DESCRIPTION =
   'Routing tags that link alerts from this external source to action policies. An action policy applies when its `matcher.tags` contains at least one of these tags. Only allowed when kind is "alert".';
 const ROUTING_TAGS_KIND_MESSAGE = 'metadata.routing_tags is only allowed when kind is "alert".';
 
+const ENABLED_DESCRIPTIONS = {
+  create:
+    'Whether the external source is enabled. Defaults to `true` when omitted. A disabled external source keeps its connector and its webhook URL working, but the events it receives do not create alerts or signals.',
+  put: 'Whether the external source is enabled. Unlike the other fields in this body, omitting it does not clear it. When the request creates the external source it defaults to `true`. When the request replaces an existing external source, omitting it keeps the current state. A disabled external source keeps its connector and its webhook URL working, but the events it receives do not create alerts or signals.',
+  patch:
+    'Whether the external source is enabled. Omit it to keep the current state. A disabled external source keeps its connector and its webhook URL working, but the events it receives do not create alerts or signals.',
+} as const;
+
+/**
+ * Optional with no default because "omitted" means `true` on create and the stored value on replace
+ * and update.
+ */
+const enabledSchema = (api: keyof typeof ENABLED_DESCRIPTIONS) =>
+  z.boolean().optional().describe(ENABLED_DESCRIPTIONS[api]);
+
 /** Kind */
 
 export const externalSourceKindSchema = lazySchema(() =>
@@ -131,10 +146,13 @@ const externalSourceDataBaseSchema = lazySchema(() =>
  * validated against. The connector is created with the external source and is not part of it.
  */
 export const externalSourceDataSchema = lazySchema(() =>
-  externalSourceDataBaseSchema.strict().refine(isRoutingTagsAllowedForKind, {
-    message: ROUTING_TAGS_KIND_MESSAGE,
-    path: ['metadata', 'routing_tags'],
-  })
+  externalSourceDataBaseSchema
+    .extend({ enabled: z.boolean().optional() })
+    .strict()
+    .refine(isRoutingTagsAllowedForKind, {
+      message: ROUTING_TAGS_KIND_MESSAGE,
+      path: ['metadata', 'routing_tags'],
+    })
 );
 
 export type ExternalSourceData = z.infer<typeof externalSourceDataSchema>;
@@ -146,6 +164,7 @@ export type ExternalSourceData = z.infer<typeof externalSourceDataSchema>;
 export const createExternalSourceDataSchema = lazySchema(() =>
   externalSourceDataBaseSchema
     .extend({
+      enabled: enabledSchema('create'),
       id: entityIdSchema
         .optional()
         .describe(
@@ -169,6 +188,7 @@ export type CreateExternalSourceData = z.infer<typeof createExternalSourceDataSc
  */
 export const putExternalSourceDataSchema = lazySchema(() =>
   externalSourceDataBaseSchema
+    .extend({ enabled: enabledSchema('put') })
     .strict()
     .refine(isRoutingTagsAllowedForKind, {
       message: ROUTING_TAGS_KIND_MESSAGE,
@@ -187,6 +207,7 @@ export type PutExternalSourceData = z.infer<typeof putExternalSourceDataSchema>;
 export const updateExternalSourceDataSchema = lazySchema(() =>
   z
     .object({
+      enabled: enabledSchema('patch'),
       metadata: externalSourceMetadataPatchSchema.optional(),
     })
     .strict()
@@ -201,6 +222,11 @@ export const externalSourceResponseSchema = lazySchema(() =>
     .extend({
       id: z.string().describe('Unique external source identifier.'),
       connector_id: connectorIdSchema,
+      enabled: z
+        .boolean()
+        .describe(
+          'Whether the external source is enabled. A disabled external source keeps its connector and its webhook URL working, but the events it receives do not create alerts or signals.'
+        ),
       version: z
         .number()
         .int()

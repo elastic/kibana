@@ -69,6 +69,7 @@ apiTest.describe('Get external source API', { tag: testData.API_ENGINE_NON_MKI_T
         id: 'scout-source-get',
         type: 'datadog',
         kind: 'alert',
+        enabled: true,
         metadata: {
           name: 'Datadog production',
           description: 'Alerts from the production Datadog account',
