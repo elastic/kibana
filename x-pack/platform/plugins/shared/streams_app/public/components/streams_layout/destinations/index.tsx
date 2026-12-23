@@ -149,7 +149,7 @@ export const DestinationsTab = () => {
             onAddDestination={canManage ? openCreateModal : undefined}
             isAddDisabled={isUnitSaving}
           />
-          <EuiSpacer size="s" />
+          <EuiSpacer size="m" />
         </EuiFlexItem>
         <EuiFlexItem
           grow={true}

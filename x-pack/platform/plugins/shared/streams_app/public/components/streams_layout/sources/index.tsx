@@ -134,7 +134,7 @@ export const SourcesTab = () => {
             onAddSource={canManage ? openCreateModal : undefined}
             isAddDisabled={isUnitSaving}
           />
-          <EuiSpacer size="s" />
+          <EuiSpacer size="m" />
         </EuiFlexItem>
         <EuiFlexItem
           grow={true}
