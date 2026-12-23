@@ -24489,7 +24489,7 @@ paths:
                     - json
                   type: string
                 include:
-                  description: 'The stores to search: `session_events`, `session_memory`, `ai_index:*`, or `ai_index:<ai_index_id>`. `ai_index:*` searches up to 2500 AI indices in the space, in order of id.'
+                  description: 'The stores to search: `session_events`, `session_memory`, `ai_index:*`, or `ai_index:<ai_index_id>`.'
                   items:
                     maxLength: 265
                     minLength: 1

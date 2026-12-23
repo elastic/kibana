@@ -26,7 +26,6 @@ import {
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,
   MAX_RECALL_RESULTS,
-  MAX_SEARCHABLE_AI_INDICES,
   RECALL_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
@@ -95,7 +94,8 @@ const recallBodySchema = schema.object({
     minSize: 1,
     maxSize: MAX_RECALL_INCLUDE_ITEMS,
     meta: {
-      description: `The stores to search: \`session_events\`, \`session_memory\`, \`ai_index:*\`, or \`ai_index:<ai_index_id>\`. \`ai_index:*\` searches up to ${MAX_SEARCHABLE_AI_INDICES} AI indices in the space, in order of id.`,
+      description:
+        'The stores to search: `session_events`, `session_memory`, `ai_index:*`, or `ai_index:<ai_index_id>`.',
     },
   }),
   token_budget: schema.maybe(
