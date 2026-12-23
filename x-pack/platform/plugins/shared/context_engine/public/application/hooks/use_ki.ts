@@ -13,7 +13,6 @@ import { useKibana } from './use_kibana';
 interface UseKiArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
   enabled?: boolean;
 }
 
@@ -23,14 +22,14 @@ interface UseKiResult {
   error: Error | undefined;
 }
 
-export const useKi = ({ aiIndexId, kiId, index, enabled = true }: UseKiArgs): UseKiResult => {
+export const useKi = ({ aiIndexId, kiId, enabled = true }: UseKiArgs): UseKiResult => {
   const {
     services: { http },
   } = useKibana();
 
   const { data, isLoading, error } = useQuery<GetKiResponse, Error>({
-    ...createKiQueryOptions(http, { aiIndexId, kiId, index }),
-    enabled: enabled && index.length > 0,
+    ...createKiQueryOptions(http, { aiIndexId, kiId }),
+    enabled,
   });
 
   return {

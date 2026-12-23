@@ -1043,6 +1043,7 @@ x-pack/platform/packages/private/kbn-random-sampling @elastic/kibana-dashboards
 x-pack/platform/packages/private/kbn-scout-release-testing @elastic/appex-qa
 x-pack/platform/packages/private/kbn-secrets @elastic/workflows-eng
 x-pack/platform/packages/private/kbn-secrets-ui @elastic/workflows-eng
+x-pack/platform/packages/private/kbn-streams-dev-cli @elastic/streams-ui
 x-pack/platform/packages/private/maps/vector_tile_utils @elastic/kibana-dashboards
 x-pack/platform/packages/private/ml/agg_utils @elastic/search-ml-ux
 x-pack/platform/packages/private/ml/aiops_components @elastic/search-ml-ux
@@ -4200,6 +4201,7 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.buildkite/pipeline-resource-definitions/kibana-report-flaky-tests.yml @elastic/appex-qa @elastic/kibana-operations
 /.buildkite/pipelines/report_flaky_tests.yml @elastic/appex-qa @elastic/kibana-operations
 /.buildkite/scripts/steps/report_flaky_tests.sh @elastic/appex-qa @elastic/kibana-operations
+/.buildkite/scripts/steps/report_flaky_test_issues.sh @elastic/appex-qa @elastic/kibana-operations
 
 # Connector vendor API drift pipeline (kibana / connector vendor API drift)
 /.buildkite/pipeline-resource-definitions/kibana-connector-vendor-api-drift.yml @elastic/workflows-eng @elastic/kibana-operations
