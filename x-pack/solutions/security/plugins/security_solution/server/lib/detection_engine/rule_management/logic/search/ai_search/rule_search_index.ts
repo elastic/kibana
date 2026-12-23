@@ -11,7 +11,8 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 export const RULE_SEARCH_INDEX = '.kibana_security_rule_search';
 
 /** The model of `text.semantic` cannot change in an existing index. */
-const RULE_SEARCH_EMBEDDING_MODEL = '.jina-embeddings-v5-text-small';
+export const RULE_SEARCH_EMBEDDING_MODEL = '.jina-embeddings-v5-text-small';
+export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 
 export interface RuleSearchRuleDocument {
   type: 'rule';

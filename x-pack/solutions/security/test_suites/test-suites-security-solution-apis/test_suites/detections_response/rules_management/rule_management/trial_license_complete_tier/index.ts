@@ -13,5 +13,6 @@ export default function ({ loadTestFile }: FtrProviderContext) {
     loadTestFile(require.resolve('./get_rule_management_filters'));
     loadTestFile(require.resolve('./change_tracking'));
     loadTestFile(require.resolve('./restore_rule_from_changes_history'));
+    loadTestFile(require.resolve('./rule_ai_search'));
   });
 }

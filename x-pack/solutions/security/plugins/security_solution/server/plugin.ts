@@ -190,6 +190,7 @@ import { setupAlertsCapabilitiesSwitcher } from './lib/capabilities/alerts_capab
 import { securityAlertsProfileInitializer } from './lib/anonymization';
 import { registerWorkflowSteps } from './workflows/step_types';
 import { registerRuleSearchSyncTask } from './lib/detection_engine/rule_management/logic/search/ai_search/rule_search_sync_task';
+import { RuleAiSearchService } from './lib/detection_engine/rule_management/logic/search/ai_search';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
 import { registerResponseActionWorkflowSteps } from './workflows/step_types/endpoint/response_actions/register_response_action_steps';
 import { setFingerprintCreateAllowed } from './workflows/step_types/match_attack_fingerprints/match_attack_fingerprints';
@@ -227,6 +228,7 @@ export class Plugin implements ISecuritySolutionPlugin {
   private readonly asyncTelemetryEventsSender: IAsyncTelemetryEventsSender;
 
   private readonly healthDiagnosticService: HealthDiagnosticService;
+  private readonly ruleAiSearch: RuleAiSearchService;
 
   private lists: ListPluginSetup | undefined; // TODO: can we create ListPluginStart?
   private licensing$!: Observable<ILicense>;
@@ -281,6 +283,10 @@ export class Plugin implements ISecuritySolutionPlugin {
     );
 
     this.ruleMonitoringService = createRuleMonitoringService(this.config, this.logger);
+    this.ruleAiSearch = new RuleAiSearchService({
+      logger: this.logger.get('ruleAiSearch'),
+      productFeaturesService: this.productFeaturesService,
+    });
     this.telemetryEventsSender = new TelemetryEventsSender(
       this.logger,
       this.config.experimentalFeatures
@@ -747,6 +753,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       trialCompanionDeps,
       enableDataGeneratorRoutes,
       this.platformCpsEnabled,
+      this.ruleAiSearch,
       this.securityEventBus
     );
 
@@ -993,6 +1000,11 @@ export class Plugin implements ISecuritySolutionPlugin {
     ).catch(() => {});
 
     this.ruleMonitoringService.start(core, plugins);
+    this.ruleAiSearch.start({
+      core,
+      licensing: plugins.licensing,
+      taskManager: plugins.taskManager,
+    });
 
     if (this.securityEventBus && plugins.workflowsExtensions) {
       registerSecurityWorkflowEventBridge(

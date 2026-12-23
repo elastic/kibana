@@ -1,0 +1,87 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { IKibanaResponse } from '@kbn/core/server';
+import {
+  RULES_API_READ,
+  RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE,
+} from '@kbn/security-solution-features/constants';
+import type {
+  DisableRuleAiSearchResponse,
+  EnableRuleAiSearchResponse,
+  GetRuleAiSearchStatusResponse,
+} from '../../../../../../../common/api/detection_engine/rule_management';
+import {
+  RULE_AI_SEARCH_DISABLE_URL,
+  RULE_AI_SEARCH_ENABLE_URL,
+  RULE_AI_SEARCH_STATUS_URL,
+} from '../../../../../../../common/api/detection_engine/rule_management';
+import type { SecuritySolutionPluginRouter } from '../../../../../../types';
+import {
+  buildRuleAiSearchErrorResponse,
+  type RuleAiSearchService,
+} from '../../../logic/search/ai_search';
+
+const MANAGE_PRIVILEGES = [RULES_API_READ, RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE];
+
+export const ruleAiSearchRoutes = (
+  router: SecuritySolutionPluginRouter,
+  ruleAiSearch: RuleAiSearchService
+) => {
+  router.versioned
+    .get({
+      access: 'internal',
+      path: RULE_AI_SEARCH_STATUS_URL,
+      security: { authz: { requiredPrivileges: [RULES_API_READ] } },
+    })
+    .addVersion(
+      { version: '1', validate: {} },
+      async (_, request, response): Promise<IKibanaResponse<GetRuleAiSearchStatusResponse>> => {
+        try {
+          return response.ok({ body: await ruleAiSearch.getStatus(request) });
+        } catch (err) {
+          return buildRuleAiSearchErrorResponse(response, err);
+        }
+      }
+    );
+
+  router.versioned
+    .post({
+      access: 'internal',
+      path: RULE_AI_SEARCH_ENABLE_URL,
+      security: { authz: { requiredPrivileges: MANAGE_PRIVILEGES } },
+    })
+    .addVersion(
+      { version: '1', validate: {} },
+      async (_, request, response): Promise<IKibanaResponse<EnableRuleAiSearchResponse>> => {
+        try {
+          await ruleAiSearch.enable(request);
+          return response.ok({ body: {} });
+        } catch (err) {
+          return buildRuleAiSearchErrorResponse(response, err);
+        }
+      }
+    );
+
+  router.versioned
+    .post({
+      access: 'internal',
+      path: RULE_AI_SEARCH_DISABLE_URL,
+      security: { authz: { requiredPrivileges: MANAGE_PRIVILEGES } },
+    })
+    .addVersion(
+      { version: '1', validate: {} },
+      async (_, request, response): Promise<IKibanaResponse<DisableRuleAiSearchResponse>> => {
+        try {
+          await ruleAiSearch.disable(request.spaceId);
+          return response.ok({ body: {} });
+        } catch (err) {
+          return buildRuleAiSearchErrorResponse(response, err);
+        }
+      }
+    );
+};

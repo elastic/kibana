@@ -30,6 +30,7 @@ import type { RuleSearchSyncState } from './rule_search_sync_task';
 import {
   RULE_SEARCH_SYNC_TASK_TYPE,
   registerRuleSearchSyncTask,
+  scheduleRuleSearchSyncTask,
   stateSchemaByVersion,
 } from './rule_search_sync_task';
 
@@ -136,6 +137,23 @@ describe('rule search sync task', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('schedules a recurring task for the request space with the user request', async () => {
+    const taskManager = taskManagerMock.createStart();
+    const request = httpServerMock.createKibanaRequest({ spaceId: SPACE_ID });
+
+    await scheduleRuleSearchSyncTask(taskManager, request);
+
+    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: `security:rule-search-sync:${SPACE_ID}`,
+        taskType: RULE_SEARCH_SYNC_TASK_TYPE,
+        schedule: { interval: '5m' },
+        state: initialState(),
+      }),
+      { request }
+    );
   });
 
   it('retains the failed rules when a service error interrupts their retry', async () => {
