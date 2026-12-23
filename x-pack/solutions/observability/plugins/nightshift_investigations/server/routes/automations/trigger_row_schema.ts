@@ -9,9 +9,12 @@ import { lazySchema, z } from '@kbn/zod/v4';
 import { ALERT_SEVERITY_VALUES } from '@kbn/rule-data-utils';
 import { presetScheduleSchema } from '../../../common/automation_schedule';
 import {
+  MAX_ACTION_GROUPS,
   MAX_ALERT_SOURCES,
   MAX_ALERT_SOURCE_LENGTH,
+  MAX_MESSAGE_FILTER_LENGTH,
   MAX_RULE_NAMES,
+  MAX_RULE_TYPE_IDS,
 } from '../../../common/automation_limits';
 
 export const triggerRowSchema = lazySchema(() =>
@@ -32,6 +35,10 @@ export const triggerRowSchema = lazySchema(() =>
         .max(MAX_ALERT_SOURCES)
         .optional(),
       alertSourceMode: z.enum(['include', 'exclude']).optional(),
+      ruleTypeIds: z.array(z.string().trim().min(1).max(500)).max(MAX_RULE_TYPE_IDS).optional(),
+      actionGroups: z.array(z.string().trim().min(1).max(500)).max(MAX_ACTION_GROUPS).optional(),
+      messageFilter: z.string().max(MAX_MESSAGE_FILTER_LENGTH).optional(),
+      messageFilterMatchMode: z.enum(['substring', 'regex']).optional(),
     }),
     presetScheduleSchema.and(
       z.object({
@@ -45,7 +52,7 @@ export const triggerRowSchema = lazySchema(() =>
         channels: z.array(z.string().max(500)).max(100).optional(),
         users: z.array(z.string().max(500)).max(100).optional(),
         bots: z.array(z.string().max(500)).max(100).optional(),
-        messageFilter: z.string().max(1000).optional(),
+        messageFilter: z.string().max(MAX_MESSAGE_FILTER_LENGTH).optional(),
         messageFilterMatchMode: z.enum(['substring', 'regex']).optional(),
       })
       .refine(

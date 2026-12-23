@@ -67,6 +67,10 @@ describe('automation validation', () => {
       ruleNamePattern: '',
       alertSources: [],
       alertSourceMode: 'include',
+      ruleTypeIds: [],
+      actionGroups: [],
+      messageFilter: '',
+      messageFilterRegex: false,
       severities: ['major', 'warning'],
       ...selection,
     };
@@ -131,6 +135,19 @@ describe('automation validation', () => {
         true
       );
       expect(canSaveAutomation({ ...scheduled, instructions: 'x'.repeat(10001) })).toBe(false);
+    });
+
+    it('blocks rule type, action group and reason filters when Kibana rule alerts are excluded', () => {
+      const trigger = {
+        ...(createTriggerFormValues('alert') as Extract<TriggerFormValues, { kind: 'alert' }>),
+        messageFilter: '^CRITICAL:',
+      };
+      expect(canSaveAutomation({ ...values, trigger })).toBe(true);
+      const universalOnly = { ...trigger, alertSources: ['internal'] };
+      expect(canSaveAutomation({ ...values, trigger: universalOnly })).toBe(false);
+      expect(getSaveBlocker({ ...values, trigger: universalOnly })).toContain(
+        'only apply to Kibana rule alerts'
+      );
     });
 
     it.each(['alert', 'slack_message', 'every'] as const)(

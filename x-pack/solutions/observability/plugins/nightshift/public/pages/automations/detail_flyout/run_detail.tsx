@@ -49,7 +49,7 @@ const getSkipReasonDescription = ({ skipReason, dailyLimit }: Run) => {
   if (skipReason === 'message_filter') {
     return i18n.translate('xpack.nightshift.automations.detail.messageFilterReason', {
       defaultMessage:
-        'The Slack message did not match the regex message filter, so this trigger did not start a run.',
+        'The Slack message or alert reason did not match the message filter, so this trigger did not start a run.',
     });
   }
   if (skipReason === 'no_open_investigation') {

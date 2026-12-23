@@ -59,7 +59,12 @@ import {
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../saved_objects/automation_saved_object';
 import type { NightshiftAutomationAttributes } from '../lib/automations/types';
 import { createAutomationBudget, readAutomationUsage } from '../lib/automations/automation_budget';
-import { matchesSlackMessageFilters } from '../lib/automations/slack_message_filter';
+import {
+  hasAlertMessageFilters,
+  matchesAlertMessageFilters,
+  matchesSlackMessageFilters,
+} from '../lib/automations/message_filter';
+import { ALERT_TRIGGER_TYPE } from '../lib/automations/generate_workflow_yaml';
 import { AutomationDailyLimitReachedError, InvestigationQuotaDeniedError } from '../client/errors';
 import type { AutomationBudget } from '../types';
 import { alertIdentityOf, triggeringAlertOf, type NightshiftTelemetryClient } from '../telemetry';
@@ -99,6 +104,14 @@ const resolveAlerts = async ({
       throw new AbortError(error instanceof Error ? error : String(error));
     }
   }, ALERT_VISIBILITY_RETRY_OPTIONS);
+};
+
+/** The reason of a classic alert, which the alert status changed event does not carry. */
+const resolveAlertReason = async (
+  params: Parameters<typeof resolveAlerts>[0]
+): Promise<string | undefined> => {
+  const [alert] = await resolveAlerts(params);
+  return alert && alert.alert_version !== 'v2' ? alert.reason : undefined;
 };
 
 const resolveAlertWithContext = async ({
@@ -240,6 +253,28 @@ export const triggerInvestigationStepDefinition = (
         ) {
           context.logger.debug(
             `Skipped Slack message for automation ${input.automation_id}: no message filter matched`
+          );
+          return { output: { skip_reason: 'message_filter' as const } };
+        }
+        if (
+          execution.triggeredBy === ALERT_TRIGGER_TYPE &&
+          input.subject_type === 'alert' &&
+          input.subject_id &&
+          hasAlertMessageFilters(automation.trigger.rows) &&
+          !matchesAlertMessageFilters(
+            automation.trigger.rows,
+            isRecord(event) ? event : {},
+            await resolveAlertReason({
+              subjectId: input.subject_id,
+              request,
+              spaceId,
+              getAlertsClient,
+              getEpisodeLookup,
+            })
+          )
+        ) {
+          context.logger.debug(
+            `Skipped alert ${input.subject_id} for automation ${input.automation_id}: no message filter matched its reason`
           );
           return { output: { skip_reason: 'message_filter' as const } };
         }

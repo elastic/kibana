@@ -21,11 +21,17 @@ import {
   type TriggerFormValues,
 } from './automation_form_values';
 
+const toMessageFilter = (messageFilter: string, isRegex: boolean) => ({
+  ...(messageFilter ? { messageFilter } : {}),
+  ...(messageFilter && isRegex ? { messageFilterMatchMode: 'regex' as const } : {}),
+});
+
 const toTriggerRow = (
   trigger: TriggerFormValues
 ): CreateAutomationBody['trigger']['rows'][number] => {
   if (trigger.kind === 'alert') {
     const ruleNamePattern = trigger.ruleNamePattern.trim();
+    const messageFilter = trigger.messageFilter.trim();
     return {
       kind: 'alert',
       ...(ruleNamePattern ? { ruleNamePattern } : {}),
@@ -35,6 +41,9 @@ const toTriggerRow = (
       ...(trigger.alertSources.length
         ? { alertSources: trigger.alertSources, alertSourceMode: trigger.alertSourceMode }
         : {}),
+      ...(trigger.ruleTypeIds.length ? { ruleTypeIds: trigger.ruleTypeIds } : {}),
+      ...(trigger.actionGroups.length ? { actionGroups: trigger.actionGroups } : {}),
+      ...toMessageFilter(messageFilter, trigger.messageFilterRegex),
     };
   }
   if (isSlackTrigger(trigger)) {
@@ -45,10 +54,7 @@ const toTriggerRow = (
       ...(trigger.channels.length ? { channels: trigger.channels } : {}),
       ...(trigger.users.length ? { users: trigger.users } : {}),
       ...(trigger.bots.length ? { bots: trigger.bots } : {}),
-      ...(messageFilter ? { messageFilter } : {}),
-      ...(messageFilter && trigger.messageFilterRegex
-        ? { messageFilterMatchMode: 'regex' as const }
-        : {}),
+      ...toMessageFilter(messageFilter, trigger.messageFilterRegex),
     };
   }
   return {

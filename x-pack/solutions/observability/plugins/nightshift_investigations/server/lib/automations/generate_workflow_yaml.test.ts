@@ -221,6 +221,56 @@ describe('generateWorkflowYaml', () => {
       );
     });
 
+    it('filters by rule type id, together with the rule filters', () => {
+      const row: AlertRow = {
+        kind: 'alert',
+        ruleTypeIds: ['slo.rules.burnRate', '.es-query'],
+        tags: ['prod'],
+      };
+      expect(alertMatches(row, alertEvent({ rule: { tags: ['prod'] } }))).toBe(true);
+      expect(
+        alertMatches(row, alertEvent({ rule: { ruleTypeId: 'apm.error_rate', tags: ['prod'] } }))
+      ).toBe(false);
+      expect(alertMatches(row, alertEvent())).toBe(false);
+    });
+
+    it('matches selected action groups on activation and lets every recovery through', () => {
+      const row: AlertRow = { kind: 'alert', actionGroups: ['slo.burnRate.alert'] };
+      expect(alertMatches(row, alertEvent({ alert: { actionGroup: 'slo.burnRate.alert' } }))).toBe(
+        true
+      );
+      expect(alertMatches(row, alertEvent({ alert: { actionGroup: 'slo.burnRate.high' } }))).toBe(
+        false
+      );
+      expect(
+        alertMatches(row, alertEvent({ alert: { status: 'recovered', actionGroup: null } }))
+      ).toBe(true);
+    });
+
+    it('leaves the message filter to the trigger step', () => {
+      const automation = baseAutomation();
+      automation.trigger.rows = [
+        { kind: 'alert', messageFilter: '^CRITICAL:', messageFilterMatchMode: 'regex' },
+      ];
+      const yaml = parse(generateWorkflowYaml({ automationId: 'auto-123', automation }));
+      expect(yaml.triggers[0].on.condition).toBe(
+        '(event.alert.status: "active" OR event.alert.status: "recovered")'
+      );
+    });
+
+    it.each<[string, AlertRow]>([
+      ['rule type', { kind: 'alert', ruleTypeIds: ['slo.rules.burnRate'] }],
+      ['action group', { kind: 'alert', actionGroups: ['slo.burnRate.alert'] }],
+      ['message', { kind: 'alert', messageFilter: 'CRITICAL' }],
+    ])('emits only the classic trigger for a %s filter', (_name, row) => {
+      const automation = baseAutomation();
+      automation.trigger.rows = [row];
+      const yaml = parse(generateWorkflowYaml({ automationId: 'auto-123', automation }));
+      expect(yaml.triggers.map(({ type }: { type: string }) => type)).toEqual([
+        'alerting.v1.alertStatusChanged',
+      ]);
+    });
+
     it('starts investigations only for active alerts and follows up on recovered ones', () => {
       const yaml = parse(
         generateWorkflowYaml({ automationId: 'auto-123', automation: baseAutomation() })

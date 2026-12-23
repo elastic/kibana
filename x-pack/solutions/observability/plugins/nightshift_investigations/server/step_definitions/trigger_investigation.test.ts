@@ -38,6 +38,15 @@ jest.mock('@kbn/workflows-extensions/server', () => ({
 const request = {} as KibanaRequest;
 const alertsClient = {};
 const logger = loggingSystemMock.createLogger();
+const burnRateAlert = {
+  'kibana.alert.uuid': 'alert-1',
+  'kibana.alert.rule.uuid': 'rule-1',
+  'kibana.alert.rule.name': 'Checkout burn rate',
+  'kibana.alert.rule.rule_type_id': 'slo.rules.burnRate',
+  'kibana.alert.rule.category': 'SLO burn rate',
+  'kibana.alert.status': 'active',
+  'kibana.alert.start': '2026-12-07T14:17:00.000Z',
+};
 const createContext = (
   input: Record<string, unknown>,
   triggeredBy = 'scheduled',
@@ -1188,4 +1197,61 @@ describe('automation budget enforcement before dispatch', () => {
     expect(start).not.toHaveBeenCalled();
     expect(soClient.get).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['starts', 'CRITICAL: The burn rate for the past 1h is 14.5', undefined],
+    ['skips', 'HIGH: The burn rate for the past 6h is 6.94', 'message_filter'],
+  ])(
+    '%s an alert by the regex on its reason before reading the budget',
+    async (_name, reason, skipReason) => {
+      const { definition, start, soClient } = setup(2, 0);
+      soClient.get.mockResolvedValueOnce({
+        id: 'a1',
+        type: 'nightshift-automation',
+        references: [],
+        attributes: {
+          workflowId: 'wf-1',
+          trigger: {
+            rows: [
+              {
+                kind: 'alert',
+                ruleTypeIds: ['slo.rules.burnRate'],
+                messageFilter: '^CRITICAL:',
+                messageFilterMatchMode: 'regex',
+              },
+            ],
+          },
+          runtime: {},
+        },
+      });
+      jest
+        .mocked(fetchInvestigationAlertSnapshots)
+        .mockResolvedValueOnce([{ ...parseAlertSnapshot(burnRateAlert), reason } as never]);
+      const result = await definition.handler(
+        createContext(
+          {
+            automation_id: 'a1',
+            subject_type: 'alert',
+            subject_id: 'alert-1',
+            context: { alerts: [parseAlertSnapshot(burnRateAlert)] },
+          },
+          'alerting.v1.alertStatusChanged',
+          {},
+          {
+            rule: { id: 'rule-1', name: 'Checkout burn rate', ruleTypeId: 'slo.rules.burnRate' },
+            alert: { uuid: 'alert-1', status: 'active', actionGroup: 'slo.burnRate.alert' },
+          }
+        )
+      );
+      expect(fetchInvestigationAlertSnapshots).toHaveBeenCalledWith(
+        expect.objectContaining({ alertIds: ['alert-1'] })
+      );
+      if (skipReason) {
+        expect(result).toEqual({ output: { skip_reason: skipReason } });
+        expect(start).not.toHaveBeenCalled();
+      } else {
+        expect(start).toHaveBeenCalledTimes(1);
+      }
+    }
+  );
 });

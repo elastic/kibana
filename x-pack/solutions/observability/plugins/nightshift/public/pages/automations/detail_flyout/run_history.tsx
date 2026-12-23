@@ -126,7 +126,7 @@ const getSkippedRunSummary = (run: Run, fallbackSource: string) => {
   }
   if (skipReason === 'message_filter') {
     return i18n.translate('xpack.nightshift.automations.detail.skippedMessageFilterSummary', {
-      defaultMessage: '{source} · Message did not match the regex',
+      defaultMessage: '{source} · Message did not match the message filter',
       values: { source },
     });
   }

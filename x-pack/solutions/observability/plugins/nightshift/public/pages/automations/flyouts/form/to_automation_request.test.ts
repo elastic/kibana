@@ -91,6 +91,10 @@ describe('automation request', () => {
             severities: ['critical', 'major'],
             alertSources: ['classic', 'elastic.significant_events'],
             alertSourceMode: 'exclude',
+            ruleTypeIds: [],
+            actionGroups: [],
+            messageFilter: ' ',
+            messageFilterRegex: true,
           },
         })
       ).toEqual({
@@ -267,6 +271,33 @@ describe('automation request', () => {
         ]);
       }
     );
+
+    it('round trips rule type, action group and reason filters', () => {
+      const row = {
+        kind: 'alert' as const,
+        ruleTypeIds: ['slo.rules.burnRate'],
+        actionGroups: ['slo.burnRate.alert'],
+        messageFilter: '^CRITICAL:',
+        messageFilterMatchMode: 'regex' as const,
+      };
+      const values = toAutomationFormValues(buildAutomation({ trigger: { rows: [row] } }));
+      const { trigger } = values;
+      if (trigger?.kind !== 'alert') throw new Error('Expected an alert trigger');
+
+      expect(trigger).toMatchObject({
+        ruleTypeIds: ['slo.rules.burnRate'],
+        actionGroups: ['slo.burnRate.alert'],
+        messageFilter: '^CRITICAL:',
+        messageFilterRegex: true,
+      });
+      expect(toAutomationRequestBody({ ...values, trigger }).trigger.rows).toEqual([row]);
+      expect(
+        toAutomationRequestBody({
+          ...values,
+          trigger: { ...trigger, ruleTypeIds: [], actionGroups: [], messageFilterRegex: false },
+        }).trigger.rows
+      ).toEqual([{ kind: 'alert', messageFilter: '^CRITICAL:' }]);
+    });
 
     it('keeps trigger fields and rows the form does not model', () => {
       const automation = buildAutomation({

@@ -1,0 +1,86 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { EuiBadge, EuiIconTip, EuiPanel, EuiSpacer, EuiSwitch, EuiTextArea } from '@elastic/eui';
+import { triggerLabels } from '../translations';
+import { PillPopover } from './pill_popover';
+
+/** A message filter with a regex switch, shared by the Slack and alert triggers. */
+export const MessageFilterPill = ({
+  value,
+  isRegex,
+  onChange,
+  emptyLabel,
+  containsPlaceholder,
+  regexPlaceholder,
+  testSubject,
+  readOnly = false,
+}: {
+  value: string;
+  isRegex: boolean;
+  onChange: (next: { messageFilter: string; messageFilterRegex: boolean }) => void;
+  emptyLabel: string;
+  containsPlaceholder: string;
+  regexPlaceholder: string;
+  testSubject: string;
+  readOnly?: boolean;
+}) => {
+  const trimmed = value.trim();
+  const label = !trimmed ? emptyLabel : isRegex ? `/${trimmed}/` : trimmed;
+  if (readOnly) return <EuiBadge>{label}</EuiBadge>;
+  return (
+    <PillPopover ariaLabel={emptyLabel} label={label} testSubject={testSubject}>
+      {(close) => (
+        <EuiPanel paddingSize="s" hasShadow={false} color="transparent" css={{ width: 340 }}>
+          <EuiTextArea
+            compressed
+            fullWidth
+            rows={2}
+            resize="none"
+            autoFocus
+            aria-label={emptyLabel}
+            placeholder={isRegex ? regexPlaceholder : containsPlaceholder}
+            value={value}
+            onChange={(event) =>
+              onChange({
+                messageFilter: event.target.value.replace(/[\r\n]/g, ''),
+                messageFilterRegex: isRegex,
+              })
+            }
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              close();
+            }}
+            data-test-subj={`${testSubject}Input`}
+          />
+          <EuiSpacer size="s" />
+          <EuiSwitch
+            compressed
+            label={
+              <>
+                {triggerLabels.useRegex}{' '}
+                <EuiIconTip
+                  type="info"
+                  size="s"
+                  content={triggerLabels.regexHelp}
+                  aria-label={triggerLabels.regexHelp}
+                />
+              </>
+            }
+            checked={isRegex}
+            onChange={(event) =>
+              onChange({ messageFilter: value, messageFilterRegex: event.target.checked })
+            }
+            data-test-subj={`${testSubject}Regex`}
+          />
+        </EuiPanel>
+      )}
+    </PillPopover>
+  );
+};

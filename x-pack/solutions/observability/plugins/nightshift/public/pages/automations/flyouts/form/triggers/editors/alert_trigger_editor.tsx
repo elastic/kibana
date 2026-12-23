@@ -7,24 +7,80 @@
 
 import React from 'react';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import type { TriggerFormValues } from '../../automation_form_values';
 import { PillPopover } from '../pills/pill_popover';
 import { Sentence, SentenceIcon } from '../pills/sentence';
-import { alertSeverityLabels, alertSourceLabels, triggerLabels } from '../translations';
+import {
+  alertFilterLabels,
+  alertSeverityLabels,
+  alertSourceLabels,
+  triggerLabels,
+} from '../translations';
 import { useRuleCatalog } from '../../../../../../data/rules/use_rule_catalog';
+import { useRuleTypes, type RuleTypeOption } from '../../../../../../data/rules/use_rule_types';
+import { MessageFilterPill } from '../pills/message_filter_pill';
+import { MultiSelectPill } from '../pills/multi_select_pill';
 import { RulePicker } from './rule_picker';
 import { rulePillLabel } from './rule_selection';
 import { AlertSeverityPicker } from './alert_severity_picker';
 import { AlertSourcePicker, alertSourcePillLabel } from './alert_source_picker';
 import { getSupportedAlertSeverities } from '../../alert_severity';
-import { getAlertSeverityError } from '../../validation';
+import { getAlertSeverityError, getClassicOnlyFiltersError } from '../../validation';
+
+type AlertTrigger = Extract<TriggerFormValues, { kind: 'alert' }>;
+
+const ruleTypeLabel = (ruleTypeIds: string[], ruleTypes: RuleTypeOption[]): string => {
+  if (ruleTypeIds.length === 0) return alertFilterLabels.anyRuleType;
+  if (ruleTypeIds.length > 1) return alertFilterLabels.ruleTypeCount(ruleTypeIds.length);
+  return ruleTypes.find(({ id }) => id === ruleTypeIds[0])?.name ?? ruleTypeIds[0];
+};
+
+/** The action groups of the selected rule types, named after their rule type when several are selected. */
+const getActionGroupOptions = (ruleTypeIds: string[], ruleTypes: RuleTypeOption[]) => {
+  const selected = ruleTypes.filter(({ id }) => ruleTypeIds.includes(id));
+  const options = new Map<string, string>();
+  for (const ruleType of selected) {
+    for (const group of ruleType.actionGroups) {
+      if (options.has(group.id)) continue;
+      options.set(group.id, selected.length > 1 ? `${group.name} · ${ruleType.name}` : group.name);
+    }
+  }
+  return [...options].map(([value, label]) => ({ value, label }));
+};
+
+const actionGroupLabel = (
+  actionGroups: string[],
+  options: Array<{ value: string; label: string }>
+): string =>
+  actionGroups.length === 0
+    ? alertFilterLabels.anyActionGroup
+    : i18n.formatList(
+        'disjunction',
+        actionGroups.map((id) => options.find(({ value }) => value === id)?.label ?? id)
+      );
+
+/** Drops action groups that no selected rule type has, once the rule types are known. */
+const withRuleTypes = (
+  trigger: AlertTrigger,
+  ruleTypeIds: string[],
+  ruleTypes: RuleTypeOption[] | undefined
+): AlertTrigger => {
+  if (!ruleTypes) return { ...trigger, ruleTypeIds };
+  const offered = new Set(getActionGroupOptions(ruleTypeIds, ruleTypes).map(({ value }) => value));
+  return {
+    ...trigger,
+    ruleTypeIds,
+    actionGroups: trigger.actionGroups.filter((group) => offered.has(group)),
+  };
+};
 
 export const AlertTriggerEditor = ({
   trigger,
   onChange,
   readOnly = false,
 }: {
-  trigger: Extract<TriggerFormValues, { kind: 'alert' }>;
+  trigger: AlertTrigger;
   onChange: (trigger: TriggerFormValues) => void;
   readOnly?: boolean;
 }) => {
@@ -32,6 +88,18 @@ export const AlertTriggerEditor = ({
   const completeCatalog = isComplete ? catalog : undefined;
   const supportedSeverities = getSupportedAlertSeverities(trigger, completeCatalog);
   const severityError = getAlertSeverityError(trigger, completeCatalog);
+  const classicOnlyError = getClassicOnlyFiltersError(trigger);
+  const { data: ruleTypes, isError: isRuleTypesError } = useRuleTypes();
+  const actionGroupOptions = getActionGroupOptions(trigger.ruleTypeIds, ruleTypes ?? []);
+  const showRuleTypes = !readOnly || trigger.ruleTypeIds.length > 0;
+  const showActionGroups =
+    trigger.actionGroups.length > 0 || (!readOnly && trigger.ruleTypeIds.length > 0);
+  const showReason = !readOnly || trigger.messageFilter.trim() !== '';
+  const showFilterHelp =
+    !readOnly &&
+    (trigger.ruleTypeIds.length > 0 ||
+      trigger.actionGroups.length > 0 ||
+      trigger.messageFilter.trim() !== '');
   const { ruleNamePattern, ruleNames, ruleTags } = trigger;
   const showSeverity = !readOnly || trigger.severities.length > 0;
   const rulesLabel =
@@ -57,6 +125,26 @@ export const AlertTriggerEditor = ({
           >
             {() => <RulePicker trigger={trigger} onChange={onChange} />}
           </PillPopover>
+        )}
+        {showRuleTypes && (
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiText size="s">{alertFilterLabels.ofType}</EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <MultiSelectPill
+                ariaLabel={alertFilterLabels.anyRuleType}
+                label={ruleTypeLabel(trigger.ruleTypeIds, ruleTypes ?? [])}
+                values={trigger.ruleTypeIds}
+                options={(ruleTypes ?? []).map(({ id, name }) => ({ value: id, label: name }))}
+                onChange={(ruleTypeIds) => onChange(withRuleTypes(trigger, ruleTypeIds, ruleTypes))}
+                searchPlaceholder={alertFilterLabels.searchRuleTypes}
+                emptyMessage={isRuleTypesError ? alertFilterLabels.ruleTypesLoadError : undefined}
+                testSubject="automationAlertRuleTypes"
+                readOnly={readOnly}
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
         )}
         <EuiText size="s">{triggerLabels.from}</EuiText>
         {readOnly ? (
@@ -88,7 +176,53 @@ export const AlertTriggerEditor = ({
             </EuiFlexItem>
           </EuiFlexGroup>
         )}
+        {showActionGroups && (
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiText size="s">{alertFilterLabels.inActionGroup}</EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <MultiSelectPill
+                ariaLabel={alertFilterLabels.anyActionGroup}
+                label={actionGroupLabel(trigger.actionGroups, actionGroupOptions)}
+                values={trigger.actionGroups}
+                options={actionGroupOptions}
+                onChange={(actionGroups) => onChange({ ...trigger, actionGroups })}
+                searchPlaceholder={alertFilterLabels.searchActionGroups}
+                testSubject="automationAlertActionGroups"
+                readOnly={readOnly}
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
+        {showReason && (
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiText size="s">{alertFilterLabels.withReason}</EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <MessageFilterPill
+                value={trigger.messageFilter}
+                isRegex={trigger.messageFilterRegex}
+                onChange={(filter) => onChange({ ...trigger, ...filter })}
+                emptyLabel={alertFilterLabels.anyReason}
+                containsPlaceholder={alertFilterLabels.reasonContains}
+                regexPlaceholder={alertFilterLabels.reasonMatches}
+                testSubject="automationAlertReason"
+                readOnly={readOnly}
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
       </Sentence>
+      {classicOnlyError && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs" color="danger" role="alert">
+            {classicOnlyError}
+          </EuiText>
+        </>
+      )}
       {severityError && (
         <>
           <EuiSpacer size="s" />
@@ -102,6 +236,14 @@ export const AlertTriggerEditor = ({
           <EuiSpacer size="s" />
           <EuiText size="xs" color="subdued">
             {alertSeverityLabels.help}
+          </EuiText>
+        </>
+      )}
+      {showFilterHelp && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs" color="subdued">
+            {alertFilterLabels.help}
           </EuiText>
         </>
       )}

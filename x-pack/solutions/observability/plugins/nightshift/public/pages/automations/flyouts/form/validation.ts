@@ -12,7 +12,11 @@ import {
 } from '@kbn/nightshift-investigations-plugin/common';
 import { MAX_DAILY_LIMIT, UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
 import type { CatalogRule } from '../../../../data/rules/use_rule_catalog';
-import { getSupportedAlertSeverities } from './alert_severity';
+import {
+  allowsClassicAlerts,
+  getSupportedAlertSeverities,
+  hasClassicOnlyFilters,
+} from './alert_severity';
 import { alertSeverityOptions } from './triggers/translations';
 import {
   isSlackTrigger,
@@ -39,6 +43,17 @@ export const getAlertSeverityError = (
     },
   });
 };
+
+/** Rule type, action group and message filters only match classic (Kibana rule) alerts. */
+export const getClassicOnlyFiltersError = (
+  trigger: Extract<TriggerFormValues, { kind: 'alert' }>
+): string | undefined =>
+  hasClassicOnlyFilters(trigger) && !allowsClassicAlerts(trigger)
+    ? i18n.translate('xpack.nightshift.automations.alertFilters.classicOnlyErrorMessage', {
+        defaultMessage:
+          'Rule type, action group and message filters only apply to Kibana rule alerts. Include Kibana rule alerts in the alert sources, or remove these filters.',
+      })
+    : undefined;
 
 export const validationLabels = {
   instructionsRequired: i18n.translate(
@@ -105,6 +120,8 @@ export const getSaveBlocker = (
   if (values.trigger.kind === 'alert') {
     const severityError = getAlertSeverityError(values.trigger, catalog);
     if (severityError) return severityError;
+    const classicOnlyError = getClassicOnlyFiltersError(values.trigger);
+    if (classicOnlyError) return classicOnlyError;
   }
   if (values.instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
     return validationLabels.instructionsTooLong;

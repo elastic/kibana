@@ -415,3 +415,50 @@ export const rulePickerLabels = {
       values: { kind, query, tag: tag || 'none' },
     }),
 };
+
+export const alertFilterLabels = {
+  ofType: i18n.translate('xpack.nightshift.automations.alertFilters.ofType', {
+    defaultMessage: 'of type',
+  }),
+  anyRuleType: i18n.translate('xpack.nightshift.automations.alertFilters.anyRuleType', {
+    defaultMessage: 'any rule type',
+  }),
+  searchRuleTypes: i18n.translate('xpack.nightshift.automations.alertFilters.searchRuleTypes', {
+    defaultMessage: 'Search rule types',
+  }),
+  ruleTypesLoadError: i18n.translate(
+    'xpack.nightshift.automations.alertFilters.ruleTypesLoadError',
+    { defaultMessage: 'Could not load rule types.' }
+  ),
+  ruleTypeCount: (count: number) =>
+    i18n.translate('xpack.nightshift.automations.alertFilters.ruleTypeCount', {
+      defaultMessage: '{count} rule types',
+      values: { count },
+    }),
+  inActionGroup: i18n.translate('xpack.nightshift.automations.alertFilters.inActionGroup', {
+    defaultMessage: 'in action group',
+  }),
+  searchActionGroups: i18n.translate(
+    'xpack.nightshift.automations.alertFilters.searchActionGroups',
+    { defaultMessage: 'Search action groups' }
+  ),
+  anyActionGroup: i18n.translate('xpack.nightshift.automations.alertFilters.anyActionGroup', {
+    defaultMessage: 'any action group',
+  }),
+  withReason: i18n.translate('xpack.nightshift.automations.alertFilters.withReason', {
+    defaultMessage: 'with reason',
+  }),
+  anyReason: i18n.translate('xpack.nightshift.automations.alertFilters.anyReason', {
+    defaultMessage: 'Any reason',
+  }),
+  reasonContains: i18n.translate('xpack.nightshift.automations.alertFilters.reasonContains', {
+    defaultMessage: 'Reason contains…',
+  }),
+  reasonMatches: i18n.translate('xpack.nightshift.automations.alertFilters.reasonMatches', {
+    defaultMessage: 'Regular expression, for example ^CRITICAL:',
+  }),
+  help: i18n.translate('xpack.nightshift.automations.alertFilters.help', {
+    defaultMessage:
+      'Rule type, action group and reason filters apply to Kibana rule alerts only. The reason is the alert message, for example "CRITICAL: The burn rate…". A rule type sets its action group when the alert becomes active.',
+  }),
+};

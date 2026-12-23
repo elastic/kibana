@@ -61,6 +61,7 @@ jest.mock('../../data/service_accounts/use_investigator_service_account', () => 
 jest.mock('../../data/run_quotas/use_investigation_quotas', () => ({
   useInvestigationQuotas: jest.fn(),
 }));
+jest.mock('../../data/rules/use_rule_types', () => ({ useRuleTypes: () => ({ data: [] }) }));
 jest.mock('../../data/rules/use_rule_catalog', () => ({ useRuleCatalog: () => ({ data: [] }) }));
 let mockConnectedChannels: UseAllRelayAppBindings;
 jest.mock('../../data/relay_apps/use_relay_app_bindings', () => ({
