@@ -1009,7 +1009,10 @@ describe('InvestigationsQueryService', () => {
     it('returns zero-filled buckets without searching for severity=none', async () => {
       const { service, client } = setup({ searchResults: [] });
 
-      const { buckets } = await service.severityBuckets(request, bucketsQuery({ severity: 'none' }));
+      const { buckets } = await service.severityBuckets(
+        request,
+        bucketsQuery({ severity: 'none' })
+      );
 
       expect(buckets).toEqual([0, 1, 2].map((hour) => ({ start: at(hour), counts: zero })));
       expect(client.search).not.toHaveBeenCalled();
