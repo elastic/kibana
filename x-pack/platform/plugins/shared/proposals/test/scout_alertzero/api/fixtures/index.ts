@@ -6,13 +6,22 @@
  */
 
 export { apiTest } from '@kbn/scout';
-export { COMMON_HEADERS, PROPOSALS_MANAGE_ROLE, PROPOSALS_READ_ONLY_ROLE } from './constants';
+export {
+  COMMON_HEADERS,
+  PROPOSALS_IN_CHAT_ROLE,
+  PROPOSALS_MANAGE_ROLE,
+  PROPOSALS_READ_ONLY_ROLE,
+} from './constants';
 export {
   cleanupProposalFixtures,
   seedProposal,
   getProposal,
   reviseProposal,
   dismissProposal,
+  approveProposal,
+  createConversation,
+  getConversation,
+  deleteConversation,
   spaceUrl,
 } from './helpers';
 export type { SeedProposalOptions } from './helpers';
