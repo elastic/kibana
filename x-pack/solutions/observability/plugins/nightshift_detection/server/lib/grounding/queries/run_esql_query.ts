@@ -6,7 +6,6 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import type { ComposerQuery } from '@elastic/esql';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { timeoutSignal } from '@kbn/std';
 import { createTracedEsClient } from '@kbn/traced-es-client';
@@ -15,6 +14,7 @@ import { getErrorMessage } from '../../errors/get_error_message';
 import { GROUNDING_BOUNDS } from '../grounding_limits';
 import type { GroundingRefusal, ResolvedScope } from '../types';
 import { composeColumns } from './compose_queries';
+import type { ScopeQuery } from './compose_queries';
 
 /** How long one query may run, in milliseconds, before it is reported as timed out. */
 const ESQL_QUERY_TIMEOUT_MS = 20_000;
@@ -182,7 +182,7 @@ export const runGrounding = async ({
   toQuery,
   ...params
 }: Omit<RunEsqlQueryParams, 'toQuery'> & {
-  toQuery: () => ComposerQuery;
+  toQuery: () => ScopeQuery;
 }): Promise<GroundingRun> => {
   let text = '';
   const outcome = await runEsqlQuery({

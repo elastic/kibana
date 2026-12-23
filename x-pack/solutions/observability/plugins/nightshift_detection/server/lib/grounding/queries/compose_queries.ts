@@ -52,15 +52,27 @@ export const readExample = (
   return Object.keys(context).length ? { example, context } : { example };
 };
 
+/** A read composed on a scope; only its text is used. */
+export interface ScopeQuery {
+  print: (mode: 'basic') => string;
+}
+
+const POPULATION_PLACEHOLDER = 'FROM population';
+
 /**
- * A new query of the scope's population and settings. A composer query is mutable and has no
- * clone, so every read starts its own from the scope's text.
+ * A new query of the scope's settings, over a stand-in for its population. A composer query is
+ * mutable and has no clone, so every read starts its own.
  */
-const startFromScope = ({ population, settings }: ResolvedScope): ComposerQuery => {
-  const query = composeEsql(population);
+const startFromScope = ({ settings }: ResolvedScope): ComposerQuery => {
+  const query = composeEsql(POPULATION_PLACEHOLDER);
   Object.entries(settings).forEach(([name, value]) => query.addSetCommand(name, value));
   return query;
 };
+
+// The population goes in as text once the rest is printed: the composer would reprint its filters.
+const overPopulation = (query: ComposerQuery, { population }: ResolvedScope): ScopeQuery => ({
+  print: (mode) => query.print(mode).replace(POPULATION_PLACEHOLDER, () => population),
+});
 
 /** The `KEEP`/`DROP` the scope carries, so a field they hid is in no read. A series scope has none. */
 const applyProjection = (query: ComposerQuery, { projection }: ResolvedScope): ComposerQuery =>
@@ -71,18 +83,18 @@ const applyProjection = (query: ComposerQuery, { projection }: ResolvedScope): C
  * names and the text field from. Run with the null columns dropped, so the columns are the ones
  * that hold a value in any of them.
  */
-export const composeNewestRows = (scope: ResolvedScope): ComposerQuery => {
+export const composeNewestRows = (scope: ResolvedScope): ScopeQuery => {
   const newest = startFromScope(scope).pipe`SORT @timestamp DESC`
     .pipe`LIMIT ${GROUNDING_BOUNDS.column_discovery_rows}`;
-  return applyProjection(newest, scope);
+  return overPopulation(applyProjection(newest, scope), scope);
 };
 
 /**
  * No line at all, only the columns the scope maps after the indicator's projection: what tells a
  * name that is not a column from one that no recent line has a value for.
  */
-export const composeColumns = (scope: ResolvedScope): ComposerQuery =>
-  applyProjection(startFromScope(scope), scope).pipe`LIMIT 0`;
+export const composeColumns = (scope: ResolvedScope): ScopeQuery =>
+  overPopulation(applyProjection(startFromScope(scope), scope).pipe`LIMIT 0`, scope);
 
 /**
  * The scope's lines grouped by message pattern of `field`, most frequent first, with each
@@ -93,31 +105,40 @@ export const composeColumns = (scope: ResolvedScope): ComposerQuery =>
 export const composePatterns = (
   scope: ResolvedScope,
   { field, hasTimestamp, contextFields = [] }: PatternsParams
-): ComposerQuery => {
+): ScopeQuery => {
   const projected = applyProjection(startFromScope(scope), scope);
   if (field === undefined) {
-    return hasTimestamp
-      ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp)`
-      : projected.pipe`STATS count = COUNT(*)`;
+    return overPopulation(
+      hasTimestamp
+        ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp)`
+        : projected.pipe`STATS count = COUNT(*)`,
+      scope
+    );
   }
   const column = toColumn(field);
   const example = exampleColumn(field, contextFields);
   const grouped = hasTimestamp
     ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), example = SAMPLE(${example}, 1) BY pattern = CATEGORIZE(${column})`
     : projected.pipe`STATS count = COUNT(*), example = SAMPLE(${example}, 1) BY pattern = CATEGORIZE(${column})`;
-  return grouped.pipe`SORT count DESC`.pipe`LIMIT ${GROUNDING_BOUNDS.patterns_query_limit}`;
+  return overPopulation(
+    grouped.pipe`SORT count DESC`.pipe`LIMIT ${GROUNDING_BOUNDS.patterns_query_limit}`,
+    scope
+  );
 };
 
 /** The fallback when grouping fails: three examples of `field` over the whole scope. */
 export const composeExamples = (
   scope: ResolvedScope,
   { field, hasTimestamp, contextFields = [] }: PatternsParams & { field: string }
-): ComposerQuery => {
+): ScopeQuery => {
   const projected = applyProjection(startFromScope(scope), scope);
   const column = exampleColumn(field, contextFields);
-  return hasTimestamp
-    ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), examples = SAMPLE(${column}, 3)`
-    : projected.pipe`STATS count = COUNT(*), examples = SAMPLE(${column}, 3)`;
+  return overPopulation(
+    hasTimestamp
+      ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), examples = SAMPLE(${column}, 3)`
+      : projected.pipe`STATS count = COUNT(*), examples = SAMPLE(${column}, 3)`,
+    scope
+  );
 };
 
 /**
@@ -131,16 +152,16 @@ export const composeSample = (
     order,
     withTimestamp = true,
   }: { fields?: string[]; order: SampleOrder; withTimestamp?: boolean }
-): ComposerQuery => {
+): ScopeQuery => {
   const start = startFromScope(scope);
   const sorted =
     order === 'newest' ? start.pipe`SORT @timestamp DESC` : start.pipe`SORT @timestamp ASC`;
   const limited = sorted.pipe`LIMIT ${GROUNDING_BOUNDS.sample_query_limit}`;
   const projected = applyProjection(limited, scope);
-  if (!fields) return projected;
+  if (!fields) return overPopulation(projected, scope);
   const columns = [...(withTimestamp ? ['@timestamp'] : []), ...fields].map((name) =>
     name.split('.')
   );
   const [first, ...rest] = columns;
-  return projected.keep(first, ...rest);
+  return overPopulation(projected.keep(first, ...rest), scope);
 };

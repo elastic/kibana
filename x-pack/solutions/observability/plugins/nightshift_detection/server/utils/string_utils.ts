@@ -13,5 +13,9 @@ export const cutText = (
 ): { text: string; cut: boolean } => {
   if (text.length <= maxLength) return { text, cut: false };
   const marker = suffix.slice(0, maxLength);
-  return { text: text.slice(0, maxLength - marker.length) + marker, cut: true };
+  let end = maxLength - marker.length;
+  const last = text.charCodeAt(end - 1);
+  // A high surrogate kept without its pair is not a character.
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return { text: text.slice(0, end) + marker, cut: true };
 };

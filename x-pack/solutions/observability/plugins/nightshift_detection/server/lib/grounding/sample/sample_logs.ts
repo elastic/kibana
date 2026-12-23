@@ -36,7 +36,7 @@ const toCell = (cell: EsqlCell): SampledCell => {
 /** Read named columns or preview populated fields when the agent does not know their names. */
 export const sampleLogs = async ({
   scope,
-  fields,
+  fields: requestedFields,
   order,
   esClient,
   logger,
@@ -49,6 +49,14 @@ export const sampleLogs = async ({
   logger: Logger;
   abortSignal?: AbortSignal;
 }): Promise<GroundingOutcome<SampledRows>> => {
+  const wildcard = requestedFields?.find((field) => field.includes('*'));
+  if (wildcard !== undefined) {
+    return {
+      status: 'error',
+      reason: `fields takes exact column names, not wildcards: ${wildcard}`,
+    };
+  }
+  const fields = requestedFields?.length ? requestedFields : undefined;
   const read = (withTimestamp: boolean) =>
     runGrounding({
       esClient,
@@ -78,14 +86,16 @@ export const sampleLogs = async ({
   // Repeated metadata can crowd out the only field describing a failure on a sparse row.
   const names = Object.keys(records[0]);
   if (!fields) {
-    const priority = new Set(
-      names.filter(
-        (name) =>
-          name === '@timestamp' ||
-          records.some((row) => toCell(row[name]) !== toCell(records[0][name]))
-      )
+    // The filtered column is not always the message: it can be one such as `log.level`.
+    const leading = new Set(['@timestamp', 'message', scope.textFilterField]);
+    const varying = new Set(
+      names.filter((name) => records.some((row) => toCell(row[name]) !== toCell(records[0][name])))
     );
-    names.sort((a, b) => Number(priority.has(b)) - Number(priority.has(a)));
+    const rank = (name: string): number => {
+      if (leading.has(name)) return 2;
+      return varying.has(name) ? 1 : 0;
+    };
+    names.sort((a, b) => rank(b) - rank(a));
   }
   let fieldsOmitted = false;
   const rows: SampledRow[] = records.map((record, index) => {

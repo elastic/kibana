@@ -16,7 +16,10 @@ describe('createEvidenceRowReference', () => {
   });
 
   it('numbers within a set derived from the query, in the form the answer accepts', () => {
-    expect(createEvidenceRowReference({ query: 'FROM a', index: 4 })).toMatch(ROW_REF_PATTERN);
+    const ref = createEvidenceRowReference({ query: 'FROM a', index: 4 });
+
+    expect(ref).toMatch(ROW_REF_PATTERN);
+    expect(ref).toMatch(/#4$/);
   });
 
   it('gives the same set to the same query and another to another', () => {
