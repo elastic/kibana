@@ -30,12 +30,8 @@ import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common
 import { useFetchAutomations } from '../../../data/automations/use_automations';
 import { useIsMobile } from '../../../hooks/use_is_mobile';
 import { useKibana } from '../../../hooks/use_kibana';
-import { useActiveAlerts } from '../active_alerts/use_active_alerts';
-import { HOME_SECTION_IDS, TurnOnDetectionButton } from './turn_on_detection_button';
+import { TurnOnDetectionButton } from './turn_on_detection_button';
 import type { EnableDetection } from './use_enable_detection';
-
-const scrollToSection = (id: string): void =>
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
 const labels = {
   title: i18n.translate('xpack.nightshift.homepageV2.alwaysOn.title', {
@@ -51,16 +47,8 @@ const labels = {
   investigations: i18n.translate('xpack.nightshift.homepageV2.alwaysOn.investigations', {
     defaultMessage: 'Investigations',
   }),
-  alertsFiring: (count: number) =>
-    i18n.translate('xpack.nightshift.homepageV2.alwaysOn.alertsFiring', {
-      defaultMessage: '{count, plural, one {# alert} other {# alerts}} firing now',
-      values: { count },
-    }),
-  nothingFiring: i18n.translate('xpack.nightshift.homepageV2.alwaysOn.nothingFiring', {
-    defaultMessage: 'Nothing is firing. Alerts show up here, one click from an investigation.',
-  }),
-  investigate: i18n.translate('xpack.nightshift.homepageV2.alwaysOn.investigate', {
-    defaultMessage: 'Investigate an alert',
+  investigationsOn: i18n.translate('xpack.nightshift.homepageV2.alwaysOn.investigationsOn', {
+    defaultMessage: 'Works out the likely cause of a problem and shows the evidence behind it.',
   }),
   detections: i18n.translate('xpack.nightshift.homepageV2.alwaysOn.detections', {
     defaultMessage: 'Detections',
@@ -188,28 +176,6 @@ const Tile = ({
   );
 };
 
-const ScrollButton = ({
-  target,
-  label,
-  testSubject,
-  action,
-}: {
-  target: string;
-  label: string;
-  testSubject: string;
-  action: string;
-}): React.ReactElement => (
-  <EuiButton
-    size="s"
-    color="text"
-    onClick={() => scrollToSection(target)}
-    data-test-subj={testSubject}
-    {...getEbtProps({ action, element: NIGHTSHIFT_EBT_ELEMENTS.HOMEPAGE_V2 })}
-  >
-    {label}
-  </EuiButton>
-);
-
 /**
  * The homepage's first view: what Nightshift runs on its own, each part one click from on. The
  * setup section sits between the heading and the tiles.
@@ -225,9 +191,7 @@ export const AlwaysOnStatus = ({
   const { euiTheme } = useEuiTheme();
   const { application } = useKibana().services;
   const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
-  const alerts = useActiveAlerts();
   const automations = useFetchAutomations();
-  const alertCount = alerts.totals?.total ?? alerts.data?.length ?? 0;
   const automationList = automations.data?.automations ?? [];
   const runningCount = automationList.filter(({ isEnabled }) => isEnabled).length;
   const isTriageKibanaOnly = automationList.some(
@@ -256,20 +220,10 @@ export const AlwaysOnStatus = ({
           iconType="productAgent"
           name={labels.investigations}
           isOn={true}
-          isLoading={alerts.isLoading}
-          detail={alertCount > 0 ? labels.alertsFiring(alertCount) : labels.nothingFiring}
+          isLoading={false}
+          detail={labels.investigationsOn}
           openPath="/"
           openAction={NIGHTSHIFT_EBT_ACTIONS.VIEW_INVESTIGATIONS}
-          action={
-            alertCount > 0 ? (
-              <ScrollButton
-                target={HOME_SECTION_IDS.investigations}
-                label={labels.investigate}
-                testSubject="nightshiftAlwaysOnInvestigate"
-                action={NIGHTSHIFT_EBT_ACTIONS.OPEN_START_INVESTIGATION}
-              />
-            ) : undefined
-          }
         />
         <Tile
           id="detections"

@@ -11,10 +11,6 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import type { EnableDetection } from './use_enable_detection';
 
-export const HOME_SECTION_IDS = {
-  investigations: 'nightshiftHomeInvestigations',
-} as const;
-
 export const TurnOnDetectionButton = ({
   detection: { isEnabling, disabledReason, recommendations, enable },
   label,
