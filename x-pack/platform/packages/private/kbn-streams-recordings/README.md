@@ -41,21 +41,14 @@ The mock is strict. A request with no recorded answer fails with a message that 
 
 ## Where the code is
 
-Everything is exported from the package entry, `@kbn/streams-recordings`.
+Everything public is exported from the package entry, `index.ts`. That file is the list of what tests can use.
 
-| Path                                                  | Role                                                                                                 |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `src/distributor/recording.ts`                        | The recording format and the request matching. It has no I/O.                                        |
-| `src/distributor/replay_handlers.ts`                  | Answers requests from a recording.                                                                   |
-| `src/distributor/distributor_mock.ts`                 | Starts and stops the mock on port 9100. It loads msw when it starts, so importing the package is cheap. |
-| `src/distributor/load_recording.ts`                   | `RECORDINGS_DIR` and the loader of `distributor.json`.                                               |
-| `src/metrics/rebase_recorded_metrics.ts`              | Shifts timestamps and stamps the unit id.                                                            |
-| `src/metrics/read_archive.ts`, `load_recorded_metrics.ts` | Read an archive and load it into the data stream.                                                |
-| `src/metrics/stats_paths.ts`                          | Flattens stats to one line per value, moves series buckets in time, and reads series for checks.     |
-| `src/recordings.ts`                                   | Reads the files of a recording.                                                                      |
-| `src/replay_metrics.ts`                               | One call that loads a recording's metrics into Elasticsearch and returns the unit id and the window. |
-| `src/stats_requests.ts`                               | Builds the request that names every component and sets every `include` option.                       |
-| `src/unit_secrets.ts`                                 | Dummy secret values for the credential names of a recorded unit.                                     |
+- `recordings/` holds the recordings, one folder per state.
+- `src/distributor/` is everything about the distributor: the recording format, the request matching, and the strict mock that answers from a recording.
+- `src/metrics/` loads a recording's metrics into Elasticsearch, shifts their timestamps, and compares stats.
+- `src/` also holds the one-call helper `replayRecordedMetrics`, the builder of the `include` request, and the dummy secrets.
+
+The distributor mock loads `msw` when it starts, so importing the package stays cheap.
 
 The recorder is not here. The capture proxy, the archive writer and the `record` command are in `@kbn/streams-dev-cli`, which depends on this package. This package depends only on `@kbn/streams-schema`.
 
