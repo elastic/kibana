@@ -88,7 +88,6 @@ export class DataViewsApiClient implements IDataViewsApiClient {
     const userHash = userId ? await sha1(userId) : '';
     const headers = userHash ? { 'user-hash': userHash } : undefined;
 
-    const fetchPath = readPath === FIELDS_PATH ? FIELDS_PATH : HAS_USER_INDEX_PATTERN_PATH;
     const request = body
       ? this.http.post<T>(FIELDS_FOR_WILDCARD_PATH, {
           query,
@@ -97,7 +96,7 @@ export class DataViewsApiClient implements IDataViewsApiClient {
           asResponse,
           signal: abortSignal,
         })
-      : this.http.fetch<T>(fetchPath, {
+      : this.http.fetch<T>(readPath, {
           query,
           version,
           ...cacheOptions,
