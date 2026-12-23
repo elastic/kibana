@@ -253,6 +253,26 @@ describe('episodes_table_config', () => {
       );
       expect(merged.visibleColumns).toEqual(['tags']);
     });
+
+    it('reads groupBy from URL and ignores invalid groupBy payloads', async () => {
+      const validStorage = await createKbnTestUrlStorage({
+        groupBy: ['rule', 'data.host.name'],
+      });
+      expect(readEpisodesTableConfigFromUrl(validStorage)?.groupBy).toEqual([
+        'rule',
+        'data.host.name',
+      ]);
+
+      const tooManyLevels = await createKbnTestUrlStorage({
+        groupBy: ['rule', 'group', 'source', 'data.host.name'],
+      });
+      expect(readEpisodesTableConfigFromUrl(tooManyLevels)?.groupBy).toBeUndefined();
+
+      const blankEntry = await createKbnTestUrlStorage({
+        groupBy: [''],
+      });
+      expect(readEpisodesTableConfigFromUrl(blankEntry)?.groupBy).toBeUndefined();
+    });
   });
 
   describe('writeEpisodesTableConfigToUrl', () => {
@@ -300,6 +320,7 @@ describe('episodes_table_config', () => {
         sort: { sortField: 'duration', sortDirection: 'desc' as const },
         rowHeight: -1,
         columnSettings: { duration: { width: 250 } },
+        groupBy: ['rule', 'source'],
       };
       await writeEpisodesTableConfigToUrl(urlStorage, config);
       const result = readEpisodesTableConfigFromUrl(urlStorage);
@@ -308,6 +329,7 @@ describe('episodes_table_config', () => {
         sort: { sortField: 'duration', sortDirection: 'desc' },
         rowHeight: -1,
         columnSettings: { duration: { width: 250 } },
+        groupBy: ['rule', 'source'],
       });
     });
   });

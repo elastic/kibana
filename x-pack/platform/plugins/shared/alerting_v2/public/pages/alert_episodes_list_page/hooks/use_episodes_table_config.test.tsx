@@ -39,6 +39,7 @@ describe('useEpisodesTableConfig', () => {
     expect(result.current.sort).toEqual(DEFAULT_EPISODES_TABLE_CONFIG.sort);
     expect(result.current.rowHeight).toBe(DEFAULT_EPISODES_TABLE_CONFIG.rowHeight);
     expect(result.current.columnSettings).toEqual(DEFAULT_EPISODES_TABLE_CONFIG.columnSettings);
+    expect(result.current.groupBy).toEqual([]);
   });
 
   it('seeds state from localStorage', () => {
@@ -280,5 +281,66 @@ describe('useEpisodesTableConfig', () => {
     expect(result.current.rowHeight).toBe(DEFAULT_EPISODES_TABLE_CONFIG.rowHeight);
     // Encoding strips fields that equal the default, so an all-default config clears the key.
     expect(mockStorage.remove).toHaveBeenCalledWith(EPISODES_TABLE_CONFIG_STORAGE_KEY);
+  });
+
+  it('setGroupBy normalizes values, updates state, and writes to both URL and localStorage', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/'] });
+    const mockStorage = createMockStorage(null);
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Router history={history}>{children}</Router>
+    );
+
+    const { result } = renderHook(() => useEpisodesTableConfig(mockStorage as any), { wrapper });
+
+    await act(async () => {
+      result.current.setGroupBy(['rule', 'rule', 'group', 'source', 'data.ignored']);
+    });
+
+    expect(result.current.groupBy).toEqual(['rule', 'group', 'source']);
+    expect(mockStorage.set).toHaveBeenCalledWith(
+      EPISODES_TABLE_CONFIG_STORAGE_KEY,
+      expect.objectContaining({ groupBy: ['rule', 'group', 'source'] })
+    );
+    expect(history.location.search).toContain('_a=');
+  });
+
+  it('re-syncs groupBy from URL on browser Back/Forward', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/'] });
+    const urlStateStorage = createKbnUrlStateStorage({
+      history,
+      useHash: false,
+      useHashQuery: false,
+    });
+    const mockStorage = createMockStorage(null);
+
+    await act(async () => {
+      await urlStateStorage.set(
+        '_a',
+        { [ALERTS_TABLE_APP_STATE_KEY]: { groupBy: ['rule'] } },
+        { replace: true }
+      );
+    });
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Router history={history}>{children}</Router>
+    );
+
+    const { result } = renderHook(() => useEpisodesTableConfig(mockStorage as any), { wrapper });
+    expect(result.current.groupBy).toEqual(['rule']);
+
+    await act(async () => {
+      await urlStateStorage.set(
+        '_a',
+        { [ALERTS_TABLE_APP_STATE_KEY]: { groupBy: ['source'] } },
+        { replace: false }
+      );
+    });
+    expect(result.current.groupBy).toEqual(['source']);
+
+    await act(async () => {
+      history.goBack();
+    });
+    expect(result.current.groupBy).toEqual(['rule']);
   });
 });

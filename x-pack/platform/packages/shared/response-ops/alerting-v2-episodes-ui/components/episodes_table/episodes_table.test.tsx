@@ -6,7 +6,8 @@
  */
 
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { I18nProvider } from '@kbn/i18n-react';
 import { UnifiedDataTable, getRowHeight } from '@kbn/unified-data-table';
@@ -18,6 +19,7 @@ import { EpisodeGroupingCell, EpisodeRuleCell } from '../episodes_table_cell_ren
 import { ClassicAlertDetailsFlyoutContent } from '../classic_alert_details_flyout';
 import { AlertEpisodeDetailsFlyoutContent } from '../details/details_flyout';
 import { AlertDetailsFrame } from '../details/alert_details_frame';
+import { setUpDataCascadeJsdomLayout } from '../grouping/data_cascade_test_setup';
 import {
   EpisodesTable,
   type EpisodesTableProps,
@@ -72,23 +74,41 @@ const lastGridProps = () => {
 jest.mock('@kbn/unified-data-table', () => ({
   DataLoadingState: { loading: 'loading', loaded: 'loaded' },
   ROWS_HEIGHT_OPTIONS: { auto: -1, single: 1, default: 3 },
+  RowHeightSettings: jest.fn(() => null),
   UnifiedDataTable: jest.fn(
     (props: {
+      externalAdditionalControls?: React.ReactNode;
       renderCustomToolbar?: (toolbar: {
         toolbarProps: Record<string, unknown>;
         gridProps: Record<string, unknown>;
       }) => React.ReactNode;
     }) =>
       props.renderCustomToolbar
-        ? props.renderCustomToolbar({ toolbarProps: {}, gridProps: {} })
+        ? props.renderCustomToolbar({
+            toolbarProps: {},
+            gridProps: { additionalControls: props.externalAdditionalControls },
+          })
         : null
   ),
   getRenderCustomToolbarWithElements: jest.fn(
     ({ leftSide }: { leftSide: React.ReactNode }) =>
-      ({ toolbarProps }: { toolbarProps: { columnControl?: React.ReactNode } }) => (
+      ({
+        toolbarProps,
+        gridProps,
+      }: {
+        toolbarProps: {
+          columnControl?: React.ReactNode;
+          columnSortingControl?: React.ReactNode;
+          displayControl?: React.ReactNode;
+        };
+        gridProps?: { additionalControls?: React.ReactNode };
+      }) => (
         <>
           {leftSide}
+          {gridProps?.additionalControls}
           {toolbarProps.columnControl}
+          {toolbarProps.columnSortingControl}
+          {toolbarProps.displayControl}
         </>
       )
   ),
@@ -153,8 +173,9 @@ jest.mock('../../hooks/use_alerting_rules_cache', () => ({
   useAlertingRulesCache: jest.fn(() => ({ rulesCache: {}, loading: false })),
 }));
 
+const emptySourceDataViews = new Map();
 jest.mock('../../hooks/use_alerting_rule_source_data_views', () => ({
-  useAlertingRuleSourceDataViews: jest.fn(() => new Map()),
+  useAlertingRuleSourceDataViews: jest.fn(() => emptySourceDataViews),
 }));
 
 jest.mock('../../hooks/use_invalidate_episode_queries', () => ({
@@ -823,6 +844,161 @@ describe('EpisodesTable', () => {
       expect(copyValueConverters.tags({ row })).toEqual(['prod']);
       expect(copyValueConverters.rule_tags({ row })).toEqual(['infra']);
       expect(copyValueConverters.suppressed({ row })).toBe('Suppressed by maintenance window');
+    });
+  });
+
+  describe('grouping', () => {
+    let tearDownCascadeLayout: (() => void) | undefined;
+
+    beforeAll(() => {
+      tearDownCascadeLayout = setUpDataCascadeJsdomLayout();
+    });
+
+    afterAll(() => {
+      tearDownCascadeLayout?.();
+    });
+
+    it('omits the group-by selector when onGroupByChange is not provided', () => {
+      renderTable();
+
+      expect(screen.queryByTestId('alertsGroupBySelectorButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('alertsCascadeView')).not.toBeInTheDocument();
+    });
+
+    it('renders the group-by selector in the flat toolbar when onGroupByChange is provided', () => {
+      renderTable({ groupBy: [], onGroupByChange: jest.fn() });
+
+      expect(screen.getByTestId('alertsGroupBySelectorButton')).toHaveTextContent('Group by');
+      expect(screen.queryByTestId('alertsCascadeView')).not.toBeInTheDocument();
+    });
+
+    it('renders GroupedAlertsCascadeView and lazily mounts leaf UnifiedDataTable only when a group expands', async () => {
+      setEpisodes([episode('a'), episode('b')]);
+      setRulesCache({
+        'rule-a': { id: 'rule-a', metadata: { name: 'Rule Alpha' } },
+        'rule-b': { id: 'rule-b', metadata: { name: 'Rule Beta' } },
+      });
+
+      renderTable({ groupBy: ['rule'], onGroupByChange: jest.fn() });
+
+      expect(screen.getByTestId('alertsCascadeView')).toBeInTheDocument();
+      expect(screen.getByTestId('alertEpisodesGroupCount')).toHaveTextContent('2 groups');
+      expect(UnifiedDataTable).not.toHaveBeenCalled();
+
+      await userEvent.click(await screen.findByTestId('toggle-row-0:rule:rule-a-button'));
+
+      expect(UnifiedDataTable).toHaveBeenCalledTimes(1);
+      expect(lastGridProps().rows).toHaveLength(1);
+      expect(lastGridProps().rows[0].id).toBe('a');
+      expect(lastGridProps().copyValueConverters).toBeDefined();
+    });
+
+    it('scopes expandedDoc only to the leaf table containing the selected alert', async () => {
+      setEpisodes([episode('a'), episode('b')]);
+      setRulesCache({
+        'rule-a': { id: 'rule-a', metadata: { name: 'Rule Alpha' } },
+        'rule-b': { id: 'rule-b', metadata: { name: 'Rule Beta' } },
+      });
+
+      renderTable({ groupBy: ['rule'], onGroupByChange: jest.fn() });
+
+      await userEvent.click(await screen.findByTestId('toggle-row-0:rule:rule-a-button'));
+      await userEvent.click(await screen.findByTestId('toggle-row-0:rule:rule-b-button'));
+
+      const latestLeafProps = (episodeId: string) =>
+        [...(UnifiedDataTable as unknown as jest.Mock).mock.calls]
+          .reverse()
+          .find(([props]) => props.rows[0]?.id === episodeId)?.[0];
+
+      await waitFor(() => {
+        expect(latestLeafProps('a')).toBeDefined();
+        expect(latestLeafProps('b')).toBeDefined();
+      });
+
+      act(() => latestLeafProps('a').setExpandedDoc({ id: 'a' }));
+
+      await waitFor(() => expect(latestLeafProps('a')?.expandedDoc).toEqual({ id: 'a' }));
+      expect(latestLeafProps('b')?.expandedDoc).toBeUndefined();
+    });
+
+    it('passes derived extraSourceFields to useFetchAlertingEpisodesQuery when grouping by custom fields', () => {
+      renderTable({ groupBy: ['data.host.name'], onGroupByChange: jest.fn() });
+
+      expect(useFetchAlertingEpisodesQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          extraSourceFields: ['host.name'],
+        })
+      );
+    });
+
+    it('wires tableActions into the group header Take action menu', async () => {
+      const epA = episode('a');
+      const epB = episode('b');
+      setEpisodes([epA, epB]);
+      setRulesCache({
+        'rule-a': { id: 'rule-a', metadata: { name: 'Rule Alpha' } },
+        'rule-b': { id: 'rule-b', metadata: { name: 'Rule Beta' } },
+      });
+
+      renderTable({ groupBy: ['rule'], onGroupByChange: jest.fn() });
+
+      await userEvent.click(await screen.findByTestId('alertsGroupTakeActionButton-0:rule:rule-a'));
+      await userEvent.click(await screen.findByTestId('alertsGroupAction-0:rule:rule-a-ACK'));
+
+      expect(ackAction.execute).toHaveBeenCalledWith({
+        episodes: [epA],
+        onSuccess: expect.any(Function),
+      });
+    });
+
+    it('hoists Columns, Sort fields, and Display controls to the outer cascade header and leaves leaf toolbars empty when nothing is selected', async () => {
+      setEpisodes([episode('a')]);
+      setRulesCache({
+        'rule-a': { id: 'rule-a', metadata: { name: 'Rule Alpha' } },
+      });
+
+      renderTable({ groupBy: ['rule'], onGroupByChange: jest.fn() });
+
+      expect(screen.getByTestId('alertsGroupBySelectorButton')).toBeInTheDocument();
+      expect(screen.getByTestId('dataGridColumnSelectorButton')).toBeInTheDocument();
+      expect(screen.getByTestId('dataGridColumnSortingButton')).toBeInTheDocument();
+      expect(screen.getByTestId('dataGridDisplaySelectorButton')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId('dataGridColumnSortingButton'));
+      await userEvent.click(screen.getByTestId('dataGridColumnSortingSelectionButton'));
+      expect(
+        screen.queryByTestId('dataGridColumnSortingPopoverColumnSelection-grouping')
+      ).toBeNull();
+      expect(
+        screen.getByTestId('dataGridColumnSortingPopoverColumnSelection-severity')
+      ).toBeInTheDocument();
+
+      await userEvent.click(await screen.findByTestId('toggle-row-0:rule:rule-a-button'));
+      await waitFor(() => expect(UnifiedDataTable).toHaveBeenCalled());
+
+      const leafRenderToolbar = lastGridProps().renderCustomToolbar;
+      const { container: emptyContainer } = render(
+        leafRenderToolbar({
+          toolbarProps: {
+            columnControl: <div data-test-subj="innerCol" />,
+            columnSortingControl: <div data-test-subj="innerSort" />,
+            displayControl: <div data-test-subj="innerDisplay" />,
+          },
+          gridProps: {},
+        })
+      );
+      expect(emptyContainer).toBeEmptyDOMElement();
+
+      render(
+        leafRenderToolbar({
+          toolbarProps: {},
+          gridProps: {
+            additionalControls: <button data-test-subj="innerSelected">Selected</button>,
+          },
+        })
+      );
+      expect(screen.getByTestId('alertsCascadeLeafToolbar')).toBeInTheDocument();
+      expect(screen.getByTestId('innerSelected')).toBeInTheDocument();
     });
   });
 });
