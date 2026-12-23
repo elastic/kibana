@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { isSharedConversation, isThread } from '@kbn/agent-builder-common';
+import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useConversation, useAgentId } from '../../../hooks/use_conversation';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useAgentBuilderAgentById } from '../../../hooks/agents/use_agent_by_id';
@@ -21,6 +22,7 @@ import type { AgentTurnItem } from './types';
  * @todo: errors not handled yet. Probably should read the streaming context error state here
  */
 const TimelineConnectorComponent: React.FC = () => {
+  const { isEmbeddedContext } = useConversationContext();
   const { conversation } = useConversation();
   const agentId = useAgentId();
   const { agent } = useAgentBuilderAgentById(agentId);
@@ -41,11 +43,15 @@ const TimelineConnectorComponent: React.FC = () => {
       <Timeline
         items={items}
         agent={agent}
+        parentConversationId={
+          isThread(conversation) ? conversation.parent_conversation?.id : undefined
+        }
         conversationAttachments={conversation?.attachments}
         isResuming={isResuming}
         isStreaming={isStreaming}
         threadSummaries={threadSummaries}
         isThreadSummariesLoading={isThreadSummariesLoading}
+        isEmbeddedContext={isEmbeddedContext}
       />
     </OpenThreadProvider>
   );

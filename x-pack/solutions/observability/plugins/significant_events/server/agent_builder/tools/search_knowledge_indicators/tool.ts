@@ -11,8 +11,6 @@ import {
   MAX_FEATURE_ARRAY_ITEMS,
   MAX_ID_LENGTH,
   MAX_TEXT_LENGTH,
-  QUERY_TYPE_MATCH,
-  QUERY_TYPE_STATS,
 } from '@kbn/significant-events-schema';
 import { platformSignificantEventsTools, ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
@@ -78,12 +76,6 @@ const searchKnowledgeIndicatorsSchema = lazySchema(() =>
       .optional()
       .describe(
         'Seed the topology search with these IDs. Features whose feature.id matches are always returned. When `feature_types` includes `"dependency"` and `"entity"`, dependency features matching these IDs by source or target endpoint are also returned, along with entity features connected through those dependency edges. Expansion uses the service topology of the searched sources; `topology_expansion.truncated` reports whether related features may be missing. Use only when `kind: ["feature"]` is specified.'
-      ),
-    query_types: z
-      .array(z.enum([QUERY_TYPE_MATCH, QUERY_TYPE_STATS]))
-      .optional()
-      .describe(
-        'Return only query KIs whose query.type matches one of these values. Use only when `kind: ["query"]` is specified.'
       ),
     query_ids: z
       .array(z.string().max(MAX_ID_LENGTH))

@@ -21,6 +21,7 @@ import { generateWorkflowYaml } from '../../lib/automations/generate_workflow_ya
 import { validateScheduledAutomation } from '../../lib/automations/validate_scheduled_automation';
 import { validateSlackChannelsBound } from '../../lib/automations/validate_slack_channels_bound';
 import { validateThreadCompletion } from '../../lib/automations/validate_thread_completion';
+import { validateSlackMessageFilters } from '../../lib/automations/slack_message_filter';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
 import { assertValidWorkflowYaml, invalidWorkflowMessage } from './assert_valid_workflow_yaml';
 import { triggerRowSchema } from './trigger_row_schema';
@@ -119,6 +120,7 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
 
     validateScheduledAutomation(attributes);
     validateThreadCompletion(attributes);
+    validateSlackMessageFilters(attributes);
     await validateSlackChannelsBound({
       automation: attributes,
       request,

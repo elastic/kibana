@@ -23,6 +23,12 @@ export interface ScoutServerConfig {
    * Elasticsearch Security indexes via SAML authentication.
    */
   prebootOnly?: boolean;
+  /**
+   * Set when the Kibana config deliberately has no SAML provider, so the SAML login that Scout runs
+   * after startup to pre-create the Elasticsearch Security indexes cannot work. Scout skips that
+   * step, and the indexes are created on first use.
+   */
+  skipSecurityIndexPreCreation?: boolean;
   servers: {
     kibana: ServerUrlParts;
     elasticsearch: ServerUrlParts;
