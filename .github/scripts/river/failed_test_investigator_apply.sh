@@ -3,8 +3,9 @@
 # writes) to its failed-test issue: posts the comment, updates the labels and closes the issue.
 #
 # The verdict was written by an agent that read untrusted text, so it is checked before anything
-# is written: labels must be on the lists below, the comment cannot mention anyone, and the issue
-# must be a failed-test issue. A verdict that fails a check is not applied at all.
+# is written: labels must be on the lists below, a close or a fix request must fit the verdict, the
+# comment cannot mention anyone, and the issue must be a failed-test issue. A verdict that fails a
+# check is not applied at all.
 #
 # Environment: ISSUE_NUMBER and RESULT_FILE (required), GH_TOKEN (posts the comment, removes
 # labels and closes the issue), LABEL_TOKEN (adds labels), and DRY_RUN=true to print the plan
@@ -46,21 +47,55 @@ jq -n --slurpfile verdict "$RESULT_FILE" --slurpfile issue "$workdir/issue.json"
   def removable: test("^(failure:[a-z0-9-]+|ai:fix-flaky)$");
   def check(condition; message): if condition then . else error(message) end;
 
-  # Wraps each @mention in backticks so that the comment notifies nobody. Code is left alone.
-  def without_mentions_in_line:
-    split("`") | to_entries
-    | map(if .key % 2 == 1 then .value else
-        ("\n" + .value
-          | gsub("(?<before>[^\\w/`])@(?<name>[A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9._-]+)?)"; "\(.before)`@\(.name)`")
-          | .[1:])
+  # HTML that makes GitHub link a mention inside code, or that does not end at a blank line.
+  def has_risky_html: test("<(?:select|pre|script|style|textarea)(?![a-z0-9-])|<[!?]"; "i");
+  def starts_html: test("^(?:\\s*(?:>|[-+*]|[0-9]+[.)]|\\[\\^[^\\]]+\\]:))*\\s*<");
+  def is_blank: test("^[ \\t]*$");
+  # Says how each line is kept from notifying anyone: "code" lines are in a fenced block and stay
+  # as they are, "wrap" lines are Markdown, "break" lines are where GitHub may ignore backticks.
+  def lines_with_mode:
+    reduce split("\n")[] as $line (
+      {fence: null, trusted: true, doubt: has_risky_html, html: false, math: false, lines: []};
+      if .fence then
+        .fence as $fence
+        | .lines += [{text: $line, mode: "code"}]
+        | if ($line | test("^ {0,3}\($fence)[ \\t]*$")) then .fence = null else . end
+      elif .trusted and ((.doubt or .html or .math) | not)
+          and ($line | test("^(?:`{3,}[^`]*|~{3,}.*)$")) and ($line | test("^[`~]+\\s*math"; "i") | not) then
+        # A fence counts only at the start of a line, outside HTML and math.
+        .fence = ($line | capture("^(?<run>`+|~+)").run | "\(.[:1]){\(length),}")
+        | .lines += [{text: $line, mode: "code"}]
+      else
+        # After any other fence, no later block is trusted to be code.
+        .trusted = (.trusted and ($line | test("`{3}|~{3}") | not))
+        | .doubt = (.doubt or ($line | test("(?:`{3}|~{3})[`~]*\\s*math"; "i")))
+        | .html = (($line | is_blank | not) and (.html or ($line | starts_html)))
+        | .math = (($line | is_blank | not) and (.math or ($line | contains("$"))))
+        | .lines += [{text: $line, mode: (if .doubt or .html or .math then "break" else "wrap" end)}]
       end)
-    | join("`");
+    | .lines;
+  # Puts each mention, or the one-line code span around it, in backtick runs longer than any other
+  # in the comment: a code span ends only at a run as long as the one that opened it.
+  def wrap_mentions($tick):
+    gsub("(?<![`\\\\])`(?<code>[^`>|]*@[^`>|]*)`(?!`)"; $tick + (.code | gsub("@"; "\u0001")) + $tick)
+    | gsub("(?<before>\\\\?`*)(?<mention>@(?:[A-Za-z0-9@/._-]*[A-Za-z0-9@])?)";
+        (.before // "") as $before
+        | "\($before)\(if $before == "" then "" else " " end)\($tick)\(.mention)\($tick)\u0002")
+    | gsub("\u0002(?=`)"; " ") | gsub("\u0002"; "") | gsub("\u0001"; "@");
+  # Keeps the comment from notifying anyone.
   def without_mentions:
-    split("```") | to_entries
-    | map(if .key % 2 == 1 then .value else
-        (.value | split("\n") | map(without_mentions_in_line) | join("\n"))
-      end)
-    | join("```");
+    gsub("\r\n?"; "\n") | gsub("[\u0001\u0002]"; "")
+    | lines_with_mode as $lines
+    | ([$lines[] | select(.mode != "code") | .text | match("`+"; "g").length] | max // 0) as $longest
+    | ("`" * ($longest + 1)) as $tick
+    | $lines
+    | map(. as {$mode} | .text
+        | if $mode == "code" then . else
+            gsub("&#0*64(?![0-9]);?|&#x0*40(?![0-9a-f]);?|&commat;"; "@"; "i")
+            # In HTML and math only a character after the `@` stops the link.
+            | if $mode == "break" then gsub("@"; "@&#8203;") else wrap_mentions($tick) end
+          end)
+    | join("\n");
 
   $verdict[0] as $v | $issue[0] as $issue
   | check(($v | type) == "object"; "the verdict is not an object")
@@ -78,6 +113,17 @@ jq -n --slurpfile verdict "$RESULT_FILE" --slurpfile issue "$workdir/issue.json"
       "more than one classification label: \($add)")
   | check(($add | length) <= 5 and ($remove | length) <= 5; "more than 5 labels to add or to remove")
   | check($remove | all(removable); "these labels cannot be removed: \($remove | map(select(removable | not)))")
+  # The rules the instructions give for the label and the two actions that have an effect elsewhere.
+  | ($v.confidence == "medium" or $v.confidence == "high") as $confident
+  | check(($add - ($add - classification_labels)) - ["failure:\($v.classification)"] == [];
+      "the classification label does not match `classification`")
+  | check(($add | index("ai:fix-flaky")) == null
+        or ($confident and ($issue.labels - $remove + $add | index("failure:ai-fixable")) != null);
+      "`ai:fix-flaky` needs `failure:ai-fixable` and medium or high confidence")
+  | check($v.closeIssue != true
+        or ($confident and $v.classification == "ci-environment"
+          and ($add - ["failure:ai-fixable", "ai:fix-flaky"]) == $add);
+      "only a `ci-environment` verdict of medium or high confidence with no fix request can close the issue")
   | check(($issue.isPullRequest | not) and ($issue.labels | index("failed-test") != null);
       "the target is not a failed-test issue")
   | {
