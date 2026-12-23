@@ -12,6 +12,7 @@ import {
   AgentBuilderAuditAction,
   agentAuditEvent,
   conversationAuditEvent,
+  mcpToolCallAuditEvent,
   toolAuditEvent,
 } from './audit_events';
 
@@ -130,6 +131,67 @@ describe('Agent Builder audit event builders', () => {
           outcome: AUDIT_OUTCOME.SUCCESS,
         },
       });
+    });
+  });
+
+  describe('mcpToolCallAuditEvent', () => {
+    it('returns an access event naming the tool, the client and the duration of a successful call', () => {
+      const event = mcpToolCallAuditEvent({
+        toolId: 'platform.core.search',
+        userAgent: 'claude-code/2.1.0',
+        durationMs: 12.5,
+        outcome: AUDIT_OUTCOME.SUCCESS,
+      });
+
+      expect(event).toEqual({
+        message: 'User has called tool [id=platform.core.search] through the MCP server',
+        event: {
+          action: AgentBuilderAuditAction.MCP_TOOL_CALL,
+          category: [AUDIT_CATEGORY.API],
+          type: [AUDIT_TYPE.ACCESS],
+          outcome: AUDIT_OUTCOME.SUCCESS,
+          duration: 12_500_000,
+        },
+        mcp: { method: { name: 'tools/call' } },
+        gen_ai: { tool: { name: 'platform.core.search' } },
+        user_agent: { original: 'claude-code/2.1.0' },
+      });
+    });
+
+    it('returns a failure event with an error code and no error text', () => {
+      const event = mcpToolCallAuditEvent({
+        toolId: 'platform.core.search',
+        durationMs: 1,
+        outcome: AUDIT_OUTCOME.FAILURE,
+      });
+
+      expect(event).toMatchObject({
+        message: 'Failed attempt to call tool [id=platform.core.search] through the MCP server',
+        event: { outcome: AUDIT_OUTCOME.FAILURE },
+      });
+      expect(event.error).toStrictEqual({ code: 'tool_error' });
+    });
+
+    it('returns an event with an unknown outcome for a call whose result is not known', () => {
+      const event = mcpToolCallAuditEvent({
+        toolId: 'platform.core.search',
+        durationMs: 1,
+        outcome: AUDIT_OUTCOME.UNKNOWN,
+      });
+
+      expect(event).toMatchObject({
+        message: 'User is calling tool [id=platform.core.search] through the MCP server',
+        event: { outcome: AUDIT_OUTCOME.UNKNOWN },
+      });
+      expect(event.error).toBeUndefined();
+    });
+
+    it('leaves the tool out when the call names a tool the server does not expose', () => {
+      const event = mcpToolCallAuditEvent({ durationMs: 1, outcome: AUDIT_OUTCOME.FAILURE });
+
+      expect(event.message).toBe('Failed attempt to call a tool through the MCP server');
+      expect(event.gen_ai).toBeUndefined();
+      expect(event.user_agent).toBeUndefined();
     });
   });
 });

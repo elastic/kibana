@@ -14,7 +14,7 @@ import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
 import React, { useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import { SERVICE_NAME, SPAN_ID, TRACE_ID, TRANSACTION_ID } from '@kbn/apm-types';
-import type { DocViewActions } from '@kbn/unified-doc-viewer/src/services/types';
+import type { DocViewActions } from '@kbn/unified-doc-viewer/types';
 import { DataSourcesProvider } from '../../../../hooks/use_data_sources';
 import {
   getTabContentAvailableHeight,

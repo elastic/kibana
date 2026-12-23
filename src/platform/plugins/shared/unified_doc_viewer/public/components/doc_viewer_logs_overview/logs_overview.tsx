@@ -26,7 +26,7 @@ import { FieldActionsProvider } from '@kbn/unified-doc-viewer';
 import type { LogDocument, ObservabilityIndexes } from '@kbn/discover-utils/src';
 import { getStacktraceFields } from '@kbn/discover-utils/src';
 import { css } from '@emotion/react';
-import type { DocViewActions } from '@kbn/unified-doc-viewer/src/services/types';
+import type { DocViewActions } from '@kbn/unified-doc-viewer/types';
 import type { RestorableStateProviderProps } from '@kbn/restorable-state';
 import { LogsOverviewHeader } from './logs_overview_header';
 import { getUnifiedDocViewerServices } from '../../plugin';

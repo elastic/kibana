@@ -23,16 +23,6 @@ export const UNIVERSAL_SOURCE_LABEL = i18n.translate(
   { defaultMessage: 'Universal' }
 );
 
-export const CLASSIC_ALERTING_LABEL = i18n.translate(
-  'xpack.alertingV2EpisodesUi.source.classicAlertingLabel',
-  { defaultMessage: 'Classic Alerting' }
-);
-
-export const UNIVERSAL_ALERTING_LABEL = i18n.translate(
-  'xpack.alertingV2EpisodesUi.source.universalAlertingLabel',
-  { defaultMessage: 'Universal Alerting' }
-);
-
 /** `source` written on events of native v2 rules; it carries no information worth showing. */
 export const NATIVE_RULE_SOURCE = NATIVE_EPISODE_SOURCE;
 
@@ -64,12 +54,6 @@ export const getEpisodeSourceLabel = (
   sourceId?: string,
   sources?: ReadonlyArray<Pick<EpisodeDataSource, 'id' | 'label'>>
 ): string => resolve(sourceId, sources, UNIVERSAL_SOURCE_LABEL, CLASSIC_SOURCE_LABEL);
-
-/** Short system name used where a sentence names the failing system. */
-export const getEpisodeSourceAlertingName = (
-  sourceId?: string,
-  sources?: ReadonlyArray<Pick<EpisodeDataSource, 'id' | 'label'>>
-): string => resolve(sourceId, sources, UNIVERSAL_ALERTING_LABEL, CLASSIC_ALERTING_LABEL);
 
 export const ELASTIC_SOURCE_ICON: IconType = 'logoElastic';
 

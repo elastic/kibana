@@ -153,6 +153,7 @@ describe('registerRoutes', () => {
           summary: 'Create a resource',
           description: 'Creates a resource.',
           operationId: 'createResourceOp',
+          spaceIsolated: false,
         },
         handler: jest.fn(),
         security: disabledAuthz,
@@ -165,9 +166,11 @@ describe('registerRoutes', () => {
         summary: 'Create a resource',
         description: 'Creates a resource.',
         operationId: 'createResourceOp',
+        spaceIsolated: false,
       })
     );
     expect(versionedRouteConfig.options).not.toHaveProperty('operationId');
+    expect(versionedRouteConfig.options).not.toHaveProperty('spaceIsolated');
   });
 
   it('forwards response schemas to versioned and unversioned routes', () => {

@@ -193,6 +193,7 @@ export class APMPlugin implements Plugin<
       plugins: resourcePlugins,
       telemetryUsageCounter,
       kibanaVersion,
+      isDev: this.initContext.env.mode.dev,
     });
 
     const { getApmIndices } = plugins.apmDataAccess;

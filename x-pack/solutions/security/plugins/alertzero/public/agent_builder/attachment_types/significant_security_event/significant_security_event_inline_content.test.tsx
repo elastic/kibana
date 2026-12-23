@@ -857,7 +857,8 @@ describe('SignificantSecurityEventInlineContent', () => {
           executed: boolean;
           row_count: number;
           hit: boolean;
-          inconclusive_reason?: 'rows_unclassifiable' | 'execute_failed';
+          row_limit_reached?: boolean;
+          inconclusive_reason?: 'rows_unclassifiable' | 'execute_failed' | 'unlinked_to_report';
         };
       } = {}
     ): Tier2Behavior => ({
@@ -942,6 +943,34 @@ describe('SignificantSecurityEventInlineContent', () => {
       expect(
         screen.getByTestId('alertzeroSignificantSecurityEventQueriesRunNonExecutable')
       ).toHaveTextContent('1 behavior not run: 1 with an unrunnable query');
+    });
+
+    it('words a row count that reached the limit as a floor, and a match nothing ties to the report with its rows', async () => {
+      const unlinked = {
+        executed: true,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report' as const,
+      };
+      await renderOpen([
+        behaviorAt(1, {
+          validated_esql: EXECUTABLE_ESQL,
+          execution: { executed: true, row_count: 100, hit: true, row_limit_reached: true },
+        }),
+        behaviorAt(2, {
+          validated_esql: EXECUTABLE_ESQL,
+          execution: { ...unlinked, row_count: 2 },
+        }),
+        behaviorAt(3, {
+          validated_esql: EXECUTABLE_ESQL,
+          execution: { ...unlinked, row_count: 100, row_limit_reached: true },
+        }),
+      ]);
+
+      expect(screen.getByText('Hit: at least 100 rows')).toBeInTheDocument();
+      expect(screen.getByText('Needs review: 2 rows')).toBeInTheDocument();
+      expect(screen.getByText('Needs review: at least 100 rows')).toBeInTheDocument();
+      expect(screen.queryByText('Inconclusive')).not.toBeInTheDocument();
+      expect(screen.queryByText('unlinked_to_report')).not.toBeInTheDocument();
     });
 
     it('tells the behavior outcomes apart and surfaces their reasons', async () => {
@@ -1922,6 +1951,236 @@ describe('SignificantSecurityEventInlineContent', () => {
       );
 
       expect(screen.getByTestId(SSE_ATTACHMENT_BASIS_TEST_ID)).toHaveTextContent('Weak IOC');
+    });
+  });
+
+  describe('a match nothing ties to the report', () => {
+    const READS_AS_CLEARED = /benign|not a hit|no confirmed hit|\bclean\b/i;
+    const MATCH_INDEX = '.ds-logs-endpoint.events.process-default-2026.09.22-000001';
+    const NEEDS_REVIEW_BULLET =
+      'Needs review: the Behavior Hunt query for T1543.002 matched at least 100 row(s), and nothing ties them to this report.';
+    const IOC_HUNT_COUNTS = {
+      total_hits: 3,
+      returned_hits: 1,
+      affected_hosts: 5,
+      affected_users: 4,
+    };
+    const NO_IOC_HUNT_COUNTS = {
+      total_hits: 0,
+      returned_hits: 0,
+      affected_hosts: 0,
+      affected_users: 0,
+    };
+
+    /** The match row as the hunt stored it: extraction confidence 0.93 on the behavior. */
+    const matchRow: Tier2Behavior = {
+      technique_id: 'T1543.002',
+      tactic_ids: ['TA0003'],
+      confidence: 0.93,
+      title: 'Systemd service persistence',
+      validated_esql: EXECUTABLE_ESQL,
+      execution: {
+        executed: true,
+        row_count: 100,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report',
+        row_limit_reached: true,
+      },
+      unlinked_match: {
+        hosts: ['match-host-1'],
+        users: ['match-user-1'],
+        hits: [{ id: 'match-evt-1', index: MATCH_INDEX }],
+      },
+    };
+
+    const needsReviewData = ({
+      counts = IOC_HUNT_COUNTS,
+      withRows = true,
+    }: { counts?: HuntResultData['tier1']['counts']; withRows?: boolean } = {}): SseData => ({
+      ...baseData,
+      title: 'Systemd service persistence',
+      severity: 'low',
+      confidence: 0.3,
+      unconfirmed_technique_id: 'T1543.002',
+      security_knowledge_indicators: [
+        {
+          type: 'technique',
+          value: 'T1543.002 (Systemd Service)',
+          confidence: 0.3,
+          technique_id: 'T1543.002',
+        },
+      ],
+      entities: withRows
+        ? [
+            { field: 'host.name', value: 'match-host-1' },
+            { field: 'user.name', value: 'match-user-1' },
+          ]
+        : [],
+      hypothesis_tested: 'Systemd service persistence',
+      evidence_for: [NEEDS_REVIEW_BULLET],
+      evidence_against: [],
+      detections: [],
+      events: withRows
+        ? [
+            {
+              event_id: 'match-evt-1',
+              source_index: MATCH_INDEX,
+              matched: { technique_id: 'T1543.002', field: 'process.name' },
+            },
+          ]
+        : [],
+      hunt_result: {
+        has_confirmed_hit: false,
+        hit_sources: [],
+        time_range: huntResult.time_range,
+        tier1: {
+          status: counts.total_hits > 0 ? 'environment_hits_found' : 'no_environment_hits',
+          counts,
+          per_index: [],
+        },
+        tier2: {
+          status: 'behaviors_proposed',
+          behaviors: [
+            withRows
+              ? { ...matchRow, confidence: 0.3 }
+              : { ...matchRow, confidence: 0.3, unlinked_match: undefined },
+          ],
+        },
+      },
+    });
+
+    const confirmedWithMatchRow: Array<[string, SseData]> = [
+      [
+        'a report-scoped finding',
+        {
+          ...baseData,
+          hunt_result: {
+            ...huntResult,
+            tier2: {
+              status: 'behaviors_proposed',
+              behaviors: [
+                {
+                  technique_id: 'T1021',
+                  tactic_ids: ['TA0008'],
+                  confidence: 0.75,
+                  title: 'Lateral movement via RDP',
+                  validated_esql: EXECUTABLE_ESQL,
+                  execution: { executed: true, row_count: 0, hit: false },
+                },
+                matchRow,
+              ],
+            },
+          },
+        },
+      ],
+      [
+        'a technique-scoped finding IOC Hunt confirmed',
+        {
+          ...baseData,
+          corroborated_technique_id: 'T1543.002',
+          hunt_result: {
+            ...huntResult,
+            tier2: { status: 'behaviors_proposed', behaviors: [matchRow] },
+          },
+        },
+      ],
+    ];
+
+    const renderCard = (data: SseData) =>
+      renderWithI18n(
+        <SignificantSecurityEventInlineContent {...renderProps(buildAttachment(data))} />
+      );
+
+    const openQueriesRun = async (count: number) => {
+      const accordion = screen.getByTestId(SSE_ATTACHMENT_QUERIES_RUN_TEST_ID);
+      await userEvent
+        .setup()
+        .click(within(accordion).getByRole('button', { name: `Queries run (${count})` }));
+      return accordion;
+    };
+
+    const rowFor = (accordion: HTMLElement, techniqueId: string): HTMLElement => {
+      const row = within(accordion)
+        .getAllByRole('row')
+        .find((candidate) => candidate.textContent?.includes(techniqueId));
+      if (!row) {
+        throw new Error(`expected a query row for ${techniqueId}`);
+      }
+      return row;
+    };
+
+    it('shows a finding that needs review at low, with the match rows and no extraction numbers', async () => {
+      renderCard(needsReviewData());
+
+      const statusRow = screen.getByTestId('alertzeroSignificantSecurityEventStatusRow');
+      expect(
+        within(statusRow).getByTestId('alertzeroSignificantSecurityEventConfirmedHit')
+      ).toHaveTextContent(/^Needs review$/);
+      expect(statusRow).toHaveTextContent('low · open · 30% confidence');
+      expect(screen.getByTestId(SSE_ATTACHMENT_TEST_ID)).not.toHaveTextContent(/93%|critical/);
+      expect(
+        screen.getByTestId('alertzeroSignificantSecurityEventIocHuntWholeReport')
+      ).toHaveTextContent(
+        'IOC Hunt matched 3 events across the whole report. None of them is tied to this match.'
+      );
+      const entityLine = screen.getByTestId(SSE_ATTACHMENT_ENTITY_LINE_TEST_ID);
+      expect(entityLine).toHaveTextContent('1 host · 1 user');
+      expect(entityLine).not.toHaveTextContent(/5 hosts|4 users/);
+      expect(
+        within(screen.getByTestId('alertzeroSignificantSecurityEventEvidence')).getByText(
+          NEEDS_REVIEW_BULLET
+        )
+      ).toBeInTheDocument();
+      const row = rowFor(await openQueriesRun(1), 'T1543.002');
+      expect(within(row).getByText('Needs review: at least 100 rows')).toBeInTheDocument();
+      expect(row).not.toHaveTextContent('%');
+    });
+
+    it('leaves the IOC Hunt note out when IOC Hunt matched nothing', () => {
+      renderCard(needsReviewData({ counts: NO_IOC_HUNT_COUNTS }));
+
+      expect(
+        screen.queryByTestId('alertzeroSignificantSecurityEventIocHuntWholeReport')
+      ).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['with IOC Hunt hits on the report', needsReviewData()],
+      ['with no IOC Hunt hits', needsReviewData({ counts: NO_IOC_HUNT_COUNTS })],
+      ['built with no rows', needsReviewData({ withRows: false })],
+    ])('never reads as cleared, %s', async (_name, data) => {
+      renderCard(data);
+      await openQueriesRun(1);
+
+      expect(screen.getByTestId(SSE_ATTACHMENT_TEST_ID).textContent).not.toMatch(READS_AS_CLEARED);
+    });
+
+    it.each(confirmedWithMatchRow)(
+      'shows the match row on %s as needs review, with no extraction confidence',
+      async (_name, data) => {
+        renderCard(data);
+
+        expect(
+          screen.getByTestId('alertzeroSignificantSecurityEventConfirmedHit')
+        ).toHaveTextContent(/^Confirmed hit$/);
+        const behaviors = data.hunt_result?.tier2?.behaviors ?? [];
+        const row = rowFor(await openQueriesRun(behaviors.length), 'T1543.002');
+        expect(within(row).getByText('Needs review: at least 100 rows')).toBeInTheDocument();
+        expect(row).not.toHaveTextContent('93%');
+        expect(
+          screen.queryByTestId('alertzeroSignificantSecurityEventIocHuntWholeReport')
+        ).not.toBeInTheDocument();
+        expect(screen.getByTestId(SSE_ATTACHMENT_TEST_ID).textContent).not.toMatch(
+          READS_AS_CLEARED
+        );
+      }
+    );
+
+    it('keeps the match percent on a row that is not a match', async () => {
+      const [[, reportScoped]] = confirmedWithMatchRow;
+      renderCard(reportScoped);
+
+      expect(rowFor(await openQueriesRun(2), 'T1021')).toHaveTextContent('75%');
     });
   });
 });

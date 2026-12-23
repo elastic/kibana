@@ -15,6 +15,7 @@ export { EmptyPlaceholder } from './empty_placeholder';
 
 export { useCommonChartStyles } from './common_chart_styles';
 export * from './endzones';
+export * from './time_chart_x_domain';
 export * from './warnings';
 
 /**

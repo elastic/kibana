@@ -181,3 +181,8 @@ export const getListExternalSourcesUrl = (
     spaceId
   );
 };
+
+export const getConnectorUrl = (id: string, spaceId?: string): string =>
+  withSpace(`/api/actions/connector/${encodeURIComponent(id)}`, spaceId);
+
+export const getConnectorsUrl = (): string => '/api/actions/connectors';

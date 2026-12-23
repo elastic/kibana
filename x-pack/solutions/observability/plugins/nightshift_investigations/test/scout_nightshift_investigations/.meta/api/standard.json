@@ -1,5 +1,5 @@
 {
-  "sha1": "d62ddece4cf51a07a7ff2c559558c887fd225f3a",
+  "sha1": "9b332411b736b5e2b06915a60de4b349fc9bf4b7",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -494,6 +494,62 @@
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/memory_page_authorization.spec.ts",
         "line": 93,
         "column": 52
+      }
+    },
+    {
+      "id": "f7b29e8decdc5f6-3fc7cd851d5e302",
+      "title": "Nightshift in a second space sets the second space up with the accounts the default space runs as",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/multi_space.spec.ts",
+        "line": 109,
+        "column": 9
+      }
+    },
+    {
+      "id": "f7b29e8decdc5f6-8d8ca0ab58335f3",
+      "title": "Nightshift in a second space leaves the default space set up as it was",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/multi_space.spec.ts",
+        "line": 131,
+        "column": 14
+      }
+    },
+    {
+      "id": "f7b29e8decdc5f6-c7711fe4ec6d356",
+      "title": "Nightshift in a second space runs an investigation in the second space that the default space does not see",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/multi_space.spec.ts",
+        "line": 140,
+        "column": 45
+      }
+    },
+    {
+      "id": "f7b29e8decdc5f6-417f4819a2733c5",
+      "title": "Nightshift in a second space refuses the second space again once the flag is off, and keeps the default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/multi_space.spec.ts",
+        "line": 169,
+        "column": 14
       }
     },
     {
