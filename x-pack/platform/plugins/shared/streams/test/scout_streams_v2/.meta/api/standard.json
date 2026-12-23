@@ -1,9 +1,65 @@
 {
-  "sha1": "43fe61d0d3af05d9b7e0bdbf49549c0d39d7156b",
+  "sha1": "86bd7b801233265829f51eff66fc5a2d22989d69",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "fbd244c0ebed611-7f4ca22be0f40c0",
+      "title": "POST /internal/streams/unit/{id}/_stats answers what the real stack answered for the same window",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/unit_stats.spec.ts",
+        "line": 47,
+        "column": 49
+      }
+    },
+    {
+      "id": "fbd244c0ebed611-f57a432cfd4129e",
+      "title": "POST /internal/streams/unit/{id}/_stats answers the series that the include options ask for",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/unit_stats.spec.ts",
+        "line": 50,
+        "column": 47
+      }
+    },
+    {
+      "id": "fbd244c0ebed611-ff67d2f062e5d3e",
+      "title": "POST /internal/streams/unit/{id}/_stats counts fewer items for the second half of the window than for all of it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/unit_stats.spec.ts",
+        "line": 56,
+        "column": 70
+      }
+    },
+    {
+      "id": "fbd244c0ebed611-c7a19e00f810949",
+      "title": "POST /internal/streams/unit/{id}/_stats reports no data for a window before the recording",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/unit_stats.spec.ts",
+        "line": 78,
+        "column": 15
+      }
+    },
     {
       "id": "014111256117186-3505fd1582afaa6",
       "title": "Streams V2 privileges V2 read can read the unit but not manage it or use legacy routes",
