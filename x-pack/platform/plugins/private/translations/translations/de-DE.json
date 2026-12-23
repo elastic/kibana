@@ -25787,8 +25787,6 @@
     "xpack.contextEngine.viewKi.metadata.provenanceByOnly": "Von {writer}",
     "xpack.contextEngine.viewKi.metadata.tags": "Tags",
     "xpack.contextEngine.viewKi.metadata.updated": "Aktualisiert",
-    "xpack.contextEngine.viewKi.missingIndex.body": "Öffnen Sie diese Seite über die Liste der Wissensindikatoren.",
-    "xpack.contextEngine.viewKi.missingIndex.title": "Fehlender Indexparameter",
     "xpack.contextEngine.viewKi.writerProvenance.agentTooltip": "Agent {agentId}",
     "xpack.contextEngine.viewKi.writerProvenance.agentWithWriterDetail": "Agent {agent} mit {writer}",
     "xpack.contextEngine.viewKi.writerProvenance.schemeTooltip": "{scheme} {identifier}",
