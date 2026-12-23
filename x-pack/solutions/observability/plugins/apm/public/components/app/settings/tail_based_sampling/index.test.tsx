@@ -290,6 +290,20 @@ describe('TailBasedSamplingSettings', () => {
       expect(getSwitch()).toBeDisabled();
     });
 
+    it('drops the draft and reloads when applying hits a conflict', async () => {
+      mockCallApmApi.mockRejectedValueOnce({ body: { statusCode: 409 } });
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(screen.getAllByTestId('apmTailBasedSamplingDeletePolicyButton')[0]);
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
+
+      await waitFor(() => expect(mockToasts.addWarning).toHaveBeenCalled());
+      expect(refetch).toHaveBeenCalled();
+      // The saved policies are shown again, not the draft.
+      expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument();
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
+    });
+
     it('sends the stored version when applying edits', async () => {
       mockCallApmApi.mockResolvedValueOnce(savedAndEnabled);
       render(<TailBasedSamplingSettings />);

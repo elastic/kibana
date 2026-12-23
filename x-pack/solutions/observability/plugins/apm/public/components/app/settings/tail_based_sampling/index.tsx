@@ -111,11 +111,13 @@ export function TailBasedSamplingSettings() {
       );
     } catch (error) {
       if (error.body?.statusCode === 409) {
-        // Keep the draft, so the user can apply it again on top of the newer save.
+        // The draft is a full copy of the policy list. Applying it on top of the newer save
+        // would overwrite the other change without showing it, so drop it and show the newer one.
+        setDraft(undefined);
         toasts.addWarning(
           i18n.translate('xpack.apm.tailBasedSampling.apply.conflict', {
             defaultMessage:
-              'The settings were changed by someone else. They have been reloaded. Your changes are kept, so check them and apply again.',
+              'The settings were changed by someone else. They have been reloaded and your changes were not saved. Check the policies and make your changes again.',
           })
         );
         refetch();
