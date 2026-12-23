@@ -44,6 +44,7 @@ import { useGetWatchlists } from '../api/hooks/use_get_watchlists';
 import { useErrorToast } from '../../common/hooks/use_error_toast';
 import { useAppToasts } from '../../common/hooks/use_app_toasts';
 import { DataViewContext } from '../components/home/entities_table';
+import { useEntityAnalyticsTimeRange } from '../components/home/use_entity_analytics_time_range';
 import {
   EntitiesGroups,
   EntitiesGrid,
@@ -307,9 +308,8 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     entityAttachmentsEnabled && cases.config.attachmentsEnabled && canAttachToCase;
   const { isAgentChatExperienceEnabled } = useAgentBuilderAvailability();
   const reportAddToChat = useReportAddToChat();
+  const { timeRange, setTimeRange } = useEntityAnalyticsTimeRange();
   const {
-    timeRange,
-    setTimeRange,
     entityFilters,
     setEntityFilters,
     groupsSelected,

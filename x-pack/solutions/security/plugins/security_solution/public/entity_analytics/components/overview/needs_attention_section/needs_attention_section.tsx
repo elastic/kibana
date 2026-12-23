@@ -125,7 +125,7 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
         summary.status === 'pending' ? (
           <EuiSkeletonRectangle
             width={220}
-            height={16}
+            height={20}
             borderRadius="m"
             contentAriaLabel={SUMMARY_SKELETON_LABEL}
           />
