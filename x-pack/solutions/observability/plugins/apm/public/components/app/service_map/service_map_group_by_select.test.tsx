@@ -58,14 +58,12 @@ describe('ServiceMapGroupBySelect', () => {
     expect(getSelect()).toHaveTextContent(getStrategyLabel('service.namespace'));
   });
 
-  it('shows the strategy picked', async () => {
-    render(<ServiceMapGroupBySelect groupBy={createGroupBy({ value: 'namePrefix' })} />);
+  it.each(['namePrefix', 'none'] as const)('shows %s as the option selected', async (value) => {
+    render(<ServiceMapGroupBySelect groupBy={createGroupBy({ value })} />);
 
     const listbox = await openSelect();
 
-    expect(within(listbox).getByRole('option', { selected: true })).toBe(
-      getOption(listbox, 'namePrefix')
-    );
+    expect(within(listbox).getByRole('option', { selected: true })).toBe(getOption(listbox, value));
   });
 
   it('lists automatic first, then the strategies of the response in a fixed order', async () => {
@@ -124,34 +122,14 @@ describe('ServiceMapGroupBySelect', () => {
     expect(new Set(names).size).toBe(sources.length);
   });
 
-  it('changes Group by when an option is picked', async () => {
+  it.each(['namePrefix', 'none'] as const)('passes %s on when it is picked', async (value) => {
     const groupBy = createGroupBy();
     render(<ServiceMapGroupBySelect groupBy={groupBy} />);
 
     const listbox = await openSelect();
-    await userEvent.click(getOption(listbox, 'namePrefix'));
+    await userEvent.click(getOption(listbox, value));
 
-    expect(groupBy.onChange).toHaveBeenCalledWith('namePrefix');
-  });
-
-  it('shows none when it is picked', async () => {
-    render(<ServiceMapGroupBySelect groupBy={createGroupBy({ value: 'none' })} />);
-
-    const listbox = await openSelect();
-
-    expect(within(listbox).getByRole('option', { selected: true })).toBe(
-      getOption(listbox, 'none')
-    );
-  });
-
-  it('draws the map ungrouped when none is picked', async () => {
-    const groupBy = createGroupBy();
-    render(<ServiceMapGroupBySelect groupBy={groupBy} />);
-
-    const listbox = await openSelect();
-    await userEvent.click(getOption(listbox, 'none'));
-
-    expect(groupBy.onChange).toHaveBeenCalledWith('none');
+    expect(groupBy.onChange).toHaveBeenCalledWith(value);
   });
 
   it('changes Group by from the keyboard', async () => {
