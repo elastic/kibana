@@ -275,20 +275,30 @@ export function parseExternalResumeFormFields(
       }
     }
   }
-  // A `false` box can switch branches on or off, so repeat until a set of boxes comes back:
-  // a stable set, or a cycle that the final validation rejects.
-  let filled: string[] = [];
-  const seen = new Set<string>();
-  while (schema && !seen.has(JSON.stringify(filled))) {
-    seen.add(JSON.stringify(filled));
-    const values = { ...input, ...Object.fromEntries(filled.map((name) => [name, false])) };
-    const active = resolveConditionalSchema(schema, values).properties ?? {};
-    filled = uncheckedBranchBoxes.filter((name) => Object.hasOwn(active, name));
+  if (schema) {
+    for (const name of getActiveBoxes(schema, input, uncheckedBranchBoxes)) input[name] = false;
   }
-  for (const name of filled) input[name] = false;
 
   return { input, errors };
 }
+
+// A `false` box can switch branches on or off, so repeat until a set of boxes comes back:
+// a stable set, or a cycle that the final validation rejects.
+const getActiveBoxes = (
+  schema: JsonModelSchemaType,
+  input: Record<string, unknown>,
+  boxes: string[]
+): string[] => {
+  let filled: string[] = [];
+  const seen = new Set<string>();
+  while (!seen.has(JSON.stringify(filled))) {
+    seen.add(JSON.stringify(filled));
+    const values = { ...input, ...Object.fromEntries(filled.map((name) => [name, false])) };
+    const active = resolveConditionalSchema(schema, values).properties ?? {};
+    filled = boxes.filter((name) => Object.hasOwn(active, name));
+  }
+  return filled;
+};
 
 export function parseExternalResumeFormBody(
   body: Record<string, unknown>,
