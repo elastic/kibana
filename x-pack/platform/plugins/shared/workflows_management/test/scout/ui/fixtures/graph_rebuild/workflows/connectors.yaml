@@ -11,24 +11,24 @@ triggers:
   - type: manual
 steps:
   - name: notify_start
-    type: slack
+    type: slack2.sendMessage
     connector-id: __SLACK_CONNECTOR_ID__
     with:
-      message: "starting"
+      text: "starting"
   - name: notify_each
     type: foreach
     foreach: "${{ consts.channels }}"
     steps:
       - name: notify_channel
-        type: slack
+        type: slack2.sendMessage
         connector-id: __SLACK_CONNECTOR_ID__
         with:
-          message: "channel {{ foreach.item }}"
+          text: "channel {{ foreach.item }}"
   - name: notify_unknown
-    type: slack
+    type: slack2.sendMessage
     connector-id: not_existing
     with:
-      message: "an id no connector has"
+      text: "an id no connector has"
   - name: list_held_messages
     type: mimecast.listHeldMessages
     connector-id: __MIMECAST_CONNECTOR_ID__
