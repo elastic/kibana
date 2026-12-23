@@ -27,10 +27,12 @@ import { TaskRunnerFactory } from '../task_runner_factory';
 import { inMemoryMetricsMock } from '../../monitoring/in_memory_metrics.mock';
 import { actionsAuthorizationMock, actionsMock } from '../../mocks';
 import { buildTypeFromStoredSpec } from './build_type_from_stored_spec';
+import { createCatalogIconStore } from './catalog_icon_store';
 import { loadCatalogConnectorTypes } from './load_catalog_connector_types';
 import type {
   CatalogDefinitionRef,
   ConnectorCatalogStorage,
+  StoredCatalogAsset,
   StoredCatalogDefinition,
 } from './types';
 
@@ -53,17 +55,43 @@ const createDefinition = (
   catalogVersion: '2026.11.1',
 });
 
-const createManifest = (refs: CatalogDefinitionRef[]): { raw: string } => ({
-  raw: JSON.stringify({ connectors: refs }),
+const iconHash = (char: string): string => char.repeat(64);
+
+const createManifest = (
+  refs: CatalogDefinitionRef[],
+  iconHashes: Record<string, string> = {}
+): { raw: string } => ({
+  raw: JSON.stringify({
+    connectors: refs,
+    typeMetadata: Object.fromEntries(
+      Object.entries(iconHashes).map(([id, sha256]) => [
+        id,
+        { icon: { path: `assets/${sha256}.svg`, contentHash: `sha256:${sha256}` } },
+      ])
+    ),
+  }),
+});
+
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+const createAsset = (sha256: string, svg = SVG): StoredCatalogAsset => ({
+  sha256,
+  content: Buffer.from(svg).toString('base64'),
 });
 
 const createStorage = ({
   manifest,
   definitions = [],
+  assets = [],
 }: {
   manifest?: { raw: string };
   definitions?: StoredCatalogDefinition[];
-}): jest.Mocked<Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions'>> => ({
+  assets?: StoredCatalogAsset[];
+}): jest.Mocked<Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions' | 'getAssets'>> => ({
+  getAssets: jest
+    .fn()
+    .mockImplementation(async (sha256s: string[]) =>
+      assets.filter(({ sha256 }) => sha256s.includes(sha256))
+    ),
   getManifest: jest.fn().mockResolvedValue(manifest),
   getDefinitions: jest
     .fn()
@@ -91,6 +119,7 @@ describe('loadCatalogConnectorTypes', () => {
   const KIBANA_VERSION = '9.5.0';
   const encryptedSavedObjectsClient = encryptedSavedObjectsMock.createClient();
   let registry: ActionTypeRegistry;
+  let iconStore: ReturnType<typeof createCatalogIconStore>;
   let actionExecutor: ActionExecutor;
   let licenseState: ReturnType<typeof licenseStateMock.create>;
 
@@ -128,6 +157,7 @@ describe('loadCatalogConnectorTypes', () => {
     loadCatalogConnectorTypes({
       storage,
       actionTypeRegistry: registry,
+      iconStore,
       buildType: (definition) => buildTypeFromStoredSpec(definition, actions),
       logger,
       signal,
@@ -135,6 +165,7 @@ describe('loadCatalogConnectorTypes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    iconStore = createCatalogIconStore();
     actionExecutor = new ActionExecutor({
       isESOCanEncrypt: true,
       connectorRateLimiter: new ConnectorRateLimiter({
@@ -318,6 +349,7 @@ describe('loadCatalogConnectorTypes', () => {
         loadCatalogConnectorTypes({
           storage,
           actionTypeRegistry: registry,
+          iconStore,
           buildType,
           logger,
           signal: new AbortController().signal,
@@ -382,6 +414,7 @@ describe('loadCatalogConnectorTypes', () => {
       loadCatalogConnectorTypes({
         storage,
         actionTypeRegistry: registry,
+        iconStore,
         buildType,
         logger,
         signal: new AbortController().signal,
@@ -555,6 +588,7 @@ describe('loadCatalogConnectorTypes', () => {
       loadCatalogConnectorTypes({
         storage,
         actionTypeRegistry: registry,
+        iconStore,
         buildType,
         logger,
         signal: new AbortController().signal,
@@ -697,5 +731,173 @@ describe('loadCatalogConnectorTypes', () => {
     await expect(load(storage, controller.signal)).resolves.toBe(0);
 
     expect(registry.has('.declarative-a')).toBe(false);
+  });
+
+  describe('icons', () => {
+    const definitions = [
+      createDefinition('.declarative-a', '1.0'),
+      createDefinition('.declarative-b', '1.0'),
+    ];
+    const refs = [
+      { id: '.declarative-a', version: '1.0' },
+      { id: '.declarative-b', version: '1.0' },
+    ];
+
+    it('stores the decoded icon bytes per connector id with 1 asset read', async () => {
+      const storage = createStorage({
+        manifest: createManifest(refs, {
+          '.declarative-a': iconHash('a'),
+          '.declarative-b': iconHash('b'),
+        }),
+        definitions,
+        assets: [createAsset(iconHash('a')), createAsset(iconHash('b'), '<svg id="b"/>')],
+      });
+
+      await load(storage);
+
+      expect(storage.getAssets).toHaveBeenCalledTimes(1);
+      expect(iconStore.get('.declarative-a')?.toString()).toBe(SVG);
+      expect(iconStore.get('.declarative-b')?.toString()).toBe('<svg id="b"/>');
+    });
+
+    it('reads a shared asset once', async () => {
+      const storage = createStorage({
+        manifest: createManifest(refs, {
+          '.declarative-a': iconHash('a'),
+          '.declarative-b': iconHash('a'),
+        }),
+        definitions,
+        assets: [createAsset(iconHash('a'))],
+      });
+
+      await load(storage);
+
+      expect(storage.getAssets).toHaveBeenCalledWith([iconHash('a')], expect.anything());
+      expect(iconStore.has('.declarative-a')).toBe(true);
+      expect(iconStore.has('.declarative-b')).toBe(true);
+    });
+
+    it('does not read assets when the manifest has no icons', async () => {
+      const storage = createStorage({ manifest: createManifest(refs), definitions });
+
+      await expect(load(storage)).resolves.toBe(2);
+
+      expect(storage.getAssets).not.toHaveBeenCalled();
+      expect(iconStore.has('.declarative-a')).toBe(false);
+    });
+
+    it('skips an icon whose asset is missing and keeps the others', async () => {
+      const storage = createStorage({
+        manifest: createManifest(refs, {
+          '.declarative-a': iconHash('a'),
+          '.declarative-b': iconHash('b'),
+        }),
+        definitions,
+        assets: [createAsset(iconHash('b'))],
+      });
+
+      await expect(load(storage)).resolves.toBe(2);
+
+      expect(iconStore.has('.declarative-a')).toBe(false);
+      expect(iconStore.has('.declarative-b')).toBe(true);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('".declarative-a"'));
+    });
+
+    it('skips an icon whose asset content is empty or not a string', async () => {
+      const storage = createStorage({
+        manifest: createManifest(refs, {
+          '.declarative-a': iconHash('a'),
+          '.declarative-b': iconHash('b'),
+        }),
+        definitions,
+        assets: [
+          { sha256: iconHash('a'), content: '' },
+          { sha256: iconHash('b'), content: undefined as unknown as string },
+        ],
+      });
+
+      await load(storage);
+
+      expect(iconStore.has('.declarative-a')).toBe(false);
+      expect(iconStore.has('.declarative-b')).toBe(false);
+    });
+
+    it('ignores an icon with an invalid hash', async () => {
+      const storage = createStorage({
+        manifest: createManifest(refs, { '.declarative-a': 'not-a-hash' }),
+        definitions,
+      });
+
+      await load(storage);
+
+      expect(storage.getAssets).not.toHaveBeenCalled();
+      expect(iconStore.has('.declarative-a')).toBe(false);
+    });
+
+    it('ignores an icon of a connector that is not in the manifest rows', async () => {
+      const storage = createStorage({
+        manifest: createManifest(refs, { '.unlisted': iconHash('a') }),
+        definitions,
+        assets: [createAsset(iconHash('a'))],
+      });
+
+      await load(storage);
+
+      expect(storage.getAssets).not.toHaveBeenCalled();
+      expect(iconStore.has('.unlisted')).toBe(false);
+    });
+
+    it('still registers the types when the icon read fails', async () => {
+      const storage = createStorage({
+        manifest: createManifest(refs, { '.declarative-a': iconHash('a') }),
+        definitions,
+      });
+      storage.getAssets.mockRejectedValue(new Error('boom'));
+
+      await expect(load(storage)).resolves.toBe(2);
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
+      expect(iconStore.has('.declarative-a')).toBe(false);
+    });
+
+    it('replaces the icons of the previous load', async () => {
+      await load(
+        createStorage({
+          manifest: createManifest(refs, { '.declarative-a': iconHash('a') }),
+          definitions,
+          assets: [createAsset(iconHash('a'))],
+        })
+      );
+      expect(iconStore.has('.declarative-a')).toBe(true);
+
+      await load(
+        createStorage({
+          manifest: createManifest(refs, { '.declarative-b': iconHash('b') }),
+          definitions,
+          assets: [createAsset(iconHash('b'))],
+        })
+      );
+
+      expect(iconStore.has('.declarative-a')).toBe(false);
+      expect(iconStore.has('.declarative-b')).toBe(true);
+    });
+
+    it('does not change the icons when the load is aborted during the asset read', async () => {
+      iconStore.replaceAll(new Map([['.declarative-a', Buffer.from('old')]]));
+      const controller = new AbortController();
+      const storage = createStorage({
+        manifest: createManifest(refs, { '.declarative-b': iconHash('b') }),
+        definitions,
+      });
+      storage.getAssets.mockImplementation(async () => {
+        controller.abort();
+        return [createAsset(iconHash('b'))];
+      });
+
+      await load(storage, controller.signal);
+
+      expect(iconStore.get('.declarative-a')?.toString()).toBe('old');
+      expect(iconStore.has('.declarative-b')).toBe(false);
+    });
   });
 });

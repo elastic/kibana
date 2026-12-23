@@ -7,6 +7,7 @@
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { getConnectorType } from '../../fixtures';
+import { createCatalogIconStore } from './catalog_icon_store';
 import { CATALOG_START_LOAD_TIMEOUT_MS } from './constants';
 import { startConnectorCatalog } from './start_connector_catalog';
 import type { ConnectorCatalogStorage, StoredCatalogDefinition } from './types';
@@ -27,9 +28,12 @@ const manifest = {
 
 describe('startConnectorCatalog', () => {
   const logger = loggingSystemMock.createLogger();
-  const storage: jest.Mocked<Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions'>> = {
+  const storage: jest.Mocked<
+    Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions' | 'getAssets'>
+  > = {
     getManifest: jest.fn(),
     getDefinitions: jest.fn(),
+    getAssets: jest.fn(),
   };
   const actionTypeRegistry = {
     has: jest.fn(),
@@ -45,6 +49,7 @@ describe('startConnectorCatalog', () => {
       isEnabled: true,
       storage,
       actionTypeRegistry,
+      iconStore: createCatalogIconStore(),
       buildType,
       logger,
       ...overrides,
@@ -107,6 +112,7 @@ describe('startConnectorCatalog', () => {
       isEnabled: true,
       storage: writableStorage,
       actionTypeRegistry,
+      iconStore: createCatalogIconStore(),
       buildType,
       logger,
     });

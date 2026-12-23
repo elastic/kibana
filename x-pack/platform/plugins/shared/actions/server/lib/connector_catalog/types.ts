@@ -102,6 +102,7 @@ export interface ConnectorCatalogStorage {
     refs: CatalogDefinitionRef[],
     options?: CatalogRequestOptions
   ): Promise<CatalogDefinitionRef[]>;
+  getAssets(sha256s: string[], options?: CatalogRequestOptions): Promise<StoredCatalogAsset[]>;
   getMissingAssets(sha256s: string[], options?: CatalogRequestOptions): Promise<string[]>;
   createDefinition(definition: StoredCatalogDefinition): Promise<{ created: boolean }>;
   createAsset(asset: StoredCatalogAsset): Promise<{ created: boolean }>;
