@@ -1,21 +1,21 @@
 {
   "components": {
     "destinations": {
-      "es-prod": {
+      "es-production": {
         "latency": {
           "average": {
-            "value": 0.18225739792682927,
+            "value": 0.18895150457142856,
             "unit": "s"
           }
         },
         "events": {
           "incoming": {
             "total": {
-              "value": 855,
+              "value": 705,
               "unit": "{item}"
             },
             "rate": {
-              "value": 5.218983671600794,
+              "value": 4.344021886476228,
               "unit": "{item}",
               "time_unit": "s"
             },
@@ -23,24 +23,24 @@
               "bucket_ms": 10000,
               "points": [
                 {
-                  "start": "2026-12-18T18:22:40.000Z",
-                  "value": 195
+                  "start": "2026-12-23T22:01:30.000Z",
+                  "value": 105
                 },
                 {
-                  "start": "2026-12-18T18:23:10.000Z",
-                  "value": 180
+                  "start": "2026-12-23T22:02:00.000Z",
+                  "value": 153
                 },
                 {
-                  "start": "2026-12-18T18:23:40.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:02:30.000Z",
+                  "value": 157
                 },
                 {
-                  "start": "2026-12-18T18:24:10.000Z",
-                  "value": 170
+                  "start": "2026-12-23T22:03:00.000Z",
+                  "value": 137
                 },
                 {
-                  "start": "2026-12-18T18:24:40.000Z",
-                  "value": 160
+                  "start": "2026-12-23T22:03:30.000Z",
+                  "value": 153
                 }
               ]
             }
@@ -84,36 +84,36 @@
               "unit": "{item}",
               "points": [
                 {
-                  "start": "2026-12-18T18:22:40.000Z",
-                  "total": 195,
+                  "start": "2026-12-23T22:01:30.000Z",
+                  "total": 105,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
                 },
                 {
-                  "start": "2026-12-18T18:23:10.000Z",
-                  "total": 180,
+                  "start": "2026-12-23T22:02:00.000Z",
+                  "total": 153,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
                 },
                 {
-                  "start": "2026-12-18T18:23:40.000Z",
-                  "total": 150,
+                  "start": "2026-12-23T22:02:30.000Z",
+                  "total": 157,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
                 },
                 {
-                  "start": "2026-12-18T18:24:10.000Z",
-                  "total": 170,
+                  "start": "2026-12-23T22:03:00.000Z",
+                  "total": 137,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
                 },
                 {
-                  "start": "2026-12-18T18:24:40.000Z",
-                  "total": 160,
+                  "start": "2026-12-23T22:03:30.000Z",
+                  "total": 153,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
@@ -123,21 +123,21 @@
           }
         }
       },
-      "es-dev": {
+      "es-staging": {
         "latency": {
           "average": {
-            "value": 0.1754090732195122,
+            "value": 0.189031335,
             "unit": "s"
           }
         },
         "events": {
           "incoming": {
             "total": {
-              "value": 855,
+              "value": 125,
               "unit": "{item}"
             },
             "rate": {
-              "value": 5.221597259119474,
+              "value": 0.7702213924370421,
               "unit": "{item}",
               "time_unit": "s"
             },
@@ -145,24 +145,24 @@
               "bucket_ms": 10000,
               "points": [
                 {
-                  "start": "2026-12-18T18:22:40.000Z",
-                  "value": 195
+                  "start": "2026-12-23T22:01:30.000Z",
+                  "value": 21
                 },
                 {
-                  "start": "2026-12-18T18:23:10.000Z",
-                  "value": 170
+                  "start": "2026-12-23T22:02:00.000Z",
+                  "value": 29
                 },
                 {
-                  "start": "2026-12-18T18:23:40.000Z",
-                  "value": 160
+                  "start": "2026-12-23T22:02:30.000Z",
+                  "value": 26
                 },
                 {
-                  "start": "2026-12-18T18:24:10.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:03:00.000Z",
+                  "value": 23
                 },
                 {
-                  "start": "2026-12-18T18:24:40.000Z",
-                  "value": 180
+                  "start": "2026-12-23T22:03:30.000Z",
+                  "value": 26
                 }
               ]
             }
@@ -206,36 +206,36 @@
               "unit": "{item}",
               "points": [
                 {
-                  "start": "2026-12-18T18:22:40.000Z",
-                  "total": 195,
+                  "start": "2026-12-23T22:01:30.000Z",
+                  "total": 21,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
                 },
                 {
-                  "start": "2026-12-18T18:23:10.000Z",
-                  "total": 170,
+                  "start": "2026-12-23T22:02:00.000Z",
+                  "total": 29,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
                 },
                 {
-                  "start": "2026-12-18T18:23:40.000Z",
-                  "total": 160,
+                  "start": "2026-12-23T22:02:30.000Z",
+                  "total": 26,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
                 },
                 {
-                  "start": "2026-12-18T18:24:10.000Z",
-                  "total": 150,
+                  "start": "2026-12-23T22:03:00.000Z",
+                  "total": 23,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
                 },
                 {
-                  "start": "2026-12-18T18:24:40.000Z",
-                  "total": 180,
+                  "start": "2026-12-23T22:03:30.000Z",
+                  "total": 26,
                   "failed": 0,
                   "authentication": 0,
                   "authorization": 0
@@ -247,21 +247,21 @@
       }
     },
     "processors": {
-      "uppercase-message": {
+      "drop-debug": {
         "instances": [
           {
             "pipeline_id": "main",
-            "route_index": 0,
+            "route_index": 1,
             "processing_duration": {
               "average": {
-                "value": 6.887415204678362e-7,
+                "value": 7.490119402985075e-7,
                 "unit": "s"
               }
             },
             "events": {
               "incoming": {
                 "rate": {
-                  "value": 5.21901552886024,
+                  "value": 2.064193331731273,
                   "unit": "{item}",
                   "time_unit": "s"
                 }
@@ -279,11 +279,11 @@
       }
     },
     "sources": {
-      "input": {
+      "shop-logs": {
         "events": {
           "accepted": {
             "rate": {
-              "value": 10.954692360766465,
+              "value": 5.9319053041368335,
               "unit": "{item}",
               "time_unit": "s"
             }
@@ -291,7 +291,7 @@
         },
         "requests": {
           "rate": {
-            "value": 1.0470760552468799,
+            "value": 0.16692798845812196,
             "unit": "{request}",
             "time_unit": "s"
           },
@@ -344,128 +344,40 @@
             "unit": "{request}",
             "points": [
               {
-                "start": "2026-12-18T18:22:20.000Z",
-                "total": 7,
+                "start": "2026-12-23T22:01:30.000Z",
+                "total": 4,
                 "failed": 0,
                 "authentication": 0,
                 "authorization": 0,
                 "throttled": 0
               },
               {
-                "start": "2026-12-18T18:22:30.000Z",
-                "total": 12,
+                "start": "2026-12-23T22:02:00.000Z",
+                "total": 6,
                 "failed": 0,
                 "authentication": 0,
                 "authorization": 0,
                 "throttled": 0
               },
               {
-                "start": "2026-12-18T18:22:40.000Z",
-                "total": 12,
+                "start": "2026-12-23T22:02:30.000Z",
+                "total": 6,
                 "failed": 0,
                 "authentication": 0,
                 "authorization": 0,
                 "throttled": 0
               },
               {
-                "start": "2026-12-18T18:22:50.000Z",
-                "total": 12,
+                "start": "2026-12-23T22:03:00.000Z",
+                "total": 6,
                 "failed": 0,
                 "authentication": 0,
                 "authorization": 0,
                 "throttled": 0
               },
               {
-                "start": "2026-12-18T18:23:00.000Z",
-                "total": 10,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:23:10.000Z",
-                "total": 8,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:23:20.000Z",
-                "total": 12,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:23:30.000Z",
-                "total": 12,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:23:40.000Z",
-                "total": 12,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:23:50.000Z",
-                "total": 12,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:24:00.000Z",
-                "total": 8,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:24:10.000Z",
-                "total": 10,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:24:20.000Z",
-                "total": 12,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:24:30.000Z",
-                "total": 12,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:24:40.000Z",
-                "total": 12,
-                "failed": 0,
-                "authentication": 0,
-                "authorization": 0,
-                "throttled": 0
-              },
-              {
-                "start": "2026-12-18T18:24:50.000Z",
-                "total": 10,
+                "start": "2026-12-23T22:03:30.000Z",
+                "total": 6,
                 "failed": 0,
                 "authentication": 0,
                 "authorization": 0,

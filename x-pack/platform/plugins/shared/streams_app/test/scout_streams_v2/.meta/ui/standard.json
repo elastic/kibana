@@ -1,5 +1,5 @@
 {
-  "sha1": "b13614ef4c1d0b5f88ede45b43f843831300afe8",
+  "sha1": "e30f722a97837f319558724f9ec9c7dd1410431c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -55,6 +55,118 @@
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_component_saves.spec.ts",
         "line": 191,
         "column": 12
+      }
+    },
+    {
+      "id": "6081e130a157680-eaf90e96b0dff2c",
+      "title": "Stream map node stats when the destinations reject their credentials flags destination es-production with a failure badge and not as idle",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_node_stats_destination_failures.spec.ts",
+        "line": 37,
+        "column": 44
+      }
+    },
+    {
+      "id": "6081e130a157680-a6544bb3377eb5c",
+      "title": "Stream map node stats when the destinations reject their credentials flags destination es-staging with a failure badge and not as idle",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_node_stats_destination_failures.spec.ts",
+        "line": 37,
+        "column": 44
+      }
+    },
+    {
+      "id": "6081e130a157680-c1b6161e7ca73ad",
+      "title": "Stream map node stats when the destinations reject their credentials breaks the failures down by cause, and charts the delivery over time, in the destination flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_node_stats_destination_failures.spec.ts",
+        "line": 40,
+        "column": 7
+      }
+    },
+    {
+      "id": "c0b465f1d54f0e4-827afdedd4451ca",
+      "title": "Stream map node stats when the source rejects requests with an unknown API key does not flag the destinations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_node_stats_source_failures.spec.ts",
+        "line": 37,
+        "column": 28
+      }
+    },
+    {
+      "id": "c0b465f1d54f0e4-21128ad68f77c66",
+      "title": "Stream map node stats when the source rejects requests with an unknown API key shows the failed requests and their cause in the source flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_node_stats_source_failures.spec.ts",
+        "line": 40,
+        "column": 7
+      }
+    },
+    {
+      "id": "6204fc4fee9932b-99baf7c6c2808c4",
+      "title": "Stream map node stats when every request succeeds shows the rate and the latency of destination es-production, and no failures",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_node_stats_successful_traffic.spec.ts",
+        "line": 37,
+        "column": 44
+      }
+    },
+    {
+      "id": "6204fc4fee9932b-9c3c00fa6d02c5c",
+      "title": "Stream map node stats when every request succeeds shows the rate and the latency of destination es-staging, and no failures",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_node_stats_successful_traffic.spec.ts",
+        "line": 37,
+        "column": 44
+      }
+    },
+    {
+      "id": "6204fc4fee9932b-526f7409a8f098a",
+      "title": "Stream map node stats when every request succeeds shows the throughput of the processor",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_node_stats_successful_traffic.spec.ts",
+        "line": 43,
+        "column": 7
       }
     },
     {

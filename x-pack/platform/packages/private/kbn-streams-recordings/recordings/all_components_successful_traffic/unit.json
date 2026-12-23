@@ -1,17 +1,39 @@
 {
   "sources": [
     {
-      "id": "input",
+      "id": "shop-logs",
       "type": "otlp",
       "supported_telemetry": [
         "logs"
       ]
     }
   ],
+  "processors": [
+    {
+      "description": "Drops TRACE and DEBUG records.",
+      "id": "drop-debug",
+      "type": "filter",
+      "supported_telemetry": [
+        "logs"
+      ],
+      "config": [
+        {
+          "name": "conditions",
+          "value": [
+            {
+              "conditions": [
+                "log.severity_number < SEVERITY_NUMBER_INFO"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "destinations": [
     {
-      "id": "es-prod",
-      "description": "Production application logs, upper-cased before indexing.",
+      "description": "Production application logs.",
+      "id": "es-production",
       "type": "elasticsearch",
       "supported_telemetry": [
         "logs"
@@ -19,19 +41,19 @@
       "config": [
         {
           "name": "index",
-          "value": "logs-application.otel-prod"
+          "value": "logs-shop.otel-production"
         },
         {
           "name": "api_key",
           "value": {
-            "credential": "streams-full-dev-api-key"
+            "credential": "es-production-api-key"
           }
         }
       ]
     },
     {
-      "id": "es-dev",
-      "description": "Development application logs.",
+      "description": "Staging application logs, without debug noise.",
+      "id": "es-staging",
       "type": "elasticsearch",
       "supported_telemetry": [
         "logs"
@@ -39,35 +61,13 @@
       "config": [
         {
           "name": "index",
-          "value": "logs-application.otel-dev"
+          "value": "logs-shop.otel-staging"
         },
         {
           "name": "api_key",
           "value": {
-            "credential": "streams-full-dev-api-key"
+            "credential": "es-staging-api-key"
           }
-        }
-      ]
-    }
-  ],
-  "processors": [
-    {
-      "id": "uppercase-message",
-      "type": "transform",
-      "supported_telemetry": [
-        "logs"
-      ],
-      "config": [
-        {
-          "name": "statements",
-          "value": [
-            {
-              "context": "log",
-              "statements": [
-                "set(log.body, ToUpperCase(log.body))"
-              ]
-            }
-          ]
         }
       ]
     }
@@ -82,25 +82,25 @@
         {
           "name": "sources",
           "value": [
-            "input"
+            "shop-logs"
           ]
         },
         {
           "name": "routes",
           "value": [
             {
-              "when": "resource.attributes[\"env\"] == \"prod\"",
+              "when": "resource.attributes[\"deployment.environment.name\"] == \"production\"",
               "destinations": [
-                "es-prod"
-              ],
-              "processors": [
-                "uppercase-message"
+                "es-production"
               ]
             },
             {
-              "when": "resource.attributes[\"env\"] == \"dev\"",
+              "when": "resource.attributes[\"deployment.environment.name\"] == \"staging\"",
+              "processors": [
+                "drop-debug"
+              ],
               "destinations": [
-                "es-dev"
+                "es-staging"
               ]
             }
           ]

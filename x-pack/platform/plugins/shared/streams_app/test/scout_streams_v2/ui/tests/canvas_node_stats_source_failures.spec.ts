@@ -12,10 +12,10 @@ import { test } from '../fixtures';
 import { setUpUnitTraffic } from '../fixtures/unit_traffic';
 import type { UnitTraffic } from '../fixtures/unit_traffic';
 
-const DESTINATIONS = ['es-prod', 'es-dev'];
+const DESTINATIONS = ['es-production', 'es-staging'];
 
 test.describe(
-  'Stream map node stats when the source rejects malformed requests',
+  'Stream map node stats when the source rejects requests with an unknown API key',
   { tag: tags.serverless.observability.complete },
   () => {
     let traffic: UnitTraffic;
@@ -25,7 +25,7 @@ test.describe(
       traffic = await setUpUnitTraffic({
         kbnClient,
         esClient,
-        state: 'source_rejecting_malformed_requests',
+        state: 'source_rejecting_unknown_api_keys',
       });
     });
 
@@ -48,18 +48,19 @@ test.describe(
       }
     });
 
-    test('shows the failed requests and their status in the source flyout', async ({
+    test('shows the failed requests and their cause in the source flyout', async ({
       page,
       pageObjects: { streams },
     }) => {
-      await streams.clickCanvasNode(streams.getCanvasSourceNode('input'));
+      await streams.clickCanvasNode(streams.getCanvasSourceNode('shop-logs'));
 
       const section = page.testSubj.locator('streamsSourceRequestsSection');
       await expect(section).toBeVisible();
+      // 4 of the 27 requests of the recording failed.
       await expect(section.getByTestId('streamsSourceRequestsFailedPercentage')).toContainText(
-        '25'
+        '15'
       );
-      await expect(section).toContainText('400');
+      await expect(section.getByTestId('streamsSourceRequestsAuthentication')).toBeVisible();
     });
   }
 );

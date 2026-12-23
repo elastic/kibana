@@ -12,7 +12,7 @@ import { test } from '../fixtures';
 import { setUpUnitTraffic } from '../fixtures/unit_traffic';
 import type { UnitTraffic } from '../fixtures/unit_traffic';
 
-const DESTINATIONS = ['es-prod', 'es-dev'];
+const DESTINATIONS = ['es-production', 'es-staging'];
 
 test.describe(
   'Stream map node stats when every request succeeds',

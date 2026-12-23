@@ -1,21 +1,21 @@
 {
   "components": {
     "destinations": {
-      "es-prod": {
+      "es-production": {
         "latency": {
           "average": {
-            "value": 0.05946164821739131,
+            "value": 0.080174381325,
             "unit": "s"
           }
         },
         "events": {
           "incoming": {
             "total": {
-              "value": 1185,
+              "value": 1009,
               "unit": "{item}"
             },
             "rate": {
-              "value": 5.082325088672634,
+              "value": 4.753312950775652,
               "unit": "{item}",
               "time_unit": "s"
             },
@@ -23,54 +23,54 @@
               "bucket_ms": 10000,
               "points": [
                 {
-                  "start": "2026-12-18T20:55:10.000Z",
-                  "value": 195
+                  "start": "2026-12-23T22:09:30.000Z",
+                  "value": 107
                 },
                 {
-                  "start": "2026-12-18T20:55:40.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:10:00.000Z",
+                  "value": 153
                 },
                 {
-                  "start": "2026-12-18T20:56:10.000Z",
-                  "value": 180
+                  "start": "2026-12-23T22:10:30.000Z",
+                  "value": 157
                 },
                 {
-                  "start": "2026-12-18T20:56:40.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:11:00.000Z",
+                  "value": 137
                 },
                 {
-                  "start": "2026-12-18T20:57:10.000Z",
-                  "value": 180
+                  "start": "2026-12-23T22:11:30.000Z",
+                  "value": 155
                 },
                 {
-                  "start": "2026-12-18T20:57:40.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:12:00.000Z",
+                  "value": 153
                 },
                 {
-                  "start": "2026-12-18T20:58:10.000Z",
-                  "value": 180
+                  "start": "2026-12-23T22:12:30.000Z",
+                  "value": 147
                 }
               ]
             }
           },
           "failed": {
             "rate": {
-              "value": 3.345327906468063,
+              "value": 2.9207671253527296,
               "unit": "{item}",
               "time_unit": "s"
             },
             "percentage": {
-              "value": 65.82278481012659,
+              "value": 61.446977205153615,
               "unit": "%"
             },
             "authentication": {
               "rate": {
-                "value": 3.345327906468063,
+                "value": 2.9207671253527296,
                 "unit": "{item}",
                 "time_unit": "s"
               },
               "percentage": {
-                "value": 65.82278481012659,
+                "value": 61.446977205153615,
                 "unit": "%"
               }
             },
@@ -88,21 +88,21 @@
           }
         }
       },
-      "es-dev": {
+      "es-staging": {
         "latency": {
           "average": {
-            "value": 0.06066674192035399,
+            "value": 0.08048444067500002,
             "unit": "s"
           }
         },
         "events": {
           "incoming": {
             "total": {
-              "value": 1165,
+              "value": 181,
               "unit": "{item}"
             },
             "rate": {
-              "value": 4.996547450045248,
+              "value": 0.8526755640142647,
               "unit": "{item}",
               "time_unit": "s"
             },
@@ -110,54 +110,54 @@
               "bucket_ms": 10000,
               "points": [
                 {
-                  "start": "2026-12-18T20:55:10.000Z",
-                  "value": 195
+                  "start": "2026-12-23T22:09:30.000Z",
+                  "value": 21
                 },
                 {
-                  "start": "2026-12-18T20:55:40.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:10:00.000Z",
+                  "value": 29
                 },
                 {
-                  "start": "2026-12-18T20:56:10.000Z",
-                  "value": 180
+                  "start": "2026-12-23T22:10:30.000Z",
+                  "value": 26
                 },
                 {
-                  "start": "2026-12-18T20:56:40.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:11:00.000Z",
+                  "value": 23
                 },
                 {
-                  "start": "2026-12-18T20:57:10.000Z",
-                  "value": 180
+                  "start": "2026-12-23T22:11:30.000Z",
+                  "value": 26
                 },
                 {
-                  "start": "2026-12-18T20:57:40.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:12:00.000Z",
+                  "value": 30
                 },
                 {
-                  "start": "2026-12-18T20:58:10.000Z",
-                  "value": 160
+                  "start": "2026-12-23T22:12:30.000Z",
+                  "value": 26
                 }
               ]
             }
           },
           "failed": {
             "rate": {
-              "value": 3.2595502678406767,
+              "value": 0.5134897042958831,
               "unit": "{item}",
               "time_unit": "s"
             },
             "percentage": {
-              "value": 65.23605150214593,
+              "value": 60.22099447513812,
               "unit": "%"
             },
             "authentication": {
               "rate": {
-                "value": 3.2595502678406767,
+                "value": 0.5134897042958831,
                 "unit": "{item}",
                 "time_unit": "s"
               },
               "percentage": {
-                "value": 65.23605150214593,
+                "value": 60.22099447513812,
                 "unit": "%"
               }
             },
@@ -177,21 +177,21 @@
       }
     },
     "processors": {
-      "uppercase-message": {
+      "drop-debug": {
         "instances": [
           {
             "pipeline_id": "main",
-            "route_index": 0,
+            "route_index": 1,
             "processing_duration": {
               "average": {
-                "value": 7.380447257383966e-7,
+                "value": 8.339535864978904e-7,
                 "unit": "s"
               }
             },
             "events": {
               "incoming": {
                 "rate": {
-                  "value": 5.082325088672634,
+                  "value": 2.232973576479345,
                   "unit": "{item}",
                   "time_unit": "s"
                 }
@@ -209,11 +209,11 @@
       }
     },
     "sources": {
-      "input": {
+      "shop-logs": {
         "events": {
           "accepted": {
             "rate": {
-              "value": 10.973405628711593,
+              "value": 6.627809240351095,
               "unit": "{item}",
               "time_unit": "s"
             }
@@ -221,7 +221,7 @@
         },
         "requests": {
           "rate": {
-            "value": 1.0629416371883258,
+            "value": 0.18372389972349554,
             "unit": "{request}",
             "time_unit": "s"
           },

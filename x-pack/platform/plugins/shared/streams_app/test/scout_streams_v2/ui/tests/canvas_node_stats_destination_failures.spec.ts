@@ -12,7 +12,7 @@ import { test } from '../fixtures';
 import { setUpUnitTraffic } from '../fixtures/unit_traffic';
 import type { UnitTraffic } from '../fixtures/unit_traffic';
 
-const DESTINATIONS = ['es-prod', 'es-dev'];
+const DESTINATIONS = ['es-production', 'es-staging'];
 
 test.describe(
   'Stream map node stats when the destinations reject their credentials',
@@ -54,7 +54,7 @@ test.describe(
       page,
       pageObjects: { streams },
     }) => {
-      await streams.clickCanvasNode(streams.getCanvasDestinationNode('es-prod'));
+      await streams.clickCanvasNode(streams.getCanvasDestinationNode('es-production'));
 
       const flyout = page.testSubj.locator('streamsUnitDestinationFlyout');
       await expect(flyout).toBeVisible();

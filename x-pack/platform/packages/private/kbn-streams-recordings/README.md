@@ -27,8 +27,8 @@ Name a recording for the state it holds. One state, one recording, one Jest inte
 | Recording                               | State                                                                                          | The traffic                                                                           |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `all_components_successful_traffic`     | Every request succeeds, so every failure rate is 0.                                            | Valid traffic only.                                                                   |
-| `source_rejecting_malformed_requests`   | The source answers HTTP 400 to about a quarter of the requests. The destinations stay healthy. | Valid traffic mixed with bodies that are not valid OTLP JSON.                         |
-| `destinations_rejecting_authentication` | Both destinations deliver, then every item is rejected with 401.                               | Valid traffic, then the shared destination API key is invalidated, then more traffic. |
+| `source_rejecting_unknown_api_keys`     | The source refuses some requests with HTTP 401. The destinations stay healthy.                 | Valid traffic, with `--rejected-rate 0.25` so some requests carry an unknown API key. |
+| `destinations_rejecting_authentication` | Both destinations deliver, then every item is rejected with 401.                               | Valid traffic, then `fault revoke-destination-keys`, then more traffic.               |
 
 ## How replay works
 
@@ -84,10 +84,10 @@ await replayed.remove();
 `flattenStats` writes one entry per value, so a failed comparison lists only the paths that differ:
 
 ```
-- "destinations.es-dev.latency.average.value": 0.1754090732195122
-+ "destinations.es-dev.latency.average.value": null
-- "destinations.es-prod.events.incoming.series.points.3.value": 150
-+ "destinations.es-prod.events.incoming.series.points.3.value": 140
+- "destinations.es-staging.latency.average.value": 0.1754090732195122
++ "destinations.es-staging.latency.average.value": null
+- "destinations.es-production.events.incoming.series.points.3.value": 150
++ "destinations.es-production.events.incoming.series.points.3.value": 140
 ```
 
 A recording holds what the real stack answered when it was recorded. A difference means one of two things. The stats code changed behaviour, or the recording is stale. If the change is wanted, record again (`record --force`), so the new answer still comes from the real stack and not from the code under test.
@@ -110,7 +110,7 @@ node scripts/jest x-pack/platform/packages/private/kbn-streams-recordings
 
 ### Jest integration test
 
-This runs the real `UnitStatsClient` against a real Elasticsearch that the test starts. It needs no Kibana and no Docker. Each state has one test file, named for the state: `unit_all_components_successful_traffic.test.ts`, `unit_source_rejecting_malformed_requests.test.ts` and `unit_destinations_rejecting_authentication.test.ts`. Each file checks its recording three ways (see above). The shared step and the rules for any recording are in `server/integration_tests/replay_unit_stats.ts` of the streams plugin.
+This runs the real `UnitStatsClient` against a real Elasticsearch that the test starts. It needs no Kibana and no Docker. Each state has one test file, named for the state: `unit_all_components_successful_traffic.test.ts`, `unit_source_rejecting_unknown_api_keys.test.ts` and `unit_destinations_rejecting_authentication.test.ts`. Each file checks its recording three ways (see above). The shared step and the rules for any recording are in `server/integration_tests/replay_unit_stats.ts` of the streams plugin.
 
 To add a state:
 
@@ -122,39 +122,39 @@ To add a state:
 node scripts/jest_integration --config x-pack/platform/plugins/shared/streams/jest.integration.config.js
 ```
 
-### Scout
+### Scout API test
 
-For Scout tests we leverage being able to load the UI with this data and unit state and test expected behaviors there.
-
-The node stats specs are in `streams_app/test/scout_streams_v2/ui/tests/`, one file per state:
-
-- `canvas_node_stats_successful_traffic.spec.ts` checks the rate, the latency and the missing failure badge.
-- `canvas_node_stats_destination_failures.spec.ts` checks the failure badge, and the failure cause and delivery chart in the flyout.
-- `canvas_node_stats_source_failures.spec.ts` checks the failed requests in the source flyout.
-
-The helper `ui/fixtures/unit_traffic.ts` starts the mock distributor, loads the recorded metrics and stores the recorded unit through the real route. The `streams_v2` Scout config set gives Kibana the mock distributor URL, the mock encryption key and the canvas flag. To run the specs:
-
-```sh
-node scripts/scout run-tests --arch serverless --domain observability_complete --testFiles <spec path>
-```
-
-A Scout run stops local dev Elasticsearch containers with the same names as FTR.
-
-### FTR test
-
-FTR tests are organized by endpoint. `apis/streams/unit_stats.ts` tests `POST /internal/streams/unit/{id}/_stats`, and a later `unit_health.ts` would test `_health` with the same setup. The recording is setup. `helpers/replayed_unit.ts` stores the recorded unit through the real `PUT` route and a mock distributor, and loads the metrics. It asserts nothing. The config `oblt.streams_unit.feature_flag.serverless.config.ts` sets the distributor URL and the mock encryption key, and it is registered in `.buildkite/ftr-manifests/ftr_base_serverless_configs.yml`.
+Scout API tests are organized by endpoint. `streams/test/scout_streams_v2/api/tests/unit_stats.spec.ts` tests `POST /internal/streams/unit/{id}/_stats`, and a later `unit_health.spec.ts` would test `_health` with the same setup. The recording is setup. `api/fixtures/stored_unit.ts` stores the recorded unit through the real `PUT` route and a mock distributor, and loads the metrics. It asserts only that the unit is stored. The `streams_v2` Scout config set gives Kibana the mock distributor URL, the mock encryption key and the canvas flag.
 
 The tests check what only real data shows, through the whole route:
 
 - The answer equals the one the real stack gave, for a request with no options and for one with every `include` option.
 - A narrower window counts fewer items, and a window before the recording reports no data.
 
-The status codes and the privileges have their own tests, and the per-state numbers stay in the Jest integration tests. An FTR serverless run stops local dev Elasticsearch containers, like Scout.
+The status codes and the privileges have their own tests, and the per-state numbers stay in the Jest integration tests.
 
 ```sh
-node scripts/functional_tests \
-  --config x-pack/platform/test/api_integration_deployment_agnostic/configs/serverless/oblt.streams_unit.feature_flag.serverless.config.ts
+node scripts/scout run-tests --arch serverless --domain observability_complete \
+  --testFiles x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/unit_stats.spec.ts
 ```
+
+### Scout UI test
+
+For the UI we load the Map with this data and unit state, and test the behavior that a person sees.
+
+The node stats specs are in `streams_app/test/scout_streams_v2/ui/tests/`, one file per state:
+
+- `canvas_node_stats_successful_traffic.spec.ts` checks the rate, the latency and the missing failure badge.
+- `canvas_node_stats_destination_failures.spec.ts` checks the failure badge, and the failure cause and delivery chart in the flyout.
+- `canvas_node_stats_source_failures.spec.ts` checks the failed requests and their cause in the source flyout.
+
+The helper `ui/fixtures/unit_traffic.ts` does the same setup for the UI. To run the specs:
+
+```sh
+node scripts/scout run-tests --arch serverless --domain observability_complete --testFiles <spec path>
+```
+
+A Scout run stops the local dev Elasticsearch containers (`es01`, `es02`, `uiam`, `uiam-cosmosdb`). It also cleans the object store they share, so it erases the data of your dev Elasticsearch. To iterate, start the servers once with `node scripts/scout start-server --arch serverless --domain observability_complete --serverConfigSet streams_v2`, and run `node scripts/playwright test --config <playwright config> --project local --grep @local-serverless-observability_complete <spec>` against them.
 
 ## Record a new one
 

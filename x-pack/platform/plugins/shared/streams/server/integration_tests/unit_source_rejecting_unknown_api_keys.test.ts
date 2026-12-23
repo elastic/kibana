@@ -18,20 +18,20 @@ import {
 } from './replay_unit_stats';
 import type { ReplayedUnitStats } from './replay_unit_stats';
 
-const RECORDING = 'source_rejecting_malformed_requests';
+const RECORDING = 'source_rejecting_unknown_api_keys';
 
 /**
  * Summed by hand from the recorded documents. Source requests are the `streams.source.requests`
- * documents grouped by `status_code`: 162 with 200 and 54 with 400. Destination items are the
+ * documents grouped by `status_code`: 23 with 200 and 4 with 401. Destination items are the
  * `streams.destination.items` documents with outcome `success`, grouped by destination id.
  */
 const VERIFIED = {
-  sourceRequests: 162 + 54,
-  sourceFailedRequests: 54,
-  destinationItems: { 'es-prod': 735, 'es-dev': 745 },
+  sourceRequests: 23 + 4,
+  sourceFailedRequests: 4,
+  destinationItems: { 'es-production': 567, 'es-staging': 103 },
 };
 
-describe('A unit whose source rejects malformed requests', () => {
+describe('A unit whose source rejects requests with an unknown API key', () => {
   let run: ReplayedUnitStats;
 
   beforeAll(async () => {
@@ -62,36 +62,48 @@ describe('A unit whose source rejects malformed requests', () => {
     it('adds the requests series only to the source that asks for it', async () => {
       const withSeries = await run.getStats({
         components: [
-          { kind: 'source', id: 'input', include: { requests_series: true } },
-          { kind: 'destination', id: 'es-dev' },
+          { kind: 'source', id: 'shop-logs', include: { requests_series: true } },
+          { kind: 'destination', id: 'es-staging' },
         ],
       });
       const withoutSeries = await run.getStats({
-        components: [{ kind: 'source', id: 'input' }],
+        components: [{ kind: 'source', id: 'shop-logs' }],
       });
 
       expect([
-        requestsSeriesOf(withSeries.components, 'input') !== undefined,
-        deliverySeriesOf(withSeries.components, 'es-dev'),
-        requestsSeriesOf(withoutSeries.components, 'input'),
+        requestsSeriesOf(withSeries.components, 'shop-logs') !== undefined,
+        deliverySeriesOf(withSeries.components, 'es-staging'),
+        requestsSeriesOf(withoutSeries.components, 'shop-logs'),
       ]).toStrictEqual([true, undefined, undefined]);
     });
 
-    it('fails some, and never all, of the requests of every bucket, and none for authentication', async () => {
+    it('classes every failed request of every bucket as authentication', async () => {
       const { components } = await run.getStats({
         components: componentsWithAllIncludes(run.replayed.unit),
       });
-      const points = requestsSeriesOf(components, 'input')?.points ?? [];
+      const points = requestsSeriesOf(components, 'shop-logs')?.points ?? [];
 
       expect(points.length).toBeGreaterThan(0);
       expect(
         points
           .filter(
-            ({ failed, total, authentication, authorization, throttled }) =>
-              !(failed > 0 && failed < total) || authentication + authorization + throttled !== 0
+            ({ failed, authentication, authorization, throttled }) =>
+              authentication !== failed || authorization + throttled !== 0
           )
           .map(({ start }) => start)
       ).toStrictEqual([]);
+    });
+
+    it('adds up the failed requests of the buckets to the ones counted by hand', async () => {
+      const { components } = await run.getStats({
+        components: componentsWithAllIncludes(run.replayed.unit),
+      });
+      const points = requestsSeriesOf(components, 'shop-logs')?.points ?? [];
+
+      expect([
+        points.reduce((sum, { failed }) => sum + failed, 0),
+        points.reduce((sum, { total }) => sum + total, 0),
+      ]).toStrictEqual([VERIFIED.sourceFailedRequests, VERIFIED.sourceRequests]);
     });
 
     it('shows no failure in any bucket of the destinations', async () => {
@@ -101,9 +113,9 @@ describe('A unit whose source rejects malformed requests', () => {
       const series = allSeriesOf(components);
 
       expect(Object.keys(series).sort()).toStrictEqual([
-        'destination es-dev',
-        'destination es-prod',
-        'source input',
+        'destination es-production',
+        'destination es-staging',
+        'source shop-logs',
       ]);
       expect(
         Object.entries(series)
@@ -129,7 +141,7 @@ describe('A unit whose source rejects malformed requests', () => {
 
   describe('against numbers that were checked by hand', () => {
     it('reports the share of source requests that failed', () => {
-      const percentage = run.flatStats['sources.input.requests.failed.percentage.value'];
+      const percentage = run.flatStats['sources.shop-logs.requests.failed.percentage.value'];
 
       expect(percentage).toBeCloseTo(
         (VERIFIED.sourceFailedRequests / VERIFIED.sourceRequests) * 100,
@@ -137,20 +149,24 @@ describe('A unit whose source rejects malformed requests', () => {
       );
     });
 
-    it('blames every failed request on status 400', () => {
-      expect(run.stats.components.sources.input.requests?.failed?.breakdown).toMatchObject([
-        { status_code: 400 },
+    it('blames every failed request on status 401', () => {
+      expect(run.stats.components.sources['shop-logs'].requests?.failed?.breakdown).toMatchObject([
+        { status_code: 401 },
       ]);
     });
 
-    it('does not count the 400s as authentication, authorization or throttling failures', () => {
+    it('counts every failed request as authentication, and none as authorization or throttling', () => {
       const classified = [
-        'sources.input.requests.failed.authentication.percentage.value',
-        'sources.input.requests.failed.authorization.percentage.value',
-        'sources.input.requests.failed.throttled.percentage.value',
+        'sources.shop-logs.requests.failed.authentication.percentage.value',
+        'sources.shop-logs.requests.failed.authorization.percentage.value',
+        'sources.shop-logs.requests.failed.throttled.percentage.value',
       ].map((path) => run.flatStats[path]);
 
-      expect(classified).toStrictEqual([0, 0, 0]);
+      expect(classified).toStrictEqual([
+        run.flatStats['sources.shop-logs.requests.failed.percentage.value'],
+        0,
+        0,
+      ]);
     });
 
     it('keeps the destinations healthy and counts their items', () => {
@@ -162,10 +178,10 @@ describe('A unit whose source rejects malformed requests', () => {
           ])
         )
       ).toStrictEqual({
-        'es-prod': VERIFIED.destinationItems['es-prod'],
-        'es-prod failed': 0,
-        'es-dev': VERIFIED.destinationItems['es-dev'],
-        'es-dev failed': 0,
+        'es-production': VERIFIED.destinationItems['es-production'],
+        'es-production failed': 0,
+        'es-staging': VERIFIED.destinationItems['es-staging'],
+        'es-staging failed': 0,
       });
     });
   });

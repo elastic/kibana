@@ -240,7 +240,7 @@ node x-pack/scripts/streams_dev fault restore
 
 ### Recording fixtures for tests
 
-`record` captures a run so that Jest, FTR and Scout tests can replay it with no stack. The
+`record` captures a run so that Jest and Scout tests can replay it with no stack. The
 recordings and the helpers that replay them are in
 [`@kbn/streams-recordings`](../kbn-streams-recordings/README.md), which has the file format
 and the test patterns.

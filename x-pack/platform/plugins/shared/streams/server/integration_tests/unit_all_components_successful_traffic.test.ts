@@ -26,7 +26,10 @@ const RECORDING = 'all_components_successful_traffic';
  * `scope.attributes.streams.destination.id`. They come from the raw metrics, not from the stats
  * code, so they check the recording and the stats against each other.
  */
-const VERIFIED_DESTINATION_ITEMS: Record<string, number> = { 'es-prod': 855, 'es-dev': 855 };
+const VERIFIED_DESTINATION_ITEMS: Record<string, number> = {
+  'es-production': 705,
+  'es-staging': 125,
+};
 
 describe('A unit with all components and only successful traffic', () => {
   let run: ReplayedUnitStats;
@@ -60,16 +63,16 @@ describe('A unit with all components and only successful traffic', () => {
     it('adds the delivery series only to the destination that asks for it', async () => {
       const { components } = await run.getStats({
         components: [
-          { kind: 'destination', id: 'es-dev', include: { delivery_series: true } },
-          { kind: 'destination', id: 'es-prod' },
-          { kind: 'source', id: 'input' },
+          { kind: 'destination', id: 'es-staging', include: { delivery_series: true } },
+          { kind: 'destination', id: 'es-production' },
+          { kind: 'source', id: 'shop-logs' },
         ],
       });
 
       expect([
-        deliverySeriesOf(components, 'es-dev') !== undefined,
-        deliverySeriesOf(components, 'es-prod'),
-        requestsSeriesOf(components, 'input'),
+        deliverySeriesOf(components, 'es-staging') !== undefined,
+        deliverySeriesOf(components, 'es-production'),
+        requestsSeriesOf(components, 'shop-logs'),
       ]).toStrictEqual([true, undefined, undefined]);
     });
 
@@ -80,9 +83,9 @@ describe('A unit with all components and only successful traffic', () => {
       const series = allSeriesOf(components);
 
       expect(Object.keys(series).sort()).toStrictEqual([
-        'destination es-dev',
-        'destination es-prod',
-        'source input',
+        'destination es-production',
+        'destination es-staging',
+        'source shop-logs',
       ]);
       expect(
         Object.entries(series).flatMap(([name, { points }]) =>
@@ -114,9 +117,9 @@ describe('A unit with all components and only successful traffic', () => {
 
       const half = await run.getStats({}, { start: middle, end });
 
-      expect(Number(incoming(half.components, 'es-prod'))).toBeGreaterThan(0);
-      expect(Number(incoming(half.components, 'es-prod'))).toBeLessThan(
-        Number(incoming(run.stats.components, 'es-prod'))
+      expect(Number(incoming(half.components, 'es-production'))).toBeGreaterThan(0);
+      expect(Number(incoming(half.components, 'es-production'))).toBeLessThan(
+        Number(incoming(run.stats.components, 'es-production'))
       );
     });
 
@@ -129,7 +132,7 @@ describe('A unit with all components and only successful traffic', () => {
 
       const empty = await run.getStats({}, before);
 
-      expect(incoming(empty.components, 'es-prod')).toBeNull();
+      expect(incoming(empty.components, 'es-production')).toBeNull();
     });
   });
 

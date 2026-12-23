@@ -1,0 +1,111 @@
+{
+  "sources": [
+    {
+      "id": "shop-logs",
+      "type": "otlp",
+      "supported_telemetry": [
+        "logs"
+      ]
+    }
+  ],
+  "processors": [
+    {
+      "description": "Drops TRACE and DEBUG records.",
+      "id": "drop-debug",
+      "type": "filter",
+      "supported_telemetry": [
+        "logs"
+      ],
+      "config": [
+        {
+          "name": "conditions",
+          "value": [
+            {
+              "conditions": [
+                "log.severity_number < SEVERITY_NUMBER_INFO"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "destinations": [
+    {
+      "description": "Production application logs.",
+      "id": "es-production",
+      "type": "elasticsearch",
+      "supported_telemetry": [
+        "logs"
+      ],
+      "config": [
+        {
+          "name": "index",
+          "value": "logs-shop.otel-production"
+        },
+        {
+          "name": "api_key",
+          "value": {
+            "credential": "es-production-api-key"
+          }
+        }
+      ]
+    },
+    {
+      "description": "Staging application logs, without debug noise.",
+      "id": "es-staging",
+      "type": "elasticsearch",
+      "supported_telemetry": [
+        "logs"
+      ],
+      "config": [
+        {
+          "name": "index",
+          "value": "logs-shop.otel-staging"
+        },
+        {
+          "name": "api_key",
+          "value": {
+            "credential": "es-staging-api-key"
+          }
+        }
+      ]
+    }
+  ],
+  "pipelines": [
+    {
+      "id": "main",
+      "supported_telemetry": [
+        "logs"
+      ],
+      "config": [
+        {
+          "name": "sources",
+          "value": [
+            "shop-logs"
+          ]
+        },
+        {
+          "name": "routes",
+          "value": [
+            {
+              "when": "resource.attributes[\"deployment.environment.name\"] == \"production\"",
+              "destinations": [
+                "es-production"
+              ]
+            },
+            {
+              "when": "resource.attributes[\"deployment.environment.name\"] == \"staging\"",
+              "processors": [
+                "drop-debug"
+              ],
+              "destinations": [
+                "es-staging"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

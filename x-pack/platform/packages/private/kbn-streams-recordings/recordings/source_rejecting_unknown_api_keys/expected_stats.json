@@ -1,46 +1,46 @@
 {
   "components": {
     "destinations": {
-      "es-prod": {
+      "es-production": {
         "latency": {
           "average": {
-            "value": 0.1911545899714286,
+            "value": 0.1934204964090909,
             "unit": "s"
           }
         },
         "events": {
           "incoming": {
             "total": {
-              "value": 735,
+              "value": 567,
               "unit": "{item}"
             },
             "rate": {
-              "value": 0.5932619966050885,
+              "value": 3.4937027086979024,
               "unit": "{item}",
               "time_unit": "s"
             },
             "series": {
-              "bucket_ms": 30000,
+              "bucket_ms": 10000,
               "points": [
                 {
-                  "start": "2026-12-18T20:30:00.000Z",
-                  "value": 105
+                  "start": "2026-12-23T22:05:00.000Z",
+                  "value": 77
                 },
                 {
-                  "start": "2026-12-18T20:30:30.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:05:30.000Z",
+                  "value": 134
                 },
                 {
-                  "start": "2026-12-18T20:49:00.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:06:00.000Z",
+                  "value": 136
                 },
                 {
-                  "start": "2026-12-18T20:49:30.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:06:30.000Z",
+                  "value": 99
                 },
                 {
-                  "start": "2026-12-18T20:50:00.000Z",
-                  "value": 180
+                  "start": "2026-12-23T22:07:00.000Z",
+                  "value": 121
                 }
               ]
             }
@@ -80,46 +80,46 @@
           }
         }
       },
-      "es-dev": {
+      "es-staging": {
         "latency": {
           "average": {
-            "value": 0.17273857469014084,
+            "value": 0.1934857330909091,
             "unit": "s"
           }
         },
         "events": {
           "incoming": {
             "total": {
-              "value": 745,
+              "value": 103,
               "unit": "{item}"
             },
             "rate": {
-              "value": 0.6013335883956339,
+              "value": 0.6346585167475908,
               "unit": "{item}",
               "time_unit": "s"
             },
             "series": {
-              "bucket_ms": 30000,
+              "bucket_ms": 10000,
               "points": [
                 {
-                  "start": "2026-12-18T20:30:00.000Z",
-                  "value": 105
+                  "start": "2026-12-23T22:05:00.000Z",
+                  "value": 15
                 },
                 {
-                  "start": "2026-12-18T20:30:30.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:05:30.000Z",
+                  "value": 24
                 },
                 {
-                  "start": "2026-12-18T20:49:00.000Z",
-                  "value": 160
+                  "start": "2026-12-23T22:06:00.000Z",
+                  "value": 26
                 },
                 {
-                  "start": "2026-12-18T20:49:30.000Z",
-                  "value": 150
+                  "start": "2026-12-23T22:06:30.000Z",
+                  "value": 14
                 },
                 {
-                  "start": "2026-12-18T20:50:00.000Z",
-                  "value": 180
+                  "start": "2026-12-23T22:07:00.000Z",
+                  "value": 24
                 }
               ]
             }
@@ -161,21 +161,21 @@
       }
     },
     "processors": {
-      "uppercase-message": {
+      "drop-debug": {
         "instances": [
           {
             "pipeline_id": "main",
-            "route_index": 0,
+            "route_index": 1,
             "processing_duration": {
               "average": {
-                "value": 7.235319727891158e-7,
+                "value": 7.205017793594306e-7,
                 "unit": "s"
               }
             },
             "events": {
               "incoming": {
                 "rate": {
-                  "value": 0.5932619966050885,
+                  "value": 1.7314470214181845,
                   "unit": "{item}",
                   "time_unit": "s"
                 }
@@ -193,11 +193,11 @@
       }
     },
     "sources": {
-      "input": {
+      "shop-logs": {
         "events": {
           "accepted": {
             "rate": {
-              "value": 1.3929779163836327,
+              "value": 4.989865267676165,
               "unit": "{item}",
               "time_unit": "s"
             }
@@ -205,28 +205,28 @@
         },
         "requests": {
           "rate": {
-            "value": 0.17699013525815568,
+            "value": 0.1609633957314892,
             "unit": "{request}",
             "time_unit": "s"
           },
           "failed": {
             "rate": {
-              "value": 0.04424753381453892,
+              "value": 0.023846428997257658,
               "unit": "{request}",
               "time_unit": "s"
             },
             "percentage": {
-              "value": 25,
+              "value": 14.814814814814813,
               "unit": "%"
             },
             "authentication": {
               "rate": {
-                "value": 0,
+                "value": 0.023846428997257658,
                 "unit": "{request}",
                 "time_unit": "s"
               },
               "percentage": {
-                "value": 0,
+                "value": 14.814814814814813,
                 "unit": "%"
               }
             },
@@ -254,14 +254,14 @@
             },
             "breakdown": [
               {
-                "status_code": 400,
+                "status_code": 401,
                 "rate": {
-                  "value": 0.04424753381453892,
+                  "value": 0.023846428997257658,
                   "unit": "{request}",
                   "time_unit": "s"
                 },
                 "percentage": {
-                  "value": 25,
+                  "value": 14.814814814814813,
                   "unit": "%"
                 }
               }

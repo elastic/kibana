@@ -22,13 +22,13 @@ const RECORDING = 'destinations_rejecting_authentication';
 
 /**
  * Summed by hand from the recorded documents: the `streams.destination.items` per destination id
- * and outcome. The shared API key was invalidated partway through the run, so each destination
+ * and outcome. The API keys of both destinations were invalidated partway through the run, so each destination
  * delivered items first (outcome `success`, status 200) and then had every item rejected (outcome
  * `failed_client`, status 401).
  */
 const VERIFIED = {
-  'es-prod': { delivered: 405, rejected: 780 },
-  'es-dev': { delivered: 405, rejected: 760 },
+  'es-production': { delivered: 389, rejected: 620 },
+  'es-staging': { delivered: 72, rejected: 109 },
 };
 
 const destinationIds = Object.keys(VERIFIED) as Array<keyof typeof VERIFIED>;
@@ -64,15 +64,15 @@ describe('A unit whose destinations reject their API key', () => {
     it('adds the delivery series only to the destination that asks for it', async () => {
       const { components } = await run.getStats({
         components: [
-          { kind: 'destination', id: 'es-dev', include: { delivery_series: true } },
-          { kind: 'destination', id: 'es-prod' },
+          { kind: 'destination', id: 'es-staging', include: { delivery_series: true } },
+          { kind: 'destination', id: 'es-production' },
         ],
       });
 
       expect([
-        deliverySeriesOf(components, 'es-dev') !== undefined,
-        deliverySeriesOf(components, 'es-prod'),
-        requestsSeriesOf(components, 'input'),
+        deliverySeriesOf(components, 'es-staging') !== undefined,
+        deliverySeriesOf(components, 'es-production'),
+        requestsSeriesOf(components, 'shop-logs'),
       ]).toStrictEqual([true, undefined, undefined]);
     });
 
@@ -111,9 +111,9 @@ describe('A unit whose destinations reject their API key', () => {
       const series = allSeriesOf(components);
 
       expect(Object.keys(series).sort()).toStrictEqual([
-        'destination es-dev',
-        'destination es-prod',
-        'source input',
+        'destination es-production',
+        'destination es-staging',
+        'source shop-logs',
       ]);
       expect(
         Object.entries(series).flatMap(([name, one]) => seriesPointProblems(name, one))
@@ -147,7 +147,7 @@ describe('A unit whose destinations reject their API key', () => {
     });
 
     it('does not blame the source', () => {
-      expect(run.flatStats['sources.input.requests.failed.percentage.value']).toBe(0);
+      expect(run.flatStats['sources.shop-logs.requests.failed.percentage.value']).toBe(0);
     });
   });
 

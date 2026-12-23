@@ -1,17 +1,31 @@
 {
-  "description": "The default unit publishes, then valid traffic. The shared destination API key is invalidated partway through, so both destinations go from healthy to rejecting authentication with HTTP 401. Recorded on 2026-12-18.",
-  "run": "bash /private/tmp/claude-501/s/971135371020/scratchpad/run_dest_auth.sh",
+  "description": "Both destinations deliver, then every item is rejected with HTTP 401 because their API keys were invalidated.",
+  "run": {
+    "template": "environment_routing",
+    "scenario": "ecommerce",
+    "duration_seconds": null,
+    "requests_per_interval": 5,
+    "interval_seconds": 5,
+    "error_rate": 0.05,
+    "failure_store_rate": 0,
+    "rejected_rate": 0,
+    "seed": 1
+  },
+  "notes": [
+    "fault revoke-destination-keys, about 70 s after the traffic started"
+  ],
   "window": {
-    "start": "2026-12-18T20:54:50.000Z",
-    "end": "2026-12-18T20:58:40.000Z"
+    "start": "2026-12-23T22:09:20.000Z",
+    "end": "2026-12-23T22:12:40.000Z"
   },
   "metrics": {
     "stream": "metrics-streams.otel-default",
     "unitId": "default",
-    "documents": 222
+    "documents": 165
   },
   "distributor": {
     "exchanges": 2
   },
-  "expectedStats": "The real _stats answer for the window, series included."
+  "expectedStats": "The real _stats answer for the window, with no options in the request.",
+  "expectedStatsWithIncludes": "The real _stats answer for the same window, with every component named and every include option set."
 }
