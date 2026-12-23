@@ -57,6 +57,7 @@ import type {
   UiamRoleAssignments,
   UiamServiceAccount,
   UiamServiceAccountDetails,
+  UiamServiceAccountMetadata,
 } from './service_account_types';
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../common/constants';
 import type { UiamConfigType } from '../config';
@@ -73,6 +74,11 @@ interface CreateServiceAccountRequestBody {
   name: string;
   /** Free text of 1 to 1,000 characters. UIAM refuses an empty string. */
   description?: string;
+  /**
+   * The avatar's initials and color, left out when there are none. An update replaces the whole
+   * object, so a request without a field clears it.
+   */
+  metadata?: UiamServiceAccountMetadata;
   /** Type of the project the account belongs to. */
   project_type: UiamProjectType;
   /** ID of the project the account belongs to. */

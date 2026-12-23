@@ -2119,6 +2119,27 @@ describe('UiamService', () => {
       );
     });
 
+    it('forwards the avatar metadata as part of the request body', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ id: 'service-account-id' }) });
+
+      await uiamService.createServiceAccount(
+        new HTTPAuthorizationHeader('Bearer', 'access-token'),
+        { ...body, metadata: { initials: 'NR', color: '#1a2b3c' } }
+      );
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://uiam.service/uiam/api/v1/service-accounts',
+        expect.objectContaining({
+          body: JSON.stringify({
+            ...body,
+            metadata: { initials: 'NR', color: '#1a2b3c' },
+            type: 'organization',
+            scope: 'project',
+          }),
+        })
+      );
+    });
+
     it.each([false, true])(
       'authenticates API keys with client authentication withheld=%s',
       async (withheld) => {
