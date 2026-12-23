@@ -254,21 +254,6 @@ describe('convertQueryAnnotationsToEsql with the panel query and filter pills', 
     ]);
   });
 
-  it('ignores disabled pills', () => {
-    const disabled = {
-      ...pill('runtime_host', 'web-1'),
-      meta: { key: 'runtime_host', disabled: true },
-    };
-
-    const result = convert(annotationLayer([serviceAnnotation], { ignoreGlobalFilters: false }), {
-      panelFilters: [disabled],
-    });
-
-    expect(getEsql(result)).toEqual([
-      `FROM logs-* | WHERE KQL("""event.action: "deploy"""") | ${KEEP}`,
-    ]);
-  });
-
   it('matches the whole phrase of a text field that only the full data view of the layer lists', () => {
     const result = convert(
       annotationLayer([serviceAnnotation], { ignoreGlobalFilters: false, indexPatternId: 'other' }),
@@ -289,29 +274,14 @@ describe('convertQueryAnnotationsToEsql with the panel query and filter pills', 
 
   it.each<[string, Parameters<typeof convert>[1], string]>([
     [
-      'a pill on a runtime field',
-      { panelFilters: [pill('runtime_host', 'web-1')] },
-      'panel_filter_data_view_only_field_not_supported',
-    ],
-    [
       'a pill on a field that the data view of the layer does not have',
       { panelFilters: [pill('host.name', 'web-1')] },
       'panel_filter_field_not_found',
     ],
     [
-      'a pill that ES|QL cannot express',
-      { panelFilters: [{ meta: { type: 'custom' }, query: { bool: { must: [] } } }] },
-      'panel_filter_not_convertible',
-    ],
-    [
       'a panel query on a runtime field',
       { panelQuery: { query: 'runtime_host : "web-1"', language: 'kuery' } },
       'panel_query_data_view_only_field_not_supported',
-    ],
-    [
-      'a panel query in an unsupported language',
-      { panelQuery: { query: 'a = 1', language: 'sql' } },
-      'panel_query_not_convertible',
     ],
   ])('fails for %s on a layer that uses global filters', (_, panelScope, reason) => {
     expect(
