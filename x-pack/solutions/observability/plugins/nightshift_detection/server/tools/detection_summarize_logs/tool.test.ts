@@ -1,0 +1,131 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { KibanaRequest } from '@kbn/core-http-server';
+import type { ToolHandlerContext } from '@kbn/agent-builder-server';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
+import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import { createEsqlClient, tableOf } from '../../test_utils/esql_client';
+import { attachmentsOf, readableBatchData } from '../../test_utils/triager_case';
+import { createDetectionSummarizeLogsTool, summarizeLogsInputSchema } from './tool';
+
+jest.mock('../../lib/grounding/summarize/summarize_logs');
+
+const summarizeLogsMock = jest.mocked(summarizeLogs);
+const request = {} as KibanaRequest;
+const logger = loggingSystemMock.createLogger();
+const { esClient: asCurrentUser } = createEsqlClient(() => tableOf([]));
+const FROM = '2026-12-01T10:00:00.000Z';
+const TO = '2026-12-01T10:30:00.000Z';
+const WHERE = [{ field: 'service.name', value: 'checkout' }];
+
+const setup = () => {
+  const viewOf = jest.fn().mockResolvedValue({ view_name: 'view-1', cps_enabled: false });
+  const tool = createDetectionSummarizeLogsTool({
+    getBuilder: () => ({ viewOf }) as unknown as DetectionCaseBuilder,
+  });
+  const call = async (
+    input: { scope: unknown; field?: string },
+    batch: unknown = readableBatchData()
+  ) => {
+    const output = await tool.handler(
+      input as never,
+      {
+        attachments: attachmentsOf(batch),
+        request,
+        spaceId: 'space-1',
+        esClient: { asCurrentUser },
+        logger,
+      } as unknown as ToolHandlerContext
+    );
+    return 'results' in output ? output.results[0] : undefined;
+  };
+  return { call, viewOf };
+};
+
+describe('detection_summarize_logs', () => {
+  beforeEach(() => {
+    summarizeLogsMock.mockReset();
+    summarizeLogsMock.mockResolvedValue({ status: 'empty' });
+  });
+
+  it('summarizes the evidence item the scope names, as the caller, with the field asked', async () => {
+    const { call } = setup();
+
+    const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' }, field: 'message' });
+
+    expect(result?.data).toEqual({ status: 'empty' });
+    expect(summarizeLogsMock).toHaveBeenCalledWith({
+      scope: expect.objectContaining({
+        origin: { type: 'evidence', detection_id: 'detection-1', evidence_id: 'E1' },
+      }),
+      field: 'message',
+      esClient: asCurrentUser,
+      logger,
+    });
+  });
+
+  it('summarizes a source a case names through the source view, as the caller', async () => {
+    const { call, viewOf } = setup();
+
+    await call({
+      scope: { type: 'source', source_id: 'source-1', from: FROM, to: TO, where: WHERE },
+    });
+
+    expect(viewOf).toHaveBeenCalledWith({ request, spaceId: 'space-1', sourceId: 'source-1' });
+    expect(summarizeLogsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: expect.objectContaining({ origin: { type: 'source', source_id: 'source-1' } }),
+        esClient: asCurrentUser,
+        logger,
+      })
+    );
+  });
+
+  it('returns a failed read as an error result', async () => {
+    summarizeLogsMock.mockResolvedValue({ status: 'error', reason: 'shards failed' });
+    const { call } = setup();
+
+    const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' } });
+
+    expect(result).toMatchObject({
+      type: ToolResultType.error,
+      data: { message: 'shards failed' },
+    });
+  });
+
+  it('returns the refusal of a scope it cannot resolve, and reads nothing', async () => {
+    const { call } = setup();
+
+    const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' } }, null);
+
+    expect(result?.data).toMatchObject({ status: 'no_case' });
+    expect(summarizeLogsMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a scope that is neither an item nor a source', { type: 'index', index: 'logs-*' }],
+    [
+      'four where pairs',
+      {
+        type: 'source',
+        source_id: 'source-1',
+        from: FROM,
+        to: TO,
+        where: [...WHERE, ...WHERE, ...WHERE, ...WHERE],
+      },
+    ],
+    [
+      'a window that is not a date',
+      { type: 'source', source_id: 'source-1', from: 'yesterday', to: TO },
+    ],
+  ])('rejects %s at the schema', (_name, scope) => {
+    expect(summarizeLogsInputSchema.safeParse({ scope }).success).toBe(false);
+  });
+});

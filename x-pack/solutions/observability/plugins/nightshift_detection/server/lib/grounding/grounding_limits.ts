@@ -31,7 +31,7 @@ export const GROUNDING_BOUNDS = {
   /** Field and value pairs a source scope filters on. */
   max_where_pairs: 3,
   max_window_minutes: 60,
-  /** Patterns asked of Elasticsearch; the total is summed from them, so it is a lower bound at the limit. */
+  /** Patterns asked of Elasticsearch; the total and span come from an ungrouped read. */
   patterns_query_limit: 200,
   /** Column names a refusal lists to help the agent recover. */
   max_listed_columns: 50,

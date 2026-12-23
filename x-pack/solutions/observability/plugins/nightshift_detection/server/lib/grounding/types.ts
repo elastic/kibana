@@ -33,6 +33,12 @@ export type GroundingRefusal =
   | { status: 'unknown_field'; field: string; columns: string[] }
   | { status: 'not_readable'; reason: string };
 
+/** A read that failed, which the agent can retry. */
+export interface GroundingError {
+  status: 'error';
+  reason: string;
+}
+
 /**
  * What a tool returns. `found` carries the data; `partial` says a remote cluster or linked project
  * was skipped, so the data is not complete. `empty` and `error` are results, never throws.
@@ -40,7 +46,7 @@ export type GroundingRefusal =
 export type GroundingOutcome<T> =
   | ({ status: 'found'; partial?: true } & T)
   | { status: 'empty'; partial?: true }
-  | { status: 'error'; reason: string }
+  | GroundingError
   | GroundingRefusal;
 
 /** One kind of message in a scope. */
@@ -91,9 +97,10 @@ export interface SeriesDigest {
 export type PatternsState = 'ok' | 'no_text_field' | 'unavailable';
 
 export interface LogSummary {
-  /** Lines in the scope; a lower bound when `total_is_lower_bound`. */
+  /** Lines in the scope. */
   total: number;
-  total_is_lower_bound?: true;
+  /** Lines with no value in `field`, so in no pattern. */
+  lines_without_field?: number;
   /** Absent when the indicator's projection hides `@timestamp`. */
   first_seen?: string;
   last_seen?: string;
