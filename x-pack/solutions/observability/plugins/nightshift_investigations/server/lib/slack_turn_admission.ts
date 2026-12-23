@@ -14,10 +14,13 @@ import { evaluateInvestigationQuota } from '../client/evaluate_investigation_quo
 import { InvestigationQuotaDeniedError, InvestigationUnavailableError } from '../client/errors';
 import type { InvestigationQuotaCallback, InvestigationQuotaLimit } from '../types';
 
-const SLACK_AGENT_IDS: ReadonlySet<string> = new Set([
+/** The Nightshift agents that answer Slack turns. */
+export const NIGHTSHIFT_SLACK_AGENT_IDS = [
   NIGHTSHIFT_ASSISTANT_AGENT_ID,
   NIGHTSHIFT_INVESTIGATION_AGENT_ID,
-]);
+] as const;
+
+const SLACK_AGENT_IDS: ReadonlySet<string> = new Set(NIGHTSHIFT_SLACK_AGENT_IDS);
 
 /**
  * Marks a refusal whose message is meant for the person in the external conversation. Relay posts
