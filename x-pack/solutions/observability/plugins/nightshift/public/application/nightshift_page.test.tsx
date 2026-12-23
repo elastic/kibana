@@ -14,6 +14,7 @@ import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { I18nProvider } from '@kbn/i18n-react';
 import { OBSERVABILITY_OVERVIEW_APP_ID } from '@kbn/deeplinks-observability';
 import { NIGHTSHIFT_UI_PRIVILEGES } from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_INVESTIGATION_ID_QUERY_PARAM } from '@kbn/nightshift-investigations-plugin/common';
 import { NightshiftPage } from './nightshift_page';
 import { Router } from '@kbn/shared-ux-router';
 import { useKibana } from '../hooks/use_kibana';
@@ -145,7 +146,9 @@ const renderPageContent = (history: ReturnType<typeof createMemoryHistory>) => (
   </I18nProvider>
 );
 
-function renderPage(initialPath = '/') {
+// The Investigations page is the default here: most tests cover it or the header it shares with
+// every page. The root path is the homepage.
+function renderPage(initialPath = '/investigations') {
   const history = createMemoryHistory({ initialEntries: [initialPath] });
   const renderResult = render(renderPageContent(history));
   return { ...renderResult, history };
@@ -238,6 +241,30 @@ describe('NightshiftPage', () => {
       renderPage();
 
       expect(await screen.findByTestId('nightshiftAppStub')).toBeInTheDocument();
+    });
+  });
+
+  describe('homepage', () => {
+    it('shows the homepage at the root path, also before the space is set up', async () => {
+      mockServiceAccount = {
+        isLoading: false,
+        isSuccess: true,
+        data: { installed: false, enabled: null, serviceAccountsEnabled: true },
+      };
+      renderPage('/');
+
+      expect(await screen.findByTestId('homepageV2PageStub')).toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftOnboardingStub')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
+    });
+
+    it('moves an investigation deep link from the root path to the Investigations page', async () => {
+      const search = `?${NIGHTSHIFT_INVESTIGATION_ID_QUERY_PARAM}=inv-1`;
+      const { history } = renderPage(`/${search}`);
+
+      expect(await screen.findByTestId('nightshiftAppStub')).toBeInTheDocument();
+      expect(history.location.pathname).toBe('/investigations');
+      expect(history.location.search).toBe(search);
     });
   });
 
@@ -547,7 +574,7 @@ describe('NightshiftPage', () => {
       expect(await screen.findByTestId('homepageV2PageStub')).toBeInTheDocument();
       expect(screen.getByTestId('nightshiftInvestigationsPrimaryAction')).toHaveAttribute(
         'href',
-        '/app/nightshift/'
+        '/app/nightshift/investigations'
       );
       expect(screen.getByTestId('nightshiftAutomationsPrimaryAction')).toHaveAttribute(
         'href',
@@ -683,7 +710,7 @@ describe('NightshiftPage', () => {
 
     it('forces onboarding with ?onboarding=1', async () => {
       withInvestigationsClient();
-      renderPage('/?onboarding=1');
+      renderPage('/investigations?onboarding=1');
 
       await screen.findByTestId('nightshiftAppStub');
       expect(mockUseOnboardingVisibility).toHaveBeenCalledWith(
