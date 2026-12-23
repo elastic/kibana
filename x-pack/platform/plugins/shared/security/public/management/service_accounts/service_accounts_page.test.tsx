@@ -103,7 +103,7 @@ describe('ServiceAccountsPage', () => {
     renderPage({
       serviceAccounts: [
         {
-          id: 'account-id',
+          id: 'kibana/nightshift-relay',
           name: 'nightshift-relay',
           roles: ['viewer'],
           enabled: true,
@@ -121,7 +121,7 @@ describe('ServiceAccountsPage', () => {
     const { list } = renderPage({
       serviceAccounts: [
         {
-          id: 'first-id',
+          id: 'kibana/first-account',
           name: 'first-account',
           roles: ['viewer'],
           enabled: true,
@@ -131,7 +131,7 @@ describe('ServiceAccountsPage', () => {
       nextPage: 'next-page',
       nextServiceAccounts: [
         {
-          id: 'second-id',
+          id: 'kibana/second-account',
           name: 'second-account',
           roles: ['editor'],
           enabled: true,
@@ -142,7 +142,7 @@ describe('ServiceAccountsPage', () => {
 
     await user.click(await screen.findByTestId('serviceAccountsLoadMore'));
 
-    expect(await screen.findByText('second-account')).toBeVisible();
+    expect(await screen.findByText('kibana/second-account')).toBeVisible();
     expect(list).toHaveBeenNthCalledWith(1, { limit: 100 });
     expect(list).toHaveBeenNthCalledWith(2, { limit: 100, after: 'next-page' });
   });
@@ -160,7 +160,7 @@ describe('ServiceAccountsPage', () => {
     list.mockResolvedValueOnce({
       serviceAccounts: [
         {
-          id: 'account-id',
+          id: 'kibana/reachable-account',
           name: 'reachable-account',
           roles: ['viewer'],
           enabled: true,
@@ -170,7 +170,7 @@ describe('ServiceAccountsPage', () => {
     });
     await user.click(screen.getByTestId('serviceAccountsLoadMore'));
 
-    expect(await screen.findByText('reachable-account')).toBeVisible();
+    expect(await screen.findByText('kibana/reachable-account')).toBeVisible();
     expect(list).toHaveBeenNthCalledWith(2, { limit: 100, after: 'next-page' });
     expect(list).toHaveBeenNthCalledWith(3, { limit: 100, after: 'next-page' });
     expect(screen.queryByTestId('serviceAccountsLoadMore')).not.toBeInTheDocument();
@@ -190,7 +190,7 @@ describe('ServiceAccountsPage', () => {
     renderPage({
       serviceAccounts: [
         {
-          id: 'account-id',
+          id: 'kibana/nightshift-relay',
           name: 'nightshift-relay',
           roles: ['viewer'],
           enabled: true,
@@ -204,14 +204,14 @@ describe('ServiceAccountsPage', () => {
     await user.click(await screen.findByTestId('serviceAccountsLoadMore'));
 
     expect(await screen.findByText('Unable to load more service accounts.')).toBeVisible();
-    expect(screen.getByText('nightshift-relay')).toBeVisible();
+    expect(screen.getByText('kibana/nightshift-relay')).toBeVisible();
   });
 
   it('rejects a repeated cursor without appending a duplicate page', async () => {
     renderPage({
       serviceAccounts: [
         {
-          id: 'account-id',
+          id: 'kibana/nightshift-relay',
           name: 'nightshift-relay',
           roles: ['viewer'],
           enabled: true,
@@ -221,7 +221,7 @@ describe('ServiceAccountsPage', () => {
       nextPage: 'repeated-page',
       nextServiceAccounts: [
         {
-          id: 'duplicate-id',
+          id: 'kibana/duplicate-account',
           name: 'duplicate-account',
           roles: ['viewer'],
           enabled: true,
@@ -234,7 +234,7 @@ describe('ServiceAccountsPage', () => {
     await user.click(await screen.findByTestId('serviceAccountsLoadMore'));
 
     expect(await screen.findByText('Unable to load more service accounts.')).toBeVisible();
-    expect(screen.queryByText('duplicate-account')).not.toBeInTheDocument();
+    expect(screen.queryByText('kibana/duplicate-account')).not.toBeInTheDocument();
   });
 
   it('retries after a loading error', async () => {

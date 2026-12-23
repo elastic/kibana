@@ -217,12 +217,10 @@ export const ServiceAccountsTable = ({
     [roleOptions]
   );
 
-  // The ID column. An Elasticsearch account's ID is its namespace and its name, and the namespace is
-  // the same for every account Kibana creates, so that column shows the name. A UIAM account has no
-  // name, so its column shows the ID that UIAM assigned.
-  const idField = isServerless ? 'id' : 'name';
-  // The column that heads each row, and the one the table sorts by first.
-  const rowHeaderField = isServerless ? 'fullName' : 'name';
+  // The ID column shows the account's ID on both backends: an Elasticsearch ID is its namespace and
+  // its name, and the list holds accounts of any namespace, so the name alone would not tell two
+  // accounts apart. A UIAM account's ID is the one that UIAM assigned.
+  const rowHeaderField = isServerless ? 'fullName' : 'id';
 
   const columns = useMemo<Array<EuiBasicTableColumn<ServiceAccountTableItem>>>(
     () => [
@@ -235,13 +233,13 @@ export const ServiceAccountsTable = ({
         render: (fullName?: string) => fullName || unavailableValue(),
       },
       {
-        field: idField,
+        field: 'id',
         name: i18n.translate('xpack.security.management.serviceAccounts.table.idColumn', {
           defaultMessage: 'ID',
         }),
         sortable: true,
         render: (_id: string | undefined, serviceAccount: ServiceAccountTableItem) => {
-          const label = serviceAccount[idField] ?? '';
+          const label = serviceAccount.id;
           return serviceAccount.enabled ? (
             label
           ) : (
@@ -307,6 +305,8 @@ export const ServiceAccountsTable = ({
         name: i18n.translate('xpack.security.management.serviceAccounts.table.workloadsColumn', {
           defaultMessage: 'Workloads',
         }),
+        // A count and a View link, so this column stays narrow and leaves the room to the others.
+        width: '110px',
         render: (workloadCount: number | undefined, serviceAccount: ServiceAccountTableItem) => {
           if (workloadCount === undefined) {
             return (
@@ -359,7 +359,7 @@ export const ServiceAccountsTable = ({
         },
       },
     ],
-    [idField, onViewWorkloads]
+    [onViewWorkloads]
   );
 
   const columnsWithActions = useMemo(() => {
@@ -371,6 +371,8 @@ export const ServiceAccountsTable = ({
       name: i18n.translate('xpack.security.management.serviceAccounts.table.actionsColumn', {
         defaultMessage: 'Actions',
       }),
+      // One icon button, so this column stays narrow and leaves the room to the others.
+      width: '80px',
       actions: [
         {
           name: i18n.translate('xpack.security.management.serviceAccounts.table.deleteAction', {

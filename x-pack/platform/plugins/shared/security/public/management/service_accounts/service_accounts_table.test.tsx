@@ -16,7 +16,7 @@ import { ServiceAccountsTable } from './service_accounts_table';
 
 describe('ServiceAccountsTable', () => {
   const firstAccount = {
-    id: 'first-id',
+    id: 'kibana/nightshift-relay',
     name: 'nightshift-relay',
     description: 'Executes nightshift workflows',
     roles: ['viewer'],
@@ -30,7 +30,7 @@ describe('ServiceAccountsTable', () => {
     workloadCount: 3,
   };
   const secondAccount = {
-    id: 'second-id',
+    id: 'kibana/incident-responder',
     name: 'incident-responder',
     roles: ['editor'],
     enabled: false,
@@ -75,7 +75,7 @@ describe('ServiceAccountsTable', () => {
   const renderPaginatedTable = () => {
     const accounts = Array.from({ length: 20 }, (_, index) => ({
       ...firstAccount,
-      id: `account-${index}`,
+      id: `kibana/account-${String(index).padStart(2, '0')}`,
       name: `account-${String(index).padStart(2, '0')}`,
       roles: index === 0 ? ['editor'] : ['viewer'],
     }));
@@ -139,16 +139,28 @@ describe('ServiceAccountsTable', () => {
       expect(screen.queryByRole('columnheader', { name: /Full name/ })).not.toBeInTheDocument();
     });
 
-    it('shows the full name, or a dash when the account has none, and keeps the name', () => {
+    it('shows the full name, or a dash when the account has none, and the whole ID', () => {
       renderTable({ serviceAccounts: [named, unnamed] });
 
-      const namedRow = screen.getByText('nightshift-relay').closest('tr')!;
+      const namedRow = screen.getByText('kibana/nightshift-relay').closest('tr')!;
       expect(within(namedRow).getAllByRole('cell')[0]).toHaveTextContent('Alpha Relay');
-      expect(within(namedRow).getByRole('rowheader')).toHaveTextContent('nightshift-relay');
+      expect(within(namedRow).getByRole('rowheader')).toHaveTextContent('kibana/nightshift-relay');
 
-      const unnamedRow = screen.getByText('incident-responder').closest('tr')!;
+      const unnamedRow = screen.getByText('kibana/incident-responder').closest('tr')!;
       expect(within(unnamedRow).getAllByRole('cell')[0]).toHaveTextContent('—');
-      expect(within(unnamedRow).getByRole('rowheader')).toHaveTextContent('incident-responder');
+      expect(within(unnamedRow).getByRole('rowheader')).toHaveTextContent(
+        'kibana/incident-responder'
+      );
+    });
+
+    it('shows the namespace of an account that another application created', () => {
+      renderTable({
+        serviceAccounts: [{ ...named, id: 'other-app/nightshift-relay' }, unnamed],
+      });
+
+      const row = screen.getByText('other-app/nightshift-relay').closest('tr')!;
+      expect(within(row).getByRole('rowheader')).toHaveTextContent('other-app/nightshift-relay');
+      expect(screen.getByText('kibana/incident-responder')).toBeVisible();
     });
 
     it('sorts by full name in both directions', () => {
@@ -158,7 +170,7 @@ describe('ServiceAccountsTable', () => {
       const sortButton = within(screen.getByRole('columnheader', { name: /Name/ })).getByRole(
         'button'
       );
-      const ascending = ['nightshift-relay', 'incident-responder'];
+      const ascending = ['kibana/nightshift-relay', 'kibana/incident-responder'];
 
       fireEvent.click(sortButton);
       screen.getAllByRole('rowheader').forEach((header, index) => {
@@ -179,8 +191,8 @@ describe('ServiceAccountsTable', () => {
         target: { value: 'Alpha' },
       });
 
-      expect(await screen.findByText('nightshift-relay')).toBeVisible();
-      expect(screen.queryByText('incident-responder')).not.toBeInTheDocument();
+      expect(await screen.findByText('kibana/nightshift-relay')).toBeVisible();
+      expect(screen.queryByText('kibana/incident-responder')).not.toBeInTheDocument();
     });
 
     it('shows a Name column before an ID column on serverless too', () => {
@@ -193,7 +205,13 @@ describe('ServiceAccountsTable', () => {
     });
 
     it('shows the full name and the ID that was assigned on serverless, never a name', () => {
-      renderTable({ isServerless: true, serviceAccounts: [named, unnamed] });
+      renderTable({
+        isServerless: true,
+        serviceAccounts: [
+          { ...named, id: 'first-id' },
+          { ...unnamed, id: 'second-id' },
+        ],
+      });
 
       const namedRow = screen.getByText('Alpha Relay').closest('tr')!;
       expect(within(namedRow).getByRole('rowheader')).toHaveTextContent('Alpha Relay');
@@ -336,7 +354,7 @@ describe('ServiceAccountsTable', () => {
 
     const disabledBadges = screen.getAllByTestId('serviceAccountDisabledBadge');
     expect(disabledBadges).toHaveLength(1);
-    expect(disabledBadges[0].closest('tr')).toHaveTextContent('incident-responder');
+    expect(disabledBadges[0].closest('tr')).toHaveTextContent('kibana/incident-responder');
   });
 
   it('filters accounts by free text', async () => {
@@ -346,8 +364,8 @@ describe('ServiceAccountsTable', () => {
       target: { value: 'incident-responder' },
     });
 
-    expect(await screen.findByText('incident-responder')).toBeVisible();
-    expect(screen.queryByText('nightshift-relay')).not.toBeInTheDocument();
+    expect(await screen.findByText('kibana/incident-responder')).toBeVisible();
+    expect(screen.queryByText('kibana/nightshift-relay')).not.toBeInTheDocument();
   });
 
   it('filters accounts by the selected role and restores them when cleared', async () => {
@@ -356,20 +374,20 @@ describe('ServiceAccountsTable', () => {
     await openRoleFilter();
     clickRoleOption('viewer');
 
-    expect(screen.getByText('nightshift-relay')).toBeVisible();
-    expect(screen.queryByText('incident-responder')).not.toBeInTheDocument();
+    expect(screen.getByText('kibana/nightshift-relay')).toBeVisible();
+    expect(screen.queryByText('kibana/incident-responder')).not.toBeInTheDocument();
 
     clickRoleOption('viewer');
 
-    expect(screen.getByText('incident-responder')).toBeVisible();
-    expect(screen.getByText('nightshift-relay')).toBeVisible();
+    expect(screen.getByText('kibana/incident-responder')).toBeVisible();
+    expect(screen.getByText('kibana/nightshift-relay')).toBeVisible();
 
     await closeRoleFilter();
   });
 
   it.each([
-    { column: 'Roles', ascending: ['incident-responder', 'nightshift-relay'] },
-    { column: 'Created by', ascending: ['nightshift-relay', 'incident-responder'] },
+    { column: 'Roles', ascending: ['kibana/incident-responder', 'kibana/nightshift-relay'] },
+    { column: 'Created by', ascending: ['kibana/nightshift-relay', 'kibana/incident-responder'] },
   ])('sorts accounts by $column in both directions', async ({ column, ascending }) => {
     renderTable();
     const sortButton = within(
@@ -446,14 +464,14 @@ describe('ServiceAccountsTable', () => {
     renderPaginatedTable();
 
     fireEvent.click(screen.getByTestId('pagination-button-next'));
-    expect(screen.getByText('account-10')).toBeVisible();
-    expect(screen.queryByText('account-00')).not.toBeInTheDocument();
+    expect(screen.getByText('kibana/account-10')).toBeVisible();
+    expect(screen.queryByText('kibana/account-00')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('serviceAccountsLoadMore'));
-    expect(screen.getByText('account-10')).toBeVisible();
-    expect(screen.queryByText('account-00')).not.toBeInTheDocument();
+    expect(screen.getByText('kibana/account-10')).toBeVisible();
+    expect(screen.queryByText('kibana/account-00')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('pagination-button-next'));
-    expect(screen.getByText('incident-responder')).toBeVisible();
+    expect(screen.getByText('kibana/incident-responder')).toBeVisible();
   });
 
   it('resets the page when searching from a later page', async () => {
@@ -464,8 +482,8 @@ describe('ServiceAccountsTable', () => {
       target: { value: 'account-00' },
     });
 
-    expect(await screen.findByText('account-00')).toBeVisible();
-    expect(screen.queryByText('account-10')).not.toBeInTheDocument();
+    expect(await screen.findByText('kibana/account-00')).toBeVisible();
+    expect(screen.queryByText('kibana/account-10')).not.toBeInTheDocument();
   });
 
   it('resets the page when filtering by role from a later page', async () => {
@@ -475,8 +493,8 @@ describe('ServiceAccountsTable', () => {
     await openRoleFilter();
     clickRoleOption('editor');
 
-    expect(screen.getByText('account-00')).toBeVisible();
-    expect(screen.queryByText('account-10')).not.toBeInTheDocument();
+    expect(screen.getByText('kibana/account-00')).toBeVisible();
+    expect(screen.queryByText('kibana/account-10')).not.toBeInTheDocument();
 
     await closeRoleFilter();
   });

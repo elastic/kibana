@@ -42,7 +42,11 @@ const availableRoles: Role[] = [
     metadata: { _reserved: true },
   },
 ];
-const account = { id: 'account-id', name: 'workflow-runner', roles: ['workflow_reader'] };
+const account = {
+  id: 'kibana/workflow-runner',
+  name: 'workflow-runner',
+  roles: ['workflow_reader'],
+};
 // Its derived name is `account.name`, so filling both fields leaves the name as it was derived.
 const accountFullName = 'Workflow runner';
 const getRoleComboBox = () => screen.getByRole('combobox', { name: 'Set privileges' });
@@ -171,7 +175,7 @@ describe('ServiceAccountsApp', () => {
       roles: ['workflow_reader'],
     });
     expect(history.location.pathname).toBe('/');
-    expect(await screen.findByText(account.name)).toBeVisible();
+    expect(await screen.findByText(account.id)).toBeVisible();
     expect(list).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId('createServiceAccountFlyout')).not.toBeInTheDocument();
   });
@@ -323,7 +327,7 @@ describe('ServiceAccountsApp', () => {
     await act(async () => resolveCreation(account));
 
     expect(history.location.pathname).toBe('/');
-    expect(await screen.findByText(account.name)).toBeVisible();
+    expect(await screen.findByText(account.id)).toBeVisible();
     expect(onCreated).toHaveBeenCalledWith(account);
     expect(list).toHaveBeenCalledTimes(2);
   });
