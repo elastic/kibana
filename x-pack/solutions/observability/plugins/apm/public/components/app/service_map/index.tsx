@@ -188,6 +188,7 @@ export function ServiceMap({
     nodes: nodesWithBadges,
     edges: data.edges,
     serviceGrouping: data.serviceGrouping,
+    status,
   });
 
   if (!license) {

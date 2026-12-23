@@ -340,6 +340,7 @@ export function ServiceMapEmbeddable({
     nodes: nodesWithBadges,
     edges: data.edges,
     serviceGrouping: useContextualMap ? undefined : data.serviceGrouping,
+    status,
   });
 
   // Strip badge-dependent filters (alert/SLO/anomaly) until badge data resolves. On failure,

@@ -29,14 +29,38 @@ const grouping: ServiceMapGrouping = {
 
 describe('formatServiceGroupingCountLine', () => {
   it('uses the closed-group count that was actually drawn', () => {
-    expect(formatServiceGroupingCountLine(grouping, 1)).toBe(
+    expect(formatServiceGroupingCountLine(grouping, 'namePrefix', 1)).toBe(
       '4 services in 1 group, by name prefix'
     );
   });
 
   it('still formats when closedGroupCount is 0 (caller decides whether to show it)', () => {
-    expect(formatServiceGroupingCountLine(grouping, 0)).toBe(
+    expect(formatServiceGroupingCountLine(grouping, 'namePrefix', 0)).toBe(
       '4 services in 0 groups, by name prefix'
     );
+  });
+
+  it('names the strategy it is given, not the automatic one', () => {
+    const withCalls: ServiceMapGrouping = {
+      ...grouping,
+      strategies: [
+        ...grouping.strategies,
+        {
+          source: 'calls',
+          passes: true,
+          ...EMPTY_STRATEGY_SCORE,
+          groups: [{ id: 'calls:cart', kind: 'calls', busiestService: 'cart' }],
+          assignment: [0, 0, 0, 0],
+        },
+      ],
+    };
+
+    expect(formatServiceGroupingCountLine(withCalls, 'calls', 1)).toBe(
+      '4 services in 1 group, by calls between services'
+    );
+  });
+
+  it('returns nothing for a strategy the response does not have', () => {
+    expect(formatServiceGroupingCountLine(grouping, 'calls', 1)).toBeUndefined();
   });
 });
