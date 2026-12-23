@@ -502,8 +502,8 @@ export class AlertService {
   }
 
   /**
-   * Authorizes attack attachments, rejecting references that are missing, not attack discoveries,
-   * or in another space, all of which `ensureAlertsAuthorized` silently accepts.
+   * Authorizes attack attachments, rejecting references that are missing or not attack discoveries,
+   * which `ensureAlertsAuthorized` silently accepts, and references in another space.
    */
   public async ensureAttacksAuthorized({
     attacks,

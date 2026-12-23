@@ -56,6 +56,7 @@ export type TriggerFormValues =
       users: string[];
       bots: string[];
       messageFilter: string;
+      messageFilterRegex: boolean;
     };
 
 export type SlackTriggerFormValues = Extract<TriggerFormValues, { kind: SlackTriggerKind }>;
@@ -86,7 +87,14 @@ const WEEKDAYS = [1, 2, 3, 4, 5];
 
 export const createTriggerFormValues = (kind: TriggerFormValues['kind']): TriggerFormValues => {
   if (isSlackTriggerKind(kind)) {
-    return { kind, channels: [], users: [], bots: [], messageFilter: '' };
+    return {
+      kind,
+      channels: [],
+      users: [],
+      bots: [],
+      messageFilter: '',
+      messageFilterRegex: false,
+    };
   }
   if (kind === 'alert') {
     return {
@@ -176,6 +184,7 @@ export const toAutomationFormValues = (automation: Automation): AutomationFormVa
             users: row.users ?? [],
             bots: row.bots ?? [],
             messageFilter: row.messageFilter ?? '',
+            messageFilterRegex: row.messageFilterMatchMode === 'regex',
           }
         : preset
           ? {

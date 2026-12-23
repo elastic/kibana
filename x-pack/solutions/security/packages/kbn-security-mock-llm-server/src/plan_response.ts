@@ -56,6 +56,17 @@ const getForcedTool = ({ tools = [], tool_choice: toolChoice }: ChatCompletionRe
   return toolChoice === 'required' ? tools[0] : undefined;
 };
 
+/**
+ * What identifies a request from one run to the next: the forced tool and the alert ids it cites,
+ * or the whole prompt when it cites none.
+ */
+export const getRequestKey = (request: ChatCompletionRequest): string => {
+  const promptText = getPromptText(request);
+  const ids = extractIds(promptText);
+  const tool = getForcedTool(request)?.function.name ?? '';
+  return ids.length > 0 ? `${tool}\n${[...ids].sort().join('\n')}` : `${tool}\n${promptText}`;
+};
+
 const buildToolCall = (
   { function: { name, parameters } }: ChatTool,
   ids: readonly string[],

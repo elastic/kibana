@@ -27,8 +27,33 @@ import { processConverseCompletionChunks } from './process_completion_chunks';
 import { processConverseResponse } from './process_converse_response';
 import { addNoToolUsageDirective } from './prompts';
 import { toolChoiceToConverse, toolsToConverseBedrock } from './convert_tools';
+import { getClaudeModelKey } from '../../utils/claude_model_key';
 import { getTemperatureIfValid } from '../../utils/get_temperature';
 import { resolveToolChoice } from '../../utils/forced_tool_choice';
+
+// Assume newer versions in each family retain support for request-level cache_control.
+// See "Automatic caching" in https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html
+const automaticCachingMinVersions = new Map<string, readonly [major: number, minor: number]>([
+  ['haiku', [4, 5]],
+  ['sonnet', [4, 6]],
+  ['opus', [4, 7]],
+]);
+
+const supportsAutomaticCaching = (modelId?: string): boolean => {
+  const modelKey = modelId && getClaudeModelKey(modelId);
+  if (!modelKey) {
+    return false;
+  }
+
+  const [family, major, minor = '0'] = modelKey.split('-');
+  const minimum = automaticCachingMinVersions.get(family);
+  if (!minimum) {
+    return false;
+  }
+
+  const [minMajor, minMinor] = minimum;
+  return Number(major) > minMajor || (Number(major) === minMajor && Number(minor) >= minMinor);
+};
 
 export const bedrockClaudeAdapter: InferenceConnectorAdapter = {
   chatComplete: ({
@@ -39,6 +64,7 @@ export const bedrockClaudeAdapter: InferenceConnectorAdapter = {
     tools,
     temperature = 0,
     modelName,
+    cacheControl,
     logger,
     abortSignal,
     metadata,
@@ -62,6 +88,7 @@ export const bedrockClaudeAdapter: InferenceConnectorAdapter = {
     const bedRockTools =
       noToolUsage && !hasToolUseMessages ? [] : toolsToConverseBedrock(tools, messages);
     const connector = executor.getConnector();
+    const modelId = modelName ?? connector.config?.defaultModel;
     let actionToolChoice: ToolChoice | undefined;
     if (noToolUsage && bedRockTools?.length) {
       // Bedrock/Claude does not support a true "none" tool choice. If we include tool config
@@ -72,7 +99,7 @@ export const bedrockClaudeAdapter: InferenceConnectorAdapter = {
       actionToolChoice = toolChoiceToConverse(
         resolveToolChoice({
           toolChoice,
-          modelId: modelName ?? connector.config?.defaultModel,
+          modelId,
           logger,
         })
       );
@@ -83,6 +110,7 @@ export const bedrockClaudeAdapter: InferenceConnectorAdapter = {
       messages: converseMessages,
       tools: bedRockTools?.length ? bedRockTools : undefined,
       toolChoice: actionToolChoice,
+      ...(cacheControl && supportsAutomaticCaching(modelId) && { cacheControl }),
       ...getTemperatureIfValid(temperature, { connector, modelName }),
       model: modelName,
       stopSequences: ['\n\nHuman:'],

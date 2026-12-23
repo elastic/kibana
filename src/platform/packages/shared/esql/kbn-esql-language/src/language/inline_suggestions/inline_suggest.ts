@@ -151,7 +151,7 @@ function getCachedRecommendedTemplateSuggestions(
   patternMode: PatternQueryMode,
   existingHeader: string
 ): InlineSuggestionItem[] {
-  const cacheKey = `${fromCommand}:${timeField}:${categorizationField}:${patternMode}:${existingHeader}`;
+  const cacheKey = `templates:${fromCommand}:${timeField}:${categorizationField}:${patternMode}:${existingHeader}`;
   const cached = fromCache<InlineSuggestionItem[]>(cacheKey);
   if (cached) {
     // Update range for cached results since range can change
@@ -213,7 +213,7 @@ async function getCachedTimeAndCategorizationFields(
   fromCommand: string,
   callbacks?: ESQLCallbacks
 ): Promise<{ timeField: string; categorizationField: string | undefined }> {
-  const cacheKey = `${fromCommand}`;
+  const cacheKey = `fields:${fromCommand}`;
   const cached = fromCache<{ timeField: string; categorizationField: string | undefined }>(
     cacheKey
   );
