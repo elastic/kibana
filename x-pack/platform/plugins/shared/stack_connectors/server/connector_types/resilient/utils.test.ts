@@ -95,6 +95,15 @@ describe('utils', () => {
       `);
     });
 
+    it.each([
+      ['owner_id', [40, 50]],
+      ['test_select', [100, 110]],
+    ])('rejects an array of valid options for the single-select field %s', (name, value) => {
+      expect(() =>
+        prepareAdditionalFieldsForCreation(resilientFields, { [name]: value })
+      ).toThrow(`Invalid values provided to ${name}`);
+    });
+
     it('does not reject an empty select value', () => {
       expect(() =>
         prepareAdditionalFieldsForCreation(resilientFields, { test_select: null })
@@ -514,6 +523,19 @@ describe('utils', () => {
           fields: resilientFields,
         })
       ).toThrow('Invalid values provided to owner_id');
+    });
+
+    test.each([
+      ['owner_id', [40, 50]],
+      ['test_select', [100, 110]],
+    ])('throws for an array of valid options in the single-select field %s', (name, value) => {
+      expect(() =>
+        formatUpdateRequest({
+          oldIncident: {},
+          newIncident: { additionalFields: { [name]: value } },
+          fields: resilientFields,
+        })
+      ).toThrow(`Invalid values provided to ${name}`);
     });
 
     test('does not reject a current select value that is no longer an option', () => {

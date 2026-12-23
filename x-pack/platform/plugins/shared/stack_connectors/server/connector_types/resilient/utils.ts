@@ -72,13 +72,17 @@ const SUPPORTED_INPUT_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * Checks a value supplied by the user against the options of a select-like field. Empty values are
- * valid: they mean that nothing was selected.
+ * valid: they mean that nothing was selected. Only `multiselect` fields accept an array.
  */
 const validateSelectedValue = (fieldMeta: ResilientFieldMeta, value: unknown) => {
   if (!SELECT_INPUT_TYPES.has(fieldMeta.input_type) || value === null || value === undefined) {
     return;
   }
-  validateValues(fieldMeta, Array.isArray(value) ? value : [value as ResilientFieldPrimitives]);
+  const isMultiselect = fieldMeta.input_type === 'multiselect';
+  validateValues(
+    fieldMeta,
+    isMultiselect && Array.isArray(value) ? value : [value as ResilientFieldPrimitives]
+  );
 };
 
 function getValueFieldShape(
