@@ -1,0 +1,43 @@
+# Indexes logs in this project and archives a copy of every record in S3.
+#
+# Needs, in the environment:
+#   STREAMS_S3_BUCKET        bucket to write to
+#   AWS_REGION               region of the bucket
+#   AWS_ACCESS_KEY_ID        access key allowed to write to the bucket
+#   AWS_SECRET_ACCESS_KEY    its secret
+sources:
+  - id: shop-logs
+    type: otlp
+    supported_telemetry: [logs]
+destinations:
+  - id: es-shop
+    description: Application logs in this project.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.otel-default
+      - name: api_key
+        value: { credential: es-shop-api-key }
+  - id: s3-archive
+    description: Long-term archive of every record.
+    type: s3
+    supported_telemetry: [logs]
+    config:
+      - name: bucket
+        value: ${env:STREAMS_S3_BUCKET}
+      - name: region
+        value: ${env:AWS_REGION}
+      - name: access_key_id
+        value: { credential: s3-archive-access-key-id }
+      - name: secret_access_key
+        value: { credential: s3-archive-secret-access-key }
+pipelines:
+  - id: main
+    supported_telemetry: [logs]
+    config:
+      - name: sources
+        value: [shop-logs]
+      - name: routes
+        value:
+          - destinations: [es-shop, s3-archive]
