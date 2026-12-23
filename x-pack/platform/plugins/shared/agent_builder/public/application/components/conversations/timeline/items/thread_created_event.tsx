@@ -26,6 +26,7 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import type {
   Thread,
   ThreadCreatedEvent as ThreadCreatedEventData,
@@ -37,6 +38,7 @@ import {
   type ConversationLink,
   useConversationLink,
 } from '../../../../hooks/use_conversation_link';
+import { useReportUiClick } from '../../../../hooks/use_report_ui_click';
 import { useUserMessageAuthor } from '../../../../hooks/use_user_message_author';
 import { AuthorHeader } from '../author_header';
 import { useHoverOrFocus } from '../use_hover_or_focus';
@@ -180,6 +182,8 @@ interface ThreadTitleLinkProps {
 }
 
 const ThreadTitleLink = ({ text, link, ariaLabel }: ThreadTitleLinkProps) => {
+  const reportUiClick = useReportUiClick();
+
   if (!link) {
     return <strong css={titleFallbackStyles}>{text}</strong>;
   }
@@ -187,7 +191,14 @@ const ThreadTitleLink = ({ text, link, ariaLabel }: ThreadTitleLinkProps) => {
   return (
     <a
       href={link.href}
-      onClick={link.onClick}
+      onClick={(event) => {
+        reportUiClick({
+          ebt_element: AGENT_BUILDER_UI_EBT.element.pageContent,
+          ebt_action: AGENT_BUILDER_UI_EBT.action.threads.THREAD_GO_TO_THREAD,
+          element_kind: 'link',
+        });
+        link.onClick?.(event);
+      }}
       aria-label={ariaLabel}
       css={titleLinkStyles}
       data-test-subj="agentBuilderThreadCreatedLink"
