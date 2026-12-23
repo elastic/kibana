@@ -14,11 +14,16 @@
 import { getInferenceEndpointId, inferenceEndpointExists, type EvalConnector } from '@kbn/evals';
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID } from '@kbn/alertzero-common';
 import {
   RULE_CREATION_WORKFLOW_ID,
   WORKFLOWS_API_VERSION,
   DRAFT_STEP_ID,
+  DRAFT_READY_STEP_ID,
+  INFERENCE_SETTINGS_PATH,
+  PREVIEW_STEP_ID,
   PROPOSE_STEP_ID,
+  SEARCH_INFERENCE_ENDPOINTS_API_VERSION,
 } from './constants';
 
 // The model connector (used by the workflow's ai.agent step) is not checked here — if it is
@@ -67,7 +72,12 @@ export const ensureJudgeConnectorAccessible = async ({
  * behaviour contract is present, not the exact wording (the wording itself is pinned by
  * workflow_contract.test.ts against the checked-in definition).
  */
-export const REQUIRED_STEP_IDS = [DRAFT_STEP_ID, PROPOSE_STEP_ID] as const;
+export const REQUIRED_STEP_IDS = [
+  DRAFT_STEP_ID,
+  DRAFT_READY_STEP_ID,
+  PREVIEW_STEP_ID,
+  PROPOSE_STEP_ID,
+] as const;
 
 /**
  * Parses the installed workflow's step names out of its yaml without a yaml dependency:
@@ -139,10 +149,82 @@ export const assertWorkflowInstalled = async ({
     throw new Error(
       `Managed workflow "${RULE_CREATION_WORKFLOW_ID}" no longer declares step(s) ` +
         `${missing.join(', ')} (found: ${stepNames.join(', ')}). The eval client and evaluators ` +
-        `address steps by id — update DRAFT_STEP_ID / PROPOSE_STEP_ID in src/constants.ts when ` +
+        `address steps by id — update the step ids in src/constants.ts when ` +
         `the managed yaml renames them.`
     );
   }
 
   return workflow;
+};
+
+interface InferenceFeatureSetting {
+  feature_id: string;
+  endpoints: Array<{ id: string; parameters?: Record<string, unknown> }>;
+}
+
+const inferenceSettingsHeaders = {
+  'elastic-api-version': SEARCH_INFERENCE_ENDPOINTS_API_VERSION,
+};
+
+const readFeatures = async (fetch: HttpHandler): Promise<InferenceFeatureSetting[]> => {
+  const { data } = await fetch<{ data: { features: InferenceFeatureSetting[] } }>(
+    INFERENCE_SETTINGS_PATH,
+    { method: 'GET', headers: inferenceSettingsHeaders }
+  );
+  return data.features;
+};
+
+/** Replaces the frontier feature's entry only, so a suite pinning another feature on the same stack keeps its pin. */
+const writeFrontier = async (
+  fetch: HttpHandler,
+  entry: InferenceFeatureSetting | undefined
+): Promise<void> => {
+  const others = (await readFeatures(fetch)).filter(
+    ({ feature_id: id }) => id !== ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID
+  );
+  await fetch(INFERENCE_SETTINGS_PATH, {
+    method: 'PUT',
+    headers: inferenceSettingsHeaders,
+    body: JSON.stringify({ features: entry ? [...others, entry] : others }),
+  });
+};
+
+/**
+ * Makes the subject model draft the rule. `draft_creation` takes its model from the
+ * `alertzero_frontier` feature, which has product defaults, so without this `--model` has no
+ * effect. Returns the endpoint the draft must report and a function that restores the setting.
+ */
+export const pinDraftModel = async ({
+  fetch,
+  log,
+  connector,
+}: {
+  fetch: HttpHandler;
+  log: ToolingLog;
+  connector: EvalConnector;
+}): Promise<{ inferenceId: string; restore: () => Promise<void> }> => {
+  const inferenceId = getInferenceEndpointId(connector);
+  if (!inferenceId) {
+    throw new Error(
+      `Connector "${connector.name}" (${connector.id}) is not an inference endpoint. The draft ` +
+        `takes its model from an inference feature, so this suite needs one.`
+    );
+  }
+  const previous = (await readFeatures(fetch)).find(
+    ({ feature_id: id }) => id === ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID
+  );
+  if (previous) {
+    log.warning(
+      `${ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID} is already set to ${JSON.stringify(
+        previous.endpoints
+      )}. The suite restores it at the end. If a killed eval run left it, remove it in the ` +
+        `inference settings.`
+    );
+  }
+  log.info(`Pinning ${ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID} to ${inferenceId}`);
+  await writeFrontier(fetch, {
+    feature_id: ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
+    endpoints: [{ id: inferenceId }],
+  });
+  return { inferenceId, restore: () => writeFrontier(fetch, previous) };
 };

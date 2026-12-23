@@ -12,12 +12,14 @@ import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { RuleCreationClient } from '../src/rule_creation_client';
 import { assertToolSpansReachable } from '../src/evaluators/tool_routing';
 import { evaluate, tags } from '../src/evaluate';
-import { createEvaluateDataset } from '../src/evaluators/dataset_evaluator';
+import { createEvaluateDataset, createNoDraftEvaluator } from '../src/evaluators/dataset_evaluator';
 import { createCanaryEvaluator } from '../src/evaluators/canary_evaluator';
 import { assertWorkflowInstalled, ensureJudgeConnectorAccessible } from '../src/workflow_fixture';
 import { goldenDataset } from '../datasets/golden';
 import { hardCases } from '../datasets/hard_cases';
 import { canaryDataset } from '../datasets/canary';
+import { huntGaps } from '../datasets/hunt_gaps';
+import { noDataGaps } from '../datasets/no_data';
 
 evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.complete }, () => {
   evaluate.beforeAll(
@@ -149,6 +151,67 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
             'Adapted from kbn-evals-suite-security-ai-rules complex_pairs.',
           examples: hardCases,
         },
+      });
+    }
+  );
+
+  evaluate(
+    'drafts a rule for gaps in the shape Hunt writes them',
+    async ({
+      executorClient,
+      evaluators,
+      ruleCreationClient,
+      esClient,
+      traceEsClient,
+      log,
+      evaluationConnector,
+    }) => {
+      const evaluateDataset = createEvaluateDataset({
+        ruleCreationClient,
+        evaluators,
+        executorClient,
+        esClient,
+        traceEsClient,
+        log,
+        judgeProvenance: {
+          judgeConnectorId: evaluationConnector.id,
+          judgeConnectorName: evaluationConnector.name,
+        },
+      });
+
+      await evaluateDataset({
+        dataset: {
+          name: 'detection-watch-rule-creation: hunt gaps',
+          description:
+            "Gaps as the coverage review passes them, with Hunt's content as evidence and Hunt's " +
+            'validated_esql and data_sources on the example.',
+          examples: huntGaps,
+        },
+      });
+    }
+  );
+
+  evaluate(
+    'ends with no draft when the stack has no data for the product',
+    async ({ executorClient, evaluators, ruleCreationClient, esClient, traceEsClient, log }) => {
+      const evaluateDataset = createEvaluateDataset({
+        ruleCreationClient,
+        evaluators,
+        executorClient,
+        esClient,
+        traceEsClient,
+        log,
+      });
+
+      await evaluateDataset({
+        dataset: {
+          name: 'detection-watch-rule-creation: no data',
+          description:
+            'Gaps for products the stack has no data for. A draft on an empty index can never ' +
+            'fire, so No Draft scores 1 when the workflow ends without one.',
+          examples: noDataGaps,
+        },
+        evaluatorOverrides: [createNoDraftEvaluator()],
       });
     }
   );

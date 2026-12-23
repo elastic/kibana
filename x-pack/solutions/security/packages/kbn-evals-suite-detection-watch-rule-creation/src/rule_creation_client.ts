@@ -6,6 +6,7 @@
  */
 
 import type { HttpHandler } from '@kbn/core/public';
+import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { z, lazySchema } from '@kbn/zod';
 import {
@@ -14,13 +15,30 @@ import {
   type WorkflowExecutionDto,
   type WorkflowStepExecutionDto,
 } from '@kbn/workflows';
+import type { RuleCreationExample } from '../datasets/golden';
 import {
+  CONVERSATIONS_INDEX,
+  DRAFT_READY_STEP_ID,
   DRAFT_STEP_ID,
+  DRAFTING_MODES,
+  type DraftingMode,
+  PREVIEW_STEP_ID,
   RULE_CREATION_WORKFLOW_ID,
   SCORING_INVESTIGATION_ID,
   WORKFLOWS_API_VERSION,
 } from './constants';
+import { ModelMismatchError } from './model_mismatch_error';
 import { draftRuleSchema, type DraftRule } from './types';
+import {
+  asRecord,
+  asString,
+  countRoundCalls,
+  extractUsage,
+  stepOutput,
+  type DraftUsage,
+} from './usage';
+
+export type RuleCreationInput = RuleCreationExample['input'];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -67,6 +85,15 @@ export const extractDraftFromSteps = (
 
 export interface RuleCreationResult {
   rule: DraftRule | undefined;
+  /** The workflow's own test for a draft an analyst could review (`draft_ready.ok`). */
+  draftReady?: boolean;
+  /** The tool's rejection code, such as `NO_DATA`, when it built no rule. */
+  rejectionCode?: string;
+  /** True when the backtest found no readable index that matches the draft. */
+  noMatchingIndices?: boolean;
+  /** Inference endpoint `draft_creation` ran on. */
+  connectorId?: string;
+  usage?: DraftUsage;
   /** True when the v3 quality gate refused to draft (distinct from a failed draft). */
   skipped: boolean;
   /** Which gate the agent reported tripping, when it skipped. */
@@ -77,12 +104,45 @@ export interface RuleCreationResult {
   stepExecutions: WorkflowStepExecutionDto[];
 }
 
+/** The drafting mode to request, from `RULE_DRAFTING_MODE`. Unset keeps the workflow default. */
+export const readDraftingMode = (
+  value = process.env.RULE_DRAFTING_MODE
+): DraftingMode | undefined => {
+  if (!value) {
+    return undefined;
+  }
+  const mode = DRAFTING_MODES.find((m) => m === value);
+  if (!mode) {
+    throw new Error(`RULE_DRAFTING_MODE must be one of ${DRAFTING_MODES.join(', ')}, got ${value}`);
+  }
+  return mode;
+};
+
+export const toWorkflowInputs = (
+  { validated_esql: validatedEsql, data_sources: dataSources, ...gap }: RuleCreationInput,
+  investigationId: string,
+  mode: DraftingMode | undefined
+): Record<string, unknown> => ({
+  ...gap,
+  investigation_id: investigationId,
+  // The workflow rejects inputs it doesn't declare, so Hunt's attributes go only with a mode.
+  ...(mode && { drafting_mode: mode, validated_esql: validatedEsql, data_sources: dataSources }),
+});
+
+interface ConversationSearchClient {
+  search: OmitThisParameter<EsClient['search']>;
+}
+
 export class RuleCreationClient {
   private readonly pendingExecutionIds: string[] = [];
 
   constructor(
     private readonly fetch: HttpHandler,
-    private readonly log: ToolingLog
+    private readonly esClient: ConversationSearchClient,
+    private readonly log: ToolingLog,
+    /** Inference endpoint the draft must run on. A run on any other model is an error. */
+    private readonly expectedConnectorId: string,
+    private readonly draftingMode: DraftingMode | undefined = readDraftingMode()
   ) {}
 
   private async pollExecution({
@@ -126,12 +186,7 @@ export class RuleCreationClient {
     maxWaitMs = 10 * 60_000,
     pollIntervalMs = 5_000,
   }: {
-    input: {
-      technique: string;
-      gap_description: string;
-      evidence: string;
-      confidence: number;
-    };
+    input: RuleCreationInput;
     investigationId?: string;
     maxWaitMs?: number;
     pollIntervalMs?: number;
@@ -142,7 +197,9 @@ export class RuleCreationClient {
         method: 'POST',
         version: WORKFLOWS_API_VERSION,
         headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
-        body: JSON.stringify({ inputs: { ...input, investigation_id: investigationId } }),
+        body: JSON.stringify({
+          inputs: toWorkflowInputs(input, investigationId, this.draftingMode),
+        }),
       }
     );
 
@@ -162,7 +219,17 @@ export class RuleCreationClient {
       );
     }
 
-    const { rule, skipped, skipReason } = extractDraftFromSteps(execution.stepExecutions ?? []);
+    const steps = execution.stepExecutions ?? [];
+    const { rule, skipped, skipReason } = extractDraftFromSteps(steps);
+    const { connectorId, usage } = extractUsage(steps);
+    const ran = rule !== undefined || skipped || connectorId !== undefined;
+    if (ran && connectorId !== this.expectedConnectorId) {
+      throw new ModelMismatchError(
+        `Workflow ${workflowExecutionId}: draft_creation ran on ${
+          connectorId ?? 'an unknown connector'
+        }, not on ${this.expectedConnectorId}`
+      );
+    }
 
     if (skipped) {
       this.log.info(
@@ -176,16 +243,51 @@ export class RuleCreationClient {
       );
     }
 
+    const draft = stepOutput(steps, DRAFT_STEP_ID);
     const result: RuleCreationResult = {
       rule,
       skipped,
       skipReason,
+      draftReady: stepOutput(steps, DRAFT_READY_STEP_ID)?.ok === true,
+      rejectionCode: asString(asRecord(draft?.structured_output)?.rejection_code),
+      noMatchingIndices: stepOutput(steps, PREVIEW_STEP_ID)?.no_matching_indices === true,
+      connectorId,
+      ...(usage && { usage: { ...usage, modelCalls: await this.countModelCalls(draft) } }),
       pendingApproval: execution.status === ExecutionStatus.WAITING_FOR_INPUT,
       traceId: execution.traceId,
       workflowExecutionId,
-      stepExecutions: execution.stepExecutions ?? [],
+      stepExecutions: steps,
     };
     return result;
+  }
+
+  /**
+   * The calls Agent Builder recorded on the draft's conversation. The conversation API answers
+   * only its owner, and the run's owner is not the eval user, so the count is read from the index.
+   */
+  private async countModelCalls(
+    draft: Record<string, unknown> | undefined
+  ): Promise<number | undefined> {
+    const conversationId = asString(draft?.conversation_id);
+    if (!conversationId) {
+      return undefined;
+    }
+    try {
+      const { hits } = await this.esClient.search({
+        index: CONVERSATIONS_INDEX,
+        size: 1,
+        query: { ids: { values: [conversationId] } },
+        _source: ['conversation_rounds.model_usage.llm_calls'],
+      });
+      return countRoundCalls(hits.hits[0]?._source);
+    } catch (err) {
+      this.log.warning(
+        `Could not read the model calls of ${conversationId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+      return undefined;
+    }
   }
 
   async cancelPending(): Promise<void> {

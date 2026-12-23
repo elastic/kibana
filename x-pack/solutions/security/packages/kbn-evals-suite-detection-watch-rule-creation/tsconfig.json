@@ -15,6 +15,8 @@
     "@kbn/workflows",
     "@kbn/core",
     "@kbn/zod",
-    "@kbn/agent-builder-common"
+    "@kbn/agent-builder-common",
+    "@kbn/alertzero-common",
+    "@kbn/eis-model-pricing"
   ]
 }

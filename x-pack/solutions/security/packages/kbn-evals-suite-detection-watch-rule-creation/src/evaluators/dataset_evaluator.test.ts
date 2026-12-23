@@ -10,7 +10,10 @@ import type { RuleCreationExample } from '../../datasets/golden';
 import type { RuleCreationResult } from '../rule_creation_client';
 import { draftRuleSchema } from '../types';
 import {
+  createCostEvaluator,
   createFieldCoverageEvaluator,
+  createNoDraftEvaluator,
+  createUsageEvaluators,
   createIntervalFormatEvaluator,
   createLookbackGapEvaluator,
   createMitreAccuracyEvaluator,
@@ -257,5 +260,59 @@ describe('createQueryExecutabilityEvaluator', () => {
     const result = await evaluator.evaluate(makeArgs(makeRule()));
     expect(result.score).toBe(1);
     expect(result.metadata).toMatchObject({ rowCount: 0 });
+  });
+});
+
+describe('usage evaluators', () => {
+  const SOL = '.openai-gpt-6-sol-chat_completion';
+  const withUsage = (output: Partial<RuleCreationResult>) => ({
+    ...noRule,
+    output: { ...noRule.output, ...output } as RuleCreationResult,
+  });
+
+  it('reports tokens and calls even when no rule came out', async () => {
+    const args = withUsage({
+      connectorId: SOL,
+      skipped: true,
+      usage: { inputTokens: 100, outputTokens: 10, cachedTokens: 40, modelCalls: 3 },
+    });
+    const scores = await Promise.all(createUsageEvaluators().map((e) => e.evaluate(args)));
+    expect(scores.map(({ score }) => score)).toEqual([
+      100,
+      10,
+      40,
+      3,
+      (60 * 3 + 40 * 0.3 + 10 * 14) / 1_000_000,
+    ]);
+    expect(scores[0].metadata).toEqual({ model: SOL });
+  });
+
+  it('scores no cost for a model without a price', async () => {
+    const result = await createCostEvaluator().evaluate(
+      withUsage({ connectorId: '.unknown', usage: { inputTokens: 1, outputTokens: 1 } })
+    );
+    expect(result.score).toBeNull();
+  });
+});
+
+describe('No Draft', () => {
+  const run = (output: Partial<RuleCreationResult>) =>
+    createNoDraftEvaluator().evaluate({
+      ...noRule,
+      output: { ...noRule.output, ...output } as RuleCreationResult,
+    });
+
+  it('scores 1 when the workflow ended without a reviewable draft', async () => {
+    expect(
+      (await run({ connectorId: 'm', draftReady: false, rejectionCode: 'NO_DATA' })).score
+    ).toBe(1);
+  });
+
+  it('scores 0 when it drafted a rule anyway', async () => {
+    expect((await run({ connectorId: 'm', draftReady: true })).score).toBe(0);
+  });
+
+  it('is N/A when the draft never ran', async () => {
+    expect((await run({})).score).toBeNull();
   });
 });

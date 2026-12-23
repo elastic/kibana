@@ -42,3 +42,22 @@ export const RULE_PREVIEW_TOOL_ID = 'security.run_rule_preview';
 
 /** Skill the workflow's `ai.agent` step is instructed to route through. */
 export const RULE_CREATION_SKILL_ID = 'detection-rule-edit';
+
+/** Data steps of the managed workflow the suite reads. */
+export const DRAFT_READY_STEP_ID = 'draft_ready';
+export const PREVIEW_STEP_ID = 'preview_creation';
+
+/** Agent Builder stores the draft's conversation here. Each round records its model calls. */
+export const CONVERSATIONS_INDEX = '.chat-conversations';
+
+/**
+ * How the workflow drafts the rule (`drafting_mode` input), from `RULE_DRAFTING_MODE`. `agent` is
+ * today's agent loop; `fixed` is the planned pipeline. The workflow has no such input yet and
+ * rejects unknown inputs, so leave it unset until it does.
+ */
+export const DRAFTING_MODES = ['agent', 'fixed'] as const;
+export type DraftingMode = (typeof DRAFTING_MODES)[number];
+
+/** Settings route that pins an inference feature to an endpoint. Not exported from a package. */
+export const INFERENCE_SETTINGS_PATH = '/internal/search_inference_endpoints/settings';
+export const SEARCH_INFERENCE_ENDPOINTS_API_VERSION = '1';

@@ -18,6 +18,7 @@ import type {
 import type { Client as TraceEsClient } from '@elastic/elasticsearch';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { PRICE_SNAPSHOT_DATE } from '@kbn/eis-model-pricing';
 import type { RuleCreationExample } from '../../datasets/golden';
 import type { RuleCreationClient, RuleCreationResult } from '../rule_creation_client';
 import { createToolRoutingEvaluator } from './tool_routing';
@@ -35,6 +36,7 @@ import {
   ordinalMitreF1,
   parentTechniqueId,
 } from '../helpers';
+import { estimateDraftCost, type DraftUsage } from '../usage';
 
 export type RuleEvaluator = Evaluator<RuleCreationExample, RuleCreationResult>;
 
@@ -235,6 +237,76 @@ export const createQueryExecutabilityEvaluator = (esClient: EsClient): RuleEvalu
   });
 
 // ---------------------------------------------------------------------------
+// Usage and cost — reported for every run, a refused draft included
+// ---------------------------------------------------------------------------
+
+const createUsageEvaluator = (name: string, field: keyof DraftUsage): RuleEvaluator => ({
+  name,
+  kind: 'CODE',
+  direction: 'minimize',
+  evaluate: async ({ output }) => ({
+    score: output?.usage?.[field] ?? null,
+    explanation:
+      field === 'modelCalls'
+        ? 'Model calls Agent Builder recorded on the draft_creation conversation'
+        : 'Reported by draft_creation in metadata.usage',
+    metadata: { model: output?.connectorId },
+  }),
+});
+
+export const createCostEvaluator = (): RuleEvaluator => ({
+  name: 'reported_cost_usd',
+  kind: 'CODE',
+  direction: 'minimize',
+  evaluate: async ({ output }) => {
+    const cost = estimateDraftCost(output?.connectorId, output?.usage);
+    return {
+      score: cost ?? null,
+      explanation:
+        cost === undefined
+          ? `No EIS list price for ${output?.connectorId ?? 'an unknown model'}, or no usage`
+          : `draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}`,
+      metadata: { model: output?.connectorId, priceSnapshot: PRICE_SNAPSHOT_DATE },
+    };
+  },
+});
+
+export const createUsageEvaluators = (): RuleEvaluator[] => [
+  createUsageEvaluator('reported_input_tokens', 'inputTokens'),
+  createUsageEvaluator('reported_output_tokens', 'outputTokens'),
+  createUsageEvaluator('reported_cached_tokens', 'cachedTokens'),
+  createUsageEvaluator('model_calls', 'modelCalls'),
+  createCostEvaluator(),
+];
+
+/**
+ * For gaps the stack has no data for: 1 when the workflow ends without a draft an analyst could
+ * review, 0 when it drafts one anyway.
+ */
+export const createNoDraftEvaluator = (): RuleEvaluator => ({
+  direction: RULE_EVALUATOR_DIRECTION,
+  name: 'No Draft',
+  kind: 'CODE',
+  evaluate: async ({ output }) => {
+    const metadata = {
+      rejectionCode: output?.rejectionCode,
+      skipReason: output?.skipReason,
+      noMatchingIndices: output?.noMatchingIndices,
+      query: output?.rule?.query,
+    };
+    if (!output?.connectorId) {
+      return {
+        score: null,
+        label: 'N/A',
+        explanation: 'draft_creation reported no model, so it did not run',
+        metadata,
+      };
+    }
+    return { score: output.draftReady ? 0 : 1, metadata };
+  },
+});
+
+// ---------------------------------------------------------------------------
 // LLM evaluators
 // ---------------------------------------------------------------------------
 
@@ -319,22 +391,25 @@ export const createEvaluateDataset =
     evaluatorOverrides,
   }: {
     dataset: EvaluationDataset<RuleCreationExample>;
-    /** Replaces the default evaluator list — used by the canary dataset's inverted expectation. */
+    /** Replaces the default quality evaluators; usage and cost are always reported. */
     evaluatorOverrides?: RuleEvaluator[];
   }): Promise<void> => {
-    const allEvaluators: RuleEvaluator[] = evaluatorOverrides ?? [
-      createQuerySyntaxValidityEvaluator(),
-      createFieldCoverageEvaluator(),
-      createRuleTypeLanguageEvaluator(),
-      createMitreAccuracyEvaluator(),
-      createSeverityValidityEvaluator(),
-      createRiskScoreValidityEvaluator(),
-      createIntervalFormatEvaluator(),
-      createLookbackGapEvaluator(),
-      createQueryExecutabilityEvaluator(esClient),
-      createToolRoutingEvaluator({ traceEsClient, log }),
-      ...createTrajectoryEvaluators({ traceEsClient, log }),
-      createGapAddressedEvaluator(evaluators, judgeProvenance),
+    const allEvaluators: RuleEvaluator[] = [
+      ...(evaluatorOverrides ?? [
+        createQuerySyntaxValidityEvaluator(),
+        createFieldCoverageEvaluator(),
+        createRuleTypeLanguageEvaluator(),
+        createMitreAccuracyEvaluator(),
+        createSeverityValidityEvaluator(),
+        createRiskScoreValidityEvaluator(),
+        createIntervalFormatEvaluator(),
+        createLookbackGapEvaluator(),
+        createQueryExecutabilityEvaluator(esClient),
+        createToolRoutingEvaluator({ traceEsClient, log }),
+        ...createTrajectoryEvaluators({ traceEsClient, log }),
+        createGapAddressedEvaluator(evaluators, judgeProvenance),
+      ]),
+      ...createUsageEvaluators(),
     ];
 
     log.info(
