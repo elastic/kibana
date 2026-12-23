@@ -70,6 +70,23 @@ describe('AlertZero managed workflow execution gate', () => {
     expect(firstSpaceSettings.getUserProvided).toHaveBeenNthCalledWith(2, true);
   });
 
+  it('pauses on a settings fallback and checks again on the next attempt', async () => {
+    const { core, canStartExecution } = setup();
+    const settings = uiSettingsServiceMock.createClient();
+    core.uiSettings.asScopedToClient.mockReturnValue(settings);
+    settings.getRegistered.mockReturnValue({ [ALERTZERO_ENABLED_SETTING_ID]: { value: false } });
+    // Core returns only overrides for a forbidden or unavailable settings read.
+    settings.getUserProvided.mockResolvedValueOnce({}).mockResolvedValueOnce({
+      [ALERTZERO_ENABLED_SETTING_ID]: { userValue: true },
+    });
+    const start = {
+      definitionId: SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
+      spaceId: 'default',
+    };
+    await expect(canStartExecution(start)).resolves.toBe(false);
+    await expect(canStartExecution(start)).resolves.toBe(true);
+  });
+
   it('uses the registered default when the space has no setting value', async () => {
     const { core, canStartExecution } = setup();
     const settings = uiSettingsServiceMock.createClient();

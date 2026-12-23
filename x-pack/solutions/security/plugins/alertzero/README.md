@@ -79,6 +79,8 @@ Subscription and privilege checks govern UI and API access. Background work can 
 
 Workers install when a user enables one or saves settings on one. There is no Watch-level enablement switch. Turning the per-space advanced setting off pauses new runs. Worker runs and child workflows already started can finish, and installed Workers retain their individual enablement and settings. Turning the setting back on lets enabled Workers run on their existing schedules. Turning `xpack.alertzero.enabled` off and restarting removes managed-workflow ownership, so orphan cleanup deletes the documents across every space.
 
+If Core falls back to defaults because the settings read was forbidden or Elasticsearch was unavailable, AlertZero treats the setting as off unless an override enables it. The next attempt reads the setting again.
+
 The shared Threat Intelligence Supply and Alert Analysis workflows run independently of this setting. Turn off the space's AlertZero setting before switching from the Security or Classic solution view if you want to pause its Workers. Changing the view alone leaves them running.
 
 Managed-workflow ownership remains registered when optional runtime dependencies are missing, so their absence does not cause installed AlertZero workflows to be deleted as orphans.

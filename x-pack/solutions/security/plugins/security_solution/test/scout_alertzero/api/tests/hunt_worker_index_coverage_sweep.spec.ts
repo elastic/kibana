@@ -15,6 +15,7 @@ import type { ApiClientFixture } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import {
   apiTest,
+  findStepOutput,
   readSupplyStatus,
   runCleanupSteps,
   setAlertZeroEnabledInSpace,
@@ -28,7 +29,7 @@ import {
   waitForFinishedSweepGate,
   withHuntHeaders,
 } from '../fixtures';
-import type { HuntPrerequisites, SupplyWorkflowKey } from '../fixtures';
+import type { FinishedSweepGate, HuntPrerequisites, SupplyWorkflowKey } from '../fixtures';
 
 const RUN = Date.now();
 const SPACE = `hunt-cov-sweep-${RUN}`;
@@ -48,6 +49,7 @@ apiTest.describe(
   () => {
     let adminHeaders: Record<string, string>;
     let prerequisites: HuntPrerequisites;
+    let initialSweep: FinishedSweepGate | undefined;
     const initialSupplyEnabled: Partial<Record<SupplyWorkflowKey, boolean>> = {};
 
     const readHuntWorker = async (apiClient: ApiClientFixture) => {
@@ -104,6 +106,15 @@ apiTest.describe(
         serviceAccountId: prerequisites.serviceAccountId,
       });
       expect(enabled.statusCode).toBe(200);
+      // Hunt drops overlapping runs, so even a standalone resume test must wait for this sweep.
+      const installed = await readHuntWorker(apiClient);
+      initialSweep = await waitForFinishedSweepGate({
+        apiClient,
+        headers: adminHeaders,
+        spaceId: SPACE,
+        workflowId: installed.workflowId,
+      });
+      expect(initialSweep?.output).toBeDefined();
     });
 
     apiTest.afterAll(async ({ apiServices, apiClient, esClient }) => {
@@ -144,18 +155,6 @@ apiTest.describe(
     });
 
     apiTest('reads the last sweep and reports the worker as degraded', async ({ apiClient }) => {
-      const installed = await readHuntWorker(apiClient);
-      // The copy was just installed from the current template, so it reads back as up to date.
-      expect(installed.workflowOutdated).toBe(false);
-
-      const gate = await waitForFinishedSweepGate({
-        apiClient,
-        headers: adminHeaders,
-        spaceId: SPACE,
-        workflowId: installed.workflowId,
-      });
-      expect(gate?.output).toBeDefined();
-
       const coverage = await apiClient.get(spaceUrl(HUNT_WORKER_INDEX_COVERAGE_URL, SPACE), {
         headers: adminHeaders,
         responseType: 'json',
@@ -163,13 +162,14 @@ apiTest.describe(
       const body = coverage.body as HuntWorkerIndexCoverageResponse;
       expect(body).toMatchObject({
         source: 'last_sweep',
-        checked_at: gate?.stepFinishedAt ?? gate?.stepStartedAt,
+        checked_at: initialSweep?.stepFinishedAt ?? initialSweep?.stepStartedAt,
         service_account_id: prerequisites.serviceAccountId,
         unreadable_by_worker: [CUSTOM_PATTERN],
         missing_for_everyone: [],
       });
 
       const hunt = await readHuntWorker(apiClient);
+      expect(hunt.workflowOutdated).toBe(false);
       expect(hunt.state).toBe('degraded');
       expect(hunt.stateReason).toContain(body.account_label);
     });
@@ -222,13 +222,14 @@ apiTest.describe(
         });
         const resumed = await runHunt();
         expect(resumed).toHaveStatusCode(200);
-        await waitForExecution(
+        const execution = await waitForExecution(
           apiClient,
           workflowHeaders,
           resumed.body.workflowExecutionId,
           20_000,
           SPACE
         );
+        expect(findStepOutput(execution, 'check_index_scope')).toBeDefined();
       }
     );
   }
