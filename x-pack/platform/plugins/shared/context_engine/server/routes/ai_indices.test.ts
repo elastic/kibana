@@ -1915,7 +1915,7 @@ describe('ai indices routes', () => {
                 _index: kiBackingIndex,
                 _source: {
                   id: 'relationship-1',
-                  type: 'memory.relationship',
+                  type: 'relationship',
                   references: [
                     { uri: 'ki://entity-a', relation: 'relates_to', description: 'from' },
                     { uri: 'session://conversation-1/turn-1', relation: 'derived_from' },
@@ -1990,7 +1990,7 @@ describe('ai indices routes', () => {
                 _index: kiBackingIndex,
                 _source: {
                   id: 'relationship-1',
-                  type: 'memory.relationship',
+                  type: 'relationship',
                   references: [{ uri: 'ki://entity-a', relation: 'relates_to' }],
                 },
               },
@@ -2054,7 +2054,7 @@ describe('ai indices routes', () => {
                 _index: kiBackingIndex,
                 _source: {
                   id: 'relationship-1',
-                  type: 'memory.relationship',
+                  type: 'relationship',
                   references: [
                     { uri: 'ki://entity-a', relation: 'relates_to', description: 'Team Search' },
                   ],
@@ -2198,7 +2198,7 @@ describe('ai indices routes', () => {
                 _source: {
                   id: 'relationship-1',
                   title: 'Team Search hosts Kibana',
-                  type: 'memory.relationship',
+                  type: 'relationship',
                   attributes: { 'relationship.relation': 'hosts' },
                   references: [
                     { uri: 'ki://entity-a', relation: 'relates_to' },
@@ -2251,7 +2251,7 @@ describe('ai indices routes', () => {
           query: {
             bool: {
               filter: [
-                { term: { type: 'memory.relationship' } },
+                { term: { type: 'relationship' } },
                 { term: { 'references.uri': 'ki://entity-a' } },
               ],
             },
