@@ -120,7 +120,13 @@ describe('sandbox bash tool — connector credentials', () => {
     jest.fn().mockResolvedValue({
       env: { CONNECTOR_HEADER_AUTHORIZATION: GITHUB_TOKEN, CONNECTOR_CONFIG_URL: 'https://gh' },
       secretValues: [GITHUB_TOKEN],
-      secretEnvKeys: [{ key: 'CONNECTOR_HEADER_AUTHORIZATION', allowed_hosts: ['api.github.com'] }],
+      secretEnvKeys: [
+        {
+          key: 'CONNECTOR_HEADER_AUTHORIZATION',
+          allowed_hosts: ['api.github.com'],
+          allowed_headers: ['Authorization'],
+        },
+      ],
       allowedHosts: ['api.github.com'],
     });
 
@@ -164,7 +170,11 @@ describe('sandbox bash tool — connector credentials', () => {
     await run({ connector_id: 'connector-1' });
 
     expect(runCommand.mock.calls[0][0].secret_env_keys).toEqual([
-      { key: 'CONNECTOR_HEADER_AUTHORIZATION', allowed_hosts: ['api.github.com'] },
+      {
+        key: 'CONNECTOR_HEADER_AUTHORIZATION',
+        allowed_hosts: ['api.github.com'],
+        allowed_headers: ['Authorization'],
+      },
     ]);
     expect(runCommand.mock.calls[0][0].allowed_hosts).toEqual([
       'other.example.com',
