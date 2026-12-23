@@ -100,7 +100,11 @@ export const useOpenFlyout = (): OpenFlyout => {
         meta?.surface !== FLYOUT_SURFACE.TOOL;
       const storedWidth = persistsWidth ? getStoredFlyoutWidth(storage) : undefined;
       let sizeProperties: Partial<OverlaySystemFlyoutOpenOptions> = {};
-      if (pinnedSize !== undefined) {
+      if (isChildFlyout && properties.size === 'm') {
+        // EUI does not allow a parent and a child flyout that are both named size `m`, and a main
+        // flyout opens at `m` by default. A child opens one size down.
+        sizeProperties = { size: 's' };
+      } else if (pinnedSize !== undefined) {
         sizeProperties = { size: pinnedSize, maxWidth: false, defaultSize: pinnedSize };
       } else if (persistsWidth) {
         sizeProperties = {

@@ -17,7 +17,13 @@ import { links as assetInventoryLinks } from '../../asset_inventory/links';
 import { siemReadinessLinks } from '../../siem_readiness/links';
 import type { AppLinkItems } from '../../common/links/types';
 import { indicatorsLinks } from '../../threat_intelligence/links';
-import { alertDetectionsLinks, alertsLink, alertSummaryLink } from '../../detections/links';
+import {
+  alertDetectionsLinks,
+  alertsLink,
+  alertSummaryLink,
+  threatCommandsLink,
+  threatHuntsLink,
+} from '../../detections/links';
 import { links as rulesLinks } from '../../rules/links';
 import { links as siemMigrationsLinks } from '../../siem_migrations/links';
 import { links as timelinesLinks } from '../../timelines/links';
@@ -40,6 +46,8 @@ export const appLinks: AppLinkItems = Object.freeze([
   configurationsLinks,
   timelinesLinks,
   indicatorsLinks,
+  threatHuntsLink,
+  threatCommandsLink,
   exploreLinks,
   entityAnalyticsLinks,
   assetInventoryLinks,
@@ -93,6 +101,8 @@ export const getFilteredLinks = async (
     filteredConfigurationsLinks,
     timelinesLinks,
     indicatorsLinks,
+    threatHuntsLink,
+    threatCommandsLink,
     exploreLinks,
     entityAnalyticsLinks,
     assetInventoryLinks,

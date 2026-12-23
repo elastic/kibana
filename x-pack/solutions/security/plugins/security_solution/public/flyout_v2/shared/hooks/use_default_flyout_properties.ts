@@ -30,7 +30,7 @@ export const useDefaultDocumentFlyoutProperties = (): OverlaySystemFlyoutOpenOpt
       ownFocus: false,
       paddingSize: 'm',
       resizable: true,
-      size: 's',
+      size: 'm',
       flyoutMenuDisplayMode: 'always',
     }),
     [euiTheme.breakpoint.xl, euiTheme.base]

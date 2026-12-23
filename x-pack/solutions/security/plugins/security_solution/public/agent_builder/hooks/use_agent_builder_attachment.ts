@@ -33,6 +33,10 @@ interface UseAgentBuilderAttachmentBaseParams {
    * Defaults to false.
    */
   autoSendInitialMessage?: boolean;
+  /**
+   * Suggested questions shown on the new conversation screen. Clicking one sends it.
+   */
+  conversationStarters?: Array<{ label: string }>;
 }
 
 /**
@@ -66,6 +70,7 @@ export const useAgentBuilderAttachment = ({
   attachmentPrompt,
   attachmentDescription,
   autoSendInitialMessage,
+  conversationStarters,
 }: UseAgentBuilderAttachmentParams): UseAgentBuilderAttachmentResult => {
   const { agentBuilder } = useKibana().services;
   const hasWarned = useRef(false);
@@ -96,6 +101,7 @@ export const useAgentBuilderAttachment = ({
       initialMessage: attachmentPrompt,
       attachments: [attachment],
       sessionTag: 'security',
+      conversationStarters,
     });
   }, [
     attachmentId,
@@ -105,6 +111,7 @@ export const useAgentBuilderAttachment = ({
     attachmentPrompt,
     attachmentDescription,
     autoSendInitialMessage,
+    conversationStarters,
     agentBuilder,
   ]);
 

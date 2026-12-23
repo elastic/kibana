@@ -14,10 +14,7 @@ import { getFieldValue } from '@kbn/discover-utils';
 import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import { ALERT_RULE_NAME, ALERT_RULE_UUID } from '@kbn/rule-data-utils';
 import type { AgentBuilderAddToChatTelemetry } from '../../../../agent_builder/hooks/use_report_add_to_chat';
-import {
-  ALERT_ATTACHMENT_PROMPT,
-  EVENT_ATTACHMENT_PROMPT,
-} from '../../../../agent_builder/components/prompts';
+import { EVENT_ATTACHMENT_PROMPT } from '../../../../agent_builder/components/prompts';
 import { useAssistant } from '../hooks/use_assistant';
 import { useEventDetails } from '../../../shared/hooks/use_event_details';
 import { useAgentBuilderAvailability } from '../../../../agent_builder/hooks/use_agent_builder_availability';
@@ -40,6 +37,21 @@ const TELEMETRY: AgentBuilderAddToChatTelemetry = {
   attachments: ['alert'],
 };
 const EMPTY_ARRAY: TimelineEventsDetailsItem[] = [];
+
+const ALERT_CONVERSATION_STARTERS = [
+  i18n.translate('xpack.securitySolution.flyout.footerAiActions.starterDetonate', {
+    defaultMessage: 'What can I detonate from this alert?',
+  }),
+  i18n.translate('xpack.securitySolution.flyout.footerAiActions.starterDetonated', {
+    defaultMessage: 'Has anything in this alert been detonated already?',
+  }),
+  i18n.translate('xpack.securitySolution.flyout.footerAiActions.starterWorkflow', {
+    defaultMessage: 'Can you add this to a workflow?',
+  }),
+  i18n.translate('xpack.securitySolution.flyout.footerAiActions.starterIsolate', {
+    defaultMessage: 'Can you isolate this host?',
+  }),
+].map((label) => ({ label }));
 
 export interface FooterAiActionsProps {
   /**
@@ -87,7 +99,9 @@ export const FooterAiActions: FC<FooterAiActionsProps> = ({
         alert: stringifyEssentialAlertData(rawData),
         attachmentLabel: isAlert ? rawData[ALERT_RULE_NAME]?.[0] : EVENT,
       },
-      attachmentPrompt: isAlert ? ALERT_ATTACHMENT_PROMPT : EVENT_ATTACHMENT_PROMPT,
+      // Alerts start with suggested questions instead of a prefilled triage prompt.
+      attachmentPrompt: isAlert ? undefined : EVENT_ATTACHMENT_PROMPT,
+      conversationStarters: isAlert ? ALERT_CONVERSATION_STARTERS : undefined,
     };
   }, [safeData, isAlert]);
 

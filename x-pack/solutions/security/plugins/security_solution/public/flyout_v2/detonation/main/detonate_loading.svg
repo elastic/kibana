@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 128 128" id="detonate-loading">
+  <style>
+    /* Detonate loading animation (subtle). Disabled for reduced-motion users. */
+    #detonate-loading *{transform-box:view-box}
+    #ring-1{transform-origin:65px 65px;animation:d-core 3s ease-in-out infinite}
+    #ring-2{transform-origin:65px 65px;animation:d-breathe 4s ease-in-out infinite}
+    #ring-3{transform-origin:65px 65px;animation:d-breathe 4s ease-in-out 2s infinite}
+    #scan{opacity:.55;animation:d-scan 4s ease-in-out infinite alternate}
+    #sparks{animation:d-spark 3s ease-in-out infinite}
+    #bug{transform-origin:65px 65px;animation:d-wobble 2s ease-in-out infinite alternate}
+    #antenna-l{transform-origin:62px 55px;animation:d-twitch 1.6s ease-in-out infinite alternate}
+    #antenna-r{transform-origin:68px 55px;animation:d-twitch 1.6s ease-in-out .4s infinite alternate-reverse}
+    @keyframes d-core{0%,100%{transform:scale(.985)}50%{transform:scale(1.025)}}
+    @keyframes d-breathe{0%,100%{transform:scale(.97);opacity:.5}50%{transform:scale(1.03);opacity:1}}
+    @keyframes d-scan{from{transform:translateY(4px)}to{transform:translateY(42px)}}
+    @keyframes d-spark{0%,100%{opacity:.6}50%{opacity:1}}
+    @keyframes d-wobble{from{transform:rotate(-1.2deg)}to{transform:rotate(1.2deg)}}
+    @keyframes d-twitch{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+    @media (prefers-reduced-motion:reduce){#detonate-loading *{animation:none!important}}
+  </style>
+
+  <defs><clipPath id="chamber"><rect x="16.4" y="34" width="97.2" height="60.6"/></clipPath></defs>
+  <!-- window: shadow + body (EUI style) -->
+  <g id="window">
+    <path fill="#153385" stroke="#101C3F" stroke-miterlimit="10" d="M105.36 17.55H19.07a5.57 5.57 0 0 0-5.57 5.57v66.06a5.57 5.57 0 0 0 5.57 5.57h86.29a5.57 5.57 0 0 0 5.57-5.57V23.12a5.57 5.57 0 0 0-5.57-5.57Z"/>
+    <path fill="#F4F6F9" d="M108.2 17.5H21.91a5.57 5.57 0 0 0-5.57 5.57v66.06a5.57 5.57 0 0 0 5.57 5.57h86.29a5.57 5.57 0 0 0 5.57-5.57V23.07a5.57 5.57 0 0 0-5.57-5.57Z"/>
+    <path fill="#48EFCF" d="M108.2 17.5H21.91a5.57 5.57 0 0 0-5.57 5.57v10.77h97.16V23.07a5.57 5.57 0 0 0-5.57-5.57Z"/>
+    <path stroke="#101C3F" stroke-miterlimit="10" d="M108.2 17.5H21.91a5.57 5.57 0 0 0-5.57 5.57v66.06a5.57 5.57 0 0 0 5.57 5.57h86.29a5.57 5.57 0 0 0 5.57-5.57V23.07a5.57 5.57 0 0 0-5.57-5.57ZM16.41 33.84h97.16"/>
+    <path fill="#101C3F" d="M38.05 24.29H26.53a1.95 1.95 0 0 0-1.95 1.95v.53a1.95 1.95 0 0 0 1.95 1.95h11.52A1.95 1.95 0 0 0 40 26.77v-.53a1.95 1.95 0 0 0-1.95-1.95Z"/>
+  </g>
+  <g clip-path="url(#chamber)">
+    <!-- blast rings (animate: scale 0.4→1.2 + fade, staggered) -->
+    <g id="rings" transform-origin="65 65" stroke="#0B64DD">
+      <circle id="ring-3" cx="65" cy="65" r="34" stroke-dasharray="3 3"/>
+      <circle id="ring-2" cx="65" cy="65" r="25"/>
+      <circle id="ring-1" cx="65" cy="65" r="17" fill="#48EFCF" stroke="#101C3F"/>
+    </g>
+    <!-- sparks (animate: translate outward + fade) -->
+    <g id="sparks" stroke="#101C3F" stroke-linecap="round" stroke-width="1.5">
+      <path d="M65 42v-5"/><path d="M65 88v5"/><path d="M42 65h-5"/><path d="M88 65h5"/>
+      <path d="M49 49l-3.5-3.5"/><path d="M81 49l3.5-3.5"/><path d="M49 81l-3.5 3.5"/><path d="M81 81l3.5 3.5"/>
+    </g>
+    <!-- scan line: endpoint telemetry (animate: sweep y) -->
+    <path id="scan" stroke="#0B64DD" stroke-width="2" d="M16.4 46h97.2"/>
+  </g>
+  <!-- bug / malware (animate: body wobble, legs wiggle, antennae twitch) -->
+  <g id="bug" transform-origin="65 65">
+    <g id="legs" stroke="#153385" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path id="leg-l1" d="M58 60l-6-5"/><path id="leg-l2" d="M57 66h-8"/><path id="leg-l3" d="M58 72l-6 5"/>
+      <path id="leg-r1" d="M72 60l6-5"/><path id="leg-r2" d="M73 66h8"/><path id="leg-r3" d="M72 72l6 5"/>
+      <path id="antenna-l" d="M62 55l-3-4"/><path id="antenna-r" d="M68 55l3-4"/>
+    </g>
+    <path id="bug-body" fill="#0B64DD" stroke="#101C3F" d="M65 54c3.6 0 6.5 2.9 6.5 6.5V70c0 4-2.9 7-6.5 7s-6.5-3-6.5-7v-9.5c0-3.6 2.9-6.5 6.5-6.5Z"/>
+    <path stroke="#101C3F" d="M65 60v17"/>
+    <circle id="eye-l" cx="62.6" cy="59" r="1.2" fill="#101C3F"/><circle id="eye-r" cx="67.4" cy="59" r="1.2" fill="#101C3F"/>
+  </g>
+</svg>
