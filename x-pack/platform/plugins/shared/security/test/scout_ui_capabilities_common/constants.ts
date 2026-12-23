@@ -36,9 +36,4 @@ export interface UiCapabilitiesResponse {
 export interface Feature {
   id: string;
   app: string[];
-  catalogue?: string[];
-  /** `null` for features no Kibana privilege grants access to. */
-  privileges: {
-    read?: { disabled?: boolean; app?: string[]; catalogue?: string[] };
-  } | null;
 }

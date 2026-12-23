@@ -18,7 +18,9 @@ export type {
   UiCapabilitiesResponse,
 } from './constants';
 export {
+  type BaseReadActions,
   getApplications,
+  getBaseReadActions,
   getCapabilitiesPath,
   getCapabilitiesRequestOptions,
   getFeatures,

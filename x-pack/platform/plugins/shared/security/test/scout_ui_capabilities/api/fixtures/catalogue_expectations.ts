@@ -5,14 +5,15 @@
  * 2.0.
  */
 
-import { getReadGrantedCatalogue } from './read_granted';
 import type { ScenarioId } from './roles';
-import { ES_FEATURES, type Feature } from '../../../scout_ui_capabilities_common';
+import { type BaseReadActions, ES_FEATURES } from '../../../scout_ui_capabilities_common';
 
 /** Whether the given catalogue entry is expected to be enabled. */
 type CatalogueExpectation = (catalogueId: string) => boolean;
 
-type CatalogueExpectationFactory = (context: { features: Feature[] }) => CatalogueExpectation;
+type CatalogueExpectationFactory = (context: {
+  baseReadActions: BaseReadActions;
+}) => CatalogueExpectation;
 
 const ALL_ENABLED: CatalogueExpectationFactory = () => () => true;
 const NONE_ENABLED: CatalogueExpectationFactory = () => () => false;
@@ -35,15 +36,20 @@ const FOO_ONLY = onlyEnabled('foo');
 const NOTHING_SPACE_GLOBAL_ALL = onlyEnabled('spaces');
 
 /**
- * Read-only users get the catalogue entries that the `read` privilege of each feature lists. The
- * lists come from `GET /api/features`, so features other teams add or change are covered without
- * naming them here. Spaces management and the Elasticsearch features are not listed by any `read`
- * privilege, so they stay disabled.
+ * Read-only users get the catalogue entries whose `ui:catalogue/<id>` action the base `read`
+ * privilege grants, as Kibana resolves it. Kibana applies its own rules when it resolves the
+ * privilege, so features that other teams add or change are covered without naming them here, and
+ * without repeating those rules. Spaces management and the Elasticsearch features are not granted
+ * by `read`, so they stay disabled.
  */
-const READ_ONLY: CatalogueExpectationFactory = ({ features }) => {
-  const granted = new Set(getReadGrantedCatalogue(features));
-  return (catalogueId) => granted.has(catalogueId);
-};
+const readOnlyFrom =
+  (source: keyof BaseReadActions): CatalogueExpectationFactory =>
+  ({ baseReadActions }) =>
+  (catalogueId) =>
+    baseReadActions[source].has(`ui:catalogue/${catalogueId}`);
+// `read` at all spaces, and `read` at one space.
+const READ_ONLY_GLOBAL = readOnlyFrom('global');
+const READ_ONLY_SPACE = readOnlyFrom('space');
 
 /** A `Record` over every scenario id, so adding a user or space fails to compile until covered. */
 export const CATALOGUE_EXPECTATIONS: Record<ScenarioId, CatalogueExpectationFactory> = {
@@ -57,11 +63,11 @@ export const CATALOGUE_EXPECTATIONS: Record<ScenarioId, CatalogueExpectationFact
   'legacy_all at nothing_space': NONE_ENABLED,
   'dual_privileges_all at everything_space': GLOBAL_ALL,
   'dual_privileges_all at nothing_space': NOTHING_SPACE_GLOBAL_ALL,
-  'dual_privileges_read at everything_space': READ_ONLY,
+  'dual_privileges_read at everything_space': READ_ONLY_GLOBAL,
   'dual_privileges_read at nothing_space': NONE_ENABLED,
   'global_all at everything_space': GLOBAL_ALL,
   'global_all at nothing_space': NOTHING_SPACE_GLOBAL_ALL,
-  'global_read at everything_space': READ_ONLY,
+  'global_read at everything_space': READ_ONLY_GLOBAL,
   'global_read at nothing_space': NONE_ENABLED,
   'foo_all at everything_space': FOO_ONLY,
   'foo_all at nothing_space': NONE_ENABLED,
@@ -70,7 +76,7 @@ export const CATALOGUE_EXPECTATIONS: Record<ScenarioId, CatalogueExpectationFact
   // Everything except spaces, monitoring and the Elasticsearch features: all "proper" Kibana features.
   'everything_space_all at everything_space': allExcept('monitoring', 'spaces', ...ES_FEATURES),
   'everything_space_all at nothing_space': NONE_ENABLED,
-  'everything_space_read at everything_space': READ_ONLY,
+  'everything_space_read at everything_space': READ_ONLY_SPACE,
   'everything_space_read at nothing_space': NONE_ENABLED,
   'nothing_space_all at everything_space': NONE_ENABLED,
   'nothing_space_all at nothing_space': NONE_ENABLED,

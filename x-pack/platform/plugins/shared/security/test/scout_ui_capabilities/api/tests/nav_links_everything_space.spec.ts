@@ -7,13 +7,14 @@
 
 import { expect } from '@kbn/scout/api';
 
-import type { NavLinksBuilder } from '../fixtures';
+import type { BaseReadActions, NavLinksBuilder } from '../fixtures';
 import {
   apiTest,
   createNavLinksBuilder,
   createScenarioSpaces,
   deleteScenarioSpaces,
   getApplications,
+  getBaseReadActions,
   getCapabilitiesPath,
   getCapabilitiesRequestOptions,
   getFeatures,
@@ -28,11 +29,12 @@ apiTest.describe(
   { tag: ['@local-stateful-classic'] },
   () => {
     let applications: string[];
-    let features: testData.Feature[];
+    let baseReadActions: BaseReadActions;
     let navLinksBuilder: NavLinksBuilder;
 
     apiTest.beforeAll(async ({ apiServices, kbnClient }) => {
-      features = await getFeatures(kbnClient);
+      const features = await getFeatures(kbnClient);
+      baseReadActions = await getBaseReadActions(kbnClient);
       applications = getApplications(features);
       navLinksBuilder = createNavLinksBuilder(features);
       await createScenarioSpaces(apiServices, features);
@@ -55,7 +57,7 @@ apiTest.describe(
 
           expect(response).toHaveStatusCode(200);
           expect(response.body.navLinks).toStrictEqual(
-            NAV_LINKS_EXPECTATIONS[id]({ builder: navLinksBuilder, features })
+            NAV_LINKS_EXPECTATIONS[id]({ builder: navLinksBuilder, baseReadActions })
           );
         });
       }

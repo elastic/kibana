@@ -7,12 +7,14 @@
 
 import { expect } from '@kbn/scout/api';
 
+import type { BaseReadActions } from '../fixtures';
 import {
   apiTest,
   CATALOGUE_EXPECTATIONS,
   createScenarioSpaces,
   deleteScenarioSpaces,
   getApplications,
+  getBaseReadActions,
   getCapabilitiesPath,
   getCapabilitiesRequestOptions,
   getExpectedCatalogue,
@@ -27,10 +29,11 @@ apiTest.describe(
   { tag: ['@local-stateful-classic'] },
   () => {
     let applications: string[];
-    let features: testData.Feature[];
+    let baseReadActions: BaseReadActions;
 
     apiTest.beforeAll(async ({ apiServices, kbnClient }) => {
-      features = await getFeatures(kbnClient);
+      const features = await getFeatures(kbnClient);
+      baseReadActions = await getBaseReadActions(kbnClient);
       applications = getApplications(features);
       await createScenarioSpaces(apiServices, features);
     });
@@ -55,7 +58,7 @@ apiTest.describe(
           // The expectation is derived from the entries returned, so an empty catalogue would
           // pass vacuously.
           expect(Object.keys(catalogue).length).toBeGreaterThan(0);
-          const isEnabled = CATALOGUE_EXPECTATIONS[id]({ features });
+          const isEnabled = CATALOGUE_EXPECTATIONS[id]({ baseReadActions });
           expect(catalogue).toStrictEqual(getExpectedCatalogue(catalogue, isEnabled));
         });
       }

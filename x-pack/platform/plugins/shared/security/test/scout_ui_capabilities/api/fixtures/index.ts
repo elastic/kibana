@@ -27,8 +27,10 @@ export {
 
 // Shared with the suite that runs with security disabled.
 export {
+  type BaseReadActions,
   createNavLinksBuilder,
   getApplications,
+  getBaseReadActions,
   getCapabilitiesPath,
   getCapabilitiesRequestOptions,
   getExpectedCatalogue,
