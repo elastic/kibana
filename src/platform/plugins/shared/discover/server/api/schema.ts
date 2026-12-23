@@ -17,11 +17,57 @@ import {
   PAGINATION_MAX_SIZE,
 } from '@kbn/as-code-shared-schemas';
 import type { discoverSessionApiControlPanelsSchema } from '@kbn/as-code-discover-schema';
-import { discoverSessionApiDataSchema } from '@kbn/as-code-discover-schema';
 import {
+  discoverSessionApiClassicTabSchema,
+  discoverSessionApiDataSchema,
+  discoverSessionApiEsqlTabSchema,
+  discoverSessionApiMetricsTabSchema,
+  discoverSessionApiTabSchema,
+} from '@kbn/as-code-discover-schema';
+import {
+  MAX_DISCOVER_SESSION_COLUMNS,
+  MAX_DISCOVER_SESSION_TABS,
   MAX_DISCOVER_SESSION_TAGS,
   MAX_SEARCH_QUERY_LENGTH,
 } from '@kbn/discover-session-constants';
+
+export const getDiscoverSessionDataSchema = <T extends z.ZodType>({
+  maxColumns,
+  dataViewSchema,
+}: {
+  maxColumns: number;
+  dataViewSchema: T;
+}) => {
+  const columnOrder = discoverSessionApiClassicTabSchema.shape.column_order;
+  const columns = {
+    column_order: z
+      .array(columnOrder.unwrap().element)
+      .max(maxColumns)
+      .optional()
+      .meta({ ...columnOrder.meta() }),
+  };
+  const tabSchema = z
+    .union([
+      discoverSessionApiClassicTabSchema.extend({ ...columns, data_source: dataViewSchema }),
+      discoverSessionApiEsqlTabSchema.extend(columns),
+      discoverSessionApiMetricsTabSchema
+        .extend(columns)
+        .meta({ ...discoverSessionApiMetricsTabSchema.meta() }),
+    ])
+    .meta({ ...discoverSessionApiTabSchema.meta() });
+
+  return discoverSessionApiDataSchema.extend({
+    tabs: z
+      .array(tabSchema)
+      .min(1)
+      .max(MAX_DISCOVER_SESSION_TABS)
+      .refine(
+        (tabs) => new Set(tabs.map((tab) => tab.id)).size === tabs.length,
+        'tabs must have unique ids'
+      )
+      .meta({ ...discoverSessionApiDataSchema.shape.tabs.meta() }),
+  });
+};
 
 export const discoverSessionApiResponseSchema = z
   .object({
@@ -88,7 +134,16 @@ export const discoverSessionWarningsSchema = z
       'Warnings about content omitted from the API response due to conversion or validation errors. The saved session is not modified.',
   });
 
+export const discoverSessionGetDataSchema = getDiscoverSessionDataSchema({
+  maxColumns: MAX_DISCOVER_SESSION_COLUMNS,
+  dataViewSchema: discoverSessionApiClassicTabSchema.shape.data_source,
+}).meta({
+  ...discoverSessionApiDataSchema.meta(),
+  id: 'kbn-discover-session-get-data',
+});
+
 export const discoverSessionGetResponseSchema = discoverSessionApiResponseSchema.extend({
+  data: discoverSessionGetDataSchema,
   warnings: discoverSessionWarningsSchema.optional(),
 });
 
@@ -98,7 +153,7 @@ export const MAX_RELATED_ITEMS = 100;
 export const discoverSessionSanitizeResponseSchema = lazySchema(() =>
   z
     .object({
-      data: discoverSessionApiDataSchema,
+      data: discoverSessionGetDataSchema,
       warnings: discoverSessionWarningsSchema.optional(),
       related_items: z.array(asCodeRelatedItemSchema).max(MAX_RELATED_ITEMS).optional().meta({
         description:

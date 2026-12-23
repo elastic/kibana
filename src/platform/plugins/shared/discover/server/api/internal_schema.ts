@@ -9,39 +9,23 @@
 
 import { z } from '@kbn/zod';
 import { dataViewReferenceSchema, dataViewSpecSchema } from '@kbn/as-code-data-views-schema';
-import {
-  discoverSessionApiClassicTabSchema,
-  discoverSessionApiDataSchema,
-  discoverSessionApiEsqlTabSchema,
-  discoverSessionApiMetricsTabSchema,
-} from '@kbn/as-code-discover-schema';
-import { MAX_DISCOVER_SESSION_TABS } from '@kbn/discover-session-constants';
+import { MAX_DISCOVER_SESSION_COLUMNS } from '@kbn/discover-session-constants';
 import { MAX_SAVED_OBJECT_ID_LENGTH } from '@kbn/core-saved-objects-server';
-import { discoverSessionApiResponseSchema, discoverSessionGetResponseSchema } from './schema';
-
-const internalTabSchema = z.union([
-  discoverSessionApiClassicTabSchema.extend({
-    data_source: z.discriminatedUnion('type', [
-      dataViewReferenceSchema,
-      dataViewSpecSchema.extend({
-        id: z.string().min(1).max(MAX_SAVED_OBJECT_ID_LENGTH).optional(),
-      }),
-    ]),
-  }),
-  discoverSessionApiEsqlTabSchema,
-  discoverSessionApiMetricsTabSchema,
-]);
+import {
+  discoverSessionApiResponseSchema,
+  discoverSessionGetResponseSchema,
+  getDiscoverSessionDataSchema,
+} from './schema';
 
 /** Uses the public session format while preserving inline Data View IDs for Discover. */
-export const discoverSessionInternalDataSchema = discoverSessionApiDataSchema.extend({
-  tabs: z
-    .array(internalTabSchema)
-    .min(1)
-    .max(MAX_DISCOVER_SESSION_TABS)
-    .refine(
-      (tabs) => new Set(tabs.map((tab) => tab.id)).size === tabs.length,
-      'tabs must have unique ids'
-    ),
+export const discoverSessionInternalDataSchema = getDiscoverSessionDataSchema({
+  maxColumns: MAX_DISCOVER_SESSION_COLUMNS,
+  dataViewSchema: z.discriminatedUnion('type', [
+    dataViewReferenceSchema,
+    dataViewSpecSchema.extend({
+      id: z.string().min(1).max(MAX_SAVED_OBJECT_ID_LENGTH).optional(),
+    }),
+  ]),
 });
 
 export const discoverSessionInternalParamsSchema = z

@@ -11,8 +11,11 @@ import { uniqBy } from 'lodash';
 import { toStoredTags } from '@kbn/as-code-shared-transforms';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
 import type { DiscoverSessionApiData } from '@kbn/as-code-discover-schema';
-import { discoverSessionApiDataSchema } from '@kbn/as-code-discover-schema';
-import { MAX_RELATED_ITEMS, type DiscoverSessionSanitizeResponse } from './schema';
+import {
+  discoverSessionGetDataSchema,
+  MAX_RELATED_ITEMS,
+  type DiscoverSessionSanitizeResponse,
+} from './schema';
 import { transformDiscoverSessionIn, transformDiscoverSessionOut } from './transforms';
 
 export interface DiscoverSessionSanitizeRequest {
@@ -28,7 +31,7 @@ export const sanitizeDiscoverSession = ({
   const { sessionState, warnings } = transformDiscoverSessionOut(attributes, references);
 
   return {
-    data: discoverSessionApiDataSchema.parse(sessionState),
+    data: discoverSessionGetDataSchema.parse(sessionState),
     ...(warnings.length ? { warnings } : {}),
   };
 };
@@ -46,7 +49,7 @@ export const sanitizeDiscoverSessionImport = (
     .map(({ type, id }) => ({ type, type_label: getTypeDisplayName(type), id }));
 
   return {
-    data: discoverSessionApiDataSchema.parse(sessionState),
+    data: discoverSessionGetDataSchema.parse(sessionState),
     ...(warnings.length ? { warnings } : {}),
     ...(relatedItems.length
       ? { related_items: relatedItems, related_items_count: uniqueReferences.length }

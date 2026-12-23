@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { discoverSessionApiDataSchema } from '@kbn/as-code-discover-schema';
 import { MAX_ID_LENGTH } from '@kbn/as-code-shared-schemas';
 import { logRequest } from '@kbn/as-code-utils';
 import { schema } from '@kbn/config-schema';
@@ -19,7 +18,7 @@ import {
   DISCOVER_SESSION_INTERNAL_API_BASE_PATH,
   DISCOVER_SESSION_INTERNAL_API_VERSION,
 } from '../../common/constants';
-import { discoverSessionSanitizeResponseSchema } from './schema';
+import { discoverSessionGetDataSchema, discoverSessionSanitizeResponseSchema } from './schema';
 import { sanitizeDiscoverSession, sanitizeDiscoverSessionImport } from './session_sanitize';
 
 export const registerSanitizeRoute = (
@@ -91,7 +90,7 @@ export const registerSanitizeRoute = (
       {
         version: DISCOVER_SESSION_INTERNAL_API_VERSION,
         validate: {
-          request: { body: discoverSessionApiDataSchema },
+          request: { body: discoverSessionGetDataSchema },
           response: {
             200: {
               body: () => discoverSessionSanitizeResponseSchema,
