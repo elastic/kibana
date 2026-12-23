@@ -223,10 +223,10 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
         'without saying when, write when it was known, such as "as of September 3, 2025", from that same time'
       );
       expect(rendered).toContain(
-        "Something the MEMORIES do not name, such as the user's landlord, is still an entity"
+        "Something the MEMORIES do not name, such as the user's dentist, is still an entity"
       );
       expect(rendered).toContain(
-        'with what tells it apart when they say, such as "Landlord" or "Previous landlord"'
+        'with what tells it apart when they say, such as "Dentist" or "Previous dentist"'
       );
     });
 

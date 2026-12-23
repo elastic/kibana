@@ -206,7 +206,7 @@ steps:
             {%- endif %}
             {%- if consts.entity_types.size > 0 %}
 
-            Give every entity a content summary of what is known about it: its attribute values and the main facts about it. Name each entity by its canonical name, the same way every time: an entity is kept by its type and name, so one named the same as an EXISTING entity or in other MEMORIES is the same entity. Something the MEMORIES do not name, such as the user's landlord, is still an entity: name it the way they refer to it, with what tells it apart when they say, such as "Landlord" or "Previous landlord".
+            Give every entity a content summary of what is known about it: its attribute values and the main facts about it. Name each entity by its canonical name, the same way every time: an entity is kept by its type and name, so one named the same as an EXISTING entity or in other MEMORIES is the same entity. Something the MEMORIES do not name, such as the user's dentist, is still an entity: name it the way they refer to it, with what tells it apart when they say, such as "Dentist" or "Previous dentist".
             {%- endif %}
 
             Give an entity or fact access_patterns when the MEMORIES show how to query the raw data about it: up to 5 distinct questions a later agent could answer from that data. Build them only from indices, fields, values and queries that appear in the MEMORIES; return none rather than invent an index or field. Each has:
