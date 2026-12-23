@@ -26,6 +26,7 @@ interface Props {
   dataTestSubj?: string;
   isInvalid?: boolean;
   error?: ReactNode | ReactNode[];
+  helpText?: ReactNode;
 }
 
 export function FormRowSuggestionsSelect({
@@ -39,10 +40,11 @@ export function FormRowSuggestionsSelect({
   dataTestSubj,
   isInvalid,
   error,
+  helpText,
 }: Props) {
   return (
     <EuiDescribedFormGroup fullWidth title={<h3>{title}</h3>} description={description}>
-      <EuiFormRow label={fieldLabel} isInvalid={isInvalid} error={error}>
+      <EuiFormRow label={fieldLabel} isInvalid={isInvalid} error={error} helpText={helpText}>
         <SuggestionsSelect
           customOptions={allowAll ? [ALL_OPTION] : undefined}
           defaultValue={value ? getOptionLabel(value) : undefined}

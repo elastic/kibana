@@ -23,27 +23,45 @@ describe('useHasApmData', () => {
   it('only reports checking until the first answer, then remembers it across mounts', () => {
     mockHasDataResponse(FETCH_STATUS.NOT_INITIATED);
     const firstMount = renderHook(() => useHasApmData());
-    expect(firstMount.result.current).toEqual({ hasApmData: false, isCheckingApmData: true });
+    expect(firstMount.result.current).toEqual({
+      hasApmData: undefined,
+      isCheckingApmData: true,
+    });
 
     mockHasDataResponse(FETCH_STATUS.LOADING);
     firstMount.rerender();
-    expect(firstMount.result.current).toEqual({ hasApmData: false, isCheckingApmData: true });
+    expect(firstMount.result.current).toEqual({
+      hasApmData: undefined,
+      isCheckingApmData: true,
+    });
 
     mockHasDataResponse(FETCH_STATUS.FAILURE);
     firstMount.rerender();
-    expect(firstMount.result.current).toEqual({ hasApmData: false, isCheckingApmData: false });
+    expect(firstMount.result.current).toEqual({
+      hasApmData: undefined,
+      isCheckingApmData: false,
+    });
 
     mockHasDataResponse(FETCH_STATUS.SUCCESS, { hasData: true });
     firstMount.rerender();
-    expect(firstMount.result.current).toEqual({ hasApmData: true, isCheckingApmData: false });
+    expect(firstMount.result.current).toEqual({
+      hasApmData: true,
+      isCheckingApmData: false,
+    });
     firstMount.unmount();
 
     mockHasDataResponse(FETCH_STATUS.LOADING);
     const secondMount = renderHook(() => useHasApmData());
-    expect(secondMount.result.current).toEqual({ hasApmData: true, isCheckingApmData: false });
+    expect(secondMount.result.current).toEqual({
+      hasApmData: true,
+      isCheckingApmData: false,
+    });
 
     mockHasDataResponse(FETCH_STATUS.SUCCESS, { hasData: false });
     secondMount.rerender();
-    expect(secondMount.result.current).toEqual({ hasApmData: false, isCheckingApmData: false });
+    expect(secondMount.result.current).toEqual({
+      hasApmData: false,
+      isCheckingApmData: false,
+    });
   });
 });

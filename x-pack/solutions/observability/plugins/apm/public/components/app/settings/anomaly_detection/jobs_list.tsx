@@ -19,6 +19,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import React, { useState } from 'react';
 import { MLJobsAwaitingNodeWarning } from '@kbn/ml-plugin/public';
 import { AnomalyDetectionSetupState } from '../../../../../common/anomaly_detection/get_anomaly_detection_setup_state';
@@ -106,11 +107,19 @@ interface Props {
   data: AnomalyDetectionApiResponse;
   setupState: AnomalyDetectionSetupState;
   status: FETCH_STATUS;
+  hasApmData?: boolean;
   onAddEnvironments: () => void;
   onUpdateComplete: () => void;
 }
 
-export function JobsList({ data, status, onAddEnvironments, setupState, onUpdateComplete }: Props) {
+export function JobsList({
+  data,
+  status,
+  hasApmData,
+  onAddEnvironments,
+  setupState,
+  onUpdateComplete,
+}: Props) {
   const { core } = useApmPluginContext();
 
   const { jobs } = data;
@@ -121,8 +130,14 @@ export function JobsList({ data, status, onAddEnvironments, setupState, onUpdate
   );
 
   const mlManageJobsHref = useMlManageJobsHref();
-  const canSave = core.application.capabilities.apm['settings:save'];
-  const displayMlCallout = shouldDisplayMlCallout(setupState) && canSave;
+  const canSave = !!core.application.capabilities.apm['settings:save'];
+  // The callouts about existing jobs are still useful without APM data
+  const hasExistingJobsCallout =
+    setupState === AnomalyDetectionSetupState.UpgradeableJobs ||
+    setupState === AnomalyDetectionSetupState.LegacyJobs;
+  const displayNoDataCallout = hasApmData === false && canSave && !hasExistingJobsCallout;
+  const displayMlCallout = shouldDisplayMlCallout(setupState) && canSave && !displayNoDataCallout;
+  const createJobDisabledReason = getCreateJobDisabledReason({ canSave, hasApmData });
 
   const filteredJobs = showLegacyJobs ? jobs : jobs.filter((job) => job.version >= 3);
 
@@ -149,6 +164,21 @@ export function JobsList({ data, status, onAddEnvironments, setupState, onUpdate
       </EuiText>
 
       <EuiSpacer size="m" />
+      {displayNoDataCallout && (
+        <>
+          <KbnInfoCallout
+            data-test-subj="apmAnomalyDetectionNoDataCallout"
+            title={i18n.translate(
+              'xpack.apm.settings.anomalyDetection.jobList.noDataCallout.title',
+              { defaultMessage: 'There is no APM data yet' }
+            )}
+            text={i18n.translate('xpack.apm.settings.anomalyDetection.jobList.noDataCallout.text', {
+              defaultMessage: 'Add APM data before creating anomaly detection jobs.',
+            })}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
       {displayMlCallout && (
         <>
           <MLCallout
@@ -216,23 +246,13 @@ export function JobsList({ data, status, onAddEnvironments, setupState, onUpdate
           </EuiButton>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiToolTip
-            content={
-              !canSave &&
-              i18n.translate(
-                'xpack.apm.settings.anomalyDetection.jobList.noPermissionAddEnvironmentsTooltipLabel',
-                {
-                  defaultMessage: "Your user role doesn't have permissions to create jobs",
-                }
-              )
-            }
-          >
+          <EuiToolTip content={createJobDisabledReason}>
             <EuiButton
               data-test-subj="apmJobsListCreateJobButton"
               fill
               iconType="plusCircle"
               onClick={onAddEnvironments}
-              isDisabled={!canSave}
+              isDisabled={!!createJobDisabledReason}
             >
               {i18n.translate('xpack.apm.settings.anomalyDetection.jobList.addEnvironments', {
                 defaultMessage: 'Create job',
@@ -254,6 +274,29 @@ export function JobsList({ data, status, onAddEnvironments, setupState, onUpdate
       <EuiSpacer size="l" />
     </>
   );
+}
+
+function getCreateJobDisabledReason({
+  canSave,
+  hasApmData,
+}: {
+  canSave: boolean;
+  hasApmData?: boolean;
+}): string | undefined {
+  if (!canSave) {
+    return i18n.translate(
+      'xpack.apm.settings.anomalyDetection.jobList.noPermissionAddEnvironmentsTooltipLabel',
+      {
+        defaultMessage: "Your user role doesn't have permissions to create jobs",
+      }
+    );
+  }
+
+  if (hasApmData === false) {
+    return i18n.translate('xpack.apm.settings.anomalyDetection.jobList.noDataTooltipLabel', {
+      defaultMessage: 'Add APM data before creating anomaly detection jobs',
+    });
+  }
 }
 
 function getNoItemsMessage({ status }: { status: FETCH_STATUS }) {

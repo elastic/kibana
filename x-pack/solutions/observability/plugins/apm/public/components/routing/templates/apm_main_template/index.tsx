@@ -123,7 +123,7 @@ export function ApmMainTemplate({
   });
 
   useDefaultAiAssistantStarterPromptsForAPM({
-    hasApmData,
+    hasApmData: !!hasApmData,
     hasApmIntegrations: fleetApmPoliciesData?.hasApmPolicies,
     noDataConfig,
   });
