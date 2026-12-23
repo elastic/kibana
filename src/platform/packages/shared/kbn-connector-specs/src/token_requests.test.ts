@@ -41,6 +41,11 @@ const CASES: readonly TokenRequestsCase[] = [
     expected: { grants: [{ grantType: 'client_credentials' }], tokenUrl: TOKEN_URL },
   },
   {
+    authType: 'oauth_jwt_bearer',
+    defaults: { tokenUrl: TOKEN_URL },
+    expected: { grants: [{ grantType: JWT_BEARER }], tokenUrl: TOKEN_URL },
+  },
+  {
     authType: 'oauth_authorization_code',
     defaults: {},
     expected: {
