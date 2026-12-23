@@ -50,35 +50,40 @@ const ENTITIES: SeededEntity[] = [
   // extreme impact, at the group's risk level.
   { name: 'group-main', criticality: 'low_impact', level: 'Low', groupLevel: 'Critical' },
   { name: 'group-alias', criticality: 'extreme_impact', level: 'Low', resolvedTo: 'group-main' },
+  // A group whose main entity has no criticality, but its alias is high impact: it moves out of
+  // unassigned too, and keeps the main entity's risk level since the group has none of its own.
+  { name: 'group-unassigned-main', level: 'Medium' },
+  {
+    name: 'group-unassigned-alias',
+    criticality: 'high_impact',
+    level: 'Low',
+    resolvedTo: 'group-unassigned-main',
+  },
   // An alias whose main entity doc is missing: not a resolved entity, so counted nowhere.
   { name: 'orphan-alias', criticality: 'extreme_impact', level: 'High', resolvedTo: 'missing' },
 ];
 
-apiTest.describe(
-  'Asset criticality - resolved entities by group criticality and risk level',
-  { tag: [...tags.stateful.classic] },
-  () => {
-    apiTest.beforeAll(async ({ esClient }) => {
-      await esClient.indices.create({
-        index: ENTITY_INDEX,
-        settings: { index: { mode: 'lookup' } },
-        mappings: {
-          properties: {
-            '@timestamp': { type: 'date' },
-            asset: { properties: { criticality: { type: 'keyword' } } },
-            entity: {
-              properties: {
-                id: { type: 'keyword' },
-                name: { type: 'keyword' },
-                EngineMetadata: { properties: { Type: { type: 'keyword' } } },
-                risk: { properties: { calculated_level: { type: 'keyword' } } },
-                relationships: {
-                  properties: {
-                    resolution: {
-                      properties: {
-                        resolved_to: { type: 'keyword' },
-                        risk: { properties: { calculated_level: { type: 'keyword' } } },
-                      },
+apiTest.describe('Asset criticality distribution', { tag: [...tags.stateful.classic] }, () => {
+  apiTest.beforeAll(async ({ esClient }) => {
+    await esClient.indices.create({
+      index: ENTITY_INDEX,
+      settings: { index: { mode: 'lookup' } },
+      mappings: {
+        properties: {
+          '@timestamp': { type: 'date' },
+          asset: { properties: { criticality: { type: 'keyword' } } },
+          entity: {
+            properties: {
+              id: { type: 'keyword' },
+              name: { type: 'keyword' },
+              EngineMetadata: { properties: { Type: { type: 'keyword' } } },
+              risk: { properties: { calculated_level: { type: 'keyword' } } },
+              relationships: {
+                properties: {
+                  resolution: {
+                    properties: {
+                      resolved_to: { type: 'keyword' },
+                      risk: { properties: { calculated_level: { type: 'keyword' } } },
                     },
                   },
                 },
@@ -86,40 +91,43 @@ apiTest.describe(
             },
           },
         },
-      });
-      await esClient.bulk({
-        refresh: 'wait_for',
-        operations: ENTITIES.flatMap((entity) => [
-          { index: { _index: ENTITY_INDEX, _id: `host:${entity.name}` } },
-          toDocument(entity),
-        ]),
-      });
+      },
     });
-
-    apiTest.afterAll(async ({ esClient }) => {
-      await esClient.indices.delete({ index: ENTITY_INDEX, ignore_unavailable: true });
+    await esClient.bulk({
+      refresh: 'wait_for',
+      operations: ENTITIES.flatMap((entity) => [
+        { index: { _index: ENTITY_INDEX, _id: `host:${entity.name}` } },
+        toDocument(entity),
+      ]),
     });
+  });
 
-    apiTest(
-      'counts each resolved entity once, at its group criticality and group risk level',
-      async ({ esClient }) => {
-        const counts = await fetchCriticalityRiskCounts(
-          { namespace: NAMESPACE, concreteEntityIndexName: ENTITY_INDEX },
-          async (steps) => {
-            const { columns, values } = await esClient.esql.query({ query: steps.join('\n') });
-            return values.map((row) =>
-              Object.fromEntries(columns.map(({ name }, index) => [name, row[index]]))
-            );
-          }
-        );
+  apiTest.afterAll(async ({ esClient }) => {
+    await esClient.indices.delete({ index: ENTITY_INDEX, ignore_unavailable: true });
+  });
 
-        expect(counts).toStrictEqual({
-          // The group moved here from low impact, and counts at its own risk level.
-          extreme_impact: { Critical: 2 },
-          low_impact: { High: 1 },
-          unassigned: { Low: 1, Unknown: 1 },
-        });
-      }
-    );
-  }
-);
+  apiTest(
+    'counts each entity group once, at the highest criticality among its members and at the group risk level',
+    async ({ esClient }) => {
+      const counts = await fetchCriticalityRiskCounts(
+        { namespace: NAMESPACE, concreteEntityIndexName: ENTITY_INDEX },
+        async (steps) => {
+          const { columns, values } = await esClient.esql.query({ query: steps.join('\n') });
+          return values.map((row) =>
+            Object.fromEntries(columns.map(({ name }, index) => [name, row[index]]))
+          );
+        }
+      );
+
+      // 6 entity groups in total: the moved groups appear only in their new level, not in both.
+      expect(counts).toStrictEqual({
+        // The group moved here from low impact, and counts at its own risk level.
+        extreme_impact: { Critical: 2 },
+        // The group moved here from unassigned.
+        high_impact: { Medium: 1 },
+        low_impact: { High: 1 },
+        unassigned: { Low: 1, Unknown: 1 },
+      });
+    }
+  );
+});
