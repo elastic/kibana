@@ -41,14 +41,14 @@ assumptions such as fairness (§5).
 
 ```ts
 type Action<R> = (signal?: AbortSignal) => Promise<R>;
-type ActionResponse<R> =
+type ActionResult<R> =
   | { ok: true; value: R; completedAt: number }       // completedAt: ms, monotonic
   | { ok: false; error: Error; completedAt: number };
 interface Step<S, E> { state: S; event: E; wait: number }  // wait: ms
 interface StateActionMachine<S, R, E> {
   initialState: S;
   next: (state: S) => Action<R> | null;                      // the action to run in s; null = done
-  model: (state: S, response: ActionResponse<R>) => Step<S, E>;  // what that response leads to
+  model: (state: S, result: ActionResult<R>) => Step<S, E>;  // what that result leads to
 }
 ```
 
@@ -67,10 +67,10 @@ type Pong = { type: 'pong' } | { type: 'unavailable' };
 const pingMachine = (ping: Action<Pong>): StateActionMachine<State, Pong, Event> => ({
   initialState: { controlState: 'PING', failures: 0 },
   next: (s) => (s.controlState === 'PING' ? ping : null),
-  model: (s, response) => {
+  model: (s, result) => {
     if (s.controlState !== 'PING') throw new Error(`no step in ${s.controlState}`);
-    if (!response.ok) throw response.error; // a rejected action is a bug: end the run (rule 8)
-    if (response.value.type === 'pong') {
+    if (!result.ok) throw result.error; // a rejected action is a bug: end the run (rule 8)
+    if (result.value.type === 'pong') {
       return { state: { controlState: 'UP' }, event: { type: 'up' }, wait: 0 };
     }
     const failures = s.failures + 1;
@@ -105,7 +105,7 @@ never pace a machine from it; use `wait`. Leaving the loop early ends the machin
 to take a fixed number of steps (`take(run(…), n)`) on virtual time (`virtualClock()`).
 
 **Vocabulary.** A *transition* is `model` for one control state. The action's *response* is the
-`ActionResponse` the driver passes to `model`;
+`ActionResult` the driver passes to `model` (the parameter is called `result`);
 an *outcome* is the typed value inside it. An *edge* is a pair of control states a transition may
 connect.
 
@@ -173,7 +173,7 @@ describe guards, data updates or central bug recovery.
 6. **Write the invariant first and test it two ways.**
    - *Per step:* check Inv on `initialState` (I1). For hand-built states that satisfy Inv (or,
      later, generated ones) and sample responses of each outcome their action allows, including
-     `{ ok: false }`, check Inv on `model(s, response).state` (I2). If the machine's bug policy is to
+     `{ ok: false }`, check Inv on `model(s, result).state` (I2). If the machine's bug policy is to
      throw (rule 8), test that throw on its own. Write these as a table, one row per
      (state, outcome) → expected step. No driver or clock is needed:
 
@@ -201,7 +201,7 @@ describe guards, data updates or central bug recovery.
    the first batch fails (rule 6).
 8. **Decide what a bug does.** An uncaught throw in `next` or `model` ends `run`. An action that
    throws or rejects gives `model` an `{ ok: false }` response instead. With expected failures
-   returned as outcomes (rule 3), treat that response as a bug: rethrow `response.error` unless the
+   returned as outcomes (rule 3), treat that response as a bug: rethrow `result.error` unless the
    machine has an explicit recovery policy. If you recover centrally, report the bug and declare the
    recovery targets alongside `SUCCESSORS`, not in every row.
 
