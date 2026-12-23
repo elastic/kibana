@@ -197,6 +197,102 @@ describe('summarizeLogs', () => {
     });
   });
 
+  describe('newest lines with no text column', () => {
+    const noMessage = tableOf([['@timestamp', 'date']], ['2026-12-01T10:29:00.000Z']);
+
+    const bothMapped = tableOf([
+      ['message', 'keyword'],
+      ['body.text', 'keyword'],
+    ]);
+    const totals = tableOf([['count', 'long']], [12]);
+    const nullGroup = tableOf(
+      [
+        ['count', 'long'],
+        ['pattern', 'keyword'],
+      ],
+      [12, null]
+    );
+    const isGrouping = (query: string) => isPatterns(query) || query.includes('SAMPLE');
+
+    it.each(['message', 'body.text'])(
+      'groups a mapped `%s` that older lines carry',
+      async (name) => {
+        const { esClient } = createEsqlClient((query) => {
+          if (isNewest(query)) return noMessage;
+          return query.endsWith('LIMIT 0') ? tableOf([[name, 'keyword']]) : PATTERNS;
+        });
+
+        expect(await summarizeLogs({ scope: evidenceScope(), esClient, logger })).toMatchObject({
+          status: 'found',
+          field: name,
+          patterns_state: 'ok',
+          patterns: [{ pattern: 'boom <n>' }, { pattern: 'bang' }],
+        });
+      }
+    );
+
+    it('tries the next mapped field when the first holds no text', async () => {
+      const { esClient } = createEsqlClient((query) => {
+        if (isNewest(query)) return noMessage;
+        if (query.endsWith('LIMIT 0')) return bothMapped;
+        return query.includes('CATEGORIZE(message)') ? nullGroup : PATTERNS;
+      });
+
+      expect(await summarizeLogs({ scope: evidenceScope(), esClient, logger })).toMatchObject({
+        field: 'body.text',
+        patterns: [{ pattern: 'boom <n>' }, { pattern: 'bang' }],
+      });
+    });
+
+    it.each([
+      { name: 'holds no text', response: nullGroup },
+      { name: 'cannot be read', response: verificationError() },
+    ])('returns the counts when every mapped field $name', async ({ response }) => {
+      const { esClient } = createEsqlClient((query) => {
+        if (isNewest(query)) return noMessage;
+        if (query.endsWith('LIMIT 0')) return bothMapped;
+        return isGrouping(query) ? response : totals;
+      });
+
+      const summary = await summarizeLogs({ scope: evidenceScope(), esClient, logger });
+
+      expect(summary).toMatchObject({
+        status: 'found',
+        total: 12,
+        patterns_state: 'no_text_field',
+        patterns: [],
+      });
+      expect(summary).not.toHaveProperty('field');
+    });
+
+    it('returns the error of a failed column read, not a scope without text', async () => {
+      const { esClient } = createEsqlClient((query) => {
+        if (isNewest(query)) return noMessage;
+        return query.endsWith('LIMIT 0') ? new Error('shards failed') : PATTERNS;
+      });
+
+      expect(await summarizeLogs({ scope: evidenceScope(), esClient, logger })).toEqual({
+        status: 'error',
+        reason: expect.stringContaining('shards failed'),
+      });
+    });
+
+    it('marks the summary partial when the column read skipped a cluster', async () => {
+      const { esClient } = createEsqlClient((query) => {
+        if (isNewest(query)) return noMessage;
+        return query.endsWith('LIMIT 0')
+          ? { ...tableOf([['@timestamp', 'date']]), is_partial: true }
+          : totals;
+      });
+
+      expect(await summarizeLogs({ scope: evidenceScope(), esClient, logger })).toMatchObject({
+        status: 'found',
+        partial: true,
+        patterns_state: 'no_text_field',
+      });
+    });
+  });
+
   it('leaves the span out when the projection hides the timestamp', async () => {
     const hidden = tableOf([['message', 'keyword']], ['boom']);
     const grouped = tableOf(
@@ -467,6 +563,21 @@ describe('summarizeLogs', () => {
           buckets_omitted: 0,
         },
       });
+    });
+
+    it('marks the summary partial when only the series read skipped a cluster', async () => {
+      const { esClient } = createEsqlClient((query) => {
+        if (query === SERIES_QUERY) return { ...series, is_partial: true };
+        return isNewest(query) ? NEWEST : PATTERNS;
+      });
+
+      expect(
+        await summarizeLogs({
+          scope: evidenceScope({ kind: 'series', seriesQuery: SERIES_QUERY }),
+          esClient,
+          logger,
+        })
+      ).toMatchObject({ status: 'found', partial: true });
     });
 
     it('still returns the lines when the series query fails, and says why it has no digest', async () => {

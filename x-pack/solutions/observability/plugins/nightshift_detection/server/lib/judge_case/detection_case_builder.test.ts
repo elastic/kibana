@@ -7,6 +7,7 @@
 
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import type { CPSServerSetup } from '@kbn/cps/server';
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
 import type { DependencyEdge } from '../../../common/dependency_map';
 import type { CaseDetection } from '../../../common/detection_case';
@@ -98,7 +99,8 @@ const detection = (overrides: Partial<CaseDetection> = {}): CaseDetection => ({
 const setup = ({
   canManage = true,
   edges = [],
-}: { canManage?: boolean; edges?: DependencyEdge[] } = {}) => {
+  cpsEnabled,
+}: { canManage?: boolean; edges?: DependencyEdge[]; cpsEnabled?: boolean } = {}) => {
   const core = coreMock.createStart();
   const request = httpServerMock.createKibanaRequest();
   const asDetectionEngineAccount = jest.fn(({ fn }) => fn(request));
@@ -127,7 +129,9 @@ const setup = ({
     account,
     accountScope,
     core.elasticsearch,
-    undefined,
+    cpsEnabled === undefined
+      ? undefined
+      : ({ getCpsEnabled: () => cpsEnabled } as unknown as CPSServerSetup),
     loggingSystemMock.createLogger()
   );
   const callerClient = core.elasticsearch.client.asScoped(request).asCurrentUser;
@@ -178,10 +182,11 @@ describe('DetectionCaseBuilder', () => {
   });
 
   it.each([
-    ['source-1', { view_name: '$.view-1', cps_enabled: false }],
-    ['elsewhere', undefined],
-  ])('looks up the view of the source %s', async (sourceId, view) => {
-    const { builder, request } = setup();
+    ['source-1', undefined, { view_name: '$.view-1', cps_enabled: false }],
+    ['source-1', true, { view_name: '$.view-1', cps_enabled: true }],
+    ['elsewhere', undefined, undefined],
+  ])('looks up the view of the source %s with CPS %s', async (sourceId, cpsEnabled, view) => {
+    const { builder, request } = setup({ cpsEnabled });
 
     expect(await builder.viewOf({ request, spaceId: 'default', sourceId })).toEqual(view);
   });

@@ -51,8 +51,10 @@ interface Aggregates {
   partial: boolean;
 }
 
-const asCells = (cell: EsqlCell | undefined): EsqlCell[] =>
-  cell === undefined || cell === null ? [] : Array.isArray(cell) ? [...cell] : [cell];
+const asCells = (cell: EsqlCell | undefined): EsqlCell[] => {
+  if (cell === undefined || cell === null) return [];
+  return Array.isArray(cell) ? [...cell] : [cell];
+};
 
 const asText = (cell: EsqlCell | undefined): string | undefined => {
   const [first] = asCells(cell);
@@ -157,35 +159,51 @@ export const summarizeLogs = async ({
   if (newest.result === 'error') return toError(newest);
   const columnNames = (newest.table.columns ?? []).map(({ name }) => name);
   const hasTimestamp = columnNames.includes('@timestamp');
-  const textField =
+  const namedField =
     field ??
     scope.textFilterField ??
     TEXT_FIELD_FALLBACKS.find((name) => columnNames.includes(name));
+  let mappedFields: string[] = [];
+  let mappingPartial = false;
+  if (namedField === undefined) {
+    // The newest lines may all lack a text column that older lines carry, so ask the mapping.
+    const mapped = await readColumnNames({ scope, esClient, logger, abortSignal });
+    if ('result' in mapped) return toError(mapped);
+    mappedFields = TEXT_FIELD_FALLBACKS.filter((name) => mapped.names.includes(name));
+    mappingPartial = mapped.partial;
+  }
   const contextFields = EXAMPLE_FIELDS.filter(
-    (name) => name !== textField && columnNames.includes(name)
+    (name) => name !== namedField && columnNames.includes(name)
   );
-  const preferred = new Set([...contextFields, textField, '@timestamp']);
+  const preferred = new Set([...contextFields, namedField, '@timestamp']);
   const suggestions = columnNames
     .sort((a, b) => Number(preferred.has(b)) - Number(preferred.has(a)) || a.length - b.length)
     .slice(0, GROUNDING_BOUNDS.max_summary_columns);
 
-  const [grouping, series] = await Promise.all([
-    readAggregates({
-      scope,
-      textField,
-      contextFields,
-      explicitField: field !== undefined,
-      hasTimestamp,
-      esClient,
-      logger,
-      abortSignal,
-    }),
+  const params = {
+    scope,
+    contextFields,
+    explicitField: field !== undefined,
+    hasTimestamp,
+    esClient,
+    logger,
+    abortSignal,
+  };
+  const readText = async () =>
+    namedField === undefined
+      ? readFirstWithText(mappedFields, params)
+      : {
+          textField: namedField,
+          grouping: await readAggregates({ ...params, textField: namedField }),
+        };
+  const [{ textField, grouping }, series] = await Promise.all([
+    readText(),
     readSeries({ scope, esClient, logger, abortSignal }),
   ]);
   if ('status' in grouping) return grouping;
 
   const { aggregates, state } = grouping;
-  const partial = newest.partial || aggregates.partial || series.partial;
+  const partial = newest.partial || mappingPartial || aggregates.partial || series.partial;
   // A projection with only null cells also has no populated columns. Use the count, not the names.
   if (aggregates.total === 0) {
     return { status: 'empty', ...(partial ? { partial: true as const } : {}) };
@@ -226,6 +244,26 @@ export const summarizeLogs = async ({
   };
 };
 
+type Grouping = { aggregates: Aggregates; state: PatternsState } | GroundingOutcome<LogSummary>;
+
+/** Groups the first mapped field that holds text; when none does, reads the counts and span alone. */
+const readFirstWithText = async (
+  textFields: string[],
+  params: Omit<Parameters<typeof readAggregates>[0], 'textField' | 'fromMapping'>
+): Promise<{ textField?: string; grouping: Grouping }> => {
+  for (const textField of textFields) {
+    const grouping = await readAggregates({ ...params, textField, fromMapping: true });
+    if (
+      'status' in grouping ||
+      grouping.aggregates.patterns.length > 0 ||
+      grouping.aggregates.examples.length > 0
+    ) {
+      return { textField, grouping };
+    }
+  }
+  return { grouping: await readAggregates(params) };
+};
+
 /**
  * Groups the text field's patterns; when grouping fails, three examples of it; when that fails
  * too, only the counts and the span. A name the agent chose that is not a column is refused.
@@ -235,6 +273,7 @@ const readAggregates = async ({
   textField,
   contextFields,
   explicitField,
+  fromMapping = false,
   hasTimestamp,
   esClient,
   logger,
@@ -244,14 +283,14 @@ const readAggregates = async ({
   textField?: string;
   contextFields: string[];
   explicitField: boolean;
+  /** The field was picked from the mapping, so no line is known to hold it. */
+  fromMapping?: boolean;
   hasTimestamp: boolean;
   esClient: ElasticsearchClient;
   logger: Logger;
   abortSignal?: AbortSignal;
-}): Promise<{ aggregates: Aggregates; state: PatternsState } | GroundingOutcome<LogSummary>> => {
-  const totals = async (): Promise<
-    { aggregates: Aggregates; state: PatternsState } | GroundingOutcome<LogSummary>
-  > => {
+}): Promise<Grouping> => {
+  const totals = async (): Promise<Grouping> => {
     const run = await runGrounding({
       esClient,
       logger,
@@ -296,6 +335,8 @@ const readAggregates = async ({
   if (examples.result === 'read') {
     return { aggregates: toAggregates(examples, contextFields), state: 'unavailable' };
   }
+  // A mapped column that cannot be read, such as one with conflicting types, holds no text here.
+  if (fromMapping && examples.errorType === 'verification_exception') return totals();
   // Only a column the indicator's projection hid leaves the counts as the true answer. Any other
   // failure, an abort or a timeout included, is the read's failure, not a scope without text.
   if (!explicitField && grouped.errorType === 'verification_exception') {
