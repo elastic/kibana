@@ -13,7 +13,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface FetchAvailabeIndicesApiParams {
   searchQuery?: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 export interface FetchAvailableIndicesApiResponse {
   indexNames: string[];
@@ -26,7 +26,7 @@ export const fetchAvailableIndices = async ({
 }: FetchAvailabeIndicesApiParams): Promise<FetchAvailableIndicesApiResponse | undefined> => {
   const route = '/internal/content_connectors/connectors/available_indices';
   const query = { search_query: searchQuery || null };
-  const response = await http?.get<FetchAvailableIndicesApiResponse>(route, { query });
+  const response = await http.get<FetchAvailableIndicesApiResponse>(route, { query });
   return response;
 };
 

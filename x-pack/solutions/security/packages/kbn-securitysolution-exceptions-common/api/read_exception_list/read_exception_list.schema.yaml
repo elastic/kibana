@@ -5,6 +5,7 @@ info:
 paths:
   /api/exception_lists:
     get:
+      x-space-isolated: false
       x-labels: [serverless, ess]
       operationId: ReadExceptionList
       x-codegen-enabled: true

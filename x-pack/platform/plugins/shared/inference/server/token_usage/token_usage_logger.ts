@@ -52,6 +52,7 @@ const INDEX_TEMPLATE = {
             space_id: { type: 'keyword' as const },
             feature_id: { type: 'keyword' as const },
             parent_feature_id: { type: 'keyword' as const },
+            endpoint_feature_id: { type: 'keyword' as const },
           },
         },
       },

@@ -242,11 +242,11 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
   },
   {
     id: 'security.alertAssigneesChanged',
-    schemaHash: '2f73bfc4659d7a78e7f7f9020e5be9ef644df23d4dde94b701871cdc49df48f8',
+    schemaHash: '293d372f793e698da608a5fc0bf19e2db1faad5baed9aa1146447693237a25d3',
   },
   {
     id: 'security.alertStatusChanged',
-    schemaHash: '975d9066961cad2453415869279d140e23af66ca7e637c04d6c1b22e0eb5b75a',
+    schemaHash: '334e3e814b385c1dfa685fc7edcbc120e552b1125b6aa3657e23cfeac0e01c61',
   },
   {
     id: 'security.alertTagsChanged',

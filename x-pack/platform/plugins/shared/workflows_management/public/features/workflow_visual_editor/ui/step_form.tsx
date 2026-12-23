@@ -19,12 +19,14 @@ import {
 } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { FormQuestionsField } from './form_questions_field';
 import { StepFieldRow } from './step_field_row';
 import { SwitchCasesField } from './switch_cases_field';
+import type { FormDefinition } from '../../../shared/ui/schema_property_builder';
 import type { buildDataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import type { ParsedStepFragment } from '../lib/parse_step_fragment';
 import type { StepFormField } from '../lib/step_form_schema';
-import { fieldId, isEmptyFieldValue } from '../lib/step_form_schema';
+import { fieldId, formUiFieldOf, isEmptyFieldValue } from '../lib/step_form_schema';
 
 export function StepForm({
   stepType,
@@ -32,8 +34,11 @@ export function StepForm({
   hasSchema,
   step,
   showValidation,
+  accuseEmptyRequired = false,
   referenceCatalog,
   onChange,
+  onFormChange,
+  findAnswerReferences,
   onDraftErrorChange,
   onExpandField,
   readOnly = false,
@@ -44,8 +49,14 @@ export function StepForm({
   hasSchema: boolean;
   step: ParsedStepFragment;
   showValidation: boolean;
+  /** Flags a required field that is already empty when the form opens. */
+  accuseEmptyRequired?: boolean;
   referenceCatalog: ReturnType<typeof buildDataReferenceCatalog>;
   onChange: (field: StepFormField, value: unknown) => void;
+  /** Writes the questions of a `form` field and their layout hints (`ui`) in one go. */
+  onFormChange: (field: StepFormField, definition: FormDefinition) => void;
+  /** The steps that read the answer named so, to ask before a rename or a removal breaks them. */
+  findAnswerReferences?: (name: string) => string[];
   onDraftErrorChange: (id: string, error: string | undefined) => void;
   onExpandField: (field: StepFormField) => void;
   /** Shows the form without offering to add or remove optional fields. */
@@ -145,12 +156,31 @@ export function StepForm({
       );
     }
 
+    if (field.kind === 'form') {
+      return (
+        <div key={fieldId(field)} className="workflowStepConfigFieldRow">
+          <FormQuestionsField
+            label={field.label}
+            description={field.description}
+            schema={step.read(field.path)}
+            ui={step.read(formUiFieldOf(field).path)}
+            readOnly={readOnly}
+            onChange={(definition) => onFormChange(field, definition)}
+            findReferencingSteps={findAnswerReferences}
+            onEditJson={() => onExpandField(field)}
+            data-test-subj={`workflowStepConfigField-${field.path.join('.')}`}
+          />
+        </div>
+      );
+    }
+
     return (
       <StepFieldRow
         key={fieldId(field)}
         field={field}
         value={step.read(field.path)}
         showValidation={showValidation}
+        accuseEmptyRequired={accuseEmptyRequired}
         referenceCatalog={referenceCatalog}
         showOptionalMarker={options.showOptionalMarker ?? !field.required}
         onRemove={options.removable && !readOnly ? () => removeOptionalField(field) : undefined}

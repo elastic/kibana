@@ -10,7 +10,6 @@
 import { expect } from '@kbn/scout/ui';
 import { spaceTest, testData } from '../../../common/ui/fixtures';
 
-// Suite fails on ECH: https://github.com/elastic/kibana/issues/268458
 spaceTest.describe('Discover app - errors', { tag: '@local-stateful-classic' }, () => {
   spaceTest.beforeAll(async ({ scoutSpace }) => {
     await scoutSpace.savedObjects.cleanStandardList();

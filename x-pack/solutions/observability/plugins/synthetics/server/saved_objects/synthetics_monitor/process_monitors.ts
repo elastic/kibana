@@ -10,11 +10,15 @@ import { intersection } from 'lodash';
 import { periodToMs } from '../../routes/overview_status/utils';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../common/runtime_types';
 import { ConfigKey, SourceType } from '../../../common/runtime_types';
+import type { CronSchedule } from '../../../common/lib/cron_schedule';
+import { DEFAULT_CRON_TIMEZONE } from '../../../common/lib/cron_schedule';
 
 export interface MonitorData {
   scheduleInMs: number;
   locations: string[];
   type: string;
+  /** Set for monitors that run on a cron schedule, `scheduleInMs` is then its longest gap. */
+  cron?: CronSchedule;
 }
 
 export const processMonitors = (
@@ -60,10 +64,12 @@ export const processMonitors = (
     } else {
       enabledMonitorQueryIds.push(attrs[ConfigKey.MONITOR_QUERY_ID]);
 
+      const { cron, timezone } = attrs[ConfigKey.SCHEDULE];
       monitorsData[attrs[ConfigKey.MONITOR_QUERY_ID]] = {
         scheduleInMs: periodToMs(attrs[ConfigKey.SCHEDULE]),
         locations: queryLocations ? intersection(monitorLocIds, queryLocations) : monitorLocIds,
         type: attrs[ConfigKey.MONITOR_TYPE],
+        ...(cron ? { cron: { cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE } } : {}),
       };
 
       listOfLocationsSet = new Set([...listOfLocationsSet, ...monitorLocIds]);

@@ -12,11 +12,8 @@ import { ToolingLog } from '@kbn/tooling-log';
 import type { EntityFilters, Row } from '../../../entities_grid/common';
 import { EMPTY_ENTITY_FILTERS } from '../../../entities_grid/common';
 import { buildEntityFiltersExpression } from '../../../entities_grid/queries/entity_filters';
-import {
-  buildFilterClause,
-  getAlertsIndex,
-  getEntityAlias,
-} from '../../../entities_grid/queries/esql';
+import { buildFilterClause, getAlertsIndex } from '../../../entities_grid/queries/esql';
+import { getEntityAlias } from '../../../entities_grid/queries/esql_fragments';
 import {
   applyResolvedEntityFilterOverrides,
   fetchResolvedEntityFilterOverrides,

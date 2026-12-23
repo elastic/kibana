@@ -48,6 +48,8 @@ export interface OverviewSearchParams {
   percentile?: OverviewPercentile;
   /** Only the documents this query (the Overview's KQL, as a query) matches. */
   kuery?: estypes.QueryDslQueryContainer;
+  /** The application's Apdex target T in milliseconds, which the trend's sessions are rated with. */
+  apdexThresholdMs: number;
   /** The buckets of the trend. */
   histogram: HistogramParams;
   /** Whether to aggregate the web vitals, which the session summaries can give instead. */

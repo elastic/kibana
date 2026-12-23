@@ -1,0 +1,235 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/admin/v1/info/summary",
+        "source": "admin"
+      }
+    ],
+    "addUserToGroup": [
+      {
+        "method": "post",
+        "path": "/admin/v1/users/{user_id}/groups",
+        "source": "admin"
+      }
+    ],
+    "authenticate": [
+      {
+        "method": "post",
+        "path": "/auth/v2/auth",
+        "source": "auth"
+      }
+    ],
+    "createBypassCode": [
+      {
+        "method": "post",
+        "path": "/admin/v1/users/{user_id}/bypass_codes",
+        "source": "admin"
+      }
+    ],
+    "deleteUser": [
+      {
+        "method": "delete",
+        "path": "/admin/v1/users/{user_id}",
+        "source": "admin"
+      }
+    ],
+    "deleteUserPhone": [
+      {
+        "method": "delete",
+        "path": "/admin/v1/users/{user_id}/phones/{phone_id}",
+        "source": "admin"
+      }
+    ],
+    "getAdministratorLogs": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "next_offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response.items",
+            "nextPath": "response.metadata.next_offset"
+          },
+          "style": "cursor"
+        },
+        "path": "/admin/v2/logs/activity",
+        "source": "admin"
+      }
+    ],
+    "getAuthenticationLogs": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "next_offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response.authlogs",
+            "nextPath": "response.metadata.next_offset"
+          },
+          "style": "cursor"
+        },
+        "path": "/admin/v2/logs/authentication",
+        "source": "admin"
+      }
+    ],
+    "getPhone": [
+      {
+        "method": "get",
+        "path": "/admin/v1/phones/{phone_id}",
+        "source": "admin"
+      }
+    ],
+    "getTelephonyLogs": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "next_offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response.items",
+            "nextPath": "response.metadata.next_offset"
+          },
+          "style": "cursor"
+        },
+        "path": "/admin/v2/logs/telephony",
+        "source": "admin"
+      }
+    ],
+    "getUser": [
+      {
+        "method": "get",
+        "path": "/admin/v1/users/{user_id}",
+        "source": "admin"
+      }
+    ],
+    "listGroups": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response"
+          },
+          "style": "offset"
+        },
+        "path": "/admin/v1/groups",
+        "source": "admin"
+      }
+    ],
+    "listUserGroups": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response"
+          },
+          "style": "offset"
+        },
+        "path": "/admin/v1/users/{user_id}/groups",
+        "source": "admin"
+      }
+    ],
+    "listUserPhones": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response"
+          },
+          "style": "offset"
+        },
+        "path": "/admin/v1/users/{user_id}/phones",
+        "source": "admin"
+      }
+    ],
+    "listUserTokens": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response"
+          },
+          "style": "offset"
+        },
+        "path": "/admin/v1/users/{user_id}/tokens",
+        "source": "admin"
+      }
+    ],
+    "listUsers": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response"
+          },
+          "style": "offset"
+        },
+        "path": "/admin/v1/users",
+        "source": "admin"
+      }
+    ],
+    "preauthUser": [
+      {
+        "method": "post",
+        "path": "/auth/v2/preauth",
+        "source": "auth"
+      }
+    ],
+    "removeUserFromGroup": [
+      {
+        "method": "delete",
+        "path": "/admin/v1/users/{user_id}/groups/{group_id}",
+        "source": "admin"
+      }
+    ],
+    "updateUser": [
+      {
+        "method": "post",
+        "path": "/admin/v1/users/{user_id}",
+        "source": "admin"
+      }
+    ]
+  },
+  "sources": {
+    "admin": {
+      "fetchedAt": "2026-12-06T13:32:14.513Z",
+      "format": "duo-html",
+      "url": "https://duo.com/docs/adminapi"
+    },
+    "auth": {
+      "fetchedAt": "2026-12-06T13:32:14.770Z",
+      "format": "duo-html",
+      "url": "https://duo.com/docs/authapi"
+    }
+  }
+}

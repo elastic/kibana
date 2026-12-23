@@ -11,6 +11,7 @@ import { supabaseRowDeleted, supabaseRowInserted, supabaseRowUpdated } from '@kb
 import { i18n } from '@kbn/i18n';
 import { v4 as uuidv4 } from 'uuid';
 import { toConnectorSpecEvent, type ConnectorSpecEvents } from '../../connector_spec_events';
+import { isRecord } from '../../lib/is_record';
 
 const definitions = {
   row_inserted: toConnectorSpecEvent(supabaseRowInserted, {
@@ -48,16 +49,13 @@ const eventKeyByType = {
   DELETE: 'row_deleted',
 } as const satisfies Record<string, keyof typeof definitions>;
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 const isRowChangeType = (value: unknown): value is keyof typeof eventKeyByType =>
   typeof value === 'string' && Object.hasOwn(eventKeyByType, value);
 
 export const supabaseEvents: ConnectorSpecEvents = {
   definitions,
   async handleEvents({ rawBody }) {
-    if (!isPlainObject(rawBody) || !isRowChangeType(rawBody.type)) {
+    if (!isRecord(rawBody) || !isRowChangeType(rawBody.type)) {
       return { type: 'emit', events: [] };
     }
 

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { addAbortSignal } from 'stream';
 import yauzl from 'yauzl';
 
 export interface ZipArchive {
@@ -14,7 +15,11 @@ export interface ZipArchive {
   close(): void;
 }
 
-export const openZipArchive = async (archivePath: string): Promise<ZipArchive> => {
+export const openZipArchive = async (
+  archivePath: string,
+  signal?: AbortSignal
+): Promise<ZipArchive> => {
+  signal?.throwIfAborted();
   return new Promise<ZipArchive>((resolve, reject) => {
     const entries: yauzl.Entry[] = [];
     yauzl.open(archivePath, { lazyEntries: true, autoClose: false }, (err, zipFile) => {
@@ -22,13 +27,17 @@ export const openZipArchive = async (archivePath: string): Promise<ZipArchive> =
         return reject(err ?? 'No zip file');
       }
 
-      zipFile!.on('entry', (entry) => {
+      zipFile.on('entry', (entry) => {
+        if (signal?.aborted) {
+          zipFile.close();
+          return reject(signal.reason);
+        }
         entries.push(entry);
         zipFile.readEntry();
       });
 
       zipFile.on('end', () => {
-        const archive = new ZipArchiveImpl(entries, zipFile);
+        const archive = new ZipArchiveImpl(entries, zipFile, signal);
         resolve(archive);
       });
 
@@ -48,7 +57,11 @@ class ZipArchiveImpl implements ZipArchive {
   private readonly zipFile: yauzl.ZipFile;
   private readonly entries: Map<string, yauzl.Entry>;
 
-  constructor(entries: yauzl.Entry[], zipFile: yauzl.ZipFile) {
+  constructor(
+    entries: yauzl.Entry[],
+    zipFile: yauzl.ZipFile,
+    private readonly signal?: AbortSignal
+  ) {
     this.zipFile = zipFile;
     this.entries = new Map(entries.map((entry) => [entry.fileName, entry]));
   }
@@ -66,7 +79,7 @@ class ZipArchiveImpl implements ZipArchive {
     if (!foundEntry) {
       throw new Error(`Entry ${entryPath} not found in archive`);
     }
-    return getZipEntryContent(this.zipFile, foundEntry);
+    return getZipEntryContent(this.zipFile, foundEntry, this.signal);
   }
 
   close() {
@@ -74,23 +87,28 @@ class ZipArchiveImpl implements ZipArchive {
   }
 }
 
-const getZipEntryContent = async (zipFile: yauzl.ZipFile, entry: yauzl.Entry): Promise<Buffer> => {
+const getZipEntryContent = async (
+  zipFile: yauzl.ZipFile,
+  entry: yauzl.Entry,
+  signal?: AbortSignal
+): Promise<Buffer> => {
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     zipFile.openReadStream(entry, (err, readStream) => {
-      if (err) {
-        return reject(err);
-      } else {
-        const chunks: Buffer[] = [];
-        readStream!.on('data', (chunk: Buffer) => {
-          chunks.push(chunk);
-        });
-        readStream!.on('end', () => {
-          resolve(Buffer.concat(chunks));
-        });
-        readStream!.on('error', () => {
-          reject();
-        });
+      if (err || !readStream) {
+        return reject(err ?? new Error(`Could not open ${entry.fileName}`));
       }
+      const chunks: Buffer[] = [];
+      readStream.on('error', reject);
+      if (signal) {
+        addAbortSignal(signal, readStream);
+      }
+      readStream.on('data', (chunk: Buffer) => {
+        chunks.push(chunk);
+      });
+      readStream.on('end', () => {
+        resolve(Buffer.concat(chunks));
+      });
     });
   });
 };

@@ -26,5 +26,3 @@ export const attachmentPanelInputSchema = lazySchema(() =>
       ),
   })
 );
-
-export type AttachmentPanelInput = z.infer<typeof attachmentPanelInputSchema>;

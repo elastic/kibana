@@ -9,12 +9,7 @@ import type { IKibanaResponse, KibanaResponseFactory, Logger } from '@kbn/core/s
 import { FleetFileNotFound } from '@kbn/fleet-plugin/server/errors';
 import { stringify } from '../utils/stringify';
 import { CustomHttpRequestError } from '../../utils/custom_http_request_error';
-import {
-  EndpointAgentNotInSpaceError,
-  EndpointAuthorizationError,
-  EndpointHttpError,
-  NotFoundError,
-} from '../errors';
+import { EndpointAuthorizationError, EndpointHttpError, NotFoundError } from '../errors';
 import { EndpointHostUnEnrolledError, EndpointHostNotFoundError } from '../services/metadata';
 
 /**
@@ -43,10 +38,6 @@ export const errorHandler = <E extends Error>(
       statusCode: error.statusCode,
       body: error,
     });
-  }
-
-  if (error instanceof EndpointAgentNotInSpaceError) {
-    return res.notFound({ body: { message: error.message, attributes: { code: error.code } } });
   }
 
   if (error instanceof NotFoundError || error instanceof FleetFileNotFound) {

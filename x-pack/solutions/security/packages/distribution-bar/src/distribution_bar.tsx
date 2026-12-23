@@ -24,6 +24,12 @@ export interface DistributionBarProps {
   }>;
   /** hide the label above the bar at first render */
   hideLastTooltip?: boolean;
+  /**
+   * Whether the hover labels react to the pointer, so that they stay open when hovered. Defaults
+   * to true. Set it to false for narrow bars, where the hidden labels of small parts would
+   * otherwise cover the parts beside them: then only the parts react to the pointer.
+   */
+  isLabelInteractive?: boolean;
   /** data-test-subj used for querying the component in tests */
   ['data-test-subj']?: string;
 }
@@ -111,6 +117,9 @@ const useStyles = () => {
         transition: all 0.3s ease;
       }
     `,
+    tooltipNonInteractive: css`
+      pointer-events: none;
+    `,
     tooltipFlipped: css`
       left: 0;
       right: auto;
@@ -171,7 +180,12 @@ const shouldShowTooltip = ({
 export const DistributionBar: React.FC<DistributionBarProps> = React.memo(
   function DistributionBar(props) {
     const styles = useStyles();
-    const { stats, 'data-test-subj': dataTestSubj, hideLastTooltip } = props;
+    const {
+      stats,
+      'data-test-subj': dataTestSubj,
+      hideLastTooltip,
+      isLabelInteractive = true,
+    } = props;
 
     const [hoveredKey, setHoveredKey] = useState<string | null>(null);
     const [shouldFlipTooltip, setShouldFlipTooltip] = useState<Record<string, boolean>>({});
@@ -296,6 +310,7 @@ export const DistributionBar: React.FC<DistributionBarProps> = React.memo(
               styles.tooltip,
               showTooltip && styles.part.visibleTooltip,
               shouldFlip && styles.tooltipFlipped,
+              !isLabelInteractive && styles.tooltipNonInteractive,
               isCurrentFilter && styles.tooltipActiveFilter,
             ]}
           >

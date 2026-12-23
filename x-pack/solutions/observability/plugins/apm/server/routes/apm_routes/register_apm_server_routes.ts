@@ -272,6 +272,7 @@ export function registerRoutes({
       )({
         path: pathname,
         access: pathname.includes('/internal/apm') ? 'internal' : 'public',
+        spaceIsolated: options.spaceIsolated,
         options,
         security: security as RouteSecurity,
       }).addVersion({ version, validate: () => ({ request: makeValidate() }) }, wrappedHandler);
