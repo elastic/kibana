@@ -5,33 +5,41 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
+import { isEqual } from 'lodash';
+import { PROFILE_FIELD_FLAGS, resolveProfileFieldFlags } from '../../../common/profile_fields';
 import type {
+  BoostLimitsByType,
   BoostProfile,
   BoostProfileInput,
   BoostRuleListItem,
   BoostRuleMatch,
+  ProfileTarget,
 } from '../../../common/types';
 import { useBoostLimits, useBoostLists, useBoostSimulation } from '../../api';
 import { useSearchBoostServices } from '../../services_context';
-import { SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
+import { SAVED_AS_NEW_TOAST_TEXT, SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
+import { UpdateProfileModal } from '../modals/update_profile_modal';
 import { FLYOUT_PADDING_SIZE } from '../profile_flyout/form_layout';
 import type { ProfileSaveButton } from '../profile_flyout/profile_flyout';
 import { ProfileFlyoutContent } from '../profile_flyout/profile_flyout';
+import { toProfileFormValues, toProfileInput } from '../profile_flyout/profile_form_values';
 import {
+  NAME_TAKEN_ERROR,
   SAVE_AND_CREATE_RULE_BUTTON_LABEL,
   SAVE_BUTTON_LABEL,
   getTitle,
 } from '../profile_flyout/translations';
 import { getCopyName } from '../copy_name';
-import { getUsage, withStorageSizes } from '../usage';
+import { getUsage, isApplied, withStorageSizes } from '../usage';
 import { FlyoutLoadState } from './flyout_load_state';
 import { useProfileSave } from './use_save';
 
 interface AppliesTo {
   matches: BoostRuleMatch[];
   storageSizeInBytes?: number;
+  targets: ProfileTarget[];
 }
 
 /** What the rules using the profile apply to, once they apply to anything. */
@@ -40,13 +48,30 @@ const getAppliesTo = (
   rules: readonly BoostRuleListItem[],
   storageSizes?: Record<string, number>
 ): AppliesTo | undefined => {
+  const profileRules = rules.filter(({ boost_profile: name }) => name === profileName);
   const matches = withStorageSizes(
-    rules.filter(({ boost_profile: name }) => name === profileName).flatMap((rule) => rule.matches),
+    profileRules.flatMap((rule) => rule.matches),
     storageSizes
   );
   const { appliesTo, storageSizeInBytes } = getUsage(matches);
-  return appliesTo > 0 ? { matches, storageSizeInBytes } : undefined;
+  if (appliesTo === 0) {
+    return undefined;
+  }
+  const targets = profileRules
+    .flatMap(({ name: ruleName, matches: ruleMatches }) =>
+      ruleMatches.filter(isApplied).map(({ name }) => ({ name, ruleName }))
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { matches, storageSizeInBytes, targets };
 };
+
+const FIELD_FLAGS = resolveProfileFieldFlags(PROFILE_FIELD_FLAGS);
+
+const hasChanges = (
+  input: BoostProfileInput,
+  profile: BoostProfile,
+  limits: BoostLimitsByType
+): boolean => !isEqual(input, toProfileInput(toProfileFormValues(profile, limits), FIELD_FLAGS));
 
 export interface SaveProfileFlyoutProps {
   /** The profile to edit. Without one, the flyout creates a profile. */
@@ -77,9 +102,10 @@ export const SaveProfileFlyout = ({
   const { isSaving, isNameTaken, save } = useProfileSave();
   const isNew = profile === undefined;
   const title = getTitle(profile, duplicateOf);
-  // A duplicate's suggested name skips the names in use, so it waits for the lists.
-  const needsLists = duplicateOf !== undefined;
+  const needsLists = !isNew || duplicateOf !== undefined;
   const queries = needsLists ? [limitsQuery, listsQuery] : [limitsQuery];
+  const [pendingInput, setPendingInput] = useState<BoostProfileInput>();
+  const [newProfileName, setNewProfileName] = useState<string>();
 
   const appliesTo = useMemo(
     () =>
@@ -92,10 +118,26 @@ export const SaveProfileFlyout = ({
   const saveThen =
     (next: (profileName: string) => void) =>
     async (input: BoostProfileInput): Promise<void> => {
-      if (await save(input, isNew)) {
+      if (await save(input, { isNew })) {
         next(input.name);
       }
     };
+
+  const saveChanges = async (input: BoostProfileInput): Promise<void> => {
+    const limits = limitsQuery.data;
+    if (profile && limits && appliesTo && hasChanges(input, profile, limits)) {
+      setPendingInput(input);
+      return;
+    }
+    await saveThen(onClose)(input);
+  };
+
+  const saveAsNew = async (input: BoostProfileInput, name: string): Promise<void> => {
+    setNewProfileName(name);
+    if (await save({ ...input, name }, { isNew: true, successText: SAVED_AS_NEW_TOAST_TEXT })) {
+      onClose();
+    }
+  };
 
   const saveButtons: ProfileSaveButton[] = isNew
     ? [
@@ -110,7 +152,7 @@ export const SaveProfileFlyout = ({
             ]
           : []),
       ]
-    : [{ id: 'saveChanges', label: SAVE_CHANGES_BUTTON_LABEL, onSave: saveThen(onClose) }];
+    : [{ id: 'saveChanges', label: SAVE_CHANGES_BUTTON_LABEL, onSave: saveChanges }];
 
   return (
     <EuiFlyout
@@ -138,6 +180,24 @@ export const SaveProfileFlyout = ({
       ) : (
         <FlyoutLoadState title={title} titleId={titleId} queries={queries} />
       )}
+      {profile && lists && appliesTo && pendingInput ? (
+        <UpdateProfileModal
+          profileName={profile.name}
+          type={profile.type}
+          targets={appliesTo.targets}
+          isSaving={isSaving}
+          onCancel={() => setPendingInput(undefined)}
+          onSave={() => saveThen(onClose)(pendingInput)}
+          saveAsNew={{
+            suggestedName: newProfileName ?? getCopyName(profile.name, lists.profiles),
+            nameError:
+              isNameTaken && newProfileName
+                ? { name: newProfileName, message: NAME_TAKEN_ERROR }
+                : undefined,
+            onSave: (name) => saveAsNew(pendingInput, name),
+          }}
+        />
+      ) : null}
     </EuiFlyout>
   );
 };
