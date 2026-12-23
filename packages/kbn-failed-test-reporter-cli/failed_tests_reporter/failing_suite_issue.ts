@@ -17,42 +17,71 @@ import {
 import {
   FLAKY_TEST_SUITE_METADATA_PREFIX,
   readFlakySuiteIssueMetadata,
-  SKIP_TIP,
   suiteIssueTitle,
+  summaryLine,
   type FlakySuiteIssueMetadata,
 } from '../flaky_test_issues/issue_body';
 import {
-  CATEGORY_LABELS,
+  andList,
+  buildkiteJobUrl,
   codeBlock,
+  collapsed,
+  dashboardButton,
+  formatDay,
   formatFullFailureMessage,
-  FRAMEWORK_LABELS,
+  formatPercent,
   inlineCode,
   issueList,
   KIBANA_BLOB_URL,
+  NBSP,
+  pipelinePlace,
   plural,
   scopeEnvironment,
   table,
   targetEnvironment,
+  targetKind,
   type PreviousIssues,
 } from '../flaky_test_issues/markdown';
 import { getIssueMetadata, updateIssueMetadata } from './issue_metadata';
-import { testHistoryUrl } from './test_history_dashboard';
 
 const KIBANA_COMPARE_URL = 'https://github.com/elastic/kibana/compare';
+
+/** A Scout target a test failed on, as the test events record it. */
+export interface FailingTarget {
+  mode: string;
+  type: string;
+}
 
 /** A test of a failing suite: what the issue lists it as and matches it on. */
 export interface FailingTest {
   testId: string;
   /** The describe blocks and the title, as the framework names the test. */
   title: string;
-  /** What the test failed with in the job that found the break. */
-  errorMessage?: string;
 }
 
-/** A Scout target the suite failed on, as the test events record it. */
-export interface FailingTarget {
-  mode: string;
-  type: string;
+/** The builds the suite's tests failed in on one Scout target. */
+export interface TargetFailures {
+  /** Absent for a framework that records no target (Jest, FTR, Cypress). */
+  target?: FailingTarget;
+  /**
+   * A run per failing build, oldest first: what the test that did worst in the build did, with
+   * the job it failed in.
+   */
+  builds: BuildRun[];
+}
+
+/** An error the suite's tests failed with in the failing builds. */
+export interface FailingError {
+  /** The message of the newest failure with it. */
+  message: string;
+  /** Failed runs with the error; a run is a test in a build on a target. */
+  runs: number;
+  /** The tests that hit it. */
+  testIds: string[];
+  /** Modes of the Scout targets it was seen on; none for a framework that records no target. */
+  targetModes: string[];
+  /** The newest failure with it: when, and the build and job it was in. */
+  latest: Pick<BuildRun, 'build' | 'buildUrl' | 'jobId' | 'lastAt'>;
 }
 
 /**
@@ -70,13 +99,18 @@ export interface FailingSuite {
   configPath?: string;
   /** What the config runs (`ui-test`, `api-test`, ...), when the events record it. */
   configCategory?: string;
-  targets: FailingTarget[];
   owners: string[];
   tests: FailingTest[];
-  /** The builds the tests failed in since the break began, oldest first. */
+  /** The builds the test that broke first failed in since the break began, oldest first. */
   failingBuilds: BuildRun[];
   /** The last build the tests passed in before those, when it is on record. */
   lastPassingBuild?: BuildRun;
+  /** The failing builds of every broken test, per Scout target, the targets in order of mode. */
+  failures: TargetFailures[];
+  /** The errors of those failures, the one with the most failed runs first. */
+  errors: FailingError[];
+  /** Failed runs with an error on record, what the share of an error is out of. */
+  erroredRuns: number;
 }
 
 export interface FailingSuiteIssueContext {
@@ -189,9 +223,6 @@ export const breakSuiteMetadata = (
   };
 };
 
-const blobLink = (repoRelativePath: string): string =>
-  `[${inlineCode(repoRelativePath)}](${KIBANA_BLOB_URL}/${repoRelativePath})`;
-
 const buildLink = ({ build, buildUrl }: BuildRun): string =>
   buildUrl ? `[#${build}](${buildUrl})` : `#${build}`;
 
@@ -199,14 +230,21 @@ const buildLink = ({ build, buildUrl }: BuildRun): string =>
 const listOf = (items: readonly string[]): string =>
   items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0];
 
-/** What the attempts of a failing build did, in the order the issue names them. */
+/** What the attempts of a failing build did, in the order the comment names them. */
 const FAILING_VERDICTS: ReadonlyArray<[BuildVerdict, string]> = [
   ['failed', 'failed every attempt'],
   ['recovered', 'passed on retry'],
   ['pending', 'failed with the retry pending'],
 ];
 
-/** Failing builds the issue names one by one; more are counted. */
+/** What the attempts of a failing build did, as the issue's failures table says it before the build. */
+const FAILURE_CELLS: Partial<Record<BuildVerdict, string>> = {
+  failed: '🟥 Failed in',
+  recovered: '🟨 Passed on retry in',
+  pending: '⏳ Retry pending in',
+};
+
+/** Failing builds the comment names one by one; more are counted. */
 const MAX_NAMED_BUILDS = 5;
 
 /**
@@ -226,11 +264,15 @@ const describeBuilds = (builds: readonly BuildRun[]): string => {
   return groups.map(({ text, links }) => `${listOf(links)} ${text}`).join(', ');
 };
 
+/** The commits from one build's to another's, when both are known. */
+const compareUrl = (from: BuildRun, to: BuildRun): string | undefined =>
+  from.commit && to.commit ? `${KIBANA_COMPARE_URL}/${from.commit}...${to.commit}` : undefined;
+
 /** `[abc1234...def5678](…/compare/abc1234…...def5678…)`, when both commits are known. */
 const compareLink = (from: BuildRun, to: BuildRun): string | undefined =>
   from.commit && to.commit
     ? `[${inlineCode(`${from.commit.slice(0, 7)}...${to.commit.slice(0, 7)}`)}]` +
-      `(${KIBANA_COMPARE_URL}/${from.commit}...${to.commit})`
+      `(${compareUrl(from, to)})`
     : undefined;
 
 /**
@@ -254,65 +296,195 @@ const breakDetails = (suite: FailingSuite, ctx: FailingSuiteIssueContext) => {
 };
 
 /**
- * What happened, in one callout: how many tests, where, since when, what the failing builds'
- * attempts did, and the commits between the last pass and the first failure when both are known.
+ * `` on `main` ``, with what sets the builds apart when no target says it: `` on `main` with
+ * FIPS ``, `` on `8.19` with Elasticsearch 9.7 ``, and `` on `main` on Elastic Cloud (MKI) `` for
+ * a framework that records no target. A target on Elastic Cloud already says where it ran. The
+ * pipeline is not named: the builds link to it.
  */
+const whereItFails = (suite: FailingSuite, ctx: FailingSuiteIssueContext): string => {
+  const environment = scopeEnvironment(ctx.runScope);
+  const place = environment ? `with ${environment}` : pipelinePlace(ctx.pipeline);
+  const onCloud = suite.failures.some(({ target }) => target?.type === 'cloud');
+  return `on ${inlineCode(ctx.branch)}${place && !onCloud ? ` ${place}` : ''}`;
+};
+
+/** `` **2 failing tests in [`Discover ES|QL mode`](…) on `main`** ``: how many tests of which suite, where. */
 const opening = (suite: FailingSuite, ctx: FailingSuiteIssueContext): string => {
-  const file = `[${inlineCode(Path.basename(suite.filePath))}](${KIBANA_BLOB_URL}/${
-    suite.filePath
-  })`;
-  const { where, before, builds, compare } = breakDetails(suite, ctx);
-  const cause = compare
-    ? `; the changes between the last passing and the first failing build are ${compare}.`
-    : '.';
-  const count = suite.tests.length;
+  const subject = suite.suiteTitle ?? Path.basename(suite.filePath);
   return (
-    '> [!IMPORTANT]\n' +
-    `> ${plural(count, 'test')} in ${file} ${count === 1 ? 'is' : 'are'} failing ` +
-    `${where}, ${before}: ${builds}. This looks like a break rather than a flaky test${cause}`
+    `**${plural(suite.tests.length, 'failing test')} in ` +
+    `[${inlineCode(subject)}](${KIBANA_BLOB_URL}/${suite.filePath}) ${whereItFails(suite, ctx)}**`
   );
 };
 
-/** One line per test, with the issues it was tracked in before, if any. */
-const testsList = (suite: FailingSuite, { previousIssues }: FailingSuiteIssueContext): string =>
-  [
-    'Failing tests:',
-    ...suite.tests.map((test) => {
-      const previous = previousIssues?.get(test.testId) ?? [];
-      return (
-        `- ${inlineCode(test.title)} · [history](${testHistoryUrl(test.testId)})` +
-        (previous.length > 0 ? ` · previously tracked in ${issueList(previous)}` : '')
-      );
-    }),
-  ].join('\n');
+/** The test's title without the suite's, which the opening names. */
+const titleInSuite = ({ suiteTitle }: FailingSuite, { title }: FailingTest): string =>
+  suiteTitle && title.startsWith(`${suiteTitle} `) ? title.slice(suiteTitle.length + 1) : title;
 
-const suiteDetails = (suite: FailingSuite): string => {
-  const category = suite.configCategory ? CATEGORY_LABELS[suite.configCategory] : undefined;
-  const targets = suite.targets.map(
-    (target) => `${inlineCode(target.mode)} · ${targetEnvironment(target)}`
+/**
+ * The suite's failing tests, a row each, as in a flaky suite issue: a button to the test's
+ * history dashboard and its title.
+ */
+const testsTable = (suite: FailingSuite): string =>
+  table(
+    ['', 'Test'],
+    suite.tests.map((test) => [dashboardButton(test.testId), inlineCode(titleInSuite(suite, test))])
   );
-  const rows: string[][] = [
-    ['**Framework**', FRAMEWORK_LABELS[suite.framework].long],
-    ...(category ? [['**Category**', `${category} test`]] : []),
-    ['**File**', blobLink(suite.filePath)],
-    ...(suite.configPath ? [['**Config**', blobLink(suite.configPath)]] : []),
-    ...(targets.length > 0
-      ? [[`**${targets.length > 1 ? 'Targets' : 'Target'}**`, targets.join(', ')]]
-      : []),
-    ['**Owners**', suite.owners.length > 0 ? suite.owners.map(inlineCode).join(', ') : '-'],
-  ];
-  return table(['Field', 'Value'], rows);
+
+/** The issues the suite issue replaces, of every test, in the order of its tests. */
+const previousIssueNumbers = (
+  suite: FailingSuite,
+  { previousIssues }: FailingSuiteIssueContext
+): number[] => [...new Set(suite.tests.flatMap(({ testId }) => previousIssues?.get(testId) ?? []))];
+
+/** The link to a build that opens the job the tests failed in, when the events record it. */
+const jobLink = (
+  { build, buildUrl, jobId }: Pick<BuildRun, 'build' | 'buildUrl' | 'jobId'>,
+  text = `#${build}`
+): string => (buildUrl ? `[${text}](${buildkiteJobUrl(buildUrl, jobId)})` : text);
+
+/** Keeps a table cell on one line, so the columns stay as wide as what they say. */
+const noWrap = (text: string): string => text.replace(/ /g, NBSP);
+
+/** Builds the failures table names: the first failing one and the latest ones. */
+const MAX_BUILD_ROWS = 5;
+
+/**
+ * The suite's failing builds, oldest first, from the targets' failures; when there are more than
+ * `MAX_BUILD_ROWS`, the first one, where the break began, and the latest ones.
+ */
+const failingBuildRows = (
+  suite: FailingSuite
+): { builds: BuildRun[]; firstOnly: boolean; leftOut: number } => {
+  const byBuild = new Map<number, BuildRun>();
+  for (const run of suite.failures.flatMap(({ builds }) => builds)) {
+    const current = byBuild.get(run.build);
+    if (!current || run.lastAt < current.lastAt) {
+      byBuild.set(run.build, run);
+    }
+  }
+  const all = [...byBuild.values()].sort((a, b) => a.build - b.build);
+  const leftOut = Math.max(all.length - MAX_BUILD_ROWS, 0);
+  return {
+    builds: leftOut > 0 ? [all[0], ...all.slice(1 - MAX_BUILD_ROWS)] : all,
+    firstOnly: leftOut > 0,
+    leftOut,
+  };
 };
 
-/** The error of the first test that has one, from the job that found the break. */
-const lastFailure = (suite: FailingSuite): string | undefined => {
-  const test = suite.tests.find(({ errorMessage }) => errorMessage?.trim());
-  if (!test?.errorMessage) {
+/**
+ * `🟥 Failed in [#123](…#job)`: what a target's runs did in a build, the link opening the job they
+ * failed in; `-` for a build the tests did not fail in on the target.
+ */
+const failureCell = (run: BuildRun | undefined): string => {
+  const outcome = run && FAILURE_CELLS[verdictOf(run)];
+  return run && outcome ? `${noWrap(`${outcome} `)}${jobLink(run)}` : '-';
+};
+
+/**
+ * When and where the tests failed: a row per failing build with its date, oldest first, and a
+ * column per Scout target (`Stateful · ECH`), whose cells say what the build's runs did there. A
+ * framework that records no target has one column, named after the pipeline.
+ */
+const failuresTable = (suite: FailingSuite, ctx: FailingSuiteIssueContext): string | undefined => {
+  if (suite.failures.length === 0) {
     return undefined;
   }
-  const lead =
-    suite.tests.length > 1 ? `Last failure of ${inlineCode(test.title)}:` : 'Last failure:';
-  return `${lead}\n\n${codeBlock(formatFullFailureMessage(test.errorMessage))}`;
+  const { builds, firstOnly, leftOut } = failingBuildRows(suite);
+  const columns = suite.failures.map(({ target, builds: runs }) => ({
+    header: target
+      ? noWrap(`${targetKind(target.mode)} · ${targetEnvironment(target)}`)
+      : inlineCode(ctx.pipeline),
+    runs: new Map(runs.map((run) => [run.build, run])),
+  }));
+  const rows = builds.map((build) => [
+    noWrap(formatDay(build.lastAt)),
+    ...columns.map(({ runs }) => failureCell(runs.get(build.build))),
+  ]);
+  if (firstOnly) {
+    rows.splice(1, 0, [
+      '…',
+      noWrap(`${plural(leftOut, 'more build')} in between`),
+      ...columns.slice(1).map(() => ''),
+    ]);
+  }
+  return table(['', ...columns.map(({ header }) => header)], rows);
+};
+
+/** Errors shown: the most common in full, the next ones collapsed, as in a flaky suite issue. */
+const MAX_ERRORS = 4;
+
+/**
+ * `**67% of failed runs** (4 / 6) · Latest: [#3050](…#job), 9 Dec.`, then the tests that hit the
+ * error and the targets it was seen on, when it is not all of the suite's, and the full message.
+ */
+const errorText = (suite: FailingSuite, error: FailingError): string => {
+  const share = formatPercent(suite.erroredRuns > 0 ? error.runs / suite.erroredRuns : 0);
+  const tests = suite.tests.filter(({ testId }) => error.testIds.includes(testId));
+  const hitBy =
+    tests.length > 0 && tests.length < suite.tests.length
+      ? ` Hit by ${andList(tests.map((test) => inlineCode(titleInSuite(suite, test))))}.`
+      : '';
+  const targets = suite.failures.filter(({ target }) => target !== undefined).length;
+  const seenOn =
+    error.targetModes.length > 0 && error.targetModes.length < targets
+      ? ` Seen on ${andList(error.targetModes.map((mode) => targetKind(mode)))}.`
+      : '';
+  return (
+    `**${share} of failed runs** (${error.runs} / ${suite.erroredRuns}) · ` +
+    `Latest: ${jobLink(error.latest)}, ${formatDay(error.latest.lastAt)}.${hitBy}${seenOn}\n\n` +
+    codeBlock(formatFullFailureMessage(error.message))
+  );
+};
+
+/**
+ * What the failing builds failed with, under the heading of a flaky suite issue: each error with
+ * its share of the failed runs, so it shows whether every failure is the same one.
+ */
+const errorsSection = (suite: FailingSuite): string => {
+  const [first, ...next] = suite.errors.slice(0, MAX_ERRORS);
+  const rest = suite.errors.length - MAX_ERRORS;
+  return [
+    '### Errors',
+    ...(first ? [errorText(suite, first)] : ['No failure messages were recorded for this suite.']),
+    ...(next.length > 0
+      ? [
+          collapsed(
+            plural(next.length, 'more error'),
+            [
+              ...next.map((error) => errorText(suite, error)),
+              ...(rest > 0 ? [`and ${plural(rest, 'more error')}.`] : []),
+            ].join('\n\n')
+          ),
+        ]
+      : []),
+  ].join('\n\n');
+};
+
+/**
+ * What the owners are asked to do right away, in a callout: skip the tests so CI stays stable,
+ * and look into the latest failing build to tell a product bug from a problem with the test. The
+ * link opens the job the tests failed in. The commits between the last build the tests passed in
+ * and the first failing one follow when both are known.
+ */
+const nextSteps = (suite: FailingSuite): string => {
+  const { owners, tests, failingBuilds, lastPassingBuild } = suite;
+  const { builds } = failingBuildRows(suite);
+  const latest = builds[builds.length - 1] ?? failingBuilds[failingBuilds.length - 1];
+  const changes = lastPassingBuild ? compareUrl(lastPassingBuild, failingBuilds[0]) : undefined;
+  return [
+    '> [!WARNING]',
+    `> **${
+      owners.length > 0 ? `${owners.map(inlineCode).join(', ')} — please` : 'Please'
+    } take both steps now:**`,
+    '>',
+    `> - **Keep CI stable.** Temporarily skip the failing ${
+      tests.length === 1 ? 'test' : 'tests'
+    } or ask #kibana-operations to \`/skip\` the suite.`,
+    `> - **Investigate ${jobLink(latest, `build #${latest.build}`)}.** Is this a product ` +
+      `bug or a problem with the test design?` +
+      (changes ? ` [Changes since it last passed](${changes}).` : ''),
+  ].join('\n');
 };
 
 const relatedIssues = ({ relatedIssues: numbers }: FailingSuiteIssueContext): string | undefined =>
@@ -338,7 +510,12 @@ export const renderFailingSuiteComment = (
   return `🔴 ${lead}${compare ? ` Changes in between: ${compare}.` : ''}`;
 };
 
-/** Full issue body for a new failing suite issue, including the hidden metadata. */
+/**
+ * Full issue body for a new failing suite issue, including the hidden metadata: what is failing
+ * and where, the suite's tests in the table of a flaky suite issue, who owns them and the issues
+ * it replaces, the builds they failed in per Scout target, the errors of those failures, then
+ * what the owners are asked to do.
+ */
 export const renderFailingSuiteIssueBody = (
   suite: FailingSuite,
   ctx: FailingSuiteIssueContext
@@ -346,11 +523,12 @@ export const renderFailingSuiteIssueBody = (
   updateIssueMetadata(
     [
       opening(suite, ctx),
-      testsList(suite, ctx),
-      suiteDetails(suite),
-      lastFailure(suite),
+      testsTable(suite),
+      summaryLine(suite, previousIssueNumbers(suite, ctx)),
+      failuresTable(suite, ctx),
+      errorsSection(suite),
       relatedIssues(ctx),
-      SKIP_TIP,
+      nextSteps(suite),
     ]
       .filter((section) => section !== undefined)
       .join('\n\n'),

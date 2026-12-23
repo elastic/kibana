@@ -52,6 +52,10 @@ jest.mock('../../../pipelines/evals/eval_pipeline.ts', () => ({
   getEvalTriggerStep: mockGetEvalTriggerStep,
 }));
 
+jest.mock('../../../pipelines/nightshift_evals/nightshift_evals_pipeline.ts', () => ({
+  getNightshiftEvalTriggerStep: jest.fn().mockReturnValue(null),
+}));
+
 const ORIGINAL_ENV = process.env;
 
 const importPipelineModule = async () => {
@@ -393,6 +397,27 @@ describe('pull_request pipeline generation', () => {
 
     expect(output).toContain('scout-edr-real-fleet');
   });
+
+  it.each([
+    'x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/fixtures/page_objects/endpoint_list_page.ts',
+    'x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/fixtures/page_objects/policy_settings.ts',
+  ])(
+    'triggers Scout EDR real Fleet for a default-root page object it imports: %s',
+    async (filename) => {
+      const changes = [{ filename }];
+      mockGetPrChangesCached.mockResolvedValue(changes);
+      mockDoAnyChangesMatch.mockImplementation((paths, scopedChanges) =>
+        realDoAnyChangesMatch(paths, scopedChanges ?? changes)
+      );
+      jest.spyOn(console, 'warn').mockImplementation();
+      const emitted = waitForEmission();
+
+      await importPipelineModule();
+      const output = await emitted;
+
+      expect(output).toContain('scout-edr-real-fleet');
+    }
+  );
 
   it('does not trigger Scout EDR real Fleet for an unrelated Security Scout change', async () => {
     const changes = [
