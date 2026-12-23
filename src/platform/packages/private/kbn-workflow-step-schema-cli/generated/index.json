@@ -2132,11 +2132,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "615cf13f1b04e2ad8cb65cfe7b9fd1c3f55841e3b60555ee42f8e3c542a6153a"
+      "sha256": "7c83dc53ed34938222778e59d2cb56b5282a8ea6da397e6f297bf05c5de747b5"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "f186c27de8a7c4626acc6805cbbb993684b98ff239e6c495618987b7e95916eb"
+      "sha256": "e4d3362437ccf155f52408fc0d65fcf123e5b990fb735e016804014f9265fba0"
     }
   }
 }

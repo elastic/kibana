@@ -12,10 +12,27 @@ import type { Viewport } from '@xyflow/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React, { forwardRef } from 'react';
 import { INITIAL_VIEWPORT, ZOOM_CSS_VARIABLE } from '../../constants';
-import type { GroupNode, KiNode, RenderedNode } from '../../types';
+import type { DiscoveryEdge, GroupNode, KiNode, RenderedNode } from '../../types';
+import {
+  EDGE_INTERACTION_WIDTH,
+  EDGE_STROKE_WIDTH,
+  EDGE_STROKE_WIDTH_HOVER,
+} from './edges/edge_constants';
+import type { DiscoveryFlowEdge } from './edges/to_flow_edge';
 import { HoverCardActionsContext, type HoverCardActions } from './hover_card/hover_card_context';
 import { DiscoveryGraphCanvas, type DiscoveryGraphCanvasProps } from './graph_canvas';
 import type { DiscoveryFlowNode } from './to_flow_node';
+
+jest.mock('./edges/get_edge_label_position', () => ({
+  getEdgeLabelFlowPosition: () => ({ x: 0, y: 0 }),
+}));
+
+jest.mock('./use_canvas_colors', () => ({
+  useCanvasColors: () => ({
+    background: '#mock-bg',
+    grid: '#mock-grid',
+  }),
+}));
 
 const mockZoomIn = jest.fn();
 const mockZoomOut = jest.fn();
@@ -26,10 +43,14 @@ type MoveHandler = (event: MouseEvent | TouchEvent | WheelEvent | null, viewport
 
 interface MockReactFlowProps {
   nodes: readonly DiscoveryFlowNode[];
+  edges?: readonly DiscoveryFlowEdge[];
   onPaneClick?: (event: React.MouseEvent<Element>) => void;
   onNodeClick?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
   onNodeMouseEnter?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
   onNodeMouseLeave?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
+  onEdgeClick?: (event: React.MouseEvent, edge: DiscoveryFlowEdge) => void;
+  onEdgeMouseEnter?: (event: React.MouseEvent, edge: DiscoveryFlowEdge) => void;
+  onEdgeMouseLeave?: (event: React.MouseEvent, edge: DiscoveryFlowEdge) => void;
   onMove?: MoveHandler;
   children?: React.ReactNode;
 }
@@ -58,8 +79,18 @@ jest.mock('@xyflow/react', () => {
     }),
     ReactFlow: forwardRef<HTMLDivElement, MockReactFlowProps>((props, ref) => {
       lastReactFlowProps = props;
-      const { nodes, onPaneClick, onNodeClick, onNodeMouseEnter, onNodeMouseLeave, children } =
-        props;
+      const {
+        nodes,
+        edges,
+        onPaneClick,
+        onNodeClick,
+        onNodeMouseEnter,
+        onNodeMouseLeave,
+        onEdgeClick,
+        onEdgeMouseEnter,
+        onEdgeMouseLeave,
+        children,
+      } = props;
       return (
         <div ref={ref} data-test-subj="mockDiscoveryReactFlow">
           <div
@@ -77,12 +108,25 @@ jest.mock('@xyflow/react', () => {
               onMouseLeave={(event) => onNodeMouseLeave?.(event, node)}
             />
           ))}
+          {edges?.map((edge) => (
+            <button
+              key={edge.id}
+              type="button"
+              data-test-subj={`mockDiscoveryEdge-${edge.id}`}
+              onClick={(event) => onEdgeClick?.(event, edge)}
+              onMouseEnter={(event) => onEdgeMouseEnter?.(event, edge)}
+              onMouseLeave={(event) => onEdgeMouseLeave?.(event, edge)}
+            />
+          ))}
           {children}
         </div>
       );
     }),
     Panel: ({ children }: { children?: React.ReactNode }) => (
       <div data-test-subj="mockDiscoveryReactFlowPanel">{children}</div>
+    ),
+    EdgeLabelRenderer: ({ children }: { children?: React.ReactNode }) => (
+      <div data-test-subj="mockDiscoveryEdgeLabelRenderer">{children}</div>
     ),
     useReactFlow: () => ({
       zoomIn: mockZoomIn,
@@ -109,15 +153,16 @@ const createGroupNode = (overrides: Partial<GroupNode> = {}): GroupNode => ({
 });
 
 const createKiNode = (overrides: Partial<KiNode> = {}): KiNode => ({
-  id: 'ki-1',
+  id: 'ki:ki-1',
   level: 'ki',
   groupId: 'fact',
-  key: 'idx:ki-1',
-  label: 'idx:ki-1',
+  key: 'ki-1',
+  label: 'ki-1',
+  parentId: 'type:fact.query',
   cx: 500,
   cy: 500,
   r: 120,
-  ki: { id: 'ki-1', index: 'idx' },
+  ki: { id: 'ki-1' },
   ...overrides,
 });
 
@@ -130,12 +175,28 @@ const createRenderedNode = (overrides: Partial<RenderedNode> = {}): RenderedNode
   ...overrides,
 });
 
+const createDiscoveryEdge = (overrides: Partial<DiscoveryEdge> = {}): DiscoveryEdge => ({
+  id: 'edge-ki-ref',
+  sourceId: 'ki-source',
+  targetId: 'ki-target',
+  targetGroupId: 'fact',
+  label: 'Referenced KI',
+  relation: 'relates_to',
+  count: 1,
+  destination: { focusId: 'type-a', kiNodeId: 'ki-target' },
+  ...overrides,
+});
+
 const defaultProps = (): DiscoveryGraphCanvasProps => ({
   renderedNodes: [createRenderedNode()],
+  edges: [],
   isLoading: false,
   canFocusUp: true,
   onFocusChange: jest.fn(),
+  onKiSelect: jest.fn(),
+  onKiDeselect: jest.fn(),
   onFocusUp: jest.fn(),
+  onEdgeNavigate: jest.fn(),
   onUserMove: jest.fn(),
 });
 
@@ -206,20 +267,27 @@ describe('DiscoveryGraphCanvas', () => {
 
   it('calls onFocusChange with the node id when a focusable non-container node is clicked', () => {
     const onFocusChange = jest.fn();
+    const onKiDeselect = jest.fn();
     renderCanvas({
       onFocusChange,
+      onKiDeselect,
       renderedNodes: [createRenderedNode({ node: createGroupNode({ id: 'type-a' }) })],
     });
 
     fireEvent.click(screen.getByTestId('mockDiscoveryNode-type-a'));
 
     expect(onFocusChange).toHaveBeenCalledWith('type-a');
+    expect(onKiDeselect).not.toHaveBeenCalled();
   });
 
-  it('does not call onFocusChange when a container node is clicked', () => {
+  it('calls onKiDeselect and not onFocusChange when a container node is clicked', () => {
     const onFocusChange = jest.fn();
+    const onKiDeselect = jest.fn();
+    const onKiSelect = jest.fn();
     renderCanvas({
       onFocusChange,
+      onKiDeselect,
+      onKiSelect,
       renderedNodes: [
         createRenderedNode({
           isContainer: true,
@@ -230,23 +298,116 @@ describe('DiscoveryGraphCanvas', () => {
 
     fireEvent.click(screen.getByTestId('mockDiscoveryNode-focused-type'));
 
+    expect(onKiDeselect).toHaveBeenCalledTimes(1);
     expect(onFocusChange).not.toHaveBeenCalled();
+    expect(onKiSelect).not.toHaveBeenCalled();
   });
 
-  it('does not call onFocusChange when a KI node is clicked', () => {
+  it('calls onKiSelect when a KI node is clicked and does not call onFocusChange or onKiDeselect', () => {
     const onFocusChange = jest.fn();
+    const onKiSelect = jest.fn();
+    const onKiDeselect = jest.fn();
     renderCanvas({
       onFocusChange,
+      onKiSelect,
+      onKiDeselect,
+      renderedNodes: [createRenderedNode({ node: createKiNode() })],
+    });
+
+    fireEvent.click(screen.getByTestId('mockDiscoveryNode-ki:ki-1'));
+
+    expect(onKiSelect).toHaveBeenCalledWith('ki:ki-1');
+    expect(onFocusChange).not.toHaveBeenCalled();
+    expect(onKiDeselect).not.toHaveBeenCalled();
+  });
+
+  it('does not call onKiSelect when a group node is clicked', () => {
+    const onKiSelect = jest.fn();
+    const onKiDeselect = jest.fn();
+    renderCanvas({
+      onKiSelect,
+      onKiDeselect,
+      renderedNodes: [createRenderedNode({ node: createGroupNode({ id: 'fact' }) })],
+    });
+
+    fireEvent.click(screen.getByTestId('mockDiscoveryNode-fact'));
+
+    expect(onKiSelect).not.toHaveBeenCalled();
+    expect(onKiDeselect).not.toHaveBeenCalled();
+  });
+
+  it('passes discovery edges converted for React Flow', () => {
+    const discoveryEdge = createDiscoveryEdge();
+    renderCanvas({ edges: [discoveryEdge] });
+
+    expect(lastReactFlowProps?.edges?.[0]).toMatchObject({
+      id: discoveryEdge.id,
+      type: 'simplebezier',
+      interactionWidth: EDGE_INTERACTION_WIDTH,
+      data: { edge: discoveryEdge },
+      ariaLabel: 'Go to Referenced KI',
+      style: { strokeWidth: EDGE_STROKE_WIDTH },
+    });
+  });
+
+  it('highlights a hovered edge in flow edge style', () => {
+    const discoveryEdge = createDiscoveryEdge();
+    renderCanvas({ edges: [discoveryEdge] });
+
+    fireEvent.mouseEnter(screen.getByTestId('mockDiscoveryEdge-edge-ki-ref'));
+
+    expect(lastReactFlowProps?.edges?.[0]?.style).toEqual(
+      expect.objectContaining({ strokeWidth: EDGE_STROKE_WIDTH_HOVER })
+    );
+
+    fireEvent.mouseLeave(screen.getByTestId('mockDiscoveryEdge-edge-ki-ref'));
+
+    expect(lastReactFlowProps?.edges?.[0]?.style).toEqual(
+      expect.objectContaining({ strokeWidth: EDGE_STROKE_WIDTH })
+    );
+  });
+
+  it('renders relation labels when source and target nodes are on the canvas', () => {
+    const discoveryEdge = createDiscoveryEdge({ relation: 'upgrades_to' });
+    renderCanvas({
+      edges: [discoveryEdge],
       renderedNodes: [
-        createRenderedNode({
-          node: createKiNode(),
-        }),
+        createRenderedNode({ node: createKiNode({ id: 'ki-source', cx: 10, cy: 20 }) }),
+        createRenderedNode({ node: createKiNode({ id: 'ki-target', cx: 110, cy: 220 }) }),
       ],
     });
 
-    fireEvent.click(screen.getByTestId('mockDiscoveryNode-ki-1'));
+    expect(screen.getByTestId('contextDiscoveryGraphEdgeLabel-edge-ki-ref')).toHaveTextContent(
+      'Upgrades to'
+    );
+  });
 
-    expect(onFocusChange).not.toHaveBeenCalled();
+  it('renders merged count labels and aria labels when multiple KIs share an edge', () => {
+    const discoveryEdge = createDiscoveryEdge({ id: 'edge-merged', count: 3 });
+    renderCanvas({
+      edges: [discoveryEdge],
+      renderedNodes: [
+        createRenderedNode({ node: createKiNode({ id: 'ki-source', cx: 10, cy: 20 }) }),
+        createRenderedNode({ node: createKiNode({ id: 'ki-target', cx: 110, cy: 220 }) }),
+      ],
+    });
+
+    expect(screen.getByTestId('contextDiscoveryGraphEdgeLabel-edge-merged')).toHaveTextContent(
+      '3 connections'
+    );
+    expect(lastReactFlowProps?.edges?.[0]).toMatchObject({
+      ariaLabel: 'Go to 3 connected Knowledge documents',
+    });
+  });
+
+  it('calls onEdgeNavigate with the discovery edge when an edge is clicked', () => {
+    const discoveryEdge = createDiscoveryEdge();
+    const onEdgeNavigate = jest.fn();
+    renderCanvas({ edges: [discoveryEdge], onEdgeNavigate });
+
+    fireEvent.click(screen.getByTestId('mockDiscoveryEdge-edge-ki-ref'));
+
+    expect(onEdgeNavigate).toHaveBeenCalledWith(discoveryEdge);
   });
 
   it('disables Back one level when canFocusUp is false', () => {

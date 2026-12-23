@@ -252,6 +252,32 @@ describe('GraphVisualization', () => {
     });
   });
 
+  describe('AI summary mode', () => {
+    it.each(['single', 'resolved'] as const)(
+      'forwards the %s AI summary mode to GraphInvestigation in entity mode',
+      async (aiSummaryMode) => {
+        render(<GraphVisualization {...ENTITY_PROPS} aiSummaryMode={aiSummaryMode} />);
+
+        await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
+        expect(jest.mocked(GraphInvestigation).mock.calls[0][0].aiSummaryMode).toBe(aiSummaryMode);
+      }
+    );
+
+    it('does not request a summary when no AI summary mode is given', async () => {
+      render(<GraphVisualization {...ENTITY_PROPS} />);
+
+      await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
+      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].aiSummaryMode).toBeUndefined();
+    });
+
+    it('requests the single summary in event mode, for the actors of the origin events', async () => {
+      render(<GraphVisualization {...EVENT_PROPS} />);
+
+      await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
+      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].aiSummaryMode).toBe('single');
+    });
+  });
+
   describe('entity mode', () => {
     it('renders the wrapper and lazy-loads GraphInvestigation', async () => {
       const { getByTestId } = render(<GraphVisualization {...ENTITY_PROPS} />);
