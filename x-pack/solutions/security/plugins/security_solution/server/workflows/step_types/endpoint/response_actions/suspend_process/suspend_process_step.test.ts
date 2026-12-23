@@ -270,6 +270,9 @@ describe('suspend process step', () => {
         agentState: {
           a: { isCompleted: true, wasSuccessful: false, errors: ['process not found'] },
         },
+        outputs: {
+          a: { content: { code: 'ra_suspend-process_error_not-found' } },
+        },
       })
     );
     const result = await poll(state);
@@ -278,6 +281,8 @@ describe('suspend process step', () => {
       expect.objectContaining({ endpoint_id: 'a', status: 'failed' }),
     ]);
     expect(result?.output?.results[0]).not.toHaveProperty('pid');
+    expect(result?.output?.results[0]).not.toHaveProperty('entity_id');
+    expect(result?.output?.results[0]).not.toHaveProperty('command');
     expect(posts()).toHaveLength(1);
   });
 
