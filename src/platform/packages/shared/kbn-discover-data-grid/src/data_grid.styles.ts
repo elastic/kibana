@@ -196,7 +196,7 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       minInlineSize: `var(${DATA_GRID_INLINE_SIZE_PROPERTY})`,
       paddingBlockStart: cellActionsTabOverhang,
       marginBlockStart: `calc(-1 * ${cellActionsTabOverhang})`,
-      overflowY: 'clip',
+      overflow: 'clip',
       '& > [role="row"]': {
         insetBlockStart: cellActionsTabOverhang,
       },
