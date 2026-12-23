@@ -6,11 +6,7 @@
  */
 
 import { attachmentEventFixture } from '../../../../test_utils/timeline';
-import { attachmentTypeInstructions } from '../prompts/utils/attachments';
-import {
-  createAttachmentNoticeRenderer,
-  formatAttachmentEvent,
-} from './attachment_event_presentation';
+import { formatAttachmentEvent } from './attachment_event_presentation';
 import { formatConversationEvent } from './conversation_event_presentation';
 
 describe('formatAttachmentEvent', () => {
@@ -83,42 +79,6 @@ describe('formatAttachmentEvent', () => {
       'source="execution" hidden="true" />'
     );
     expect(formatAttachmentEvent(attachmentEventFixture({ id: 'e' }))).not.toContain('hidden=');
-  });
-});
-
-describe('createAttachmentNoticeRenderer', () => {
-  const describeType = (type: string) => (type === 'text' ? 'Plain text' : undefined);
-
-  it('adds the instructions of a type with its first event only', () => {
-    const notices = createAttachmentNoticeRenderer({ describeType });
-    const first = attachmentEventFixture({ id: 'e1' });
-    const second = attachmentEventFixture({ id: 'e2', attachmentId: 'att-2' });
-
-    expect(notices.render([first])).toBe(
-      `${formatAttachmentEvent(first)}\n\n${attachmentTypeInstructions([
-        { type: 'text', description: 'Plain text' },
-      ])}`
-    );
-    expect(notices.render([second])).toBe(formatAttachmentEvent(second));
-  });
-
-  it('falls back to "No instructions available." for an unregistered type', () => {
-    const notices = createAttachmentNoticeRenderer({ describeType });
-    expect(notices.render([attachmentEventFixture({ id: 'e', attachmentType: 'gone' })])).toContain(
-      'No instructions available.'
-    );
-  });
-
-  it('shares the provided set between legacy refs and events', () => {
-    const notices = createAttachmentNoticeRenderer({ describeType });
-    expect(notices.typeInstructions(['text'])).not.toBe('');
-    expect(notices.render([attachmentEventFixture({ id: 'e' })])).not.toContain('ATTACHMENT TYPES');
-  });
-
-  it('renders no instructions when disabled, and nothing for no events', () => {
-    const notices = createAttachmentNoticeRenderer({ describeType, withTypeInstructions: false });
-    expect(notices.render([attachmentEventFixture({ id: 'e' })])).not.toContain('ATTACHMENT TYPES');
-    expect(notices.render([])).toBe('');
   });
 });
 

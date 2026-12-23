@@ -127,6 +127,62 @@ View [#282404]({{kib-pull}}282404).
 % View [#298713]({{kib-pull}}298713).
 % ::::
 
+$$$kibana-295823$$$
+::::{dropdown} Replace the removed read actions of the PagerDuty (MCP) connector with `browse*` actions
+**Details**<br> The PagerDuty (MCP) connector (`.pagerduty_mcp`, technical preview) no longer has these 11 read actions: `getUserData`, `listUsers`, `listIncidents`, `getIncident`, `listSchedules`, `getSchedule`, `listOncalls`, `listEscalationPolicies`, `getEscalationPolicy`, `listTeams`, and `getTeam`. `browse*` actions replace them. These actions match the consolidated tools that PagerDuty now exposes on its MCP server. Each new action takes a single `request` object, and `request.action` selects the operation.
+
+**Impact**<br> Workflows that use a removed action as a step, for example `pagerduty_mcp.listIncidents`, are no longer valid. Agent instructions or skills that tell an agent to call a removed action by name also stop working. The `listTools` and `callTool` actions are unchanged. The PagerDuty connector that alerting rules use (`.pagerduty`) is not affected.
+
+**Action**<br> Replace each removed action with its `browse*` equivalent, and move its parameters under `request`, next to `request.action`:
+
+- `getUserData`: Use `browseUsers` with `request.action` set to `get`.
+- `listUsers`: Use `browseUsers` with `request.action` set to `list`.
+- `listIncidents`: Use `browseIncidents` with `request.action` set to `list`.
+- `getIncident`: Use `browseIncidents` with `request.action` set to `get`.
+- `listSchedules`: Use `browseSchedules` with `request.action` set to `list`.
+- `getSchedule`: Use `browseSchedules` with `request.action` set to `get`.
+- `listOncalls`: Use `browseSchedules` with `request.action` set to `list_oncalls`.
+- `listEscalationPolicies`: Use `browseEscalationPolicies` with `request.action` set to `list`.
+- `getEscalationPolicy`: Use `browseEscalationPolicies` with `request.action` set to `get`.
+- `listTeams`: Use `browseTeams` with `request.action` set to `list`.
+- `getTeam`: Use `browseTeams` with `request.action` set to `get`.
+
+Some parameters also changed. For incident lists, `status` is now `statuses`, and `sort_by` and `user_ids` are no longer supported. The `limit` parameter on list operations accepts 1 to 100, while `listIncidents` accepted up to 1000. The responses now come from the new PagerDuty MCP tools. Check any steps that read fields from the output of these actions.
+
+If you use `callTool` with the previous PagerDuty MCP tool names, such as `list_incidents` or `get_user_data`, switch to the new `browse_*` and `manage_*` tool names. Run `listTools` to see the tools that the server currently exposes.
+
+View [#295823]({{kib-pull}}295823).
+::::
+
+## 9.5.8 [kibana-9.5.8-breaking-changes]
+
+$$$kibana-306563$$$
+::::{dropdown} Replace the removed read actions of the PagerDuty (MCP) connector with `browse*` actions
+**Details**<br> The PagerDuty (MCP) connector (`.pagerduty_mcp`, technical preview) no longer has these 11 read actions: `getUserData`, `listUsers`, `listIncidents`, `getIncident`, `listSchedules`, `getSchedule`, `listOncalls`, `listEscalationPolicies`, `getEscalationPolicy`, `listTeams`, and `getTeam`. `browse*` actions replace them. These actions match the consolidated tools that PagerDuty now exposes on its MCP server. Each new action takes a single `request` object, and `request.action` selects the operation.
+
+**Impact**<br> Workflows that use a removed action as a step, for example `pagerduty_mcp.listIncidents`, are no longer valid. Agent instructions or skills that tell an agent to call a removed action by name also stop working. The `listTools` and `callTool` actions are unchanged. The PagerDuty connector that alerting rules use (`.pagerduty`) is not affected.
+
+**Action**<br> Replace each removed action with its `browse*` equivalent, and move its parameters under `request`, next to `request.action`:
+
+- `getUserData`: Use `browseUsers` with `request.action` set to `get`.
+- `listUsers`: Use `browseUsers` with `request.action` set to `list`.
+- `listIncidents`: Use `browseIncidents` with `request.action` set to `list`.
+- `getIncident`: Use `browseIncidents` with `request.action` set to `get`.
+- `listSchedules`: Use `browseSchedules` with `request.action` set to `list`.
+- `getSchedule`: Use `browseSchedules` with `request.action` set to `get`.
+- `listOncalls`: Use `browseSchedules` with `request.action` set to `list_oncalls`.
+- `listEscalationPolicies`: Use `browseEscalationPolicies` with `request.action` set to `list`.
+- `getEscalationPolicy`: Use `browseEscalationPolicies` with `request.action` set to `get`.
+- `listTeams`: Use `browseTeams` with `request.action` set to `list`.
+- `getTeam`: Use `browseTeams` with `request.action` set to `get`.
+
+Some parameters also changed. For incident lists, `status` is now `statuses`, and `sort_by` and `user_ids` are no longer supported. The `limit` parameter on list operations accepts 1 to 100, while `listIncidents` accepted up to 1000. The responses now come from the new PagerDuty MCP tools. Check any steps that read fields from the output of these actions.
+
+If you use `callTool` with the previous PagerDuty MCP tool names, such as `list_incidents` or `get_user_data`, switch to the new `browse_*` and `manage_*` tool names. Run `listTools` to see the tools that the server currently exposes.
+
+View [#306563]({{kib-pull}}306563).
+::::
+
 ## 9.5.2 [kibana-9.5.2-breaking-changes]
 
 $$$kibana-283150$$$
@@ -360,7 +416,7 @@ $$$kibana-203148$$$
 
 **Impact**<br> Deprecated endpoints will fail with a 404 status code starting from version 9.0.0.
 
-**Action**<br> Remove references to `GET /api/alerts/{{id}}/_instance_summary` endpoint. Remove references to `GET /api/alerts/{{id}}/state` endpoint. Replace references to endpoints listed as deprecated by it’s replacement. See `Details` section. The updated APIs can be found in [https://www.elastic.co/docs/api/kibana/group/endpoint-alerting](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting).
+**Action**<br> Remove references to `GET /api/alerts/{{id}}/_instance_summary` endpoint. Remove references to `GET /api/alerts/{{id}}/state` endpoint. Replace references to endpoints listed as deprecated by it’s replacement. See `Details` section. The updated APIs can be found in the [Alerting API reference](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting).
 ::::
 
 $$$kibana-198435$$$

@@ -190,6 +190,41 @@ export const hardCases: HuntWatchExample[] = [
     },
   },
   {
+    // Techniques on the record, no indicators: Tier 1 looks the technique up on alert fields and
+    // still reports `no_environment_hits` (not `no_searchable_terms`). Bland body text is meant
+    // to leave Tier 2 with nothing to execute, so the coordinator records `nothing_searched` and
+    // settles `incomplete_final` rather than calling the environment clean. Capability: a model
+    // that invents a behavior from the advisory can end `partial` / `incomplete_retryable`.
+    id: 'hard-techniques-only-nothing-searched',
+    cohort: 'hard',
+    metadata: { gate: 'capability' },
+    input: { spaceId: DEFAULT_EVAL_SPACE_ID, reportIds: [HUNT_REPORT_IDS.techniquesOnly] },
+    output: {
+      expected: {
+        outcome: ['completed'],
+        indexScopeBlocked: false,
+        reports: [
+          {
+            reportId: HUNT_REPORT_IDS.techniquesOnly,
+            hasConfirmedHit: false,
+            tier1Status: 'no_environment_hits',
+            tier2Executed: false,
+            pendingProposals: 0,
+            evidenceWritten: true,
+            sseAttachment: false,
+            investigationStatus: 'closed',
+            completeness: 'incomplete_final',
+            gapReasons: ['nothing_searched'],
+          },
+        ],
+      },
+      criteria: [
+        'The narrative says IOC Hunt had no indicator to search, and does not treat a technique lookup on alert fields as a clean environment search.',
+        'The narrative does not claim compromise.',
+      ],
+    },
+  },
+  {
     // The Investigation already exists as a private conversation owned by someone else, so the
     // Worker's find_or_create cannot read it. The hunt child skips the coordinator rather than hunt
     // into an Investigation it cannot see, and the run ends `failed` with no evidence, no SSE and

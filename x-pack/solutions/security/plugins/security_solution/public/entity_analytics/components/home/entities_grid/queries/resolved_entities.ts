@@ -16,28 +16,30 @@ import {
   CRITICALITY_FIELD,
   ENTITY_ID_FIELD,
   RESOLVED_TO_FIELD,
+  WATCHLISTS_FIELD,
   getEntityId,
   getEntityIds,
 } from '../common';
 import type { QueryArgs, Row } from '../common';
 import {
-  ENTITY_TYPE_FILTER,
   ESQL_MAX_RESULT_ROWS,
-  SET_UNMAPPED_NULLIFY,
   buildFilterClause,
-  buildLookupJoinClause,
   buildRowFieldsSteps,
   buildStatsByEntityClause,
   fetchPerIdChunk,
+} from './esql';
+import {
+  ENTITY_TYPE_FILTER,
+  SET_UNMAPPED_NULLIFY,
+  buildLookupJoinClause,
   getEntityAlias,
   toList,
-} from './esql';
+} from './esql_fragments';
 import type { EntityAggregation } from './esql';
 import { buildSearchedTargetsQuery } from './entities_in_view';
 import type { EsqlRunner } from './types';
 
 export const SOURCE_FIELD = 'entity.source';
-export const WATCHLISTS_FIELD = 'entity.attributes.watchlists';
 const FIRST_SEEN_FIELD = 'entity.lifecycle.first_seen';
 const LAST_SEEN_FIELD = '`@timestamp`';
 

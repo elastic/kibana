@@ -452,6 +452,7 @@ export class Server {
       status: statusSetup,
       nodeRoles: this.nodeRoleNames,
       serviceVersion: this.serviceVersion,
+      readExecutionContext: () => executionContextSetup.get()?.toJSON(),
     });
 
     const customBrandingSetup = this.customBranding.setup();
@@ -668,8 +669,12 @@ export class Server {
     });
 
     const featureFlagsStart = this.featureFlags.start({ savedObjects: savedObjectsStart });
+    httpStart.observeCdnFeatureFlag(featureFlagsStart);
     this.eventLoopWatchdog.start({ featureFlags: featureFlagsStart });
-    const pubsubStart = this.pubsub.start();
+    const pubsubStart = await this.pubsub.start({
+      elasticsearchClient: elasticsearchStart.client.asInternalUser,
+      esCapabilities: elasticsearchStart.getCapabilities(),
+    });
 
     const pricingStart = this.pricing.start();
 

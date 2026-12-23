@@ -20,5 +20,9 @@ export const ESQL_ROW_LIMIT = 10_000;
 export const quoteEsqlString = (value: string): string =>
   `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
+/** An ES|QL `LIKE` pattern, as a string literal, matching any text that contains `value`. */
+export const likeContaining = (value: string): string =>
+  quoteEsqlString(`*${value.replace(/[\\*?]/g, '\\$&')}*`);
+
 /** Comma-separated ES|QL string literals, for use inside `IN (...)`. */
 export const inList = (values: readonly string[]): string => values.map(quoteEsqlString).join(', ');

@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ESQLSourceResult, IndexAutocompleteItem } from '@kbn/esql-types';
 import { MAX_PRELOADED_RESOURCE_ITEMS, MAX_PRELOADED_RESOURCE_PAYLOAD } from '../../constants';
 
 const buildJsonCommandArg = <T>({
@@ -27,24 +26,7 @@ const buildJsonCommandArg = <T>({
   return { [key]: payload };
 };
 
-interface ResourceBrowserCommandArgsParams {
-  sources?: ESQLSourceResult[];
-  timeSeriesSources?: IndexAutocompleteItem[];
-}
-
-export const buildResourceBrowserCommandArgs = ({
-  sources,
-  timeSeriesSources,
-}: ResourceBrowserCommandArgsParams): Record<string, string> | undefined => {
-  const commandArgs = {
-    ...buildJsonCommandArg({ key: 'sources', value: sources }),
-    ...buildJsonCommandArg({ key: 'timeSeriesSources', value: timeSeriesSources }),
-  };
-
-  return Object.keys(commandArgs).length ? commandArgs : undefined;
-};
-
-export interface PreloadedFieldItem {
+interface PreloadedFieldItem {
   name: string;
   type?: string;
 }

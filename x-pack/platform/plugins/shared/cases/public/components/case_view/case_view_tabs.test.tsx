@@ -19,18 +19,18 @@ import { useGetCase } from '../../containers/use_get_case';
 import { CaseViewTabs } from './case_view_tabs';
 import { caseData, defaultGetCase } from './mocks';
 import { useGetCaseFileStats } from '../../containers/use_get_case_file_stats';
-import { useCaseObservables } from './use_case_observables';
+import { useGetSimilarCases } from '../../containers/use_get_similar_cases';
 
 jest.mock('../../containers/use_get_case');
+jest.mock('../../containers/use_get_similar_cases');
 jest.mock('../../common/navigation/hooks');
 jest.mock('../../common/hooks');
 jest.mock('../../containers/use_get_case_file_stats');
-jest.mock('./use_case_observables');
 
 const useFetchCaseMock = useGetCase as jest.Mock;
 const useCaseViewNavigationMock = useCaseViewNavigation as jest.Mock;
 const useGetCaseFileStatsMock = useGetCaseFileStats as jest.Mock;
-const useGetCaseObservablesMock = useCaseObservables as jest.Mock;
+const useGetSimilarCasesMock = useGetSimilarCases as jest.Mock;
 
 const mockGetCase = (props: Partial<UseGetCase> = {}) => {
   const data = {
@@ -66,8 +66,8 @@ describe('CaseViewTabs', () => {
   });
 
   beforeEach(() => {
-    useGetCaseObservablesMock.mockReturnValue({ isLoading: false, observables: [] });
     useGetCaseFileStatsMock.mockReturnValue({ data });
+    useGetSimilarCasesMock.mockReturnValue({ data: undefined });
     mockGetCase();
   });
 
@@ -139,6 +139,21 @@ describe('CaseViewTabs', () => {
         detailName: caseData.id,
         tabId: CASE_VIEW_PAGE_TABS.SIMILAR_CASES,
       });
+    });
+
+    it.each([
+      ['an exact count as it is', { total: 12, totalRelation: 'eq' }, /^12$/],
+      ['a count that is a minimum as "N+"', { total: 10000, totalRelation: 'gte' }, /^10000\+$/],
+    ])('shows %s on the similar cases tab', async (_, similarCases, expected) => {
+      useGetSimilarCasesMock.mockReturnValue({ data: similarCases });
+
+      renderWithTestingProviders(<CaseViewTabs {...caseProps} />, {
+        wrapperProps: { license: platinumLicense },
+      });
+
+      expect(await screen.findByTestId('case-view-similar-cases-badge')).toHaveTextContent(
+        expected
+      );
     });
   });
 });

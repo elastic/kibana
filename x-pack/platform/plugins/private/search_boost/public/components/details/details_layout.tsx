@@ -13,7 +13,7 @@ import { EuiSpacer } from '@elastic/eui';
 import type { AppHeaderBadge, AppHeaderMenu } from '@kbn/app-header';
 import { AppHeader } from '@kbn/app-header';
 import type { BoostProfileType } from '../../../common/types';
-import { DELETE_LABEL, PROFILE_TYPE_LABELS } from '../../translations';
+import { DELETE_LABEL, DUPLICATE_LABEL, PROFILE_TYPE_LABELS } from '../../translations';
 import { PageContent } from '../page_content';
 
 export interface DetailsParent {
@@ -47,6 +47,29 @@ export const getDeleteHeaderAction = ({
   testId,
 });
 
+export const getDuplicateHeaderAction = ({
+  run,
+  testId,
+}: Pick<DetailsHeaderAction, 'run' | 'testId'>): DetailsHeaderAction => ({
+  id: 'duplicate',
+  label: DUPLICATE_LABEL,
+  iconType: 'copy',
+  run,
+  testId,
+});
+
+export const getEditHeaderAction = ({
+  label,
+  run,
+  testId,
+}: Pick<DetailsHeaderAction, 'label' | 'run' | 'testId'>): DetailsHeaderAction => ({
+  id: 'edit',
+  label,
+  iconType: 'pencil',
+  run,
+  testId,
+});
+
 interface DetailsLayoutProps {
   title: string;
   parent: DetailsParent;
@@ -55,6 +78,8 @@ interface DetailsLayoutProps {
   statusBadge?: string;
   /** Memoized, like the header's other props. Empty when the user can't edit. */
   actions?: readonly DetailsHeaderAction[];
+  /** A button beside the overflow menu. Memoized, and left out when the user can't edit. */
+  primaryAction?: DetailsHeaderAction;
   children: ReactNode;
 }
 
@@ -66,6 +91,7 @@ export const DetailsLayout = ({
   type,
   statusBadge,
   actions,
+  primaryAction,
   children,
 }: DetailsLayoutProps) => {
   const history = useHistory();
@@ -86,9 +112,9 @@ export const DetailsLayout = ({
   );
   const menu = useMemo(
     (): AppHeaderMenu | undefined =>
-      actions?.length
+      actions?.length || primaryAction
         ? {
-            items: actions.map(
+            items: actions?.map(
               ({ id, label, iconType, run, isDestructive, disabledReason, testId }) => ({
                 id,
                 label,
@@ -101,9 +127,16 @@ export const DetailsLayout = ({
                 run,
               })
             ),
+            primaryActionItem: primaryAction && {
+              id: primaryAction.id,
+              label: primaryAction.label,
+              iconType: primaryAction.iconType,
+              testId: primaryAction.testId,
+              run: primaryAction.run,
+            },
           }
         : undefined,
-    [actions]
+    [actions, primaryAction]
   );
 
   return (

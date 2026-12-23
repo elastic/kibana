@@ -28,6 +28,7 @@ import type {
   ConversationAccessControl,
   ConversationInternalState,
 } from '@kbn/agent-builder-common/chat';
+import type { ThreadEntryPoint } from '@kbn/agent-builder-common/telemetry/agent_builder_events';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { PromptRequest } from '@kbn/agent-builder-common/agents/prompts';
 import type { AgentNodeState } from '@kbn/agent-builder-common/chat/round_state';
@@ -40,7 +41,6 @@ import type {
   UserMessageEvent,
 } from '@kbn/agent-builder-common';
 import type { ExecutionPeek } from '../../execution/persistence';
-import type { ConversationWithoutRoundsWithPermissions } from '../../../../common/http_api/conversations';
 
 export type ConversationCreateRequest = Omit<
   Conversation,
@@ -187,19 +187,6 @@ export interface ReplaceRoundEventsRequest {
   activeExecution?: ActiveExecutionUpdate;
 }
 
-export interface ConversationListOptions {
-  agentId?: string;
-  page?: number;
-  perPage?: number;
-  sortOrder?: 'asc' | 'desc';
-  pinned?: boolean;
-}
-
-export interface ConversationListResult {
-  results: ConversationWithoutRoundsWithPermissions[];
-  total: number;
-}
-
 /**
  * A version of ToolCallWithResult where 'results' is a serialized string.
  */
@@ -294,8 +281,10 @@ export interface ConversationWriteOptions {
 }
 
 export interface CreateThreadRequest {
-  parentId: string;
+  parentConversationId: string;
   threadId?: string;
   cutEventId?: string;
   title?: string;
+  /** Where the thread was started from, reported to telemetry. `api` when absent. */
+  entryPoint?: ThreadEntryPoint;
 }

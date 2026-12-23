@@ -23,9 +23,11 @@ dependsOn:
   - '@kbn/presentation-publishing-schemas'
   - '@kbn/i18n'
   - '@kbn/data-plugin'
+  - '@kbn/std'
   - '@kbn/esql-utils'
   - '@kbn/data-source'
   - '@kbn/es-query'
+  - '@kbn/field-types'
   - '@kbn/search-types'
   - '@kbn/custom-content-common'
   - '@kbn/custom-content-renderer'
@@ -49,6 +51,8 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/inspector-plugin'
   - '@kbn/unified-tabs'
+  - '@kbn/esql-controls-utils'
+  - '@kbn/discover-utils'
 tags:
   - plugin
   - prod

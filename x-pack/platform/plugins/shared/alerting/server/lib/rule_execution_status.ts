@@ -80,9 +80,12 @@ export function executionStatusFromState({
     };
   }
 
-  // Set warning status if last run reported any warnings and framework has not set any warnings
+  // Set warning status if last run reported any warnings and framework has not set any warnings.
+  // An error takes precedence over a warning, so keep the error status in that case.
   if (warningsFromLastRun.length > 0 && !warning) {
-    status = RuleExecutionStatusValues[5];
+    if (errorsFromLastRun.length === 0) {
+      status = RuleExecutionStatusValues[5];
+    }
     warning = {
       reason: RuleExecutionStatusWarningReasons.EXECUTION,
       message: warningsFromLastRun.join(','),

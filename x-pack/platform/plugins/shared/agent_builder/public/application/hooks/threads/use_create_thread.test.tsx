@@ -27,7 +27,14 @@ jest.mock('../use_agent_builder_service', () => ({
 jest.mock('../use_conversation_stream', () => ({ useConversationStream: jest.fn() }));
 jest.mock('../use_navigation', () => ({ useNavigation: jest.fn() }));
 
-const thread = { id: 'thread-1', agent_id: 'agent-1', events: [] };
+const thread = {
+  id: 'thread-1',
+  agent_id: 'agent-1',
+  title: '',
+  created_at: '2025-01-01T00:00:00.000Z',
+  updated_at: '2025-01-01T00:00:00.000Z',
+  events: [],
+};
 const sendMessage = jest.fn();
 const navigateToAgentBuilderUrl = jest.fn();
 const setConversationId = jest.fn();
@@ -68,8 +75,12 @@ describe('useCreateThread', () => {
       isResponseLoading: false,
       isResuming: false,
       pendingMessage: undefined,
+      unsentInput: undefined,
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       canCancel: false,
       isCancelling: false,
+      inFlightAttachments: [],
       isStreaming: false,
     });
     jest.mocked(useNavigation).mockReturnValue({
@@ -88,14 +99,15 @@ describe('useCreateThread', () => {
     expect(mockCreateThread).toHaveBeenCalledWith({ parentConversationId: 'parent-1' });
   });
 
-  it('passes the cut event id when given', async () => {
+  it('passes the cut event id and the entry point when given', async () => {
     const { result } = renderHook(() => useCreateThread(), { wrapper });
 
-    await act(() => result.current.mutateAsync({ cutEventId: 'event-7' }));
+    await act(() => result.current.mutateAsync({ cutEventId: 'event-7', entryPoint: 'message' }));
 
     expect(mockCreateThread).toHaveBeenCalledWith({
       parentConversationId: 'parent-1',
       cutEventId: 'event-7',
+      entryPoint: 'message',
     });
   });
 
@@ -131,9 +143,12 @@ describe('useCreateThread', () => {
     await act(() => result.current.mutateAsync({ message: 'dig into this' }));
 
     expect(queryClient.getQueryData(queryKeys.conversations.byId('thread-1'))).toEqual(thread);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: queryKeys.conversations.byId('parent-1'),
+    });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: queryKeys.conversations.threads('parent-1'),
     });
     expect(navigateToAgentBuilderUrl).toHaveBeenCalledWith(
       '/agents/agent-1/conversations/thread-1'
@@ -216,8 +231,12 @@ describe('useCreateThread', () => {
       isResponseLoading: false,
       isResuming: false,
       pendingMessage: undefined,
+      unsentInput: undefined,
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       canCancel: false,
       isCancelling: false,
+      inFlightAttachments: [],
       isStreaming: false,
     });
     rerender();

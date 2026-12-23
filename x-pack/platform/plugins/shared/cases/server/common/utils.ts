@@ -77,6 +77,8 @@ import {
   toStringArray,
 } from '../../common/utils/attachments';
 import { toUnifiedAttributes } from '../services/attachments/operations/utils';
+import type { CaseWithFieldObservables, ObservablesPreview } from '../services/observables';
+import { mergeObservableValues } from '../services/observables/utils';
 import { AttachmentTransformedAttributesSchema } from './types/attachments_v1';
 import { decodeOrThrowZod } from './runtime_types';
 
@@ -197,6 +199,24 @@ export const flattenCaseSavedObject = ({
   ...savedObject.attributes,
 });
 
+/**
+ * Lists the case field's observables first, then the case's oldest `cases-observables` objects
+ * while fewer than 50 are listed, and counts both stores in `total_observables`. A field that
+ * holds more than 50, which an import can write, is listed in full.
+ */
+export const mergeObservablesPreview = <T extends CaseWithFieldObservables>(
+  theCase: T,
+  preview: ObservablesPreview | undefined
+): T & { total_observables: number } => {
+  const { observables } = theCase;
+
+  return {
+    ...theCase,
+    observables: mergeObservableValues(observables, preview?.oldest ?? []),
+    total_observables: observables.length + (preview?.count ?? 0),
+  };
+};
+
 export const transformComments = (
   comments: SavedObjectsFindResponse<AttachmentAttributesV2>
 ): AttachmentsFindResponseV2 => ({
@@ -308,7 +328,7 @@ const getAndValidateIndexedAttachmentInfo = (
     return [];
   }
 
-  return ids.map((id, index) => ({ id, index: isBroadcastIndex ? indices[0] : indices[index] }));
+  return ids.map((id, index) => ({ id, index: indices[index] }));
 };
 
 /**

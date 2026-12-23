@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
+import type { FilterValue } from '../../../common/filter_values';
+import type { FacetBucket } from '../../../common/sessions';
+
 const P75 = 75;
 const P95 = 95;
 
@@ -15,6 +19,17 @@ export interface TermsAggregation {
 export interface PercentilesAggregation {
   values: Array<{ key: number; value: number | null }>;
 }
+
+/** A `sum` aggregation: `null` when no document had a value. */
+export interface SumAggregation {
+  value: number | null;
+}
+
+/** The value of a `sum` aggregation, 0 without one. */
+export const sumValueOf = (sum?: SumAggregation): number => sum?.value ?? 0;
+
+/** The value of a `sum` aggregation of extrapolated counts, rounded to whole ones. */
+export const roundedSumValueOf = (sum?: SumAggregation): number => Math.round(sumValueOf(sum));
 
 /** A terms aggregation whose bucket counts are read, not only its keys. */
 export interface CountedTermsAggregation {
@@ -29,6 +44,36 @@ export const bucketCounts = (
   aggregation?: CountedTermsAggregation
 ): Array<{ key: string; count: number }> =>
   (aggregation?.buckets ?? []).map(({ key, doc_count: count }) => ({ key: String(key), count }));
+
+export interface FacetAggregation {
+  values: CountedTermsAggregation;
+  selected?: CountedTermsAggregation;
+}
+
+/** Top terms can omit or undercount selected values, so count each selection independently. */
+export const facetAggregations = (
+  field: string,
+  size: number,
+  selection: string | FilterValue[] = [],
+  match: (value: string) => string = (value) => value
+): Record<string, estypes.AggregationsAggregationContainer> => {
+  const keys = typeof selection === 'string' ? [selection] : selection.map(({ value }) => value);
+  const values = { terms: { field, size } };
+  if (!keys.length) return { values };
+  const filters = Object.fromEntries(keys.map((key) => [key, { term: { [field]: match(key) } }]));
+  return { values, selected: { filters: { filters, keyed: false } } };
+};
+
+export const facetBuckets = (aggregation?: FacetAggregation): FacetBucket[] => {
+  const counts = new Map<string, number>();
+  for (const { key, count } of [
+    ...bucketCounts(aggregation?.values),
+    ...bucketCounts(aggregation?.selected),
+  ]) {
+    counts.set(key, count);
+  }
+  return Array.from(counts, ([key, count]) => ({ key, count }));
+};
 
 /** The key of a `size: 1` terms aggregation, e.g. a resource's initiator type; `null` without. */
 export const firstBucketKey = (aggregation?: TermsAggregation): string | null => {

@@ -179,7 +179,7 @@ function getMatcher(name: string, position: 'start' | 'end' | 'middle' | 'multip
     // make sure to remove the * at the beginning of the name if present
     const safeName = name.startsWith('*') ? name.slice(1) : name;
     // replace 2 ore more consecutive wildcards with a single one
-    const setOfChars = safeName.replace(/\*{2+}/g, '*').split('*');
+    const setOfChars = safeName.replace(/\*{2,}/g, '*').split('*');
     return (resource: string) => {
       let index = -1;
       return setOfChars.every((char) => {
@@ -208,11 +208,6 @@ function getWildcardPosition(name: string) {
   }
   return 'middle';
 }
-
-/**
- * Type guard to check if the type is 'param'
- */
-export const isParamExpressionType = (type: string): type is 'param' => type === 'param';
 
 /** Counts commas at the top nesting level, respecting parens/brackets/braces/strings. */
 export function countTopLevelCommas(text: string, start: number, end: number): number {

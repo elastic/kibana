@@ -6,23 +6,7 @@
  */
 
 import { omit, pick } from 'lodash';
-import {
-  serializedTimeRangeSchema,
-  serializedTitlesSchema,
-} from '@kbn/presentation-publishing-schemas';
-import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
-
-/**
- * Panel-level settings that sit beside a panel type's own keys in `config` and that no
- * panel builder writes. `title` and `description` are left out: builders own them and may
- * omit them on purpose (e.g. titleless metric panels).
- * `drilldowns` is listed by hand because its schema is built at runtime.
- */
-const PANEL_SETTINGS_KEYS: readonly string[] = [
-  ...Object.keys(serializedTitlesSchema.omit({ title: true, description: true }).shape),
-  ...Object.keys(serializedTimeRangeSchema.shape),
-  'drilldowns',
-];
+import { PANEL_SETTINGS_KEYS, type AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
 
 /** Picks the panel-level settings set on a panel config, so edits can carry them over. */
 export const pickPanelSettings = (config: AttachmentPanel['config']): AttachmentPanel['config'] =>

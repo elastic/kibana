@@ -252,21 +252,29 @@ export const ConversationAppHeader: React.FC = () => {
         key={savedConversation.id}
         spacing="compact"
         title={title}
-        back={threadParent ? { href: threadParent.href, label: threadParent.title } : undefined}
+        back={
+          threadParent
+            ? {
+                href: threadParent.href,
+                label: threadParent.title,
+                onClick: threadParent.onClick,
+              }
+            : undefined
+        }
         favorite={favorite}
         badges={badges}
         menu={menu}
       />
       {share.isOpen && (
         <ConversationShareFlyout
-          key={savedConversation.id}
+          key={`share-${savedConversation.id}`}
           conversation={savedConversation}
           onClose={share.close}
         />
       )}
       {chatDetails.isOpen && (
         <ConversationMetadataFlyout
-          key={savedConversation.id}
+          key={`details-${savedConversation.id}`}
           conversation={savedConversation}
           onClose={chatDetails.close}
         />

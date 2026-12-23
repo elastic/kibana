@@ -205,6 +205,12 @@ export interface ConnectorItem {
   oauthStatus?: OAuthStatus;
   /** Sub-actions derived from the connector spec (isTool: true actions) */
   subActions: ConnectorSubAction[];
+  /** Whether chat agents can call this connector: MCP, or a type with a connector spec. */
+  chatCallable: boolean;
+  /** Whether EARS auth on this connector type requires experimental EARS. */
+  isEarsExperimental?: boolean;
+  /** Human-readable connector type display name from the connector spec. */
+  typeDisplayName?: string;
 }
 
 export const OAUTH_STATUS = {

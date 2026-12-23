@@ -66,29 +66,6 @@ export interface AssigneesFilters {
   };
 }
 
-export interface ObservablesAggregationResult {
-  doc_count: number;
-  byDescription: {
-    buckets: Array<{
-      key: string;
-      doc_count: number;
-      byType: {
-        buckets: Array<{
-          key: string;
-          doc_count: number;
-        }>;
-      };
-    }>;
-  };
-}
-
-export interface TotalWithMaxObservablesAggregationResult {
-  buckets: Array<{
-    key: number;
-    doc_count: number;
-  }>;
-}
-
 export interface FileAttachmentAggsResult {
   averageSize: {
     value: number;
@@ -132,8 +109,6 @@ export type CaseAggregationResult = Record<
     counts: Buckets;
     totalAssignees: ValueCount;
     assigneeFilters: AssigneesFilters;
-    observables: ObservablesAggregationResult;
-    totalWithMaxObservables: TotalWithMaxObservablesAggregationResult;
   }
 > & {
   assigneeFilters: AssigneesFilters;
@@ -141,13 +116,11 @@ export type CaseAggregationResult = Record<
   syncAlerts: Buckets;
   extractObservables: Buckets;
   extractObservablesSource: Buckets;
-  observables: ObservablesAggregationResult;
   status: Buckets;
   users: Cardinality;
   tags: Cardinality;
   totalAssignees: ValueCount;
   totalsByOwner: Buckets;
-  totalWithMaxObservables: TotalWithMaxObservablesAggregationResult;
 };
 
 export interface Assignees {
@@ -351,6 +324,19 @@ export interface UserActionsSourceTelemetry {
   bySource: UserActionsBySourceRow[];
 }
 
+/** Number of security solution configurations that disable one default path of a built-in type. */
+export interface DisabledDefaultFieldRow {
+  typeKey: string;
+  path: string;
+  count: number;
+}
+
+export interface ObservableTypeSettingsTelemetry {
+  configurationsWithSettings: number;
+  customFieldsAdded: number;
+  disabledDefaultFields: DisabledDefaultFieldRow[];
+}
+
 export interface CasesTelemetry {
   cases: {
     all: Count &
@@ -426,6 +412,7 @@ export interface CasesTelemetry {
     obs: WorkflowsSolutionTelemetry;
     main: WorkflowsSolutionTelemetry;
   };
+  observableTypeSettings: ObservableTypeSettingsTelemetry;
 }
 
 export type CountSchema = MakeSchemaFrom<Count>;

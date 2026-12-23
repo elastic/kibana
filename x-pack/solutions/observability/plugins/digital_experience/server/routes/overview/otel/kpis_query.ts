@@ -8,13 +8,9 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { DURATION, OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
-import {
-  EVENT_EXCEPTION,
-  EVENT_NAVIGATION_TIMING,
-  OTEL_TELEMETRY_LOGS_INDEX,
-  OTEL_TRACES_INDEX,
-} from '../../../../common/otel_data';
+import { EVENT_EXCEPTION, EVENT_NAVIGATION_TIMING } from '../../../../common/otel_data';
 import {
   SOURCE_LOAD_EVENT_END_FIELD,
   SOURCE_SESSION_ID_FIELD,
@@ -26,6 +22,7 @@ import {
   esqlLogConditions,
   esqlFilterEvals,
   esqlPageLoadConditions,
+  esqlPageViewCondition,
 } from '../../../../common/overview_filters_esql';
 import {
   HTTP_REQUEST_CONDITIONS,
@@ -60,16 +57,20 @@ export interface OverviewKpiCountsRow {
 /** The counts of one period, over every session. */
 export type KpiCounts = Required<Omit<OverviewKpiCountsRow, 'session_rate'>>;
 
-const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
+export const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
 
 /**
  * The documents of both KPI queries: the `filter` of the request keeps the application, period,
  * environment and KQL. The selected filters narrow every document, the page every log (the HTTP
  * request spans carry the URL they request, not the page's route) and the URL text the page loads
  * only, as on the rest of the Overview. Sessions count every event's session, so a session with
- * only clicks counts too.
+ * only clicks counts too, unless a page filter is set: then those that viewed the page
+ * (`esqlPageViewCondition`).
  */
-const kpisDocuments = (filters: OverviewFilters): string[] => {
+export const kpisDocuments = (
+  filters: OverviewFilters,
+  indices: DigitalExperienceIndices
+): string[] => {
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = esqlDocumentConditions(filters);
   const logConditions = esqlLogConditions(filters);
@@ -77,9 +78,10 @@ const kpisDocuments = (filters: OverviewFilters): string[] => {
     `event == ${escapeStringValue(EVENT_NAVIGATION_TIMING)}`,
     ...esqlPageLoadConditions(filters),
   ].join(' AND ');
+  const pageView = esqlPageViewCondition(filters);
 
   return [
-    `FROM ${OTEL_TELEMETRY_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
+    `FROM ${indices.telemetryLogs}, ${indices.traces}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
     // Spans have no event name.
@@ -92,7 +94,22 @@ const kpisDocuments = (filters: OverviewFilters): string[] => {
        ${HTTP_REQUEST_EVALS}`,
     `| EVAL is_page_load = ${isPageLoad},
        is_failed_request = ${HTTP_REQUEST_CONDITIONS.http_failed_request_count}`,
+    // The spans and the logs of other pages carry sessions that never viewed the page
+    ...(pageView ? [`| EVAL is_page_view = ${pageView}`] : []),
   ];
+};
+
+/**
+ * The ES|QL `STATS` expression of the sessions: the distinct sessions of the documents, or with a
+ * page filter those that viewed the page (`kpisDocuments`'s `is_page_view`). `and` narrows it
+ * further, e.g. to the sessions with an error.
+ */
+export const sessionsStat = (filters: OverviewFilters, and?: string): string => {
+  const conditions = [
+    ...(and ? [`(${and})`] : []),
+    ...(esqlPageViewCondition(filters) ? ['is_page_view'] : []),
+  ];
+  return `COUNT_DISTINCT(session_id)${conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''}`;
 };
 
 /** OTel attributes that one of the indices doesn't map read as null instead of failing the query. */
@@ -106,12 +123,13 @@ const withUnmappedAsNull = (query: string): ComposerQuery =>
  */
 export const overviewKpisQuery = (
   filters: OverviewFilters,
-  percentile: OverviewPercentile
+  percentile: OverviewPercentile,
+  indices: DigitalExperienceIndices
 ): ComposerQuery => {
   const loadTime = `TO_DOUBLE(${SOURCE_LOAD_EVENT_END_FIELD})`;
   return withUnmappedAsNull(
     [
-      ...kpisDocuments(filters),
+      ...kpisDocuments(filters, indices),
       `| STATS load_time = PERCENTILE(${loadTime}, ${percentile}) WHERE is_page_load,
        load_time_samples = COUNT(${loadTime}) WHERE is_page_load,
        request_duration = AVG(${DURATION}) WHERE is_http_request`,
@@ -124,16 +142,19 @@ export const overviewKpisQuery = (
  * `1 / rate` times as many, as a session is sampled in as a whole and keeps its rate: the sessions
  * of a rate are distinct sessions of that rate, and a count over all of them needs the rates apart.
  */
-export const overviewKpiCountsQuery = (filters: OverviewFilters): ComposerQuery => {
+export const overviewKpiCountsQuery = (
+  filters: OverviewFilters,
+  indices: DigitalExperienceIndices
+): ComposerQuery => {
   return withUnmappedAsNull(
     [
-      ...kpisDocuments(filters),
+      ...kpisDocuments(filters, indices),
       `| STATS page_loads = COUNT(*) WHERE is_page_load,
        js_errors = COUNT(*) WHERE ${IS_JS_ERROR},
        http_requests = COUNT(*) WHERE ${HTTP_REQUEST_CONDITIONS.http_request_count},
        failed_http_requests = COUNT(*) WHERE is_failed_request,
-       sessions = COUNT_DISTINCT(session_id),
-       sessions_with_errors = COUNT_DISTINCT(session_id) WHERE ${IS_JS_ERROR} OR is_failed_request
+       sessions = ${sessionsStat(filters)},
+       sessions_with_errors = ${sessionsStat(filters, `${IS_JS_ERROR} OR is_failed_request`)}
        BY ${SESSION_RATE_COLUMN}`,
     ].join('\n')
   );
