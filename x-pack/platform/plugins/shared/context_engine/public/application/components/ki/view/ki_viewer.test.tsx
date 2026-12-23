@@ -12,6 +12,7 @@ import { renderListKiWithProviders } from '../list/test_helpers';
 import { KiViewer } from './ki_viewer';
 
 const mockUseKi = jest.fn();
+const mockUseKiConnections = jest.fn();
 
 const mockUpdateMutate = jest.fn();
 const mockDeleteMutate = jest.fn();
@@ -19,6 +20,10 @@ const mockRestoreMutate = jest.fn();
 
 jest.mock('../../../hooks/use_ki', () => ({
   useKi: (args: unknown) => mockUseKi(args),
+}));
+
+jest.mock('../../../hooks/use_ki_connections', () => ({
+  useKiConnections: (args: unknown) => mockUseKiConnections(args),
 }));
 
 jest.mock('../../../hooks/use_ki_mutations', () => ({
@@ -69,10 +74,21 @@ const renderViewer = (
   { canWrite = false }: { canWrite?: boolean } = {}
 ) => {
   mockUseKi.mockReturnValue({ ki: defaultKi, isLoading: false, error: undefined, ...ki });
+  mockUseKiConnections.mockReturnValue({
+    connections: [],
+    truncated: false,
+    isLoading: false,
+    error: undefined,
+  });
   return renderListKiWithProviders(
     <KiViewer aiIndexId="sample-ki" selectedKi={{ ...selectedKi, index }} />,
     { canWrite }
   );
+};
+
+const entityKi: GetKiResponse = {
+  ...defaultKi,
+  document: { ...defaultKi.document, title: 'Elitelligence', type: 'entity.supplier' },
 };
 
 const deletedKi: GetKiResponse = {
@@ -155,6 +171,48 @@ describe('KiViewer', () => {
     fireEvent.click(toggle as HTMLButtonElement);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('contextViewKiMetadataPanel')).toBeInTheDocument();
+  });
+
+  describe('connections', () => {
+    it('shows Connected to above Details for an entity', () => {
+      renderViewer({ ki: entityKi });
+
+      expect(mockUseKiConnections).toHaveBeenCalledWith({ aiIndexId: 'sample-ki', kiId: 'ki-1' });
+      expect(
+        screen
+          .getAllByTestId(/^(contextKiConnectionsSection|contextKiViewerDetails)$/)
+          .map((element) => element.getAttribute('data-test-subj'))
+      ).toEqual(['contextKiConnectionsSection', 'contextKiViewerDetails']);
+    });
+
+    it('hides Connected to for a type dreaming does not write', () => {
+      renderViewer();
+
+      expect(screen.queryByTestId('contextKiConnectionsSection')).not.toBeInTheDocument();
+      expect(mockUseKiConnections).not.toHaveBeenCalled();
+    });
+
+    it('shows Connected to for a document stored with several types', () => {
+      renderViewer({
+        ki: {
+          ...defaultKi,
+          document: {
+            ...defaultKi.document,
+            type: ['fact.glossary', 'entity.service'] as unknown as string,
+          },
+        },
+      });
+
+      expect(screen.getByTestId('contextKiConnectionsSection')).toBeInTheDocument();
+    });
+
+    it('hides Connected to in the Document view', () => {
+      renderViewer({ ki: entityKi });
+
+      fireEvent.click(screen.getByTestId('contextKiViewerMode-document'));
+
+      expect(screen.queryByTestId('contextKiConnectionsSection')).not.toBeInTheDocument();
+    });
   });
 
   it('shows loading placeholders', () => {

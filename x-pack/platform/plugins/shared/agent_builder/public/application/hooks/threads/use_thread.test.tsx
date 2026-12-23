@@ -7,7 +7,7 @@
 
 import React from 'react';
 import type { PropsWithChildren } from 'react';
-import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { ConversationParentRelation, type Conversation } from '@kbn/agent-builder-common';
 import { useConversationContext } from '../../context/conversation/conversation_context';
@@ -16,7 +16,13 @@ import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useConversation } from '../use_conversation';
 import { useNavigation } from '../use_navigation';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
-import { useIsThread, useThreadParent, useThreadParentConversation } from './use_thread';
+import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
+import {
+  useIsThread,
+  useThreadParent,
+  useThreadParentAttachments,
+  useThreadParentConversation,
+} from './use_thread';
 
 jest.mock('../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
@@ -25,7 +31,9 @@ jest.mock('../use_agent_builder_service', () => ({ useAgentBuilderServices: jest
 jest.mock('../use_conversation', () => ({ useConversation: jest.fn() }));
 jest.mock('./use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
 jest.mock('../use_navigation', () => ({ useNavigation: jest.fn() }));
+jest.mock('../use_report_ui_click', () => ({ useReportUiClick: () => mockReportUiClick }));
 
+const mockReportUiClick = jest.fn();
 const setConversationId: (conversationId?: string) => void = jest.fn();
 const getConversation = jest.fn();
 
@@ -136,6 +144,7 @@ describe('useThreadParent', () => {
       id: 'parent-1',
       title: 'Polishing ESQL Query',
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
+      onClick: expect.any(Function),
     });
   });
 
@@ -206,6 +215,19 @@ describe('useThreadParent', () => {
     expect(setConversationId).toHaveBeenCalledWith('parent-1');
   });
 
+  it('reports the click on the way back to the parent', () => {
+    setState();
+    render(<ParentLink />, { wrapper });
+
+    fireEvent.click(screen.getByTestId('parentLink'));
+
+    expect(mockReportUiClick).toHaveBeenCalledWith({
+      ebt_element: 'agentBuilder.pageContent',
+      ebt_action: 'thread_go_to_parent',
+      element_kind: 'link',
+    });
+  });
+
   it('leaves a modified click to the browser when embedded', () => {
     setState({ isEmbeddedContext: true });
     render(<ParentLink />, { wrapper });
@@ -214,5 +236,113 @@ describe('useThreadParent', () => {
 
     expect(isDefaultAllowed).toBe(true);
     expect(setConversationId).not.toHaveBeenCalled();
+  });
+});
+
+describe('useThreadParentAttachments', () => {
+  let queryClient: QueryClient;
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  const parentAttachments = [{ id: 'parent-att-1' }] as VersionedAttachment[];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    queryClient = new QueryClient({
+      logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+    });
+  });
+
+  it("returns the parent's attachments with the parent's id for a thread", async () => {
+    setState();
+    getConversation.mockResolvedValue({ id: 'parent-1', attachments: parentAttachments });
+
+    const { result } = renderHook(() => useThreadParentAttachments(), { wrapper });
+
+    expect(result.current).toEqual({
+      conversationId: 'parent-1',
+      attachments: [],
+      isLoading: true,
+    });
+
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        conversationId: 'parent-1',
+        attachments: parentAttachments,
+        isLoading: false,
+      })
+    );
+    expect(getConversation).toHaveBeenCalledWith({ conversationId: 'parent-1' });
+  });
+
+  it('picks up an attachment added to the parent after the first read', async () => {
+    setState();
+    getConversation.mockResolvedValue({ id: 'parent-1', attachments: parentAttachments });
+    const { result } = renderHook(() => useThreadParentAttachments(), { wrapper });
+    await waitFor(() => expect(result.current?.attachments).toEqual(parentAttachments));
+
+    const newerAttachments = [
+      ...parentAttachments,
+      { id: 'parent-att-2' },
+    ] as VersionedAttachment[];
+    let finishRead: (parent: unknown) => void = () => {};
+    getConversation.mockReturnValue(new Promise((resolve) => (finishRead = resolve)));
+    act(() => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.byId('parent-1') });
+    });
+
+    await waitFor(() => expect(result.current?.isLoading).toBe(true));
+    act(() => finishRead({ id: 'parent-1', attachments: newerAttachments }));
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        conversationId: 'parent-1',
+        attachments: newerAttachments,
+        isLoading: false,
+      })
+    );
+  });
+
+  it('stops loading with no attachments when the parent cannot be read', async () => {
+    setState();
+    getConversation.mockRejectedValue({ response: { status: 404 } });
+
+    const { result } = renderHook(() => useThreadParentAttachments(), { wrapper });
+
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        conversationId: 'parent-1',
+        attachments: [],
+        isLoading: false,
+      })
+    );
+  });
+
+  it('is not loading when threads are off', () => {
+    setState({ isThreadsEnabled: false });
+
+    expect(renderHook(() => useThreadParentAttachments(), { wrapper }).result.current).toEqual({
+      conversationId: 'parent-1',
+      attachments: [],
+      isLoading: false,
+    });
+    expect(getConversation).not.toHaveBeenCalled();
+  });
+
+  it('returns nothing and loads nothing for a conversation that is not a thread', () => {
+    setState({ conversation: baseConversation });
+
+    expect(
+      renderHook(() => useThreadParentAttachments(), { wrapper }).result.current
+    ).toBeUndefined();
+    expect(getConversation).not.toHaveBeenCalled();
+  });
+
+  it('returns nothing and loads nothing for a sub-agent conversation', () => {
+    setState({ conversation: subagentConversation });
+
+    expect(
+      renderHook(() => useThreadParentAttachments(), { wrapper }).result.current
+    ).toBeUndefined();
+    expect(getConversation).not.toHaveBeenCalled();
   });
 });
