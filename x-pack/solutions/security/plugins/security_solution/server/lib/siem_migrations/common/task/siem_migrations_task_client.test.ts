@@ -78,7 +78,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const result = await client.start(params);
       expect(result).toEqual({ exists: true, started: false });
@@ -95,7 +96,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const result = await client.start(params);
       expect(data.items.updateStatus).toHaveBeenCalledWith(
@@ -117,7 +119,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const result = await client.start(params);
       expect(result).toEqual({ exists: true, started: false });
@@ -137,7 +140,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const result = await client.start(params);
       expect(result).toEqual({ exists: true, started: true });
@@ -174,7 +178,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       await expect(client.start(params)).rejects.toThrow('Task already running for this migration');
     });
@@ -190,7 +195,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
 
       await client.start({
@@ -215,7 +221,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
 
       await client.start(params);
@@ -234,7 +241,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const filter: RuleMigrationFilters = { fullyTranslated: true };
       const result = await client.updateToRetry(migrationId, filter);
@@ -249,7 +257,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const filter: RuleMigrationFilters = { fullyTranslated: true };
       const result = await client.updateToRetry(migrationId, filter);
@@ -281,7 +290,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const stats = await client.getStats(migrationId);
       expect(stats.status).toEqual(SiemMigrationTaskStatus.RUNNING);
@@ -301,7 +311,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const stats = await client.getStats(migrationId);
       expect(stats.status).toEqual(SiemMigrationTaskStatus.READY);
@@ -321,7 +332,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const stats = await client.getStats(migrationId);
       expect(stats.status).toEqual(SiemMigrationTaskStatus.FINISHED);
@@ -337,7 +349,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const stats = await client.getStats(migrationId);
       expect(stats.status).toEqual(SiemMigrationTaskStatus.INTERRUPTED);
@@ -373,7 +386,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const stats = await client.getStats(migrationId);
       expect(stats.last_execution?.error).toEqual('Test error');
@@ -403,7 +417,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const allStats = await client.getAllStats();
       const m1Stats = allStats.find((s) => s.id === 'm1');
@@ -426,7 +441,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const result = await client.stop(migrationId);
       expect(result).toEqual({ exists: true, stopped: true });
@@ -443,7 +459,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const result = await client.stop(migrationId);
       expect(result).toEqual({ exists: true, stopped: true });
@@ -459,7 +476,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const result = await client.stop(migrationId);
       expect(result).toEqual({ exists: false, stopped: true });
@@ -474,7 +492,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       const result = await client.stop(migrationId);
       expect(result).toEqual({ exists: true, stopped: false });
@@ -498,7 +517,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
       await client.stop(migrationId);
       expect(data.migrations.setIsStopped).toHaveBeenCalledWith({ id: migrationId });
@@ -524,7 +544,8 @@ describe('RuleMigrationsTaskClient', () => {
         data,
         request,
         currentUser,
-        dependencies
+        dependencies,
+        'default'
       );
 
       const response = await client.start(params);
