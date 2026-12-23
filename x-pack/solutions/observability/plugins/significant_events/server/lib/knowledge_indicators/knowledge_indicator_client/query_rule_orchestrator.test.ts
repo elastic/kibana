@@ -880,8 +880,42 @@ describe('QueryRuleOrchestrator', () => {
 
       const summary = await orchestrator.reconcileSource(SOURCE);
 
+      expect(rulesClient.bulkCreateRules).not.toHaveBeenCalled();
       expect(writer.bulk).not.toHaveBeenCalled();
       expect(summary.tombstoned).toBe(0);
+    });
+
+    it('creates no rule when whether Discovery is retired in the space cannot be read', async () => {
+      const rulesClient = makeReconcileRulesClient();
+      const link = makeReconcileLink({ expires_at: undefined });
+      const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
+      const orchestrator = new QueryRuleOrchestrator(
+        rulesClient,
+        loggerMock.create(),
+        true,
+        { bulk: jest.fn() } as unknown as jest.Mocked<IndicatorWriter>,
+        reader,
+        SPACE,
+        true,
+        async () => {
+          throw new Error('saved object read failed');
+        }
+      );
+
+      await orchestrator.reconcileSource(SOURCE);
+
+      expect(rulesClient.bulkCreateRules).not.toHaveBeenCalled();
+    });
+
+    it('keeps the rules of a retired space off when its source is enabled, and still turns them off', async () => {
+      const rulesClient = makeReconcileRulesClient();
+      rulesClient.findOwnedRuleIds.mockResolvedValue(['rule-1']);
+      const orchestrator = makeReconcileOrchestrator({ rulesClient, isDiscoveryActive: false });
+
+      await orchestrator.setSourceRulesEnabled(SOURCE, true);
+      await orchestrator.setSourceRulesEnabled(SOURCE, false);
+
+      expect(rulesClient.setRulesEnabled.mock.calls).toEqual([[['rule-1'], false]]);
     });
 
     it('tombstones an ungrounded query whose rule is missing rather than recreating the rule', async () => {

@@ -301,6 +301,11 @@ export class QueryRuleOrchestrator {
   }
 
   async setSourceRulesEnabled(sourceId: string, enabled: boolean): Promise<void> {
+    // Once Discovery is retired in the space its rules stay off: enabling a source, or the KI
+    // sync aligning rules with an enabled source, must not undo the retire.
+    if (enabled && !(await this.isDiscoveryStillActive())) {
+      return;
+    }
     const ids = await this.rulesManagementClient.findOwnedRuleIds(sourceId);
     await this.rulesManagementClient.setRulesEnabled(ids, enabled);
   }
@@ -621,14 +626,16 @@ export class QueryRuleOrchestrator {
    * KI generation. An unreadable handover state counts as retired.
    */
   private async createsRules(): Promise<boolean> {
-    if (!this.isRuleCreationEnabled) {
-      return false;
-    }
+    return this.isRuleCreationEnabled && (await this.isDiscoveryStillActive());
+  }
+
+  /** Whether Discovery still watches this space. An unreadable handover state counts as retired. */
+  private async isDiscoveryStillActive(): Promise<boolean> {
     try {
       return await this.isDiscoveryActive();
     } catch (error) {
       this.logger.warn(
-        `Not creating rules in space "${this.space}": could not read whether Discovery is retired there: ${
+        `Treating Discovery as retired in space "${this.space}": could not read its handover state: ${
           error instanceof Error ? error.message : String(error)
         }`
       );

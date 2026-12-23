@@ -667,10 +667,8 @@ export class SignificantEventsPlugin implements Plugin<
         },
       },
       uninstallScheduledDiscovery: async (spaceId) => {
-        if (!significantEventsScheduledWorkflowsService) {
-          throw new Error('Workflows management is required to uninstall scheduled discovery');
-        }
-        await significantEventsScheduledWorkflowsService.uninstall({
+        // Without workflows management no per-space workflow can exist, so there is nothing to remove.
+        await significantEventsScheduledWorkflowsService?.uninstall({
           request: createMaintenanceSystemRequest(),
           spaceId,
         });

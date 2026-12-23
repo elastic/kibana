@@ -68,6 +68,15 @@ describe('SignificantEventsMaintenanceService Discovery handover', () => {
       });
     });
 
+    it('retires a space without workflows management, where no per-space workflow can exist', async () => {
+      const { service } = makeService({ ruleBackedRuleIds: ['rule-1'] });
+
+      await expect(service.retireDiscovery({ spaceId: SPACE_ID })).resolves.toMatchObject({
+        state: 'retired',
+        failures: [],
+      });
+    });
+
     it('does nothing in a space that is already retired', async () => {
       const { api, updateWorkflow } = makeManagementApi();
       const { service, internalRuleBackedRules } = makeService({
