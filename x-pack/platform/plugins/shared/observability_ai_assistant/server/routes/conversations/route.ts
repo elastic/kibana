@@ -57,7 +57,7 @@ const findConversationsRoute = createObservabilityAIAssistantServerRoute({
         .object({
           query: boundedString({ maxLength: 4096 }).optional(),
         })
-        .optional(),
+        .nullish(),
     })
   ),
   security: {
