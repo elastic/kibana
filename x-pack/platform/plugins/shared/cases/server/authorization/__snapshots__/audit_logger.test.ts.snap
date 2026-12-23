@@ -1217,10 +1217,10 @@ Object {
   "kibana": Object {
     "saved_object": Object {
       "id": "1",
-      "type": "cases-observables",
+      "type": "cases",
     },
   },
-  "message": "Failed attempt to access cases-observables [id=1] as owner \\"awesome\\"",
+  "message": "Failed attempt to access cases [id=1] as owner \\"awesome\\"",
 }
 `;
 
@@ -1263,10 +1263,10 @@ Object {
   "kibana": Object {
     "saved_object": Object {
       "id": "5",
-      "type": "cases-observables",
+      "type": "cases",
     },
   },
-  "message": "User has accessed cases-observables [id=5] as owner \\"super\\"",
+  "message": "User has accessed cases [id=5] as owner \\"super\\"",
 }
 `;
 

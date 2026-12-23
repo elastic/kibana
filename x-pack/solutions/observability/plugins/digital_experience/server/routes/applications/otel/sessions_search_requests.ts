@@ -6,9 +6,12 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../../common/apdex';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
-import { p75Of, sumOf } from '../../../lib/helpers/aggregations';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
+import { p75Of } from '../../../lib/helpers/aggregations';
+import { summaryWeightSum } from '../../../lib/otel/session_weight';
 import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
 import { MAX_ENVIRONMENTS } from '../../../lib/constants';
@@ -28,13 +31,43 @@ export interface SearchParams {
 
 const ENVIRONMENT_FIELD = 'environment';
 
+/** The key of the experience aggregation of the applications with a saved threshold `thresholdMs`. */
+export const savedExperienceAggregationKey = (thresholdMs: number): `savedExperience_${number}` =>
+  `savedExperience_${thresholdMs}`;
+
+/** Per distinct saved threshold, a bucket per listed application that saved it. */
+const savedExperienceAggregations = (savedThresholds: ReadonlyMap<string, number>) => {
+  const servicesByThreshold = new Map<number, string[]>();
+  for (const [serviceName, thresholdMs] of savedThresholds) {
+    const serviceNames = servicesByThreshold.get(thresholdMs);
+    if (serviceNames) {
+      serviceNames.push(serviceName);
+    } else {
+      servicesByThreshold.set(thresholdMs, [serviceName]);
+    }
+  }
+  return Object.fromEntries(
+    [...servicesByThreshold].map(([thresholdMs, serviceNames]) => [
+      savedExperienceAggregationKey(thresholdMs),
+      {
+        terms: {
+          field: 'service.name',
+          include: serviceNames,
+          size: serviceNames.length,
+        },
+        aggs: { experience: webExperienceAggregation(thresholdMs) },
+      },
+    ])
+  );
+};
+
 type SessionsSearchRequest = estypes.SearchRequest & {
   index: string;
   size: number;
   track_total_hits: boolean;
 };
 
-const PAGE_LOADS = sumOf('page_load_count');
+const PAGE_LOADS = summaryWeightSum('page_load_count');
 
 /** Both searches read the same applications: the cap keeps those with the most page loads. */
 const applicationsTerms = {
@@ -105,16 +138,21 @@ export const sessionsSearch = ({
               environments: {
                 terms: { field: ENVIRONMENT_FIELD, size: MAX_ENVIRONMENTS_PER_APPLICATION },
               },
-              startedSessions: { filter: startedInRange },
+              startedSessions: {
+                filter: startedInRange,
+                aggs: { weight: summaryWeightSum() },
+              },
               pageLoads: PAGE_LOADS,
-              jsErrors: sumOf('js_error_count'),
-              httpRequests: sumOf('http_request_count'),
-              failedHttpRequests: sumOf('http_failed_request_count'),
+              jsErrors: summaryWeightSum('js_error_count'),
+              httpRequests: summaryWeightSum('http_request_count'),
+              failedHttpRequests: summaryWeightSum('http_failed_request_count'),
               lcp: summedVitalAggs(CORE_WEB_VITAL.lcp),
               inp: summedVitalAggs(CORE_WEB_VITAL.inp),
               cls: summedVitalAggs(CORE_WEB_VITAL.cls),
               fcp: summedVitalAggs(CORE_WEB_VITAL.fcp),
               ttfb: summedVitalAggs(CORE_WEB_VITAL.ttfb),
+              // At the default T: an application with its own T reads `savedExperienceSearch`.
+              experience: webExperienceAggregation(DEFAULT_APDEX_THRESHOLD_MS),
               lastSeen: { max: { field: 'end_time' } },
             },
           },
@@ -166,4 +204,25 @@ export const sessionsVitalsSearch = ({
       },
     },
   },
+});
+
+/**
+ * The session ratings of the listed applications with a saved Apdex threshold, at their own T: a
+ * search after `sessionsSearch`, over only those applications, so the buckets are bounded by the
+ * list and not by every setting saved in the space.
+ */
+export const savedExperienceSearch = (
+  { start, end, environment, indices }: Omit<SearchParams, 'histogram'>,
+  savedThresholds: ReadonlyMap<string, number>
+): SessionsSearchRequest => ({
+  ...overlappingSessions({
+    start,
+    end,
+    indices,
+    filters: [
+      environmentFilter([ENVIRONMENT_FIELD], environment),
+      { terms: { 'service.name': [...savedThresholds.keys()] } },
+    ],
+  }),
+  aggs: savedExperienceAggregations(savedThresholds),
 });

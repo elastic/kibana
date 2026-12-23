@@ -8,6 +8,7 @@
 import React, { useMemo, useState } from 'react';
 import type { estypes } from '@elastic/elasticsearch';
 import {
+  EuiButtonEmpty,
   EuiButtonGroup,
   EuiFlexGroup,
   EuiFlexItem,
@@ -36,10 +37,13 @@ import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { usePersistedChoice } from '../../../../hooks/use_persisted_choice';
 import { useTimeRange } from '../../../../hooks/use_time_range';
+import { countryName } from '../../../../utils/country_name';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import { audienceMapAttributes, audienceMapConfig } from '../utils/audience_map_lens';
 import { Breakdown, breakdownItems, type BreakdownFilterName } from './breakdown_list';
 import { FILTER_LABELS } from './overview_filter_labels';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { VITALS_URL_TEXT_NOTE, scopeNoteOf } from '../../../../utils/page_filter_notes';
 
 const VITAL_STORAGE_KEY = 'xpack.digitalExperience.overview.audienceMapVital';
 const VIEW_STORAGE_KEY = 'xpack.digitalExperience.overview.audienceMapView';
@@ -142,16 +146,81 @@ const PAGINATION_LABEL = i18n.translate(
   { defaultMessage: 'Countries pagination' }
 );
 
+type GeoLevel = 'region' | 'city';
+
+const BACK_TO_COUNTRIES_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.audienceMap.backToCountries',
+  { defaultMessage: 'All countries' }
+);
+
+const GEO_LEVEL_LEGEND = i18n.translate(
+  'xpack.digitalExperience.overview.audienceMap.geoLevelLegend',
+  { defaultMessage: 'Sub-country breakdown' }
+);
+
+const GEO_LEVEL_OPTIONS: Array<{ id: GeoLevel; label: string; 'data-test-subj': string }> = [
+  {
+    id: 'region',
+    label: i18n.translate('xpack.digitalExperience.overview.audienceMap.regionsOption', {
+      defaultMessage: 'Regions',
+    }),
+    'data-test-subj': 'digitalExperienceOverviewGeoLevel-region',
+  },
+  {
+    id: 'city',
+    label: i18n.translate('xpack.digitalExperience.overview.audienceMap.citiesOption', {
+      defaultMessage: 'Cities',
+    }),
+    'data-test-subj': 'digitalExperienceOverviewGeoLevel-city',
+  },
+];
+
+const regionsInCountryLabel = (country: string) =>
+  i18n.translate('xpack.digitalExperience.overview.audienceMap.regionsInCountry', {
+    defaultMessage: 'Regions in {country}',
+    values: { country },
+  });
+
+const citiesInCountryLabel = (country: string) =>
+  i18n.translate('xpack.digitalExperience.overview.audienceMap.citiesInCountry', {
+    defaultMessage: 'Cities in {country}',
+    values: { country },
+  });
+
+/** What the list shows for each level of a country's drill-down. */
+const GEO_LEVEL_VIEW: Record<GeoLevel, { label: (country: string) => string; testSubj: string }> = {
+  region: {
+    label: regionsInCountryLabel,
+    testSubj: 'digitalExperienceOverviewRegions',
+  },
+  city: {
+    label: citiesInCountryLabel,
+    testSubj: 'digitalExperienceOverviewCities',
+  },
+};
+
+/**
+ * The name of a region or city without the country the list is already in: they come with it
+ * ("Bavaria, DE") so that same-named places of other countries don't merge.
+ */
+const withoutCountry = (name: string, countryCode: string): string => {
+  const suffix = `, ${countryCode}`;
+  return name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+};
+
 /**
  * The countries of the application, as a map of one web vital's p75 or as a list of their page
  * loads. The map is a Lens region map: it reads the Overview's application, environment, filters,
  * KQL query and range, and has Lens's actions (Inspect, Open in Discover, Add to dashboard). The
- * list takes a country as a filter, and opens its sessions.
+ * list takes a country as a filter, opens its sessions, and drills down to regions/cities when a
+ * single country is selected and GeoIP provides them.
  */
 export function AudienceMapPanel({
   serviceName,
   hasCountryData,
   countries,
+  regions = [],
+  cities = [],
   totalPageLoads,
   isUsageLoading,
   usageError,
@@ -169,6 +238,10 @@ export function AudienceMapPanel({
   summariesQuery: estypes.QueryDslQueryContainer | null;
   /** The page loads per country, for the list. */
   countries: Breakdowns['countries'];
+  /** The page loads per region when GeoIP includes region names/codes. */
+  regions?: Breakdowns['regions'];
+  /** The page loads per city when GeoIP includes city names. */
+  cities?: Breakdowns['cities'];
   /** The denominator of each country's share. */
   totalPageLoads: number;
   isUsageLoading: boolean;
@@ -187,6 +260,7 @@ export function AudienceMapPanel({
   /** When the Overview's Refresh was last clicked, as the map's range doesn't change for a relative one. */
   lastReloadRequestTime?: number;
 }) {
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: VITALS_URL_TEXT_NOTE });
   const { lens } = useKibanaServices();
   const projectRouting = useProjectRouting();
   const { indices, isLoading: isIndicesLoading } = useIndices();
@@ -203,6 +277,7 @@ export function AudienceMapPanel({
   );
   const [view, setView] = usePersistedChoice<AudienceView>(VIEW_STORAGE_KEY, VIEWS, 'map');
   const [listPage, setListPage] = useState(0);
+  const [geoLevel, setGeoLevel] = useState<GeoLevel>('region');
 
   const attributes = useMemo(
     () =>
@@ -232,9 +307,18 @@ export function AudienceMapPanel({
   // The map draws the vitals, which can have a country when the page loads have none, and the list
   // the page loads: each says so for itself.
   const hasMapData = hasCountryData !== false;
-  const hasNoCountries = !usageError && countries.length === 0;
+  const includedCountries = (filters.country ?? []).filter(({ exclude }) => !exclude);
+  const selectedCountry = includedCountries.length === 1 ? includedCountries[0].value : null;
+  const hasRegions = regions.length > 0;
+  const hasCities = cities.length > 0;
+  const isDrilledDown = selectedCountry !== null && (hasRegions || hasCities);
+  const activeGeoLevel: GeoLevel =
+    geoLevel === 'city' ? (hasCities ? 'city' : 'region') : hasRegions ? 'region' : 'city';
+  const activeSubdivisions = activeGeoLevel === 'region' ? regions : cities;
+  const listRowCount = isDrilledDown ? activeSubdivisions.length : countries.length;
+  const hasNoCountries = !usageError && listRowCount === 0;
   const countriesPerPage = isSideBySide ? SIDE_BY_SIDE_COUNTRIES_PER_PAGE : COUNTRIES_PER_PAGE;
-  const pageCount = Math.ceil(countries.length / countriesPerPage);
+  const pageCount = Math.ceil(listRowCount / countriesPerPage);
   // The page of a list that has since got shorter, e.g. under a filter, is the last one.
   const activePage = Math.min(listPage, Math.max(pageCount - 1, 0));
 
@@ -256,6 +340,14 @@ export function AudienceMapPanel({
     />
   );
 
+  const selectedCountryName = selectedCountry ? countryName(selectedCountry) : '';
+  const pagedSubdivisions = activeSubdivisions
+    .slice(activePage * countriesPerPage, (activePage + 1) * countriesPerPage)
+    .map(({ name, pageLoads }) => ({
+      key: selectedCountry ? withoutCountry(name, selectedCountry) : name,
+      value: pageLoads,
+    }));
+
   const list = usageError ? (
     <LoadErrorPrompt
       data-test-subj="digitalExperienceOverviewAudienceMapError"
@@ -268,17 +360,69 @@ export function AudienceMapPanel({
     />
   ) : (
     <>
+      {isDrilledDown && selectedCountry && (
+        <>
+          <EuiFlexGroup
+            gutterSize="s"
+            alignItems="center"
+            justifyContent="spaceBetween"
+            responsive={false}
+          >
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                flush="left"
+                iconType="chevronSingleLeft"
+                onClick={() => {
+                  setListPage(0);
+                  onSelectFilter('country', selectedCountry);
+                }}
+                data-test-subj="digitalExperienceOverviewCountriesBack"
+              >
+                {BACK_TO_COUNTRIES_LABEL}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            {hasRegions && hasCities && (
+              <EuiFlexItem grow={false}>
+                <EuiButtonGroup
+                  legend={GEO_LEVEL_LEGEND}
+                  options={GEO_LEVEL_OPTIONS}
+                  idSelected={activeGeoLevel}
+                  onChange={(id) => {
+                    setGeoLevel(id === 'city' ? 'city' : 'region');
+                    setListPage(0);
+                  }}
+                  buttonSize="compressed"
+                />
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+          <EuiSpacer size="s" />
+        </>
+      )}
       <Breakdown
-        label={FILTER_LABELS.country}
-        items={breakdownItems(
-          { filters, sessionsHref, onSelectFilter },
-          countries.slice(activePage * countriesPerPage, (activePage + 1) * countriesPerPage),
-          'country',
-          APPLICATION_OVERVIEW_EBT_ELEMENTS.COUNTRY_SESSIONS_LINK
-        )}
+        label={
+          isDrilledDown
+            ? GEO_LEVEL_VIEW[activeGeoLevel].label(selectedCountryName)
+            : FILTER_LABELS.country
+        }
+        items={
+          isDrilledDown
+            ? pagedSubdivisions
+            : breakdownItems(
+                { filters, sessionsHref, onSelectFilter },
+                countries.slice(activePage * countriesPerPage, (activePage + 1) * countriesPerPage),
+                'country',
+                APPLICATION_OVERVIEW_EBT_ELEMENTS.COUNTRY_SESSIONS_LINK
+              )
+        }
         total={totalPageLoads}
         inTwoColumns={!isSideBySide}
-        data-test-subj="digitalExperienceOverviewCountries"
+        data-test-subj={
+          isDrilledDown
+            ? GEO_LEVEL_VIEW[activeGeoLevel].testSubj
+            : 'digitalExperienceOverviewCountries'
+        }
       />
       {pageCount > 1 && (
         <>
@@ -343,6 +487,7 @@ export function AudienceMapPanel({
     <div ref={setContainer}>
       <DataPanel
         title={TITLE}
+        scopeNote={scopeNote}
         subtitle={subtitle}
         actions={
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>

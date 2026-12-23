@@ -18,7 +18,6 @@ import {
   DEFAULT_EXTRACTION_INTERVAL_HOURS,
   MAX_SCHEDULED_STREAMS,
 } from '../../../../../common/constants';
-import { StatusError } from '../../../../lib/errors/status_error';
 import { FeatureNotEnabledError } from '../../../../lib/errors/feature_not_enabled_error';
 import {
   classifySources,
@@ -67,7 +66,7 @@ const eligibleStreamsRoute = createServerRoute({
     access: 'internal',
     summary: 'List sources eligible for KI extraction',
     description:
-      'Classifies sources into eligible candidates, already-running, up-to-date, unsupported, skipped, and disabled buckets based on extraction settings, workflow execution state, and whether the source can be sampled.',
+      'Classifies sources into eligible candidates, already-running, up-to-date, unsupported, skipped, and disabled buckets based on extraction settings, workflow execution state, and whether the source can be sampled. While continuous onboarding is off in the space, every bucket is empty and, unless the space is paused, the schedule of its onboarding workflow is stopped.',
   },
   security: {
     authz: {
@@ -93,6 +92,7 @@ const eligibleStreamsRoute = createServerRoute({
     logger,
     workflowClients,
     maintenanceService,
+    continuousOnboardingWorkflowService,
   }): Promise<EligibleStreamsResponse> => {
     const { streamsKIsOnboardingClient } = workflowClients;
     if (!streamsKIsOnboardingClient) {
@@ -114,20 +114,77 @@ const eligibleStreamsRoute = createServerRoute({
 
     const query = params?.query ?? {};
 
-    const enabled = await uiSettingsClient.get<boolean>(
-      OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED
-    );
-
-    if (!enabled) {
-      throw new StatusError('Continuous KI extraction is disabled', 400);
-    }
-
+    // Settings are cached per Kibana node, so an "off" can be behind a change another node
+    // just made. The off branch below disables the workflow, so "off" is read again from the
+    // stored settings before the route acts on it. The settings client answers a read that
+    // failed on an unavailable Elasticsearch with no stored values at all, which also looks
+    // like "off". A stored settings document always holds some value, so that answer is
+    // reported as unreadable instead.
+    const readContinuousOnboardingSetting = async (): Promise<'on' | 'off' | 'unreadable'> => {
+      if (
+        await uiSettingsClient.get<boolean>(OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED)
+      ) {
+        return 'on';
+      }
+      const stored = await uiSettingsClient.getUserProvided<boolean>(true);
+      if (stored[OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED]?.userValue === true) {
+        return 'on';
+      }
+      const wasRead = Object.values(stored).some(({ isOverridden }) => !isOverridden);
+      return wasRead ? 'off' : 'unreadable';
+    };
+    const continuousOnboarding = await readContinuousOnboardingSetting();
     const intervalHoursSetting = await uiSettingsClient.get<number>(
       OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_INTERVAL_HOURS
     );
 
     const maxStreams = query.maxScheduledStreams ?? MAX_SCHEDULED_STREAMS;
     const lookbackHours = query.lookbackHours ?? DEFAULT_LOOKBACK_HOURS;
+
+    if (continuousOnboarding !== 'on') {
+      // The continuous onboarding workflow calls this route, so a call with the setting off
+      // means the workflow outlived its setting. Stop its schedule and let this run end with
+      // nothing to do, instead of failing on every run. Running executions are left alone:
+      // the caller is one of them. A paused space is skipped because Pause and Resume own the
+      // workflow there, and Resume re-enables it just before it writes the setting back.
+      const stopWorkflowSchedule = async (): Promise<void> => {
+        if (continuousOnboarding === 'unreadable') {
+          throw new Error('the stored settings could not be read');
+        }
+        if ((await maintenanceService.getState({ request })) === 'paused') {
+          return;
+        }
+        await continuousOnboardingWorkflowService?.ensureWorkflow({
+          enabled: false,
+          request,
+          spaceId: request.spaceId,
+          skipExecutionDrain: true,
+        });
+      };
+      await stopWorkflowSchedule().catch((error) =>
+        logger.warn(
+          `Continuous KI onboarding reads as off in space ${request.spaceId} but its workflow was not disabled: ${error}`
+        )
+      );
+
+      const now = Date.now();
+      return {
+        candidates: [],
+        alreadyRunning: [],
+        upToDate: [],
+        unsupported: [],
+        skipped: [],
+        disabled: [],
+        settings: {
+          enabled: false,
+          intervalHours: intervalHoursSetting ?? DEFAULT_EXTRACTION_INTERVAL_HOURS,
+        },
+        timeRange: {
+          from: new Date(now - lookbackHours * 3_600_000).toISOString(),
+          to: new Date(now).toISOString(),
+        },
+      };
+    }
 
     const kiClient = await getKnowledgeIndicatorClient();
     const { sources } = await reconcileSourceCatalog({
@@ -181,7 +238,7 @@ const eligibleStreamsRoute = createServerRoute({
       skipped,
       disabled,
       settings: {
-        enabled,
+        enabled: true,
         intervalHours: intervalHoursSetting ?? DEFAULT_EXTRACTION_INTERVAL_HOURS,
       },
       timeRange: {

@@ -8,6 +8,7 @@
 import {
   ENDPOINT_ID_SEGMENT_PATTERN,
   HTTP_CANCELLED_ERROR_TYPES,
+  httpRequestFailedCondition,
   mobileConnectionsQuery,
   mobileEndpointsQuery,
   mobileHttpRequests,
@@ -21,6 +22,14 @@ import { OTEL_TRACES_INDEX } from '../otel_data';
 import { MOBILE_CONNECTION_ROWS, MOBILE_ENDPOINT_ROWS } from '../types/network';
 
 const OPTIONS = { environment: 'production', indices: [OTEL_TRACES_INDEX] };
+
+describe('httpRequestFailedCondition', () => {
+  it('fails a 4xx or 5xx status, and no status or the status 0 with an error span', () => {
+    expect(httpRequestFailedCondition({ status: 'status', hasNoResponse: 'span_is_error' })).toBe(
+      '((status >= 400 AND status < 600) OR (span_is_error AND (status IS NULL OR status == 0)))'
+    );
+  });
+});
 
 describe('mobileHttpRequests', () => {
   const buildQuery = (options: Partial<typeof OPTIONS> & { cancelledErrorTypes?: string[] } = {}) =>
@@ -136,6 +145,13 @@ describe('mobileEndpointsQuery', () => {
     expect(query).toContain('slowest_sample = TOP(duration_ms, 1, "desc", sample_request)');
   });
 
+  it('classifies each request by its URL before grouping it per span', () => {
+    expect(positionOf(query, 'URI_PARTS url_parts')).toBeLessThan(
+      positionOf(query, 'BY trace_id = trace_id, span_id = span_id')
+    );
+    expect(query).toContain('endpoint = MAX(endpoint)');
+  });
+
   it('sorts by count with ties by key, so the same endpoints make the row limit', () => {
     expect(query).toContain(
       `SORT count DESC, method, host, endpoint | LIMIT ${MOBILE_ENDPOINT_ROWS}`
@@ -157,6 +173,13 @@ describe('mobileConnectionsQuery', () => {
     expect(query).toContain(
       'carrier = MAX(CASE(`attributes.network.connection.type` == "cell", CASE(`attributes.network.carrier.name` != "", `attributes.network.carrier.name`, NULL)))'
     );
+  });
+
+  it("doesn't parse the URLs or read the clusters, which it doesn't group by", () => {
+    expect(query).not.toContain('URI_PARTS');
+    expect(query).not.toContain('REPLACE(');
+    expect(query).not.toContain('METADATA _index');
+    expect(query).not.toContain('endpoint = MAX(endpoint)');
   });
 
   it('rates the failures over the known outcomes', () => {
@@ -200,6 +223,16 @@ describe('mobile request trends', () => {
       );
     }
   );
+
+  it.each([
+    ['latency', mobileRequestLatencyTrendQuery],
+    ['failure rate', mobileRequestFailureRateTrendQuery],
+    ['status', mobileRequestStatusTrendQuery],
+  ])("doesn't parse the %s requests' URLs, which it doesn't group by", (_name, trendQuery) => {
+    const query = flat(trendQuery(PANEL_FILTERS, OPTIONS));
+    expect(query).not.toContain('URI_PARTS');
+    expect(query).not.toContain('REPLACE(');
+  });
 
   it("doesn't read Lens's range end in the tables, whose time filter already leaves it out", () => {
     expect(flat(mobileEndpointsQuery(PANEL_FILTERS, OPTIONS).toRequest().query)).not.toContain(

@@ -45,6 +45,10 @@ export const isLensAttributesPanel = <T extends Pick<DashboardPanel, 'type' | 'c
 
 const LEGACY_VEGA_PANEL_ID_NAMESPACE = '013a085a-2f4c-4afa-8ef8-4b43384e6ddf';
 
+/** The attachment panel id of a legacy Vega panel, which is stored as a Vega panel. */
+export const toLegacyVegaPanelId = (id: string): string =>
+  uuidv5(id, LEGACY_VEGA_PANEL_ID_NAMESPACE);
+
 type PanelContent = Pick<AttachmentPanel, 'type' | 'config'>;
 
 /**
@@ -135,7 +139,7 @@ export const toAttachmentPanel = (panel: DashboardPanel): AttachmentPanel => {
     panel.type === VISUALIZE_EMBEDDABLE_TYPE && content.type === VEGA_EMBEDDABLE_TYPE;
   return {
     ...content,
-    id: isReplacedVega && id ? uuidv5(id, LEGACY_VEGA_PANEL_ID_NAMESPACE) : id,
+    id: isReplacedVega && id ? toLegacyVegaPanelId(id) : id,
     grid: panel.grid,
   };
 };

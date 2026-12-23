@@ -128,6 +128,7 @@ import { validateGraphBuild } from './validate_graph_build';
 import { validateStepProperties } from './validate_step_properties';
 import { validateWorkflowInputs } from './validate_workflow_inputs';
 import { createMockWorkflowContextRegistry } from '../../../../common/lib/create_workflow_context_registry.mock';
+import type { EditorSecrets } from '../../../entities/secrets';
 import { performComputation } from '../../../entities/workflows/store/workflow_detail/utils/computation';
 import { validateEsqlSteps } from '../../../widgets/workflow_yaml_editor/lib/esql_validation/validate_esql_steps';
 
@@ -330,5 +331,55 @@ describe('collectFullWorkflowYamlValidationResults', () => {
     );
 
     model.dispose();
+  });
+
+  describe('secrets', () => {
+    // A console step cannot use secrets.
+    const yamlWithSecret = yaml.replace('message: hello', 'message: "{{ secrets.token }}"');
+    const computedWithSecret = performComputation(yamlWithSecret);
+
+    const collect = async (secrets: EditorSecrets | undefined) => {
+      const model = monaco.editor.createModel(yamlWithSecret, 'yaml');
+      const results = await collectFullWorkflowYamlValidationResults({
+        yamlString: yamlWithSecret,
+        model,
+        yamlDocument: computedWithSecret.yamlDocument!,
+        lineCounter: computedWithSecret.yamlLineCounter!,
+        workflowLookup: computedWithSecret.workflowLookup,
+        workflowGraph: computedWithSecret.workflowGraph,
+        workflowDefinition: computedWithSecret.workflowDefinition ?? undefined,
+        graphBuildError: computedWithSecret.graphBuildError,
+        context: {
+          registry: emptyRegistry,
+          isManaged: false,
+          connectorTypes: { status: 'ready', value: {} },
+          connectorsManagementUrl: 'http://test/connectors',
+          workflows: { workflows: {}, totalWorkflows: 0 },
+          getPropertyHandler: () => null,
+          esqlCallbacks: {},
+          secrets,
+        },
+      });
+      model.dispose();
+      return results;
+    };
+
+    it.each([
+      { secrets: { list: [] }, secretsEnabled: true, secretRuleIds: ['secretMisplaced'] },
+      { secrets: undefined, secretsEnabled: false, secretRuleIds: [] },
+    ])(
+      'checks secrets only while they are enabled (secretsEnabled=$secretsEnabled)',
+      async ({ secrets, secretsEnabled, secretRuleIds }) => {
+        const results = await collect(secrets);
+
+        // While enabled, the variable checks leave secrets to the secret rules.
+        expect(runWorkflowYamlValidations).toHaveBeenCalledWith(
+          expect.objectContaining({ secretsEnabled })
+        );
+        expect(
+          results.filter(({ owner }) => owner === 'secret-validation').map(({ ruleId }) => ruleId)
+        ).toEqual(secretRuleIds);
+      }
+    );
   });
 });

@@ -9,6 +9,7 @@ import type { ApiClientFixture } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { SimulateBoostRequest, SimulateBoostResponse } from '../../../../common/types';
 import { getBoostTestData } from '../../common/boost_test_data';
+import { getEsRejectionReason } from '../../common/elasticsearch';
 import { SEARCH_BOOST_READ_ROLE, SEARCH_BOOST_READ_WITHOUT_INDICES_ROLE } from '../../common/roles';
 import { COMMON_HEADERS, SIMULATE_PATH, apiTest } from '../fixtures';
 
@@ -129,12 +130,16 @@ apiTest.describe('Search boost simulate API', { tag: ['@local-serverless-vectord
     });
   });
 
-  apiTest('returns the Elasticsearch error for a definition it rejects', async ({ apiClient }) => {
-    const response = await simulate(apiClient, {
-      rule: { ...patternRule, boost_profile: `${testData.namespace}-missing` },
-    });
+  apiTest(
+    'returns the Elasticsearch error for a definition it rejects',
+    async ({ apiClient, esClient }) => {
+      const body = { rule: { ...patternRule, boost_profile: `${testData.namespace}-missing` } };
+      const response = await simulate(apiClient, body);
 
-    expect(response).toHaveStatusCode(400);
-    expect(response.body.message).toContain('unknown boost profile');
-  });
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.message).toBe(
+        await getEsRejectionReason(esClient, { method: 'POST', path: '/_boost/simulate', body })
+      );
+    }
+  );
 });

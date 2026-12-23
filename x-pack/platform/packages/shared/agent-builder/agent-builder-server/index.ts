@@ -81,8 +81,10 @@ export {
   createErrorResult,
   createNonInteractiveDeclinedResult,
   createOtherResult,
+  createTextResult,
   isToolResultId,
   isToolHandlerStandardReturn,
+  getToolRunContext,
 } from './tools';
 export type {
   AgentHandlerParams,
@@ -266,7 +268,6 @@ export type {
 } from './connector_spec_provider';
 export {
   createConnectorSpecProvider,
-  createPackageConnectorSpecProvider,
   filterSpecActionsBySelection,
 } from './connector_spec_provider';
 export {

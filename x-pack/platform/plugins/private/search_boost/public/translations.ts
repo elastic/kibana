@@ -125,16 +125,16 @@ interface LabeledProfileMessage {
 }
 
 const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
-  default_indices: {
+  _indices_boost_1: {
     label: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.label', {
       defaultMessage: 'Default',
     }),
     description: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.description', {
       defaultMessage:
-        'Consistently low average latency, scaling to high query throughput as load grows.',
+        'Consistently low latency for steady query loads, at a predictable cost. Resources stay fixed when load spikes.',
     }),
   },
-  data_streams_1d: {
+  _data_streams_boost_1_1d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last1DayDataStreams.label', {
       defaultMessage: 'Last 1 day',
     }),
@@ -145,7 +145,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
-  data_streams_3d: {
+  _data_streams_boost_1_3d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last3DaysDataStreams.label', {
       defaultMessage: 'Last 3 days',
     }),
@@ -156,7 +156,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
-  default_data_streams_7d: {
+  _data_streams_boost_1_7d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last7DaysDataStreams.label', {
       defaultMessage: 'Last 7 days',
     }),
@@ -184,6 +184,13 @@ export const CUSTOM_PROFILE_DESCRIPTION = i18n.translate(
   'xpack.searchBoost.projectDefaults.customProfile',
   {
     defaultMessage: 'Using a selected custom boost profile.',
+  }
+);
+
+export const CONVERTED_PROFILE_DESCRIPTION = i18n.translate(
+  'xpack.searchBoost.projectDefaults.convertedProfile',
+  {
+    defaultMessage: 'This custom profile was converted from its previous Search Power settings.',
   }
 );
 
@@ -350,10 +357,6 @@ export const CREATE_PROFILE_LABEL = i18n.translate('xpack.searchBoost.profiles.c
 
 export const MANAGED_PROFILE_BADGE = i18n.translate('xpack.searchBoost.profiles.managedBadge', {
   defaultMessage: 'Managed',
-});
-
-export const MANAGED_EDIT_REASON = i18n.translate('xpack.searchBoost.profiles.managedEditReason', {
-  defaultMessage: "Elastic manages this profile, so it can't be edited.",
 });
 
 export const USED_BY_DEFAULT_RULE_REASONS: Readonly<Record<BoostProfileType, string>> = {
@@ -873,6 +876,13 @@ export const SAVED_TOAST_TEXT = i18n.translate('xpack.searchBoost.save.successTo
     'Changes take effect as resources are provisioned, which can take a while for larger projects.',
 });
 
+export const SAVED_AS_NEW_TOAST_TEXT = i18n.translate(
+  'xpack.searchBoost.saveAsNew.successToastText',
+  {
+    defaultMessage: 'No boost rules use it yet.',
+  }
+);
+
 export const getProfileSavedToast = (name: string): string =>
   i18n.translate('xpack.searchBoost.saveProfile.successToast', {
     defaultMessage: 'Saved boost profile "{name}"',
@@ -932,6 +942,29 @@ export const getSaveRuleErrorDescription = (name: string): string =>
     defaultMessage: 'An error prevented the changes to the boost rule "{name}" from being saved.',
     values: { name },
   });
+
+export const PROJECT_DEFAULT_SAVED_TOASTS: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.saveProjectDefault.indicesSuccessToast', {
+    defaultMessage: 'Saved the project default for indices',
+  }),
+  data_streams: i18n.translate('xpack.searchBoost.saveProjectDefault.dataStreamsSuccessToast', {
+    defaultMessage: 'Saved the project default for data streams',
+  }),
+};
+
+export const SAVE_PROJECT_DEFAULT_ERROR_TOAST = i18n.translate(
+  'xpack.searchBoost.saveProjectDefault.errorToast',
+  { defaultMessage: 'Unable to save project default' }
+);
+
+export const SAVE_PROJECT_DEFAULT_ERROR_DESCRIPTIONS: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.saveProjectDefault.indicesErrorDescription', {
+    defaultMessage: 'An error prevented the project default for indices from being saved.',
+  }),
+  data_streams: i18n.translate('xpack.searchBoost.saveProjectDefault.dataStreamsErrorDescription', {
+    defaultMessage: 'An error prevented the project default for data streams from being saved.',
+  }),
+};
 
 export const UNCONFIRMED_RULE_REASON = i18n.translate(
   'xpack.searchBoost.deleteProfile.unconfirmedRuleReason',

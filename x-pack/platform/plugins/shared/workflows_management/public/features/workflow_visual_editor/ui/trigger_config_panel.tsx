@@ -23,6 +23,7 @@ import {
 } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { type Document, isMap, parseDocument, stringify as stringifyYaml } from 'yaml';
+import type { monaco } from '@kbn/code-editor';
 import { CodeEditor } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { YAML_LANG_ID } from '@kbn/monaco';
@@ -33,6 +34,8 @@ import {
 } from '@kbn/workflows-ui';
 import { detectIndent } from '@kbn/workflows-yaml';
 import { FlyoutMonacoFrame, getFlyoutMonacoEditorOptions } from './flyout_monaco_frame';
+import { FormPreviewButton, FormPreviewPanel } from './form_preview_panel';
+import { FormPreviewFooter, FormPreviewHeader, FormTriggerFields } from './form_trigger_fields';
 import { KqlConditionInput } from './kql_condition_input';
 import { ScheduledTriggerFields } from './scheduled_trigger_fields';
 import { StepValidatedFormRow } from './step_validated_form_row';
@@ -40,6 +43,7 @@ import { TriggerConnectorIdField } from './trigger_connector_id_field';
 import { getConnectorTypeIdForTriggerEventId } from '../../../../common/triggers/connector_event_triggers';
 import {
   findStepsReferencingInput,
+  findStepsReferencingPath,
   parseInputsToSchemaProperties,
   schemaPropertiesToJsonSchema,
   type SchemaPropertyField,
@@ -79,6 +83,11 @@ export interface TriggerConfigPanelProps {
   readonly readOnly?: boolean;
   /** Read-only footer action: show this trigger in the workflow's YAML. */
   readonly onOpenInYaml?: () => void;
+  /**
+   * Mount hook for the YAML tab's `CodeEditor` — the stateful shell uses this to validate the
+   * fragment inside the full workflow (see `useStepFragmentYamlSupport`), not as a workflow of its own.
+   */
+  readonly onYamlEditorMount?: (editor: monaco.editor.IStandaloneCodeEditor) => void;
 }
 
 type ParametersMode = 'form' | 'yaml';
@@ -118,6 +127,28 @@ const readMapping = (
   }
 };
 
+/** Sets the given keys of a form trigger; an empty description, no questions and no layout hints leave no key. */
+const writeFormTrigger = (
+  fragment: string,
+  patch: {
+    readonly title?: string;
+    readonly description?: string;
+    readonly inputs?: unknown;
+    readonly ui?: unknown;
+  },
+  indent: number
+): string => {
+  const doc = parseDocument(fragment);
+  const { contents } = doc;
+  // A document with errors cannot be stringified, so there is nothing to write back into.
+  if (doc.errors.length > 0 || !isMap(contents)) return fragment;
+  Object.entries(patch).forEach(([key, value]) => {
+    if (value === undefined || (key === 'description' && value === '')) contents.delete(key);
+    else doc.set(key, doc.createNode(value));
+  });
+  return doc.toString({ indent, lineWidth: 0 });
+};
+
 const writeScheduledWith = (
   fragment: string,
   withValue: Record<string, unknown>,
@@ -146,6 +177,7 @@ export function TriggerConfigPanel({
   onFragmentChange,
   readOnly = false,
   onOpenInYaml,
+  onYamlEditorMount,
 }: TriggerConfigPanelProps) {
   const { euiTheme } = useEuiTheme();
   const [parametersMode, setParametersMode] = useState<ParametersMode>('form');
@@ -201,6 +233,7 @@ export function TriggerConfigPanel({
   }, [triggerType, parsed.js]);
 
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   // Edits are applied as they are made, so closing only needs to ask when the draft could not be
   // applied (YAML that does not parse): that is the one thing closing would lose.
@@ -249,6 +282,12 @@ export function TriggerConfigPanel({
     [fragment, indent]
   );
 
+  const handleFormTriggerChange = useCallback(
+    (patch: Parameters<typeof writeFormTrigger>[1]) =>
+      setFragment((current) => writeFormTrigger(current, patch, indent)),
+    [indent]
+  );
+
   const handleScheduleChange = useCallback(
     (withValue: Record<string, unknown>) =>
       setFragment((current) => writeScheduledWith(current, withValue, indent)),
@@ -269,6 +308,12 @@ export function TriggerConfigPanel({
 
   const findReferencingSteps = useCallback(
     (name: string) => findStepsReferencingInput(workflowYaml, name),
+    [workflowYaml]
+  );
+
+  // The answers of a form are read as `form.inputs.<name>`, apart from the `inputs` of a manual run.
+  const findFormAnswerReferences = useCallback(
+    (name: string) => findStepsReferencingPath(workflowYaml, 'form.inputs', name),
     [workflowYaml]
   );
 
@@ -321,6 +366,8 @@ export function TriggerConfigPanel({
 
   const showManualInputs = triggerType === 'manual';
   const showScheduledSettings = triggerType === 'scheduled';
+  const showFormSettings =
+    triggerType === 'form' && triggerSchemas.getTriggerSchemaOptions().includeFormTrigger;
   // An event trigger: a connector's event (`github.issues`) or a registered one, which can be
   // narrowed with a KQL condition on the event.
   const eventConnectorType = useMemo(
@@ -334,6 +381,7 @@ export function TriggerConfigPanel({
   const showEventSettings =
     !showManualInputs &&
     !showScheduledSettings &&
+    !showFormSettings &&
     (eventConnectorType !== undefined || eventDefinition !== undefined);
   const eventSettings = useMemo(() => readTriggerEventSettings(parsed.js), [parsed.js]);
 
@@ -504,6 +552,7 @@ export function TriggerConfigPanel({
                   chromeOverrides={workflowsEditorChromeOverrides}
                   value={fragment}
                   onChange={setFragment}
+                  editorDidMount={onYamlEditorMount}
                   height="100%"
                   aria-label={i18n.translate('workflows.triggerConfigPanel.yamlAriaLabel', {
                     defaultMessage: 'Trigger YAML',
@@ -574,6 +623,20 @@ export function TriggerConfigPanel({
                         />
                       )}
                     </div>
+                  ) : showFormSettings ? (
+                    <FormTriggerFields
+                      value={parsed.js}
+                      readOnly={readOnly}
+                      onTitleChange={(title) => handleFormTriggerChange({ title })}
+                      onDescriptionChange={(description) =>
+                        handleFormTriggerChange({ description })
+                      }
+                      onFormChange={({ schema, ui }) =>
+                        handleFormTriggerChange({ inputs: schema, ui })
+                      }
+                      findAnswerReferences={findFormAnswerReferences}
+                      onEditJson={() => setParametersModeAndHydrate('yaml')}
+                    />
                   ) : showScheduledSettings ? (
                     <ScheduledTriggerFields
                       value={parsed.js?.with}
@@ -725,8 +788,28 @@ export function TriggerConfigPanel({
                 </EuiButtonEmpty>
               )}
             </EuiFlexItem>
+            {showFormSettings ? (
+              <EuiFlexItem grow={false}>
+                <FormPreviewButton
+                  isOpen={previewOpen}
+                  onToggle={() => setPreviewOpen((open) => !open)}
+                />
+              </EuiFlexItem>
+            ) : null}
           </EuiFlexGroup>
         </div>
+
+        {showFormSettings && previewOpen ? (
+          <FormPreviewPanel
+            schema={parsed.js?.inputs}
+            ui={parsed.js?.ui}
+            intro={
+              <FormPreviewHeader title={parsed.js?.title} description={parsed.js?.description} />
+            }
+            footer={<FormPreviewFooter />}
+            onClose={() => setPreviewOpen(false)}
+          />
+        ) : null}
 
         {showDiscardConfirm ? (
           <EuiConfirmModal

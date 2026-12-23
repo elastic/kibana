@@ -8,6 +8,7 @@
 import { i18n } from '@kbn/i18n';
 import { useMutation, useQueryClient } from '@kbn/react-query';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from './use_fetch_investigations';
+import { markInvestigationRequested } from './requested_investigations_store';
 import { getFormattedError } from '../../common/errors';
 import { useKibana } from '../../hooks/use_kibana';
 
@@ -32,7 +33,7 @@ export const useStartInvestigation = ({
 }: {
   onStarted?: (investigationId: string) => void;
 } = {}): UseStartInvestigationResult => {
-  const { notifications, nightshiftInvestigations } = useKibana().services;
+  const { http, notifications, nightshiftInvestigations } = useKibana().services;
   const investigationsClient = nightshiftInvestigations?.investigationsClient;
   const queryClient = useQueryClient();
 
@@ -48,6 +49,7 @@ export const useStartInvestigation = ({
       });
     },
     onSuccess: async ({ investigation_id: investigationId }) => {
+      markInvestigationRequested(http.basePath.get(), investigationId);
       notifications.toasts.addSuccess({ title: START_SUCCESS_TOAST_TITLE });
       onStarted?.(investigationId);
       await queryClient.invalidateQueries({ queryKey: NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY });
