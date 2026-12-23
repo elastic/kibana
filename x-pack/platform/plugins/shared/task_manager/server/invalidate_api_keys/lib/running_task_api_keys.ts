@@ -130,8 +130,14 @@ export async function collectApiKeyIdsProtectedByRunningTasks({
         markers.push(...markersFromSavedObjects(response.saved_objects));
         if (gracePeriodCutoffMs !== undefined) {
           for (const savedObject of response.saved_objects) {
-            const { apiKeyId, createdAt } = savedObject.attributes;
-            if (apiKeyId && Date.parse(createdAt) > gracePeriodCutoffMs) {
+            const { apiKeyId, createdAt, taskId, taskStartedAt } = savedObject.attributes;
+            // Running-task markers (`taskId` + `taskStartedAt`) govern lifetime via live run state
+            // below; only non-task-run markers extend the removal-delay grace period.
+            if (
+              apiKeyId &&
+              !(taskId && taskStartedAt) &&
+              Date.parse(createdAt) > gracePeriodCutoffMs
+            ) {
               protectedApiKeyIds.add(apiKeyId);
             }
           }
