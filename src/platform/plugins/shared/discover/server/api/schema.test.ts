@@ -37,7 +37,7 @@ const CURRENT_API_LIMITS = {
   tabs: 25,
   breakdownFieldLength: 1000,
   visContextAttributeKeyLength: 256,
-  columnOrder: 100,
+  columnOrder: 10_000,
   sort: 100,
   filters: 100,
   controlPanels: 1_000,
