@@ -30,8 +30,11 @@ const setup = ({
   return render(
     <SettingsOrChatButton
       label="Assign"
-      settingsItem={{ label: 'Assign in settings', linkProps: { href: '/settings' } }}
-      chatItem={{ label: 'Assign with AI', prompt: 'Set a criticality', autoSend: true }}
+      settingsItem={{
+        label: 'Assign in settings',
+        linkProps: { href: '/settings', onClick: jest.fn() },
+      }}
+      chatItem={{ label: 'Assign with AI', prompt: 'Set a criticality' }}
     />,
     {
       wrapper: ({ children }) => (

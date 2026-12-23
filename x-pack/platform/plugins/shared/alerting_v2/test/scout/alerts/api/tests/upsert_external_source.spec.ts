@@ -159,6 +159,16 @@ apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_TAG },
     expect(response.body.code).toBe('BAD_REQUEST');
   });
 
+  apiTest('should return 400 for an id that starts with an underscore', async ({ apiClient }) => {
+    const response = await apiClient.put(getExternalSourceUrl('_types'), {
+      headers: writerHeaders,
+      body: buildPutData(),
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.code).toBe('BAD_REQUEST');
+  });
+
   apiTest(
     'space: should create the external source and its connector in the non-default space in the URL',
     async ({ apiClient }) => {
