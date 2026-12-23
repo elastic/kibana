@@ -10,6 +10,7 @@ import { schema } from '@kbn/config-schema';
 import type { GlobalDataTag } from '../../../common/types';
 
 import {
+  ALL_SPACES_ID,
   agentPolicyStatuses,
   dataTypes,
   FLEET_SCHEMA_NAME_MAX_LENGTH,
@@ -494,6 +495,11 @@ export const NewAgentPolicySchema = AgentPolicySchemaV6.extends(
         schema.spaceId.warn({ minLength: 0, label: 'fleet.agent_policies.space_ids' }),
         {
           maxSize: 100,
+          validate: (spaceIds) => {
+            if (spaceIds.includes(ALL_SPACES_ID) && spaceIds.length > 1) {
+              return `"${ALL_SPACES_ID}" (All Spaces) cannot be combined with other spaces`;
+            }
+          },
         }
       )
     ),
