@@ -341,14 +341,16 @@ export class WorkflowExecutionRepositoryMock implements Required<WorkflowExecuti
 
   public async getOldestQueuedExecutionIdByConcurrencyGroup(
     concurrencyGroupKey: string,
-    spaceId: string
+    spaceId: string,
+    excludeExecutionIds: string[] = []
   ): Promise<string | null> {
     const sorted = Array.from(this.workflowExecutions.values())
       .filter(
         (exec) =>
           exec.concurrencyGroupKey === concurrencyGroupKey &&
           exec.spaceId === spaceId &&
-          exec.status === ExecutionStatus.QUEUED
+          exec.status === ExecutionStatus.QUEUED &&
+          !excludeExecutionIds.includes(exec.id)
       )
       .sort((a, b) => {
         const byCreated = a.createdAt.localeCompare(b.createdAt);

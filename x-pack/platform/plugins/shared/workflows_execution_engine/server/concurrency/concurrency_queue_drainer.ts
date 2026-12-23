@@ -16,6 +16,7 @@ import {
 } from '@kbn/workflows';
 
 import { getConcurrencyGroupLock, withConcurrencyGroupLock } from './concurrency_group_lock';
+import { getQueueWaitDeadlineMs } from './queue_concurrency_utils';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
@@ -91,6 +92,59 @@ export async function drainConcurrencyQueueSlots(
   );
 }
 
+/**
+ * A queued run past its `queue-ttl` must not start. Its own task skips it and wakes its sync parent,
+ * but can be late (e.g. after downtime), so run that task now. The run stays `queued` until then.
+ * Returns false when the run should go through promotion.
+ */
+const expireQueuedRunIfOverdue = async (
+  executionId: string,
+  {
+    workflowExecutionRepository,
+    workflowTaskManager,
+    logger,
+    spaceId,
+  }: Pick<
+    DrainConcurrencyQueueSlotsParams,
+    'workflowExecutionRepository' | 'workflowTaskManager' | 'logger' | 'spaceId'
+  >
+): Promise<boolean> => {
+  const execution = await workflowExecutionRepository.getWorkflowExecutionById(
+    executionId,
+    spaceId
+  );
+  if (execution?.status !== ExecutionStatus.QUEUED) {
+    return false;
+  }
+
+  const deadlineMs = getQueueWaitDeadlineMs(
+    execution,
+    execution.workflowDefinition?.settings?.concurrency
+  );
+  const isOverdue = Date.now() >= deadlineMs;
+  if (!isOverdue) {
+    return false;
+  }
+
+  try {
+    await promoteQueuedRunTaskWithRetry(workflowTaskManager, {
+      executionId,
+      triggeredBy: execution.triggeredBy || 'manual',
+    });
+  } catch (error) {
+    if (!isRecoverablePromoteRunSoonError(error)) {
+      // No task can expire this run. Promotion fails it for the same reason, so it leaves the queue.
+      return false;
+    }
+    logger.warn(
+      `Failed to run the expiry task of queued workflow execution ${executionId} now: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+  return true;
+};
+
 async function drainConcurrencyQueueSlotsUnlocked(
   params: DrainConcurrencyQueueSlotsParams
 ): Promise<void> {
@@ -108,6 +162,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
   }
 
   const maxConcurrency = concurrencySettings.max ?? 1;
+  const expiredExecutionIds: string[] = [];
 
   for (;;) {
     const slotCount =
@@ -124,18 +179,25 @@ async function drainConcurrencyQueueSlotsUnlocked(
     const nextQueuedId =
       await workflowExecutionRepository.getOldestQueuedExecutionIdByConcurrencyGroup(
         concurrencyGroupKey,
-        spaceId
+        spaceId,
+        expiredExecutionIds
       );
 
     if (!nextQueuedId) {
       return;
     }
 
+    const isExpired = await expireQueuedRunIfOverdue(nextQueuedId, params);
+    if (isExpired) {
+      expiredExecutionIds.push(nextQueuedId);
+    }
+
     const promoted =
-      await workflowExecutionRepository.tryCasPromoteQueuedWorkflowExecutionToPending({
+      !isExpired &&
+      (await workflowExecutionRepository.tryCasPromoteQueuedWorkflowExecutionToPending({
         workflowExecutionId: nextQueuedId,
         spaceId,
-      });
+      }));
 
     if (promoted) {
       const execution = await workflowExecutionRepository.getWorkflowExecutionById(

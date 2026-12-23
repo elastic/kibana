@@ -197,16 +197,11 @@ describe('drainConcurrencyQueueSlots', () => {
     const updateMock = jest.fn().mockResolvedValue(undefined);
     const getByIdMock = jest
       .fn()
-      .mockResolvedValueOnce({
-        status: ExecutionStatus.PENDING,
-        spaceId: undefined,
-      })
-      .mockResolvedValueOnce({
-        id: 'exec-valid',
-        spaceId: 'default',
-        triggeredBy: 'manual',
-        status: ExecutionStatus.PENDING,
-      });
+      .mockImplementation(async (id: string) =>
+        id === 'exec-corrupt'
+          ? { status: ExecutionStatus.PENDING, spaceId: undefined }
+          : { id, spaceId: 'default', triggeredBy: 'manual', status: ExecutionStatus.PENDING }
+      );
 
     const workflowExecutionRepository = {
       countExecutionsByConcurrencyGroupAndStatuses: countMock,
@@ -234,6 +229,93 @@ describe('drainConcurrencyQueueSlots', () => {
     expect(promoteQueuedRunTask).toHaveBeenCalledWith({
       executionId: 'exec-valid',
       triggeredBy: 'manual',
+    });
+  });
+
+  describe('when the oldest queued run outlived its queue-ttl', () => {
+    const createExpiredHeadRepository = () => {
+      const statuses = new Map([
+        ['exec-expired', ExecutionStatus.QUEUED],
+        ['exec-valid', ExecutionStatus.QUEUED],
+      ]);
+      const createdAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const updateMock = jest.fn(
+        async ({ id, status }: { id: string; status: ExecutionStatus }) => {
+          statuses.set(id, status);
+        }
+      );
+      const workflowExecutionRepository = {
+        countExecutionsByConcurrencyGroupAndStatuses: jest.fn(
+          async () =>
+            [...statuses.values()].filter((status) => status === ExecutionStatus.PENDING).length
+        ),
+        getOldestQueuedExecutionIdByConcurrencyGroup: jest.fn(
+          async (_key: string, _spaceId: string, excludedIds: string[] = []) =>
+            [...statuses].find(
+              ([id, status]) => status === ExecutionStatus.QUEUED && !excludedIds.includes(id)
+            )?.[0] ?? null
+        ),
+        tryCasPromoteQueuedWorkflowExecutionToPending: jest.fn(
+          async ({ workflowExecutionId }: { workflowExecutionId: string }) => {
+            statuses.set(workflowExecutionId, ExecutionStatus.PENDING);
+            return true;
+          }
+        ),
+        getWorkflowExecutionById: jest.fn(async (id: string) => ({
+          id,
+          spaceId: 'default',
+          triggeredBy: 'manual',
+          status: statuses.get(id),
+          createdAt,
+          workflowDefinition: {
+            settings: {
+              concurrency: { 'queue-ttl': id === 'exec-expired' ? '5m' : '1h' },
+            },
+          },
+        })),
+        updateWorkflowExecution: updateMock,
+      } as unknown as WorkflowExecutionRepository;
+      return { statuses, workflowExecutionRepository };
+    };
+
+    it('runs its expiry task instead of promoting it and promotes the next run', async () => {
+      const { statuses, workflowExecutionRepository } = createExpiredHeadRepository();
+      promoteQueuedRunTask.mockResolvedValue(undefined);
+
+      await drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository });
+
+      // Still queued: the expiry task skips it and wakes its sync parent.
+      expect(Object.fromEntries(statuses)).toEqual({
+        'exec-expired': ExecutionStatus.QUEUED,
+        'exec-valid': ExecutionStatus.PENDING,
+      });
+      expect(promoteQueuedRunTask.mock.calls).toEqual([
+        [{ executionId: 'exec-expired', triggeredBy: 'manual' }],
+        [{ executionId: 'exec-valid', triggeredBy: 'manual' }],
+      ]);
+    });
+
+    it('fails it when it has no expiry task, so it does not stay queued', async () => {
+      jest.useFakeTimers();
+      const { statuses, workflowExecutionRepository } = createExpiredHeadRepository();
+      promoteQueuedRunTask.mockImplementation(async ({ executionId }: { executionId: string }) => {
+        if (executionId === 'exec-expired') {
+          throw SavedObjectsErrorHelpers.createGenericNotFoundError('task', executionId);
+        }
+      });
+
+      const drainPromise = drainConcurrencyQueueSlots({
+        ...baseParams,
+        workflowExecutionRepository,
+      });
+      await jest.advanceTimersByTimeAsync(2_000);
+      await drainPromise;
+      jest.useRealTimers();
+
+      expect(Object.fromEntries(statuses)).toEqual({
+        'exec-expired': ExecutionStatus.FAILED,
+        'exec-valid': ExecutionStatus.PENDING,
+      });
     });
   });
 
@@ -485,7 +567,7 @@ describe('maybeDrainConcurrencyQueueAfterTerminal', () => {
           settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
         },
       })
-      .mockResolvedValueOnce({
+      .mockResolvedValue({
         id: 'exec-q1',
         spaceId: 'default',
         triggeredBy: 'manual',

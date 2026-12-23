@@ -1482,6 +1482,17 @@ describe('WorkflowExecutionRepository', () => {
         sort: [{ createdAt: { order: 'asc' } }, { id: { order: 'asc' } }],
       });
       expect(result).toBe('exec-oldest');
+
+      await repository.getOldestQueuedExecutionIdByConcurrencyGroup('group-a', 'default', [
+        'exec-oldest',
+      ]);
+      expect(workflowExecutionsDataClient.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: expect.objectContaining({ must_not: [{ terms: { id: ['exec-oldest'] } }] }),
+          },
+        })
+      );
     });
   });
 
