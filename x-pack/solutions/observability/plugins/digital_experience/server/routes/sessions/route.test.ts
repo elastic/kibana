@@ -1012,7 +1012,13 @@ describe('sessions routes', () => {
       sortDirection: 'desc',
       page: 0,
       perPage: 25,
-      facets: { browsers: 'Chrome', os: undefined, countries: undefined, entryPages: undefined },
+      facets: {
+        browsers: 'Chrome',
+        os: undefined,
+        devices: undefined,
+        countries: undefined,
+        entryPages: undefined,
+      },
       filters: {
         withJsErrors: true,
         withFailedRequests: false,
@@ -1249,6 +1255,19 @@ describe('sessions routes', () => {
         expect(accepts(1025)).toBe(false);
         expect(accepts(0)).toBe(false);
       }
+    });
+
+    it('reads the session ids of a journey step, and rejects a list the app does not write', () => {
+      expect(querySchemaOf().parse({ ...range, sessionIds: 'a,b' })).toMatchObject({
+        sessionIds: ['a', 'b'],
+      });
+      expect(querySchemaOf().safeParse({ ...range, sessionIds: 'a,,b' }).success).toBe(false);
+      expect(
+        querySchemaOf().safeParse({
+          ...range,
+          sessionIds: Array.from({ length: 101 }, (_, index) => `s${index}`).join(','),
+        }).success
+      ).toBe(false);
     });
 
     it('accepts an environment up to 1024 characters', () => {

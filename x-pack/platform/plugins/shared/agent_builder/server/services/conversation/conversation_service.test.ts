@@ -109,6 +109,15 @@ describe('ConversationServiceImpl', () => {
       expect(createClientMock).toHaveBeenCalledWith(expect.objectContaining({ user: owner }));
     });
 
+    it("falls back to the request's user when none is given", async () => {
+      await createService({ agents }).getScopedClientAsUser({ request });
+
+      expect(getUserFromRequestMock).toHaveBeenCalledTimes(1);
+      expect(createClientMock).toHaveBeenCalledWith(
+        expect.objectContaining({ user: expect.objectContaining({ id: 'profile-1' }) })
+      );
+    });
+
     it('uses the internal client for conversation storage', async () => {
       await createService({ agents }).getScopedClient({ request });
 

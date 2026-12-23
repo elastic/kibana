@@ -15,7 +15,7 @@ import { EuiFlexItem, EuiInlineEditText, EuiInlineEditTitle } from '@elastic/eui
 import { i18n } from '@kbn/i18n';
 import type { Connector } from '@kbn/search-connectors';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { ConnectorNameAndDescriptionLogic } from './connector_name_and_description_logic';
 
 interface ConnectorFieldProps {
@@ -27,7 +27,7 @@ interface ConnectorFieldProps {
 export const ConnectorField: React.FC<ConnectorFieldProps> = ({ connector, field, isTitle }) => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const [value, setValue] = useState<string | null>(connector[field]);
   const [resolverObject, setResolverObject] = useState({
     rej: () => {},
