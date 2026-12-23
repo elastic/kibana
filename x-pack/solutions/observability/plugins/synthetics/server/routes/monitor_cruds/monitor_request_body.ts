@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { has, isPlainObject } from 'lodash';
 import { z, lazySchema } from '@kbn/zod';
 import { DEFAULT_FIELDS } from '../../../common/constants/monitor_defaults';
 import { ConfigKey } from '../../../common/constants/monitor_management';
@@ -26,6 +27,7 @@ import {
   maxArraySizeMessage,
   safeNumber,
 } from '../zod_query';
+import { TIMEZONE_NEEDS_CRON } from './monitor_validation';
 
 /**
  * Public create/edit/inspect/run-once body. Per-type HTTP shape (url/host/
@@ -99,20 +101,28 @@ const scheduleField = lazySchema(() => {
     description:
       'The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.',
   });
-  return z.union([
-    safeNumber(z.number()).meta({ title: 'Minutes' }),
-    z
-      .strictObject({
-        number: z.union([z.string().max(32), z.number()]),
-        unit: ScheduleUnitCodec,
-        // A monitor read from the API carries the cadence derived from its cron schedule, so it
-        // can be sent back unchanged. With `cron` set, number and unit are derived again.
-        cron: cron.optional(),
-        timezone: timezone.optional(),
-      })
-      .meta({ title: 'Number and unit' }),
-    z.strictObject({ cron, timezone: timezone.optional() }).meta({ title: 'Cron' }),
-  ]);
+  return z.union(
+    [
+      safeNumber(z.number()).meta({ title: 'Minutes' }),
+      z
+        .strictObject({
+          number: z.union([z.string().max(32), z.number()]),
+          unit: ScheduleUnitCodec,
+          // A monitor read from the API carries the cadence derived from its cron schedule, so it
+          // can be sent back unchanged. With `cron` set, number and unit are derived again.
+          cron: cron.optional(),
+          timezone: timezone.optional(),
+        })
+        .meta({ title: 'Number and unit' }),
+      z.strictObject({ cron, timezone: timezone.optional() }).meta({ title: 'Cron' }),
+    ],
+    {
+      error: ({ input }) =>
+        isPlainObject(input) && has(input, 'timezone') && !has(input, 'cron')
+          ? TIMEZONE_NEEDS_CRON
+          : undefined,
+    }
+  );
 });
 
 const stringList = z.union([

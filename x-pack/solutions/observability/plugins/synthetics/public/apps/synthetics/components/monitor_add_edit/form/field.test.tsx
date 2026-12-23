@@ -13,7 +13,7 @@ import { useFormWrapped } from '../../../../../hooks/use_form_wrapped';
 import { useMonitorName } from '../../../hooks/use_monitor_name';
 import type { FormConfig } from '../types';
 import { ConfigKey, ScheduleUnit } from '../types';
-import { FIELD } from './field_config';
+import { CRON_PRIVATE_LOCATIONS_ONLY, FIELD } from './field_config';
 import { Field } from './field';
 
 jest.mock('../../../hooks/use_monitor_name', () => ({
@@ -174,6 +174,55 @@ describe('Field', () => {
       fireEvent.click(getByText('Validate'));
     });
     expect(getByText(/cannot run in Asia\/Kolkata/)).toBeInTheDocument();
+  });
+
+  it('blocks saving a cron schedule on a managed location until cron is turned off', async () => {
+    const managed = { id: 'eu', label: 'EU', isServiceManaged: true };
+    const onSave = jest.fn();
+    const EditMonitor = () => {
+      const methods = useFormWrapped<FormConfig>({
+        mode: 'onSubmit',
+        reValidateMode: 'onSubmit',
+        defaultValues: {
+          [ConfigKey.LOCATIONS]: [managed],
+          [ConfigKey.SCHEDULE]: {
+            number: '10',
+            unit: ScheduleUnit.MINUTES,
+            cron: '0 9 * * *',
+            timezone: 'UTC',
+          },
+        } as Partial<FormConfig>,
+        shouldFocusError: false,
+      });
+      return (
+        <FormProvider {...methods}>
+          <form onSubmit={methods.handleSubmit(() => onSave())}>
+            <Field {...FIELD()[ConfigKey.LOCATIONS]} />
+            <Field {...FIELD()['schedule.cron']} />
+            <button type="submit">submit</button>
+          </form>
+        </FormProvider>
+      );
+    };
+    const { getByText, getByTestId, queryByText } = render(<EditMonitor />);
+    const submit = () =>
+      act(async () => {
+        fireEvent.click(getByText('submit'));
+      });
+
+    await submit();
+    expect(getByText(CRON_PRIVATE_LOCATIONS_ONLY)).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(queryByText(CRON_PRIVATE_LOCATIONS_ONLY)).not.toBeInTheDocument();
+    await submit();
+    expect(onSave).toHaveBeenCalledTimes(1);
   });
 
   it('revalidates the whole form when the cron schedule changes', async () => {

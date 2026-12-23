@@ -872,9 +872,12 @@ const CRON_FIELDS_NOT_STRINGS = i18n.translate(
   { defaultMessage: 'schedule.cron and schedule.timezone must be strings.' }
 );
 
-const TIMEZONE_NEEDS_CRON = i18n.translate('xpack.synthetics.server.monitors.timezoneNeedsCron', {
-  defaultMessage: 'schedule.timezone can only be used together with schedule.cron.',
-});
+export const TIMEZONE_NEEDS_CRON = i18n.translate(
+  'xpack.synthetics.server.monitors.timezoneNeedsCron',
+  {
+    defaultMessage: 'schedule.timezone can only be used together with schedule.cron.',
+  }
+);
 
 const INVALID_SCHEDULE_DETAILS = (schedule: string) =>
   i18n.translate('xpack.synthetics.server.monitors.invalidScheduleDetails', {

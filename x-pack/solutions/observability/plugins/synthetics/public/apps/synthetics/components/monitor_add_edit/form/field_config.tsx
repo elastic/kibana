@@ -140,6 +140,14 @@ export const KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY = i18n.translate(
   }
 );
 
+export const CRON_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.monitorConfig.locations.cronPrivateOnlyErrorMessage',
+  {
+    defaultMessage:
+      'Cron schedules are only supported on private locations. Remove the Elastic managed locations or turn off the cron schedule.',
+  }
+);
+
 const API_PRIVATE_LOCATION_REQUIRED = i18n.translate(
   'xpack.synthetics.monitorConfig.monitorType.api.privateLocationRequiredTooltip',
   {
@@ -571,8 +579,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'Where do you want to run this test from? Additional locations will increase your total cost.',
     }),
-    dependencies: [ConfigKey.MONITOR_TYPE, 'authType', ConfigKey.ENABLED],
-    validation: ([monitorType, authType, isEnabled]) => ({
+    dependencies: [ConfigKey.MONITOR_TYPE, 'authType', ConfigKey.ENABLED, 'schedule.cron'],
+    validation: ([monitorType, authType, isEnabled, cron]) => ({
       validate: {
         privateLocationsOnly: (value: FormLocation[]) => {
           if (!monitorTypeRequiresPrivateLocations(monitorType as string)) {
@@ -594,6 +602,10 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
             ? KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY
             : true;
         },
+        privateLocationsForCron: (value: FormLocation[]) =>
+          typeof cron === 'string' && value?.some((location) => location.isServiceManaged)
+            ? CRON_PRIVATE_LOCATIONS_ONLY
+            : true,
       },
     }),
     props: ({ field, setValue, locations, trigger, formState }) => {

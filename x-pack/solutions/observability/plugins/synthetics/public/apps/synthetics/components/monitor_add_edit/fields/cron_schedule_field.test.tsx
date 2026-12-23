@@ -86,6 +86,23 @@ describe('<CronTimezoneField />', () => {
     expect(getByTestId('syntheticsCronScheduleNextRuns')).toHaveTextContent('30 3 * * * UTC cron');
   });
 
+  it.each([
+    ['*/5 * * * *', 'UTC', '*/5 * * * *'],
+    ['0 */6 * * *', 'UTC', '0 */6 * * *'],
+    ['0 */6 * * *', 'Asia/Kolkata', '30 */6 * * *'],
+    // Not evenly spaced across the hour, so a step would describe other minutes.
+    ['*/7 * * * *', 'UTC', '0,7,14,21,28,35,42,49,56 * * * *'],
+    ['5,25,45 * * * *', 'UTC', '5,25,45 * * * *'],
+    ['0 9 * * 0,2,4', 'UTC', '0 9 * * 0,2,4'],
+  ])('previews %s in %s as %s', (cron, timezone, expected) => {
+    const { getByTestId } = render(
+      <CronTimezoneField cron={cron} timezone={timezone} onChange={jest.fn()} />
+    );
+    expect(getByTestId('syntheticsCronScheduleNextRuns')).toHaveTextContent(
+      `(${expected} UTC cron)`
+    );
+  });
+
   it('advances both previews at the next minute without editing the schedule', () => {
     const start = Date.UTC(2026, 0, 15, 9, 0, 45);
     jest.useFakeTimers().setSystemTime(start);

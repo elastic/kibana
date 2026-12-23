@@ -194,6 +194,19 @@ export interface CronTimezoneFieldProps {
   hasManagedLocation?: boolean;
 }
 
+/** Shows evenly spaced minutes and hours as a step. For display only, Heartbeat gets the full list. */
+const shortenSteps = (utcCron: string): string =>
+  utcCron
+    .split(' ')
+    .map((field, index) => {
+      const values = field.split(',');
+      const step = [60, 24][index] / values.length;
+      return values.length > 2 && values.every((value, i) => Number(value) === i * step)
+        ? `*/${step}`
+        : field;
+    })
+    .join(' ');
+
 /** The time zone of a cron schedule, with a preview of what Heartbeat is going to run. */
 const CronTimezoneInput = (
   { cron, timezone, onChange, isDisabled, hasManagedLocation }: CronTimezoneFieldProps,
@@ -227,7 +240,7 @@ const CronTimezoneInput = (
             {i18n.translate('xpack.synthetics.monitorConfig.cron.nextRuns', {
               defaultMessage: 'Next planned runs ({utcCron} UTC cron): {runs}',
               values: {
-                utcCron: preview.utcCron,
+                utcCron: shortenSteps(preview.utcCron),
                 runs: preview.upcomingRuns
                   .map((ms) => formatRunTime(ms, selectedTimezone, 'short'))
                   .join(' · '),

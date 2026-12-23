@@ -6,7 +6,11 @@
  */
 
 import { ConfigKey, HttpAuthMethod, MonitorTypeEnum } from '../types';
-import { FIELD, KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY } from './field_config';
+import {
+  CRON_PRIVATE_LOCATIONS_ONLY,
+  FIELD,
+  KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY,
+} from './field_config';
 
 jest.mock('../../../../../utils/kibana_service', () => ({
   kibanaService: { coreStart: { docLinks: { links: {} } } },
@@ -90,6 +94,30 @@ describe('FIELD locations validation for Kerberos and NTLM', () => {
       expect(validate(authType, [managedLocation], false)).toBe(true);
     }
   );
+});
+
+describe('FIELD locations validation for cron schedules', () => {
+  const managedLocation = { id: 'eu-west-1', label: 'EU West', isServiceManaged: true };
+  const privateLocation = { id: 'private-1', label: 'Private', isServiceManaged: false };
+
+  it.each([
+    ['0 9 * * *', [privateLocation, managedLocation], CRON_PRIVATE_LOCATIONS_ONLY],
+    ['0 9 * * *', [privateLocation], true],
+    // `null` is a cron schedule turned off in the form, `undefined` a monitor that never had one.
+    [null, [managedLocation], true],
+    [undefined, [managedLocation], true],
+  ])('with cron %j and locations %j returns %j', (cron, locations, expected) => {
+    const rules = FIELD()[ConfigKey.LOCATIONS]?.validation?.([
+      MonitorTypeEnum.HTTP,
+      HttpAuthMethod.NONE,
+      true,
+      cron,
+    ])?.validate;
+    if (!rules || typeof rules === 'function' || !rules.privateLocationsForCron) {
+      throw new Error('Expected a privateLocationsForCron validator on the locations field');
+    }
+    expect(rules.privateLocationsForCron(locations, {} as never)).toBe(expected);
+  });
 });
 
 describe('FIELD Kerberos realm', () => {
