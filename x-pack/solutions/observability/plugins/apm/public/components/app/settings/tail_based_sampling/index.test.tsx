@@ -290,6 +290,38 @@ describe('TailBasedSamplingSettings', () => {
       expect(getSwitch()).toBeDisabled();
     });
 
+    it('blocks edits while Apply is in flight', async () => {
+      let resolveSave: (value: TailSamplingResponse) => void = () => {};
+      mockCallApmApi.mockReturnValueOnce(
+        new Promise<TailSamplingResponse>((resolve) => {
+          resolveSave = resolve;
+        }) as ReturnType<typeof callApmApi>
+      );
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(screen.getAllByTestId('apmTailBasedSamplingDeletePolicyButton')[0]);
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
+
+      await waitFor(() =>
+        screen
+          .getAllByTestId('apmTailBasedSamplingDeletePolicyButton')
+          .forEach((button) => expect(button).toBeDisabled())
+      );
+      expect(screen.getByTestId('apmTailBasedSamplingAddCustomPolicyButton')).toBeDisabled();
+
+      resolveSave({
+        ...savedAndEnabled,
+        config: { policies: savedAndEnabled.config.policies.slice(1) },
+      });
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument()
+      );
+      screen
+        .getAllByTestId('apmTailBasedSamplingDeletePolicyButton')
+        .forEach((button) => expect(button).not.toBeDisabled());
+    });
+
     it('drops the draft and reloads when applying hits a conflict', async () => {
       mockCallApmApi.mockRejectedValueOnce({ body: { statusCode: 409 } });
       render(<TailBasedSamplingSettings />);

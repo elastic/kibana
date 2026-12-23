@@ -24,16 +24,24 @@ interface Props {
   policies: TailSamplingPolicy[];
   // When set, the policies can't be changed, and this explains why.
   readOnlyReason?: string;
+  // True while a save is in flight. Edits are blocked so none is lost when the save completes.
+  isSaving?: boolean;
   onDelete: (index: number) => void;
   onAddCustomPolicy: () => void;
 }
 
-export function PolicyList({ policies, readOnlyReason, onDelete, onAddCustomPolicy }: Props) {
+export function PolicyList({
+  policies,
+  readOnlyReason,
+  isSaving = false,
+  onDelete,
+  onAddCustomPolicy,
+}: Props) {
   const addButton = (
     <EuiButton
       data-test-subj="apmTailBasedSamplingAddCustomPolicyButton"
       iconType="plusCircle"
-      isDisabled={!!readOnlyReason}
+      isDisabled={!!readOnlyReason || isSaving}
       onClick={onAddCustomPolicy}
     >
       {i18n.translate('xpack.apm.tailBasedSampling.policyList.addCustomPolicy', {
@@ -54,6 +62,7 @@ export function PolicyList({ policies, readOnlyReason, onDelete, onAddCustomPoli
             <PolicyRow
               policy={policy}
               readOnlyReason={readOnlyReason}
+              isSaving={isSaving}
               onDelete={() => onDelete(index)}
             />
           </EuiFlexItem>
@@ -68,10 +77,12 @@ export function PolicyList({ policies, readOnlyReason, onDelete, onAddCustomPoli
 function PolicyRow({
   policy,
   readOnlyReason,
+  isSaving,
   onDelete,
 }: {
   policy: TailSamplingPolicy;
   readOnlyReason?: string;
+  isSaving: boolean;
   onDelete: () => void;
 }) {
   const editLabel = i18n.translate('xpack.apm.tailBasedSampling.policyList.edit', {
@@ -130,7 +141,7 @@ function PolicyRow({
                   data-test-subj="apmTailBasedSamplingDeletePolicyButton"
                   iconType="trash"
                   color="danger"
-                  isDisabled={!!readOnlyReason}
+                  isDisabled={!!readOnlyReason || isSaving}
                   onClick={onDelete}
                   aria-label={deleteLabel}
                 />

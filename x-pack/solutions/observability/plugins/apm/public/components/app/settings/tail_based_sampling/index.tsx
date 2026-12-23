@@ -208,6 +208,7 @@ export function TailBasedSamplingSettings() {
             <PolicyList
               policies={policies}
               readOnlyReason={readOnlyReason}
+              isSaving={isApplying}
               onDelete={(index) => setDraft(policies.filter((_, i) => i !== index))}
               // TODO: open the policy flyout.
               onAddCustomPolicy={() => {}}
