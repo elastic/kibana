@@ -64,6 +64,27 @@ export const DEPRECATED_STEP_PREFIX_METADATA: StepPrefixDeprecationInfo[] = [
     prefix: 'slack_api.',
     deprecation: SLACK_V1_DEPRECATION,
   },
+  {
+    prefix: 'crowdstrike.',
+    deprecation: {
+      message:
+        'This step uses a legacy CrowdStrike connector. Use the CrowdStrike Falcon connector instead.',
+    },
+  },
+  {
+    prefix: 'sentinelone.',
+    deprecation: {
+      message:
+        'This step uses a legacy SentinelOne connector. Use the SentinelOne (v2) connector instead.',
+    },
+  },
+  {
+    prefix: 'microsoft_defender_endpoint.',
+    deprecation: {
+      message:
+        'This step uses a legacy Microsoft Defender for Endpoint connector. Use the Microsoft Defender for Endpoint (v2) connector instead.',
+    },
+  },
 ];
 
 export function getStepPrefixDeprecationInfo(stepType: string): StepDeprecationInfo | undefined {
