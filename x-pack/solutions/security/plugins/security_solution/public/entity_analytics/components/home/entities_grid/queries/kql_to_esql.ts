@@ -14,8 +14,9 @@ import {
   RESOLUTION_RISK_SCORE_FIELD,
   RISK_LEVEL_FIELD,
   RISK_SCORE_NORM_FIELD,
+  WATCHLISTS_FIELD,
 } from '../common';
-import { SOURCE_FIELD, WATCHLISTS_FIELD } from './resolved_entities';
+import { SOURCE_FIELD } from './resolved_entities';
 import type { ResolvedEntityConditions } from './resolved_entities';
 
 type Mode = keyof ResolvedEntityConditions;

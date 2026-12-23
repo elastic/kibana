@@ -1,0 +1,60 @@
+{
+  "sha1": "ed24bc1bbbb55095fd9ea0cdeb0bacc05843a35a",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "f59b1d1ac245947-6303b6828992c7e",
+      "title": "Token authentication: audit log should log a single `user_login` and `user_logout` event per session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/tests/token_audit.spec.ts",
+        "line": 20,
+        "column": 97
+      }
+    },
+    {
+      "id": "f59b1d1ac245947-84aaee1e58aa908",
+      "title": "Token authentication: audit log should log authentication failure correctly",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/tests/token_audit.spec.ts",
+        "line": 39,
+        "column": 14
+      }
+    },
+    {
+      "id": "3e1e6952b13b033-9fa3b81247191af",
+      "title": "Token authentication: missing access token document should clear cookie and redirect to login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/tests/token_document_removed.spec.ts",
+        "line": 24,
+        "column": 9
+      }
+    },
+    {
+      "id": "3e1e6952b13b033-6c1f1eeaf9bedf6",
+      "title": "Token authentication: missing access token document missing token error should include appropriate `additional_unsuccessful_credentials`",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/tests/token_document_removed.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    }
+  ]
+}

@@ -123,6 +123,11 @@ interface EntityGraphVisualizationProps extends GraphNodeCallbacks {
    * opened by a user action in this session (restored from the URL): no telemetry is reported.
    */
   entryPoint: GraphEntryPoint | undefined;
+  /**
+   * Which AI summary the origin entity card shows. Omit to request none (e.g. when not opened
+   * from an entity flyout).
+   */
+  aiSummaryMode?: 'single' | 'resolved';
 }
 
 export type GraphVisualizationProps = EventGraphVisualizationProps | EntityGraphVisualizationProps;
@@ -341,6 +346,9 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = memo((props
                     projectRouting,
                   }
             }
+            // An event graph has no entity flyout to follow: it shows the single summary of the origin
+            // events' actors.
+            aiSummaryMode={props.mode === 'entity' ? props.aiSummaryMode : 'single'}
             showInvestigateInTimeline={hasTimelineAccess}
             showToggleSearch={true}
             onInvestigateInTimeline={openTimelineCallback}

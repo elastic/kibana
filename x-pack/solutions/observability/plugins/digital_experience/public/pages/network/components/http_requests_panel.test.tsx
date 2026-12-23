@@ -6,16 +6,21 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
-import type { HttpRequestGroup } from '../../../../common/types/network';
+import { apmSharedMock } from '@kbn/apm-shared/public/mocks';
+import type { HostTraceCoverage, HttpRequestGroup } from '../../../../common/types/network';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { HttpRequestsPanel } from './http_requests_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
-jest.mock('../../../hooks/use_trace_href');
+jest.mock('../../../hooks/use_trace_href', () => ({
+  ...jest.requireActual('../../../hooks/use_trace_href'),
+  useTraceHref: jest.fn(),
+  useTraceDiscoverHref: jest.fn(),
+}));
 
 const SLOWEST = {
   traceId: 'a'.repeat(32),
@@ -66,26 +71,69 @@ const toDiscoverHref = jest.fn((traceId: string | null) =>
 );
 
 /** Renders the panel with every row's View trace menu open, so its items can be found. */
-const renderPanel = (requests = REQUESTS, isLoading = false) => {
-  const result = render(<HttpRequestsPanel requests={requests} isLoading={isLoading} />, {
-    wrapper: EuiProvider,
-  });
+const renderPanel = (
+  requests = REQUESTS,
+  isLoading = false,
+  coverage: HostTraceCoverage[] = []
+) => {
+  const result = render(
+    <HttpRequestsPanel coverage={coverage} requests={requests} isLoading={isLoading} />,
+    {
+      wrapper: EuiProvider,
+    }
+  );
   screen.queryAllByTestId('digitalExperienceNetworkTraceMenuButton').forEach((button) => {
     fireEvent.click(button);
   });
   return result;
 };
 
+const services = { uiSettings: createUiSettingsMock() } as unknown as ReturnType<
+  typeof useKibanaServices
+>;
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useTraceHref).mockReturnValue(toTraceHref);
   jest.mocked(useTraceDiscoverHref).mockReturnValue(toDiscoverHref);
-  jest.mocked(useKibanaServices).mockReturnValue({
-    uiSettings: createUiSettingsMock(),
-  } as unknown as ReturnType<typeof useKibanaServices>);
+  jest.mocked(useKibanaServices).mockReturnValue(services);
 });
 
 describe('HttpRequestsPanel', () => {
+  it('opens the selected trace in the shared waterfall', () => {
+    jest
+      .mocked(useKibanaServices)
+      .mockReturnValue({ ...services, apmShared: apmSharedMock.createStartContract() });
+    renderPanel();
+    fireEvent.click(screen.getByTestId('digitalExperienceNetworkFailedTraceLink'));
+    expect(screen.getByRole('heading', { name: 'GET /products' })).toBeVisible();
+    expect(screen.getByTestId('trace-waterfall-with-fetching')).toHaveTextContent(
+      SLOWEST_FAILED.traceId
+    );
+  });
+  it('shows the checked share separately from failed checks', () => {
+    renderPanel(REQUESTS, false, [
+      { host: 'api.example.com', checked: 1, reached: 1, unchecked: 1 },
+    ]);
+    const coverage = within(screen.getByTestId('digitalExperienceHostCoverage'));
+    expect(coverage.getByText('api.example.com')).toBeVisible();
+    expect(coverage.getByText('100%')).toBeVisible();
+    expect(
+      within(coverage.getByRole('row', { name: /api.example.com/ })).getAllByRole('cell', {
+        name: '1',
+      })
+    ).toHaveLength(3);
+  });
+
+  it('distinguishes unchecked traces from checked traces without backend spans', () => {
+    renderPanel(REQUESTS, false, [
+      { host: 'api.example.com', checked: 0, reached: 0, unchecked: 1 },
+      { host: 'other.example.com', checked: 1, reached: 0, unchecked: 0 },
+    ]);
+    const coverage = within(screen.getByTestId('digitalExperienceHostCoverage'));
+    expect(coverage.getByRole('row', { name: /api.example.com/ })).toHaveTextContent('Unavailable');
+    expect(coverage.getByRole('row', { name: /other.example.com/ })).toHaveTextContent('0%');
+  });
+
   it('shows a row per method and URL with its count, p95 and failures', () => {
     renderPanel();
 
@@ -163,6 +211,10 @@ describe('HttpRequestsPanel', () => {
     );
     expect(screen.getByTestId('digitalExperienceNetworkFailedNoBackend')).toHaveTextContent(
       'No backend spans in the trace of the slowest failed request'
+    );
+    // The most common cause stays with the reasons: the API never got the trace context.
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestNoBackend')).toHaveTextContent(
+      'Check that the API receives traceparent'
     );
   });
 

@@ -63,6 +63,7 @@ export const DestinationsToolbar = ({
       <EuiFlexItem>
         <EuiFieldSearch
           fullWidth
+          compressed
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           placeholder={i18n.translate('xpack.streams.destinations.searchPlaceholder', {
@@ -75,7 +76,7 @@ export const DestinationsToolbar = ({
         />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiFilterGroup>
+        <EuiFilterGroup compressed>
           <SourceFilter
             label={i18n.translate('xpack.streams.destinations.typeFilterLabel', {
               defaultMessage: 'Type',
@@ -97,7 +98,7 @@ export const DestinationsToolbar = ({
             color="primary"
             display="base"
             iconType="refresh"
-            size="m"
+            size="s"
             isLoading={isRefreshing}
             onClick={onRefresh}
             aria-label={i18n.translate('xpack.streams.destinations.refreshButtonAriaLabel', {
@@ -113,13 +114,14 @@ export const DestinationsToolbar = ({
             <EuiHorizontalRule
               margin="none"
               css={css`
-                block-size: ${euiTheme.size.xl};
+                block-size: ${euiTheme.size.l};
                 inline-size: ${euiTheme.border.width.thin};
               `}
             />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiButton
+              size="s"
               fill
               onClick={onAddDestination}
               isDisabled={isAddDisabled}
