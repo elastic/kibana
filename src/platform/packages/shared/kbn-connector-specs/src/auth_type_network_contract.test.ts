@@ -114,6 +114,7 @@ const tokenAuthTypes = new Set([
   'oauth_authorization_code',
   'oauth_client_credentials',
   'oauth_client_credentials_private_key_jwt',
+  'oauth_jwt_bearer',
   'oauth_password',
 ]);
 // These send their token request through the supplied client while configuring it, to a token
