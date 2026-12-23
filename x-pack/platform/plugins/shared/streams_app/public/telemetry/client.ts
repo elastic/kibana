@@ -73,8 +73,6 @@ import type {
   StreamsSourceCredentialsCopiedProps,
   StreamsUnitContext,
 } from './unit_types';
-import type { Unit } from '../services/unit_repository';
-import { getCreatedComponents } from './created_components';
 import { hashUnitId } from './hash_unit_id';
 import { readNavigationType, resolveEntryPoint } from './entry_point';
 import { UNIT_EVENT_TYPES } from './unit_constants';
@@ -84,14 +82,12 @@ interface StreamsTelemetryClientOptions {
   unitContext$?: BehaviorSubject<StreamsUnitContext>;
   taggedEntryPoint?: string;
   previousAppId?: string;
-  navigationType?: string;
 }
 
 export class StreamsTelemetryClient {
   private readonly unitContext$: BehaviorSubject<StreamsUnitContext>;
   private readonly taggedEntryPoint?: string;
   private readonly previousAppId?: string;
-  private readonly navigationType?: string;
   private hasReportedPageView = false;
 
   constructor(
@@ -100,13 +96,11 @@ export class StreamsTelemetryClient {
       unitContext$ = new BehaviorSubject<StreamsUnitContext>({}),
       taggedEntryPoint,
       previousAppId,
-      navigationType,
     }: StreamsTelemetryClientOptions = {}
   ) {
     this.unitContext$ = unitContext$;
     this.taggedEntryPoint = taggedEntryPoint;
     this.previousAppId = previousAppId;
-    this.navigationType = navigationType;
   }
 
   public trackPageViewed({ page }: { page: StreamsPageViewedProps['page'] }) {
@@ -115,7 +109,7 @@ export class StreamsTelemetryClient {
     safeTrack(() => {
       const { entry_point: entryPoint, from_app: fromApp } = resolveEntryPoint({
         isFirstView,
-        navigationType: this.navigationType ?? readNavigationType(),
+        navigationType: readNavigationType(),
         taggedEntryPoint: this.taggedEntryPoint,
         previousAppId: this.previousAppId,
       });
@@ -174,14 +168,6 @@ export class StreamsTelemetryClient {
 
   public trackDestinationCreated(props: StreamsDestinationCreatedProps) {
     this.report(UNIT_EVENT_TYPES.destinationCreated, props);
-  }
-
-  public trackCreatedComponents(before: Unit, after: Unit) {
-    safeTrack(() => {
-      const { sources, destinations } = getCreatedComponents(before, after);
-      sources.forEach((source) => this.trackSourceCreated(source));
-      destinations.forEach((destination) => this.trackDestinationCreated(destination));
-    });
   }
 
   public trackRoutingNodeAdded(props: StreamsRoutingNodeAddedProps) {

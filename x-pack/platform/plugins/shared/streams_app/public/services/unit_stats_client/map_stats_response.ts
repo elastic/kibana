@@ -147,7 +147,7 @@ const toSourceStats = (
   requests: requests ? toSourceRequests(requests, window) : EMPTY_SOURCE_REQUESTS,
 });
 
-export const hasDestinationData = ({
+const hasDestinationData = ({
   eventsRate,
   eventsTotal,
   failed,

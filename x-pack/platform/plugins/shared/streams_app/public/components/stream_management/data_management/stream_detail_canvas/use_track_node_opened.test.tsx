@@ -15,23 +15,42 @@ jest.mock('../../../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { telemetryClient: mockTelemetryClient } }),
 }));
 
-jest.mock('../../../unit_stats/state_management/use_stats_manager', () => ({
-  useStatsManagerActorRef: () => ({
-    getSnapshot: () => ({
-      context: {
-        components: {
-          destination: { es: { entry: { status: 'noData' } } },
-          source: {},
+jest.mock('../../../unit_stats/state_management/use_stats_manager', () => {
+  const { EMPTY_DESTINATION_FAILED } = jest.requireActual(
+    '../../../../services/unit_stats_client/map_stats_response'
+  );
+  return {
+    useStatsManagerActorRef: () => ({
+      getSnapshot: () => ({
+        context: {
+          components: {
+            destination: {
+              es: { entry: { status: 'noData' } },
+              disconnected: {
+                entry: {
+                  status: 'ready',
+                  stats: { eventsRate: 5, latencyAverage: null, failed: EMPTY_DESTINATION_FAILED },
+                },
+              },
+            },
+            source: {},
+          },
         },
-      },
+      }),
     }),
-  }),
-}));
+  };
+});
 
-const destinationNode = (destinationId: string) =>
-  ({ id: 'n', type: 'destination', data: { destinationId } }) as unknown as ClassicCanvasNode;
+const destinationNode = (destinationId: string, hasSavedSource = true) =>
+  ({
+    id: 'n',
+    type: 'destination',
+    data: { destinationId, hasSavedSource },
+  }) as unknown as ClassicCanvasNode;
 
 describe('useTrackNodeOpened', () => {
+  beforeEach(() => mockTelemetryClient.trackNodeOpened.mockClear());
+
   it('ignores the open destination and reports a different one', () => {
     const { result } = renderHook(() =>
       useTrackNodeOpened({ flyoutName: 'other', flyoutKind: 'destination' })
@@ -40,6 +59,14 @@ describe('useTrackNodeOpened', () => {
     result.current(destinationNode('es'));
     expect(mockTelemetryClient.trackNodeOpened.mock.calls).toEqual([
       [{ node_type: 'destination', status: 'warning' }],
+    ]);
+  });
+
+  it('reports unknown for a destination that no saved source feeds, despite cached stats', () => {
+    const { result } = renderHook(() => useTrackNodeOpened({ flyoutName: null, flyoutKind: null }));
+    result.current(destinationNode('disconnected', false));
+    expect(mockTelemetryClient.trackNodeOpened.mock.calls).toEqual([
+      [{ node_type: 'destination', status: 'unknown' }],
     ]);
   });
 });

@@ -19,7 +19,7 @@ const waitForReady = (actor: TableActor) => waitFor(actor, (snapshot) => snapsho
 
 describe('sourcesTableStateMachine telemetry', () => {
   const unit = createDefaultUnit();
-  const telemetryClient = { trackCreatedComponents: jest.fn() };
+  const telemetryClient = { trackSourceCreated: jest.fn(), trackDestinationCreated: jest.fn() };
   let actor: TableActor;
   let persist: jest.Mock;
 
@@ -35,7 +35,7 @@ describe('sourcesTableStateMachine telemetry', () => {
     });
 
   beforeEach(async () => {
-    telemetryClient.trackCreatedComponents.mockReset();
+    telemetryClient.trackSourceCreated.mockReset();
     persist = jest.fn(async (unitDefinition) => unitDefinition);
     actor = createActor(sourcesTableStateMachine, {
       input: {
@@ -61,8 +61,9 @@ describe('sourcesTableStateMachine telemetry', () => {
     create();
     await waitForReady(actor);
 
-    expect(telemetryClient.trackCreatedComponents).toHaveBeenCalledTimes(1);
-    expect(telemetryClient.trackCreatedComponents).toHaveBeenCalledWith(unit, created);
+    expect(telemetryClient.trackSourceCreated.mock.calls).toEqual([
+      [{ source_type: 'otlp', instances_of_type: 1 }],
+    ]);
   });
 
   it('reports nothing when the persist fails', async () => {
@@ -71,6 +72,6 @@ describe('sourcesTableStateMachine telemetry', () => {
     create();
     await waitFor(actor, (snapshot) => snapshot.matches('failed'));
 
-    expect(telemetryClient.trackCreatedComponents).not.toHaveBeenCalled();
+    expect(telemetryClient.trackSourceCreated).not.toHaveBeenCalled();
   });
 });

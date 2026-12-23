@@ -56,9 +56,8 @@ import {
 } from './canvas_unsaved_marks';
 import { UnitReviewModal } from './unit_review_modal';
 import { useUnitReviewCheck } from './use_unit_review_check';
-import { useTrackBlockedReview } from './use_track_blocked_review';
 import { useTrackMapViewed } from './use_track_map_viewed';
-import { useTrackSaveAttempted } from './use_track_save_attempted';
+import { useTrackReview } from './use_track_review';
 import { useTrackNodeOpened } from './use_track_node_opened';
 import { UnitDiscardModal } from './unit_discard_modal';
 import { CanvasSaveArea } from './canvas_save_area';
@@ -301,14 +300,13 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     validate: validateUnit,
     onDiagnostics: markCheckDiagnostics,
   });
-  // Effects run in order. Report the attempt before a blocked review reports failure.
-  const trackAcceptedSave = useTrackSaveAttempted({ isReviewOpen, changes: unitChanges });
-  useTrackBlockedReview({ isReviewOpen, problems: reviewProblems, check: reviewCheck });
-  const saveFromReviewTracked = useCallback(() => {
-    if (saveFromReview()) {
-      trackAcceptedSave();
-    }
-  }, [saveFromReview, trackAcceptedSave]);
+  const saveFromReviewTracked = useTrackReview({
+    isReviewOpen,
+    changes: unitChanges,
+    problems: reviewProblems,
+    check: reviewCheck,
+    saveFromReview,
+  });
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
   const [discardStarted, setDiscardStarted] = useState(false);
   const openDiscard = useCallback(() => setIsDiscardOpen(true), []);

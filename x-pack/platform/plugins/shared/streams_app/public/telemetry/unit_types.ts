@@ -78,15 +78,14 @@ export interface StreamsProcessingStepAddedProps {
   processor_count: number;
 }
 
-export interface StreamsConfigSaveAttemptedProps {
+interface StreamsConfigChangeProps {
   surface: 'canvas';
   changed_node_types: string[];
 }
 
-export interface StreamsConfigSavedProps {
-  surface: 'canvas';
-  changed_node_types: string[];
-}
+export type StreamsConfigSaveAttemptedProps = StreamsConfigChangeProps;
+
+export type StreamsConfigSavedProps = StreamsConfigChangeProps;
 
 export interface StreamsConfigSaveFailedProps {
   stage: 'validate' | 'persist';
@@ -95,10 +94,7 @@ export interface StreamsConfigSaveFailedProps {
   surface: 'canvas';
 }
 
-export interface StreamsConfigDiscardedProps {
-  surface: 'canvas';
-  changed_node_types: string[];
-}
+export type StreamsConfigDiscardedProps = StreamsConfigChangeProps;
 
 export interface StreamsMapViewedProps {
   mode: 'read_only' | 'editing';

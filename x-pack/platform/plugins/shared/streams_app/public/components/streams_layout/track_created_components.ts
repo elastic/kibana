@@ -5,17 +5,15 @@
  * 2.0.
  */
 
-import type { Unit } from '../services/unit_repository';
-import {
-  getConfiguredDestinations,
-  getUnitDestinations,
-} from '../components/streams_layout/destinations/destination_models';
-import {
-  getConfiguredSources,
-  getUnitSources,
-} from '../components/streams_layout/sources/source_models';
-import type { StreamsDestinationCreatedProps, StreamsSourceCreatedProps } from './unit_types';
-import { toSourceType, toStorageType } from './unit_value_sets';
+import type { Unit } from '../../services/unit_repository';
+import type { StreamsTelemetryClient } from '../../telemetry/client';
+import type {
+  StreamsDestinationCreatedProps,
+  StreamsSourceCreatedProps,
+} from '../../telemetry/unit_types';
+import { toSourceType, toStorageType } from '../../telemetry/unit_value_sets';
+import { getConfiguredDestinations, getUnitDestinations } from './destinations/destination_models';
+import { getConfiguredSources, getUnitSources } from './sources/source_models';
 
 export const getCreatedComponents = (
   before: Unit,
@@ -50,4 +48,15 @@ export const getCreatedComponents = (
     });
 
   return { sources: createdSources, destinations: createdDestinations };
+};
+
+/** Reports the managed sources and destinations that `after` adds to the persisted `before`. */
+export const trackCreatedComponents = (
+  telemetryClient: Pick<StreamsTelemetryClient, 'trackSourceCreated' | 'trackDestinationCreated'>,
+  before: Unit,
+  after: Unit
+): void => {
+  const { sources, destinations } = getCreatedComponents(before, after);
+  sources.forEach((source) => telemetryClient.trackSourceCreated(source));
+  destinations.forEach((destination) => telemetryClient.trackDestinationCreated(destination));
 };

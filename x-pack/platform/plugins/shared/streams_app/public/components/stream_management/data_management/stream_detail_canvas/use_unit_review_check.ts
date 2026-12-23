@@ -45,6 +45,15 @@ const TOO_LARGE = i18n.translate('xpack.streams.canvas.reviewModal.checkTooLarge
 
 const unique = (messages: string[]): string[] => [...new Set(messages)];
 
+const requestFailedCheck = (message: string): UnitReviewCheck => ({
+  status: 'invalid',
+  errors: [message],
+  warnings: [],
+  codes: [],
+  errorCount: 1,
+  requestFailed: true,
+});
+
 const isError = ({ severity }: StreamsUnit.Diagnostic): boolean => severity === 'error';
 
 const toCheck = ({
@@ -79,23 +88,9 @@ const toFailedCheck = (error: Error): UnitReviewCheck => {
   switch (error.response?.status ?? error.body?.statusCode) {
     case 400:
     case 403:
-      return {
-        status: 'invalid',
-        errors: [error.body?.message ?? error.message],
-        warnings: [],
-        codes: [],
-        errorCount: 1,
-        requestFailed: true,
-      };
+      return requestFailedCheck(error.body?.message ?? error.message);
     case 413:
-      return {
-        status: 'invalid',
-        errors: [TOO_LARGE],
-        warnings: [],
-        codes: [],
-        errorCount: 1,
-        requestFailed: true,
-      };
+      return requestFailedCheck(TOO_LARGE);
     default:
       return { status: 'unavailable' };
   }

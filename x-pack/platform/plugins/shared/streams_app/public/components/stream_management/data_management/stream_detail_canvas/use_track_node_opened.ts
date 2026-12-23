@@ -60,11 +60,14 @@ export const useTrackNodeOpened = ({
             return;
           }
           case DESTINATION_NODE_TYPE: {
-            const { destinationId } = node.data;
+            const { destinationId, hasSavedSource } = node.data;
             if (destinationId && !(flyoutKind === 'destination' && flyoutName === destinationId)) {
+              // The node ignores the cached stats of a destination that no saved source feeds.
               report(
                 node.type,
-                getDestinationTelemetryStatus(components.destination[destinationId]?.entry)
+                getDestinationTelemetryStatus(
+                  hasSavedSource ? components.destination[destinationId]?.entry : undefined
+                )
               );
             }
             return;

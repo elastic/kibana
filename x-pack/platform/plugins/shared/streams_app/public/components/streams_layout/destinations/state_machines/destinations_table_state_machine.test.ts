@@ -34,7 +34,7 @@ const waitForReady = (actor: TableActor) => waitFor(actor, (snapshot) => snapsho
 
 describe('destinationsTableStateMachine', () => {
   const unit = createDefaultUnit();
-  const telemetryClient = { trackCreatedComponents: jest.fn() };
+  const telemetryClient = { trackSourceCreated: jest.fn(), trackDestinationCreated: jest.fn() };
   let actor: TableActor;
   let load: jest.Mock;
   let persist: jest.Mock;
@@ -43,7 +43,7 @@ describe('destinationsTableStateMachine', () => {
     const fetch = jest.fn(async (endpoint: string) =>
       endpoint.startsWith('GET /internal/streams/unit/') ? { destinations: {} } : {}
     );
-    telemetryClient.trackCreatedComponents.mockReset();
+    telemetryClient.trackDestinationCreated.mockReset();
     load = jest.fn().mockResolvedValue(unit);
     persist = jest.fn(async (unitDefinition) => unitDefinition);
     actor = createActor(destinationsTableStateMachine, {
@@ -81,7 +81,9 @@ describe('destinationsTableStateMachine', () => {
       secrets: { 's3-archive-access-key-id': 'AKIA' },
     });
     await waitForReady(actor);
-    expect(telemetryClient.trackCreatedComponents.mock.calls).toEqual([[unit, saved]]);
+    expect(telemetryClient.trackDestinationCreated.mock.calls).toEqual([
+      [{ storage_type: 'external', destinations_of_type: 1 }],
+    ]);
     expect(persist).toHaveBeenCalledWith(unit, { 's3-archive-access-key-id': 'AKIA' });
     expect(actor.getSnapshot().context.pendingSecrets).toBeUndefined();
   });
@@ -98,7 +100,7 @@ describe('destinationsTableStateMachine', () => {
     await waitFor(actor, (snapshot) => snapshot.matches('failed'));
     expect(actor.getSnapshot().context.pendingSecrets).toBeUndefined();
     expect(actor.getSnapshot().context.error).toBeUndefined();
-    expect(telemetryClient.trackCreatedComponents).not.toHaveBeenCalled();
+    expect(telemetryClient.trackDestinationCreated).not.toHaveBeenCalled();
   });
 
   it.each([

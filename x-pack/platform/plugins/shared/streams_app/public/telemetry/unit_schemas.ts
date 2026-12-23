@@ -129,21 +129,19 @@ export const streamsProcessingStepAddedSchema: RootSchema<StreamsProcessingStepA
   processor_count: long('The number of processors in the applied draft'),
 };
 
-export const streamsConfigSaveAttemptedSchema: RootSchema<StreamsConfigSaveAttemptedProps> = {
-  surface: keyword('The surface the save came from: canvas'),
+const configChangeSchema = (action: 'save' | 'discard') => ({
+  surface: keyword(`The surface the ${action} came from: canvas`),
   changed_node_types: keywordArray(
     CHANGED_NODE_TYPES_DESCRIPTION,
     CHANGED_NODE_TYPE_ITEM_DESCRIPTION
   ),
-};
+});
 
-export const streamsConfigSavedSchema: RootSchema<StreamsConfigSavedProps> = {
-  surface: keyword('The surface the save came from: canvas'),
-  changed_node_types: keywordArray(
-    CHANGED_NODE_TYPES_DESCRIPTION,
-    CHANGED_NODE_TYPE_ITEM_DESCRIPTION
-  ),
-};
+export const streamsConfigSaveAttemptedSchema: RootSchema<StreamsConfigSaveAttemptedProps> =
+  configChangeSchema('save');
+
+export const streamsConfigSavedSchema: RootSchema<StreamsConfigSavedProps> =
+  configChangeSchema('save');
 
 export const streamsConfigSaveFailedSchema: RootSchema<StreamsConfigSaveFailedProps> = {
   stage: keyword('The stage that failed: validate or persist'),
@@ -155,13 +153,8 @@ export const streamsConfigSaveFailedSchema: RootSchema<StreamsConfigSaveFailedPr
   surface: keyword('The surface the save came from: canvas'),
 };
 
-export const streamsConfigDiscardedSchema: RootSchema<StreamsConfigDiscardedProps> = {
-  surface: keyword('The surface the discard came from: canvas'),
-  changed_node_types: keywordArray(
-    CHANGED_NODE_TYPES_DESCRIPTION,
-    CHANGED_NODE_TYPE_ITEM_DESCRIPTION
-  ),
-};
+export const streamsConfigDiscardedSchema: RootSchema<StreamsConfigDiscardedProps> =
+  configChangeSchema('discard');
 
 export const streamsMapViewedSchema: RootSchema<StreamsMapViewedProps> = {
   mode: keyword('The Map mode: read_only or editing'),

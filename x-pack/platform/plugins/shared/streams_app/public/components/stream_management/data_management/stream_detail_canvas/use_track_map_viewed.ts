@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useKibana } from '../../../../hooks/use_kibana';
 import type { Unit } from '../../../../services/unit_repository';
 import { safeTrack } from '../../../../telemetry/safe_track';
@@ -43,8 +43,16 @@ export const useTrackMapViewed = ({
   } = useKibana();
   const statsActorRef = useStatsManagerActorRef();
   const latest = useRef({ unit, savedConnectedDestinationIds, nodeCount, readOnly });
-  latest.current = { unit, savedConnectedDestinationIds, nodeCount, readOnly };
+  if (isUnitLoaded) {
+    latest.current = { unit, savedConnectedDestinationIds, nodeCount, readOnly };
+  }
   const hasReported = useRef(false);
+  const reportOnLeave = useRef<() => void>();
+  const [isWaiting, setIsWaiting] = useState(false);
+
+  // Leaving reports from a layout cleanup, which runs before StreamsLayout clears the unit context.
+  // Arming after a commit keeps the StrictMode effect replay from reporting early.
+  useLayoutEffect(() => (isWaiting ? () => reportOnLeave.current?.() : undefined), [isWaiting]);
 
   useEffect(() => {
     if (!isUnitLoaded || hasReported.current) {
@@ -103,6 +111,10 @@ export const useTrackMapViewed = ({
     const subscription = statsActorRef.subscribe(reportWhenSettled);
     const timeout = setTimeout(report, MAP_VIEWED_STATS_TIMEOUT_MS);
     reportWhenSettled();
+    if (!hasReported.current) {
+      reportOnLeave.current = report;
+      setIsWaiting(true);
+    }
 
     return () => {
       clearTimeout(timeout);

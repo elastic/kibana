@@ -5,16 +5,10 @@
  * 2.0.
  */
 
-import { createDefaultUnit } from '../services/unit_repository';
-import {
-  createUnitDestination,
-  withUnitDestinations,
-} from '../components/streams_layout/destinations/destination_models';
-import {
-  createUnitSource,
-  withUnitSources,
-} from '../components/streams_layout/sources/source_models';
-import { getCreatedComponents } from './created_components';
+import { createDefaultUnit } from '../../services/unit_repository';
+import { createUnitDestination, withUnitDestinations } from './destinations/destination_models';
+import { createUnitSource, withUnitSources } from './sources/source_models';
+import { getCreatedComponents } from './track_created_components';
 
 const base = createDefaultUnit();
 const otlp = (id: string) => createUnitSource({ id, name: `Secret ${id}`, type: 'otlp' });

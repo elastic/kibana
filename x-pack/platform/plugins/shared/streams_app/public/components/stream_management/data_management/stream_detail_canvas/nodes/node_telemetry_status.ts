@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { hasDestinationData } from '../../../../../services/unit_stats_client/map_stats_response';
 import type {
   DestinationStatsView,
   SourceStatsView,
@@ -14,6 +13,10 @@ import type { NodeTelemetryStatus } from '../../../../../telemetry/unit_types';
 import type { StatsEntry } from '../../../../unit_stats/state_management/types';
 import { hasDestinationFailures } from '../../../../streams_layout/destinations/destination_failures';
 import { hasSourceAuthFailures } from '../../../../streams_layout/sources/source_failures';
+
+// The node shows "Data not flowing in" without a rate or a latency, so the status follows it.
+const hasDestinationFlow = ({ eventsRate, latencyAverage }: DestinationStatsView): boolean =>
+  eventsRate !== null || latencyAverage !== null;
 
 export const getSourceTelemetryStatus = (
   entry: StatsEntry<SourceStatsView> | undefined
@@ -60,7 +63,7 @@ export const getDestinationTelemetryStatus = (
       if (hasDestinationFailures(entry.stats.failed)) {
         return 'error';
       }
-      return hasDestinationData(entry.stats) ? 'healthy' : 'warning';
+      return hasDestinationFlow(entry.stats) ? 'healthy' : 'warning';
     default:
       return 'unknown';
   }

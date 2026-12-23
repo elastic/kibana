@@ -18,7 +18,10 @@ import {
 } from '@kbn/deeplinks-observability';
 import { SECURITY_APP_ID } from '@kbn/deeplinks-security';
 import type { UnitChange } from '../services/unit_changes';
-import { REMOTE_ELASTICSEARCH_TYPE } from '../components/streams_layout/destinations/types';
+import type {
+  DestinationStorageKind,
+  DestinationType,
+} from '../components/streams_layout/destinations/types';
 import type { SourceTelemetryType, StorageTelemetryType } from './unit_types';
 
 const SOURCE_TYPES = [
@@ -87,31 +90,30 @@ export const toFromApp = (appId: string): string => toKnown(appId, FROM_APPS);
 
 export const toSourceType = (type: string): SourceTelemetryType => toKnown(type, SOURCE_TYPES);
 
-export const toStorageType = (type: string): StorageTelemetryType => {
-  switch (type) {
-    case 'elasticsearch':
-      return 'local_elasticsearch';
-    case REMOTE_ELASTICSEARCH_TYPE:
-      return 'remote_elasticsearch';
-    case 's3':
-      return 'external';
-    default:
-      return 'other';
-  }
+// A new destination type fails to compile here instead of silently mapping to other.
+const STORAGE_TYPES: Readonly<Record<DestinationType, StorageTelemetryType>> = {
+  elasticsearch: 'local_elasticsearch',
+  remote_elasticsearch: 'remote_elasticsearch',
+  s3: 'external',
 };
 
-export const toFormStorageType = (storageKind: string): StorageTelemetryType => {
-  switch (storageKind) {
-    case 'local_elasticsearch':
-      return 'local_elasticsearch';
-    case 'remote_elasticsearch':
-      return 'remote_elasticsearch';
-    case 'external_storage':
-      return 'external';
-    default:
-      return 'other';
-  }
+// The create modal's form values differ from the persisted destination types.
+const FORM_STORAGE_TYPES: Readonly<Record<DestinationStorageKind, StorageTelemetryType>> = {
+  local_elasticsearch: 'local_elasticsearch',
+  remote_elasticsearch: 'remote_elasticsearch',
+  external_storage: 'external',
 };
+
+const toStorageTelemetryType = (
+  types: Readonly<Record<string, StorageTelemetryType>>,
+  value: string
+): StorageTelemetryType => (Object.hasOwn(types, value) ? types[value] : 'other');
+
+export const toStorageType = (type: string): StorageTelemetryType =>
+  toStorageTelemetryType(STORAGE_TYPES, type);
+
+export const toFormStorageType = (storageKind: string): StorageTelemetryType =>
+  toStorageTelemetryType(FORM_STORAGE_TYPES, storageKind);
 
 export const toProcessorTypes = (types: readonly string[]): string[] =>
   uniqueSorted(types.map((type) => toKnown(type, PROCESSOR_TYPES)));

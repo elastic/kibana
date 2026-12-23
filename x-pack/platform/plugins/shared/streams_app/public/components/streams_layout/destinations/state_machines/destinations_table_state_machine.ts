@@ -25,6 +25,7 @@ import {
 import { getFormattedError } from '../../../../util/errors';
 import type { StreamsTelemetryClient } from '../../../../telemetry/client';
 import { safeTrack } from '../../../../telemetry/safe_track';
+import { trackCreatedComponents } from '../../track_created_components';
 
 export interface DestinationsTableSortingColumn {
   id: string;
@@ -138,7 +139,8 @@ export const destinationsTableStateMachine = setup({
         return;
       }
       safeTrack(() =>
-        context.telemetryClient.trackCreatedComponents(
+        trackCreatedComponents(
+          context.telemetryClient,
           context.unitDefinition,
           event.output.unitDefinition
         )

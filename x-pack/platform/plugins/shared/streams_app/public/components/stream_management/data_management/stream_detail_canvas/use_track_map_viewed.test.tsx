@@ -5,11 +5,16 @@
  * 2.0.
  */
 
-import { Subject } from 'rxjs';
-import { renderHook } from '@testing-library/react';
+import React, { useEffect, type ReactNode } from 'react';
+import { Subject, type BehaviorSubject } from 'rxjs';
+import { render, renderHook } from '@testing-library/react';
+import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import { STATS_FIXTURE_RESPONSES } from '../../../../services/unit_stats_client/fixture_unit_stats_client';
 import { mapStatsResponse } from '../../../../services/unit_stats_client/map_stats_response';
 import { createDefaultUnit, type Unit } from '../../../../services/unit_repository';
+import { hashUnitId } from '../../../../telemetry/hash_unit_id';
+import { StreamsTelemetryService } from '../../../../telemetry/service';
+import type { StreamsUnitContext } from '../../../../telemetry/unit_types';
 import type { StatsComponents } from '../../../unit_stats/state_management/types';
 import { MAP_VIEWED_STATS_TIMEOUT_MS, useTrackMapViewed } from './use_track_map_viewed';
 
@@ -51,7 +56,10 @@ const source = { 'otlp-input': { registrants: ['node'], entry: sources['otlp-inp
 
 type Props = Parameters<typeof useTrackMapViewed>[0];
 
-const renderTracking = (props: Partial<Props> = {}) =>
+const renderTracking = (
+  props: Partial<Props> = {},
+  options?: { wrapper: typeof React.StrictMode }
+) =>
   renderHook((current: Props) => useTrackMapViewed(current), {
     initialProps: {
       unit: unitWithSource('otlp'),
@@ -61,7 +69,10 @@ const renderTracking = (props: Partial<Props> = {}) =>
       isUnitLoaded: true,
       ...props,
     },
+    ...options,
   });
+
+const pendingDestination = { es: { registrants: ['node'], entry: { status: 'loading' as const } } };
 
 describe('useTrackMapViewed', () => {
   beforeEach(() => {
@@ -78,7 +89,7 @@ describe('useTrackMapViewed', () => {
       source,
       destination: { es: { registrants: ['node'], entry: { status: 'loading' } } },
     });
-    renderTracking();
+    const { unmount } = renderTracking();
     expect(mockTelemetryClient.trackMapViewed).not.toHaveBeenCalled();
 
     setComponents({
@@ -87,6 +98,7 @@ describe('useTrackMapViewed', () => {
     });
     setComponents({});
     jest.advanceTimersByTime(MAP_VIEWED_STATS_TIMEOUT_MS);
+    unmount();
     expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledTimes(1);
     expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith({
       mode: 'editing',
@@ -127,6 +139,98 @@ describe('useTrackMapViewed', () => {
     expect(mockTelemetryClient.trackMapViewed).toHaveBeenCalledWith(
       expect.objectContaining({ source_count: 1, destination_count: 1, error_node_count: 0 })
     );
+  });
+
+  it.each([
+    ['', undefined],
+    [' under StrictMode', { wrapper: React.StrictMode }],
+  ])('reports once when the user leaves before stats settle%s', (_, options) => {
+    setComponents({ source, destination: pendingDestination });
+    const { rerender, unmount } = renderTracking({}, options);
+    expect(mockTelemetryClient.trackMapViewed).not.toHaveBeenCalled();
+
+    // A temporary loading state is not leaving, and keeps the last loaded snapshot.
+    rerender({
+      unit: createDefaultUnit(),
+      savedConnectedDestinationIds: new Set<string>(),
+      nodeCount: 0,
+      readOnly: false,
+      isUnitLoaded: false,
+    });
+    expect(mockTelemetryClient.trackMapViewed).not.toHaveBeenCalled();
+
+    unmount();
+    jest.advanceTimersByTime(MAP_VIEWED_STATS_TIMEOUT_MS);
+    setComponents({ source });
+
+    expect(mockTelemetryClient.trackMapViewed.mock.calls).toEqual([
+      [
+        {
+          mode: 'editing',
+          source_count: 1,
+          destination_count: 1,
+          node_count: 2,
+          error_node_count: 1,
+        },
+      ],
+    ]);
+  });
+
+  it('does not report a visit that never loaded', () => {
+    const { unmount } = renderTracking({ isUnitLoaded: false });
+    unmount();
+    jest.advanceTimersByTime(MAP_VIEWED_STATS_TIMEOUT_MS);
+    expect(mockTelemetryClient.trackMapViewed).not.toHaveBeenCalled();
+  });
+
+  it('keeps the unit context of the event when Streams unmounts as a whole', () => {
+    const reported: Array<{ eventType: string; context: StreamsUnitContext }> = [];
+    let context: StreamsUnitContext = {};
+    const analytics = {
+      registerEventType: jest.fn(),
+      registerContextProvider: ({ context$ }: { context$: BehaviorSubject<StreamsUnitContext> }) =>
+        context$.subscribe((value) => {
+          context = value;
+        }),
+      reportEvent: (eventType: string) => reported.push({ eventType, context }),
+    } as unknown as AnalyticsServiceSetup;
+    const service = new StreamsTelemetryService();
+    service.setup(analytics);
+    const client = service.getClient();
+    mockTelemetryClient.trackMapViewed.mockImplementation(client.trackMapViewed.bind(client));
+
+    // The layout sets the context and clears it in a passive effect, as StreamsLayout does.
+    const Layout = ({ children }: { children: ReactNode }) => {
+      useEffect(() => {
+        client.setUnitContext({ unitId: 'default', canManage: true });
+        return () => client.clearUnitContext();
+      }, []);
+      return <>{children}</>;
+    };
+    const MapView = () => {
+      useTrackMapViewed({
+        unit: unitWithSource('otlp'),
+        savedConnectedDestinationIds: new Set(['es']),
+        nodeCount: 2,
+        readOnly: false,
+        isUnitLoaded: true,
+      });
+      return null;
+    };
+    setComponents({ source, destination: pendingDestination });
+    const { unmount } = render(
+      <Layout>
+        <MapView />
+      </Layout>
+    );
+    unmount();
+
+    expect(reported).toEqual([
+      {
+        eventType: 'streams-map-viewed',
+        context: { unit_id: hashUnitId('default'), user_role: 'editor' },
+      },
+    ]);
   });
 
   it('counts known errors when stats time out', () => {

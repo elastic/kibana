@@ -12,6 +12,7 @@ import { readDiagnostics } from '../../../../../services/unit_diagnostics';
 import { isDelegatingRoute } from '../../../../../services/unit_pipeline';
 import { getUnitProblems } from '../../../../../services/unit_problems';
 import { safeTrack } from '../../../../../telemetry/safe_track';
+import { trackCreatedComponents } from '../../../../streams_layout/track_created_components';
 import {
   toChangedNodeTypes,
   toClientProblemCodes,
@@ -84,7 +85,7 @@ export const createTrackUnitSavedAction =
     safeTrack(() => {
       const { context, event } = args;
       if (event.type === 'xstate.done.actor.persistUnitDefinition') {
-        telemetryClient.trackCreatedComponents(context.unit, event.output.unit);
+        trackCreatedComponents(telemetryClient, context.unit, event.output.unit);
       }
     });
   };
