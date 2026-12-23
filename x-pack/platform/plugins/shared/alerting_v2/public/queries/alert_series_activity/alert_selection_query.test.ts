@@ -29,13 +29,13 @@ describe('buildAlertSelectionQuery', () => {
     expect(queryString).toContain('hash-2');
   });
 
-  it('ranks episodes by most recent activity per series', () => {
+  it('ranks alerts by most recent activity per series', () => {
     expect(queryString).toContain('last_ts = MAX(@timestamp)');
     expect(queryString).toContain('BY episode.id, group_hash');
     expect(queryString).toContain('SORT last_ts DESC');
   });
 
-  it('caps episodes per lane before the global ceiling', () => {
+  it('caps alerts per lane before the global ceiling', () => {
     expect(queryString).toContain(`LIMIT ${MAX_ALERTS_PER_LANE} BY group_hash`);
     // Per-lane cap precedes the global limit.
     expect(queryString.indexOf(`LIMIT ${MAX_ALERTS_PER_LANE} BY group_hash`)).toBeLessThan(

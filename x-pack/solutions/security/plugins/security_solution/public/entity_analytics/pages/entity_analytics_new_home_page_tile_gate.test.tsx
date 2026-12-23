@@ -71,8 +71,6 @@ let mockRowsMode: 'resolved' | 'individual' = 'individual';
 let mockUrlStateOverrides: Record<string, unknown> = {};
 jest.mock('../components/home/entities_grid/hooks/use_entity_analytics_url_state', () => ({
   useEntityAnalyticsUrlState: () => ({
-    timeRange: '7d',
-    setTimeRange: jest.fn(),
     entityFilters: jest.requireActual('../components/home/entities_grid/common')
       .EMPTY_ENTITY_FILTERS,
     setEntityFilters: jest.fn(),
@@ -88,6 +86,12 @@ jest.mock('../components/home/entities_grid/hooks/use_entity_analytics_url_state
     expandedIds: [],
     toggleExpandedId: jest.fn(),
     ...mockUrlStateOverrides,
+  }),
+}));
+jest.mock('../components/home/use_entity_analytics_time_range', () => ({
+  useEntityAnalyticsTimeRange: () => ({
+    timeRange: mockUrlStateOverrides.timeRange ?? '7d',
+    setTimeRange: jest.fn(),
   }),
 }));
 jest.mock('../components/home/entities_grid/hooks/use_search_bar_expression', () => ({
