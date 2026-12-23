@@ -57,7 +57,8 @@ const getDeepLinkIds = async ({
       { id: 'detections', title: 'Detections', path: '/detections' },
       { id: 'knowledge', title: 'Knowledge', path: '/knowledge' },
       { id: 'settings', title: 'Settings', path: '/settings' },
-      { id: 'rules', title: 'Rules', path: '/rules' },
+      { id: 'rules', title: 'Rules', path: '/detections/rules' },
+      { id: 'sources', title: 'Sources', path: '/sources' },
     ],
   };
   return appUpdater$
@@ -138,10 +139,11 @@ describe('startNightshiftServices', () => {
       'knowledge',
       'settings',
       'rules',
+      'sources',
     ]);
     expect(
       await getDeepLinkIds({ nightshiftInvestigations: { investigationsClient: {} } })
-    ).toEqual(['overview', 'automations', 'detections', 'knowledge', 'settings', 'rules']);
+    ).toEqual(['overview', 'automations', 'detections', 'knowledge', 'settings', 'rules', 'sources']);
   });
 
   it('hides the Nightshift section links while the space sets up or onboards', async () => {
@@ -150,6 +152,6 @@ describe('startNightshiftServices', () => {
         nightshiftInvestigations: { investigationsClient: {} },
         hidesSectionLinks: true,
       })
-    ).toEqual(['overview', 'settings', 'rules']);
+    ).toEqual(['overview', 'settings', 'sources']);
   });
 });

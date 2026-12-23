@@ -152,7 +152,7 @@ function renderPage(initialPath = '/') {
 
 describe('NightshiftPage', () => {
   beforeEach(() => {
-    hidesSectionLinks$ = new BehaviorSubject(true);
+    hidesSectionLinks$ = new BehaviorSubject(false);
     mockSpaceBasePath = `/s/nightshift-page-test-${nextTestSpace++}`;
     navigateToApp.mockClear();
     navigateToUrl.mockClear();
@@ -223,6 +223,7 @@ describe('NightshiftPage', () => {
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
       expect(screen.getByTestId('nightshiftModelBannersStub')).toBeInTheDocument();
+      expect(hidesSectionLinks$.getValue()).toBe(true);
     });
 
     it('shows the app once the space is set up', async () => {
@@ -571,6 +572,20 @@ describe('NightshiftPage', () => {
 
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(hidesSectionLinks$.getValue()).toBe(true);
+    });
+
+    it('does not publish the section links state while the onboarding read is pending', async () => {
+      withInvestigationsClient();
+      mockUseOnboardingVisibility.mockReturnValue({
+        isLoading: true,
+        showOnboarding: false,
+        dismiss: jest.fn(),
+      });
+      const publish = jest.spyOn(hidesSectionLinks$, 'next');
+      renderPage();
+
+      await waitFor(() => expect(mockUseOnboardingVisibility).toHaveBeenCalled());
+      expect(publish).not.toHaveBeenCalled();
     });
 
     it('shows the section links once onboarding ends', async () => {

@@ -13,6 +13,7 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/public';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '@kbn/nightshift-investigations-plugin/common';
+import type { NightshiftLinkId } from '@kbn/deeplinks-observability';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import {
   catchError,
@@ -33,8 +34,15 @@ const LazySlackDeliveryFailureCallout = React.lazy(async () => {
   return { default: SlackDeliveryFailureCallout };
 });
 
+const SECTION_LINK_IDS: readonly string[] = [
+  'automations',
+  'detections',
+  'knowledge',
+  'rules',
+  'knowledge_indicators',
+] satisfies NightshiftLinkId[];
+
 /** Starts focused-event auto-attach and updates app visibility from the detection availability API. */
-const SECTION_LINK_IDS = ['automations', 'detections', 'knowledge'];
 
 export const startNightshiftServices = ({
   pluginsStart,
