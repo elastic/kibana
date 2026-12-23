@@ -10,9 +10,11 @@ import type { CoreSetup, CoreStart, KibanaRequest, Logger } from '@kbn/core/serv
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { AlertingServerStart, RulesClient } from '@kbn/alerting-plugin/server';
 import type {
+  ConcreteTaskInstance,
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
+import { TaskAlreadyRunningError, TaskStatus } from '@kbn/task-manager-plugin/server';
 import type { Writable } from '@kbn/utility-types';
 import type { StartPlugins } from '../../../../../../plugin_contract';
 import { enrichFilterWithRuleTypeMapping } from '../enrich_filter_with_rule_type_mappings';
@@ -389,4 +391,33 @@ export const scheduleRuleSearchSyncTask = async (
     },
     { request }
   );
+};
+
+/** A write of the task document during a run makes the final update of that run fail. */
+export const isRuleSearchSyncTaskRunning = ({ status }: ConcreteTaskInstance): boolean =>
+  status === TaskStatus.Running || status === TaskStatus.Claiming;
+
+/** Call it only when the task does not run. */
+export const requestRuleSearchFullSync = async (
+  taskManager: TaskManagerStartContract,
+  request: KibanaRequest
+): Promise<void> => {
+  const id = ruleSearchSyncTaskId(request.spaceId);
+  const fullWalkRequestedAt = new Date().toISOString();
+  const { errors } = await taskManager.bulkUpdateState(
+    [id],
+    (state) => ({ ...state, fullWalkRequestedAt }),
+    { request, regenerateApiKey: true }
+  );
+  if (errors.length > 0) {
+    throw new Error(`Could not update the AI search sync task: ${errors[0].error.message}`);
+  }
+  try {
+    await taskManager.runSoon(id, { requestImmediateClaim: true });
+  } catch (error) {
+    // A run claimed after the state write reads the new state.
+    if (!(error instanceof TaskAlreadyRunningError)) {
+      throw error;
+    }
+  }
 };

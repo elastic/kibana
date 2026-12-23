@@ -20,6 +20,7 @@ import { registerLegacyRuleActionsRoutes } from '../lib/detection_engine/rule_ac
 import { registerRuleExceptionsRoutes } from '../lib/detection_engine/rule_exceptions';
 import { registerRuleGapsRoutes } from '../lib/detection_engine/rule_gaps';
 import { registerRuleManagementRoutes } from '../lib/detection_engine/rule_management';
+import type { RuleAiSearchService } from '../lib/detection_engine/rule_management/logic/search/ai_search';
 import { registerRuleMonitoringRoutes } from '../lib/detection_engine/rule_monitoring';
 import { registerRulePreviewRoutes } from '../lib/detection_engine/rule_preview';
 
@@ -88,6 +89,7 @@ export const initRoutes = (
   trialCompanionDeps: TrialCompanionRoutesDeps,
   enableDataGeneratorRoutes: boolean,
   platformCpsEnabled: boolean,
+  ruleAiSearch: RuleAiSearchService,
   eventBus?: SecuritySolutionEventBus
 ) => {
   registerFleetIntegrationsRoutes(router, logger);
@@ -95,7 +97,7 @@ export const initRoutes = (
   registerPrebuiltRulesRoutes(router, logger);
   registerRuleExceptionsRoutes(router);
   registerManageExceptionsRoutes(router);
-  registerRuleManagementRoutes(router, config, ml, logger);
+  registerRuleManagementRoutes(router, config, ml, logger, ruleAiSearch);
   registerRuleMonitoringRoutes(router);
   registerRuleGapsRoutes(router);
   registerRulePreviewRoutes(

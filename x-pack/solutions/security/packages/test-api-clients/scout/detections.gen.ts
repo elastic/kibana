@@ -49,6 +49,11 @@ import type {
   DeleteRuleResponse,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/delete_rule/delete_rule_route.gen';
 import type {
+  DisableRuleAiSearchResponse,
+  EnableRuleAiSearchResponse,
+  GetRuleAiSearchStatusResponse,
+} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/ai_search/ai_search_route.gen';
+import type {
   ExportRulesRequestQueryInput,
   ExportRulesRequestBodyInput,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/export_rules/export_rules_route.gen';
@@ -453,6 +458,52 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
     );
   },
   /**
+      * Removes the sync task of the space, and deletes the rule documents of the space from the index.
+
+      */
+  async disableRuleAiSearch<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, DisableRuleAiSearchResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rules/ai_search/_disable`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, DisableRuleAiSearchResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
+      * Schedules the sync task of the space, which starts the first sync. The runs use an API key of
+the user who turns AI search on. When AI search is already on, it replaces the API key with one
+of this user, and starts a full sync. It returns 409 while a run of the task is in progress.
+
+      */
+  async enableRuleAiSearch<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, EnableRuleAiSearchResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rules/ai_search/_enable`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, EnableRuleAiSearchResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
       * Export detection rules to an `.ndjson` file. The following configuration items are also included in the `.ndjson` file:
 - Actions
 - Exception lists
@@ -561,6 +612,24 @@ requirement every operation returns `403`.
       headers: {
         'kbn-xsrf': 'true',
         [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  async getRuleAiSearchStatus<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetRuleAiSearchStatusResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rules/ai_search`;
+
+    return apiClient.get<ScoutResponseBody<TResponseType, GetRuleAiSearchStatusResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
         [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
         ...options.headers,
       },

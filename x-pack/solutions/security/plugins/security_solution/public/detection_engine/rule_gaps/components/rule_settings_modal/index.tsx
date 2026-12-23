@@ -38,11 +38,14 @@ import {
 } from '../../api/hooks/use_gap_auto_fill_scheduler';
 import * as i18n from '../../translations';
 import { useGapAutoFillSchedulerContext } from '../../context/gap_auto_fill_scheduler_context';
+import { RuleAiSearchSettings } from '../../../rule_management_ui/components/rule_ai_search_settings/rule_ai_search_settings';
+import { useRuleAiSearchSetting } from '../../../rule_management_ui/components/rule_ai_search_settings/use_rule_ai_search_setting';
 import { GapAutoFillLogsFlyout } from '../gap_auto_fill_logs';
 
 export interface RuleSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  canConfigureAiSearch?: boolean;
 }
 
 const isGapReason = (reason: string): reason is GapReason =>
@@ -65,7 +68,11 @@ const buildExcludedReasons = <T extends string>(
   return includeDisabledGaps ? otherReasons : [...otherReasons, gapReasonType.RULE_DISABLED];
 };
 
-export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, onClose }) => {
+export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({
+  isOpen,
+  onClose,
+  canConfigureAiSearch,
+}) => {
   const {
     canEditGapAutoFill,
     canAccessGapAutoFill,
@@ -125,7 +132,11 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   // Covers the advanced setting write too, which is not a mutation, so a second click while a
   // save is in flight cannot save (and toast) again
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const isSaving = isSubmitting || upsertMutation.isLoading || patchMutation.isLoading;
+  const aiSearch = useRuleAiSearchSetting({
+    isShown: canConfigureAiSearch === true,
+    isSavingOtherSettings: isSubmitting || upsertMutation.isLoading || patchMutation.isLoading,
+  });
+  const { isSaving } = aiSearch;
 
   // While the refetch on open has not settled the switch shows the previous state, so neither
   // it nor Save may act on it
@@ -141,7 +152,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   const isSaveDisabled =
     isSaving ||
     (canAccessGapAutoFill && isSchedulerUnsettled) ||
-    (!canSaveAutoFill && !canSaveGapScope);
+    (!canSaveAutoFill && !canSaveGapScope && !aiSearch.isShown);
 
   const onSave = async () => {
     setIsSubmitting(true);
@@ -183,6 +194,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
         );
       }
 
+      await aiSearch.save();
+
       addSuccess({
         title: i18n.RULE_SETTINGS_TOAST_TITLE,
         text: i18n.RULE_SETTINGS_TOAST_TEXT,
@@ -195,7 +208,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     }
   };
 
-  if (!canAccessGapAutoFill && !gapReasonDetectionEnabled) return null;
+  if (!canAccessGapAutoFill && !gapReasonDetectionEnabled && !aiSearch.isShown) return null;
 
   return (
     <div>
@@ -317,6 +330,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
                 <EuiSpacer size="m" />
               </>
             )}
+
+            <RuleAiSearchSettings {...aiSearch.settingsProps} />
           </EuiModalBody>
           <EuiModalFooter>
             <EuiButtonEmpty
