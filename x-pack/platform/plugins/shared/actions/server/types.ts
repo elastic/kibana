@@ -167,6 +167,10 @@ export interface PreSaveConnectorHookParams<
   request: KibanaRequest;
   services: HookServices;
   isUpdate: boolean;
+  /** The saved config that an update replaces. */
+  previousConfig?: Config;
+  /** `false` when the connector is saved with its outbound actions turned off. */
+  isOutboundActionsEnabled?: boolean;
 }
 
 export interface PostSaveConnectorHookParams<
@@ -181,7 +185,14 @@ export interface PostSaveConnectorHookParams<
   services: HookServices;
   isUpdate: boolean;
   wasSuccessful: boolean;
+  /** The saved config that an update replaces. */
+  previousConfig?: Config;
+  /** `false` when the connector is saved with its outbound actions turned off. */
+  isOutboundActionsEnabled?: boolean;
 }
+
+export type PreDeleteConnectorHookParams<Config extends ActionTypeConfig = ActionTypeConfig> =
+  PostDeleteConnectorHookParams<Config>;
 
 export interface PostDeleteConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
@@ -199,7 +210,7 @@ export interface PostDeleteConnectorHookParams<
 // secrets to external plugins.
 export type ConnectorLifecyclePostCreateParams = Omit<
   PostSaveConnectorHookParams,
-  'secrets' | 'isUpdate'
+  'secrets' | 'isUpdate' | 'previousConfig' | 'isOutboundActionsEnabled'
 > & {
   connectorType: string;
   connectorName: string;
@@ -318,6 +329,8 @@ export interface ActionTypeCoreFields<
   getService?: (params: ServiceParams<Config, Secrets>) => SubActionConnector<Config, Secrets>;
   preSaveHook?: (params: PreSaveConnectorHookParams<Config, Secrets>) => Promise<void>;
   postSaveHook?: (params: PostSaveConnectorHookParams<Config, Secrets>) => Promise<void>;
+  /** Runs before anything of the connector is deleted. Throw to keep the connector. */
+  preDeleteHook?: (params: PreDeleteConnectorHookParams<Config>) => Promise<void>;
   postDeleteHook?: (params: PostDeleteConnectorHookParams<Config, Secrets>) => Promise<void>;
 }
 

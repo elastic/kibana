@@ -41,8 +41,15 @@ export interface AgentConnectorSyncParams {
  * Registered by a plugin that depends on Fleet, so that actions doesn't.
  */
 export interface AgentConnectorRunner {
+  /**
+   * Throws unless the user can manage integrations in Fleet. Saving or deleting an agent-based
+   * connector changes an integration on the user's behalf, so it needs the same privileges.
+   */
+  ensureAuthorized(params: { request: KibanaRequest }): Promise<void>;
+  /** Only runs requests through the integration that was created for this connector. */
   execute(params: {
     connectorId: string;
+    connectorTypeId: string;
     agentPolicyId: string;
     request: AgentConnectorRequest;
     kibanaRequest?: KibanaRequest;
@@ -74,6 +81,7 @@ const toRequestHeaders = (headers: InternalAxiosRequestConfig['headers']) =>
 export const createAgentAxiosInstance = ({
   runner,
   connectorId,
+  connectorTypeId,
   agentPolicyId,
   configurationUtilities,
   kibanaRequest,
@@ -81,6 +89,7 @@ export const createAgentAxiosInstance = ({
 }: {
   runner: AgentConnectorRunner;
   connectorId: string;
+  connectorTypeId: string;
   agentPolicyId: string;
   configurationUtilities: ActionsConfigurationUtilities;
   kibanaRequest?: KibanaRequest;
@@ -100,6 +109,7 @@ export const createAgentAxiosInstance = ({
     }
     const res = await runner.execute({
       connectorId,
+      connectorTypeId,
       agentPolicyId,
       request: {
         method: (config.method ?? 'get').toUpperCase(),

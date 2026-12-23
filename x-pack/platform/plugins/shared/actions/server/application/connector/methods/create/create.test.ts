@@ -1191,6 +1191,7 @@ describe('create()', () => {
         request,
         services: { scopedClusterClient },
         isUpdate: false,
+        isOutboundActionsEnabled: true,
       });
     });
 
@@ -1266,6 +1267,7 @@ describe('create()', () => {
         request,
         services: { scopedClusterClient },
         isUpdate: false,
+        isOutboundActionsEnabled: true,
         wasSuccessful: true,
       });
     });
@@ -1300,6 +1302,7 @@ describe('create()', () => {
         request,
         services: { scopedClusterClient },
         isUpdate: false,
+        isOutboundActionsEnabled: true,
         wasSuccessful: false,
       });
     });

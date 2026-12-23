@@ -217,7 +217,7 @@ export const generateExecutorFunction = ({
 
     const agentPolicyId = typeof config.agentPolicyId === 'string' ? config.agentPolicyId : '';
     const agentRunner = agentPolicyId ? getAgentConnectorRunner?.() : undefined;
-    if (agentPolicyId && (!agentRunner || !configurationUtilities)) {
+    if (agentPolicyId && (!agentRunner || !configurationUtilities || !connectorTypeId)) {
       throw new Error(
         `[Action][ExternalService] Connector ${connectorId} runs on Elastic Agent, but no agent connector runner is available.`
       );
@@ -227,6 +227,7 @@ export const generateExecutorFunction = ({
       ? createAgentAxiosInstance({
           runner: agentRunner,
           connectorId,
+          connectorTypeId: connectorTypeId!,
           agentPolicyId,
           configurationUtilities: configurationUtilities!,
           kibanaRequest: execOptions.request,

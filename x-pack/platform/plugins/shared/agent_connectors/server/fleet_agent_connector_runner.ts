@@ -6,7 +6,9 @@
  */
 
 import { setTimeout as sleep } from 'timers/promises';
+import Boom from '@hapi/boom';
 import { v4 as uuidv4 } from 'uuid';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type {
   ElasticsearchClient,
   KibanaRequest,
@@ -15,7 +17,7 @@ import type {
 } from '@kbn/core/server';
 import { escapeKuery } from '@kbn/es-query';
 import type { FleetStartContract } from '@kbn/fleet-plugin/server';
-import type { Agent, NewPackagePolicy } from '@kbn/fleet-plugin/common';
+import type { Agent, NewPackagePolicy, PackagePolicy } from '@kbn/fleet-plugin/common';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type {
@@ -56,6 +58,21 @@ interface CelActionResult {
 }
 
 export const getPackagePolicyId = (connectorId: string) => `connector-${connectorId}`;
+
+const getPackagePolicyName = (connectorTypeId: string, connectorId: string) =>
+  `${connectorTypeId.replace(/^\./, '')}-connector-${connectorId}`;
+
+/** Fleet throws or returns null for a missing object, depending on the service. */
+const nullIfNotFound = async <T>(promise: Promise<T | null>): Promise<T | null> => {
+  try {
+    return await promise;
+  } catch (error) {
+    if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+      return null;
+    }
+    throw error;
+  }
+};
 
 // Fleet names a package policy input `<type>-<policy template>-<package policy id>`.
 const getInputId = (connectorId: string) =>
@@ -112,6 +129,17 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
     this.getStartServices = getStartServices;
   }
 
+  public async ensureAuthorized({ request }: { request: KibanaRequest }): Promise<void> {
+    const { fleet } = await this.getStartServices();
+    const { integrations } = await fleet.authz.fromRequest(request);
+    // The privileges Fleet requires to add, edit or delete an integration.
+    if (!integrations.writeIntegrationPolicies) {
+      throw Boom.forbidden(
+        'Saving or deleting a connector that runs on Elastic Agent requires the "All" privilege for both Agent policies and Integrations'
+      );
+    }
+  }
+
   public async syncConnector({
     connectorId,
     connectorTypeId,
@@ -125,6 +153,14 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
     const soClient = services.getSoClient(this.getSpaceId(services, request));
     const id = getPackagePolicyId(connectorId);
 
+    // Fleet doesn't check this for internal callers. The client only sees the connector's space.
+    const agentPolicy = await nullIfNotFound(
+      fleet.agentPolicyService.get(soClient, agentPolicyId, false)
+    );
+    if (!agentPolicy) {
+      throw Boom.badRequest(`agent policy "${agentPolicyId}" doesn't exist in this space`);
+    }
+
     const newPolicy = await this.buildPackagePolicy(services, soClient, {
       connectorId,
       connectorTypeId,
@@ -132,7 +168,7 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
       vars: { url: baseUrl, ...toIntegrationAuthVars(secrets) },
     });
 
-    const existing = await fleet.packagePolicyService.get(soClient, id).catch(() => null);
+    const existing = await nullIfNotFound(fleet.packagePolicyService.get(soClient, id));
     if (existing) {
       await fleet.packagePolicyService.update(
         soClient,
@@ -171,12 +207,14 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
 
   public async execute({
     connectorId,
+    connectorTypeId,
     agentPolicyId,
     request,
     kibanaRequest,
     signal,
   }: {
     connectorId: string;
+    connectorTypeId: string;
     agentPolicyId: string;
     request: AgentConnectorRequest;
     kibanaRequest?: KibanaRequest;
@@ -186,6 +224,7 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
     const { fleet } = services;
     const spaceId = this.getSpaceId(services, kibanaRequest);
     const inputId = getInputId(connectorId);
+    await this.ensureLinked(services, { connectorId, connectorTypeId, agentPolicyId, spaceId });
     const agentId = await this.selectAgent({ fleet, spaceId, agentPolicyId, inputId });
 
     const actionId = uuidv4();
@@ -253,6 +292,34 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
     }
   }
 
+  /**
+   * The integration is found by the connector's ID, but an import can replace a connector under
+   * the same ID without going through the save hooks and their authorization. So its type and
+   * agent policy must still be the ones the integration was created for.
+   */
+  private async ensureLinked(
+    { fleet, getSoClient }: AgentConnectorRunnerStartServices,
+    {
+      connectorId,
+      connectorTypeId,
+      agentPolicyId,
+      spaceId,
+    }: { connectorId: string; connectorTypeId: string; agentPolicyId: string; spaceId: string }
+  ): Promise<void> {
+    const policy: PackagePolicy | null = await nullIfNotFound(
+      fleet.packagePolicyService.get(getSoClient(spaceId), getPackagePolicyId(connectorId))
+    );
+    const isLinked =
+      policy?.package?.name === CONNECTOR_RUNNER_PACKAGE &&
+      policy.name === getPackagePolicyName(connectorTypeId, connectorId) &&
+      policy.policy_ids.includes(agentPolicyId);
+    if (!isLinked) {
+      throw new Error(
+        `connector "${connectorId}" is not linked to an integration in agent policy "${agentPolicyId}". Save the connector again to link it`
+      );
+    }
+  }
+
   private getSpaceId(
     { spaces }: AgentConnectorRunnerStartServices,
     request?: KibanaRequest
@@ -314,7 +381,7 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
 
     return {
       ...base,
-      name: `${connectorTypeId.replace(/^\./, '')}-connector-${connectorId}`,
+      name: getPackagePolicyName(connectorTypeId, connectorId),
       description: `Runs requests of connector ${connectorId}. Managed by Kibana connectors.`,
       namespace: 'default',
       policy_ids: [agentPolicyId],

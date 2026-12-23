@@ -6,6 +6,11 @@
  */
 
 import { types } from 'util';
+import {
+  elasticsearchServiceMock,
+  httpServerMock,
+  loggingSystemMock,
+} from '@kbn/core/server/mocks';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { connectorsSpecs, TEST_CONNECTOR_SUB_ACTION } from '@kbn/connector-specs';
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
@@ -846,6 +851,127 @@ describe('createConnectorTypeFromSpec', () => {
       expect(connectorType.validate.config.schema.parse(configWithAuthType)).toEqual(
         configWithAuthType
       );
+    });
+  });
+
+  describe('connectors that run on Elastic Agent', () => {
+    const runner = {
+      ensureAuthorized: jest.fn(),
+      syncConnector: jest.fn(),
+      deleteConnector: jest.fn(),
+      execute: jest.fn(),
+    };
+    const getAgentConnectorRunner = jest.fn();
+    const request = httpServerMock.createKibanaRequest();
+    const spec = createMockSpec({
+      schema: z4.object({
+        url: z4.string().meta({ validate: { allowedHosts: true } }),
+      }) as ConnectorSpec['schema'],
+    });
+    const createType = () =>
+      createConnectorTypeFromSpec(spec, { ...mockActionsPlugin, getAgentConnectorRunner });
+
+    const direct = { url: 'https://api.example.com' };
+    const onAgent = { ...direct, agentPolicyId: 'policy-1' };
+    const base = {
+      connectorId: 'connector-id',
+      secrets: { authType: 'none' },
+      logger: loggingSystemMock.createLogger(),
+      request,
+      services: { scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient() },
+    };
+    const forbidden = new Error('forbidden');
+
+    beforeEach(() => {
+      jest.resetAllMocks();
+      getAgentConnectorRunner.mockReturnValue(runner);
+    });
+
+    it('syncs the integration once the user is authorized', async () => {
+      await createType().preSaveHook!({ ...base, config: onAgent, isUpdate: false });
+
+      expect(runner.ensureAuthorized).toHaveBeenCalledWith({ request });
+      expect(runner.syncConnector).toHaveBeenCalledWith(
+        expect.objectContaining({
+          connectorId: 'connector-id',
+          connectorTypeId: 'test-connector',
+          agentPolicyId: 'policy-1',
+          baseUrl: 'https://api.example.com',
+        })
+      );
+    });
+
+    it.each([
+      ['create', { config: onAgent, isUpdate: false }],
+      ['edit', { config: onAgent, isUpdate: true, previousConfig: onAgent }],
+      ['move onto the agent', { config: onAgent, isUpdate: true, previousConfig: direct }],
+      ['move off the agent', { config: direct, isUpdate: true, previousConfig: onAgent }],
+      [
+        'turn outbound actions off',
+        {
+          config: onAgent,
+          isUpdate: true,
+          previousConfig: onAgent,
+          isOutboundActionsEnabled: false,
+        },
+      ],
+    ])('does not let an unauthorized user %s', async (_, params) => {
+      runner.ensureAuthorized.mockRejectedValue(forbidden);
+
+      await expect(createType().preSaveHook!({ ...base, ...params })).rejects.toThrow(forbidden);
+      expect(runner.syncConnector).not.toHaveBeenCalled();
+    });
+
+    it('does not let an unauthorized user delete the connector', async () => {
+      runner.ensureAuthorized.mockRejectedValue(forbidden);
+
+      await expect(createType().preDeleteHook!({ ...base, config: onAgent })).rejects.toThrow(
+        forbidden
+      );
+    });
+
+    it('does not involve Fleet for a connector that never ran on the agent', async () => {
+      const type = createType();
+      const update = { ...base, config: direct, isUpdate: true, previousConfig: direct };
+
+      await type.preSaveHook!(update);
+      await type.postSaveHook!({ ...update, wasSuccessful: true });
+      await type.preDeleteHook!({ ...base, config: direct });
+      await type.postDeleteHook!({ ...base, config: direct });
+
+      expect(runner.ensureAuthorized).not.toHaveBeenCalled();
+      expect(runner.syncConnector).not.toHaveBeenCalled();
+      expect(runner.deleteConnector).not.toHaveBeenCalled();
+    });
+
+    it('deletes the integration when the connector moves off the agent', async () => {
+      await createType().postSaveHook!({
+        ...base,
+        config: direct,
+        isUpdate: true,
+        previousConfig: onAgent,
+        wasSuccessful: true,
+      });
+
+      expect(runner.deleteConnector).toHaveBeenCalledWith({ connectorId: 'connector-id', request });
+    });
+
+    it('deletes the integration when outbound actions are turned off without secrets', async () => {
+      const type = createType();
+      const update = {
+        ...base,
+        secrets: undefined as unknown as Record<string, unknown>,
+        config: onAgent,
+        isUpdate: true,
+        previousConfig: onAgent,
+        isOutboundActionsEnabled: false,
+      };
+
+      await type.preSaveHook!(update);
+      await type.postSaveHook!({ ...update, wasSuccessful: true });
+
+      expect(runner.syncConnector).not.toHaveBeenCalled();
+      expect(runner.deleteConnector).toHaveBeenCalledWith({ connectorId: 'connector-id', request });
     });
   });
 });

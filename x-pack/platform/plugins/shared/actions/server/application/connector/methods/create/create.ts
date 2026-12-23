@@ -219,6 +219,7 @@ async function createConnector({
         request: context.request,
         services: hookServices,
         isUpdate: false,
+        isOutboundActionsEnabled,
       });
     } catch (error) {
       context.auditLogger?.log(
@@ -317,6 +318,7 @@ async function createConnector({
         services: hookServices,
         isUpdate: false,
         wasSuccessful,
+        isOutboundActionsEnabled,
       });
     } catch (err) {
       context.logger.error(`postSaveHook create error for ${label}: ${err.message}`, {

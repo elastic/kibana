@@ -281,6 +281,8 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
         request: context.request,
         services: hookServices,
         isUpdate: true,
+        previousConfig: attributes.config,
+        isOutboundActionsEnabled,
       });
     } catch (error) {
       context.auditLogger?.log(
@@ -411,6 +413,8 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
         services: hookServices,
         isUpdate: true,
         wasSuccessful,
+        previousConfig: attributes.config,
+        isOutboundActionsEnabled,
       });
     } catch (err) {
       context.logger.error(`postSaveHook update error for ${label}: ${err.message}`, {

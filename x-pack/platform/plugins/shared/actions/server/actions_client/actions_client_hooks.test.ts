@@ -191,7 +191,7 @@ describe('connector type hooks', () => {
       const result = await actionsClient.create(CreateParms);
       expect(result.id).toBe(ConnectorSavedObject.id);
 
-      const preParams = { ...CoreHookParams, logger, isUpdate: false };
+      const preParams = { ...CoreHookParams, logger, isUpdate: false, isOutboundActionsEnabled: true };
       const postParams = { ...preParams, wasSuccessful: true };
 
       expect(preSaveHook).toHaveBeenCalledTimes(1);
@@ -207,7 +207,13 @@ describe('connector type hooks', () => {
       const result = await actionsClient.update(UpdateParms);
       expect(result.id).toBe(ConnectorSavedObject.id);
 
-      const preParams = { ...CoreHookParams, logger, isUpdate: true };
+      const preParams = {
+        ...CoreHookParams,
+        logger,
+        isUpdate: true,
+        previousConfig: ConnectorSavedObject.attributes.config,
+        isOutboundActionsEnabled: true,
+      };
       const postParams = { ...preParams, wasSuccessful: true };
 
       expect(preSaveHook).toHaveBeenCalledTimes(1);
@@ -240,7 +246,7 @@ describe('connector type hooks', () => {
         `[Error: OMG create]`
       );
 
-      const preParams = { ...CoreHookParams, logger, isUpdate: false };
+      const preParams = { ...CoreHookParams, logger, isUpdate: false, isOutboundActionsEnabled: true };
       const postParams = { ...preParams, wasSuccessful: false };
 
       expect(preSaveHook).toHaveBeenCalledTimes(1);
@@ -257,7 +263,13 @@ describe('connector type hooks', () => {
         `[Error: OMG update]`
       );
 
-      const preParams = { ...CoreHookParams, logger, isUpdate: true };
+      const preParams = {
+        ...CoreHookParams,
+        logger,
+        isUpdate: true,
+        previousConfig: ConnectorSavedObject.attributes.config,
+        isOutboundActionsEnabled: true,
+      };
       const postParams = { ...preParams, wasSuccessful: false };
 
       expect(preSaveHook).toHaveBeenCalledTimes(1);
@@ -287,7 +299,7 @@ describe('connector type hooks', () => {
         `[Error: OMG create pre save]`
       );
 
-      const preParams = { ...CoreHookParams, logger, isUpdate: false };
+      const preParams = { ...CoreHookParams, logger, isUpdate: false, isOutboundActionsEnabled: true };
 
       expect(preSaveHook).toHaveBeenCalledTimes(1);
       expect(preSaveHook.mock.calls[0]).toStrictEqual([preParams]);
@@ -303,7 +315,7 @@ describe('connector type hooks', () => {
       const result = await actionsClient.create(CreateParms);
       expect(result.id).toBe(ConnectorSavedObject.id);
 
-      const preParams = { ...CoreHookParams, logger, isUpdate: false };
+      const preParams = { ...CoreHookParams, logger, isUpdate: false, isOutboundActionsEnabled: true };
       const postParams = { ...preParams, wasSuccessful: true };
 
       expect(preSaveHook).toHaveBeenCalledTimes(1);
@@ -336,7 +348,13 @@ describe('connector type hooks', () => {
         `[Error: OMG update pre save]`
       );
 
-      const preParams = { ...CoreHookParams, logger, isUpdate: true };
+      const preParams = {
+        ...CoreHookParams,
+        logger,
+        isUpdate: true,
+        previousConfig: ConnectorSavedObject.attributes.config,
+        isOutboundActionsEnabled: true,
+      };
 
       expect(preSaveHook).toHaveBeenCalledTimes(1);
       expect(preSaveHook.mock.calls[0]).toStrictEqual([preParams]);
@@ -353,7 +371,13 @@ describe('connector type hooks', () => {
       const result = await actionsClient.update(UpdateParms);
       expect(result.id).toBe(ConnectorSavedObject.id);
 
-      const preParams = { ...CoreHookParams, logger, isUpdate: true };
+      const preParams = {
+        ...CoreHookParams,
+        logger,
+        isUpdate: true,
+        previousConfig: ConnectorSavedObject.attributes.config,
+        isOutboundActionsEnabled: true,
+      };
       const postParams = { ...preParams, wasSuccessful: true };
 
       expect(preSaveHook).toHaveBeenCalledTimes(1);

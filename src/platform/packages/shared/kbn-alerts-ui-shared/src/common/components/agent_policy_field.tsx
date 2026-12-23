@@ -133,7 +133,7 @@ const AgentPolicyPicker = ({
         fullWidth
         helpText={i18n.translate('alertsUIShared.agentPolicyField.switchHelpText', {
           defaultMessage:
-            'Send requests from an Elastic Agent inside your network instead of from Kibana. The credentials are stored in Fleet and applied by the agent.',
+            'Send requests from an Elastic Agent inside your network instead of from Kibana. The credentials are stored in Fleet and applied by the agent. Anyone who can run this connector can reach the API through your network. Requires the "All" privilege for Agent policies and Integrations.',
         })}
       >
         <EuiSwitch

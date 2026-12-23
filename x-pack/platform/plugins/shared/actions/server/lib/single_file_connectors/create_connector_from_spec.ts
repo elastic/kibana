@@ -123,6 +123,13 @@ export const createConnectorTypeFromSpec = (
       ? config.agentPolicyId
       : undefined;
 
+  // With outbound actions off, the connector runs nothing and can be saved without secrets.
+  const getActiveAgentPolicyId = (
+    config: ActionTypeConfig | undefined,
+    isOutboundActionsEnabled = config?.[OUTBOUND_ENABLED_CONFIG_KEY] !== false
+  ): string | undefined =>
+    config && isOutboundActionsEnabled ? getAgentPolicyId(config) : undefined;
+
   const getRequiredAgentRunner = () => {
     const runner = actions.getAgentConnectorRunner();
     if (!runner) {
@@ -146,13 +153,25 @@ export const createConnectorTypeFromSpec = (
 
   const agentHooks: Pick<
     ActionType<ActionTypeConfig, ActionTypeSecrets, ActionTypeParams, unknown>,
-    'preSaveHook' | 'postSaveHook' | 'postDeleteHook'
+    'preSaveHook' | 'postSaveHook' | 'preDeleteHook' | 'postDeleteHook'
   > = {
-    preSaveHook: async ({ connectorId, config, secrets, request }) => {
-      const agentPolicyId = getAgentPolicyId(config);
+    preSaveHook: async ({
+      connectorId,
+      config,
+      secrets,
+      request,
+      previousConfig,
+      isOutboundActionsEnabled,
+    }) => {
+      const agentPolicyId = getActiveAgentPolicyId(config, isOutboundActionsEnabled);
       if (!agentPolicyId) {
+        // Moving a connector off the agent deletes its integration.
+        if (getActiveAgentPolicyId(previousConfig)) {
+          await actions.getAgentConnectorRunner()?.ensureAuthorized({ request });
+        }
         return;
       }
+      await getRequiredAgentRunner().ensureAuthorized({ request });
       const authTypeId = typeof secrets.authType === 'string' ? secrets.authType : 'none';
       if (!authTypeRunsOnAgent(authTypeId)) {
         throw new Error(`Auth type "${authTypeId}" cannot run on Elastic Agent`);
@@ -166,13 +185,27 @@ export const createConnectorTypeFromSpec = (
         request,
       });
     },
-    postSaveHook: async ({ connectorId, config, isUpdate, wasSuccessful, request }) => {
+    postSaveHook: async ({
+      connectorId,
+      config,
+      isUpdate,
+      wasSuccessful,
+      request,
+      previousConfig,
+      isOutboundActionsEnabled,
+    }) => {
       const runner = actions.getAgentConnectorRunner();
-      const agentPolicyId = getAgentPolicyId(config);
+      const agentPolicyId = getActiveAgentPolicyId(config, isOutboundActionsEnabled);
       const failedCreate = !wasSuccessful && !isUpdate && agentPolicyId;
-      const movedOffAgent = wasSuccessful && isUpdate && !agentPolicyId;
+      const movedOffAgent =
+        wasSuccessful && !agentPolicyId && getActiveAgentPolicyId(previousConfig);
       if (runner && (failedCreate || movedOffAgent)) {
         await runner.deleteConnector({ connectorId, request });
+      }
+    },
+    preDeleteHook: async ({ config, request }) => {
+      if (getAgentPolicyId(config)) {
+        await actions.getAgentConnectorRunner()?.ensureAuthorized({ request });
       }
     },
     postDeleteHook: async ({ connectorId, config, request }) => {
