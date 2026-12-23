@@ -323,6 +323,7 @@ test: {
     return {};
   },
   description?: string,
+  scope?: 'read' | 'write' | 'destroy', // defaults to 'read'; use 'write' if the test sends a message
   enabled?: boolean, // requires throw-on-failure handler contract below
 }
 ```

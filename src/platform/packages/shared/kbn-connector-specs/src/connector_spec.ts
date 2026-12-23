@@ -412,6 +412,8 @@ export interface ConnectorTest {
    * A resolved value is treated as success by the executor.
    */
   handler: (ctx: ActionContext) => Promise<ConnectorTestHandlerResult>;
+  /** Set to `write` when the test changes vendor state, such as sending a message. Defaults to `read`. */
+  scope?: ActionScope;
   description?: string;
   /** Must be true for the Test tab to appear and the opted_in_test_handlers suite to run this handler. Events-only specs must keep this false; Test is outbound HTTP. */
   enabled: boolean;
