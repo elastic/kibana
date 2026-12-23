@@ -56,6 +56,11 @@ const chunkEvent = (text: string): ChatEvent =>
 
 const notFoundError = () => Object.assign(new Error('not found'), { meta: { statusCode: 404 } });
 
+const strictMappingError = () =>
+  Object.assign(new Error('unknown field'), {
+    meta: { statusCode: 400, body: { error: { type: 'strict_dynamic_mapping_exception' } } },
+  });
+
 const alreadyExistsError = () =>
   Object.assign(new Error('conflict'), {
     statusCode: 409,
@@ -229,7 +234,37 @@ describe('AgentExecutionClient', () => {
         response: { message: 'done' },
         batch_count: 4,
       });
-      expect(mockStorageClient.reconcileMappings).toHaveBeenCalled();
+      expect(mockStorageClient.reconcileMappings).not.toHaveBeenCalled();
+    });
+
+    it('starts a batched execution without checking the index mappings', async () => {
+      await statusClient.updateStatus('exec-1', ExecutionStatus.running, { batchCount: 0 });
+
+      expect(esClient.update).toHaveBeenCalledTimes(1);
+      expect(mockStorageClient.reconcileMappings).not.toHaveBeenCalled();
+    });
+
+    it('reconciles a strict mapping rejection and retries the same status write once', async () => {
+      esClient.update.mockRejectedValueOnce(strictMappingError());
+      await statusClient.updateStatus('exec-1', ExecutionStatus.running, { batchCount: 0 });
+
+      expect(mockStorageClient.reconcileMappings).toHaveBeenCalledTimes(1);
+      const [reconciliation] = mockStorageClient.reconcileMappings.mock.invocationCallOrder;
+      expect(reconciliation).toBeGreaterThan(esClient.update.mock.invocationCallOrder[0]);
+      expect(reconciliation).toBeLessThan(esClient.update.mock.invocationCallOrder[1]);
+      expect(esClient.update.mock.calls[1]).toEqual(esClient.update.mock.calls[0]);
+    });
+
+    it('propagates other bad requests without reconciling or retrying', async () => {
+      const error = Object.assign(new Error('bad script'), {
+        meta: { statusCode: 400, body: { error: { type: 'script_exception' } } },
+      });
+      esClient.update.mockRejectedValueOnce(error);
+      await expect(
+        statusClient.updateStatus('exec-1', ExecutionStatus.running, { batchCount: 0 })
+      ).rejects.toBe(error);
+      expect(mockStorageClient.reconcileMappings).not.toHaveBeenCalled();
+      expect(esClient.update).toHaveBeenCalledTimes(1);
     });
 
     it('writes the batch count whatever the status, and the response only when the status is accepted', async () => {
@@ -365,24 +400,33 @@ describe('AgentExecutionClient', () => {
       expect(script.source).toContain('ctx._source.batch_count < params.batch_count');
     });
 
-    it('reconciles the execution mappings before the first write of a new field, once per client', async () => {
+    it('publishes batch counts without checking the index mappings', async () => {
       await countClient.publishBatchCount('exec-1', 1);
       await countClient.publishBatchCount('exec-1', 2);
 
+      expect(mockStorageClient.reconcileMappings).not.toHaveBeenCalled();
+    });
+
+    it('propagates a second strict mapping rejection without another retry', async () => {
+      const retryError = strictMappingError();
+      esClient.update.mockRejectedValueOnce(strictMappingError()).mockRejectedValueOnce(retryError);
+      await expect(countClient.publishBatchCount('exec-1', 1)).rejects.toBe(retryError);
       expect(mockStorageClient.reconcileMappings).toHaveBeenCalledTimes(1);
-      expect(mockStorageClient.reconcileMappings.mock.invocationCallOrder[0]).toBeLessThan(
-        esClient.update.mock.invocationCallOrder[0]
-      );
+      expect(esClient.update).toHaveBeenCalledTimes(2);
     });
 
     it('reconciles again after a failed reconciliation', async () => {
+      esClient.update
+        .mockRejectedValueOnce(strictMappingError())
+        .mockRejectedValueOnce(strictMappingError());
       mockStorageClient.reconcileMappings.mockRejectedValueOnce(new Error('boom'));
       await expect(countClient.publishBatchCount('exec-1', 1)).rejects.toThrow('boom');
-      expect(esClient.update).not.toHaveBeenCalled();
+      expect(esClient.update).toHaveBeenCalledTimes(1);
 
       await countClient.publishBatchCount('exec-1', 1);
 
       expect(mockStorageClient.reconcileMappings).toHaveBeenCalledTimes(2);
+      expect(esClient.update).toHaveBeenCalledTimes(3);
     });
   });
 

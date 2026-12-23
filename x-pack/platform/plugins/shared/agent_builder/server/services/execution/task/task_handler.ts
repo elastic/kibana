@@ -23,6 +23,7 @@ import {
   type AgentExecutionDeps,
   type PersistedEventsSummary,
 } from '../execution_runner';
+import { EventBatchTracker } from '../utils/event_batch_tracker';
 import { serializeExecutionError } from '../utils/serialize_execution_error';
 import { releaseActiveExecution } from '../utils/conversations';
 import { reportToParent, wakeParent } from '../utils/wake_parent';
@@ -183,9 +184,7 @@ class TaskHandlerImpl implements TaskHandler {
     });
     heartbeatReporter.start();
 
-    // Kept up to date while the run writes, for the failure path: a run that fails returns no
-    // summary, and the batches it created must still be counted on the execution document.
-    let createdBatchCount = 0;
+    const batchTracker = new EventBatchTracker();
 
     // 4. Build a single multicast event stream; wrapping the async setup makes setup
     // errors surface as stream errors too.
@@ -217,9 +216,7 @@ class TaskHandlerImpl implements TaskHandler {
         execution,
         executionClient,
         logger: this.logger,
-        onBatchCreated: (batchCount) => {
-          createdBatchCount = batchCount;
-        },
+        onBatchCreated: batchTracker.onBatchCreated,
       });
 
       events$.connect();
@@ -259,7 +256,7 @@ class TaskHandlerImpl implements TaskHandler {
         execution,
         executionClient,
         error: entered ? error : describeCredentialError(execution, error),
-        batchCount: createdBatchCount,
+        batchTracker,
       });
     } finally {
       abortMonitor.stop();
@@ -304,12 +301,12 @@ class TaskHandlerImpl implements TaskHandler {
     execution,
     executionClient,
     error,
-    batchCount = 0,
+    batchTracker,
   }: {
     execution: AgentExecution;
     executionClient: AgentExecutionClient;
     error?: unknown;
-    batchCount?: number;
+    batchTracker?: EventBatchTracker;
   }): Promise<void> {
     const { executionId } = execution;
     const message = error instanceof Error ? error.message : String(error);
@@ -324,7 +321,7 @@ class TaskHandlerImpl implements TaskHandler {
 
       await executionClient.updateStatus(executionId, status, {
         error: serializedError,
-        ...(batchCount > 0 ? { batchCount } : {}),
+        ...batchTracker?.failureOptions,
       });
     } catch (statusError) {
       this.logger.error(

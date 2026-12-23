@@ -65,6 +65,7 @@ import { getCurrentSpaceId } from '../../utils/spaces';
 import { isVersionConflictError } from '../../utils/is_version_conflict_error';
 import type { AttachmentServiceStart } from '../attachments';
 import { taskTypes } from './task';
+import { EventBatchTracker } from './utils/event_batch_tracker';
 import { reportToParent } from './utils/wake_parent';
 import { apiPrivileges } from '../../../common/features';
 import { AGENT_WORKLOAD_TYPE } from '../agents/service_account_binding';
@@ -844,18 +845,14 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     request: KibanaRequest;
   }): void {
     const { executionId } = execution;
-    // Kept up to date while the run writes, for the failure path: a run that fails returns no
-    // summary, and the batches it created must still be counted on the execution document.
-    let createdBatchCount = 0;
+    const batchTracker = new EventBatchTracker();
 
     collectAndWriteEvents({
       events$,
       execution,
       executionClient,
       logger: this.logger,
-      onBatchCreated: (batchCount) => {
-        createdBatchCount = batchCount;
-      },
+      onBatchCreated: batchTracker.onBatchCreated,
     })
       .then(async ({ response, batchCount }) => {
         await executionClient.updateStatus(executionId, ExecutionStatus.completed, {
@@ -874,7 +871,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
         try {
           await executionClient.updateStatus(executionId, status, {
             error: serializeExecutionError(error),
-            ...(createdBatchCount > 0 ? { batchCount: createdBatchCount } : {}),
+            ...batchTracker.failureOptions,
           });
         } catch (statusErr) {
           this.logger.error(

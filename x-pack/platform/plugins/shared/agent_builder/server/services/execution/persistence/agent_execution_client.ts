@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type { QueryDslQueryContainer, Script } from '@elastic/elasticsearch/lib/api/types';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type {
   AssistantResponse,
@@ -230,7 +230,6 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
   private readonly storage: AgentExecutionStorage;
   private readonly batchStorage: AgentExecutionEventBatchStorage;
   private readonly esClient: ElasticsearchClient;
-  private mappingsReconciliation?: Promise<void>;
   private batchIndexReady = false;
 
   constructor({
@@ -338,9 +337,6 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
     status: ExecutionStatus,
     { error, abortReason, response, batchCount }: UpdateExecutionStatusOptions = {}
   ): Promise<void> {
-    if (response !== undefined || batchCount !== undefined) {
-      await this.ensureMappings();
-    }
     // `aborted` is sticky: once an abort was requested the execution reports it. Neither a later
     // `failed` / `completed` (the graph ending inside the abort-detection window) nor a later
     // `running` (the abort landing between a handler's status read and its write) may overwrite
@@ -348,13 +344,9 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
     // given, is still recorded, and so is the batch count: the batches exist whatever the status.
     // The response is only recorded with an accepted status, so that a completion losing to an
     // abort leaves no response on an aborted execution.
-    await this.esClient.update({
-      index: agentExecutionIndexName,
-      id: executionId,
-      retry_on_conflict: UPDATE_RETRY_ON_CONFLICT,
-      script: {
-        lang: 'painless',
-        source: `
+    await this.updateExecution(executionId, {
+      lang: 'painless',
+      source: `
           boolean keepAborted = ctx._source.status == 'aborted' && params.status != 'aborted';
           if (!keepAborted) { ctx._source.status = params.status; }
           if (params.error != null) { ctx._source.error = params.error; }
@@ -364,13 +356,12 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
           }
           if (params.response != null && !keepAborted) { ctx._source.response = params.response; }
         `,
-        params: {
-          status,
-          error: error ?? null,
-          abort_reason: abortReason ?? null,
-          response: response ?? null,
-          batch_count: batchCount ?? null,
-        },
+      params: {
+        status,
+        error: error ?? null,
+        abort_reason: abortReason ?? null,
+        response: response ?? null,
+        batch_count: batchCount ?? null,
       },
     });
   }
@@ -417,22 +408,16 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
   }
 
   async publishBatchCount(executionId: string, batchCount: number): Promise<void> {
-    await this.ensureMappings();
-    await this.esClient.update({
-      index: agentExecutionIndexName,
-      id: executionId,
-      retry_on_conflict: UPDATE_RETRY_ON_CONFLICT,
-      script: {
-        lang: 'painless',
-        source: `
+    await this.updateExecution(executionId, {
+      lang: 'painless',
+      source: `
           if (ctx._source.batch_count == null || ctx._source.batch_count < params.batch_count) {
             ctx._source.batch_count = params.batch_count;
           } else {
             ctx.op = 'noop';
           }
         `,
-        params: { batch_count: batchCount },
-      },
+      params: { batch_count: batchCount },
     });
   }
 
@@ -499,7 +484,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
         rootExecutionId,
       };
     } catch (err) {
-      if (err?.meta?.statusCode === 404) {
+      if (isNotFoundError(err)) {
         return undefined;
       }
       throw err;
@@ -510,7 +495,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
     try {
       await this.esClient.delete({ index: agentExecutionIndexName, id: executionId });
     } catch (err) {
-      if (err?.meta?.statusCode === 404) {
+      if (isNotFoundError(err)) {
         return;
       }
       throw err;
@@ -630,7 +615,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
 
       return response.hits.hits.flatMap((hit) => (hit._source ? [fromEs(hit._source)] : []));
     } catch (err) {
-      if (err?.meta?.statusCode === 404) {
+      if (isNotFoundError(err)) {
         return [];
       }
       throw err;
@@ -665,21 +650,28 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
     }
   }
 
-  /**
-   * Adds the fields this version writes to the mapping of an index created by an earlier one. The
-   * mapping is strict and scripted updates bypass the storage adapter, which would otherwise do it.
-   */
-  private ensureMappings(): Promise<void> {
-    if (!this.mappingsReconciliation) {
-      this.mappingsReconciliation = this.storage
-        .getClient()
-        .reconcileMappings()
-        .catch((error) => {
-          this.mappingsReconciliation = undefined;
-          throw error;
-        });
+  private async updateExecution(executionId: string, script: Script): Promise<void> {
+    const request = {
+      index: agentExecutionIndexName,
+      id: executionId,
+      retry_on_conflict: UPDATE_RETRY_ON_CONFLICT,
+      script,
+    };
+    try {
+      await this.esClient.update(request);
+    } catch (error) {
+      const { meta } = asEsError(error);
+      if (
+        meta?.statusCode !== 400 ||
+        meta.body?.error?.type !== 'strict_dynamic_mapping_exception'
+      ) {
+        throw error;
+      }
+      // Scripted updates bypass the storage adapter. Only reconcile and retry when an older
+      // index rejects a new field, avoiding an index metadata lookup on every execution.
+      await this.storage.getClient().reconcileMappings();
+      await this.esClient.update(request);
     }
-    return this.mappingsReconciliation;
   }
 
   /**
@@ -696,7 +688,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
       );
       return response._source;
     } catch (err) {
-      if (err?.meta?.statusCode === 404) {
+      if (isNotFoundError(err)) {
         return undefined;
       }
       throw err;
