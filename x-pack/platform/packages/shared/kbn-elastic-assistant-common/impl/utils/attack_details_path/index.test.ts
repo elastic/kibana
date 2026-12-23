@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { ATTACK_DETAILS_REDIRECT_PATH, buildAttackDetailPath, getAttackDetailsUrl } from '.';
+import {
+  ATTACK_DETAILS_REDIRECT_PATH,
+  SECURITY_APP_PATH,
+  buildAttackDetailPath,
+  getAttackDetailsUrl,
+} from '.';
 
 describe('ATTACK_DETAILS_REDIRECT_PATH', () => {
   it('is the route served by the Security app', () => {
@@ -55,29 +60,99 @@ describe('buildAttackDetailPath', () => {
   });
 });
 
+describe('SECURITY_APP_PATH', () => {
+  it('is the path the Security app is served at', () => {
+    expect(SECURITY_APP_PATH).toBe('/app/security');
+  });
+});
+
 describe('getAttackDetailsUrl', () => {
-  it('returns the space-aware path of the attack details redirect route', () => {
-    expect(
-      getAttackDetailsUrl({
-        attackId: 'attack-1',
-        index: '.adhoc.alerts-security.attack.discovery.alerts-default',
-        spaceId: 'default',
-        timestamp: '2025-12-15T18:39:20.762Z',
-      })
-    ).toEqual(
-      '/s/default/app/security/attacks/redirect/attack-1?index=.adhoc.alerts-security.attack.discovery.alerts-default&timestamp=2025-12-15T18%3A39%3A20.762Z'
-    );
+  const index = '.adhoc.alerts-security.attack.discovery.alerts-default';
+  const timestamp = '2025-12-15T18:39:20.762Z';
+  const encodedQuery = `?index=${index}&timestamp=2025-12-15T18%3A39%3A20.762Z`;
+
+  describe('without `publicBaseUrl`', () => {
+    it('returns the path of the attack details redirect route, without the default space prefix', () => {
+      expect(
+        getAttackDetailsUrl({ attackId: 'attack-1', index, spaceId: 'default', timestamp })
+      ).toEqual(`/app/security/attacks/redirect/attack-1${encodedQuery}`);
+    });
+
+    it('targets the requested space', () => {
+      expect(
+        getAttackDetailsUrl({ attackId: 'attack-2', index: 'my-index', spaceId: 'my-space' })
+      ).toEqual('/s/my-space/app/security/attacks/redirect/attack-2?index=my-index');
+    });
+
+    it('encodes the attack id and the index', () => {
+      expect(
+        getAttackDetailsUrl({ attackId: 'a/b', index: 'index-1,index-2', spaceId: 'default' })
+      ).toEqual('/app/security/attacks/redirect/a%2Fb?index=index-1%2Cindex-2');
+    });
   });
 
-  it('targets the requested space', () => {
-    expect(
-      getAttackDetailsUrl({ attackId: 'attack-2', index: 'my-index', spaceId: 'my-space' })
-    ).toEqual('/s/my-space/app/security/attacks/redirect/attack-2?index=my-index');
-  });
+  describe('with `publicBaseUrl`', () => {
+    it('returns an absolute URL, without the default space prefix', () => {
+      expect(
+        getAttackDetailsUrl({
+          attackId: 'attack-1',
+          index,
+          publicBaseUrl: 'https://kibana.example.com',
+          spaceId: 'default',
+          timestamp,
+        })
+      ).toEqual(`https://kibana.example.com/app/security/attacks/redirect/attack-1${encodedQuery}`);
+    });
 
-  it('encodes the attack id and the index', () => {
-    expect(
-      getAttackDetailsUrl({ attackId: 'a/b', index: 'index-1,index-2', spaceId: 'default' })
-    ).toEqual('/s/default/app/security/attacks/redirect/a%2Fb?index=index-1%2Cindex-2');
+    it('prefixes the space of a non-default space', () => {
+      expect(
+        getAttackDetailsUrl({
+          attackId: 'attack-2',
+          index,
+          publicBaseUrl: 'https://kibana.example.com',
+          spaceId: 'my-space',
+          timestamp,
+        })
+      ).toEqual(
+        `https://kibana.example.com/s/my-space/app/security/attacks/redirect/attack-2${encodedQuery}`
+      );
+    });
+
+    it('keeps the server base path of the deployment', () => {
+      expect(
+        getAttackDetailsUrl({
+          attackId: 'attack-3',
+          index,
+          publicBaseUrl: 'https://example.com/kibana',
+          spaceId: 'default',
+          timestamp,
+        })
+      ).toEqual(`https://example.com/kibana/app/security/attacks/redirect/attack-3${encodedQuery}`);
+    });
+
+    it('keeps the server base path of the deployment for a non-default space', () => {
+      expect(
+        getAttackDetailsUrl({
+          attackId: 'attack-4',
+          index,
+          publicBaseUrl: 'https://example.com/kibana',
+          spaceId: 'my-space',
+          timestamp,
+        })
+      ).toEqual(
+        `https://example.com/kibana/s/my-space/app/security/attacks/redirect/attack-4${encodedQuery}`
+      );
+    });
+
+    it('does not double the slash when `publicBaseUrl` ends with one', () => {
+      expect(
+        getAttackDetailsUrl({
+          attackId: 'attack-5',
+          index: 'my-index',
+          publicBaseUrl: 'https://example.com/kibana/',
+          spaceId: 'default',
+        })
+      ).toEqual('https://example.com/kibana/app/security/attacks/redirect/attack-5?index=my-index');
+    });
   });
 });
