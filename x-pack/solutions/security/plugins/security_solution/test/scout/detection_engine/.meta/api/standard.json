@@ -1,9 +1,265 @@
 {
-  "sha1": "1d678827befa64d01f2f7328f92040a3da0717d5",
+  "sha1": "44137267bf3adda67540a46b32feeaf86f727d5d",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "9d39454effbd37b-aaffbe01740d48f",
+      "title": "Bulk create alert notes creates one attributed note per alert",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 207,
+        "column": 71
+      }
+    },
+    {
+      "id": "9d39454effbd37b-927fec59dc2ee6a",
+      "title": "Bulk create alert notes creates notes for a caller authenticating with an API key",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 251,
+        "column": 7
+      }
+    },
+    {
+      "id": "9d39454effbd37b-68b383f142a2af7",
+      "title": "Bulk create alert notes rejects an API key without the notes write privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 265,
+        "column": 24
+      }
+    },
+    {
+      "id": "9d39454effbd37b-d2b425df54b286c",
+      "title": "Bulk create alert notes rejects a selection over the limit",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 283,
+        "column": 24
+      }
+    },
+    {
+      "id": "9d39454effbd37b-9b7f62392a19380",
+      "title": "Bulk create alert notes rejects an alert listed in two entries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 301,
+        "column": 25
+      }
+    },
+    {
+      "id": "9d39454effbd37b-f746a189fa2542a",
+      "title": "Bulk create alert notes rejects a user without the notes write privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 315,
+        "column": 7
+      }
+    },
+    {
+      "id": "9d39454effbd37b-bf46d2d59f3b2b7",
+      "title": "Bulk create alert notes rejects a user without any notes privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 326,
+        "column": 11
+      }
+    },
+    {
+      "id": "9d39454effbd37b-ec3a0675c4e552c",
+      "title": "Bulk create alert notes reports an alert that already has the maximum number of notes and still notes the others",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 338,
+        "column": 25
+      }
+    },
+    {
+      "id": "9d39454effbd37b-5dd7be7d69d4947",
+      "title": "Bulk create alert notes reports nonexistent and other-space alerts as not found and creates no notes on them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 368,
+        "column": 7
+      }
+    },
+    {
+      "id": "9d39454effbd37b-cb457b36f020077",
+      "title": "Bulk create alert notes creates no notes for a user with notes write but no alert read",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 391,
+        "column": 13
+      }
+    },
+    {
+      "id": "9d39454effbd37b-56981769f44c0ce",
+      "title": "Bulk create alert notes creates one note per alert the query matches",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 403,
+        "column": 59
+      }
+    },
+    {
+      "id": "9d39454effbd37b-5bdb26ecc33ff7f",
+      "title": "Bulk create alert notes resolves a query on a runtime field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 413,
+        "column": 39
+      }
+    },
+    {
+      "id": "9d39454effbd37b-cfca075fcbf49dd",
+      "title": "Bulk create alert notes rejects a query over the limit and creates no notes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 435,
+        "column": 95
+      }
+    },
+    {
+      "id": "9d39454effbd37b-7c1acf55432d568",
+      "title": "Bulk create alert notes rejects a request with both notes and query",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 453,
+        "column": 27
+      }
+    },
+    {
+      "id": "9d39454effbd37b-554ade585a8e70f",
+      "title": "Bulk create alert notes returns no notes and no errors for a query that matches no alerts",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 467,
+        "column": 25
+      }
+    },
+    {
+      "id": "9d39454effbd37b-c40115d39f71b3c",
+      "title": "Bulk create alert notes rejects a query from a user without the notes write privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/api/tests/alert_notes/bulk_create_alert_notes.spec.ts",
+        "line": 583,
+        "column": 27
+      }
+    },
     {
       "id": "097e67d4566dd10-5430592436c9676",
       "title": "Detection rules with invalid queries for the target field type prefix query on an ip field fails with query_shard_exception",

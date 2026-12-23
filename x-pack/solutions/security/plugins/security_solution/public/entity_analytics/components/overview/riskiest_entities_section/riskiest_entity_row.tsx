@@ -132,7 +132,7 @@ export const RiskiestEntityRow: React.FC<RiskiestEntityRowProps> = ({
   return (
     <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
       {iconType && (
-        <EuiFlexItem grow={false}>
+        <EuiFlexItem grow={false} css={{ margin: `${euiTheme.size.xxs} 0 ` }}>
           <EuiAvatar
             name={entityType ?? 'Entity'}
             type="space"
