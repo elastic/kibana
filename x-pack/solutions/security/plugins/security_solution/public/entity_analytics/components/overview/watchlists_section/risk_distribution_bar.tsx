@@ -40,11 +40,7 @@ export const RiskDistributionBar: React.FC<RiskDistributionBarProps> = ({
         width: ${BAR_WIDTH}px;
       `}
     >
-      <DistributionBar
-        stats={stats}
-        hideLastTooltip
-        isLabelInteractive={false}
-      />
+      <DistributionBar stats={stats} hideLastTooltip isLabelInteractive={false} />
     </div>
   );
 };

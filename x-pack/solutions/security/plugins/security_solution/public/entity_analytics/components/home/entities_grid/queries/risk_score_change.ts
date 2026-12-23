@@ -12,21 +12,19 @@ import { buildLookback } from '../../queries/time_range';
 import {
   buildEntityAggregations,
   buildJoinedPageSteps,
-  buildLookupJoinClause,
   buildRowFieldsSteps,
   buildSortSuffix,
   buildStatsByEntityClause,
   getRiskScoreIndex,
   OWN_RISK_SCORE_CONDITION,
-  SET_UNMAPPED_NULLIFY,
-  toList,
 } from './esql';
+import { buildLookupJoinClause, SET_UNMAPPED_NULLIFY, toList } from './esql_fragments';
 import type { EnrichedFields, SortPageContext } from './types';
 import { getComputedColumnQuerySpec } from './computed_column';
 import type { ComputedColumn } from './computed_column';
 import { pickGroupValueFirst } from '../../needs_attention_tiles/queries/risk_history';
 
-const RISK_SCORE_CHANGE_FIELD = 'risk_score_change';
+export const RISK_SCORE_CHANGE_FIELD = 'risk_score_change';
 
 /** Width of the reference window before the time range, as in the risk movers tile. */
 const REFERENCE_WINDOW_HOURS = 2;

@@ -15,7 +15,7 @@ import type { TimeRange } from '../../../../../common/entity_analytics/home/cons
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { EMPTY_ENTITY_FILTERS } from '../../home/entities_grid/common';
 import { ENTITY_ANALYTICS_URL_PARAMS } from '../../home/entities_grid/hooks/use_entity_analytics_url_state';
-import { useNeedsAttentionAccess } from '../../needs_attention/use_needs_attention_access';
+import type { ReadAccess } from '../../home/entities_grid';
 import { useNeedsAttentionSignals } from '../../needs_attention/use_needs_attention_signals';
 import { OverviewSection } from '../overview_section';
 import { useAllEntitiesLinks } from '../use_all_entities_links';
@@ -82,12 +82,15 @@ const getSummaryText = (summary: NeedsAttentionSummary): React.ReactNode => {
 
 interface NeedsAttentionSectionProps {
   timeRange: TimeRange;
+  readAccess: ReadAccess;
 }
 
-export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ timeRange }) => {
+export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
+  timeRange,
+  readAccess,
+}) => {
   const spaceId = useSpaceId();
   const { getAllEntitiesLink } = useAllEntitiesLinks(timeRange);
-  const { readAccess } = useNeedsAttentionAccess();
   const { cards, tileEntityIds } = useNeedsAttentionSignals({
     page: 'overview',
     spaceId: spaceId ?? 'default',
@@ -120,7 +123,7 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ ti
             contentAriaLabel={SUMMARY_SKELETON_LABEL}
           />
         ) : (
-          <EuiText size="s" color="subdued">
+          <EuiText size="xs" color="subdued">
             {summaryText}
           </EuiText>
         )

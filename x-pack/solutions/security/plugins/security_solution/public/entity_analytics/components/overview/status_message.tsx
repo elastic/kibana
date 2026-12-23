@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText } from "@elastic/eui";
+import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText } from '@elastic/eui';
 
 export const StatusMessage: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
