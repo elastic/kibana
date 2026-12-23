@@ -42,6 +42,7 @@ export const registerResponseActionWorkflowSteps = (
       m.releaseHostStepDefinition,
       m.killProcessStepDefinition,
       m.getRunningProcessesStepDefinition,
+      m.getEndpointFileStepDefinition,
     ]);
   });
 };
