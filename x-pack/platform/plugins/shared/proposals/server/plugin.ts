@@ -29,6 +29,7 @@ import type { ResolveProposalUser } from './services/resolve_proposal_user';
 import { createWorkerUserResolver } from './services/resolve_worker_user';
 import type { ResolveWorkerUser } from './services/resolve_worker_user';
 import { registerProposalAttachment } from './attachments';
+import { registerProposalConversationEvents } from './conversation_events';
 import { reviseProposalTool } from './agent_builder/tools/revise_proposal_tool';
 import { createProposalManagementSkill } from './agent_builder/skills/proposal_management';
 import { registerStepDefinitions } from './step_types';
@@ -91,6 +92,9 @@ export class ProposalsPlugin implements Plugin<
       privileges: this.getProposalPrivilegesChecker(coreSetup),
       logger: this.logger,
     });
+
+    // A decision on a proposal is noted in its conversation, for the people reading it and the agent.
+    registerProposalConversationEvents(agentBuilder);
 
     agentBuilder.conversations.onConversationDeleted(
       async (request, { conversationId, spaceId }) => {
