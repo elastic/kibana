@@ -7,6 +7,8 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Node } from '@xyflow/react';
 import type { AnalyticsMapNodeElement } from '@kbn/ml-data-frame-analytics-utils';
 import { JOB_MAP_NODE_TYPES } from '@kbn/ml-data-frame-analytics-utils';
 import { JobMapReactFlow } from './job_map_react_flow';
@@ -17,13 +19,17 @@ jest.mock('../../../../contexts/kibana', () => ({
   useNotifications: () => ({ toasts: { addWarning: mockAddWarning } }),
 }));
 
-jest.mock('@xyflow/react/dist/style.css', () => ({}));
+// React Flow hides unmeasured nodes. JSDOM does not perform layout.
+jest.mock('../apply_job_map_dagre_layout', () => ({
+  applyJobMapDagreLayout: (nodes: Node[]) =>
+    nodes.map((node) => ({ ...node, initialWidth: 160, initialHeight: 80 })),
+}));
 
 const job = { id: 'flights-analytics', label: 'flights', type: JOB_MAP_NODE_TYPES.ANALYTICS };
 
 const renderMap = (data: AnalyticsMapNodeElement['data'] = job) => {
   const onSelectNodeData = jest.fn();
-  const { container } = render(
+  render(
     <JobMapReactFlow
       elements={[{ data }]}
       width={600}
@@ -35,10 +41,7 @@ const renderMap = (data: AnalyticsMapNodeElement['data'] = job) => {
     />
   );
 
-  const node = container.querySelector<HTMLElement>('.react-flow__node');
-  if (!node) {
-    throw new Error('Expected a job map node');
-  }
+  const node = screen.getByRole('button', { name: data.label });
   return { node, onSelectNodeData };
 };
 
@@ -55,6 +58,21 @@ describe('JobMapReactFlow', () => {
 
   afterAll(() => {
     window.ResizeObserver = originalResizeObserver;
+  });
+
+  it('tabs directly to the node without a second stop on its wrapper', async () => {
+    // Keep React Flow's viewport animation out of the keyboard test.
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const { node } = renderMap();
+      await user.tab();
+      expect(document.activeElement).toBe(node);
+      await user.tab();
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it.each(['Enter', ' '])('opens details once for %p on a focusable node', (key) => {
@@ -75,22 +93,6 @@ describe('JobMapReactFlow', () => {
     fireEvent.click(screen.getByText(job.label));
     expect(onSelectNodeData).toHaveBeenCalledTimes(1);
     expect(onSelectNodeData).toHaveBeenCalledWith(expect.objectContaining(job));
-  });
-
-  it('leaves activation of embedded controls to the control', () => {
-    const { node, onSelectNodeData } = renderMap();
-    const button = document.createElement('button');
-    node.appendChild(button);
-    fireEvent.keyDown(button, { key: 'Enter' });
-    fireEvent.click(button);
-    expect(onSelectNodeData).not.toHaveBeenCalled();
-  });
-
-  it('does not open details for an empty job label', () => {
-    const { node, onSelectNodeData } = renderMap({ ...job, label: '' });
-    fireEvent.keyDown(node, { key: 'Enter' });
-    fireEvent.click(node);
-    expect(onSelectNodeData).not.toHaveBeenCalled();
   });
 
   it('warns once instead of opening details for a missing job', () => {

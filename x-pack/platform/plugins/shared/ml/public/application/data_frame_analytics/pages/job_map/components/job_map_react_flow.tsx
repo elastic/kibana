@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { FC, KeyboardEventHandler } from 'react';
+import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -20,7 +20,6 @@ import {
   useNodesState,
   useReactFlow,
   useUpdateNodeInternals,
-  type NodeMouseHandler,
   type NodeTypes,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -31,7 +30,7 @@ import {
   mapElementsToFlowGraph,
   type JobMapNodeData,
 } from '../map_elements_to_flow';
-import { JobMapFlowNode } from './job_map_flow_node';
+import { JobMapActivationContext, JobMapFlowNode } from './job_map_flow_node';
 
 const nodeTypes: NodeTypes = {
   [JOB_MAP_FLOW_NODE_TYPE]: JobMapFlowNode,
@@ -39,25 +38,6 @@ const nodeTypes: NodeTypes = {
 
 const reactFlowProOptions = { hideAttribution: true } as const;
 const reactFlowStyle = { width: '100%', height: '100%' } as const;
-
-const onKeyDownCapture: KeyboardEventHandler<HTMLDivElement> = (event) => {
-  const { target, key } = event;
-  if (
-    event.defaultPrevented ||
-    (key !== 'Enter' && key !== ' ') ||
-    !(target instanceof HTMLElement) ||
-    !target.classList.contains('mlJobMapNode')
-  ) {
-    return;
-  }
-
-  // Use the click path once, before React Flow toggles selection on keydown.
-  event.preventDefault();
-  event.stopPropagation();
-  if (!event.repeat) {
-    target.click();
-  }
-};
 
 interface JobMapReactFlowInnerProps {
   elements: MapElements[];
@@ -97,7 +77,6 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
     setNodes(
       layoutNodes.map((n) => ({
         ...n,
-        className: 'mlJobMapNode',
         selected: n.id === selectedNodeId,
       }))
     );
@@ -127,19 +106,8 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
     };
   }, [fitView, height, layoutNodes, resetViewportSignal, updateNodeInternals, width]);
 
-  const onNodeClick: NodeMouseHandler = useCallback(
-    ({ target, currentTarget }, node) => {
-      const control =
-        target instanceof Element &&
-        target.closest('button, a, input, select, textarea, [contenteditable], [role="button"]');
-      if (control && control !== currentTarget && currentTarget.contains(control)) {
-        return;
-      }
-
-      const d = node.data as JobMapNodeData;
-      if (!d.id.trim() || !d.label.trim()) {
-        return;
-      }
+  const activateNode = useCallback(
+    (d: JobMapNodeData) => {
       if (d.type === JOB_MAP_NODE_TYPES.ANALYTICS_JOB_MISSING) {
         toasts.addWarning(
           i18n.translate('xpack.ml.dataframe.analyticsMap.flyout.jobMissingMessage', {
@@ -158,11 +126,6 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
     background: ${euiTheme.colors.backgroundBasePlain};
     width: ${width}px;
     height: ${height}px;
-
-    & .mlJobMapNode:focus {
-      outline: 2px solid ${euiTheme.colors.primary};
-      outline-offset: ${euiTheme.size.xs};
-    }
   `;
 
   if (width <= 0 || height <= 0) {
@@ -170,34 +133,32 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
   }
 
   return (
-    <div
-      data-test-subj="mlPageDataFrameAnalyticsMapGraph"
-      css={canvasCss}
-      onKeyDownCapture={onKeyDownCapture}
-    >
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onNodeClick={onNodeClick}
-        onPaneClick={onClearSelection}
-        style={reactFlowStyle}
-        minZoom={0.2}
-        maxZoom={3}
-        nodesConnectable={false}
-        nodesDraggable={false}
-        elementsSelectable
-        panOnScroll
-        zoomOnScroll
-        zoomOnPinch
-        fitView={false}
-        proOptions={reactFlowProOptions}
-      >
-        <Background gap={16} size={1} color={euiTheme.colors.lightShade} />
-      </ReactFlow>
-    </div>
+    <JobMapActivationContext.Provider value={activateNode}>
+      <div data-test-subj="mlPageDataFrameAnalyticsMapGraph" css={canvasCss}>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          nodesFocusable={false}
+          onPaneClick={onClearSelection}
+          style={reactFlowStyle}
+          minZoom={0.2}
+          maxZoom={3}
+          nodesConnectable={false}
+          nodesDraggable={false}
+          elementsSelectable
+          panOnScroll
+          zoomOnScroll
+          zoomOnPinch
+          fitView={false}
+          proOptions={reactFlowProOptions}
+        >
+          <Background gap={16} size={1} color={euiTheme.colors.lightShade} />
+        </ReactFlow>
+      </div>
+    </JobMapActivationContext.Provider>
   );
 };
 
