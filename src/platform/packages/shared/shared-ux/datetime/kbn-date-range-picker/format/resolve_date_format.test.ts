@@ -9,7 +9,7 @@
 
 import moment from 'moment-timezone';
 
-import { resolveDateFormat } from './resolve_date_format';
+import { formatDateExactly, resolveDateFormat } from './resolve_date_format';
 
 describe('resolveDateFormat', () => {
   it('returns undefined without a format', () => {
@@ -45,17 +45,6 @@ describe('resolveDateFormat', () => {
     ['L', 'MM/DD/YYYY HH:mm:ss.SSS'],
   ])('extends %s to %s for input', (dateFormat, input) => {
     expect(resolveDateFormat(dateFormat)?.input).toBe(input);
-  });
-
-  it.each([
-    ['DD.MM.YYYY HH:mm', 'DD.MM.YYYY HH:mm'],
-    ['DD.MM.YYYY [um] HH:mm [Uhr]', 'DD.MM.YYYY [um] HH:mm [Uhr]'],
-    ['LLL', 'LLL'],
-    ['DD.MM.YYYY', 'DD.MM.YYYY HH:mm:ss.SSS'],
-    ['DD.MM.YYYY [h]', 'DD.MM.YYYY [h] HH:mm:ss.SSS'],
-    ['L', 'MM/DD/YYYY HH:mm:ss.SSS'],
-  ])('shows %s in the Custom range Absolute fields as %s', (dateFormat, absoluteField) => {
-    expect(resolveDateFormat(dateFormat)?.absoluteField).toBe(absoluteField);
   });
 
   it.each([
@@ -137,5 +126,21 @@ describe('resolveDateFormat', () => {
     const input = resolveDateFormat('DD.MM.YYYY')?.input ?? '';
 
     expect(moment(moment(date).format(input), input, true).valueOf()).toBe(date.getTime());
+  });
+});
+
+describe('formatDateExactly', () => {
+  it.each([
+    ['MM/DD/YYYY hh:mm A', new Date(2026, 11, 1, 14, 30), '12/01/2026 02:30 PM'],
+    ['MM/DD/YYYY hh:mm A', new Date(2026, 11, 1, 23, 59, 59, 999), '12/01/2026 11:59:59.999 PM'],
+    ['DD.MM.YYYY', new Date(2026, 11, 1), '01.12.2026 00:00'],
+    ['DD.MM.YYYY', new Date(2026, 11, 1, 9, 0, 15), '01.12.2026 09:00:15.000'],
+    ['LLL', new Date(2026, 11, 1, 14, 30), 'December 1, 2026 2:30 PM'],
+    ['LLL', new Date(2026, 11, 1, 14, 30, 15), 'December 1, 2026 2:30:15.000 PM'],
+  ])('writes a date in %s, with seconds only when it has them', (dateFormat, date, text) => {
+    const resolved = resolveDateFormat(dateFormat);
+    if (!resolved) throw new Error(`${dateFormat} should resolve`);
+
+    expect(formatDateExactly(date, resolved)).toBe(text);
   });
 });

@@ -41,7 +41,13 @@ import {
   SubPanelHeading,
 } from '../date_range_picker_panel_ui';
 import { useDateRangePickerContext } from '../date_range_picker_context';
-import { dateMathToRelativeParts, applyTimePrecision, resolveDateFormat } from '../format';
+import {
+  dateMathToRelativeParts,
+  applyTimePrecision,
+  formatDateExactly,
+  resolveDateFormat,
+  type ResolvedDateFormat,
+} from '../format';
 import { textToTimeRange } from '../parse';
 import type { DateString, DateType, DateOffset, TimeUnit } from '../types';
 import {
@@ -355,9 +361,9 @@ const isSameBounds = (a: SyncedBounds, b: SyncedBounds): boolean =>
 export function CustomTimeRangePanel() {
   const { timeRange, text, setText, applyRange, onPresetSave, settings, transformOptions } =
     useDateRangePickerContext();
+  const customFormat = resolveDateFormat(transformOptions.dateFormat);
   const absoluteFormat =
-    resolveDateFormat(transformOptions.dateFormat)?.absoluteField ??
-    applyTimePrecision(DEFAULT_DATE_FORMAT, settings.timePrecision ?? 's');
+    customFormat?.display ?? applyTimePrecision(DEFAULT_DATE_FORMAT, settings.timePrecision ?? 's');
   const formId = useGeneratedHtmlId({ prefix: 'customTimeRangeForm' });
   const saveCheckboxId = useGeneratedHtmlId({ prefix: 'saveAsPreset' });
   const [saveAsPreset, setSaveAsPreset] = useState(false);
@@ -366,10 +372,22 @@ export function CustomTimeRangePanel() {
   const hasAppliedRef = useRef(false);
 
   const [startState, setStartState] = useState<DatePartState>(() =>
-    deriveInitialState(timeRange.start, timeRange.startDate, timeRange.type[0], absoluteFormat)
+    deriveInitialState(
+      timeRange.start,
+      timeRange.startDate,
+      timeRange.type[0],
+      absoluteFormat,
+      customFormat
+    )
   );
   const [endState, setEndState] = useState<DatePartState>(() =>
-    deriveInitialState(timeRange.end, timeRange.endDate, timeRange.type[1], absoluteFormat)
+    deriveInitialState(
+      timeRange.end,
+      timeRange.endDate,
+      timeRange.type[1],
+      absoluteFormat,
+      customFormat
+    )
   );
 
   const startDateString = useMemo(() => datePartStateToDateString(startState), [startState]);
@@ -425,12 +443,24 @@ export function CustomTimeRangePanel() {
     syncedTextRef.current = text;
     syncedBoundsRef.current = bounds;
     setStartState(
-      deriveInitialState(timeRange.start, timeRange.startDate, timeRange.type[0], absoluteFormat)
+      deriveInitialState(
+        timeRange.start,
+        timeRange.startDate,
+        timeRange.type[0],
+        absoluteFormat,
+        customFormat
+      )
     );
     setEndState(
-      deriveInitialState(timeRange.end, timeRange.endDate, timeRange.type[1], absoluteFormat)
+      deriveInitialState(
+        timeRange.end,
+        timeRange.endDate,
+        timeRange.type[1],
+        absoluteFormat,
+        customFormat
+      )
     );
-  }, [text, timeRange, absoluteFormat]);
+  }, [text, timeRange, absoluteFormat, customFormat]);
 
   useEffect(() => {
     if (!isPanelDrivenChangeRef.current) return;
@@ -541,12 +571,16 @@ export function CustomTimeRangePanel() {
 }
 CustomTimeRangePanel.PANEL_ID = 'custom-time-range-panel';
 
-/** Derives the initial state for one side (start or end) from the context time range. */
+/**
+ * Derives the initial state for one side (start or end) from the context time range. With a
+ * `customFormat`, an absolute date keeps the seconds and milliseconds its format doesn't show.
+ */
 function deriveInitialState(
   dateString: string,
   date: Date | null,
   dateType: DateType,
-  absoluteFormat: string = DEFAULT_DATE_FORMAT
+  absoluteFormat: string = DEFAULT_DATE_FORMAT,
+  customFormat?: ResolvedDateFormat
 ): DatePartState {
   const formatAbsolute = (d: Date | null) => moment(d ?? undefined).format(absoluteFormat);
 
@@ -574,13 +608,20 @@ function deriveInitialState(
   }
 
   const isValidDate = date != null && !isNaN(date.getTime());
+  if (!isValidDate) {
+    return {
+      type: DATE_TYPE_ABSOLUTE,
+      relativeOffset: DEFAULT_RELATIVE,
+      absoluteText: dateString || formatAbsolute(null),
+    };
+  }
 
   return {
     type: DATE_TYPE_ABSOLUTE,
     relativeOffset: DEFAULT_RELATIVE,
-    absoluteText: isValidDate
-      ? moment(date).format(absoluteFormat)
-      : dateString || formatAbsolute(null),
+    absoluteText: customFormat
+      ? formatDateExactly(date, customFormat)
+      : moment(date).format(absoluteFormat),
   };
 }
 

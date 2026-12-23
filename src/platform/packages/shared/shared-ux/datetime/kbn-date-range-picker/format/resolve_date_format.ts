@@ -12,17 +12,15 @@ import moment from 'moment';
 /** Formats derived from a custom `dateFormat`, see {@link resolveDateFormat}. */
 export interface ResolvedDateFormat {
   /**
-   * The format as written, shown on the button and in list labels. A format without time gets
-   * `HH:mm`, so ranges within a day stay apart.
+   * The format as written, shown on the button, in list labels and in the Custom range Absolute
+   * fields. A format without time gets `HH:mm`, so ranges within a day stay apart.
    */
   display: string;
-  /** `display` extended to millisecond precision, written into the main input and the tooltip. */
-  input: string;
   /**
-   * The format of the Custom range Absolute fields: `display`, or `input` when `display` has no
-   * time, so applying the fields doesn't move the bounds to midnight.
+   * `display` extended to millisecond precision, written into the main input and the tooltip, and
+   * into a Custom range Absolute field whose date `display` can't show exactly.
    */
-  absoluteField: string;
+  input: string;
   /** Formats accepted when parsing typed dates, most precise first. */
   parseFormats: string[];
 }
@@ -175,7 +173,6 @@ const buildResolvedDateFormat = (dateFormat: string): ResolvedDateFormat | undef
   return {
     display,
     input,
-    absoluteField: hasTime ? display : input,
     parseFormats: [...new Set(parseFormats)],
   };
 };
@@ -199,3 +196,16 @@ export function resolveDateFormat(dateFormat?: string): ResolvedDateFormat | und
   }
   return resolvedFormats.get(cacheKey);
 }
+
+/**
+ * Writes `date` with the `display` format when it shows the date exactly, otherwise with
+ * `input`, so seconds and milliseconds `display` leaves out aren't lost.
+ */
+export const formatDateExactly = (date: Date, { display, input }: ResolvedDateFormat): string => {
+  const instant = moment(date);
+  const text = instant.format(display);
+  const readBack = moment(text, display, true);
+  return readBack.isValid() && readBack.valueOf() === instant.valueOf()
+    ? text
+    : instant.format(input);
+};

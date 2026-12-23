@@ -314,7 +314,7 @@ describe('CustomTimeRangePanel', () => {
       openCustomPanel();
 
       expect(within(getStartFieldset()).getByLabelText('Start date absolute date')).toHaveValue(
-        '01.12.2026 09:00:00.000'
+        '01.12.2026 09:00'
       );
 
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }));
@@ -322,6 +322,43 @@ describe('CustomTimeRangePanel', () => {
       expect(onChange).toHaveBeenCalledWith(
         expect.objectContaining({ start: start.toISOString(), end: end.toISOString() })
       );
+    });
+
+    it('shows seconds and milliseconds in a field only when its bound has them', () => {
+      const onChange = jest.fn();
+      const start = new Date(2026, 11, 1);
+      const end = new Date(2026, 11, 1, 23, 59, 59, 999);
+      renderCustomTimeRangePanel({
+        defaultValue: `${start.toISOString()} to ${end.toISOString()}`,
+        dateFormat: 'MM/DD/YYYY hh:mm A',
+        onChange,
+      });
+      openCustomPanel();
+
+      expect(within(getStartFieldset()).getByLabelText('Start date absolute date')).toHaveValue(
+        '12/01/2026 12:00 AM'
+      );
+      expect(within(getEndFieldset()).getByLabelText('End date absolute date')).toHaveValue(
+        '12/01/2026 11:59:59.999 PM'
+      );
+
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ start: start.toISOString(), end: end.toISOString() })
+      );
+    });
+
+    it('starts a bound switched to Absolute in the custom format as written', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m', dateFormat: 'MM/DD/YYYY hh:mm A' });
+      openCustomPanel();
+
+      fireEvent.click(within(getStartFieldset()).getByText('Absolute'));
+
+      const startField = within(getStartFieldset()).getByLabelText<HTMLInputElement>(
+        'Start date absolute date'
+      );
+      expect(startField.value).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2} [AP]M$/);
     });
 
     it('keeps Apply as the only submit button, so Enter in a field applies the range', () => {

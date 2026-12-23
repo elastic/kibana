@@ -14,5 +14,6 @@ export {
   timeRangeToDisplayText,
   timeRangeToFullFormattedText,
 } from './format_time_range';
-export { resolveDateFormat } from './resolve_date_format';
+export { formatDateExactly, resolveDateFormat } from './resolve_date_format';
+export type { ResolvedDateFormat } from './resolve_date_format';
 export type { TimeRangeFormatOptions, TimeRangeTransformOptions } from '../types';

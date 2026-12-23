@@ -225,7 +225,7 @@ describe('DateRangePicker', () => {
         />
       );
 
-    it('shows the format as written, extended only in the main input', async () => {
+    it('shows the format as written on the button, extended where the dates need it', async () => {
       const user = userEvent.setup();
       renderWithDateFormat();
 
@@ -240,7 +240,7 @@ describe('DateRangePicker', () => {
 
       await user.click(getNavItemButton('dateRangePickerCustomRangeNavItem'));
       expect(screen.getByTestId('dateRangePickerStartAbsoluteInput')).toHaveValue(
-        '19.10.2020 14:30'
+        '19.10.2020 14:30:15.123'
       );
 
       await closeDialog(user);
@@ -257,7 +257,7 @@ describe('DateRangePicker', () => {
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ start, end }));
     });
 
-    it('applies the Custom range fields as written', async () => {
+    it('applies a Custom range field as typed, keeping the precision of the other', async () => {
       const user = userEvent.setup();
       const onChange = jest.fn();
       renderWithDateFormat(onChange);
@@ -272,7 +272,7 @@ describe('DateRangePicker', () => {
       expect(onChange).toHaveBeenCalledWith(
         expect.objectContaining({
           startDate: new Date(2020, 9, 18, 8, 0),
-          endDate: new Date(2020, 9, 21, 9, 5),
+          endDate: new Date(2020, 9, 21, 9, 5, 7, 456),
         })
       );
     });
