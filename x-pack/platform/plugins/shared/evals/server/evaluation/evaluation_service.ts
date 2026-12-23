@@ -34,6 +34,8 @@ interface EvaluateTraceOptions extends EvaluateBaseOptions {
   subject: EvaluationSubject;
   /** Identity the trace and log documents are read under. */
   traceReader: ElasticsearchClient;
+  /** Client the cluster-probing evaluators query with; the requester's own identity. */
+  queryClient?: ElasticsearchClient;
   evidence?: never;
 }
 
@@ -41,6 +43,7 @@ interface EvaluateEvidenceOptions extends EvaluateBaseOptions {
   evidence: InMemoryEvidence;
   subject?: never;
   traceReader?: never;
+  queryClient?: never;
 }
 
 export type EvaluateOptions = EvaluateTraceOptions | EvaluateEvidenceOptions;
@@ -95,6 +98,7 @@ export const createEvaluationService = ({
           ...baseOptions,
           subject: options.subject,
           traceReader: options.traceReader,
+          queryClient: options.queryClient,
         });
   },
 });

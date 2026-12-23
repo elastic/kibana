@@ -1,0 +1,8 @@
+{
+  "name": "@kbn/security-evals-evaluators",
+  "description": "Security-owned code evaluators registered with the evals plugin by Security Solution",
+  "private": true,
+  "version": "1.0.0",
+  "license": "Elastic License 2.0",
+  "sideEffects": false
+}

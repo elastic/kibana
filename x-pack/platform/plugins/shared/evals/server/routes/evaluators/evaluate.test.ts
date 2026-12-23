@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ElasticsearchClient } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -89,6 +90,13 @@ describe('POST /internal/evals/_evaluate', () => {
   const buildEvaluatorRegistry = (definitions: EvaluatorDefinition[] = []): EvaluatorRegistry =>
     createEvaluatorRegistryMock(definitions);
 
+  const callerClient = { marker: 'caller' } as unknown as ElasticsearchClient;
+  const asScoped = jest.fn().mockReturnValue({ asCurrentUser: callerClient });
+  const getQueryClient = jest.fn(
+    async (request: unknown, _spaceId?: string) =>
+      asScoped(request, { projectRouting: 'space' }).asCurrentUser
+  );
+
   const buildContext = (
     searchMock: jest.Mock = jest.fn().mockResolvedValue({
       hits: {
@@ -134,6 +142,7 @@ describe('POST /internal/evals/_evaluate', () => {
         } as unknown as InferenceServerStart),
       getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
       getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
+      getQueryClient,
       getSpaceId,
     });
 
@@ -163,7 +172,7 @@ describe('POST /internal/evals/_evaluate', () => {
   it('resolves evaluators from the active space', async () => {
     const latency = buildEvaluator({ name: 'latency', kind: 'code' });
     const evaluatorRegistry = buildEvaluatorRegistry([latency]);
-    const asScoped = jest.spyOn(evaluatorRegistry, 'asScoped');
+    const registryAsScoped = jest.spyOn(evaluatorRegistry, 'asScoped');
     const { handler, getSpaceId } = setup({
       evaluatorRegistry,
       spaceId: 'marketing',
@@ -183,7 +192,33 @@ describe('POST /internal/evals/_evaluate', () => {
 
     expect(response.status).toBe(200);
     expect(getSpaceId).toHaveBeenCalledWith(request);
-    expect(asScoped).toHaveBeenCalledWith({ spaceId: 'marketing' });
+    expect(getQueryClient).toHaveBeenCalledWith(request, 'marketing');
+    expect(registryAsScoped).toHaveBeenCalledWith({ spaceId: 'marketing' });
+  });
+
+  it('gives evaluators the current-user client for cluster checks, not the internal user', async () => {
+    const evaluate = jest.fn().mockResolvedValue({ scores: [{ name: 'q', score: 1 }] });
+    const { handler } = setup({
+      evaluatorRegistry: buildEvaluatorRegistry([
+        buildEvaluator({ name: 'q', kind: 'code', evaluate }),
+      ]),
+    });
+
+    await handler(
+      buildContext() as unknown as Parameters<typeof handler>[0],
+      {
+        body: {
+          subject: { traces: [{ trace_id: CLAUDE_TRACE_ID }] },
+          evaluators: [{ name: 'q' }],
+        },
+      } as unknown as Parameters<typeof handler>[1],
+      kibanaResponseFactory
+    );
+
+    const { trace } = evaluate.mock.calls[0][0];
+    expect(asScoped).toHaveBeenCalledWith(expect.anything(), { projectRouting: 'space' });
+    expect(trace.queryClient).toBe(callerClient);
+    expect(trace.esClient).not.toBe(callerClient);
   });
 
   it('runs evaluators with bounded concurrency, in input order, isolating failures', async () => {

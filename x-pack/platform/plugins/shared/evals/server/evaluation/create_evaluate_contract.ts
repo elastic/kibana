@@ -13,6 +13,7 @@ import {
   type EvaluateResult,
 } from '@kbn/evals-common';
 import { lazySchema, z } from '@kbn/zod/v4';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { EvaluationExecutionError } from './evaluation_execution_error';
 import type { EvaluationService } from './evaluation_service';
 
@@ -56,6 +57,8 @@ interface EvaluateContractDependencies {
   evaluationService: EvaluationService;
   getSpaceId: (request: KibanaRequest) => string;
   getTraceReader: (request: KibanaRequest) => ElasticsearchClient;
+  /** Client the cluster-probing evaluators query with: the caller, routed to their space. */
+  getQueryClient: (request: KibanaRequest, spaceId: string) => ElasticsearchClient;
 }
 
 const EvaluateEvidenceInput = lazySchema(() =>
@@ -83,7 +86,12 @@ const parseOrThrow = <T>(result: z.ZodSafeParseResult<T>): T => {
  * input is held to the same bounds as an `_evaluate` request body here.
  */
 export const createEvaluateContract =
-  ({ evaluationService, getSpaceId, getTraceReader }: EvaluateContractDependencies): EvaluateFn =>
+  ({
+    evaluationService,
+    getSpaceId,
+    getTraceReader,
+    getQueryClient,
+  }: EvaluateContractDependencies): EvaluateFn =>
   async (params) => {
     const { request } = params;
     if (params.evidence && params.subject) {
@@ -93,6 +101,15 @@ export const createEvaluateContract =
       );
     }
     const spaceId = params.spaceId ?? getSpaceId(request);
+    if (params.spaceId !== undefined) {
+      // Only in-process callers (workflow and evidence runs) pass an explicit id; validating it
+      // here turns a bad one into a clean bad-request evaluation error, not a client crash.
+      try {
+        asSpaceId(spaceId);
+      } catch {
+        throw new EvaluationExecutionError('Invalid space id', 'badRequest');
+      }
+    }
 
     if (params.evidence) {
       const { evaluators, evidence } = parseOrThrow(
@@ -118,5 +135,6 @@ export const createEvaluateContract =
       subject,
       evaluators,
       traceReader: getTraceReader(request),
+      queryClient: getQueryClient(request, spaceId),
     });
   };

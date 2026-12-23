@@ -66,6 +66,23 @@ describe('createEvaluatorRegistry', () => {
       );
     });
 
+    it('no longer ships the skill-code evaluators', async () => {
+      const { scoped, registry } = createRegistry();
+
+      const names = (await scoped.list()).map(({ name }) => name);
+
+      for (const name of [
+        'security-skill-secret-scanner',
+        'security-skill-prompt-injection',
+        'security-skill-pii',
+        'security-esql-compile',
+        'security-skill-index-resolves',
+      ]) {
+        expect(names).not.toContain(name);
+        expect(registry.isBuiltIn(name)).toBe(false);
+      }
+    });
+
     it('marks them as built-in', async () => {
       const { registry, scoped } = createRegistry();
 
@@ -205,6 +222,24 @@ describe('createEvaluatorRegistry', () => {
       expect(listed.filter(({ name }) => name === 'correctness')).toEqual([
         expect.objectContaining({ origin: 'built_in' }),
       ]);
+    });
+  });
+
+  describe('names the built-ins used to claim', () => {
+    it('keeps a stored evaluator named like a former built-in visible and reachable', async () => {
+      const { scoped } = createRegistry([
+        storedDefinition({ name: 'skill-pii', description: 'Mine' }),
+      ]);
+
+      const listed = (await scoped.list()).filter(({ name }) => name === 'skill-pii');
+      const fetched = await scoped.get('skill-pii');
+
+      expect(listed).toEqual([
+        expect.objectContaining({ origin: 'user_defined', description: 'Mine' }),
+      ]);
+      expect(fetched).toEqual(
+        expect.objectContaining({ origin: 'user_defined', description: 'Mine' })
+      );
     });
   });
 
