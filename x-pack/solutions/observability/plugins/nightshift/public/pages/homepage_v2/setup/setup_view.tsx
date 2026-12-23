@@ -39,7 +39,7 @@ const labels = {
   }),
   enableBody: i18n.translate('xpack.nightshift.homepageV2.setup.enable.body', {
     defaultMessage:
-      'One click sets nightshift up for you. It finds your data sources, starts learning from them and investigates high and critical significant events and alerts on its own. You only connect what needs your accounts.',
+      'One click sets nightshift up for you. It finds your data sources, starts learning from them and investigates high and critical alerts on its own. You only connect what needs your accounts.',
   }),
   enableButton: i18n.translate('xpack.nightshift.homepageV2.setup.enable.button', {
     defaultMessage: 'Set up nightshift',
