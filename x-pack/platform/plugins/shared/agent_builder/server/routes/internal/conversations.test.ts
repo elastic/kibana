@@ -675,6 +675,19 @@ describe('registerInternalConversationRoutes - threads', () => {
     );
   });
 
+  it('passes the entry point the thread was started from', async () => {
+    await routeHandler(
+      createMockContext() as any,
+      createRequest({ entry_point: 'command' }),
+      kibanaResponseFactory
+    );
+
+    expect(createThread).toHaveBeenCalledWith(
+      { parentConversationId: 'parent-1', threadId: THREAD_ID, entryPoint: 'command' },
+      { source: 'http_api' }
+    );
+  });
+
   it('answers conflict on a resend', async () => {
     createThread.mockRejectedValue(
       createConversationAlreadyExistsError({ conversationId: THREAD_ID })

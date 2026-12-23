@@ -38,7 +38,9 @@ export type StepFieldKind =
   | 'list'
   | 'variants'
   | 'switch-cases'
-  | 'parallel-branches';
+  | 'parallel-branches'
+  /** The questions of a form a person fills in (`waitForInput` `schema`), edited in the form builder. */
+  | 'form';
 /** The language a code field is edited in (see `WorkflowFormLanguage`). */
 export type StepFieldLanguage = WorkflowFormLanguage;
 
@@ -323,6 +325,8 @@ const resolveAdvancedHint = (
   const meta = readFieldMeta(schema);
   if (meta?.advanced === true) return true;
   if (meta?.advanced === false) return false;
+  // The questions are what the step is for: they stay in Configuration, not behind "add optional field".
+  if (stepType === FORM_STEP_TYPE && key === FORM_SCHEMA_KEY) return false;
   const curated = ADVANCED_WITH_KEYS[stepType];
   if (curated) return curated.has(key);
   const primary = PRIMARY_WITH_KEYS[stepType];
@@ -448,6 +452,28 @@ const resolveListShape = (
   return undefined;
 };
 
+/** The step whose `with.schema` is a form (see the `form` kind); its layout hints, `with.ui`, are edited with it. */
+const FORM_STEP_TYPE = 'waitForInput';
+const FORM_SCHEMA_KEY = 'schema';
+const FORM_UI_KEY = 'ui';
+
+/** The field that holds the layout hints of a `form` field: beside it, as JSON. */
+export const formUiFieldOf = (field: StepFormField): StepFormField => ({
+  ...field,
+  key: FORM_UI_KEY,
+  path: [...field.path.slice(0, -1), FORM_UI_KEY],
+  kind: 'code',
+  language: 'json',
+});
+
+// The schema's own wording is for tools that read JSON Schema; the form editor speaks to the author.
+const FORM_FIELD_LABEL = i18n.translate('workflows.stepConfigPanel.formField.label', {
+  defaultMessage: 'Questions',
+});
+const FORM_FIELD_DESCRIPTION = i18n.translate('workflows.stepConfigPanel.formField.description', {
+  defaultMessage: 'What the person is asked, shown to them as a form.',
+});
+
 const resolveKind = (
   stepType: string,
   key: string,
@@ -458,6 +484,9 @@ const resolveKind = (
   }
   if (stepType === 'parallel' && key === 'branches') {
     return { kind: 'parallel-branches' };
+  }
+  if (stepType === FORM_STEP_TYPE && key === FORM_SCHEMA_KEY) {
+    return { kind: 'form' };
   }
 
   const inner = unwrapSchema(schema);
@@ -776,6 +805,8 @@ const fieldsFromObject = (
       ([key, fieldSchema]) =>
         !(isWithLevel && HIDES_TRANSPORT_KEYS.test(stepType) && HIDDEN_KEYS.has(key)) &&
         !(isRootLevel && isNestedStepsSchema(fieldSchema)) &&
+        // The layout hints are written by the form editor of the questions, never as a field of their own.
+        !(isWithLevel && stepType === FORM_STEP_TYPE && key === FORM_UI_KEY) &&
         !isNeverSchema(fieldSchema)
     )
     .map(([key, fieldSchema]): StepFormField => {
@@ -813,8 +844,8 @@ const fieldsFromObject = (
       return {
         key,
         path,
-        label,
-        description: describe(fieldSchema),
+        label: kind === 'form' ? FORM_FIELD_LABEL : label,
+        description: kind === 'form' ? FORM_FIELD_DESCRIPTION : describe(fieldSchema),
         required,
         ...(variants ? { variants } : {}),
         ...(advanced !== undefined ? { advanced } : {}),
@@ -1265,6 +1296,7 @@ export const isFieldValueRepresentable = (field: StepFormField, value: unknown):
     case 'switch-cases':
     case 'parallel-branches':
       return true;
+    case 'form':
     case 'key-value':
       return typeof value === 'object' && !Array.isArray(value);
     case 'list':
@@ -1309,6 +1341,8 @@ const placeholderFor = (field: StepFormField): unknown => {
       return [];
     case 'key-value':
       return {};
+    case 'form':
+      return undefined;
     case 'variants':
       return {};
     case 'list':

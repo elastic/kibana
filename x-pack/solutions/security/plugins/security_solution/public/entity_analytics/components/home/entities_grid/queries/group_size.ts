@@ -15,15 +15,8 @@ import {
 } from '../common';
 import type { QueryArgs, Row } from '../common';
 import { IN_VIEW_AGGREGATION, IN_VIEW_FIELD, buildEntitiesInViewBranch } from './entities_in_view';
-import {
-  ENTITY_TYPE_FILTER,
-  SET_UNMAPPED_NULLIFY,
-  buildEntityAggregations,
-  buildJoinedPageSteps,
-  buildStatsByEntityClause,
-  getEntityAlias,
-  toList,
-} from './esql';
+import { buildEntityAggregations, buildJoinedPageSteps, buildStatsByEntityClause } from './esql';
+import { ENTITY_TYPE_FILTER, SET_UNMAPPED_NULLIFY, getEntityAlias, toList } from './esql_fragments';
 import type { EnrichedFields, SortPageContext } from './types';
 import { buildSortWithValueSteps, getComputedColumnQuerySpec } from './computed_column';
 import type { ComputedColumn } from './computed_column';
