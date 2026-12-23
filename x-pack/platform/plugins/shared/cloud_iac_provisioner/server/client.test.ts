@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { ROOT_CONTEXT, context, propagation, trace } from '@opentelemetry/api';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { fetch as undiciFetch, Agent } from 'undici';
 
 import { SslConfig } from '@kbn/server-http-tools';
@@ -76,6 +78,15 @@ const jsonResponse = (status: number, body: unknown) =>
     json: async () => body,
   }) as any;
 
+const sslConfigOf = (certificate: string, key: string) =>
+  ({ rejectUnauthorized: false, certificate, key }) as unknown as SslConfig;
+
+const agentThatFailsToClose = (opts: unknown) =>
+  ({
+    __agentOptions: opts,
+    close: jest.fn().mockRejectedValue(new Error('socket hang up')),
+  }) as unknown as Agent;
+
 const createClient = (tls: CloudIacProvisionerTlsConfig | undefined) => {
   const logger = loggerMock.create();
   const client = new IacProvisionerClient({ url: URL, tls, logger });
@@ -86,8 +97,13 @@ const loggedAt = (logger: ReturnType<typeof loggerMock.create>, level: 'debug' |
   logger[level].mock.calls.flat().map(String).join(' ');
 
 describe('IacProvisionerClient', () => {
+  beforeAll(() => {
+    propagation.setGlobalPropagator(new W3CTraceContextPropagator());
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.spyOn(context, 'active').mockReturnValue(ROOT_CONTEXT);
   });
 
   it('POSTs the render request with mTLS and returns the rendered artifact', async () => {
@@ -124,6 +140,82 @@ describe('IacProvisionerClient', () => {
     for (const { value } of mockedAgent.mock.results) {
       expect(value.close).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it('uses a rotated certificate on the next request', async () => {
+    const { client } = createClient(TLS);
+    mockedFetch.mockResolvedValue(jsonResponse(200, RENDER_RESPONSE));
+    mockedSslConfig
+      .mockImplementationOnce(() => sslConfigOf('cert-1', 'key-1'))
+      .mockImplementationOnce(() => sslConfigOf('cert-2', 'key-2'));
+
+    await client.renderTemplate(RENDER_REQUEST);
+    await client.renderTemplate(RENDER_REQUEST);
+
+    expect(mockedAgent.mock.calls[0][0]).toEqual({
+      connect: expect.objectContaining({ cert: 'cert-1', key: 'key-1' }),
+    });
+    expect(mockedAgent.mock.calls[1][0]).toEqual({
+      connect: expect.objectContaining({ cert: 'cert-2', key: 'key-2' }),
+    });
+  });
+
+  it('keeps the render result when closing the agent fails', async () => {
+    const { client, logger } = createClient(TLS);
+    mockedAgent.mockImplementationOnce(agentThatFailsToClose);
+    mockedFetch.mockResolvedValueOnce(jsonResponse(200, RENDER_RESPONSE));
+
+    await expect(client.renderTemplate(RENDER_REQUEST)).resolves.toEqual(RENDER_RESPONSE);
+    expect(loggedAt(logger, 'debug')).toContain('socket hang up');
+  });
+
+  it('keeps the request error when closing the agent fails', async () => {
+    const { client } = createClient(TLS);
+    mockedAgent.mockImplementationOnce(agentThatFailsToClose);
+    mockedFetch.mockResolvedValueOnce(
+      jsonResponse(422, { code: 'render.not_covered', message: 'no' })
+    );
+
+    await expect(client.renderTemplate(RENDER_REQUEST)).rejects.toThrow(IacProvisionerRequestError);
+  });
+
+  it('sends the trace context of the active span as X-Request-ID and logs it', async () => {
+    const { client, logger } = createClient(TLS);
+    const spanContext = {
+      traceId: '0af7651916cd43dd8448eb211c80319c',
+      spanId: 'b7ad6b7169203331',
+      traceFlags: 1,
+    };
+    jest
+      .spyOn(context, 'active')
+      .mockReturnValue(trace.setSpan(ROOT_CONTEXT, trace.wrapSpanContext(spanContext)));
+    mockedFetch.mockResolvedValueOnce(jsonResponse(500, { code: 'render.internal_error' }));
+
+    await expect(client.renderTemplate(RENDER_REQUEST)).rejects.toThrow(
+      IacProvisionerUnavailableError
+    );
+
+    const traceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+    expect(mockedFetch).toHaveBeenCalledWith(
+      `${URL}/api/v1/render`,
+      expect.objectContaining({ headers: expect.objectContaining({ 'X-Request-ID': traceparent }) })
+    );
+    expect(loggedAt(logger, 'error')).toContain(`[Request Id: ${traceparent}]`);
+  });
+
+  it('sends no X-Request-ID and logs no request id without an active span', async () => {
+    const { client, logger } = createClient(TLS);
+    mockedFetch.mockResolvedValueOnce(jsonResponse(500, { code: 'render.internal_error' }));
+
+    await expect(client.renderTemplate(RENDER_REQUEST)).rejects.toThrow(
+      IacProvisionerUnavailableError
+    );
+
+    const [, options] = mockedFetch.mock.calls[0];
+    expect((options as { headers: Record<string, string> }).headers).not.toHaveProperty(
+      'X-Request-ID'
+    );
+    expect(loggedAt(logger, 'error')).not.toContain('Request Id');
   });
 
   it('maps a TLS file that cannot be read to IacProvisionerConfigError', async () => {

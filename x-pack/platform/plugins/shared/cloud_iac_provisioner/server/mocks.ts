@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-import type { CloudIacProvisionerPluginSetup, CloudIacProvisionerPluginStart } from './types';
-
-const createSetupMock = (): jest.Mocked<CloudIacProvisionerPluginSetup> => ({
-  isConfigured: jest.fn().mockReturnValue(true),
-});
+import type { CloudIacProvisionerPluginStart } from './types';
 
 const createStartMock = (): jest.Mocked<CloudIacProvisionerPluginStart> => ({
   isConfigured: jest.fn().mockReturnValue(true),
@@ -17,6 +13,5 @@ const createStartMock = (): jest.Mocked<CloudIacProvisionerPluginStart> => ({
 });
 
 export const cloudIacProvisionerMock = {
-  createSetup: createSetupMock,
   createStart: createStartMock,
 };

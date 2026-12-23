@@ -26,7 +26,7 @@ describe('CloudIacProvisionerPlugin', () => {
   it('is not configured without a url and rejects a render', async () => {
     const plugin = createPlugin({});
 
-    expect(plugin.setup().isConfigured()).toBe(false);
+    plugin.setup();
     const start = plugin.start();
     expect(start.isConfigured()).toBe(false);
     await expect(
@@ -45,7 +45,7 @@ describe('CloudIacProvisionerPlugin', () => {
     };
     mockedClient.prototype.renderTemplate.mockResolvedValue(rendered);
 
-    expect(plugin.setup().isConfigured()).toBe(true);
+    plugin.setup();
     const start = plugin.start();
     const request = { provider: 'aws', workflow: 'w', integrations: [] };
     await expect(start.renderTemplate(request)).resolves.toEqual(rendered);

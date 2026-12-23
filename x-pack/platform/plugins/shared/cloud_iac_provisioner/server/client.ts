@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { trace } from '@opentelemetry/api';
+import { context, propagation } from '@opentelemetry/api';
 import { Agent, fetch as undiciFetch } from 'undici';
 
 import { SslConfig, sslSchema } from '@kbn/server-http-tools';
@@ -77,6 +77,13 @@ const describeNetworkError = (error: unknown): string => {
   return cause ? `${error.message}: ${cause}` : error.message;
 };
 
+/** The W3C trace context of the active span, or undefined when no span is active. */
+const currentTraceparent = (): string | undefined => {
+  const carrier: Record<string, string> = {};
+  propagation.inject(context.active(), carrier);
+  return carrier.traceparent;
+};
+
 /** Reads the TLS files on every call, so a rotated certificate is picked up by the next request. */
 const createDispatcher = (tls: CloudIacProvisionerTlsConfig | undefined): Agent => {
   const tlsConfig = new SslConfig(
@@ -135,11 +142,12 @@ export class IacProvisionerClient {
   }
 
   private async post(endpoint: string, body: unknown): Promise<unknown> {
-    const traceId = trace.getActiveSpan()?.spanContext().traceId;
+    const requestId = currentTraceparent();
+    const requestIdSuffix = requestId ? ` [Request Id: ${requestId}]` : '';
     const url = `${this.url}${endpoint}`;
     const headers = {
       'Content-type': 'application/json',
-      ...(traceId ? { 'X-Request-ID': traceId } : {}),
+      ...(requestId ? { 'X-Request-ID': requestId } : {}),
       'x-elastic-internal-origin': 'Kibana',
     };
     this.logger.debug(
@@ -173,7 +181,7 @@ export class IacProvisionerClient {
       });
       const latencyMs = Date.now() - startTime;
       if (!response.ok) {
-        throw await this.toError(response, latencyMs, traceId);
+        throw await this.toError(response, latencyMs, requestIdSuffix);
       }
       const parsed: unknown = await response.json();
       this.logger.info(`${endpoint} succeeded in ${latencyMs}ms`);
@@ -188,26 +196,28 @@ export class IacProvisionerClient {
       const latencyMs = Date.now() - startTime;
       const detail = describeNetworkError(error);
       this.logger.error(
-        `No response from provider after ${latencyMs}ms (${detail}) [Request Id: ${traceId}]`
+        `No response from provider after ${latencyMs}ms (${detail})${requestIdSuffix}`
       );
       throw new IacProvisionerUnavailableError(`no response from provider (${detail})`);
     } finally {
       clearTimeout(timeout);
-      await dispatcher.close();
+      await dispatcher.close().catch((error) => {
+        this.logger.debug(`Closing the connection to the provider failed: ${error.message}`);
+      });
     }
   }
 
   private async toError(
     response: { status: number; json: () => Promise<unknown> },
     latencyMs: number,
-    traceId?: string
+    requestIdSuffix: string
   ): Promise<Error> {
     const { status } = response;
     const errors = parseIacProvisionerErrors(await response.json().catch(() => undefined));
     const codes = errors.map(({ code }) => code);
     const details = errors.map(({ code, message }) => `${code}: ${message}`).join('; ');
     this.logger.error(
-      `Request failed with status ${status} after ${latencyMs}ms, errors: [${details}] [Request Id: ${traceId}]`
+      `Request failed with status ${status} after ${latencyMs}ms, errors: [${details}]${requestIdSuffix}`
     );
     if (status >= 500) {
       return new IacProvisionerUnavailableError(`request failed with status ${status}`, status);

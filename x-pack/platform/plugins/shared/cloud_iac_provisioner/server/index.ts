@@ -9,7 +9,7 @@ import type { PluginInitializerContext } from '@kbn/core/server';
 
 export { config } from './config';
 export type { CloudIacProvisionerConfig } from './config';
-export type { CloudIacProvisionerPluginSetup, CloudIacProvisionerPluginStart } from './types';
+export type { CloudIacProvisionerPluginStart } from './types';
 export {
   IacProvisionerConfigError,
   IacProvisionerRequestError,

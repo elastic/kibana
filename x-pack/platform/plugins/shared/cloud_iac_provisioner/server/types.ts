@@ -7,11 +7,6 @@
 
 import type { IacProvisionerRenderRequest, IacProvisionerRenderResponse } from '../common';
 
-export interface CloudIacProvisionerPluginSetup {
-  /** Whether `xpack.cloudIacProvisioner.url` is set. */
-  isConfigured: () => boolean;
-}
-
 export interface CloudIacProvisionerPluginStart {
   /** Whether `xpack.cloudIacProvisioner.url` is set. */
   isConfigured: () => boolean;

@@ -11,12 +11,9 @@ import type { IacProvisionerRenderRequest, IacProvisionerRenderResponse } from '
 import { IacProvisionerClient } from './client';
 import type { CloudIacProvisionerConfig } from './config';
 import { IacProvisionerConfigError } from './errors';
-import type { CloudIacProvisionerPluginSetup, CloudIacProvisionerPluginStart } from './types';
+import type { CloudIacProvisionerPluginStart } from './types';
 
-export class CloudIacProvisionerPlugin implements Plugin<
-  CloudIacProvisionerPluginSetup,
-  CloudIacProvisionerPluginStart
-> {
+export class CloudIacProvisionerPlugin implements Plugin<void, CloudIacProvisionerPluginStart> {
   private readonly client?: IacProvisionerClient;
 
   constructor(context: PluginInitializerContext) {
@@ -26,9 +23,7 @@ export class CloudIacProvisionerPlugin implements Plugin<
     }
   }
 
-  public setup(): CloudIacProvisionerPluginSetup {
-    return { isConfigured: () => this.client !== undefined };
-  }
+  public setup(): void {}
 
   public start(): CloudIacProvisionerPluginStart {
     return {

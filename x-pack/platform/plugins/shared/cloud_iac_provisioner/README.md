@@ -19,12 +19,17 @@ Kibana startup.
 
 ## Contract
 
-The `setup` and `start` contracts expose `isConfigured()`. The `start` contract also exposes
-`renderTemplate(request)`, which calls `POST /api/v1/render` and resolves with the rendered
-artifact. It rejects with `IacProvisionerConfigError` when the URL is not set,
+The `start` contract exposes `isConfigured()` and `renderTemplate(request)`, which calls
+`POST /api/v1/render` and resolves with the rendered artifact. It rejects with `IacProvisionerConfigError` when the URL is not set,
 `IacProvisionerRequestError` when the service rejects the request (4xx) and
 `IacProvisionerUnavailableError` when the service cannot be reached, answers 5xx or returns an
 unexpected body.
 
 Whether a feature may call the service is the caller's decision. Fleet, for example, checks its own
 feature flag before rendering.
+
+## Logs and tracing
+
+The plugin logs under `plugins.cloudIacProvisioner`. Each request carries the W3C trace context of
+the active OpenTelemetry span as `X-Request-ID`, and the log lines repeat it. Without an active
+span the header is left out; the APM agent still adds `traceparent` to the request on its own.
