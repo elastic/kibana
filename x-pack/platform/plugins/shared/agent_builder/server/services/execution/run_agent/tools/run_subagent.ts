@@ -107,11 +107,11 @@ const writeApiDescription = (transientOnly: boolean) => `
 
 A sub-agent has no user of its own to confirm anything, so every write \`${
   internalTools.executeApi
-}\` call it attempts is refused unless you grant it here.
+}\` call it attempts is refused unless its existing approvals cover it or you grant it here.
 
 - Only pass \`auto_approved_apis\` when the task you are delegating genuinely has to change state. A read-only task needs no grant, and a read-only API is dropped from one. The sub-agent can already call it.
 - Each entry is an exact identifier (\`indices.create\`), a namespace wildcard (\`indices.*\`), or \`*\` for every API on that backend. Grant the narrowest set that lets the task finish. \`indices.*\` includes \`indices.delete\`, and \`*\` lets the sub-agent perform any write operation the user could, unattended.
-- The user is asked once, for the whole grant, before the sub-agent starts. If they deny it, the sub-agent still runs without write access. Report that back rather than re-requesting the same grant.
+- The user is asked once, before the sub-agent starts, to approve the requested APIs that aren't already covered. If they deny the request, the sub-agent still runs with its existing approvals. Report that back rather than re-requesting the same grant.
 - The grant covers only this delegation.${
   transientOnly
     ? ''

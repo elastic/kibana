@@ -11,7 +11,11 @@ import {
   ConfirmationStatus,
   type ConfirmPromptDefinition,
 } from '@kbn/agent-builder-common/agents/prompts';
-import type { ToolHandlerContext, ToolHandlerReturn } from '@kbn/agent-builder-server';
+import {
+  createNonInteractiveDeclinedResult,
+  type ToolHandlerContext,
+  type ToolHandlerReturn,
+} from '@kbn/agent-builder-server';
 import { errorResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
 
 /**
@@ -70,7 +74,7 @@ export const confirmToolCall = async ({
       return undefined;
     }
     const prompt = await getPrompt();
-    return prompt && { results: [errorResult(getRefusedMessage(api))] };
+    return prompt && { results: [createNonInteractiveDeclinedResult(getRefusedMessage(api))] };
   }
 
   const promptKey = await getPromptKey?.();
