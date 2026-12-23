@@ -87,6 +87,8 @@ import { getUnconnectedSlackChannels } from '../utils/unconnected_slack_channels
 import { InfoStrip } from './info_strip';
 import { RunHistory, STATUSES, type Run } from './run_history';
 import { RunDetail } from './run_detail';
+import { isKibanaOnlyAlertAutomation } from '../utils/is_kibana_only_alert_automation';
+import { KibanaOnlyResultsCallout } from './kibana_only_results_callout';
 import { UnconnectedSlackChannelsCallout } from './unconnected_slack_channels_callout';
 
 const LINKED_RUN_LOOKBACK_MS = 48 * 60 * 60 * 1000;
@@ -691,6 +693,18 @@ export const AutomationDetailFlyout = ({
                   />
                 ) : (
                   <>
+                    {isKibanaOnlyAlertAutomation(automation) && (
+                      <KibanaOnlyResultsCallout
+                        onPostToSlack={
+                          canManage && !workflowRepairReason
+                            ? () =>
+                                startEditing({
+                                  slackAction: { target: 'channel', destination: '' },
+                                })
+                            : undefined
+                        }
+                      />
+                    )}
                     {unconnectedSlackChannels.length > 0 && (
                       <UnconnectedSlackChannelsCallout channels={unconnectedSlackChannels} />
                     )}

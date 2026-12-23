@@ -16,7 +16,10 @@ import { isAutomationWorkflowMissing } from '../../lib/automations/is_automation
 import { automationCompletionSchema } from '../../lib/automations/schemas';
 import { validateScheduledAutomation } from '../../lib/automations/validate_scheduled_automation';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
-import { assertValidWorkflowYaml, invalidWorkflowMessage } from './assert_valid_workflow_yaml';
+import {
+  assertValidWorkflowYaml,
+  invalidWorkflowMessage,
+} from '../../lib/automations/assert_valid_workflow_yaml';
 
 export const repairAutomationRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/automations/{id}/repair',

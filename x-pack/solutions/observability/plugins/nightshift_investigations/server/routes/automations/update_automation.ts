@@ -27,7 +27,7 @@ import { isElasticAppSlackChannelCompletion } from '../../lib/automations/slack_
 import { validateSlackChannelsBound } from '../../lib/automations/validate_slack_channels_bound';
 import { validateThreadCompletion } from '../../lib/automations/validate_thread_completion';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
-import { assertValidWorkflowYaml } from './assert_valid_workflow_yaml';
+import { assertValidWorkflowYaml } from '../../lib/automations/assert_valid_workflow_yaml';
 import { triggerRowSchema } from './trigger_row_schema';
 
 const applyChanges = <T extends object>(
