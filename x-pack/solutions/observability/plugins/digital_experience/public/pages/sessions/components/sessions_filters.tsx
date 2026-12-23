@@ -52,6 +52,7 @@ import type { SessionsListUrlQuery } from '../../../utils/sessions_list_query';
 import {
   DURATION_LABEL,
   DURATION_OPTIONS,
+  EXPERIENCE_FILTER_OPTIONS,
   REPLAY_LABEL,
   SessionsFiltersFlyout,
   exceedsFacetLimit,
@@ -73,6 +74,7 @@ const CONFIG: FacetConfig<SessionFacetName> = {
   elements: {
     browser: SESSIONS_EBT_ELEMENTS.BROWSER_FILTER,
     os: SESSIONS_EBT_ELEMENTS.OS_FILTER,
+    device: SESSIONS_EBT_ELEMENTS.DEVICE_FILTER,
     country: SESSIONS_EBT_ELEMENTS.COUNTRY_FILTER,
     appVersion: SESSIONS_EBT_ELEMENTS.APP_VERSION_FILTER,
     entryPage: SESSIONS_EBT_ELEMENTS.ENTRY_PAGE_FILTER,
@@ -303,7 +305,7 @@ export function SessionsFilters({
                       data-test-subj="digitalExperienceSessionsExperienceFilter"
                       ebtElement={SESSIONS_EBT_ELEMENTS.EXPERIENCE_FILTER}
                       label={EXPERIENCE_LABEL}
-                      options={EXPERIENCE_OPTIONS}
+                      options={EXPERIENCE_FILTER_OPTIONS}
                       selected={state.experience ?? ''}
                       isActive={state.experience !== undefined}
                       onChange={(value) => onChange({ experience: value || undefined })}

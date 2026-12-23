@@ -4,31 +4,26 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-/* eslint-disable max-classes-per-file */
 
 jest.mock('timers/promises');
 import type { ScopedClusterClientMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
-import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 
 import { REQUEST_RETRY_OPTIONS } from '../utils/retry';
 import { TransformManager } from './transform_manager';
-import type { TransformManagerOptions } from './transform_manager';
-import { RollupTransformGenerator, TransformGenerator } from './transform_generators';
-import { SummaryTransformGenerator } from './summary_transform_generator/summary_transform_generator';
+import type { ITransformParamsGenerator, TransformManagerOptions } from './transform_manager';
+import { generateRollupTransform } from './transform_generators';
+import { generateSummaryTransform } from './summary_transform_generator/summary_transform_generator';
 import { getSLOSummaryTransformId } from '../../common/constants';
-import { createTransformGenerators } from './transform_generators/transform_generators_factory';
-import type { SLODefinition, IndicatorTypes } from '../domain/models';
 import {
   createAPMTransactionDurationIndicator,
   createAPMTransactionErrorRateIndicator,
   createSLO,
 } from './fixtures/slo';
 import { dataViewsService } from '@kbn/data-views-plugin/server/mocks';
-import type { DataViewsService } from '@kbn/data-views-plugin/common';
 
 const ROLLUP_OPTIONS: TransformManagerOptions = { transformType: 'rollup' };
 
@@ -57,7 +52,15 @@ describe('TransformManager', () => {
 
   const createDefaultManager = (options?: Partial<TransformManagerOptions>) =>
     new TransformManager(
-      new RollupTransformGenerator(createTransformGenerators(spaceId, dataViewsService, false)),
+      {
+        generate: (slo) =>
+          generateRollupTransform(slo, {
+            spaceId,
+            dataViewsService,
+            isServerless: false,
+            isCpsAvailable: false,
+          }),
+      },
       scopedClusterClientMock,
       loggerMock,
       { ...ROLLUP_OPTIONS, ...options }
@@ -65,30 +68,14 @@ describe('TransformManager', () => {
 
   describe('Install', () => {
     describe('Unhappy path', () => {
-      it('throws when no generator exists for the slo indicator type', async () => {
-        const generators: Partial<Record<IndicatorTypes, TransformGenerator>> = {
-          'sli.apm.transactionDuration': new DummyTransformGenerator(spaceId, dataViewsService),
-        };
-        const service = new TransformManager(
-          new RollupTransformGenerator(generators),
-          scopedClusterClientMock,
-          loggerMock,
-          ROLLUP_OPTIONS
-        );
-
-        await expect(
-          service.install(createSLO({ indicator: createAPMTransactionErrorRateIndicator() }), {
-            signal,
-          })
-        ).rejects.toThrow('Unsupported indicator type [sli.apm.transactionErrorRate]');
-      });
-
       it('throws when transform generator fails', async () => {
-        const generators: Partial<Record<IndicatorTypes, TransformGenerator>> = {
-          'sli.apm.transactionDuration': new FailTransformGenerator(spaceId, dataViewsService),
+        const failingGenerator: ITransformParamsGenerator = {
+          generate: () => {
+            throw new Error('Some error');
+          },
         };
         const transformManager = new TransformManager(
-          new RollupTransformGenerator(generators),
+          failingGenerator,
           scopedClusterClientMock,
           loggerMock,
           ROLLUP_OPTIONS
@@ -325,7 +312,10 @@ describe('TransformManager', () => {
   describe('Summary transform', () => {
     const createSummaryManager = () =>
       new TransformManager(
-        new SummaryTransformGenerator(false),
+        {
+          generate: (slo) =>
+            generateSummaryTransform(slo, { isServerless: false, isCpsAvailable: false }),
+        },
         scopedClusterClientMock,
         loggerMock,
         { transformType: 'summary' }
@@ -357,22 +347,3 @@ describe('TransformManager', () => {
     });
   });
 });
-
-class DummyTransformGenerator extends TransformGenerator {
-  constructor(spaceId: string, dataViewService: DataViewsService) {
-    super(spaceId, dataViewService);
-  }
-  async getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    return {} as TransformPutTransformRequest;
-  }
-}
-
-class FailTransformGenerator extends TransformGenerator {
-  constructor(spaceId: string, dataViewService: DataViewsService) {
-    super(spaceId, dataViewService);
-  }
-
-  getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    throw new Error('Some error');
-  }
-}

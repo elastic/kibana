@@ -33,6 +33,49 @@ export const getCompletionItemFromProvider = async (
 };
 
 describe('suggestion_provider', () => {
+  describe('sources that are still loading', () => {
+    const provide = async (value: string, deps: ESQLDependencies) => {
+      const model = createTextModel({ value });
+      const tokenSource = new monaco.CancellationTokenSource();
+      try {
+        return await ESQLLang.getSuggestionProvider(deps).provideCompletionItems(
+          model,
+          new monaco.Position(1, value.length + 1),
+          {} as monaco.languages.CompletionContext,
+          tokenSource.token
+        );
+      } finally {
+        tokenSource.dispose();
+      }
+    };
+    const getSources = async () => [{ name: 'logs', hidden: false }];
+
+    it('marks the suggestions as incomplete, so that Monaco asks again as the user types', async () => {
+      const result = await provide('FROM ', { getSources, hasPendingSources: () => true });
+
+      expect(result?.suggestions.map(({ label }) => label)).toContain('logs');
+      expect(result?.incomplete).toBe(true);
+    });
+
+    it('does not mark the suggestions as incomplete once every source is loaded', async () => {
+      const result = await provide('FROM ', { getSources, hasPendingSources: () => false });
+
+      expect(result?.suggestions.map(({ label }) => label)).toContain('logs');
+      expect(result?.incomplete).toBe(false);
+    });
+
+    it('does not mark suggestions that are not built from the sources', async () => {
+      const result = await provide('FROM logs | WHERE ', {
+        getSources,
+        hasPendingSources: () => true,
+        getColumnsFor: async () => [createField('host')],
+      });
+
+      expect(result?.suggestions.map(({ label }) => label)).toContain('host');
+      expect(result?.incomplete).toBe(false);
+    });
+  });
+
   describe('resolveCompletionItem', () => {
     let tokenSource: monaco.CancellationTokenSource;
 

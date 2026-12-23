@@ -14,6 +14,7 @@ export const SOURCES_AUTOCOMPLETE_PATHS = {
   local: `${SOURCES_AUTOCOMPLETE_ROUTE}local`,
   remote: `${SOURCES_AUTOCOMPLETE_ROUTE}remote`,
 } as const;
+export const SOURCES_BY_NAME_ROUTE = '/internal/esql/sources/by_name';
 export const JOIN_INDICES_AUTOCOMPLETE_ROUTE = '/internal/esql/autocomplete/join/indices';
 export const TIMESERIES_INDICES_AUTOCOMPLETE_ROUTE =
   '/internal/esql/autocomplete/timeseries/indices';
@@ -36,6 +37,8 @@ export const NL_TO_ESQL_ROUTE = '/internal/esql/nl_to_esql';
 export const SUGGEST_FIX_ROUTE = '/internal/esql/suggest_fix';
 export const OPTIMIZE_QUERY_ROUTE = '/internal/esql/optimize_query';
 export const EXPLAIN_ERROR_ROUTE = '/internal/esql/explain_error';
+/** Whether the current user can use the editor's AI features. */
+export const AI_AVAILABILITY_ROUTE = '/internal/esql/ai_availability';
 export const NO_AI_CONNECTOR_ERROR_CODE = 'no_ai_connector';
 export const FIX_WITH_AI_COMMAND_ID = 'esql.fixWithAI';
 

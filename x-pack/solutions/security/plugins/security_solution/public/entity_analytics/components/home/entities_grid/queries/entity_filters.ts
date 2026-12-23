@@ -11,7 +11,8 @@ import { CriticalityLevelsForBulkUpload } from '../../../../../../common/entity_
 import { RiskSeverity } from '../../../../../../common/search_strategy';
 import { CRITICALITY_FIELD, RESOLUTION_RISK_LEVEL_FIELD, RISK_LEVEL_FIELD } from '../common';
 import type { EntityFilters, RowsMode } from '../common';
-import { buildFilterClause, toList } from './esql';
+import { buildFilterClause } from './esql';
+import { toList } from './esql_fragments';
 
 /** Membership on multivalue keyword fields — scalar `IN` returns null for multi-valued docs. */
 export const buildMvContainsExpression = (field: string, values: readonly string[]): string => {
