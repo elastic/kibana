@@ -400,6 +400,111 @@ describe('useEsqlConversionCheck', () => {
       });
     });
 
+    describe('on a query annotation layer', () => {
+      const annotationLayerOnDataView = (overrides = {}) => ({
+        layerId: 'annotations',
+        layerType: 'annotations',
+        indexPatternId: 'dv2',
+        ignoreGlobalFilters: false,
+        annotations: [
+          {
+            id: 'query',
+            type: 'query',
+            filter: { type: 'kibana_query', query: 'tags : "deploy"', language: 'kuery' },
+            timeField: '@timestamp',
+            key: { type: 'point_in_time' },
+            label: 'Deploys',
+          },
+        ],
+        ...overrides,
+      });
+      // The data layers ignore global filters, so only the annotation layer applies the pills
+      const ignoringLayer = { ...makeFormBasedLayer(), ignoreGlobalFilters: true };
+      const servicesWithAnnotationDataView = {
+        ...servicesWithPillFields,
+        framePublicAPI: {
+          ...servicesWithPillFields.framePublicAPI,
+          dataViews: {
+            indexPatterns: {
+              ...servicesWithPillFields.framePublicAPI.dataViews.indexPatterns,
+              dv2: {
+                id: 'dv2',
+                title: 'other',
+                name: 'other',
+                timeFieldName: '@timestamp',
+                fields: [hostField],
+                getFieldByName: (name: string) => (name === 'host' ? hostField : undefined),
+              },
+            },
+          },
+        } as unknown as FramePublicAPI,
+      };
+      const renderWithAnnotationLayer = (pill: Filter, layer = annotationLayerOnDataView()) => {
+        generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+        mockStoreState = {
+          lens: {
+            datasourceStates: {
+              formBased: { state: { layers: { layer1: ignoringLayer, layer2: ignoringLayer } } },
+            },
+            persistedDoc: undefined,
+          },
+        };
+        const attributes = attributesWithState({
+          query: { query: '', language: 'kuery' },
+          filters: [pill],
+        });
+        return renderHook(() =>
+          useEsqlConversionCheck(
+            true,
+            {
+              ...hookParams,
+              attributes,
+              visualization: { ...hookParams.visualization, state: { layers: [layer] } },
+            },
+            servicesWithAnnotationDataView
+          )
+        );
+      };
+
+      it('loads the data view of the annotation layer and applies the pills to its ES|QL', async () => {
+        const { result } = renderWithAnnotationLayer(phrasePill('message', 'win xp'));
+
+        await waitFor(() => expect(result.current.isConvertToEsqlButtonDisabled).toBe(false));
+        expect(getFullDataView).toHaveBeenCalledWith('dv2');
+        const { visualizationState } = (convertFormBasedToTextBasedLayer as jest.Mock).mock
+          .calls[0][0];
+        expect(visualizationState.layers[0].annotations[0].query.esql).toBe(
+          'FROM other | WHERE MATCH_PHRASE(`message`, "win xp") | WHERE KQL("""tags : "deploy"""") | KEEP `@timestamp` | SORT `@timestamp` DESC | LIMIT 1000'
+        );
+        // The data layers ignore global filters, so they get no pill condition
+        generateEsqlQueryMock.mock.calls.forEach((args) => {
+          expect(args[args.length - 1]).toBeUndefined();
+        });
+      });
+
+      it('disables conversion when the annotation layer cannot apply a pill', async () => {
+        const { result } = renderWithAnnotationLayer(phrasePill('missing', 'x'));
+
+        await waitFor(() =>
+          expect(result.current.convertToEsqlButtonTooltip).toBe(
+            getFailureTooltipText('panel_filter_field_not_found')
+          )
+        );
+        expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
+        expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
+      });
+
+      it('does not load its data view when the layer ignores global filters', async () => {
+        const { result } = renderWithAnnotationLayer(
+          phrasePill('message', 'win xp'),
+          annotationLayerOnDataView({ ignoreGlobalFilters: true })
+        );
+
+        await waitFor(() => expect(result.current.isConvertToEsqlButtonDisabled).toBe(false));
+        expect(getFullDataView).not.toHaveBeenCalledWith('dv2');
+      });
+    });
+
     it('disables conversion for a pill on a runtime field, with the reason as the tooltip', async () => {
       generateEsqlQueryMock.mockReturnValue(esqlSuccess);
       const attributes = attributesWithState({
