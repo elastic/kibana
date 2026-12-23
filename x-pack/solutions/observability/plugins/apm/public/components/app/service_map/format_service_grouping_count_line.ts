@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type { ServiceGroupingSource, ServiceMapGrouping } from '../../../../common/service_map';
+import { getStrategyLabelInSentence } from './service_grouping_source_labels';
 
 /**
  * Count line for the map, e.g. "20 services in 3 groups, by name prefix".
@@ -34,32 +35,7 @@ export function formatServiceGroupingCountLine(
     values: {
       serviceCount: grouping.services.length,
       groupCount: drawnGroupCount,
-      groupingBy: formatServiceGroupingSource(source),
+      groupingBy: getStrategyLabelInSentence(source),
     },
   });
-}
-
-function formatServiceGroupingSource(source: ServiceGroupingSource): string {
-  switch (source) {
-    case 'calls':
-      return i18n.translate('xpack.apm.serviceMap.groupingSource.calls', {
-        defaultMessage: 'calls between services',
-      });
-    case 'service.namespace':
-      return i18n.translate('xpack.apm.serviceMap.groupingSource.serviceNamespace', {
-        defaultMessage: 'service.namespace',
-      });
-    case 'kubernetes.namespace':
-      return i18n.translate('xpack.apm.serviceMap.groupingSource.kubernetesNamespace', {
-        defaultMessage: 'kubernetes.namespace',
-      });
-    case 'namePrefix':
-      return i18n.translate('xpack.apm.serviceMap.groupingSource.namePrefix', {
-        defaultMessage: 'name prefix',
-      });
-    case 'savedGroups':
-      return i18n.translate('xpack.apm.serviceMap.groupingSource.savedGroups', {
-        defaultMessage: 'service groups',
-      });
-  }
 }

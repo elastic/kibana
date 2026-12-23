@@ -8,7 +8,8 @@
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ServiceMapGroupBySelect, getStrategyLabel } from './service_map_group_by_select';
+import { getStrategyLabel } from './service_grouping_source_labels';
+import { ServiceMapGroupBySelect } from './service_map_group_by_select';
 import type { ServiceMapGroupBy } from './use_service_map_groups';
 
 const createGroupBy = (overrides: Partial<ServiceMapGroupBy> = {}): ServiceMapGroupBy => ({

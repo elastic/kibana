@@ -10,6 +10,7 @@ import type { EuiSuperSelectOption } from '@elastic/eui';
 import { EuiFormRow, EuiSuperSelect, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ServiceGroupingSource } from '../../../../common/service_map';
+import { getStrategyLabel } from './service_grouping_source_labels';
 import type { ServiceMapGroupBy, ServiceMapGroupByValue } from './use_service_map_groups';
 
 /**
@@ -22,32 +23,6 @@ const STRATEGY_RANK: Readonly<Record<ServiceGroupingSource, number>> = {
   'kubernetes.namespace': 2,
   namePrefix: 3,
   calls: 4,
-};
-
-/** The name of a strategy, in the list and in the control. */
-export const getStrategyLabel = (source: ServiceGroupingSource): string => {
-  switch (source) {
-    case 'savedGroups':
-      return i18n.translate('xpack.apm.serviceMap.groupBy.strategy.savedGroups', {
-        defaultMessage: 'Service groups',
-      });
-    case 'service.namespace':
-      return i18n.translate('xpack.apm.serviceMap.groupBy.strategy.serviceNamespace', {
-        defaultMessage: 'service.namespace',
-      });
-    case 'kubernetes.namespace':
-      return i18n.translate('xpack.apm.serviceMap.groupBy.strategy.kubernetesNamespace', {
-        defaultMessage: 'kubernetes.namespace',
-      });
-    case 'namePrefix':
-      return i18n.translate('xpack.apm.serviceMap.groupBy.strategy.namePrefix', {
-        defaultMessage: 'Name prefix',
-      });
-    case 'calls':
-      return i18n.translate('xpack.apm.serviceMap.groupBy.strategy.calls', {
-        defaultMessage: 'Calls between services',
-      });
-  }
 };
 
 const OptionDisplay = ({ title, description }: { title: string; description?: string }) => (
