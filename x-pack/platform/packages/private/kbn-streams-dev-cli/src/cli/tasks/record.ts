@@ -14,15 +14,11 @@ import { createFailError } from '@kbn/dev-cli-errors';
 import type { CleanupTask } from '@kbn/dev-cli-runner';
 import { CA_CERT_PATH } from '@kbn/dev-utils';
 import { UNIT_METRICS_STREAM } from '@kbn/streams-plugin/test/fixtures_support/metrics/load_recorded_metrics';
-import { PORTS } from '../../config/constants';
+import { DISTRIBUTOR_URL, PORTS } from '../../config/constants';
 import { getKibanaDevConfigPath } from '../../config/kibana_dev_config';
 import type { ServiceCredentials } from '../../config/settings';
 import type { DevEnvironment } from '../../lib/environment';
-import {
-  DISTRIBUTOR_URL,
-  findProxySetupProblem,
-  readDistributorSslPaths,
-} from '../../lib/recording/proxy_setup';
+import { findProxySetupProblem, readDistributorSslPaths } from '../../lib/recording/proxy_setup';
 import type { RecordFlags } from '../../lib/recording/record';
 import { resolveRecordOptions, runRecord } from '../../lib/recording/record';
 import { RECORD_STOP_PATH, startRecordingProxy } from '../../lib/recording/recording_proxy';

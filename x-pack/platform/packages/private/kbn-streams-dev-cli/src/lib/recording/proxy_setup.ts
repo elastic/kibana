@@ -5,15 +5,10 @@
  * 2.0.
  */
 
-import { PORTS } from '../../config/constants';
+import { DISTRIBUTOR_URL, RECORDING_PROXY_URL } from '../../config/constants';
 import { flattenKibanaConfig } from '../../config/kibana_dev_config';
 
 export const DISTRIBUTOR_URL_SETTING = 'xpack.streams.distributor.url';
-
-/** Where Kibana must send its distributor calls while `record` runs. */
-export const RECORDING_PROXY_URL = `http://localhost:${PORTS.recordingProxy}`;
-/** Where the proxy forwards them. */
-export const DISTRIBUTOR_URL = `https://localhost:${PORTS.distributor}`;
 
 /** File contents of the client certificate the distributor expects. */
 export interface TlsPaths {

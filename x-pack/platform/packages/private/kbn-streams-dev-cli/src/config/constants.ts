@@ -63,6 +63,11 @@ export const PORTS = {
   kibana: 5601,
 } as const;
 
+/** Where Kibana publishes units. */
+export const DISTRIBUTOR_URL = `https://localhost:${PORTS.distributor}`;
+/** Where Kibana publishes units while `record` runs. The proxy forwards to the distributor. */
+export const RECORDING_PROXY_URL = `http://localhost:${PORTS.recordingProxy}`;
+
 export const DEFAULTS = {
   elasticsearchUrl: `https://localhost:${PORTS.elasticsearch}`,
   kibanaUrl: `http://localhost:${PORTS.kibana}`,
