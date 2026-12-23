@@ -54,11 +54,9 @@ apiTest.describe(
           );
 
           expect(response).toHaveStatusCode(200);
-          const { matcher, links } = NAV_LINKS_EXPECTATIONS[id]({
-            builder: navLinksBuilder,
-            features,
-          });
-          expect(response.body.navLinks)[matcher](links);
+          expect(response.body.navLinks).toStrictEqual(
+            NAV_LINKS_EXPECTATIONS[id]({ builder: navLinksBuilder, features })
+          );
         });
       }
     );

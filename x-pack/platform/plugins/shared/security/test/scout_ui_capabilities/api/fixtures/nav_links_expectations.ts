@@ -5,48 +5,32 @@
  * 2.0.
  */
 
-import type { ExpectationMatcher } from './matchers';
-import { getReadRestrictedApps } from './read_restricted';
+import { getReadGrantedApps } from './read_granted';
 import type { ScenarioId } from './roles';
 import type { Feature, NavLinksBuilder } from '../../../scout_ui_capabilities_common';
-
-interface NavLinksExpectation {
-  matcher: ExpectationMatcher;
-  links: Record<string, boolean>;
-}
 
 type NavLinksExpectationFactory = (context: {
   builder: NavLinksBuilder;
   features: Feature[];
-}) => NavLinksExpectation;
+}) => Record<string, boolean>;
 
-/** The whole `navLinks` map is known. */
-const exact =
-  (build: (builder: NavLinksBuilder) => Record<string, boolean>): NavLinksExpectationFactory =>
-  ({ builder }) => ({ matcher: 'toStrictEqual', links: build(builder) });
-
-const ALL = exact((builder) => builder.all());
-const ALL_EXCEPT_MONITORING = exact((builder) => builder.except('monitoring'));
-const FOO_ONLY = exact((builder) => builder.only('kibana', 'foo', 'management'));
+const ALL: NavLinksExpectationFactory = ({ builder }) => builder.all();
+const ALL_EXCEPT_MONITORING: NavLinksExpectationFactory = ({ builder }) =>
+  builder.except('monitoring');
+const FOO_ONLY: NavLinksExpectationFactory = ({ builder }) =>
+  builder.only('kibana', 'foo', 'management');
 // The nothing_space has no features enabled, so even users with privileges only get management.
 // Users without privileges at the space they query get management too.
-const MANAGEMENT_ONLY = exact((builder) => builder.only('management'));
+const MANAGEMENT_ONLY: NavLinksExpectationFactory = ({ builder }) => builder.only('management');
 
 /**
- * Read-only users get most features, but which ones is decided by other teams' features (some can't
- * be granted read-only at all, others need cluster privileges), so only what this suite owns is
- * asserted: the apps of `foo`, `kibana` and `management` are reachable, and the apps only
- * read-restricted features provide are not.
+ * Read-only users get the apps that the `read` privilege of each feature lists, plus stack
+ * management. The lists come from `GET /api/features`, so features other teams add or change are
+ * covered without naming them here. This fails if a read-only user gets an app that no `read`
+ * privilege lists, or loses one that a `read` privilege lists.
  */
-const READ_ONLY: NavLinksExpectationFactory = ({ builder, features }) => ({
-  matcher: 'toMatchObject',
-  links: {
-    ...Object.fromEntries(
-      Object.entries(builder.only('kibana', 'foo', 'management')).filter(([, enabled]) => enabled)
-    ),
-    ...Object.fromEntries(getReadRestrictedApps(features).map((app) => [app, false])),
-  },
-});
+const READ_ONLY: NavLinksExpectationFactory = ({ builder, features }) =>
+  builder.onlyApps([...getReadGrantedApps(features), 'kibana:stack_management']);
 
 /** A `Record` over every scenario id, so adding a user or space fails to compile until covered. */
 export const NAV_LINKS_EXPECTATIONS: Record<ScenarioId, NavLinksExpectationFactory> = {

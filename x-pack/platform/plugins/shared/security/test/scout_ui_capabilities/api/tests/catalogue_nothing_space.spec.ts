@@ -15,6 +15,7 @@ import {
   getApplications,
   getCapabilitiesPath,
   getCapabilitiesRequestOptions,
+  getExpectedCatalogue,
   getFeatures,
   SCENARIOS,
   testData,
@@ -54,8 +55,8 @@ apiTest.describe(
           // The expectation is derived from the entries returned, so an empty catalogue would pass
           // vacuously.
           expect(Object.keys(catalogue).length).toBeGreaterThan(0);
-          const { matcher, getExpected } = CATALOGUE_EXPECTATIONS[id]({ features });
-          expect(catalogue)[matcher](getExpected(catalogue));
+          const isEnabled = CATALOGUE_EXPECTATIONS[id]({ features });
+          expect(catalogue).toStrictEqual(getExpectedCatalogue(catalogue, isEnabled));
         });
       }
     );

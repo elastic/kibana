@@ -31,6 +31,7 @@ export {
   getApplications,
   getCapabilitiesPath,
   getCapabilitiesRequestOptions,
+  getExpectedCatalogue,
   getFeatures,
   type NavLinksBuilder,
 } from '../../../scout_ui_capabilities_common';

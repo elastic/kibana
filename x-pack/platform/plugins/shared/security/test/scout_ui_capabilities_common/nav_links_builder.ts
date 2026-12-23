@@ -45,6 +45,11 @@ export const createNavLinksBuilder = (features: Feature[]) => {
       build((featureId, appId) =>
         selectors.some((selector) => matchesSelector(selector, featureId, appId))
       ),
+    /** Enables exactly the given apps, whichever feature they belong to. */
+    onlyApps: (appIds: Iterable<string>) => {
+      const enabledApps = new Set(appIds);
+      return build((_featureId, appId) => enabledApps.has(appId));
+    },
   };
 };
 

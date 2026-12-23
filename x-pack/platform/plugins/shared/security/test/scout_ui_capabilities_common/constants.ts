@@ -38,5 +38,7 @@ export interface Feature {
   app: string[];
   catalogue?: string[];
   /** `null` for features no Kibana privilege grants access to. */
-  privileges: { read?: { disabled?: boolean } } | null;
+  privileges: {
+    read?: { disabled?: boolean; app?: string[]; catalogue?: string[] };
+  } | null;
 }

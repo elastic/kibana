@@ -5,36 +5,27 @@
  * 2.0.
  */
 
-import type { ExpectationMatcher } from './matchers';
-import { getReadRestrictedCatalogue } from './read_restricted';
+import { getReadGrantedCatalogue } from './read_granted';
 import type { ScenarioId } from './roles';
-import {
-  ES_FEATURES,
-  type Feature,
-  getExpectedCatalogue,
-} from '../../../scout_ui_capabilities_common';
+import { ES_FEATURES, type Feature } from '../../../scout_ui_capabilities_common';
 
-interface CatalogueExpectation {
-  matcher: ExpectationMatcher;
-  getExpected: (catalogue: Record<string, boolean>) => Record<string, boolean>;
-}
+/** Whether the given catalogue entry is expected to be enabled. */
+type CatalogueExpectation = (catalogueId: string) => boolean;
 
 type CatalogueExpectationFactory = (context: { features: Feature[] }) => CatalogueExpectation;
 
-/** Every entry the API returned is expected to be enabled or not, according to `isEnabled`. */
-const exact =
-  (isEnabled: (catalogueId: string) => boolean): CatalogueExpectationFactory =>
-  () => ({
-    matcher: 'toStrictEqual',
-    getExpected: (catalogue) => getExpectedCatalogue(catalogue, isEnabled),
-  });
-
-const ALL_ENABLED = exact(() => true);
-const NONE_ENABLED = exact(() => false);
-const allExcept = (...catalogueIds: string[]) =>
-  exact((catalogueId) => !catalogueIds.includes(catalogueId));
-const onlyEnabled = (...catalogueIds: string[]) =>
-  exact((catalogueId) => catalogueIds.includes(catalogueId));
+const ALL_ENABLED: CatalogueExpectationFactory = () => () => true;
+const NONE_ENABLED: CatalogueExpectationFactory = () => () => false;
+const allExcept =
+  (...catalogueIds: string[]): CatalogueExpectationFactory =>
+  () =>
+  (catalogueId) =>
+    !catalogueIds.includes(catalogueId);
+const onlyEnabled =
+  (...catalogueIds: string[]): CatalogueExpectationFactory =>
+  () =>
+  (catalogueId) =>
+    catalogueIds.includes(catalogueId);
 
 // Everything except monitoring and the Elasticsearch features.
 const GLOBAL_ALL = allExcept('monitoring', ...ES_FEATURES);
@@ -44,24 +35,15 @@ const FOO_ONLY = onlyEnabled('foo');
 const NOTHING_SPACE_GLOBAL_ALL = onlyEnabled('spaces');
 
 /**
- * Read-only users get most features, but which ones is decided by other teams' features (some can't
- * be granted read-only at all, others need cluster privileges), so only what this suite owns is
- * asserted: `foo` is reachable, and the entries only read-restricted features provide, spaces
- * management and the Elasticsearch features are not.
+ * Read-only users get the catalogue entries that the `read` privilege of each feature lists. The
+ * lists come from `GET /api/features`, so features other teams add or change are covered without
+ * naming them here. Spaces management and the Elasticsearch features are not listed by any `read`
+ * privilege, so they stay disabled.
  */
-const READ_ONLY: CatalogueExpectationFactory = ({ features }) => ({
-  matcher: 'toMatchObject',
-  // Like the other expectations, only the entries the API returned are asserted: an entry it
-  // doesn't return (for example \`reporting\`, which depends on the license) isn't reachable either.
-  getExpected: (catalogue) => ({
-    foo: true,
-    ...Object.fromEntries(
-      [...getReadRestrictedCatalogue(features), 'spaces', ...ES_FEATURES]
-        .filter((id) => id in catalogue)
-        .map((id) => [id, false])
-    ),
-  }),
-});
+const READ_ONLY: CatalogueExpectationFactory = ({ features }) => {
+  const granted = new Set(getReadGrantedCatalogue(features));
+  return (catalogueId) => granted.has(catalogueId);
+};
 
 /** A `Record` over every scenario id, so adding a user or space fails to compile until covered. */
 export const CATALOGUE_EXPECTATIONS: Record<ScenarioId, CatalogueExpectationFactory> = {
