@@ -8,7 +8,7 @@
 import { ActionButtonType } from '@kbn/agent-builder-browser/attachments';
 import { coreMock } from '@kbn/core/public/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import React from 'react';
 import { BehaviorSubject, NEVER } from 'rxjs';
 import type { SLORepositoryClient } from '../types';
@@ -113,6 +113,42 @@ describe('createSloDefinitionAttachmentDefinition', () => {
 
     expect(screen.getByTestId('inlineContent')).toBeInTheDocument();
     expect(screen.getByTestId('canvasContent')).toBeInTheDocument();
+  });
+
+  it('redraws the header once a revision of a saved attachment is saved', async () => {
+    const definition = createDefinition();
+    const attachment = buildSloDefinitionAttachment({
+      origin: 'saved-slo',
+      versionData: {
+        version: 2,
+        versionCount: 2,
+        createdAt: '2026-12-23T12:00:00.000Z',
+        originSyncedAt: '2026-12-23T11:00:00.000Z',
+      },
+    });
+    const registerActionButtons = jest.fn();
+    fetch
+      .mockResolvedValueOnce({ updatedAt: '2026-12-23T11:00:00.000Z' })
+      .mockResolvedValueOnce({});
+
+    render(
+      <>
+        {definition.renderInlineContent?.(
+          { attachment, isSidebar: false },
+          { registerActionButtons }
+        )}
+      </>
+    );
+
+    expect(definition.getHeader?.({ attachment })?.badges).toHaveLength(1);
+    expect(registerActionButtons).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await getButtons(definition, attachment)[0].handler();
+    });
+
+    expect(registerActionButtons).toHaveBeenCalledWith([]);
+    expect(definition.getHeader?.({ attachment })?.badges).toBeUndefined();
   });
 
   describe('getActionButtons', () => {

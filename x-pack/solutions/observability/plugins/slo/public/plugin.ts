@@ -20,10 +20,8 @@ import { SLOS_BASE_PATH } from '@kbn/slo-shared-plugin/common/locators/paths';
 import { lazy } from 'react';
 import { BehaviorSubject } from 'rxjs';
 import { PLUGIN_NAME, sloAppId } from '../common';
-import { SLO_DEFINITION_ATTACHMENT_TYPE } from '../common/agent_builder/slo_definition_attachment';
 import type { ExperimentalFeatures, SLOConfig } from '../common/config';
 import type { SLORouteRepository } from '../server/routes/utils/get_slo_server_route_repository';
-import { createSloDefinitionAttachmentDefinition } from './agent_builder/slo_definition_attachment_definition';
 import { registerEmbeddables } from './register_embeddables';
 import { SloDetailsLocatorDefinition } from './locators/slo_details';
 import { SloDetailsHistoryLocatorDefinition } from './locators/slo_details_history';
@@ -177,22 +175,20 @@ export class SLOPlugin implements Plugin<
       createSLOFlyout: getCreateSLOFormFlyout,
     });
 
-    plugins.agentBuilder?.attachments.addAttachmentType(
-      SLO_DEFINITION_ATTACHMENT_TYPE,
-      createSloDefinitionAttachmentDefinition({
-        core,
-        licensing: plugins.licensing,
-        sloClient,
-        InlineContent: lazyWithContextProviders(
-          lazy(() => import('./agent_builder/slo_definition_inline_content')),
-          { spinnerSize: 'm' }
-        ),
-        CanvasContent: lazyWithContextProviders(
-          lazy(() => import('./agent_builder/slo_definition_canvas_content')),
-          { spinnerSize: 'm' }
-        ),
-      })
-    );
+    const { agentBuilder, licensing } = plugins;
+    if (agentBuilder) {
+      void import('./agent_builder/register_slo_definition_attachment').then(
+        ({ registerSloDefinitionAttachment }) => {
+          registerSloDefinitionAttachment({
+            attachments: agentBuilder.attachments,
+            core,
+            licensing,
+            sloClient,
+            lazyWithContextProviders,
+          });
+        }
+      );
+    }
 
     return {
       getCreateSLOFormFlyout,

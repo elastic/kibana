@@ -9,6 +9,7 @@ import { EuiFlexGroup, EuiFlexItem, EuiPanel } from '@elastic/eui';
 import type { AttachmentRenderProps } from '@kbn/agent-builder-browser/attachments';
 import React from 'react';
 import type { SloDefinitionAttachment } from '../../common/agent_builder/slo_definition_attachment';
+import { ResolvedSloDefinition } from './resolved_slo_definition';
 import { SloDefinitionPreviewChart } from './slo_definition_preview_chart';
 import { SloDefinitionSummary } from './slo_definition_summary';
 
@@ -16,8 +17,6 @@ import { SloDefinitionSummary } from './slo_definition_summary';
 export default function SloDefinitionInlineContent({
   attachment,
 }: AttachmentRenderProps<SloDefinitionAttachment>) {
-  const { definition } = attachment.data;
-
   return (
     <EuiPanel
       color="transparent"
@@ -25,14 +24,18 @@ export default function SloDefinitionInlineContent({
       paddingSize="m"
       data-test-subj="sloDefinitionInlineContent"
     >
-      <EuiFlexGroup direction="column" gutterSize="m">
-        <EuiFlexItem grow={false}>
-          <SloDefinitionSummary definition={definition} />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <SloDefinitionPreviewChart definition={definition} />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <ResolvedSloDefinition attachment={attachment}>
+        {(definition) => (
+          <EuiFlexGroup direction="column" gutterSize="m">
+            <EuiFlexItem grow={false}>
+              <SloDefinitionSummary definition={definition} />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <SloDefinitionPreviewChart definition={definition} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
+      </ResolvedSloDefinition>
     </EuiPanel>
   );
 }

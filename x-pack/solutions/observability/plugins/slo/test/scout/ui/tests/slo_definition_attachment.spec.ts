@@ -20,7 +20,11 @@ const HEADERS = {
   'elastic-api-version': '2023-10-31',
 };
 
+// Known before the SLO is created, so it can be deleted whichever step fails.
+const SLO_ID = `agent-builder-slo-${Date.now()}`;
+
 const SLO_DEFINITION: CreateSLOInput = {
+  id: SLO_ID,
   name: `Agent Builder proposed SLO ${Date.now()}`,
   description: 'Proposed in an Agent Builder conversation',
   indicator: {
@@ -45,16 +49,23 @@ const SLO_DEFINITION: CreateSLOInput = {
  * with the browser session. The attachment is added with `render_inline`, which draws the same
  * card as an agent response referencing it, without scripting a model.
  */
-const proposeSloInConversation = async (page: ScoutPage, kbnUrl: KibanaUrl): Promise<string> => {
+const createConversation = async (page: ScoutPage, kbnUrl: KibanaUrl): Promise<string> => {
   const conversationResponse = await page.request.post(kbnUrl.get(CONVERSATIONS_PATH), {
     headers: HEADERS,
     data: { title: SLO_DEFINITION.name },
   });
   expect(conversationResponse.status()).toBe(200);
   const { id }: { id: string } = await conversationResponse.json();
+  return id;
+};
 
+const proposeSlo = async (
+  page: ScoutPage,
+  kbnUrl: KibanaUrl,
+  conversationId: string
+): Promise<void> => {
   const attachmentResponse = await page.request.post(
-    kbnUrl.get(`${CONVERSATIONS_PATH}/${id}/attachments`),
+    kbnUrl.get(`${CONVERSATIONS_PATH}/${conversationId}/attachments`),
     {
       headers: HEADERS,
       data: {
@@ -65,8 +76,6 @@ const proposeSloInConversation = async (page: ScoutPage, kbnUrl: KibanaUrl): Pro
     }
   );
   expect(attachmentResponse.status()).toBe(200);
-
-  return id;
 };
 
 const getAttachmentOrigin = async (
@@ -88,7 +97,6 @@ test.describe(
   () => {
     let connectorId: string | undefined;
     let conversationId: string | undefined;
-    let sloId: string | undefined;
 
     // Agent Builder only opens a conversation once a model is connected. No model is ever called.
     test.beforeAll(async ({ kbnClient }) => {
@@ -112,7 +120,8 @@ test.describe(
     test.beforeEach(async ({ browserAuth, page, kbnUrl, pageObjects }) => {
       // Saving the proposed SLO needs the SLO write privilege on top of Agent Builder access.
       await browserAuth.loginAsAdmin();
-      conversationId = await proposeSloInConversation(page, kbnUrl);
+      conversationId = await createConversation(page, kbnUrl);
+      await proposeSlo(page, kbnUrl, conversationId);
       await pageObjects.agentChat.gotoConversation(conversationId);
     });
 
@@ -122,13 +131,11 @@ test.describe(
           headers: HEADERS,
         });
       }
-      if (sloId !== undefined) {
-        await kbnClient.request({
-          method: 'DELETE',
-          path: `/api/observability/slos/${sloId}`,
-          ignoreErrors: [404],
-        });
-      }
+      await kbnClient.request({
+        method: 'DELETE',
+        path: `/api/observability/slos/${SLO_ID}`,
+        ignoreErrors: [404],
+      });
     });
 
     test.afterAll(async ({ kbnClient }) => {
@@ -166,17 +173,16 @@ test.describe(
       await test.step('the attachment is linked to the created SLO', async () => {
         await expect
           .poll(() => getAttachmentOrigin(page, kbnUrl, conversationId ?? ''))
-          .toBeDefined();
-        sloId = await getAttachmentOrigin(page, kbnUrl, conversationId ?? '');
+          .toBe(SLO_ID);
 
         const { data: slo } = await kbnClient.request<GetSLOResponse>({
           method: 'GET',
-          path: `/api/observability/slos/${sloId}`,
+          path: `/api/observability/slos/${SLO_ID}`,
         });
         expect(slo.name).toBe(SLO_DEFINITION.name);
 
         const viewSlo = await agentChat.openMoreAction('View SLO');
-        await expect(viewSlo).toHaveAttribute('href', new RegExp(`/app/slos/${sloId}`));
+        await expect(viewSlo).toHaveAttribute('href', new RegExp(`/app/slos/${SLO_ID}`));
       });
     });
   }

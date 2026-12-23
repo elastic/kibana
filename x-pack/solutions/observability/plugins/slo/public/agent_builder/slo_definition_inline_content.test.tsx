@@ -7,9 +7,11 @@
 
 import { screen } from '@testing-library/react';
 import React from 'react';
+import { buildSlo } from '../data/slo/slo';
 import { useGetPreviewData, type UseGetPreviewData } from '../hooks/use_get_preview_data';
-import { render } from '../utils/test_helper';
+import { pluginContextDefaultValue, render } from '../utils/test_helper';
 import { buildSloDefinitionAttachment, sloDefinition } from './mocks';
+import SloDefinitionCanvasContent from './slo_definition_canvas_content';
 import SloDefinitionInlineContent from './slo_definition_inline_content';
 
 jest.mock('../hooks/use_get_preview_data');
@@ -26,6 +28,11 @@ jest.mock('../pages/slo_edit/components/common/data_preview_chart', () => ({
 }));
 
 const useGetPreviewDataMock = jest.mocked(useGetPreviewData);
+const fetchMock = jest.spyOn(pluginContextDefaultValue.sloClient, 'fetch');
+
+const { tags: _tags, ...definitionWithoutTags } = sloDefinition;
+const buildProposedChange = (sloId: string) =>
+  buildSloDefinitionAttachment({ data: { sloId, definition: definitionWithoutTags } });
 
 const previewState = (overrides: Partial<UseGetPreviewData>): UseGetPreviewData => ({
   data: undefined,
@@ -119,6 +126,75 @@ describe('SloDefinitionInlineContent', () => {
     );
 
     expect(useGetPreviewDataMock.mock.calls[0][0].projectRoutings).toBe(expected);
+  });
+
+  // Each test uses its own SLO id, because the rendered components share a query cache.
+  describe('change to an existing SLO', () => {
+    const existingSlo = buildSlo({ groupBy: ['service.name'], tags: ['production'] });
+
+    it('shows and previews the stored values the proposal leaves out', async () => {
+      fetchMock.mockResolvedValue(existingSlo);
+
+      renderInlineContent(buildProposedChange('stored-values'));
+
+      const summary = await screen.findByTestId('sloDefinitionSummary');
+      expect(summary).toHaveTextContent('service.name');
+      expect(summary).toHaveTextContent('production');
+      expect(useGetPreviewDataMock.mock.calls[0][0].groupBy).toEqual(['service.name']);
+      expect(fetchMock).toHaveBeenCalledWith(
+        'GET /api/observability/slos/{id} 2023-10-31',
+        expect.objectContaining({
+          params: expect.objectContaining({ path: { id: 'stored-values' } }),
+        })
+      );
+    });
+
+    it('shows the stored values for a revision of an SLO saved from the card', async () => {
+      fetchMock.mockResolvedValue(existingSlo);
+
+      renderInlineContent(
+        buildSloDefinitionAttachment({
+          origin: 'saved-from-card',
+          data: { definition: definitionWithoutTags },
+        })
+      );
+
+      expect(screen.queryByTestId('sloDefinitionSummary')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('sloDefinitionSummary')).toHaveTextContent('production');
+    });
+
+    it('shows the stored values in the full definition', async () => {
+      fetchMock.mockResolvedValue(existingSlo);
+
+      render(
+        <SloDefinitionCanvasContent
+          attachment={buildProposedChange('full-definition')}
+          isSidebar={false}
+        />
+      );
+
+      expect(await screen.findByTestId('sloDefinitionCanvasContent')).toHaveTextContent(
+        /"tags": \[\s*"production"\s*\]/
+      );
+    });
+
+    it('does not show the proposal before the existing SLO is loaded', () => {
+      fetchMock.mockReturnValue(new Promise(() => {}));
+
+      renderInlineContent(buildProposedChange('loading'));
+
+      expect(screen.getByTestId('sloDefinitionLoading')).toBeInTheDocument();
+      expect(screen.queryByTestId('sloDefinitionSummary')).not.toBeInTheDocument();
+    });
+
+    it('warns when the existing SLO cannot be loaded', async () => {
+      fetchMock.mockRejectedValue(new Error('not found'));
+
+      renderInlineContent(buildProposedChange('missing'));
+
+      expect(await screen.findByTestId('sloDefinitionExistingSloError')).toBeInTheDocument();
+      expect(screen.getByTestId('sloDefinitionSummary')).toBeInTheDocument();
+    });
   });
 
   it('reports when the preview cannot be computed', () => {

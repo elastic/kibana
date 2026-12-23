@@ -17,6 +17,7 @@ import type { AttachmentRenderProps } from '@kbn/agent-builder-browser/attachmen
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import type { SloDefinitionAttachment } from '../../common/agent_builder/slo_definition_attachment';
+import { ResolvedSloDefinition } from './resolved_slo_definition';
 import { SloDefinitionPreviewChart } from './slo_definition_preview_chart';
 import { SloDefinitionSummary } from './slo_definition_summary';
 
@@ -24,31 +25,37 @@ import { SloDefinitionSummary } from './slo_definition_summary';
 export default function SloDefinitionCanvasContent({
   attachment,
 }: AttachmentRenderProps<SloDefinitionAttachment>) {
-  const { definition } = attachment.data;
-
   return (
     <EuiPanel paddingSize="m" hasShadow={false} hasBorder={false}>
-      <EuiFlexGroup direction="column" gutterSize="l" data-test-subj="sloDefinitionCanvasContent">
-        <EuiFlexItem grow={false}>
-          <SloDefinitionSummary definition={definition} />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <SloDefinitionPreviewChart definition={definition} />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiTitle size="xxs">
-            <h4>
-              {i18n.translate('xpack.slo.agentBuilder.sloDefinition.canvas.definitionTitle', {
-                defaultMessage: 'Definition',
-              })}
-            </h4>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          <EuiCodeBlock language="json" fontSize="s" paddingSize="m" isCopyable>
-            {JSON.stringify(definition, null, 2)}
-          </EuiCodeBlock>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <ResolvedSloDefinition attachment={attachment}>
+        {(definition) => (
+          <EuiFlexGroup
+            direction="column"
+            gutterSize="l"
+            data-test-subj="sloDefinitionCanvasContent"
+          >
+            <EuiFlexItem grow={false}>
+              <SloDefinitionSummary definition={definition} />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <SloDefinitionPreviewChart definition={definition} />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiTitle size="xxs">
+                <h4>
+                  {i18n.translate('xpack.slo.agentBuilder.sloDefinition.canvas.definitionTitle', {
+                    defaultMessage: 'Definition',
+                  })}
+                </h4>
+              </EuiTitle>
+              <EuiSpacer size="s" />
+              <EuiCodeBlock language="json" fontSize="s" paddingSize="m" isCopyable>
+                {JSON.stringify(definition, null, 2)}
+              </EuiCodeBlock>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
+      </ResolvedSloDefinition>
     </EuiPanel>
   );
 }

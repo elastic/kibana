@@ -29,6 +29,12 @@ interface SaveParams {
 const toSavedKey = ({ id, versionData }: SloDefinitionAttachment): string =>
   `${id}:${versionData?.createdAt ?? ''}`;
 
+// The origin is kept when the agent revises a saved attachment, so it does not tell on its own
+// whether the displayed version was saved.
+const isRevisedSinceSave = ({ versionData }: SloDefinitionAttachment): boolean =>
+  versionData?.originSyncedAt !== undefined &&
+  Date.parse(versionData.createdAt) > Date.parse(versionData.originSyncedAt);
+
 export const createSloDefinitionSaver = ({
   sloClient,
   toasts,
@@ -36,13 +42,28 @@ export const createSloDefinitionSaver = ({
 }: SloDefinitionSaverServices) => {
   // A rendered attachment may not reflect the origin set by its own save.
   const savedSloIds = new Map<string, string>();
-  const savingAttachmentIds = new Set<string>();
+  const savingKeys = new Set<string>();
+  const listeners = new Set<() => void>();
 
   const getTargetSloId = (attachment: SloDefinitionAttachment): string | undefined =>
     attachment.data.sloId ?? attachment.origin ?? savedSloIds.get(toSavedKey(attachment));
 
   const isSaved = (attachment: SloDefinitionAttachment): boolean =>
-    attachment.origin !== undefined || savedSloIds.has(toSavedKey(attachment));
+    savedSloIds.has(toSavedKey(attachment)) ||
+    (attachment.origin !== undefined && !isRevisedSinceSave(attachment));
+
+  /** Calls the listener after each save, and returns the function that removes it. */
+  const subscribe = (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+
+  const markSaved = (attachment: SloDefinitionAttachment, sloId: string): void => {
+    savedSloIds.set(toSavedKey(attachment), sloId);
+    listeners.forEach((listener) => listener());
+  };
 
   const linkToSlo = async (
     { attachment, updateOrigin }: SaveParams,
@@ -65,7 +86,7 @@ export const createSloDefinitionSaver = ({
     const { id } = await sloClient.fetch('POST /api/observability/slos 2023-10-31', {
       params: { body: definition },
     });
-    savedSloIds.set(toSavedKey(attachment), id);
+    markSaved(attachment, id);
     await linkToSlo(params, id);
     toasts.addSuccess(
       i18n.translate('xpack.slo.agentBuilder.sloDefinition.createdToast', {
@@ -110,7 +131,7 @@ export const createSloDefinitionSaver = ({
     await sloClient.fetch('PUT /api/observability/slos/{id} 2023-10-31', {
       params: { path: { id: sloId }, body: omit(definition, ['id', 'revision']) },
     });
-    savedSloIds.set(toSavedKey(attachment), sloId);
+    markSaved(attachment, sloId);
     await linkToSlo(params, sloId);
     toasts.addSuccess(
       i18n.translate('xpack.slo.agentBuilder.sloDefinition.updatedToast', {
@@ -121,11 +142,11 @@ export const createSloDefinitionSaver = ({
   };
 
   const save = async (params: SaveParams): Promise<void> => {
-    const { id: attachmentId } = params.attachment;
-    if (savingAttachmentIds.has(attachmentId)) {
+    const savingKey = toSavedKey(params.attachment);
+    if (savingKeys.has(savingKey)) {
       return;
     }
-    savingAttachmentIds.add(attachmentId);
+    savingKeys.add(savingKey);
 
     const sloId = getTargetSloId(params.attachment);
     await (sloId === undefined ? createSlo(params) : updateSlo(params, sloId))
@@ -139,9 +160,11 @@ export const createSloDefinitionSaver = ({
         });
       })
       .finally(() => {
-        savingAttachmentIds.delete(attachmentId);
+        savingKeys.delete(savingKey);
       });
   };
 
-  return { getTargetSloId, isSaved, save };
+  return { getTargetSloId, isSaved, save, subscribe };
 };
+
+export type SloDefinitionSaver = ReturnType<typeof createSloDefinitionSaver>;

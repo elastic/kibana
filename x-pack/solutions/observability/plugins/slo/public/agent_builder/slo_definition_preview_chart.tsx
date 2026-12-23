@@ -31,10 +31,10 @@ export function SloDefinitionPreviewChart({ definition }: Props) {
   const { charts, uiSettings } = useKibana().services;
   const { indicator, groupBy, settings } = definition;
 
-  const [range] = useState(() => ({
-    from: moment().subtract(1, 'day').toDate(),
-    to: new Date(),
-  }));
+  const [range] = useState(() => {
+    const now = new Date();
+    return { from: moment(now).subtract(24, 'hours').toDate(), to: now };
+  });
 
   const { data, isLoading, isSuccess, isError } = useGetPreviewData({
     isValid: true,

@@ -128,6 +128,61 @@ describe('createSloDefinitionSaver', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     });
 
+    it('saves an attachment of another conversation that reuses the id of one being saved', async () => {
+      const saver = createSaver();
+      const otherAttachment = buildSloDefinitionAttachment({
+        versionData: { version: 1, versionCount: 1, createdAt: '2026-12-23T12:00:00.000Z' },
+      });
+      fetch.mockResolvedValueOnce({ id: 'new-slo' }).mockResolvedValueOnce({ id: 'other-slo' });
+
+      await Promise.all([
+        saver.save({ attachment: buildSloDefinitionAttachment(), updateOrigin }),
+        saver.save({ attachment: otherAttachment, updateOrigin }),
+      ]);
+
+      expect(fetch.mock.calls.map(([route]) => route)).toEqual([CREATE_ROUTE, CREATE_ROUTE]);
+    });
+
+    it('treats a revision of a saved attachment as not saved until it is saved too', async () => {
+      const saver = createSaver();
+      const revision = buildSloDefinitionAttachment({
+        origin: 'saved-slo',
+        versionData: {
+          version: 2,
+          versionCount: 2,
+          createdAt: '2026-12-23T12:00:00.000Z',
+          originSyncedAt: '2026-12-23T11:00:00.000Z',
+        },
+      });
+      const listener = jest.fn();
+      const unsubscribe = saver.subscribe(listener);
+      fetch
+        .mockResolvedValueOnce({ updatedAt: '2026-12-23T11:00:00.000Z' })
+        .mockResolvedValueOnce({});
+
+      expect(saver.isSaved(revision)).toBe(false);
+
+      await saver.save({ attachment: revision, updateOrigin });
+      unsubscribe();
+
+      expect(saver.isSaved(revision)).toBe(true);
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats a version older than the last save as saved', () => {
+      const attachment = buildSloDefinitionAttachment({
+        origin: 'saved-slo',
+        versionData: {
+          version: 1,
+          versionCount: 1,
+          createdAt: '2026-12-23T10:00:00.000Z',
+          originSyncedAt: '2026-12-23T11:00:00.000Z',
+        },
+      });
+
+      expect(createSaver().isSaved(attachment)).toBe(true);
+    });
+
     it('updates the SLO with the definition, without its id and revision', async () => {
       const attachment = buildSloDefinitionAttachment({
         data: {
