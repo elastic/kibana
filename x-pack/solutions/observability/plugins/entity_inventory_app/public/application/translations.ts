@@ -50,6 +50,19 @@ export const SEARCH_BAR_PLACEHOLDERS: Readonly<Record<EntityInventoryEntityCateg
   }),
 };
 
+export const MISSING_ALERTS_TOAST_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.missingAlertsToastTitle',
+  { defaultMessage: 'Some alerts may not be showing' }
+);
+
+export const MISSING_ALERTS_TOAST_TEXT = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.missingAlertsToastText',
+  {
+    defaultMessage:
+      'The alert counts could not be fully loaded, so some alerts may be missing. Refresh to try again.',
+  }
+);
+
 export const SPARKLINES_LOAD_ERROR_TOAST_TITLE = i18n.translate(
   'xpack.entityInventoryApp.entityTable.sparklinesLoadErrorToastTitle',
   { defaultMessage: 'Unable to load the metric trends' }

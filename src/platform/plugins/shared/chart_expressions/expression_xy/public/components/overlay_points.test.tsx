@@ -161,7 +161,7 @@ describe('overlay points', () => {
         bubbleSeriesStyle: {
           point: {
             shape: PointShape.Diamond,
-            radius: 3.5,
+            radius: 4,
             strokeWidth: 1,
             fill: colors.textSubdued,
             stroke: colors.backgroundBasePlain,
@@ -169,6 +169,24 @@ describe('overlay points', () => {
           },
         },
       }),
+      expect.anything()
+    );
+  });
+
+  it('hits a point only when the cursor is on it', () => {
+    render(
+      <EuiThemeProvider>
+        <OverlayPoints
+          overlays={[overlay]}
+          yAxesConfiguration={yAxesConfiguration}
+          dataLayers={[createLayer()]}
+          defaultXScaleType={XScaleTypes.TIME}
+        />
+      </EuiThemeProvider>
+    );
+
+    expect(jest.mocked(BubbleSeries)).toHaveBeenCalledWith(
+      expect.objectContaining({ pointBuffer: 0 }),
       expect.anything()
     );
   });

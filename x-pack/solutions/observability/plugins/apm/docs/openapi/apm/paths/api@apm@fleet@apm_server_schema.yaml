@@ -1,4 +1,5 @@
 post:
+  x-space-isolated: false
   summary: Save APM server schema
   deprecated: true
   description: >

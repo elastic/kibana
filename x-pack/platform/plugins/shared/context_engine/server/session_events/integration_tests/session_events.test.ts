@@ -8,6 +8,7 @@
 import type { EsTestCluster } from '@kbn/test';
 import { createEsClientForTesting, createTestEsCluster } from '@kbn/test';
 import { ToolingLog } from '@kbn/tooling-log';
+import { decodeAfter } from '../../dreaming/session_transcripts';
 import { SESSION_EVENTS_DATA_STREAM } from '../data_streams';
 import { createSessionEventsService } from '../service';
 import type { SessionEventInput, SessionEventsService, StoredSessionEvent } from '../types';
@@ -152,6 +153,59 @@ describe('session events', () => {
       },
       { ...scopeFields, id: 'meta', seq: 4, type: 'meta', raw: meta },
     ]);
+  });
+
+  describe('listing events saved in one request', () => {
+    const window = {
+      space: 'default',
+      aiIndexId: 'round-order',
+      since: '2020-01-01T00:00:00.000Z',
+      until: '2100-01-01T00:00:00.000Z',
+    };
+    const inOrder = ['no-seq', ...Array.from({ length: 12 }, (_, seq) => `s1:${seq}`)];
+
+    beforeAll(async () => {
+      await service.saveEvents(jdoe, {
+        sessionId: 'session-rounds',
+        aiIndexIds: ['round-order'],
+        events: [
+          ...Array.from({ length: 12 }, (_, seq) => ({
+            ...base,
+            type: 'meta' as const,
+            id: `s1:${seq}`,
+            turn_id: `turn-${Math.floor(seq / 2)}`,
+            seq,
+          })),
+          { ...base, type: 'meta', id: 'no-seq' },
+        ],
+      });
+      await esClient.indices.refresh({ index: SESSION_EVENTS_DATA_STREAM });
+    });
+
+    it('orders them by seq across pages, those without one first', async () => {
+      const listed: string[] = [];
+      let page = await service.listEvents({ ...window, size: 5 });
+      while (page.length > 0) {
+        listed.push(...page.map(({ eventId }) => eventId));
+        const last = page[page.length - 1];
+        page = await service.listEvents({ ...window, since: last.savedAt, after: last, size: 5 });
+      }
+
+      expect(listed).toEqual(inOrder);
+    });
+
+    it('lists the whole session again from a cursor saved without a seq', async () => {
+      const [{ savedAt }] = await service.listEvents({ ...window, size: 1 });
+
+      const positions = await service.listEvents({
+        ...window,
+        since: savedAt,
+        after: decodeAfter('["session-rounds","s1:5"]'),
+        size: 100,
+      });
+
+      expect(positions.map(({ eventId }) => eventId)).toEqual(inOrder);
+    });
   });
 
   it('reports an event that Elasticsearch rejects without failing the batch', async () => {

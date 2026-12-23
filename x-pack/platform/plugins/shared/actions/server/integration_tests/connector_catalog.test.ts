@@ -9,8 +9,12 @@ import type { IncomingHttpHeaders, Server } from 'http';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
 import axios from 'axios';
+import { v4 as uuidv4 } from 'uuid';
 import { errors } from '@elastic/elasticsearch';
+import { getSupertest } from '@kbn/core-test-helpers-kbn-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { asSpaceId } from '@kbn/core-spaces-common';
+import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { TestElasticsearchUtils, TestKibanaUtils } from '@kbn/core-test-helpers-kbn-server';
 import type { PluginStartContract } from '../plugin';
@@ -38,6 +42,7 @@ jest.mock('../plugin', () => {
 
 const CATALOG_TYPE_ID = '.declarative-abuseipdb';
 const CONNECTOR_ID = 'catalog-spec-connector';
+const PINNED_CONNECTOR_KEY = 'pinned-key';
 const EVENT_LOG_INDEX = '.kibana-event-log-*';
 
 interface ReceivedRequest {
@@ -59,7 +64,9 @@ describe('Connector catalog at start', () => {
   let savedAxiosDefaultsAdapter: typeof axios.defaults.adapter;
   const receivedRequests: ReceivedRequest[] = [];
 
-  const findSuccessfulExecuteEvents = async (): Promise<ExecuteEventSource[]> => {
+  const findSuccessfulExecuteEvents = async (
+    connectorId: string = CONNECTOR_ID
+  ): Promise<ExecuteEventSource[]> => {
     const esClient: ElasticsearchClient = esServer.es.getClient();
     try {
       const response = await esClient.search<ExecuteEventSource>({
@@ -80,7 +87,7 @@ describe('Connector catalog at start', () => {
         .filter(
           (source) =>
             source.event?.outcome === 'success' &&
-            source.kibana?.saved_objects?.some(({ id }) => id === CONNECTOR_ID)
+            source.kibana?.saved_objects?.some(({ id }) => id === connectorId)
         );
     } catch (error) {
       // The event log index is created lazily.
@@ -130,18 +137,35 @@ describe('Connector catalog at start', () => {
             logger: loggingSystemMock.createLogger(),
           });
           // The adapter creates the template and the index on the first write.
+          const yaml11 = loadFixture('abuseipdb-1.1.yaml').replace(
+            'id: .abuseipdb',
+            `id: ${CATALOG_TYPE_ID}`
+          );
+          // Version 1.0 calls the v1 API so each version is visible in the mock API.
+          const yaml10 = yaml11
+            .replace('version: 1.1', 'version: 1.0')
+            .replaceAll('/api/v2/', '/api/v1/');
+          await storage.createDefinition({
+            connectorId: CATALOG_TYPE_ID,
+            version: '1.0',
+            yaml: yaml10,
+            contentHash: 'sha256:abuseipdb-1.0',
+            catalogVersion: '2026.11.1',
+          });
           await storage.createDefinition({
             connectorId: CATALOG_TYPE_ID,
             version: '1.1',
-            yaml: loadFixture('abuseipdb-1.1.yaml').replace(
-              'id: .abuseipdb',
-              `id: ${CATALOG_TYPE_ID}`
-            ),
-            contentHash: 'sha256:abuseipdb',
+            yaml: yaml11,
+            contentHash: 'sha256:abuseipdb-1.1',
             catalogVersion: '2026.11.1',
           });
           await storage.replaceManifest({
-            raw: JSON.stringify({ connectors: [{ id: CATALOG_TYPE_ID, version: '1.1' }] }),
+            raw: JSON.stringify({
+              connectors: [
+                { id: CATALOG_TYPE_ID, version: '1.0' },
+                { id: CATALOG_TYPE_ID, version: '1.1' },
+              ],
+            }),
           });
           await esClient.indices.refresh({ index: CONNECTOR_TYPE_CATALOG_INDEX });
         },
@@ -169,10 +193,10 @@ describe('Connector catalog at start', () => {
     }
   });
 
-  it('registers the seeded type and runs it through Task Manager', async () => {
+  it('registers one type for both stored versions and runs the unpinned connector on the newest', async () => {
     await actionsStart.whenCatalogReady();
 
-    expect(actionsStart.getAllTypes()).toContain(CATALOG_TYPE_ID);
+    expect(actionsStart.getAllTypes().filter((id) => id === CATALOG_TYPE_ID)).toHaveLength(1);
 
     const response = await actionsStart
       .getUnsecuredActionsClient()
@@ -194,5 +218,51 @@ describe('Connector catalog at start', () => {
     );
     expect(checkIpRequests.length).toBeGreaterThan(0);
     expect(checkIpRequests[0].headers.key).toBe('test-key');
+    expect(receivedRequests.some(({ path }) => path === '/api/v1/check')).toBe(false);
+  });
+
+  it('runs a connector pinned to an older version on that version through Task Manager', async () => {
+    await actionsStart.whenCatalogReady();
+
+    const { port } = mockApi.address() as AddressInfo;
+    const createResponse = await getSupertest(kibanaServer.root, 'post', '/api/actions/connector')
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'Pinned catalog spec connector',
+        connector_type_id: CATALOG_TYPE_ID,
+        spec_version: '1.0',
+        config: { baseUrl: `http://127.0.0.1:${port}` },
+        secrets: { authType: 'api_key_header', Key: PINNED_CONNECTOR_KEY },
+      })
+      .expect(200);
+    const { id: pinnedConnectorId, spec_version: specVersion } = createResponse.body;
+    expect(specVersion).toBe('1.0');
+
+    // Saved connectors cannot run through the unsecured client, which only accepts preconfigured ones.
+    const actionsClient = await actionsStart.getActionsClientWithRequest(
+      httpServerMock.createKibanaRequest()
+    );
+    const response = await actionsClient.bulkEnqueueExecution([
+      {
+        id: pinnedConnectorId,
+        actionTypeId: CATALOG_TYPE_ID,
+        spaceId: asSpaceId('default'),
+        executionId: uuidv4(),
+        apiKey: null,
+        params: { subAction: 'checkIp', subActionParams: { ipAddress: '8.8.8.8' } },
+      },
+    ]);
+    expect(response.errors).toBe(false);
+
+    await retry(async () => {
+      const events = await findSuccessfulExecuteEvents(pinnedConnectorId);
+      expect(events.length).toBeGreaterThan(0);
+    });
+
+    const pinnedRequests = receivedRequests.filter(
+      ({ method, path, headers }) =>
+        method === 'GET' && path === '/api/v1/check' && headers.key === PINNED_CONNECTOR_KEY
+    );
+    expect(pinnedRequests.length).toBeGreaterThan(0);
   });
 });

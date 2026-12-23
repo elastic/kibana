@@ -7,14 +7,11 @@
 
 import { Duration, DurationUnit } from '../../domain/models';
 import { createAPMTransactionErrorRateIndicator, createSLO } from '../fixtures/slo';
-import { ApmTransactionErrorRateTransformGenerator } from './apm_transaction_error_rate';
-import { dataViewsService } from '@kbn/data-views-plugin/server/mocks';
-
-const generator = new ApmTransactionErrorRateTransformGenerator(
-  'my-space-id',
-  dataViewsService,
-  false
-);
+import {
+  buildCommonGroupBy,
+  buildCommonRuntimeMappings,
+  buildSettings,
+} from './transform_generator';
 
 describe('Transform Generator', () => {
   describe('buildCommonGroupBy', () => {
@@ -24,7 +21,7 @@ describe('Transform Generator', () => {
         indicator: createAPMTransactionErrorRateIndicator(),
       });
 
-      const commonGroupBy = generator.buildCommonGroupBy(slo);
+      const commonGroupBy = buildCommonGroupBy(slo);
       expect(commonGroupBy).toMatchSnapshot();
     });
 
@@ -38,7 +35,7 @@ describe('Transform Generator', () => {
           indicator,
         });
 
-        const commonGroupBy = generator.buildCommonGroupBy(slo);
+        const commonGroupBy = buildCommonGroupBy(slo);
         expect(commonGroupBy).toMatchSnapshot();
       }
     );
@@ -46,7 +43,7 @@ describe('Transform Generator', () => {
 
   describe('buildCommonRuntimeMappings', () => {
     it('builds empty runtime mappings without data view', async () => {
-      const runtimeMappings = generator.buildCommonRuntimeMappings();
+      const runtimeMappings = buildCommonRuntimeMappings();
       expect(runtimeMappings).toEqual({});
     });
   });
@@ -66,7 +63,7 @@ describe('Transform Generator', () => {
           syncField: 'my_timestamp_sync_field',
         },
       });
-      const settings = generator.buildSettings(slo);
+      const settings = buildSettings(slo);
       expect(settings).toMatchSnapshot();
     });
 
@@ -77,19 +74,19 @@ describe('Transform Generator', () => {
           syncField: 'my_timestamp_sync_field',
         },
       });
-      const settings = generator.buildSettings(slo, '@timestamp');
+      const settings = buildSettings(slo, '@timestamp');
       expect(settings.sync_field).toEqual('my_timestamp_sync_field');
     });
 
     it('builds the transform settings using provided fallback when no settings.syncField is configured', async () => {
       const slo = createSLO({ settings: defaultSettings });
-      const settings = generator.buildSettings(slo, '@timestamp2');
+      const settings = buildSettings(slo, '@timestamp2');
       expect(settings.sync_field).toEqual('@timestamp2');
     });
 
     it("builds the transform settings using '@timestamp' default fallback when no settings.syncField is configured", async () => {
       const slo = createSLO({ settings: defaultSettings });
-      const settings = generator.buildSettings(slo);
+      const settings = buildSettings(slo);
       expect(settings.sync_field).toEqual('@timestamp');
     });
   });

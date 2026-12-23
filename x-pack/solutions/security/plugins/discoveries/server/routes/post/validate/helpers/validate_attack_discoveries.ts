@@ -44,6 +44,7 @@ export const validateAttackDiscoveries = async ({
   esClient,
   generationSource,
   logger,
+  publicBaseUrl,
   spaceId,
   validateRequestBody,
 }: {
@@ -59,6 +60,8 @@ export const validateAttackDiscoveries = async ({
    */
   generationSource?: string;
   logger: Logger;
+  /** `server.publicBaseUrl`, used to store absolute attack links (`kibana.alert.url`) */
+  publicBaseUrl?: string;
   spaceId: string;
   validateRequestBody: PostValidateRequestBody;
 }): Promise<PostValidateResponse> => {
@@ -72,7 +75,9 @@ export const validateAttackDiscoveries = async ({
   const alertDocuments = transformToAlertDocuments({
     authenticatedUser,
     generationSource,
+    index: attackDiscoveryAlertsIndex,
     now,
+    publicBaseUrl,
     spaceId,
     validateRequestBody,
   });

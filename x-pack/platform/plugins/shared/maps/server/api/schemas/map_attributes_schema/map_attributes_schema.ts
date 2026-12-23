@@ -10,7 +10,7 @@ import { dataViewSpecSchema } from '@kbn/as-code-data-views-schema';
 import { asCodeFilterSchema } from '@kbn/as-code-filters-schema';
 import { querySchema, timeRangeSchema } from '@kbn/es-query-server';
 import { refreshIntervalSchema } from '@kbn/data-service-server';
-import { layersSchema } from '../layer_schemas';
+import { getLayersSchema } from '../layer_schemas';
 import { settingsSchema } from './settings_schema';
 import { zoomSchema } from '../zoom_schema';
 
@@ -35,7 +35,7 @@ export const adhocDataViewSchema = lazySchema(() =>
   })
 );
 
-export const mapAttributesSchema = lazySchema(() =>
+export const getMapAttributesSchema = () =>
   z
     .object({
       adHocDataViews: z.array(adhocDataViewSchema).optional(),
@@ -45,7 +45,7 @@ export const mapAttributesSchema = lazySchema(() =>
       isLayerTOCOpen: z.boolean().default(true).optional().meta({
         description: 'Set to false to display map with collapsed legend.',
       }),
-      layers: z.array(layersSchema).default([]).optional().meta({
+      layers: z.array(getLayersSchema()).default([]).optional().meta({
         description: 'Map layers. When not provided, map contain configured base map.',
       }),
       openTOCDetails: z
@@ -62,5 +62,4 @@ export const mapAttributesSchema = lazySchema(() =>
       title: z.string(),
       zoom: zoomSchema.optional(),
     })
-    .strict()
-);
+    .strict();

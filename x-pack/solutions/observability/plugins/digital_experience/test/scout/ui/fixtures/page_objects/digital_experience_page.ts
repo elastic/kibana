@@ -63,6 +63,15 @@ export class DigitalExperiencePage {
   public readonly otelOverviewSessionsTrend: Locator;
   public readonly otelOverviewPageLoads: Locator;
   public readonly otelOverviewTopPages: Locator;
+  public readonly otelOverviewApdexThreshold: Locator;
+  public readonly otelOverviewExperienceScore: Locator;
+  public readonly otelOverviewExperienceScoreTrend: Locator;
+  public readonly apdexThresholdEdit: Locator;
+  public readonly apdexThresholdInput: Locator;
+  public readonly apdexThresholdSave: Locator;
+  public readonly topPageApdex: Locator;
+  public readonly applicationsSessionApdexHeader: Locator;
+  public readonly sessionsExperienceFilter: Locator;
   public readonly otelOverviewBreakdowns: Locator;
   public readonly otelOverviewCountries: Locator;
   public readonly errorsTab: Locator;
@@ -154,6 +163,20 @@ export class DigitalExperiencePage {
   public readonly mobileCompareToggle: Locator;
   public readonly mobileOpenInDiscover: Locator;
   public readonly mobileOverviewTab: Locator;
+  public readonly mobileSessionsTab: Locator;
+  public readonly mobileSessionsTable: Locator;
+  public readonly mobileSessionDetailPage: Locator;
+  public readonly mobileSessionTimeline: Locator;
+  /** The rows of the mobile Sessions tab's table. */
+  public readonly mobileSessionRows: Locator;
+  /** The rating cells of those rows, one per row while the Experience column is shown. */
+  public readonly mobileSessionRatings: Locator;
+  /** The Sessions tab's filter by experience rating. */
+  public readonly mobileSessionsExperience: Locator;
+  public readonly mobileSessionsSummaryPanel: Locator;
+  public readonly mobileTimelineEvents: Locator;
+  public readonly mobileTimelineCrash: Locator;
+  public readonly mobileTimelineJumpToCrash: Locator;
   public readonly mobileCrashesTab: Locator;
   public readonly mobileNetworkTab: Locator;
   public readonly mobileNetworkEndpoints: Locator;
@@ -193,6 +216,21 @@ export class DigitalExperiencePage {
     this.otelOverviewSessionsTrend = page.getByTestId('digitalExperienceOverviewSessionsTrend');
     this.otelOverviewPageLoads = page.getByTestId('digitalExperienceOverviewPageLoads');
     this.otelOverviewTopPages = page.getByTestId('digitalExperienceOverviewTopPages');
+    this.otelOverviewApdexThreshold = page.getByTestId('digitalExperienceOverviewApdexThreshold');
+    this.otelOverviewExperienceScore = page.getByTestId(
+      'digitalExperienceOverviewExperienceScoreValue'
+    );
+    this.otelOverviewExperienceScoreTrend = page.getByTestId(
+      'digitalExperienceOverviewExperienceScoreTrend'
+    );
+    this.apdexThresholdEdit = page.getByTestId('digitalExperienceOverviewApdexEdit');
+    this.apdexThresholdInput = page.getByTestId('digitalExperienceApdexThresholdInput');
+    this.apdexThresholdSave = page.getByTestId('digitalExperienceApdexThresholdSave');
+    this.topPageApdex = page.getByTestId('digitalExperienceTopPageApdex');
+    this.applicationsSessionApdexHeader = page.getByRole('columnheader', {
+      name: /Session Apdex/,
+    });
+    this.sessionsExperienceFilter = page.getByTestId('digitalExperienceSessionsExperienceFilter');
     this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');
     this.otelOverviewCountries = page.getByTestId('digitalExperienceOverviewCountries');
     this.errorsTab = page.getByTestId('digitalExperienceTab-errors');
@@ -314,6 +352,21 @@ export class DigitalExperiencePage {
     this.mobileCompareToggle = page.getByTestId('digitalExperienceMobileCompareToggle');
     this.mobileOpenInDiscover = page.getByTestId('digitalExperienceMobileOpenInDiscover');
     this.mobileOverviewTab = page.getByTestId('digitalExperienceTab-overview');
+    this.mobileSessionsTab = page.getByTestId('digitalExperienceTab-sessions');
+    this.mobileSessionsTable = page.getByTestId('digitalExperienceMobileSessionsTable');
+    this.mobileSessionDetailPage = page.getByTestId('digitalExperienceMobileSessionDetailPage');
+    this.mobileSessionTimeline = page.getByTestId('digitalExperienceMobileSessionTimeline');
+    this.mobileSessionRows = page.locator('[data-test-subj^="digitalExperienceMobileSessionRow-"]');
+    this.mobileSessionRatings = page.locator(
+      '[data-test-subj^="digitalExperienceMobileSessionExperience-"]'
+    );
+    this.mobileSessionsExperience = page.getByTestId('digitalExperienceMobileSessionsExperience');
+    this.mobileSessionsSummaryPanel = page.getByTestId('digitalExperienceMobileSessionSummary');
+    this.mobileTimelineEvents = page.locator(
+      '[data-test-subj^="digitalExperienceMobileTimelineEvent-"]'
+    );
+    this.mobileTimelineCrash = page.getByTestId('digitalExperienceMobileTimelineEvent-crash');
+    this.mobileTimelineJumpToCrash = page.getByTestId('digitalExperienceMobileTimelineJumpCrash');
     this.mobileCrashesTab = page.getByTestId('digitalExperienceTab-crashes');
     this.mobileNetworkTab = page.getByTestId('digitalExperienceTab-network');
     this.mobileNetworkEndpoints = page.getByTestId('digitalExperienceMobileNetworkEndpoints');
@@ -456,6 +509,36 @@ export class DigitalExperiencePage {
     await this.page.goto(this.kbnUrl.get(`${APP_PATH}/${serviceName}/sessions?${search}`));
   }
 
+  /** Opens a mobile application's Sessions tab with the given URL query, by default the time range. */
+  async gotoMobileSessions(
+    serviceName: string,
+    query: Record<string, string> = {},
+    timeRange: Record<string, string> = TIME_RANGE
+  ): Promise<void> {
+    const search = new URLSearchParams({
+      ...timeRange,
+      source: 'otel',
+      applicationType: 'mobile',
+      ...query,
+    });
+    await this.page.goto(this.kbnUrl.get(`${APP_PATH}/${serviceName}/sessions?${search}`));
+  }
+
+  /** An issue tile of the mobile Sessions tab, e.g. `crashes`: a click anywhere on it toggles it. */
+  mobileSessionsTile(issue: 'crashes' | 'freezes' | 'errors' | 'failedRequests'): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileSessionsTile-${issue}`);
+  }
+
+  /** The checkbox of an issue tile of the mobile Sessions tab, e.g. `crashes`. */
+  mobileSessionsIssue(issue: 'crashes' | 'freezes' | 'errors' | 'failedRequests'): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileSessionsIssue-${issue}`);
+  }
+
+  /** A row of the mobile Sessions tab's table, by its session ID. */
+  mobileSessionRow(sessionId: string): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileSessionRow-${sessionId}`);
+  }
+
   /** Opens a mobile application's Crashes tab with the given URL query, by default the time range. */
   async gotoMobileCrashes(
     serviceName: string,
@@ -486,6 +569,33 @@ export class DigitalExperiencePage {
     return this.applicationsTable.rows.filter({
       has: this.page.getByRole('link', { name: serviceName, exact: true }),
     });
+  }
+
+  /** The Session Apdex cell of a row: its score and "T = …" line. */
+  applicationExperienceScore(serviceName: string): Locator {
+    return this.applicationRow(serviceName).getByTestId('digitalExperienceExperienceScore');
+  }
+
+  /** The Apdex cell of a top page's row, found by its path. */
+  topPageApdexOf(path: string): Locator {
+    return this.otelOverviewTopPages
+      .getByRole('row')
+      .filter({ has: this.overviewTopPageFilter(path) })
+      .getByTestId('digitalExperienceTopPageApdex');
+  }
+
+  /** Narrows the sessions to one experience rating by its label, e.g. `Frustrated`. */
+  async selectSessionsExperience(rating: string): Promise<void> {
+    await this.sessionsExperienceFilter.click();
+    await this.page
+      .getByTestId('digitalExperienceSessionsExperienceFilterList')
+      .getByRole('option', { name: rating, exact: true })
+      .click();
+  }
+
+  /** The Experience badge of a session's row, by rating (`good`, `tolerating`, `frustrated`). */
+  sessionExperience(rating: 'good' | 'tolerating' | 'frustrated'): Locator {
+    return this.page.getByTestId(`digitalExperienceSessionExperience-${rating}`);
   }
 
   /** The source badge of a row, rendered from the same source its application link points at. */

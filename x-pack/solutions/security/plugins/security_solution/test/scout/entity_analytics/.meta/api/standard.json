@@ -1,5 +1,5 @@
 {
-  "sha1": "e5501f731e32643911374c5749a3dd4b74de6483",
+  "sha1": "0e2bdc87a0be4a4cae579d03f3ad512e29491701",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -3423,6 +3423,20 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_name_uniqueness.spec.ts",
         "line": 125,
         "column": 97
+      }
+    },
+    {
+      "id": "b650e1df68b115b-4e1c61ad956f407",
+      "title": "Watchlists - members by risk level, per resolved entity counts each resolved entity once per watchlist, and once overall, at its group risk level",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_risk_counts.spec.ts",
+        "line": 133,
+        "column": 10
       }
     },
     {

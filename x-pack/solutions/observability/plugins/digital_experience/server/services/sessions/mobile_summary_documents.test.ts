@@ -43,6 +43,7 @@ const row = {
   start_cold_sum_ms: 800,
   start_cold_count: 1,
   screen_view_count: 6,
+  screen_names: ['Checkout', 'Cart', 'Cart', 'a'.repeat(300)],
   tap_count: 12,
   http_request_count: 9,
   http_failed_request_count: 2,
@@ -84,10 +85,12 @@ describe('toMobileSessionDocuments', () => {
         hang_thresholds_ms: [100, 250],
         app_start: { cold: { sum_ms: 800, count: 1 }, warm: { sum_ms: 0, count: 0 } },
         screen_view_count: 6,
+        screen_names: ['Cart', 'Checkout'],
         tap_count: 12,
         http_request_count: 9,
         http_failed_request_count: 2,
         http_request_duration: { sum_ms: 1800, count: 2 },
+        background_only: false,
         platform: 'ios',
         environment: 'production',
         user: { key: 'ana@example.com' },
@@ -99,6 +102,7 @@ describe('toMobileSessionDocuments', () => {
         search: [
           'session-1',
           'ana@example.com',
+          'install-1',
           '2.3.0',
           'iphone15,2',
           'ios',
@@ -108,6 +112,32 @@ describe('toMobileSessionDocuments', () => {
         ],
       },
     ]);
+  });
+
+  it('marks background-only sessions only when positive background evidence exists without foreground activity', () => {
+    const base = {
+      service: 'shop-android',
+      session: 'bg-1',
+      start_time: row.start_time,
+      end_time: row.end_time,
+    };
+    expect(
+      toMobileSessionDocuments([{ ...base, background_lifecycle_count: 1 }])[0].background_only
+    ).toBe(true);
+    expect(
+      toMobileSessionDocuments([{ ...base, anr_count: 1, perceived_anr_count: 0 }])[0]
+        .background_only
+    ).toBe(true);
+    // Foreground activity wins even if background lifecycle events also fired.
+    expect(
+      toMobileSessionDocuments([
+        { ...base, background_lifecycle_count: 2, foreground_lifecycle_count: 1 },
+      ])[0].background_only
+    ).toBe(false);
+    // Older SDKs without lifecycle or screen events are never falsely hidden.
+    expect(toMobileSessionDocuments([{ ...base, http_request_count: 3 }])[0].background_only).toBe(
+      false
+    );
   });
 
   it('maps every field of the summary, and maps the request duration as app starts are', () => {
@@ -152,6 +182,7 @@ describe('toMobileSessionDocuments', () => {
         native_crash_count: 0,
         hang_duration_bins: { under_1s: 0, '1s_to_2s': 0, '2s_to_5s': 0, '5s_and_over': 0 },
         hang_thresholds_ms: [],
+        screen_names: [],
         app_start: { cold: { sum_ms: 0, count: 0 }, warm: { sum_ms: 0, count: 0 } },
         tap_count: 0,
         http_request_duration: { sum_ms: 0, count: 0 },

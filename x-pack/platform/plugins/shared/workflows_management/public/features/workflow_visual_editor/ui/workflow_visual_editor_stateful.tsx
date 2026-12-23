@@ -57,6 +57,7 @@ import {
   selectEditorWorkflowDefinition,
   selectEditorWorkflowGraph,
   selectEditorYaml,
+  selectExecution,
   selectIsExecutionsTab,
   selectIsYamlSyntaxValid,
   selectStepExecutions,
@@ -354,6 +355,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
 
   const definition = useSelector(selectEditorWorkflowDefinition);
   const stepExecutions = useSelector(selectStepExecutions);
+  const triggeredBy = useSelector(selectExecution)?.triggeredBy;
   const treeRuns = useSelector(selectTreeRuns);
   const isExecutionsTab = useSelector(selectIsExecutionsTab);
   const isYamlValid = useSelector(selectIsYamlSyntaxValid) ?? true;
@@ -390,8 +392,11 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
 
   const [insertion, setInsertion] = useState<InsertionState | null>(null);
   const [panel, setPanel] = useState<PanelState | null>(null);
-  const stepYamlEditorMount = useStepFragmentYamlSupport(
-    panel?.mode === 'edit' ? panel.stepName : undefined
+  // One instance serves both panels (only one is open at a time), so the workflow schema the hook
+  // derives is built once.
+  const fragmentYamlEditorMount = useStepFragmentYamlSupport(
+    panel?.mode === 'edit' ? panel.stepName : undefined,
+    panel?.mode === 'edit-trigger' ? panel.triggerIndex : undefined
   );
   const [flashNodeId, setFlashNodeId] = useState<string | undefined>(undefined);
   const [pendingInsert, setPendingInsert] = useState<PendingInsertVisual | null>(null);
@@ -1144,6 +1149,13 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
     onStepRun?.({ stepId: panel.stepName, actionType: 'run' });
   }, [onStepRun, panel]);
 
+  // Same path as the node's ⋯ menu: deletes the step and closes the panel on it.
+  const handleDeleteStep = useCallback(() => {
+    if (panel?.mode !== 'edit') return;
+    const nodeId = nodeIdForStepName(panel.stepName);
+    if (nodeId) editActions?.onDeleteNode(nodeId);
+  }, [editActions, nodeIdForStepName, panel]);
+
   const handleOpenInYaml = useCallback(() => {
     // Tell the YAML editor which step to reveal — it watches the
     // `highlightedStepId` slice and calls `revealLineInCenter` on the
@@ -1214,6 +1226,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         workflow={workflow}
         transformed={transformed}
         stepExecutions={stepExecutions}
+        triggeredBy={triggeredBy}
         isYamlValid={isYamlValid}
         selectedStepId={selectedStepId}
         selectedNodePanelInset={floatingPanelOpen ? panelWidth + PANEL_MARGIN : undefined}
@@ -1265,6 +1278,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 }
                 connectors={connectors}
                 workflowDefinition={workflow}
+                workflowYaml={editorYaml}
                 resolveStepScope={resolveStepScope}
                 registry={contextRegistry}
                 onClose={handleStepClose}
@@ -1274,10 +1288,11 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 settingsOpen={settingsAccordionOpen}
                 onSettingsOpenChange={setSettingsAccordionOpen}
                 onFragmentChange={handleStepDraftChange}
-                onYamlEditorMount={stepYamlEditorMount}
+                onYamlEditorMount={fragmentYamlEditorMount}
                 runControls={referenceTreeRunControls}
                 readOnly={!canEdit}
                 onRunStep={canRunSteps ? handleRunStep : undefined}
+                onDeleteStep={canEdit ? handleDeleteStep : undefined}
                 onOpenInYaml={handleOpenInYaml}
               />
             </LastRunWorkflowIdProvider>
@@ -1310,6 +1325,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
               onFragmentChange={handleTriggerDraftChange}
               readOnly={!canEdit}
               onOpenInYaml={handleOpenInYaml}
+              onYamlEditorMount={fragmentYamlEditorMount}
             />
           </KibanaSectionErrorBoundary>
         </CanvasConfigPanelShell>

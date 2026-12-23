@@ -27,6 +27,7 @@ import type { EventFieldsData } from '../../../../common/components/event_detail
 import type { CellActionRenderer } from '../../../shared/components/cell_actions';
 import type { OpenFlyoutLinkRenderer } from '../../../shared/components/open_flyout_link';
 import { FLYOUT_TABLE_PIN_ACTION_TEST_ID } from '../../../shared/components/test_ids';
+import type { FlyoutType } from '../../../../common/lib/telemetry';
 
 export const FIELD = i18n.translate('xpack.securitySolution.flyout.table.fieldCellLabel', {
   defaultMessage: 'Field',
@@ -86,6 +87,10 @@ export type ColumnsProvider = (providerOptions: {
    * Data view holding the field formatters to apply to the values
    */
   formatDataView?: DataView;
+  /**
+   * Type of the flyout
+   */
+  flyoutType: FlyoutType;
 }) => Array<EuiBasicTableColumn<TimelineEventsDetailsItem>>;
 
 /**
@@ -102,6 +107,7 @@ export const getTableTabColumns: ColumnsProvider = ({
   hit,
   renderFlyoutLink,
   formatDataView,
+  flyoutType,
 }) => [
   {
     name: ' ',
@@ -169,6 +175,7 @@ export const getTableTabColumns: ColumnsProvider = ({
             hit={hit}
             renderFlyoutLink={renderFlyoutLink}
             formatDataView={formatDataView}
+            flyoutType={flyoutType}
           />
         ),
       });
