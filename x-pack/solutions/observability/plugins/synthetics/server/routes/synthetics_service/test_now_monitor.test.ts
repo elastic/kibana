@@ -60,7 +60,10 @@ const run = async (monitor: MonitorFields) => {
     savedObjectsClient: {},
     syntheticsMonitorClient: { testNowConfigs },
     monitorConfigRepository: {
-      getDecrypted: jest.fn().mockResolvedValue({ normalizedMonitor: { attributes: monitor } }),
+      getDecrypted: jest.fn().mockResolvedValue({
+        normalizedMonitor: { attributes: monitor },
+        decryptedMonitor: { namespaces: ['default'] },
+      }),
     },
   };
 

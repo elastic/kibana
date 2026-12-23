@@ -68,6 +68,13 @@ describe('getSecretConnectionConfigs', () => {
     expect(await getSecretConnectionConfigs(server, 'default')).toEqual([]);
     expect(createPointInTimeFinderDecryptedAsInternalUser).not.toHaveBeenCalled();
   });
+
+  it('delivers nothing, without reading connections, for wildcard ALL_SPACES_ID', async () => {
+    const { server, createPointInTimeFinderDecryptedAsInternalUser } = setup({});
+
+    expect(await getSecretConnectionConfigs(server, '*')).toEqual([]);
+    expect(createPointInTimeFinderDecryptedAsInternalUser).not.toHaveBeenCalled();
+  });
 });
 
 describe('getSecretConnectionConfigs allowed hosts', () => {

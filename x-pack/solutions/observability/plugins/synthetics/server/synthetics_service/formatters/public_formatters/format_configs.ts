@@ -8,13 +8,13 @@
 import { isEmpty, isNil, omitBy } from 'lodash';
 import type { SavedObject } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import type { Logger } from '@kbn/logging';
 import type { MaintenanceWindow } from '@kbn/maintenance-windows-plugin/common';
 import { periodToSeconds } from '../../../routes/overview_status/utils';
 import { normalizeSecrets } from '../../utils/secrets';
 
 import { formatMWs, replaceStringWithParams, resolveHttpAuthParams } from '../formatting_utils';
+import { getParamsForSpaces } from '../param_utils';
 import { PARAMS_KEYS_TO_SKIP } from '../common';
 import type {
   BrowserFields,
@@ -233,12 +233,11 @@ export const formatSavedMonitors = ({
 }) => {
   const configs = (monitors ?? []).map((monitor) => {
     const attributes = monitor.attributes as unknown as MonitorFields;
-    const monitorSpace = monitor.namespaces?.[0] ?? DEFAULT_SPACE_ID;
-
-    const params = paramsBySpace[monitorSpace] ?? {};
+    const monitorSpaces = monitor.namespaces?.length ? monitor.namespaces : [DEFAULT_SPACE_ID];
+    const monitorSpace = monitorSpaces[0];
 
     return {
-      params: { ...params, ...(paramsBySpace?.[ALL_SPACES_ID] ?? {}) },
+      params: getParamsForSpaces(paramsBySpace, monitorSpaces),
       monitor: normalizeSecrets(monitor).attributes,
       configId: monitor.id,
       heartbeatId: attributes[ConfigKey.MONITOR_QUERY_ID],
