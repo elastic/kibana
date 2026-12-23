@@ -328,6 +328,11 @@ export const allowedExperimentalValues = Object.freeze({
   dexAiSkillFindRules: true,
 
   /**
+   * Enables AI search of detection rules in the Rules table and Rule settings.
+   */
+  rulesAiSearchEnabled: false,
+
+  /**
    * Enables the recommend-prebuilt-rules Agent Builder skill.
    * Part of the DEX AI skills family (`dexAiSkill*`).
    */
