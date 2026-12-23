@@ -370,7 +370,6 @@ describe('ServiceMapGraph - Controls', () => {
   describe('Group by', () => {
     const groupBy = {
       value: 'automatic' as const,
-      drawnSource: 'calls' as const,
       automatic: 'calls' as const,
       strategies: [{ source: 'calls' as const, passes: true }],
       isLoading: false,

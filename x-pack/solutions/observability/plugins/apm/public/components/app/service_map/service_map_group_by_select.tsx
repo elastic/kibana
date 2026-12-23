@@ -57,7 +57,7 @@ const OptionDisplay = ({ title, description }: { title: string; description?: st
   </>
 );
 
-/** Group by for the map: automatic, or one of the groupings in the response. */
+/** Group by for the map: automatic, one of the groupings in the response, or none. */
 export function ServiceMapGroupBySelect({
   groupBy: { value, automatic, strategies, isLoading, onChange },
 }: {
@@ -68,6 +68,9 @@ export function ServiceMapGroupBySelect({
       defaultMessage: 'Automatic',
     });
     const automaticStrategyLabel = getStrategyLabel(automatic);
+    const noneLabel = i18n.translate('xpack.apm.serviceMap.groupBy.none', {
+      defaultMessage: 'None',
+    });
     const passesBySource = new Map(strategies.map(({ source, passes }) => [source, passes]));
 
     return [
@@ -108,6 +111,12 @@ export function ServiceMapGroupBySelect({
           'data-test-subj': `serviceMapGroupByOption-${source}`,
         };
       }),
+      {
+        value: 'none',
+        inputDisplay: noneLabel,
+        dropdownDisplay: <OptionDisplay title={noneLabel} />,
+        'data-test-subj': 'serviceMapGroupByOption-none',
+      },
     ];
   }, [automatic, strategies]);
 

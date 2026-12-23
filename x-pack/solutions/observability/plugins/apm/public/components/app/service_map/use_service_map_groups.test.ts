@@ -356,7 +356,6 @@ describe('useServiceMapGroups', () => {
 
         expect(result.current.groupBy).toEqual({
           value: 'automatic',
-          drawnSource: 'namePrefix',
           automatic: 'namePrefix',
           strategies: [byNamePrefix, byNamespace],
           isLoading: true,
@@ -375,7 +374,6 @@ describe('useServiceMapGroups', () => {
 
         expect(result.current.groupBy).toMatchObject({
           value: 'service.namespace',
-          drawnSource: 'service.namespace',
           isLoading: true,
         });
       });
@@ -432,7 +430,6 @@ describe('useServiceMapGroups', () => {
 
       expect(result.current.groupBy).toEqual({
         value: 'automatic',
-        drawnSource: 'namePrefix',
         automatic: 'namePrefix',
         strategies: [byNamePrefix, byNamespace],
         isLoading: false,
@@ -449,7 +446,6 @@ describe('useServiceMapGroups', () => {
 
       expect(result.current.groupBy).toMatchObject({
         value: 'service.namespace',
-        drawnSource: 'service.namespace',
         automatic: 'namePrefix',
       });
       expect(drawnIds(result.current.nodes)).toEqual(drawnByNamespace);
@@ -459,7 +455,6 @@ describe('useServiceMapGroups', () => {
 
       expect(result.current.groupBy).toMatchObject({
         value: 'automatic',
-        drawnSource: 'namePrefix',
       });
       expect(drawnIds(result.current.nodes)).toEqual(drawnByNamePrefix);
     });
@@ -471,7 +466,6 @@ describe('useServiceMapGroups', () => {
 
       expect(result.current.groupBy).toMatchObject({
         value: 'automatic',
-        drawnSource: 'service.namespace',
         automatic: 'service.namespace',
       });
       expect(drawnIds(result.current.nodes)).toEqual(drawnByNamespace);
@@ -485,7 +479,6 @@ describe('useServiceMapGroups', () => {
 
       expect(result.current.groupBy).toMatchObject({
         value: 'namePrefix',
-        drawnSource: 'namePrefix',
         automatic: 'service.namespace',
       });
       expect(drawnIds(result.current.nodes)).toEqual(drawnByNamePrefix);
@@ -499,7 +492,6 @@ describe('useServiceMapGroups', () => {
 
       expect(result.current.groupBy).toMatchObject({
         value: 'automatic',
-        drawnSource: 'namePrefix',
       });
       expect(drawnIds(result.current.nodes)).toEqual(drawnByNamePrefix);
 
@@ -536,6 +528,73 @@ describe('useServiceMapGroups', () => {
 
       expect(result.current.groupBy?.value).toBe('automatic');
       expect(drawnIds(result.current.nodes)).toEqual(drawnByNamePrefix);
+    });
+
+    describe('none', () => {
+      it('draws the map ungrouped, without a count line', () => {
+        const { result } = renderGroups();
+
+        act(() => result.current.groupBy?.onChange('none'));
+
+        expect(result.current.groupBy?.value).toBe('none');
+        expect(result.current.nodes).toBe(threeNodes);
+        expect(result.current.edges).toBe(threeEdges);
+        expect(result.current.countLine).toBeUndefined();
+      });
+
+      it('groups the map again when automatic or a strategy is picked', () => {
+        const { result } = renderGroups();
+        act(() => result.current.groupBy?.onChange('none'));
+
+        act(() => result.current.groupBy?.onChange('service.namespace'));
+        expect(drawnIds(result.current.nodes)).toEqual(drawnByNamespace);
+
+        act(() => result.current.groupBy?.onChange('none'));
+        act(() => result.current.groupBy?.onChange('automatic'));
+        expect(drawnIds(result.current.nodes)).toEqual(drawnByNamePrefix);
+      });
+
+      it('stays picked through new responses, whatever their automatic strategy', () => {
+        const { result, rerender } = renderGroups();
+        act(() => result.current.groupBy?.onChange('none'));
+
+        rerender({ serviceGrouping: { ...grouping, automatic: 'service.namespace' } });
+        rerender({ serviceGrouping: { ...grouping, strategies: [byNamespace] } });
+
+        expect(result.current.groupBy?.value).toBe('none');
+        expect(result.current.nodes).toBe(threeNodes);
+      });
+
+      it('is shown while the map loads again', () => {
+        const { result, rerender } = renderGroups();
+        act(() => result.current.groupBy?.onChange('none'));
+
+        rerender(loading);
+
+        expect(result.current.groupBy).toMatchObject({ value: 'none', isLoading: true });
+      });
+
+      it('is dropped by a successful response without grouping', () => {
+        const { result, rerender } = renderGroups();
+        act(() => result.current.groupBy?.onChange('none'));
+
+        rerender(tooFewServices);
+        rerender({ serviceGrouping: grouping });
+
+        expect(result.current.groupBy?.value).toBe('automatic');
+        expect(drawnIds(result.current.nodes)).toEqual(drawnByNamePrefix);
+      });
+
+      it('closes every open group, which do not reopen when grouped again', () => {
+        const { result } = renderGroups();
+        act(() => result.current.openGroup('noValue'));
+
+        act(() => result.current.groupBy?.onChange('none'));
+        act(() => result.current.groupBy?.onChange('automatic'));
+
+        expect(openBoxIds(result.current.nodes)).toEqual([]);
+        expect(drawnIds(result.current.nodes)).toEqual(drawnByNamePrefix);
+      });
     });
 
     describe('open groups', () => {

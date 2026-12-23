@@ -13,7 +13,6 @@ import type { ServiceMapGroupBy } from './use_service_map_groups';
 
 const createGroupBy = (overrides: Partial<ServiceMapGroupBy> = {}): ServiceMapGroupBy => ({
   value: 'automatic',
-  drawnSource: 'service.namespace',
   automatic: 'service.namespace',
   // Not in the order they are listed in.
   strategies: [
@@ -71,6 +70,7 @@ describe('ServiceMapGroupBySelect', () => {
       'serviceMapGroupByOption-service.namespace',
       'serviceMapGroupByOption-namePrefix',
       'serviceMapGroupByOption-calls',
+      'serviceMapGroupByOption-none',
     ]);
   });
 
@@ -87,6 +87,7 @@ describe('ServiceMapGroupBySelect', () => {
     expect(option('calls')).toHaveTextContent("Calls between servicesDoesn't group this map well");
     expect(option('service.namespace')).toHaveTextContent(/^service\.namespace$/);
     expect(option('namePrefix')).toHaveTextContent(/^Name prefix$/);
+    expect(option('none')).toHaveTextContent(/^None$/);
   });
 
   it('names strategies by what they group by', async () => {
@@ -119,6 +120,22 @@ describe('ServiceMapGroupBySelect', () => {
     await userEvent.click(within(listbox).getByTestId('serviceMapGroupByOption-namePrefix'));
 
     expect(groupBy.onChange).toHaveBeenCalledWith('namePrefix');
+  });
+
+  it('shows none when it is picked', () => {
+    render(<ServiceMapGroupBySelect groupBy={createGroupBy({ value: 'none' })} />);
+
+    expect(getSelect()).toHaveTextContent('None');
+  });
+
+  it('draws the map ungrouped when none is picked', async () => {
+    const groupBy = createGroupBy();
+    render(<ServiceMapGroupBySelect groupBy={groupBy} />);
+
+    const listbox = await openSelect();
+    await userEvent.click(within(listbox).getByTestId('serviceMapGroupByOption-none'));
+
+    expect(groupBy.onChange).toHaveBeenCalledWith('none');
   });
 
   it('changes Group by from the keyboard', async () => {
