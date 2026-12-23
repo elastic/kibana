@@ -44,6 +44,7 @@ export interface WorkflowExecutionsGroupedViewProps {
   executions: WorkflowExecutionListItemDto[];
   totalHits: number;
   groupBy: Exclude<ExecutionsGroupBy, 'none'>;
+  showExecutor?: boolean;
   onOpenExecution: (execution: WorkflowExecutionListItemDto) => void;
   onReRunExecution?: (params: RerunWorkflowExecutionParams) => Promise<void>;
   onViewAllExecutionsForWorkflow?: (workflowId: string) => void;
@@ -157,112 +158,125 @@ const GroupStats = ({
 
 const GroupTable = React.memo<{
   executions: WorkflowExecutionListItemDto[];
+  showExecutor: boolean;
   onOpenExecution: (execution: WorkflowExecutionListItemDto) => void;
   onReRunExecution?: (params: RerunWorkflowExecutionParams) => Promise<void>;
   onViewAllExecutionsForWorkflow?: (workflowId: string) => void;
-}>(({ executions, onOpenExecution, onReRunExecution, onViewAllExecutionsForWorkflow }) => {
-  const { euiTheme } = useEuiTheme();
+}>(
+  ({
+    executions,
+    showExecutor,
+    onOpenExecution,
+    onReRunExecution,
+    onViewAllExecutionsForWorkflow,
+  }) => {
+    const { euiTheme } = useEuiTheme();
 
-  const columns = useMemo<Array<EuiBasicTableColumn<WorkflowExecutionListItemDto>>>(
-    () => [
-      {
-        field: 'workflow',
-        name: i18n.translate('workflows.executionsPage.column.workflow', {
-          defaultMessage: 'Workflow',
-        }),
-        render: (_value, execution) => (
-          <WorkflowExecutionWorkflowCell execution={execution} onOpen={onOpenExecution} />
-        ),
-      },
-      {
-        field: 'tags',
-        name: i18n.translate('workflows.executionsPage.column.tags', {
-          defaultMessage: 'Tags',
-        }),
-        width: '250px',
-        render: (_value, execution) => <WorkflowExecutionTagsCell execution={execution} />,
-      },
-      {
-        field: 'triggers',
-        name: i18n.translate('workflows.executionsPage.column.trigger', {
-          defaultMessage: 'Trigger',
-        }),
-        width: '140px',
-        render: (_value, execution) => <WorkflowExecutionTriggersCell execution={execution} />,
-      },
-      {
-        field: 'executedBy',
-        name: WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS.executedBy.display,
-        width: '160px',
-        truncateText: true,
-        render: (_value, execution) => (
-          <WorkflowExecutionIdentityCell execution={execution} field="executedBy" />
-        ),
-      },
-      {
-        field: 'effectiveIdentity',
-        name: WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS.effectiveIdentity.display,
-        width: '200px',
-        truncateText: true,
-        render: (_value, execution) => (
-          <WorkflowExecutionIdentityCell execution={execution} field="effectiveIdentity" />
-        ),
-      },
-      {
-        field: 'startedAt',
-        name: i18n.translate('workflows.executionsPage.column.started', {
-          defaultMessage: 'Started',
-        }),
-        width: '180px',
-        render: (_value, execution) => <WorkflowExecutionStartedAtCell execution={execution} />,
-      },
-      {
-        field: 'duration',
-        name: i18n.translate('workflows.executionsPage.column.duration', {
-          defaultMessage: 'Duration',
-        }),
-        width: '110px',
-        align: 'right',
-        render: (_value, execution) => <WorkflowExecutionDurationCell execution={execution} />,
-      },
-      {
-        name: i18n.translate('workflows.executionsPage.column.actions', {
-          defaultMessage: 'Actions',
-        }),
-        width: '56px',
-        align: 'right',
-        render: (execution: WorkflowExecutionListItemDto) => (
-          <WorkflowExecutionActionsMenu
-            actionContext={getWorkflowExecutionActionContext(execution)}
-            onReRunExecution={onReRunExecution}
-            onViewAllExecutionsForWorkflow={onViewAllExecutionsForWorkflow}
-            variant="icon"
-          />
-        ),
-      },
-    ],
-    [onOpenExecution, onReRunExecution, onViewAllExecutionsForWorkflow]
-  );
+    const columns = useMemo<Array<EuiBasicTableColumn<WorkflowExecutionListItemDto>>>(
+      () => [
+        {
+          field: 'workflow',
+          name: i18n.translate('workflows.executionsPage.column.workflow', {
+            defaultMessage: 'Workflow',
+          }),
+          render: (_value, execution) => (
+            <WorkflowExecutionWorkflowCell execution={execution} onOpen={onOpenExecution} />
+          ),
+        },
+        {
+          field: 'tags',
+          name: i18n.translate('workflows.executionsPage.column.tags', {
+            defaultMessage: 'Tags',
+          }),
+          width: '250px',
+          render: (_value, execution) => <WorkflowExecutionTagsCell execution={execution} />,
+        },
+        {
+          field: 'triggers',
+          name: i18n.translate('workflows.executionsPage.column.trigger', {
+            defaultMessage: 'Trigger',
+          }),
+          width: '140px',
+          render: (_value, execution) => <WorkflowExecutionTriggersCell execution={execution} />,
+        },
+        ...(showExecutor
+          ? [
+              {
+                field: 'executedBy',
+                name: WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS.executedBy.display,
+                width: '160px',
+                truncateText: true,
+                render: (_value: unknown, execution: WorkflowExecutionListItemDto) => (
+                  <WorkflowExecutionIdentityCell execution={execution} field="executedBy" />
+                ),
+              },
+            ]
+          : []),
+        {
+          field: 'effectiveIdentity',
+          name: WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS.effectiveIdentity.display,
+          width: '200px',
+          truncateText: true,
+          render: (_value, execution) => (
+            <WorkflowExecutionIdentityCell execution={execution} field="effectiveIdentity" />
+          ),
+        },
+        {
+          field: 'startedAt',
+          name: i18n.translate('workflows.executionsPage.column.started', {
+            defaultMessage: 'Started',
+          }),
+          width: '180px',
+          render: (_value, execution) => <WorkflowExecutionStartedAtCell execution={execution} />,
+        },
+        {
+          field: 'duration',
+          name: i18n.translate('workflows.executionsPage.column.duration', {
+            defaultMessage: 'Duration',
+          }),
+          width: '110px',
+          align: 'right',
+          render: (_value, execution) => <WorkflowExecutionDurationCell execution={execution} />,
+        },
+        {
+          name: i18n.translate('workflows.executionsPage.column.actions', {
+            defaultMessage: 'Actions',
+          }),
+          width: '56px',
+          align: 'right',
+          render: (execution: WorkflowExecutionListItemDto) => (
+            <WorkflowExecutionActionsMenu
+              actionContext={getWorkflowExecutionActionContext(execution)}
+              onReRunExecution={onReRunExecution}
+              onViewAllExecutionsForWorkflow={onViewAllExecutionsForWorkflow}
+              variant="icon"
+            />
+          ),
+        },
+      ],
+      [onOpenExecution, onReRunExecution, onViewAllExecutionsForWorkflow, showExecutor]
+    );
 
-  return (
-    <EuiBasicTable
-      tableCaption={i18n.translate('workflows.executionsPage.table.groupBy.tableCaption', {
-        defaultMessage: 'Executions in this group',
-      })}
-      items={executions}
-      columns={columns}
-      tableLayout="auto"
-      css={css`
-        .euiTableRowCell {
-          vertical-align: middle;
-        }
-        .euiTableHeaderCell {
-          background-color: ${euiTheme.components.dataGridRowBackground};
-        }
-      `}
-    />
-  );
-});
+    return (
+      <EuiBasicTable
+        tableCaption={i18n.translate('workflows.executionsPage.table.groupBy.tableCaption', {
+          defaultMessage: 'Executions in this group',
+        })}
+        items={executions}
+        columns={columns}
+        tableLayout="auto"
+        css={css`
+          .euiTableRowCell {
+            vertical-align: middle;
+          }
+          .euiTableHeaderCell {
+            background-color: ${euiTheme.components.dataGridRowBackground};
+          }
+        `}
+      />
+    );
+  }
+);
 
 GroupTable.displayName = 'GroupTable';
 
@@ -271,6 +285,7 @@ export const WorkflowExecutionsGroupedView = React.memo<WorkflowExecutionsGroupe
     executions,
     totalHits,
     groupBy,
+    showExecutor = true,
     onOpenExecution,
     onReRunExecution,
     onViewAllExecutionsForWorkflow,
@@ -358,6 +373,7 @@ export const WorkflowExecutionsGroupedView = React.memo<WorkflowExecutionsGroupe
                 {isOpen ? (
                   <GroupTable
                     executions={group.executions}
+                    showExecutor={showExecutor}
                     onOpenExecution={onOpenExecution}
                     onReRunExecution={onReRunExecution}
                     onViewAllExecutionsForWorkflow={onViewAllExecutionsForWorkflow}

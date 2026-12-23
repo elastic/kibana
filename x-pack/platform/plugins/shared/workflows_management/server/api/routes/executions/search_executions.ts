@@ -22,7 +22,6 @@ import { executionIdentityFilters } from './execution_identity_filters';
 import { isResultWindowTooLargeError } from '../../lib/es_error_helpers';
 import type { SearchExecutionsViewParams } from '../../workflows_management_service';
 import type { RouteDependencies } from '../types';
-import { resolveExecutedByProfiles } from '../utils/resolve_executed_by_profiles';
 import {
   API_VERSION,
   AVAILABILITY,
@@ -152,12 +151,7 @@ const querySchema = schema.object(
   { validate: validatePaginationWindow(MAX_PAGE_SIZE) }
 );
 
-export function registerSearchExecutionsRoute({
-  router,
-  api,
-  workflowsService,
-  logger,
-}: RouteDependencies) {
+export function registerSearchExecutionsRoute({ router, api }: RouteDependencies) {
   router.versioned
     .get({
       path: '/api/workflows/workflow/executions',
@@ -237,15 +231,8 @@ export function registerSearchExecutionsRoute({
             includeManagedExecutions: canReadManagedWorkflowExecutions(request),
           };
 
-          const executions = await api.searchExecutionsView({ ...params, request }, spaceId);
           return response.ok({
-            body: {
-              ...executions,
-              results: await resolveExecutedByProfiles(
-                { workflowsService, logger },
-                executions.results
-              ),
-            },
+            body: await api.searchExecutionsView({ ...params, request }, spaceId),
           });
         } catch (error) {
           if (

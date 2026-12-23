@@ -9,11 +9,15 @@ import React, { useCallback, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import { useDebouncedValue } from '@kbn/react-hooks';
-import { type ExecutionStatus, type ExecutionType, isInProgressStatus } from '@kbn/workflows';
+import {
+  type ExecutionIdentityFilters,
+  type ExecutionStatus,
+  type ExecutionType,
+  isInProgressStatus,
+} from '@kbn/workflows';
 import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { useWorkflowsApi, useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { WorkflowExecutionList as WorkflowExecutionListComponent } from './workflow_execution_list';
-import type { ExecutionIdentityFilters } from '../../../../common/execution_identity_filters';
 import { useWorkflowExecutions } from '../../../entities/workflows/model/use_workflow_executions';
 import {
   WORKFLOW_EXECUTIONS_LIST_POLL_ACTIVE_INTERVAL_MS,

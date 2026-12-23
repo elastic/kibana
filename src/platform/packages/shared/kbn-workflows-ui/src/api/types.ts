@@ -9,6 +9,7 @@
 
 import type {
   BulkCreateWorkflowsCommand,
+  ExecutionIdentityFilters,
   ExecutionStatus,
   ExecutionType,
   UpdatedWorkflowResponseDto,
@@ -91,12 +92,6 @@ export interface TestWorkflowParams {
     enabled: boolean;
     breakpoints?: string[];
   };
-}
-
-interface ExecutionIdentityFilters {
-  ranAsProfileUid?: string;
-  ranAsServiceAccountId?: string;
-  runAsMode?: 'owner' | 'initiator' | 'service_account';
 }
 
 export interface SearchExecutionsParams extends ExecutionIdentityFilters {

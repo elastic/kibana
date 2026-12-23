@@ -40,9 +40,6 @@ const i18nTexts = {
   executionTime: i18n.translate('workflows.executionFlyout.executionTime', {
     defaultMessage: 'Execution time',
   }),
-  executedBy: i18n.translate('workflows.executionFlyout.executedBy', {
-    defaultMessage: 'Triggered by',
-  }),
 };
 
 interface ExecutionResultCardProps {
@@ -77,7 +74,7 @@ export const ExecutionResultCard = ({
         executedByFallbackLabel(executedByValue, showUnresolvedExecutors)
       )
     : undefined;
-  const executedByDisplay = scheduleStarter(workflowExecution) ?? resolvedExecutedBy ?? '-';
+  const executedByDisplay = scheduleStarter(workflowExecution) || resolvedExecutedBy || '-';
   const { effectiveIdentity } = workflowExecution;
   const cellCss = {
     display: 'flex',
@@ -208,7 +205,7 @@ export const ExecutionResultCard = ({
 
         <div css={cellCss} data-test-subj="workflowExecutionFlyoutExecutedBy">
           <EuiText size="s" color="subdued" css={{ fontWeight: 500, fontSize: '12px' }}>
-            {effectiveIdentity?.type === 'user' ? startedByLabel : i18nTexts.executedBy}
+            {startedByLabel}
           </EuiText>
           <EuiFlexGroup
             gutterSize="xs"

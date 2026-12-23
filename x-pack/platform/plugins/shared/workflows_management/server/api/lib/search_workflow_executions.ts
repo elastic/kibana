@@ -59,6 +59,7 @@ export const WORKFLOW_EXECUTION_LIST_SOURCE_INCLUDES = [
   'runName',
   'triggeredBy',
   'executedBy',
+  'executedByUser.name',
   'effectiveIdentity',
   'createdBy',
   'concurrencyGroupKey',
@@ -175,6 +176,7 @@ function transformToWorkflowExecutionListModel(
     const source = hit._source;
     const id = hit._id;
     if (id != null && source != null) {
+      const executedBy = getExecutionStarter(source);
       acc.push({
         spaceId: source.spaceId,
         id,
@@ -196,7 +198,10 @@ function transformToWorkflowExecutionListModel(
         tags: source.workflowDefinition?.tags,
         triggeredBy: source.triggeredBy,
         effectiveIdentity: source.effectiveIdentity,
-        executedBy: getExecutionStarter(source),
+        executedBy,
+        ...(executedBy && source.executedByUser?.name
+          ? { executedByName: source.executedByUser.name }
+          : {}),
         concurrencyGroupKey: source.concurrencyGroupKey,
         ...pickWorkflowDocumentVersion(source),
       });

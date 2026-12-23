@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { schema, type Type } from '@kbn/config-schema';
+import { EXECUTION_RUN_AS_MODES, type ExecutionRunAsMode } from '@kbn/workflows';
 import { MAX_FILTER_VALUE_LENGTH } from '../utils/route_constants';
 
 export const executionIdentityFilters = {
@@ -27,7 +28,7 @@ export const executionIdentityFilters = {
   ),
   runAsMode: schema.maybe(
     schema.oneOf(
-      [schema.literal('owner'), schema.literal('initiator'), schema.literal('service_account')],
+      EXECUTION_RUN_AS_MODES.map((mode) => schema.literal(mode)) as [Type<ExecutionRunAsMode>],
       { meta: { description: 'Filter by the recorded run identity mode.' } }
     )
   ),

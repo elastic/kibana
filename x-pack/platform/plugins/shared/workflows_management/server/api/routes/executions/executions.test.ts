@@ -451,6 +451,22 @@ describe('Execution Routes', () => {
       });
     });
 
+    it('returns stored executedByName without calling userProfile.bulkGet', async () => {
+      const responseBody = {
+        results: [{ id: 'ex-1', executedBy: 'u_1', executedByName: 'Jane Doe' }],
+        page: 1,
+        size: 25,
+        total: 1,
+      };
+      mockApi.searchExecutionsView.mockResolvedValue(responseBody);
+      const h = handler('GET', path)!;
+
+      const result = await h(mockContext, { query: {} } as any, mockResponse as any);
+
+      expect(mockBulkGetProfiles).not.toHaveBeenCalled();
+      expect(result).toEqual({ type: 'ok', body: responseBody });
+    });
+
     it('should call api.searchExecutionsView without query when kql is omitted', async () => {
       mockApi.searchExecutionsView.mockResolvedValue({
         results: [],

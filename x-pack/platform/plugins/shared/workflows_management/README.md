@@ -254,9 +254,10 @@ These routes use `access: internal` and are **not** included in the public OpenA
 ## Execution identities in templates and history
 
 `execution.executedBy` identifies the starter (for example, a username or profile UID).
-`execution.triggeredBy` identifies the trigger. A scheduled owner run records `triggeredBy: scheduled`
-and no starter user. Templates show `schedule` in `execution.executedBy` for these runs and
-`unknown` for other runs without a recorded starter.
+`execution.triggeredBy` identifies the trigger. A scheduled run without a starter user (for
+example, scheduled owner or service-account runs) records `triggeredBy: scheduled` and no
+`executedBy`. Templates now show `schedule` in `execution.executedBy` for these runs (changed
+from `unknown`) and continue to show `unknown` for other runs without a recorded starter.
 `execution.effectiveIdentity` records whose permissions the steps used.
 It can differ from the starter and is not inferred from the current workflow settings.
 

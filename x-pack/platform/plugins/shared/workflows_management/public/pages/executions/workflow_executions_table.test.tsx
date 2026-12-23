@@ -7,8 +7,10 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { EXECUTION_TABLE_DEFAULT_PAGE_SIZE } from './workflow_executions_page_constants';
 import { WorkflowExecutionsTable } from './workflow_executions_table';
+import { buildWorkflowExecutionsGridColumns } from './workflow_executions_table_config';
 import { WORKFLOWS_EXECUTIONS_MAX_RESULT_WINDOW } from '../../../common';
 import { useSerialPolling } from '../../hooks/use_serial_polling';
 import { createStartServicesMock } from '../../mocks';
@@ -29,8 +31,12 @@ jest.mock('../../hooks/use_serial_polling', () => ({
 
 const mockUseSerialPolling = jest.mocked(useSerialPolling);
 
+const mockDataGrid = jest.fn((_props: { visibleColumns: string[]; showExecutor?: boolean }) => (
+  <div data-test-subj="workflowExecutionsDataGridStub" />
+));
 jest.mock('./workflow_executions_data_grid', () => ({
-  WorkflowExecutionsDataGrid: () => <div data-test-subj="workflowExecutionsDataGridStub" />,
+  WorkflowExecutionsDataGrid: (props: { visibleColumns: string[]; showExecutor?: boolean }) =>
+    mockDataGrid(props),
 }));
 
 const lastReachablePageIndex = Math.max(
@@ -251,5 +257,55 @@ describe('WorkflowExecutionsTable', () => {
       expect(screen.getByTestId('workflowExecutionsTableError')).toBeInTheDocument();
     });
     expect(screen.getByText('Failed to load executions')).toBeInTheDocument();
+  });
+
+  it('hides the Started by column when workflows:ui:showExecutor is off', async () => {
+    const services = createStartServicesMock();
+    services.settings.client.get.mockImplementation((key: string, defaultValue?: unknown) =>
+      key === WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID ? false : defaultValue
+    );
+    jest.mocked(services.http.get).mockResolvedValue({
+      results: [
+        {
+          id: 'exec-1',
+          spaceId: 'default',
+          workflowId: 'wf-1',
+          status: 'completed',
+          isTestRun: false,
+          startedAt: '2024-01-01T10:00:00Z',
+          finishedAt: '2024-01-01T10:00:03Z',
+          duration: 3000,
+          error: null,
+        },
+      ],
+      page: 1,
+      size: EXECUTION_TABLE_DEFAULT_PAGE_SIZE,
+      total: 1,
+    });
+
+    render(
+      <WorkflowExecutionsTable
+        filters={[]}
+        query={defaultQuery}
+        spaceId="default"
+        timeRange={defaultTimeRange}
+      />,
+      { wrapper: getTestProvider({ services }) }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('workflowExecutionsTable')).toBeInTheDocument();
+    });
+
+    const lastCall = mockDataGrid.mock.calls.at(-1)?.[0];
+    expect(lastCall?.showExecutor).toBe(false);
+    expect(lastCall?.visibleColumns).not.toContain('executedBy');
+    expect(lastCall?.visibleColumns).toContain('effectiveIdentity');
+    expect(buildWorkflowExecutionsGridColumns({}, false).map((col) => col.id)).not.toContain(
+      'executedBy'
+    );
+    expect(buildWorkflowExecutionsGridColumns({}, true).map((col) => col.id)).toContain(
+      'executedBy'
+    );
   });
 });

@@ -9,6 +9,8 @@ import queryString from 'query-string';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import {
+  EXECUTION_RUN_AS_MODES,
+  type ExecutionIdentityFilters,
   type ExecutionStatus,
   ExecutionStatusValues,
   type ExecutionType,
@@ -20,10 +22,6 @@ import {
   WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
 } from '@kbn/workflows/common/constants';
 import { useWorkflowsExperimentalUiSetting } from './use_workflows_experimental_ui_setting';
-import {
-  EXECUTION_RUN_AS_MODES,
-  type ExecutionIdentityFilters,
-} from '../../common/execution_identity_filters';
 import {
   getStoredEditorView,
   getStoredGraphDirection,

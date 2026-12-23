@@ -9,7 +9,7 @@ import { EuiDescriptionList } from '@elastic/eui';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
-import type { WorkflowExecutionDto } from '@kbn/workflows';
+import { isScheduleStartedExecution, type WorkflowExecutionDto } from '@kbn/workflows';
 import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { ServiceAccountName } from '../../entities/service_accounts';
 
@@ -33,8 +33,8 @@ export const runAsModeNames = {
   }),
 };
 
-export const scheduleStarter = ({ executedBy, triggeredBy }: Starter): string | undefined =>
-  !executedBy && triggeredBy === 'scheduled'
+export const scheduleStarter = (starter: Starter): string | undefined =>
+  isScheduleStartedExecution(starter)
     ? i18n.translate('workflows.execution.schedule', { defaultMessage: 'Schedule' })
     : undefined;
 
@@ -91,12 +91,7 @@ export const ExecutionIdentity = ({
       data-test-subj="workflowExecutionIdentity"
       listItems={[
         {
-          title:
-            identity.type === 'user'
-              ? startedByLabel
-              : i18n.translate('workflows.execution.triggeredByLabel', {
-                  defaultMessage: 'Triggered by',
-                }),
+          title: startedByLabel,
           description:
             scheduleStarter(starter) ?? (showExecutor ? starter.executedBy : undefined) ?? '-',
         },

@@ -315,11 +315,7 @@ export const getExecutionHistoryColumns = (
     },
     {
       field: 'executedBy',
-      name: ctx.showRunIdentity
-        ? startedByLabel
-        : i18n.translate('workflows.workflowExecutionList.column.executedBy', {
-            defaultMessage: 'Triggered by',
-          }),
+      name: startedByLabel,
       // Flexible far-right column. truncateText gives the cell max-width/overflow so
       // EuiTextTruncate can measure a real width (width 0 renders an empty visible label).
       truncateText: true,

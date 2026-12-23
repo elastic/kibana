@@ -26,10 +26,9 @@ import { css } from '@emotion/react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
-import { ExecutionStatus, ExecutionType } from '@kbn/workflows';
+import { EXECUTION_RUN_AS_MODES, ExecutionStatus, ExecutionType } from '@kbn/workflows';
 import { WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH } from '@kbn/workflows/common/constants';
 import type { ExecutionListFiltersQueryParams } from './workflow_execution_list_stateful';
-import { EXECUTION_RUN_AS_MODES } from '../../../../common/execution_identity_filters';
 import { getStatusLabel } from '../../../shared/translations';
 import { ranAsLabel, runAsModeLabel, runAsModeNames } from '../../../shared/ui/execution_identity';
 

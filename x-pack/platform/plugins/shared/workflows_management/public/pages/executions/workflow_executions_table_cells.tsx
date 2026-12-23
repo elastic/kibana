@@ -303,17 +303,19 @@ export const WorkflowExecutionIdentityCell = ({
 }) => {
   const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
   const { cloud } = useKibana().services;
-  const { executedBy, executedByProfile, effectiveIdentity } = execution;
+  const { executedBy, executedByName, executedByProfile, effectiveIdentity } = execution;
   if (field === 'effectiveIdentity') {
     return effectiveIdentity ? getRunIdentityLabel(effectiveIdentity, showExecutor) : null;
   }
   return (
     scheduleStarter(execution) ??
     (showExecutor
-      ? getExecutedByLabel(
+      ? executedByName ||
+        getExecutedByLabel(
           executedByProfile,
           executedByFallbackLabel(executedBy, !cloud?.isServerlessEnabled)
-        )
+        ) ||
+        null
       : null)
   );
 };
