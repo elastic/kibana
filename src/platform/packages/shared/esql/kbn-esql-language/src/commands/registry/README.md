@@ -20,11 +20,6 @@ The ESQL Command Registry offers the following key features:
 
 ## Core Concepts
 
-`metadata.keepsSourceRows` opts a processing command into replay when counting source documents.
-Unlike `docPreserving`, it excludes commands that duplicate rows or remove rows other than by filtering.
-Leave inference and post-aggregation-only commands unmarked. Callers still need to check whether a
-command changes the fields used for filtering or bucketing.
-
 ### `ICommandMethods<TContext>`
 
 This interface defines the essential methods that each ES|QL command should implement. These methods are crucial for the command's behavior within the query pipeline and provide deep integration capabilities.
@@ -47,6 +42,11 @@ This interface describes the metadata associated with each registered command. T
 | `examples` | `string[]` | A list of examples demonstrating how to use the command. |
 | `hidden?` | `boolean` | Indicates if the command should be hidden in UI. |
 | `types?` | `Array<{ name: string; description: string }>` | Command-specific types with descriptions. |
+
+`metadata.keepsSourceRows` opts a processing command into replay when counting source documents.
+Unlike `docPreserving`, it excludes commands that duplicate rows or remove rows other than by filtering.
+Leave inference and post-aggregation-only commands unmarked. Callers still need to check whether a
+command changes the fields used for filtering or bucketing.
 
 ### `ICommand`
 

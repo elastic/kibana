@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Request, RequestResponder } from '@kbn/inspector-plugin/public';
-import type { RequestAdapter } from '@kbn/inspector-plugin/public';
+import type { Request, RequestAdapter, RequestResponder } from '@kbn/inspector-plugin/public';
 
 /**
  * Copies the current requests into a long-lived adapter without sharing its mutable storage.

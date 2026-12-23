@@ -16,14 +16,12 @@ import { Chart, BarSeries, ScaleType, Settings, Tooltip, TooltipType } from '@el
 import { i18n } from '@kbn/i18n';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import { EuiScreenReaderOnly, useEuiTheme } from '@elastic/eui';
-
-/** Comparison role of a sparkline row. Leave undefined where no comparison is offered. */
-export type SparklineComparison = 'selected' | 'unselected';
+import type { RowComparison } from '../../../types';
 
 interface SparklineChartProps {
   charts: ChartsPluginStart;
   values: Array<number | string>;
-  comparison?: SparklineComparison;
+  comparison?: RowComparison;
 }
 
 const miniHistogramChartTheme: PartialTheme = {
@@ -50,7 +48,7 @@ const miniHistogramChartTheme: PartialTheme = {
 export const SparklineChart: FC<SparklineChartProps> = ({ values, charts, comparison }) => {
   const chartBaseTheme = charts.theme.useChartsBaseTheme();
   const { euiTheme } = useEuiTheme();
-  const barColors: Record<SparklineComparison | 'default', string> = {
+  const barColors: Record<RowComparison | 'default', string> = {
     default: euiTheme.colors.vis.euiColorVis0,
     selected: euiTheme.colors.vis.euiColorVis8,
     unselected: euiTheme.colors.vis.euiColorVisGrey1,

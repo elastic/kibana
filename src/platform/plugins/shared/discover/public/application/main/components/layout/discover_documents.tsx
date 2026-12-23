@@ -95,6 +95,7 @@ import { isCascadedDocumentsVisible } from './cascaded_documents';
 import { SaveDiscoverTableButton } from './save_discover_table_button';
 import { DiscoverSearchErrorCallout } from './discover_search_error_callout';
 import type { RenderViewModeToggle } from '../../../../components/view_mode_toggle';
+
 // export needs for testing
 export const onResize = (
   colSettings: { columnId: string; width: number | undefined },
@@ -110,7 +111,7 @@ function DiscoverDocumentsComponent({
   dataView,
   onAddFilter,
   onFieldEdited,
-  isHistogramComparisonAvailable,
+  isHistogramComparisonAvailable = false,
 }: {
   renderViewModeToggle: RenderViewModeToggle;
   /** Panels toggle to keep available when the error is shown in place of the documents */
@@ -162,7 +163,6 @@ function DiscoverDocumentsComponent({
   const expandedDoc = useCurrentTabSelector((state) => state.expandedDoc);
   const expandedDocOwner = useCurrentTabSelector((state) => state.expandedDocOwner);
   const isEsqlMode = useIsEsqlMode();
-  const histogramComparisonEnabled = Boolean(isHistogramComparisonAvailable);
   const dataStateContainer = useCurrentTabDataStateContainer();
   const documentState = useDataState(dataStateContainer.data$.documents$);
   const currentDataSource = useCurrentDataSource();
@@ -541,7 +541,7 @@ function DiscoverDocumentsComponent({
       cascadedLeafDataSource,
       esqlQuery: query,
       esqlVariables,
-      histogramComparisonEnabled,
+      isHistogramComparisonAvailable,
       timeRange: requestParams.timeRangeAbsolute,
       esqlApproximation,
       renderViewModeToggle,
@@ -572,7 +572,7 @@ function DiscoverDocumentsComponent({
     getExpandedDocSetter,
     getRenderDocumentViewMetaSetter,
     esqlApproximation,
-    histogramComparisonEnabled,
+    isHistogramComparisonAvailable,
     latestCascadedDocumentsDataGridsUiState,
     latestDataCascadeUiState,
     onUpdateESQLQuery,
@@ -585,8 +585,9 @@ function DiscoverDocumentsComponent({
     renderViewModeToggle,
   ]);
 
-  const gridHistogramComparisonEnabled =
-    histogramComparisonEnabled &&
+  // A selected cascade compares from its group rows, so the ungrouped grid does not.
+  const isGridHistogramComparisonAvailable =
+    isHistogramComparisonAvailable &&
     !(cascadedDocumentsContext && cascadedDocumentsContext.selectedCascadeGroups.length > 0);
   const cellRendererParams: CellRenderersExtensionParams = useMemo(
     () => ({
@@ -596,13 +597,13 @@ function DiscoverDocumentsComponent({
       searchContext,
       // Spinner while the grid is fetching; warning icon if it finished without context.
       isDataLoading,
-      histogramComparisonEnabled: gridHistogramComparisonEnabled,
+      isHistogramComparisonAvailable: isGridHistogramComparisonAvailable,
     }),
     [
       cellRendererDensity,
       cellRendererRowHeight,
       dataView,
-      gridHistogramComparisonEnabled,
+      isGridHistogramComparisonAvailable,
       isDataLoading,
       searchContext,
     ]
@@ -701,7 +702,7 @@ function DiscoverDocumentsComponent({
                 />
               ) : undefined
             }
-            histogramComparisonEnabled={gridHistogramComparisonEnabled}
+            isHistogramComparisonAvailable={isGridHistogramComparisonAvailable}
             renderDocumentView="external"
             setRenderDocumentViewMeta={setRenderDocumentViewMetaForDefaultOwner}
             renderCustomToolbar={renderCustomToolbarWithElements}

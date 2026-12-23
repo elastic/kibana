@@ -31,7 +31,6 @@ import {
   EuiWrappingPopover,
   copyToClipboard,
   useEuiTheme,
-  useIsWithinMaxBreakpoint,
 } from '@elastic/eui';
 import { NumberBadge, type DataCascadeRowProps } from '@kbn/shared-ux-document-data-cascade';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -409,12 +408,11 @@ export function useEsqlDataCascadeRowHeaderComponents(
   comparisonKey?: string
 ) {
   const { euiTheme } = useEuiTheme();
-  const isMobile = useIsWithinMaxBreakpoint('m');
   const services = useDiscoverServices();
   const getRowConfiguration = useCallback(
-    ({ id, groupColumn, groupValue }: ESQLDataGroupNode) =>
+    ({ id, groupColumn, groupValue }: ESQLDataGroupNode, isMobile: boolean) =>
       configureRow?.({ id, column: groupColumn, value: groupValue, isMobile, comparisonKey }),
-    [comparisonKey, configureRow, isMobile]
+    [comparisonKey, configureRow]
   );
   const aggregateColumnIdentifiers = useMemo(() => {
     return new Set(editorQueryMeta.appliedFunctions.map(({ identifier }) => identifier));
@@ -458,7 +456,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
   const rowHeaderMeta = useCallback<
     NonNullable<DataCascadeRowProps<ESQLDataGroupNode, DataTableRecord>['rowHeaderMetaSlots']>
   >(
-    ({ rowData }) =>
+    ({ rowData, isMobile }) =>
       selectedColumns
         .map((selectedColumn) => {
           if (!aggregateColumnIdentifiers.has(selectedColumn)) {
@@ -484,7 +482,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
                 <EuiFlexItem grow={false} css={{ width: '100px', minHeight: euiTheme.size.l }}>
                   <SparklineRenderer
                     charts={services.charts}
-                    comparison={getRowConfiguration(rowData)?.sparklineComparison}
+                    comparison={getRowConfiguration(rowData, isMobile)?.comparison}
                     values={aggregatedValue}
                   />
                 </EuiFlexItem>
@@ -546,7 +544,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
   const rowActions = useCallback<
     NonNullable<DataCascadeRowProps<ESQLDataGroupNode, DataTableRecord>['rowHeaderActions']>
   >(
-    ({ rowData, nodePath }) => {
+    ({ rowData, nodePath, isMobile }) => {
       const groupId = nodePath[nodePath.length - 1];
       const groupValue = rowData.groupValue;
       const contextAction = {
@@ -561,10 +559,12 @@ export function useEsqlDataCascadeRowHeaderComponents(
       };
 
       // The cascade moves every action into an overflow menu on mobile, where the unlabeled row menu can't open.
-      const actions = isMobile ? undefined : getRowConfiguration(rowData)?.additionalActions;
+      const actions = isMobile
+        ? undefined
+        : getRowConfiguration(rowData, isMobile)?.additionalActions;
       return actions?.length ? [...actions, contextAction] : [contextAction];
     },
-    [getRowConfiguration, isMobile, togglePopover]
+    [getRowConfiguration, togglePopover]
   );
 
   return useMemo(

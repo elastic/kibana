@@ -43,13 +43,16 @@ describe('test useInspector', () => {
       adapters = localAdapters;
       return { close: jest.fn() } as unknown as OverlayRef;
     });
-    const requests = new RequestAdapter();
-    const lensRequests = new RequestAdapter();
     const toolkit = getDiscoverInternalStateMock({ services });
     await toolkit.initializeTabs();
     await toolkit.initializeSingleTab({
       tabId: toolkit.getCurrentTab().id,
     });
+    const { inspectorAdapters } = toolkit.getCurrentTabDataStateContainer();
+    inspectorAdapters.requests.start('Table').ok({});
+    inspectorAdapters.lensRequests = new RequestAdapter();
+    inspectorAdapters.lensRequests.start('Visualization').ok({});
+    inspectorAdapters.comparisonRequests.start('Pattern comparison').ok({});
     toolkit.internalState.dispatch(
       internalStateActions.setExpandedDoc({
         tabId: toolkit.getCurrentTab().id,
@@ -72,10 +75,10 @@ describe('test useInspector', () => {
 
     expect(services.inspector.open).toHaveBeenCalled();
     expect(adapters?.requests).toBeInstanceOf(AggregateRequestAdapter);
-    expect(adapters?.requests?.getRequests()).toEqual([
-      ...requests.getRequests(),
-      ...lensRequests.getRequests(),
-    ]);
+    const requestNames = () => adapters?.requests?.getRequests().map(({ name }) => name);
+    expect(requestNames()).toEqual(['Table', 'Visualization', 'Pattern comparison']);
+    inspectorAdapters.comparisonRequests.reset();
+    expect(requestNames()).toEqual(['Table', 'Visualization']);
     expect(toolkit.getCurrentTab().expandedDoc).toBe(undefined);
   });
 

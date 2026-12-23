@@ -80,7 +80,7 @@ export const createPatternsDataSourceProfileProvider = (
     getCellRenderers:
       (prev, { context, toolkit }) =>
       (params) => {
-        const { rowHeight, density, histogramComparisonEnabled, searchContext } = params;
+        const { rowHeight, density, isHistogramComparisonAvailable, searchContext } = params;
         const { patternColumns, sparklineColumns } = context;
         if (!patternColumns || patternColumns.length === 0) {
           return prev(params);
@@ -103,10 +103,11 @@ export const createPatternsDataSourceProfileProvider = (
           query,
           esqlVariables: searchContext?.esqlVariables,
           timeFieldName: params.dataView.timeFieldName,
-          isHistogramComparisonAvailable: Boolean(histogramComparisonEnabled),
+          dataView: params.dataView,
+          isHistogramComparisonAvailable: Boolean(isHistogramComparisonAvailable),
         };
         const comparisonController =
-          histogramComparisonEnabled &&
+          isHistogramComparisonAvailable &&
           isOfAggregateQueryType(query) &&
           getComparableCategorizeColumn(query.esql, comparisonContext)
             ? createPatternsHistogramComparison(toolkit, comparisonContext)
@@ -215,6 +216,8 @@ export const createPatternsDataSourceProfileProvider = (
               ),
               shareReplay({ bufferSize: 1, refCount: true })
             ),
+          clear: controller.clear,
+          clearStaleSelection: controller.clearStaleSelection,
         };
       },
   },

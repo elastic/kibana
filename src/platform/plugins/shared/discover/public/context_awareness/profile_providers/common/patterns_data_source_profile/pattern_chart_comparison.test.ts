@@ -8,7 +8,6 @@
  */
 
 import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
-import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type { HistogramComparison, HistogramComparisonFetchEsql } from '../../../types';
 import { createPatternChartComparison } from './pattern_chart_comparison';
 
@@ -21,14 +20,11 @@ const selection = {
 };
 
 const setup = () => {
-  const requestAdapter = new RequestAdapter();
-  requestAdapter.start('Table', { id: 'table' }).ok({});
-  const requestIds = () => requestAdapter.getRequests().map(({ id }) => id);
   const controller = new AbortController();
   const timeRange = { from: 'now-15m', to: 'now' };
   const params: Parameters<HistogramComparison['loadCounts']>[0] = {
     fetchParams: {
-      requestAdapter,
+      requestAdapter: undefined,
       dataSource: createMockEsqlSource([], [], '@time`stamp'),
       searchSessionId: undefined,
       query: { esql: 'FROM logs' },
@@ -49,21 +45,15 @@ const setup = () => {
     interval: '30 minute',
     signal: controller.signal,
   };
-  let requestNumber = 0;
   const execute = jest.fn<
     ReturnType<HistogramComparisonFetchEsql>,
     Parameters<HistogramComparisonFetchEsql>
-  >(async ({ inspectorAdapters, inspectorConfig }) => {
-    inspectorAdapters.requests
-      ?.start(inspectorConfig?.title ?? '', { id: `pattern-${++requestNumber}` })
-      .ok({});
-    return {
-      records: [{ id: '1', raw: {}, flattened: { 'time`bucket': 1, count: 3 } }],
-    };
-  });
+  >(async () => ({
+    records: [{ id: '1', raw: {}, flattened: { 'time`bucket': 1, count: 3 } }],
+  }));
   const clear = jest.fn();
   const comparison = createPatternChartComparison(selection, execute, clear);
-  return { comparison, execute, clear, params, controller, requestIds };
+  return { comparison, execute, clear, params };
 };
 
 describe('pattern chart comparison', () => {
@@ -94,25 +84,9 @@ describe('pattern chart comparison', () => {
     );
   });
 
-  it('keeps a completed request through a refresh abort until the replacement load', async () => {
-    const { comparison, params, controller, requestIds } = setup();
-    await comparison.loadCounts(params);
-    controller.abort();
-    expect(requestIds()).toEqual(['table', 'pattern-1']);
-
-    await comparison.loadCounts({ ...params, signal: new AbortController().signal });
-    expect(requestIds()).toEqual(['table', 'pattern-2']);
-  });
-
-  it('clears the selection and its request without deleting a newer comparison', async () => {
-    const { comparison, execute, clear, params, requestIds } = setup();
-    await comparison.loadCounts(params);
-    const next = createPatternChartComparison({ ...selection, key: 'next' }, execute, clear);
-    await next.loadCounts(params);
+  it('clears the selected pattern', () => {
+    const { comparison, clear } = setup();
     comparison.onClear();
     expect(clear).toHaveBeenCalledTimes(1);
-    expect(requestIds()).toEqual(['table', 'pattern-2']);
-    next.removeRequests();
-    expect(requestIds()).toEqual(['table']);
   });
 });

@@ -844,7 +844,7 @@ describe('Chart', () => {
         return { props: mounted.props, next, onChartLoad, renderChart };
       };
 
-      it('keeps the live chart while the first comparison loads', async () => {
+      it('keeps the chart in query mode while the first comparison loads', async () => {
         const { renderChart } = await mountHistogramComparison(undefined);
         await loadHistogram();
         const comparison = createPendingComparison();
@@ -874,7 +874,7 @@ describe('Chart', () => {
         expect(lensLayer()).toEqual({ accessors: ['results'], table: histogramTable });
       });
 
-      it('loads the live chart for a new fetch and counts against its table', async () => {
+      it('loads the chart in query mode for a new fetch and counts against its table', async () => {
         const { props, next, renderChart } = await switchFromApplied();
         const fetchParams = { ...props.fetchParams };
 
@@ -891,7 +891,7 @@ describe('Chart', () => {
         expect(next.loadCounts).toHaveBeenLastCalledWith(expect.objectContaining({ fetchParams }));
       });
 
-      it('loads new attributes live without counting against the previous table', async () => {
+      it('loads new attributes in query mode without counting against the previous table', async () => {
         const { props, next } = await switchFromApplied();
         const attributes = { ...histogramAttributes };
 
@@ -977,7 +977,7 @@ describe('Chart', () => {
       );
     });
 
-    it('returns to the live chart when cleared and keeps editing disabled until it loads', async () => {
+    it('returns to query mode when cleared and keeps editing disabled until it loads', async () => {
       const { renderChart } = await mountRenderedComparison();
       expect(editButton()).toBeDisabled();
 
@@ -1065,7 +1065,7 @@ describe('Chart', () => {
       expect(editButton()).toBeEnabled();
     });
 
-    it('publishes a failed live load without its stale comparison table', async () => {
+    it('publishes a failed query load without its stale comparison table', async () => {
       const onChartLoad = jest.fn();
       const onTotalHitsChange = jest.fn();
       const { renderChart } = await mountRenderedComparison();

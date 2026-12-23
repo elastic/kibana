@@ -48,11 +48,9 @@ const unavailableExplanation = i18n.translate(
   }
 );
 
-const statusNotes: Partial<Record<HistogramComparisonStatus, string>> = {
-  unavailable: i18n.translate('unifiedHistogram.comparison.unavailable', {
-    defaultMessage: 'Comparison is unavailable.',
-  }),
-};
+const unavailableNote = i18n.translate('unifiedHistogram.comparison.unavailable', {
+  defaultMessage: 'Comparison is unavailable.',
+});
 
 const badgeItemCss = css({
   // Leave room for the clear button when the description is truncated.
@@ -66,7 +64,6 @@ export const HistogramComparisonBadge = ({
   status,
   onClear,
 }: HistogramComparisonBadgeProps) => {
-  const note = statusNotes[status];
   let tooltip: string | undefined;
   if (status === 'approximate') {
     tooltip = explanation || cappedCountsExplanation;
@@ -103,10 +100,10 @@ export const HistogramComparisonBadge = ({
           />
         </EuiFlexItem>
       )}
-      {note && (
+      {status === 'unavailable' && (
         <EuiFlexItem grow={false}>
           <EuiText size="xs" color="subdued" data-test-subj="unifiedHistogramComparisonNote">
-            {note}
+            {unavailableNote}
           </EuiText>
         </EuiFlexItem>
       )}

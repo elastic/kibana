@@ -249,7 +249,7 @@ const createContextValue = ({
     cascadedLeafDataSource,
     esqlQuery,
     esqlVariables: undefined,
-    histogramComparisonEnabled: false,
+    isHistogramComparisonAvailable: false,
     timeRange: undefined,
     esqlApproximation: false,
     renderViewModeToggle: undefined,

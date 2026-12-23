@@ -35,7 +35,6 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { FieldSummary } from '@kbn/esql-language/src/commands/registry/types';
 import { getUsedFields, getFieldTerminals, getFieldDefinitionFromArg } from '../esql_fields_utils';
-import { categorizeRegexToRLikePattern } from '../categorize_regex_to_rlike_pattern';
 import { extractCategorizeTokens } from '../extract_categorize_tokens';
 import { getOperator } from '../append_to_query/utils';
 import {
@@ -331,10 +330,6 @@ export interface CascadeQueryArgs {
    */
   nodePathMap: Record<string, string>;
   /**
-   * When true, a CATEGORIZE leaf also requires the pattern's tokens to appear in order. Defaults to false.
-   */
-  matchCategorizeTokenOrder?: boolean;
-  /**
    * Values displayed for the aggregates of the node we are generating a query for,
    * used to constrain the documents fetched for cascade queries that omit the STATS command
    */
@@ -368,7 +363,6 @@ interface StatsByCategorizeLeafOperationArgs
     Omit<LeafOperationArgs, 'nodeAggregatedValues' | 'operationConfiguration'>,
     Pick<CascadeQueryArgs, 'nodePathMap'> {
   categorizeCommandNode: FieldSummary;
-  matchCategorizeTokenOrder: boolean;
 }
 
 /**
@@ -381,7 +375,6 @@ export const constructCascadeQuery = ({
   nodeType,
   nodePath,
   nodePathMap,
-  matchCategorizeTokenOrder = false,
   nodeAggregatedValues,
   operationConfiguration,
 }: CascadeQueryArgs): AggregateQuery | undefined => {
@@ -486,7 +479,6 @@ export const constructCascadeQuery = ({
             dataViewFields: dataView.fields,
             esqlVariables,
             nodePathMap,
-            matchCategorizeTokenOrder,
           });
         }
         default: {
@@ -640,6 +632,10 @@ function handleStatsByColumnLeafOperation({
   };
 }
 
+/** The field `MATCH` searches for a CATEGORIZE value. A `.keyword` multi-field uses its text parent. */
+export const getCategorizeMatchFieldName = (fieldName: string): string =>
+  fieldName.replace(/\.keyword\b/i, '');
+
 /**
  * Handles the stats command for a leaf operation that contains a categorize function by modifying the query and adding necessary commands.
  */
@@ -649,7 +645,6 @@ function handleStatsByCategorizeLeafOperation({
   categorizeCommandNode,
   esqlVariables,
   nodePathMap,
-  matchCategorizeTokenOrder,
 }: StatsByCategorizeLeafOperationArgs): AggregateQuery {
   // create a new query to populate with the cascade operation query
   const cascadeOperationQuery = EsqlQuery.fromSrc('');
@@ -709,9 +704,9 @@ function handleStatsByCategorizeLeafOperation({
   const matchValue = nodePathMap[removeBackticks(categorizeCommandNode.field)];
 
   const categorizeMatchExpression = Builder.expression.func.call('match', [
-    // this search doesn't work well on the keyword field when used with the match function, so we remove the keyword suffix to get the actual field name
+    // MATCH searches for the whole value on a keyword field, so a `.keyword` multi-field uses its text parent.
     Builder.identifier({
-      name: categorizedFieldName.replace(/\.keyword\b/i, ''),
+      name: getCategorizeMatchFieldName(categorizedFieldName),
     }),
     Builder.expression.literal.string(extractCategorizeTokens(matchValue).join(' ')),
     Builder.expression.map({
@@ -733,28 +728,6 @@ function handleStatsByCategorizeLeafOperation({
   });
 
   mutate.generic.commands.append(cascadeOperationQuery.ast, categorizeWhereCommand);
-
-  // MATCH drops the pattern wildcards and matches the words in any order. RLIKE keeps that
-  // order. It stays behind MATCH so the regex only runs on the already narrowed documents.
-  const rlikePattern = matchCategorizeTokenOrder
-    ? categorizeRegexToRLikePattern(matchValue)
-    : undefined;
-  if (rlikePattern) {
-    const rlikeWhereCommand = Builder.command({
-      name: 'where',
-      args: [
-        Builder.expression.func.binary('rlike' as BinaryExpressionComparisonOperator, [
-          Builder.expression.func.call('to_lower', [
-            Builder.identifier({
-              name: categorizedFieldName,
-            }),
-          ]),
-          Builder.expression.literal.string(rlikePattern.toLowerCase()),
-        ]),
-      ],
-    });
-    mutate.generic.commands.append(cascadeOperationQuery.ast, rlikeWhereCommand);
-  }
 
   return {
     esql: BasicPrettyPrinter.print(cascadeOperationQuery.ast),

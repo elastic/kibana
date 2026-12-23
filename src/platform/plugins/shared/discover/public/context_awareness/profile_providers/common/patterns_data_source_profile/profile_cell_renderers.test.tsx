@@ -77,7 +77,7 @@ describe('patterns profile cell renderers', () => {
   it('marks only the compared pattern sparkline as selected', () => {
     const toolkit = createToolkit();
     const sparkline = getSparklineRenderer(toolkit, {
-      histogramComparisonEnabled: true,
+      isHistogramComparisonAvailable: true,
       searchContext: { query },
     });
     const view = render(sparkline(cellProps('failed login')));
@@ -95,8 +95,35 @@ describe('patterns profile cell renderers', () => {
     expect(view.getByTestId('patternSparkline')).toHaveAttribute('data-comparison', 'unselected');
   });
 
+  it('keeps the default sparkline color when the categorized field is keyword-only', () => {
+    const keywordDataView = createStubDataView({
+      spec: {
+        title: 'logs',
+        fields: {
+          message: {
+            name: 'message',
+            type: 'string',
+            esTypes: ['keyword'],
+            searchable: true,
+            aggregatable: true,
+          },
+        },
+      },
+    });
+    const sparkline = getSparklineRenderer(createToolkit(), {
+      dataView: keywordDataView,
+      isHistogramComparisonAvailable: true,
+      searchContext: { query },
+    });
+
+    const view = render(sparkline(cellProps('failed login')));
+    expect(view.getByTestId('patternSparkline')).toHaveAttribute('data-comparison', 'none');
+  });
+
   it('keeps the default sparkline color when comparison is offered without search context', () => {
-    const sparkline = getSparklineRenderer(createToolkit(), { histogramComparisonEnabled: true });
+    const sparkline = getSparklineRenderer(createToolkit(), {
+      isHistogramComparisonAvailable: true,
+    });
 
     const view = render(sparkline(cellProps('failed login')));
     expect(view.getByTestId('patternSparkline')).toHaveAttribute('data-comparison', 'none');
@@ -104,7 +131,7 @@ describe('patterns profile cell renderers', () => {
 
   it('keeps the default sparkline color when the query has more than one grouping', () => {
     const sparkline = getSparklineRenderer(createToolkit(), {
-      histogramComparisonEnabled: true,
+      isHistogramComparisonAvailable: true,
       searchContext: {
         query: {
           esql: 'FROM logs | STATS count = COUNT(*) BY Pattern = CATEGORIZE(message), host',
@@ -118,7 +145,7 @@ describe('patterns profile cell renderers', () => {
 
   it('keeps the default sparkline color when comparison is not offered', () => {
     const sparkline = getSparklineRenderer(createToolkit(), {
-      histogramComparisonEnabled: false,
+      isHistogramComparisonAvailable: false,
       searchContext: { query },
     });
 

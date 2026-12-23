@@ -13,13 +13,14 @@ import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { DataGridCellValueElementProps } from '@kbn/unified-data-table';
 import { DataGridDensity, getDataGridDensityPadding } from '@kbn/unified-data-table';
 import { mathWithUnits, useEuiTheme } from '@elastic/eui';
-import { SparklineChart, type SparklineComparison } from './sparkline_chart';
+import type { RowComparison } from '../../../types';
+import { SparklineChart } from './sparkline_chart';
 import type { ProfileProviderServices } from '../../profile_provider_services';
 
 interface SparklineRendererProps {
   charts: ChartsPluginStart;
   values: unknown;
-  comparison?: SparklineComparison;
+  comparison?: RowComparison;
 }
 
 const isNumberArray = (values: unknown): values is number[] =>
@@ -39,7 +40,7 @@ export const SparklineCellRenderer: FC<
     services: ProfileProviderServices;
     density: DataGridDensity | undefined;
     isDetails: boolean;
-    comparison?: SparklineComparison;
+    comparison?: RowComparison;
   }
 > = ({ services, row, columnId, density, setCellProps, isDetails, comparison }) => {
   const { euiTheme } = useEuiTheme();

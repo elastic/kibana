@@ -436,26 +436,20 @@ describe('Discover documents layout', () => {
       );
     };
 
-    it('passes the compare action for a compatible pattern query with the default histogram', async () => {
+    it('enables the grid comparison when the chart can show one and no cascade is selected', async () => {
       const { toolkit } = await setup();
-      usePatternQuery(toolkit);
 
       await mountComponent({
         fetchStatus: FetchStatus.COMPLETE,
         hits: esHitsMock,
         toolkit,
-        dataView: dataViewMockWithTimeField,
         isHistogramComparisonAvailable: true,
       });
 
-      await waitFor(() => {
-        const discoverGridProps = discoverGridMock.mock.lastCall?.[0];
-        expect(discoverGridProps?.histogramComparisonEnabled).toBe(true);
-        expect(discoverGridProps?.visibleRowLeadingControls).toBeUndefined();
-      });
+      expect(discoverGridMock.mock.lastCall?.[0]?.isHistogramComparisonAvailable).toBe(true);
     });
 
-    it('does not pass the compare action while the cascade layout is active', async () => {
+    it('does not enable the grid comparison while a cascade is selected', async () => {
       const { toolkit } = await setup();
       const tabId = toolkit.getCurrentTab().id;
       usePatternQuery(toolkit);
@@ -475,24 +469,23 @@ describe('Discover documents layout', () => {
         hits: esHitsMock,
         toolkit,
         dataView: dataViewMockWithTimeField,
+        isHistogramComparisonAvailable: true,
       });
 
-      expect(discoverGridMock.mock.lastCall?.[0]?.histogramComparisonEnabled).toBe(false);
+      expect(discoverGridMock.mock.lastCall?.[0]?.isHistogramComparisonAvailable).toBe(false);
     });
 
-    it('does not pass the compare action when the chart cannot show a comparison', async () => {
+    it('does not enable the grid comparison when the chart cannot show one', async () => {
       const { toolkit } = await setup();
-      usePatternQuery(toolkit);
 
       await mountComponent({
         fetchStatus: FetchStatus.COMPLETE,
         hits: esHitsMock,
         toolkit,
-        dataView: dataViewMockWithTimeField,
         isHistogramComparisonAvailable: false,
       });
 
-      expect(discoverGridMock.mock.lastCall?.[0]?.histogramComparisonEnabled).toBe(false);
+      expect(discoverGridMock.mock.lastCall?.[0]?.isHistogramComparisonAvailable).toBe(false);
     });
   });
 
@@ -533,7 +526,7 @@ describe('Discover documents layout', () => {
         isHistogramComparisonAvailable: true,
       });
 
-      expect(seenParams.at(-1)?.histogramComparisonEnabled).toBe(true);
+      expect(seenParams.at(-1)?.isHistogramComparisonAvailable).toBe(true);
     });
   });
 });

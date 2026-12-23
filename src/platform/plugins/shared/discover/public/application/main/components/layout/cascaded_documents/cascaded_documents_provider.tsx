@@ -42,7 +42,7 @@ export interface CascadedDocumentsContext extends Pick<
   /**
    * True when group rows can be compared with the default document-count histogram.
    */
-  histogramComparisonEnabled: boolean;
+  isHistogramComparisonAvailable: boolean;
   timeRange: TimeRange | undefined;
   esqlApproximation: boolean;
   renderViewModeToggle: RenderViewModeToggle | undefined;

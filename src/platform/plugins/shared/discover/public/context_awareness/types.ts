@@ -37,7 +37,6 @@ import type { RestorableStateProviderProps } from '@kbn/restorable-state';
 import type { DiscoverDataSource } from '../../common/data_sources';
 import type { FetchEsqlParams, fetchEsql } from '../application/main/data_fetching/fetch_esql';
 import type { DiscoverAppState } from '../application/main/state_management/redux';
-import type { SparklineComparison } from './profile_providers/common/sparkline_data_source_profile/sparkline_chart';
 
 export type UpdateESQLQueryFn = (queryOrUpdater: string | ((prevQuery: string) => string)) => void;
 
@@ -337,7 +336,7 @@ export interface CellRenderersExtensionParams {
   /**
    * True when the grid offers a histogram comparison for its rows.
    */
-  histogramComparisonEnabled?: boolean;
+  isHistogramComparisonAvailable?: boolean;
 }
 
 /**
@@ -360,16 +359,16 @@ export interface RowControlsExtensionParams {
    * False when the ungrouped grid should not offer a histogram comparison, for example while the
    * chart is unavailable, hidden, or replaced, a breakdown is set, or the grouped layout is shown.
    */
-  histogramComparisonEnabled?: boolean;
+  isHistogramComparisonAvailable?: boolean;
 }
 
-export type HistogramComparison = NonNullable<UnifiedHistogramChartProps['comparison']> & {
-  /** Removes only the Inspector requests made by this comparison. */
-  removeRequests: () => void;
-};
+export type HistogramComparison = NonNullable<UnifiedHistogramChartProps['comparison']>;
 
 export type HistogramComparisonFetchEsql = (
-  params: Omit<FetchEsqlParams, 'data' | 'uiSettings' | 'scopedProfilesManager'>
+  params: Omit<
+    FetchEsqlParams,
+    'data' | 'uiSettings' | 'scopedProfilesManager' | 'inspectorAdapters'
+  >
 ) => ReturnType<typeof fetchEsql>;
 
 /** Inputs the chart uses to decide whether the current selection still applies. */
@@ -377,6 +376,8 @@ export interface HistogramComparisonContext {
   query?: DiscoverAppState['query'];
   esqlVariables?: ESQLControlVariable[];
   timeFieldName?: string;
+  /** Field types for the FROM target. The chart does not need this to replay a selection. */
+  dataView?: DataView;
   isHistogramComparisonAvailable: boolean;
 }
 
@@ -385,9 +386,16 @@ export interface HistogramComparisonController {
   getComparison$: (
     execute: HistogramComparisonFetchEsql
   ) => Observable<HistogramComparison | undefined>;
+  /** Removes the stored selection. */
+  clear: () => void;
+  /** Removes the stored selection when it does not match this chart context. */
+  clearStaleSelection: (context: HistogramComparisonContext) => void;
 }
 
-/** Resolves profile actions and sparkline emphasis for a single group header. */
+/** Comparison emphasis for a group row. Absent when that row does not offer a comparison. */
+export type RowComparison = 'selected' | 'unselected';
+
+/** Resolves profile actions and comparison emphasis for a single group header. */
 export type CascadeRowHeaderConfiguration = (row: {
   id: string;
   column: string;
@@ -398,7 +406,7 @@ export type CascadeRowHeaderConfiguration = (row: {
   additionalActions?: ReturnType<
     NonNullable<DataCascadeRowProps<{ id: string }, DataTableRecord>['rowHeaderActions']>
   >;
-  sparklineComparison?: SparklineComparison;
+  comparison?: RowComparison;
 };
 
 /**

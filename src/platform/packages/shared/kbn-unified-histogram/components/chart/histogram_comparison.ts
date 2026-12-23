@@ -9,11 +9,38 @@
 
 import type { Datatable } from '@kbn/expressions-plugin/common';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
+import type { UnifiedHistogramFetchParams } from '../../types';
+import { HISTOGRAM_TOTAL_COLUMN } from '../../utils/external_vis_context';
 import {
   HISTOGRAM_OVERLAY_COLUMN,
   HISTOGRAM_REMAINDER_COLUMN,
-  HISTOGRAM_TOTAL_COLUMN,
+  type HistogramComparisonCount,
 } from './split_histogram_table';
+
+/**
+ * Selected subset counted on the histogram's own buckets and drawn as a stacked bar.
+ */
+export interface HistogramComparison {
+  key: string;
+  /** Legend name of the selected series. */
+  label: string;
+  /** Full description of the selection, shown in the toolbar badge. */
+  description: string;
+  /** Explains why the counts are an estimate. Marks them approximate even when they fit the bars. */
+  approximateReason?: string;
+  /**
+   * Counts the subset with the request params that produced the loaded histogram.
+   * Buckets `timeField` by `interval` and returns each bucket keyed by `timeColumn`.
+   */
+  loadCounts: (params: {
+    fetchParams: UnifiedHistogramFetchParams;
+    timeField: string;
+    timeColumn: string;
+    interval: string;
+    signal: AbortSignal;
+  }) => Promise<HistogramComparisonCount[]>;
+  onClear: () => void;
+}
 
 interface HistogramVisualizationLayer {
   layerId?: string;

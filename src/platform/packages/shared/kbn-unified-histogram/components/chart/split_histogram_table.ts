@@ -12,7 +12,6 @@ import { HISTOGRAM_TOTAL_COLUMN } from '../../utils/external_vis_context';
 
 export const HISTOGRAM_OVERLAY_COLUMN = 'overlay';
 export const HISTOGRAM_REMAINDER_COLUMN = 'remainder';
-export { HISTOGRAM_TOTAL_COLUMN };
 
 /** Marks a table created by {@link splitHistogramTable}. Column names are not provenance. */
 const HISTOGRAM_COMPARISON_TABLE_META = 'kbnUnifiedHistogramComparison';
@@ -38,7 +37,7 @@ export const getHistogramBucket = (
     | undefined;
   if (
     !timeColumn ||
-    Number.isFinite(bucket?.interval) === false ||
+    !Number.isFinite(bucket?.interval) ||
     typeof bucket?.unit !== 'string' ||
     !/^[a-z]+$/i.test(bucket?.unit)
   ) {

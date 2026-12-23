@@ -102,7 +102,7 @@ columns: [
 
 **Returns:** A controller for the profile that owns the current query. `key$` exposes only the active comparison key for row headers. `getComparison$` takes Discover's scoped ES|QL executor and emits a chart comparison or `undefined` when there is no applicable selection. The profile keeps its row selection and toggle logic private.
 
-**Table-to-main-view pattern:** The profile stores the selection in registered per-tab `Ui` state, never in the URL or saved session. Query or variable changes invalidate the selection. The profile supplies the labels, count loader, and Inspector metadata and cleanup. Keep the comparison object stable while the selection is unchanged. Discover forwards it to Unified Histogram and calls `removeRequests` when the comparison changes or unmounts. Unified Histogram supplies the loaded chart's buckets, fetch parameters, and cancellation signal, so a refresh or a time or filter change recounts the same selection.
+**Table-to-main-view pattern:** The profile stores the selection in registered per-tab `Ui` state, never in the URL or saved session. It supplies the labels, document query, and count loader. Discover owns the comparison request adapter and resets it when the comparison changes or the chart unmounts. Discover calls `clearStaleSelection` when the chart query changes and `clear` when the histogram unmounts. Keep the comparison object stable while the selection is unchanged. Unified Histogram supplies the loaded chart's buckets, fetch parameters, and cancellation signal, so a refresh or a time or filter change recounts the same selection.
 
 ---
 

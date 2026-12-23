@@ -68,7 +68,7 @@ const ESQLDataCascade = React.memo(
       setDataCascadeUiState,
       cascadeGroupingChangeHandler,
       esqlQuery,
-      histogramComparisonEnabled,
+      isHistogramComparisonAvailable,
     } = useCascadedDocumentsContext();
 
     const headerContext = useMemo(
@@ -77,9 +77,9 @@ const ESQLDataCascade = React.memo(
         esqlVariables,
         dataView,
         timeFieldName: dataView.timeFieldName,
-        isHistogramComparisonAvailable: histogramComparisonEnabled,
+        isHistogramComparisonAvailable,
       }),
-      [dataView, esqlQuery, esqlVariables, histogramComparisonEnabled]
+      [dataView, esqlQuery, esqlVariables, isHistogramComparisonAvailable]
     );
     const comparisonKey = useHistogramComparisonKey(headerContext);
     const getCascadeRowHeaderConfiguration = useProfileAccessor('getCascadeRowHeaderConfiguration');

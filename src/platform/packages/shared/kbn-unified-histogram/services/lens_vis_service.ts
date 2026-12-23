@@ -14,6 +14,7 @@ import {
   appendToESQLQuery,
   isESQLColumnSortable,
   hasTransformationalCommand,
+  getCategorizeDocumentSource,
   getCategorizeField,
   convertTimeseriesCommandToFrom,
   hasTimeseriesInfoCommand,
@@ -260,14 +261,18 @@ export class LensVisService {
     if (queryParams.dataSource.kind === 'esql') {
       if (isOfAggregateQueryType(queryParams.query)) {
         if (getCategorizeField(queryParams.query.esql).length) {
-          // query uses categorize, override the chart to be a simple doc count histogram
+          const filteredQuery = getCategorizeDocumentSource(
+            queryParams.query.esql,
+            queryParams.dataSource.timeFieldName
+          )?.filteredQuery;
           const histogramSuggestionForESQL = this.getHistogramSuggestionForESQL({
             queryParams: {
               ...queryParams,
               query: {
-                esql: `FROM ${queryParams.dataSource.title}`,
+                esql: filteredQuery ?? `FROM ${queryParams.dataSource.title}`,
               },
             },
+            isPreparedSource: Boolean(filteredQuery),
             breakdownField,
             preferredVisAttributes: externalVisContext?.attributes,
           });
@@ -520,10 +525,12 @@ export class LensVisService {
 
   private getHistogramSuggestionForESQL = ({
     queryParams,
+    isPreparedSource,
     breakdownField,
     preferredVisAttributes: originalPreferredVisAttributes,
   }: {
     queryParams: QueryParams;
+    isPreparedSource?: boolean;
     breakdownField?: DataViewField;
     preferredVisAttributes?: UnifiedHistogramVisContext['attributes'];
   }): Suggestion | undefined => {
@@ -571,6 +578,7 @@ export class LensVisService {
       const esqlQuery = this.getESQLHistogramQuery({
         timeFieldName,
         query,
+        isPreparedSource,
         timeRange,
         interval,
         breakdownColumn,
@@ -662,18 +670,23 @@ export class LensVisService {
     timeFieldName,
     timeRange,
     query,
+    isPreparedSource,
     interval,
     breakdownColumn,
   }: {
     timeFieldName: string;
     timeRange: TimeRange;
     query: AggregateQuery;
+    isPreparedSource?: boolean;
     interval?: string;
     breakdownColumn?: DatatableColumn;
   }): string => {
     const queryInterval = interval ?? computeInterval(timeRange, this.services.data);
     const language = getAggregateQueryMode(query);
-    const safeQuery = removeDropCommandsFromESQLQuery(query[language]);
+    // The parsed source already excludes DROP nodes. Text removal can strip quoted filter values.
+    const safeQuery = isPreparedSource
+      ? query[language]
+      : removeDropCommandsFromESQLQuery(query[language]);
     const normalizedQuery = convertTimeseriesCommandToFrom(safeQuery);
     const breakdown = breakdownColumn ? `\`${breakdownColumn.name}\`, ` : '';
 

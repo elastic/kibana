@@ -11,7 +11,7 @@ import React, { type PropsWithChildren } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AggregateQuery } from '@kbn/es-query';
-import { copyToClipboard, useIsWithinMaxBreakpoint } from '@elastic/eui';
+import { copyToClipboard } from '@elastic/eui';
 import { createStubDataView } from '@kbn/data-views-plugin/common/stubs';
 import type { DataViewField } from '@kbn/data-views-plugin/common';
 import type { ESQLStatsQueryMeta } from '@kbn/esql-utils';
@@ -45,10 +45,7 @@ jest.mock(
 jest.mock('@elastic/eui', () => ({
   ...jest.requireActual('@elastic/eui'),
   copyToClipboard: jest.fn(),
-  useIsWithinMaxBreakpoint: jest.fn().mockReturnValue(false),
 }));
-
-const mockUseIsWithinMaxBreakpoint = jest.mocked(useIsWithinMaxBreakpoint);
 
 const services = createDiscoverServicesMock();
 
@@ -78,7 +75,7 @@ const TestComponent = () => {
     new Map([['host', 'array']])
   );
 
-  return rowHeaderMeta({ rowDepth: 0, rowData, nodePath: ['category'] });
+  return rowHeaderMeta({ rowDepth: 0, rowData, nodePath: ['category'], isMobile: false });
 };
 
 describe('useEsqlDataCascadeRowHeaderComponents', () => {
@@ -109,11 +106,14 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
 
       return (
         <>
-          {rowHeaderMeta({ rowDepth: 0, rowData: metaRowData, nodePath: ['category'] }).map(
-            (slot, index) => (
-              <React.Fragment key={index}>{slot}</React.Fragment>
-            )
-          )}
+          {rowHeaderMeta({
+            rowDepth: 0,
+            rowData: metaRowData,
+            nodePath: ['category'],
+            isMobile: false,
+          }).map((slot, index) => (
+            <React.Fragment key={index}>{slot}</React.Fragment>
+          ))}
         </>
       );
     };
@@ -307,9 +307,11 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
     const ComparisonTestComponent = ({
       comparison,
       testRowData = patternRowData,
+      isMobile = false,
     }: {
       comparison?: ReturnType<typeof createComparison>;
       testRowData?: ESQLDataGroupNode;
+      isMobile?: boolean;
     }) => {
       const comparisonKey = useOptionalObservable(comparison?.key$);
       const { rowActions, rowHeaderMeta, rowHeaderTitle } = useEsqlDataCascadeRowHeaderComponents(
@@ -320,17 +322,20 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
         comparison?.configureRow,
         comparisonKey
       );
-      const actions = rowActions({ rowData: testRowData, nodePath: ['Pattern'] });
+      const actions = rowActions({ rowData: testRowData, nodePath: ['Pattern'], isMobile });
 
       return (
         <>
           {rowHeaderTitle({ rowData: testRowData, nodePath: ['Pattern'] })}
           <div data-test-subj="row-sections">
-            {rowHeaderMeta({ rowData: testRowData, rowDepth: 0, nodePath: ['Pattern'] }).map(
-              (slot, index) => (
-                <React.Fragment key={index}>{slot}</React.Fragment>
-              )
-            )}
+            {rowHeaderMeta({
+              rowData: testRowData,
+              rowDepth: 0,
+              nodePath: ['Pattern'],
+              isMobile,
+            }).map((slot, index) => (
+              <React.Fragment key={index}>{slot}</React.Fragment>
+            ))}
           </div>
           <div data-test-subj="row-actions">
             {actions.map((action) => (
@@ -446,8 +451,7 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
     });
 
     it('does not offer a comparison on mobile, where the cascade hides actions in a menu', () => {
-      mockUseIsWithinMaxBreakpoint.mockReturnValueOnce(true);
-      render(<ComparisonTestComponent comparison={createComparison()} />, {
+      render(<ComparisonTestComponent comparison={createComparison()} isMobile />, {
         wrapper: TestProvider,
       });
 
@@ -466,8 +470,7 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
         wrapper: TestProvider,
       });
       await userEvent.click(screen.getByRole('button', { name: 'Compare with total' }));
-      mockUseIsWithinMaxBreakpoint.mockReturnValueOnce(true);
-      view.rerender(<ComparisonTestComponent comparison={comparison} />);
+      view.rerender(<ComparisonTestComponent comparison={comparison} isMobile />);
       expect(
         screen.queryByTestId('row-pattern-dscCascadeRowCompareWithTotalButton')
       ).not.toBeInTheDocument();

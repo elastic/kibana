@@ -451,7 +451,7 @@ describe('data_fetching related hooks', () => {
         cascadedLeafDataSource: undefined,
         esqlQuery,
         esqlVariables: undefined,
-        histogramComparisonEnabled: false,
+        isHistogramComparisonAvailable: false,
         timeRange: undefined,
         esqlApproximation: false,
         renderViewModeToggle: undefined,

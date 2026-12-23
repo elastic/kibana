@@ -29,7 +29,7 @@ export interface DiscoverGridProps extends UnifiedDataTableProps {
   query?: DiscoverAppState['query'];
   filters?: DiscoverAppState['filters'];
   esqlVariables?: ESQLControlVariable[];
-  histogramComparisonEnabled?: boolean;
+  isHistogramComparisonAvailable?: boolean;
   cascadedDocumentsContext?: CascadedDocumentsContext;
 }
 
@@ -42,7 +42,7 @@ export const DiscoverGrid: React.FC<DiscoverGridProps> = React.memo(
     query,
     filters,
     esqlVariables,
-    histogramComparisonEnabled,
+    isHistogramComparisonAvailable,
     queryContext: providedQueryContext,
     cascadedDocumentsContext,
     dataSource,
@@ -69,14 +69,14 @@ export const DiscoverGrid: React.FC<DiscoverGridProps> = React.memo(
         dataView,
         query,
         esqlVariables,
-        histogramComparisonEnabled,
+        isHistogramComparisonAvailable,
       });
     }, [
       customRowAdditionalLeadingControls,
       dataView,
       esqlVariables,
       getRowAdditionalLeadingControlsAccessor,
-      histogramComparisonEnabled,
+      isHistogramComparisonAvailable,
       query,
     ]);
 

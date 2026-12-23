@@ -49,7 +49,7 @@ const createToolkit = () => {
 };
 
 describe('patterns histogram comparison', () => {
-  it('stores one document query, replaces it, and hides it when the source query changes', async () => {
+  it('stores one document query, replaces it, and clears it when the source query changes', async () => {
     const { toolkit, state$ } = createToolkit();
     const controller = createPatternsHistogramComparison(toolkit, {
       query,
@@ -58,10 +58,12 @@ describe('patterns histogram comparison', () => {
     const pattern = '.*?Failed login for .+? from .+?';
     controller.select({ column: 'CATEGORIZE(message)', value: pattern, dataView });
 
-    expect(state$.getValue().documentQuery).toContain('RLIKE');
+    expect(state$.getValue().documentQuery).toBe(
+      'FROM logs | WHERE MATCH(message, "Failed login for from", {"auto_generate_synonyms_phrase_query": FALSE, "fuzziness": 0, "operator": "AND"})'
+    );
     expect(state$.getValue().value).toBe(pattern);
     const selection = await firstValueFrom(controller.selection$);
-    expect(selection?.documentQuery).toContain('MATCH');
+    expect(selection?.documentQuery).toBe(state$.getValue().documentQuery);
     expect(selection?.label).toBe('Failed login for from');
     expect(selection?.value).toBe(pattern);
 
@@ -73,12 +75,108 @@ describe('patterns histogram comparison', () => {
     expect(state$.getValue().value).toBe('.*?other pattern.*?');
     expect(state$.getValue()).not.toBe(storedState);
 
+    const changedQuery = { esql: 'FROM logs | STATS count = COUNT(*) BY CATEGORIZE(other)' };
     const stale = createPatternsHistogramComparison(toolkit, {
-      query: { esql: 'FROM logs | STATS count = COUNT(*) BY CATEGORIZE(other)' },
+      query: changedQuery,
       isHistogramComparisonAvailable: true,
     });
     expect(await firstValueFrom(stale.selection$)).toBeUndefined();
-    expect(state$.getValue().value).toBe('.*?other pattern.*?');
+    stale.clearStaleSelection({ query: changedQuery, isHistogramComparisonAvailable: true });
+    expect(state$.getValue()).toEqual(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
+  });
+
+  it('clears a stored pattern when the chart query is no longer ES|QL', () => {
+    const { toolkit, state$ } = createToolkit();
+    const controller = createPatternsHistogramComparison(toolkit, {
+      query,
+      isHistogramComparisonAvailable: true,
+    });
+    controller.select({ column: 'CATEGORIZE(message)', value: '.*?Failed login.*?', dataView });
+
+    controller.clearStaleSelection({
+      query: { query: 'message: error', language: 'kuery' },
+      isHistogramComparisonAvailable: false,
+    });
+
+    expect(state$.getValue()).toEqual(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
+  });
+
+  it('counts the histogram source, including its header and without dropped fields', () => {
+    const { toolkit, state$ } = createToolkit();
+    const esql =
+      'SET approximation = TRUE; FROM logs | KEEP message, code, @timestamp | DROP host | WHERE code == 404 | STATS count = COUNT(*) BY CATEGORIZE(message)';
+    const controller = createPatternsHistogramComparison(toolkit, {
+      query: { esql },
+      isHistogramComparisonAvailable: true,
+    });
+    controller.select({
+      column: 'CATEGORIZE(message)',
+      value: '.*?Failed login.*?',
+      dataView,
+    });
+
+    expect(state$.getValue().documentQuery).toBe(
+      'SET approximation = TRUE; FROM logs | WHERE code == 404 | WHERE MATCH(message, "Failed login", {"auto_generate_synonyms_phrase_query": FALSE, "fuzziness": 0, "operator": "AND"})'
+    );
+  });
+
+  it('stores a comparison for an unaliased lowercase categorize', () => {
+    const { toolkit, state$ } = createToolkit();
+    const controller = createPatternsHistogramComparison(toolkit, {
+      query: { esql: 'FROM logs | STATS count = COUNT(*) BY categorize(message)' },
+      isHistogramComparisonAvailable: true,
+    });
+
+    controller.select({ column: 'categorize(message)', value: '.*?Failed login.*?', dataView });
+
+    expect(state$.getValue().documentQuery).toBe(
+      'FROM logs | WHERE MATCH(message, "Failed login", {"auto_generate_synonyms_phrase_query": FALSE, "fuzziness": 0, "operator": "AND"})'
+    );
+  });
+
+  it('keeps implicit column names in the comparison query', () => {
+    const { toolkit, state$ } = createToolkit();
+    const esql =
+      'FROM logs | EVAL to_lower(level) | WHERE `to_lower(level)` == "error" | STATS count = COUNT(*) BY CATEGORIZE(message)';
+    const controller = createPatternsHistogramComparison(toolkit, {
+      query: { esql },
+      isHistogramComparisonAvailable: true,
+    });
+
+    controller.select({ column: 'CATEGORIZE(message)', value: '.*?Failed login.*?', dataView });
+
+    expect(state$.getValue().documentQuery).toBe(
+      'FROM logs | EVAL to_lower(level) | WHERE `to_lower(level)` == "error" | WHERE MATCH(message, "Failed login", {"auto_generate_synonyms_phrase_query": FALSE, "fuzziness": 0, "operator": "AND"})'
+    );
+  });
+
+  it('keeps one header when the comparison has no filter', () => {
+    const { toolkit, state$ } = createToolkit();
+    const controller = createPatternsHistogramComparison(toolkit, {
+      query: {
+        esql: 'SET approximation = TRUE; FROM logs | STATS count = COUNT(*) BY CATEGORIZE(message)',
+      },
+      isHistogramComparisonAvailable: true,
+    });
+
+    controller.select({ column: 'CATEGORIZE(message)', value: '.*?Failed login.*?', dataView });
+
+    expect(state$.getValue().documentQuery).toBe(
+      'SET approximation = TRUE; FROM logs | WHERE MATCH(message, "Failed login", {"auto_generate_synonyms_phrase_query": FALSE, "fuzziness": 0, "operator": "AND"})'
+    );
+  });
+
+  it('keeps a stored pattern while the chart cannot compare', () => {
+    const { toolkit, state$ } = createToolkit();
+    const controller = createPatternsHistogramComparison(toolkit, {
+      query,
+      isHistogramComparisonAvailable: true,
+    });
+    controller.select({ column: 'CATEGORIZE(message)', value: '.*?Failed login.*?', dataView });
+
+    controller.clearStaleSelection({ query, isHistogramComparisonAvailable: false });
+
+    expect(state$.getValue().value).toBe('.*?Failed login.*?');
   });
 
   it('shares a stable chart comparison until the selected row changes or clears', async () => {
@@ -156,18 +254,37 @@ describe('patterns histogram comparison', () => {
       const configure = accessor(params);
       const header = configure?.(row);
       expect(header?.additionalActions?.[0]).toBe(previousAction);
-      expect(header?.sparklineComparison).toBe('unselected');
+      expect(header?.comparison).toBe('unselected');
       const action = header?.additionalActions?.[1];
       const view = render(<button onClick={action?.onClick}>Compare</button>);
       fireEvent.click(screen.getByRole('button'));
       expect(state$.getValue().value).toBe(row.value);
       const selection = await firstValueFrom(controller.selection$);
       const selected = configure?.({ ...row, comparisonKey: selection?.key });
-      expect(selected?.sparklineComparison).toBe('selected');
+      expect(selected?.comparison).toBe('selected');
       expect(selected?.additionalActions?.[1].iconType).toBe('eyeSlash');
       view.rerender(<button onClick={selected?.additionalActions?.[1].onClick}>Clear</button>);
       fireEvent.click(screen.getByRole('button'));
       expect(state$.getValue()).toEqual(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
+    });
+
+    it('offers no compare action when the categorized field is keyword-only', () => {
+      const { accessor } = setup();
+      const keywordDataView = createStubDataView({
+        spec: {
+          title: 'logs',
+          fields: {
+            message: {
+              name: 'message',
+              type: 'string',
+              esTypes: ['keyword'],
+              searchable: true,
+              aggregatable: true,
+            },
+          },
+        },
+      });
+      expect(accessor({ ...params, dataView: keywordDataView })).toBe(previous);
     });
 
     it('keeps earlier configuration for unavailable histograms, unsupported queries and invalid rows', () => {
@@ -229,44 +346,35 @@ describe('patterns histogram comparison', () => {
           state$.next({ ...state$.getValue(), ...update }),
       }),
     } as unknown as ContextAwarenessToolkit;
-    const meta = jest.spyOn(esqlUtils, 'getESQLStatsQueryMeta');
     const controller = createPatternsHistogramComparison(toolkit, {
       query,
       isHistogramComparisonAvailable: true,
     });
     const received: Array<Array<string | undefined>> = [[], []];
+    const subscriptionsToSelection = received.map((values) =>
+      controller.selection$.subscribe((selection) => values.push(selection?.value))
+    );
 
-    try {
-      const subscriptionsToSelection = received.map((values) =>
-        controller.selection$.subscribe((selection) => values.push(selection?.value))
-      );
+    expect(subscriptions).toBe(1);
+    expect(received[0]).toEqual(['.*?first.*?']);
+    expect(received[1]).toEqual(received[0]);
 
-      expect(subscriptions).toBe(1);
-      expect(meta).toHaveBeenCalledTimes(1);
-      expect(received[0]).toEqual(['.*?first.*?']);
-      expect(received[1]).toEqual(received[0]);
+    subscriptionsToSelection[1].unsubscribe();
+    expect(subscriptions).toBe(1);
 
-      subscriptionsToSelection[1].unsubscribe();
-      expect(subscriptions).toBe(1);
+    subscriptionsToSelection[0].unsubscribe();
+    expect(subscriptions).toBe(0);
 
-      subscriptionsToSelection[0].unsubscribe();
-      expect(subscriptions).toBe(0);
+    state$.next(storedSelection('.*?second.*?'));
+    const reconnected: Array<string | undefined> = [];
+    const reconnectedSubscription = controller.selection$.subscribe((selection) =>
+      reconnected.push(selection?.value)
+    );
 
-      state$.next(storedSelection('.*?second.*?'));
-      meta.mockClear();
-      const reconnected: Array<string | undefined> = [];
-      const reconnectedSubscription = controller.selection$.subscribe((selection) =>
-        reconnected.push(selection?.value)
-      );
-
-      expect(subscriptions).toBe(1);
-      expect(meta).toHaveBeenCalledTimes(1);
-      expect(reconnected).toEqual(['.*?second.*?']);
-      reconnectedSubscription.unsubscribe();
-      expect(subscriptions).toBe(0);
-    } finally {
-      meta.mockRestore();
-    }
+    expect(subscriptions).toBe(1);
+    expect(reconnected).toEqual(['.*?second.*?']);
+    reconnectedSubscription.unsubscribe();
+    expect(subscriptions).toBe(0);
   });
 
   it('clears the selection', () => {
@@ -286,23 +394,46 @@ describe('patterns histogram comparison', () => {
     expect(state$.getValue()).toEqual(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
   });
 
-  const setupRowControl = () => {
+  const setupRowControls = (rowDataView = dataView) => {
     const { toolkit } = createToolkit();
     const getControls = getPatternsRowAdditionalLeadingControls;
     if (!getControls) {
       throw new Error('Pattern comparison controls are not registered');
     }
-    const controls = getControls(() => [], { toolkit } as Parameters<typeof getControls>[1])({
-      dataView,
-      query,
-      histogramComparisonEnabled: true,
-    });
-    const compareControl = controls?.[0];
+    return (
+      getControls(() => [], { toolkit } as Parameters<typeof getControls>[1])({
+        dataView: rowDataView,
+        query,
+        isHistogramComparisonAvailable: true,
+      }) ?? []
+    );
+  };
+
+  const setupRowControl = () => {
+    const compareControl = setupRowControls()[0];
     if (!compareControl) {
       throw new Error('Compare control was not created');
     }
     return compareControl;
   };
+
+  it('offers no compare control when the categorized field is keyword-only', () => {
+    const keywordDataView = createStubDataView({
+      spec: {
+        title: 'logs',
+        fields: {
+          message: {
+            name: 'message',
+            type: 'string',
+            esTypes: ['keyword'],
+            searchable: true,
+            aggregatable: true,
+          },
+        },
+      },
+    });
+    expect(setupRowControls(keywordDataView)).toEqual([]);
+  });
 
   it('does not offer comparison for a null pattern in the flat table', () => {
     const compareControl = setupRowControl();

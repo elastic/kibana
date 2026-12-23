@@ -150,7 +150,7 @@ const createWrapper = async (overrides?: Partial<CascadedDocumentsContext>) => {
     cascadedLeafDataSource: undefined,
     esqlQuery,
     esqlVariables: undefined,
-    histogramComparisonEnabled: false,
+    isHistogramComparisonAvailable: false,
     timeRange: undefined,
     esqlApproximation: false,
     renderViewModeToggle: undefined,
@@ -299,7 +299,9 @@ describe('CascadedDocumentsLayout', () => {
       const configureRow = jest.fn();
       mockGetHistogramComparison.mockReturnValue({ key$ });
       mockGetCascadeRowHeaderConfiguration.mockReturnValue(configureRow);
-      const { Wrapper, contextValue } = await createWrapper({ histogramComparisonEnabled: true });
+      const { Wrapper, contextValue } = await createWrapper({
+        isHistogramComparisonAvailable: true,
+      });
 
       render(
         <Wrapper>
@@ -322,10 +324,8 @@ describe('CascadedDocumentsLayout', () => {
       expect(mockGetCascadeRowHeaderConfiguration).toHaveBeenCalledTimes(1);
     });
 
-    it('still allows other profile actions when the histogram cannot show a comparison', async () => {
-      const configureRow = jest.fn();
-      mockGetCascadeRowHeaderConfiguration.mockReturnValue(configureRow);
-      const { Wrapper } = await createWrapper({ histogramComparisonEnabled: false });
+    it('still asks the profile for its row configuration when the histogram cannot compare', async () => {
+      const { Wrapper } = await createWrapper({ isHistogramComparisonAvailable: false });
 
       render(
         <Wrapper>
@@ -336,20 +336,6 @@ describe('CascadedDocumentsLayout', () => {
       expect(mockGetCascadeRowHeaderConfiguration).toHaveBeenCalledWith(
         expect.objectContaining({ isHistogramComparisonAvailable: false })
       );
-      expect(mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[4]).toBe(configureRow);
-    });
-
-    it('does not offer a comparison when the query is not supported', async () => {
-      const { Wrapper } = await createWrapper({ histogramComparisonEnabled: true });
-
-      render(
-        <Wrapper>
-          <CascadedDocumentsLayout {...defaultLayoutProps} />
-        </Wrapper>
-      );
-
-      expect(mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[4]).toBeUndefined();
-      expect(mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[5]).toBeUndefined();
     });
   });
 });

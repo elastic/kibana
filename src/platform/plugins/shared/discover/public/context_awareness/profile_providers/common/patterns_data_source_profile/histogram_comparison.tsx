@@ -7,11 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { EsqlQuery } from '@elastic/esql';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import {
   constructCascadeQuery,
   extractCategorizeTokens,
+  getCategorizeDocumentSource,
   GROUP_NOT_SET_VALUE,
 } from '@kbn/esql-utils';
 import type { RowControlColumn } from '@kbn/discover-utils';
@@ -58,6 +60,15 @@ const variablesFingerprint = (variables: HistogramComparisonContext['esqlVariabl
 const selectionKey = (column: string, value: string, query: string, variables: string) =>
   JSON.stringify([column, value, query, variables]);
 
+/** The pattern filter generated for a categorize row. The cascade result rewrites the source around it. */
+const patternFilter = (generatedQuery: string): string | undefined => {
+  const command = EsqlQuery.fromSrc(generatedQuery).ast.commands.at(-1);
+  if (command?.name !== 'where') {
+    return undefined;
+  }
+  return generatedQuery.slice(command.location.min, command.location.max + 1).trim();
+};
+
 const selectionFromState = (
   state: PatternsHistogramComparisonState,
   params: HistogramComparisonContext
@@ -93,6 +104,20 @@ export const createPatternsHistogramComparison = (
 ) => {
   const adapter = toolkit.getStateAdapter(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEF);
   const clear = () => adapter.setState(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
+  // Availability only hides the chart overlay. A hidden or loading chart still has the same query.
+  const clearStaleSelection = (context: HistogramComparisonContext) => {
+    const state = adapter.getState();
+    if (state.documentQuery.length === 0) {
+      return;
+    }
+    const currentSelection = selectionFromState(state, {
+      ...context,
+      isHistogramComparisonAvailable: true,
+    });
+    if (!currentSelection) {
+      clear();
+    }
+  };
   const select = (candidate: PatternCandidate) => {
     const esql = isOfAggregateQueryType(params.query) ? params.query.esql : undefined;
     const column = getComparableCategorizeColumn(esql, params);
@@ -116,17 +141,24 @@ export const createPatternsHistogramComparison = (
       return;
     }
 
+    const comparisonSource = getCategorizeDocumentSource(
+      esql,
+      params.timeFieldName
+    )?.comparisonSource;
     let documentQuery: string | undefined;
     try {
-      documentQuery = constructCascadeQuery({
-        query: { esql },
-        dataView: candidate.dataView,
-        esqlVariables: params.esqlVariables,
-        nodeType: 'leaf',
-        nodePath: [candidate.column],
-        nodePathMap: { [candidate.column]: candidate.value },
-        matchCategorizeTokenOrder: true,
-      })?.esql;
+      const generatedQuery = comparisonSource
+        ? constructCascadeQuery({
+            query: { esql },
+            dataView: candidate.dataView,
+            esqlVariables: params.esqlVariables,
+            nodeType: 'leaf',
+            nodePath: [candidate.column],
+            nodePathMap: { [candidate.column]: candidate.value },
+          })?.esql
+        : undefined;
+      const filter = generatedQuery ? patternFilter(generatedQuery) : undefined;
+      documentQuery = comparisonSource && filter ? `${comparisonSource} | ${filter}` : undefined;
     } catch {
       clear();
       return;
@@ -154,10 +186,11 @@ export const createPatternsHistogramComparison = (
     ),
     select,
     clear,
+    clearStaleSelection,
   };
 };
 
-const formatPatternLabel = (value: unknown): string | undefined =>
+const patternValue = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 
 const getCompareAction = (
@@ -198,7 +231,7 @@ export const getPatternsCascadeRowHeaderConfiguration: DataSourceProfileProvider
           comparisonKey !== undefined &&
           comparisonKey === selectionKey(column, value, esql, variables);
         if (isMobile) {
-          return selected ? { ...configuration, sparklineComparison: 'selected' } : configuration;
+          return selected ? { ...configuration, comparison: 'selected' } : configuration;
         }
 
         const { label, ...action } = getCompareAction(
@@ -208,7 +241,7 @@ export const getPatternsCascadeRowHeaderConfiguration: DataSourceProfileProvider
         );
         return {
           ...configuration,
-          sparklineComparison: selected ? 'selected' : 'unselected',
+          comparison: selected ? 'selected' : 'unselected',
           additionalActions: [
             ...(configuration.additionalActions ?? []),
             {
@@ -225,7 +258,7 @@ export const getPatternsRowAdditionalLeadingControls: DataSourceProfileProvider[
     (prev, { toolkit }) =>
     (params: RowControlsExtensionParams) => {
       const additionalControls = prev(params) || [];
-      if (!params.histogramComparisonEnabled || !isOfAggregateQueryType(params.query)) {
+      if (!params.isHistogramComparisonAvailable || !isOfAggregateQueryType(params.query)) {
         return additionalControls;
       }
 
@@ -233,6 +266,7 @@ export const getPatternsRowAdditionalLeadingControls: DataSourceProfileProvider[
         query: params.query,
         esqlVariables: params.esqlVariables,
         timeFieldName: params.dataView.timeFieldName,
+        dataView: params.dataView,
         isHistogramComparisonAvailable: true,
       };
       const column = getComparableCategorizeColumn(params.query.esql, context);
@@ -242,7 +276,7 @@ export const getPatternsRowAdditionalLeadingControls: DataSourceProfileProvider[
       const controller = createPatternsHistogramComparison(toolkit, context);
       const control: RowControlColumn = {
         id: 'compareWithTotal',
-        isAvailable: ({ record }) => formatPatternLabel(record.flattened[column]) !== undefined,
+        isAvailable: ({ record }) => patternValue(record.flattened[column]) !== undefined,
         render: (Control, { record }) => (
           <CompareWithTotalControl
             Control={Control}
@@ -270,17 +304,17 @@ const CompareWithTotalControl = ({
   dataView: DataView;
   controller: PatternController;
 }) => {
-  const label = formatPatternLabel(value);
+  const pattern = patternValue(value);
   const selection = useObservable(controller.selection$);
-  if (!label) {
+  if (!pattern) {
     return null;
   }
-  const selected = selection?.column === column && selection.value === label;
+  const selected = selection?.column === column && selection.value === pattern;
 
   return (
     <Control
       data-test-subj="discoverCompareWithTotal"
-      {...getCompareAction(controller, { column, value: label, dataView }, selected)}
+      {...getCompareAction(controller, { column, value: pattern, dataView }, selected)}
       color={selected ? 'primary' : 'text'}
     />
   );
