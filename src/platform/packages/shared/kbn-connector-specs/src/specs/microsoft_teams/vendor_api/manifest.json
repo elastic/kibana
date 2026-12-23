@@ -201,6 +201,7 @@
         "source": "v1"
       }
     ],
+    "sendWebhookMessage": [],
     "updateMessage": [
       {
         "method": "patch",
@@ -216,5 +217,21 @@
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml"
     }
+  },
+  "unmatched": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/",
+        "reason": "The URL of a webhook that the user creates in Teams (https://learn.microsoft.com/en-us/connectors/teams/#microsoft-teams-webhook), which the Microsoft Graph spec does not describe"
+      }
+    ],
+    "sendWebhookMessage": [
+      {
+        "method": "post",
+        "path": "/",
+        "reason": "The URL of a webhook that the user creates in Teams (https://learn.microsoft.com/en-us/connectors/teams/#microsoft-teams-webhook), which the Microsoft Graph spec does not describe"
+      }
+    ]
   }
 }
