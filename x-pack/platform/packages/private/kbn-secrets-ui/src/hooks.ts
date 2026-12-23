@@ -22,12 +22,16 @@ import { useSecretsUiServices } from './services';
 /** Shared by everything that reads or changes the secrets, so that a change refreshes them all. */
 const SECRETS_QUERY_KEY = ['secrets'] as const;
 
-/** Loads the secrets of the feature, without their values. */
-export const useSecrets = (): UseQueryResult<SecretsListResponse, SecretsHttpError> => {
+/** Loads the secrets of the feature, without their values. `enabled: false` loads nothing. */
+export const useSecrets = ({ enabled = true }: { enabled?: boolean } = {}): UseQueryResult<
+  SecretsListResponse,
+  SecretsHttpError
+> => {
   const { api } = useSecretsUiServices();
   return useQuery<SecretsListResponse, SecretsHttpError>({
     queryKey: SECRETS_QUERY_KEY,
     queryFn: api.listSecrets,
+    enabled,
     retry: false,
     refetchOnWindowFocus: true,
   });

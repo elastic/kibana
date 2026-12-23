@@ -228,7 +228,11 @@ export const DataGridCellDetails = ({
           repositionOnScroll
           buffer={placement.buffer}
           panelPaddingSize="none"
-          panelProps={{ tabIndex: -1, css: { inlineSize: placement.inlineSize } }}
+          panelProps={{
+            'data-test-subj': 'discoverDataGridCellDetails',
+            tabIndex: -1,
+            css: { inlineSize: placement.inlineSize },
+          }}
           panelRef={setPanelRef}
           // Focus starts on the body, which scrolls, so that keys such as Page Down scroll it.
           initialFocus={`[id="${bodyId}"]`}
@@ -260,8 +264,14 @@ export const DataGridCellDetails = ({
             </div>
             {actions.length > 0 && (
               <div css={styles.footer}>
-                {actions.map(({ id, label, icon, onExecute }) => (
-                  <EuiButtonEmpty key={id} size="s" iconType={icon} onClick={onExecute}>
+                {actions.map(({ id, label, icon, 'data-test-subj': dataTestSubj, onExecute }) => (
+                  <EuiButtonEmpty
+                    key={id}
+                    size="s"
+                    iconType={icon}
+                    onClick={onExecute}
+                    data-test-subj={dataTestSubj}
+                  >
                     {label}
                   </EuiButtonEmpty>
                 ))}
