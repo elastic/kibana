@@ -16,6 +16,7 @@ import type {
   WorkflowTokenUsage,
 } from '@kbn/workflows';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
+import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { type ApprovalLabels, ResumeExecutionButton } from './resume_execution_button';
 import { ResumeUnavailableCallout } from './resume_unavailable_callout';
 import { StepExecutionDataView } from './step_execution_data_view';
@@ -35,6 +36,7 @@ interface WorkflowExecutionOverviewProps {
   executionId?: string;
   resumeMessage?: string;
   resumeSchema?: JsonModelSchemaType;
+  resumeUi?: FormUi;
   approvalLabels?: ApprovalLabels;
   shouldAutoResume?: boolean;
   waitingStepExecutionId?: string;
@@ -71,6 +73,7 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
     executionId,
     resumeMessage,
     resumeSchema,
+    resumeUi,
     approvalLabels,
     shouldAutoResume = false,
     waitingStepExecutionId,
@@ -248,6 +251,7 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
                 stepStartedAt={stepExecution.startedAt}
                 resumeMessage={resumeMessage}
                 resumeSchema={resumeSchema}
+                resumeUi={resumeUi}
                 approvalLabels={approvalLabels}
                 autoOpen={shouldAutoResume}
                 waitingStepExecutionId={waitingStepExecutionId}

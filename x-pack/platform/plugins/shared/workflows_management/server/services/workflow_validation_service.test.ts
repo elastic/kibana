@@ -79,6 +79,7 @@ const makeDeps = (
         workflows.filter(({ id }) => ids.includes(id))
       ),
       formsEnabled,
+      secretsEnabled: false,
     },
     actionsClient,
     actionsClientWithRequest,
