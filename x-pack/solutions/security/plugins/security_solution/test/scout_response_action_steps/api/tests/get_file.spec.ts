@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+// The assertions live in `run` callbacks that step_suite.ts executes inside its own test blocks.
+/* oxlint-disable playwright/no-standalone-expect */
+
 import { expect } from '@kbn/scout-security/api';
 import { ExecutionStatus } from '@kbn/workflows/types/latest';
 import {

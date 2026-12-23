@@ -70,15 +70,16 @@ export const buildGetFileResultFields =
         break;
       }
       const file = normaliseEntry(entry);
-      if (!file) continue;
-      const cost = Buffer.byteLength(JSON.stringify(file), 'utf8') + 1;
-      if (cost > budget.remainingBytes) {
-        budget.remainingBytes = 0;
-        fields.files_truncated = true;
-        break;
+      if (file) {
+        const cost = Buffer.byteLength(JSON.stringify(file), 'utf8') + 1;
+        if (cost > budget.remainingBytes) {
+          budget.remainingBytes = 0;
+          fields.files_truncated = true;
+          break;
+        }
+        budget.remainingBytes -= cost;
+        files.push(file);
       }
-      budget.remainingBytes -= cost;
-      files.push(file);
     }
     return { ...fields, files };
   };
