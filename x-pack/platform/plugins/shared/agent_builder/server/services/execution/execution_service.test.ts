@@ -1079,7 +1079,7 @@ describe('AgentExecutionService', () => {
 
     beforeEach(() => {
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
     });
 
     it.each<[string, ConverseInput]>([
@@ -1100,16 +1100,33 @@ describe('AgentExecutionService', () => {
       expect(mockExecutionClient.create).not.toHaveBeenCalled();
     });
 
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
     it('accepts attachments without a message', async () => {
-      await execute({ message: '', attachments: [{ type: 'some_type', data: { foo: 'bar' } }] });
+      const { executionId } = await execute({
+        message: '',
+        attachments: [{ type: 'some_type', data: { foo: 'bar' } }],
+      });
+      await settle();
 
       expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
+      expect(mockExecutionClient.updateStatus).toHaveBeenLastCalledWith(
+        executionId,
+        ExecutionStatus.completed,
+        { batchCount: 0 }
+      );
     });
 
     it('accepts prompt responses without a message', async () => {
-      await execute({ prompts: { 'prompt-1': { allow: true } } });
+      const { executionId } = await execute({ prompts: { 'prompt-1': { allow: true } } });
+      await settle();
 
       expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
+      expect(mockExecutionClient.updateStatus).toHaveBeenLastCalledWith(
+        executionId,
+        ExecutionStatus.completed,
+        { batchCount: 0 }
+      );
     });
   });
 
@@ -1598,31 +1615,40 @@ describe('AgentExecutionService', () => {
   describe('followExecution', () => {
     // Detailed behavior is tested in execution_follower.test.ts.
     // This smoke test verifies that service.followExecution delegates correctly.
-    it('should delegate to followExecution$ and return an observable', (done) => {
-      const fakeEvent = { type: 'message_chunk', data: { message_id: 'm1', text_chunk: 'hello' } };
+    it('should delegate to followExecution$ and return an observable', async () => {
+      const chunk: ChatEvent = {
+        type: ChatEventType.messageChunk,
+        data: { message_id: 'm1', text_chunk: 'hello' },
+      };
+      const terminal = {
+        id: 'round-1::execution_failed',
+        type: TimelineEventType.executionFailed,
+      } as unknown as ChatEvent;
 
-      // peek: failed with 1 event
+      // a failed execution, whose single batch holds a chunk and the terminal event
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.failed,
         cursor: 1,
+        error: { code: AgentBuilderErrorCode.internalError, message: 'llm exploded' },
       });
       mockExecutionClient.readEvents.mockResolvedValueOnce({
-        events: [fakeEvent],
-        status: ExecutionStatus.failed,
-      } as any);
-
-      const receivedEvents: any[] = [];
-
-      service.followExecution('exec-1').subscribe({
-        next: (event) => receivedEvents.push(event),
-        error: () => {
-          // We expect an error (failed status) — just verify events were emitted before it
-          expect(receivedEvents).toHaveLength(1);
-          expect(receivedEvents[0]).toEqual(fakeEvent);
-          done();
-        },
-        complete: () => done.fail('Expected an error, not completion'),
+        events: [chunk, terminal],
+        cursor: 1,
       });
+
+      const receivedEvents: ChatEvent[] = [];
+      const error = await new Promise<Error>((resolve, reject) => {
+        service.followExecution('exec-1').subscribe({
+          next: (event) => receivedEvents.push(event),
+          error: resolve,
+          complete: () => reject(new Error('Expected an error, not completion')),
+        });
+      });
+
+      // the stored events are emitted, then the error of the execution
+      expect(receivedEvents).toEqual([chunk, terminal]);
+      expect(error.message).toBe('llm exploded');
+      expect(mockExecutionClient.readEvents).toHaveBeenCalledTimes(1);
     });
   });
 
