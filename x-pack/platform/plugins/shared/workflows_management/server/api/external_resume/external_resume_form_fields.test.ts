@@ -215,4 +215,25 @@ describe('external resume form with if/then/else rules', () => {
       confirmed: false,
     });
   });
+
+  it('drops a filled box whose branch a later `false` box switches off', () => {
+    const switchedOff = {
+      properties: { kind: { type: 'string' } },
+      allOf: [
+        {
+          if: { properties: { muted: { const: false } }, required: ['muted'] },
+          else: { properties: { urgent: { type: 'boolean' } } },
+        },
+        { if: kindIs('bug'), then: { properties: { muted: { type: 'boolean' } } } },
+        {
+          if: { properties: { urgent: { const: false } }, required: ['urgent'] },
+          then: { required: ['owner'] },
+        },
+      ],
+    } as unknown as JsonModelSchemaType;
+    expect(parseExternalResumeFormBody({ kind: 'bug' }, switchedOff)).toEqual({
+      kind: 'bug',
+      muted: false,
+    });
+  });
 });

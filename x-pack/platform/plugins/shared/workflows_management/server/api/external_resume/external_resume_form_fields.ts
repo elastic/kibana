@@ -275,15 +275,16 @@ export function parseExternalResumeFormFields(
       }
     }
   }
-  // A `false` box can apply another branch, so repeat until no new box applies.
-  let pending = schema ? uncheckedBranchBoxes : [];
-  while (schema && pending.length > 0) {
-    const active = resolveConditionalSchema(schema, input).properties ?? {};
-    const applied = pending.filter((name) => Object.hasOwn(active, name));
-    if (applied.length === 0) break;
-    for (const name of applied) input[name] = false;
-    pending = pending.filter((name) => !applied.includes(name));
+  // A `false` box can switch branches on or off, so repeat until the set of boxes is stable.
+  let filled: string[] = [];
+  for (let round = 0; schema && round <= uncheckedBranchBoxes.length; round++) {
+    const values = { ...input, ...Object.fromEntries(filled.map((name) => [name, false])) };
+    const active = resolveConditionalSchema(schema, values).properties ?? {};
+    const next = uncheckedBranchBoxes.filter((name) => Object.hasOwn(active, name));
+    if (next.join() === filled.join()) break;
+    filled = next;
   }
+  for (const name of filled) input[name] = false;
 
   return { input, errors };
 }
