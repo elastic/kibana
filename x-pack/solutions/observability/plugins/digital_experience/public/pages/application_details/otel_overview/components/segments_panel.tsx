@@ -32,6 +32,8 @@ import { countryName } from '../../../../utils/country_name';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import type { BreakdownFilterName } from './breakdown_list';
 import { FILTER_EBT_ELEMENTS, FILTER_LABELS } from './overview_filter_labels';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { VITALS_URL_TEXT_NOTE, scopeNoteOf } from '../../../../utils/page_filter_notes';
 
 const SEGMENT_STORAGE_KEY = 'xpack.digitalExperience.overview.segment';
 
@@ -68,24 +70,40 @@ const errorsPerLoadTitle = (jsErrors: string, errors: number, pageLoads: string,
     values: { jsErrors, errors, pageLoads, loads },
   });
 
+const REGION_LABEL = i18n.translate('xpack.digitalExperience.overview.segments.regionLabel', {
+  defaultMessage: 'Region',
+});
+
+const CITY_LABEL = i18n.translate('xpack.digitalExperience.overview.segments.cityLabel', {
+  defaultMessage: 'City',
+});
+
+type SegmentId = BreakdownFilterName | 'region' | 'city';
+
+const isFilterableSegment = (id: SegmentId): id is BreakdownFilterName =>
+  id !== 'region' && id !== 'city';
+
 const SEGMENTS: Array<{
-  id: BreakdownFilterName;
+  id: SegmentId;
   label: string;
   items: (breakdowns: Breakdowns) => BreakdownItem[];
+  /** Only shown when GeoIP data provides it. */
+  onlyWhenPresent?: boolean;
 }> = [
   { id: 'browser', label: BROWSER_LABEL, items: ({ browsers }) => browsers },
   { id: 'os', label: OPERATING_SYSTEM_LABEL, items: ({ operatingSystems }) => operatingSystems },
   { id: 'device', label: DEVICE_LABEL, items: ({ devices }) => devices },
   { id: 'country', label: FILTER_LABELS.country, items: ({ countries }) => countries },
+  {
+    id: 'region',
+    label: REGION_LABEL,
+    items: ({ regions }) => regions ?? [],
+    onlyWhenPresent: true,
+  },
+  { id: 'city', label: CITY_LABEL, items: ({ cities }) => cities ?? [], onlyWhenPresent: true },
 ];
 
 const SEGMENT_IDS = SEGMENTS.map(({ id }) => id);
-
-const SEGMENT_OPTIONS = SEGMENTS.map(({ id, label }) => ({
-  id,
-  label,
-  'data-test-subj': `digitalExperienceOverviewSegments-${id}`,
-}));
 
 const filterLabel = (name: string, isSelected: boolean) => {
   return isSelected
@@ -117,13 +135,26 @@ export function SegmentsPanel({
   /** Includes the value in the filter, or removes it when it is included already. */
   onSelectFilter: (filter: BreakdownFilterName, value: string) => void;
 }) {
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: VITALS_URL_TEXT_NOTE });
   const { formatNumber, formatErrorRate } = useFormatters();
-  const [segment, setSegment] = usePersistedChoice<BreakdownFilterName>(
+  const [segment, setSegment] = usePersistedChoice<SegmentId>(
     SEGMENT_STORAGE_KEY,
     SEGMENT_IDS,
     'browser'
   );
-  const { label: segmentLabel, items } = SEGMENTS.find(({ id }) => id === segment) ?? SEGMENTS[0];
+  const availableSegments = SEGMENTS.filter(
+    (entry) => !entry.onlyWhenPresent || entry.items(breakdowns).length > 0
+  );
+  const {
+    id: activeSegment,
+    label: segmentLabel,
+    items,
+  } = availableSegments.find(({ id }) => id === segment) ?? availableSegments[0];
+  const segmentOptions = availableSegments.map(({ id, label }) => ({
+    id,
+    label,
+    'data-test-subj': `digitalExperienceOverviewSegments-${id}`,
+  }));
   const rows = items(breakdowns);
   // The URL text narrows the page loads but not the JS errors, which carry no URL, so the errors
   // per page load would be those of every page over only the pages that match.
@@ -154,21 +185,24 @@ export function SegmentsPanel({
       field: 'name',
       name: segmentLabel,
       render: (name: string) => {
-        const isSelected = (filters[segment] ?? []).some(
+        if (!isFilterableSegment(activeSegment)) {
+          return name;
+        }
+        const isSelected = (filters[activeSegment] ?? []).some(
           ({ value, exclude }) => value === name && !exclude
         );
-        const text = segment === 'country' ? countryName(name) : name;
+        const text = activeSegment === 'country' ? countryName(name) : name;
         return (
           <EuiLink
             color={isSelected ? 'primary' : 'text'}
             css={{ fontWeight: isSelected ? 600 : undefined }}
             aria-pressed={isSelected}
             aria-label={filterLabel(text, isSelected)}
-            onClick={() => onSelectFilter(segment, name)}
-            data-test-subj={`digitalExperienceOverviewSegmentFilter-${segment}-${name}`}
+            onClick={() => onSelectFilter(activeSegment, name)}
+            data-test-subj={`digitalExperienceOverviewSegmentFilter-${activeSegment}-${name}`}
             {...getEbtProps({
               action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-              element: FILTER_EBT_ELEMENTS[segment],
+              element: FILTER_EBT_ELEMENTS[activeSegment],
             })}
           >
             {text}
@@ -211,12 +245,13 @@ export function SegmentsPanel({
   return (
     <DataPanel
       title={TITLE}
+      scopeNote={scopeNote}
       subtitle={SUBTITLE}
       actions={
         <EuiButtonGroup
           legend={SEGMENT_LEGEND}
-          options={SEGMENT_OPTIONS}
-          idSelected={segment}
+          options={segmentOptions}
+          idSelected={activeSegment}
           onChange={setSegment}
           buttonSize="compressed"
         />

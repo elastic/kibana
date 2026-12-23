@@ -18,7 +18,7 @@ interface OverviewSectionRow {
 interface OverviewSectionProps {
   title: string;
   subtitle: React.ReactNode;
-  action: React.ReactNode;
+  action?: React.ReactNode;
   rows: OverviewSectionRow[];
 }
 
@@ -31,7 +31,6 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
   const { euiTheme } = useEuiTheme();
   const itemStyles = css`
     padding: ${euiTheme.size.s} ${euiTheme.size.l};
-    border-top: ${euiTheme.border.thin};
     position: relative;
   `;
   const clickableItemStyles = css`
@@ -41,7 +40,17 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
   `;
 
   return (
-    <EuiPanel hasBorder paddingSize="none" role="region" aria-label={title}>
+    <EuiPanel
+      hasBorder
+      paddingSize="none"
+      role="region"
+      aria-label={title}
+      // The page lays sections out in `1fr` grid columns, whose minimum is the content's width:
+      // without this, a long line that doesn't wrap widens its column and squeezes the other section.
+      css={css`
+        min-inline-size: 0;
+      `}
+    >
       <EuiFlexGroup
         alignItems="center"
         gutterSize="m"
@@ -67,6 +76,11 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
       <ul
         css={css`
           list-style: none;
+          border-top: ${euiTheme.border.thin};
+
+          > li:not(:last-child) {
+            border-bottom: ${euiTheme.border.thin};
+          }
         `}
       >
         {rows.map(({ id, content, isClickable }) => (
