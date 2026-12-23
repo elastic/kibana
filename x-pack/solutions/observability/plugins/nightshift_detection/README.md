@@ -69,7 +69,7 @@ attachment type sorts them oldest first, rejects an empty batch, more than the c
   as the engine reads them. Building a case runs no evidence query: the data tools read evidence as
   the caller, so the triager never sees rows the caller can't read.
 - Outside the engine there are no stored events to join: a case can only join an earlier case of
-  the same batch (see below), and the earliest case is a `new_event` case.
+  the same batch (see below), and a case with no candidates is a `new_event` case.
 - An evidence item whose query an earlier item of the batch already has carries `same_as`. When
   the triager reads that original, it skips the repeat and cites the original's refs under the
   repeat's evidence id.
@@ -117,8 +117,15 @@ events of one member (`scoreJoinCandidates`, then `decideJoin`, the same code th
 signal with candidates is a `join` case: it carries the best few, with `relation`, `via` and
 `minutes_apart`, and `omitted_candidates` for the rest. A candidate's `event.id` is the earlier
 case's `detection_id`, and the triager picks one with `join_event_id` after reading both sides'
-rows, or none. The earliest signal has no candidates and is a `new_event` case. Candidates only
-point backwards, so a join cannot loop or name itself.
+rows, or none. A signal with no candidates, the earliest one included, is a `new_event` case.
+Candidates only point backwards, so a join cannot loop or name itself.
+
+The map relates only services that are one edge apart or share a node, and a failure can reach
+another through services that have no signal. So candidates are a shortlist, not the limit: the
+triager may name any earlier case of the batch in `join_event_id`, when rows it read for the case,
+such as a source read filtered by a trace or request id both cases carry, show the failures are
+connected. The time gap then comes from the two signals' windows, since `minutes_apart` exists
+only on a candidate. Nothing validates the id yet.
 
 Both ends of a failing path can come before its middle, and then neither end relates to the other. A
 signal with no earlier `same_entity` or `ki_edge` candidate is also offered the earlier signals it
