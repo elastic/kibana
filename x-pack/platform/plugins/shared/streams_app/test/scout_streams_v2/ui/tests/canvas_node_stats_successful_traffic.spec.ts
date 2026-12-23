@@ -14,6 +14,9 @@ import type { UnitTraffic } from '../fixtures/unit_traffic';
 
 const DESTINATIONS = ['es-production', 'es-staging'];
 
+/** At least one digit that is not zero: a value that is there, and is not 0. */
+const NON_ZERO = /[1-9]/;
+
 test.describe(
   'Stream map node stats when every request succeeds',
   { tag: tags.serverless.observability.complete },
@@ -45,8 +48,8 @@ test.describe(
       }) => {
         const node = streams.getCanvasDestinationNode(id);
 
-        await expect(node.getByTestId('streamsCanvasDestinationRate')).toContainText('/s');
-        await expect(node.getByTestId('streamsCanvasDestinationLatency')).toBeVisible();
+        await expect(node.getByTestId('streamsCanvasDestinationRate')).toHaveText(NON_ZERO);
+        await expect(node.getByTestId('streamsCanvasDestinationLatency')).toHaveText(NON_ZERO);
         await expect(node.getByTestId('streamsCanvasDestinationNotFlowing')).toHaveCount(0);
         await expect(node.getByTestId('streamsCanvasDestinationFailures')).toHaveCount(0);
       });
@@ -55,8 +58,17 @@ test.describe(
     test('shows the throughput of the processor', async ({ page }) => {
       const node = page.testSubj.locator('streamsCanvasProcessingNode');
 
-      await expect(node.getByTestId('streamsCanvasProcessingNodeRate')).toContainText('/s');
-      await expect(node.getByTestId('streamsCanvasProcessingNodeDuration')).toBeVisible();
+      await expect(node.getByTestId('streamsCanvasProcessingNodeRate')).toHaveText(NON_ZERO);
+      await expect(node.getByTestId('streamsCanvasProcessingNodeDuration')).toHaveText(NON_ZERO);
+    });
+
+    test('shows the stats of the source node, and no failure badge', async ({
+      pageObjects: { streams },
+    }) => {
+      const node = streams.getCanvasSourceNode('shop-logs');
+
+      await expect(node.getByTestId('streamsCanvasSourceRate')).toHaveText(NON_ZERO);
+      await expect(node.getByTestId('streamsCanvasSourceFailures')).toHaveCount(0);
     });
   }
 );

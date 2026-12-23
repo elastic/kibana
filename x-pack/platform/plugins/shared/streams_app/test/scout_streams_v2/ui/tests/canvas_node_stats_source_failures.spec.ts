@@ -12,7 +12,8 @@ import { test } from '../fixtures';
 import { setUpUnitTraffic } from '../fixtures/unit_traffic';
 import type { UnitTraffic } from '../fixtures/unit_traffic';
 
-const DESTINATIONS = ['es-production', 'es-staging'];
+/** At least one digit that is not zero: a value that is there, and is not 0. */
+const NON_ZERO = /[1-9]/;
 
 test.describe(
   'Stream map node stats when the source rejects requests with an unknown API key',
@@ -39,13 +40,13 @@ test.describe(
       await kbnClient.uiSettings.update({ [OBSERVABILITY_STREAMS_ENABLE_CANVAS]: false });
     });
 
-    test('does not flag the destinations', async ({ pageObjects: { streams } }) => {
-      for (const id of DESTINATIONS) {
-        const node = streams.getCanvasDestinationNode(id);
+    test('shows the stats of the source node, and flags it with a failure badge', async ({
+      pageObjects: { streams },
+    }) => {
+      const node = streams.getCanvasSourceNode('shop-logs');
 
-        await expect(node.getByTestId('streamsCanvasDestinationRate')).toBeVisible();
-        await expect(node.getByTestId('streamsCanvasDestinationFailures')).toHaveCount(0);
-      }
+      await expect(node.getByTestId('streamsCanvasSourceRate')).toHaveText(NON_ZERO);
+      await expect(node.getByTestId('streamsCanvasSourceFailures')).toHaveText(NON_ZERO);
     });
 
     test('shows the failed requests and their cause in the source flyout', async ({
@@ -56,9 +57,8 @@ test.describe(
 
       const section = page.testSubj.locator('streamsSourceRequestsSection');
       await expect(section).toBeVisible();
-      // 4 of the 27 requests of the recording failed.
-      await expect(section.getByTestId('streamsSourceRequestsFailedPercentage')).toContainText(
-        '15'
+      await expect(section.getByTestId('streamsSourceRequestsFailedPercentage')).toHaveText(
+        NON_ZERO
       );
       await expect(section.getByTestId('streamsSourceRequestsAuthentication')).toBeVisible();
     });

@@ -14,6 +14,9 @@ import type { UnitTraffic } from '../fixtures/unit_traffic';
 
 const DESTINATIONS = ['es-production', 'es-staging'];
 
+/** At least one digit that is not zero: a value that is there, and is not 0. */
+const NON_ZERO = /[1-9]/;
+
 test.describe(
   'Stream map node stats when the destinations reject their credentials',
   { tag: tags.serverless.observability.complete },
@@ -40,11 +43,12 @@ test.describe(
     });
 
     for (const id of DESTINATIONS) {
-      test(`flags destination ${id} with a failure badge and not as idle`, async ({
+      test(`shows the rate of destination ${id}, and flags it with a failure badge`, async ({
         pageObjects: { streams },
       }) => {
         const node = streams.getCanvasDestinationNode(id);
 
+        await expect(node.getByTestId('streamsCanvasDestinationRate')).toHaveText(NON_ZERO);
         await expect(node.getByTestId('streamsCanvasDestinationFailures')).toBeVisible();
         await expect(node.getByTestId('streamsCanvasDestinationNotFlowing')).toHaveCount(0);
       });
@@ -58,7 +62,9 @@ test.describe(
 
       const flyout = page.testSubj.locator('streamsUnitDestinationFlyout');
       await expect(flyout).toBeVisible();
-      await expect(flyout.getByTestId('streamsDestinationFailuresAuthentication')).toBeVisible();
+      await expect(flyout.getByTestId('streamsDestinationFailuresAuthentication')).toHaveText(
+        NON_ZERO
+      );
       await expect(flyout.getByTestId('streamsDestinationDeliveryChart')).toBeVisible();
     });
   }
