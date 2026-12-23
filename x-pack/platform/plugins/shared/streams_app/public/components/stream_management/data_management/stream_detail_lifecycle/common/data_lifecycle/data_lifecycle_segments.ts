@@ -33,6 +33,7 @@ export interface SegmentPhase extends BaseLifecycleSegment {
   min_age?: string;
   downsample?: DownsampleStep;
   label?: string;
+  name?: string;
 }
 
 type GrowValue = Exclude<EuiFlexItemProps['grow'], boolean | null | undefined>;
@@ -466,7 +467,7 @@ export const buildDownsamplingSegments = (
       step: phase.downsample,
       stepIndex: phase.downsample ? downsampleStepIndex : undefined,
       isDelete: phase.isDelete,
-      phaseName: phase.downsample ? phase.label : undefined,
+      phaseName: phase.downsample ? (phase.name ?? phase.label) : undefined,
     };
     if (phase.downsample) {
       downsampleStepIndex++;
