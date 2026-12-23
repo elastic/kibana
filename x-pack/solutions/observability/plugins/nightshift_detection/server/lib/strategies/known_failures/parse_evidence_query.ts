@@ -16,7 +16,12 @@ import {
 } from '@elastic/esql';
 import type { ComposerQuery } from '@elastic/esql';
 import type { ESQLCommand } from '@elastic/esql/types';
-import { COLUMN_PROJECTIONS, SHAPING_COMMANDS, readsTimestamp } from '../esql_command_semantics';
+import {
+  COLUMN_PROJECTIONS,
+  OUTPUT_ONLY_COMMANDS,
+  SHAPING_COMMANDS,
+  readsTimestamp,
+} from '../esql_command_semantics';
 
 const TEXT_FILTER_FUNCTIONS = new Set(['match', 'match_phrase', 'like', 'rlike']);
 
@@ -91,7 +96,9 @@ export const parseEvidenceQuery = (query: string): EvidenceLines | { reason: str
   const after = commands.slice(timeRangeIndex + 1);
   const statsIndex = after.findIndex(({ name }) => name === 'stats');
   const readingCommands = statsIndex < 0 ? after : after.slice(0, statsIndex);
-  const changing = readingCommands.filter(({ name }) => !SHAPING_COMMANDS.has(name));
+  // A LIMIT caps the output of a lines query, but before STATS it changes which lines are counted.
+  const allowedCommands = statsIndex < 0 ? SHAPING_COMMANDS : OUTPUT_ONLY_COMMANDS;
+  const changing = readingCommands.filter(({ name }) => !allowedCommands.has(name));
   if (changing.length > 0) {
     return {
       reason: `uses ${commandNames(changing)} after its time range, which could change which lines it reads`,

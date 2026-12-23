@@ -110,6 +110,10 @@ describe('parseEvidenceQuery', () => {
       'uses EVAL after its time range, which could change which lines it reads',
       `FROM logs-* | ${TIME_RANGE} | EVAL message = "x"`,
     ],
+    [
+      'uses LIMIT after its time range, which could change which lines it reads',
+      `FROM logs-* | ${TIME_RANGE} | LIMIT 1 | STATS matches = COUNT(*)`,
+    ],
   ])('refuses a query that %s', (reason, query) => {
     expect(parseEvidenceQuery(query)).toEqual({ reason: expect.stringContaining(reason) });
   });
