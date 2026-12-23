@@ -143,7 +143,15 @@ describe('startNightshiftServices', () => {
     ]);
     expect(
       await getDeepLinkIds({ nightshiftInvestigations: { investigationsClient: {} } })
-    ).toEqual(['overview', 'automations', 'detections', 'knowledge', 'settings', 'rules', 'sources']);
+    ).toEqual([
+      'overview',
+      'automations',
+      'detections',
+      'knowledge',
+      'settings',
+      'rules',
+      'sources',
+    ]);
   });
 
   it('hides the Nightshift section links while the space sets up or onboards', async () => {
