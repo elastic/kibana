@@ -15,6 +15,7 @@ import {
   EuiPanel,
   EuiSpacer,
   EuiText,
+  EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { TailSamplingPolicy } from '@kbn/apm-api-shared';
@@ -54,6 +55,15 @@ export function PolicyList({ policies, onDelete, onAddCustomPolicy }: Props) {
 }
 
 function PolicyRow({ policy, onDelete }: { policy: TailSamplingPolicy; onDelete: () => void }) {
+  const editLabel = i18n.translate('xpack.apm.tailBasedSampling.policyList.edit', {
+    defaultMessage: 'Edit {name}',
+    values: { name: policy.name },
+  });
+  const deleteLabel = i18n.translate('xpack.apm.tailBasedSampling.policyList.delete', {
+    defaultMessage: 'Delete {name}',
+    values: { name: policy.name },
+  });
+
   return (
     <EuiPanel hasBorder paddingSize="m" data-test-subj="apmTailBasedSamplingPolicyRow">
       <EuiFlexGroup alignItems="center" gutterSize="l" responsive={false}>
@@ -80,27 +90,25 @@ function PolicyRow({ policy, onDelete }: { policy: TailSamplingPolicy; onDelete:
           <EuiFlexGroup gutterSize="xs" responsive={false}>
             <EuiFlexItem grow={false}>
               {/* TODO: open the policy flyout. */}
-              <EuiButtonIcon
-                data-test-subj="apmTailBasedSamplingEditPolicyButton"
-                iconType="pencil"
-                isDisabled
-                aria-label={i18n.translate('xpack.apm.tailBasedSampling.policyList.edit', {
-                  defaultMessage: 'Edit {name}',
-                  values: { name: policy.name },
-                })}
-              />
+              <EuiToolTip content={editLabel} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  data-test-subj="apmTailBasedSamplingEditPolicyButton"
+                  iconType="pencil"
+                  isDisabled
+                  aria-label={editLabel}
+                />
+              </EuiToolTip>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <EuiButtonIcon
-                data-test-subj="apmTailBasedSamplingDeletePolicyButton"
-                iconType="trash"
-                color="danger"
-                onClick={onDelete}
-                aria-label={i18n.translate('xpack.apm.tailBasedSampling.policyList.delete', {
-                  defaultMessage: 'Delete {name}',
-                  values: { name: policy.name },
-                })}
-              />
+              <EuiToolTip content={deleteLabel} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  data-test-subj="apmTailBasedSamplingDeletePolicyButton"
+                  iconType="trash"
+                  color="danger"
+                  onClick={onDelete}
+                  aria-label={deleteLabel}
+                />
+              </EuiToolTip>
             </EuiFlexItem>
           </EuiFlexGroup>
         </EuiFlexItem>

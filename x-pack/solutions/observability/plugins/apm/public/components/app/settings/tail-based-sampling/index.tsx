@@ -39,11 +39,11 @@ export function TailBasedSamplingSettings() {
   );
 
   const { data, status, refetch } = useFetcher(
-    (callApmApi) => {
+    (callApi) => {
       if (!managedTailBasedSamplingEnabled) {
         return;
       }
-      return callApmApi('GET /internal/tail_sampling');
+      return callApi('GET /internal/tail_sampling');
     },
     [managedTailBasedSamplingEnabled],
     { preservePreviousData: false }
