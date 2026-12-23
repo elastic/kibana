@@ -33,9 +33,6 @@ info:
   x-doc-license:
     name: Attribution-NonCommercial-NoDerivatives 4.0 International
     url: https://creativecommons.org/licenses/by-nc-nd/4.0/
-  x-feedbackLink:
-    label: Feedback
-    url: https://github.com/elastic/docs-content/issues/new?assignees=&labels=feedback%2Ccommunity&projects=&template=api-feedback.yaml&title=%5BFeedback%5D%3A+
 servers:
   - url: https://{kibana_url}
     variables:
@@ -716,9 +713,6 @@ paths:
       summary: Get connector types
       tags:
         - connectors
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/actions/connector/_oauth_callback:
     get:
       description: |-
@@ -772,9 +766,6 @@ paths:
       tags:
         - connectors
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/actions/connector/_oauth_callback_script:
     get:
       description: |-
@@ -794,9 +785,6 @@ paths:
       tags:
         - connectors
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/actions/connector/{connectorId}/oauth/start:
     get:
       description: |-
@@ -828,9 +816,6 @@ paths:
       summary: Start OAuth authorization (redirects to the identity provider)
       tags:
         - connectors
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/actions/connector/{id}:
     delete:
       description: |-
@@ -864,9 +849,6 @@ paths:
       summary: Delete a connector
       tags:
         - connectors
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       operationId: get-actions-connector-id
       parameters:
@@ -891,9 +873,6 @@ paths:
       summary: Get connector information
       tags:
         - connectors
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -953,9 +932,6 @@ paths:
       summary: Create a connector
       tags:
         - connectors
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -998,9 +974,6 @@ paths:
       summary: Update a connector
       tags:
         - connectors
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -1073,9 +1046,6 @@ paths:
       summary: Run a connector
       tags:
         - connectors
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/actions/connectors:
     get:
       operationId: get-actions-connectors
@@ -1097,9 +1067,6 @@ paths:
       summary: Get all connectors
       tags:
         - connectors
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -1161,9 +1128,6 @@ paths:
       tags:
         - agent builder
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/a2a/{agentId}.json:
     get:
       description: |-
@@ -1240,9 +1204,6 @@ paths:
           source: |
             GET kbn://api/agent_builder/a2a/{agentId}.json
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/agents:
     get:
       description: |-
@@ -1319,9 +1280,6 @@ paths:
           source: |
             GET kbn://api/agent_builder/agents
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -1544,9 +1502,6 @@ paths:
               }
             }
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/agents/{agent_id}/consumption:
     post:
       description: |-
@@ -1702,9 +1657,6 @@ paths:
             POST kbn://api/agent_builder/agents/elastic-ai-agent/consumption
             {"size": 25, "sort_field": "updated_at", "sort_order": "desc"}
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/agents/{id}:
     delete:
       description: |-
@@ -1754,9 +1706,6 @@ paths:
           source: |
             DELETE kbn://api/agent_builder/agents/{id}
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -1822,9 +1771,6 @@ paths:
           source: |
             GET kbn://api/agent_builder/agents/{id}
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -2039,9 +1985,6 @@ paths:
               }
             }
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/agents/{id}/access_control:
     get:
       description: |-
@@ -2116,9 +2059,6 @@ paths:
           source: |
             GET kbn://api/agent_builder/agents/{id}/access_control
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -2270,9 +2210,6 @@ paths:
               ]
             }
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/conversations:
     get:
       description: |-
@@ -2321,9 +2258,6 @@ paths:
           source: |
             GET kbn://api/agent_builder/conversations
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/conversations/{conversation_id}:
     delete:
       description: |-
@@ -2374,9 +2308,6 @@ paths:
           source: |
             DELETE kbn://api/agent_builder/conversations/{conversation_id}
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -2434,9 +2365,6 @@ paths:
           source: |
             GET kbn://api/agent_builder/conversations/{conversation_id}
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/conversations/{conversation_id}/attachments:
     get:
       description: |-
@@ -2506,9 +2434,6 @@ paths:
       tags:
         - agent builder
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -2612,9 +2537,6 @@ paths:
       tags:
         - agent builder
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/conversations/{conversation_id}/attachments/{attachment_id}:
     delete:
       description: |-
@@ -2672,9 +2594,6 @@ paths:
       tags:
         - agent builder
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     patch:
       description: |-
         **Spaces method and path for this operation:**
@@ -2748,9 +2667,6 @@ paths:
       tags:
         - agent builder
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -2837,9 +2753,6 @@ paths:
       tags:
         - agent builder
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/conversations/{conversation_id}/attachments/{attachment_id}/_restore:
     post:
       description: |-
@@ -2897,9 +2810,6 @@ paths:
       tags:
         - agent builder
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/conversations/{conversation_id}/attachments/{attachment_id}/origin:
     put:
       description: |-
@@ -2979,9 +2889,6 @@ paths:
       tags:
         - agent builder
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/conversations/{conversation_id}/attachments/stale:
     get:
       description: |-
@@ -3027,9 +2934,6 @@ paths:
       tags:
         - agent builder
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/converse:
     post:
       description: |-
@@ -3319,9 +3223,6 @@ paths:
               }
             }
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/converse/async:
     post:
       description: |-
@@ -3804,9 +3705,6 @@ paths:
               "conversation_id": "<CONVERSATION_ID>"
             }
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/mcp:
     post:
       description: |-
@@ -3867,9 +3765,6 @@ paths:
       tags:
         - agent builder
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/plugins:
     get:
       description: |-
@@ -3928,9 +3823,6 @@ paths:
           source: |
             GET kbn://api/agent_builder/plugins
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/plugins/{pluginId}:
     delete:
       description: |-
@@ -3987,9 +3879,6 @@ paths:
           source: |
             DELETE kbn://api/agent_builder/plugins/{id}
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -4052,9 +3941,6 @@ paths:
           source: |
             GET kbn://api/agent_builder/plugins/{id}
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/plugins/install:
     post:
       description: |-
@@ -4156,9 +4042,6 @@ paths:
               "url": "https://github.com/anthropics/financial-services-plugins/tree/main/financial-analysis"
             }
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/skills:
     get:
       description: |-
@@ -4215,9 +4098,6 @@ paths:
           source: |
             GET kbn:/api/agent_builder/skills
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -4344,9 +4224,6 @@ paths:
               "tool_ids": ["platform.core.search"]
             }
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/skills/{skillId}:
     delete:
       description: |-
@@ -4405,9 +4282,6 @@ paths:
           source: |
             DELETE kbn:/api/agent_builder/skills/{skillId}
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -4457,9 +4331,6 @@ paths:
           source: |
             GET kbn:/api/agent_builder/skills/{skillId}
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -4580,9 +4451,6 @@ paths:
               "description": "Updated description for the skill."
             }
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/tools:
     get:
       description: |-
@@ -4759,9 +4627,6 @@ paths:
           source: |
             GET kbn:/api/agent_builder/tools
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -4975,9 +4840,6 @@ paths:
               }
             }
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/tools/_execute:
     post:
       description: |-
@@ -5206,9 +5068,6 @@ paths:
               }
             }
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/agent_builder/tools/{toolId}:
     delete:
       description: |-
@@ -5265,9 +5124,6 @@ paths:
           source: |
             DELETE kbn:/api/agent_builder/tools/{toolId}
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -5401,9 +5257,6 @@ paths:
           source: |
             GET kbn:/api/agent_builder/tools/{toolId}
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -5612,9 +5465,6 @@ paths:
               }
             }
       x-state: ''
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/alerting/rule/{id}:
     delete:
       operationId: delete-alerting-rule-id
@@ -5644,9 +5494,6 @@ paths:
       summary: Delete a rule
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -5717,9 +5564,6 @@ paths:
       summary: Get rule details
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -6280,9 +6124,6 @@ paths:
       summary: Create a rule
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -6435,9 +6276,6 @@ paths:
       summary: Update a rule
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -6491,9 +6329,6 @@ paths:
       summary: Disable a rule
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -6529,9 +6364,6 @@ paths:
       summary: Enable a rule
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -6567,9 +6399,6 @@ paths:
       summary: Mute all alerts
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -6605,9 +6434,6 @@ paths:
       summary: Unmute all alerts
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -6645,9 +6471,6 @@ paths:
       summary: Update the API key for a rule
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -6748,9 +6571,6 @@ paths:
       summary: Get the Elasticsearch query for a rule
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/alerting/rule/{id}/snooze_schedule:
     post:
       description: |-
@@ -6864,9 +6684,6 @@ paths:
       tags:
         - alerting
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/alerting/rule/{rule_id}/alert/{alert_id}/_mute:
     post:
       operationId: post-alerting-rule-rule-id-alert-alert-id-mute
@@ -6908,9 +6725,6 @@ paths:
       summary: Mute an alert
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7032,9 +6846,6 @@ paths:
       tags:
         - alerting
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7076,9 +6887,6 @@ paths:
       summary: Unmute an alert
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7123,9 +6931,6 @@ paths:
       tags:
         - alerting
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7168,9 +6973,6 @@ paths:
       tags:
         - alerting
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7503,9 +7305,6 @@ paths:
       summary: Get information about rules
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7651,9 +7450,6 @@ paths:
       summary: Find backfills for rules
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7779,9 +7575,6 @@ paths:
       summary: Schedule a backfill for rules
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7817,9 +7610,6 @@ paths:
       summary: Delete a backfill by ID
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7900,9 +7690,6 @@ paths:
       summary: Get a backfill by ID
       tags:
         - alerting
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
       description: |-
         **Spaces method and path for this operation:**
 
@@ -7983,9 +7770,6 @@ paths:
       summary: Create an APM agent key
       tags:
         - APM agent keys
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/apm/fleet/apm_server_schema:
     post:
       deprecated: true
@@ -8071,9 +7855,6 @@ paths:
       summary: Save APM server schema
       tags:
         - APM server schema
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/apm/services/{serviceName}/annotation:
     post:
       description: |-
@@ -8167,9 +7948,6 @@ paths:
                 },
                 "message": "Deployment 1.2"
                 }'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/apm/services/{serviceName}/annotation/search:
     get:
       description: |-
@@ -8251,9 +8029,6 @@ paths:
       summary: Search for annotations
       tags:
         - APM annotations
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/apm/settings/agent-configuration:
     delete:
       description: |
@@ -8326,9 +8101,6 @@ paths:
       summary: Delete agent configuration
       tags:
         - APM agent configuration
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |
         **Spaces method and path for this operation:**
@@ -8381,9 +8153,6 @@ paths:
       summary: Get a list of agent configurations
       tags:
         - APM agent configuration
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |
         **Spaces method and path for this operation:**
@@ -8462,9 +8231,6 @@ paths:
       summary: Create or update agent configuration
       tags:
         - APM agent configuration
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/apm/settings/agent-configuration/agent_name:
     get:
       description: |-
@@ -8525,9 +8291,6 @@ paths:
       summary: Get agent name for service
       tags:
         - APM agent configuration
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/apm/settings/agent-configuration/environments:
     get:
       description: |
@@ -8587,9 +8350,6 @@ paths:
       summary: Get environments for service
       tags:
         - APM agent configuration
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/apm/settings/agent-configuration/search:
     post:
       deprecated: true
@@ -8654,9 +8414,6 @@ paths:
       summary: Lookup single agent configuration
       tags:
         - APM agent configuration
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/apm/settings/agent-configuration/view:
     get:
       description: |
@@ -8722,9 +8479,6 @@ paths:
       summary: Get single agent configuration
       tags:
         - APM agent configuration
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/asset_criticality:
     delete:
       deprecated: true
@@ -8783,9 +8537,6 @@ paths:
       summary: Delete an asset criticality record
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       deprecated: true
       description: |-
@@ -8826,9 +8577,6 @@ paths:
       summary: Get an asset criticality record
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       deprecated: true
       description: |
@@ -8874,9 +8622,6 @@ paths:
       summary: Upsert an asset criticality record
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/asset_criticality/bulk:
     post:
       deprecated: true
@@ -8952,9 +8697,6 @@ paths:
       summary: Bulk upsert asset criticality records
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/asset_criticality/list:
     get:
       deprecated: true
@@ -9064,9 +8806,6 @@ paths:
       summary: List asset criticality records
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/_bulk:
     post:
       description: |-
@@ -9219,9 +8958,6 @@ paths:
                  "kibana_alert_workflow_status": "acknowledged"
                }
              }'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/_find:
     get:
       description: |-
@@ -9462,9 +9198,6 @@ paths:
              --request GET 'http://localhost:5601/api/attack_discovery/_find?end=now&include_unique_alert_ids=false&page=1&per_page=10&search=&sort_field=%40timestamp&sort_order=desc&start=now-24h&status=open&status=acknowledged' \
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/_generate:
     post:
       description: |-
@@ -10499,9 +10232,6 @@ paths:
                 "end": "now",
                 "start": "now-24h"
               }'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/generations:
     get:
       description: |-
@@ -10608,9 +10338,6 @@ paths:
              --request GET 'http://localhost:5601/api/attack_discovery/generations?size=50&start=now-24h&end=now' \
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/generations/{execution_uuid}:
     get:
       description: |-
@@ -10719,9 +10446,6 @@ paths:
              --request GET 'http://localhost:5601/api/attack_discovery/generations/2e13f386-46cf-4d65-9e2b-68609e132ba5' \
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/generations/{execution_uuid}/_dismiss:
     post:
       description: |-
@@ -10862,9 +10586,6 @@ paths:
              --request POST 'http://localhost:5601/api/attack_discovery/generations/46b218d5-535d-4329-be56-d0f6af6986b7/_dismiss' \
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/schedules:
     post:
       description: |-
@@ -10989,9 +10710,6 @@ paths:
                    }
                ]
              }'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/schedules/_bulk_delete:
     post:
       description: |-
@@ -11048,9 +10766,6 @@ paths:
       summary: Bulk delete Attack Discovery schedules
       tags:
         - Security Attack discovery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/schedules/_bulk_disable:
     post:
       description: |-
@@ -11107,9 +10822,6 @@ paths:
       summary: Bulk disable Attack Discovery schedules
       tags:
         - Security Attack discovery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/schedules/_bulk_enable:
     post:
       description: |-
@@ -11166,9 +10878,6 @@ paths:
       summary: Bulk enable Attack Discovery schedules
       tags:
         - Security Attack discovery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/schedules/_find:
     get:
       description: |-
@@ -11303,9 +11012,6 @@ paths:
              --request GET 'http://localhost:5601/api/attack_discovery/schedules/_find' \
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/schedules/{id}:
     delete:
       description: |-
@@ -11367,9 +11073,6 @@ paths:
              --request DELETE 'http://localhost:5601/api/attack_discovery/schedules/12345678-1234-1234-1234-123456789012' \
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -11446,9 +11149,6 @@ paths:
              --request GET 'http://localhost:5601/api/attack_discovery/schedules/12345678-1234-1234-1234-123456789012' \
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -11563,9 +11263,6 @@ paths:
                },
                "actions": []
              }'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/schedules/{id}/_disable:
     post:
       description: |-
@@ -11627,9 +11324,6 @@ paths:
              --request POST 'http://localhost:5601/api/attack_discovery/schedules/12345678-1234-1234-1234-123456789012/_disable' \
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/attack_discovery/schedules/{id}/_enable:
     post:
       description: |-
@@ -11691,9 +11385,6 @@ paths:
              --request POST 'http://localhost:5601/api/attack_discovery/schedules/12345678-1234-1234-1234-123456789012/_enable' \
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/dashboards:
     get:
       description: |-
@@ -11920,9 +11611,6 @@ paths:
           source: |
             GET kbn:/api/dashboards?query=web+logs&per_page=10
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -12328,9 +12016,6 @@ paths:
       tags:
         - Dashboards
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/dashboards/{id}:
     delete:
       description: |-
@@ -12380,9 +12065,6 @@ paths:
           source: |
             DELETE kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -12597,9 +12279,6 @@ paths:
           source: |
             GET kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |
         **Spaces method and path for this operation:**
@@ -13013,9 +12692,6 @@ paths:
       tags:
         - Dashboards
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/data_views:
     get:
       description: |
@@ -13076,9 +12752,6 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/data_views
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/data_views/data_view:
     post:
       description: |
@@ -13136,9 +12809,6 @@ paths:
           source: |
             POST kbn://api/data_views/data_view
             {"data_view":{"title":"logstash-*","name":"My Logstash data view"}}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/data_views/data_view/{viewId}:
     delete:
       description: |
@@ -13178,9 +12848,6 @@ paths:
         - lang: Console
           source: |
             DELETE kbn://api/data_views/data_view/{viewId}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |
         **Spaces method and path for this operation:**
@@ -13224,9 +12891,6 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/data_views/data_view/{viewId}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |
         **Spaces method and path for this operation:**
@@ -13284,9 +12948,6 @@ paths:
           source: |
             POST kbn://api/data_views/data_view/{viewId}
             {"data_view":{"name":"Updated data view name"}}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/data_views/data_view/{viewId}/fields:
     post:
       description: |
@@ -13354,9 +13015,6 @@ paths:
           source: |
             POST kbn://api/data_views/data_view/{viewId}/fields
             {"fields":{"field_name":{"customLabel":"My custom label"}}}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/data_views/data_view/{viewId}/runtime_field:
     post:
       description: |
@@ -13418,9 +13076,6 @@ paths:
           source: |
             POST kbn://api/data_views/data_view/{viewId}/runtime_field
             {"name":"hour_of_day","runtimeField":{"type":"long","script":{"source":"emit(doc['timestamp'].value.getHour())"}}}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |
         **Spaces method and path for this operation:**
@@ -13503,9 +13158,6 @@ paths:
           source: |
             PUT kbn://api/data_views/data_view/{viewId}/runtime_field
             {"name":"hour_of_day","runtimeField":{"type":"long","script":{"source":"emit(doc['timestamp'].value.getHour())"}}}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/data_views/data_view/{viewId}/runtime_field/{fieldName}:
     delete:
       description: |
@@ -13545,9 +13197,6 @@ paths:
         - lang: Console
           source: |
             DELETE kbn://api/data_views/data_view/{viewId}/runtime_field/{fieldName}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |
         **Spaces method and path for this operation:**
@@ -13599,9 +13248,6 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/data_views/data_view/{viewId}/runtime_field/{fieldName}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |
         **Spaces method and path for this operation:**
@@ -13664,9 +13310,6 @@ paths:
           source: |
             POST kbn://api/data_views/data_view/{viewId}/runtime_field/{fieldName}
             {"runtimeField":{"type":"long","script":{"source":"emit(doc['timestamp'].value.getHour())"}}}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/data_views/default:
     get:
       description: |
@@ -13712,9 +13355,6 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/data_views/default
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |
         **Spaces method and path for this operation:**
@@ -13786,9 +13426,6 @@ paths:
           source: |
             POST kbn://api/data_views/default
             {"data_view_id":"ff959d40-b880-11e8-a6d9-e546fe2bba5f","force":true}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/data_views/swap_references:
     post:
       description: |
@@ -13856,9 +13493,6 @@ paths:
           source: |
             POST kbn://api/data_views/swap_references
             {"fromId":"abcd-efg","toId":"xyz-123","delete":true}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/data_views/swap_references/_preview:
     post:
       description: |
@@ -13919,9 +13553,6 @@ paths:
           source: |
             POST kbn://api/data_views/swap_references/_preview
             {"fromId":"abcd-efg","toId":"xyz-123"}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/attacks/assignees:
     post:
       description: |
@@ -14041,9 +13672,6 @@ paths:
       tags:
         - Security Detections API
       x-state: added in 9.5.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/attacks/search:
     post:
       description: |-
@@ -14149,9 +13777,6 @@ paths:
       tags:
         - Security Detections API
       x-state: added in 9.5.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/attacks/status:
     post:
       description: |-
@@ -14260,9 +13885,6 @@ paths:
       tags:
         - Security Detections API
       x-state: added in 9.5.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/attacks/tags:
     post:
       description: |-
@@ -14379,9 +14001,6 @@ paths:
       tags:
         - Security Detections API
       x-state: added in 9.5.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/privileges:
     get:
       description: |
@@ -14476,9 +14095,6 @@ paths:
       summary: Returns user privileges for the Kibana space
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/rules:
     delete:
       description: |
@@ -14556,9 +14172,6 @@ paths:
             curl \
               --request DELETE https://localhost:5601/api/detection_engine/rules?rule_id=bfeaf89b-a2a7-48a3-817f-e41829dc61ee \
               --header "Content-Type: application/json; Elastic-Api-Version=2023-10-31"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |
         **Spaces method and path for this operation:**
@@ -14674,9 +14287,6 @@ paths:
             curl \
               --request GET https://localhost:5601/api/detection_engine/rules?rule_id=bfeaf89b-a2a7-48a3-817f-e41829dc61ee \
               --header "Content-Type: application/json; Elastic-Api-Version=2023-10-31"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     patch:
       description: |
         **Spaces method and path for this operation:**
@@ -14807,9 +14417,6 @@ paths:
       summary: Patch a detection rule
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |
         **Spaces method and path for this operation:**
@@ -15503,9 +15110,6 @@ paths:
       summary: Create a detection rule
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |
         **Spaces method and path for this operation:**
@@ -15683,9 +15287,6 @@ paths:
       summary: Update a detection rule
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/rules/_bulk_action:
     post:
       description: |
@@ -16741,9 +16342,6 @@ paths:
       summary: Apply a bulk action to detection rules
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/rules/_export:
     post:
       description: |
@@ -16843,9 +16441,6 @@ paths:
                 }
               ]
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/rules/_find:
     get:
       description: |-
@@ -17044,9 +16639,6 @@ paths:
         - lang: cURL
           source: |
             curl -X GET "localhost:5601/api/detection_engine/rules/_find?page=1&per_page=5&sort_field=enabled&sort_order=asc&filter=alert.attributes.name:windows" -H 'kbn-xsrf: true'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/rules/_import:
     post:
       description: |
@@ -17226,9 +16818,6 @@ paths:
             -u <username>:<password> -H 'kbn-xsrf: true'
             -H 'Content-Type: multipart/form-data'
             --form "file=@<link to file>"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/rules/{id}/exceptions:
     post:
       description: |-
@@ -17406,9 +16995,6 @@ paths:
       summary: Create rule exception items
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/rules/preview:
     post:
       description: |
@@ -17554,9 +17140,6 @@ paths:
       summary: Preview rule alerts generated on specified time range
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/signals/assignees:
     post:
       description: |
@@ -17666,9 +17249,6 @@ paths:
       summary: Assign and unassign users from detection alerts
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/signals/search:
     post:
       description: |-
@@ -17794,9 +17374,6 @@ paths:
       summary: Find and/or aggregate detection alerts
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/signals/status:
     post:
       description: |-
@@ -17941,9 +17518,6 @@ paths:
       summary: Set a detection alert status
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/signals/tags:
     post:
       description: |
@@ -18039,9 +17613,6 @@ paths:
       summary: Add and remove detection alert tags
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/detection_engine/tags:
     get:
       description: |-
@@ -18074,9 +17645,6 @@ paths:
       summary: List all detection rule tags
       tags:
         - Security Detections API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint_list:
     post:
       description: |-
@@ -18172,9 +17740,6 @@ paths:
       summary: Create an Elastic Endpoint rule exception list
       tags:
         - Security Endpoint Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint_list/items:
     delete:
       description: |-
@@ -18297,9 +17862,6 @@ paths:
       summary: Delete an Elastic Endpoint exception list item
       tags:
         - Security Endpoint Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -18422,9 +17984,6 @@ paths:
       summary: Get an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -18599,9 +18158,6 @@ paths:
       summary: Create an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -18768,9 +18324,6 @@ paths:
       summary: Update an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint_list/items/_find:
     get:
       description: |-
@@ -18949,9 +18502,6 @@ paths:
       summary: Get Elastic Endpoint exception list items
       tags:
         - Security Endpoint Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action:
     get:
       description: |-
@@ -19068,9 +18618,6 @@ paths:
       summary: Get response actions
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action_status:
     get:
       description: |-
@@ -19114,9 +18661,6 @@ paths:
       summary: Get response actions status
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/{action_id}:
     get:
       description: |-
@@ -19162,9 +18706,6 @@ paths:
       summary: Get action details
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/{action_id}/file/{file_id}:
     get:
       description: |
@@ -19254,9 +18795,6 @@ paths:
       summary: Get file information
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/{action_id}/file/{file_id}/download:
     get:
       description: |
@@ -19302,9 +18840,6 @@ paths:
       summary: Download a file
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/cancel:
     post:
       description: |-
@@ -19378,9 +18913,6 @@ paths:
       summary: Cancel a response action
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/execute:
     post:
       description: |-
@@ -19445,9 +18977,6 @@ paths:
       summary: Run a command
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/get_file:
     post:
       description: |-
@@ -19510,9 +19039,6 @@ paths:
       summary: Get a file
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/isolate:
     post:
       description: |-
@@ -19621,9 +19147,6 @@ paths:
       summary: Isolate an endpoint
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/kill_process:
     post:
       description: |-
@@ -19693,9 +19216,6 @@ paths:
       summary: Terminate a process
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/memory_dump:
     post:
       description: |-
@@ -19761,9 +19281,6 @@ paths:
       summary: Generate a memory dump from the host machine
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/run_script:
     post:
       description: |-
@@ -19848,9 +19365,6 @@ paths:
       summary: Run a script
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/running_procs:
     post:
       description: |-
@@ -19908,9 +19422,6 @@ paths:
       summary: Get running processes
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/scan:
     post:
       description: |-
@@ -19973,9 +19484,6 @@ paths:
       summary: Scan a file or directory
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/state:
     get:
       description: |-
@@ -20003,9 +19511,6 @@ paths:
       summary: Get actions state
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/suspend_process:
     post:
       description: |-
@@ -20075,9 +19580,6 @@ paths:
       summary: Suspend a process
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/unisolate:
     post:
       description: |-
@@ -20186,9 +19688,6 @@ paths:
       summary: Release an isolated endpoint
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/action/upload:
     post:
       description: |-
@@ -20255,9 +19754,6 @@ paths:
       summary: Upload a file
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/metadata:
     get:
       description: |-
@@ -20346,9 +19842,6 @@ paths:
       summary: Get a metadata list
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/metadata/{id}:
     get:
       description: |-
@@ -20402,9 +19895,6 @@ paths:
       summary: Get metadata
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/policy_response:
     get:
       description: |-
@@ -20450,9 +19940,6 @@ paths:
       summary: Get a policy response
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/protection_updates_note/{package_policy_id}:
     get:
       description: |-
@@ -20486,9 +19973,6 @@ paths:
       summary: Get a protection updates note
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -20536,9 +20020,6 @@ paths:
       summary: Create or update a protection updates note
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/scripts_library:
     get:
       description: |-
@@ -20620,9 +20101,6 @@ paths:
       summary: Get a list of scripts
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -20691,9 +20169,6 @@ paths:
       summary: Create script
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/scripts_library/{script_id}:
     delete:
       description: |-
@@ -20729,9 +20204,6 @@ paths:
       summary: Delete a script
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -20776,9 +20248,6 @@ paths:
       summary: Get script
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     patch:
       description: |-
         **Spaces method and path for this operation:**
@@ -20843,9 +20312,6 @@ paths:
       summary: Update script
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/endpoint/scripts_library/{script_id}/download:
     get:
       description: |-
@@ -20883,9 +20349,6 @@ paths:
       summary: Download a script file
       tags:
         - Security Endpoint Management API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/engine/delete:
     delete:
       deprecated: true
@@ -20926,9 +20389,6 @@ paths:
       summary: Delete the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/engine/disable:
     post:
       deprecated: true
@@ -20956,9 +20416,6 @@ paths:
       summary: Disable the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/engine/init:
     post:
       deprecated: true
@@ -20999,9 +20456,6 @@ paths:
       summary: Initialize the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/engine/schedule_now:
     post:
       deprecated: true
@@ -21048,9 +20502,6 @@ paths:
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/privileges/health:
     get:
       deprecated: true
@@ -21106,9 +20557,6 @@ paths:
       summary: Health check on Privilege Monitoring
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/privileges/privileges:
     get:
       deprecated: true
@@ -21143,9 +20591,6 @@ paths:
       summary: Run a privileges check on Privilege Monitoring
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/users:
     post:
       deprecated: true
@@ -21203,9 +20648,6 @@ paths:
       summary: Create a new monitored user
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/users/_csv:
     post:
       deprecated: true
@@ -21275,9 +20717,6 @@ paths:
       summary: Upsert multiple monitored users via CSV upload
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/users/{id}:
     delete:
       deprecated: true
@@ -21324,9 +20763,6 @@ paths:
       summary: Delete a monitored user
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       deprecated: true
       description: |
@@ -21391,9 +20827,6 @@ paths:
       summary: Update a monitored user
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/monitoring/users/list:
     get:
       deprecated: true
@@ -21455,9 +20888,6 @@ paths:
       summary: List all monitored users
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/privileged_user_monitoring/pad/install:
     post:
       description: |-
@@ -21489,9 +20919,6 @@ paths:
       summary: Installs the privileged access detection package for the Entity Analytics privileged user monitoring experience
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/privileged_user_monitoring/pad/status:
     get:
       description: |-
@@ -21561,9 +20988,6 @@ paths:
       summary: Gets the status of the privileged access detection package for the Entity Analytics privileged user monitoring experience
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/watchlists:
     post:
       description: |-
@@ -21693,9 +21117,6 @@ paths:
       tags:
         - Security Entity Analytics API
       x-state: Technical Preview
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/watchlists/{id}:
     get:
       description: |-
@@ -21736,9 +21157,6 @@ paths:
       tags:
         - Security Entity Analytics API
       x-state: Technical Preview
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -21813,9 +21231,6 @@ paths:
       tags:
         - Security Entity Analytics API
       x-state: Technical Preview
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/watchlists/{watchlist_id}/csv_upload:
     post:
       description: |
@@ -21919,9 +21334,6 @@ paths:
       tags:
         - Security Entity Analytics API
       x-state: Technical Preview
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/watchlists/{watchlist_id}/entities/assign:
     post:
       description: |
@@ -22020,9 +21432,6 @@ paths:
       tags:
         - Security Entity Analytics API
       x-state: Technical Preview; added in 9.4.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/watchlists/{watchlist_id}/entities/unassign:
     post:
       description: |
@@ -22120,9 +21529,6 @@ paths:
       tags:
         - Security Entity Analytics API
       x-state: Technical Preview; added in 9.4.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/entity_analytics/watchlists/list:
     get:
       description: |-
@@ -22165,9 +21571,6 @@ paths:
       tags:
         - Security Entity Analytics API
       x-state: Technical Preview
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/exception_lists:
     delete:
       description: |
@@ -22306,9 +21709,6 @@ paths:
       summary: Delete an exception list
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -22437,9 +21837,6 @@ paths:
       summary: Get exception list details
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |
         **Spaces method and path for this operation:**
@@ -22660,9 +22057,6 @@ paths:
       summary: Create an exception list
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -22821,9 +22215,6 @@ paths:
       summary: Update an exception list
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/exception_lists/_duplicate:
     post:
       description: |-
@@ -22965,9 +22356,6 @@ paths:
       summary: Duplicate an exception list
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/exception_lists/_export:
     post:
       description: |-
@@ -23093,9 +22481,6 @@ paths:
       summary: Export an exception list
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/exception_lists/_find:
     get:
       description: |-
@@ -23272,9 +22657,6 @@ paths:
       summary: Get exception lists
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/exception_lists/_import:
     post:
       description: |-
@@ -23439,9 +22821,6 @@ paths:
       summary: Import an exception list
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/exception_lists/items:
     delete:
       description: |-
@@ -23580,9 +22959,6 @@ paths:
       summary: Delete an exception list item
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -23721,9 +23097,6 @@ paths:
       summary: Get an exception list item
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |
         **Spaces method and path for this operation:**
@@ -24025,9 +23398,6 @@ paths:
       summary: Create an exception list item
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -24160,9 +23530,6 @@ paths:
       summary: Update an exception list item
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/exception_lists/items/_find:
     get:
       description: |-
@@ -24381,9 +23748,6 @@ paths:
       summary: Get exception list items
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/exception_lists/summary:
     get:
       description: |-
@@ -24519,9 +23883,6 @@ paths:
       summary: Get an exception list summary
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/exceptions/shared:
     post:
       description: |
@@ -24653,9 +24014,6 @@ paths:
       summary: Create a shared exception list
       tags:
         - Security Exceptions API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_download_sources:
     get:
       description: |-
@@ -24837,9 +24195,6 @@ paths:
       summary: Get agent binary download sources
       tags:
         - Elastic Agent binary download sources
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -25123,9 +24478,6 @@ paths:
       summary: Create an agent binary download source
       tags:
         - Elastic Agent binary download sources
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_download_sources/{sourceId}:
     delete:
       description: |-
@@ -25212,9 +24564,6 @@ paths:
       summary: Delete an agent binary download source
       tags:
         - Elastic Agent binary download sources
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -25397,9 +24746,6 @@ paths:
       summary: Get an agent binary download source
       tags:
         - Elastic Agent binary download sources
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -25700,9 +25046,6 @@ paths:
       summary: Update an agent binary download source
       tags:
         - Elastic Agent binary download sources
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies:
     get:
       description: |-
@@ -25864,9 +25207,6 @@ paths:
       summary: Get agent policies
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -25960,9 +25300,6 @@ paths:
       summary: Create an agent policy
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies/_bulk_get:
     post:
       description: |-
@@ -26082,9 +25419,6 @@ paths:
       summary: Bulk get agent policies
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies/{agentPolicyId}:
     get:
       description: |-
@@ -26177,9 +25511,6 @@ paths:
       summary: Get an agent policy
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -26281,9 +25612,6 @@ paths:
       summary: Update an agent policy
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies/{agentPolicyId}/auto_upgrade_agents_status:
     get:
       description: |-
@@ -26393,9 +25721,6 @@ paths:
       summary: Get auto upgrade agent status
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies/{agentPolicyId}/copy:
     post:
       description: |-
@@ -26495,9 +25820,6 @@ paths:
       summary: Copy an agent policy
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies/{agentPolicyId}/download:
     get:
       description: |-
@@ -26613,9 +25935,6 @@ paths:
       summary: Download an agent policy
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies/{agentPolicyId}/full:
     get:
       description: |-
@@ -26725,9 +26044,6 @@ paths:
       summary: Get a full agent policy
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies/{agentPolicyId}/outputs:
     get:
       description: |-
@@ -26809,9 +26125,6 @@ paths:
       summary: Get outputs for an agent policy
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies/delete:
     post:
       description: |-
@@ -26886,9 +26199,6 @@ paths:
       summary: Delete an agent policy
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_policies/outputs:
     post:
       description: |-
@@ -26973,9 +26283,6 @@ paths:
       summary: Get outputs for agent policies
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_status:
     get:
       description: |-
@@ -27102,9 +26409,6 @@ paths:
       summary: Get an agent status summary
       tags:
         - Elastic Agent status
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agent_status/data:
     get:
       description: |-
@@ -27218,9 +26522,6 @@ paths:
       summary: Get incoming agent data
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agentless_policies:
     get:
       description: |-
@@ -27381,9 +26682,6 @@ paths:
       tags:
         - Fleet agentless policies
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -27733,9 +27031,6 @@ paths:
       tags:
         - Fleet agentless policies
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agentless_policies/_upgrade:
     post:
       description: |-
@@ -27831,9 +27126,6 @@ paths:
       tags:
         - Fleet agentless policies
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agentless_policies/_upgrade/dryrun:
     post:
       description: |-
@@ -28004,9 +27296,6 @@ paths:
       tags:
         - Fleet agentless policies
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agentless_policies/{policyId}:
     delete:
       description: |-
@@ -28139,9 +27428,6 @@ paths:
       tags:
         - Fleet agentless policies
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -28255,9 +27541,6 @@ paths:
       tags:
         - Fleet agentless policies
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -28597,9 +27880,6 @@ paths:
       tags:
         - Fleet agentless policies
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents:
     get:
       description: |-
@@ -29150,9 +28430,6 @@ paths:
       summary: Get agents
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -29250,9 +28527,6 @@ paths:
       summary: Get agents by action ids
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}:
     delete:
       description: |-
@@ -29342,9 +28616,6 @@ paths:
       summary: Delete an agent
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -29810,9 +29081,6 @@ paths:
       summary: Get an agent
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -30295,9 +29563,6 @@ paths:
       summary: Update an agent by ID
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/actions:
     post:
       description: |-
@@ -30478,9 +29743,6 @@ paths:
       summary: Create an agent action
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/effective_config:
     get:
       description: |-
@@ -30545,9 +29807,6 @@ paths:
       summary: Get an agent's effective config
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/migrate:
     post:
       description: |-
@@ -30683,9 +29942,6 @@ paths:
       summary: Migrate a single agent
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/privilege_level_change:
     post:
       description: |-
@@ -30780,9 +30036,6 @@ paths:
       tags:
         - Elastic Agents
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/reassign:
     post:
       description: |-
@@ -30869,9 +30122,6 @@ paths:
       summary: Reassign an agent
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/remove_collector:
     post:
       description: |-
@@ -30921,9 +30171,6 @@ paths:
       tags:
         - Elastic Agent actions
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/request_diagnostics:
     post:
       description: |-
@@ -31029,9 +30276,6 @@ paths:
       summary: Request agent diagnostics
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/rollback:
     post:
       description: |-
@@ -31100,9 +30344,6 @@ paths:
       tags:
         - Elastic Agent actions
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/unenroll:
     post:
       description: |-
@@ -31169,9 +30410,6 @@ paths:
       summary: Unenroll an agent
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/upgrade:
     post:
       description: |-
@@ -31264,9 +30502,6 @@ paths:
       summary: Upgrade an agent
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/{agentId}/uploads:
     get:
       description: |-
@@ -31374,9 +30609,6 @@ paths:
       summary: Get agent uploads
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/action_status:
     get:
       description: |-
@@ -31582,9 +30814,6 @@ paths:
       summary: Get an agent action status
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/actions/{actionId}/cancel:
     post:
       description: |-
@@ -31714,9 +30943,6 @@ paths:
       summary: Cancel an agent action
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/available_versions:
     get:
       description: |-
@@ -31785,9 +31011,6 @@ paths:
       summary: Get available agent versions
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/bulk_migrate:
     post:
       description: |-
@@ -31940,9 +31163,6 @@ paths:
       summary: Migrate multiple agents
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/bulk_privilege_level_change:
     post:
       description: |-
@@ -32057,9 +31277,6 @@ paths:
       tags:
         - Elastic Agents
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/bulk_reassign:
     post:
       description: |-
@@ -32173,9 +31390,6 @@ paths:
       summary: Bulk reassign agents
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/bulk_remove_collectors:
     post:
       description: |-
@@ -32286,9 +31500,6 @@ paths:
       tags:
         - Elastic Agent actions
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/bulk_request_diagnostics:
     post:
       description: |-
@@ -32404,9 +31615,6 @@ paths:
       summary: Bulk request diagnostics from agents
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/bulk_rollback:
     post:
       description: |-
@@ -32520,9 +31728,6 @@ paths:
       tags:
         - Elastic Agent actions
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/bulk_unenroll:
     post:
       description: |-
@@ -32641,9 +31846,6 @@ paths:
       summary: Bulk unenroll agents
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/bulk_update_agent_tags:
     post:
       description: |-
@@ -32767,9 +31969,6 @@ paths:
       summary: Bulk update agent tags
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/bulk_upgrade:
     post:
       description: |-
@@ -32895,9 +32094,6 @@ paths:
       summary: Bulk upgrade agents
       tags:
         - Elastic Agent actions
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/files/{fileId}:
     delete:
       description: |-
@@ -32977,9 +32173,6 @@ paths:
       summary: Delete an uploaded file
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/files/{fileId}/{fileName}:
     get:
       description: |-
@@ -33047,9 +32240,6 @@ paths:
       summary: Get an uploaded file
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/setup:
     get:
       description: |-
@@ -33163,9 +32353,6 @@ paths:
       summary: Get agent setup info
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -33251,9 +32438,6 @@ paths:
       summary: Initiate Fleet setup
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/agents/tags:
     get:
       description: |-
@@ -33335,9 +32519,6 @@ paths:
       summary: Get agent tags
       tags:
         - Elastic Agents
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/check-permissions:
     get:
       description: |-
@@ -33417,9 +32598,6 @@ paths:
       summary: Check permissions
       tags:
         - Fleet internals
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/cloud_connectors:
     get:
       description: |-
@@ -33548,9 +32726,6 @@ paths:
       tags:
         - Fleet cloud connectors
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -33735,9 +32910,6 @@ paths:
       tags:
         - Fleet cloud connectors
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/cloud_connectors/{cloudConnectorId}:
     delete:
       description: |-
@@ -33820,9 +32992,6 @@ paths:
       tags:
         - Fleet cloud connectors
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -33935,9 +33104,6 @@ paths:
       tags:
         - Fleet cloud connectors
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -34115,9 +33281,6 @@ paths:
       tags:
         - Fleet cloud connectors
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/cloud_connectors/{cloudConnectorId}/usage:
     get:
       description: |-
@@ -34262,9 +33425,6 @@ paths:
       tags:
         - Fleet cloud connectors
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/data_streams:
     get:
       description: |-
@@ -34414,9 +33574,6 @@ paths:
       summary: Get data streams
       tags:
         - Data streams
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/enrollment_api_keys:
     get:
       description: |-
@@ -34536,9 +33693,6 @@ paths:
       summary: Get enrollment API keys
       tags:
         - Fleet enrollment API keys
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -34621,9 +33775,6 @@ paths:
       summary: Create an enrollment API key
       tags:
         - Fleet enrollment API keys
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/enrollment_api_keys/_bulk_delete:
     post:
       description: |-
@@ -34709,9 +33860,6 @@ paths:
       tags:
         - Fleet enrollment API keys
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/enrollment_api_keys/{keyId}:
     delete:
       description: |-
@@ -34806,9 +33954,6 @@ paths:
       summary: Revoke or delete an enrollment API key
       tags:
         - Fleet enrollment API keys
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -34888,9 +34033,6 @@ paths:
       summary: Get an enrollment API key
       tags:
         - Fleet enrollment API keys
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/bulk_assets:
     post:
       description: |-
@@ -34973,9 +34115,6 @@ paths:
       summary: Bulk get assets
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/categories:
     get:
       description: |-
@@ -35050,9 +34189,6 @@ paths:
       summary: Get package categories
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/custom_integrations:
     post:
       description: |-
@@ -35133,9 +34269,6 @@ paths:
       summary: Create a custom integration
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/custom_integrations/{pkgName}:
     put:
       description: |-
@@ -35226,9 +34359,6 @@ paths:
       summary: Update a custom integration
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/data_streams:
     get:
       description: |-
@@ -35326,9 +34456,6 @@ paths:
       summary: Get data streams
       tags:
         - Data streams
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages:
     get:
       description: |-
@@ -35419,9 +34546,6 @@ paths:
       summary: Get packages
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -35588,9 +34712,6 @@ paths:
       summary: Install a package by upload
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/_bulk:
     post:
       description: |-
@@ -35680,9 +34801,6 @@ paths:
       summary: Bulk install packages
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/_bulk_namespace_customization:
     post:
       description: |-
@@ -35768,9 +34886,6 @@ paths:
       summary: Bulk enable/disable namespace-level customization for packages
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/_bulk_rollback:
     post:
       description: |-
@@ -35840,9 +34955,6 @@ paths:
       summary: Bulk rollback packages
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/_bulk_rollback/{taskId}:
     get:
       description: |-
@@ -35901,9 +35013,6 @@ paths:
       summary: Get Bulk rollback packages details
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/_bulk_uninstall:
     post:
       description: |-
@@ -35979,9 +35088,6 @@ paths:
       summary: Bulk uninstall packages
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/_bulk_uninstall/{taskId}:
     get:
       description: |-
@@ -36049,9 +35155,6 @@ paths:
       summary: Get Bulk uninstall packages details
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/_bulk_upgrade:
     post:
       description: |-
@@ -36127,9 +35230,6 @@ paths:
       summary: Bulk upgrade packages
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/_bulk_upgrade/{taskId}:
     get:
       description: |-
@@ -36197,9 +35297,6 @@ paths:
       summary: Get Bulk upgrade packages details
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}:
     delete:
       description: |-
@@ -36278,9 +35375,6 @@ paths:
       summary: Delete a package
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -36379,9 +35473,6 @@ paths:
       summary: Get a package
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -36495,9 +35586,6 @@ paths:
       summary: Install a package from the registry
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -36586,9 +35674,6 @@ paths:
       summary: Update package settings
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/{pkgVersion}:
     delete:
       description: |-
@@ -36672,9 +35757,6 @@ paths:
       summary: Delete a package
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -36778,9 +35860,6 @@ paths:
       summary: Get a package
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -36899,9 +35978,6 @@ paths:
       summary: Install a package from the registry
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -36995,9 +36071,6 @@ paths:
       summary: Update package settings
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/{pkgVersion}/{filePath}:
     get:
       description: |-
@@ -37070,9 +36143,6 @@ paths:
       summary: Get a package file
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/{pkgVersion}/datastream_assets:
     delete:
       description: |-
@@ -37156,9 +36226,6 @@ paths:
       summary: Delete assets for a package
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/{pkgVersion}/dependencies:
     get:
       description: |-
@@ -37233,9 +36300,6 @@ paths:
       tags:
         - Elastic Package Manager (EPM)
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/{pkgVersion}/kibana_assets:
     delete:
       description: |-
@@ -37313,9 +36377,6 @@ paths:
       summary: Delete Kibana assets for a package
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -37404,9 +36465,6 @@ paths:
       summary: Install Kibana assets for a package
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/{pkgVersion}/rule_assets:
     post:
       description: |-
@@ -37496,9 +36554,6 @@ paths:
       summary: Install Kibana alert rule for a package
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/{pkgVersion}/transforms/authorize:
     post:
       description: |-
@@ -37609,9 +36664,6 @@ paths:
       summary: Authorize transforms
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/review_upgrade:
     post:
       description: |-
@@ -37688,9 +36740,6 @@ paths:
       tags:
         - Elastic Package Manager (EPM)
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/rollback:
     post:
       description: |-
@@ -37758,9 +36807,6 @@ paths:
       tags:
         - Elastic Package Manager (EPM)
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/{pkgName}/stats:
     get:
       description: |-
@@ -37824,9 +36870,6 @@ paths:
       summary: Get package stats
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/installed:
     get:
       description: |-
@@ -37945,9 +36988,6 @@ paths:
       summary: Get installed packages
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/packages/limited:
     get:
       description: |-
@@ -38006,9 +37046,6 @@ paths:
       summary: Get a limited package list
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/templates/{pkgName}/{pkgVersion}/inputs:
     get:
       description: |-
@@ -38110,9 +37147,6 @@ paths:
       summary: Get an inputs template
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/epm/verification_key_id:
     get:
       description: |-
@@ -38169,9 +37203,6 @@ paths:
       summary: Get a package signature verification key ID
       tags:
         - Elastic Package Manager (EPM)
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/fleet_server_hosts:
     get:
       description: |-
@@ -38367,9 +37398,6 @@ paths:
       summary: Get Fleet Server hosts
       tags:
         - Fleet Server hosts
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -38680,9 +37708,6 @@ paths:
       summary: Create a Fleet Server host
       tags:
         - Fleet Server hosts
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/fleet_server_hosts/{itemId}:
     delete:
       description: |-
@@ -38769,9 +37794,6 @@ paths:
       summary: Delete a Fleet Server host
       tags:
         - Fleet Server hosts
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -38968,9 +37990,6 @@ paths:
       summary: Get a Fleet Server host
       tags:
         - Fleet Server hosts
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -39290,9 +38309,6 @@ paths:
       summary: Update a Fleet Server host
       tags:
         - Fleet Server hosts
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/health_check:
     post:
       description: |-
@@ -39417,9 +38433,6 @@ paths:
       summary: Check Fleet Server health
       tags:
         - Fleet internals
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/kubernetes:
     get:
       description: |-
@@ -39494,9 +38507,6 @@ paths:
       summary: Get a full K8s agent manifest
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/kubernetes/download:
     get:
       description: |-
@@ -39599,9 +38609,6 @@ paths:
       summary: Download an agent manifest
       tags:
         - Elastic Agent policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/logstash_api_keys:
     post:
       description: |-
@@ -39671,9 +38678,6 @@ paths:
       summary: Generate a Logstash API key
       tags:
         - Fleet outputs
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/managed_integrations:
     get:
       description: |-
@@ -39834,9 +38838,6 @@ paths:
       tags:
         - Fleet managed integrations
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -40186,9 +39187,6 @@ paths:
       tags:
         - Fleet managed integrations
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/managed_integrations/_upgrade:
     post:
       description: |-
@@ -40284,9 +39282,6 @@ paths:
       tags:
         - Fleet managed integrations
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/managed_integrations/_upgrade/dryrun:
     post:
       description: |-
@@ -40457,9 +39452,6 @@ paths:
       tags:
         - Fleet managed integrations
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/managed_integrations/{policyId}:
     delete:
       description: |-
@@ -40592,9 +39584,6 @@ paths:
       tags:
         - Fleet managed integrations
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -40708,9 +39697,6 @@ paths:
       tags:
         - Fleet managed integrations
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -41050,9 +40036,6 @@ paths:
       tags:
         - Fleet managed integrations
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/message_signing_service/rotate_key_pair:
     post:
       description: |-
@@ -41158,9 +40141,6 @@ paths:
       summary: Rotate a Fleet message signing key pair
       tags:
         - Message Signing Service
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/outputs:
     get:
       description: |-
@@ -41256,9 +40236,6 @@ paths:
       summary: Get outputs
       tags:
         - Fleet outputs
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -41371,9 +40348,6 @@ paths:
       summary: Create output
       tags:
         - Fleet outputs
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/outputs/{outputId}:
     delete:
       description: |-
@@ -41478,9 +40452,6 @@ paths:
       summary: Delete output
       tags:
         - Fleet outputs
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -41577,9 +40548,6 @@ paths:
       summary: Get output
       tags:
         - Fleet outputs
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -41699,9 +40667,6 @@ paths:
       summary: Update output
       tags:
         - Fleet outputs
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/outputs/{outputId}/health:
     get:
       description: |-
@@ -41781,9 +40746,6 @@ paths:
       summary: Get the latest output health
       tags:
         - Fleet outputs
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/package_policies:
     get:
       description: |-
@@ -41928,9 +40890,6 @@ paths:
       summary: Get package policies
       tags:
         - Fleet package policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -42064,9 +41023,6 @@ paths:
       summary: Create a package policy
       tags:
         - Fleet package policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/package_policies/_bulk_get:
     post:
       description: |-
@@ -42195,9 +41151,6 @@ paths:
       summary: Bulk get package policies
       tags:
         - Fleet package policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/package_policies/{packagePolicyId}:
     delete:
       description: |-
@@ -42273,9 +41226,6 @@ paths:
       summary: Delete a package policy
       tags:
         - Fleet package policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -42384,9 +41334,6 @@ paths:
       summary: Get a package policy
       tags:
         - Fleet package policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -42532,9 +41479,6 @@ paths:
       summary: Update a package policy
       tags:
         - Fleet package policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/package_policies/delete:
     post:
       description: |-
@@ -42616,9 +41560,6 @@ paths:
       summary: Bulk delete package policies
       tags:
         - Fleet package policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/package_policies/upgrade:
     post:
       description: |-
@@ -42698,9 +41639,6 @@ paths:
       summary: Upgrade a package policy
       tags:
         - Fleet package policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/package_policies/upgrade/dryrun:
     post:
       description: |-
@@ -42916,9 +41854,6 @@ paths:
       summary: Dry run a package policy upgrade
       tags:
         - Fleet package policies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/proxies:
     get:
       description: |-
@@ -43032,9 +41967,6 @@ paths:
       summary: Get proxies
       tags:
         - Fleet proxies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -43181,9 +42113,6 @@ paths:
       summary: Create a proxy
       tags:
         - Fleet proxies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/proxies/{itemId}:
     delete:
       description: |-
@@ -43270,9 +42199,6 @@ paths:
       summary: Delete a proxy
       tags:
         - Fleet proxies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -43387,9 +42313,6 @@ paths:
       summary: Get a proxy
       tags:
         - Fleet proxies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -43548,9 +42471,6 @@ paths:
       summary: Update a proxy
       tags:
         - Fleet proxies
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/service_tokens:
     post:
       description: |-
@@ -43641,9 +42561,6 @@ paths:
       summary: Create a service token
       tags:
         - Fleet service tokens
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/settings:
     get:
       description: |-
@@ -43805,9 +42722,6 @@ paths:
       summary: Get settings
       tags:
         - Fleet internals
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -44018,9 +42932,6 @@ paths:
       summary: Update settings
       tags:
         - Fleet internals
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/setup:
     post:
       description: |-
@@ -44134,9 +43045,6 @@ paths:
       summary: Initiate Fleet setup
       tags:
         - Fleet internals
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/space_settings:
     get:
       description: |-
@@ -44185,9 +43093,6 @@ paths:
       tags:
         - Fleet internals
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -44261,9 +43166,6 @@ paths:
       tags:
         - Fleet internals
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/uninstall_tokens:
     get:
       description: |-
@@ -44401,9 +43303,6 @@ paths:
       summary: Get metadata for latest uninstall tokens
       tags:
         - Fleet uninstall tokens
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/fleet/uninstall_tokens/{uninstallTokenId}:
     get:
       description: |-
@@ -44513,9 +43412,6 @@ paths:
       summary: Get a decrypted uninstall token
       tags:
         - Fleet uninstall tokens
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/lists:
     delete:
       description: |
@@ -44638,9 +43534,6 @@ paths:
       summary: Delete a value list
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -44747,9 +43640,6 @@ paths:
       summary: Get value list details
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     patch:
       description: |-
         **Spaces method and path for this operation:**
@@ -44876,9 +43766,6 @@ paths:
       summary: Patch a value list
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -45070,9 +43957,6 @@ paths:
       summary: Create a value list
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |
         **Spaces method and path for this operation:**
@@ -45205,9 +44089,6 @@ paths:
       summary: Update a value list
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/lists/_find:
     get:
       description: |-
@@ -45372,9 +44253,6 @@ paths:
       summary: Get value lists
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/lists/index:
     delete:
       description: |-
@@ -45464,9 +44342,6 @@ paths:
       summary: Delete value list data streams
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -45559,9 +44434,6 @@ paths:
       summary: Get status of value list data streams
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       deprecated: true
       description: |
@@ -45657,9 +44529,6 @@ paths:
       summary: Create list data streams
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/lists/items:
     delete:
       description: |-
@@ -45790,9 +44659,6 @@ paths:
       summary: Delete a value list item
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -45910,9 +44776,6 @@ paths:
       summary: Get a value list item
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     patch:
       description: |-
         **Spaces method and path for this operation:**
@@ -46036,9 +44899,6 @@ paths:
       summary: Patch a value list item
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |
         **Spaces method and path for this operation:**
@@ -46214,9 +45074,6 @@ paths:
       summary: Create a value list item
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |
         **Spaces method and path for this operation:**
@@ -46340,9 +45197,6 @@ paths:
       summary: Update a value list item
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/lists/items/_export:
     post:
       description: |-
@@ -46448,9 +45302,6 @@ paths:
       summary: Export value list items
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/lists/items/_find:
     get:
       description: |-
@@ -46617,9 +45468,6 @@ paths:
       summary: Get value list items
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/lists/items/_import:
     post:
       description: |
@@ -46776,9 +45624,6 @@ paths:
       summary: Import value list items
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/lists/privileges:
     get:
       description: |
@@ -46930,9 +45775,6 @@ paths:
       summary: Get value list privileges
       tags:
         - Security Lists API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/maintenance_window:
     post:
       description: |-
@@ -47024,9 +45866,6 @@ paths:
       tags:
         - maintenance-window
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/maintenance_window/_find:
     get:
       description: |-
@@ -47153,9 +45992,6 @@ paths:
       tags:
         - maintenance-window
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/maintenance_window/{id}:
     delete:
       description: |-
@@ -47194,9 +46030,6 @@ paths:
       tags:
         - maintenance-window
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -47260,9 +46093,6 @@ paths:
       tags:
         - maintenance-window
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     patch:
       description: |-
         **Spaces method and path for this operation:**
@@ -47361,9 +46191,6 @@ paths:
       tags:
         - maintenance-window
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/maintenance_window/{id}/_archive:
     post:
       description: |-
@@ -47435,9 +46262,6 @@ paths:
       tags:
         - maintenance-window
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/maintenance_window/{id}/_unarchive:
     post:
       description: |-
@@ -47509,9 +46333,6 @@ paths:
       tags:
         - maintenance-window
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/ml/saved_objects/sync:
     get:
       description: |
@@ -47547,9 +46368,6 @@ paths:
       summary: Sync saved objects in the default space
       tags:
         - ml
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/ml/saved_objects/update_jobs_spaces:
     post:
       description: |-
@@ -47602,9 +46420,6 @@ paths:
       summary: Update jobs spaces
       tags:
         - ml
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/ml/saved_objects/update_trained_models_spaces:
     post:
       description: |-
@@ -47642,9 +46457,6 @@ paths:
       summary: Update trained models spaces
       tags:
         - ml
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/note:
     delete:
       description: |
@@ -47699,9 +46511,6 @@ paths:
       summary: Delete one or more notes
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |
         **Spaces method and path for this operation:**
@@ -47825,9 +46634,6 @@ paths:
       summary: Get notes
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     patch:
       description: |
         **Spaces method and path for this operation:**
@@ -47900,9 +46706,6 @@ paths:
       summary: Add or update a note
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/observability_ai_assistant/chat/complete:
     post:
       description: |
@@ -48010,9 +46813,6 @@ paths:
             "instructions": ["When the user asks about Elasticsearch cluster health, use the get_cluster_health tool to retrieve cluster health, then summarize the response in plain English."]
             }'
       x-state: Technical Preview
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/history:
     get:
       description: |
@@ -48126,9 +46926,6 @@ paths:
       tags:
         - Security Osquery API
       x-state: Generally available; Added in 9.4.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/live_queries:
     get:
       description: |-
@@ -48205,9 +47002,6 @@ paths:
       summary: Get live queries
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -48270,9 +47064,6 @@ paths:
       summary: Create a live query
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/live_queries/{id}:
     get:
       description: |-
@@ -48343,9 +47134,6 @@ paths:
       summary: Get live query details
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/live_queries/{id}/results/{actionId}:
     get:
       description: |-
@@ -48451,9 +47239,6 @@ paths:
       summary: Get live query results
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/live_queries/{id}/results/{actionId}/_export:
     post:
       description: |
@@ -48599,9 +47384,6 @@ paths:
       tags:
         - Security Osquery API
       x-state: Generally available; Added in 9.5.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/packs:
     get:
       description: |-
@@ -48672,9 +47454,6 @@ paths:
       summary: Get packs
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -48742,9 +47521,6 @@ paths:
       summary: Create a pack
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/packs/{id}:
     delete:
       description: |-
@@ -48778,9 +47554,6 @@ paths:
       summary: Delete a pack
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -48832,9 +47605,6 @@ paths:
       summary: Get pack details
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |
         **Spaces method and path for this operation:**
@@ -48899,9 +47669,6 @@ paths:
       summary: Update a pack
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/packs/{id}/copy:
     post:
       description: |-
@@ -48957,9 +47724,6 @@ paths:
       tags:
         - Security Osquery API
       x-state: Generally available; Added in 9.4.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/saved_queries:
     get:
       description: |-
@@ -49028,9 +47792,6 @@ paths:
       summary: Get saved queries
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -49089,9 +47850,6 @@ paths:
       summary: Create a saved query
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/saved_queries/{id}:
     delete:
       description: |-
@@ -49124,9 +47882,6 @@ paths:
       summary: Delete a saved query
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -49173,9 +47928,6 @@ paths:
       summary: Get saved query details
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |
         **Spaces method and path for this operation:**
@@ -49235,9 +47987,6 @@ paths:
       summary: Update a saved query
       tags:
         - Security Osquery API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/saved_queries/{id}/copy:
     post:
       description: |-
@@ -49288,9 +48037,6 @@ paths:
       tags:
         - Security Osquery API
       x-state: Generally available; Added in 9.4.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/scheduled_results/{scheduleId}/{executionCount}:
     get:
       description: |
@@ -49388,9 +48134,6 @@ paths:
       tags:
         - Security Osquery API
       x-state: Generally available; Added in 9.4.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/scheduled_results/{scheduleId}/{executionCount}/_export:
     post:
       description: |
@@ -49520,9 +48263,6 @@ paths:
       tags:
         - Security Osquery API
       x-state: Generally available; Added in 9.5.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/osquery/scheduled_results/{scheduleId}/{executionCount}/results:
     get:
       description: |
@@ -49615,9 +48355,6 @@ paths:
       tags:
         - Security Osquery API
       x-state: Generally available; Added in 9.4.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/pinned_event:
     patch:
       description: |-
@@ -49681,9 +48418,6 @@ paths:
       summary: Pin/unpin an event
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/risk_score/engine/dangerously_delete_data:
     delete:
       description: |-
@@ -49739,9 +48473,6 @@ paths:
       summary: Cleanup the Risk Engine
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/risk_score/engine/saved_object/configure:
     patch:
       description: |-
@@ -49863,9 +48594,6 @@ paths:
       summary: Configure the Risk Engine Saved Object
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/risk_score/engine/schedule_now:
     post:
       description: |-
@@ -49925,9 +48653,6 @@ paths:
       summary: Run the risk scoring engine
       tags:
         - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/risk_score/history:
     get:
       description: |-
@@ -50013,9 +48738,6 @@ paths:
       tags:
         - Security Entity Analytics API
       x-state: Added in 9.5.0
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/saved_objects/_export:
     post:
       description: |-
@@ -50172,9 +48894,6 @@ paths:
           source: |
             POST kbn://api/saved_objects/_export
             {"objects":[{"type":"dashboard","id":"example-dashboard-1"}],"includeReferencesDeep":false,"excludeExportDetails":true}
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/saved_objects/_import:
     post:
       description: |-
@@ -50330,9 +49049,6 @@ paths:
         - lang: Console
           source: |
             POST kbn://api/saved_objects/_import?createNewCopies=true
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/saved_objects/_resolve_import_errors:
     post:
       description: |-
@@ -50471,9 +49187,6 @@ paths:
         - lang: Console
           source: |
             POST kbn://api/saved_objects/_resolve_import_errors
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/anonymization_fields/_bulk_action:
     post:
       description: |-
@@ -50643,9 +49356,6 @@ paths:
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json" \
              --data '{"create":[{"field":"host.name","allowed":true,"anonymized":false}]}'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/anonymization_fields/_find:
     get:
       description: |-
@@ -50836,9 +49546,6 @@ paths:
             curl \
              --request GET 'http://localhost:5601/api/security_ai_assistant/anonymization_fields/_find?page=1&per_page=20' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/chat/complete:
     post:
       description: |-
@@ -50933,9 +49640,6 @@ paths:
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json" \
              --data '{"connectorId":"conn-001","persist":true,"messages":[{"role":"user","content":"What are common phishing techniques?"}]}'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/current_user/conversations:
     delete:
       description: |-
@@ -51026,9 +49730,6 @@ paths:
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json" \
              --data '{"excludedIds":["abc123"]}'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -51124,9 +49825,6 @@ paths:
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json" \
              --data '{"title":"Security Discussion","category":"assistant","messages":[{"content":"Hello","role":"system","timestamp":"2023-10-31T12:00:00Z"}],"apiConfig":{"connectorId":"12345","actionTypeId":"67890"},"replacements":{},"excludeFromLastConversationStorage":false}'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/current_user/conversations/_find:
     get:
       description: |-
@@ -51282,9 +49980,6 @@ paths:
             curl \
              --request GET 'http://localhost:5601/api/security_ai_assistant/current_user/conversations/_find?page=1&per_page=20' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/current_user/conversations/{id}:
     delete:
       description: |-
@@ -51367,9 +50062,6 @@ paths:
             curl \
              --request DELETE 'http://localhost:5601/api/security_ai_assistant/current_user/conversations/abc123' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -51451,9 +50143,6 @@ paths:
             curl \
              --request GET 'http://localhost:5601/api/security_ai_assistant/current_user/conversations/abc123' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -51557,9 +50246,6 @@ paths:
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json" \
              --data '{"title":"Updated Security Discussion","category":"insights","messages":[{"content":"Resolved.","role":"assistant","timestamp":"2023-10-31T12:30:00Z"}],"apiConfig":{"connectorId":"54321","actionTypeId":"09876"},"replacements":{},"excludeFromLastConversationStorage":true}'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/knowledge_base:
     get:
       description: |-
@@ -51611,9 +50297,6 @@ paths:
             curl \
              --request GET 'http://localhost:5601/api/security_ai_assistant/knowledge_base' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -51673,9 +50356,6 @@ paths:
             curl \
              --request POST 'http://localhost:5601/api/security_ai_assistant/knowledge_base?ignoreSecurityLabs=false' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/knowledge_base/{resource}:
     get:
       description: |-
@@ -51735,9 +50415,6 @@ paths:
             curl \
              --request GET 'http://localhost:5601/api/security_ai_assistant/knowledge_base/kb12345' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -51804,9 +50481,6 @@ paths:
             curl \
              --request POST 'http://localhost:5601/api/security_ai_assistant/knowledge_base/kb12345?ignoreSecurityLabs=false' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/knowledge_base/entries:
     post:
       description: |-
@@ -51877,9 +50551,6 @@ paths:
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json" \
              --data '{"name":"How to reset a password","type":"document","kbResource":"user","source":"manual","text":"To reset your password, go to the settings page and click Reset Password."}'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/knowledge_base/entries/_bulk_action:
     post:
       description: |-
@@ -52030,9 +50701,6 @@ paths:
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json" \
              --data '{"create":[{"name":"Runbook","type":"document","kbResource":"user","source":"manual","text":"Steps to triage an alert."}]}'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/knowledge_base/entries/_find:
     get:
       description: |-
@@ -52179,9 +50847,6 @@ paths:
             curl \
              --request GET 'http://localhost:5601/api/security_ai_assistant/knowledge_base/entries/_find?page=1&per_page=20' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/knowledge_base/entries/{id}:
     delete:
       description: |-
@@ -52234,9 +50899,6 @@ paths:
             curl \
              --request DELETE 'http://localhost:5601/api/security_ai_assistant/knowledge_base/entries/12345' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -52298,9 +50960,6 @@ paths:
             curl \
              --request GET 'http://localhost:5601/api/security_ai_assistant/knowledge_base/entries/12345' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -52378,9 +51037,6 @@ paths:
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json" \
              --data '{"name":"How to reset a password (updated)","type":"document","kbResource":"user","source":"manual","text":"Updated: go to settings and click Reset Password, then follow the on-screen instructions."}'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/prompts/_bulk_action:
     post:
       description: |-
@@ -52515,9 +51171,6 @@ paths:
              --header "Authorization: $API_KEY" \
              --header "Content-Type: application/json" \
              --data '{"delete":{"query":"name: test","ids":[]}}'
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_ai_assistant/prompts/_find:
     get:
       description: |-
@@ -52696,9 +51349,6 @@ paths:
             curl \
              --request GET 'http://localhost:5601/api/security_ai_assistant/prompts/_find?page=1&per_page=20' \
              --header "Authorization: $API_KEY"
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security_solution/initialize:
     post:
       description: |
@@ -52773,9 +51423,6 @@ paths:
       summary: Initialize security solution flows
       tags:
         - Security Solution Initialization API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store:
     put:
       description: |-
@@ -52913,9 +51560,6 @@ paths:
                 "fieldHistoryLength": 15
               }
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/entities:
     get:
       description: |-
@@ -53122,9 +51766,6 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/security/entity_store/entities?entity_types=host&page=1&per_page=10&sort_field=@timestamp&sort_order=desc
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/entities/:
     delete:
       description: |-
@@ -53201,9 +51842,6 @@ paths:
             {
               "entityId": "host:web-server-prod-01"
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/entities/{entityType}:
     post:
       description: |-
@@ -55584,9 +54222,6 @@ paths:
                 "ip": ["10.0.1.42"]
               }
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -57971,9 +56606,6 @@ paths:
               },
               "user": { "name": "jane.doe" }
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/entities/bulk:
     put:
       description: |-
@@ -60381,9 +59013,6 @@ paths:
                 }
               ]
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/install:
     post:
       description: |-
@@ -60560,9 +59189,6 @@ paths:
               "entityTypes": ["user", "host", "service", "generic"],
               "logExtraction": {}
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/resolution/group:
     get:
       description: |-
@@ -60650,9 +59276,6 @@ paths:
           source: |
             GET kbn://api/security/entity_store/resolution/group?entity_id=user:jane.doe@example.com
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/resolution/link:
     post:
       description: |-
@@ -60761,9 +59384,6 @@ paths:
               "entity_ids": ["user:jdoe@example.com"]
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/resolution/rules:
     get:
       description: |-
@@ -60799,9 +59419,6 @@ paths:
       tags:
         - Security entity store
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/resolution/rules/{id}/disable:
     put:
       description: |-
@@ -60858,9 +59475,6 @@ paths:
       tags:
         - Security entity store
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/resolution/rules/{id}/enable:
     put:
       description: |-
@@ -60917,9 +59531,6 @@ paths:
       tags:
         - Security entity store
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/resolution/unlink:
     post:
       description: |-
@@ -61014,9 +59625,6 @@ paths:
               "entity_ids": ["user:jdoe@example.com"]
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/start:
     put:
       description: |-
@@ -61101,9 +59709,6 @@ paths:
             {
               "entityTypes": ["user", "host", "service", "generic"]
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/status:
     get:
       description: |-
@@ -61193,9 +59798,6 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/security/entity_store/status?include_components=false
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/stop:
     put:
       description: |-
@@ -61274,9 +59876,6 @@ paths:
             {
               "entityTypes": ["user", "host", "service", "generic"]
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/uninstall:
     post:
       description: |-
@@ -61361,9 +59960,6 @@ paths:
             {
               "entityTypes": ["user", "host", "service", "generic"]
             }
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/entity_store/update_api_key:
     post:
       description: |-
@@ -61436,9 +60032,6 @@ paths:
             POST kbn://api/security/entity_store/update_api_key
             {}
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/role:
     get:
       description: Retrieve all Kibana roles.
@@ -61486,9 +60079,6 @@ paths:
       summary: Get all roles
       tags:
         - roles
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/role/_query:
     post:
       description: Query Kibana roles with optional filters, paging, and sorting.
@@ -61551,9 +60141,6 @@ paths:
           description: Indicates a successful call.
       summary: Query roles
       tags: []
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/role/{name}:
     delete:
       description: Delete a Kibana role by its name.
@@ -61579,9 +60166,6 @@ paths:
       summary: Delete a role
       tags:
         - roles
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: Retrieve a Kibana role by its name.
       operationId: get-security-role-name
@@ -61633,9 +60217,6 @@ paths:
       summary: Get a role
       tags:
         - roles
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: Create a new Kibana role or update the attributes of an existing role. Kibana roles are stored in the Elasticsearch native realm.
       operationId: put-security-role-name
@@ -61691,9 +60272,6 @@ paths:
       summary: Create or update a role
       tags:
         - roles
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/security/roles:
     post:
       description: Create or update multiple Kibana roles in a single request.
@@ -61747,9 +60325,6 @@ paths:
       summary: Create or update roles
       tags:
         - roles
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/spaces/space:
     get:
       description: Retrieve all available Kibana spaces. The list includes only the spaces that the user is authorized to access.
@@ -61784,9 +60359,6 @@ paths:
       summary: Get all spaces
       tags:
         - spaces
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: Create a new Kibana space.
       operationId: post-spaces-space
@@ -61893,9 +60465,6 @@ paths:
       summary: Create a space
       tags:
         - spaces
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/spaces/space/{id}:
     delete:
       description: When you delete a space, all saved objects that belong to the space are automatically deleted, which is permanent and cannot be undone.
@@ -61922,9 +60491,6 @@ paths:
       summary: Delete a space
       tags:
         - spaces
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: Retrieve a single Kibana space by its identifier.
       operationId: get-spaces-space-id
@@ -61995,9 +60561,6 @@ paths:
       summary: Get a space
       tags:
         - spaces
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: Update an existing Kibana space.
       operationId: put-spaces-space-id
@@ -62120,9 +60683,6 @@ paths:
       summary: Update a space
       tags:
         - spaces
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/status:
     get:
       description: Returns Kibana's overall operational status and a per-service breakdown for Elasticsearch, Saved Objects, and registered plugins. The endpoint is intended for liveness and readiness checks (for example, by Kubernetes probes) and for operators monitoring a Kibana deployment. Unauthenticated callers receive a redacted response that exposes only the overall status level.
@@ -62235,9 +60795,6 @@ paths:
       summary: Get Kibana's current status
       tags:
         - system
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams:
     get:
       description: |-
@@ -62355,9 +60912,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/_disable:
     post:
       description: |-
@@ -62395,9 +60949,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/_enable:
     post:
       description: |-
@@ -62435,9 +60986,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/_resync:
     post:
       description: |-
@@ -62475,9 +61023,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}:
     delete:
       description: |-
@@ -62522,9 +61067,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -62622,9 +61164,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -62724,9 +61263,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}/_fork:
     post:
       description: |-
@@ -112292,9 +110828,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}/_ingest:
     get:
       description: |-
@@ -112369,9 +110902,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -112599,9 +111129,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}/_query:
     get:
       description: |-
@@ -112639,9 +111166,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -112702,9 +111226,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}/content/export:
     post:
       description: |-
@@ -112770,9 +111291,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}/content/import:
     post:
       description: |-
@@ -112825,9 +111343,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}/queries:
     get:
       deprecated: true
@@ -112886,9 +111401,6 @@ paths:
       tags:
         - significant_events
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}/queries/_bulk:
     post:
       deprecated: true
@@ -113002,9 +111514,6 @@ paths:
       tags:
         - significant_events
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}/queries/{queryId}:
     delete:
       deprecated: true
@@ -113057,9 +111566,6 @@ paths:
       tags:
         - significant_events
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       deprecated: true
       description: |-
@@ -113145,9 +111651,6 @@ paths:
       tags:
         - significant_events
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{name}/significant_events:
     get:
       deprecated: true
@@ -113259,9 +111762,6 @@ paths:
       tags:
         - significant_events
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{streamName}/attachments:
     get:
       description: |-
@@ -113349,9 +111849,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{streamName}/attachments/_bulk:
     post:
       description: |-
@@ -113453,9 +111950,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/streams/{streamName}/attachments/{attachmentType}/{attachmentId}:
     delete:
       description: |-
@@ -113525,9 +112019,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -113596,9 +112087,6 @@ paths:
       tags:
         - streams
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/tags:
     get:
       description: |-
@@ -113722,9 +112210,6 @@ paths:
       tags:
         - Tags
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -113799,9 +112284,6 @@ paths:
       tags:
         - Tags
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/tags/{id}:
     delete:
       description: |-
@@ -113840,9 +112322,6 @@ paths:
       tags:
         - Tags
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -113904,9 +112383,6 @@ paths:
       tags:
         - Tags
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -114022,9 +112498,6 @@ paths:
       tags:
         - Tags
       x-state: Experimental
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/task_manager/_health:
     get:
       description: |
@@ -114045,9 +112518,6 @@ paths:
       summary: Get the task manager health
       tags:
         - task manager
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/timeline:
     delete:
       description: |-
@@ -114110,9 +112580,6 @@ paths:
       summary: Delete Timelines or Timeline templates
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -114156,9 +112623,6 @@ paths:
       summary: Get Timeline or Timeline template details
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     patch:
       description: |-
         **Spaces method and path for this operation:**
@@ -114241,9 +112705,6 @@ paths:
       summary: Update a Timeline
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -114337,9 +112798,6 @@ paths:
       summary: Create a Timeline or Timeline template
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/timeline/_copy:
     post:
       description: |
@@ -114394,9 +112852,6 @@ paths:
       summary: Copies timeline or timeline template
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/timeline/_draft:
     get:
       description: |-
@@ -114468,9 +112923,6 @@ paths:
       summary: Get draft Timeline or Timeline template details
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |
         **Spaces method and path for this operation:**
@@ -114555,9 +113007,6 @@ paths:
       summary: Create a clean draft Timeline or Timeline template
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/timeline/_export:
     post:
       description: |-
@@ -114629,9 +113078,6 @@ paths:
       summary: Export Timelines
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/timeline/_favorite:
     patch:
       description: |-
@@ -114713,9 +113159,6 @@ paths:
       summary: Favorite a Timeline or Timeline template
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/timeline/_import:
     post:
       description: |-
@@ -114829,9 +113272,6 @@ paths:
       summary: Import Timelines
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/timeline/_prepackaged:
     post:
       description: |-
@@ -114913,9 +113353,6 @@ paths:
       summary: Install prepackaged Timelines
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/timeline/resolve:
     get:
       description: |-
@@ -114980,9 +113417,6 @@ paths:
       summary: Resolve a Timeline or Timeline template
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/timelines:
     get:
       description: |-
@@ -115126,9 +113560,6 @@ paths:
       summary: Get Timelines or Timeline templates
       tags:
         - Security Timeline API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/visualizations:
     get:
       description: |-
@@ -115350,9 +113781,6 @@ paths:
           source: |
             GET kbn:/api/visualizations?query=requests&per_page=10
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -115710,9 +114138,6 @@ paths:
       tags:
         - Visualizations
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/visualizations/{id}:
     delete:
       description: |-
@@ -115766,9 +114191,6 @@ paths:
           source: |
             DELETE kbn:/api/visualizations/1e4f0a30-b3c5-11ef-bd7a-2b6b1a8c0f3d
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -115850,9 +114272,6 @@ paths:
           source: |
             GET kbn:/api/visualizations/1e4f0a30-b3c5-11ef-bd7a-2b6b1a8c0f3d
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -115994,9 +114413,6 @@ paths:
       tags:
         - Visualizations
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows:
     delete:
       description: |-
@@ -116091,9 +114507,6 @@ paths:
               "ids": ["workflow-c3d4e5f6-a7b8-9012-cdef-234567890123", "workflow-d4e5f6a7-b8c9-0123-defa-345678901234"]
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -116247,9 +114660,6 @@ paths:
           source: |
             GET kbn://api/workflows?size=20&page=1&sortField=name&sortOrder=asc
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -116382,9 +114792,6 @@ paths:
               ]
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/aggs:
     get:
       description: |-
@@ -116451,9 +114858,6 @@ paths:
           source: |
             GET kbn://api/workflows/aggs?fields=tags&fields=createdBy
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/connectors:
     get:
       description: |-
@@ -116516,9 +114920,6 @@ paths:
           source: |
             GET kbn://api/workflows/connectors
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/executions/{executionId}:
     get:
       description: |-
@@ -116632,9 +115033,6 @@ paths:
           source: |
             GET kbn://api/workflows/executions/{executionId}?includeInput=true&includeOutput=true
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/executions/{executionId}/cancel:
     post:
       description: |-
@@ -116677,9 +115075,6 @@ paths:
           source: |
             POST kbn://api/workflows/executions/{executionId}/cancel
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/executions/{executionId}/children:
     get:
       description: |-
@@ -116740,9 +115135,6 @@ paths:
           source: |
             GET kbn://api/workflows/executions/{executionId}/children
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/executions/{executionId}/logs:
     get:
       description: |-
@@ -116847,9 +115239,6 @@ paths:
           source: |
             GET kbn://api/workflows/executions/{executionId}/logs?size=100&page=1
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/executions/{executionId}/resume:
     post:
       description: |-
@@ -116935,9 +115324,6 @@ paths:
               }
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/executions/{executionId}/step/{stepExecutionId}:
     get:
       description: |-
@@ -117035,9 +115421,6 @@ paths:
           source: |
             GET kbn://api/workflows/executions/{executionId}/step/{stepExecutionId}
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/executions/{executionId}/steps/{stepId}/resume/external:
     get:
       description: |-
@@ -117107,9 +115490,6 @@ paths:
           source: |
             GET kbn://api/workflows/executions/{executionId}/steps/{stepId}/resume/external?token={resumeToken}&approved=true
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -117180,9 +115560,6 @@ paths:
 
             {"severity":"high"}
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/executions/{executionId}/steps/{stepId}/resume/external/form:
     get:
       description: |-
@@ -117239,9 +115616,6 @@ paths:
           source: |
             GET kbn://api/workflows/executions/{executionId}/steps/{stepId}/resume/external/form?token={resumeToken}
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/export:
     post:
       description: |-
@@ -117335,9 +115709,6 @@ paths:
               "ids": ["workflow-a1b2c3d4-e5f6-7890-abcd-ef1234567890", "workflow-b2c3d4e5-f6a7-8901-bcde-f12345678901"]
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/managed/workflow/{id}:
     put:
       description: |-
@@ -117443,9 +115814,6 @@ paths:
               "tags": ["managed", "updated"]
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/mget:
     post:
       description: |-
@@ -117540,9 +115908,6 @@ paths:
               "source": ["name", "enabled"]
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/schema:
     get:
       description: |-
@@ -117607,9 +115972,6 @@ paths:
           source: |
             GET kbn://api/workflows/schema?loose=false
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/stats:
     get:
       description: |-
@@ -117658,9 +116020,6 @@ paths:
           source: |
             GET kbn://api/workflows/stats
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/step/test:
     post:
       description: |-
@@ -117771,9 +116130,6 @@ paths:
               "contextOverride": { "inputs": { "message": "override message" } }
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/test:
     post:
       description: |-
@@ -117873,9 +116229,6 @@ paths:
               "inputs": { "message": "test message" }
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/workflow:
     post:
       description: |-
@@ -118019,9 +116372,6 @@ paths:
               "yaml": "name: Example definition\nenabled: true\ndescription: This is a workflow example\ntriggers:\n  - type: manual\ninputs:\n  - name: message\n    type: string\n    default: \"hello world\"\nsteps:\n  - name: hello_world_step\n    type: console\n    with:\n      message: \"{{ inputs.message }}\"\n"
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/workflow/{id}:
     delete:
       description: |-
@@ -118079,9 +116429,6 @@ paths:
           source: |
             DELETE kbn://api/workflows/workflow/{id}
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -118160,9 +116507,6 @@ paths:
           source: |
             GET kbn://api/workflows/workflow/{id}
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -118275,9 +116619,6 @@ paths:
               "tags": ["production"]
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/workflow/{id}/clone:
     post:
       description: |-
@@ -118365,9 +116706,6 @@ paths:
           source: |
             POST kbn://api/workflows/workflow/{id}/clone
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/workflow/{id}/run:
     post:
       description: |-
@@ -118453,9 +116791,6 @@ paths:
               }
             }
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/workflow/{workflowId}/executions:
     get:
       description: |-
@@ -118645,9 +116980,6 @@ paths:
           source: |
             GET kbn://api/workflows/workflow/{workflowId}/executions?page=1&size=20&startedAfter=now-1d&startedBefore=now
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/workflow/{workflowId}/executions/cancel:
     post:
       description: |-
@@ -118690,9 +117022,6 @@ paths:
           source: |
             POST kbn://api/workflows/workflow/{workflowId}/executions/cancel
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /api/workflows/workflow/{workflowId}/executions/steps:
     get:
       description: |-
@@ -118822,9 +117151,6 @@ paths:
           source: |
             GET kbn://api/workflows/workflow/{workflowId}/executions/steps?includeInput=true
       x-state: Generally available
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/api/observability/slos:
     get:
       description: |
@@ -119003,9 +117329,6 @@ paths:
       summary: Get a paginated list of SLOs
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     post:
       description: |
         You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges.
@@ -119112,9 +117435,6 @@ paths:
       summary: Create an SLO
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/api/observability/slos/_bulk_delete:
     post:
       description: |
@@ -119190,9 +117510,6 @@ paths:
       summary: Bulk delete SLO definitions and their associated summary and rollup data.
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/api/observability/slos/_bulk_delete/{taskId}:
     get:
       description: |
@@ -119277,9 +117594,6 @@ paths:
       summary: Retrieve the status of the bulk deletion
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/api/observability/slos/_bulk_purge_rollup:
     post:
       description: |
@@ -119366,9 +117680,6 @@ paths:
       summary: Batch delete rollup and summary data
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/api/observability/slos/_delete_instances:
     post:
       description: |
@@ -119437,9 +117748,6 @@ paths:
       summary: Batch delete rollup and summary data
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/api/observability/slos/{sloId}:
     delete:
       description: |
@@ -119507,9 +117815,6 @@ paths:
       summary: Delete an SLO
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     get:
       description: |
         You must have the `read` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges.
@@ -119628,9 +117933,6 @@ paths:
       summary: Get an SLO
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
     put:
       description: |
         You must have the `write` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges.
@@ -119753,9 +118055,6 @@ paths:
       summary: Update an SLO
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/api/observability/slos/{sloId}/_reset:
     post:
       description: |
@@ -119860,9 +118159,6 @@ paths:
       summary: Reset an SLO
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/api/observability/slos/{sloId}/disable:
     post:
       description: |
@@ -119930,9 +118226,6 @@ paths:
       summary: Disable an SLO
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/api/observability/slos/{sloId}/enable:
     post:
       description: |
@@ -120000,9 +118293,6 @@ paths:
       summary: Enable an SLO
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
   /s/{spaceId}/internal/observability/slos/_definitions:
     get:
       description: |
@@ -120075,9 +118365,6 @@ paths:
       summary: Get the SLO definitions
       tags:
         - slo
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
 components:
   examples:
     APM_UI_agent_configuration_environments_200_response1:
