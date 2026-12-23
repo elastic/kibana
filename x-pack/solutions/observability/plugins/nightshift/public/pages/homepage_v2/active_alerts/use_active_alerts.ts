@@ -171,16 +171,17 @@ export const useActiveAlerts = (queryString?: string) => {
           http,
           search,
           spaceId,
-          pageSize: ACTIVE_ALERTS_PAGE_SIZE,
           queryString: trimmedQuery,
           signal,
-        }).catch((): ActiveAlert[] => []),
+        }).catch(() => ({ alerts: [] as ActiveAlert[], isTruncated: false })),
       ]);
       return {
-        alerts: [...classic.alerts, ...v2].sort(byNewestStart).slice(0, ACTIVE_ALERTS_PAGE_SIZE),
-        // v2 has no cheap total, so its share is what the page fetched: a floor when it is full.
-        total: classic.total + v2.length,
-        isTotalApproximate: v2.length >= ACTIVE_ALERTS_PAGE_SIZE,
+        alerts: [...classic.alerts, ...v2.alerts]
+          .sort(byNewestStart)
+          .slice(0, ACTIVE_ALERTS_PAGE_SIZE),
+        // v2 has no cheap total, so its share is what the scan read: a floor when it was full.
+        total: classic.total + v2.alerts.length,
+        isTotalApproximate: v2.isTruncated,
       };
     },
     select: (result) => result.alerts,

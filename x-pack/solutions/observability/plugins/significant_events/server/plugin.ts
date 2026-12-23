@@ -40,6 +40,7 @@ import {
   registerAfterInvestigationHook,
 } from './lib/significant_events/events/severity';
 import { getSignificantEventsMaintenanceStateSavedObjectType } from './lib/maintenance/saved_object';
+import { nightshiftSetupStateSavedObjectType } from './lib/nightshift_setup/saved_object';
 import {
   createRunQuotaInternalRepository,
   releaseRunQuota,
@@ -184,6 +185,7 @@ export class SignificantEventsPlugin implements Plugin<
     core.savedObjects.registerType(sourceKnowledgeStateSavedObjectType);
     core.savedObjects.registerType(runQuotaSettingsSavedObjectType);
     core.savedObjects.registerType(runQuotaLedgerSavedObjectType);
+    core.savedObjects.registerType(nightshiftSetupStateSavedObjectType);
 
     plugins.elasticApps.registerProvider(
       createElasticAppsProvider({

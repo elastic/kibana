@@ -40,6 +40,7 @@ import {
   getAutomationsRunCountsRoute,
   getAutomationsLastRunsRoute,
   repairAutomationRoute,
+  ensureDefaultSignificantEventsAutomationRoute,
 } from './automations';
 import { getMemoryAvailabilityRoute } from './get_memory_availability';
 import { listMemoryPagesRoute } from './list_memory_pages';
@@ -85,6 +86,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...listDecisionTreeVersionsRoute,
   ...getDecisionTreeVersionRoute,
   ...createAutomationRoute,
+  ...ensureDefaultSignificantEventsAutomationRoute,
   ...listAutomationsRoute,
   ...getAutomationRoute,
   ...updateAutomationRoute,

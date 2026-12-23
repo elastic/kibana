@@ -20,6 +20,11 @@ import {
   NIGHTSHIFT_ENABLED_FLAG,
   SETTINGS_TAB_IDS,
 } from '@kbn/nightshift-shared';
+import {
+  NIGHTSHIFT_INVESTIGATION_ID_QUERY_PARAM,
+  NIGHTSHIFT_SEARCH_QUERY_PARAM,
+  NIGHTSHIFT_SEVERITY_QUERY_PARAM,
+} from '@kbn/nightshift-investigations-plugin/common';
 import { NIGHTSHIFT_APP_ROUTE } from '../../common/constants';
 import { getNightshiftPageBackground } from '../common/page_background';
 import {
@@ -71,6 +76,8 @@ const getExecutionContextPage = (pathname: string, canUseAutomationsPage: boolea
       return canUseAutomationsPage ? 'automations' : 'landing';
     case 'homepage-v2':
       return 'homepage-v2';
+    case 'investigations':
+      return 'landing';
     default:
       return 'landing';
   }
@@ -239,7 +246,10 @@ export function NightshiftPage(): React.ReactElement | null {
     () => application.navigateToUrl(automationsHref),
     [application, automationsHref]
   );
-  const investigationsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/' });
+  // The Investigations page lives at `/investigations`; the root path is the homepage.
+  const investigationsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+    path: '/investigations',
+  });
   const navigateToInvestigations = useCallback(
     () => application.navigateToUrl(investigationsHref),
     [application, investigationsHref]
@@ -248,7 +258,16 @@ export function NightshiftPage(): React.ReactElement | null {
   const isSourcesPage = pathname === '/sources' || pathname.startsWith('/sources/');
   const isDetectionPage = pathname === '/detections' || pathname.startsWith('/detections/');
   const isSettingsPage = pathname === '/settings' || pathname.startsWith('/settings/');
-  const isHomepageV2Page = pathname === '/homepage-v2' || pathname.startsWith('/homepage-v2/');
+  // The root is the homepage. The investigation locator and old shared links open the
+  // Investigations page's flyout at `/?investigationId=...`; those redirect to `/investigations`.
+  const isRootPath = pathname === '/' || pathname === '';
+  const hasInvestigationsDeepLink = [
+    NIGHTSHIFT_INVESTIGATION_ID_QUERY_PARAM,
+    NIGHTSHIFT_SEARCH_QUERY_PARAM,
+    NIGHTSHIFT_SEVERITY_QUERY_PARAM,
+  ].some((param) => new URLSearchParams(search).has(param));
+  const isHomepageV2Page =
+    isRootPath || pathname === '/homepage-v2' || pathname.startsWith('/homepage-v2/');
   const canUseAutomationsPage = canUseAutomations && pathname.startsWith('/automations');
   const isAutomationDetailRoute = pathname.startsWith('/automations/');
 
@@ -382,8 +401,15 @@ export function NightshiftPage(): React.ReactElement | null {
     background: ${pageBackground};
   `;
 
-  // The homepage v2 prototype owns its own onboarding, so it renders whether or not the space is
-  // set up.
+  // The homepage owns its own onboarding, so it renders whether or not the space is set up.
+  // The not-set-up state is `needsSetup` (and `isSetupPending` while it loads), derived above from
+  // `useInvestigatorServiceAccount()`; pass it to `<HomepageV2Page />` to show the setup UI here.
+  // The gate below that sends every other page to `SetupNightshiftOnboarding` is unchanged.
+  // Move deep links to `/investigations`, so closing the flyout or clearing the search (which
+  // empty the query string) keeps the user on the Investigations page.
+  if (isRootPath && hasInvestigationsDeepLink) {
+    return <Redirect to={{ pathname: '/investigations', search }} />;
+  }
   if (isHomepageV2Page) {
     return (
       <ObservabilityPageTemplate

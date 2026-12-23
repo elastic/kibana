@@ -16,3 +16,4 @@ export { getAutomationRunActivityRoute } from './get_automation_run_activity';
 export { getAutomationsRunCountsRoute } from './get_automations_run_counts';
 export { repairAutomationRoute } from './repair_automation';
 export { getAutomationsLastRunsRoute } from './get_automations_last_runs';
+export { ensureDefaultSignificantEventsAutomationRoute } from './ensure_default_significant_events_automation';

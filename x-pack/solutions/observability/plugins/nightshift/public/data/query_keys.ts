@@ -21,6 +21,7 @@ export const SOURCES_QUERY_KEY = ['nightshiftSources'] as const;
 export const FEATURES_QUERY_KEY = ['features'] as const;
 export const TOPOLOGY_QUERY_KEY = ['nightshiftTopology'] as const;
 export const NIGHTSHIFT_ONBOARDING_QUERY_KEY = ['nightshift.onboarding'] as const;
+export const NIGHTSHIFT_SETUP_QUERY_KEY = ['nightshift.setup'] as const;
 
 export const INVESTIGATION_AVAILABILITY_QUERY_KEY = [
   'nightshift.investigationAvailability',

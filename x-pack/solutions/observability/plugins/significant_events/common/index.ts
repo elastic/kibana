@@ -127,3 +127,17 @@ export type {
   PeriodCost,
   TokenTrackingCoverage,
 } from './cost';
+
+export {
+  NIGHTSHIFT_SETUP_STALE_AFTER_MS,
+  createInitialNightshiftSetupState,
+} from './nightshift_setup';
+export type {
+  NightshiftSetupDiscoveryStep,
+  NightshiftSetupError,
+  NightshiftSetupErrorCode,
+  NightshiftSetupGenerationStep,
+  NightshiftSetupState,
+  NightshiftSetupStatus,
+  NightshiftSetupStepStatus,
+} from './nightshift_setup';
