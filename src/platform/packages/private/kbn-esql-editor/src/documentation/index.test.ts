@@ -18,4 +18,18 @@ describe('getESQLDocsSections', () => {
     expect(groups.slice(1)).toEqual(expect.arrayContaining(Object.values(generatedGroups)));
     expect(groups).toHaveLength(Object.values(generatedGroups).length + 1);
   });
+
+  it('translates the operators label and description separately', async () => {
+    await jest.isolateModulesAsync(async () => {
+      const { i18n } = await import('@kbn/i18n');
+      i18n.init({
+        locale: 'fr-FR',
+        messages: { 'esqlEditor.documentationESQL.operators': 'Opérateurs' },
+      });
+      const { functions } = await import('./generated/operators');
+
+      expect(functions.label).toBe('Opérateurs');
+      expect(functions.description).toBe('ES|QL supports the following operators:');
+    });
+  });
 });

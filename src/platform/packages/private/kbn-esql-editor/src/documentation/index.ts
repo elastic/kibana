@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { i18n } from '@kbn/i18n';
-import type { LanguageDocumentationSections } from '../types';
+import type { LanguageDocumentationSections } from '@kbn/language-documentation';
 
 /** Loads the ES|QL documentation sections in their own chunk. */
 export const getESQLDocsSections = async (): Promise<LanguageDocumentationSections> => {
@@ -24,7 +24,7 @@ export const getESQLDocsSections = async (): Promise<LanguageDocumentationSectio
   return {
     groups: [
       {
-        label: i18n.translate('languageDocumentation.esqlSections.initialSectionLabel', {
+        label: i18n.translate('esqlEditor.esqlSections.initialSectionLabel', {
           defaultMessage: 'ES|QL',
         }),
         items: [],
