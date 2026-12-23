@@ -8,6 +8,7 @@
 import pRetry, { AbortError } from 'p-retry';
 import { createServerStepDefinition, KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
+import { ExecutionError } from '@kbn/workflows/server';
 import type { RuleResponse } from '../../../../common/api/detection_engine/model/rule_schema';
 import { REVIEW_RULE_INSTALLATION_URL } from '../../../../common/api/detection_engine/prebuilt_rules/urls';
 import { DETECTION_ENGINE_RULES_URL_FIND } from '../../../../common/constants';
@@ -29,23 +30,37 @@ interface Page {
 }
 
 const PAGE_SIZE = 500;
-// Ten pages hold every rule of today's catalog four times over.
-const MAX_PAGES = 10;
+// 20,000 rules. A partial list would be judged as complete, so past this the step fails.
+const MAX_PAGES = 40;
 const RETRIES = 5;
-// Long enough for a whole query: a cut one can hide a condition or turn an exclusion into a restriction.
+// 97% of prebuilt queries fit whole. A cut one can hide a condition, so it ends with "…".
+const QUERY_LENGTH = 4000;
 const DESCRIPTION_LENGTH = 1000;
-const QUERY_LENGTH = 1500;
+const FILTERS_LENGTH = 1000;
 const INSTALLABLE_FIELDS = [
   'description',
   'query',
+  'language',
+  'filters',
   'threat',
   'related_integrations',
   'index',
+  'data_view_id',
   'version',
 ];
 
 const cut = (text: string | undefined, length: number): string | undefined =>
   text && text.length > length ? `${text.slice(0, length)}…` : text;
+
+const textOf = (rule: RuleResponse, key: 'query' | 'language' | 'data_view_id') => {
+  const value = key in rule ? (rule as Record<string, unknown>)[key] : undefined;
+  return typeof value === 'string' ? value : undefined;
+};
+
+const filtersOf = (rule: RuleResponse): string | undefined =>
+  'filters' in rule && Array.isArray(rule.filters) && rule.filters.length > 0
+    ? cut(JSON.stringify(rule.filters), FILTERS_LENGTH)
+    : undefined;
 
 const toCandidate = (rule: RuleResponse, installed: boolean, score: number): CoverageCandidate => ({
   rule_id: rule.rule_id,
@@ -53,26 +68,31 @@ const toCandidate = (rule: RuleResponse, installed: boolean, score: number): Cov
   name: rule.name,
   installed,
   version: rule.version,
+  type: rule.type,
+  language: textOf(rule, 'language'),
   index: 'index' in rule ? rule.index : undefined,
+  data_view_id: textOf(rule, 'data_view_id'),
   integrations: rule.related_integrations?.map(({ package: name }) => name),
   techniques: techniquesOf(rule),
   description: cut(rule.description, DESCRIPTION_LENGTH) ?? '',
-  query:
-    'query' in rule && typeof rule.query === 'string' ? cut(rule.query, QUERY_LENGTH) : undefined,
+  query: cut(textOf(rule, 'query'), QUERY_LENGTH),
+  filters: filtersOf(rule),
   score: Math.round(score * 10) / 10,
 });
 
 /** Reads every page, one at a time, so a review holds at most one slot of a route. */
 const readAll = async (read: (page: number) => Promise<Page>): Promise<RuleResponse[]> => {
   const rules: RuleResponse[] = [];
+  let total = 0;
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const { rules: batch, total } = await read(page);
+    const { rules: batch, total: count } = await read(page);
     rules.push(...batch);
+    total = count;
     if (batch.length === 0 || rules.length >= total) {
-      break;
+      return rules;
     }
   }
-  return rules;
+  throw new Error(`Read ${rules.length} of ${total} rules, too many to score`);
 };
 
 const readInstalled = (contextManager: ContextManager): Promise<RuleResponse[]> =>
@@ -114,8 +134,12 @@ export const findCoverageCandidatesStepDefinition = createServerStepDefinition({
   ...findCoverageCandidatesStepCommonDefinition,
   handler: async ({ input, contextManager }) => {
     const terms = toSearchTerms(input);
+    // An empty list would read as "nothing covers the gap" and start a rule draft.
     if (isEmpty(terms)) {
-      return { output: { candidates: [], installed_total: 0, installable_total: 0 } };
+      throw new ExecutionError({
+        type: 'NoSearchTerms',
+        message: 'The gap has no search terms: no technique id and no meaningful word',
+      });
     }
 
     try {

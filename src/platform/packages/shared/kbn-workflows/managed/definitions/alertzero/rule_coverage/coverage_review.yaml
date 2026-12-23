@@ -536,8 +536,9 @@ steps:
 
         {{ steps.find_candidates.output.candidates | json }}
 
-        A candidate matches only when both are true. Read its description and query
-        before you judge, not only its name:
+        A candidate matches only when both are true. Read its description, query,
+        filters and type before you judge, not only its name. A query or filters that
+        end with "…" were cut, so do not read a missing condition as absent:
         1. It detects the same behavior, not only the same tactic or technique. One
            technique covers many behaviors, and a rule for one of them does not cover
            the others.
@@ -1462,7 +1463,9 @@ steps:
 
   # Count a draft that may pass next time, so the gap is retired once it reaches the cap
   # (`creation_exhausted`). A failed write leaves the count where it was, and the next
-  # sweep tries again.
+  # sweep tries again. When Hunt re-hunts the report while the gap is pending, it rewrites
+  # the whole gap and the count starts over. That is on purpose: the rewrite brings new
+  # evidence, so drafting gets fresh attempts, and Hunt's own retry cap bounds the rewrites.
   - name: record_creation_attempt
     type: context-engine.updateKi
     on-failure:

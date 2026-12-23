@@ -36,8 +36,10 @@ const installableSmb = rule({
   rule_id: 'smb-prebuilt',
   name: 'Lateral Movement via SMB Admin Shares',
   description: 'x'.repeat(1200),
-  query: 'y'.repeat(1700),
-});
+  query: 'y'.repeat(4500),
+  language: 'kuery',
+  filters: [{ query: { match_phrase: { 'event.module': 'system' } } }],
+} as Partial<RuleResponse>);
 const unrelated = rule({ rule_id: 'dns', name: 'DNS Tunneling' });
 
 describe('findCoverageCandidatesStepDefinition', () => {
@@ -74,8 +76,31 @@ describe('findCoverageCandidatesStepDefinition', () => {
     const [, installable] = result.output?.candidates ?? [];
     expect(installable).not.toHaveProperty('id');
     expect(installable.description.length).toBe(1001);
-    expect(installable.query?.length).toBe(1501);
+    expect(installable.query?.length).toBe(4001);
+    expect(installable.query?.endsWith('…')).toBe(true);
+    expect(installable).toMatchObject({
+      type: 'query',
+      language: 'kuery',
+      filters: '[{"query":{"match_phrase":{"event.module":"system"}}}]',
+    });
     expect(installable.score).toBeGreaterThan(0);
+  });
+
+  it('fails rather than score a list it could not read whole', async () => {
+    callKibanaApi.mockImplementation(async ({ path }) => ({
+      status: 200,
+      headers: {},
+      body:
+        path === DETECTION_ENGINE_RULES_URL_FIND
+          ? { data: [smb], total: 50_000 }
+          : pageOf([installableSmb]),
+    }));
+
+    await expect(run({ word: 'SMB', limit: 8 })).rejects.toThrow('too many to score');
+    const finds = callKibanaApi.mock.calls.filter(
+      ([{ path }]) => path === DETECTION_ENGINE_RULES_URL_FIND
+    );
+    expect(finds).toHaveLength(40);
   });
 
   it('reads every page of both lists, one request at a time', async () => {
@@ -114,10 +139,11 @@ describe('findCoverageCandidatesStepDefinition', () => {
     expect(result.output?.installable_total).toBe(5);
   });
 
-  it('reads nothing for a gap without terms', async () => {
-    const result = await run({ phrases: [' '], limit: 8 });
+  it('fails for a gap without terms, so an empty list never reads as no coverage', async () => {
+    await expect(run({ phrases: ['suspicious process'], limit: 8 })).rejects.toThrow(
+      'no search terms'
+    );
     expect(callKibanaApi).not.toHaveBeenCalled();
-    expect(result.output).toEqual({ candidates: [], installed_total: 0, installable_total: 0 });
   });
 
   it('retries a busy prebuilt route', async () => {

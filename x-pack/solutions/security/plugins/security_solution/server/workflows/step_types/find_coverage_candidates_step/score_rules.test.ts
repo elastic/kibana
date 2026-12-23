@@ -161,6 +161,25 @@ describe('scoreRules', () => {
     expect(ranked.map(({ rule: r }) => r.rule_id)).toEqual(['description', 'query']);
   });
 
+  it('counts a product named only in the index patterns or integrations', () => {
+    const byIndex = { ...rule('index', 'Suspicious Login'), index: ['logs-okta.system-*'] };
+    const byIntegration = {
+      ...rule('integration', 'Suspicious Login'),
+      related_integrations: [{ package: 'okta', version: '^3.0.0' }],
+    } as RuleResponse;
+    const ranked = scoreRules(
+      [...filler, byIndex, byIntegration] as RuleResponse[],
+      toSearchTerms({ word: 'Okta' })
+    );
+    expect(ranked.map(({ rule: r }) => r.rule_id).sort()).toEqual(['index', 'integration']);
+  });
+
+  it('keeps a match on a word nearly every rule shares', () => {
+    const rules = [rule('a', 'SMB Share'), rule('b', 'SMB Session'), rule('c', 'DNS')];
+    const ranked = scoreRules(rules, toSearchTerms({ phrases: ['SMB'] }));
+    expect(ranked.map(({ rule: r }) => r.rule_id).sort()).toEqual(['a', 'b']);
+  });
+
   it('adds a bonus when a rule holds every word of a phrase', () => {
     const target = rule('target', 'Admin Share Access');
     const rules = [...filler, target];

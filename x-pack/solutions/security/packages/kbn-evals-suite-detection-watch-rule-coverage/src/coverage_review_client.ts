@@ -190,7 +190,7 @@ interface OpenRun {
 interface CoverageIndexClient {
   index: OmitThisParameter<EsClient['index']>;
   delete: OmitThisParameter<EsClient['delete']>;
-  search: OmitThisParameter<EsClient['search']>;
+  get: OmitThisParameter<EsClient['get']>;
 }
 
 /**
@@ -346,13 +346,13 @@ export class CoverageReviewClient {
       return undefined;
     }
     try {
-      const { hits } = await this.esClient.search({
+      // A GET is real time; a search right after the last round is written can miss it.
+      const { _source: source } = await this.esClient.get({
         index: CONVERSATIONS_INDEX,
-        size: 1,
-        query: { ids: { values: [conversationId] } },
-        _source: ['conversation_rounds.model_usage.llm_calls'],
+        id: conversationId,
+        _source_includes: ['conversation_rounds.model_usage.llm_calls'],
       });
-      const agentCalls = countRoundCalls(hits.hits[0]?._source);
+      const agentCalls = countRoundCalls(source);
       if (agentCalls === undefined) {
         return undefined;
       }

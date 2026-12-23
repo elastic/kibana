@@ -17,7 +17,7 @@ const PART = /[._-]+/;
 const LETTERS = /^[a-z]+$/;
 const SUFFIXES = ['ions', 'ion', 'ings', 'ing', 'ed', 'es', 's', 'e'];
 const NAME_WEIGHT = 2;
-const QUERY_WEIGHT = 0.5;
+const SOURCE_WEIGHT = 0.5;
 const DISTINCT_BONUS = 3;
 const PHRASE_BONUS = 2;
 const TECHNIQUE_BONUS = 3;
@@ -128,11 +128,19 @@ export const techniquesOf = ({ threat = [] }: Partial<RuleResponse>): string[] =
 const queryOf = (rule: RuleResponse): string =>
   'query' in rule && typeof rule.query === 'string' ? rule.query : '';
 
+/** The query, index patterns and integrations: where a rule names the data it reads. */
+const sourceOf = (rule: RuleResponse): string =>
+  [
+    queryOf(rule),
+    ...('index' in rule && Array.isArray(rule.index) ? rule.index : []),
+    ...(rule.related_integrations ?? []).map(({ package: name }) => name),
+  ].join(' ');
+
 interface Indexed {
   rule: RuleResponse;
   name: Set<string>;
   description: Set<string>;
-  query: Set<string>;
+  source: Set<string>;
   techniques: string[];
 }
 
@@ -148,7 +156,7 @@ const indexRule = (rule: RuleResponse): Indexed => {
     rule,
     name: tokenize(rule.name),
     description: tokenize(rule.description),
-    query: tokenize(queryOf(rule)),
+    source: tokenize(sourceOf(rule)),
     techniques: techniquesOf(rule),
   };
   indexed.set(rule, entry);
@@ -157,9 +165,9 @@ const indexRule = (rule: RuleResponse): Indexed => {
 
 /**
  * Scores rules against the search terms, and returns those with a score above 0, best first.
- * A word counts more when fewer rules contain it: twice in the name, half in the query. The
- * distinctive word, a whole phrase and the technique add a fixed bonus. Scores rank candidates;
- * they are not evidence of a match.
+ * A word counts more when fewer rules contain it: twice in the name, half in the query, index
+ * patterns or integrations. The distinctive word, a whole phrase and the technique add a fixed
+ * bonus. Scores rank candidates; they are not evidence of a match.
  */
 export const scoreRules = (
   rules: RuleResponse[],
@@ -169,23 +177,27 @@ export const scoreRules = (
   const frequency = new Map<string, number>();
   corpus
     .map(indexRule)
-    .forEach(({ name, description, query }) =>
-      new Set([...name, ...description, ...query]).forEach((token) =>
+    .forEach(({ name, description, source }) =>
+      new Set([...name, ...description, ...source]).forEach((token) =>
         frequency.set(token, (frequency.get(token) ?? 0) + 1)
       )
     );
-  const rarity = (token: string) => Math.log(corpus.length / (1 + (frequency.get(token) ?? 0)));
+  // BM25's rarity: always above 0, so a word most rules share still counts a little.
+  const rarity = (token: string) => {
+    const count = frequency.get(token) ?? 0;
+    return Math.log(1 + (corpus.length - count + 0.5) / (count + 0.5));
+  };
 
   return rules
     .map(indexRule)
-    .map(({ rule, name, description, query, techniques }) => {
+    .map(({ rule, name, description, source, techniques }) => {
       const weight = (token: string) =>
         name.has(token)
           ? NAME_WEIGHT
           : description.has(token)
             ? 1
-            : query.has(token)
-              ? QUERY_WEIGHT
+            : source.has(token)
+              ? SOURCE_WEIGHT
               : 0;
       const wordScore = terms.words.reduce((sum, token) => sum + weight(token) * rarity(token), 0);
       const distinct = terms.distinct.some((token) => weight(token) > 0);

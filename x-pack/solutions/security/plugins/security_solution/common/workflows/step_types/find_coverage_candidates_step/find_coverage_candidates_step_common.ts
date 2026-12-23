@@ -51,15 +51,22 @@ const candidateSchema = lazySchema(() =>
     installed: z.boolean(),
     enabled: z.boolean().optional(),
     version: z.number().optional(),
+    type: z.string().describe('Rule type, for example query, eql, esql, threshold'),
+    language: z.string().optional(),
     index: z.array(z.string()).optional(),
+    data_view_id: z.string().optional(),
     integrations: z.array(z.string()).optional(),
     techniques: z.array(z.string()),
     description: z.string(),
-    query: z.string().optional(),
+    query: z.string().optional().describe('Ends with "…" when cut'),
+    filters: z
+      .string()
+      .optional()
+      .describe('The rule filters as JSON, which narrow the query further. Ends with "…" when cut'),
     score: z
       .number()
       .describe(
-        'How well the rule name, description and techniques match the search terms. It ranks candidates and is not evidence of a match'
+        'How well the rule matches the search terms. It ranks candidates and is not evidence of a match'
       ),
   })
 );
@@ -103,7 +110,7 @@ export const findCoverageCandidatesStepCommonDefinition: BaseStepDefinition<
       'xpack.securitySolution.workflows.steps.findCoverageCandidates.documentation.details',
       {
         defaultMessage:
-          'Reads every installed rule and every installable prebuilt rule, and scores each against the search terms: each word in its name or description, counting more when few rules contain it, the distinctive word, and its MITRE techniques. Returns the best installed rules first, then the best installable ones, with descriptions and queries shortened.',
+          'Reads every installed rule and every installable prebuilt rule, and scores each against the search terms: each word in its name, description, query, index patterns or integrations, counting more when few rules contain it, the distinctive word, whole phrases, and its MITRE techniques. Returns the best installed rules first, then the best installable ones. Fails when the gap has no search terms, or when a list is too long to read whole.',
       }
     ),
     examples: [

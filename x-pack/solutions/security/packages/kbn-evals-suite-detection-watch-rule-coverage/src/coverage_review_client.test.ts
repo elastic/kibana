@@ -146,8 +146,8 @@ describe('CoverageReviewClient', () => {
   const esClient = {
     index: jest.fn().mockResolvedValue({}),
     delete: jest.fn().mockResolvedValue({}),
-    search: jest.fn().mockResolvedValue({
-      hits: { hits: [{ _source: { conversation_rounds: [{ model_usage: { llm_calls: 9 } }] } }] },
+    get: jest.fn().mockResolvedValue({
+      _source: { conversation_rounds: [{ model_usage: { llm_calls: 9 } }] },
     }),
   };
   const log = new ToolingLog();
@@ -176,9 +176,7 @@ describe('CoverageReviewClient', () => {
       checkFailed: false,
       usage: { inputTokens: 120, modelCalls: 9 },
     });
-    expect(esClient.search).toHaveBeenCalledWith(
-      expect.objectContaining({ query: { ids: { values: ['check-id'] } } })
-    );
+    expect(esClient.get).toHaveBeenCalledWith(expect.objectContaining({ id: 'check-id' }));
     expect(fetch.mock.calls.map(([path, { method }]) => `${method} ${path}`)).toEqual([
       expect.stringMatching(/^POST .*\/run$/),
       'GET /api/workflows/executions/run-id',
