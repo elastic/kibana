@@ -5,7 +5,10 @@
  * 2.0.
  */
 
+import { AIMessage } from '@langchain/core/messages';
+import { OutputParserException } from '@langchain/core/output_parsers';
 import { INVALID_SPAN_CONTEXT, TraceFlags, trace } from '@opentelemetry/api';
+import { ExecutionError } from '@kbn/workflows/server';
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { InferenceConnectorType, type InferenceConnector } from '@kbn/inference-common';
@@ -271,15 +274,11 @@ describe('aiPromptStepDefinition', () => {
           },
         };
 
-        const mockStructuredResponse = {
-          response: {
+        mockRunnable.invoke.mockResolvedValue({
+          parsed: {
             summary: 'This is a summary',
             sentiment: 'positive',
           },
-        };
-
-        mockRunnable.invoke.mockResolvedValue({
-          parsed: mockStructuredResponse,
           raw: {
             response_metadata: { tokens_used: 150 },
           },
@@ -291,13 +290,8 @@ describe('aiPromptStepDefinition', () => {
           {
             type: 'object',
             properties: {
-              response: {
-                type: 'object',
-                properties: {
-                  summary: { type: 'string' },
-                  sentiment: { type: 'string' },
-                },
-              },
+              summary: { type: 'string' },
+              sentiment: { type: 'string' },
             },
           },
           {
@@ -331,7 +325,7 @@ describe('aiPromptStepDefinition', () => {
           input: { ...mockContext.input, schema: { type: 'object', properties: {} } },
         };
         mockRunnable.invoke.mockResolvedValue({
-          parsed: { response: {} },
+          parsed: {},
           raw: {
             response_metadata: { model: 'm' },
             usage_metadata: {
@@ -403,6 +397,7 @@ describe('aiPromptStepDefinition', () => {
                 items: { type: 'string' },
               },
             },
+            required: ['response'],
           },
           {
             name: 'extract_structured_response',
@@ -415,6 +410,322 @@ describe('aiPromptStepDefinition', () => {
           output: expect.objectContaining({
             content: ['item1', 'item2', 'item3'],
           }),
+        });
+      });
+
+      it('sends an object schema with root additionalProperties as is', async () => {
+        const schema = {
+          type: 'object',
+          properties: { verdict: { type: 'string' } },
+          required: ['verdict'],
+          additionalProperties: false,
+        };
+        mockRunnable.invoke.mockResolvedValue({ parsed: { verdict: 'benign' }, raw: {} });
+
+        const result = await handler({ ...mockContext, input: { ...mockContext.input, schema } });
+
+        expect(mockChatModel.withStructuredOutput).toHaveBeenCalledWith(schema, expect.any(Object));
+        expect(result.output.content).toEqual({ verdict: 'benign' });
+      });
+
+      it.each([
+        [
+          'a root keyword the adapter drops',
+          {
+            type: 'object',
+            properties: { a: { type: 'string' }, b: { type: 'string' } },
+            anyOf: [{ required: ['a'] }, { required: ['b'] }],
+          },
+        ],
+        ['no top-level type', { properties: { a: { type: 'string' } } }],
+        ['a type list', { type: ['object', 'null'], properties: { a: { type: 'string' } } }],
+        ['no properties', { type: 'object' }],
+        [
+          'additionalProperties without properties',
+          { type: 'object', additionalProperties: { type: 'string' } },
+        ],
+      ])('wraps an object schema with %s, so none of it is dropped', async (_, schema) => {
+        mockRunnable.invoke.mockResolvedValue({ parsed: { response: { a: 'x' } }, raw: {} });
+
+        const result = await handler({ ...mockContext, input: { ...mockContext.input, schema } });
+
+        expect(mockChatModel.withStructuredOutput).toHaveBeenCalledWith(
+          { type: 'object', properties: { response: schema }, required: ['response'] },
+          expect.any(Object)
+        );
+        expect(result.output.content).toEqual({ a: 'x' });
+      });
+
+      it.each([false, 0, '', null])(
+        'returns falsy wrapped response %p without re-asking',
+        async (response) => {
+          const schema = { type: ['boolean', 'number', 'string', 'null'] };
+          mockRunnable.invoke.mockResolvedValueOnce({ parsed: { response }, raw: {} });
+
+          const result = await handler({ ...mockContext, input: { ...mockContext.input, schema } });
+
+          expect(result.output.content).toBe(response);
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
+        }
+      );
+
+      describe('when the model returns output that does not match the schema', () => {
+        const contextWithSchema = () => ({
+          ...mockContext,
+          input: {
+            ...mockContext.input,
+            schema: { type: 'object', properties: { verdict: { type: 'string' } } },
+          },
+        });
+
+        const good = { parsed: { verdict: 'tp' }, raw: new AIMessage({ content: '' }) };
+        const goodWithUsage = {
+          parsed: { verdict: 'tp' },
+          raw: new AIMessage({
+            content: '',
+            usage_metadata: { input_tokens: 20, output_tokens: 7, total_tokens: 27 },
+          }),
+        };
+        const lastTwoMessages = (call: number) => mockRunnable.invoke.mock.calls[call][0].slice(-2);
+
+        it('re-asks once after a text-only reply, sending the reply back', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: 'plain text' }) })
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.content).toEqual({ verdict: 'tp' });
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
+          const [assistant, user] = lastTwoMessages(1);
+          expect(assistant).toEqual({ role: 'assistant', content: 'plain text' });
+          expect(user.content).toContain(
+            'it called no tool; it replied with 10 characters of text'
+          );
+          expect(user.content).toContain('Call extract_structured_response exactly once');
+          const firstMessages = mockRunnable.invoke.mock.calls[0][0];
+          expect(mockRunnable.invoke.mock.calls[1][0].slice(0, firstMessages.length)).toEqual(
+            firstMessages
+          );
+        });
+
+        it('re-asks once after an OutputParserException, quoting the raw tool arguments', async () => {
+          mockRunnable.invoke
+            .mockRejectedValueOnce(
+              new OutputParserException(
+                'Failed to parse. Error: Failed parsing arguments',
+                JSON.stringify([
+                  {
+                    toolCallId: 't1',
+                    function: { name: 'extract_structured_response', arguments: '{"a":1}}' },
+                  },
+                ])
+              )
+            )
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.content).toEqual({ verdict: 'tp' });
+          expect(lastTwoMessages(1)[0].content).toBe('{"a":1}}');
+        });
+
+        it('re-asks with an empty reply when the parser failed on an empty tool-call list', async () => {
+          mockRunnable.invoke
+            .mockRejectedValueOnce(new OutputParserException('Failed to parse', '[]'))
+            .mockResolvedValueOnce(good);
+
+          await handler(contextWithSchema());
+
+          expect(lastTwoMessages(1)[0].content).toBe('(empty reply)');
+        });
+
+        it('names the tools a structured reply called instead', async () => {
+          mockRunnable.invoke.mockResolvedValue({
+            parsed: null,
+            raw: new AIMessage({
+              content: '',
+              tool_calls: [{ name: 'other_tool', args: {}, id: 'c1' }],
+            }),
+          });
+
+          const { error } = await handler(contextWithSchema());
+
+          expect(error?.message).toContain(
+            'it called other_tool instead of extract_structured_response'
+          );
+        });
+
+        it('keeps the model output out of the error and the re-ask reason', async () => {
+          const text = '{"secret":"alert data"}';
+          mockRunnable.invoke.mockRejectedValue(
+            new OutputParserException(`Failed to parse. Text: "${text}". Error: bad`, text)
+          );
+
+          const { error } = await handler(contextWithSchema());
+
+          expect(error).toBeInstanceOf(ExecutionError);
+          expect(error?.message).toContain(
+            `Failed to parse. Text: "<${text.length} characters of model output>". Error: bad`
+          );
+          expect(error?.message).not.toContain('alert data');
+          const [assistant, user] = lastTwoMessages(1);
+          expect(assistant.content).toBe(text);
+          expect(user.content).not.toContain('alert data');
+        });
+
+        it('fails with an InvalidModelResponse naming both attempts when the re-ask fails too', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: 'first' }) })
+            .mockRejectedValueOnce(new OutputParserException('second failure'));
+
+          const { error } = await handler(contextWithSchema());
+
+          expect(error).toBeInstanceOf(ExecutionError);
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toMatch(
+            /after 2 attempts\.\nAttempt 1: .*replied with 5 characters of text\nAttempt 2: second failure/
+          );
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
+        });
+
+        it('returns the failed attempts token usage with the error, for the engine to record', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              }),
+            })
+            .mockRejectedValueOnce(new OutputParserException('second failure'));
+
+          const { output, error } = await handler(contextWithSchema());
+
+          expect(error).toBeInstanceOf(ExecutionError);
+          expect(output).toEqual({
+            content: null,
+            metadata: {
+              usage: { inputTokens: 10, outputTokens: 5, connectorId: 'resolved-connector-id' },
+              structuredAttemptsWithoutUsage: 1,
+            },
+          });
+        });
+
+        it('returns the usage so far when the re-ask fails with another error', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              }),
+            })
+            .mockRejectedValueOnce(new Error('connector unavailable'));
+
+          const { output, error } = await handler(contextWithSchema());
+
+          expect(error?.message).toBe('connector unavailable');
+          expect(output.metadata.usage).toMatchObject({ inputTokens: 10, outputTokens: 5 });
+        });
+
+        it('adds the failed attempt token usage to the step usage', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: {
+                  input_tokens: 10,
+                  output_tokens: 5,
+                  total_tokens: 15,
+                  input_token_details: { cache_read: 4 },
+                },
+              }),
+            })
+            .mockResolvedValueOnce({
+              parsed: { verdict: 'tp' },
+              raw: new AIMessage({
+                content: '',
+                usage_metadata: {
+                  input_tokens: 20,
+                  output_tokens: 7,
+                  total_tokens: 27,
+                  input_token_details: { cache_read: 6 },
+                },
+              }),
+            });
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.metadata.usage).toMatchObject({
+            inputTokens: 30,
+            outputTokens: 12,
+            cachedTokens: 10,
+          });
+          expect(result.output.metadata).not.toHaveProperty('structuredAttemptsWithoutUsage');
+        });
+
+        it('counts a failed attempt whose usage is unknown', async () => {
+          mockRunnable.invoke
+            .mockRejectedValueOnce(new OutputParserException('Failed to parse'))
+            .mockResolvedValueOnce(goodWithUsage);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.metadata.structuredAttemptsWithoutUsage).toBe(1);
+          expect(result.output.metadata.usage).toMatchObject({ inputTokens: 20, outputTokens: 7 });
+        });
+
+        it('keeps the first attempt usage when the re-ask reply has none', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              }),
+            })
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.metadata.usage).toMatchObject({ inputTokens: 10, outputTokens: 5 });
+          expect(result.output.metadata.structuredAttemptsWithoutUsage).toBe(1);
+        });
+
+        it('does not count a first-try reply without usage', async () => {
+          mockRunnable.invoke.mockResolvedValueOnce(good);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.metadata).not.toHaveProperty('structuredAttemptsWithoutUsage');
+        });
+
+        it('does not re-ask on errors that are not parser failures', async () => {
+          mockRunnable.invoke.mockRejectedValueOnce(new Error('connector unavailable'));
+
+          await expect(handler(contextWithSchema())).rejects.toThrow('connector unavailable');
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
+        });
+
+        it('re-asks with an empty reply when the model replied with whitespace only', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: '   \n\t ' }) })
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.content).toEqual({ verdict: 'tp' });
+          expect(lastTwoMessages(1)[0]).toEqual({ role: 'assistant', content: '(empty reply)' });
+        });
+
+        it('does not re-ask once aborted', async () => {
+          mockAbortController.abort();
+          mockRunnable.invoke.mockRejectedValue(new OutputParserException('bad'));
+
+          await expect(handler(contextWithSchema())).rejects.toThrow('bad');
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
         });
       });
     });
@@ -774,6 +1085,102 @@ describe('aiPromptStepDefinition', () => {
         );
         expect(mockInference.getChatModel).not.toHaveBeenCalled();
         expect(result.output.content).toEqual({ verdicts: [] });
+      });
+
+      describe('when the template reply does not fit the schema', () => {
+        const runTemplate = async (
+          content: string,
+          schema: Record<string, unknown> = {
+            type: 'object',
+            properties: { verdict: { type: 'string' }, checks: { type: 'array' } },
+            required: ['verdict', 'checks'],
+          }
+        ) => {
+          (mockInference as any).getClient = jest.fn().mockReturnValue({
+            getConnectorById: jest.fn().mockResolvedValue({
+              metadata: { capabilities: { templates: { policy: 'required' } } },
+            }),
+            chatComplete: jest.fn().mockResolvedValue({
+              content,
+              tokens: { prompt: 3, completion: 4, total: 7 },
+            }),
+          });
+          mockContext.input = {
+            prompt: 'judge the attack',
+            schema,
+            template_id: '.attack-discovery-fp-tp',
+            template_version: 1,
+            template_variables: {},
+          };
+          return handler(mockContext);
+        };
+
+        it('fails with InvalidModelResponse naming the schema error, not the reply', async () => {
+          const { output, error } = await runTemplate('{"verdict":"false_positive"}');
+
+          expect(error).toBeInstanceOf(ExecutionError);
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toContain('checks');
+          expect(error?.message).not.toContain('false_positive');
+          expect(output).toEqual({
+            content: null,
+            metadata: {
+              usage: { inputTokens: 3, outputTokens: 4, connectorId: 'resolved-connector-id' },
+            },
+          });
+        });
+
+        it('does not echo an unexpected reply key', async () => {
+          const { error } = await runTemplate('{"verdict":"x","alice@example.com":1}', {
+            type: 'object',
+            properties: { verdict: { type: 'string' } },
+            additionalProperties: false,
+          });
+
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toBe(
+            'The template reply does not match the schema. #/additionalProperties: additionalProperties'
+          );
+        });
+
+        it('does not echo a dynamic map key', async () => {
+          const { error } = await runTemplate('{"host-secret-01":"nope"}', {
+            type: 'object',
+            additionalProperties: { type: 'integer' },
+          });
+
+          expect(error?.message).toBe(
+            'The template reply does not match the schema. #/additionalProperties: additionalProperties; #/additionalProperties/type: type'
+          );
+        });
+
+        it('names a missing property inside a referenced definition', async () => {
+          const { error } = await runTemplate('{"checks":[{"id_hint":"bob"}]}', {
+            type: 'object',
+            properties: { checks: { type: 'array', items: { $ref: '#/$defs/check' } } },
+            $defs: { check: { type: 'object', required: ['id'] } },
+          });
+
+          expect(error?.message).toContain(
+            '#/properties/checks/items/$ref: Instance does not have required property "id".'
+          );
+          expect(error?.message).not.toContain('bob');
+          expect(error?.message).not.toContain('id_hint');
+        });
+
+        it('fails with InvalidModelResponse when the reply is not JSON', async () => {
+          const { error } = await runTemplate('not json');
+
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toBe('The template reply is not JSON (8 characters).');
+        });
+
+        it('fails with InvalidModelResponse when the reply content is undefined', async () => {
+          const { error } = await runTemplate(undefined as unknown as string);
+
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toBe('The template reply is not JSON (0 characters).');
+        });
       });
 
       it('forwards connector telemetry on the template path', async () => {

@@ -94,6 +94,7 @@ function resolveToolSchema(schema: unknown): ToolSchema {
     'type',
     'properties',
     'required',
+    'additionalProperties',
     '$defs',
     'definitions',
   ]) as ToolSchema;

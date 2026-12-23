@@ -12,9 +12,9 @@ import { deriveFpTpOutcome, FP_TP_VERDICT_RULES, type FpTpCheckResult } from './
 describe('managed FP/TP verdict rules', () => {
   it('matches the rules used to derive the expected outcome', () => {
     const workflow = parse(ALERTZERO_ATTACK_DISCOVERY_FP_TP_ANALYSIS_WORKFLOW.yaml) as {
-      steps: Array<{ name: string; with?: { message?: string } }>;
+      steps: Array<{ name: string; with?: { prompt?: string } }>;
     };
-    const message = workflow.steps.find(({ name }) => name === 'analyze')?.with?.message ?? '';
+    const message = workflow.steps.find(({ name }) => name === 'analyze')?.with?.prompt ?? '';
     const [, rules = ''] =
       /Choose the verdict by the first rule that matches:\n([\s\S]*?)\n\s*\n/.exec(message) ?? [];
     const collapseWhitespace = (text: string) => text.replace(/\s+/g, ' ').trim();

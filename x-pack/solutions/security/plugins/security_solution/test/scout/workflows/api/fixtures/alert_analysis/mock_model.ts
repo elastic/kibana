@@ -91,16 +91,14 @@ export const readAlertIdsFromPrompt = (messages: Array<{ content?: unknown }>): 
 
 const toMessage = (reply: MockReply, toolName: string): ToolMessage =>
   createToolCallMessage(toolName, {
-    response: {
-      verdicts: (reply as VerdictsReply).verdicts.map((verdict) => ({
-        rationale: 'mocked rationale',
-        contributing_factors: ['mocked factor'],
-        ...verdict,
-      })),
-      ...((reply as VerdictsReply).batchSummary === undefined
-        ? {}
-        : { batch_summary: (reply as VerdictsReply).batchSummary }),
-    },
+    verdicts: (reply as VerdictsReply).verdicts.map((verdict) => ({
+      rationale: 'mocked rationale',
+      contributing_factors: ['mocked factor'],
+      ...verdict,
+    })),
+    ...((reply as VerdictsReply).batchSummary === undefined
+      ? {}
+      : { batch_summary: (reply as VerdictsReply).batchSummary }),
   });
 
 interface ChatRequestBody {
