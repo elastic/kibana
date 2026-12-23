@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { EventEmitter } from 'events';
+import { lookup } from 'dns/promises';
 import type { Logger } from '@kbn/logging';
 import type { ScreenshotModePluginSetup } from '@kbn/screenshot-mode-plugin/server';
 import type { ConfigType } from '@kbn/screenshotting-server';
@@ -12,6 +14,8 @@ import type * as puppeteer from 'puppeteer';
 import type { Size } from '../../../common/layout';
 import { PreserveLayout } from '../../layouts/preserve_layout';
 import { HeadlessChromiumDriver } from './driver';
+
+jest.mock('dns/promises', () => ({ lookup: jest.fn() }));
 
 describe('chromium driver', () => {
   let mockConfig: ConfigType;
@@ -22,7 +26,13 @@ describe('chromium driver', () => {
   const mockBasePath = '/kibanaTest1';
 
   beforeEach(() => {
-    mockLogger = { debug: jest.fn(), error: jest.fn(), info: jest.fn() } as unknown as Logger;
+    mockLogger = {
+      debug: jest.fn(),
+      error: jest.fn(),
+      info: jest.fn(),
+      trace: jest.fn(),
+      warn: jest.fn(),
+    } as unknown as Logger;
     mockLogger.get = () => mockLogger;
 
     mockConfig = {
@@ -132,6 +142,123 @@ describe('chromium driver', () => {
 
     expect(testSpy).toHaveBeenCalledTimes(1);
     expect(testSpy).toHaveBeenCalledWith({ height: 10, width: 100 });
+  });
+
+  describe('resolved addresses of intercepted requests', () => {
+    const pageUrl = 'http://localhost:5601/app/dashboards';
+    const lookupMock = lookup as unknown as jest.Mock;
+    let client: EventEmitter & { send: jest.Mock };
+    let driver: HeadlessChromiumDriver;
+    let errors: Error[];
+
+    const intercept = async (url: string) => {
+      client.emit('Fetch.requestPaused', { requestId: '1', request: { url, headers: {} } });
+      await new Promise((resolve) => setImmediate(resolve));
+      return client.send.mock.calls.map(([method, params]) => [method, params.errorReason]);
+    };
+
+    const createDriver = (config: ConfigType) => {
+      client = Object.assign(new EventEmitter(), { send: jest.fn().mockResolvedValue(undefined) });
+      const page = { _client: () => client, on: jest.fn() } as unknown as puppeteer.Page;
+      driver = new HeadlessChromiumDriver(mockScreenshotModeSetup, config, mockBasePath, page);
+      errors = [];
+      driver.screenshottingError$.subscribe((error) => errors.push(error));
+      driver['registerListeners'](pageUrl, {}, mockLogger);
+    };
+
+    beforeEach(() => {
+      createDriver({
+        ...mockConfig,
+        networkPolicy: {
+          enabled: true,
+          rules: [{ allow: false, host: '127.0.0.1' }, { allow: true }],
+        },
+      });
+    });
+
+    it('fails a request to a hostname that resolves to a denied address', async () => {
+      lookupMock.mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
+
+      expect(await intercept('http://alias.test:9999/a.png')).toEqual([
+        ['Fetch.failRequest', 'Aborted'],
+      ]);
+      expect(errors[0].message).toContain(
+        'Received disallowed outgoing URL [http://alias.test:9999/a.png]'
+      );
+    });
+
+    it('fails a request when any of the resolved addresses is denied', async () => {
+      lookupMock.mockResolvedValue([
+        { address: '93.184.216.34', family: 4 },
+        { address: '::ffff:127.0.0.1', family: 6 },
+      ]);
+
+      expect(await intercept('https://alias.test/a.png')).toEqual([
+        ['Fetch.failRequest', 'Aborted'],
+      ]);
+    });
+
+    it('continues a request to a hostname that resolves to an allowed address', async () => {
+      lookupMock.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+
+      expect(await intercept('https://example.test/a.png')).toEqual([
+        ['Fetch.continueRequest', undefined],
+      ]);
+      expect(errors).toEqual([]);
+    });
+
+    it('resolves a hostname once', async () => {
+      lookupMock.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+
+      await intercept('https://example.test/a.png');
+      await intercept('https://example.test/b.png');
+
+      expect(lookupMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails a request to a hostname that does not resolve without failing the screenshots', async () => {
+      lookupMock.mockRejectedValue(new Error('ENOTFOUND'));
+
+      expect(await intercept('https://missing.test/a.png')).toEqual([
+        ['Fetch.failRequest', 'NameNotResolved'],
+      ]);
+      expect(errors).toEqual([]);
+    });
+
+    it('does not resolve the host of the page being captured or data URLs', async () => {
+      await intercept('http://localhost:5601/bundles/app.js');
+      await intercept('data:image/png;base64,AAAA');
+
+      expect(lookupMock).not.toHaveBeenCalled();
+      expect(errors).toEqual([]);
+    });
+
+    it('does not resolve hostnames when the rules have no host', async () => {
+      createDriver({ ...mockConfig, networkPolicy: { enabled: true, rules: [{ allow: true }] } });
+
+      expect(await intercept('http://alias.test:9999/a.png')).toEqual([
+        ['Fetch.continueRequest', undefined],
+      ]);
+      expect(lookupMock).not.toHaveBeenCalled();
+    });
+
+    it('does not resolve hostnames when a browser proxy is configured', async () => {
+      createDriver({
+        ...mockConfig,
+        networkPolicy: {
+          enabled: true,
+          rules: [{ allow: false, host: '127.0.0.1' }, { allow: true }],
+        },
+        browser: {
+          ...mockConfig.browser,
+          chromium: { proxy: { enabled: true, server: 'http://proxy.test:3128', bypass: [] } },
+        },
+      } as ConfigType);
+
+      await intercept('http://alias.test:9999/a.png');
+
+      expect(lookupMock).not.toHaveBeenCalled();
+    });
   });
 
   describe('browser exit', () => {

@@ -53,3 +53,18 @@ export function allowRequest(url: string, rules: NetworkPolicyRule[]): boolean {
 
   return typeof allowed !== 'undefined' ? allowed : false;
 }
+
+const IPV4_MAPPED_IPV6 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
+
+/**
+ * Checks an address a hostname resolved to against the host rules. Only rules with a `host` apply: the hostname
+ * itself was already checked with `allowRequest`, so catch-all and protocol-only rules must not deny the address of a
+ * name that an allow rule let through. The first matching host rule decides; an address no host rule matches is allowed.
+ */
+export function allowResolvedAddress(address: string, rules: NetworkPolicyRule[]): boolean {
+  const normalized = address.replace(IPV4_MAPPED_IPV6, '$1');
+  const matchingRule = rules.find(
+    (rule) => rule.host !== undefined && isHostMatch(normalized, rule.host)
+  );
+  return matchingRule ? matchingRule.allow : true;
+}
