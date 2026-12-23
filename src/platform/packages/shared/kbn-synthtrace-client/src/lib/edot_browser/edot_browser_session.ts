@@ -1335,6 +1335,15 @@ const interactWithPage = (
     repeatedClickTimes.push(...burst.slice(1));
     events.push(...burst.map((time) => client.click({ ...target, pageX, pageY }).timestamp(time)));
     clicks.push({ time: clickTime, target, pageX, pageY, count: burst.length, dead });
+    const actionName = target.otelAttributes?.action;
+    if (client.recordsActions && actionName && !failed && !thrown && !dead) {
+      // The app records what the click did once it worked: after its response, if it sent one.
+      events.push(
+        client
+          .action({ name: actionName, url: toUrl(site, page.path) })
+          .timestamp(Math.min(Math.max(settledAt, clickTime + 1), slotEnd))
+      );
+    }
     // A slow response that arrives still worked: retrying would send the same request again, and
     // the wait already shows as rage clicks.
     return {

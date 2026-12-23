@@ -19,7 +19,7 @@ import { DependencyMap } from '../dependency_map/tokens';
 import { memoizeDependencyMap } from '../dependency_map/memoize_dependency_map';
 import { AccountScope } from '../engine/account_scope';
 import type { AccountScopeContainer } from '../engine/account_scope';
-import { KnowledgeIndicators } from '../engine/tokens';
+import { KnowledgeIndicators, Sources } from '../engine/tokens';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import {
@@ -235,6 +235,30 @@ export class DetectionCaseBuilder {
           depth,
         }),
     });
+  }
+
+  /**
+   * What a query reads a source from: its view, and whether queries reach every linked project.
+   * Undefined when the space has no such source.
+   */
+  public async viewOf({
+    request,
+    spaceId,
+    sourceId,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    sourceId: string;
+  }): Promise<{ view_name: string; cps_enabled: boolean } | undefined> {
+    const sources = await this.asAccount({
+      request,
+      spaceId,
+      fn: (scope) => scope.get(Sources).list({ enabledOnly: false }),
+    });
+    const source = sources.find(({ id }) => id === sourceId);
+    return (
+      source && { view_name: source.view_name, cps_enabled: this.cps?.getCpsEnabled() ?? false }
+    );
   }
 
   /**
