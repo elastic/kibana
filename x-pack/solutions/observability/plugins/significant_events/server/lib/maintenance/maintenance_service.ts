@@ -152,6 +152,11 @@ export interface SignificantEventsMaintenanceService {
    */
   reassertPause(): Promise<void>;
   /**
+   * Whether Discovery was handed over to the detection engine in the caller's space (retiring,
+   * retired or purged), so nothing may turn scheduled discovery back on there. Temporary.
+   */
+  isDiscoveryRetired(params: { request: KibanaRequest }): Promise<boolean>;
+  /**
    * Retires Discovery in a space so only the detection engine watches it: turns off the space's
    * scheduled detection and review workflows, its scheduled discovery toggle and the rules behind
    * its knowledge indicator queries, as the system. Temporary, like the rest of the handover.
@@ -858,27 +863,35 @@ export const createSignificantEventsMaintenanceService = ({
           spaceIds,
           run: async (spaceId) => {
             const existing = await readState(spaceId);
-            if (normalizeState(existing?.state) === 'paused') {
-              const { summary, sweep } = await persistPause({
-                request,
-                spaceId,
-                existing,
-                run: { mode: 'reassert' },
-              });
+            try {
+              if (normalizeState(existing?.state) === 'paused') {
+                const { summary, sweep } = await persistPause({
+                  request,
+                  spaceId,
+                  existing,
+                  run: { mode: 'reassert' },
+                });
 
-              if (sweep.workflowsDisabledThisSweep > 0 || summary.partialFailures.length > 0) {
-                logFailures(
-                  log,
-                  `Significant Events re-asserted pause in space "${spaceId}" after workflow install: disabled ${sweep.workflowsDisabledThisSweep} workflow(s), ${summary.partialFailures.length} failure(s)`,
-                  summary.partialFailures
-                );
+                if (sweep.workflowsDisabledThisSweep > 0 || summary.partialFailures.length > 0) {
+                  logFailures(
+                    log,
+                    `Significant Events re-asserted pause in space "${spaceId}" after workflow install: disabled ${sweep.workflowsDisabledThisSweep} workflow(s), ${summary.partialFailures.length} failure(s)`,
+                    summary.partialFailures
+                  );
+                }
               }
+            } finally {
+              // A failed pause reassert must not leave a retired space's Discovery running.
+              await discoveryHandover.reassert(spaceId, existing?.handover);
             }
-            await discoveryHandover.reassert(spaceId, existing?.handover);
           },
         });
         throwSpaceFailures({ action: 'Significant Events pause re-assert', failures });
       });
+    },
+
+    async isDiscoveryRetired({ request }) {
+      return normalizeHandover((await readState(request.spaceId))?.handover).state !== 'active';
     },
 
     async retireDiscovery({ spaceId }) {

@@ -328,14 +328,17 @@ export const createMaintenanceStateStore = (
     spaceId: SpaceId,
     attributes: MaintenanceStateToWrite
   ): Promise<void> => {
-    // The overwrite below would drop the handover, so it is read back first. Transitions on one
-    // node are serialized by the maintenance service; a handover written by another node between
-    // the read and the write is lost, and the next retire or reassert writes it again.
-    const handover = (await readVersionedState(spaceId))?.attributes.handover;
+    // The overwrite below would drop the handover, so it is read back first and the write is
+    // conditional on that read: a handover written by another node in between makes this write
+    // fail with a conflict instead of losing it. A node still on model version 4 can't see the
+    // handover and drops it when it overwrites during a rolling upgrade; the space then reads
+    // active until the engine calls retire again.
+    const current = await readVersionedState(spaceId);
+    const handover = current?.attributes.handover;
     await getSoClient(spaceId).create<SignificantEventsMaintenanceStateAttributes>(
       SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
       { ...toStoredAttributes(attributes), ...(handover ? { handover } : {}) },
-      { id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: true }
+      { id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: true, version: current?.version }
     );
   };
 

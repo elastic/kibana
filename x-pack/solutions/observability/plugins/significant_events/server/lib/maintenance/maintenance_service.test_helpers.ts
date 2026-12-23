@@ -79,9 +79,13 @@ export function makeSoClient() {
     this: SoCallContext,
     type: string,
     attributes: Record<string, unknown>,
-    options: { id: string; overwrite?: boolean }
+    options: { id: string; overwrite?: boolean; version?: string }
   ) {
-    if (options.overwrite === false && store.has(key(this.spaceId, type, options.id))) {
+    const stored = store.get(key(this.spaceId, type, options.id));
+    if (options.overwrite === false && stored) {
+      throw SavedObjectsErrorHelpers.createConflictError(type, options.id);
+    }
+    if (options.version !== undefined && options.version !== stored?.version) {
       throw SavedObjectsErrorHelpers.createConflictError(type, options.id);
     }
     put(this.spaceId, type, options.id, attributes);

@@ -123,6 +123,7 @@ export const createDiscoveryHandover = ({
       id: `${id}-${spaceId}`,
       spaceId,
     }));
+    // Without workflows management no per-space workflow can exist, so there is nothing to stop.
     const mgmt = getManagementApi();
     if (mgmt) {
       await disableAndCancelWorkflows({
@@ -132,8 +133,6 @@ export const createDiscoveryHandover = ({
         request: createMaintenanceSystemRequest(),
         failures,
       });
-    } else {
-      failures.push({ target: 'workflows', error: 'Workflows management plugin is not available' });
     }
     await featureSettings.turnScheduledDiscoveryOff({ spaceId, failures });
 

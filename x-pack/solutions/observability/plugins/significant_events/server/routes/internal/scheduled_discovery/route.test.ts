@@ -46,6 +46,7 @@ const createHandlerParams = ({
   scheduledWorkflowError,
   maintenanceState = 'enabled',
   isDiscoveryEnabled = true,
+  isDiscoveryRetired = false,
   spaceSettings = {
     [OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED]: false,
     [OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_DETECTION_INTERVAL_MINUTES]: 30,
@@ -62,6 +63,8 @@ const createHandlerParams = ({
   maintenanceState?: SignificantEventsMaintenanceState;
   /** `xpack.significantEvents.discovery.enabled`. */
   isDiscoveryEnabled?: boolean;
+  /** Whether Discovery was handed over to the detection engine in the space. */
+  isDiscoveryRetired?: boolean;
   spaceSettings?: Record<string, boolean | number>;
 }) => {
   const uiSettingsClient = {
@@ -79,6 +82,7 @@ const createHandlerParams = ({
   };
   const maintenanceService = {
     getState: jest.fn().mockResolvedValue(maintenanceState),
+    isDiscoveryRetired: jest.fn().mockResolvedValue(isDiscoveryRetired),
   };
   const agentBuilder = { agents: { ensure: jest.fn() } };
 
@@ -333,6 +337,19 @@ describe('scheduled significant events discovery settings route', () => {
 
     await expect(route.handler(handlerParams)).rejects.toThrow(
       'Scheduled discovery is off in this deployment'
+    );
+    expect(uiSettingsClient.set).not.toHaveBeenCalled();
+    expect(scheduledWorkflowService.ensureWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('refuses to turn scheduled discovery on in a space handed over to the detection engine', async () => {
+    const { handlerParams, uiSettingsClient, scheduledWorkflowService } = createHandlerParams({
+      scheduledDiscovery: { enabled: true },
+      isDiscoveryRetired: true,
+    });
+
+    await expect(route.handler(handlerParams)).rejects.toThrow(
+      'the detection engine watches it now'
     );
     expect(uiSettingsClient.set).not.toHaveBeenCalled();
     expect(scheduledWorkflowService.ensureWorkflow).not.toHaveBeenCalled();

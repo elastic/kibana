@@ -141,6 +141,43 @@ describe('SignificantEventsMaintenanceService Discovery handover', () => {
       expect(v2RulesClient.bulkDeleteRules).toHaveBeenCalledWith({ ids: ['rule-1', 'rule-2'] });
       expect(soClient.readDocument('default')).toMatchObject({ handover: { state: 'purged' } });
     });
+
+    it('stays retired with the rules it could not delete, and deletes them on the next purge', async () => {
+      const v2RulesClient = makeV2RulesClient({ deleteErrors: [RULE_ERROR] });
+      const { service } = makeService({
+        management: makeManagementApi().api,
+        ruleBackedRuleIds: ['rule-1', 'rule-2'],
+        v2RulesClient,
+      });
+      await service.retireDiscovery({ spaceId: SPACE_ID });
+
+      await expect(
+        service.purgeDiscovery({ request: REQUEST, spaceId: SPACE_ID })
+      ).resolves.toMatchObject({ state: 'retired', ruleIds: ['rule-2'] });
+
+      v2RulesClient.bulkDeleteRules.mockResolvedValueOnce({ affected_count: 2, errors: [] });
+      await expect(
+        service.purgeDiscovery({ request: REQUEST, spaceId: SPACE_ID })
+      ).resolves.toMatchObject({ state: 'purged' });
+      expect(v2RulesClient.bulkDeleteRules).toHaveBeenLastCalledWith({
+        ids: ['rule-2', 'rule-1'],
+      });
+    });
+
+    it('stays purged through a second purge and a workflow install', async () => {
+      const { service, uninstallScheduledDiscovery, soClient } = makeService({
+        management: makeManagementApi().api,
+        ruleBackedRuleIds: ['rule-1'],
+      });
+      await service.retireDiscovery({ spaceId: SPACE_ID });
+      await service.purgeDiscovery({ request: REQUEST, spaceId: SPACE_ID });
+
+      await service.purgeDiscovery({ request: REQUEST, spaceId: SPACE_ID });
+      await service.reassertPause();
+
+      expect(uninstallScheduledDiscovery).toHaveBeenCalledTimes(1);
+      expect(soClient.readDocument('default')).toMatchObject({ handover: { state: 'purged' } });
+    });
   });
 
   describe('with a maintenance pause', () => {
@@ -192,6 +229,24 @@ describe('SignificantEventsMaintenanceService Discovery handover', () => {
 
       expect(disabledWorkflowIds(updateWorkflow)).toEqual([SCHEDULED_DETECTION]);
       expect(internalRuleBackedRules.bulkDisableRules).toHaveBeenCalledWith({ ids: ['rule-1'] });
+    });
+
+    it('finishes a retire that failed partway', async () => {
+      const { service, internalRuleBackedRules, soClient } = makeService({
+        management: makeManagementApi().api,
+        ruleBackedRuleIds: ['rule-1', 'rule-2'],
+      });
+      internalRuleBackedRules.bulkDisableRules.mockResolvedValueOnce({
+        affected_count: 1,
+        errors: [RULE_ERROR],
+      });
+      await service.retireDiscovery({ spaceId: SPACE_ID });
+
+      await service.reassertPause();
+
+      expect(soClient.readDocument('default')).toMatchObject({
+        handover: { state: 'retired', failures: [] },
+      });
     });
 
     it('leaves a space alone when Discovery was never retired there', async () => {

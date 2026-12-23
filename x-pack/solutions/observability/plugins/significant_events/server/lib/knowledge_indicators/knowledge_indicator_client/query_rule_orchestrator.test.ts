@@ -39,10 +39,13 @@ const makeLink = (
 function createOrchestrator({
   currentLinks = [] as QueryLink[],
   isRuleCreationEnabled = true,
+  isDiscoveryActive = true,
 }: {
   currentLinks?: QueryLink[];
   /** False when Discovery is off and the query link alone marks a query as watched. */
   isRuleCreationEnabled?: boolean;
+  /** False once Discovery is retired in the space. */
+  isDiscoveryActive?: boolean;
 } = {}) {
   const rulesManagementClient = {
     createRule: jest.fn().mockResolvedValue(undefined),
@@ -71,7 +74,8 @@ function createOrchestrator({
     writer,
     reader,
     SPACE,
-    isRuleCreationEnabled
+    isRuleCreationEnabled,
+    async () => isDiscoveryActive
   );
 
   return { orchestrator, rulesManagementClient, writer, reader, logger };
@@ -411,12 +415,15 @@ describe('QueryRuleOrchestrator', () => {
     });
   });
 
-  describe('with rule creation off', () => {
+  describe.each([
+    ['with rule creation off', { isRuleCreationEnabled: false }],
+    ['once Discovery is retired in the space', { isDiscoveryActive: false }],
+  ])('%s', (_label, noRules) => {
     it('writes new and changed queries as watched without creating or updating a rule', async () => {
       const kept = makeLink({ id: 'kept', severity_score: 80, ruleBacked: true });
       const { orchestrator, rulesManagementClient, writer } = createOrchestrator({
         currentLinks: [kept],
-        isRuleCreationEnabled: false,
+        ...noRules,
       });
 
       await orchestrator.syncQueries(SOURCE, [
@@ -439,7 +446,7 @@ describe('QueryRuleOrchestrator', () => {
       const unbacked = makeLink({ id: 'low-sev', severity_score: 25, ruleBacked: false });
       const { orchestrator, rulesManagementClient, writer } = createOrchestrator({
         currentLinks: [unbacked],
-        isRuleCreationEnabled: false,
+        ...noRules,
       });
 
       const result = await orchestrator.promoteQueries(SOURCE, ['low-sev']);

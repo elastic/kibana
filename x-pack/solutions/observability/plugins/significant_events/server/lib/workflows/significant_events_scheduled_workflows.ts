@@ -284,8 +284,8 @@ export const createSignificantEventsScheduledWorkflowsService = ({
       // Stop scheduling new runs. Leave the documents in place when a source delete
       // must not wait on in-flight work: uninstall force-deletes them and fails
       // while an execution is still running.
-      await setAllEnabled({ enabled: false, request, spaceId });
       if (skipExecutionDrain) {
+        await setAllEnabled({ enabled: false, request, spaceId });
         log.info(
           `Disabled scheduled Significant Events discovery workflow scheduling in space ${spaceId}`
         );

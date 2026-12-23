@@ -163,7 +163,7 @@ export class QueryRuleOrchestrator {
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      if (this.isRuleCreationEnabled) {
+      if (await this.createsRules()) {
         ({ createdIds, conflictIds } = await installQueries(
           this.rulesManagementClient,
           toCreate,
@@ -373,7 +373,7 @@ export class QueryRuleOrchestrator {
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      if (this.isRuleCreationEnabled) {
+      if (await this.createsRules()) {
         ({ createdIds, conflictIds } = await installQueries(
           this.rulesManagementClient,
           toPromote,
@@ -604,11 +604,7 @@ export class QueryRuleOrchestrator {
     const missingRuleLinks = backedLinks.filter(
       (link) => !ownedRuleIdSet.has(link.rule_id) && !candidateIdSet.has(link.query.id)
     );
-    if (
-      missingRuleLinks.length > 0 &&
-      this.isRuleCreationEnabled &&
-      (await this.isDiscoveryActive())
-    ) {
+    if (missingRuleLinks.length > 0 && (await this.createsRules())) {
       await this.recreateMissingRules(sourceId, missingRuleLinks);
     }
 
@@ -617,6 +613,27 @@ export class QueryRuleOrchestrator {
     });
 
     return { tombstoned: deleted, orphanRulesDeleted };
+  }
+
+  /**
+   * Whether rules are created for watched queries in this space: not while rule creation is off,
+   * nor once Discovery is retired here, so a retire or purge isn't undone by the next KI sync or
+   * KI generation. An unreadable handover state counts as retired.
+   */
+  private async createsRules(): Promise<boolean> {
+    if (!this.isRuleCreationEnabled) {
+      return false;
+    }
+    try {
+      return await this.isDiscoveryActive();
+    } catch (error) {
+      this.logger.warn(
+        `Not creating rules in space "${this.space}": could not read whether Discovery is retired there: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return false;
+    }
   }
 
   private async recreateMissingRules(sourceId: string, links: QueryLink[]): Promise<void> {
