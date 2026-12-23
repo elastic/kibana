@@ -41,7 +41,10 @@ jest.mock('../components/overview/watchlists_section/watchlists_section', () => 
 }));
 const mockUrlState: { timeRange: TimeRange } = { timeRange: '7d' };
 jest.mock('../components/home/use_entity_analytics_time_range', () => ({
-  useEntityAnalyticsTimeRange: () => ({ timeRange: mockUrlState.timeRange, setTimeRange: jest.fn() }),
+  useEntityAnalyticsTimeRange: () => ({
+    timeRange: mockUrlState.timeRange,
+    setTimeRange: jest.fn(),
+  }),
 }));
 jest.mock('../../common/components/link_to', () => ({
   useGetSecuritySolutionUrl: () => () => '/app/security/entity_analytics_management',
