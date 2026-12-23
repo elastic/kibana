@@ -46,10 +46,11 @@ const getDecisionLine = (proposal: ApprovalProposal): string | undefined => {
   if (!decision) {
     return undefined;
   }
+  // An aborted gate explains itself in `executionError`, as its callout shows.
+  const rawReason =
+    decision.status === 'aborted' ? (proposal.executionError ?? decision.reason) : decision.reason;
   const reason =
-    typeof decision.reason === 'string' && decision.reason.trim() !== ''
-      ? decision.reason.trim()
-      : undefined;
+    typeof rawReason === 'string' && rawReason.trim() !== '' ? rawReason.trim() : undefined;
   // Expired and aborted proposals have no actor: only their reason, if any, is worth copying.
   const who =
     decision.actorName &&
@@ -61,7 +62,10 @@ const getDecisionLine = (proposal: ApprovalProposal): string | undefined => {
 };
 
 // Raw HTML in a comment is escaped, not passed through, and single newlines are kept as breaks.
-const markdown = new MarkdownIt({ html: false, breaks: true });
+// Bare `http(s)://` URLs, such as the workflow and execution ones, become links; `example.com`
+// alone does not.
+const markdown = new MarkdownIt({ html: false, breaks: true, linkify: true });
+markdown.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 
 /**
  * Apps that paste HTML (Slack, for one) drop the CSS margins between paragraphs, so the blank line
