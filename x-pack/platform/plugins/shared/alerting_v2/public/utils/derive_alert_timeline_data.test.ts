@@ -171,7 +171,29 @@ describe('deriveAlertTimelineData', () => {
     });
     const stillOpen = row.segments.find((s) => s.episodeId === 'still-open');
     expect(stillOpen).toMatchObject({ x1Ms: windowEndMs, trueEndMs: undefined });
-    expect(stillOpen?.trueEndMs).toBeUndefined();
+    expect(row.openEpisodeIds).toEqual(['still-open']);
+  });
+
+  it('keeps an episode open when its newest phase starts at the window end and draws no bar', () => {
+    const windowEndMs = T0 + 2 * HOUR_MS;
+    const phases: AlertTimelinePhaseRow[] = [
+      phase({ episodeId: 'still-open', status: ALERT_EPISODE_STATUS.PENDING, startMs: T0 }),
+      phase({ episodeId: 'still-open', status: ALERT_EPISODE_STATUS.ACTIVE, startMs: windowEndMs }),
+    ];
+
+    const row = deriveAlertTimelineData(phases, {}, 'started_asc', T0, windowEndMs, STUB_SUMMARY)
+      .rows[0];
+
+    expect(row.segments).toEqual([
+      {
+        episodeId: 'still-open',
+        status: ALERT_EPISODE_STATUS.PENDING,
+        x0Ms: T0,
+        x1Ms: windowEndMs,
+        trueStartMs: T0,
+        trueEndMs: windowEndMs,
+      },
+    ]);
     expect(row.openEpisodeIds).toEqual(['still-open']);
   });
 

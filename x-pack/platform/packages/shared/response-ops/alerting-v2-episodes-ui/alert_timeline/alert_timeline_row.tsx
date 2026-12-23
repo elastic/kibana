@@ -76,7 +76,7 @@ const getEdgeFadeStops = (
 ) => {
   const spanMs = segment.x1Ms - segment.x0Ms;
   const windowFadeMs = (windowEndMs - windowStartMs) * EDGE_FADE_WINDOW_RATIO;
-  const fadeRatio = spanMs > 0 ? Math.min(windowFadeMs / spanMs, 0.5) : 0.5;
+  const fadeRatio = Math.min(windowFadeMs / spanMs, 0.5);
   const fadeIn = fadesIn(segment);
   const fadeOut = fadesOut(segment);
   return [
@@ -223,9 +223,9 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
 
   const openEpisodeIds = useMemo(() => new Set(row.openEpisodeIds), [row.openEpisodeIds]);
 
-  const getSegmentFill = (s: AlertTimelineSegment): string =>
-    openEpisodeIds.has(s.episodeId)
-      ? alertTimelineStatusColor(euiTheme, s.status)
+  const getBarFill = (status: AlertEpisodeStatus, isEpisodeOpen: boolean): string =>
+    isEpisodeOpen
+      ? alertTimelineStatusColor(euiTheme, status)
       : alertTimelineEndedEpisodeColor(euiTheme, colorMode);
 
   const sortedTransitions = useMemo(
@@ -296,7 +296,6 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
               : formatTimestamp(trueEndMs, timeZone),
         },
       ];
-      // Measure between the true start and end, not the window-clipped render edges.
       if (trueEndMs !== undefined) {
         listItems.push({
           title: i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.durationLabel', {
@@ -376,27 +375,22 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
         <Axis id="left" position={Position.Left} hide domain={{ min: 0, max: 1, fit: false }} />
         {STATUS_ORDER.flatMap((status) => {
           const statusSegments = segmentsByStatus[status] ?? [];
-          const fill = alertTimelineStatusColor(euiTheme, status);
           const solidSegments = statusSegments.filter((s) => !isFaded(s));
           const variants = [
             {
               key: 'ended',
               segments: solidSegments.filter((s) => !openEpisodeIds.has(s.episodeId)),
-              style: {
-                fill: alertTimelineEndedEpisodeColor(euiTheme, colorMode),
-                strokeWidth: 0,
-                opacity: 1,
-              },
+              style: { fill: getBarFill(status, false), strokeWidth: 0, opacity: 1 },
             },
             {
               key: 'closed',
               segments: solidSegments.filter((s) => openEpisodeIds.has(s.episodeId)),
-              style: { fill, strokeWidth: 0, opacity: 1 },
+              style: { fill: getBarFill(status, true), strokeWidth: 0, opacity: 1 },
             },
             {
               key: 'faded',
               segments: statusSegments.filter(isFaded),
-              style: { fill, strokeWidth: 0, opacity: 0 },
+              style: { strokeWidth: 0, opacity: 0 },
             },
           ];
           return variants
@@ -412,7 +406,7 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
             ));
         })}
         {fadedSegments.map((s) => {
-          const fill = getSegmentFill(s);
+          const fill = getBarFill(s.status, openEpisodeIds.has(s.episodeId));
           return (
             <AreaSeries
               key={`faded-${s.episodeId}-${s.x0Ms}`}

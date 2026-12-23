@@ -37,6 +37,13 @@ interface MockAreaSeriesProps {
 
 const mockAreaSeries = jest.fn((_props: MockAreaSeriesProps) => null);
 
+interface MockLineSeriesProps {
+  id: string;
+  lineSeriesStyle: { point: { radius: number } };
+}
+
+const mockLineSeries = jest.fn((_props: MockLineSeriesProps) => null);
+
 interface MockTooltipItem {
   isHighlighted: boolean;
   datum: Record<string, unknown>;
@@ -60,7 +67,7 @@ jest.mock('@elastic/charts', () => ({
   AreaSeries: (props: MockAreaSeriesProps) => mockAreaSeries(props),
   Axis: () => null,
   Chart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  LineSeries: () => null,
+  LineSeries: (props: MockLineSeriesProps) => mockLineSeries(props),
   RectAnnotation: (props: MockRectAnnotationProps) => mockRectAnnotation(props),
   Settings: (props: SettingsSpec) => mockSettings(props),
   Tooltip: (props: MockTooltipProps) => (
@@ -123,10 +130,24 @@ describe('AlertTimelineRow', () => {
     );
   });
 
-  it('does not draw hover dots on layout-only line/area points', () => {
+  it('lets only transition dots take hover, not layout-only line and area points', () => {
+    mockLineSeries.mockClear();
+    mockAreaSeries.mockClear();
     render(
       <AlertTimelineRow
-        row={mockRow}
+        row={{
+          ...mockRow,
+          segments: [
+            {
+              episodeId: 'episode-id',
+              status: 'active',
+              x0Ms: 1_000,
+              x1Ms: 2_000,
+              trueStartMs: 1_000,
+              trueEndMs: undefined,
+            },
+          ],
+        }}
         windowStartMs={1_000}
         windowEndMs={2_000}
         height={44}
@@ -134,16 +155,19 @@ describe('AlertTimelineRow', () => {
       />
     );
 
-    expect(mockSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        theme: expect.objectContaining({ highlighter: { point: { opacity: 0 } } }),
-      })
-    );
-
     const [[settings]] = mockSettings.mock.calls.slice(-1);
     const pointBuffer = settings.pointBuffer as (radius: number) => number;
-    expect(pointBuffer(0)).toBeLessThan(0);
-    expect(pointBuffer(4.5)).toBe(10);
+    const lineBuffers = Object.fromEntries(
+      mockLineSeries.mock.calls.map(([{ id, lineSeriesStyle }]) => [
+        id.slice(id.lastIndexOf('-') + 1),
+        pointBuffer(lineSeriesStyle.point.radius),
+      ])
+    );
+    const [[area]] = mockAreaSeries.mock.calls;
+
+    expect(lineBuffers.anchor).toBeLessThan(0);
+    expect(pointBuffer(area.areaSeriesStyle.point.radius)).toBeLessThan(0);
+    expect(lineBuffers.dots).toBeGreaterThan(0);
   });
 
   it('uses the lifecycle band thickness', () => {
@@ -445,36 +469,6 @@ describe('AlertTimelineRow', () => {
     expect(screen.queryByText('Ongoing')).not.toBeInTheDocument();
     expect(screen.getByText('Duration')).toBeInTheDocument();
     expect(screen.getByText(formatDuration(2_600_000 - 1_500))).toBeInTheDocument();
-  });
-
-  it('keeps an open episode colored when its open phase has no bar in the window', () => {
-    mockRectAnnotation.mockClear();
-    render(
-      <AlertTimelineRow
-        row={{
-          ...mockRow,
-          openEpisodeIds: ['still-open'],
-          segments: [
-            {
-              episodeId: 'still-open',
-              status: 'pending',
-              x0Ms: 1_500,
-              x1Ms: 2_000,
-              trueStartMs: 1_500,
-              trueEndMs: 2_000,
-            },
-          ],
-        }}
-        windowStartMs={1_000}
-        windowEndMs={2_000}
-        height={44}
-        baseTheme={LIGHT_THEME}
-      />
-    );
-
-    const ids = mockRectAnnotation.mock.calls.map(([props]) => props.id);
-    expect(ids.some((id) => id.endsWith('-rect-pending-closed'))).toBe(true);
-    expect(ids.some((id) => id.endsWith('-rect-pending-ended'))).toBe(false);
   });
 
   it('does not fade an open segment whose status the lane does not draw', () => {
