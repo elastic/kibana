@@ -8,7 +8,6 @@
 import type { AnalyticsServiceSetup, KibanaRequest, Logger } from '@kbn/core/server';
 import type { HttpResources } from '@kbn/core-http-resources-server';
 import type { SecretsClient } from '@kbn/secrets-plugin/server';
-import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import type { WorkflowManagementAuditLog } from './utils/workflow_audit_logging';
 import type { WorkflowsManagementConfig } from '../../config';
 import type { WorkflowsRouter } from '../../types';
@@ -25,8 +24,6 @@ export interface RouteDependencies {
   logger: Logger;
   audit: WorkflowManagementAuditLog;
   analytics: AnalyticsServiceSetup;
-  /** Undefined without the usage collection plugin. */
-  usageCounter?: UsageCounter;
   /** Returns the secrets client of the request's space. Undefined while secrets are disabled. */
   getSecretsClient?: (request: KibanaRequest) => Promise<SecretsClient>;
 }

@@ -29,7 +29,6 @@ import {
 } from './connectors/workflows';
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
-import { registerFormEventTypes } from './forms/form_events';
 import { registerFormsUsageCollector } from './forms/form_usage_collector';
 import { registerFormsUsageTask, scheduleFormsUsageTask } from './forms/form_usage_task';
 import { WorkflowFormsService } from './forms/workflow_forms_service';
@@ -76,7 +75,6 @@ export class WorkflowsPlugin implements Plugin<
 
     registerUISettings(core, plugins, { formsEnabled: this.config.forms.enabled });
     registerLibraryEventTypes(core.analytics);
-    const usageCounter = plugins.usageCollection?.createUsageCounter('workflowsManagement');
     if (plugins.usageCollection) {
       registerLibraryUsageCollector({
         usageCollection: plugins.usageCollection,
@@ -101,9 +99,7 @@ export class WorkflowsPlugin implements Plugin<
       this.formsService.setup({
         savedObjects: core.savedObjects,
         encryptedSavedObjects: plugins.encryptedSavedObjects,
-        usageCounter,
       });
-      registerFormEventTypes(core.analytics);
       if (plugins.taskManager) {
         registerFormsUsageTask({
           taskManager: plugins.taskManager,
@@ -172,7 +168,6 @@ export class WorkflowsPlugin implements Plugin<
       workflowsService,
       audit,
       analytics: core.analytics,
-      usageCounter,
       getSecretsClient: plugins.secrets
         ? async (request) => {
             const [, { secrets, spaces: spacesStart }] = await core.getStartServices();

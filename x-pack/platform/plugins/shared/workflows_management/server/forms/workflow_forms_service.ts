@@ -12,7 +12,6 @@ import type {
   EncryptedSavedObjectsPluginStart,
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
-import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { registerWorkflowFormType, WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
 import type { AssertWorkflowAccess, WorkflowFormAuditLog, WorkflowFormOperation } from './types';
@@ -30,7 +29,6 @@ const FORM_OPERATIONS: readonly WorkflowFormOperation[] = ['readForm', 'manageFo
 export interface WorkflowFormsServiceSetupDeps {
   savedObjects: SavedObjectsServiceSetup;
   encryptedSavedObjects: EncryptedSavedObjectsPluginSetup;
-  usageCounter?: UsageCounter;
 }
 
 export interface WorkflowFormsServiceStartDeps {
@@ -56,15 +54,9 @@ export interface WorkflowFormsServiceStart {
 /** Owns the `workflow-form` saved objects. Exists only with `workflowsManagement.forms.enabled`. */
 export class WorkflowFormsService {
   private canEncrypt = false;
-  private usageCounter?: UsageCounter;
 
-  setup({
-    savedObjects,
-    encryptedSavedObjects,
-    usageCounter,
-  }: WorkflowFormsServiceSetupDeps): void {
+  setup({ savedObjects, encryptedSavedObjects }: WorkflowFormsServiceSetupDeps): void {
     this.canEncrypt = encryptedSavedObjects.canEncrypt;
-    this.usageCounter = usageCounter;
     registerWorkflowFormType({ savedObjects, encryptedSavedObjects });
   }
 
@@ -135,7 +127,6 @@ export class WorkflowFormsService {
             await ensureWorkflowServiceAccountMutationAuthorized(core, request);
           },
           audit,
-          usageCounter: this.usageCounter,
         });
       },
       getSystemClient: () => systemClient,

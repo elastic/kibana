@@ -7,7 +7,6 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { createUsageCollectionSetupMock } from '@kbn/usage-collection-plugin/server/mocks';
 import {
   createFakeStore,
   createFormAuditMock,
@@ -60,7 +59,6 @@ const setup = async ({
   const assertWorkflowAccess = jest.fn(async () => {});
   const assertCanPublish = jest.fn(async () => {});
   const request: KibanaRequest = httpServerMock.createKibanaRequest();
-  const usageCounter = createUsageCollectionSetupMock().createUsageCounter('test');
   const client = new WorkflowFormsClientImpl({
     request,
     spaceId,
@@ -72,7 +70,6 @@ const setup = async ({
     assertWorkflowAccess,
     assertCanPublish,
     audit,
-    usageCounter,
   });
   return {
     ref: spaceRef,
@@ -84,7 +81,6 @@ const setup = async ({
     request,
     assertWorkflowAccess,
     assertCanPublish,
-    usageCounter,
     storedForm: () => getStoredForm(store, spaceRef),
   };
 };
@@ -249,20 +245,6 @@ describe('WorkflowFormsClient', () => {
         enabled: false,
         error: undefined,
       });
-    });
-
-    it('counts rotations and only the unpublishes that take a published form offline', async () => {
-      const { client, usageCounter } = await setup();
-
-      await client.setAccess(key, null);
-      await client.setAccess(key, { level: 'secret_link' });
-      await client.rotateSecret(key);
-      await client.setAccess(key, null);
-
-      expect(jest.mocked(usageCounter.incrementCounter).mock.calls).toEqual([
-        [{ counterName: 'form_secret', counterType: 'rotated' }],
-        [{ counterName: 'form', counterType: 'unpublished' }],
-      ]);
     });
 
     it('does not create a form through an update', async () => {

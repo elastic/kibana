@@ -11,7 +11,6 @@ import { WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
 import { getFormsUsageTaskState, readForms } from './form_usage_task';
 import type { FormsUsageTaskState } from './form_usage_task';
 import { isFormOnline } from './utils';
-import type { WorkflowFormRequestOutcome } from '../api/routes/utils/workflow_audit_logging';
 import { workflowIndexName } from '../storage/workflow_storage';
 import type { WorkflowsServerPluginStartDeps } from '../types';
 
@@ -20,15 +19,6 @@ export interface FormsUsage extends FormsUsageTaskState {
   published: number;
   online: number;
 }
-
-/** The usage counter type of each submit outcome. Counters hold no URL, secret, IP, or value. */
-export const FORM_SUBMISSION_COUNTER_TYPES: Partial<Record<WorkflowFormRequestOutcome, string>> = {
-  submitted: 'accepted',
-  invalid_input: 'invalid_input',
-  not_found: 'not_found',
-  rate_limited: 'rate_limited',
-  error: 'error',
-};
 
 /**
  * Counts the form triggers and forms in all spaces now. Adds the per-form stats of the last
