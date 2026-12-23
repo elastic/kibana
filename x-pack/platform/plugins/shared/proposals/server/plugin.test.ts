@@ -19,6 +19,7 @@ import {
   PROPOSALS_UI_CAPABILITY_DECIDE,
   PROPOSALS_UI_CAPABILITY_SHOW,
   PROPOSALS_REVISE_TOOL_ID,
+  PROPOSAL_DECIDED_EVENT_TYPE,
   SettleIncompleteProposalStepId,
   UpdateProposalStepId,
 } from '@kbn/proposals-common';
@@ -60,6 +61,7 @@ const setupPlugin = () => {
     tools: { register: jest.fn() },
     skills: { register: jest.fn() },
     conversations: { onConversationDeleted: jest.fn() },
+    conversationEvents: { register: jest.fn() },
   };
 
   plugin.setup(
@@ -137,6 +139,14 @@ describe('ProposalsPlugin', () => {
       const { agentBuilder } = setupPlugin();
 
       expect(agentBuilder.attachments.registerType).toHaveBeenCalledTimes(1);
+    });
+
+    it('registers the proposal decided conversation event with Agent Builder', () => {
+      const { agentBuilder } = setupPlugin();
+
+      expect(agentBuilder.conversationEvents.register).toHaveBeenCalledWith(
+        expect.objectContaining({ type: PROPOSAL_DECIDED_EVENT_TYPE })
+      );
     });
 
     it('registers revision tooling and the proposals.create tool without any solution plugin dependencies', () => {
