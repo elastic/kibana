@@ -19,12 +19,16 @@ import {
   euiFontSize,
   keys,
   useEuiMemoizedStyles,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 import type { DataGridCellAction } from './data_grid_column';
 
-/** The part of the viewport, in viewport coordinates, that the details stay inside. */
+/**
+ * The part of the viewport, in viewport coordinates, where the grid shows its cells. The details
+ * open over the part of their cell inside it, and keep inside it sideways.
+ */
 export type DataGridDetailsBoundary = Pick<DOMRect, 'top' | 'right' | 'bottom' | 'left'>;
 
 /**
@@ -44,12 +48,11 @@ interface DataGridCellDetailsProps {
   readonly children: ReactNode;
 }
 
-/** Distances from the top, right, bottom and left edges of an area in to the boundary. */
+/** Distances in from the window's top, right, bottom and left edges. */
 type DataGridDetailsInsets = [number, number, number, number];
 
 interface DataGridCellDetailsPlacement {
-  readonly container: HTMLElement;
-  /** Keeps the details inside the boundary, by their distance from its edges. */
+  /** Keeps the details inside the window, and inside the boundary sideways. */
   readonly buffer: DataGridDetailsInsets;
   /** Where in the cell, from its top, the details open over it. */
   readonly anchorInset: number;
@@ -74,42 +77,36 @@ const EDGE_INSET = 4;
 const MIN_INLINE_SIZE = 400;
 const MAX_BLOCK_SIZE = 400;
 
-const getInsets = (
-  area: DataGridDetailsBoundary,
-  boundary: DataGridDetailsBoundary,
-  extra = 0
-): DataGridDetailsInsets => [
-  boundary.top - area.top + extra,
-  area.right - boundary.right + extra,
-  area.bottom - boundary.bottom + extra,
-  boundary.left - area.left + extra,
-];
-
 // The details open over the part of their cell in view, from its inline start: down from its top,
-// unless there is more room up from its bottom, which is at least half the boundary however tall
-// the cell is. They are as wide as the cell, and wide enough to read in a narrow one, and keep
-// inside the boundary sideways. They are no taller than the room on the side they open to, so that
-// they stay inside the boundary even when their content grows.
+// unless there is more room up from its bottom, which is at least half the window however tall the
+// cell is. Above and below, they keep inside the window, as a popover does, so that a short grid
+// has room for them too, and they are no taller than the room on the side they open to, so that
+// they stay inside it even when their content grows. They are as wide as the cell, and wide enough
+// to read in a narrow one, and keep inside the boundary sideways.
 const getPlacement = (
   cell: HTMLElement,
-  container: HTMLElement,
   boundary: DataGridDetailsBoundary
 ): DataGridCellDetailsPlacement => {
-  const containerRect = container.getBoundingClientRect();
+  const { clientWidth, clientHeight } = document.documentElement;
   const cellRect = cell.getBoundingClientRect();
   const isRtl = getComputedStyle(cell).direction === 'rtl';
-  // EuiPopover also keeps the details inside the viewport.
+  // The part of the cell in view is inside both the boundary and the window.
   const minTop = Math.max(boundary.top, 0) + EDGE_INSET;
-  const maxBottom = Math.min(boundary.bottom, document.documentElement.clientHeight) - EDGE_INSET;
+  const maxBottom = Math.min(boundary.bottom, clientHeight) - EDGE_INSET;
   const top = Math.max(cellRect.top, minTop);
   const bottom = Math.max(Math.min(cellRect.bottom, maxBottom), top);
-  const roomDown = maxBottom - top;
-  const roomUp = bottom - minTop;
+  const roomDown = clientHeight - EDGE_INSET - top;
+  const roomUp = bottom - EDGE_INSET;
   const opensDown = roomDown >= Math.min(roomUp, MAX_BLOCK_SIZE);
 
   return {
-    container,
-    buffer: getInsets(containerRect, boundary, EDGE_INSET),
+    // EuiPopover, given no container, measures the buffer from the window's edges.
+    buffer: [
+      EDGE_INSET,
+      clientWidth - boundary.right + EDGE_INSET,
+      EDGE_INSET,
+      boundary.left + EDGE_INSET,
+    ],
     anchorInset: (opensDown ? top : bottom) - cellRect.top,
     anchorPosition: `${opensDown ? 'down' : 'up'}${isRtl ? 'Right' : 'Left'}`,
     inlineSize: Math.min(
@@ -135,16 +132,16 @@ export const DataGridCellDetails = ({
   children,
 }: DataGridCellDetailsProps): React.ReactElement => {
   const styles = useEuiMemoizedStyles(getDataGridCellDetailsStyles);
+  const bodyId = useGeneratedHtmlId({ prefix: 'dataGridCellDetailsBody' });
   // Measured before the details are first painted.
   const [placement, setPlacement] = useState<DataGridCellDetailsPlacement>();
   useLayoutEffect(() => {
     const { current: cell } = cellRef;
-    const { current: container } = containerRef;
     const boundary = getBoundary();
-    if (cell && container && boundary) {
-      setPlacement(getPlacement(cell, container, boundary));
+    if (cell && boundary) {
+      setPlacement(getPlacement(cell, boundary));
     }
-  }, [cellRef, containerRef, getBoundary]);
+  }, [cellRef, getBoundary]);
 
   // Once the grid scrolls the cell out of the boundary, the details close, and focus stays on the
   // cell without scrolling it back.
@@ -229,24 +226,25 @@ export const DataGridCellDetails = ({
           offset={0}
           repositionToCrossAxis={false}
           repositionOnScroll
-          container={placement.container}
           buffer={placement.buffer}
           panelPaddingSize="none"
-          panelProps={{
-            tabIndex: -1,
-            css: [
-              styles.panel,
-              { inlineSize: placement.inlineSize, maxBlockSize: placement.maxBlockSize },
-            ],
-          }}
+          panelProps={{ tabIndex: -1, css: { inlineSize: placement.inlineSize } }}
           panelRef={setPanelRef}
+          // Focus starts on the body, which scrolls, so that keys such as Page Down scroll it.
+          initialFocus={`[id="${bodyId}"]`}
           focusTrapProps={focusTrapProps}
           aria-label={i18n.translate('discoverDataGrid.cellDetails.dialogAriaLabel', {
             defaultMessage: 'Cell details',
           })}
           onKeyDown={onKeyDown}
         >
-          <div css={styles.body}>
+          <div
+            id={bodyId}
+            tabIndex={-1}
+            css={styles.body}
+            style={{ maxBlockSize: placement.maxBlockSize }}
+            data-test-subj="discoverDataGridCellDetailsBody"
+          >
             <div css={styles.content}>
               <div css={styles.children}>{children}</div>
               <EuiToolTip content={closeLabel} disableScreenReaderOutput repositionOnScroll>
@@ -287,14 +285,14 @@ const getDataGridCellDetailsStyles = (themeContext: UseEuiTheme) => {
       display: 'grid',
       pointerEvents: 'none',
     }),
-    panel: css({
-      overflowY: 'auto',
-      '&:focus': { outline: 'none' },
-    }),
+    // Scrolls inside the panel rather than the panel itself, which would move the panel's border
+    // with the content.
     body: css({
+      overflowY: 'auto',
       color: euiTheme.colors.textParagraph,
       fontFamily: euiTheme.font.family,
       ...euiFontSize(themeContext, 's'),
+      '&:focus': { outline: 'none' },
     }),
     content: css({
       display: 'flex',
