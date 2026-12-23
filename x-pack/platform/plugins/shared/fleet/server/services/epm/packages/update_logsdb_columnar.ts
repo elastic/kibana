@@ -204,9 +204,9 @@ export async function setLogsdbColumnarChoice({
   const reconcileWriters = () =>
     updateCurrentWriteIndices(esClient, logger, templates, { reconcileColumnarOnly: true, signal });
 
-  const noop =
-    (reconcileOnly || installedPackage.attributes.logsdb_columnar_enabled === enabled) &&
-    templatesAlreadyMatch;
+  // A missing choice means off, as everywhere else in Fleet.
+  const savedEnabled = installedPackage.attributes.logsdb_columnar_enabled === true;
+  const noop = (reconcileOnly || savedEnabled === enabled) && templatesAlreadyMatch;
   await beforeMutation?.(installedPackage.attributes, {
     persistsChoice: !noop && !reconcileOnly,
   });

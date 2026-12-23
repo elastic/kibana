@@ -420,6 +420,28 @@ describe('setLogsdbColumnarChoice', () => {
     expect(beforeMutation).toHaveBeenLastCalledWith(expect.anything(), { persistsChoice: true });
   });
 
+  it('treats a missing saved choice as off', async () => {
+    const beforeMutation = jest.fn().mockResolvedValue(undefined);
+    jest.mocked(getInstallationObject).mockResolvedValue(installation());
+    jest
+      .mocked(fetchIndexTemplate)
+      .mockImplementation(async () => indexTemplate({ lifecycle: { name: 'logs' } }) as any);
+
+    await expect(
+      setLogsdbColumnarChoice({
+        savedObjectsClient,
+        esClient,
+        logger,
+        pkgName: 'pkg',
+        enabled: false,
+        beforeMutation,
+      })
+    ).resolves.toEqual({ changed: false });
+    expect(beforeMutation).toHaveBeenLastCalledWith(expect.anything(), { persistsChoice: false });
+    expect(writtenModes()).toHaveLength(0);
+    expect(savedObjectsClient.update).not.toHaveBeenCalled();
+  });
+
   it('fails before the first mutation if durable scheduling fails', async () => {
     await expect(
       setLogsdbColumnarChoice({
