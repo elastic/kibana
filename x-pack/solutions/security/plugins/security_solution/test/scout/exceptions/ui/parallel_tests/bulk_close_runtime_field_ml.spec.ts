@@ -37,8 +37,7 @@ const MATCHING_IP = '203.0.113.99';
 const RUNTIME_FIELD_PAINLESS =
   "if (doc.containsKey('source.address') && !doc['source.address'].empty) { emit(doc['source.address'].value); }";
 
-// Failing: See https://github.com/elastic/kibana/issues/287939
-spaceTest.describe.skip(
+spaceTest.describe(
   'Bulk close with a runtime field on an ML rule',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {
@@ -182,6 +181,23 @@ spaceTest.describe.skip(
           },
         },
       });
+
+      // 4b. Gate on the same field-caps read the exception flyout consumes,
+      //     so the just-added runtime field is resolvable before the UI runs.
+      await expect
+        .poll(
+          async () => {
+            const { data } = await kbnClient.request<{ fields: Array<{ name: string }> }>({
+              method: 'GET',
+              path: `/s/${scoutSpace.id}/internal/data_views/fields?pattern=${mlAnomalyIndex}&allow_no_index=true`,
+              headers: { 'elastic-api-version': '1' },
+              retries: 0,
+            });
+            return data.fields.some((f) => f.name === runtimeFieldName);
+          },
+          { timeout: 60_000, intervals: [2_000] }
+        )
+        .toBe(true);
 
       // 5. ML detection rule. `anomaly_threshold` sits well below the
       //    synthesized record's `record_score` so the rule fires on the
