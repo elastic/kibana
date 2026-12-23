@@ -165,6 +165,7 @@
         "source": "v2"
       }
     ],
+    "sendEvent": [],
     "triggerIncident": [
       {
         "method": "post",
@@ -197,5 +198,21 @@
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/PagerDuty/api-schema/main/reference/REST/openapiv3.json"
     }
+  },
+  "unmatched": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/v2/enqueue",
+        "reason": "The Events API v2 (https://developer.pagerduty.com/docs/send-alert-event), which the REST API spec does not describe"
+      }
+    ],
+    "sendEvent": [
+      {
+        "method": "post",
+        "path": "/v2/enqueue",
+        "reason": "The Events API v2 (https://developer.pagerduty.com/docs/send-alert-event), which the REST API spec does not describe"
+      }
+    ]
   }
 }
