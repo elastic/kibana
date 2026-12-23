@@ -157,6 +157,7 @@ dependsOn:
   - '@kbn/usage-collection-plugin'
   - '@kbn/kibana-utils-browser'
   - '@kbn/tooling-log'
+  - '@kbn/ftr-llm-proxy'
 tags:
   - plugin
   - prod
