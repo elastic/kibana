@@ -7,16 +7,24 @@
 
 import { fetch as undiciFetch, Agent } from 'undici';
 
+import { SslConfig } from '@kbn/server-http-tools';
 import { loggerMock } from '@kbn/logging-mocks';
 
 import type { IacProvisionerRenderRequest } from '../common';
 import { IacProvisionerClient, parseIacProvisionerErrors } from './client';
 import type { CloudIacProvisionerTlsConfig } from './config';
-import { IacProvisionerRequestError, IacProvisionerUnavailableError } from './errors';
+import {
+  IacProvisionerConfigError,
+  IacProvisionerRequestError,
+  IacProvisionerUnavailableError,
+} from './errors';
 
 jest.mock('undici', () => ({
   fetch: jest.fn(),
-  Agent: jest.fn().mockImplementation((opts) => ({ __agentOptions: opts, close: jest.fn() })),
+  Agent: jest.fn().mockImplementation((opts) => ({
+    __agentOptions: opts,
+    close: jest.fn().mockResolvedValue(undefined),
+  })),
 }));
 
 jest.mock('@kbn/server-http-tools', () => ({
@@ -31,6 +39,7 @@ jest.mock('@kbn/server-http-tools', () => ({
 
 const mockedFetch = jest.mocked(undiciFetch);
 const mockedAgent = jest.mocked(Agent);
+const mockedSslConfig = jest.mocked(SslConfig);
 
 const URL = 'https://iac-provisioner.example';
 const TLS: CloudIacProvisionerTlsConfig = {
@@ -101,6 +110,30 @@ describe('IacProvisionerClient', () => {
         allowPartialTrustChain: true,
       }),
     });
+  });
+
+  it('reads the TLS files and builds the agent on every request, and closes it after', async () => {
+    const { client } = createClient(TLS);
+    mockedFetch.mockResolvedValue(jsonResponse(200, RENDER_RESPONSE));
+
+    await client.renderTemplate(RENDER_REQUEST);
+    await client.renderTemplate(RENDER_REQUEST);
+
+    expect(mockedSslConfig).toHaveBeenCalledTimes(2);
+    expect(mockedAgent).toHaveBeenCalledTimes(2);
+    for (const { value } of mockedAgent.mock.results) {
+      expect(value.close).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('maps a TLS file that cannot be read to IacProvisionerConfigError', async () => {
+    const { client } = createClient(TLS);
+    mockedSslConfig.mockImplementationOnce(() => {
+      throw new Error('ENOENT: no such file or directory');
+    });
+
+    await expect(client.renderTemplate(RENDER_REQUEST)).rejects.toThrow(IacProvisionerConfigError);
+    expect(mockedFetch).not.toHaveBeenCalled();
   });
 
   it('includes templateSha in the render body when the caller supplies it', async () => {

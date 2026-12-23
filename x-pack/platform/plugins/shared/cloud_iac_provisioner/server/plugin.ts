@@ -37,10 +37,6 @@ export class CloudIacProvisionerPlugin implements Plugin<
     };
   }
 
-  public stop(): void {
-    this.client?.close().catch(() => {});
-  }
-
   private renderTemplate(
     request: IacProvisionerRenderRequest
   ): Promise<IacProvisionerRenderResponse> {

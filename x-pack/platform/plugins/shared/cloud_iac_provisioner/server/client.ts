@@ -13,7 +13,11 @@ import type { Logger } from '@kbn/logging';
 
 import type { IacProvisionerRenderRequest, IacProvisionerRenderResponse } from '../common';
 import type { CloudIacProvisionerTlsConfig } from './config';
-import { IacProvisionerRequestError, IacProvisionerUnavailableError } from './errors';
+import {
+  IacProvisionerConfigError,
+  IacProvisionerRequestError,
+  IacProvisionerUnavailableError,
+} from './errors';
 
 const RENDER_ENDPOINT = '/api/v1/render';
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -73,6 +77,7 @@ const describeNetworkError = (error: unknown): string => {
   return cause ? `${error.message}: ${cause}` : error.message;
 };
 
+/** Reads the TLS files on every call, so a rotated certificate is picked up by the next request. */
 const createDispatcher = (tls: CloudIacProvisionerTlsConfig | undefined): Agent => {
   const tlsConfig = new SslConfig(
     sslSchema.validate({
@@ -95,14 +100,14 @@ const createDispatcher = (tls: CloudIacProvisionerTlsConfig | undefined): Agent 
 
 export class IacProvisionerClient {
   private readonly url: string;
+  private readonly tls?: CloudIacProvisionerTlsConfig;
   private readonly logger: Logger;
-  private readonly dispatcher: Agent;
   private readonly tlsPresence: Record<'certificate' | 'key' | 'ca', 'REDACTED' | undefined>;
 
   constructor({ url, tls, logger }: IacProvisionerClientOptions) {
     this.url = url;
+    this.tls = tls;
     this.logger = logger;
-    this.dispatcher = createDispatcher(tls);
     this.tlsPresence = {
       certificate: tls?.certificate ? 'REDACTED' : undefined,
       key: tls?.key ? 'REDACTED' : undefined,
@@ -129,10 +134,6 @@ export class IacProvisionerClient {
     return rendered;
   }
 
-  public async close(): Promise<void> {
-    await this.dispatcher.close();
-  }
-
   private async post(endpoint: string, body: unknown): Promise<unknown> {
     const traceId = trace.getActiveSpan()?.spanContext().traceId;
     const url = `${this.url}${endpoint}`;
@@ -152,6 +153,13 @@ export class IacProvisionerClient {
       })}`
     );
 
+    let dispatcher: Agent;
+    try {
+      dispatcher = createDispatcher(this.tls);
+    } catch (error) {
+      throw new IacProvisionerConfigError(`invalid TLS configuration: ${error.message}`);
+    }
+
     const startTime = Date.now();
     const abortController = new AbortController();
     const timeout = setTimeout(() => abortController.abort(), REQUEST_TIMEOUT_MS);
@@ -161,7 +169,7 @@ export class IacProvisionerClient {
         headers,
         body: JSON.stringify(body),
         signal: abortController.signal,
-        dispatcher: this.dispatcher,
+        dispatcher,
       });
       const latencyMs = Date.now() - startTime;
       if (!response.ok) {
@@ -185,6 +193,7 @@ export class IacProvisionerClient {
       throw new IacProvisionerUnavailableError(`no response from provider (${detail})`);
     } finally {
       clearTimeout(timeout);
+      await dispatcher.close();
     }
   }
 

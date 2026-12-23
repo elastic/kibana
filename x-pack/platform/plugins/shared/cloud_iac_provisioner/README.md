@@ -13,7 +13,9 @@ rendered template calls this plugin instead of carrying its own client.
 | `xpack.cloudIacProvisioner.tls.key` | Client key for mTLS, a file path. |
 | `xpack.cloudIacProvisioner.tls.ca` | Certificate authority that signed the service certificate, a file path. Unset keeps the Node.js default roots. |
 
-The server certificate is always verified.
+The server certificate is always verified. The TLS files are read on every request, so a rotated
+certificate is used by the next render, and a file that cannot be read fails that render rather than
+Kibana startup.
 
 ## Contract
 

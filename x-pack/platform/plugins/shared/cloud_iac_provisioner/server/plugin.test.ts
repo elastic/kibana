@@ -56,13 +56,4 @@ describe('CloudIacProvisionerPlugin', () => {
     );
     expect(mockedClient.prototype.renderTemplate).toHaveBeenCalledWith(request);
   });
-
-  it('closes the client on stop', () => {
-    const plugin = createPlugin({ url: 'https://iac-provisioner.example' });
-    mockedClient.prototype.close.mockResolvedValue();
-
-    plugin.stop();
-
-    expect(mockedClient.prototype.close).toHaveBeenCalledTimes(1);
-  });
 });
