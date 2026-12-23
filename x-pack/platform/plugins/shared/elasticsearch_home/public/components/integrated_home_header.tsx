@@ -6,7 +6,6 @@
  */
 
 import React, { useState } from 'react';
-import { css } from '@emotion/react';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -18,21 +17,20 @@ import {
   EuiTitle,
   useEuiTheme,
   useIsWithinMaxBreakpoint,
-  useIsWithinMinBreakpoint,
 } from '@elastic/eui';
 
+import { useIsWithinChromeApplicationBreakpoints } from '@kbn/core-chrome-layout';
 import { anthropicIcon, cursorIcon, openaiIcon } from '@kbn/custom-icons';
 import { i18n } from '@kbn/i18n';
 import { useHomeConfig, useHomeServices, useTelemetryId } from '../context';
-import agentIllustrationDark from './assets/agent_illustration_dark.svg';
-import agentIllustrationDarkStatic from './assets/agent_illustration_dark_static.svg';
-import agentIllustrationLight from './assets/agent_illustration_light.svg';
-import agentIllustrationLightStatic from './assets/agent_illustration_light_static.svg';
+import agentIllustrationDark from '../assets/agent_illustration_dark.svg';
+import agentIllustrationDarkStatic from '../assets/agent_illustration_dark_static.svg';
+import agentIllustrationLight from '../assets/agent_illustration_light.svg';
+import agentIllustrationLightStatic from '../assets/agent_illustration_light_static.svg';
 import { brandIcon } from './chat_with_data_section_styles';
 import { IntegratedConnectionDetails } from './integrated_connection_details';
 import {
   agentIllustration,
-  headerCard,
   headerContainer,
   headerDotField,
   headerIllustration,
@@ -63,7 +61,6 @@ const PROMPT_AGENT_ICONS = [
   },
 ];
 
-// An animated SVG in an `<img>` can't be paused, so reduced motion swaps in a still copy.
 const AGENT_ILLUSTRATIONS = {
   LIGHT: { animated: agentIllustrationLight, still: agentIllustrationLightStatic },
   DARK: { animated: agentIllustrationDark, still: agentIllustrationDarkStatic },
@@ -77,7 +74,7 @@ export const IntegratedHomeHeader = () => {
   const isServerless = cloud?.isServerlessEnabled === true;
   const theme = useEuiTheme();
   const illustration = AGENT_ILLUSTRATIONS[theme.colorMode];
-  const isSideBySide = useIsWithinMinBreakpoint('l');
+  const isHorizontalHeaderLayout = useIsWithinChromeApplicationBreakpoints(['l', 'xl']);
   const isMobile = useIsWithinMaxBreakpoint('s');
 
   return (
@@ -88,27 +85,19 @@ export const IntegratedHomeHeader = () => {
         data-test-subj="elasticsearchHomeHeaderBackground"
       />
       <EuiPanel
-        css={headerCard}
         paddingSize="none"
         data-test-subj="elasticsearchHomeHeader"
         hasShadow={true}
         hasBorder={false}
       >
         <EuiFlexGroup
-          direction={isSideBySide ? 'row' : 'columnReverse'}
-          alignItems={isSideBySide ? 'center' : 'stretch'}
+          direction={isHorizontalHeaderLayout ? 'row' : 'columnReverse'}
+          alignItems={isHorizontalHeaderLayout ? 'center' : 'stretch'}
           gutterSize="xl"
           responsive={false}
         >
           <EuiFlexItem grow={2}>
-            <EuiPanel
-              color="transparent"
-              hasBorder={false}
-              paddingSize="l"
-              css={css`
-                margin-inline-start: ${theme.euiTheme.size.l};
-              `}
-            >
+            <EuiPanel color="transparent" hasBorder={false} paddingSize="xl">
               <EuiTitle size="m">
                 <h1>
                   {isServerless
@@ -182,7 +171,7 @@ export const IntegratedHomeHeader = () => {
               </EuiFlexGroup>
             </EuiPanel>
           </EuiFlexItem>
-          <EuiFlexItem grow={1} css={headerIllustration(theme, isSideBySide)}>
+          <EuiFlexItem grow={1} css={headerIllustration(theme, isHorizontalHeaderLayout)}>
             <picture>
               <source media="(prefers-reduced-motion: reduce)" srcSet={illustration.still} />
               <img

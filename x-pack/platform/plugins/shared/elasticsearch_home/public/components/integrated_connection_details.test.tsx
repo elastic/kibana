@@ -8,6 +8,7 @@
 import React from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
@@ -38,8 +39,10 @@ const renderDetails = ({ canManageApiKeys = true }: { canManageApiKeys?: boolean
   });
 };
 
-const openApiKeyOptions = () =>
-  userEvent.click(screen.getByTestId('elasticsearchHomeGenerateApiKeyOptionsButton'));
+const openApiKeyOptions = async () => {
+  await userEvent.click(screen.getByTestId('elasticsearchHomeGenerateApiKeyOptionsButton'));
+  await waitForEuiPopoverOpen();
+};
 
 describe('IntegratedConnectionDetails', () => {
   beforeEach(() => {
