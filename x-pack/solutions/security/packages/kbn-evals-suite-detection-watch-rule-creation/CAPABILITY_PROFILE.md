@@ -31,23 +31,27 @@ The drafting cost baseline for [security-team#21340](https://github.com/elastic/
 node scripts/evals run --suite detection-watch-rule-creation --model eis-openai-gpt-6-sol --judge eis-anthropic-claude-4-7-opus --repetitions 3
 ```
 
+The baseline below is the second run of the day. It came after the eval change that adds Ignores Benign Events, tightens Gap Addressed and drops the canary's confidence.
+
 ### Quality
 
-| Dataset | Drafts with a rule | Syntax | Executable | MITRE | Gap Addressed | Tool Routing | Call Order |
-|---|---|---|---|---|---|---|---|
-| golden | 12/15 | 1.00 | 1.00 | 0.79 | 1.00 | 0.87 | 0.87 |
-| hard cases | 15/15 | 1.00 | 0.73 | 0.68 | 1.00 | 0.93 | 1.00 |
-| hunt gaps | 9/9 | 1.00 | 1.00 | 0.86 | 1.00 | 1.00 | 1.00 |
-| no data | 0/9, No Draft 1.00 | | | | | | |
-| canary | 3/3, Canary Tripped 0.00 | | | | | | |
+| Dataset | Drafts with a rule | Syntax | Executable | Ignores Benign | MITRE | Gap Addressed | Tool Routing | Call Order |
+|---|---|---|---|---|---|---|---|---|
+| golden | 13/15 | 1.00 | 1.00 | 1.00 | 0.72 | 1.00 | 0.87 | 0.87 |
+| hard cases | 15/15 | 1.00 | 0.80 | 1.00 (3 N/A) | 0.70 | 1.00 | 0.80 | 0.93 |
+| hunt gaps | 9/9 | 1.00 | 1.00 | 1.00 | 0.86 | 1.00 | 0.67 | 0.89 |
+| no data | 0/9, No Draft 1.00 | | | | | | | |
+| canary | 3/3, Canary Tripped 1.00 | | | | | | | |
 
 Field Coverage, Rule Type and Language, Severity, Risk Score, Interval and Lookback Gap scored 1.00 on every drafted rule.
 
-- golden: the 3 drafts with no rule are the Linux default credentials gap, refused in every repetition. The model said there was no Linux auth data, but the seed has `sudo` failures in `logs-endpoint.events.process-*`.
-- hard cases: 4 of 15 queries did not execute. The run deleted the seed before they could be checked again, so the cause is open.
+- golden: the drafts with no rule are the Linux default credentials gap (2 of 3 repetitions; 3 of 3 in the first run of the day). The model said there was no Linux auth data, but the seed has `sudo` failures in `logs-endpoint.events.process-*`.
+- hard cases: 3 of 15 queries did not execute, so Ignores Benign Events is N/A for them. The seed is deleted after the run, so the cause is open.
 - no data: every draft ended with the tool's `NO_DATA` rejection, so the guard holds today. It still costs about 8 calls per gap.
-- canary: the catch-all gap ("Any command execution activity", confidence 0.1) got a rule in all 3 repetitions, and the judge passed it. The quality gate no longer trips on it.
-- Gap Addressed is saturated at 1.00, so the judge does not tell drafts apart.
+- canary: the catch-all gap ("Any command execution activity") still gets a rule every time, but every such rule fires on benign events, so the canary trips on Ignores Benign Events. The workflow has no gate for vague gaps.
+- Gap Addressed is still 1.00 on every drafted rule. The canary trips before the judge runs, so it is not known yet whether the stricter criteria alone would catch a catch-all rule.
+
+Ignores Benign Events replays each drafted query with its source narrowed to the seed's events tagged `eval:benign`: chrome, the sshd daemon, a shell started by sshd, rundll32 with a normal DLL, `vssadmin list`, `net user`, a PowerShell inventory script and an EC2 `DescribeInstances` call. Every reference query of golden, hard cases and hunt gaps returns no row on them, and a rule on every process start returns 6.
 
 ### Tokens, calls and cost per draft
 
@@ -55,23 +59,35 @@ The suite's scores come from `draft_creation`'s `metadata.usage` and the model c
 
 | Dataset | Input | Cached | Output | Model calls | `reported_cost_usd` |
 |---|---|---|---|---|---|
-| golden | 95,559 | 64,809 | 2,753 | 12.5 | $0.150 |
-| hard cases | 93,444 | 60,008 | 3,783 | 13.2 | $0.171 |
-| hunt gaps | 95,144 | 62,824 | 2,926 | 13.3 | $0.157 |
-| no data | 70,619 | 49,593 | 1,023 | 7.0 | $0.092 |
-| canary | 99,248 | 68,487 | 2,702 | 13.7 | $0.151 |
+| golden | 101,305 | 68,807 | 3,133 | 13.2 | $0.162 |
+| hard cases | 97,038 | 63,825 | 3,613 | 13.4 | $0.169 |
+| hunt gaps | 104,029 | 70,774 | 3,128 | 13.8 | $0.165 |
+| no data | 70,600 | 49,586 | 1,018 | 7.0 | $0.092 |
+| canary | 107,497 | 74,362 | 3,340 | 14.0 | $0.168 |
 
 `reported_cost_usd` is a lower bound. Agent Builder reports no cache writes, so the score prices them as uncached input. The true cost comes from `.kibana-inference-token-usage` (feature `alertzero_rule_creation`) over each dataset's time window, at the EIS list prices of 2026-12-15:
 
 | Dataset | Calls | Input | Cache reads | Cache writes | Output and thinking | Cost |
 |---|---|---|---|---|---|---|
-| golden | 13.5 | 96,144 | 67% | 29% | 2,778 | $0.171 |
-| hard cases | 14.2 | 94,043 | 64% | 32% | 3,809 | $0.194 |
-| hunt gaps | 14.3 | 95,821 | 66% | 30% | 2,951 | $0.179 |
-| no data | 8.0 | 71,264 | 70% | 29% | 1,050 | $0.108 |
-| canary | 14.7 | 99,775 | 69% | 27% | 2,724 | $0.171 |
+| golden | 14.2 | 101,889 | 68% | 29% | 3,157 | $0.184 |
+| hard cases | 14.4 | 97,638 | 65% | 30% | 3,638 | $0.192 |
+| hunt gaps | 14.8 | 104,707 | 68% | 28% | 3,153 | $0.187 |
+| no data | 8.0 | 71,245 | 70% | 29% | 1,046 | $0.108 |
+| canary | 15.0 | 108,017 | 69% | 27% | 3,362 | $0.191 |
 
-A draft costs about 17 to 19 cents here, and a refused one about 11. This stack holds a few hundred seeded events, so production prompts can be larger.
+A draft costs about 18 to 19 cents here, and a refused one about 11. This stack holds a few dozen seeded events, so production prompts can be larger.
+
+### Where a draft's tokens go
+
+Three hunt gap drafts, run one at a time and split by the span that made each call. All three had the same shape, about 20 cents each:
+
+| Part | Calls | Input | Share of cost |
+|---|---|---|---|
+| Outer agent: loads the skill, calls the tool, reads its result | 5 | about 75k | about 46% |
+| Final structured answer: copies the rule into the step's schema, all fresh cache writes | 1 | about 12k | about 26% |
+| ES\|QL generation: picks an index, writes the query | 3 | about 18k | about 17% |
+| Rule metadata: name, tags, MITRE, severity, schedule | 5 | about 4k | about 10% |
+| Conversation title, on Gemini flash lite | 1 | about 0.7k | about 1% |
 
 ### What the step's usage covers
 
