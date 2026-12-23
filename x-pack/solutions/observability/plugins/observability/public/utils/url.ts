@@ -6,7 +6,7 @@
  */
 
 import queryString from 'query-string';
-import { url } from '@kbn/kibana-utils-plugin/public';
+import { url } from '@kbn/kibana-utils-browser';
 
 export function toQuery(search?: string) {
   return search ? queryString.parse(search.slice(1), { sort: false }) : {};

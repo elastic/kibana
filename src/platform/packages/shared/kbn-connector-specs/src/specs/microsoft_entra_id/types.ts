@@ -25,7 +25,12 @@ import {
   PROPERTY_NAME_PATTERN,
   UPN_PATTERN,
 } from './constants';
-import { PATH_ID_RULE, isAllowedRawPath, isCredentialPath, isSafePathId } from './graph_client';
+import {
+  PATH_ID_RULE,
+  isAllowedGraphOperation,
+  isAllowedRawPath,
+  isSafePathId,
+} from './graph_client';
 
 const GUID_LENGTH = 36;
 
@@ -340,7 +345,7 @@ const CREDENTIAL_BODY_KEYS = new Set([
 ]);
 
 /** True when a JSON value holds a password-type key at any depth. */
-const hasCredentialKey = (value: unknown): boolean => {
+export const hasCredentialKey = (value: unknown): boolean => {
   if (Array.isArray(value)) return value.some(hasCredentialKey);
   if (typeof value !== 'object' || value === null) return false;
   return Object.entries(value).some(
@@ -384,7 +389,7 @@ export const RequestInputSchema = lazySchema(() =>
     .refine((v) => v.body === undefined || ['POST', 'PATCH', 'PUT'].includes(v.method), {
       message: 'body is only sent with POST, PATCH and PUT',
     })
-    .refine((v) => !(v.method !== 'GET' && v.method !== 'DELETE' && isCredentialPath(v.path)), {
+    .refine(isAllowedGraphOperation, {
       message: CREDENTIAL_REFUSAL,
       path: ['path'],
     })

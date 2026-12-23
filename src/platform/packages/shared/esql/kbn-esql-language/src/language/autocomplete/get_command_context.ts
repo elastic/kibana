@@ -11,7 +11,7 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import { isEqual, uniqWith } from 'lodash';
 import type { ESQLAstAllCommands } from '@elastic/esql/types';
 import { walk } from '@elastic/esql';
-import type { ParameterHint } from '../../..';
+import type { ParameterHint } from '../../commands/definitions/types';
 import { getFunctionDefinition } from '../../commands/definitions/utils';
 import { parametersFromHintsResolvers } from '../../commands/definitions/utils/autocomplete/parameters_from_hints';
 import type { ICommandContext } from '../../commands/registry/types';
@@ -73,6 +73,7 @@ export const getCommandContext = async (
       break;
     }
     case 'into':
+    case 'eql':
       context = { sources: await getSources() };
       break;
     case 'join':
@@ -157,7 +158,7 @@ export const getCommandContext = async (
 /**
  *  Returns the context needed by the functions used within a command.
  */
-export const enhanceWithFunctionsContext = async (
+const enhanceWithFunctionsContext = async (
   command: ESQLAstAllCommands,
   context: Partial<ICommandContext>,
   callbacks?: ESQLCallbacks

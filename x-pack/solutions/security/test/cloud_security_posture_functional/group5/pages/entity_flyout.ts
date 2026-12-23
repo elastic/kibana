@@ -15,6 +15,9 @@ import {
 } from '../../../cloud_security_posture_api/utils';
 import { testSubjectIds } from '../../constants/test_subject_ids';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
+import type { EsArchiveVariant } from '../../constants/es_archive_variants';
+import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { createEsArchiveLoader } from '../../utils/es_archive_loader';
 
 const {
   VISUALIZATIONS_SECTION_HEADER_TEST_ID,
@@ -24,8 +27,29 @@ const {
   GROUPED_ITEM_ACTIONS_POPOVER_PANEL_TEST_ID,
 } = testSubjectIds;
 
+// Entities of the `entity_store_v2` archive: the origin communicates with the peer.
+const AI_SUMMARY_ORIGIN_ENTITY_ID = 'host:origin-pinned-server';
+const AI_SUMMARY_ORIGIN_HOST_NAME = 'origin-pinned-server';
+const AI_SUMMARY_PEER_ENTITY_ID = 'host:relationship-target-server';
+const AI_SUMMARY_FLYOUT_SCOPE_ID = 'entity-analytics-home-table';
+const AI_SUMMARY_GRAPH_RANGE_QUERY = `cspq=(filters:!(),groupBy:!(none),pageFilters:!(),pageIndex:0,query:(language:kuery,query:%27%27),sort:!(!(%27@timestamp%27,desc)))`;
+
 // eslint-disable-next-line import/no-default-export
-export default function ({ getPageObjects, getService }: SecurityTelemetryFtrProviderContext) {
+export default function (context: SecurityTelemetryFtrProviderContext) {
+  // FTR allows a single top-level suite per file: one nested suite runs per fixture variant
+  describe('Security Entity Analytics - Entity Flyout Graph', function () {
+    this.tags(['cloud_security_posture_graph_viz']);
+
+    ES_ARCHIVE_VARIANTS.forEach((variant) => defineSuite(context, variant));
+  });
+}
+
+const defineSuite = (
+  { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
+  variant: EsArchiveVariant
+) => {
+  const { indexMode } = variant;
+  const archiveLoader = createEsArchiveLoader({ getService }, variant);
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -43,9 +67,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
   const expandedFlyoutGraph = pageObjects.expandedFlyoutGraph;
   const entityFlyout = pageObjects.entityFlyout;
 
-  describe('Security Entity Analytics - Entity Flyout Graph', function () {
-    this.tags(['cloud_security_posture_graph_viz']);
-
+  describe(indexMode, function () {
     before(async () => {
       await waitForPluginInitialized({ retry, supertest, logger });
 
@@ -73,9 +95,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
 
     describe('entity relationships', () => {
       before(async () => {
-        await esArchiver.load(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.load(ES_ARCHIVES.entityStoreV2);
 
         await waitForEntityDataIndexed({
           es,
@@ -87,9 +107,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
 
       after(async () => {
-        await esArchiver.unload(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.unload(ES_ARCHIVES.entityStoreV2);
       });
 
       it('should group same-type actors and isolate the pinned origin actor (actor grouping & pinning)', async () => {
@@ -259,13 +277,15 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         //   platform-admin-role → supervises → grouped[app-team-lead, db-team-lead]
         //
         // Phase 2 — open the grouped target preview and click "show entity relationships" on
-        //   the first member (db-team-lead, which pins that target). Now security-admin-group is
+        //   the first member (app-team-lead, which pins that target). Now security-admin-group is
         //   pulled in. The relationships query only returns rows touching the requested entity IDs
-        //   (platform-admin-role and the pinned db-team-lead), so security-admin-group's edge to
-        //   app-team-lead is filtered out. The resulting graph is:
-        //   - platform-admin-role (pinned origin actor) → grouped[app-team-lead, db-team-lead]
-        //     (the pinned origin's own targets stay grouped)
-        //   - security-admin-group → db-team-lead (solo pinned target)
+        //   (platform-admin-role and the pinned app-team-lead), so security-admin-group's edge to
+        //   db-team-lead is filtered out. The resulting graph is:
+        //   - platform-admin-role → app-team-lead and → db-team-lead as separate nodes (a pinned
+        //     target is isolated even when its actor is pinned too, so the group splits)
+        //   - security-admin-group → app-team-lead (the same node, not a duplicate)
+        //
+        // Phase 3 — hide entity relationships of app-team-lead to unpin it: the group returns.
 
         // Navigate directly to the entity analytics home page with the entity flyout open for
         // platform-admin-role (user type).
@@ -334,55 +354,29 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
 
         // Phase 2 assertions:
-        //   Entity nodes (4): platform-admin-role, merged target group (count=2 — from the pinned
-        //                     origin actor, its targets stay grouped), security-admin-group,
-        //                     app-team-lead (solo, the pinned target)
+        //   Entity nodes (4): platform-admin-role, app-team-lead (the pinned target, shared by both
+        //                     actors), db-team-lead, security-admin-group
         //   Relationship nodes (2): rel(platform-admin-role-supervises),
         //                           rel(security-admin-group-supervises)
         await expandedFlyoutGraph.assertGraphNodesNumber(4 + 2);
 
-        // platform-admin-role (pinned origin actor) still points at the grouped target node
+        // The pinned target splits out of platform-admin-role's group, so the group is gone and
+        // both targets are separate nodes.
         await expandedFlyoutGraph.assertNodeExists('user:platform-admin-role');
-        await expandedFlyoutGraph.assertNodeExists(mergedTargetGroupNodeId);
         await expandedFlyoutGraph.assertNodeExists('rel(user:platform-admin-role-supervises)');
+        await expandedFlyoutGraph.assertNodeDoesNotExist(mergedTargetGroupNodeId);
+        await expandedFlyoutGraph.assertNodeExists('user:app-team-lead');
+        await expandedFlyoutGraph.assertNodeExists('user:db-team-lead');
 
-        // security-admin-group is pulled in and supervises the pinned target as a SEPARATE solo
-        // node. The pinned target (app-team-lead) can no longer merge with its same-type peer for
-        // security-admin-group's edge, so it splits out into its own node.
+        // security-admin-group is pulled in and supervises the same app-team-lead node.
         await expandedFlyoutGraph.assertNodeExists('user:security-admin-group');
         await expandedFlyoutGraph.assertNodeExists('rel(user:security-admin-group-supervises)');
-        await expandedFlyoutGraph.assertNodeExists('user:app-team-lead');
-        // db-team-lead does NOT appear as its own solo node — only app-team-lead was pinned; the
-        // relationships query returns only rows touching the requested entity IDs, so db-team-lead
-        // stays merged inside platform-admin-role's grouped target node.
-        await expandedFlyoutGraph.assertNodeDoesNotExist('user:db-team-lead');
 
         // --- Phase 3: hide entity relationships of the same target to unpin it ---
-        // Re-open the grouped target preview panel (it still lists both members, since
-        // platform-admin-role's grouped node kept app-team-lead and db-team-lead together).
-        // Select the same first member and click "Hide entity relationships" — this unpins
-        // app-team-lead, which re-merges it with db-team-lead and removes security-admin-group
+        // app-team-lead is its own node now, so toggle "Hide entity relationships" from its
+        // toolbar. Unpinning re-merges it with db-team-lead and removes security-admin-group
         // (it was only in the graph because of the pin).
-        await expandedFlyoutGraph.showEntityDetails(mergedTargetGroupNodeId);
-        await expandedFlyoutGraph.assertPreviewPanelGroupedItemTitleLinkNumber(2);
-
-        const groupedItemRowsAfterPin = await testSubjects.findAll(
-          'GraphGroupedNodePreviewPanelGroupedItem'
-        );
-        const hideActionsBtn = await groupedItemRowsAfterPin[0].findByTestSubject(
-          'GraphGroupedNodePreviewPanelGroupedItemActionsButton'
-        );
-        await hideActionsBtn.click();
-        // Scope within the open popover panel to avoid matching NodeToolbar buttons in the graph
-        // (which share the same data-test-subj but are always in the DOM with isVisible={true}).
-        const hideRelPanel3 = await testSubjects.find(GROUPED_ITEM_ACTIONS_POPOVER_PANEL_TEST_ID);
-        await (
-          await hideRelPanel3.findByTestSubject(
-            GRAPH_NODE_POPOVER_SHOW_ENTITY_RELATIONSHIPS_ITEM_ID
-          )
-        ).click();
-        await pageObjects.header.waitUntilLoadingHasFinished();
-        await expandedFlyoutGraph.closeChildFlyout();
+        await expandedFlyoutGraph.showEntityRelationships('user:app-team-lead');
         await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
 
         // Back to the original 3 nodes:
@@ -407,15 +401,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         // The entity store archive is already loaded by the enclosing `entity relationships`
         // block; only the Okta events are specific to this test.
         before(async () => {
-          await esArchiver.load(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-          );
+          await archiveLoader.loadLogs(ES_ARCHIVES.logsOktaSystem);
         });
 
         after(async () => {
-          await esArchiver.unload(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-          );
+          await esArchiver.unload(ES_ARCHIVES.logsOktaSystem);
         });
 
         it('expands from an entity to its events and then to the other actors on the same target', async () => {
@@ -500,6 +490,139 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
           );
         });
       });
+
+      describe('entity AI summary on the graph origin entity card', () => {
+        const SINGLE_SUMMARY_TEXT =
+          'Unusual outbound connections from this host to a rarely seen peer.';
+        const RESOLVED_SUMMARY_TEXT =
+          'Across its resolution group, this host shows unusual outbound connections.';
+        // The summaries live in the entity store metadata data stream of the (default) space.
+        const METADATA_DATA_STREAM = '.entities.v2.metadata.default';
+        const seededSummaryIds: string[] = [];
+
+        const seedAiSummary = async ({
+          text,
+          variantId,
+        }: {
+          text: string;
+          variantId?: 'resolved';
+        }): Promise<void> => {
+          const now = new Date();
+          const { _id: summaryId } = await es.index({
+            index: METADATA_DATA_STREAM,
+            // Data streams only accept `create` operations.
+            op_type: 'create',
+            document: {
+              '@timestamp': now.toISOString(),
+              'event.kind': 'event',
+              'event.action': 'ai_summary_generated',
+              'entity.id': AI_SUMMARY_ORIGIN_ENTITY_ID,
+              'entity.type': 'host',
+              'Ai_summary.generated_by': 'manual',
+              'Ai_summary.generated_at': now.getTime(),
+              'Ai_summary.highlights': [{ title: 'Network activity', text }],
+              'Ai_summary.staleness': { enabled_signals: [], snapshot: {} },
+              ...(variantId ? { 'Ai_summary.variant_id': variantId } : {}),
+            },
+            refresh: true,
+          });
+          seededSummaryIds.push(summaryId);
+        };
+
+        const deleteSeededAiSummaries = async (): Promise<void> => {
+          if (seededSummaryIds.length === 0) return;
+          await es.deleteByQuery({
+            index: METADATA_DATA_STREAM,
+            query: { ids: { values: seededSummaryIds } },
+            refresh: true,
+            conflicts: 'proceed',
+          });
+          seededSummaryIds.length = 0;
+        };
+
+        // The legacy `flyout` param carries no lookup mode, so the resolved flyout is opened
+        // through the flyoutV2 descriptor instead.
+        const openOriginHostFlyout = async (mode: 'single' | 'resolved'): Promise<void> => {
+          const flyoutParam =
+            mode === 'resolved'
+              ? `flyoutV2=!((kind:host,hostName:${AI_SUMMARY_ORIGIN_HOST_NAME},entityId:%27${AI_SUMMARY_ORIGIN_ENTITY_ID}%27,scopeId:${AI_SUMMARY_FLYOUT_SCOPE_ID},mode:resolved))`
+              : `flyout=(preview:!(),right:(id:host-panel,params:(contextID:${AI_SUMMARY_FLYOUT_SCOPE_ID},entityId:%27${AI_SUMMARY_ORIGIN_ENTITY_ID}%27,hostName:${AI_SUMMARY_ORIGIN_HOST_NAME},scopeId:${AI_SUMMARY_FLYOUT_SCOPE_ID})))`;
+          await pageObjects.common.navigateToUrlWithBrowserHistory(
+            'securitySolution',
+            '/entity_analytics_home_page',
+            `?${AI_SUMMARY_GRAPH_RANGE_QUERY}&${flyoutParam}`,
+            { ensureCurrentUrl: false }
+          );
+          await pageObjects.header.waitUntilLoadingHasFinished();
+          await entityFlyout.assertEntityPanelIsOpen('host');
+
+          const vizContent = await testSubjects.find(VISUALIZATIONS_SECTION_CONTENT_TEST_ID);
+          const isVizVisible = (await vizContent.getSize()).height > 0;
+          if (!isVizVisible) {
+            await testSubjects.click(VISUALIZATIONS_SECTION_HEADER_TEST_ID);
+          }
+          await testSubjects.existOrFail(GRAPH_PREVIEW_CONTENT_TEST_ID, { timeout: 10000 });
+        };
+
+        const openGraphTool = async (): Promise<void> => {
+          await expandedFlyoutGraph.expandGraph();
+          await expandedFlyoutGraph.waitGraphIsLoaded();
+        };
+
+        afterEach(async () => {
+          await deleteSeededAiSummaries();
+        });
+
+        it('shows the AI summary only on the origin card and opens the entity details from it', async () => {
+          await seedAiSummary({ text: SINGLE_SUMMARY_TEXT });
+
+          await openOriginHostFlyout('single');
+
+          // The non-interactive graph preview in the flyout shows no summary.
+          await expandedFlyoutGraph.assertPreviewHasNoAiSummary();
+
+          await openGraphTool();
+
+          // The origin card shows the seeded summary, a non-origin card has none.
+          await expandedFlyoutGraph.assertNodeAiSummary(
+            AI_SUMMARY_ORIGIN_ENTITY_ID,
+            SINGLE_SUMMARY_TEXT
+          );
+          await expandedFlyoutGraph.assertNodeHasNoAiSummary(AI_SUMMARY_PEER_ENTITY_ID);
+
+          // "View full summary" opens the entity flyout of the origin. Whether the flyout the graph
+          // was opened from stays mounted underneath the graph tool depends on how it was opened,
+          // so compare against the number of host panels before the click instead of assuming one.
+          const hostPanelsBeforeClick = await entityFlyout.getEntityPanelCount('host');
+          await expandedFlyoutGraph.clickNodeAiSummaryViewDetails(AI_SUMMARY_ORIGIN_ENTITY_ID);
+          await entityFlyout.assertEntityPanelCount('host', hostPanelsBeforeClick + 1);
+        });
+
+        describe('resolved mode', () => {
+          beforeEach(async () => {
+            // Only a resolved-variant summary exists: it is not a fallback for the single mode.
+            await seedAiSummary({ text: RESOLVED_SUMMARY_TEXT, variantId: 'resolved' });
+          });
+
+          it('shows the resolved summary on the origin card of a flyout opened in resolved mode', async () => {
+            await openOriginHostFlyout('resolved');
+            await openGraphTool();
+
+            await expandedFlyoutGraph.assertNodeAiSummary(
+              AI_SUMMARY_ORIGIN_ENTITY_ID,
+              RESOLVED_SUMMARY_TEXT
+            );
+            await expandedFlyoutGraph.assertNodeHasNoAiSummary(AI_SUMMARY_PEER_ENTITY_ID);
+          });
+
+          it('shows no summary on the origin card of a flyout opened in single mode', async () => {
+            await openOriginHostFlyout('single');
+            await openGraphTool();
+
+            await expandedFlyoutGraph.assertNodeHasNoAiSummary(AI_SUMMARY_ORIGIN_ENTITY_ID);
+          });
+        });
+      });
     });
   });
-}
+};

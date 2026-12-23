@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
+import type {
+  KibanaRequest,
+  SavedObjectsAuditOutcome,
+  SavedObjectsAuditScope,
+} from '@kbn/core/server';
 import {
   elasticsearchServiceMock,
   httpServerMock,
@@ -487,6 +491,43 @@ describe('ScopedOlsService', () => {
       expect(checkPrivileges.atSpace).toHaveBeenCalledWith('default', {
         kibana: [RECOVERY_ACTION],
       });
+    });
+
+    it('holds its audit events in an audit scope until the repository commits it', async () => {
+      asPrincipal(STRANGER);
+      const commits: Array<(outcome: SavedObjectsAuditOutcome) => void> = [];
+      const auditScope: SavedObjectsAuditScope = {
+        defer: (commit) => {
+          commits.push(commit);
+        },
+      };
+      const scoped = createOlsService().asScoped(request);
+
+      await scoped.authorizeObjectAccess(
+        {
+          type: TYPE,
+          spaceId: 'default',
+          operation: 'view',
+          objects: [{ id: 'widget-1', acl: PRIVATE_ACL }],
+        },
+        { auditScope }
+      );
+      expect(auditLogger.log).not.toHaveBeenCalled();
+
+      commits.forEach((commit) => commit({ olsDenied: new Map(), omitted: new Set() }));
+      expect(getAuditActions()).toEqual(['ols_denied']);
+
+      // The event is held once per request, as it is logged once per request.
+      await scoped.authorizeObjectAccess(
+        {
+          type: TYPE,
+          spaceId: 'default',
+          operation: 'view',
+          objects: [{ id: 'widget-1', acl: PRIVATE_ACL }],
+        },
+        { auditScope }
+      );
+      expect(commits).toHaveLength(1);
     });
 
     describe('with recovery', () => {

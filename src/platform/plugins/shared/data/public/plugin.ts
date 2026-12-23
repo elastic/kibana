@@ -69,7 +69,7 @@ export class DataPublicPlugin implements Plugin<
 
   public setup(
     core: CoreSetup<DataStartDependencies, DataPublicPluginStart>,
-    { expressions, uiActions, usageCollection, inspector, fieldFormats }: DataSetupDependencies
+    { expressions, usageCollection, inspector, fieldFormats }: DataSetupDependencies
   ): DataPublicPluginSetup {
     const startServices = createStartServicesGetter(core.getStartServices);
 
@@ -169,6 +169,7 @@ export class DataPublicPlugin implements Plugin<
 
     const replayCache = new ReplayCache({
       hasSession: (sessionId) => search.session.hasSession(sessionId),
+      isSessionStored: (sessionId) => Boolean(search.session.getSearchOptions(sessionId)?.isStored),
       hasResponseCacheForSession: (sessionId) => search.hasResponseCacheForSession(sessionId),
       evictResponseCacheForSession: (sessionId) => search.evictResponseCacheForSession(sessionId),
     });

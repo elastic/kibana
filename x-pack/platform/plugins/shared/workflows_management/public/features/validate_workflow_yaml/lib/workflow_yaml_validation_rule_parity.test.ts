@@ -13,9 +13,12 @@ import { z } from '@kbn/zod/v4';
 import { getYamlMarkerRuleId } from './get_yaml_marker_rule_id';
 import { validateGraphBuild } from './validate_graph_build';
 import { validateIgnoredFetcherSetting } from './validate_ignored_fetcher_setting';
+import { validateIgnoredTimezoneSetting } from './validate_ignored_timezone_setting';
 import { validateLiquidTemplate } from './validate_liquid_template';
 import { validateStepNameUniqueness } from './validate_step_name_uniqueness';
 import { validateTriggerConditions } from './validate_trigger_conditions';
+import type { ServiceAccountLookup } from '../../../../common/lib/validate_service_account_reference';
+import { validateServiceAccountReference } from '../../../../common/lib/validate_service_account_reference';
 import { validateWorkflowYaml } from '../../../../common/lib/validate_workflow_yaml';
 import { getWorkflowZodSchema } from '../../../../common/schema';
 import { performComputation } from '../../../entities/workflows/store/workflow_detail/utils/computation';
@@ -99,6 +102,44 @@ const KIBANA_FETCHER_YAML = [
   '      fetcher:',
   '        skip_ssl_verification: true',
 ].join('\n');
+const SETTINGS_TIMEZONE_YAML = [
+  "version: '1'",
+  'name: settings-timezone',
+  'enabled: true',
+  'settings:',
+  '  timezone: Europe/Rome',
+  'triggers:',
+  '  - type: manual',
+  'steps:',
+  '  - name: hello',
+  '    type: console',
+  '    with:',
+  '      message: hi',
+].join('\n');
+const runAsWorkflowYaml = (runAs: string) =>
+  [
+    "version: '1'",
+    'name: run-as-parity',
+    'enabled: true',
+    'settings:',
+    `  run_as: ${runAs}`,
+    'triggers:',
+    '  - type: manual',
+    'steps:',
+    '  - name: hello',
+    '    type: console',
+    '    with:',
+    '      message: hi',
+  ].join('\n');
+
+const getServiceAccountClientRuleIds = async (
+  yaml: string,
+  lookup: ServiceAccountLookup
+): Promise<WorkflowValidationRuleId[]> => {
+  const lineCounter = new LineCounter();
+  const yamlDocument = parseDocument(yaml, { lineCounter });
+  return getClientRuleIds(await validateServiceAccountReference(yamlDocument, lineCounter, lookup));
+};
 
 const workflowSchema = getWorkflowZodSchema({}, []);
 const workflowSchemaWithCustomTrigger = getWorkflowZodSchema({}, [CUSTOM_TRIGGER_ID]);
@@ -128,7 +169,7 @@ const getServerRuleIds = async (
 interface RuleParityCase {
   name: string;
   expectedRuleId: WorkflowValidationRuleId;
-  getClientRuleIds: () => WorkflowValidationRuleId[];
+  getClientRuleIds: () => WorkflowValidationRuleId[] | Promise<WorkflowValidationRuleId[]>;
   getServerRuleIds: () => Promise<WorkflowValidationRuleId[]>;
 }
 
@@ -212,13 +253,76 @@ const ruleParityCases: RuleParityCase[] = [
     },
     getServerRuleIds: () => getServerRuleIds(KIBANA_FETCHER_YAML),
   },
+  {
+    name: 'deprecated settings.timezone',
+    expectedRuleId: 'ignoredTimezoneSetting',
+    getClientRuleIds: () => {
+      const lineCounter = new LineCounter();
+      const yamlDocument = parseDocument(SETTINGS_TIMEZONE_YAML, { lineCounter });
+      return getClientRuleIds(validateIgnoredTimezoneSetting(yamlDocument, lineCounter));
+    },
+    getServerRuleIds: () => getServerRuleIds(SETTINGS_TIMEZONE_YAML),
+  },
+  {
+    name: 'unavailable settings.run_as mode',
+    expectedRuleId: 'runAsModeUnavailable',
+    getClientRuleIds: () =>
+      getServiceAccountClientRuleIds(runAsWorkflowYaml('owner'), async () => ({
+        status: 'unknown',
+      })),
+    getServerRuleIds: () =>
+      getServerRuleIds(runAsWorkflowYaml('owner'), { checkRunAsModeAvailability: true }),
+  },
+  {
+    name: 'missing settings.run_as service account',
+    expectedRuleId: 'serviceAccountNotFound',
+    getClientRuleIds: () =>
+      getServiceAccountClientRuleIds(runAsWorkflowYaml('missing-sa'), async () => ({
+        status: 'not_found',
+      })),
+    getServerRuleIds: () =>
+      getServerRuleIds(runAsWorkflowYaml('missing-sa'), {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount: async () => ({ status: 'not_found' }),
+      }),
+  },
+  {
+    name: 'unavailable settings.run_as service account',
+    expectedRuleId: 'serviceAccountUnavailable',
+    getClientRuleIds: () =>
+      getServiceAccountClientRuleIds(runAsWorkflowYaml('disabled-sa'), async () => ({
+        status: 'found',
+        account: { name: 'Disabled SA', enabled: false, assumable: true },
+      })),
+    getServerRuleIds: () =>
+      getServerRuleIds(runAsWorkflowYaml('disabled-sa'), {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount: async () => ({
+          status: 'found',
+          account: { name: 'Disabled SA', enabled: false, assumable: true },
+        }),
+      }),
+  },
+  {
+    name: 'failed settings.run_as service account lookup',
+    expectedRuleId: 'serviceAccountLookupFailed',
+    getClientRuleIds: () =>
+      getServiceAccountClientRuleIds(runAsWorkflowYaml('kibana/nonexistent'), async () => ({
+        status: 'error',
+      })),
+    getServerRuleIds: () =>
+      getServerRuleIds(runAsWorkflowYaml('kibana/nonexistent'), {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount: async () => ({ status: 'error' }),
+      }),
+  },
 ];
 
 describe('workflow validation rule parity', () => {
   it.each(ruleParityCases)(
     'uses $expectedRuleId for $name in both client and server validation',
     async ({ expectedRuleId, getClientRuleIds: getClientIds, getServerRuleIds: getServerIds }) => {
-      const clientRuleId = getClientIds().find((ruleId) => ruleId === expectedRuleId);
+      const clientRuleId = (await getClientIds()).find((ruleId) => ruleId === expectedRuleId);
       const serverRuleId = (await getServerIds()).find((ruleId) => ruleId === expectedRuleId);
 
       expect(clientRuleId).toBe(expectedRuleId);

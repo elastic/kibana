@@ -5,13 +5,17 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  EuiButtonEmpty,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHorizontalRule,
   EuiIconTip,
   EuiPanel,
+  EuiPopover,
   EuiSpacer,
   EuiStat,
   EuiTitle,
@@ -19,9 +23,16 @@ import {
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { getCoreVitalsComponent } from '@kbn/observability-plugin/public';
+import { ALERT_WEB_VITALS, type AlertWebVital } from '../../../../../common/types/alerts';
 import type { DurationVital, WebVitals } from '../../../../../common/types/applications';
+import { CREATE_ALERT_LABEL, CREATE_SLO_LABEL } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
+import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
+import { useSlos } from '../../../slos/slo_context';
 import { toUxMetrics } from '../utils/to_ux_metrics';
+import { ScopeNote } from '../../../../components/data_panel';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { scopeNoteOf, VITALS_URL_TEXT_NOTE } from '../../../../utils/page_filter_notes';
 
 const OTHER_METRICS_TITLE = i18n.translate(
   'xpack.digitalExperience.overview.vitals.otherMetricsTitle',
@@ -93,10 +104,17 @@ function VitalStat({
 export function CoreWebVitalsPanel({
   webVitals,
   isLoading,
+  alertContext,
 }: {
   webVitals: WebVitals;
   isLoading: boolean;
+  alertContext?: OverviewAlertContext;
 }) {
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: VITALS_URL_TEXT_NOTE });
+  const { canManageRules, openCreateAlert } = useCreateAlert();
+  const { canWriteSlos, openCreateSlo } = useSlos();
+  const [isAlertMenuOpen, setIsAlertMenuOpen] = useState(false);
+
   const coreVitals = useMemo(
     () =>
       getCoreVitalsComponent({
@@ -110,9 +128,80 @@ export function CoreWebVitalsPanel({
     [webVitals, isLoading]
   );
 
+  const openVitalAlert = (vital: AlertWebVital) => {
+    setIsAlertMenuOpen(false);
+    if (!alertContext) {
+      return;
+    }
+    openCreateAlert({
+      ...alertContext,
+      templateId: 'web_vital',
+      vital,
+    });
+  };
+
   return (
     <EuiPanel hasBorder data-test-subj="digitalExperienceOverviewVitals">
       {coreVitals}
+      {scopeNote && (
+        <>
+          <EuiSpacer size="s" />
+          <ScopeNote data-test-subj="digitalExperienceOverviewVitalsScopeNote">
+            {scopeNote}
+          </ScopeNote>
+        </>
+      )}
+      {canManageRules && alertContext && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiPopover
+            aria-label={CREATE_ALERT_LABEL}
+            button={
+              <EuiButtonEmpty
+                size="xs"
+                iconType="bell"
+                iconSide="left"
+                onClick={() => setIsAlertMenuOpen((open) => !open)}
+                data-test-subj="digitalExperienceVitalsCreateAlert"
+              >
+                {CREATE_ALERT_LABEL}
+              </EuiButtonEmpty>
+            }
+            isOpen={isAlertMenuOpen}
+            closePopover={() => setIsAlertMenuOpen(false)}
+            panelPaddingSize="none"
+          >
+            <EuiContextMenuPanel
+              items={ALERT_WEB_VITALS.map((vital) => (
+                <EuiContextMenuItem
+                  key={vital}
+                  icon="bell"
+                  onClick={() => openVitalAlert(vital)}
+                  data-test-subj={`digitalExperienceVitalsCreateAlert-${vital}`}
+                >
+                  {i18n.translate('xpack.digitalExperience.overview.vitals.createAlertForVital', {
+                    defaultMessage: 'Alert on {vital} (p75)',
+                    values: { vital: vital.toUpperCase() },
+                  })}
+                </EuiContextMenuItem>
+              ))}
+            />
+          </EuiPopover>
+        </>
+      )}
+      {canWriteSlos && alertContext && (
+        <EuiButtonEmpty
+          size="xs"
+          iconType="visGauge"
+          iconSide="left"
+          onClick={() =>
+            openCreateSlo({ serviceName: alertContext.serviceName, templateId: 'lcp' })
+          }
+          data-test-subj="digitalExperienceVitalsCreateSlo"
+        >
+          {CREATE_SLO_LABEL}
+        </EuiButtonEmpty>
+      )}
       <EuiSpacer size="m" />
       <EuiHorizontalRule margin="none" />
       <EuiSpacer size="m" />

@@ -5,27 +5,41 @@
  * 2.0.
  */
 
-jest.mock('timers/promises');
-import { setTimeout } from 'timers/promises';
-
 import { loggerMock } from '@kbn/logging-mocks';
 import { errors as EsErrors } from '@elastic/elasticsearch';
 
 import { retryTransientEsErrors } from './retry';
 
-const setTimeoutMock = setTimeout as jest.Mock<
-  ReturnType<typeof setTimeout>,
-  Parameters<typeof setTimeout>
->;
+/** Settles the retries, running their backoff timers. */
+const run = async <T>(promise: Promise<T>): Promise<T> => {
+  const [result] = await Promise.all([promise, jest.runAllTimersAsync()]);
+  return result;
+};
+
+/** Counts the calls made just before each retry is due, given the minimum delays. */
+const callsJustBeforeEachRetry = async (esCallMock: jest.Mock, delaysMs: number[]) => {
+  const counts: number[] = [];
+  for (const delayMs of delaysMs) {
+    await jest.advanceTimersByTimeAsync(delayMs - 1);
+    counts.push(esCallMock.mock.calls.length);
+    await jest.advanceTimersByTimeAsync(1);
+  }
+  return counts;
+};
 
 describe('retryTransientErrors', () => {
   beforeEach(() => {
-    setTimeoutMock.mockClear();
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   it("doesn't retry if operation is successful", async () => {
     const esCallMock = jest.fn().mockResolvedValue('success');
-    expect(await retryTransientEsErrors(esCallMock)).toEqual('success');
+    expect(await run(retryTransientEsErrors(esCallMock))).toEqual('success');
     expect(esCallMock).toHaveBeenCalledTimes(1);
   });
 
@@ -36,26 +50,26 @@ describe('retryTransientErrors', () => {
       .mockRejectedValueOnce(new EsErrors.ConnectionError('foo'))
       .mockResolvedValue('success');
 
-    await retryTransientEsErrors(esCallMock, { logger });
+    await run(retryTransientEsErrors(esCallMock, { logger }));
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn.mock.calls[0][0]).toMatch(
-      `Retrying Elasticsearch operation after [2s] due to error: ConnectionError: foo ConnectionError: foo`
+      'Elasticsearch operation failed with a transient Elasticsearch error, retry 1 of 5: foo'
     );
   });
 
   it('retries with an exponential backoff', async () => {
-    let attempt = 0;
-    const esCallMock = jest.fn(async () => {
-      attempt++;
-      if (attempt < 5) {
-        throw new EsErrors.ConnectionError('foo');
-      } else {
-        return 'success';
-      }
-    });
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    const esCallMock = jest.fn().mockResolvedValue('success');
+    Array.from({ length: 4 }).forEach(() =>
+      esCallMock.mockRejectedValueOnce(new EsErrors.ConnectionError('foo'))
+    );
 
-    expect(await retryTransientEsErrors(esCallMock)).toEqual('success');
-    expect(setTimeoutMock.mock.calls).toEqual([[2000], [4000], [8000], [16000]]);
+    const result = retryTransientEsErrors(esCallMock);
+
+    expect(await callsJustBeforeEachRetry(esCallMock, [2000, 4000, 8000, 16000])).toEqual([
+      1, 2, 3, 4,
+    ]);
+    expect(await result).toEqual('success');
     expect(esCallMock).toHaveBeenCalledTimes(5);
   });
 
@@ -74,7 +88,7 @@ describe('retryTransientErrors', () => {
 
     for (const error of errors) {
       const esCallMock = jest.fn().mockRejectedValueOnce(error).mockResolvedValue('success');
-      expect(await retryTransientEsErrors(esCallMock)).toEqual('success');
+      expect(await run(retryTransientEsErrors(esCallMock))).toEqual('success');
       expect(esCallMock).toHaveBeenCalledTimes(2);
     }
   });
@@ -82,16 +96,16 @@ describe('retryTransientErrors', () => {
   it('does not retry unsupported errors', async () => {
     const error = new Error('foo!');
     const esCallMock = jest.fn().mockRejectedValueOnce(error).mockResolvedValue('success');
-    await expect(retryTransientEsErrors(esCallMock)).rejects.toThrow(error);
+    await expect(run(retryTransientEsErrors(esCallMock))).rejects.toThrow(error);
     expect(esCallMock).toHaveBeenCalledTimes(1);
   });
 
   it('retries with additionalResponseStatuses', async () => {
     const error = new EsErrors.ResponseError({ statusCode: 123, meta: {} as any, warnings: [] });
     const esCallMock = jest.fn().mockRejectedValueOnce(error).mockResolvedValue('success');
-    expect(await retryTransientEsErrors(esCallMock, { additionalResponseStatuses: [123] })).toEqual(
-      'success'
-    );
+    expect(
+      await run(retryTransientEsErrors(esCallMock, { additionalResponseStatuses: [123] }))
+    ).toEqual('success');
     expect(esCallMock).toHaveBeenCalledTimes(2);
   });
 
@@ -99,9 +113,11 @@ describe('retryTransientErrors', () => {
     const error = new Error('version_conflict_engine_exception: document already exists');
     const esCallMock = jest.fn().mockRejectedValueOnce(error).mockResolvedValue('success');
     expect(
-      await retryTransientEsErrors(esCallMock, {
-        additionalRetryMessages: ['version_conflict_engine_exception'],
-      })
+      await run(
+        retryTransientEsErrors(esCallMock, {
+          additionalRetryMessages: ['version_conflict_engine_exception'],
+        })
+      )
     ).toEqual('success');
     expect(esCallMock).toHaveBeenCalledTimes(2);
   });
@@ -109,7 +125,7 @@ describe('retryTransientErrors', () => {
   it('does not retry a message that was not opted into', async () => {
     const error = new Error('version_conflict_engine_exception: document already exists');
     const esCallMock = jest.fn().mockRejectedValueOnce(error).mockResolvedValue('success');
-    await expect(retryTransientEsErrors(esCallMock)).rejects.toThrow(error);
+    await expect(run(retryTransientEsErrors(esCallMock))).rejects.toThrow(error);
     expect(esCallMock).toHaveBeenCalledTimes(1);
   });
 
@@ -117,8 +133,9 @@ describe('retryTransientErrors', () => {
     const error = new EsErrors.ConnectionError('foo');
     const esCallMock = jest.fn().mockRejectedValue(error);
 
-    await expect(retryTransientEsErrors(esCallMock, { maxAttempts: 2 })).rejects.toThrow(error);
-    expect(setTimeoutMock.mock.calls).toEqual([[2000], [4000]]);
+    await expect(run(retryTransientEsErrors(esCallMock, { maxAttempts: 2 }))).rejects.toThrow(
+      error
+    );
     expect(esCallMock).toHaveBeenCalledTimes(3);
   });
 
@@ -127,7 +144,6 @@ describe('retryTransientErrors', () => {
     const esCallMock = jest.fn().mockRejectedValue(error);
 
     await expect(retryTransientEsErrors(esCallMock, { maxAttempts: 0 })).rejects.toThrow(error);
-    expect(setTimeoutMock).not.toHaveBeenCalled();
     expect(esCallMock).toHaveBeenCalledTimes(1);
   });
 
@@ -142,9 +158,11 @@ describe('retryTransientErrors', () => {
     });
 
     expect(
-      await retryTransientEsErrors(esCallMock, {
-        additionalRetryMessages: ['version_conflict_engine_exception'],
-      })
+      await run(
+        retryTransientEsErrors(esCallMock, {
+          additionalRetryMessages: ['version_conflict_engine_exception'],
+        })
+      )
     ).toEqual('success');
     expect(esCallMock).toHaveBeenCalledTimes(3);
   });

@@ -22,7 +22,7 @@ const rulePayload: AlertStatusChangedTriggerPayload = {
     previousStatus: 'pending',
     severity: 'high',
   },
-  rule: { id: 'rule-1', name: 'CPU above 90%', tags: ['k8s'] },
+  rule: { id: 'rule-1', name: 'CPU above 90%', version: 3, tags: ['k8s'] },
   execution: { executionId: 'execution-1', scheduledAt: '2026-10-15T10:00:00.000Z' },
 };
 

@@ -58,6 +58,7 @@ const defaultKi: GetKiResponse = {
     tags: ['billing', 'refunds'],
     updated_at: '2026-01-15T12:00:00.000Z',
   },
+  resolved_references: [],
 };
 
 const selectedKi = { kiId: 'ki-1', index: 'backing-1' };
@@ -104,7 +105,11 @@ describe('KiViewer', () => {
     renderViewer();
 
     expect(screen.getByTestId('contextKiViewerTitle')).toHaveTextContent('Refund playbook');
-    expect(screen.getByTestId('contextViewKiTypeBadge')).toHaveTextContent('playbook');
+    // The breadcrumb names the type, so there is no type badge.
+    expect(screen.getByTestId('contextKiViewerBreadcrumb')).toHaveTextContent(
+      'Other types / Playbook'
+    );
+    expect(screen.queryByTestId('contextViewKiTypeBadge')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextViewKiStatusBadge')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('contextViewKiTagBadge').map((b) => b.textContent)).toEqual([
       'billing',
@@ -249,6 +254,19 @@ describe('KiViewer', () => {
       fireEvent.click(screen.getByTestId('contextViewKiEditButton'));
 
       history.push('/ai_index/sample-ki/knowledge_documents/backing-1?doc=ki-2');
+
+      expect(services.overlays.openConfirm).toHaveBeenCalledWith(
+        'Your edits to this Knowledge document will be lost.',
+        expect.objectContaining({ title: 'Discard unsaved changes?' })
+      );
+      expect(history.location.search).toBe('');
+    });
+
+    it('asks before the Graph mode opens while editing', () => {
+      const { history, services } = renderViewer({}, 'backing-1', { canWrite: true });
+      fireEvent.click(screen.getByTestId('contextViewKiEditButton'));
+
+      history.push('/ai_index/sample-ki/knowledge_documents?mode=graph');
 
       expect(services.overlays.openConfirm).toHaveBeenCalledWith(
         'Your edits to this Knowledge document will be lost.',

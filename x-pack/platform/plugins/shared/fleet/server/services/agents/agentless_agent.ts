@@ -310,8 +310,8 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
     };
   }
 
-  // RUM only needs the mTLS endpoint. It is turned on by xpack.apm.managedRumEnabled, not by
-  // agentless.enabled, which controls Agentless integrations.
+  // RUM only needs the mTLS endpoint. It is turned on by the apm.managedRumEnabled feature
+  // flag, not by agentless.enabled, which controls Agentless integrations.
   private getRumEndpoint() {
     const agentlessConfig = appContextService.getConfig()?.agentless;
     const api = agentlessConfig?.api;
@@ -738,6 +738,9 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
         cert: tlsConfig.certificate,
         key: tlsConfig.key,
         ca: tlsConfig.certificateAuthorities,
+        // The CA bundle holds an intermediate CA and not the root. Trust any CA in the bundle as an anchor,
+        // as the rest of the platform does, so verification does not require the chain up to the root.
+        allowPartialTrustChain: true,
       }),
     };
   }

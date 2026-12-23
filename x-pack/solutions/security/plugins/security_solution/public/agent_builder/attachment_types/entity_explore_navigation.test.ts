@@ -314,6 +314,7 @@ describe('entity_explore_navigation', () => {
 
   describe('navigation helpers', () => {
     const EA_HOME_PATH = '/app/security/entity_analytics_home_page';
+    const EA_ALL_ENTITIES_PATH = '/app/security/entity_analytics_all_entities';
     const OTHER_PATH = '/app/security/alerts';
 
     const buildApplicationMock = (): jest.Mocked<ApplicationStart> =>
@@ -374,6 +375,32 @@ describe('entity_explore_navigation', () => {
         expect(params.get('watchlistName')).toBe('VIPs');
         expect(params.get('groupBy')).toBe('resolution');
         expect(params.get(FLYOUT_V2_URL_PARAM)).not.toBeNull();
+      });
+
+      it('preserves the current query state when on the All entities page', () => {
+        const application = buildApplicationMock();
+
+        window.history.replaceState(
+          {},
+          '',
+          `${EA_ALL_ENTITIES_PATH}?watchlistId=wl-123&groupBy=resolution`
+        );
+
+        navigateToEntityAnalyticsWithFlyoutInApp({
+          application,
+          appId: 'securitySolutionUI',
+          flyout: {
+            preview: [],
+            right: { id: 'service-panel', params: { serviceName: 'svc-a' } },
+          },
+        });
+
+        const [, options] = application.navigateToApp.mock.calls[0];
+        const path = (options as { path?: string }).path ?? '';
+        const params = new URLSearchParams(path.startsWith('?') ? path.slice(1) : path);
+
+        expect(params.get('watchlistId')).toBe('wl-123');
+        expect(params.get('groupBy')).toBe('resolution');
       });
 
       it('writes flyoutV2 and removes a stale legacy flyout', () => {

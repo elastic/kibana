@@ -18,8 +18,10 @@ export const AGENT_BUILDER_EVENT_TYPES = {
   OptOut: `${TELEMETRY_PREFIX}_opt_out`,
   UiClick: `${TELEMETRY_PREFIX}_ui_click`,
   AddToChatClicked: `${TELEMETRY_PREFIX}_add_to_chat_clicked`,
-  ImageUploadRejected: `${TELEMETRY_PREFIX}_image_upload_rejected`,
-  ImageUploadSucceeded: `${TELEMETRY_PREFIX}_image_upload_succeeded`,
+  FileAdded: `${TELEMETRY_PREFIX}_file_added`,
+  FileUploadFinished: `${TELEMETRY_PREFIX}_file_upload_finished`,
+  FileRejected: `${TELEMETRY_PREFIX}_file_rejected`,
+  DocumentRead: `${TELEMETRY_PREFIX}_document_read`,
   AgentCreated: `${TELEMETRY_PREFIX}_agent_created`,
   AgentUpdated: `${TELEMETRY_PREFIX}_agent_updated`,
   ToolCreated: `${TELEMETRY_PREFIX}_tool_created`,
@@ -80,15 +82,53 @@ export interface ReportAddToChatClickedParams {
   item_count?: number;
 }
 
-export interface ReportImageUploadRejectedParams {
-  reason: 'too_large' | 'invalid_type' | 'too_many';
-  mime_type?: string;
-  file_size?: number;
-}
+/** Why a file was refused before it was added to the message. */
+export type FileRejectedReason =
+  | 'invalid_type'
+  | 'too_large'
+  | 'too_many'
+  | 'text_too_long'
+  | 'agent_running'
+  | 'model_unsupported';
 
-export interface ReportImageUploadSucceededParams {
+export type FileUploadOutcome = 'success' | 'failed' | 'cancelled';
+
+/** Why an added file could not be uploaded or read in the browser. */
+export type FileUploadFailureReason = 'upload_error' | 'invalid_content' | 'text_too_long';
+
+export interface ReportFileAddedParams {
   mime_type: string;
   file_size: number;
+}
+
+export interface ReportFileUploadFinishedParams {
+  outcome: FileUploadOutcome;
+  mime_type: string;
+  file_size: number;
+  reason?: FileUploadFailureReason;
+}
+
+export interface ReportFileRejectedParams {
+  reason: FileRejectedReason;
+  mime_type: string;
+  file_size: number;
+}
+
+export type DocumentReadOutcome =
+  | 'success'
+  | 'not_available'
+  | 'no_text'
+  | 'extraction_failed'
+  | 'timeout'
+  | 'text_too_long';
+
+export interface ReportDocumentReadParams {
+  outcome: DocumentReadOutcome;
+  mime_type: string;
+  file_size: number;
+  /** Absent when the reader was not called. */
+  duration_ms?: number;
+  text_length: number;
 }
 
 export type AgentBuilderUiClickElementKind =
@@ -475,8 +515,11 @@ export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.OptOut]: ReportOptOutParams;
   [AGENT_BUILDER_EVENT_TYPES.UiClick]: ReportUiClickParams;
   [AGENT_BUILDER_EVENT_TYPES.AddToChatClicked]: ReportAddToChatClickedParams;
-  [AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected]: ReportImageUploadRejectedParams;
-  [AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded]: ReportImageUploadSucceededParams;
+  [AGENT_BUILDER_EVENT_TYPES.FileAdded]: ReportFileAddedParams;
+  [AGENT_BUILDER_EVENT_TYPES.FileUploadFinished]: ReportFileUploadFinishedParams;
+  [AGENT_BUILDER_EVENT_TYPES.FileRejected]: ReportFileRejectedParams;
+  /** Fired once per PDF read on the server, for success and for read errors. Not for damaged files or stopped reads. */
+  [AGENT_BUILDER_EVENT_TYPES.DocumentRead]: ReportDocumentReadParams;
   [AGENT_BUILDER_EVENT_TYPES.AgentCreated]: ReportAgentCreatedParams;
   [AGENT_BUILDER_EVENT_TYPES.AgentUpdated]: ReportAgentUpdatedParams;
   [AGENT_BUILDER_EVENT_TYPES.ToolCreated]: ReportToolCreatedParams;
@@ -514,8 +557,10 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportOptOutParams>
   | EventTypeOpts<ReportUiClickParams>
   | EventTypeOpts<ReportAddToChatClickedParams>
-  | EventTypeOpts<ReportImageUploadRejectedParams>
-  | EventTypeOpts<ReportImageUploadSucceededParams>
+  | EventTypeOpts<ReportFileAddedParams>
+  | EventTypeOpts<ReportFileUploadFinishedParams>
+  | EventTypeOpts<ReportFileRejectedParams>
+  | EventTypeOpts<ReportDocumentReadParams>
   | EventTypeOpts<ReportAgentCreatedParams>
   | EventTypeOpts<ReportAgentUpdatedParams>
   | EventTypeOpts<ReportToolCreatedParams>
@@ -546,8 +591,10 @@ export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.OptOut
   | typeof AGENT_BUILDER_EVENT_TYPES.UiClick
   | typeof AGENT_BUILDER_EVENT_TYPES.AddToChatClicked
-  | typeof AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected
-  | typeof AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded
+  | typeof AGENT_BUILDER_EVENT_TYPES.FileAdded
+  | typeof AGENT_BUILDER_EVENT_TYPES.FileUploadFinished
+  | typeof AGENT_BUILDER_EVENT_TYPES.FileRejected
+  | typeof AGENT_BUILDER_EVENT_TYPES.DocumentRead
   | typeof AGENT_BUILDER_EVENT_TYPES.AgentCreated
   | typeof AGENT_BUILDER_EVENT_TYPES.AgentUpdated
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCreated
@@ -706,47 +753,127 @@ const ADD_TO_CHAT_CLICKED_EVENT: AgentBuilderTelemetryEvent = {
   },
 };
 
-const IMAGE_UPLOAD_REJECTED_EVENT: AgentBuilderTelemetryEvent = {
-  eventType: AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected,
+const FILE_ADDED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.FileAdded,
   schema: {
-    reason: {
+    mime_type: {
       type: 'keyword',
       _meta: {
-        description: 'Why the image was rejected before upload (too_large|invalid_type|too_many)',
+        description: 'MIME type of the added file',
+        optional: false,
+      },
+    },
+    file_size: {
+      type: 'long',
+      _meta: {
+        description: 'Size in bytes of the added file',
+        optional: false,
+      },
+    },
+  },
+};
+
+const FILE_UPLOAD_FINISHED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+  schema: {
+    outcome: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'How the upload or read of an added file ended (success|failed|cancelled). Sent once per file_added event.',
         optional: false,
       },
     },
     mime_type: {
       type: 'keyword',
       _meta: {
-        description: 'MIME type of the rejected file',
-        optional: true,
+        description: 'MIME type of the file',
+        optional: false,
       },
     },
     file_size: {
-      type: 'integer',
+      type: 'long',
       _meta: {
-        description: 'Size in bytes of the rejected file',
+        description: 'Size in bytes of the file',
+        optional: false,
+      },
+    },
+    reason: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Why the upload failed (upload_error|invalid_content|text_too_long). Only for outcome failed.',
         optional: true,
       },
     },
   },
 };
 
-const IMAGE_UPLOAD_SUCCEEDED_EVENT: AgentBuilderTelemetryEvent = {
-  eventType: AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded,
+const FILE_REJECTED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.FileRejected,
   schema: {
+    reason: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Why the file was refused before it was added (invalid_type|too_large|too_many|text_too_long|agent_running|model_unsupported). agent_running: pasted, dropped or picked while the agent answers. model_unsupported: an image pasted, dropped or picked while the model in use cannot read images.',
+        optional: false,
+      },
+    },
     mime_type: {
       type: 'keyword',
       _meta: {
-        description: 'MIME type of the successfully uploaded image',
+        description: 'MIME type of the rejected file. Empty when the browser does not know it.',
         optional: false,
       },
     },
     file_size: {
-      type: 'integer',
+      type: 'long',
       _meta: {
-        description: 'Size in bytes of the successfully uploaded image',
+        description: 'Size in bytes of the rejected file',
+        optional: false,
+      },
+    },
+  },
+};
+
+const DOCUMENT_READ_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.DocumentRead,
+  schema: {
+    outcome: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Result of reading the document on the server (success|not_available|no_text|extraction_failed|timeout|text_too_long). not_available: the deployment has no document reader. no_text: the read worked but returned no text, for example a scanned PDF.',
+        optional: false,
+      },
+    },
+    mime_type: {
+      type: 'keyword',
+      _meta: {
+        description: 'MIME type of the document',
+        optional: false,
+      },
+    },
+    file_size: {
+      type: 'long',
+      _meta: {
+        description: 'Size in bytes of the document',
+        optional: false,
+      },
+    },
+    duration_ms: {
+      type: 'long',
+      _meta: {
+        description:
+          'Time of the text extraction call in milliseconds. Absent when the reader was not called.',
+        optional: true,
+      },
+    },
+    text_length: {
+      type: 'long',
+      _meta: {
+        description: 'Length of the extracted text in characters. 0 when no text was extracted.',
         optional: false,
       },
     },
@@ -2132,8 +2259,9 @@ export const agentBuilderPublicEbtEvents: Array<EventTypeOpts<Record<string, unk
   OPT_OUT_EVENT,
   UI_CLICK_EVENT,
   ADD_TO_CHAT_CLICKED_EVENT,
-  IMAGE_UPLOAD_REJECTED_EVENT,
-  IMAGE_UPLOAD_SUCCEEDED_EVENT,
+  FILE_ADDED_EVENT,
+  FILE_UPLOAD_FINISHED_EVENT,
+  FILE_REJECTED_EVENT,
   MANAGE_ENTITY_LIST_VIEW_EVENT,
   USED_BY_WARNING_SHOWN_EVENT,
   USED_BY_WARNING_PROCEEDED_EVENT,
@@ -2161,4 +2289,5 @@ export const agentBuilderServerEbtEvents: Array<EventTypeOpts<Record<string, unk
   TOOL_CALL_ERROR_EVENT,
   COMPACTION_TRIGGERED_EVENT,
   CONVERSATION_FIELDS_CHANGED_EVENT,
+  DOCUMENT_READ_EVENT,
 ];

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import type {
   BoostProfile,
   BoostProfileType,
@@ -15,7 +16,7 @@ import type {
 
 export const mockProfiles: BoostProfile[] = [
   {
-    name: 'default_indices',
+    name: LABELED_PROFILE_NAME.defaultIndices,
     is_builtin: true,
     type: 'indices',
     min_boost: 1,
@@ -25,7 +26,7 @@ export const mockProfiles: BoostProfile[] = [
     pinned: true,
   },
   {
-    name: 'default_data_streams_7d',
+    name: LABELED_PROFILE_NAME.defaultDataStreams7d,
     is_builtin: true,
     type: 'data_streams',
     recent: { min_boost: 1, max_boost: 1, max_age: '7d' },
@@ -73,7 +74,7 @@ export const mockRules: BoostRuleListItem[] = [
   {
     name: 'default_indices',
     index_pattern: '*',
-    boost_profile: 'default_indices',
+    boost_profile: LABELED_PROFILE_NAME.defaultIndices,
     priority: -100,
     is_builtin: true,
     type: 'indices',
@@ -97,7 +98,7 @@ export const mockRules: BoostRuleListItem[] = [
   {
     name: 'default_data_streams',
     index_pattern: '*',
-    boost_profile: 'default_data_streams_7d',
+    boost_profile: LABELED_PROFILE_NAME.defaultDataStreams7d,
     priority: -100,
     is_builtin: true,
     type: 'data_streams',

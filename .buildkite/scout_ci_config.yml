@@ -13,6 +13,7 @@ plugins:
     - automatic_import
     - banners
     - canvas
+    - cases
     - cloud_integrations/cloud_links
     - cloud_security_posture
     - console
@@ -49,6 +50,7 @@ plugins:
     - esql_views
     - event_annotation_listing
     - exploratory_view
+    - features
     - files_management
     - fleet
     - flyoutSystemExamples
@@ -60,6 +62,7 @@ plugins:
     - image_embeddable
     - index_lifecycle_management
     - index_management
+    - inference_management
     - infra
     - ingest_pipelines
     - interactive_setup
@@ -76,6 +79,7 @@ plugins:
     - maps
     - ml
     - monitoring
+    - monitoring_collection
     - navigation
     - nightshift
     - nightshift_detection
@@ -97,7 +101,6 @@ plugins:
     - search_boost
     - search_getting_started
     - search_homepage
-    - search_inference_endpoints
     - search_query_rules
     - search_synonyms
     - searchprofiler
@@ -119,6 +122,7 @@ plugins:
     - synthetics
     - task_manager
     - telemetry
+    - telemetry_collection_xpack
     - transform
     - triggers_actions_ui
     - unified_search
@@ -156,6 +160,7 @@ excluded_configs:
   - x-pack/platform/plugins/shared/workflows_management/test/scout_workflows_oom_testing/api/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_cps_local/ui/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_cps_local/api/playwright.config.ts
+  - x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm/api/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/api/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/tamper_protection/api/playwright.config.ts

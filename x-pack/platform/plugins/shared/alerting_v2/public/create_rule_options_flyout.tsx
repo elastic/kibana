@@ -19,8 +19,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { i18n } from '@kbn/i18n';
 import type { History } from 'history';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
-import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
+import type { CreateRuleData, RuleResponse } from '@kbn/alerting-v2-schemas';
 import type {
   ComposeDiscoverFlyoutProps,
   RuleBuilderRegistryContract,
@@ -30,9 +29,12 @@ import { PluginStart } from '@kbn/core-di';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import { untilPluginStartServicesReady, type AlertingV2KibanaServices } from './kibana_services';
 import { applyRuleBuilderRegistrations } from './rule_builder_registration';
-import { RuleCreateOptionsFlyout } from './components/rule_create_options/rule_create_options_flyout';
+import {
+  RuleCreateOptionsFlyout,
+  type RuleCreateOptionsFlyoutProps,
+} from './components/rule_create_options/rule_create_options_flyout';
 import { RulesApi } from './services/rules_api';
-import { CREATE_WITH_AGENT_INITIAL_PROMPT, AGENT_BUILDER_NEW_CONVERSATION_PATH } from './constants';
+import { useCreateWithAgent } from './hooks/use_create_with_agent';
 import { useCreateActionPolicyDisabledReason } from './hooks/use_create_action_policy_disabled_reason';
 import { getAlertingV2Locators } from './application/bind_locators_to_host';
 import { OBSERVABILITY_ALERTING_HOST } from '../common/locators';
@@ -44,8 +46,7 @@ export interface CreateRuleOptionsFlyoutLegacyItem {
   'data-test-subj'?: string;
 }
 
-export interface CreateRuleOptionsFlyoutProps {
-  onClose: () => void;
+interface PickerOptions {
   initialQuery?: string;
   esqlVariables?: ESQLControlVariable[];
   legacyRuleTypes?: CreateRuleOptionsFlyoutLegacyItem[];
@@ -58,9 +59,21 @@ export interface CreateRuleOptionsFlyoutProps {
   subscribe?: (listener: () => void) => () => void;
   getQuery?: () => string | undefined;
   getEsqlVariables?: () => ESQLControlVariable[] | undefined;
+}
+
+export type CreateRuleOptionsFlyoutProps = {
+  onClose: () => void;
+  /** Called after a successful save, before onClose. */
+  onCreated?: (rule: RuleResponse) => void;
   /** Scoped history of the host app — used to close the flyout on in-app navigation. */
   history?: History;
-}
+} & (
+  | (PickerOptions & { initialRule?: never })
+  | ({
+      /** Skip the picker and open the ES|QL form with these creation defaults. */
+      initialRule: NonNullable<ComposeDiscoverFlyoutProps['initialRule']>;
+    } & { [K in keyof PickerOptions]?: never })
+);
 
 type Step =
   | { type: 'selector' }
@@ -102,6 +115,24 @@ const ActionPolicyAwareComposeDiscoverFlyout = ({
   return <ComposeDiscoverFlyout {...props} services={actionPolicyAwareServices} />;
 };
 
+/**
+ * Wires the "Create with agent" option to the Agent Builder side chat. It renders inside the
+ * dependency injection context of the plugin container, which the hook needs and the outer
+ * component, mounted outside of the plugin application, does not have.
+ */
+const RuleCreateOptionsFlyoutWithAgent = ({
+  onAgentOpened,
+  ...props
+}: Omit<RuleCreateOptionsFlyoutProps, 'onCreateWithAgent'> & { onAgentOpened: () => void }) => {
+  const createWithAgent = useCreateWithAgent();
+  const onCreateWithAgent = useCallback(() => {
+    createWithAgent();
+    onAgentOpened();
+  }, [createWithAgent, onAgentOpened]);
+
+  return <RuleCreateOptionsFlyout {...props} onCreateWithAgent={onCreateWithAgent} />;
+};
+
 const noopSubscribe = () => () => {};
 
 interface DiscoverQuerySnapshot {
@@ -111,6 +142,8 @@ interface DiscoverQuerySnapshot {
 
 const CreateRuleOptionsFlyoutInner = ({
   onClose,
+  onCreated,
+  initialRule,
   initialQuery,
   esqlVariables: staticEsqlVariables,
   legacyRuleTypes,
@@ -119,7 +152,7 @@ const CreateRuleOptionsFlyoutInner = ({
   getEsqlVariables,
   history,
 }: CreateRuleOptionsFlyoutProps) => {
-  const [step, setStep] = useState<Step>({ type: 'selector' });
+  const [step, setStep] = useState<Step>(initialRule ? { type: 'esql' } : { type: 'selector' });
   const [isSaving, setIsSaving] = useState(false);
 
   const snapshotRef = useRef<DiscoverQuerySnapshot>({
@@ -212,15 +245,6 @@ const CreateRuleOptionsFlyoutInner = ({
     };
   }, []);
 
-  const navigateToAgentBuilder = useCallback(() => {
-    if (!value?.services) return;
-    value.services.application.navigateToApp(AGENT_BUILDER_APP_ID, {
-      path: AGENT_BUILDER_NEW_CONVERSATION_PATH,
-      state: { initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT },
-    });
-    onClose();
-  }, [value, onClose]);
-
   const handleHistoryBack = useCallback(() => {
     setStep({ type: 'selector' });
   }, []);
@@ -245,25 +269,31 @@ const CreateRuleOptionsFlyoutInner = ({
     async (payload: CreateRuleData) => {
       if (!rulesApi || !value?.services) return;
       setIsSaving(true);
+      let rule: RuleResponse;
       try {
-        const rule = await rulesApi.createRule(payload);
-        value.services.notifications.toasts.addSuccess(
-          i18n.translate('xpack.alertingV2.createAlertFlyout.createSuccess', {
-            defaultMessage: 'Rule "{ruleName}" created successfully',
-            values: { ruleName: rule.metadata.name },
-          })
-        );
-        onClose();
-      } catch (err) {
+        rule = await rulesApi.createRule(payload);
+      } catch {
         value.services.notifications.toasts.addDanger(
           i18n.translate('xpack.alertingV2.createAlertFlyout.createError', {
             defaultMessage: 'Failed to create rule',
           })
         );
         setIsSaving(false);
+        return;
+      }
+      value.services.notifications.toasts.addSuccess(
+        i18n.translate('xpack.alertingV2.createAlertFlyout.createSuccess', {
+          defaultMessage: 'Rule "{ruleName}" created successfully',
+          values: { ruleName: rule.metadata.name },
+        })
+      );
+      try {
+        onCreated?.(rule);
+      } finally {
+        onClose();
       }
     },
-    [rulesApi, value, onClose]
+    [rulesApi, value, onCreated, onClose]
   );
 
   const legacyPanelItems = useMemo(
@@ -307,24 +337,27 @@ const CreateRuleOptionsFlyoutInner = ({
 
   return (
     <Context.Provider value={services.container}>
-      <RuleCreateOptionsFlyout
-        historyKey={historyKey}
-        retainOnCascade={isAuthoringStep}
-        onClose={handlePickerClose}
-        onCreateEsqlRule={() => setStep({ type: 'esql' })}
-        onCreateWithAgent={navigateToAgentBuilder}
-        onCreateBuilderRule={(builderType) => setStep({ type: 'builder', builderType })}
-        legacyRuleTypes={legacyPanelItems}
-      />
+      {!initialRule && (
+        <RuleCreateOptionsFlyoutWithAgent
+          historyKey={historyKey}
+          retainOnCascade={isAuthoringStep}
+          onClose={handlePickerClose}
+          onCreateEsqlRule={() => setStep({ type: 'esql' })}
+          onAgentOpened={onClose}
+          onCreateBuilderRule={(builderType) => setStep({ type: 'builder', builderType })}
+          legacyRuleTypes={legacyPanelItems}
+        />
+      )}
       {isAuthoringStep ? (
         <ActionPolicyAwareComposeDiscoverFlyout
           ComposeDiscoverFlyout={ComposeDiscoverFlyout}
           historyKey={historyKey}
           mode="create"
           onClose={onClose}
-          onHistoryBack={handleHistoryBack}
+          onHistoryBack={initialRule ? onClose : handleHistoryBack}
           closeRequestRef={closeRequestRef}
-          stackedOnPicker
+          stackedOnPicker={!initialRule}
+          initialRule={initialRule}
           services={services}
           builderType={step.type === 'builder' ? step.builderType : undefined}
           ruleBuilderRegistry={ruleBuilderRegistry}

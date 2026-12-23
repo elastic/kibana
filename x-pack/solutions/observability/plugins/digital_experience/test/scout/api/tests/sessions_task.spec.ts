@@ -82,7 +82,7 @@ const url = (path: string) => `https://${APP}.example.com${path}`;
 /**
  * One session's OTel events, with something for every field of the summary: three page views of
  * two pages (one by its hash route), a page load, two web vitals, a click, two rage clicks, a dead
- * click and an error click, a JS error with the user and location, and three requests: a success,
+ * click and an error click, two JS errors, and three requests: a success,
  * a 503 and one with no response.
  */
 const buildEvents = (sessionId: string, startMs: number) => {
@@ -156,12 +156,14 @@ const buildEvents = (sessionId: string, startMs: number) => {
         'client.geo.country_iso_code': 'NL',
         'client.geo.city_name': 'Amsterdam',
       }),
-      log(30 * SECOND_MS, 'browser.navigation', { 'url.full': url('/home') }),
+      // Revisit the exact URL so the first view alone cannot place the next two issues.
+      log(26 * SECOND_MS, 'browser.navigation', { 'url.full': url('/home?ref=ad') }),
+      log(28 * SECOND_MS, 'exception', { 'exception.type': 'TypeError' }),
     ],
     spans: [
       request(12 * SECOND_MS, 'GET', 200),
       request(14 * SECOND_MS, 'POST', 503),
-      request(16 * SECOND_MS, 'GET'),
+      request(30 * SECOND_MS, 'GET'),
     ],
   };
 };
@@ -306,7 +308,7 @@ const runSessionsTask = (kbnClient: KbnClient) =>
   });
 
 const getSummary = async (esClient: EsClient, sessionId: string) => {
-  const { hits } = await esClient.search({
+  const { hits } = await esClient.search<Record<string, unknown>>({
     index: SESSIONS_INDEX_PATTERN,
     ignore_unavailable: true,
     query: { term: { 'session.id': sessionId } },
@@ -402,25 +404,35 @@ apiTest.describe(
 
           const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
           const noSamples = { count: 0, good: 0, needs_improvement: 0, poor: 0 };
-          expect(await getSummary(esClient, SESSION)).toStrictEqual({
+          // The Kibana the summary was built by, which another cluster links back to, depends on
+          // where the test Kibana runs.
+          const { kibana_url: kibanaUrl, ...summary } = (await getSummary(esClient, SESSION)) ?? {};
+          expect(kibanaUrl).toMatch(/^https?:\/\//);
+          expect(summary).toStrictEqual({
             // The test events report no sampling rate: the session counts as recorded in full.
             session: { id: SESSION, sampling_rate: 1 },
             service: { name: APP, version: null },
             start_time: at(0),
             end_time: at(30 * SECOND_MS),
             duration_ms: 30 * SECOND_MS,
-            event_count: 15,
+            event_count: 16,
             page_view_count: 3,
             page_load_count: 1,
             // The frustration events summarize clicks that are counted already.
             click_count: 1,
-            js_error_count: 1,
+            js_error_count: 2,
             rage_click_count: 2,
             dead_click_count: 1,
             error_click_count: 1,
             frustration_count: 4,
             frustration_targets: [FRUSTRATED_TARGET, DEAD_TARGET],
             frustration_pages: ['/home'],
+            // Each issue is on the page viewed last before it.
+            js_error_pages: ['/cart', '/home'],
+            failed_request_pages: ['/home'],
+            // The same pages named as Top pages names them: by their path, as the events report no route.
+            js_error_routes: ['/cart', '/home'],
+            failed_request_routes: ['/home'],
             http_request_count: 3,
             http_failed_request_count: 2,
             // All three requests report 10 ms, one with no response.
@@ -431,6 +443,9 @@ apiTest.describe(
             journey: ['/home', '/cart'],
             entry_page: '/home',
             exit_page: '/home',
+            journey_routes: ['/home', '/cart'],
+            entry_route: '/home',
+            exit_route: '/home',
             environment: ENVIRONMENT,
             user: { key: 'jane@example.com' },
             user_agent: { browser: 'Chrome', browser_version: '130', os: 'macOS', device: null },

@@ -24,7 +24,7 @@ const reach = (
   lagThresholdMs = 5 * MINUTE,
   // The slack a range as long as the lookback, resolved a moment earlier, is given.
   from = NOW - SESSIONS_LOOKBACK_DAYS * DAY - MINUTE
-) => ({ until, lagThresholdMs, from });
+) => ({ until, lagThresholdMs, from, summarizedFrom: null });
 const SUMMARIZED = reach(NOW - 2 * MINUTE);
 const upToNow = (length: number) => [NOW - length, NOW] as const;
 
@@ -113,6 +113,15 @@ describe('withinEdgeShare', () => {
   it('leaves out a count under 50, which one session moves by more than 2%', () => {
     expect(withinEdgeShare([{ total: 49, crossing: 10 }])).toBe(true);
     expect(withinEdgeShare([{ total: 50, crossing: 2 }])).toBe(false);
+  });
+
+  it('leaves out a count by what was recorded, not by what it is extrapolated to', () => {
+    // 6 sessions sampled at 0.1 count 60, and one crossing session is 10 of them
+    expect(withinEdgeShare([{ total: 60, crossing: 10, recorded: 6 }])).toBe(true);
+    expect(withinEdgeShare([{ total: 600, crossing: 100, recorded: 60 }])).toBe(false);
+    // the share is still bound on the extrapolated counts
+    expect(withinEdgeShare([{ total: 600, crossing: 12, recorded: 60 }])).toBe(true);
+    expect(withinEdgeShare([{ total: 600, crossing: 13, recorded: 60 }])).toBe(false);
   });
 
   it('holds without any count', () => {

@@ -73,7 +73,7 @@ export const getChoroplethAnomaliesLayer = (
     joins: [
       {
         // Left join is the id from the type of field (e.g. world_countries)
-        leftField: field,
+        left_field: field,
         right: {
           id: 'anomaly_count',
           type: SOURCE_TYPES.TABLE_SOURCE,
@@ -259,8 +259,8 @@ export const AnomaliesMap: FC<Props> = ({ anomalies, jobIds }) => {
                 layerList={layerList}
                 hideFilterActions={true}
                 mapSettings={{
-                  initialLocation: INITIAL_LOCATION.AUTO_FIT_TO_BOUNDS,
-                  autoFitToDataBounds: true,
+                  initial_location: INITIAL_LOCATION.AUTO_FIT_TO_BOUNDS,
+                  auto_fit_to_data_bounds: true,
                 }}
               />
             )}

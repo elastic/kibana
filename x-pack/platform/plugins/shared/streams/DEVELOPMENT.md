@@ -89,7 +89,8 @@ With the feature flags enabled you can then access V2 via `/app/streams/v2/unit/
 | Request | Kibana API privilege | Kibana calls | The user's Elasticsearch privileges |
 | --- | --- | --- | --- |
 | `GET /internal/streams/unit/{id}` | `read_streams_v2` | The unit saved object, through an internal client | None |
-| `PUT /internal/streams/unit/{id}` | `manage_streams_v2` | The unit saved object, the distributor (Kibana's mTLS client certificate), `DELETE /_security/api_key` as Kibana for removed components, and an empty `POST <endpoint>/_prometheus/api/v1/write` with the user's key for new or changed remote Elasticsearch destinations | None |
+| `PUT /internal/streams/unit/{id}` | `manage_streams_v2` | The unit saved object, the distributor (Kibana's mTLS client certificate), `DELETE /_security/api_key` as Kibana, an empty `POST <endpoint>/_prometheus/api/v1/write` with the user's key for new or changed remote Elasticsearch destinations, and `_has_privileges` then `POST /_security/api_key` as the user to mint a local Elasticsearch destination key | None, except when the `PUT` mints a key (see "API keys") |
+| `POST /internal/streams/unit/{id}/_validate` | `manage_streams_v2` | The unit saved object, the distributor, the remote Elasticsearch check with the user's key, and `_has_privileges` as the user when the save would mint a local Elasticsearch destination key | None, except when the save would mint a key: without the privileges it answers 403 like the `PUT` |
 | `GET /internal/streams/components` | `read_streams_v2` | The distributor | None |
 | `POST /internal/streams/components/_validate` | `manage_streams_v2` | The distributor | None |
 | `POST /internal/streams/unit/{id}/_sample` | `manage_streams_v2` | The pipeline preview service (Kibana's mTLS client certificate). No saved object is read. | None |
@@ -102,14 +103,16 @@ With the feature flags enabled you can then access V2 via `/app/streams/v2/unit/
 | ES\|QL through the data plugin (ingest rate charts, index page quality) | None | `POST /_query` as the user | `read`, plus `read_failure_store` for `::failures` |
 | `GET /internal/streams/sources/api_keys` | `manage_streams_v2` | The key registry on the unit saved object | None |
 | `GET /internal/streams/sources/api_key/privileges`, `POST /internal/streams/destinations/api_key/privileges` | `manage_streams_v2` | `POST /_security/user/_has_privileges` | None: the route reports what is missing |
-| `POST /internal/streams/sources/api_key`, `POST /internal/streams/destinations/api_key` | `manage_streams_v2` | `_has_privileges`, then `POST /_security/api_key` as the user | See "API keys" |
-| `DELETE /internal/streams/sources/api_key`, `DELETE /internal/streams/destinations/api_key` | `manage_streams_v2` | `DELETE /_security/api_key` as Kibana | None |
+| `POST /internal/streams/sources/api_key` | `manage_streams_v2` | `_has_privileges`, then `POST /_security/api_key` as the user | See "API keys" |
+| `DELETE /internal/streams/sources/api_key` | `manage_streams_v2` | `DELETE /_security/api_key` as Kibana | None |
 
 Unit saved objects use an internal client that skips the security and spaces extensions, so the route privilege is the only check.
 
 ### API keys
 
-Kibana mints keys as the user. Elasticsearch caps a key at its creator's privileges, and a key beyond them is created but never authenticates. So Kibana first runs `_has_privileges` as the user, and the create route answers 403 if that fails. Privileges are snapshotted at mint, so re-create keys after changing a role.
+Kibana mints keys as the user. Elasticsearch caps a key at its creator's privileges, and a key beyond them is created but never authenticates. So Kibana first runs `_has_privileges` as the user, and the source key route or the unit `PUT` answers 403 if that fails. Privileges are snapshotted at mint, so re-create keys after changing a role.
+
+The unit `PUT` mints the key of each local Elasticsearch destination with no stored key. It mints after every other check and the distributor validation, which runs with a placeholder key, and records each key before it writes the unit. A stored key Kibana minted stays while the destination keeps its id and write patterns, so a retried save mints nothing. Otherwise the `PUT` mints a new one. A stored key the registry does not know, or a secret sent with the request, is used as is. Only the `api_key` of one local Elasticsearch destination may reference a key Kibana minted. Any other reference gets a 400 from the `PUT` and `_validate`. `_validate` never mints.
 
 | Key | Kibana passes as `role_descriptors` | The minting user needs | `failure` when missing |
 | --- | --- | --- | --- |
@@ -170,7 +173,7 @@ POST /_security/api_key
 - **Destination key:** writes only to its targets. Remote Elasticsearch and S3 use credentials the user enters, so there is no key.
 - **On failure:** the source flyout disables "Generate API key" and names the missing privilege. Creating a destination fails and names the missing patterns.
 - **Registry:** keys are recorded in the server-only `api_keys` attribute of `streams-configuration`, updated with version-checked partial updates (a `PUT` that sets it gets a 400). A key recorded before the first save creates a `key_only: true` stub, which `GET` treats as 404 and republish skips. A failed first publish also rolls back to a stub.
-- **Revocation:** Kibana revokes as itself (`invalidateAsInternalUser`) on the key `DELETE` routes, and on a unit `PUT` that removes the component or changes a destination away from local `elasticsearch`. Creating a destination mints its key and then saves the unit, back to back in the modal, so a `PUT` revokes a key whose component was never saved only once the key is 10 minutes old. Keys that aren't confirmed revoked stay in the registry, and the `PUT` answers `api_keys_may_remain: true`. Every V2 `all` user can list and revoke every key.
+- **Revocation:** Kibana revokes as itself (`invalidateAsInternalUser`) on the source key `DELETE` route and on a unit `PUT`. A `PUT` never revokes a key a secret of the saved unit holds. It revokes at once a stored key the save drops: the key of a removed destination (with the keys it replaced earlier) or of one whose id or type changed, and a key replaced by one sent in the request. When a destination's targets or credential name change, the `PUT` mints a new key, and collectors on the previous config can finish with the replaced one. A replaced key stays valid for at least one hour. The first successful save after that hour revokes it. With no later save the key stays active. The hour counts from the destination's newest key (`REPLACED_API_KEY_RETIREMENT_PERIOD_MS`), so another key change inside it moves the revocation later. A save also does not revoke a destination key no stored secret held before the key is an hour old. Source keys use the 10 minute grace period (`PENDING_API_KEY_GRACE_PERIOD_MS`). The hour must stay longer than the 30 minute republish interval. A `PUT` whose write fails, or whose publish the distributor refuses with a 4xx, revokes the keys it minted. Any other publish failure keeps them, because the distributor may run them. A `PUT` answers 409 and writes nothing when another save revoked a registered key it stores. A narrow race can still store a revoked key (elastic/ingest-dev#10311). Keys that aren't confirmed revoked stay in the registry, and the `PUT` answers `api_keys_may_remain: true`. Every V2 `all` user can list and revoke every key.
 
 ### Destination targets
 
@@ -190,7 +193,7 @@ The create form enforces those shapes. The unit `PUT` rejects (400) a new or cha
 
 - A wildcard target needs a role covering every name it could match. `logs-*` covers `logs-*-*`; `logs-billing-*` doesn't, so that user can't create an Auto destination.
 - Grant write (`create_doc`, `auto_configure`) and read (`view_index_metadata`, `read`, `monitor`, `read_failure_store`) on the same names, covering the union of the targets the user manages. Otherwise they can create destinations whose indices they can't see.
-- The key covers the targets at the time the destination is created.
+- The key covers the targets of the last save. The `PUT` mints a new one when they change.
 - `_resolve_indices`, and the indices table and index count built on it, list only the indices the destination wrote to in the page time range, not every index its targets match. They come from `streams.destination.items` grouped by `db.collection.name`, and an index is listed when its `success` items less its `failure_store: used` items are above zero. `metrics-streams.otel-default` is never listed.
 - Each listed index carries that difference as `documents`, and `ingestion_rate` as `documents` per second over the range. The table's Docs written and Ingestion columns show them, so other writers to a shared data stream, such as another destination, aren't counted. Storage, quality, health and retention are of the whole index.
 - The flyout of a local Elasticsearch destination shows its delivery from the same metrics, as for S3 and remote Elasticsearch, with totals above it. Docs written is the sum of the listed indices' `documents`, so it adds up with the table. It can be lower than the delivery chart, because an index that was deleted since, or that the user can't see, isn't listed. Peak delivery rate is the busiest bucket of the delivery series. Storage size is of the listed indices.
@@ -276,7 +279,7 @@ Important consequences:
 - Only `unit_id` is mapped (`keyword`). The configuration saved object id is the unit id (`default` in v1). Do not add mappings unless you actually need to filter/sort on that field; mappings cannot be removed later.
 - `streams-configuration` is an Encrypted Saved Object. `secrets` is encrypted at rest. `unit_id` and `sealed_credentials` are in AAD, so the cache stays readable but is authenticated: editing or swapping a cached blob makes `secrets` fail to decrypt, and the next save fails before anything is sent. `unit` is **not** in AAD (canvas edits would re-encrypt on every save). Always overwrite the full document, and do not `soClient.update` encrypted or AAD attributes. The one exception is `api_keys` (neither encrypted nor in AAD), which is updated on its own (see "API keys").
 - v1 uses a single unit id: `default` (`STREAMS_DEFAULT_UNIT_ID`).
-- Unit PUT order: remote Elasticsearch check → seal credentials → distributor validate → configuration SO → distributor publish → UI metadata. A rejected remote or a validation failure writes nothing. A publish failure rolls back the configuration SO (including decrypted `secrets` and `sealed_credentials`).
+- Unit PUT order: remote Elasticsearch check → seal credentials, with a placeholder for each destination key to mint → distributor validate → mint and record those keys, then seal them → configuration SO → distributor publish → UI metadata. A rejected remote or a validation failure writes nothing and mints nothing. A publish failure rolls back the configuration SO (including decrypted `secrets` and `sealed_credentials`).
 - `streams:republish-units` re-sends every stored unit every 30 minutes and re-seals after a key rotation. See "Republish and key rotation".
 - Without `xpack.streams.distributor.url`, unit PUT fails with a 503 ("streams-config-distributor URL is not configured"). There is no offline mode.
 - PUT requires `xpack.encryptedSavedObjects.encryptionKey` (`canEncrypt`). Dev mode configures a static key automatically.
@@ -289,7 +292,7 @@ Names follow the unit identifier grammar (`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, at 
 
 The remote Elasticsearch destination modal does the same with one key: it writes `{ credential: <id>-api-key }` into the node and sends the user's key in `secrets`. Kibana never mints or revokes that key.
 
-The local Elasticsearch destination modal mints its API key, writes `{ credential: <id>-api-key }` into the node, and sends the encoded key in `secrets`. Kibana records and revokes that key as before.
+The local Elasticsearch destination modal writes `{ credential: <id>-api-key }` into the node and sends no secret. The unit `PUT` mints the key (see "API keys").
 
 A JSON envelope that stores a secret references it from the node and sends the value next to the unit:
 
@@ -318,7 +321,7 @@ A JSON envelope that stores a secret references it from the node and sends the v
 
 `GET /internal/streams/unit/{id}` omits `secrets` and `sealed_credentials`. Canvas saves that omit `secrets` keep the stored bag. A PUT that includes `secrets` **merges** those keys onto what is stored instead of replacing them, because the UI only sends newly entered values.
 
-Only top-level config entries of sources, processors, and destinations are scanned for references. A PUT fails with 400 when its `secrets` contains a name nothing references, or when a reference has neither a request nor a stored secret. Stored secrets and their blobs that are no longer referenced are dropped on every PUT.
+Only top-level config entries of sources, processors, and destinations are scanned for references. A PUT fails with 400 when its `secrets` contains a name nothing references, or when a reference has neither a request nor a stored secret, except the `api_key` of a local Elasticsearch destination, which the PUT mints. Stored secrets and their blobs that are no longer referenced are dropped on every PUT.
 
 Each `ciphertext` is `v1.<kid>.<iv>.<ct>`. `kid` names the key from `current-kid` in `xpack.streams.encryptionKey.path` (the mount of the project-controller `streams-encryption-key` Secret). `iv` is 12 random bytes and `ct` is the AES-256-GCM ciphertext with its 16-byte tag, both base64url without padding. The AAD is the UTF-8 `target_id`, which Kibana reads from the DNS SAN of `xpack.streams.distributor.ssl.certificate` exactly as the distributor does, so a blob only opens for the target it was sealed for.
 
@@ -384,7 +387,7 @@ That revokes every API key in the unit's registry, then deletes the configuratio
 | `application/json` | `{ unit, ui_metadata, secrets? }` envelope (Map / Dev Tools). |
 | `application/yaml` (also `text/yaml`, `application/x-yaml`) | The authored unit document itself (`sources` / `destinations` / `pipelines`). Do **not** wrap it in `{ unit: … }` and do **not** jsonify it first. YAML cannot set `ui_metadata` or `secrets`; stored map layout and secrets are kept (stale node metadata is still pruned). |
 
-A successful PUT returns `{ acknowledged: true }`. When config-distributor validate succeeds and includes compiled OpenTelemetry collector YAML, the response also has `compiled_config`. Without `xpack.streams.distributor.url`, the PUT fails with 503 and nothing is stored. If the unit published but the canvas layout write failed, the response includes `ui_metadata_not_persisted: true`.
+A successful PUT returns `{ acknowledged: true }`. When config-distributor validate succeeds and includes compiled OpenTelemetry collector YAML, the response also has `compiled_config`, unless the PUT minted a destination key. Without `xpack.streams.distributor.url`, the PUT fails with 503 and nothing is stored. If the unit published but the canvas layout write failed, the response includes `ui_metadata_not_persisted: true`.
 
 Each new remote Elasticsearch destination, and each one whose endpoint or key changed, gets an empty `POST <endpoint>/_prometheus/api/v1/write` with its key before anything is stored. The PUT fails with 400 and stores nothing when:
 
@@ -392,8 +395,12 @@ Each new remote Elasticsearch destination, and each one whose endpoint or key ch
 - the key is missing or has whitespace, control or non-ASCII characters
 - the save has more than 10 such remotes
 - the remote answers with a 4xx other than 408 or 429
+- anything other than a remote destination's `api_key` references the credential of a remote destination's `api_key` (a local destination, a source, a processor or another entry name), even with the key in the request. Remote destinations can share one.
+- the request does not send the key again, but the stored key would go to another cluster or another remote destination, or something references it after its remote destination was removed or retyped. `_validate` answers the same 400.
 
 When the remote answers with 3xx, 5xx, 408 or 429, times out or can't be reached, the unit is saved and the response includes `remote_destinations_unverified: [{ destination_id, host, reason, status? }]`, with `reason` one of `unexpected_status`, `timeout` or `unreachable`.
+
+`POST /internal/streams/unit/{id}/_validate` takes the `PUT` body and runs the same checks and distributor validation. It never writes, publishes or mints. When the save would mint a destination key, it checks the user's privileges with `_has_privileges` as the user and answers 403 like the `PUT` without them. It answers `{ valid, diagnostics, remote_destinations_unverified? }`, or the error the `PUT` would answer. It passes the request's abort signal to the remote check, so a closed request stops it. The `PUT` check runs without it.
 
 ### JSON envelope (Map)
 
@@ -543,7 +550,7 @@ Scout specs for V2 live in `test/scout_streams_v2/` (`streams` for API, `streams
 
 ## Preview APIs
 
-The preview shows the records that reach a processing node and what the node's processors do to them. Both calls go to the pipeline preview service (`streams-pipeline-preview`), which runs next to the distributor. The contract is the streams-spec decision [Pipeline preview API and execution](https://github.com/elastic/streams-spec/blob/main/docs/decisions/2026-11-17-pipeline-preview-api-and-execution.md). No UI calls these routes yet.
+The preview shows the records that reach a processing node and what the node's processors do to them. Both calls go to the pipeline preview service (`streams-pipeline-preview`), which runs next to the distributor. The contract is the streams-spec decision [Pipeline preview API and execution](https://github.com/elastic/streams-spec/blob/main/docs/decisions/2026-11-17-pipeline-preview-api-and-execution.md). The processing flyout of the Map calls both (`streams_app/public/components/stream_processing_flyout/preview`, see "The preview in the processing flyout" below); while the service can do neither, the flyout is built and tested on a fixture client (`streams_app/public/services/unit_preview_client/fixture_unit_preview_client.ts`, Storybook `streams/processing/SamplePreviewPane`, `streams/processing/ProcessorCard`, `streams/processing/RecordDiffPanel`, and `streams/processing/ProcessingPreview` for the list and the pane together).
 
 ```
 POST kbn:/internal/streams/unit/{id}/_sample
@@ -571,11 +578,48 @@ The service is configured with `xpack.streams.preview.url`. The client presents 
 | `502` | The service could not be reached, rejected Kibana's client certificate (`401` or `403`), answered `5xx`, or returned a result Kibana cannot read. |
 | `503` | `xpack.streams.preview.url` is not set. A `503` of the service itself is answered as `502`. |
 
+Until `xpack.streams.preview.url` is set everywhere, the processing flyout hides the preview pane when `_sample` answers `503`: the first flyout of a page load opens with the pane and drops it when the answer arrives, and later ones open without it and do not call. This is a workaround to remove once the setting is rolled out (`hasPreview` in `streams_app/public/components/stream_processing_flyout/index.tsx`).
+
 A `413` of the service keeps its status. Any other `4xx` of the service (for example `405` or `422`) is answered as `502`.
 
 What the service says in an error can quote the draft or a record, and every error message of a Streams route is reported to analytics. So the message of these errors only names the call and the service's status, and the service's own text is in `attributes.data.detail`, which is not reported.
 
 The service has no API spec yet, so the mapping assumes the distributor's conventions (plain text errors, `{ valid, diagnostics }` on the `400` of an invalid draft). The mapping of the service's answers is in `server/lib/unit_preview/preview_service_errors.ts`. A status only reaches the browser if `createServerRoute` (`server/routes/create_server_route.ts`) also has a case for it; without one Kibana answers `500`. So a new status needs a change in both files.
+
+A call the browser gave up on is not an error of the service: Kibana answers `499` to nobody and reports nothing. The flyout stops a call whenever a newer one replaces it.
+
+### The preview in the processing flyout
+
+The flyout owns one preview (`useFlyoutPreview` in `preview/use_flyout_preview.ts`, over `useUnitPreview`) and shares it between the list of processors and the pane. It runs two state machines, both in `preview/state_management`:
+
+- `unit_sample_machine.ts` samples each signal of the node once. It samples again when the unit as sent changes, compared by content, and on "Refresh sample".
+- `unit_simulate_machine.ts` sends the sampled records of the signal on screen with the processors of the flyout, which do not have to be applied to the Map. It keeps one call in flight and stops the older one, tries a `429` again three times, and keeps the last answer per signal.
+
+Sampled records that the list of processors is being simulated on for the first time are not shown until the answer arrives (`isAwaitingFirstSimulate` of `useUnitPreview`): the pane keeps its loading state, so that the table does not get a status column and other first columns a moment after it appeared. They are shown as sampled when there is nothing to simulate, when the call fails or cannot be made, and while a processor is typed into a node that has no answer yet.
+
+What the flyout shows of an answer:
+
+- **Rows.** A record as it leaves the processors, with a status in the first column by the rule of the Classic processing tab (`getRecordStatus` in `streams_app/public/services/unit_preview/simulate_results.ts`). A record that was dropped, or whose output the answer has no room for (`truncated`), stays in the table with the values it was sampled with. A step with the result `too_large` (its output, or that of the step before it, passed the service's limit for one record) says nothing about the record, like `not_run`: it does not count for the status, because the step neither failed nor dropped the record and the limit is the preview's own. A record without an output keeps the values it was sampled with, and the note says why: the answer reached its size limit (`truncated`, and no `too_large` step), the output of the record itself was too large (a `too_large` step), or the service did not give it although nothing was cut (the first version of `simulate`).
+- **Columns.** The status, the `detected_fields` of the answer, then the leading columns of the signal. The shared table keeps the columns a user hid or moved, so after that a field a processor adds is offered in the column picker and not shown by itself.
+- **Filter.** Above the table, one button per status with how many records have it (`preview/record_status_filter.tsx`), as the outcome filter of the Classic processing tab, with counts where that has percentages. It filters the rows that are given to the table, which has no filter of its own; the columns stay those of all records. The selected status is kept over the answers and given up when no record has it any more.
+- **Processor cards.** How many records each processor changed, left as they were, failed on, skipped, dropped, did not see or made too large to preview, and the errors of the step. Changed and unchanged records are counted apart, so a processor that does nothing does not look like one that works. The steps of the answer are matched to the processors by position; when the answer names another processor at a position, no counts are shown.
+- **Notes above the table.** Why there is no answer, with a retry where one can help; the diagnostics of a draft that does not compile, split into this node and the rest of the Map; and how many rows are not the output of the processors.
+
+What is simulated, and when (`toSimulatedList` in `preview/simulated_list.ts`):
+
+| The flyout | What is sent | When |
+| --- | --- | --- |
+| No editor open, or an editor without changes | The list of processors | At once, on every change of the list |
+| An editor whose form is valid | The list with the processor of the form in the place it would get | 300 ms after the last change |
+| An editor with changes that are not a valid processor | Nothing. The last answer stays, with a note | |
+
+The form gives its processor without showing its errors (`draft` of `useProcessorForm`), and "Apply" commits the same processor, so applying what was just simulated makes no new call.
+
+**The output of one processor.** The eye button of a card selects it (`selectedKey` in the flyout machine). The rows and the first columns are then the records as they leave that processor (`output_at: { step }`), and a note above the table says so. The status of a row and the counts of every card stay over all processors of the node, which is what the service returns. Selecting the last processor sends no `output_at`, since that is the output of the node. The selection is not kept when its processor is deleted or when an editor opens, since the editor previews the output of the node, and each change of it is one call. The eye is not offered once the service answered that it cannot simulate.
+
+**The diff of a record.** With an answer on screen, each row has an expand button that opens the record in place of the table (`preview/record_diff_panel.tsx`): the sampled record against its output, both as table rows written as JSON with their paths in order (`services/unit_preview/record_diff.ts`), in an inline Monaco diff, with how many fields were added, changed and removed. It follows the answer, so it changes while a processor is typed and shows the output of the selected processor. A record that was dropped, whose output was cut, or that was not simulated is shown as it was sampled, with the reason. It does not use `getDocViewerDiffStrings` of the Classic processing tab, which flattens the original side again: both sides are flat here, and an empty map would look added.
+
+A `501` of `_simulate` stops simulating until the page is loaded again and leaves sampling alone. A `503` hides the pane, as it does for `_sample`.
 
 ## Managed `_bulk` sources and the docs signal
 

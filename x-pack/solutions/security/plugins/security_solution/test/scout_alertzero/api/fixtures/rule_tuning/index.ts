@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-export { APPLIED_TAG, DISMISSED_TAG } from './common';
+export {
+  ACKNOWLEDGED_TAG,
+  APPLIED_TAG,
+  DISMISSED_TAG,
+  RULE_TUNING_REVIEW_WORKFLOW_ID,
+  RULE_TUNING_SWEEP_WORKFLOW_ID,
+  TUNING_ENTRY_PROPOSAL_TITLE,
+} from './common';
+export { tuningCleanUpSteps } from './cleanup';
 export {
   EXCEPTION_ENTRY,
   EXCEPTION_PROPOSAL,
@@ -17,18 +25,11 @@ export {
   RISK_SCORE_PROPOSAL,
 } from './proposals';
 export {
+  runReviewCase,
   runScriptedReviewCase,
-  startReviewHarness,
   TEST_TIMEOUT_MS,
-  type ReviewCaseFixtures,
+  type ReviewCaseResult,
 } from './review_case';
-export { cleanUpReviewCase } from './cleanup';
-export {
-  createWorkerServiceAccount,
-  pinModelToEndpoint,
-  pinModelToProxy,
-  setRuleTuningWorker,
-} from './setup';
 export {
   FP_ALERT_COUNT,
   FP_PROCESS_NAME,
@@ -37,7 +38,6 @@ export {
   TP_EVENT_COUNT,
   type SeededRule,
 } from './seed';
-export { driveReview } from './review';
 export {
   hasBacktestRun,
   readBacktest,

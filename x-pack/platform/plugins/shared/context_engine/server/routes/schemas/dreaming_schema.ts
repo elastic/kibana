@@ -7,10 +7,16 @@
 
 import { schema } from '@kbn/config-schema';
 import {
+  DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION,
   DEFAULT_MAINTENANCE_INTERVAL,
+  DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT,
+  DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT,
   DEFAULT_MAINTENANCE_NEIGHBORS,
   DEFAULT_MAINTENANCE_SWEEP_SIZE,
+  MIN_MAINTENANCE_BATCH_REMOVALS,
+  MIN_MAINTENANCE_STALE_REMOVALS,
   DREAMING_TYPE_PATTERN,
+  MAINTENANCE_CONFLICT_RESOLUTIONS,
   MAINTENANCE_MODES,
   MAX_MAINTENANCE_NEIGHBORS,
   MAX_MAINTENANCE_SWEEP_SIZE,
@@ -67,6 +73,15 @@ const typeDescriptionSchema = schema.maybe(
   })
 );
 
+const relationshipEndSchema = (description: string) =>
+  schema.maybe(
+    schema.arrayOf(typeSchema('An entity type of the dreaming config.'), {
+      minSize: 1,
+      maxSize: MAX_DREAMING_ENTITY_TYPES,
+      meta: { description },
+    })
+  );
+
 const validateWholeNumber = (value: number): string | undefined =>
   Number.isInteger(value) ? undefined : 'Must be a whole number.';
 
@@ -111,6 +126,41 @@ const maintenanceSchema = schema.object(
         validate: validateWholeNumber,
         meta: {
           description: `How many unchanged items each run also reviews, so every item is reviewed in time. Defaults to ${DEFAULT_MAINTENANCE_SWEEP_SIZE}.`,
+        },
+      })
+    ),
+    conflict_resolution: schema.maybe(
+      schema.oneOf(
+        [
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[0]),
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[1]),
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[2]),
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[3]),
+        ],
+        {
+          meta: {
+            description: `How aggressively maintenance resolves contradicting facts on its own, from \`review_all\` (every contradiction goes to \`needs_review\`) to \`auto\` (settle all contradictions). Defaults to \`${DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION}\`.`,
+          },
+        }
+      )
+    ),
+    max_stale_removals_percent: schema.maybe(
+      schema.number({
+        min: 1,
+        max: 100,
+        validate: validateWholeNumber,
+        meta: {
+          description: `The percent of the facts and entities one run may remove because all their memories were deleted, and at least ${MIN_MAINTENANCE_STALE_REMOVALS}. The rest wait for later runs. Defaults to ${DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT}.`,
+        },
+      })
+    ),
+    max_model_removals_percent: schema.maybe(
+      schema.number({
+        min: 1,
+        max: 100,
+        validate: validateWholeNumber,
+        meta: {
+          description: `The percent of the reviewed items the model may remove in one run, as duplicates or conflicts, and at least ${MIN_MAINTENANCE_BATCH_REMOVALS}. Over it, the run makes none of the model's changes. Defaults to ${DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT}.`,
         },
       })
     ),
@@ -222,6 +272,12 @@ export const dreamingConfigSchema = schema.object(
               'The relationship type, such as `member_of`, stored on the relationship KI as `attributes["relationship.relation"]`.'
             ),
             description: typeDescriptionSchema,
+            from: relationshipEndSchema(
+              'Entity types the relationship may go from. Omitted: any entity type.'
+            ),
+            to: relationshipEndSchema(
+              'Entity types the relationship may go to. Omitted: any entity type.'
+            ),
           }),
           {
             maxSize: MAX_DREAMING_RELATIONSHIP_TYPES,
