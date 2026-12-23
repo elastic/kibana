@@ -81,7 +81,7 @@ Before you start, meet the requirements in [Receive Dynatrace problem notificati
 
 ### Send problems with a Dynatrace workflow [dynatrace-inbound-workflows]
 
-Use this option in current Dynatrace environments. Dynatrace recommends workflows over classic problem notifications, and some newer environments, such as new trials, do not offer the classic ones.
+Use this option in current Dynatrace environments. Dynatrace recommends workflows over classic problem notifications, as its [upgrade guide for alert notifications](https://docs.dynatrace.com/docs/platform/upgrade/keep-problems-and-alerting-working/upgrade-guide-alert-notification) describes. Some newer environments, such as new trials, do not offer the classic ones.
 
 1. Store the ingest token in the Dynatrace credential vault. Create a credential of the **Token** type, and paste the raw ingest token only. Do not add the word `Bearer`, because the request action adds it. Make the credential available to workflows.
 2. If Dynatrace blocks outgoing requests to hosts that are not allowed, add the {{kib}} host to the allowed hosts for external requests in the Dynatrace settings.
@@ -112,7 +112,7 @@ This payload sends the fields that the {{kib}} workflow reads. It converts the D
 }
 ```
 
-Keep these points in mind:
+Behavior to expect:
 
 - **Repeated notifications.** Dynatrace can run the workflow again each time an open problem changes. {{kib}} applies every notification to the same alert, because they share the same `PID`. {{kib}} handles notifications for one problem one at a time, so notifications that arrive together still update one alert.
 - **Running the workflow by hand.** An on-demand run has no problem to read, so `PID` is empty and {{kib}} creates no alert. Use a real problem, or the test in [Test with a sample event](#dynatrace-inbound-example).
