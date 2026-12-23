@@ -176,7 +176,7 @@ const functionSummariseRoute = createObservabilityAIAssistantServerRoute({
         text: unboundedString({
           reason: 'Knowledge base summary text may be arbitrarily long',
         }).min(1),
-        public: BooleanFromString,
+        public: BooleanFromString.default(false),
         labels: z.record(boundedString({ maxLength: 256 }), boundedString({ maxLength: 1024 })),
       }),
     })

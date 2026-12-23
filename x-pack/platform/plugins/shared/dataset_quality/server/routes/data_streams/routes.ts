@@ -48,22 +48,16 @@ const statsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/stats',
   params: lazySchema(() =>
     z.object({
-      // Each branch declares both keys so strict excess-key validation accepts
-      // requests that carry `types` and `datasetQuery` together.
-      query: z.union([
-        z.object({
-          types: typesSchema,
+      query: z
+        .object({
+          types: typesSchema.optional(),
           datasetQuery: boundedString({ maxLength: 1024 }).optional(),
           includeCreationDate: BooleanFromString.optional(),
           statsTypes: typesSchema.optional(),
+        })
+        .refine((q) => q.types !== undefined || q.datasetQuery !== undefined, {
+          message: 'Either types or datasetQuery must be provided',
         }),
-        z.object({
-          datasetQuery: boundedString({ maxLength: 1024 }),
-          types: typesSchema.optional(),
-          includeCreationDate: BooleanFromString.optional(),
-          statsTypes: typesSchema.optional(),
-        }),
-      ]),
     })
   ),
   options: {

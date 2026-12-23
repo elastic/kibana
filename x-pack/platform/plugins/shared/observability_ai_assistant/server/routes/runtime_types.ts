@@ -111,7 +111,7 @@ export const conversationCreateSchema = lazySchema(() =>
     messages: z.array(messageSchema).max(1000),
     labels: z.record(boundedString({ maxLength: 256 }), boundedString({ maxLength: 1024 })),
     numeric_labels: z.record(boundedString({ maxLength: 256 }), z.number()),
-    public: BooleanFromString,
+    public: BooleanFromString.default(false),
     systemMessage: unboundedString({
       reason: 'System prompt message may be arbitrarily large',
     }).optional(),

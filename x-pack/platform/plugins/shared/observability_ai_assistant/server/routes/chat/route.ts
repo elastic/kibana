@@ -41,7 +41,7 @@ const chatCompleteBodyBase = (apiType: 'public' | 'internal') =>
   z.object({
     messages: z.array(apiType === 'public' ? publicMessageSchema : messageSchema).max(1000),
     connectorId: boundedString({ maxLength: 512 }),
-    persist: BooleanFromString,
+    persist: BooleanFromString.default(false),
     isStream: BooleanFromString.optional(), // accept undefined in order to default to true
     conversationId: boundedString({ maxLength: 512 }).optional(),
     title: boundedString({ maxLength: 1024 }).optional(),

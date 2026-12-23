@@ -166,7 +166,7 @@ const saveKnowledgeBaseUserInstruction = createObservabilityAIAssistantServerRou
       body: z.object({
         id: boundedString({ maxLength: 512 }),
         text: unboundedString({ reason: 'User instruction text may be arbitrarily long' }).min(1),
-        public: BooleanFromString,
+        public: BooleanFromString.default(false),
       }),
     })
   ),
