@@ -65,6 +65,8 @@ export interface KnowledgeIndicatorClientDeps {
    * or updated for them. Defaults to `true`.
    */
   isRuleCreationEnabled?: boolean;
+  /** False once Discovery is retired in the space; the KI sync then recreates no rule. Temporary. */
+  isDiscoveryActive?: () => Promise<boolean>;
   /** Test seam for the `search_embedding` model lookup. */
   searchEmbeddingModelResolver?: SearchEmbeddingModelResolver;
   /**

@@ -83,7 +83,12 @@ export class QueryRuleOrchestrator {
      * detection engine builds its own rules from the query links, so a link marked `rule_backed`
      * only means the query is watched. Rules that already exist are still removed with their query.
      */
-    private readonly isRuleCreationEnabled: boolean = true
+    private readonly isRuleCreationEnabled: boolean = true,
+    /**
+     * False once Discovery is retired in this space and the detection engine watches it, so the KI
+     * sync doesn't bring Discovery's rules back. Temporary, like the handover.
+     */
+    private readonly isDiscoveryActive: () => Promise<boolean> = async () => true
   ) {}
 
   async syncQueries(
@@ -593,19 +598,41 @@ export class QueryRuleOrchestrator {
       orphanRulesDeleted = orphans.length;
     }
 
-    // Catches out-of-band rule deletions the orphan sweep above missed (absent from ownedRuleIds).
-    // With rule creation off, a watched query has no rule on purpose, so a missing rule says nothing.
-    const staleQueryIds = this.isRuleCreationEnabled
-      ? backedLinks
-          .filter((link) => !ownedRuleIdSet.has(link.rule_id) && !candidateIdSet.has(link.query.id))
-          .map((link) => link.query.id)
-      : [];
+    // A watched query can lose its rule out of band, or have none because rule creation was off
+    // when it was written. The rule id comes from the query, so the rule is created again rather
+    // than the query dropped. Not while rule creation is off, nor once Discovery is retired here.
+    const missingRuleLinks = backedLinks.filter(
+      (link) => !ownedRuleIdSet.has(link.rule_id) && !candidateIdSet.has(link.query.id)
+    );
+    if (
+      missingRuleLinks.length > 0 &&
+      this.isRuleCreationEnabled &&
+      (await this.isDiscoveryActive())
+    ) {
+      await this.recreateMissingRules(sourceId, missingRuleLinks);
+    }
 
-    const { deleted } = await this.deleteQueries(sourceId, [...candidateIds, ...staleQueryIds], {
+    const { deleted } = await this.deleteQueries(sourceId, candidateIds, {
       currentLinks: links,
     });
 
     return { tombstoned: deleted, orphanRulesDeleted };
+  }
+
+  private async recreateMissingRules(sourceId: string, links: QueryLink[]): Promise<void> {
+    try {
+      const { createdIds } = await installQueries(this.rulesManagementClient, links, []);
+      this.logger.info(
+        `Recreated ${createdIds.length} of ${links.length} missing rule(s) for watched queries of source "${sourceId}"`
+      );
+    } catch (error) {
+      // The next sync tries again; the queries stay watched meanwhile.
+      this.logger.warn(
+        `Failed to recreate missing rules for watched queries of source "${sourceId}": ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   async demoteQueries(sourceId: string, queryIds: string[]): Promise<{ demoted: number }> {
