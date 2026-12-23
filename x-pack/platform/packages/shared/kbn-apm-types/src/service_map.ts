@@ -388,6 +388,11 @@ export interface ServiceGroupNodeData extends BaseNodeData {
   isService: false;
   isServiceGroup: true;
   groupKind: ServiceMapGroup['kind'];
+  /**
+   * The strategy the group comes from. Group ids only name one group within a strategy: the
+   * `noValue` catch-all, for one, is in every attribute strategy.
+   */
+  groupingSource: ServiceGroupingSource;
   memberServiceIds: string[];
   memberCount: number;
   /** True when a selected / highlighted service is a member of this closed group */
@@ -410,6 +415,8 @@ export interface ServiceGroupBoxNodeData extends BaseNodeData {
   isService: false;
   isServiceGroupBox: true;
   groupKind: ServiceMapGroup['kind'];
+  /** The strategy the group comes from, as in `ServiceGroupNodeData`. */
+  groupingSource: ServiceGroupingSource;
   memberServiceIds: string[];
   memberCount: number;
 }

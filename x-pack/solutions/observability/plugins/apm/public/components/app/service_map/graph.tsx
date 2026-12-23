@@ -51,7 +51,7 @@ import {
 } from './constants';
 import { findElementByDataId } from './find_element_by_data_id';
 import { getServiceMapViewTarget } from './get_service_map_view_target';
-import type { SwitchedGroup } from './get_switched_group';
+import type { GroupState, SwitchedGroup } from './get_switched_group';
 import { getSwitchedGroup } from './get_switched_group';
 import { ServiceNode } from '../../shared/service_map/service_node';
 import { ServiceGroupNode } from '../../shared/service_map/service_group_node';
@@ -378,7 +378,7 @@ function GraphInner({
   // "hunt for center" caused by multiple animated fits on mount. Subsequent fits animate.
   const hasPerformedInitialFitRef = useRef(false);
   // Whether each group was closed or open at the last fit, to tell when one was opened or closed.
-  const fitGroupTypesRef = useRef(new Map<string, string>());
+  const fitGroupsRef = useRef(new Map<string, GroupState>());
   // The group that was opened or closed and that the view has not moved to yet.
   const pendingGroupFitRef = useRef<SwitchedGroup | undefined>(undefined);
 
@@ -472,11 +472,11 @@ function GraphInner({
 
     // Opening or closing a group re-lays out the whole map. Fitting all of it would shrink the group
     // that was just opened to a few pixels on a big map, so the view follows that group instead.
-    const { currentTypes, switchedGroup: newlySwitchedGroup } = getSwitchedGroup(
-      fitGroupTypesRef.current,
+    const { currentGroups, switchedGroup: newlySwitchedGroup } = getSwitchedGroup(
+      fitGroupsRef.current,
       nodesWithContextHighlight
     );
-    fitGroupTypesRef.current = currentTypes;
+    fitGroupsRef.current = currentGroups;
     // Kept until the view has moved: if this effect runs again before the timer below does, that
     // run's timer takes over, and it has to frame the group too, not fit the whole map.
     if (newlySwitchedGroup) {
@@ -779,10 +779,10 @@ function GraphInner({
   // lost with it. So when a group switches between closed and open, the focus moves to its element.
   // It is announced here, from the state that was committed, so it is also for a group opened with
   // the pointer or closed with the button of its box, and not only for the keys.
-  const announcedGroupTypesRef = useRef(new Map<string, string>());
+  const announcedGroupsRef = useRef(new Map<string, GroupState>());
   useEffect(() => {
-    const { currentTypes, switchedGroup } = getSwitchedGroup(announcedGroupTypesRef.current, nodes);
-    announcedGroupTypesRef.current = currentTypes;
+    const { currentGroups, switchedGroup } = getSwitchedGroup(announcedGroupsRef.current, nodes);
+    announcedGroupsRef.current = currentGroups;
 
     if (!switchedGroup) {
       return;
