@@ -6,6 +6,8 @@
  */
 
 import type {
+  ForgetItem,
+  ForgetResponse,
   RecallJsonResponse,
   RecallResult,
   RecallYamlResponse,
@@ -171,7 +173,8 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
   const remember = (body: RememberBody) =>
     publicCall<{ id: string }>('POST', SESSION_MEMORY_REMEMBER_PATH, body);
 
-  const forget = (ids: string[]) => publicCall<object>('POST', SESSION_MEMORY_FORGET_PATH, { ids });
+  const forget = (items: readonly ForgetItem[]) =>
+    publicCall<ForgetResponse>('POST', SESSION_MEMORY_FORGET_PATH, { items });
 
   const getKi = (aiIndexId: string, kiId: string, index: string) =>
     internalCall<GetKiResponse>(

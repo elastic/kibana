@@ -180,7 +180,7 @@ export interface SoftDeleteKiOptions {
 export const softDeleteKi = async (
   esClient: ElasticsearchClient,
   options: SoftDeleteKiOptions
-): Promise<{ id: string; deletedRelationshipIds: string[] }> => {
+): Promise<{ id: string; alreadyDeleted: boolean; deletedRelationshipIds: string[] }> => {
   const {
     aiIndexId,
     dest,
@@ -201,7 +201,8 @@ export const softDeleteKi = async (
     includeSource: true,
     abortSignal,
   });
-  if (!isKiDeleted(revision.source)) {
+  const alreadyDeleted = isKiDeleted(revision.source);
+  if (!alreadyDeleted) {
     const now = new Date().toISOString();
     const changes = {
       updated_at: now,
@@ -251,7 +252,7 @@ export const softDeleteKi = async (
     }
   }
 
-  return { id: kiId, deletedRelationshipIds };
+  return { id: kiId, alreadyDeleted, deletedRelationshipIds };
 };
 
 export interface RestoreKiOptions {

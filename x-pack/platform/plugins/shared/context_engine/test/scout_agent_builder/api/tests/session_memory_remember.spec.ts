@@ -394,12 +394,18 @@ apiTest.describe(
             {
               headers,
               responseType: 'json',
-              body: { ids: [SEEDED_FORGOTTEN_MEMORY_ID] },
+              body: { items: [{ source: 'session_memory', id: SEEDED_FORGOTTEN_MEMORY_ID }] },
             }
           );
           expect(forgetResponse).toHaveStatusCode(200);
           expect(forgetResponse.body).toStrictEqual({
-            results: [{ id: SEEDED_FORGOTTEN_MEMORY_ID, outcome: 'forgotten' }],
+            results: [
+              {
+                source: 'session_memory',
+                id: SEEDED_FORGOTTEN_MEMORY_ID,
+                outcome: 'forgotten',
+              },
+            ],
           });
 
           await seedEsClient.indices.refresh({ index: SESSION_MEMORY_DATA_STREAM });

@@ -42,7 +42,7 @@ The usage collector runs regardless of the setting.
 |---|---|
 | `context_engine_ki_create` | The `context-engine.createKi` workflow step indexes a KI document, or fails to. |
 | `context_engine_ki_update` | The `context-engine.updateKi` workflow step or the internal PATCH KI route updates a KI document, or fails to. |
-| `context_engine_ki_delete` | The `context-engine.deleteKi` workflow step or the internal DELETE KI route soft-deletes a KI document, or fails to. |
+| `context_engine_ki_delete` | The `context-engine.deleteKi` workflow step, internal DELETE KI route or `_forget` attempts to soft-delete a KI. |
 | `context_engine_ki_restore` | The internal POST KI restore route restores a soft-deleted KI document, or fails to. |
 | `context_engine_ki_verification` | The `context-engine.verifyKi` step, or `context-engine.createKi` given `verifiers`, completes a verifier run, or fails to. |
 | `context_engine_remember` | A `remember` call finishes its background write, fails it, or is rejected. |
@@ -105,14 +105,14 @@ All four events carry:
 | `events_saved` | Number of session events stored. |
 | `events_failed` | Number of session events Elasticsearch rejected. |
 
-`context_engine_forget` also carries, on success:
+`context_engine_forget` counts each distinct `(source, id)` once across session memories and KIs. On success it also carries:
 
 | Field | Description |
 |---|---|
-| `memories_forgotten` | Number of memories a tombstone was written for. |
-| `memories_already_forgotten` | Number of requested memories that were already forgotten. |
-| `memories_not_found` | Number of requested memories that were not found. |
-| `memories_failed` | Number of memories whose tombstone Elasticsearch rejected. |
+| `memories_forgotten` | Number of items that returned `forgotten`. |
+| `memories_already_forgotten` | Number of items that returned `already_forgotten`. |
+| `memories_not_found` | Number of items that returned `not_found`. |
+| `memories_failed` | Number of items that returned `failed`. |
 
 `context_engine_list_memories` also carries:
 

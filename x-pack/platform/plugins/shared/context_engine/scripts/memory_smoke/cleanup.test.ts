@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ForgetItem, ForgetResponse } from '@kbn/context-engine-common';
 import type { CleanupEsClient, CleanupState, SavedSetting } from './cleanup';
 import { createCleanup, createCleanupState, settleAttempt } from './cleanup';
 import type { FlowResponse } from './flow';
@@ -45,7 +46,11 @@ const setup = ({
   deleteAiIndex.forEach((next) => deleteAiIndexMock.mockResolvedValueOnce(next));
   deleteAiIndexMock.mockResolvedValue(featureFlagOff);
   const flow = {
-    forget: jest.fn<Promise<FlowResponse<object>>, [string[]]>(async () => response(200, {})),
+    forget: jest.fn<Promise<FlowResponse<ForgetResponse>>, [readonly ForgetItem[]]>(async () => ({
+      status: 200,
+      body: { results: [] },
+      headers: {},
+    })),
     deleteAiIndex: deleteAiIndexMock,
     getAiIndex: jest.fn<Promise<FlowResponse<object>>, [string]>(async () => getAiIndex),
   };
@@ -238,6 +243,7 @@ describe('memory smoke cleanup', () => {
       });
 
       await cleanup();
+      expect(flow.forget).toHaveBeenCalledWith([{ source: 'session_memory', id: 'mem-1' }]);
       const calls = {
         forget: flow.forget.mock.calls.length,
         deleteAiIndex: flow.deleteAiIndex.mock.calls.length,

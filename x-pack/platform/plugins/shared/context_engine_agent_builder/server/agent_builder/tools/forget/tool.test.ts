@@ -60,18 +60,37 @@ describe('forget tool', () => {
     ).toBe(false);
   });
 
-  it('forgets through the client for the request and returns one result per id', async () => {
-    const results = [
-      { id: 'memory-1', outcome: 'forgotten' },
-      { id: 'memory-2', outcome: 'not_found' },
-    ];
-    forget.mockResolvedValue(results);
+  it('forgets through the client for the request and returns one result per id without the scoped source', async () => {
+    forget.mockResolvedValue([
+      { source: 'session_memory', id: 'memory-1', outcome: 'forgotten' },
+      { source: 'session_memory', id: 'memory-2', outcome: 'not_found' },
+      { source: 'session_memory', id: 'memory-3', outcome: 'failed', error: 'write rejected' },
+    ]);
 
-    const { result, context } = await run({ ids: ['memory-1', 'memory-2'] });
+    const { result, context } = await run({ ids: ['memory-1', 'memory-2', 'memory-3'] });
 
     expect(getSessionMemoryClient).toHaveBeenCalledWith(context.request);
-    expect(forget).toHaveBeenCalledWith({ ids: ['memory-1', 'memory-2'] });
-    expect(result).toEqual({ results: [{ type: ToolResultType.other, data: { results } }] });
+    expect(forget).toHaveBeenCalledWith({
+      items: [
+        { source: 'session_memory', id: 'memory-1' },
+        { source: 'session_memory', id: 'memory-2' },
+        { source: 'session_memory', id: 'memory-3' },
+      ],
+    });
+    expect(result).toEqual({
+      results: [
+        {
+          type: ToolResultType.other,
+          data: {
+            results: [
+              { id: 'memory-1', outcome: 'forgotten' },
+              { id: 'memory-2', outcome: 'not_found' },
+              { id: 'memory-3', outcome: 'failed', error: 'write rejected' },
+            ],
+          },
+        },
+      ],
+    });
   });
 
   it('returns the client error to the agent and logs it', async () => {

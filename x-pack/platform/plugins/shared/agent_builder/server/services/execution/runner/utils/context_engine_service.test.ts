@@ -186,25 +186,37 @@ describe('createContextEngineService', () => {
       await service.forget(forgetParams);
 
       expect(getSessionMemoryClient).toHaveBeenCalledWith(request);
-      expect(forget).toHaveBeenCalledWith({ ids: ['memory-1', 'memory-2'] });
+      expect(forget).toHaveBeenCalledWith({
+        items: [
+          { source: 'session_memory', id: 'memory-1' },
+          { source: 'session_memory', id: 'memory-2' },
+        ],
+      });
     });
 
-    it('returns one result per forgotten memory', async () => {
+    it('returns one result per forgotten memory without the scoped source', async () => {
       const { service, forget } = setup();
-      const results = [
+      forget.mockResolvedValue([
+        { source: 'session_memory', id: 'memory-1', outcome: 'forgotten' },
+        { source: 'session_memory', id: 'memory-2', outcome: 'not_found' },
+      ]);
+
+      await expect(service.forget(forgetParams)).resolves.toEqual([
         { id: 'memory-1', outcome: 'forgotten' },
         { id: 'memory-2', outcome: 'not_found' },
-      ];
-      forget.mockResolvedValue(results);
-
-      await expect(service.forget(forgetParams)).resolves.toEqual(results);
+      ]);
     });
 
     it('hides and logs the reason a memory could not be forgotten', async () => {
       const { service, forget, logger } = setup();
       forget.mockResolvedValue([
-        { id: 'memory-1', outcome: 'forgotten' },
-        { id: 'memory-2', outcome: 'failed', error: 'cluster_block_exception: .kibana_secret' },
+        { source: 'session_memory', id: 'memory-1', outcome: 'forgotten' },
+        {
+          source: 'session_memory',
+          id: 'memory-2',
+          outcome: 'failed',
+          error: 'cluster_block_exception: .kibana_secret',
+        },
       ]);
 
       await expect(service.forget(forgetParams)).resolves.toEqual([

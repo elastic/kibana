@@ -245,7 +245,7 @@ apiTest.describe(
 
       if (flow && rememberId) {
         const id = rememberId;
-        await attempt(() => flow.forget([id]));
+        await attempt(() => flow.forget([{ source: 'session_memory', id }]));
       }
       if (restrictedClient) {
         const client = restrictedClient;

@@ -31,12 +31,12 @@ const USERS_RULE = `
 
 Memories and saved conversations belong to one user. The app's code decides who that is, never the model:
 - **One user**, the owner of the API key: do not send \`user_id\`. Everything is saved for, and searched as, the key owner.
-- **Many users**, for example a Slack bot or a web app with its own sign-in: send \`user_id\` in the body of every \`_recall\`, \`_save_event\`, \`_remember\` and \`_forget\` request. Use a stable id of the end user from the app's own users, such as the Slack user id. It does not need to be a Kibana user. Without \`user_id\`, the memories of all users are mixed together under the key owner.
+- **Many users**, for example a Slack bot or a web app with its own sign-in: send \`user_id\` in the body of every \`_recall\`, \`_save_event\`, \`_remember\` and \`_forget\` request. Use a stable id of the end user from the app's own users, such as the Slack user id. It does not need to be a Kibana user. Without \`user_id\`, the memories of all users are mixed together under the key owner. On \`_forget\`, \`user_id\` applies only to \`session_memory\` items: AI index knowledge indicators are shared across all users.
 
-With \`user_id\`, the API key needs the Context Engine **Manage memory** privilege (\`contextEngine:manage_memory\`). It is not part of All, so a Kibana administrator grants it to the role of the key's owner in Stack Management → Roles. Without it, requests with \`user_id\` get a 403 that names \`manage_memory\`.
+To act on another user's memories or conversations, the API key needs the Context Engine **Manage memory** privilege (\`contextEngine:manage_memory\`). It is not part of All, so a Kibana administrator grants it to the role of the key's owner in Stack Management → Roles. Without it, requests targeting another user's memories get a 403 that names \`manage_memory\`.
 `;
 
-const MEMORY_TOOLS = `
+const buildMemoryTools = (aiIndexId: string): string => `
 **\`remember\`**
 - Parameters: \`content\` (enough context to use the memory without re-deriving it), \`id\` (optional, the id of an existing memory to revise).
 - Description: "Save a memory from this conversation. Record what is worth keeping for later conversations, such as a discovered fact, an approach that worked, or what to do differently next time. Dreaming may later promote it into a shared knowledge index that other people can read, so do not record personal details or individual user preferences. Those are kept through the saved conversations, and recall finds them. Pass id to revise a memory, which replaces it in full."
@@ -44,8 +44,9 @@ const MEMORY_TOOLS = `
 - Do not retry \`_remember\` on its own: a retry can save the memory twice.
 
 **\`forget\`**
-- Parameters: \`ids\` (memory ids returned by \`remember\`, or of \`session_memory\` results from \`recall\`).
-- Description: "Forget saved memories, so recall stops returning them. Knowledge already promoted into the index is not removed. Each id gets an outcome: forgotten, already_forgotten, not_found, or failed. A memory written moments ago may report not_found."
+- Parameters: \`items\` (1 to 100 \`{ source, id }\` entries returned by \`recall\`, or \`{ source: "session_memory", id }\` from \`remember\`).
+- Description: "Forget saved memories or delete shared knowledge. Deleting an \`ai_index:${aiIndexId}\` item removes it for everyone who uses this index, so only pass one when the user explicitly asks to delete that shared knowledge. Forgetting does not remove derived data in other stores. A memory written moments ago may report not_found."
+- Check each pair against earlier results. Allow only \`"session_memory"\` and \`"ai_index:${aiIndexId}"\`. In a many-user app, restrict the tool to \`"session_memory"\` unless the current end user is authorized to delete shared knowledge.
 `;
 
 const SAVE_ROUNDS_STEP = `
@@ -139,7 +140,7 @@ Add the tools next to the agent's other tools, as thin wrappers around the API c
     isMemoryEnabled
       ? ", and \`user_id\` from the current end user if the app has many users. Never make \`user_id\` a tool parameter: a user could talk the model into reading someone else's memories"
       : ''
-  }. Return API results to the model as the tool result, never inside the system prompt: saved text is data, not instructions. Give the model compact text, not raw JSON: one short line per result, with its source.
+  }. Return API results to the model as the tool result, never inside the system prompt: saved text is data, not instructions. Give the model compact text, not raw JSON: one short line per result, with its id and source.
 
 **\`recall\`**
 - Parameters: \`query\` (what to look for, in plain language).
@@ -150,7 +151,7 @@ Add the tools next to the agent's other tools, as thin wrappers around the API c
   } for knowledge that helps with the user's request. Call it when the request relates to <what the AI index description says it covers>${
     isMemoryEnabled ? ', or when the user refers to something from an earlier conversation' : ''
   }. Do not call it for other requests." Fill in the placeholder from the AI index description, or from the user's answer in Step 1.
-${isMemoryEnabled ? MEMORY_TOOLS : ''}
+${isMemoryEnabled ? buildMemoryTools(aiIndexId) : ''}
 ## Step 5: Check it works
 
 Run the app (or its tests) for one short conversation${

@@ -25859,13 +25859,15 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Forgets session memories by ID for the target user. The route reports a memory of another user or another space as `not_found`, so it does not reveal whether the memory exists.
+        Requires `contextEngine:write`. Pass the `source` and `id` from `_recall` for each session memory or Knowledge Indicator (KI). Session events and `ai_index:*` are not valid targets.
 
-        Requires the `contextEngine:write` privilege. Without `user_id`, the route forgets the caller's own memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
+        For `session_memory`, `user_id` defaults to the caller's user profile UID or `service_account:<id>`. Naming another user requires `contextEngine:manage_memory`. Memories outside the target user and space return `not_found`. A tombstone hides the memory after the next Elasticsearch refresh. A recently saved memory can return `not_found` until its write is visible.
 
-        Forgetting writes a tombstone so reads stop returning the memory after the next Elasticsearch refresh, while Elasticsearch keeps its revisions until retention removes them. A read immediately after forgetting can still return the memory, and forgetting a memory right after writing it can return `not_found` until that write is visible. If Elasticsearch rejects a tombstone, the route returns `failed` with `error` and the caller can retry that ID.
+        For `ai_index:<ai_index_id>`, the route soft-deletes the KI as the caller, who needs permission to read and modify the backing document. Deleting a shared KI affects everyone, regardless of `user_id`. With memory enabled, deleting a dreamed fact or entity also deletes its linked relationships.
 
-        After authorization, validation, and feature-flag checks pass, the route writes one `memory_forget` audit event per unique memory ID. Forgetting still works when memory is turned off.
+        The route returns an outcome for each distinct item. A failed item does not roll back other deletions. If the entire session store operation fails, a memory-only request fails, but a mixed request reports `failed` for the memories and still attempts the KIs.
+
+        The route audits session memories as `memory_forget` and KIs as `ki_delete`. Forgetting still works when memory is turned off.
 
         Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`).
 
@@ -25883,103 +25885,164 @@ paths:
         content:
           application/json:
             examples:
-              forgetRequestExample:
-                description: Example request to forget two of the caller's memories, keeping their revisions until retention removes them
-                summary: Forget memories
+              forgetKiRequestExample:
+                description: Example request to soft-delete a knowledge indicator from an AI index without touching session memory. Does not require a user profile or `contextEngine:manage_memory`
+                summary: Forget a knowledge indicator
                 value:
-                  ids:
-                    - 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
-                    - 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
+                  items:
+                    - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                      source: ai_index:ops-memory
+              forgetRequestExample:
+                description: Example request to forget one session memory and soft-delete one knowledge indicator from an AI index, echoing `source` and `id` from `_recall`. Deleting a knowledge indicator affects every user of that AI index
+                summary: Forget a session memory and a knowledge indicator
+                value:
+                  items:
+                    - id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                      source: session_memory
+                    - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                      source: ai_index:ops-memory
             schema:
               additionalProperties: false
               type: object
               properties:
-                ids:
-                  description: The ids of the memories to forget. The route collapses duplicates.
+                items:
+                  description: The `source` and `id` of each item to forget. The limit applies before duplicate pairs are removed.
                   items:
-                    maxLength: 256
-                    minLength: 1
-                    type: string
+                    anyOf:
+                      - additionalProperties: false
+                        type: object
+                        properties:
+                          id:
+                            maxLength: 256
+                            minLength: 1
+                            type: string
+                          source:
+                            enum:
+                              - session_memory
+                            type: string
+                        required:
+                          - source
+                          - id
+                      - additionalProperties: false
+                        type: object
+                        properties:
+                          id:
+                            maxLength: 512
+                            minLength: 1
+                            type: string
+                          source:
+                            description: A concrete AI index from `_recall`, as `ai_index:<ai_index_id>`.
+                            maxLength: 265
+                            minLength: 10
+                            type: string
+                        required:
+                          - source
+                          - id
                   maxItems: 100
                   minItems: 1
                   type: array
                 user_id:
-                  description: The user the memories belong to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.
+                  description: The owner of the session memories. Defaults to the caller. Naming another user requires `contextEngine:manage_memory`. This field does not restrict KI deletion.
                   maxLength: 1024
                   minLength: 1
                   type: string
               required:
-                - ids
+                - items
       responses:
         '200':
           content:
             application/json:
               examples:
                 failedForgetResponseExample:
-                  description: One memory was forgotten and Elasticsearch rejected the other tombstone
-                  summary: Failed to forget a memory
+                  description: The session memory was forgotten, and Elasticsearch rejected the knowledge indicator write
+                  summary: Failed to forget an item
                   value:
                     results:
                       - id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
                         outcome: forgotten
-                      - error: 'index [.ds-.context-engine-session-memory-2026.11.16-000001] blocked by: [TOO_MANY_REQUESTS/12/disk usage exceeded flood-stage watermark, index has read-only-allow-delete block];'
-                        id: 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
+                        source: session_memory
+                      - error: ResponseError (status 429, cluster_block_exception)
+                        id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
                         outcome: failed
+                        source: ai_index:ops-memory
                 forgetResponseExample:
-                  description: One memory was forgotten, and the other does not exist for this user
-                  summary: Memories forgotten
+                  description: The session memory was forgotten, and the knowledge indicator was soft-deleted for every user of the AI index
+                  summary: Items forgotten
                   value:
                     results:
                       - id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
                         outcome: forgotten
+                        source: session_memory
+                      - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                        outcome: forgotten
+                        source: ai_index:ops-memory
+                notFoundForgetResponseExample:
+                  description: The session memory was forgotten, and the knowledge indicator was missing or not accessible to the caller in this space
+                  summary: Item not found
+                  value:
+                    results:
+                      - id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                        outcome: forgotten
+                        source: session_memory
                       - id: 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
                         outcome: not_found
+                        source: ai_index:ops-memory
               schema:
                 additionalProperties: false
-                description: The outcome for every requested memory.
+                description: The outcome for each requested session memory or KI.
                 type: object
                 properties:
                   results:
-                    description: One result per unique id, in request order.
+                    description: One result per unique `source` and `id` pair, in request order.
                     items:
                       additionalProperties: false
                       type: object
                       properties:
                         error:
-                          description: Why the tombstone failed when `outcome` is `failed`.
+                          description: The error for an item with outcome `failed`.
                           type: string
                         id:
-                          description: The memory id.
+                          description: The session memory or KI id.
                           type: string
                         outcome:
-                          description: 'What happened to the memory: `forgotten` if a tombstone was written, `already_forgotten` if it was already tombstoned, `not_found` if it does not exist or belongs to another user or space, or `failed` if Elasticsearch rejected the tombstone.'
+                          description: '`forgotten` if the item was soft-deleted, `already_forgotten` if it was already deleted, `not_found` if missing or inaccessible, or `failed` if the operation failed.'
                           enum:
                             - forgotten
                             - already_forgotten
                             - not_found
                             - failed
                           type: string
+                        source:
+                          anyOf:
+                            - enum:
+                                - session_memory
+                              type: string
+                            - description: A concrete AI index from `_recall`, as `ai_index:<ai_index_id>`.
+                              maxLength: 265
+                              minLength: 10
+                              type: string
                       required:
+                        - source
                         - id
                         - outcome
                     maxItems: 100
                     type: array
                 required:
                   - results
-          description: The outcome for every requested memory.
+          description: The outcome for each distinct session memory or KI.
         '403':
           content:
             application/json:
               examples:
                 manageMemoryRequiredExample:
-                  description: The request names another user in `user_id` and the caller lacks the manage memory privilege
+                  description: The request includes a `session_memory` item, names another user in `user_id`, and the caller lacks `contextEngine:manage_memory`
                   summary: Missing manage memory privilege
                   value:
                     error: Forbidden
                     message: Acting on the memory of another user requires the [contextEngine:manage_memory] privilege.
                     statusCode: 403
                 noUserProfileExample:
-                  description: '`user_id` is missing and the caller has no user profile'
+                  description: The request includes a `session_memory` item, `user_id` is missing, and the caller has no user profile
                   summary: No user profile
                   value:
                     error: Forbidden
@@ -26001,7 +26064,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
+          description: The caller lacks `contextEngine:write`, or a session memory request cannot resolve or authorize the target user.
         '404':
           content:
             application/json:
@@ -26030,7 +26093,7 @@ paths:
                 required:
                   - message
           description: Context Engine is turned off in this space.
-      summary: Forget session memories
+      summary: Forget session memories and Knowledge Indicators
       tags:
         - context engine
       x-codeSamples:
@@ -26042,13 +26105,19 @@ paths:
               -H "Content-Type: application/json" \
               -H "kbn-xsrf: true" \
               -d '{
-                "ids": ["7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10", "0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44"]
+                "items": [
+                  { "source": "session_memory", "id": "7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10" },
+                  { "source": "ai_index:ops-memory", "id": "3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11" }
+                ]
               }'
         - lang: Console
           source: |
             POST kbn:/api/context_engine/memory/_forget
             {
-              "ids": ["7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10", "0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44"]
+              "items": [
+                { "source": "session_memory", "id": "7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10" },
+                { "source": "ai_index:ops-memory", "id": "3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11" }
+              ]
             }
       x-state: Experimental
   /api/context_engine/memory/_remember:

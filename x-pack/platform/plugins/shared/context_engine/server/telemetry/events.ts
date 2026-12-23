@@ -268,28 +268,29 @@ const forgetEventSchema: RootSchema<ReportForgetEventParams> = {
   memories_forgotten: {
     type: 'long',
     _meta: {
-      description: 'Number of memories a tombstone was written for. Present on success.',
+      description: 'Number of session memories and KIs soft-deleted. Present on success.',
       optional: true,
     },
   },
   memories_already_forgotten: {
     type: 'long',
     _meta: {
-      description: 'Number of requested memories that were already forgotten. Present on success.',
+      description: 'Number of session memories and KIs already forgotten. Present on success.',
       optional: true,
     },
   },
   memories_not_found: {
     type: 'long',
     _meta: {
-      description: 'Number of requested memories that were not found. Present on success.',
+      description: 'Number of session memories and KIs not found. Present on success.',
       optional: true,
     },
   },
   memories_failed: {
     type: 'long',
     _meta: {
-      description: 'Number of memories whose tombstone Elasticsearch rejected. Present on success.',
+      description:
+        'Number of session memories and KIs that failed to be forgotten. Present on success.',
       optional: true,
     },
   },

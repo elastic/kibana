@@ -318,11 +318,14 @@ apiTest.describe('context engine session memory list API', { tag: tags.stateful.
     const forgetResponse = await apiClient.post(SESSION_MEMORY_FORGET_PATH, {
       headers: headersOf(manageMemoryCredentials),
       responseType: 'json',
-      body: { user_id: callerProfileUid, ids: [FORGOTTEN_ID] },
+      body: {
+        user_id: callerProfileUid,
+        items: [{ source: 'session_memory', id: FORGOTTEN_ID }],
+      },
     });
     expect(forgetResponse).toHaveStatusCode(200);
     expect(forgetResponse.body).toStrictEqual({
-      results: [{ id: FORGOTTEN_ID, outcome: 'forgotten' }],
+      results: [{ source: 'session_memory', id: FORGOTTEN_ID, outcome: 'forgotten' }],
     });
     await seedEsClient.indices.refresh({ index: SESSION_MEMORY_DATA_STREAM });
 

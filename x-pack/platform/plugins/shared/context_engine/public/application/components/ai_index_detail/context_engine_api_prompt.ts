@@ -9,7 +9,6 @@
 export interface ConnectAgentPromptParams {
   aiIndexId: string;
   kibanaUrl: string;
-  /** Off: the agent can only search the AI index, because the memory APIs return 404. */
   isMemoryEnabled: boolean;
 }
 
@@ -31,7 +30,7 @@ export const buildRecallApi = (aiIndexId: string, isMemoryEnabled: boolean): str
     ? 'the knowledge in this AI index, the saved memories, and the saved conversations'
     : 'the knowledge in this AI index';
   return `- **Recall:** \`POST /api/context_engine/_recall\`
-  Body: \`{ "query": "<what to look for>", "include": ${include} }\`. Searches ${searches}. Returns \`results\`, most relevant first, each with \`source\` and \`content\`.
+  Body: \`{ "query": "<what to look for>", "include": ${include} }\`. Searches ${searches}. Returns \`results\`, most relevant first, each with \`id\`, \`source\` and \`content\`.
 `;
 };
 
@@ -40,5 +39,7 @@ export const buildRememberAndForgetApis = (aiIndexId: string, sessionId: string)
 - **Remember:** \`POST /api/context_engine/memory/_remember\`
   Body: \`{ "session_id": "${sessionId}", "content": "<the memory>", "ai_index_ids": ["${aiIndexId}"] }\`, plus \`"id"\` to revise an existing memory. Returns 202 with the memory \`id\` and writes it in the background, so it can be found a few seconds later.
 - **Forget:** \`POST /api/context_engine/memory/_forget\`
-  Body: \`{ "ids": ["<memory id>"] }\`. Returns one outcome per id: \`forgotten\`, \`already_forgotten\`, \`not_found\` or \`failed\`.
+  Body: \`{ "items": [{ "source": "session_memory", "id": "<memory id>" }, { "source": "ai_index:${aiIndexId}", "id": "<knowledge id>" }] }\`. Pass 1 to 100 pairs from \`_recall\`. The sources \`session_events\` and wildcards like \`ai_index:*\` are invalid.
+  Forgetting a memory leaves promoted knowledge intact. Deleting a shared knowledge indicator removes it for everyone but leaves memories and conversations intact. The caller needs Elasticsearch access to read and modify the backing document.
+  Returns one \`{ source, id, outcome }\` per unique pair. The outcome is \`forgotten\`, \`already_forgotten\`, \`not_found\` or \`failed\`. A failed result also includes \`error\`.
 `;

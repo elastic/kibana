@@ -57,7 +57,10 @@ export const createForgetTool = ({
   handler: async ({ ids }, { request, logger }) => {
     try {
       const client = await getSessionMemoryClient(request);
-      const results = await client.forget({ ids });
+      const items = await client.forget({
+        items: ids.map((id) => ({ source: 'session_memory' as const, id })),
+      });
+      const results = items.map(({ source, ...result }) => result);
       return { results: [{ type: ToolResultType.other, data: { results } }] };
     } catch (error) {
       const message = getMemoryToolErrorMessage(error);

@@ -114,6 +114,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
     jest.mocked(putKiRevision).mockResolvedValue(undefined);
     jest.mocked(softDeleteKi).mockImplementation(async (_, { kiId }) => ({
       id: kiId,
+      alreadyDeleted: false,
       deletedRelationshipIds: [],
     }));
   });

@@ -291,7 +291,9 @@ describe('ai indices routes', () => {
     getAgentBuilder = jest.fn().mockResolvedValue(undefined);
     analyticsService = { reportKiWrite: jest.fn() };
     jest.mocked(updateKi).mockResolvedValue({ id: 'ki-1', result: 'updated' });
-    jest.mocked(softDeleteKi).mockResolvedValue({ id: 'ki-1', deletedRelationshipIds: [] });
+    jest
+      .mocked(softDeleteKi)
+      .mockResolvedValue({ id: 'ki-1', alreadyDeleted: false, deletedRelationshipIds: [] });
     jest.mocked(restoreKi).mockResolvedValue({ id: 'ki-1' });
     jest.mocked(buildKiApiWriter).mockReturnValue({
       uri: 'api://context_engine.ki.update',
@@ -2513,7 +2515,6 @@ describe('ai indices routes', () => {
 
     it('soft-deletes a Knowledge Indicator', async () => {
       aiIndexService.get.mockResolvedValue(aiIndexItem);
-      jest.mocked(softDeleteKi).mockResolvedValue({ id: 'ki-1', deletedRelationshipIds: [] });
       jest.mocked(buildKiApiWriter).mockReturnValue({
         uri: 'api://context_engine.ki.delete',
         metadata: { space_id: defaultSpaceId },
@@ -2555,9 +2556,11 @@ describe('ai indices routes', () => {
 
     it('audits each relationship deleted along with the KI', async () => {
       aiIndexService.get.mockResolvedValue(aiIndexItem);
-      jest
-        .mocked(softDeleteKi)
-        .mockResolvedValue({ id: 'ki-1', deletedRelationshipIds: ['rel-1', 'rel-2'] });
+      jest.mocked(softDeleteKi).mockResolvedValue({
+        id: 'ki-1',
+        alreadyDeleted: false,
+        deletedRelationshipIds: ['rel-1', 'rel-2'],
+      });
 
       await callRoute('DELETE', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'ki-1' },
@@ -2578,7 +2581,6 @@ describe('ai indices routes', () => {
 
     it('passes the index query param as backingIndex to softDeleteKi', async () => {
       aiIndexService.get.mockResolvedValue(aiIndexItem);
-      jest.mocked(softDeleteKi).mockResolvedValue({ id: 'ki-1', deletedRelationshipIds: [] });
 
       await callRoute('DELETE', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'ki-1' },

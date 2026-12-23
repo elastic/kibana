@@ -117,7 +117,7 @@ export const withKiWriteTelemetry = async <Output extends { id?: string }>({
 }: {
   action: KiWriteAction;
   aiIndexId: string;
-  analyticsService: ContextEngineAnalyticsService;
+  analyticsService: Pick<ContextEngineAnalyticsService, 'reportKiWrite'>;
   logger: Logger;
   run: (setManaged: (managed: boolean) => void) => Promise<{ output: Output }>;
 }): Promise<{ output: Output }> => {

@@ -106,7 +106,8 @@ import { getKi } from '../ai_indices/ki_get';
 import { findReferenceTargets } from '../ai_indices/ki_reference_targets';
 import { toKiReferenceViews } from '../ai_indices/ki_reference_views';
 import { getKiHistogram, getKiTypeCounts, getKis } from '../ai_indices/ki_list';
-import { buildKiApiWriter, restoreKi, softDeleteKi, updateKi } from '../ai_indices/ki_write';
+import { deleteKi } from '../ai_indices/delete_ki';
+import { buildKiApiWriter, restoreKi, updateKi } from '../ai_indices/ki_write';
 import { DREAMING_TEMPLATES } from '../dreaming/dreaming_templates';
 import { applyBudgetOnFirstSetup } from '../run_settings/translate';
 import { validateConnectorSources } from '../ai_indices/validate_connector_sources';
@@ -1142,49 +1143,25 @@ export const registerAiIndexRoutes = ({
         },
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
-        const auditLogger = (await ctx.core).security.audit.logger;
+        const { security, elasticsearch } = await ctx.core;
         const { aiIndexId, kiId } = request.params;
-        const { index: backingIndex } = request.query;
         const spaceId = resolveSpaceId(request);
         try {
-          const { output } = await withKiWriteTelemetry({
-            action: 'delete',
+          const { id } = await deleteKi({
             aiIndexId,
+            kiId,
+            backingIndex: request.query.index,
+            spaceId,
+            esClient: elasticsearch.client.asCurrentUser,
+            getAiIndex: (indexId) => getAiIndexService().get(indexId, spaceId),
+            isMemoryEnabled: () => isMemoryEnabled(request),
+            auditLogger: security.audit.logger,
             analyticsService,
             logger,
-            run: async (setManaged) => {
-              const { dest, managed } = await getAiIndexService().get(aiIndexId, spaceId);
-              setManaged(managed);
-              const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
-              const writer = buildKiApiWriter('delete', spaceId);
-              const result = await softDeleteKi(esClient, {
-                aiIndexId,
-                dest,
-                kiId,
-                writer,
-                deleteLinkedRelationships: await isMemoryEnabled(request),
-                backingIndex,
-              });
-              return { output: result };
-            },
           });
-          const { id, deletedRelationshipIds } = output;
-          for (const deletedKiId of [kiId, ...deletedRelationshipIds]) {
-            auditLogger.log(
-              kiAuditEvent({ action: AiIndexAuditAction.KI_DELETE, aiIndexId, kiId: deletedKiId })
-            );
-          }
           const body: DeleteKiResponse = { id };
           return response.ok({ body });
         } catch (error) {
-          auditLogger.log(
-            kiAuditEvent({
-              action: AiIndexAuditAction.KI_DELETE,
-              aiIndexId,
-              kiId,
-              error,
-            })
-          );
           return handleAiIndexError(error, response, logger);
         }
       })

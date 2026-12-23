@@ -76,6 +76,7 @@ describe('applyMaintenanceGroups', () => {
     jest.mocked(putKiRevision).mockResolvedValue(undefined);
     jest.mocked(softDeleteKi).mockImplementation(async (_, { kiId }) => ({
       id: kiId,
+      alreadyDeleted: false,
       deletedRelationshipIds: [],
     }));
     stored.set('e-1', entity('e-1'));

@@ -490,8 +490,8 @@ fails are recorded as failures. Core adds the caller, the space and the request 
 
 ## Session memory
 
-Context Engine can remember and forget session memories over HTTP. Both routes are public
-and experimental.
+Context Engine can remember session memories and forget session memories or knowledge indicators
+over HTTP. Both routes are public and experimental.
 
 ### Remember
 
@@ -538,42 +538,60 @@ POST /api/context_engine/memory/_forget
 ```
 
 ```json
-{ "ids": ["7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10"] }
+{
+  "items": [
+    { "source": "session_memory", "id": "7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10" },
+    { "source": "ai_index:ops-memory", "id": "3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11" }
+  ]
+}
 ```
 
-`ids` takes 1 to 100 ids, and the route collapses duplicates. Forgetting writes a tombstone and
-keeps the memory's revisions until retention removes them.
+Pass 1 to 100 `items` using the `source` and `id` from `_recall`. The limit applies before
+deduplication. The route rejects `session_events` and wildcards such as `ai_index:*`.
 
-The response lists one outcome per unique id, in request order: `forgotten`,
-`already_forgotten`, `not_found`, or `failed`. A `failed` entry includes `error` when
-Elasticsearch rejects the tombstone.
+- `session_memory` writes a tombstone for the target user's memory in the request space.
+  Retention controls how long Elasticsearch keeps the revisions.
+- `ai_index:<ai_index_id>` soft-deletes a knowledge indicator (KI) of any type, just like
+  Delete in the UI. **This affects everyone who uses the AI index.** When memory is on,
+  deleting a dreamed fact or entity also soft-deletes its linked relationships.
 
-The space comes from the request URL. The route reports a memory of another user or another
-space as `not_found`, so it never reveals that the memory exists. It returns 404 while
-`contextEngine:enabled` is off, and does not check the memory setting, so forgetting still
-works after memory is turned off.
+Forgetting a memory does not delete KIs that dreaming created from it. Deleting a KI does
+not delete the original memories or conversation.
+
+`results` contains one outcome per distinct `(source, id)` pair, in first-seen order.
+Each result includes `source`, `id`, and `outcome` (`forgotten`, `already_forgotten`,
+`not_found`, or `failed`). A `failed` result includes `error`. Other deletions still stand.
+If the session store fails as a whole, a session-only request fails. A mixed request
+reports `failed` for those memories and still processes the KIs.
+Forgetting works when memory is off. Disabling Context Engine in the request space returns 404.
 
 ### Privileges and audit
 
-Both routes require `contextEngine:write`. Without `user_id`, they act on the caller's own
-memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any
-other caller without a user profile gets a 403.
+Both routes require `contextEngine:write` in the request space.
 
-Naming another user in `user_id` also requires `contextEngine:manage_memory`. That privilege
-is not part of All, so an administrator must grant it. Without it, the request gets a 403
-and the route audits the attempt as a failure. On `_forget`, when `user_id` does not match a
-memory's owner, the route returns `not_found`.
+For session memories, `user_id` defaults to the caller's user profile UID or
+`service_account:<id>`. Other callers without a profile get a 403 unless they specify a user
+and have `contextEngine:manage_memory`. Naming another user requires that privilege, which
+an administrator must grant separately from All. An unauthorized target rejects the entire
+request before any writes. A memory outside the target user or space returns `not_found`.
+
+For KIs, `user_id` has no effect. The caller needs Elasticsearch access to read and modify
+the backing document, even on a retry. The write updates a document in an index or appends
+a revision to a data stream. A missing or inaccessible index or KI returns `not_found`.
+KI-only requests do not require a profile or `contextEngine:manage_memory`.
 
 After authorization (`contextEngine:write`), schema validation, and feature-flag checks pass,
 `_remember` writes one `memory_remember` audit event per request when the background write
-finishes or when the handler rejects the request, and `_forget` writes one `memory_forget`
-audit event per unique id. Requests rejected before the handler (for example, missing
-`contextEngine:write`, invalid request body, or Context Engine disabled) do not emit these
-events. Both events record the authenticated actor in `user.*`, the memory's owner in
-`user.target.id`, and the memory in `kibana.saved_object` when known (`user.target.id` is absent
-when neither `user_id` nor a caller profile is available, and `kibana.saved_object.id` is absent
-when `_remember` rejects a request before assigning an id). The routes record in-handler rejections,
-background write errors, `not_found`, `failed`, and Elasticsearch errors as failures.
+finishes or when the handler rejects the request. `_forget` writes a `memory_forget` event per
+distinct memory and a `ki_delete` event for each KI and linked relationship it deletes.
+Requests with missing `contextEngine:write`, an invalid body, or Context Engine disabled do
+not emit these events. `memory_remember` and `memory_forget` record the authenticated actor in
+`user.*`, the memory's owner in `user.target.id`, and the memory in `kibana.saved_object` when
+known (`user.target.id` is absent when neither `user_id` nor a caller profile is available, and
+`kibana.saved_object.id` is absent when `_remember` rejects a request before assigning an id).
+`ki_delete` records the knowledge indicator in `kibana.saved_object` (`type: "ki"`). The routes
+record in-handler rejections, background write errors, `not_found`, `failed`, and Elasticsearch
+errors as failures.
 
 ## Dreaming input
 
