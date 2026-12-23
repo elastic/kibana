@@ -8,6 +8,17 @@
 /** What kind of place sessions went through, which gives a card and the links that leave it their color. */
 export type JourneyNodeType = 'page' | 'click' | 'action';
 
+/** Something a node's sessions ran into far more than usual, which its card calls out. */
+export interface JourneyNodeBadge {
+  /** Unique among the badges of its node. */
+  id: string;
+  iconType: string;
+  /** Short, e.g. `21%`. */
+  label: string;
+  /** What it means, in a sentence. */
+  tooltip: string;
+}
+
 /** A place sessions went through, such as a page, a click or an action. */
 export interface JourneyNode {
   /** Unique among the nodes of its column: a page can be in a column before the step and one after it. */
@@ -21,6 +32,28 @@ export interface JourneyNode {
   value: number;
   /** Stands for the nodes of its column that were left out, e.g. `4 more events`. */
   isOther?: boolean;
+  /** Stands for the sessions that ended before this step, or started after it. */
+  boundary?: 'exit' | 'entry';
+  /**
+   * Stands for the sessions the chart stops showing here: those that went on past its last step (or
+   * came from before its first), or those whose steps past here were not read.
+   */
+  limit?: 'continues' | 'cutOff';
+  /** Never a button, even on a chart whose cards are: clicking it would do nothing. */
+  isStatic?: boolean;
+  /** What its sessions ran into far more than usual, the most first. */
+  badges?: readonly JourneyNodeBadge[];
+  /** How its share of the column changed against an earlier time range, when it is compared. */
+  change?: JourneyNodeChange;
+}
+
+/** A change in a node's share of its column, e.g. `▲ 6.4 pp`, and what it means. */
+export interface JourneyNodeChange {
+  label: string;
+  /** `danger` for a change for the worse, such as more sessions ending, else `subdued`. */
+  color: 'danger' | 'success' | 'subdued';
+  /** The share before, in words. */
+  tooltip: string;
 }
 
 /** The nodes that are the same number of steps away from the step the journey is about. */

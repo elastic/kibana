@@ -8,6 +8,7 @@
 import type { Document } from 'yaml';
 import { isScalar } from 'yaml';
 import type { monaco } from '@kbn/monaco';
+import type { SecretMetadata } from '@kbn/secrets';
 import type { WorkflowYaml } from '@kbn/workflows';
 import { DynamicStepContextSchema } from '@kbn/workflows';
 import { getPathAtOffset } from '@kbn/workflows/common/utils/yaml';
@@ -19,6 +20,7 @@ import type { z } from '@kbn/zod/v4';
 import type { AutocompleteContext } from './autocomplete.types';
 import { getFocusedYamlPair } from './get_focused_yaml_pair';
 import { isInsideLiquidBlock } from './liquid_utils';
+import { getSecretsContextSchemaAtCursor } from './secrets_context';
 import {
   getTriggerConditionBlockIndex,
   isInScheduledTriggerWithBlock,
@@ -61,22 +63,25 @@ function resolveContextSchemaForAutocomplete(
   yamlDocument: Document,
   absoluteOffset: number,
   lineParseResult: LineParseResult | null,
-  yamlSource: string
+  yamlSource: string,
+  secretsSchema: z.ZodObject | undefined
 ): { contextSchema: z.ZodType; contextScopedToPath: string | null } {
-  let contextSchema: z.ZodType = DynamicStepContextSchema;
+  const stepContextSchema =
+    workflowDefinition && workflowGraph
+      ? getContextSchemaForPath(
+          registry,
+          workflowDefinition,
+          workflowGraph,
+          path,
+          yamlDocument,
+          absoluteOffset,
+          yamlSource
+        )
+      : DynamicStepContextSchema;
+  let contextSchema: z.ZodType = secretsSchema
+    ? stepContextSchema.extend({ secrets: secretsSchema })
+    : stepContextSchema;
   let contextScopedToPath: string | null = null;
-
-  if (workflowDefinition && workflowGraph) {
-    contextSchema = getContextSchemaForPath(
-      registry,
-      workflowDefinition,
-      workflowGraph,
-      path,
-      yamlDocument,
-      absoluteOffset,
-      yamlSource
-    );
-  }
 
   if (lineParseResult?.fullKey) {
     const { schema: schemaAtPath, scopedToPath } = getSchemaAtPath(
@@ -110,6 +115,8 @@ export interface BuildAutocompleteContextParams {
   model: monaco.editor.ITextModel;
   position: monaco.Position;
   completionContext: monaco.languages.CompletionContext;
+  /** The secrets of the space, undefined while secrets are disabled or not loaded. */
+  secrets?: readonly SecretMetadata[];
 }
 
 export function buildAutocompleteContext({
@@ -118,6 +125,7 @@ export function buildAutocompleteContext({
   model,
   position,
   completionContext,
+  secrets,
 }: BuildAutocompleteContextParams): AutocompleteContext | null {
   // derived from workflow state
   const currentDynamicConnectorTypes = editorState?.connectors?.connectorTypes;
@@ -161,7 +169,13 @@ export function buildAutocompleteContext({
     yamlDocument,
     absoluteOffset,
     parseResult,
-    yamlSource
+    yamlSource,
+    getSecretsContextSchemaAtCursor({
+      secrets,
+      lineParseResult: parseResult,
+      yamlSource,
+      offset: absoluteOffset,
+    })
   );
 
   // Check if we're actually inside a liquid block
