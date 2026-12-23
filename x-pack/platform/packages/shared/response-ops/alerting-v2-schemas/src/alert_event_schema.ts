@@ -32,7 +32,7 @@ export const alertEventSchema = lazySchema(() =>
       .object({
         type: alertEventConfigTypeSchema,
         id: z.string(),
-        version: z.number().int(),
+        version: z.number().int().optional(),
       })
       .optional(),
     group_hash: z.string(),

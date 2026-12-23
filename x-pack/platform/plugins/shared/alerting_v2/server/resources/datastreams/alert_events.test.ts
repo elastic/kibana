@@ -222,7 +222,7 @@ describe('alertEventSchema', () => {
     expect(
       alertEventSchema.safeParse({ ...event, config: { type: 'external_source', id: 'source-1' } })
         .success
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('validates routing tags on an event document and rejects an empty list', () => {
