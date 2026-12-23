@@ -317,14 +317,14 @@ describe('AlertEpisodeDetailsFlyout', () => {
     expect(screen.getByTestId('metadataSectionStub')).toBeInTheDocument();
   });
 
-  it('activates the document viewer flex layout and requests padded controls', () => {
+  it('activates the document viewer flex layout and requests a padded table', () => {
     render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
     fireEvent.click(screen.getByTestId('alertingV2EpisodeFlyoutTabMetadata'));
 
     expect(mockMetadataSection).toHaveBeenCalledWith(
       expect.objectContaining({
         decreaseAvailableHeightBy: Number.MAX_SAFE_INTEGER,
-        controlsPaddingSize: 'm',
+        paddingSize: 'm',
       }),
       expect.anything()
     );

@@ -20,11 +20,12 @@ import {
   preCreateSecurityIndexesViaSamlAuth,
   runElasticsearch,
   runKibanaServer,
+  shouldPreCreateSecurityIndexes,
 } from '../../servers';
 import { getConfigRootDir, loadServersConfig } from '../../servers/configs';
 import { getExtraKbnOpts } from '../../servers/run_kibana_server';
 import type { ScoutPlaywrightProjects } from '../types';
-import { getPlaywrightLimitOptions } from '../tags';
+import { getPlaywrightGrep, getPlaywrightLimitOptions } from '../tags';
 import { execFilePromise, getPlaywrightGrepTag, withKibanaSwcRegister } from '../utils';
 import type { RunTestsOptions } from './flags';
 
@@ -154,7 +155,8 @@ async function runLocalServersAndTests(
     await silence(log, 5000);
 
     // Pre-create Elasticsearch Security indexes after server startup. Skipped for `prebootOnly`
-    if (!config.get('prebootOnly')) {
+    // and `skipSecurityIndexPreCreation` config sets
+    if (shouldPreCreateSecurityIndexes(config)) {
       await preCreateSecurityIndexesViaSamlAuth(config, log);
     }
 
@@ -176,7 +178,7 @@ export async function runTests(log: ToolingLog, options: RunTestsOptions) {
 
   const scoutRunCommandForReporting = getScoutRunCommandForReporting(process.argv);
 
-  const pwGrepTag = getPlaywrightGrepTag(options.testTarget);
+  const pwGrepTag = getPlaywrightGrep(getPlaywrightGrepTag(options.testTarget), options.subset);
   const pwConfigPath = options.configPath;
   const pwTestFiles = options.testFiles || [];
   const pwProject = getPlaywrightProject(options.testTarget);
@@ -198,6 +200,12 @@ export async function runTests(log: ToolingLog, options: RunTestsOptions) {
   }
 
   const { grepInvert: pwGrepInvert } = getPlaywrightLimitOptions(options.targetAttributes);
+
+  if (options.subset) {
+    log.info(
+      `scout: Running the '${options.subset}' subset; tests without the matching tag will be skipped`
+    );
+  }
 
   if (options.targetAttributes.length > 0) {
     log.info(

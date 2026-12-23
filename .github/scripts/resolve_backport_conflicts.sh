@@ -28,6 +28,12 @@ backport_pr() {
     -f head="$GITHUB_REPOSITORY_OWNER:backport/$1/pr-$PR_NUMBER" --jq '.[0].number // empty'
 }
 
+permission="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$PR_AUTHOR/permission" --jq '.permission, .role_name' || true)"
+if ! grep -qxE 'admin|maintain|write' <<<"$permission"; then
+  echo "::error::Could not confirm that $PR_AUTHOR has write access to $GITHUB_REPOSITORY."
+  exit 1
+fi
+
 failed=0
 branches=()
 while read -r branch; do
@@ -90,6 +96,7 @@ for branch in "${branches[@]}"; do
   if [ -n "$pr" ]; then
     gh api "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f 'labels[]=backport' --silent || true
     gh api "repos/$GITHUB_REPOSITORY/issues/$pr/assignees" -f "assignees[]=$PR_AUTHOR" --silent || true
+    gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/requested_reviewers" -f "reviewers[]=$PR_AUTHOR" --silent || true
     echo "Resolved the backport conflicts for $branch: #$pr"
   else
     echo "::error::Could not resolve the backport conflicts for $branch (run state: ${state:-unknown}). A manual backport is needed."

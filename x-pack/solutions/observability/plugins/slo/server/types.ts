@@ -8,7 +8,6 @@
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { CPSServerSetup } from '@kbn/cps/server';
-import type { KibanaRequest } from '@kbn/core/server';
 import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { LicensingPluginSetup, LicensingPluginStart } from '@kbn/licensing-plugin/server';
@@ -28,7 +27,7 @@ import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
 import type { ObservabilityAgentBuilderPluginSetup } from '@kbn/observability-agent-builder-plugin/server';
 import type { NightshiftInvestigationsServerSetup } from '@kbn/nightshift-investigations-plugin/server';
-import type { SloClient } from './client';
+import type { SloClientFactory } from './client';
 
 export type { SLOConfig } from '../common/config';
 
@@ -36,7 +35,7 @@ export type { SLOConfig } from '../common/config';
 export interface SLOServerSetup {}
 
 export interface SLOServerStart {
-  getSloClientWithRequest: (request: KibanaRequest) => Promise<SloClient>;
+  getSloClientWithRequest: SloClientFactory;
 }
 
 export interface SLOPluginSetupDependencies {
