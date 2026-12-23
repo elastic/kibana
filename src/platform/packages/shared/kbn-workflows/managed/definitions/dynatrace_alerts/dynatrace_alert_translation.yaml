@@ -25,7 +25,8 @@ steps:
         state: "{{ event.body.State }}"
         source_alert_url: "{{ event.body.ProblemURL }}"
         priority: "{{ event.body.ProblemSeverity }}"
-        impact: "{{ event.body.ProblemImpact }}"
+        # A Dynatrace workflow sends the impact levels as a list. `join` keeps several levels apart and leaves a plain string as it is.
+        impact: '{{ event.body.ProblemImpact | join: ", " }}'
         impacted_entity: "{{ event.body.ImpactedEntity }}"
         # `${{ }}` keeps the entity list a list; `{{ }}` would join its items with no separator.
         impacted_entities: "${{ event.body.ImpactedEntities }}"

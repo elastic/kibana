@@ -78,6 +78,15 @@ describe('Dynatrace alert translation managed workflow', () => {
     ).toBe('-5125468176648254814_1684144800000V2');
   });
 
+  it.each([
+    ['a plain string', 'INFRASTRUCTURE', 'INFRASTRUCTURE'],
+    ['a single level list', ['Environment'], 'Environment'],
+    ['a multi level list', ['Infrastructure', 'Services'], 'Infrastructure, Services'],
+    ['a missing value', undefined, ''],
+  ])('renders the impact from %s', (_description, impact, expected) => {
+    expect(render(createAlertInput.data.impact, { ProblemImpact: impact })).toBe(expected);
+  });
+
   it('maps the RESOLVED state to inactive', () => {
     expect(render(createAlertInput.alert_status, { State: 'RESOLVED' })).toBe('inactive');
   });
