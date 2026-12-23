@@ -197,4 +197,22 @@ describe('external resume form with if/then/else rules', () => {
       urgent: false,
     });
   });
+
+  it('sets an unchecked box of a branch that a `false` box applies', () => {
+    const chained = {
+      properties: { kind: { type: 'string' } },
+      allOf: [
+        { if: kindIs('bug'), then: { properties: { urgent: { type: 'boolean' } } } },
+        {
+          if: { properties: { urgent: { const: false } }, required: ['urgent'] },
+          then: { properties: { confirmed: { type: 'boolean' } }, required: ['confirmed'] },
+        },
+      ],
+    } as unknown as JsonModelSchemaType;
+    expect(parseExternalResumeFormBody({ kind: 'bug' }, chained)).toEqual({
+      kind: 'bug',
+      urgent: false,
+      confirmed: false,
+    });
+  });
 });

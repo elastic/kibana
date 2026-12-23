@@ -275,13 +275,14 @@ export function parseExternalResumeFormFields(
       }
     }
   }
-  if (schema && uncheckedBranchBoxes.length > 0) {
+  // A `false` box can apply another branch, so repeat until no new box applies.
+  let pending = schema ? uncheckedBranchBoxes : [];
+  while (schema && pending.length > 0) {
     const active = resolveConditionalSchema(schema, input).properties ?? {};
-    for (const name of uncheckedBranchBoxes) {
-      if (Object.hasOwn(active, name)) {
-        input[name] = false;
-      }
-    }
+    const applied = pending.filter((name) => Object.hasOwn(active, name));
+    if (applied.length === 0) break;
+    for (const name of applied) input[name] = false;
+    pending = pending.filter((name) => !applied.includes(name));
   }
 
   return { input, errors };
