@@ -176,6 +176,7 @@ describe('workflowExecutionEventSchemas', () => {
         esFetchTotalMs: 0,
         esFetchMaxMs: 0,
         esFetchAverageMs: 0,
+        rehydrationTotalMs: 0,
         cacheEvictions: 0,
         admitRejected: 0,
         largestPayloadBytes: 100,

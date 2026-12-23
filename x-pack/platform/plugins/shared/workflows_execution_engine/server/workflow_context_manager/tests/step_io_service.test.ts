@@ -325,6 +325,7 @@ describe('StepIoService', () => {
       expect(report.esFetches).toBe(1);
       expect(report.esFetchCalls).toBe(1);
       expect(report.esFetchTotalMs).toBeGreaterThanOrEqual(0);
+      expect(report.rehydrationTotalMs).toBeGreaterThanOrEqual(report.esFetchTotalMs);
       expect(report.esFetchMaxMs).toBeGreaterThanOrEqual(0);
       expect(report.cacheEvictions).toBe(0);
       expect(report.admitRejected).toBe(0);
@@ -365,7 +366,6 @@ describe('StepIoService', () => {
       expect(service.finishMetrics().admitRejected).toBe(1);
     });
   });
-
 
   describe('accessibility-keyed cache', () => {
     it('overwrites the same contextId when a newer execution writes', async () => {

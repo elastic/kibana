@@ -31,6 +31,12 @@ export interface StepIoMetricsReport {
   esFetchMaxMs: number;
   /** Mean `getByIds` wall time; derived from total/calls for logs. */
   esFetchAverageMs: number;
+  /**
+   * Milliseconds this task spent inside step IO rehydration.
+   * Each rehydration runs to completion before the execution continues, so the
+   * sum is the delay rehydration added.
+   */
+  rehydrationTotalMs: number;
   /** Entries removed from the LRU by byte-budget pressure during this run. */
   cacheEvictions: number;
   /**
@@ -93,6 +99,7 @@ export class StepIoMetricsCollector {
   private esFetchCalls = 0;
   private esFetchTotalMs = 0;
   private esFetchMaxMs = 0;
+  private rehydrationTotalMs = 0;
   private largestPayloadBytes = 0;
   private admitRejected = 0;
   private cachePeakBytes = 0;
@@ -164,6 +171,16 @@ export class StepIoMetricsCollector {
     }
   }
 
+  /**
+   * Adds one synchronous rehydration. Durations do not overlap: the execution
+   * waits for each one before it continues.
+   */
+  public recordRehydration(durationMs: number): void {
+    if (Number.isFinite(durationMs) && durationMs > 0) {
+      this.rehydrationTotalMs += durationMs;
+    }
+  }
+
   /** Refreshes memory peaks from the current live + cache snapshot. */
   public observeMemory(): void {
     const snapshot = this.getSnapshot();
@@ -219,6 +236,7 @@ export class StepIoMetricsCollector {
       esFetchTotalMs: this.esFetchTotalMs,
       esFetchMaxMs: this.esFetchMaxMs,
       esFetchAverageMs: this.esFetchCalls > 0 ? this.esFetchTotalMs / this.esFetchCalls : 0,
+      rehydrationTotalMs: this.rehydrationTotalMs,
       cacheEvictions: this.cacheEvictions,
       admitRejected: this.admitRejected,
       largestPayloadBytes: this.largestPayloadBytes,

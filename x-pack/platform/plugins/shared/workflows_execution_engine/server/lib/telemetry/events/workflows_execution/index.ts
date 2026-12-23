@@ -1278,6 +1278,14 @@ const workflowExecutionTaskPerformanceSchema: RootSchema<WorkflowExecutionTaskPe
       optional: false,
     },
   },
+  rehydrationTotalMs: {
+    type: 'long',
+    _meta: {
+      description:
+        'Milliseconds the task spent blocked on step IO rehydration. Sum of each synchronous rehydration.',
+      optional: false,
+    },
+  },
   cacheEvictions: {
     type: 'long',
     _meta: {

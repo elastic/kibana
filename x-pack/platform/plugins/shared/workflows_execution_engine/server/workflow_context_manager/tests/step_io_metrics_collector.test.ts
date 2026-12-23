@@ -44,6 +44,9 @@ describe('StepIoMetricsCollector', () => {
     collector.recordPayloadSize(2048);
     collector.recordEsFetch(2, 10);
     collector.recordEsFetch(1, 30);
+    collector.recordRehydration(12);
+    collector.recordRehydration(8);
+    collector.recordRehydration(0);
 
     snapshot.cacheBytes = 2048;
     snapshot.cacheEntries = 2;
@@ -66,6 +69,7 @@ describe('StepIoMetricsCollector', () => {
     expect(report.esFetchTotalMs).toBe(40);
     expect(report.esFetchMaxMs).toBe(30);
     expect(report.esFetchAverageMs).toBe(20);
+    expect(report.rehydrationTotalMs).toBe(20);
     expect(report.cacheEvictions).toBe(4);
     expect(report.admitRejected).toBe(1);
     expect(report.largestPayloadBytes).toBe(4096);

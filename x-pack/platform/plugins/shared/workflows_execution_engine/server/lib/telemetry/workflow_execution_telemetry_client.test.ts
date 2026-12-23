@@ -822,6 +822,7 @@ describe('WorkflowExecutionTelemetryClient', () => {
           esFetchTotalMs: 12.4,
           esFetchMaxMs: 8.2,
           esFetchAverageMs: 6.2,
+          rehydrationTotalMs: 15.6,
           cacheEvictions: 1,
           admitRejected: 0,
           largestPayloadBytes: 4096,
@@ -851,9 +852,46 @@ describe('WorkflowExecutionTelemetryClient', () => {
         esFetchTotalMs: 12,
         esFetchMaxMs: 8,
         esFetchAverageMs: 6.2,
+        rehydrationTotalMs: 16,
         limitMaxCacheBytes: 10 * 1024 * 1024,
       });
       expect(eventData).not.toHaveProperty('limitMaxAdmitBytes');
+    });
+
+    it('reports isTestRun false when the execution document omits it', () => {
+      const workflowExecution = createMockWorkflowExecution();
+      delete workflowExecution.isTestRun;
+
+      client.reportWorkflowExecutionTaskPerformance({
+        workflowExecution,
+        taskType: 'run',
+        metrics: {
+          writes: 1,
+          reads: 0,
+          liveHits: 0,
+          cacheHits: 0,
+          hitRate: 0,
+          esFetches: 0,
+          esFetchCalls: 0,
+          esFetchTotalMs: 0,
+          esFetchMaxMs: 0,
+          esFetchAverageMs: 0,
+          rehydrationTotalMs: 0,
+          cacheEvictions: 0,
+          admitRejected: 0,
+          largestPayloadBytes: 0,
+          cachePeakBytes: 0,
+          cachePeakEntries: 0,
+          livePeakBytes: 0,
+          livePeakEntries: 0,
+          residentPeakBytes: 0,
+          residentPeakEntries: 0,
+          limits: { maxCacheBytes: Infinity, maxAdmitBytes: Infinity },
+        },
+      });
+
+      const [, eventData] = telemetry.reportEvent.mock.calls[0];
+      expect(eventData).toMatchObject({ isTestRun: false });
     });
   });
 

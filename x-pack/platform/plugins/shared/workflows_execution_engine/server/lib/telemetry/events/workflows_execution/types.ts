@@ -223,6 +223,8 @@ export interface WorkflowExecutionTaskPerformanceParams {
   esFetchTotalMs: number;
   esFetchMaxMs: number;
   esFetchAverageMs: number;
+  /** Milliseconds the task spent blocked on step IO rehydration. */
+  rehydrationTotalMs: number;
   cacheEvictions: number;
   admitRejected: number;
   largestPayloadBytes: number;

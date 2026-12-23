@@ -182,7 +182,9 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       return result;
     }
 
+    const rehydrationStarted = performance.now();
     const missingResult = await this.fetchAndCacheMissing(missing);
+    this.metrics.recordRehydration(performance.now() - rehydrationStarted);
     missingResult.entries().forEach(([key, value]) => {
       result.set(key, value);
     });
