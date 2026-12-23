@@ -13,7 +13,8 @@ export const ConfigSchema = schema.object({
    * Discovery, the scheduled detection pipeline. With `false`, scheduled discovery can't be turned
    * on in any space and no Alerting v2 rule is created for knowledge indicator queries, because the
    * detection engine (`xpack.nightshiftDetection.enabled`) builds its own. Spaces keep the
-   * Discovery workflows and rules they already have until they are handed over to the engine.
+   * Discovery workflows and rules they already have; a rule is still removed with its query, and a
+   * query whose ES|QL changes in a way its rule can't follow loses the rule.
    */
   discovery: schema.object({
     enabled: schema.boolean({ defaultValue: true }),

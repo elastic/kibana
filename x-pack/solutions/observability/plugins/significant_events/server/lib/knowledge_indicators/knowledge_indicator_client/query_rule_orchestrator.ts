@@ -83,7 +83,7 @@ export class QueryRuleOrchestrator {
      * detection engine builds its own rules from the query links, so a link marked `rule_backed`
      * only means the query is watched. Rules that already exist are still removed with their query.
      */
-    private readonly createsRules: boolean = true
+    private readonly isRuleCreationEnabled: boolean = true
   ) {}
 
   async syncQueries(
@@ -158,7 +158,7 @@ export class QueryRuleOrchestrator {
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      if (this.createsRules) {
+      if (this.isRuleCreationEnabled) {
         ({ createdIds, conflictIds } = await installQueries(
           this.rulesManagementClient,
           toCreate,
@@ -368,7 +368,7 @@ export class QueryRuleOrchestrator {
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      if (this.createsRules) {
+      if (this.isRuleCreationEnabled) {
         ({ createdIds, conflictIds } = await installQueries(
           this.rulesManagementClient,
           toPromote,
@@ -594,9 +594,12 @@ export class QueryRuleOrchestrator {
     }
 
     // Catches out-of-band rule deletions the orphan sweep above missed (absent from ownedRuleIds).
-    const staleQueryIds = backedLinks
-      .filter((link) => !ownedRuleIdSet.has(link.rule_id) && !candidateIdSet.has(link.query.id))
-      .map((link) => link.query.id);
+    // With rule creation off, a watched query has no rule on purpose, so a missing rule says nothing.
+    const staleQueryIds = this.isRuleCreationEnabled
+      ? backedLinks
+          .filter((link) => !ownedRuleIdSet.has(link.rule_id) && !candidateIdSet.has(link.query.id))
+          .map((link) => link.query.id)
+      : [];
 
     const { deleted } = await this.deleteQueries(sourceId, [...candidateIds, ...staleQueryIds], {
       currentLinks: links,

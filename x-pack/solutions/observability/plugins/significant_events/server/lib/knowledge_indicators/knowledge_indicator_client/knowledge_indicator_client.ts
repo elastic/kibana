@@ -95,7 +95,7 @@ export class KnowledgeIndicatorClient {
       this.writer,
       this.reader,
       deps.space,
-      deps.createsRules
+      deps.isRuleCreationEnabled
     );
   }
 

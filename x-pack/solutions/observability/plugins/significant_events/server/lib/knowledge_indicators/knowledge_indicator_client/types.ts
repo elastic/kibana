@@ -64,7 +64,7 @@ export interface KnowledgeIndicatorClientDeps {
    * False when Discovery is off: query links are still written, but no Alerting v2 rule is created
    * or updated for them. Defaults to `true`.
    */
-  createsRules?: boolean;
+  isRuleCreationEnabled?: boolean;
   /** Test seam for the `search_embedding` model lookup. */
   searchEmbeddingModelResolver?: SearchEmbeddingModelResolver;
   /**
