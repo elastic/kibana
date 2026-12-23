@@ -5,33 +5,35 @@
  * 2.0.
  */
 
-import { spawn } from 'child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
-import { join } from 'path';
+import Path from 'path';
+import { createInterface } from 'readline';
+import { parse } from 'yaml';
 import { Client } from '@elastic/elasticsearch';
+import { createFailError } from '@kbn/dev-cli-errors';
+import type { CleanupTask } from '@kbn/dev-cli-runner';
 import { CA_CERT_PATH } from '@kbn/dev-utils';
 import { UNIT_METRICS_STREAM } from '@kbn/streams-plugin/test/fixtures_support/metrics/load_recorded_metrics';
 import { PORTS } from '../../config/constants';
+import { getKibanaDevConfigPath } from '../../config/kibana_dev_config';
 import type { ServiceCredentials } from '../../config/settings';
 import type { DevEnvironment } from '../../lib/environment';
+import {
+  DISTRIBUTOR_URL,
+  findProxySetupProblem,
+  readDistributorSslPaths,
+} from '../../lib/recording/proxy_setup';
 import type { RecordFlags } from '../../lib/recording/record';
 import { resolveRecordOptions, runRecord } from '../../lib/recording/record';
-import {
-  RECORD_START_PATH,
-  RECORD_STOP_PATH,
-  RECORD_UNIT_PARAM,
-} from '../../lib/recording/recording_proxy';
+import { RECORD_STOP_PATH, startRecordingProxy } from '../../lib/recording/recording_proxy';
 import { saveArchive } from '../../lib/recording/save_archive';
+import type { TrafficFlags } from '../traffic_flags';
+import type { UnitToPublish } from './publish';
+import { runPublish } from './publish';
+import { runTrafficTask } from './traffic';
 
 const basicAuth = ({ username, password }: ServiceCredentials): string =>
   `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
-
-const runShellCommand = (command: string): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const child = spawn(command, { shell: true, stdio: 'inherit' });
-    child.once('error', reject);
-    child.once('close', (code) => resolve(code ?? 1));
-  });
 
 /** Returns the response text, which is empty for a 204. */
 const post = async (
@@ -51,16 +53,90 @@ const post = async (
   return text;
 };
 
-/** Wires `runRecord` to the running proxy, a shell, Elasticsearch and Kibana. */
-export const runRecordTask = async (
-  { settings, log }: DevEnvironment,
-  flags: RecordFlags
-): Promise<void> => {
-  const options = resolveRecordOptions(flags);
-  const { unitId } = options;
-  const proxyUrl = `http://localhost:${PORTS.recordingProxy}`;
-  const { url: esUrl, username, password } = settings.elasticsearch;
+const readIfSet = (path: string | undefined): string | undefined =>
+  path === undefined ? undefined : readFileSync(path, 'utf8');
 
+/**
+ * Aborts `stop` when the person presses Enter. Line mode keeps Ctrl-C as the interrupt it is,
+ * and a terminal that is not interactive has nobody to ask.
+ */
+const abortOnEnter = (stop: AbortController): (() => void) => {
+  if (!process.stdin.isTTY) {
+    return () => undefined;
+  }
+  const lines = createInterface({ input: process.stdin, terminal: false });
+  lines.once('line', () => stop.abort());
+  return () => lines.close();
+};
+
+export interface RecordTaskInput extends Omit<RecordFlags, 'run'> {
+  unitToPublish: UnitToPublish;
+  trafficFlags: TrafficFlags;
+}
+
+/**
+ * Starts the recording proxy, publishes the unit and sends traffic through the same paths
+ * as `up`, then writes the recording. The run ends after `--duration`, or when someone asks:
+ * Enter in this terminal, or `POST /_record/stop` on the proxy.
+ */
+export const runRecordTask = async (
+  environment: DevEnvironment,
+  { unitToPublish, trafficFlags, ...flags }: RecordTaskInput,
+  addCleanupTask: (task: CleanupTask) => void
+): Promise<void> => {
+  const { settings, log } = environment;
+  const { durationMs, scenario } = trafficFlags;
+
+  const devConfigPath = getKibanaDevConfigPath(settings);
+  const devConfig: unknown = existsSync(devConfigPath)
+    ? parse(readFileSync(devConfigPath, 'utf8'))
+    : {};
+  const setupProblem = findProxySetupProblem(devConfig);
+  if (setupProblem) {
+    throw createFailError(setupProblem);
+  }
+
+  const options = resolveRecordOptions({
+    ...flags,
+    run: {
+      template: Path.basename(unitToPublish.path, Path.extname(unitToPublish.path)),
+      scenario: scenario?.id ?? 'none',
+      duration_seconds: durationMs === undefined ? null : durationMs / 1000,
+      requests_per_interval: trafficFlags.requestsPerInterval,
+      interval_seconds: trafficFlags.intervalMs / 1000,
+      error_rate: trafficFlags.errorRate,
+      failure_store_rate: trafficFlags.failureStoreRate,
+      rejected_rate: trafficFlags.rejectedRate,
+      seed: trafficFlags.seed,
+    },
+  });
+  const { unitId } = options;
+  const stop = new AbortController();
+
+  const tls = readDistributorSslPaths(devConfig);
+  const proxy = await startRecordingProxy({
+    targetUrl: DISTRIBUTOR_URL,
+    port: PORTS.recordingProxy,
+    unitId,
+    tls: {
+      certificate: readIfSet(tls.certificate),
+      key: readIfSet(tls.key),
+      certificateAuthorities: readIfSet(tls.certificateAuthorities),
+    },
+    onStopRequested: () => stop.abort(),
+  });
+  let isProxyOpen = true;
+  const closeProxy = async (): Promise<void> => {
+    if (isProxyOpen) {
+      isProxyOpen = false;
+      await proxy.close();
+    }
+  };
+  // Ctrl-C ends the process from the runner's exit hook, which runs this.
+  addCleanupTask(closeProxy);
+  log.info(`Recording proxy: http://localhost:${proxy.port} -> ${DISTRIBUTOR_URL}`);
+
+  const { url: esUrl, username, password } = settings.elasticsearch;
   const esClient = new Client({
     node: esUrl,
     auth: { username, password },
@@ -74,12 +150,23 @@ export const runRecordTask = async (
       deps: {
         now: () => Date.now(),
         sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
-        runShell: runShellCommand,
-        startCapture: async (capturedUnitId) => {
-          const query = new URLSearchParams({ [RECORD_UNIT_PARAM]: capturedUnitId });
-          await post(`${proxyUrl}${RECORD_START_PATH}?${query}`, {});
+        run: async () => {
+          await runPublish(environment, unitToPublish);
+
+          if (durationMs === undefined) {
+            log.info(
+              'Recording until you stop it. Press Enter, or run: ' +
+                `curl -X POST http://localhost:${proxy.port}${RECORD_STOP_PATH}`
+            );
+          }
+          const stopListening = abortOnEnter(stop);
+          try {
+            await runTrafficTask(environment, trafficFlags, addCleanupTask, stop.signal);
+          } finally {
+            stopListening();
+          }
         },
-        stopCapture: async () => JSON.parse(await post(`${proxyUrl}${RECORD_STOP_PATH}`, {})),
+        getRecording: () => proxy.getRecording(),
         saveMetrics: ({ window, directory }) =>
           saveArchive({
             esClient: {
@@ -112,13 +199,14 @@ export const runRecordTask = async (
           ),
         exists: existsSync,
         writeJson: (path, value) => {
-          mkdirSync(join(path, '..'), { recursive: true });
+          mkdirSync(Path.dirname(path), { recursive: true });
           writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
         },
         log: (message) => log.info(message),
       },
     });
   } finally {
+    await closeProxy();
     await esClient.close();
   }
 };

@@ -7,40 +7,70 @@
 
 import { createFlagError } from '@kbn/dev-cli-errors';
 import type { Command } from '@kbn/dev-cli-runner';
+import { mergeFlagOptions } from '@kbn/dev-cli-runner';
 import { DEFAULT_FLUSH_SECONDS } from '../../lib/recording/record';
 import type { CliContext } from '../context';
+import { readUnitToPublish } from '../tasks/publish';
 import { runRecordTask } from '../tasks/record';
+import { TRAFFIC_FLAGS, readTrafficFlags } from '../traffic_flags';
+import { PUBLISH_FLAGS } from './publish';
 
 export const recordCommand: Command<CliContext> = {
   name: 'record',
-  usage: 'record <name> --run "<command>"',
+  usage: 'record <name> [--duration <seconds>]',
   description: `
-    Record the metrics, the distributor exchanges and the stats of a run into
-    x-pack/platform/plugins/shared/streams/test/fixtures/recordings/<name>, so tests can
-    replay it with no stack. The recording proxy must run (see \`proxy\`) and Kibana must
-    point at it. Name the recording for the state it holds.
+    Record a run into x-pack/platform/plugins/shared/streams/test/fixtures/recordings/<name>,
+    so tests can replay the metrics, the distributor exchanges and the stats with no stack.
+    Name the recording for the state it holds.
+
+    Record publishes a unit and sends traffic, as \`up\` does, and takes the flags of
+    \`publish\` and \`traffic\`. It runs for --duration seconds. Without --duration it runs
+    until you press Enter, or run \`curl -X POST\` on the stop URL it prints. Use --note to
+    write down what you changed while it ran.
+
+    Kibana must send its distributor calls to the recording proxy that record starts:
+    set xpack.streams.distributor.url to http://localhost:18444 in config/kibana.dev.yml and
+    restart Kibana. Record checks this first and says what to change.
   `,
-  flags: {
-    string: ['run', 'description', 'flush-seconds'],
+  flags: mergeFlagOptions(mergeFlagOptions(PUBLISH_FLAGS, TRAFFIC_FLAGS), {
+    string: ['description', 'flush-seconds', 'note'],
     boolean: ['force'],
     help: `
-  --run                  shell command that publishes the unit and sends traffic, and exits
   --description          one sentence for the manifest that says what state the recording holds
+  --note                 what you did during the run, such as a fault and when. Repeat for several.
   --flush-seconds        wait after the run for the last metrics (default ${DEFAULT_FLUSH_SECONDS})
   --force                replace an existing recording`,
-  },
-  run: async ({ environment, flagsReader }) => {
+  }),
+  run: async ({ environment, flagsReader, addCleanupTask }) => {
     const [name] = flagsReader.getPositionals();
     if (name === undefined) {
       throw createFlagError('Pass the name of the recording, for example `record my_state`.');
     }
 
-    await runRecordTask(environment, {
-      name,
-      run: flagsReader.string('run'),
-      description: flagsReader.string('description'),
-      flushSeconds: flagsReader.number('flush-seconds'),
-      force: flagsReader.boolean('force'),
+    // Read every flag and the unit file first, so a typo fails before the proxy starts.
+    const trafficFlags = readTrafficFlags(flagsReader);
+    if (trafficFlags.once || trafficFlags.endpoint) {
+      throw createFlagError(
+        'A recording needs the managed sources of the unit it publishes, so --once and --endpoint do not apply.'
+      );
+    }
+    const unitToPublish = readUnitToPublish({
+      template: flagsReader.string('template'),
+      configPath: flagsReader.string('config'),
     });
+
+    await runRecordTask(
+      environment,
+      {
+        name,
+        unitToPublish,
+        trafficFlags,
+        description: flagsReader.string('description'),
+        flushSeconds: flagsReader.number('flush-seconds'),
+        force: flagsReader.boolean('force'),
+        notes: flagsReader.arrayOfStrings('note'),
+      },
+      addCleanupTask
+    );
   },
 };

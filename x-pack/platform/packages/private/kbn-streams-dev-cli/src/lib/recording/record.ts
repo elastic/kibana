@@ -20,19 +20,25 @@ const METRIC_INTERVAL_MS = 10_000;
 
 export const DEFAULT_FLUSH_SECONDS = 45;
 
+/** What the run did, as plain values for the manifest, such as the traffic rates and the duration. */
+export type RunSummary = Record<string, string | number | boolean | null>;
+
 export interface RecordFlags {
   name: string;
-  /** Shell command that publishes the unit and sends traffic while the proxy records. */
-  run?: string;
+  /** What the run does, so the manifest says how the recording was made. */
+  run: RunSummary;
   flushSeconds?: number;
   force?: boolean;
   /** One sentence for the manifest that says what state the recording holds. */
   description?: string;
+  /** What a person did during the run, such as a fault, in the order it happened. */
+  notes?: string[];
 }
 
 export interface RecordOptions {
   name: string;
-  run: string;
+  run: RunSummary;
+  notes: string[];
   unitId: string;
   flushSeconds: number;
   force: boolean;
@@ -45,13 +51,11 @@ export const resolveRecordOptions = (flags: RecordFlags): RecordOptions => {
   if (!/^[a-z0-9_]+$/.test(name)) {
     throw new Error('The recording name uses lowercase letters, digits and underscores.');
   }
-  if (run === undefined || run.trim() === '') {
-    throw new Error('Pass --run with the command that publishes the unit and sends traffic.');
-  }
 
   return {
     name,
     run,
+    notes: flags.notes ?? [],
     unitId: UNIT_ID,
     flushSeconds: flags.flushSeconds ?? DEFAULT_FLUSH_SECONDS,
     force: flags.force ?? false,
@@ -93,7 +97,7 @@ export const unitFromRecording = (recording: DistributorRecording): Record<strin
 
   if (published === undefined) {
     throw new Error(
-      'The proxy saw no unit save. Point xpack.streams.distributor.url at the proxy and publish the unit in --run.'
+      'The proxy saw no unit save. Point xpack.streams.distributor.url at the proxy and restart Kibana.'
     );
   }
 
@@ -108,9 +112,10 @@ export const unitFromRecording = (recording: DistributorRecording): Record<strin
 export interface RecordDeps {
   now: () => number;
   sleep: (milliseconds: number) => Promise<void>;
-  runShell: (command: string) => Promise<number>;
-  startCapture: (unitId: string) => Promise<void>;
-  stopCapture: () => Promise<DistributorRecording>;
+  /** Publishes the unit and sends traffic until the run ends or the stop signal comes. */
+  run: () => Promise<void>;
+  /** Everything the proxy captured so far. */
+  getRecording: () => DistributorRecording;
   saveMetrics: (args: { window: TimeWindow; directory: string }) => Promise<{ count: number }>;
   /** The stats route's answer for the window. `components` limits the request, as in the route. */
   fetchStats: (args: {
@@ -122,7 +127,7 @@ export interface RecordDeps {
   log: (message: string) => void;
 }
 
-/** Brackets the run command with proxy capture, then writes every file of a recording. */
+/** Runs the recorded run, then writes every file of a recording from what the proxy captured. */
 export const runRecord = async ({
   options,
   deps,
@@ -130,26 +135,21 @@ export const runRecord = async ({
   options: RecordOptions;
   deps: RecordDeps;
 }): Promise<void> => {
-  const { name, run, unitId, flushSeconds, force, description, directory } = options;
+  const { name, run, notes, unitId, flushSeconds, force, description, directory } = options;
 
   if (deps.exists(directory) && !force) {
     throw new Error(`Recording ${name} exists. Pass --force to replace it.`);
   }
 
-  await deps.startCapture(unitId);
-  deps.log(`Recording started. Running: ${run}`);
   const startMs = deps.now();
-  const exitCode = await deps.runShell(run);
-  if (exitCode !== 0) {
-    throw new Error(`The --run command exited with ${exitCode}. Nothing was written.`);
-  }
+  await deps.run();
   const endMs = deps.now();
 
   deps.log(`Waiting ${flushSeconds} s for the last metrics to reach Elasticsearch.`);
   await deps.sleep(flushSeconds * 1000);
 
   const window = alignWindow({ startMs, endMs });
-  const distributor = await deps.stopCapture();
+  const distributor = deps.getRecording();
   const unit = unitFromRecording(distributor);
 
   const { count } = await deps.saveMetrics({ window, directory: join(directory, 'metrics') });
@@ -175,6 +175,7 @@ export const runRecord = async ({
       description ??
       `Recorded from a local Streams stack on ${new Date(endMs).toISOString().slice(0, 10)}.`,
     run,
+    ...(notes.length > 0 ? { notes } : {}),
     window,
     metrics: { stream: UNIT_METRICS_STREAM, unitId, documents: count },
     distributor: { exchanges: distributor.exchanges.length },

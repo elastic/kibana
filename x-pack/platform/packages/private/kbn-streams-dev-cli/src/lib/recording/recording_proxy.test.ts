@@ -11,17 +11,8 @@ import { createServer as createHttpServer } from 'http';
 import type { AddressInfo } from 'net';
 import { createServer as createHttpsServer } from 'https';
 import { CA_CERT_PATH, KBN_CERT_PATH, KBN_KEY_PATH } from '@kbn/dev-utils';
-import {
-  findExchange,
-  type DistributorRecording,
-} from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
-import {
-  RECORD_START_PATH,
-  RECORD_STOP_PATH,
-  RECORD_UNIT_PARAM,
-  startRecordingProxy,
-  type RecordingProxy,
-} from './recording_proxy';
+import { findExchange } from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
+import { RECORD_STOP_PATH, startRecordingProxy, type RecordingProxy } from './recording_proxy';
 
 const VALIDATE_BODY = JSON.stringify({ unit_yaml: 'sources: []' });
 const PUT_BODY = JSON.stringify({ unit_yaml: 'sources: []', config_hash: 'run-1' });
@@ -58,45 +49,51 @@ const close = (server: Server): Promise<void> =>
 
 describe('startRecordingProxy', () => {
   let distributor: Server;
-  let proxy: RecordingProxy;
-  let proxyUrl: string;
+  let distributorUrl: string;
+  const proxies: RecordingProxy[] = [];
 
-  const send = (path: string, init?: RequestInit) => fetch(`${proxyUrl}${path}`, init);
-  const stop = async (): Promise<DistributorRecording> =>
-    (await send(RECORD_STOP_PATH, { method: 'POST' })).json();
+  /** A fresh proxy per test, because a proxy records from the moment it starts. */
+  const startProxy = async (
+    options: Partial<Parameters<typeof startRecordingProxy>[0]> = {}
+  ): Promise<{
+    proxy: RecordingProxy;
+    send: (path: string, init?: RequestInit) => Promise<Response>;
+  }> => {
+    const proxy = await startRecordingProxy({ targetUrl: distributorUrl, ...options });
+    proxies.push(proxy);
+    return {
+      proxy,
+      send: (path, init) => fetch(`http://127.0.0.1:${proxy.port}${path}`, init),
+    };
+  };
 
   beforeAll(async () => {
     distributor = createHttpServer(distributorAnswer);
-    const distributorPort = await listen(distributor);
-    proxy = await startRecordingProxy({ targetUrl: `http://127.0.0.1:${distributorPort}` });
-    proxyUrl = `http://127.0.0.1:${proxy.port}`;
+    distributorUrl = `http://127.0.0.1:${await listen(distributor)}`;
+  });
+
+  afterEach(async () => {
+    await Promise.all(proxies.splice(0).map((proxy) => proxy.close()));
   });
 
   afterAll(async () => {
-    await proxy.close();
     await close(distributor);
   });
 
   it('passes the distributor answer through unchanged', async () => {
+    const { send } = await startProxy();
+
     const response = await send('/v1/units/validate', { method: 'POST', body: VALIDATE_BODY });
 
     expect([response.status, await response.text()]).toStrictEqual([200, '{"valid":true}']);
   });
 
-  it('records nothing while capture is off', async () => {
-    await send(RECORD_START_PATH, { method: 'POST' });
-    await stop();
-
-    await send('/v1/units/validate', { method: 'POST', body: VALIDATE_BODY });
-
-    expect((await stop()).exchanges).toStrictEqual([]);
-  });
-
   it('records an exchange that the replay lookup finds again', async () => {
-    await send(RECORD_START_PATH, { method: 'POST' });
+    const { proxy, send } = await startProxy();
+
     await send('/v1/units/validate', { method: 'POST', body: VALIDATE_BODY });
     await send('/v1/units/scout-run-7', { method: 'PUT', body: PUT_BODY });
-    const recording = await stop();
+    const recording = proxy.getRecording();
 
     expect(
       recording.exchanges.map(({ method, pathTemplate, status }) => [method, pathTemplate, status])
@@ -111,56 +108,64 @@ describe('startRecordingProxy', () => {
   });
 
   it('keeps only the PUTs of the unit it records, not the republish of other units', async () => {
-    await send(`${RECORD_START_PATH}?${RECORD_UNIT_PARAM}=default`, { method: 'POST' });
+    const { proxy, send } = await startProxy({ unitId: 'default' });
+
     await send('/v1/units/reuse-test', { method: 'PUT', body: '{"unit_yaml":"other"}' });
     await send('/v1/units/default', { method: 'PUT', body: PUT_BODY });
-    const { exchanges } = await stop();
 
-    expect(exchanges.map(({ request }) => request)).toEqual([{ unit_yaml: 'sources: []' }]);
+    expect(proxy.getRecording().exchanges.map(({ request }) => request)).toEqual([
+      { unit_yaml: 'sources: []' },
+    ]);
   });
 
   it('keeps the request without volatile fields and only the replay headers', async () => {
-    await send(RECORD_START_PATH, { method: 'POST' });
+    const { proxy, send } = await startProxy();
+
     await send('/v1/units/scout-run-7', { method: 'PUT', body: PUT_BODY });
     await send('/v1/components');
-    const { exchanges } = await stop();
 
-    const [put, components] = exchanges;
+    const [put, components] = proxy.getRecording().exchanges;
     expect(put.request).toEqual({ unit_yaml: 'sources: []' });
     expect(components.headers).toEqual({ 'content-type': 'application/json', etag: ETAG });
   });
 
   it('keeps one exchange for a repeated request and none for a 304', async () => {
-    await send(RECORD_START_PATH, { method: 'POST' });
+    const { proxy, send } = await startProxy();
+
     await send('/v1/components');
     await send('/v1/components', { headers: { 'if-none-match': ETAG } });
     await send('/v1/units/validate', { method: 'POST', body: VALIDATE_BODY });
     await send('/v1/units/validate', { method: 'POST', body: VALIDATE_BODY });
-    const { exchanges } = await stop();
 
     expect(
-      exchanges.map(({ method, pathTemplate, status }) => [method, pathTemplate, status])
+      proxy
+        .getRecording()
+        .exchanges.map(({ method, pathTemplate, status }) => [method, pathTemplate, status])
     ).toStrictEqual([
       ['GET', '/v1/components', 200],
       ['POST', '/v1/units/validate', 200],
     ]);
   });
 
+  it('answers a stop request without forwarding it, and tells the caller', async () => {
+    const onStopRequested = jest.fn();
+    const { proxy, send } = await startProxy({ onStopRequested });
+
+    const response = await send(RECORD_STOP_PATH, { method: 'POST' });
+
+    expect([
+      response.status,
+      onStopRequested.mock.calls.length,
+      proxy.getRecording().exchanges,
+    ]).toStrictEqual([202, 1, []]);
+  });
+
   it('answers 502 and records nothing when the distributor is unreachable', async () => {
-    const unreachable = await startRecordingProxy({ targetUrl: 'http://127.0.0.1:1' });
-    const url = `http://127.0.0.1:${unreachable.port}`;
+    const { proxy, send } = await startProxy({ targetUrl: 'http://127.0.0.1:1' });
 
-    await fetch(`${url}${RECORD_START_PATH}`, { method: 'POST' });
-    const response = await fetch(`${url}/v1/units/validate`, {
-      method: 'POST',
-      body: VALIDATE_BODY,
-    });
-    const recording: DistributorRecording = await (
-      await fetch(`${url}${RECORD_STOP_PATH}`, { method: 'POST' })
-    ).json();
-    await unreachable.close();
+    const response = await send('/v1/units/validate', { method: 'POST', body: VALIDATE_BODY });
 
-    expect([response.status, recording.exchanges]).toStrictEqual([502, []]);
+    expect([response.status, proxy.getRecording().exchanges]).toStrictEqual([502, []]);
   });
 });
 

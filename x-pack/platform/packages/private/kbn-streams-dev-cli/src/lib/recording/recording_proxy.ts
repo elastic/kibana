@@ -17,10 +17,8 @@ import {
   type RecordedExchange,
 } from '@kbn/streams-plugin/test/fixtures_support/distributor/recording';
 
-export const RECORD_START_PATH = '/_record/start';
+/** `POST` here asks `record` to end an open-ended recording. The proxy itself keeps running. */
 export const RECORD_STOP_PATH = '/_record/stop';
-/** Query parameter of the start call: capture only the PUTs of this unit. */
-export const RECORD_UNIT_PARAM = 'unit';
 
 const UNIT_PATH_PATTERN = /^\/v1\/units\/([^/]+)$/;
 
@@ -33,6 +31,8 @@ export interface RecordingProxyTls {
 
 export interface RecordingProxy {
   readonly port: number;
+  /** Everything captured since the proxy started. */
+  getRecording: () => DistributorRecording;
   close: () => Promise<void>;
 }
 
@@ -76,24 +76,28 @@ const pickRecordedHeaders = (headers: IncomingHttpHeaders): Record<string, strin
 
 /**
  * A pass-through in front of the real streams-config-distributor that records what Kibana asked
- * and what the distributor answered. Kibana talks to it over plain `http`, and the proxy presents
- * the client certificate to the distributor, so the dev stack changes only the distributor URL.
+ * and what the distributor answered, from the moment it starts. Kibana talks to it over plain
+ * `http`, and the proxy presents the client certificate to the distributor, so the dev stack
+ * changes only the distributor URL. With `unitId`, it keeps only the PUTs of that unit, because
+ * Kibana republishes every stored unit on a schedule.
  */
 export const startRecordingProxy = async ({
   targetUrl,
   tls = {},
   port = 0,
+  unitId,
+  onStopRequested,
 }: {
   targetUrl: string;
   tls?: RecordingProxyTls;
   port?: number;
+  unitId?: string;
+  onStopRequested?: () => void;
 }): Promise<RecordingProxy> => {
   const target = new URL(targetUrl);
   const sendRequest = target.protocol === 'https:' ? httpsRequest : httpRequest;
 
-  let isRecording = false;
-  let capturedUnitId: string | undefined;
-  let exchanges: RecordedExchange[] = [];
+  const exchanges: RecordedExchange[] = [];
 
   const forward = ({
     method,
@@ -150,13 +154,13 @@ export const startRecordingProxy = async ({
     response: UpstreamResponse;
   }): void => {
     // A replay answers 304 from the recorded `etag`, so a 304 is not an exchange of its own.
-    if (!isRecording || response.status === 304) {
+    if (response.status === 304) {
       return;
     }
 
     // Kibana republishes every stored unit on a schedule. Those PUTs are not part of this run.
     const putUnitId = method === 'PUT' ? UNIT_PATH_PATTERN.exec(path)?.[1] : undefined;
-    if (capturedUnitId !== undefined && putUnitId !== undefined && putUnitId !== capturedUnitId) {
+    if (unitId !== undefined && putUnitId !== undefined && putUnitId !== unitId) {
       return;
     }
 
@@ -188,19 +192,9 @@ export const startRecordingProxy = async ({
     const method = req.method ?? 'GET';
     const { pathname, search } = new URL(req.url ?? '/', 'http://proxy.invalid');
 
-    if (method === 'POST' && pathname === RECORD_START_PATH) {
-      isRecording = true;
-      capturedUnitId = new URLSearchParams(search).get(RECORD_UNIT_PARAM) ?? undefined;
-      exchanges = [];
-      res.writeHead(204).end();
-      return;
-    }
-
     if (method === 'POST' && pathname === RECORD_STOP_PATH) {
-      isRecording = false;
-      const recording: DistributorRecording = { version: 1, exchanges };
-      exchanges = [];
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(recording));
+      res.writeHead(202).end();
+      onStopRequested?.();
       return;
     }
 
@@ -231,6 +225,7 @@ export const startRecordingProxy = async ({
 
   return {
     port: (server.address() as AddressInfo).port,
+    getRecording: () => ({ version: 1, exchanges: [...exchanges] }),
     close: () =>
       new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve()))

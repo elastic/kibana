@@ -40,19 +40,21 @@ describe('alignWindow', () => {
 
 describe('resolveRecordOptions', () => {
   it('fills the local stack defaults', () => {
-    expect(resolveRecordOptions({ name: 'steady_traffic', run: 'true' })).toMatchObject({
+    expect(resolveRecordOptions({ name: 'steady_traffic', run: {} })).toMatchObject({
       unitId: 'default',
       flushSeconds: 45,
       force: false,
     });
   });
 
-  it.each([
-    { flags: { name: 'Bad Name', run: 'true' }, message: 'lowercase' },
-    { flags: { name: 'ok' }, message: '--run' },
-    { flags: { name: 'ok', run: '  ' }, message: '--run' },
-  ])('rejects $flags', ({ flags, message }) => {
-    expect(() => resolveRecordOptions(flags)).toThrow(message);
+  it.each(['Bad Name', 'has-dash', ''])('rejects the name %p', (name) => {
+    expect(() => resolveRecordOptions({ name, run: {} })).toThrow('lowercase');
+  });
+
+  it('keeps the notes in the order they were given', () => {
+    expect(
+      resolveRecordOptions({ name: 'ok', run: {}, notes: ['first', 'second'] }).notes
+    ).toStrictEqual(['first', 'second']);
   });
 });
 
@@ -67,7 +69,8 @@ describe('unitFromRecording', () => {
 });
 
 describe('runRecord', () => {
-  const options = resolveRecordOptions({ name: 'demo', run: 'publish && traffic' });
+  const runSummary = { template: 'environment_routing', duration_seconds: 150 };
+  const options = resolveRecordOptions({ name: 'demo', run: runSummary });
   const directory = options.directory;
 
   const createDeps = (overrides: Partial<RecordDeps> = {}) => {
@@ -83,15 +86,11 @@ describe('runRecord', () => {
       sleep: async (milliseconds) => {
         calls.push(`sleep ${milliseconds}`);
       },
-      runShell: async (command) => {
-        calls.push(`run ${command}`);
-        return 0;
+      run: async () => {
+        calls.push('run');
       },
-      startCapture: async (unitId) => {
-        calls.push(`start ${unitId}`);
-      },
-      stopCapture: async () => {
-        calls.push('stop');
+      getRecording: () => {
+        calls.push('get recording');
         return published;
       },
       saveMetrics: async () => {
@@ -112,18 +111,12 @@ describe('runRecord', () => {
     return { deps, written, calls, statsRequests };
   };
 
-  it('captures around the run command and writes every file of a recording', async () => {
+  it('runs, waits for the last metrics, and writes every file of a recording', async () => {
     const { deps, written, calls, statsRequests } = createDeps();
 
     await runRecord({ options, deps });
 
-    expect(calls).toStrictEqual([
-      'start default',
-      'run publish && traffic',
-      'sleep 45000',
-      'stop',
-      'save',
-    ]);
+    expect(calls).toStrictEqual(['run', 'sleep 45000', 'get recording', 'save']);
     expect(Object.keys(written).sort()).toStrictEqual(
       [
         'distributor.json',
@@ -152,15 +145,26 @@ describe('runRecord', () => {
     const { deps, written } = createDeps();
     const described = resolveRecordOptions({
       name: 'demo',
-      run: 'publish && traffic',
+      run: runSummary,
       description: 'Every destination rejects events with authentication errors.',
+      notes: ['fault revoke-destination-keys at 60 s'],
     });
 
     await runRecord({ options: described, deps });
 
     expect(written[join(directory, 'manifest.json')]).toMatchObject({
       description: 'Every destination rejects events with authentication errors.',
+      run: runSummary,
+      notes: ['fault revoke-destination-keys at 60 s'],
     });
+  });
+
+  it('leaves the notes out of the manifest when nobody added one', async () => {
+    const { deps, written } = createDeps();
+
+    await runRecord({ options, deps });
+
+    expect(written[join(directory, 'manifest.json')]).not.toHaveProperty('notes');
   });
 
   it('refuses to replace a recording without force', async () => {
@@ -170,10 +174,14 @@ describe('runRecord', () => {
     expect([calls, written]).toStrictEqual([[], {}]);
   });
 
-  it('writes nothing when the run command fails', async () => {
-    const { deps, written } = createDeps({ runShell: async () => 2 });
+  it('writes nothing when the run fails', async () => {
+    const { deps, written } = createDeps({
+      run: async () => {
+        throw new Error('publish failed');
+      },
+    });
 
-    await expect(runRecord({ options, deps })).rejects.toThrow('exited with 2');
+    await expect(runRecord({ options, deps })).rejects.toThrow('publish failed');
     expect(written).toStrictEqual({});
   });
 
