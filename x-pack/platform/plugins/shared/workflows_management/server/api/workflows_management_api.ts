@@ -92,6 +92,7 @@ import {
   isCallableFromUnmanaged,
   parseDraftDefinition,
 } from './lib/workflow_dependents_impact';
+import { assertRunAsModeAvailable } from './lib/workflow_prepare';
 import { ManagedWorkflowDeleteForbiddenError } from './managed_workflow_delete_error';
 import { ManagedWorkflowUpdateForbiddenError } from './managed_workflow_errors';
 import { ManagedWorkflowReadForbiddenError } from './managed_workflow_read_error';
@@ -1096,6 +1097,8 @@ export class WorkflowsManagementApi {
   private async createEphemeralWorkflowExecutionModel(
     params: ExecuteInlineWorkflowParams
   ): Promise<WorkflowExecutionEngineModel> {
+    assertRunAsModeAvailable(params.yaml);
+
     const validation = await this.workflowsService.validateWorkflow(
       params.yaml,
       params.spaceId,
@@ -1304,6 +1307,8 @@ export class WorkflowsManagementApi {
       throw new Error('Either workflowId or workflowYaml must be provided');
     }
 
+    assertRunAsModeAvailable(resolvedYaml);
+
     const validation = await this.workflowsService.validateWorkflow(
       resolvedYaml,
       spaceId,
@@ -1383,6 +1388,7 @@ export class WorkflowsManagementApi {
       workflowUid = existingWorkflow?.workflowUid;
       isManaged = isStoredManagedYaml(existingWorkflow, workflowYaml);
     }
+    assertRunAsModeAvailable(workflowYaml);
     const validation = await this.workflowsService.validateWorkflow(
       workflowYaml,
       spaceId,

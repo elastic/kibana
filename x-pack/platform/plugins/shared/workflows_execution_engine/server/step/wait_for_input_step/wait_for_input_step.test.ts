@@ -106,6 +106,7 @@ describe('WaitForInputStepImpl', () => {
 
     workflowLogger = {
       logDebug: jest.fn(),
+      logWarn: jest.fn(),
     } as unknown as IWorkflowEventLogger;
 
     mockConnectorExecutor = {
@@ -212,9 +213,22 @@ describe('WaitForInputStepImpl', () => {
       expect(persisted.schema.properties.reason.default).toBe('looks good');
     });
 
-    it('stores the ui mapping as it is, without rendering it', async () => {
-      const ui = { reason: { 'ui:widget': 'textarea', 'ui:help': '{{ inputs.secret }}' } };
-      node.configuration.with = { message: 'Why?', ui } as WaitForInputStep['with'];
+    it('persists the ui hints next to the schema, rendered via the templating engine', async () => {
+      const ui = {
+        'ui:order': ['severity', 'notes'],
+        notes: { 'ui:widget': 'textarea', 'ui:help': 'Add context for {{ inputs.host }}' },
+      };
+      const renderContext = { inputs: { host: 'web-01' } };
+      const templatingEngine = new WorkflowTemplatingEngine();
+      (
+        mockStepExecutionRuntime.contextManager.renderValueAccordingToContext as jest.Mock
+      ).mockImplementation((v: unknown) => templatingEngine.render(v, renderContext));
+
+      node.configuration.with = {
+        schema: { properties: { severity: { type: 'string' }, notes: { type: 'string' } } },
+        ui,
+      } as WaitForInputStep['with'];
+
       underTest = new WaitForInputStepImpl(
         node,
         mockStepExecutionRuntime,
@@ -223,13 +237,66 @@ describe('WaitForInputStepImpl', () => {
         mockConnectorExecutor,
         mockDependencies
       );
-
       await underTest.run();
 
-      expect(
-        mockStepExecutionRuntime.contextManager.renderValueAccordingToContext
-      ).not.toHaveBeenCalledWith(ui);
-      expect((mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0].ui).toEqual(ui);
+      const persisted = (mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0];
+      expect(persisted.ui['ui:order']).toEqual(['severity', 'notes']);
+      expect(persisted.ui.notes['ui:widget']).toBe('textarea');
+      expect(persisted.ui.notes['ui:help']).toBe('Add context for web-01');
+    });
+
+    it('leaves out only the ui hints the form cannot show, and says so', async () => {
+      const tooLong = 'x'.repeat(1001);
+      (
+        mockStepExecutionRuntime.contextManager.renderValueAccordingToContext as jest.Mock
+      ).mockImplementation((v: unknown) => v);
+      node.configuration.with = {
+        schema: { properties: { severity: { type: 'string' }, notes: { type: 'string' } } },
+        ui: {
+          'ui:order': ['severity', 'notes'],
+          severity: { 'ui:widget': 'radio' },
+          notes: { 'ui:help': tooLong },
+        },
+      } as WaitForInputStep['with'];
+
+      underTest = new WaitForInputStepImpl(
+        node,
+        mockStepExecutionRuntime,
+        mockWorkflowRuntime,
+        workflowLogger,
+        mockConnectorExecutor,
+        mockDependencies
+      );
+      await underTest.run();
+
+      const persisted = (mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0];
+      expect(persisted.ui).toEqual({
+        'ui:order': ['severity', 'notes'],
+        severity: { 'ui:widget': 'radio' },
+      });
+      expect(workflowLogger.logWarn).toHaveBeenCalledWith(
+        expect.stringContaining('notes'),
+        expect.anything()
+      );
+    });
+
+    it('leaves ui out of the input when the step has none', async () => {
+      node.configuration.with = {
+        schema: { properties: { severity: { type: 'string' } } },
+      } as WaitForInputStep['with'];
+
+      underTest = new WaitForInputStepImpl(
+        node,
+        mockStepExecutionRuntime,
+        mockWorkflowRuntime,
+        workflowLogger,
+        mockConnectorExecutor,
+        mockDependencies
+      );
+      await underTest.run();
+
+      const persisted = (mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0];
+      expect(persisted).not.toHaveProperty('ui');
     });
 
     it('persists the rendered timeout on wait-entry', async () => {

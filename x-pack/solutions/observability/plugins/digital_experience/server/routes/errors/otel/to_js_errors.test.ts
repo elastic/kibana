@@ -46,6 +46,49 @@ describe('toJsErrorSummary', () => {
       { version: '4', firstSeen: '2026-12-13T19:55:00.000Z' },
     ]);
   });
+
+  it('rounds extrapolated counts from mixed sampling rates', () => {
+    const summary = toJsErrorSummary([
+      {
+        is_current: true,
+        total: 13.4,
+        sessions: 6.6,
+        total_sessions: 40.4,
+        nav_views: 120.6,
+        bucket_0: 5.5,
+      },
+      { is_current: true, groups: 3 },
+      { is_current: false, total: 9.6, sessions: 4.2, total_sessions: 35.8, nav_views: 99.4 },
+      { is_current: false, groups: 2 },
+    ]);
+
+    expect(summary.current).toEqual({
+      total: 13,
+      groups: 3,
+      sessions: 7,
+      totalSessions: 40,
+      pageViews: 121,
+    });
+    expect(summary.previous).toEqual({
+      total: 10,
+      groups: 2,
+      sessions: 4,
+      totalSessions: 36,
+      pageViews: 99,
+    });
+    expect(summary.histogram[0]).toBe(6);
+
+    const [group] = toJsErrors([
+      row({
+        events: 13.4,
+        sessions: 6.6,
+        previous_count: 9.6,
+        bucket_0: 5.5,
+      }),
+    ]);
+    expect(group).toMatchObject({ count: 13, sessions: 7, previousCount: 10 });
+    expect(group.histogram[0]).toBe(6);
+  });
 });
 
 describe('toJsErrors', () => {

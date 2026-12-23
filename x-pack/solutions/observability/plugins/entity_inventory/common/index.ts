@@ -199,10 +199,13 @@ export interface AlertCountsError {
   reason: string;
 }
 
-/** The active alerts of the entities of a type, counted by one query over the alert indices. */
-export interface AlertCounts {
+/**
+ * The active alerts of the entities of a type, of every alert system added into one
+ * (`ListResponse.alertCounts`), or of one system (see `AlertCounts`).
+ */
+export interface CombinedAlertCounts {
   /**
-   * Entity id to the number of active alerts of one alert system (classic or alerting v2) whose
+   * Entity id to the number of active alerts (of one system, or of every system when combined) whose
    * grouping fields reproduce the entity's identity. An entity with none is absent, and one whose
    * alerts group by other fields than its identity is undercounted. Classic counts above the
    * `COUNT_DISTINCT` precision threshold (3000) are approximate; alerting v2 counts are exact.
@@ -215,15 +218,24 @@ export interface AlertCounts {
    * seen the window end. An entity with none is absent.
    */
   inMaintenanceByEntityId: Record<string, number>;
+  /** Why counts are missing or incomplete, kept apart from the `error` of the list queries, which are about rows. */
+  errors: AlertCountsError[];
+}
+
+/** The count query of one alert system and why its counts are missing or incomplete. */
+export interface AlertCountsDiagnostic {
   /**
    * The query sent, or null when none was sent: it could not be built (see `errors` for why), or
    * there was nothing to count, as when an alerting v2 space has no rule that groups by an identity
    * field. Then `errors` is empty.
    */
   query: ListQueryDiagnostic | null;
-  /** Why counts are missing or incomplete, kept apart from the `error` of the list queries, which are about rows. */
+  /** Why the counts of this system are missing or incomplete. */
   errors: AlertCountsError[];
 }
+
+/** The active alerts of the entities of a type, counted by one query over the alert indices of one alert system. */
+export type AlertCounts = CombinedAlertCounts & AlertCountsDiagnostic;
 
 /**
  * What the probe of one source pattern decided: `time_series` and `no_time_series` plan queries,
@@ -276,14 +288,25 @@ export interface ListResponse {
   unavailableColumns: UnavailableColumn[];
   /** Metrics omitted from a plan's STATS because the engine cannot compute them (e.g. rates on `FROM`). */
   unsupportedMetrics: UnsupportedMetric[];
-  /** Present only when the request set `includeAlertCounts`; covers the returned rows only. */
-  alertCounts?: AlertCounts;
   /**
-   * Present with `alertCounts`: the same count for the active alerts of alerting v2 rules. The two
-   * systems are counted apart because they fail and change independently, and an alert id is only
-   * unique within its own system, so a caller adds them to get a total.
+   * Present only when the request set `includeAlertCounts`; covers the returned rows only. The
+   * active alerts of every alert system as one count per entity, with one set of `errors`. See
+   * `alertCountsBySystem` for each system's own query and errors.
    */
-  alertCountsV2?: AlertCounts;
+  alertCounts?: CombinedAlertCounts;
+  /**
+   * Present with `alertCounts`, for diagnostics: the count query and errors of each alert system
+   * whose counts were added into `alertCounts`. `v2` is present when the stack has alerting v2.
+   * The systems are counted apart because they fail and change independently, and an alert id is
+   * only unique within its own system.
+   */
+  alertCountsBySystem?: AlertCountsBySystem;
+}
+
+/** The count query and errors of each alert system whose counts `ListResponse.alertCounts` adds into one. */
+export interface AlertCountsBySystem {
+  classic: AlertCountsDiagnostic;
+  v2?: AlertCountsDiagnostic;
 }
 
 /** The body the inventory sends to Elasticsearch's `POST /_query` for one query. */

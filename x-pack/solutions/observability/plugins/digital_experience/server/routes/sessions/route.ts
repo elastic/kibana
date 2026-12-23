@@ -21,6 +21,8 @@ import {
   SESSIONS_LIST_MAX_DURATION_MS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
   SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH,
+  SESSIONS_LIST_MAX_SESSION_IDS,
+  decodeSessionIds,
   SESSIONS_LIST_MAX_PAGE,
   SESSIONS_LIST_MAX_PER_PAGE,
   SESSIONS_LIST_MAX_SEARCH_LENGTH,
@@ -482,6 +484,7 @@ const sessionFilterFields = () => ({
   query: z.string().max(SESSIONS_LIST_MAX_SEARCH_LENGTH).optional(),
   browser: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
   os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+  device: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.device),
   country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
   appVersion: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion),
   entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
@@ -497,6 +500,18 @@ const sessionFilterFields = () => ({
   frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   visitedPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  sessionIds: z
+    .string()
+    .max(SESSIONS_LIST_MAX_SESSION_IDS * (SESSIONS_MAX_ID_LENGTH + 1))
+    .transform((value, ctx) => {
+      const ids = decodeSessionIds(value);
+      if (!ids) {
+        ctx.addIssue({ code: 'custom', message: 'Invalid session ids' });
+        return z.NEVER;
+      }
+      return ids;
+    })
+    .optional(),
   minDurationMs: durationMs(),
   maxDurationMs: durationMs(),
 });
@@ -532,6 +547,7 @@ type SessionFilterQuery = z.infer<z.ZodObject<ReturnType<typeof sessionFilterFie
 const filterParamsOf = ({
   browser,
   os,
+  device,
   country,
   appVersion,
   entryPage,
@@ -545,6 +561,7 @@ const filterParamsOf = ({
   frustrationTarget,
   frustrationPage,
   visitedPage,
+  sessionIds,
   minDurationMs,
   maxDurationMs,
   ...rest
@@ -555,6 +572,7 @@ const filterParamsOf = ({
     facets: {
       browsers: browser ?? complex.browser,
       os: os ?? complex.os,
+      devices: device ?? complex.device,
       countries: country ?? complex.country,
       appVersions: appVersion ?? complex.appVersion,
       entryPages: entryPage ?? complex.entryPage,
@@ -569,6 +587,7 @@ const filterParamsOf = ({
       frustrationTarget,
       frustrationPage,
       visitedPage,
+      sessionIds,
       minDurationMs,
       maxDurationMs,
     },
@@ -612,7 +631,7 @@ const listRoute = createDigitalExperienceServerRoute({
       // Read on every request, so a changed T applies to past sessions at once.
       const [reach, apdexThreshold] = await Promise.all([
         preview ? null : getSummariesReachFor({ indices, getSessionsServices, logger }),
-        getApdexThreshold(savedObjects.client, params.path.serviceName),
+        getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
       ]);
       const end = Date.parse(filterQuery.end);
       const summariesFrom = canRateSessions(Date.parse(filterQuery.start), reach)
@@ -652,7 +671,11 @@ const histogramRoute = createDigitalExperienceServerRoute({
     const { elasticsearch, savedObjects } = await context.core;
     const indices = await getIndices(context.core, logger);
     try {
-      const apdexThreshold = await getApdexThreshold(savedObjects.client, params.path.serviceName);
+      const apdexThreshold = await getApdexThreshold(
+        savedObjects.client,
+        params.path.serviceName,
+        logger
+      );
       return await getSessionsHistogram(elasticsearch.client.asCurrentUser, {
         ...filterParamsOf(params.query),
         indices,
@@ -682,7 +705,11 @@ const detailRoute = createDigitalExperienceServerRoute({
     const indices = await getIndices(context.core, logger);
     let session: SessionDetailResponse | null;
     try {
-      const apdexThreshold = await getApdexThreshold(savedObjects.client, params.path.serviceName);
+      const apdexThreshold = await getApdexThreshold(
+        savedObjects.client,
+        params.path.serviceName,
+        logger
+      );
       session = await getSession(elasticsearch.client.asCurrentUser, {
         ...params.path,
         indices,

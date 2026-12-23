@@ -1,5 +1,5 @@
 {
-  "sha1": "12138527a586128a66677d4b4c9ce45a037e2085",
+  "sha1": "859f7f20d8fdbfa8aeebb8ba533f6ffd3ba5d593",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -119,6 +119,32 @@
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_details.spec.ts",
         "line": 123,
         "column": 11
+      }
+    },
+    {
+      "id": "738c7f746441625-54c11309a75398b",
+      "title": "Search boost duplicate duplicates profiles and rules",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_duplicate.spec.ts",
+        "line": 47,
+        "column": 18
+      }
+    },
+    {
+      "id": "738c7f746441625-bfce8ebe776cad6",
+      "title": "Search boost duplicate doesn't offer duplicating to users who can only read",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_duplicate.spec.ts",
+        "line": 143,
+        "column": 19
       }
     },
     {
