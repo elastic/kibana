@@ -151,21 +151,6 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
           },
         },
       },
-      {
-        inputs: { review_mode: 'fixed' },
-        steps: {
-          coverage_check: {
-            output: {
-              structured_output: { verdict: 'prebuilt_available' },
-              metadata: { usage: { inputTokens: 18000, outputTokens: 900, cachedTokens: 1200 } },
-            },
-          },
-          extract_search_terms: {
-            output: { metadata: { usage: { inputTokens: 700, outputTokens: 60 } } },
-          },
-          find_or_create_investigation: FOUND_INVESTIGATION,
-        },
-      },
       { steps: { read_ki: { output: { hits: { total: { value: 0 } } } } } },
       {
         steps: {

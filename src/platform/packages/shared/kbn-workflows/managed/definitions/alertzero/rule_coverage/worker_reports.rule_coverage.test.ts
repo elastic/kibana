@@ -323,9 +323,8 @@ describe('Rule Coverage outcome reports', () => {
       steps,
       'report_review_completed',
       'rule_coverage_review_completed',
-      'report_check_usage'
+      'emit_failure'
     );
-    describeReportStep(steps, 'report_check_usage', 'rule_coverage_check_usage', 'emit_failure');
     describeReportStep(
       declinedArm,
       'report_review_completed_declined',

@@ -1646,30 +1646,6 @@ steps:
       investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
       proposal_id: "{{ steps.record_decision.output.proposal_id }}"
 
-  # Telemetry: what the coverage check cost, per model step, so the two review modes can be
-  # compared without the token usage setting. Counts only.
-  - name: report_check_usage
-    type: alertzero.reportWorkerOutcome
-    if: "${{ steps.coverage_check.output.metadata.usage != null }}"
-    on-failure:
-      continue: true
-    with:
-      event: rule_coverage_check_usage
-      review_mode: "{{ inputs.review_mode }}"
-      verdict: |-
-        {%- assign verdict = steps.coverage_check.output.structured_output.verdict -%}
-        {%- if verdict == 'covered_enabled' or verdict == 'covered_disabled' or verdict == 'prebuilt_available' or verdict == 'no_coverage' -%}
-        {{ verdict }}
-        {%- else -%}
-        none
-        {%- endif -%}
-      check_input_tokens: "${{ steps.coverage_check.output.metadata.usage.inputTokens }}"
-      check_output_tokens: "${{ steps.coverage_check.output.metadata.usage.outputTokens }}"
-      check_cached_tokens: "${{ steps.coverage_check.output.metadata.usage.cachedTokens }}"
-      search_terms_input_tokens: "${{ steps.extract_search_terms.output.metadata.usage.inputTokens }}"
-      search_terms_output_tokens: "${{ steps.extract_search_terms.output.metadata.usage.outputTokens }}"
-      investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
-
   # Same outputs as `emit_result`, but the run shows as failed. A missing indicator opens
   # no investigation and stays a completed run.
   - name: emit_failure

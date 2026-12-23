@@ -32,17 +32,4 @@ export const RULE_COVERAGE_EVENT_FIXTURES: RuleCoverageTelemetryEventPayloads = 
     watch_tag: 'watch-detection',
     worker_id: 'system-security-detection-rule-coverage',
   },
-  [RULE_COVERAGE_TELEMETRY_EVENTS.RuleCoverageCheckUsage]: {
-    ...envelope,
-    check_cached_tokens: 1200,
-    check_input_tokens: 18000,
-    check_output_tokens: 900,
-    investigation_id: '5f0c3c8e-2d51-4b8a-9e0f-7c1d2b3a4e5f',
-    review_mode: 'fixed',
-    search_terms_input_tokens: 700,
-    search_terms_output_tokens: 60,
-    verdict: 'prebuilt_available',
-    watch_tag: 'watch-detection',
-    worker_id: 'system-security-detection-rule-coverage',
-  },
 };

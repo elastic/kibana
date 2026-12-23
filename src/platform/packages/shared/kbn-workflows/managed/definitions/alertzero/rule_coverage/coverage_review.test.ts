@@ -1603,24 +1603,6 @@ describe('Detection Coverage review', () => {
       expect(indicator).not.toHaveProperty('title');
       expect(indicator?.content).toContain('truncate: 4000');
     });
-
-    it('reports the check usage with counts and enums only', () => {
-      const report = stepByName('report_check_usage');
-      expect(report?.type).toBe('alertzero.reportWorkerOutcome');
-      expect(report?.['on-failure']?.continue).toBe(true);
-      expect(Object.keys(report?.with ?? {}).sort()).toEqual([
-        'check_cached_tokens',
-        'check_input_tokens',
-        'check_output_tokens',
-        'event',
-        'investigation_id',
-        'review_mode',
-        'search_terms_input_tokens',
-        'search_terms_output_tokens',
-        'verdict',
-      ]);
-      expect(stepIndex('report_review_completed')).toBeLessThan(stepIndex('report_check_usage'));
-    });
   });
 
   describe('outcome flags', () => {
