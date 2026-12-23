@@ -228,10 +228,11 @@ export const applyMaintenanceChangesStepCommonDefinition: CommonStepDefinition<
           'Two contradicting facts that were true at different times are merged into the newer ' +
           'one; two that conflict keep the one seen last, and the other is tombstoned. Items a ' +
           'person edited keep their text and are never tombstoned; a change that would need ' +
-          'either is listed for review. Every item must belong to the batch and its audience. ' +
+          'either is listed for review and, where proposals are available, put up as a proposal ' +
+          'a person approves or dismisses. Every item must belong to the batch and its audience. ' +
           'A merge that would absorb more than 3 items is listed for review, and a batch whose ' +
           'changes would remove more than half its items, and at least 4, is held back whole. ' +
-          'With plan_only, nothing is written.',
+          'With plan_only, nothing is written or proposed.',
       }
     ),
   },

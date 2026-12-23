@@ -11,6 +11,7 @@ import type {
   DreamingStepDependencies,
   FeedbackAnalysisStepDependencies,
 } from './helpers';
+import type { ProposalsProvider } from '../proposals/provider';
 import type { VerifyKi } from './verify_ki';
 import { getCreateKiStepDefinition } from './create_ki';
 import { getUpdateKiStepDefinition } from './update_ki';
@@ -28,6 +29,7 @@ import { getLoadSessionTranscriptsStepDefinition } from './load_session_transcri
 import { getGatherMaintenanceStepDefinition } from './gather_maintenance';
 import { getApplyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 import { getRecordMaintenanceRunStepDefinition } from './record_maintenance_run';
+import { getResolveReviewItemStepDefinition } from './resolve_review_item';
 import {
   getGetDreamingCursorStepDefinition,
   getSetDreamingCursorStepDefinition,
@@ -39,12 +41,14 @@ export const registerStepDefinitions = ({
   feedbackAnalysis,
   dreaming,
   verifyKi,
+  getProposalsProvider,
   ...deps
 }: DreamingKiStepDependencies & {
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
   feedbackAnalysis: FeedbackAnalysisStepDependencies;
   dreaming: DreamingStepDependencies;
   verifyKi: VerifyKi;
+  getProposalsProvider: () => ProposalsProvider | undefined;
 }): void => {
   workflowsExtensions.registerStepDefinition(getCreateKiStepDefinition({ ...deps, verifyKi }));
   workflowsExtensions.registerStepDefinition(getUpdateKiStepDefinition(deps));
@@ -64,7 +68,14 @@ export const registerStepDefinitions = ({
     getGatherMaintenanceStepDefinition({ ...deps, getSessionMemoryService })
   );
   workflowsExtensions.registerStepDefinition(
-    getApplyMaintenanceChangesStepDefinition({ ...deps, getSessionMemoryService })
+    getApplyMaintenanceChangesStepDefinition({
+      ...deps,
+      getSessionMemoryService,
+      getProposalsProvider,
+    })
+  );
+  workflowsExtensions.registerStepDefinition(
+    getResolveReviewItemStepDefinition({ ...deps, getSessionMemoryService })
   );
   workflowsExtensions.registerStepDefinition(getRecordMaintenanceRunStepDefinition(deps));
   workflowsExtensions.registerStepDefinition(getGetDreamingCursorStepDefinition(deps));
