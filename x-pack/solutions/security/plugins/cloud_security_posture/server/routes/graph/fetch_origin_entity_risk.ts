@@ -9,51 +9,51 @@ import type { IScopedClusterClient, Logger } from '@kbn/core/server';
 import {
   PROJECT_ROUTING_ORIGIN,
   RISK_LEVELS,
+  type ProjectRouting,
   type RiskLevel,
 } from '@kbn/cloud-security-posture-common/schema/graph/v1';
 import { firstValue, type EntityEnrichmentFields } from './fetch_entity_enrichment';
 
-export type OriginEntityRisk = Pick<
-  EntityEnrichmentFields,
-  | 'riskLevel'
-  | 'riskScoreChange'
-  | 'riskScoreChangeSince'
-  | 'resolutionRiskScore'
-  | 'resolutionRiskLevel'
-  | 'resolutionRiskScoreChange'
-  | 'resolutionRiskScoreChangeSince'
->;
+/** A risk score and when it was written. */
+interface ReferenceScore {
+  score: number;
+  at: string;
+}
+
+export interface OriginEntityRisk {
+  riskLevel?: RiskLevel;
+  /**
+   * The resolution group's score, for an entity other entities resolve to: shown instead of its
+   * own score, as the Entity Analytics grid and flyout do.
+   */
+  groupRiskScore?: number;
+  /** The score the change is measured from: the last one in the 2h before the time range. */
+  reference?: ReferenceScore;
+}
 
 // Mirrors security_solution's `getRiskScoreTimeSeriesIndex`, which this plugin cannot depend on.
 export const getRiskScoreIndex = (spaceId: string): string => `risk-score.risk-score-${spaceId}`;
+
+/** Width of the window before the time range the reference score is read from, as on the Entity Analytics home page. */
+const REFERENCE_WINDOW_HOURS = 2;
 
 interface EntityRiskRecord {
   'entity.id': string;
   'entity.risk.calculated_level'?: string | string[] | null;
   'entity.relationships.resolution.risk.calculated_score_norm'?: number | number[] | null;
   'entity.relationships.resolution.risk.calculated_level'?: string | string[] | null;
-  'entity.relationships.resolution.resolved_to'?: string | string[] | null;
 }
 
-interface RiskScoreChangeRecord {
+interface AliasCountRecord {
+  'entity.relationships.resolution.resolved_to': string;
+  alias_count: number;
+}
+
+interface ReferenceScoreRecord {
   entity_id: string;
   is_group: number;
-  first_score: number | null;
-  last_score: number | null;
-  first_timestamp: string | null;
-  score_count: number;
-}
-
-/** A score change and the timestamp of the first score it is measured from. */
-interface RiskScoreChange {
-  change: number;
-  since: string;
-}
-
-/** Own and group score changes of one entity id; the group change exists only on a group's target. */
-interface RiskScoreChanges {
-  own?: RiskScoreChange;
-  group?: RiskScoreChange;
+  reference_score: number | null;
+  reference_at: string | null;
 }
 
 const isRiskLevel = (value: string | null): value is RiskLevel =>
@@ -69,13 +69,22 @@ const buildIdParams = (entityIds: string[]) => ({
   params: entityIds.map((id, i) => ({ [`entityId${i}`]: id })),
 });
 
+/**
+ * The start of the reference window: `REFERENCE_WINDOW_HOURS` before the range start, as an epoch
+ * or as Elasticsearch date math on the start (`now-7d` → `now-7d-2h`, an ISO date → `<iso>||-2h`).
+ */
+export const getReferenceWindowStart = (start: string | number): string | number => {
+  if (typeof start === 'number') return start - REFERENCE_WINDOW_HOURS * 60 * 60 * 1000;
+  return start.startsWith('now') || start.includes('||')
+    ? `${start}-${REFERENCE_WINDOW_HOURS}h`
+    : `${start}||-${REFERENCE_WINDOW_HOURS}h`;
+};
+
 const fetchEntityRiskRecords = async (
   esClient: IScopedClusterClient,
   entityIds: string[],
   entityStoreIndexName: string
 ): Promise<Map<string, EntityRiskRecord>> => {
-  if (entityIds.length === 0) return new Map();
-
   const { names, params } = buildIdParams(entityIds);
   // Pinned to the local entity store through asInternalUser, like fetchEntityEnrichment.
   const { records } = await esClient.asInternalUser.helpers
@@ -84,7 +93,7 @@ const fetchEntityRiskRecords = async (
       query: `SET unmapped_fields="nullify";
 FROM ${entityStoreIndexName}
 | WHERE entity.id IN (${names})
-| KEEP entity.id, \`entity.risk.calculated_level\`, \`entity.relationships.resolution.risk.calculated_score_norm\`, \`entity.relationships.resolution.risk.calculated_level\`, \`entity.relationships.resolution.resolved_to\``,
+| KEEP entity.id, \`entity.risk.calculated_level\`, \`entity.relationships.resolution.risk.calculated_score_norm\`, \`entity.relationships.resolution.risk.calculated_level\``,
       params,
     })
     .toRecords<EntityRiskRecord>();
@@ -92,77 +101,92 @@ FROM ${entityStoreIndexName}
   return new Map(records.map((record) => [record['entity.id'], record]));
 };
 
+/** Returns the ids among `entityIds` that other entities resolve to (resolution group targets). */
+const fetchIdsWithAliases = async (
+  esClient: IScopedClusterClient,
+  entityIds: string[],
+  entityStoreIndexName: string
+): Promise<Set<string>> => {
+  const { names, params } = buildIdParams(entityIds);
+  const { records } = await esClient.asInternalUser.helpers
+    .esql({
+      columnar: false,
+      query: `SET unmapped_fields="nullify";
+FROM ${entityStoreIndexName}
+| WHERE \`entity.relationships.resolution.resolved_to\` IN (${names})
+| STATS alias_count = COUNT(*) BY \`entity.relationships.resolution.resolved_to\``,
+      params,
+    })
+    .toRecords<AliasCountRecord>();
+
+  return new Set(
+    records
+      .filter(({ alias_count: aliasCount }) => aliasCount > 0)
+      .map((record) => record['entity.relationships.resolution.resolved_to'])
+  );
+};
+
 /**
- * Reads the first and last risk score of each entity within [start, end], and when the first was
- * written, from the risk score time series, split into its own (base) scores and its group
- * (resolution) scores. Group scores
- * are written under the id of the group's target.
+ * Reads the last own (base) and the last group (resolution) score of each entity in the 2h before
+ * the time range, and when each was written. Group scores are written under the group target's id.
  */
-const fetchRiskScoreChanges = async ({
+const fetchReferenceScores = async ({
   esClient,
   spaceId,
   entityIds,
   start,
-  end,
+  projectRouting,
 }: {
   esClient: IScopedClusterClient;
   spaceId: string;
   entityIds: string[];
   start: string | number;
-  end: string | number;
-}): Promise<Map<string, RiskScoreChanges>> => {
-  if (entityIds.length === 0) return new Map();
-
+  projectRouting?: ProjectRouting;
+}): Promise<Map<string, { own?: ReferenceScore; group?: ReferenceScore }>> => {
   const { names, params } = buildIdParams(entityIds);
   // As the current user, so the caller's index privileges and document level security on the
-  // risk score index apply; pinned to the local project so CPS doesn't fan it out.
+  // risk score index apply. Under CPS it is pinned to the local project, where the risk engine writes.
   const { records } = await esClient.asCurrentUser.helpers
     .esql({
       columnar: false,
-      project_routing: PROJECT_ROUTING_ORIGIN,
-      // A DSL filter rather than ES|QL literals, so date math such as `now-30d` is accepted.
-      filter: { range: { '@timestamp': { gte: start, lte: end } } },
+      ...(projectRouting ? { project_routing: PROJECT_ROUTING_ORIGIN } : {}),
+      // A DSL filter rather than ES|QL literals, so date math such as `now-30d` is accepted. `lt`
+      // because `lte` rounds date math up: `now-3d/d` would be the end of that day.
+      filter: { range: { '@timestamp': { gte: getReferenceWindowStart(start), lt: start } } },
       query: `SET unmapped_fields="nullify";
 FROM ${getRiskScoreIndex(spaceId)}
 | WHERE host.risk.id_value IN (${names}) OR user.risk.id_value IN (${names}) OR service.risk.id_value IN (${names})
 | EVAL entity_id = COALESCE(host.risk.id_value, user.risk.id_value, service.risk.id_value),
        id_field = COALESCE(host.risk.id_field, user.risk.id_field, service.risk.id_field),
-       risk_score = COALESCE(host.risk.calculated_score_norm, user.risk.calculated_score_norm, service.risk.calculated_score_norm),
+       score = COALESCE(host.risk.calculated_score_norm, user.risk.calculated_score_norm, service.risk.calculated_score_norm),
        is_group = CASE(COALESCE(host.risk.score_type, user.risk.score_type, service.risk.score_type) == "resolution", 1, 0)
-| WHERE id_field == "entity.id" AND risk_score IS NOT NULL
-| STATS first_score = FIRST(risk_score, @timestamp), last_score = LAST(risk_score, @timestamp), first_timestamp = MIN(@timestamp), score_count = COUNT(risk_score) BY entity_id, is_group`,
+| WHERE id_field == "entity.id" AND score IS NOT NULL
+| STATS reference_score = LAST(score, @timestamp), reference_at = MAX(@timestamp) BY entity_id, is_group`,
       params,
     })
-    .toRecords<RiskScoreChangeRecord>();
+    .toRecords<ReferenceScoreRecord>();
 
-  const changes = new Map<string, RiskScoreChanges>();
+  const scores = new Map<string, { own?: ReferenceScore; group?: ReferenceScore }>();
   for (const {
     entity_id: entityId,
     is_group: isGroup,
-    first_score,
-    last_score,
-    first_timestamp,
-    score_count,
+    reference_score: score,
+    reference_at: at,
   } of records) {
-    // One score is not a change; a range with a single scoring run has no change to show.
-    if (first_score == null || last_score == null || first_timestamp == null || score_count < 2) {
-      continue;
-    }
-    const entry = changes.get(entityId) ?? {};
-    entry[isGroup === 1 ? 'group' : 'own'] = {
-      change: last_score - first_score,
-      since: first_timestamp,
-    };
-    changes.set(entityId, entry);
+    if (score == null || at == null) continue;
+    const entry = scores.get(entityId) ?? {};
+    entry[isGroup === 1 ? 'group' : 'own'] = { score, at };
+    scores.set(entityId, entry);
   }
-  return changes;
+  return scores;
 };
 
 /**
- * Fetches the risk level, the score change within the graph's time range and, with an
- * Enterprise license, the resolution group's score, level and score change of the origin
- * entities: the origin entity and the actors of the origin events. Absent values are left out.
- * A failure only drops these fields, never the graph.
+ * Fetches the risk shown on the cards of the origin entities (the origin entity and the actors of
+ * the origin events), aligned with the Entity Analytics grid and flyout: the risk level, the score
+ * the change is measured from and, with an Enterprise license, the resolution group's score and
+ * level for an entity other entities resolve to. Absent values are left out. A failure only drops
+ * these fields, never the graph.
  */
 export const fetchOriginEntityRisk = async ({
   esClient,
@@ -171,7 +195,7 @@ export const fetchOriginEntityRisk = async ({
   entityStoreIndexName,
   spaceId,
   start,
-  end,
+  projectRouting,
   hasEntityResolutionLicense,
 }: {
   esClient: IScopedClusterClient;
@@ -180,74 +204,53 @@ export const fetchOriginEntityRisk = async ({
   entityStoreIndexName: string | null;
   spaceId: string;
   start: string | number;
-  end: string | number;
+  projectRouting?: ProjectRouting;
   hasEntityResolutionLicense: boolean;
 }): Promise<Map<string, OriginEntityRisk>> => {
   if (originEntityIds.length === 0 || entityStoreIndexName == null) return new Map();
 
   const startedAt = Date.now();
   try {
-    const originRecords = await fetchEntityRiskRecords(
-      esClient,
-      originEntityIds,
-      entityStoreIndexName
-    );
-
-    // The group's risk lives on its target: the entity itself, or the one it resolves to.
-    const groupTargetByOrigin = new Map<string, string>();
-    if (hasEntityResolutionLicense) {
-      for (const id of originEntityIds) {
-        const resolvedTo = firstValue(
-          originRecords.get(id)?.['entity.relationships.resolution.resolved_to']
-        );
-        groupTargetByOrigin.set(id, resolvedTo || id);
-      }
-    }
-    const groupTargetIds = [...new Set(groupTargetByOrigin.values())];
-    const missingTargetIds = groupTargetIds.filter((id) => !originRecords.has(id));
-
-    const [targetRecords, scoreChanges] = await Promise.all([
-      fetchEntityRiskRecords(esClient, missingTargetIds, entityStoreIndexName),
-      fetchRiskScoreChanges({
+    const [entityRecords, idsWithAliases, referenceScores] = await Promise.all([
+      fetchEntityRiskRecords(esClient, originEntityIds, entityStoreIndexName),
+      hasEntityResolutionLicense
+        ? fetchIdsWithAliases(esClient, originEntityIds, entityStoreIndexName)
+        : Promise.resolve(new Set<string>()),
+      fetchReferenceScores({
         esClient,
         spaceId,
-        entityIds: [...new Set([...originEntityIds, ...groupTargetIds])],
+        entityIds: originEntityIds,
         start,
-        end,
+        projectRouting,
       }).catch((error) => {
         // A missing risk score index (risk engine never ran) or no read access to it lands here too.
-        logger.debug(`Skipping origin entity risk score change: ${error.message}`);
-        return new Map<string, RiskScoreChanges>();
+        logger.warn(`Skipping origin entity risk score change: ${error.message}`);
+        return new Map<string, { own?: ReferenceScore; group?: ReferenceScore }>();
       }),
     ]);
 
     const result = new Map<string, OriginEntityRisk>();
     for (const id of originEntityIds) {
-      const risk: OriginEntityRisk = {};
-      const riskLevel = toRiskLevel(originRecords.get(id)?.['entity.risk.calculated_level']);
-      if (riskLevel) risk.riskLevel = riskLevel;
-      const ownChange = scoreChanges.get(id)?.own;
-      if (ownChange) {
-        risk.riskScoreChange = ownChange.change;
-        risk.riskScoreChangeSince = ownChange.since;
-      }
+      const record = entityRecords.get(id);
+      const references = referenceScores.get(id);
+      const groupRiskScore = idsWithAliases.has(id)
+        ? firstValue(record?.['entity.relationships.resolution.risk.calculated_score_norm'])
+        : null;
 
-      const targetId = groupTargetByOrigin.get(id);
-      if (targetId) {
-        const target = originRecords.get(targetId) ?? targetRecords.get(targetId);
-        const groupScore = firstValue(
-          target?.['entity.relationships.resolution.risk.calculated_score_norm']
-        );
-        if (groupScore != null) risk.resolutionRiskScore = groupScore;
+      const risk: OriginEntityRisk = {};
+      if (groupRiskScore != null) {
+        // A group is compared with its last group score, else its last own one.
+        risk.groupRiskScore = groupRiskScore;
         const groupLevel = toRiskLevel(
-          target?.['entity.relationships.resolution.risk.calculated_level']
+          record?.['entity.relationships.resolution.risk.calculated_level']
         );
-        if (groupLevel) risk.resolutionRiskLevel = groupLevel;
-        const groupChange = scoreChanges.get(targetId)?.group;
-        if (groupChange) {
-          risk.resolutionRiskScoreChange = groupChange.change;
-          risk.resolutionRiskScoreChangeSince = groupChange.since;
-        }
+        if (groupLevel) risk.riskLevel = groupLevel;
+        const reference = references?.group ?? references?.own;
+        if (reference) risk.reference = reference;
+      } else {
+        const riskLevel = toRiskLevel(record?.['entity.risk.calculated_level']);
+        if (riskLevel) risk.riskLevel = riskLevel;
+        if (references?.own) risk.reference = references.own;
       }
 
       if (Object.keys(risk).length > 0) result.set(id, risk);
@@ -263,4 +266,23 @@ export const fetchOriginEntityRisk = async ({
     logger.warn(`Failed to fetch origin entity risk: ${error.message}`);
     return new Map();
   }
+};
+
+/**
+ * Applies an origin entity's risk to its enrichment: the group score replaces its own, and the
+ * change is the current score minus the reference score.
+ */
+export const withOriginEntityRisk = (
+  enrichment: EntityEnrichmentFields,
+  { riskLevel, groupRiskScore, reference }: OriginEntityRisk
+): EntityEnrichmentFields => {
+  const riskScore = groupRiskScore ?? enrichment.riskScore;
+  return {
+    ...enrichment,
+    riskScore,
+    ...(riskLevel ? { riskLevel } : {}),
+    ...(riskScore != null && reference
+      ? { riskScoreChange: riskScore - reference.score, riskScoreChangeSince: reference.at }
+      : {}),
+  };
 };

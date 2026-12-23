@@ -128,10 +128,6 @@ describe('rebuildDocData', () => {
           riskLevel: 'Moderate',
           riskScoreChange: 0,
           riskScoreChangeSince: '2026-12-12T10:00:00.000Z',
-          resolutionRiskScore: 80,
-          resolutionRiskLevel: 'High',
-          resolutionRiskScoreChange: -12.5,
-          resolutionRiskScoreChangeSince: '2026-12-14T10:00:00.000Z',
         },
       ],
     ]);
@@ -144,10 +140,6 @@ describe('rebuildDocData', () => {
         riskLevel: 'Moderate',
         riskScoreChange: 0,
         riskScoreChangeSince: '2026-12-12T10:00:00.000Z',
-        resolutionRiskScore: 80,
-        resolutionRiskLevel: 'High',
-        resolutionRiskScoreChange: -12.5,
-        resolutionRiskScoreChangeSince: '2026-12-14T10:00:00.000Z',
       })
     );
   });
@@ -163,10 +155,6 @@ describe('rebuildDocData', () => {
     expect(doc.entity).not.toHaveProperty('riskLevel');
     expect(doc.entity).not.toHaveProperty('riskScoreChange');
     expect(doc.entity).not.toHaveProperty('riskScoreChangeSince');
-    expect(doc.entity).not.toHaveProperty('resolutionRiskScore');
-    expect(doc.entity).not.toHaveProperty('resolutionRiskLevel');
-    expect(doc.entity).not.toHaveProperty('resolutionRiskScoreChange');
-    expect(doc.entity).not.toHaveProperty('resolutionRiskScoreChangeSince');
   });
 
   it('emits aiSummary on the entity when the enrichment carries one', () => {

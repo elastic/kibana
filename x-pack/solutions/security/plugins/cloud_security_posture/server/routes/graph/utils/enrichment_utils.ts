@@ -276,18 +276,6 @@ export const rebuildDocData = (
     if (enrichment?.riskScoreChangeSince != null) {
       entityData.riskScoreChangeSince = enrichment.riskScoreChangeSince;
     }
-    if (enrichment?.resolutionRiskScore != null) {
-      entityData.resolutionRiskScore = enrichment.resolutionRiskScore;
-    }
-    if (enrichment?.resolutionRiskLevel != null) {
-      entityData.resolutionRiskLevel = enrichment.resolutionRiskLevel;
-    }
-    if (enrichment?.resolutionRiskScoreChange != null) {
-      entityData.resolutionRiskScoreChange = enrichment.resolutionRiskScoreChange;
-    }
-    if (enrichment?.resolutionRiskScoreChangeSince != null) {
-      entityData.resolutionRiskScoreChangeSince = enrichment.resolutionRiskScoreChangeSince;
-    }
     // Levels the graph does not model are dropped rather than passed through, so a future or
     // invalid value can never reach a consumer whose label map has no entry for it. Enforced
     // here as well as at the enrichment source, since this is the single point every entity

@@ -7,11 +7,15 @@
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { fetchOriginEntityRisk } from './fetch_origin_entity_risk';
+import {
+  fetchOriginEntityRisk,
+  getReferenceWindowStart,
+  withOriginEntityRisk,
+} from './fetch_origin_entity_risk';
 
 const ENTITY_STORE_INDEX = '.entities.v2.latest.default-00001';
-const FIRST_SCORED_AT = '2026-12-12T10:00:00.000Z';
-const GROUP_FIRST_SCORED_AT = '2026-12-14T10:00:00.000Z';
+const OWN_SCORED_AT = '2026-12-12T09:00:00.000Z';
+const GROUP_SCORED_AT = '2026-12-12T09:30:00.000Z';
 
 interface EsqlArgs {
   query: string;
@@ -21,6 +25,7 @@ interface EsqlArgs {
 }
 
 const isHistoryQuery = ({ query }: EsqlArgs) => query.includes('risk-score.risk-score-');
+const isAliasQuery = ({ query }: EsqlArgs) => query.includes('alias_count');
 const queriedIds = ({ params }: EsqlArgs) => params.flatMap((param) => Object.values(param));
 
 describe('fetchOriginEntityRisk', () => {
@@ -39,18 +44,22 @@ describe('fetchOriginEntityRisk', () => {
     entityStoreIndexName: ENTITY_STORE_INDEX,
     spaceId: 'default',
     start: 'now-30d',
-    end: 'now',
     hasEntityResolutionLicense: true,
   };
 
-  /** Answers entity store queries from `entities` (by id) and history queries with `history`. */
+  /**
+   * Answers entity store queries from `entities` (by id), alias queries from `aliasCounts` (by
+   * target id) and history queries with `history`.
+   */
   const mockEsql = ({
     entities = {},
+    aliasCounts = {},
     history = [],
     historyError,
     entityStoreError,
   }: {
     entities?: Record<string, Record<string, unknown>>;
+    aliasCounts?: Record<string, number>;
     history?: Array<Record<string, unknown>>;
     historyError?: Error;
     entityStoreError?: Error;
@@ -62,6 +71,20 @@ describe('fetchOriginEntityRisk', () => {
           return { records: history };
         }
         if (entityStoreError) throw entityStoreError;
+        if (isAliasQuery(args)) {
+          return {
+            records: queriedIds(args).flatMap((id) =>
+              aliasCounts[id]
+                ? [
+                    {
+                      'entity.relationships.resolution.resolved_to': id,
+                      alias_count: aliasCounts[id],
+                    },
+                  ]
+                : []
+            ),
+          };
+        }
         return {
           records: queriedIds(args).flatMap((id) =>
             entities[id] ? [{ 'entity.id': id, ...entities[id] }] : []
@@ -74,7 +97,7 @@ describe('fetchOriginEntityRisk', () => {
   };
 
   const historyCalls = () => esqlCalls().filter(isHistoryQuery);
-  const entityStoreCalls = () => esqlCalls().filter((args) => !isHistoryQuery(args));
+  const aliasCalls = () => esqlCalls().filter(isAliasQuery);
 
   afterEach(() => {
     jest.resetAllMocks();
@@ -94,105 +117,71 @@ describe('fetchOriginEntityRisk', () => {
     expect(esqlCalls()).toHaveLength(0);
   });
 
-  it('reads the history as the current user, pinned to the local project', async () => {
+  it('reads the reference scores as the current user', async () => {
     mockEsql({ entities: { 'user:alice': {} } });
 
     await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
 
     const [history] = currentUserEsqlMock.mock.calls.map(([args]) => args as EsqlArgs);
     expect(isHistoryQuery(history)).toBe(true);
-    expect(history.project_routing).toBe('_alias:_origin');
     expect(internalEsqlMock.mock.calls.map(([args]) => args).some(isHistoryQuery)).toBe(false);
   });
 
-  it('returns the own risk level and the score change within the time range', async () => {
-    mockEsql({
-      entities: { 'user:alice': { 'entity.risk.calculated_level': 'High' } },
-      history: [
-        {
-          entity_id: 'user:alice',
-          is_group: 0,
-          first_score: 50,
-          last_score: 72.5,
-          first_timestamp: FIRST_SCORED_AT,
-          score_count: 3,
-        },
-      ],
-    });
+  it('pins the reference scores to the local project only under CPS routing', async () => {
+    mockEsql({ entities: { 'user:alice': {} } });
 
-    const result = await fetchOriginEntityRisk({
+    await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
+    expect(historyCalls()[0]).not.toHaveProperty('project_routing');
+
+    await fetchOriginEntityRisk({
       ...baseParams,
       originEntityIds: ['user:alice'],
-      hasEntityResolutionLicense: false,
+      projectRouting: '_alias:*',
     });
-
-    expect(result.get('user:alice')).toEqual({
-      riskLevel: 'High',
-      riskScoreChange: 22.5,
-      riskScoreChangeSince: FIRST_SCORED_AT,
-    });
+    expect(historyCalls()[1].project_routing).toBe('_alias:_origin');
   });
 
-  it('reads the history of the space within the graph time range', async () => {
+  it('reads the scores of the space in the 2h before the time range', async () => {
     mockEsql({ entities: { 'user:alice': {} } });
 
     await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
 
     const [history] = historyCalls();
     expect(history.query).toContain('FROM risk-score.risk-score-default');
-    expect(history.query).toContain('first_timestamp = MIN(@timestamp)');
-    expect(history.filter).toEqual({ range: { '@timestamp': { gte: 'now-30d', lte: 'now' } } });
+    expect(history.query).toContain(
+      'reference_score = LAST(score, @timestamp), reference_at = MAX(@timestamp) BY entity_id, is_group'
+    );
+    expect(history.filter).toEqual({
+      range: { '@timestamp': { gte: 'now-30d-2h', lt: 'now-30d' } },
+    });
     expect(queriedIds(history)).toEqual(['user:alice']);
   });
 
-  it('keeps a zero change but omits the change when the range holds a single score', async () => {
+  it('returns the own risk level and the last own reference score', async () => {
     mockEsql({
-      entities: { 'user:alice': {}, 'user:bob': {} },
+      entities: { 'user:alice': { 'entity.risk.calculated_level': 'High' } },
       history: [
-        {
-          entity_id: 'user:alice',
-          is_group: 0,
-          first_score: 40,
-          last_score: 40,
-          first_timestamp: FIRST_SCORED_AT,
-          score_count: 2,
-        },
-        {
-          entity_id: 'user:bob',
-          is_group: 0,
-          first_score: 40,
-          last_score: 40,
-          first_timestamp: FIRST_SCORED_AT,
-          score_count: 1,
-        },
+        { entity_id: 'user:alice', is_group: 0, reference_score: 50, reference_at: OWN_SCORED_AT },
       ],
     });
 
-    const result = await fetchOriginEntityRisk({
-      ...baseParams,
-      originEntityIds: ['user:alice', 'user:bob'],
-      hasEntityResolutionLicense: false,
-    });
+    const result = await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
 
     expect(result.get('user:alice')).toEqual({
-      riskScoreChange: 0,
-      riskScoreChangeSince: FIRST_SCORED_AT,
+      riskLevel: 'High',
+      reference: { score: 50, at: OWN_SCORED_AT },
     });
-    expect(result.has('user:bob')).toBe(false);
   });
 
-  it('drops a risk level the graph does not model', async () => {
-    mockEsql({ entities: { 'user:alice': { 'entity.risk.calculated_level': 'Extreme' } } });
+  it('returns no reference without a score in the window', async () => {
+    mockEsql({ entities: { 'user:alice': { 'entity.risk.calculated_level': 'High' } } });
 
-    const result = await fetchOriginEntityRisk({
-      ...baseParams,
-      originEntityIds: ['user:alice'],
-    });
+    const result = await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
 
-    expect(result.has('user:alice')).toBe(false);
+    expect(result.get('user:alice')).toEqual({ riskLevel: 'High' });
   });
 
-  it('returns the group risk of a group target from its own record and resolution scores', async () => {
+  it('ignores the group score of an entity no other entity resolves to', async () => {
     mockEsql({
       entities: {
         'user:alice': {
@@ -202,21 +191,12 @@ describe('fetchOriginEntityRisk', () => {
         },
       },
       history: [
-        {
-          entity_id: 'user:alice',
-          is_group: 0,
-          first_score: 40,
-          last_score: 45,
-          first_timestamp: FIRST_SCORED_AT,
-          score_count: 4,
-        },
+        { entity_id: 'user:alice', is_group: 0, reference_score: 40, reference_at: OWN_SCORED_AT },
         {
           entity_id: 'user:alice',
           is_group: 1,
-          first_score: 70,
-          last_score: 85,
-          first_timestamp: GROUP_FIRST_SCORED_AT,
-          score_count: 4,
+          reference_score: 70,
+          reference_at: GROUP_SCORED_AT,
         },
       ],
     });
@@ -225,44 +205,92 @@ describe('fetchOriginEntityRisk', () => {
 
     expect(result.get('user:alice')).toEqual({
       riskLevel: 'Moderate',
-      riskScoreChange: 5,
-      riskScoreChangeSince: FIRST_SCORED_AT,
-      resolutionRiskScore: 85,
-      resolutionRiskLevel: 'High',
-      resolutionRiskScoreChange: 15,
-      resolutionRiskScoreChangeSince: GROUP_FIRST_SCORED_AT,
+      reference: { score: 40, at: OWN_SCORED_AT },
     });
-    expect(entityStoreCalls()).toHaveLength(1);
   });
 
-  it('returns the group risk of a group member from the target it resolves to', async () => {
+  it('returns the group score, level and last group reference of a group target', async () => {
+    mockEsql({
+      entities: {
+        'user:alice@okta': {
+          'entity.risk.calculated_level': 'Moderate',
+          'entity.relationships.resolution.risk.calculated_score_norm': 85,
+          'entity.relationships.resolution.risk.calculated_level': 'High',
+        },
+      },
+      aliasCounts: { 'user:alice@okta': 1 },
+      history: [
+        {
+          entity_id: 'user:alice@okta',
+          is_group: 0,
+          reference_score: 40,
+          reference_at: OWN_SCORED_AT,
+        },
+        {
+          entity_id: 'user:alice@okta',
+          is_group: 1,
+          reference_score: 70,
+          reference_at: GROUP_SCORED_AT,
+        },
+      ],
+    });
+
+    const result = await fetchOriginEntityRisk({
+      ...baseParams,
+      originEntityIds: ['user:alice@okta'],
+    });
+
+    expect(result.get('user:alice@okta')).toEqual({
+      groupRiskScore: 85,
+      riskLevel: 'High',
+      reference: { score: 70, at: GROUP_SCORED_AT },
+    });
+    expect(queriedIds(aliasCalls()[0])).toEqual(['user:alice@okta']);
+  });
+
+  it('measures a group target without a group score in the window from its own', async () => {
+    mockEsql({
+      entities: {
+        'user:alice@okta': {
+          'entity.relationships.resolution.risk.calculated_score_norm': 85,
+        },
+      },
+      aliasCounts: { 'user:alice@okta': 2 },
+      history: [
+        {
+          entity_id: 'user:alice@okta',
+          is_group: 0,
+          reference_score: 40,
+          reference_at: OWN_SCORED_AT,
+        },
+      ],
+    });
+
+    const result = await fetchOriginEntityRisk({
+      ...baseParams,
+      originEntityIds: ['user:alice@okta'],
+    });
+
+    expect(result.get('user:alice@okta')).toEqual({
+      groupRiskScore: 85,
+      reference: { score: 40, at: OWN_SCORED_AT },
+    });
+  });
+
+  it('shows the own risk of an alias', async () => {
     mockEsql({
       entities: {
         'user:alice@aws': {
           'entity.risk.calculated_level': 'High',
           'entity.relationships.resolution.resolved_to': 'user:alice@okta',
         },
-        'user:alice@okta': {
-          'entity.relationships.resolution.risk.calculated_score_norm': 91,
-          'entity.relationships.resolution.risk.calculated_level': 'Critical',
-        },
       },
       history: [
         {
           entity_id: 'user:alice@aws',
           is_group: 0,
-          first_score: 60,
-          last_score: 75,
-          first_timestamp: FIRST_SCORED_AT,
-          score_count: 2,
-        },
-        {
-          entity_id: 'user:alice@okta',
-          is_group: 1,
-          first_score: 80,
-          last_score: 91,
-          first_timestamp: GROUP_FIRST_SCORED_AT,
-          score_count: 2,
+          reference_score: 50,
+          reference_at: OWN_SCORED_AT,
         },
       ],
     });
@@ -274,71 +302,51 @@ describe('fetchOriginEntityRisk', () => {
 
     expect(result.get('user:alice@aws')).toEqual({
       riskLevel: 'High',
-      riskScoreChange: 15,
-      riskScoreChangeSince: FIRST_SCORED_AT,
-      resolutionRiskScore: 91,
-      resolutionRiskLevel: 'Critical',
-      resolutionRiskScoreChange: 11,
-      resolutionRiskScoreChangeSince: GROUP_FIRST_SCORED_AT,
+      reference: { score: 50, at: OWN_SCORED_AT },
     });
-    expect(queriedIds(entityStoreCalls()[1])).toEqual(['user:alice@okta']);
-    expect(queriedIds(historyCalls()[0])).toEqual(['user:alice@aws', 'user:alice@okta']);
   });
 
-  it('returns no group risk without an Enterprise license', async () => {
+  it('shows the own risk of a group target without an Enterprise license', async () => {
     mockEsql({
       entities: {
-        'user:alice@aws': {
-          'entity.risk.calculated_level': 'High',
-          'entity.relationships.resolution.resolved_to': 'user:alice@okta',
+        'user:alice@okta': {
+          'entity.risk.calculated_level': 'Moderate',
+          'entity.relationships.resolution.risk.calculated_score_norm': 85,
         },
       },
-      history: [
-        {
-          entity_id: 'user:alice@aws',
-          is_group: 1,
-          first_score: 10,
-          last_score: 90,
-          first_timestamp: FIRST_SCORED_AT,
-          score_count: 2,
-        },
-      ],
+      aliasCounts: { 'user:alice@okta': 1 },
     });
 
     const result = await fetchOriginEntityRisk({
       ...baseParams,
-      originEntityIds: ['user:alice@aws'],
+      originEntityIds: ['user:alice@okta'],
       hasEntityResolutionLicense: false,
     });
 
-    expect(result.get('user:alice@aws')).toEqual({ riskLevel: 'High' });
-    expect(entityStoreCalls()).toHaveLength(1);
-    expect(queriedIds(historyCalls()[0])).toEqual(['user:alice@aws']);
+    expect(result.get('user:alice@okta')).toEqual({ riskLevel: 'Moderate' });
+    expect(aliasCalls()).toHaveLength(0);
   });
 
-  it('keeps the risk level when the history query fails', async () => {
-    mockEsql({
-      entities: { 'user:alice': { 'entity.risk.calculated_level': 'Low' } },
-      historyError: new Error('index_not_found_exception'),
-    });
+  it('drops a risk level the graph does not model', async () => {
+    mockEsql({ entities: { 'user:alice': { 'entity.risk.calculated_level': 'Extreme' } } });
 
     const result = await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
 
-    expect(result.get('user:alice')).toEqual({ riskLevel: 'Low' });
-    expect(logger.debug).toHaveBeenCalledWith(
-      'Skipping origin entity risk score change: index_not_found_exception'
-    );
+    expect(result.has('user:alice')).toBe(false);
   });
 
-  it('keeps the risk level when the user cannot read the risk score index', async () => {
+  it('keeps the risk level and logs a warning when the reference query fails', async () => {
     mockEsql({
-      entities: { 'user:alice': { 'entity.risk.calculated_level': 'High' } },
+      entities: { 'user:alice': { 'entity.risk.calculated_level': 'Low' } },
       historyError: new Error('security_exception'),
     });
 
     const result = await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
 
-    expect(result.get('user:alice')).toEqual({ riskLevel: 'High' });
+    expect(result.get('user:alice')).toEqual({ riskLevel: 'Low' });
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Skipping origin entity risk score change: security_exception'
+    );
   });
 
   it('returns an empty map and logs a warning when the entity store query fails', async () => {
@@ -350,5 +358,64 @@ describe('fetchOriginEntityRisk', () => {
     expect(logger.warn).toHaveBeenCalledWith(
       'Failed to fetch origin entity risk: Connection refused'
     );
+  });
+});
+
+describe('getReferenceWindowStart', () => {
+  it.each([
+    ['an epoch', 1_800_000_000_000, 1_800_000_000_000 - 2 * 60 * 60 * 1000],
+    ['relative date math', 'now-7d', 'now-7d-2h'],
+    ['rounded date math', 'now-3d/d', 'now-3d/d-2h'],
+    ['an ISO date', '2026-12-22T10:00:00.000Z', '2026-12-22T10:00:00.000Z||-2h'],
+    ['anchored date math', '2026-12-22T10:00:00.000Z||-30m', '2026-12-22T10:00:00.000Z||-30m-2h'],
+  ])('moves %s back 2h', (_, start, expected) => {
+    expect(getReferenceWindowStart(start)).toBe(expected);
+  });
+});
+
+describe('withOriginEntityRisk', () => {
+  it('measures the change of the own score from the reference', () => {
+    expect(
+      withOriginEntityRisk(
+        { name: 'alice', riskScore: 72 },
+        { riskLevel: 'High', reference: { score: 50, at: OWN_SCORED_AT } }
+      )
+    ).toEqual({
+      name: 'alice',
+      riskScore: 72,
+      riskLevel: 'High',
+      riskScoreChange: 22,
+      riskScoreChangeSince: OWN_SCORED_AT,
+    });
+  });
+
+  it('replaces the own score with the group score and measures the change from it', () => {
+    expect(
+      withOriginEntityRisk(
+        { riskScore: 45 },
+        { groupRiskScore: 85, riskLevel: 'High', reference: { score: 70, at: GROUP_SCORED_AT } }
+      )
+    ).toEqual({
+      riskScore: 85,
+      riskLevel: 'High',
+      riskScoreChange: 15,
+      riskScoreChangeSince: GROUP_SCORED_AT,
+    });
+  });
+
+  it('keeps a zero change', () => {
+    expect(
+      withOriginEntityRisk({ riskScore: 40 }, { reference: { score: 40, at: OWN_SCORED_AT } })
+    ).toEqual({ riskScore: 40, riskScoreChange: 0, riskScoreChangeSince: OWN_SCORED_AT });
+  });
+
+  it('has no change without a current score or a reference', () => {
+    expect(
+      withOriginEntityRisk({ riskScore: null }, { reference: { score: 40, at: OWN_SCORED_AT } })
+    ).toEqual({ riskScore: null });
+    expect(withOriginEntityRisk({ riskScore: 40 }, { riskLevel: 'Moderate' })).toEqual({
+      riskScore: 40,
+      riskLevel: 'Moderate',
+    });
   });
 });

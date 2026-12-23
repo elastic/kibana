@@ -32,16 +32,12 @@ export interface EntityEnrichmentFields {
   sources?: string[];
   sourceFields?: Record<string, string | string[]>;
   /**
-   * Origin entity and actors of origin events only: risk level, score change and resolution group
-   * risk. See fetchOriginEntityRisk.
+   * Origin entity and actors of origin events only: risk level and score change. See
+   * fetchOriginEntityRisk.
    */
   riskLevel?: RiskLevel;
   riskScoreChange?: number;
   riskScoreChangeSince?: string;
-  resolutionRiskScore?: number;
-  resolutionRiskLevel?: RiskLevel;
-  resolutionRiskScoreChange?: number;
-  resolutionRiskScoreChangeSince?: string;
   /**
    * Persisted AI summary of the origin entity or of an actor of an origin event. Not read by `fetchEntityEnrichment` (it needs the
    * user's own privileges); `fetchGraph` attaches it so `rebuildDocData` emits it.

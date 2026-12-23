@@ -249,24 +249,19 @@ export const entitySchema = schema.object({
   availableInEntityStore: schema.maybe(schema.boolean()),
   // Normalized 0-100 risk score for this entity. Omitted when the entity has no score
   // (not in the entity store, or the risk score maintainer has not scored it yet) —
-  // absent is not the same as zero.
+  // absent is not the same as zero. For the origin entity and the actors of the origin events,
+  // an entity other entities resolve to carries its resolution group's score instead (Enterprise
+  // license), as on the Entity Analytics pages.
   riskScore: schema.maybe(schema.number()),
   // The fields below are returned for the origin entity and the actors of the origin events only,
   // and each is omitted when absent.
-  // Risk level of this entity (`entity.risk.calculated_level`).
+  // Risk level matching `riskScore` (`entity.risk.calculated_level`, or the group's level).
   riskLevel: schema.maybe(riskLevelSchema),
-  // Last minus first risk score of this entity within the graph's time range. Omitted when the
-  // range holds fewer than two scores.
+  // `riskScore` minus the last score in the 2h before the graph's time range, as on the Entity
+  // Analytics home page. Omitted when there is no score in that window.
   riskScoreChange: schema.maybe(schema.number()),
-  // ISO timestamp of the first score the change is measured from. Present with `riskScoreChange`.
+  // ISO timestamp of the score the change is measured from. Present with `riskScoreChange`.
   riskScoreChangeSince: schema.maybe(schema.string()),
-  // Score and level of the resolution group this entity belongs to
-  // (`entity.relationships.resolution.risk.*`, stored on the group's target), and the group's
-  // score change within the graph's time range. Require an Enterprise license.
-  resolutionRiskScore: schema.maybe(schema.number()),
-  resolutionRiskLevel: schema.maybe(riskLevelSchema),
-  resolutionRiskScoreChange: schema.maybe(schema.number()),
-  resolutionRiskScoreChangeSince: schema.maybe(schema.string()),
   // Raw asset criticality level for this entity (e.g. "extreme_impact"). Omitted when
   // unassigned. Node-level `assetCriticality` carries the same raw levels as a
   // distribution; see `entityNodeDataSchema`.

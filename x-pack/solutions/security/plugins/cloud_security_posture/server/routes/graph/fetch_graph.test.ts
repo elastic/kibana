@@ -26,7 +26,10 @@ jest.mock('./fetch_events_graph');
 jest.mock('./fetch_entity_relationships_graph');
 jest.mock('./parse_records');
 jest.mock('./fetch_entity_enrichment');
-jest.mock('./fetch_origin_entity_risk');
+jest.mock('./fetch_origin_entity_risk', () => ({
+  ...jest.requireActual('./fetch_origin_entity_risk'),
+  fetchOriginEntityRisk: jest.fn(),
+}));
 jest.mock('./utils', () => ({
   ...jest.requireActual('./utils'),
   resolveEntitiesIndexName: jest.fn(),
@@ -306,9 +309,17 @@ describe('fetchGraph', () => {
         entityStoreIndexName,
         spaceId: baseParams.spaceId,
         start: baseParams.start,
-        end: baseParams.end,
+        projectRouting: undefined,
         hasEntityResolutionLicense: true,
       });
+    });
+
+    it('passes the CPS routing so the reference scores stay on the local project', async () => {
+      await fetchGraph({ ...baseParams, projectRouting: '_alias:*' });
+
+      expect(mockedFetchOriginEntityRisk).toHaveBeenCalledWith(
+        expect.objectContaining({ projectRouting: '_alias:*' })
+      );
     });
 
     it('fetches the risk of the origin event actors, not their targets', async () => {
@@ -344,7 +355,15 @@ describe('fetchGraph', () => {
         ])
       );
       mockedFetchOriginEntityRisk.mockResolvedValue(
-        new Map([['actor-1', { riskLevel: 'High' as const, riskScoreChange: 12 }]])
+        new Map([
+          [
+            'actor-1',
+            {
+              riskLevel: 'High' as const,
+              reference: { score: 58, at: '2024-01-01T00:00:00.000Z' },
+            },
+          ],
+        ])
       );
 
       await fetchGraph({
@@ -359,6 +378,7 @@ describe('fetchGraph', () => {
         riskScore: 70,
         riskLevel: 'High',
         riskScoreChange: 12,
+        riskScoreChangeSince: '2024-01-01T00:00:00.000Z',
       });
       expect(enrichmentMap.get('target-1')).toEqual({ name: 'Target', riskScore: 10 });
     });
@@ -384,7 +404,16 @@ describe('fetchGraph', () => {
         ])
       );
       mockedFetchOriginEntityRisk.mockResolvedValue(
-        new Map([['entity-1', { riskLevel: 'Moderate' as const, riskScoreChange: 5 }]])
+        new Map([
+          [
+            'entity-1',
+            {
+              groupRiskScore: 45,
+              riskLevel: 'Moderate' as const,
+              reference: { score: 40, at: '2024-01-01T00:00:00.000Z' },
+            },
+          ],
+        ])
       );
 
       await fetchGraph({
@@ -399,9 +428,10 @@ describe('fetchGraph', () => {
       const enrichmentMap = mockedApplyEnrichmentToEntityRecords.mock.calls[0][1];
       expect(enrichmentMap.get('entity-1')).toEqual({
         name: 'Origin',
-        riskScore: 40,
+        riskScore: 45,
         riskLevel: 'Moderate',
         riskScoreChange: 5,
+        riskScoreChangeSince: '2024-01-01T00:00:00.000Z',
       });
       expect(enrichmentMap.get('entity-2')).toEqual({ name: 'Other', riskScore: 10 });
     });

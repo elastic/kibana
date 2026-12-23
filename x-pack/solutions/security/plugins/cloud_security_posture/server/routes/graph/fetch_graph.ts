@@ -18,7 +18,7 @@ import {
   enrichEntityRecords,
 } from './parse_records';
 import { fetchEntityEnrichment, type EntityEnrichmentFields } from './fetch_entity_enrichment';
-import { fetchOriginEntityRisk } from './fetch_origin_entity_risk';
+import { fetchOriginEntityRisk, withOriginEntityRisk } from './fetch_origin_entity_risk';
 import { resolveEntitiesIndexName, addValuesToSet } from './utils';
 import type {
   EsQuery,
@@ -208,7 +208,7 @@ export const fetchGraph = async ({
     entityStoreIndexName,
     spaceId,
     start,
-    end,
+    projectRouting,
     hasEntityResolutionLicense,
   });
 
@@ -257,7 +257,7 @@ export const fetchGraph = async ({
 
   for (const [id, risk] of await originEntityRiskPromise) {
     const enrichment = enrichmentMap.get(id);
-    if (enrichment) enrichmentMap.set(id, { ...enrichment, ...risk });
+    if (enrichment) enrichmentMap.set(id, withOriginEntityRisk(enrichment, risk));
   }
 
   return {
